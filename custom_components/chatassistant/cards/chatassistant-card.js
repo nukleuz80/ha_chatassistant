@@ -1,8 +1,8 @@
 /**
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
- * Live Transcription, and Text/Image Chat.
- * Version: 1.8.0
+ * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
+ * Version: 2.0.0
  */
 
 // Safe storage utilities
@@ -141,6 +141,18 @@ class SignalingClient {
 
       this._subscribed = true;
       console.log(`[ChatAssistant] Station '${this._stationName}' (${this._stationId}) verbunden.`);
+
+      try {
+        const confs = await this.getConferences();
+        if (confs && confs.conferences && confs.conferences['hauskonferenz']) {
+          this._onEvent({
+            event_type: 'conference_state_updated',
+            conference_id: 'hauskonferenz',
+            participant_count: confs.conferences['hauskonferenz'].length,
+            participants: confs.conferences['hauskonferenz'],
+          });
+        }
+      } catch (e) {}
     } catch (err) {
       console.error('[ChatAssistant] Signaling-Fehler:', err);
       throw err;
@@ -156,6 +168,27 @@ class SignalingClient {
         dnd: this._dnd,
       });
     }
+  }
+
+  async joinConference(conferenceId = 'hauskonferenz') {
+    return this._hass.connection.sendMessagePromise({
+      type: 'chatassistant/conference_join',
+      station_id: this._stationId,
+      conference_id: conferenceId,
+    });
+  }
+
+  async leaveConference() {
+    return this._hass.connection.sendMessagePromise({
+      type: 'chatassistant/conference_leave',
+      station_id: this._stationId,
+    });
+  }
+
+  async getConferences() {
+    return this._hass.connection.sendMessagePromise({
+      type: 'chatassistant/get_conferences',
+    });
   }
 
   async sendOffer(targetId, callMode, sdp) {
@@ -464,42 +497,22 @@ class AudioLoopbackTester {
   }
 }
 
-// 3. WebRTCManager Module
+// 3. WebRTCManager Module (Multi-Peer Mesh & P2P)
 // ==========================================
 class WebRTCManager {
-  constructor(onRemoteStream, onIceCandidate) {
+  constructor(onRemoteStream, onIceCandidate, onRemoteStreamEnded = () => {}) {
     this._onRemoteStream = onRemoteStream;
     this._onIceCandidate = onIceCandidate;
-    this._pc = null;
+    this._onRemoteStreamEnded = onRemoteStreamEnded;
+    this._peers = new Map(); // peerId -> { pc, peerName, stream }
     this._localStream = null;
+    this._dspConfig = {};
   }
 
-  async initialize(callMode, dspConfig = {}) {
-    this.close();
+  async acquireLocalStream(callMode = 'video', dspConfig = {}) {
+    if (this._localStream) return this._localStream;
 
-    const config = {
-      iceServers: [
-        { urls: 'stun:stun.l.google.com:19302' },
-        { urls: 'stun:stun1.l.google.com:19302' },
-        { urls: 'stun:stun2.l.google.com:19302' },
-        { urls: 'stun:stun.cloudflare.com:3478' },
-      ],
-    };
-
-    this._pc = new RTCPeerConnection(config);
-
-    this._pc.ontrack = (event) => {
-      if (event.streams && event.streams[0]) {
-        this._onRemoteStream(event.streams[0]);
-      }
-    };
-
-    this._pc.onicecandidate = (event) => {
-      if (event.candidate) {
-        this._onIceCandidate(event.candidate.toJSON());
-      }
-    };
-
+    this._dspConfig = dspConfig;
     const constraints = {
       audio: {
         echoCancellation: dspConfig.echoCancellation !== false,
@@ -515,9 +528,6 @@ class WebRTCManager {
 
     try {
       this._localStream = await navigator.mediaDevices.getUserMedia(constraints);
-      this._localStream.getTracks().forEach((track) => {
-        this._pc.addTrack(track, this._localStream);
-      });
       return this._localStream;
     } catch (err) {
       console.error('[ChatAssistant] getUserMedia failed:', err);
@@ -525,28 +535,123 @@ class WebRTCManager {
     }
   }
 
-  async createOffer() {
-    const offer = await this._pc.createOffer();
-    await this._pc.setLocalDescription(offer);
+  _createPeer(peerId = 'p2p_default', peerName = '') {
+    if (this._peers.has(peerId)) {
+      try { this._peers.get(peerId).pc.close(); } catch (e) {}
+      this._peers.delete(peerId);
+    }
+
+    const config = {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' },
+        { urls: 'stun:stun2.l.google.com:19302' },
+        { urls: 'stun:stun.cloudflare.com:3478' },
+      ],
+    };
+
+    const pc = new RTCPeerConnection(config);
+    const peerInfo = { pc, peerName: peerName || peerId, stream: null };
+    this._peers.set(peerId, peerInfo);
+
+    pc.ontrack = (event) => {
+      if (event.streams && event.streams[0]) {
+        peerInfo.stream = event.streams[0];
+        this._onRemoteStream(peerId, event.streams[0], peerInfo.peerName);
+      }
+    };
+
+    pc.onicecandidate = (event) => {
+      if (event.candidate) {
+        this._onIceCandidate(peerId, event.candidate.toJSON());
+      }
+    };
+
+    pc.onconnectionstatechange = () => {
+      if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+        this._onRemoteStreamEnded(peerId);
+      }
+    };
+
+    if (this._localStream) {
+      this._localStream.getTracks().forEach((track) => {
+        pc.addTrack(track, this._localStream);
+      });
+    }
+
+    return pc;
+  }
+
+  async initialize(callMode, dspConfig = {}, peerId = 'p2p_default', peerName = '') {
+    if (peerId === 'p2p_default') {
+      this.closePeers();
+    }
+    await this.acquireLocalStream(callMode, dspConfig);
+    this._createPeer(peerId, peerName);
+    return this._localStream;
+  }
+
+  async createOffer(peerId = 'p2p_default') {
+    if (typeof peerId !== 'string') peerId = 'p2p_default';
+    let peer = this._peers.get(peerId);
+    if (!peer) {
+      this._createPeer(peerId);
+      peer = this._peers.get(peerId);
+    }
+    const offer = await peer.pc.createOffer();
+    await peer.pc.setLocalDescription(offer);
     return { type: offer.type, sdp: offer.sdp };
   }
 
-  async handleOfferAndCreateAnswer(offerSdp) {
-    await this._pc.setRemoteDescription(new RTCSessionDescription(offerSdp));
-    const answer = await this._pc.createAnswer();
-    await this._pc.setLocalDescription(answer);
+  async handleOfferAndCreateAnswer(arg1, arg2, arg3) {
+    let peerId = 'p2p_default';
+    let offerSdp = arg1;
+    let peerName = '';
+    if (typeof arg1 === 'string' && arg2) {
+      peerId = arg1;
+      offerSdp = arg2;
+      peerName = arg3 || '';
+    }
+    let peer = this._peers.get(peerId);
+    if (!peer) {
+      this._createPeer(peerId, peerName);
+      peer = this._peers.get(peerId);
+    }
+    await peer.pc.setRemoteDescription(new RTCSessionDescription(offerSdp));
+    const answer = await peer.pc.createAnswer();
+    await peer.pc.setLocalDescription(answer);
     return { type: answer.type, sdp: answer.sdp };
   }
 
-  async handleAnswer(answerSdp) {
-    if (this._pc) {
-      await this._pc.setRemoteDescription(new RTCSessionDescription(answerSdp));
+  async handleAnswer(arg1, arg2) {
+    let peerId = 'p2p_default';
+    let answerSdp = arg1;
+    if (typeof arg1 === 'string' && arg2) {
+      peerId = arg1;
+      answerSdp = arg2;
+    }
+    let peer = this._peers.get(peerId);
+    if (!peer && this._peers.size === 1) {
+      peer = this._peers.values().next().value;
+    }
+    if (peer && peer.pc) {
+      await peer.pc.setRemoteDescription(new RTCSessionDescription(answerSdp));
     }
   }
 
-  async addIceCandidate(candidateJson) {
-    if (this._pc) {
-      await this._pc.addIceCandidate(new RTCIceCandidate(candidateJson));
+  async addIceCandidate(arg1, arg2) {
+    let peerId = 'p2p_default';
+    let candidateJson = arg1;
+    if (typeof arg1 === 'string' && arg2) {
+      peerId = arg1;
+      candidateJson = arg2;
+    }
+    let peer = this._peers.get(peerId);
+    if (!peer && this._peers.size === 1) {
+      peer = this._peers.values().next().value;
+    }
+    if (peer && peer.pc) {
+      await peer.pc.addIceCandidate(new RTCIceCandidate(candidateJson));
     }
   }
 
@@ -564,15 +669,29 @@ class WebRTCManager {
     }
   }
 
+  closePeer(peerId) {
+    const peer = this._peers.get(peerId);
+    if (peer) {
+      try { peer.pc.close(); } catch (e) {}
+      this._peers.delete(peerId);
+      this._onRemoteStreamEnded(peerId);
+    }
+  }
+
+  closePeers() {
+    this._peers.forEach((peer, peerId) => {
+      try { peer.pc.close(); } catch (e) {}
+      this._onRemoteStreamEnded(peerId);
+    });
+    this._peers.clear();
+  }
+
   close() {
     if (this._localStream) {
       this._localStream.getTracks().forEach((t) => t.stop());
       this._localStream = null;
     }
-    if (this._pc) {
-      this._pc.close();
-      this._pc = null;
-    }
+    this.closePeers();
   }
 }
 
@@ -853,6 +972,11 @@ class ChatAssistantCard extends HTMLElement {
 
     this._layout = 'detail';
     this._isTileExpanded = false;
+
+    this._isConference = false;
+    this._conferenceId = 'hauskonferenz';
+    this._remoteStreams = new Map();
+    this._activeConferenceParticipants = 0;
   }
 
   static getStubConfig(hass) {
@@ -915,16 +1039,21 @@ class ChatAssistantCard extends HTMLElement {
     );
 
     this._webrtc = new WebRTCManager(
-      (remoteStream) => this._onRemoteStream(remoteStream),
-      (candidate) => {
-        if (this._call) {
+      (peerId, remoteStream, peerName) => this._onRemoteStream(peerId, remoteStream, peerName),
+      (peerId, candidate) => {
+        if (this._isConference) {
+          if (this._signaling) {
+            this._signaling.sendIceCandidate(peerId, candidate).catch(() => {});
+          }
+        } else if (this._call) {
           if (this._call.is_room && this._roomClient) {
             this._roomClient.sendSignal('CANDIDATE', { candidate });
           } else if (this._signaling) {
             this._signaling.sendIceCandidate(this._call.peerId, candidate).catch(() => {});
           }
         }
-      }
+      },
+      (peerId) => this._onRemoteStreamEnded(peerId)
     );
 
     this._transcription = new TranscriptionEngine((text, isFinal) => {
@@ -1077,10 +1206,23 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'incoming_call':
+        if (this._isConference) {
+          this._handleConferenceIncomingPeer(event);
+          return;
+        }
         this._handleIncomingCall(event);
         break;
 
       case 'call_answered':
+        if (this._isConference) {
+          const peerId = event.callee_id || event.sender_id || event.target_id;
+          if (peerId) {
+            this._webrtc.handleAnswer(peerId, event.sdp).then(() => {
+              this._bindMediaElements();
+            }).catch((err) => console.warn('[ChatAssistant] Conference answer error:', err));
+          }
+          return;
+        }
         this._handleCallAnswered(event);
         break;
 
@@ -1096,7 +1238,35 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'ice_candidate':
-        if (this._webrtc) this._webrtc.addIceCandidate(event.candidate);
+        if (this._isConference) {
+          const peerId = event.sender_id || event.caller_id;
+          if (this._webrtc && peerId) {
+            this._webrtc.addIceCandidate(peerId, event.candidate);
+          }
+        } else if (this._webrtc) {
+          this._webrtc.addIceCandidate(event.candidate);
+        }
+        break;
+
+      case 'conference_peer_joined':
+        console.log(`[ChatAssistant] Conference peer joined: ${event.peer_name} (${event.peer_id})`);
+        break;
+
+      case 'conference_peer_left':
+        console.log(`[ChatAssistant] Conference peer left: ${event.peer_id}`);
+        if (this._isConference) {
+          if (this._webrtc) this._webrtc.closePeer(event.peer_id);
+          this._remoteStreams.delete(event.peer_id);
+          this._updateView();
+          this._bindMediaElements();
+        }
+        break;
+
+      case 'conference_state_updated':
+        if (event.conference_id === 'hauskonferenz' || !this._conferenceId || event.conference_id === this._conferenceId) {
+          this._activeConferenceParticipants = event.participant_count || 0;
+          this._updateConferenceBanner();
+        }
         break;
 
       case 'call_ended':
@@ -1273,6 +1443,11 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _terminateCall() {
+    if (this._isConference) {
+      this._leaveConference();
+      return;
+    }
+
     this._audioSynth.stop();
     if (this._transcription) this._transcription.stop();
 
@@ -1306,6 +1481,134 @@ class ChatAssistantCard extends HTMLElement {
     this._isVideoDisabled = false;
     this._isChatOpen = false;
     this._updateView();
+  }
+
+  async _startConference(conferenceId = 'hauskonferenz') {
+    if (this._call) {
+      alert('Bitte beende zuerst das aktuelle Gespräch.');
+      return;
+    }
+    this._isConference = true;
+    this._conferenceId = conferenceId;
+    this._remoteStreams.clear();
+
+    this._call = {
+      peerId: `conf_${conferenceId}`,
+      peerName: `Hauskonferenz (${conferenceId})`,
+      mode: 'video',
+      state: 'connected',
+      is_room: false,
+      is_conference: true,
+    };
+    this._updateView();
+
+    try {
+      const dspConfig = {
+        echoCancellation: this._audioEchoCancellation,
+        noiseSuppression: this._audioNoiseSuppression,
+        autoGainControl: this._audioAutoGain,
+      };
+      await this._webrtc.acquireLocalStream('video', dspConfig);
+      this._transcription.start();
+      this._bindMediaElements();
+
+      if (this._signaling) {
+        const res = await this._signaling.joinConference(conferenceId);
+        if (res && res.existing_peers && res.existing_peers.length > 0) {
+          for (const peer of res.existing_peers) {
+            await this._initiateConferenceMeshPeer(peer.station_id, peer.name);
+          }
+        }
+      }
+    } catch (err) {
+      console.error('[ChatAssistant] Conference join error:', err);
+      alert(`Fehler beim Konferenzbeitritt: ${err.message}`);
+      this._leaveConference();
+    }
+  }
+
+  async _initiateConferenceMeshPeer(peerId, peerName) {
+    try {
+      const dspConfig = {
+        echoCancellation: this._audioEchoCancellation,
+        noiseSuppression: this._audioNoiseSuppression,
+        autoGainControl: this._audioAutoGain,
+      };
+      await this._webrtc.initialize('video', dspConfig, peerId, peerName);
+      const offer = await this._webrtc.createOffer(peerId);
+      if (this._signaling) {
+        await this._signaling.sendOffer(peerId, 'video', offer);
+      }
+    } catch (err) {
+      console.warn(`[ChatAssistant] Could not mesh with peer ${peerId}:`, err);
+    }
+  }
+
+  async _handleConferenceIncomingPeer(event) {
+    try {
+      const dspConfig = {
+        echoCancellation: this._audioEchoCancellation,
+        noiseSuppression: this._audioNoiseSuppression,
+        autoGainControl: this._audioAutoGain,
+      };
+      const peerId = event.caller_id;
+      const peerName = event.caller_name || peerId;
+      await this._webrtc.acquireLocalStream('video', dspConfig);
+      const answer = await this._webrtc.handleOfferAndCreateAnswer(peerId, event.sdp, peerName);
+      if (this._signaling) {
+        await this._signaling.sendAnswer(peerId, 'video', answer);
+      }
+      this._remoteStreams.set(peerId, { stream: null, peerName });
+      this._bindMediaElements();
+    } catch (err) {
+      console.error('[ChatAssistant] Error accepting conference peer offer:', err);
+    }
+  }
+
+  async _leaveConference() {
+    this._audioSynth.stop();
+    if (this._transcription) this._transcription.stop();
+
+    if (this._signaling) {
+      try {
+        await this._signaling.leaveConference();
+      } catch (e) {}
+    }
+
+    if (this._webrtc) this._webrtc.close();
+    if (this._chat) this._chat.clear();
+
+    this._isConference = false;
+    this._conferenceId = 'hauskonferenz';
+    this._remoteStreams.clear();
+    this._call = null;
+    this._pendingOffer = null;
+    this._remoteStream = null;
+    this._isMuted = false;
+    this._isVideoDisabled = false;
+    this._isChatOpen = false;
+    this._updateView();
+  }
+
+  _onRemoteStreamEnded(peerId) {
+    if (this._isConference) {
+      this._remoteStreams.delete(peerId);
+      this._updateView();
+      this._bindMediaElements();
+    }
+  }
+
+  _updateConferenceBanner() {
+    const bannerSub = this.shadowRoot.getElementById('confBannerSub');
+    if (bannerSub) {
+      bannerSub.innerText = this._activeConferenceParticipants > 0
+        ? `🟢 ${this._activeConferenceParticipants} Station(en) im Gespräch`
+        : 'Alle Tablets & Stationen gleichzeitig verbinden';
+    }
+    const bannerBtn = this.shadowRoot.getElementById('btnJoinHauskonferenz');
+    if (bannerBtn) {
+      bannerBtn.innerText = this._activeConferenceParticipants > 0 ? 'Beitreten 🚀' : 'Starten 🎙️';
+    }
   }
 
   _addCallHistory(peerName, mode, status, duration = 0, snapUrl = null, snapData = null) {
@@ -1430,12 +1733,42 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
-  _onRemoteStream(stream) {
-    this._remoteStream = stream;
-    this._bindMediaElements();
+  _onRemoteStream(arg1, arg2, arg3) {
+    let peerId, stream, peerName;
+    if (arg2) {
+      peerId = arg1;
+      stream = arg2;
+      peerName = arg3;
+    } else {
+      peerId = this._call ? this._call.peerId : 'p2p_default';
+      stream = arg1;
+      peerName = this._call ? this._call.peerName : '';
+    }
+    if (this._isConference) {
+      this._remoteStreams.set(peerId, { stream, peerName: peerName || peerId });
+      this._updateView();
+      this._bindMediaElements();
+    } else {
+      this._remoteStream = stream;
+      this._bindMediaElements();
+    }
   }
 
   _bindMediaElements() {
+    if (this._isConference) {
+      const localVideo = this.shadowRoot.getElementById('localVideo');
+      if (localVideo && this._webrtc && this._webrtc._localStream) {
+        localVideo.srcObject = this._webrtc._localStream;
+      }
+      this._remoteStreams.forEach((info, peerId) => {
+        const videoEl = this.shadowRoot.getElementById(`video-${peerId}`);
+        if (videoEl && info.stream && videoEl.srcObject !== info.stream) {
+          videoEl.srcObject = info.stream;
+        }
+      });
+      return;
+    }
+
     const remoteVideo = this.shadowRoot.getElementById('remoteVideo');
     const localVideo = this.shadowRoot.getElementById('localVideo');
 
@@ -1486,7 +1819,9 @@ class ChatAssistantCard extends HTMLElement {
     if (!this._call || (!text && !imageBase64)) return;
     this._chat.addMessage('Ich', text, imageBase64, true, 'intercom');
     this._updateChatList();
-    if (this._call.is_room && this._roomClient) {
+    if (this._isConference && this._signaling) {
+      this._signaling.sendChatMessage('all', text, imageBase64);
+    } else if (this._call.is_room && this._roomClient) {
       this._roomClient.sendSignal('CHAT', { text, image: imageBase64, timestamp: Date.now() });
     } else if (this._signaling) {
       this._signaling.sendChatMessage(this._call.peerId, text, imageBase64);
@@ -2281,6 +2616,113 @@ class ChatAssistantCard extends HTMLElement {
             outline: none;
             font-size: 0.85rem;
           }
+
+          /* Multi-Party Conference Grid Layout */
+          .conference-stage {
+            position: relative;
+            width: 100%;
+            height: 480px;
+            background: #0d0f12;
+            border-radius: var(--ca-radius);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+          }
+          .conference-grid {
+            flex: 1;
+            display: grid;
+            gap: 8px;
+            padding: 8px;
+            box-sizing: border-box;
+            width: 100%;
+            height: 100%;
+          }
+          .conference-grid.count-1 {
+            grid-template-columns: 1fr;
+            grid-template-rows: 1fr;
+          }
+          .conference-grid.count-2 {
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr;
+          }
+          @media (max-width: 600px) {
+            .conference-grid.count-2 {
+              grid-template-columns: 1fr;
+              grid-template-rows: 1fr 1fr;
+            }
+          }
+          .conference-grid.count-3,
+          .conference-grid.count-4 {
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr 1fr;
+          }
+          .conference-grid.count-5,
+          .conference-grid.count-6 {
+            grid-template-columns: 1fr 1fr 1fr;
+            grid-template-rows: 1fr 1fr;
+          }
+          .conf-tile {
+            position: relative;
+            background: #14171c;
+            border-radius: 14px;
+            overflow: hidden;
+            border: 1.5px solid rgba(255, 255, 255, 0.08);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease;
+          }
+          .conf-video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            background: #14171c;
+          }
+          .conf-tile-badge {
+            position: absolute;
+            bottom: 8px;
+            left: 8px;
+            background: rgba(0, 0, 0, 0.65);
+            backdrop-filter: blur(6px);
+            color: #ffffff;
+            font-size: 0.72rem;
+            font-weight: 600;
+            padding: 3px 8px;
+            border-radius: 6px;
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            pointer-events: none;
+            z-index: 2;
+          }
+          .conf-banner {
+            border: 1px solid rgba(59, 130, 246, 0.35);
+            background: linear-gradient(135deg, rgba(59, 130, 246, 0.12), rgba(16, 185, 129, 0.08));
+            border-radius: 14px;
+            padding: 12px 14px;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+          }
+          .conf-banner-icon {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: rgba(59, 130, 246, 0.2);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+            flex-shrink: 0;
+          }
+          .pulse-green {
+            animation: pulse-green-border 2s infinite;
+          }
+          @keyframes pulse-green-border {
+            0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); }
+            70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+          }
         </style>
 
         <div class="card-box">
@@ -2464,6 +2906,24 @@ class ChatAssistantCard extends HTMLElement {
                 </button>
               </div>
             `}
+
+            <div class="conf-banner" id="bannerHauskonferenz">
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <div class="conf-banner-icon">👥</div>
+                <div>
+                  <div style="font-weight: 600; font-size: 0.88rem; display: flex; align-items: center; gap: 6px;">
+                    Hauskonferenz
+                    <span class="room-pill" style="background: rgba(16, 185, 129, 0.2); color: #34d399; border-color: rgba(16, 185, 129, 0.35);">WebRTC Mesh</span>
+                  </div>
+                  <div id="confBannerSub" style="font-size: 0.75rem; color: var(--ca-subtext);">
+                    ${this._activeConferenceParticipants > 0 ? `🟢 ${this._activeConferenceParticipants} Station(en) im Gespräch` : 'Alle Tablets & Stationen gleichzeitig verbinden'}
+                  </div>
+                </div>
+              </div>
+              <button class="btn-video ${this._activeConferenceParticipants > 0 ? 'pulse-green' : ''}" id="btnJoinHauskonferenz" style="background: linear-gradient(135deg, #10b981, #059669); padding: 7px 14px; font-weight: 600;">
+                ${this._activeConferenceParticipants > 0 ? 'Beitreten 🚀' : 'Starten 🎙️'}
+              </button>
+            </div>
 
             ${localStations.length >= 2 ? `
               <div style="margin-bottom: 6px;">
@@ -2779,6 +3239,11 @@ class ChatAssistantCard extends HTMLElement {
         btnBc.onclick = () => this._startCall('all', 'Alle Stationen (Rundumruf)', 'video');
       }
 
+      const confBtn = this.shadowRoot.getElementById('btnJoinHauskonferenz');
+      if (confBtn) {
+        confBtn.onclick = () => this._startConference('hauskonferenz');
+      }
+
       const btnClr = this.shadowRoot.getElementById('btnClearHistory');
       if (btnClr) {
         btnClr.onclick = () => this._clearCallHistory();
@@ -3040,47 +3505,97 @@ class ChatAssistantCard extends HTMLElement {
       });
 
     } else if (this._call.state === 'connected') {
-      container.innerHTML = `
-        <div class="stage">
-          <div class="e2ee-tag">🔒 DTLS-SRTP E2EE ${this._call.is_room ? '(Raum-P2P)' : '(Lokal)'}</div>
-          <div class="door-toast" id="doorToast" style="display: none;">🔓 Haustür entriegelt! ✓</div>
-          <div class="door-toast" id="snapToast" style="display: none; background: rgba(30, 64, 175, 0.9);">📸 Schnappschuss archiviert! ✓</div>
+      if (this._isConference) {
+        container.innerHTML = `
+          <div class="stage conference-stage">
+            <div class="e2ee-tag">🔒 DTLS-SRTP E2EE Mesh • Hauskonferenz (${this._remoteStreams.size + 1} Stationen)</div>
+            <div class="door-toast" id="doorToast" style="display: none;">🔓 Haustür entriegelt! ✓</div>
+            <div class="door-toast" id="snapToast" style="display: none; background: rgba(30, 64, 175, 0.9);">📸 Schnappschuss archiviert! ✓</div>
 
-          <video id="remoteVideo" autoplay playsinline></video>
-          ${this._call.mode === 'video' ? `
-            <video id="localVideo" autoplay playsinline muted></video>
-          ` : ''}
+            <div class="conference-grid count-${Math.min(this._remoteStreams.size + 1, 6)}" id="conferenceGrid">
+              <div class="conf-tile conf-local-tile">
+                <video class="conf-video" id="localVideo" autoplay playsinline muted></video>
+                <div class="conf-tile-badge">📍 ${this._escape(this._stationName)} (Ich)</div>
+              </div>
+              ${Array.from(this._remoteStreams.entries()).map(([pid, info]) => `
+                <div class="conf-tile" id="tile-${pid}">
+                  <video class="conf-video" id="video-${pid}" autoplay playsinline></video>
+                  <div class="conf-tile-badge">👤 ${this._escape(info.peerName || pid)}</div>
+                </div>
+              `).join('')}
+            </div>
 
-          <div class="subtitles-box" id="subtitlesContainer"></div>
+            <div class="subtitles-box" id="subtitlesContainer"></div>
 
-          <div class="action-bar">
-            <button class="circle-btn" id="btnMute" title="Mikrofon stummschalten">🎙️</button>
-            ${this._call.mode === 'video' ? `
+            <div class="action-bar">
+              <button class="circle-btn" id="btnMute" title="Mikrofon stummschalten">🎙️</button>
               <button class="circle-btn" id="btnCamera" title="Kamera ein/aus">📷</button>
               <button class="circle-btn" id="btnSnapshot" title="Schnappschuss aufnehmen & archivieren">📸</button>
-            ` : ''}
-            ${this._config.door_entity ? `
-              <button class="circle-btn door-btn" id="btnDoorUnlock" title="Haustür öffnen">🔓</button>
-            ` : ''}
-            <button class="circle-btn" id="btnChatToggle" title="Chat & Bilder">💬</button>
-            <button class="circle-btn hangup" id="btnHangup" title="Auflegen">🔴</button>
-          </div>
+              ${this._config.door_entity ? `
+                <button class="circle-btn door-btn" id="btnDoorUnlock" title="Haustür öffnen">🔓</button>
+              ` : ''}
+              <button class="circle-btn" id="btnChatToggle" title="Chat & Bilder">💬</button>
+              <button class="circle-btn hangup" id="btnHangup" title="Konferenz verlassen">🔴</button>
+            </div>
 
-          <div class="chat-drawer" id="chatDrawer">
-            <div class="chat-top">
-              <span>💬 Chat & Bilder</span>
-              <button id="btnCloseChat" style="background: none; color: white; padding: 4px;">✕</button>
-            </div>
-            <div class="chat-list" id="chatList"></div>
-            <div class="chat-bottom">
-              <input type="file" id="fileInput" accept="image/*" style="display: none;" />
-              <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto aufnehmen / senden">📷</button>
-              <input type="text" id="chatInput" placeholder="Nachricht schreiben..." />
-              <button id="btnSend" class="btn-video" style="padding: 7px 11px;">➤</button>
+            <div class="chat-drawer" id="chatDrawer">
+              <div class="chat-top">
+                <span>💬 Konferenz-Chat & Bilder</span>
+                <button id="btnCloseChat" style="background: none; color: white; padding: 4px;">✕</button>
+              </div>
+              <div class="chat-list" id="chatList"></div>
+              <div class="chat-bottom">
+                <input type="file" id="fileInput" accept="image/*" style="display: none;" />
+                <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto aufnehmen / senden">📷</button>
+                <input type="text" id="chatInput" placeholder="Nachricht an alle schreiben..." />
+                <button id="btnSend" class="btn-video" style="padding: 7px 11px;">➤</button>
+              </div>
             </div>
           </div>
-        </div>
-      `;
+        `;
+      } else {
+        container.innerHTML = `
+          <div class="stage">
+            <div class="e2ee-tag">🔒 DTLS-SRTP E2EE ${this._call.is_room ? '(Raum-P2P)' : '(Lokal)'}</div>
+            <div class="door-toast" id="doorToast" style="display: none;">🔓 Haustür entriegelt! ✓</div>
+            <div class="door-toast" id="snapToast" style="display: none; background: rgba(30, 64, 175, 0.9);">📸 Schnappschuss archiviert! ✓</div>
+
+            <video id="remoteVideo" autoplay playsinline></video>
+            ${this._call.mode === 'video' ? `
+              <video id="localVideo" autoplay playsinline muted></video>
+            ` : ''}
+
+            <div class="subtitles-box" id="subtitlesContainer"></div>
+
+            <div class="action-bar">
+              <button class="circle-btn" id="btnMute" title="Mikrofon stummschalten">🎙️</button>
+              ${this._call.mode === 'video' ? `
+                <button class="circle-btn" id="btnCamera" title="Kamera ein/aus">📷</button>
+                <button class="circle-btn" id="btnSnapshot" title="Schnappschuss aufnehmen & archivieren">📸</button>
+              ` : ''}
+              ${this._config.door_entity ? `
+                <button class="circle-btn door-btn" id="btnDoorUnlock" title="Haustür öffnen">🔓</button>
+              ` : ''}
+              <button class="circle-btn" id="btnChatToggle" title="Chat & Bilder">💬</button>
+              <button class="circle-btn hangup" id="btnHangup" title="Auflegen">🔴</button>
+            </div>
+
+            <div class="chat-drawer" id="chatDrawer">
+              <div class="chat-top">
+                <span>💬 Chat & Bilder</span>
+                <button id="btnCloseChat" style="background: none; color: white; padding: 4px;">✕</button>
+              </div>
+              <div class="chat-list" id="chatList"></div>
+              <div class="chat-bottom">
+                <input type="file" id="fileInput" accept="image/*" style="display: none;" />
+                <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto aufnehmen / senden">📷</button>
+                <input type="text" id="chatInput" placeholder="Nachricht schreiben..." />
+                <button id="btnSend" class="btn-video" style="padding: 7px 11px;">➤</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }
 
       this._bindMediaElements();
       this._updateSubtitles();
@@ -3095,7 +3610,8 @@ class ChatAssistantCard extends HTMLElement {
         snapBtnCall.onclick = () => {
           const remoteVideo = this.shadowRoot.getElementById('remoteVideo');
           const localVideo = this.shadowRoot.getElementById('localVideo');
-          const targetVideo = (remoteVideo && remoteVideo.videoWidth > 0) ? remoteVideo : localVideo;
+          const confVideo = this.shadowRoot.querySelector('.conf-video');
+          const targetVideo = (remoteVideo && remoteVideo.videoWidth > 0) ? remoteVideo : (confVideo && confVideo.videoWidth > 0 ? confVideo : localVideo);
           if (targetVideo) {
             this._captureAndSaveSnapshot(targetVideo, 'manual');
             const toast = this.shadowRoot.getElementById('snapToast');
@@ -3179,7 +3695,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v1.8.0 geladen ',
+    '%c CHATASSISTANT %c v2.0.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

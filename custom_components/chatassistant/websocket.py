@@ -448,6 +448,68 @@ async def ws_delete_snapshot(
     connection.send_result(msg["id"], {"success": success})
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/conference_join",
+        vol.Required("station_id"): cv.string,
+        vol.Optional("conference_id", default="hauskonferenz"): cv.string,
+    }
+)
+@websocket_api.async_response
+async def ws_conference_join(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Join a multi-party conference mesh."""
+    manager = _get_manager(hass)
+    station_id = msg["station_id"]
+    conference_id = msg.get("conference_id", "hauskonferenz")
+    success, peers = manager.join_conference(station_id, conference_id)
+    connection.send_result(
+        msg["id"],
+        {"success": success, "conference_id": conference_id, "peers": peers},
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/conference_leave",
+        vol.Required("station_id"): cv.string,
+    }
+)
+@websocket_api.async_response
+async def ws_conference_leave(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Leave an active conference."""
+    manager = _get_manager(hass)
+    manager.leave_conference(msg["station_id"])
+    connection.send_result(msg["id"], {"success": True})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/get_conferences",
+    }
+)
+@websocket_api.async_response
+async def ws_get_conferences(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Retrieve active conferences and their participant counts."""
+    manager = _get_manager(hass)
+    confs = [
+        {"conference_id": conf_id, "participants": len(members)}
+        for conf_id, members in manager._conferences.items()
+    ]
+    connection.send_result(msg["id"], {"conferences": confs})
+
+
 def async_setup_websocket(hass: HomeAssistant) -> None:
     """Register all ChatAssistant WebSocket commands."""
     commands = [
@@ -464,6 +526,9 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_ping_remote,
         ws_save_snapshot,
         ws_delete_snapshot,
+        ws_conference_join,
+        ws_conference_leave,
+        ws_get_conferences,
     ]
     for cmd in commands:
         try:

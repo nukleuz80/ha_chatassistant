@@ -16,6 +16,7 @@
 
 ### 🛡️ Hauptmerkmale
 
+* **👥 Mehrteilnehmer-Konferenz (WebRTC Mesh & Multi-Video-Grid):** Gruppen-Videoanrufe zwischen 3+ Wandtablets und Dashboards im Haus mit dynamischem 1x1, 1x2, 2x2 oder 3x2 Video-Grid und 1-Klick-Beitritt („Hauskonferenz“) ganz ohne externen SFU/Media-Server.
 * **🔒 Ende-zu-Ende-Verschlüsselung (E2EE):** Bild und Ton werden standardmäßig per **DTLS-SRTP** hardwarenah auf den Endgeräten verschlüsselt. Kein Videostrom passiert je fremde Cloud-Server.
 * **🔐 Anonymer Raum-Code & Magic Invite (Ohne Nabu Casa URL):** Wer seine persönliche Nabu Casa Cloud-URL oder DuckDNS-Domain nicht herausgeben möchte, nutzt einfach einen geheimen Raum-Code (z. B. `kumpel-chat-2026`). Das Signaling läuft anonym über den weltweiten Broker `0.peerjs.com` – völlig ohne Nabu-Casa- oder IP-Offenlegung!
 * **🌐 Weltweite Remote-Verbindung (Nabu Casa Cloud):** Zwei getrennte Home-Assistant-Instanzen können sich über das Internet direkt miteinander verbinden. Perfekt, um mit Freunden oder Familie sicher und privat per Video zu sprechen.

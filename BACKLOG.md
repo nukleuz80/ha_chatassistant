@@ -20,7 +20,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Mobile** | **Mobile Companion Push Wakeup** | Actionable push notifications with snapshot preview on iOS/Android | `v1.4.0` | ✅ Completed |
 | **P3 – Comfort** | **Do Not Disturb (DND) & Sleep Mode** | Time-based muting of specific stations (nursery/bedroom) | `v1.4.0` | ✅ Completed |
 | **P3 – Audio/DSP** | **Hardware Echo Cancellation (AEC)** | Tuned WebRTC audio constraints & calibration for tablets | `v1.4.0` | ✅ Completed |
-| **P4 – Scale** | **Multi-Party Conference** | Group video calls with 3+ intercom stations | `v2.0.0` | 🚀 Ready (Next Step) |
+| **P4 – Scale** | **Multi-Party Conference** | Group video calls with 3+ intercom stations | `v2.0.0` | ✅ Completed |
 | **P4 – AI** | **AI Call Transcription Summary** | Local LLM summary of missed visitor voice messages via Assist | `v1.8.0` | ✅ Completed |
 
 ---

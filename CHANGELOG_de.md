@@ -4,6 +4,31 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.0.0] - 2026-11-23
+
+### 👥 Mehrteilnehmer-Konferenz (Multi-Party WebRTC Mesh Intercom & Multi-Video-Grid)
+* **WebRTC Full-Mesh Hauskonferenz:**
+  * Unterstützt gleichzeitige Gruppen-Video- und Audiokonferenzen zwischen 3+ Wandtablets, Smartphones und Dashboards im Haus ohne externen SFU/Media-Server.
+  * Jede Station teilt ihre lokale Kamera/Mikrofon-Spur (`_localStream`) nahtlos über individuelle DTLS-SRTP E2EE Peer-Verbindungen zu allen anderen Konferenzteilnehmern.
+* **Dynamisches Responsive Multi-Video-Grid:**
+  * Intelligentes Grid-Layout in `chatassistant-card.js`, das sich automatisch an die Teilnehmerzahl anpasst:
+    * 1 Teilnehmer: 1x1 Vollbildansicht
+    * 2 Teilnehmer: 1x2 Zweispalten-Ansicht (responsive Umschaltung auf Mobilgeräten)
+    * 3–4 Teilnehmer: 2x2 Kachel-Grid
+    * 5–6 Teilnehmer: 3x2 Breitwand-Grid
+  * Jeder Teilnehmer erhält eine edle Pro-Card-Kachel (`.conf-tile`) mit Live-Video, Teilnehmer-Badge (`📍 Name`) und optionalem Sprecher-Indikator.
+* **1-Klick Konferenz-Beitritt („Hauskonferenz“):**
+  * Prominentes Pro Card Banner im Stationen-Tab (`👥 Hauskonferenz`) mit Live-Teilnehmerzähler (`🟢 X Stationen im Gespräch`) und animiertem Statusindikator (`pulse-green`).
+  * Beitritt und Verlassen mit einem Klick ohne manuelle Wählprozeduren.
+* **Konferenz-Signaling & WebSocket-Protokoll:**
+  * Neue WebSocket-Befehle `chatassistant/conference_join`, `chatassistant/conference_leave` und `chatassistant/get_conferences`.
+  * Automatische Benachrichtigung aller Stationen bei Beitritt (`conference_peer_joined`), Verlassen (`conference_peer_left`) oder Statuswechsel (`conference_state_updated`).
+  * Automatische Gruppen-Weiterleitung von Chat-Nachrichten und Live-Transkriptionen an alle Konferenzteilnehmer.
+* **100% Abwärtskompatibilität:**
+  * 1:1 P2P-Direktrufe, Anonymer Raum-Code, Türklingel-Schnappschüsse, KI-Zusammenfassungen und Messenger-Bridges bleiben vollständig und unverändert betriebsbereit.
+
+---
+
 ## [1.8.0] - 2026-11-23
 
 ### ✨ KI-Gesprächszusammenfassung via Home Assistant Assist & LLMs (P4)

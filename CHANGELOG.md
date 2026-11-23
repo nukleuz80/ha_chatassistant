@@ -4,6 +4,31 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.0.0] - 2026-11-23
+
+### 👥 Multi-Party Intercom Conference (WebRTC Mesh & Multi-Video Grid)
+* **WebRTC Full-Mesh House Conference:**
+  * Multi-station group video and audio conference supporting 3+ wall tablets, smartphones, and dashboards simultaneously without external SFU or media servers.
+  * Every station shares its single local camera/microphone media stream (`_localStream`) seamlessly across individual DTLS-SRTP E2EE peer connections with all conference participants.
+* **Dynamic Responsive Multi-Video Grid:**
+  * Adaptive CSS grid layout in `chatassistant-card.js` scaling fluidly based on active participant count:
+    * 1 participant: 1x1 full-stage
+    * 2 participants: 1x2 dual-column layout (responsive wrap on mobile screens)
+    * 3–4 participants: 2x2 grid
+    * 5–6 participants: 3x2 wide grid
+  * Each participant features a sleek Pro Card tile (`.conf-tile`) with live video, station badges (`📍 Name`), and speaker indicators.
+* **1-Click Conference Action Banner ("Hauskonferenz"):**
+  * Prominent Pro Card action banner in the stations tab (`👥 Hauskonferenz`) displaying live participant counts (`🟢 X station(s) active`) and animated pulse indicators (`pulse-green`).
+  * 1-click start or join without manual dialing.
+* **Conference Signaling & WebSocket Protocol:**
+  * New WebSocket commands: `chatassistant/conference_join`, `chatassistant/conference_leave`, and `chatassistant/get_conferences`.
+  * Real-time participant state dispatching (`conference_peer_joined`, `conference_peer_left`, `conference_state_updated`).
+  * Automatic multi-party broadcast of in-call chat messages and live transcriptions to all conference participants.
+* **Full Backward Compatibility:**
+  * 1:1 P2P direct calls, Anonymous Room-Codes, Doorbell snapshot archiving, AI summaries, and Messenger bridges remain 100% operational.
+
+---
+
 ## [1.8.0] - 2026-11-23
 
 ### ✨ AI Conversation Summary via Home Assistant Assist & LLMs (P4)

@@ -44,6 +44,7 @@ from .const import (
     SIGNAL_STATION_UPDATED,
     SIGNAL_SUMMARY_UPDATED,
     STATUS_CONNECTED,
+    STATUS_CONFERENCE,
     STATUS_DND,
     STATUS_ENDED,
     STATUS_IDLE,
@@ -63,6 +64,7 @@ class SessionManager:
         self.hass = hass
         self._stations: dict[str, StationInfo] = {}
         self._sessions: dict[str, CallSession] = {}
+        self._conferences: dict[str, set[str]] = {}
 
         # Remote Federation Config
         self.remote_enabled: bool = False
@@ -714,11 +716,103 @@ class SessionManager:
         """Unregister a station on disconnect."""
         if station_id in self._stations and not self._stations[station_id].is_remote:
             station = self._stations[station_id]
+            if station.conference_id:
+                self.leave_conference(station_id)
             if station.current_peer_id:
                 self.end_call(station_id, reason="peer_disconnected")
             del self._stations[station_id]
             _LOGGER.debug("Station unregistered: %s", station_id)
             self.broadcast_station_list()
+
+    def join_conference(
+        self, station_id: str, conference_id: str = "hauskonferenz"
+    ) -> tuple[bool, list[dict[str, Any]]]:
+        """Join a multi-party mesh conference."""
+        station = self.get_station(station_id)
+        if not station or station.is_remote:
+            return False, []
+
+        if station.conference_id and station.conference_id != conference_id:
+            self.leave_conference(station_id)
+
+        station.status = STATUS_CONFERENCE
+        station.conference_id = conference_id
+
+        if conference_id not in self._conferences:
+            self._conferences[conference_id] = set()
+
+        existing_peers = [
+            {"peer_id": peer_id, "peer_name": s.name}
+            for peer_id in self._conferences[conference_id]
+            if (s := self.get_station(peer_id)) and s.status == STATUS_CONFERENCE
+        ]
+
+        self._conferences[conference_id].add(station_id)
+
+        for peer in existing_peers:
+            self.send_to_station(
+                peer["peer_id"],
+                {
+                    "event_type": "conference_peer_joined",
+                    "peer_id": station_id,
+                    "peer_name": station.name,
+                    "conference_id": conference_id,
+                },
+            )
+
+        self.broadcast_conference_state(conference_id)
+        self.broadcast_station_list()
+        _LOGGER.info(
+            "Station %s joined conference '%s' (%d participants)",
+            station.name,
+            conference_id,
+            len(self._conferences[conference_id]),
+        )
+        return True, existing_peers
+
+    def leave_conference(self, station_id: str) -> None:
+        """Leave a multi-party mesh conference."""
+        station = self.get_station(station_id)
+        if not station or not station.conference_id:
+            return
+
+        conference_id = station.conference_id
+        station.status = STATUS_IDLE
+        station.conference_id = None
+
+        if conference_id in self._conferences:
+            self._conferences[conference_id].discard(station_id)
+            remaining_count = len(self._conferences[conference_id])
+
+            for peer_id in self._conferences[conference_id]:
+                self.send_to_station(
+                    peer_id,
+                    {
+                        "event_type": "conference_peer_left",
+                        "peer_id": station_id,
+                        "conference_id": conference_id,
+                    },
+                )
+
+            if remaining_count == 0:
+                del self._conferences[conference_id]
+
+        self.broadcast_conference_state(conference_id)
+        self.broadcast_station_list()
+        _LOGGER.info("Station %s left conference '%s'", station.name, conference_id)
+
+    def broadcast_conference_state(self, conference_id: str) -> None:
+        """Notify all registered local stations about conference activity."""
+        participants = len(self._conferences.get(conference_id, set()))
+        payload = {
+            "event_type": "conference_state_updated",
+            "conference_id": conference_id,
+            "participants": participants,
+            "active": participants > 0,
+        }
+        for s in self._stations.values():
+            if not s.is_remote:
+                self.send_to_station(s.station_id, payload)
 
     def set_station_subscription(self, station_id: str, sub_id: int) -> None:
         """Store the event subscription ID for push messages."""
@@ -906,8 +1000,34 @@ class SessionManager:
 
         if not callee:
             return False, f"Zielstation '{callee_id}' ist nicht erreichbar."
-        if callee.status != STATUS_IDLE:
+
+        # Check for multi-party conference mesh calling
+        is_conference = (
+            caller
+            and caller.status == STATUS_CONFERENCE
+            and callee.status == STATUS_CONFERENCE
+            and caller.conference_id
+            and caller.conference_id == callee.conference_id
+        )
+
+        if not is_conference and callee.status != STATUS_IDLE:
             return False, f"Zielstation '{callee_id}' ist momentan besetzt."
+
+        if is_conference:
+            self.send_to_station(
+                callee.station_id,
+                {
+                    "event_type": "incoming_call",
+                    "session_id": f"conf_{caller_id}_{callee_id}",
+                    "caller_id": caller_id,
+                    "caller_name": caller.name if caller else caller_id,
+                    "call_mode": call_mode,
+                    "sdp": sdp,
+                    "is_conference": True,
+                    "conference_id": caller.conference_id,
+                },
+            )
+            return True, f"conf_{caller_id}_{callee_id}"
 
         session_id = f"call_{caller_id}_{callee_id}_{int(time.time())}"
         session = CallSession(
@@ -993,6 +1113,30 @@ class SessionManager:
 
         if not caller and caller_id != REMOTE_PARTNER_ID:
             return False
+
+        # Multi-party conference mesh answer
+        is_conference = (
+            caller
+            and callee
+            and caller.status == STATUS_CONFERENCE
+            and callee.status == STATUS_CONFERENCE
+            and caller.conference_id
+            and caller.conference_id == callee.conference_id
+        )
+
+        if is_conference:
+            self.send_to_station(
+                caller_id,
+                {
+                    "event_type": "call_answered",
+                    "callee_id": callee_id,
+                    "accepted_mode": accepted_mode,
+                    "sdp": sdp,
+                    "is_conference": True,
+                    "conference_id": caller.conference_id,
+                },
+            )
+            return True
 
         if caller and caller.current_peer_id == "all":
             caller.current_peer_id = callee_id
@@ -1239,31 +1383,49 @@ class SessionManager:
         timestamp: float,
     ) -> None:
         """Forward a chat message or photo to peer (local or remote)."""
-        target = self.get_station(target_id)
-        if target and target.is_remote:
-            self.hass.async_create_task(
-                self.async_send_to_remote(
-                    "chat_message",
+        sender_station = self.get_station(sender_id)
+        if sender_station and sender_station.conference_id:
+            conf_id = sender_station.conference_id
+            for peer_id in self._conferences.get(conf_id, set()):
+                if peer_id != sender_id:
+                    self.send_to_station(
+                        peer_id,
+                        {
+                            "event_type": "chat_message",
+                            "sender_id": sender_id,
+                            "sender_name": sender_station.name,
+                            "text": text,
+                            "image": image,
+                            "timestamp": timestamp,
+                            "is_conference": True,
+                        },
+                    )
+        else:
+            target = self.get_station(target_id)
+            if target and target.is_remote:
+                self.hass.async_create_task(
+                    self.async_send_to_remote(
+                        "chat_message",
+                        {
+                            "sender_id": sender_id,
+                            "text": text,
+                            "image": image,
+                            "timestamp": timestamp,
+                        },
+                        target_url=target.remote_url,
+                    )
+                )
+            else:
+                self.send_to_station(
+                    target_id,
                     {
+                        "event_type": "chat_message",
                         "sender_id": sender_id,
                         "text": text,
                         "image": image,
                         "timestamp": timestamp,
                     },
-                    target_url=target.remote_url,
                 )
-            )
-        else:
-            self.send_to_station(
-                target_id,
-                {
-                    "event_type": "chat_message",
-                    "sender_id": sender_id,
-                    "text": text,
-                    "image": image,
-                    "timestamp": timestamp,
-                },
-            )
 
         if text:
             station = self.get_station(sender_id)
@@ -1292,15 +1454,32 @@ class SessionManager:
         self, sender_id: str, target_id: str, text: str, is_final: bool
     ) -> None:
         """Forward speech transcription subtitles to peer (local or remote)."""
+        station = self.get_station(sender_id)
+        sender_name = station.name if station else sender_id
+
         if text and is_final:
-            station = self.get_station(sender_id)
-            sender_name = station.name if station else sender_id
             pair_key = self._get_pair_key(sender_id, target_id)
             if pair_key not in self._session_transcripts:
                 self._session_transcripts[pair_key] = []
             self._session_transcripts[pair_key].append(
                 {"sender": sender_name, "text": text.strip(), "time": time.time()}
             )
+
+        if station and station.conference_id:
+            conf_id = station.conference_id
+            for peer_id in self._conferences.get(conf_id, set()):
+                if peer_id != sender_id:
+                    self.send_to_station(
+                        peer_id,
+                        {
+                            "event_type": "transcription",
+                            "sender_id": sender_id,
+                            "text": text,
+                            "is_final": is_final,
+                            "is_conference": True,
+                        },
+                    )
+            return
 
         target = self.get_station(target_id)
         if target and target.is_remote:

@@ -8,6 +8,7 @@ STATUS_IDLE = "idle"
 STATUS_DND = "dnd"
 STATUS_RINGING = "ringing"
 STATUS_CONNECTED = "connected"
+STATUS_CONFERENCE = "conference"
 STATUS_ENDED = "ended"
 
 # Call Modes

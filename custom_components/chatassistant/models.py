@@ -24,6 +24,7 @@ class StationInfo:
     is_remote: bool = False
     remote_url: str | None = None
     dnd: bool = False
+    conference_id: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to JSON-serializable dictionary."""
@@ -36,6 +37,7 @@ class StationInfo:
             "is_remote": self.is_remote,
             "remote_url": self.remote_url,
             "dnd": self.dnd,
+            "conference_id": self.conference_id,
         }
 
 
