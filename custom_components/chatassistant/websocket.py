@@ -391,17 +391,26 @@ async def ws_save_snapshot(
         {"success": True, "url": url, "filename": filename},
     )
 
-    # Relay snapshot to Telegram bridge if configured
+    # Relay snapshot to messenger bridges if configured
     try:
         manager = _get_manager(hass)
         peer_name = msg.get("peer_name") or "Besucher"
         history_dir = hass.config.path("www", "chatassistant", "history")
         filepath = os.path.join(history_dir, filename)
-        hass.async_create_task(
-            manager.async_send_telegram_snapshot(filepath, peer_name)
-        )
+        if manager.telegram_enabled and manager.telegram_send_snapshot:
+            hass.async_create_task(
+                manager.async_send_telegram_snapshot(filepath, peer_name)
+            )
+        if manager.whatsapp_enabled and manager.whatsapp_send_snapshot:
+            hass.async_create_task(
+                manager.async_send_whatsapp_snapshot(filepath, peer_name)
+            )
+        if manager.signal_enabled and manager.signal_send_snapshot:
+            hass.async_create_task(
+                manager.async_send_signal_snapshot(filepath, peer_name)
+            )
     except Exception as err:
-        _LOGGER.debug("Telegram snapshot task error: %s", err)
+        _LOGGER.debug("Snapshot messenger relay error: %s", err)
 
 
 @websocket_api.websocket_command(

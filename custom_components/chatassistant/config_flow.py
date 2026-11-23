@@ -17,9 +17,17 @@ from .const import (
     CONF_ROOM_ID,
     CONF_ROOM_NAME,
     CONF_SHARED_SECRET,
+    CONF_SIGNAL_ENABLED,
+    CONF_SIGNAL_NOTIFY_SERVICE,
+    CONF_SIGNAL_RECIPIENT,
+    CONF_SIGNAL_SEND_SNAPSHOT,
     CONF_TELEGRAM_CHAT_ID,
     CONF_TELEGRAM_ENABLED,
     CONF_TELEGRAM_SEND_SNAPSHOT,
+    CONF_WHATSAPP_ENABLED,
+    CONF_WHATSAPP_NOTIFY_SERVICE,
+    CONF_WHATSAPP_RECIPIENT,
+    CONF_WHATSAPP_SEND_SNAPSHOT,
     DEFAULT_REMOTE_NAME,
     DOMAIN,
 )
@@ -131,6 +139,38 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(
                     CONF_TELEGRAM_SEND_SNAPSHOT,
                     default=current_options.get(CONF_TELEGRAM_SEND_SNAPSHOT, True),
+                ): bool,
+                vol.Optional(
+                    CONF_WHATSAPP_ENABLED,
+                    default=current_options.get(CONF_WHATSAPP_ENABLED, False),
+                ): bool,
+                vol.Optional(
+                    CONF_WHATSAPP_NOTIFY_SERVICE,
+                    default=current_options.get(CONF_WHATSAPP_NOTIFY_SERVICE, "notify.whatsapp"),
+                ): str,
+                vol.Optional(
+                    CONF_WHATSAPP_RECIPIENT,
+                    default=current_options.get(CONF_WHATSAPP_RECIPIENT, ""),
+                ): str,
+                vol.Optional(
+                    CONF_WHATSAPP_SEND_SNAPSHOT,
+                    default=current_options.get(CONF_WHATSAPP_SEND_SNAPSHOT, True),
+                ): bool,
+                vol.Optional(
+                    CONF_SIGNAL_ENABLED,
+                    default=current_options.get(CONF_SIGNAL_ENABLED, False),
+                ): bool,
+                vol.Optional(
+                    CONF_SIGNAL_NOTIFY_SERVICE,
+                    default=current_options.get(CONF_SIGNAL_NOTIFY_SERVICE, "notify.signal"),
+                ): str,
+                vol.Optional(
+                    CONF_SIGNAL_RECIPIENT,
+                    default=current_options.get(CONF_SIGNAL_RECIPIENT, ""),
+                ): str,
+                vol.Optional(
+                    CONF_SIGNAL_SEND_SNAPSHOT,
+                    default=current_options.get(CONF_SIGNAL_SEND_SNAPSHOT, True),
                 ): bool,
             }
         )

@@ -22,9 +22,9 @@
 * **🤝 Beidseitige Zustimmung („Mutual Consent“):** Bei einem Anruf klingelt das Zielgerät. Kamera und Mikrofon werden erst nach Klick auf **`[Mit Video annehmen]`** oder **`[Nur Audio annehmen]`** aktiviert.
 * **🎥 HD-Video mit Picture-in-Picture (PiP):** Großes Bild des Gesprächspartners plus frei schwebendes eigenes Vorschaubild.
 * **🎙️ Live-Transkription (Untertitel):** Gesprochene Sätze beider Teilnehmer werden in Echtzeit erkannt und als dynamischer Untertitel-Ticker über dem Videobild eingeblendet.
-* **✈️ Telegram Chat-Brücke (Bi-direktional):** Bei Türklingel- oder Anruf-Events wird auf Wunsch automatisch ein Schnappschuss an deinen Telegram-Bot gesendet – komplett mit interaktiven Inline-Aktionsbuttons (*📦 Paket ablegen*, *⏳ Gleich da*, *🔓 Haustür öffnen*, *🚫 Beenden*). Antwortest du auf Telegram per Text, erscheint die Nachricht sofort im Video-Chat-Drawer mit blauem Telegram-Badge!
+* **✈️ Universelle Messenger-Bridges (Telegram, WhatsApp, Signal):** Eingehende Nachrichten aus Telegram, WhatsApp (`notify.whatsapp`) oder Signal (`notify.signal`) werden live in den Video-Chat-Drawer aller Wandstationen eingespeist (mit stylishen Pro-Badges). Bei Türklingel-Events wird automatisch ein Besucher-Foto an alle konfigurierten Messenger versendet. Im Chat-Drawer verfasste Antworten werden automatisch an die Messenger zurückgespiegelt.
 * **🎨 WashData / Bubble Card Pro Layout-Modi:** Wähle zwischen `layout: tile` (kompakte 1-Zeilen-Kachel im Pro Card / Bubble Card Stil mit Live-Status, 1-Click DND, Anruf-Button und Expander `⛶`), `detail` (klassische Intercom-Konsole) und `panel` (großflächiges Wandtablet-Display).
-* **💬 Text- & Bild-Chat:** Ausklappbarer Drawer für Textnachrichten und Kamera-Schnappschüsse direkt während des Gesprächs.
+* **💬 Text- & Bild-Chat mit Service `chatassistant.send_broadcast_message`:** Ausklappbarer Drawer für Textnachrichten und Kamera-Schnappschüsse direkt während des Gesprächs, inklusive externer Einspeisung aus Home Assistant Automationen.
 * **📊 Home-Assistant-Entitäten:**
   * `sensor.chatassistant_online_stations`: Anzahl und Namen verbundener Stationen.
   * `sensor.chatassistant_active_calls`: Aktuell laufende Gespräche.
@@ -141,7 +141,7 @@ Das Projekt ist strikt modular aufgebaut:
    chatassistant:
    ```
 4. Ressource in Home Assistant registrieren:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=1.6.0`
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=1.7.0`
    * **Typ:** `JavaScript-Modul`
 5. Home Assistant neu starten.
 

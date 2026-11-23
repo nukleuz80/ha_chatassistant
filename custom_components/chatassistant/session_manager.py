@@ -20,9 +20,17 @@ from .const import (
     CONF_ROOM_ID,
     CONF_ROOM_NAME,
     CONF_SHARED_SECRET,
+    CONF_SIGNAL_ENABLED,
+    CONF_SIGNAL_NOTIFY_SERVICE,
+    CONF_SIGNAL_RECIPIENT,
+    CONF_SIGNAL_SEND_SNAPSHOT,
     CONF_TELEGRAM_CHAT_ID,
     CONF_TELEGRAM_ENABLED,
     CONF_TELEGRAM_SEND_SNAPSHOT,
+    CONF_WHATSAPP_ENABLED,
+    CONF_WHATSAPP_NOTIFY_SERVICE,
+    CONF_WHATSAPP_RECIPIENT,
+    CONF_WHATSAPP_SEND_SNAPSHOT,
     DEFAULT_REMOTE_NAME,
     DOMAIN,
     HEADER_AUTH_KEY,
@@ -67,6 +75,21 @@ class SessionManager:
         self.telegram_send_snapshot: bool = True
         self._telegram_unsub: list[Callable[[], None]] = []
 
+        # WhatsApp Chat Bridge Config
+        self.whatsapp_enabled: bool = False
+        self.whatsapp_notify_service: str = "notify.whatsapp"
+        self.whatsapp_recipient: str = ""
+        self.whatsapp_send_snapshot: bool = True
+        self._whatsapp_unsub: list[Callable[[], None]] = []
+
+        # Signal Chat Bridge Config
+        self.signal_enabled: bool = False
+        self.signal_notify_service: str = "notify.signal"
+        self.signal_recipient: str = ""
+        self.signal_send_snapshot: bool = True
+        self._signal_unsub: list[Callable[[], None]] = []
+        self._generic_msg_unsub: Callable[[], None] | None = None
+
     def update_config(self, options: dict[str, Any]) -> None:
         """Update federation configuration from Options Flow or entry data."""
         self.remote_enabled = options.get(CONF_REMOTE_ENABLED, False)
@@ -82,6 +105,19 @@ class SessionManager:
         self.telegram_chat_id = str(options.get(CONF_TELEGRAM_CHAT_ID) or "").strip()
         self.telegram_send_snapshot = options.get(CONF_TELEGRAM_SEND_SNAPSHOT, True)
         self._setup_telegram_listeners()
+
+        self.whatsapp_enabled = options.get(CONF_WHATSAPP_ENABLED, False)
+        self.whatsapp_notify_service = str(options.get(CONF_WHATSAPP_NOTIFY_SERVICE) or "notify.whatsapp").strip()
+        self.whatsapp_recipient = str(options.get(CONF_WHATSAPP_RECIPIENT) or "").strip()
+        self.whatsapp_send_snapshot = options.get(CONF_WHATSAPP_SEND_SNAPSHOT, True)
+        self._setup_whatsapp_listeners()
+
+        self.signal_enabled = options.get(CONF_SIGNAL_ENABLED, False)
+        self.signal_notify_service = str(options.get(CONF_SIGNAL_NOTIFY_SERVICE) or "notify.signal").strip()
+        self.signal_recipient = str(options.get(CONF_SIGNAL_RECIPIENT) or "").strip()
+        self.signal_send_snapshot = options.get(CONF_SIGNAL_SEND_SNAPSHOT, True)
+        self._setup_signal_listeners()
+        self._setup_generic_listener()
 
         self.sync_remote_station()
         if self.remote_enabled and self.remote_url and self.shared_secret:
@@ -212,6 +248,7 @@ class SessionManager:
             "image": None,
             "timestamp": time.time(),
             "is_telegram": True,
+            "platform": "telegram",
         }
         for station in self._stations.values():
             if not station.is_remote:
@@ -322,6 +359,207 @@ class SessionManager:
             _LOGGER.info("Visitor snapshot sent to Telegram (%s)", filepath)
         except Exception as err:
             _LOGGER.warning("Could not send Telegram snapshot: %s", err)
+
+    def _setup_whatsapp_listeners(self) -> None:
+        """Manage Home Assistant event subscriptions for incoming WhatsApp events."""
+        for unsub in self._whatsapp_unsub:
+            try:
+                unsub()
+            except Exception:
+                pass
+        self._whatsapp_unsub.clear()
+
+        if self.whatsapp_enabled:
+            self._whatsapp_unsub.append(
+                self.hass.bus.async_listen("whatsapp_text", self._async_handle_whatsapp_text)
+            )
+            _LOGGER.info(
+                "ChatAssistant WhatsApp bridge activated (service: %s, target: %s)",
+                self.whatsapp_notify_service,
+                self.whatsapp_recipient or "all",
+            )
+
+    async def _async_handle_whatsapp_text(self, event: Event) -> None:
+        """Relay incoming text from WhatsApp to active ChatAssistant stations."""
+        if not self.whatsapp_enabled:
+            return
+        sender = event.data.get("sender") or event.data.get("from") or event.data.get("phone") or "WhatsApp"
+        if self.whatsapp_recipient and str(sender).replace("+", "").replace(" ", "") != self.whatsapp_recipient.replace("+", "").replace(" ", ""):
+            _LOGGER.debug("WhatsApp message from non-configured sender ignored: %s", sender)
+            return
+
+        text = event.data.get("text") or event.data.get("message") or event.data.get("body", "")
+        if not text:
+            return
+
+        self.broadcast_chat_message(text=text, sender_name=str(sender), platform="whatsapp")
+
+    def _setup_signal_listeners(self) -> None:
+        """Manage Home Assistant event subscriptions for incoming Signal events."""
+        for unsub in self._signal_unsub:
+            try:
+                unsub()
+            except Exception:
+                pass
+        self._signal_unsub.clear()
+
+        if self.signal_enabled:
+            self._signal_unsub.append(
+                self.hass.bus.async_listen("signal_text", self._async_handle_signal_text)
+            )
+            _LOGGER.info(
+                "ChatAssistant Signal bridge activated (service: %s, target: %s)",
+                self.signal_notify_service,
+                self.signal_recipient or "all",
+            )
+
+    async def _async_handle_signal_text(self, event: Event) -> None:
+        """Relay incoming text from Signal to active ChatAssistant stations."""
+        if not self.signal_enabled:
+            return
+        sender = event.data.get("sender") or event.data.get("sender_number") or "Signal"
+        if self.signal_recipient and str(sender).replace("+", "").replace(" ", "") != self.signal_recipient.replace("+", "").replace(" ", ""):
+            _LOGGER.debug("Signal message from non-configured sender ignored: %s", sender)
+            return
+
+        text = event.data.get("text") or event.data.get("message", "")
+        if not text:
+            return
+
+        self.broadcast_chat_message(text=text, sender_name=str(sender), platform="signal")
+
+    def _setup_generic_listener(self) -> None:
+        """Listen for generic chatassistant_incoming_message events."""
+        if self._generic_msg_unsub:
+            try:
+                self._generic_msg_unsub()
+            except Exception:
+                pass
+            self._generic_msg_unsub = None
+
+        self._generic_msg_unsub = self.hass.bus.async_listen(
+            "chatassistant_incoming_message", self._async_handle_generic_incoming
+        )
+
+    async def _async_handle_generic_incoming(self, event: Event) -> None:
+        """Handle incoming broadcast message event from automation or webhook."""
+        text = event.data.get("text") or event.data.get("message")
+        if not text:
+            return
+        platform = str(event.data.get("platform", "system")).lower()
+        sender = str(event.data.get("sender") or platform.capitalize())
+        self.broadcast_chat_message(text=text, sender_name=sender, platform=platform)
+
+    def broadcast_chat_message(
+        self, text: str, sender_name: str = "System", platform: str = "system"
+    ) -> None:
+        """Broadcast a chat message with platform badge to all active local stations."""
+        icon = (
+            "🟢 " if platform == "whatsapp"
+            else ("🔵 " if platform == "signal"
+            else ("✈️ " if platform == "telegram"
+            else "⚡ "))
+        )
+        payload = {
+            "event_type": "chat_message",
+            "sender_id": platform,
+            "sender_name": f"{icon}{sender_name}",
+            "text": text,
+            "image": None,
+            "timestamp": time.time(),
+            "platform": platform,
+            "is_telegram": platform == "telegram",
+            "is_whatsapp": platform == "whatsapp",
+            "is_signal": platform == "signal",
+        }
+        for station in self._stations.values():
+            if not station.is_remote:
+                self.send_to_station(station.station_id, payload)
+
+    async def async_send_whatsapp_message(self, text: str, sender_name: str = "") -> None:
+        """Send an outgoing chat message to WhatsApp."""
+        if not self.whatsapp_enabled or not self.whatsapp_notify_service:
+            return
+        try:
+            parts = self.whatsapp_notify_service.strip().split(".", 1)
+            domain = parts[0] if len(parts) > 1 else "notify"
+            service = parts[1] if len(parts) > 1 else parts[0]
+            msg_text = f"💬 *{sender_name}*: {text}" if sender_name else text
+            service_data: dict[str, Any] = {"message": msg_text}
+            if self.whatsapp_recipient:
+                service_data["target"] = self.whatsapp_recipient
+            await self.hass.services.async_call(domain, service, service_data)
+            _LOGGER.info("Outgoing message dispatched to WhatsApp via %s", self.whatsapp_notify_service)
+        except Exception as err:
+            _LOGGER.warning("Could not send WhatsApp message: %s", err)
+
+    async def async_send_whatsapp_snapshot(
+        self, filepath: str, peer_name: str = "Besucher"
+    ) -> None:
+        """Send visitor photo to WhatsApp."""
+        if not self.whatsapp_enabled or not self.whatsapp_send_snapshot or not self.whatsapp_notify_service:
+            return
+        try:
+            parts = self.whatsapp_notify_service.strip().split(".", 1)
+            domain = parts[0] if len(parts) > 1 else "notify"
+            service = parts[1] if len(parts) > 1 else parts[0]
+            time_str = time.strftime("%H:%M:%S")
+            caption = f"🔔 Besucher an Station {peer_name} ({time_str} Uhr)"
+            service_data: dict[str, Any] = {
+                "message": caption,
+                "data": {
+                    "image": filepath,
+                    "photo": [{"file": filepath}],
+                },
+            }
+            if self.whatsapp_recipient:
+                service_data["target"] = self.whatsapp_recipient
+            await self.hass.services.async_call(domain, service, service_data)
+            _LOGGER.info("Visitor snapshot dispatched to WhatsApp (%s)", filepath)
+        except Exception as err:
+            _LOGGER.warning("Could not send WhatsApp snapshot: %s", err)
+
+    async def async_send_signal_message(self, text: str, sender_name: str = "") -> None:
+        """Send an outgoing chat message to Signal."""
+        if not self.signal_enabled or not self.signal_notify_service:
+            return
+        try:
+            parts = self.signal_notify_service.strip().split(".", 1)
+            domain = parts[0] if len(parts) > 1 else "notify"
+            service = parts[1] if len(parts) > 1 else parts[0]
+            msg_text = f"💬 {sender_name}: {text}" if sender_name else text
+            service_data: dict[str, Any] = {"message": msg_text}
+            if self.signal_recipient:
+                service_data["target"] = [self.signal_recipient]
+            await self.hass.services.async_call(domain, service, service_data)
+            _LOGGER.info("Outgoing message dispatched to Signal via %s", self.signal_notify_service)
+        except Exception as err:
+            _LOGGER.warning("Could not send Signal message: %s", err)
+
+    async def async_send_signal_snapshot(
+        self, filepath: str, peer_name: str = "Besucher"
+    ) -> None:
+        """Send visitor photo to Signal."""
+        if not self.signal_enabled or not self.signal_send_snapshot or not self.signal_notify_service:
+            return
+        try:
+            parts = self.signal_notify_service.strip().split(".", 1)
+            domain = parts[0] if len(parts) > 1 else "notify"
+            service = parts[1] if len(parts) > 1 else parts[0]
+            time_str = time.strftime("%H:%M:%S")
+            caption = f"🔔 Besucher an Station {peer_name} ({time_str} Uhr)"
+            service_data: dict[str, Any] = {
+                "message": caption,
+                "data": {
+                    "file": filepath,
+                },
+            }
+            if self.signal_recipient:
+                service_data["target"] = [self.signal_recipient]
+            await self.hass.services.async_call(domain, service, service_data)
+            _LOGGER.info("Visitor snapshot dispatched to Signal (%s)", filepath)
+        except Exception as err:
+            _LOGGER.warning("Could not send Signal snapshot: %s", err)
 
     def sync_remote_station(self) -> None:
         """Add or remove remote partner in station list based on configuration."""
@@ -897,12 +1135,21 @@ class SessionManager:
                 },
             )
 
-        if self.telegram_enabled and text:
+        if text:
             station = self.get_station(sender_id)
             sender_name = station.name if station else sender_id
-            self.hass.async_create_task(
-                self.async_send_telegram_message(text, sender_name)
-            )
+            if self.telegram_enabled:
+                self.hass.async_create_task(
+                    self.async_send_telegram_message(text, sender_name)
+                )
+            if self.whatsapp_enabled:
+                self.hass.async_create_task(
+                    self.async_send_whatsapp_message(text, sender_name)
+                )
+            if self.signal_enabled:
+                self.hass.async_create_task(
+                    self.async_send_signal_message(text, sender_name)
+                )
 
     def forward_transcription(
         self, sender_id: str, target_id: str, text: str, is_final: bool

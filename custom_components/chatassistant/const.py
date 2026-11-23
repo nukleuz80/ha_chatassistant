@@ -37,6 +37,18 @@ CONF_TELEGRAM_ENABLED = "telegram_enabled"
 CONF_TELEGRAM_CHAT_ID = "telegram_chat_id"
 CONF_TELEGRAM_SEND_SNAPSHOT = "telegram_send_snapshot"
 
+# WhatsApp Chat Bridge Configuration
+CONF_WHATSAPP_ENABLED = "whatsapp_enabled"
+CONF_WHATSAPP_NOTIFY_SERVICE = "whatsapp_notify_service"
+CONF_WHATSAPP_RECIPIENT = "whatsapp_recipient"
+CONF_WHATSAPP_SEND_SNAPSHOT = "whatsapp_send_snapshot"
+
+# Signal Chat Bridge Configuration
+CONF_SIGNAL_ENABLED = "signal_enabled"
+CONF_SIGNAL_NOTIFY_SERVICE = "signal_notify_service"
+CONF_SIGNAL_RECIPIENT = "signal_recipient"
+CONF_SIGNAL_SEND_SNAPSHOT = "signal_send_snapshot"
+
 DEFAULT_REMOTE_NAME = "Kumpel (Remote)"
 HEADER_AUTH_KEY = "X-ChatAssistant-Key"
 REMOTE_STATION_PREFIX = "remote_"

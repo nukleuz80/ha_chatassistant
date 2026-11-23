@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Live Transcription, and Text/Image Chat.
- * Version: 1.6.0
+ * Version: 1.7.0
  */
 
 // Safe storage utilities
@@ -735,13 +735,13 @@ class ChatOverlay {
     this._messages = [];
   }
 
-  addMessage(senderName, text, image, isMe, isTelegram = false) {
+  addMessage(senderName, text, image, isMe, platform = 'intercom') {
     this._messages.push({
       senderName,
       text,
       image,
       isMe,
-      isTelegram,
+      platform,
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     });
   }
@@ -752,16 +752,28 @@ class ChatOverlay {
 
   renderMessages(listElement) {
     if (!listElement) return;
-    listElement.innerHTML = this._messages.map((m) => `
-      <div class="chat-bubble ${m.isMe ? 'outgoing' : 'incoming'}">
-        <div class="chat-sender">
-          ${m.isTelegram ? '<span style="background: rgba(14, 165, 233, 0.25); color: #38bdf8; padding: 1px 5px; border-radius: 4px; font-size: 0.65rem; margin-right: 4px;">✈️ Telegram</span>' : ''}
-          ${this._escape(m.senderName)} • ${m.time}
+    listElement.innerHTML = this._messages.map((m) => {
+      let badge = '';
+      if (m.platform === 'telegram') {
+        badge = '<span class="ca-msg-badge ca-badge-telegram">✈️ Telegram</span>';
+      } else if (m.platform === 'whatsapp') {
+        badge = '<span class="ca-msg-badge ca-badge-whatsapp">🟢 WhatsApp</span>';
+      } else if (m.platform === 'signal') {
+        badge = '<span class="ca-msg-badge ca-badge-signal">🔵 Signal</span>';
+      } else if (m.platform === 'system') {
+        badge = '<span class="ca-msg-badge ca-badge-system">⚡ System</span>';
+      }
+      return `
+        <div class="chat-bubble ${m.isMe ? 'outgoing' : 'incoming'}">
+          <div class="chat-sender">
+            ${badge}
+            ${this._escape(m.senderName)} • ${m.time}
+          </div>
+          ${m.text ? `<div class="chat-text">${this._escape(m.text)}</div>` : ''}
+          ${m.image ? `<img class="chat-img" src="${m.image}" alt="Bild" />` : ''}
         </div>
-        ${m.text ? `<div class="chat-text">${this._escape(m.text)}</div>` : ''}
-        ${m.image ? `<img class="chat-img" src="${m.image}" alt="Bild" />` : ''}
-      </div>
-    `).join('');
+      `;
+    }).join('');
     listElement.scrollTop = listElement.scrollHeight;
   }
 
@@ -1018,7 +1030,8 @@ class ChatAssistantCard extends HTMLElement {
           this._call ? this._call.peerName : (this._roomName || 'Kumpel (Raum)'),
           event.text,
           event.image,
-          false
+          false,
+          event.platform || 'intercom'
         );
         this._updateChatList();
         break;
@@ -1091,12 +1104,13 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'chat_message':
+        const msgPlatform = event.platform || (event.is_telegram ? 'telegram' : (event.is_whatsapp ? 'whatsapp' : (event.is_signal ? 'signal' : 'intercom')));
         this._chat.addMessage(
           event.sender_name || (this._call ? this._call.peerName : 'Partner'),
           event.text,
           event.image,
           false,
-          !!event.is_telegram
+          msgPlatform
         );
         this._updateChatList();
         break;
@@ -1459,7 +1473,7 @@ class ChatAssistantCard extends HTMLElement {
 
   _sendChatMessage(text, imageBase64 = null) {
     if (!this._call || (!text && !imageBase64)) return;
-    this._chat.addMessage('Ich', text, imageBase64, true);
+    this._chat.addMessage('Ich', text, imageBase64, true, 'intercom');
     this._updateChatList();
     if (this._call.is_room && this._roomClient) {
       this._roomClient.sendSignal('CHAT', { text, image: imageBase64, timestamp: Date.now() });
@@ -2174,6 +2188,37 @@ class ChatAssistantCard extends HTMLElement {
           }
 
           .chat-sender { font-size: 0.7rem; opacity: 0.7; margin-bottom: 3px; }
+          .ca-msg-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            padding: 1px 6px;
+            border-radius: 9999px;
+            font-size: 0.65rem;
+            font-weight: 600;
+            margin-right: 4px;
+            vertical-align: middle;
+          }
+          .ca-badge-telegram {
+            background: rgba(14, 165, 233, 0.22);
+            color: #38bdf8;
+            border: 1px solid rgba(14, 165, 233, 0.35);
+          }
+          .ca-badge-whatsapp {
+            background: rgba(37, 211, 102, 0.22);
+            color: #25D366;
+            border: 1px solid rgba(37, 211, 102, 0.35);
+          }
+          .ca-badge-signal {
+            background: rgba(58, 118, 240, 0.22);
+            color: #60a5fa;
+            border: 1px solid rgba(58, 118, 240, 0.35);
+          }
+          .ca-badge-system {
+            background: rgba(234, 179, 8, 0.22);
+            color: #facc15;
+            border: 1px solid rgba(234, 179, 8, 0.35);
+          }
           .chat-img { width: 100%; border-radius: 9px; margin-top: 4px; }
 
           .chat-bottom {
@@ -3082,7 +3127,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v1.6.0 geladen ',
+    '%c CHATASSISTANT %c v1.7.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

@@ -33,3 +33,32 @@ set_dnd:
       default: true
       selector:
         boolean:
+
+send_broadcast_message:
+  name: Nachricht in Chat-Drawer senden
+  description: Überträgt eine Textnachricht von externen Automations oder Messengern direkt in den Video-Chat-Drawer aller aktiven Stationen.
+  fields:
+    message:
+      name: Nachricht
+      description: Der Inhalt der Textnachricht.
+      required: true
+      example: 'Bin gleich an der Haustür!'
+      selector:
+        text:
+    sender:
+      name: Absender-Name
+      description: Name des Absenders (z. B. Besucher, Paketbote oder Vorname).
+      example: 'Jan (WhatsApp)'
+      selector:
+        text:
+    platform:
+      name: Plattform-Typ
+      description: Messenger-Typ für Badging (whatsapp, signal, telegram, system).
+      example: 'whatsapp'
+      selector:
+        select:
+          options:
+            - 'whatsapp'
+            - 'signal'
+            - 'telegram'
+            - 'system'

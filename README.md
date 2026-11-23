@@ -22,9 +22,9 @@
 * **🤝 Mutual Consent:** Calls require active recipient consent. Camera and microphone only turn on after clicking **`[Accept with Video]`** or **`[Accept Audio Only]`**.
 * **🎥 HD Video with Picture-in-Picture (PiP):** Full-screen remote participant stream plus a floating local camera preview.
 * **🎙️ Live Transcription:** Real-time speech-to-text overlay displays spoken sentences as dynamic subtitles on top of the video feed.
-* **✈️ Telegram Chat Bridge (Bi-directional):** Delivers visitor doorbell snapshot photos with interactive action buttons (*📦 Paket ablegen*, *⏳ Gleich da*, *🔓 Haustür öffnen*, *🚫 Beenden*) directly to your Telegram bot. Replying in Telegram relays text directly into the in-call chat drawer with a blue Telegram badge!
+* **✈️ Universal Messenger Bridges (Telegram, WhatsApp, Signal):** Inbound messages from Telegram, WhatsApp (`notify.whatsapp`), or Signal (`notify.signal`) are injected live into the in-call chat drawer across all wall stations with distinctive Pro badges. Doorbell ring events automatically dispatch snapshot photos to all configured messengers, and replies in the drawer are mirrored back to messengers.
 * **🎨 WashData / Bubble Card Pro Layouts:** Switch seamlessly between `layout: tile` (compact 1-row tile in Bubble Card / Pro Card style with animated status, 1-click DND, call button, and expander `⛶`), `detail` (standard intercom console), and `panel` (maximized wall display).
-* **💬 Text & Media Chat:** Integrated drawer to send text messages and live snapshots during the call.
+* **💬 Text & Media Chat with `chatassistant.send_broadcast_message`:** Integrated drawer to send text messages and live snapshots during the call, plus programmatic injection from Home Assistant automations.
 * **📊 Home Assistant Entities:**
   * `sensor.chatassistant_online_stations`: Count and names of online stations.
   * `sensor.chatassistant_active_calls`: Currently active calls.
@@ -110,7 +110,7 @@ Your friend performs the identical steps on their Home Assistant instance:
 2. Copy `custom_components/chatassistant/cards/` into `/config/www/chatassistant/`.
 3. Ensure `chatassistant:` is present in `configuration.yaml`.
 4. Register the Lovelace resource:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=1.6.0`
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=1.7.0`
    * **Type:** `JavaScript Module`
 5. Restart Home Assistant.
 

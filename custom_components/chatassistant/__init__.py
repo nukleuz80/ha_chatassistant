@@ -81,8 +81,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         if station_id:
             manager.set_station_dnd(station_id, dnd)
 
+    async def async_handle_broadcast_message(call: ServiceCall) -> None:
+        """Handle service call to inject a message into active chat drawers."""
+        text = call.data.get("message") or call.data.get("text", "")
+        if not text:
+            return
+        sender = call.data.get("sender") or "System"
+        platform = call.data.get("platform", "system")
+        manager.broadcast_chat_message(text=text, sender_name=sender, platform=platform)
+
     hass.services.async_register(DOMAIN, "call", async_handle_call)
     hass.services.async_register(DOMAIN, "set_dnd", async_handle_set_dnd)
+    hass.services.async_register(DOMAIN, "send_broadcast_message", async_handle_broadcast_message)
     return True
 
 
@@ -95,4 +105,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload ChatAssistant config entry."""
     hass.services.async_remove(DOMAIN, "call")
     hass.services.async_remove(DOMAIN, "set_dnd")
+    hass.services.async_remove(DOMAIN, "send_broadcast_message")
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

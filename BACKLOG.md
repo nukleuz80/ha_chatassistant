@@ -11,8 +11,8 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1 – Must-Have** | **Door Strike & Quick Actions** | Unlock front door or gate directly inside active video call | `v1.2.0` | ✅ Completed |
 | **P1 – Messenger** | **Telegram Chat Bridge (Bi-directional)** | Send and receive messages between ChatAssistant & Telegram | `v1.6.0` | ✅ Completed |
 | **P1 – Design** | **WashData / AI Session UI Redesign** | Modern card design (Tile, Detail & Panel layouts, Pro Card / Bubble Card style) | `v1.6.0` | ✅ Completed |
-| **P2 – Messenger** | **WhatsApp Chat Bridge (Bi-directional)**| Connect via local Baileys/Web gateway or Meta Cloud API | `v1.7.0` | 🚀 Ready (Next Step) |
-| **P2 – Messenger** | **Signal Chat Bridge (Bi-directional)**  | E2EE messaging via Signal-CLI REST API | `v1.6.0` | 💡 Planned |
+| **P2 – Messenger** | **WhatsApp Chat Bridge (Bi-directional)**| Connect via local Baileys/Web gateway or Meta Cloud API | `v1.7.0` | ✅ Completed |
+| **P2 – Messenger** | **Signal Chat Bridge (Bi-directional)**  | E2EE messaging via Signal-CLI REST API | `v1.7.0` | ✅ Completed |
 | **P1 – Privacy** | **Anonymous Room-Code & Magic Invite** | Connect to friends remotely without exposing Nabu Casa URLs or IP addresses | `v1.3.0` | ✅ Completed |
 | **P1 – Must-Have** | **Pre-recorded TTS Quick Replies** | 1-click canned voice messages for couriers and visitors | `v1.2.0` | ✅ Completed |
 | **P1 – Must-Have** | **Simultaneous Ringing (Call Hunting)**| Ring all wall tablets simultaneously ("first-to-answer" rule) | `v1.2.0` | ✅ Completed |
@@ -20,8 +20,8 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Mobile** | **Mobile Companion Push Wakeup** | Actionable push notifications with snapshot preview on iOS/Android | `v1.4.0` | ✅ Completed |
 | **P3 – Comfort** | **Do Not Disturb (DND) & Sleep Mode** | Time-based muting of specific stations (nursery/bedroom) | `v1.4.0` | ✅ Completed |
 | **P3 – Audio/DSP** | **Hardware Echo Cancellation (AEC)** | Tuned WebRTC audio constraints & calibration for tablets | `v1.4.0` | ✅ Completed |
-| **P4 – Scale** | **Multi-Party Conference** | Group video calls with 3+ intercom stations | `v2.0.0` | 💡 Concept |
-| **P4 – AI** | **AI Call Transcription Summary** | Local LLM summary of missed visitor voice messages via Assist | `v2.0.0` | 💡 Concept |
+| **P4 – Scale** | **Multi-Party Conference** | Group video calls with 3+ intercom stations | `v2.0.0` | 🚀 Ready (Next Step) |
+| **P4 – AI** | **AI Call Transcription Summary** | Local LLM summary of missed visitor voice messages via Assist | `v2.0.0` | 🚀 Ready (Next Step) |
 
 ---
 

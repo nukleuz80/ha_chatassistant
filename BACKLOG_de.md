@@ -11,8 +11,8 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Must-Have** | **Türöffner & Quick Actions** | Direktes Entriegeln von Haustür / Gartentor im laufenden Videoanruf | `v1.2.0` | ✅ Erledigt |
 | **P1 – Messenger** | **Telegram Chat-Brücke (Bidirektional)** | Nachrichten zwischen ChatAssistant & Telegram senden/empfangen | `v1.6.0` | ✅ Erledigt |
 | **P1 – Design** | **WashData / AI Session UI-Redesign** | Modernes Card-Design (Tile-, Detail- & Panel-Layouts, Pro Card / Bubble Card Ästhetik) | `v1.6.0` | ✅ Erledigt |
-| **P2 – Messenger** | **WhatsApp Chat-Brücke (Bidirektional)** | Anbindung über lokales Baileys/Web-Gateway oder Meta Cloud API | `v1.7.0` | 🚀 Startbereit (Nächster Schritt) |
-| **P2 – Messenger** | **Signal Chat-Brücke (Bidirektional)** | E2EE Nachrichten über Signal-CLI REST API | `v1.6.0` | 💡 Geplant |
+| **P2 – Messenger** | **WhatsApp Chat-Brücke (Bidirektional)** | Anbindung über lokales Baileys/Web-Gateway oder Meta Cloud API | `v1.7.0` | ✅ Erledigt |
+| **P2 – Messenger** | **Signal Chat-Brücke (Bidirektional)** | E2EE Nachrichten über Signal-CLI REST API | `v1.7.0` | ✅ Erledigt |
 | **P1 – Datenschutz** | **Anonymer Raum-Code & Magic Invite** | Remote-Verbindung ohne Weitergabe von Nabu Casa URLs oder IP-Adressen | `v1.3.0` | ✅ Erledigt |
 | **P1 – Must-Have** | **Vordefinierte Schnellantworten** | 1-Klick-Ansagen für Paketboten & Besucher am Lautsprecher | `v1.2.0` | ✅ Erledigt |
 | **P1 – Must-Have** | **Rufgruppen & Paralleles Klingeln** | Simultaner Ruf an alle Wandtablets ("First-to-answer" Prinzip) | `v1.2.0` | ✅ Erledigt |
@@ -20,8 +20,8 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Mobil** | **Mobile Companion Push-Aufweckung** | Actionable Notifications mit Live-Bild auf Android/iOS | `v1.4.0` | ✅ Erledigt |
 | **P3 – Komfort** | **„Bitte nicht stören“ (DND) & Schlafmodus** | Zeitgesteuerte Stummschaltung einzelner Stationen (Kinderzimmer) | `v1.4.0` | ✅ Erledigt |
 | **P3 – Audio/DSP** | **Hardware-Echounterdrückung (AEC)** | Erweiterte WebRTC-Constraints & Kalibrierung für Wandtablets | `v1.4.0` | ✅ Erledigt |
-| **P4 – Ausbau** | **Mehrteilnehmer-Konferenz** | Gruppen-Videoanrufe mit 3+ Stationen im Haus | `v2.0.0` | 💡 Konzept |
-| **P4 – KI** | **KI-Gesprächszusammenfassung** | Lokale LLM-Zusammenfassung von Sprachnachrichten via Assist | `v2.0.0` | 💡 Konzept |
+| **P4 – Ausbau** | **Mehrteilnehmer-Konferenz** | Gruppen-Videoanrufe mit 3+ Stationen im Haus | `v2.0.0` | 🚀 Startbereit (Nächster Schritt) |
+| **P4 – KI** | **KI-Gesprächszusammenfassung** | Lokale LLM-Zusammenfassung von Sprachnachrichten via Assist | `v2.0.0` | 🚀 Startbereit (Nächster Schritt) |
 
 ---
 

@@ -4,6 +4,26 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.7.0] - 2026-11-23
+
+### 💬 Universelle Messenger-Bridges: WhatsApp & Signal (Bidirektional) (P2)
+* **WhatsApp Chat-Brücke:**
+  * Nahtlose Anbindung an Home Assistant WhatsApp-Dienste (`notify.whatsapp` oder konfigurierter Service).
+  * Konfigurierbare Zielrufnummer und automatischer Fotoversand von Besucher-Schnappschüssen bei Türklingel-Events.
+  * Eingehende WhatsApp-Texte werden in Echtzeit in den In-Call Chat-Drawer aller aktiven Wandtablets eingespeist und mit einem markanten grünen `🟢 WhatsApp` Pro-Badge hervorgehoben.
+  * Ausgehende Antworten aus dem Chat-Drawer werden automatisch an die hinterlegte WhatsApp-Rufnummer weitergeleitet.
+* **Signal Chat-Brücke:**
+  * E2EE-Signal-Anbindung über Signal-CLI REST API (`notify.signal` oder konfigurierter Service).
+  * Konfigurierbare Signal-Empfängernummer bzw. Gruppen-ID mit automatischer Besucher-Fotoübertragung bei Türklingeln.
+  * Eingehende Signal-Nachrichten erscheinen mit stilvollem blauem `🔵 Signal` Pro-Badge im Chat-Drawer.
+  * Ausgehende Antworten aus dem In-Call Drawer werden direkt an den Signal-Kontakt übermittelt.
+* **Neuer Home Assistant Service `chatassistant.send_broadcast_message`:**
+  * Erlaubt externen Automatisierungen, Skripten und Webhook-Gateways die direkte Texteinspeisung in den aktiven Video-Chat-Drawer aller Wandstationen inklusive wählbarem Plattform-Badge (`whatsapp`, `signal`, `telegram`, `system`).
+* **Modernisiertes Pro-Badging im Chat-Drawer:**
+  * Stilvolle, runde Pill-Badges für alle Messenger-Plattformen im Einklang mit den Pro Cards & Bubble Card Richtlinien.
+
+---
+
 ## [1.6.0] - 2026-11-23
 
 ### ✈️ Telegram Chat-Brücke (Bidirektional) (P1)

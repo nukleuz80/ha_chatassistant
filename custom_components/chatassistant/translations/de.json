@@ -26,7 +26,15 @@
           "notify_service": "Mobile Push-Dienst für Anrufe (z. B. notify.notify oder notify.mobile_app_handy)",
           "telegram_enabled": "Telegram Chat-Brücke aktivieren",
           "telegram_chat_id": "Telegram Chat-ID (optional, leer lassen für alle berechtigten Chats)",
-          "telegram_send_snapshot": "Besucher-Foto bei Anruf automatisch an Telegram senden"
+          "telegram_send_snapshot": "Besucher-Foto bei Anruf automatisch an Telegram senden",
+          "whatsapp_enabled": "WhatsApp Chat-Brücke aktivieren",
+          "whatsapp_notify_service": "WhatsApp Benachrichtigungsdienst (z. B. notify.whatsapp)",
+          "whatsapp_recipient": "WhatsApp Ziel-Rufnummer (z. B. +491701234567)",
+          "whatsapp_send_snapshot": "Besucher-Foto bei Anruf automatisch an WhatsApp senden",
+          "signal_enabled": "Signal Chat-Brücke aktivieren",
+          "signal_notify_service": "Signal Benachrichtigungsdienst (z. B. notify.signal)",
+          "signal_recipient": "Signal Ziel-Rufnummer oder Gruppe (z. B. +491701234567)",
+          "signal_send_snapshot": "Besucher-Foto bei Anruf automatisch an Signal senden"
         }
       }
     }

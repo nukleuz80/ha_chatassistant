@@ -4,6 +4,26 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [1.7.0] - 2026-11-23
+
+### 💬 Universal Messenger Bridges: WhatsApp & Signal (Bi-directional) (P2)
+* **WhatsApp Chat Bridge:**
+  * Seamless integration with Home Assistant WhatsApp services (`notify.whatsapp` or custom service).
+  * Configurable recipient phone number and automated visitor doorbell snapshot delivery.
+  * Inbound WhatsApp texts relayed live into the in-call chat drawer with an emerald `🟢 WhatsApp` Pro badge.
+  * Outbound responses drafted in the chat drawer mirrored out to WhatsApp.
+* **Signal Chat Bridge:**
+  * E2EE messaging via Signal-CLI (`notify.signal` or custom service).
+  * Configurable recipient phone number or group ID with automated doorbell photo delivery.
+  * Inbound Signal texts displayed with a sleek signal-blue `🔵 Signal` Pro badge in the drawer.
+  * Outbound responses mirrored to the Signal recipient.
+* **New Service `chatassistant.send_broadcast_message`:**
+  * Allows automations, scripts, or external webhook gateways to inject messages directly into active in-call drawers across all wall stations with platform badges (`whatsapp`, `signal`, `telegram`, `system`).
+* **Enhanced Pro Card Drawer Badging:**
+  * Sleek pill badges for all messenger platforms conforming to Pro Cards and Bubble Card styling guidelines.
+
+---
+
 ## [1.6.0] - 2026-11-23
 
 ### ✈️ Telegram Chat Bridge (Bi-directional) (P1)
