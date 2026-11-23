@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [1.5.0] - 2026-11-23
+
+### 📸 Visitor Snapshot Archive & Call History (P2)
+* **Automatic Visitor Snapshot:** During video calls, a high-resolution snapshot frame of the visitor is captured automatically from the live WebRTC video feed.
+* **Manual Snapshot Action Button:** Dedicated `📸` action button in the in-call bottom toolbar to take spontaneous snapshots with instant confirmation toast.
+* **100% Local GDPR-Compliant Storage:** Snapshots are securely written to `/config/www/chatassistant/history/` via WebSocket endpoint `chatassistant/save_snapshot`, accessible at `/local/chatassistant/history/`.
+* **Automatic Rolling Pruner:** Automatically limits local snapshot archive to 50 photos, discarding the oldest files to prevent storage bloat.
+* **Interactive History Thumbnails:** The `📜 History` tab displays interactive thumbnails with hover-zoom and magnifier badges for every entry with an image.
+* **Fullscreen Lightbox Modal Viewer:** Clicking the preview opens a modal with high-res photo, caller name, timestamp, duration, status, JPEG download (`⬇️ Save`), and delete action (`🗑️ Delete`).
+
+---
+
 ## [1.4.2] - 2026-11-23
 
 ### 🐛 Bugfix Release

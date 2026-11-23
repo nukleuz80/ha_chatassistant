@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Live Transcription, and Text/Image Chat.
- * Version: 1.4.2
+ * Version: 1.5.0
  */
 
 // Safe storage utilities
@@ -829,6 +829,11 @@ class ChatAssistantCard extends HTMLElement {
     this._isAudioModalOpen = false;
     this._loopback = new AudioLoopbackTester();
     this._loopbackStatus = '';
+
+    this._currentCallSnapshot = null;
+    this._currentCallSnapshotUrl = null;
+    this._activeCallHistoryId = null;
+    this._activeSnapshotModal = null;
   }
 
   static getStubConfig(hass) {
@@ -1204,7 +1209,14 @@ class ChatAssistantCard extends HTMLElement {
   _handleCallRejected(event) {
     this._audioSynth.playBusyTone();
     if (this._call) {
-      this._addCallHistory(this._call.peerName, this._call.mode, 'rejected', 0);
+      this._addCallHistory(
+        this._call.peerName,
+        this._call.mode,
+        'rejected',
+        0,
+        this._currentCallSnapshotUrl,
+        this._currentCallSnapshot
+      );
     }
     alert(`Anruf abgelehnt (${event.reason || 'Besetzt'}).`);
     this._terminateCall();
@@ -1220,7 +1232,9 @@ class ChatAssistantCard extends HTMLElement {
         this._call.peerName || 'Station',
         this._call.mode,
         this._call.state === 'connected' ? 'connected' : 'missed',
-        duration
+        duration,
+        this._currentCallSnapshotUrl,
+        this._currentCallSnapshot
       );
     }
     this._callStartTime = 0;
@@ -1244,22 +1258,82 @@ class ChatAssistantCard extends HTMLElement {
     this._updateView();
   }
 
-  _addCallHistory(peerName, mode, status, duration = 0) {
+  _addCallHistory(peerName, mode, status, duration = 0, snapUrl = null, snapData = null) {
+    const callId = `call_${Date.now()}`;
+    this._activeCallHistoryId = callId;
+    const resolvedUrl = snapUrl || this._currentCallSnapshotUrl || null;
+    const resolvedData = snapData || (!resolvedUrl ? this._currentCallSnapshot : null) || null;
     const item = {
-      id: `call_${Date.now()}`,
+      id: callId,
       timestamp: Date.now(),
       peerName: peerName || 'Unbekannt',
       mode: mode || 'video',
       status: status || 'connected',
       duration: duration || 0,
+      snapshotUrl: resolvedUrl,
+      snapshotData: resolvedData,
     };
     this._callHistory = [item, ...(this._callHistory || [])].slice(0, 50);
     safeSetStorage('chatassistant_call_history', JSON.stringify(this._callHistory));
+    this._currentCallSnapshot = null;
+    this._currentCallSnapshotUrl = null;
   }
 
   _clearCallHistory() {
     this._callHistory = [];
     safeSetStorage('chatassistant_call_history', '[]');
+    this._updateView();
+  }
+
+  _captureAndSaveSnapshot(videoElement, reason = 'auto') {
+    if (!videoElement) return;
+    const snap = this._chat ? this._chat.captureSnapshot(videoElement) : null;
+    if (!snap) return;
+    this._currentCallSnapshot = snap;
+
+    if (this._hass && this._hass.connection) {
+      const ts = Date.now();
+      const peerName = this._call ? this._call.peerName : 'Besucher';
+      this._hass.connection.sendMessagePromise({
+        type: 'chatassistant/save_snapshot',
+        image: snap,
+        timestamp: ts,
+        peer_name: peerName,
+      }).then((res) => {
+        if (res && res.url) {
+          this._currentCallSnapshotUrl = res.url;
+          if (this._activeCallHistoryId && this._callHistory) {
+            const found = this._callHistory.find((h) => h.id === this._activeCallHistoryId);
+            if (found) {
+              found.snapshotUrl = res.url;
+              safeSetStorage('chatassistant_call_history', JSON.stringify(this._callHistory));
+              this._updateView();
+            }
+          }
+        }
+      }).catch((err) => {
+        console.warn('[ChatAssistant] Error archiving snapshot to backend:', err);
+      });
+    }
+  }
+
+  async _deleteSnapshot(item) {
+    if (!item) return;
+    if (item.snapshotUrl && this._hass && this._hass.connection) {
+      const filename = item.snapshotUrl.split('/').pop();
+      try {
+        await this._hass.connection.sendMessagePromise({
+          type: 'chatassistant/delete_snapshot',
+          filename: filename,
+        });
+      } catch (err) {
+        console.warn('[ChatAssistant] Could not delete snapshot on backend:', err);
+      }
+    }
+    item.snapshotUrl = null;
+    item.snapshotData = null;
+    safeSetStorage('chatassistant_call_history', JSON.stringify(this._callHistory));
+    this._activeSnapshotModal = null;
     this._updateView();
   }
 
@@ -1274,7 +1348,14 @@ class ChatAssistantCard extends HTMLElement {
       this._signaling.sendChatMessage(peerId, `⚡ Schnellantwort: ${text}`);
       this._signaling.sendReject(peerId, `Schnellantwort: ${text}`);
     }
-    this._addCallHistory(this._call.peerName, this._call.mode, 'quick_reply', 0);
+    this._addCallHistory(
+      this._call.peerName,
+      this._call.mode,
+      'quick_reply',
+      0,
+      this._currentCallSnapshotUrl,
+      this._currentCallSnapshot
+    );
     alert(`Schnellantwort gesendet:\n"${text}"`);
     this._terminateCall();
   }
@@ -1310,6 +1391,15 @@ class ChatAssistantCard extends HTMLElement {
 
     if (remoteVideo && this._remoteStream) {
       remoteVideo.srcObject = this._remoteStream;
+      if (this._call && this._call.mode === 'video' && !this._currentCallSnapshot) {
+        remoteVideo.onplaying = () => {
+          setTimeout(() => {
+            if (this._call && !this._currentCallSnapshot && remoteVideo.videoWidth > 0) {
+              this._captureAndSaveSnapshot(remoteVideo, 'auto');
+            }
+          }, 1200);
+        };
+      }
     }
     if (localVideo && this._webrtc && this._webrtc._localStream) {
       localVideo.srcObject = this._webrtc._localStream;
@@ -1647,8 +1737,55 @@ class ChatAssistantCard extends HTMLElement {
             background: rgba(255, 255, 255, 0.03);
             border: 1px solid rgba(255, 255, 255, 0.06);
             border-radius: 12px;
-            padding: 10px 14px;
+            padding: 8px 12px;
+            gap: 10px;
           }
+
+          .history-thumb-wrap {
+            position: relative;
+            width: 44px;
+            height: 44px;
+            border-radius: 8px;
+            overflow: hidden;
+            cursor: pointer;
+            border: 1.5px solid rgba(255, 255, 255, 0.18);
+            flex-shrink: 0;
+            background: #000;
+            transition: transform 0.15s ease, border-color 0.15s ease;
+          }
+          .history-thumb-wrap:hover {
+            transform: scale(1.08);
+            border-color: var(--ca-blue);
+          }
+          .history-thumb {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+          }
+          .thumb-badge {
+            position: absolute;
+            bottom: 0;
+            right: 0;
+            background: rgba(0, 0, 0, 0.65);
+            font-size: 0.6rem;
+            padding: 1px 3px;
+            border-radius: 4px 0 0 0;
+            pointer-events: none;
+          }
+          .history-icon-circle {
+            width: 44px;
+            height: 44px;
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.2rem;
+            background: rgba(255, 255, 255, 0.08);
+            flex-shrink: 0;
+          }
+          .history-icon-circle.video { background: rgba(59, 130, 246, 0.18); color: #60a5fa; }
+          .history-icon-circle.audio { background: rgba(16, 185, 129, 0.18); color: #34d399; }
 
           .history-badge {
             font-size: 0.72rem;
@@ -2093,19 +2230,41 @@ class ChatAssistantCard extends HTMLElement {
               else if (h.status === 'rejected') statusLabel = 'Abgelehnt';
               else if (h.status === 'quick_reply') statusLabel = 'Schnellantwort';
 
+              const hasSnap = Boolean(h.snapshotUrl || h.snapshotData);
+              const snapSrc = h.snapshotUrl || h.snapshotData || '';
+
               return `
-                <div class="history-item">
-                  <div>
-                    <div style="font-weight: 600; font-size: 0.88rem;">
-                      ${h.mode === 'video' ? '📹' : '🎙️'} ${this._escape(h.peerName)}
-                    </div>
-                    <div style="font-size: 0.74rem; color: var(--ca-subtext); margin-top: 2px;">
-                      ${dayStr} um ${dateStr} ${h.duration > 0 ? `• ${h.duration}s` : ''}
+                <div class="history-item" data-id="${h.id}">
+                  <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                    ${hasSnap ? `
+                      <div class="history-thumb-wrap" data-snap-id="${h.id}" title="Klicken für Großansicht">
+                        <img src="${snapSrc}" class="history-thumb" alt="Schnappschuss" />
+                        <div class="thumb-badge">🔍</div>
+                      </div>
+                    ` : `
+                      <div class="history-icon-circle ${h.mode}">
+                        ${h.mode === 'video' ? '📹' : '🎙️'}
+                      </div>
+                    `}
+                    <div style="min-width: 0;">
+                      <div style="font-weight: 600; font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                        ${this._escape(h.peerName)}
+                      </div>
+                      <div style="font-size: 0.74rem; color: var(--ca-subtext); margin-top: 2px;">
+                        ${dayStr} um ${dateStr} ${h.duration > 0 ? `• ${h.duration}s` : ''}
+                      </div>
                     </div>
                   </div>
-                  <span class="history-badge ${h.status}">
-                    ${statusLabel}
-                  </span>
+                  <div style="display: flex; align-items: center; gap: 8px;">
+                    <span class="history-badge ${h.status}">
+                      ${statusLabel}
+                    </span>
+                    ${hasSnap ? `
+                      <button class="btn-snap-view" data-snap-id="${h.id}" title="Großansicht öffnen" style="background: none; border: none; cursor: pointer; font-size: 0.95rem; padding: 3px 6px; color: var(--ca-subtext);">
+                        🖼️
+                      </button>
+                    ` : ''}
+                  </div>
                 </div>
               `;
             }).join('')}
@@ -2222,6 +2381,39 @@ class ChatAssistantCard extends HTMLElement {
             </div>
           </div>
         ` : ''}
+
+        ${this._activeSnapshotModal ? `
+          <div class="modal-backdrop" id="snapshotModalBackdrop">
+            <div class="modal-box" style="max-width: 520px;">
+              <div class="modal-title">
+                <span>📸 Besucher-Schnappschuss</span>
+                <button id="btnCloseSnapshotModal" style="background: none; border: none; color: white; font-size: 1.2rem; cursor: pointer; padding: 2px 6px;">✕</button>
+              </div>
+              <div style="font-size: 0.82rem; color: var(--ca-subtext); margin-top: -6px;">
+                ${this._escape(this._activeSnapshotModal.peerName)} • ${new Date(this._activeSnapshotModal.timestamp).toLocaleString([], { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
+              </div>
+
+              <div style="width: 100%; border-radius: 12px; overflow: hidden; background: #000; display: flex; justify-content: center; align-items: center; max-height: 380px; border: 1px solid rgba(255, 255, 255, 0.1);">
+                <img src="${this._activeSnapshotModal.snapshotUrl || this._activeSnapshotModal.snapshotData}" style="max-width: 100%; max-height: 380px; object-fit: contain;" alt="Schnappschuss" />
+              </div>
+
+              <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
+                <span class="history-badge ${this._activeSnapshotModal.status}">
+                  ${this._activeSnapshotModal.status === 'missed' ? 'Verpasst' : (this._activeSnapshotModal.status === 'rejected' ? 'Abgelehnt' : (this._activeSnapshotModal.status === 'quick_reply' ? 'Schnellantwort' : 'Angenommen'))}
+                  ${this._activeSnapshotModal.duration > 0 ? ` (${this._activeSnapshotModal.duration}s)` : ''}
+                </span>
+                <div style="display: flex; gap: 8px;">
+                  <a href="${this._activeSnapshotModal.snapshotUrl || this._activeSnapshotModal.snapshotData}" download="visitor_${this._activeSnapshotModal.timestamp}.jpg" class="chip-btn" style="text-decoration: none; display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; color: white;">
+                    ⬇️ Speichern
+                  </a>
+                  <button id="btnDeleteSnapshotModal" class="chip-btn" style="background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.4); color: #f87171; padding: 6px 12px;">
+                    🗑️ Löschen
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        ` : ''}
       `;
 
       const tStations = this.shadowRoot.getElementById('tabStations');
@@ -2248,6 +2440,39 @@ class ChatAssistantCard extends HTMLElement {
       if (btnClr) {
         btnClr.onclick = () => this._clearCallHistory();
       }
+
+      container.querySelectorAll('.history-thumb-wrap, .btn-snap-view').forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const snapId = btn.dataset.snapId;
+          const found = (this._callHistory || []).find((h) => h.id === snapId);
+          if (found) {
+            this._activeSnapshotModal = found;
+            this._updateView();
+          }
+        };
+      });
+
+      const closeSnapModal = this.shadowRoot.getElementById('btnCloseSnapshotModal');
+      if (closeSnapModal) closeSnapModal.onclick = () => {
+        this._activeSnapshotModal = null;
+        this._updateView();
+      };
+
+      const snapModalBackdrop = this.shadowRoot.getElementById('snapshotModalBackdrop');
+      if (snapModalBackdrop) snapModalBackdrop.onclick = (e) => {
+        if (e.target === snapModalBackdrop) {
+          this._activeSnapshotModal = null;
+          this._updateView();
+        }
+      };
+
+      const deleteSnapBtn = this.shadowRoot.getElementById('btnDeleteSnapshotModal');
+      if (deleteSnapBtn) deleteSnapBtn.onclick = () => {
+        if (confirm('Diesen Schnappschuss wirklich löschen?')) {
+          this._deleteSnapshot(this._activeSnapshotModal);
+        }
+      };
 
       container.querySelectorAll('[data-video]').forEach((btn) => {
         btn.onclick = () => this._startCall(btn.dataset.video, btn.dataset.name, 'video');
@@ -2476,6 +2701,7 @@ class ChatAssistantCard extends HTMLElement {
         <div class="stage">
           <div class="e2ee-tag">🔒 DTLS-SRTP E2EE ${this._call.is_room ? '(Raum-P2P)' : '(Lokal)'}</div>
           <div class="door-toast" id="doorToast" style="display: none;">🔓 Haustür entriegelt! ✓</div>
+          <div class="door-toast" id="snapToast" style="display: none; background: rgba(30, 64, 175, 0.9);">📸 Schnappschuss archiviert! ✓</div>
 
           <video id="remoteVideo" autoplay playsinline></video>
           ${this._call.mode === 'video' ? `
@@ -2488,6 +2714,7 @@ class ChatAssistantCard extends HTMLElement {
             <button class="circle-btn" id="btnMute" title="Mikrofon stummschalten">🎙️</button>
             ${this._call.mode === 'video' ? `
               <button class="circle-btn" id="btnCamera" title="Kamera ein/aus">📷</button>
+              <button class="circle-btn" id="btnSnapshot" title="Schnappschuss aufnehmen & archivieren">📸</button>
             ` : ''}
             ${this._config.door_entity ? `
               <button class="circle-btn door-btn" id="btnDoorUnlock" title="Haustür öffnen">🔓</button>
@@ -2520,6 +2747,22 @@ class ChatAssistantCard extends HTMLElement {
       if (muteBtn) muteBtn.onclick = () => this._toggleMute();
       const camBtn = this.shadowRoot.getElementById('btnCamera');
       if (camBtn) camBtn.onclick = () => this._toggleVideo();
+      const snapBtnCall = this.shadowRoot.getElementById('btnSnapshot');
+      if (snapBtnCall) {
+        snapBtnCall.onclick = () => {
+          const remoteVideo = this.shadowRoot.getElementById('remoteVideo');
+          const localVideo = this.shadowRoot.getElementById('localVideo');
+          const targetVideo = (remoteVideo && remoteVideo.videoWidth > 0) ? remoteVideo : localVideo;
+          if (targetVideo) {
+            this._captureAndSaveSnapshot(targetVideo, 'manual');
+            const toast = this.shadowRoot.getElementById('snapToast');
+            if (toast) {
+              toast.style.display = 'block';
+              setTimeout(() => { if (toast) toast.style.display = 'none'; }, 2200);
+            }
+          }
+        };
+      }
       const doorBtn = this.shadowRoot.getElementById('btnDoorUnlock');
       if (doorBtn) doorBtn.onclick = () => this._triggerDoorOpen();
       const chatBtn = this.shadowRoot.getElementById('btnChatToggle');
@@ -2593,7 +2836,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v1.4.2 geladen ',
+    '%c CHATASSISTANT %c v1.5.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

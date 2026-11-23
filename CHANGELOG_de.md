@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.5.0] - 2026-11-23
+
+### 📸 Besucher-Schnappschuss-Archiv & Klingel-Historie (P2)
+* **Automatischer Schnappschuss:** Bei Videoanrufen wird nach Signalaufbau automatisch ein hochauflösendes Standbild des Besuchers aus dem Live-Videostream erfasst.
+* **Manuelle Foto-Auslösung:** Neue `📸`-Aktionstaste in der aktiven Steuerleiste für spontane Schnappschüsse während des Gesprächs inklusive animiertem Erfolgs-Toast.
+* **Lokale DSGVO-konforme Speicherung:** Schnappschüsse werden über den neuen WebSocket-Endpunkt `chatassistant/save_snapshot` sicher unter `/config/www/chatassistant/history/` abgelegt und sind via `/local/chatassistant/history/` erreichbar.
+* **Automatisches Rollen-Pruning:** Der Speicher wird automatisch auf maximal 50 Schnappschüsse bereinigt, um Speicherplatz zu schonen.
+* **Thumbnail-Vorschau im Verlauf:** Der Reiter `📜 Verlauf` zeigt für jeden Anruf mit Bildnachweis ein interaktives Thumbnail mit Zoom-Effekt und Lupen-Symbol.
+* **Interaktiver Vollbild-Modal-Viewer (Lightbox):** Klick auf das Vorschaubild öffnet eine Detailansicht mit vollem Besucherfoto, Zeitstempel, Status, Download-Funktion (`⬇️ Speichern`) und DSGVO-Löschfunktion (`🗑️ Löschen`).
+
+---
+
 ## [1.4.2] - 2026-11-23
 
 ### 🐛 Bugfix Release

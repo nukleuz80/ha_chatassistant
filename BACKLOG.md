@@ -57,10 +57,11 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 ### 4. Call History & Snapshot Archive (P2)
 * **Goal:** Full audit trail of all ring events (including missed visitors) with locally stored photographic evidence.
 * **Features:**
-  * Automatic camera snapshot capture on ring initiation.
-  * 100% local storage in `/config/www/chatassistant/history/snapshot_<timestamp>.jpg`.
-  * Dedicated "Call History" tab in Lovelace card with filter for Answered, Missed, Rejected.
-  * Retention policy with automated cleanup (e.g. max 100 snapshots or 14-day expiry).
+  * Automatic camera/WebRTC snapshot frame capture on call start.
+  * 100% local GDPR-compliant storage in `/config/www/chatassistant/history/snap_<timestamp>.jpg`.
+  * Dedicated "📜 History" tab in Lovelace card with thumbnail preview and interactive lightbox modal.
+  * Automated rolling retention pruning keeping the latest 50 snapshots.
+* **Status:** ✅ Completed (`v1.5.0`)
 
 ### 5. Mobile Companion Push Wakeup (P2)
 * **Goal:** Notify mobile smartphones immediately on incoming rings with direct answer actions.

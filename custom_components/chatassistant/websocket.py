@@ -1,7 +1,11 @@
 """WebSocket API for ChatAssistant."""
 from __future__ import annotations
 
+import base64
 import logging
+import os
+import re
+import time
 from typing import Any
 
 import voluptuous as vol
@@ -323,16 +327,124 @@ async def ws_ping_remote(
     )
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/save_snapshot",
+        vol.Required("image"): cv.string,
+        vol.Optional("timestamp"): vol.Any(int, float),
+        vol.Optional("peer_name"): cv.string,
+    }
+)
+@websocket_api.async_response
+async def ws_save_snapshot(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Save visitor snapshot to www/chatassistant/history/."""
+    image_str = msg["image"]
+    timestamp = int(msg.get("timestamp") or time.time())
+
+    # Strip base64 data prefix if present (e.g. data:image/jpeg;base64,...)
+    if "," in image_str:
+        image_str = image_str.split(",", 1)[1]
+
+    try:
+        image_data = base64.b64decode(image_str)
+    except Exception as err:
+        connection.send_error(
+            msg["id"], "invalid_image", f"Base64 decode failed: {err}"
+        )
+        return
+
+    def _save_and_prune() -> str:
+        history_dir = hass.config.path("www", "chatassistant", "history")
+        os.makedirs(history_dir, exist_ok=True)
+        filename = f"snap_{timestamp}.jpg"
+        filepath = os.path.join(history_dir, filename)
+        with open(filepath, "wb") as f:
+            f.write(image_data)
+
+        # Auto-prune to keep max 50 snapshots
+        try:
+            files = [
+                os.path.join(history_dir, f)
+                for f in os.listdir(history_dir)
+                if f.startswith("snap_") and f.endswith(".jpg")
+            ]
+            if len(files) > 50:
+                files.sort(key=lambda x: os.path.getmtime(x))
+                for old_file in files[:-50]:
+                    try:
+                        os.remove(old_file)
+                    except OSError:
+                        pass
+        except Exception as prune_err:
+            _LOGGER.warning("Error pruning old snapshots: %s", prune_err)
+
+        return f"/local/chatassistant/history/{filename}"
+
+    url = await hass.async_add_executor_job(_save_and_prune)
+    connection.send_result(
+        msg["id"],
+        {"success": True, "url": url, "filename": f"snap_{timestamp}.jpg"},
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/delete_snapshot",
+        vol.Required("filename"): cv.string,
+    }
+)
+@websocket_api.async_response
+async def ws_delete_snapshot(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Delete a visitor snapshot file from www/chatassistant/history/."""
+    filename = msg["filename"]
+    # Sanitize filename: only alphanumeric, underscore, hyphen, and ends with .jpg
+    if not re.match(r"^snap_[a-zA-Z0-9_\-]+\.jpg$", filename):
+        connection.send_error(msg["id"], "invalid_filename", "Ungültiger Dateiname")
+        return
+
+    def _delete_file() -> bool:
+        history_dir = hass.config.path("www", "chatassistant", "history")
+        filepath = os.path.join(history_dir, filename)
+        if os.path.isfile(filepath):
+            try:
+                os.remove(filepath)
+                return True
+            except OSError as err:
+                _LOGGER.warning("Could not delete snapshot %s: %s", filepath, err)
+                return False
+        return False
+
+    success = await hass.async_add_executor_job(_delete_file)
+    connection.send_result(msg["id"], {"success": success})
+
+
 def async_setup_websocket(hass: HomeAssistant) -> None:
     """Register all ChatAssistant WebSocket commands."""
-    websocket_api.async_register_command(hass, ws_register_station)
-    websocket_api.async_register_command(hass, ws_set_dnd)
-    websocket_api.async_register_command(hass, ws_subscribe_events)
-    websocket_api.async_register_command(hass, ws_call_offer)
-    websocket_api.async_register_command(hass, ws_call_answer)
-    websocket_api.async_register_command(hass, ws_call_reject)
-    websocket_api.async_register_command(hass, ws_call_end)
-    websocket_api.async_register_command(hass, ws_ice_candidate)
-    websocket_api.async_register_command(hass, ws_chat_message)
-    websocket_api.async_register_command(hass, ws_transcription)
-    websocket_api.async_register_command(hass, ws_ping_remote)
+    commands = [
+        ws_register_station,
+        ws_set_dnd,
+        ws_subscribe_events,
+        ws_call_offer,
+        ws_call_answer,
+        ws_call_reject,
+        ws_call_end,
+        ws_ice_candidate,
+        ws_chat_message,
+        ws_transcription,
+        ws_ping_remote,
+        ws_save_snapshot,
+        ws_delete_snapshot,
+    ]
+    for cmd in commands:
+        try:
+            websocket_api.async_register_command(hass, cmd)
+        except Exception:
+            pass

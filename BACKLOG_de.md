@@ -73,14 +73,14 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 ### 4. Klingel-Historie mit automatischem Schnappschuss (P2)
 * **Ziel:** Lückenlose Nachvollziehbarkeit aller Rufe (inklusive verpasster Besucher) mit lokalem Bildnachweis.
 * **Funktionsumfang:**
-  * Automatisches Triggern eines Schnappschusses bei Beginn jedes Anrufs.
-  * Lokale Speicherung unter `/config/www/chatassistant/history/snapshot_<timestamp>.jpg`.
-  * Eigener Reiter oder Dropdown in der Lovelace-Card: „Anrufverlauf“.
-  * Unterscheidung nach: *Angenommen*, *Verpasst*, *Abgelehnt* mit Zeitstempel und Thumbnail.
-  * Konfigurierbare Aufbewahrungsfrist (z. B. max. 100 Bilder oder 14 Tage Auto-Pruning).
+  * Automatisches Triggern eines Schnappschusses bei Beginn jedes Videoanrufs.
+  * Lokale Speicherung unter `/config/www/chatassistant/history/snap_<timestamp>.jpg`.
+  * Eigener Reiter in der Lovelace-Card: „📜 Verlauf“ mit Thumbnails und Vollbild-Modal (Lightbox).
+  * Unterscheidung nach: *Angenommen*, *Verpasst*, *Abgelehnt*, *Schnellantwort* mit Zeitstempel und Thumbnail.
+  * Automatische Begrenzung auf maximal 50 Schnappschüsse (Auto-Pruning).
 * **Akzeptanzkriterien:**
-  - [ ] DSGVO-konforme, 100 % lokale Speicherung im Home Assistant Speicher.
-  - [ ] Lösch- und Bereinigungsfunktion.
+  - [x] DSGVO-konforme, 100 % lokale Speicherung im Home Assistant Speicher (`/local/chatassistant/history/`).
+  - [x] Lösch- und Bereinigungsfunktion im Vollbild-Modal sowie Verlauf-Leeren.
 
 ---
 
