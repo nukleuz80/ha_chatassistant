@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="brand/logo.svg" alt="ChatAssistant Logo" width="620">
+<img src="brand/logo.svg?v=2" alt="ChatAssistant Logo" width="620">
 
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage mit beidseitiger Zustimmung, Live-Transkription, Medien-Chat und weltweiter Remote-Verbindung über Nabu Casa Cloud
 

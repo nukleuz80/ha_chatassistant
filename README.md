@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="brand/logo.svg" alt="ChatAssistant Logo" width="620">
+<img src="brand/logo.svg?v=2" alt="ChatAssistant Logo" width="620">
 
 ### End-to-End Encrypted Video & Voice Intercom with Mutual Consent, Live Transcription, Media Chat, and Worldwide Remote Federation via Nabu Casa Cloud
 
