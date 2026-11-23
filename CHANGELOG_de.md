@@ -4,6 +4,27 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.6.0] - 2026-11-23
+
+### ✈️ Telegram Chat-Brücke (Bidirektional) (P1)
+* **Direkte Home Assistant Telegram-Integration:** Nahtlose Anbindung an die offizielle `telegram_bot`-Integration ohne externe Zusatzdienste.
+* **Besucher-Fotos mit Inline-Aktionen:** Sobald ein Besucher klingelt bzw. ein Schnappschuss erfasst wird, sendet ChatAssistant das Foto automatisch via Telegram (`telegram_bot.send_photo`) mit interaktiven Schnellaktionen:
+  * `[📦 Paket ablegen]` – Sendet sofort die Durchsage an die Außenstation.
+  * `[⏳ Gleich da]` – Informiert den Besucher, dass jemand im Anmarsch ist.
+  * `[🔓 Haustür öffnen]` – Löst den Türöffner aus.
+  * `[🚫 Beenden]` – Bricht den Ruf ab.
+* **Bidirektionaler Text-Chat:** Nachrichten aus Telegram (`telegram_text`) werden in Echtzeit in den Chat-Drawer aller aktiven Stationen weitergeleitet und mit einem blauen `✈️ Telegram`-Badge gekennzeichnet. Im Chat-Drawer geschriebene Nachrichten werden automatisch an den Telegram-Chat gespiegelt.
+
+### 🎨 WashData & Bubble Card Pro Layout-System (P1)
+* **Modulare Layout-Modi:** Konfigurierbar über die Option `layout: 'tile' | 'detail' | 'panel'`.
+* **Kompakter Kachelmodus (`tile`):**
+  * Entwickelt für moderne Home Assistant Dashboards im Stil von `ha_washdata` und `custom:bubble-card`.
+  * Schlanke, einzeilige Kachel mit animiertem Status-Icon, Online-Zähler, 1-Klick DND-Schalter, Schnellruf-Taste und Verlaufs-Zähler.
+  * 1-Klick-Expansion: Klick auf `⛶` öffnet die vollständige Gegensprechanlage direkt vor Ort und lässt sich über `✕ Schließen` sofort wieder zur Kachel minimieren.
+* **Auto-Expand bei eingehendem Ruf:** Bei ankommenden Anrufen schaltet auch die Kachelansicht sofort in den Video-Intercom-Modus.
+
+---
+
 ## [1.5.0] - 2026-11-23
 
 ### 📸 Besucher-Schnappschuss-Archiv & Klingel-Historie (P2)

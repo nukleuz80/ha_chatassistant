@@ -22,6 +22,8 @@
 * **🤝 Mutual Consent:** Calls require active recipient consent. Camera and microphone only turn on after clicking **`[Accept with Video]`** or **`[Accept Audio Only]`**.
 * **🎥 HD Video with Picture-in-Picture (PiP):** Full-screen remote participant stream plus a floating local camera preview.
 * **🎙️ Live Transcription:** Real-time speech-to-text overlay displays spoken sentences as dynamic subtitles on top of the video feed.
+* **✈️ Telegram Chat Bridge (Bi-directional):** Delivers visitor doorbell snapshot photos with interactive action buttons (*📦 Paket ablegen*, *⏳ Gleich da*, *🔓 Haustür öffnen*, *🚫 Beenden*) directly to your Telegram bot. Replying in Telegram relays text directly into the in-call chat drawer with a blue Telegram badge!
+* **🎨 WashData / Bubble Card Pro Layouts:** Switch seamlessly between `layout: tile` (compact 1-row tile in Bubble Card / Pro Card style with animated status, 1-click DND, call button, and expander `⛶`), `detail` (standard intercom console), and `panel` (maximized wall display).
 * **💬 Text & Media Chat:** Integrated drawer to send text messages and live snapshots during the call.
 * **📊 Home Assistant Entities:**
   * `sensor.chatassistant_online_stations`: Count and names of online stations.
@@ -108,9 +110,29 @@ Your friend performs the identical steps on their Home Assistant instance:
 2. Copy `custom_components/chatassistant/cards/` into `/config/www/chatassistant/`.
 3. Ensure `chatassistant:` is present in `configuration.yaml`.
 4. Register the Lovelace resource:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=1.1.0`
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=1.6.0`
    * **Type:** `JavaScript Module`
 5. Restart Home Assistant.
+
+---
+
+## 📱 Dashboard Integration
+
+### As a Compact Pro Tile (`layout: tile` - Bubble Card Style):
+```yaml
+type: custom:chatassistant-card
+title: Front Door Intercom
+station_name: Hallway Tablet
+layout: tile
+```
+
+### As Standard Card View (`layout: detail`):
+```yaml
+type: custom:chatassistant-card
+title: ChatAssistant
+station_name: Living Room Tablet
+layout: detail
+```
 
 ---
 

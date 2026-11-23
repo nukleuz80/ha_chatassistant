@@ -385,10 +385,23 @@ async def ws_save_snapshot(
         return f"/local/chatassistant/history/{filename}"
 
     url = await hass.async_add_executor_job(_save_and_prune)
+    filename = f"snap_{timestamp}.jpg"
     connection.send_result(
         msg["id"],
-        {"success": True, "url": url, "filename": f"snap_{timestamp}.jpg"},
+        {"success": True, "url": url, "filename": filename},
     )
+
+    # Relay snapshot to Telegram bridge if configured
+    try:
+        manager = _get_manager(hass)
+        peer_name = msg.get("peer_name") or "Besucher"
+        history_dir = hass.config.path("www", "chatassistant", "history")
+        filepath = os.path.join(history_dir, filename)
+        hass.async_create_task(
+            manager.async_send_telegram_snapshot(filepath, peer_name)
+        )
+    except Exception as err:
+        _LOGGER.debug("Telegram snapshot task error: %s", err)
 
 
 @websocket_api.websocket_command(

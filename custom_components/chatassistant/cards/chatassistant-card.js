@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Live Transcription, and Text/Image Chat.
- * Version: 1.5.0
+ * Version: 1.6.0
  */
 
 // Safe storage utilities
@@ -735,12 +735,13 @@ class ChatOverlay {
     this._messages = [];
   }
 
-  addMessage(senderName, text, image, isMe) {
+  addMessage(senderName, text, image, isMe, isTelegram = false) {
     this._messages.push({
       senderName,
       text,
       image,
       isMe,
+      isTelegram,
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     });
   }
@@ -753,7 +754,10 @@ class ChatOverlay {
     if (!listElement) return;
     listElement.innerHTML = this._messages.map((m) => `
       <div class="chat-bubble ${m.isMe ? 'outgoing' : 'incoming'}">
-        <div class="chat-sender">${this._escape(m.senderName)} • ${m.time}</div>
+        <div class="chat-sender">
+          ${m.isTelegram ? '<span style="background: rgba(14, 165, 233, 0.25); color: #38bdf8; padding: 1px 5px; border-radius: 4px; font-size: 0.65rem; margin-right: 4px;">✈️ Telegram</span>' : ''}
+          ${this._escape(m.senderName)} • ${m.time}
+        </div>
         ${m.text ? `<div class="chat-text">${this._escape(m.text)}</div>` : ''}
         ${m.image ? `<img class="chat-img" src="${m.image}" alt="Bild" />` : ''}
       </div>
@@ -834,13 +838,23 @@ class ChatAssistantCard extends HTMLElement {
     this._currentCallSnapshotUrl = null;
     this._activeCallHistoryId = null;
     this._activeSnapshotModal = null;
+
+    this._layout = 'detail';
+    this._isTileExpanded = false;
   }
 
   static getStubConfig(hass) {
     return {
       title: 'ChatAssistant',
       station_name: 'Wandstation',
+      layout: 'detail',
     };
+  }
+
+  getCardSize() {
+    if (this._layout === 'tile') return 1;
+    if (this._layout === 'panel') return 8;
+    return 4;
   }
 
   setConfig(config) {
@@ -848,8 +862,10 @@ class ChatAssistantCard extends HTMLElement {
     this._config = {
       title: 'ChatAssistant',
       station_name: 'Wandstation',
+      layout: 'detail',
       ...config,
     };
+    this._layout = this._config.layout || 'detail';
     if (this._config.station_id) this._stationId = this._config.station_id;
     if (this._config.station_name) this._stationName = this._config.station_name;
 
@@ -935,6 +951,14 @@ class ChatAssistantCard extends HTMLElement {
     if (dndBtn) {
       dndBtn.innerHTML = this._isDnd ? '🌙 DND An' : '🔔 DND Aus';
       dndBtn.className = `chip-btn ${this._isDnd ? 'dnd-active' : ''}`;
+    }
+    const collapseBtn = this.shadowRoot.getElementById('btnCollapseTile');
+    if (collapseBtn) {
+      collapseBtn.onclick = () => {
+        this._isTileExpanded = false;
+        this._rendered = false;
+        this._render();
+      };
     }
   }
 
@@ -1068,10 +1092,11 @@ class ChatAssistantCard extends HTMLElement {
 
       case 'chat_message':
         this._chat.addMessage(
-          this._call ? this._call.peerName : 'Partner',
+          event.sender_name || (this._call ? this._call.peerName : 'Partner'),
           event.text,
           event.image,
-          false
+          false,
+          !!event.is_telegram
         );
         this._updateChatList();
         break;
@@ -1480,6 +1505,142 @@ class ChatAssistantCard extends HTMLElement {
             position: relative;
             overflow: hidden;
             min-height: 290px;
+          }
+
+          .card-box.is-tile {
+            background: transparent !important;
+            border: none !important;
+            box-shadow: none !important;
+            padding: 0 !important;
+            min-height: 0 !important;
+          }
+          .card-box.is-tile .header {
+            display: none !important;
+          }
+
+          .card-box.is-panel {
+            min-height: 520px;
+            padding: 24px;
+          }
+
+          /* WashData & Bubble Card Pro Tile Layout */
+          .ca-tile {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 14px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 18px;
+            gap: 12px;
+            cursor: pointer;
+            transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
+          }
+          .ca-tile:hover {
+            background: rgba(255, 255, 255, 0.07);
+            border-color: rgba(255, 255, 255, 0.16);
+          }
+          .ca-tile-icon {
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.25rem;
+            background: rgba(255, 255, 255, 0.08);
+            flex-shrink: 0;
+            position: relative;
+          }
+          .ca-tile-icon.online {
+            background: rgba(59, 130, 246, 0.2);
+            color: #60a5fa;
+            border: 1.5px solid rgba(59, 130, 246, 0.35);
+          }
+          .ca-tile-icon.dnd {
+            background: rgba(192, 132, 252, 0.2);
+            color: #c084fc;
+            border: 1.5px solid rgba(192, 132, 252, 0.35);
+          }
+          .ca-status-dot {
+            position: absolute;
+            bottom: 2px;
+            right: 2px;
+            width: 10px;
+            height: 10px;
+            background: #10b981;
+            border-radius: 50%;
+            border: 2px solid #18191a;
+          }
+          .ca-tile-info {
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+            min-width: 0;
+            flex: 1;
+          }
+          .ca-tile-title {
+            font-weight: 700;
+            font-size: 0.92rem;
+            color: var(--ca-text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          }
+          .ca-tile-subtitle {
+            font-size: 0.75rem;
+            color: var(--ca-subtext);
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+          }
+          .ca-tile-pill {
+            background: rgba(255, 255, 255, 0.09);
+            padding: 1px 6px;
+            border-radius: 8px;
+            font-size: 0.68rem;
+            font-weight: 600;
+          }
+          .ca-tile-actions {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
+          }
+          .ca-tile-btn {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            color: var(--ca-text);
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.05rem;
+            padding: 0;
+            cursor: pointer;
+            transition: background 0.15s ease, transform 0.12s ease;
+          }
+          .ca-tile-btn:hover {
+            background: rgba(255, 255, 255, 0.18);
+            transform: scale(1.06);
+          }
+          .ca-tile-btn.primary {
+            background: var(--ca-primary, #3b82f6);
+            border-color: transparent;
+            color: white;
+          }
+          .ca-tile-btn.primary:hover {
+            background: #2563eb;
+          }
+          .ca-tile-btn.active {
+            background: rgba(192, 132, 252, 0.3);
+            border-color: rgba(192, 132, 252, 0.5);
+            color: #e9d5ff;
           }
 
           .header {
@@ -2042,6 +2203,11 @@ class ChatAssistantCard extends HTMLElement {
               <span id="cardTitle">${this._config.title || 'ChatAssistant'}</span>
             </div>
             <div style="display: flex; gap: 8px; align-items: center;">
+              ${this._isTileExpanded ? `
+                <button id="btnCollapseTile" class="chip-btn" style="font-size: 0.75rem; background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.4); color: #f87171;" title="Zur Kachelansicht minimieren">
+                  ✕ Schließen
+                </button>
+              ` : ''}
               <button id="btnToggleDnd" class="chip-btn ${this._isDnd ? 'dnd-active' : ''}" title="Bitte nicht stören (Ruhemodus)">
                 ${this._isDnd ? '🌙 DND An' : '🔔 DND Aus'}
               </button>
@@ -2066,7 +2232,87 @@ class ChatAssistantCard extends HTMLElement {
     const container = this.shadowRoot.getElementById('viewContainer');
     if (!container) return;
 
+    const cardBox = this.shadowRoot.querySelector('.card-box');
+    const isTileMode = this._layout === 'tile' && !this._isTileExpanded && !this._call;
+    if (cardBox) {
+      cardBox.classList.toggle('is-tile', isTileMode);
+      cardBox.classList.toggle('is-panel', this._layout === 'panel');
+    }
+
     if (!this._call) {
+      if (isTileMode) {
+        const onlineCount = (this._stations || []).filter((s) => s.status !== 'offline').length;
+        const onlineLabel = onlineCount > 0 ? `${onlineCount} Station${onlineCount > 1 ? 'en' : ''} online` : 'Station bereit';
+
+        container.innerHTML = `
+          <div class="ca-tile" id="tileCardRoot">
+            <div class="ca-tile-icon ${this._isDnd ? 'dnd' : (onlineCount > 0 ? 'online' : 'idle')}">
+              ${this._isDnd ? '🌙' : '📹'}
+              ${onlineCount > 0 ? '<div class="ca-status-dot"></div>' : ''}
+            </div>
+            <div class="ca-tile-info" id="tileCardBody">
+              <div class="ca-tile-title">
+                ${this._escape(this._config.title || this._stationName || 'ChatAssistant')}
+              </div>
+              <div class="ca-tile-subtitle">
+                ${this._isDnd ? `
+                  <span style="color: #c084fc;">🌙 Ruhemodus</span>
+                ` : `
+                  <span>${onlineLabel}</span>
+                `}
+                ${(this._callHistory || []).length > 0 ? `
+                  <span class="ca-tile-pill">📜 ${(this._callHistory || []).length}</span>
+                ` : ''}
+              </div>
+            </div>
+            <div class="ca-tile-actions">
+              <button class="ca-tile-btn ${this._isDnd ? 'active' : ''}" id="tileBtnDnd" title="Ruhemodus (DND) umschalten">
+                🌙
+              </button>
+              <button class="ca-tile-btn primary" id="tileBtnCall" title="Schnellruf / Rundumruf">
+                📞
+              </button>
+              <button class="ca-tile-btn" id="tileBtnExpand" title="Gegensprechanlage öffnen">
+                ⛶
+              </button>
+            </div>
+          </div>
+        `;
+
+        const tileDnd = this.shadowRoot.getElementById('tileBtnDnd');
+        if (tileDnd) {
+          tileDnd.onclick = (e) => {
+            e.stopPropagation();
+            this._toggleDnd();
+          };
+        }
+        const tileCall = this.shadowRoot.getElementById('tileBtnCall');
+        if (tileCall) {
+          tileCall.onclick = (e) => {
+            e.stopPropagation();
+            this._startCall('all', 'Alle Stationen (Rundumruf)', 'video');
+          };
+        }
+        const tileExpand = this.shadowRoot.getElementById('tileBtnExpand');
+        if (tileExpand) {
+          tileExpand.onclick = (e) => {
+            e.stopPropagation();
+            this._isTileExpanded = true;
+            this._rendered = false;
+            this._render();
+          };
+        }
+        const tileBody = this.shadowRoot.getElementById('tileCardBody');
+        if (tileBody) {
+          tileBody.onclick = () => {
+            this._isTileExpanded = true;
+            this._rendered = false;
+            this._render();
+          };
+        }
+        return;
+      }
+
       const localStations = this._stations.filter((s) => !s.is_remote);
       const remoteStations = this._stations.filter((s) => s.is_remote);
 
@@ -2836,7 +3082,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v1.5.0 geladen ',
+    '%c CHATASSISTANT %c v1.6.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

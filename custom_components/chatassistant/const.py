@@ -32,6 +32,11 @@ CONF_ROOM_ID = "room_id"
 CONF_ROOM_NAME = "room_name"
 CONF_NOTIFY_SERVICE = "notify_service"
 
+# Telegram Chat Bridge Configuration
+CONF_TELEGRAM_ENABLED = "telegram_enabled"
+CONF_TELEGRAM_CHAT_ID = "telegram_chat_id"
+CONF_TELEGRAM_SEND_SNAPSHOT = "telegram_send_snapshot"
+
 DEFAULT_REMOTE_NAME = "Kumpel (Remote)"
 HEADER_AUTH_KEY = "X-ChatAssistant-Key"
 REMOTE_STATION_PREFIX = "remote_"

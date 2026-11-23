@@ -4,6 +4,27 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [1.6.0] - 2026-11-23
+
+### ✈️ Telegram Chat Bridge (Bi-directional) (P1)
+* **Native Home Assistant Telegram Integration:** Leverages the official `telegram_bot` service infrastructure without external gateways.
+* **Visitor Snapshot Delivery with Interactive Inline Actions:** When a visitor rings or a snapshot is archived, ChatAssistant sends the photo via Telegram (`telegram_bot.send_photo`) featuring actionable inline buttons:
+  * `[📦 Drop package]` – Instantly instructs courier through TTS.
+  * `[⏳ Be right there]` – Informs visitor to wait.
+  * `[🔓 Unlock door]` – Triggers configured door strike entity.
+  * `[🚫 Hang up]` – Terminates call.
+* **Bi-directional Text Messaging:** Incoming text from Telegram (`telegram_text`) is relayed in real time to all active intercom stations with a distinct blue `✈️ Telegram` badge. Chat drawer messages are mirrored to the Telegram chat.
+
+### 🎨 WashData & Bubble Card Pro Layout System (P1)
+* **Modular Card Layouts:** Selectable layout mode via card configuration `layout: 'tile' | 'detail' | 'panel'`.
+* **Compact Tile Mode (`tile`):**
+  * Tailored for modern Home Assistant grid dashboards in the aesthetic of `ha_washdata` and `custom:bubble-card`.
+  * Slim, single-row tile featuring dynamic status avatar, online station metrics, 1-click DND toggle, call button, and history counter.
+  * 1-Click Expansion: Tapping `⛶` reveals the full intercom console directly in place, with a quick `✕ Close` button to minimize back to tile mode.
+* **Call Auto-Expansion:** Incoming calls expand the tile view into the full video intercom stage.
+
+---
+
 ## [1.5.0] - 2026-11-23
 
 ### 📸 Visitor Snapshot Archive & Call History (P2)

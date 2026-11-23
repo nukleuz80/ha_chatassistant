@@ -1,24 +1,28 @@
 """Session manager for ChatAssistant calling logic and remote federation."""
 from __future__ import annotations
 
+from collections.abc import Callable
 import logging
 import time
 from typing import Any
 
 from homeassistant.components import websocket_api
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Event, HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .const import (
     CONF_MY_NABU_URL,
+    CONF_NOTIFY_SERVICE,
     CONF_REMOTE_ENABLED,
     CONF_REMOTE_NAME,
     CONF_REMOTE_URL,
     CONF_ROOM_ID,
     CONF_ROOM_NAME,
-    CONF_NOTIFY_SERVICE,
     CONF_SHARED_SECRET,
+    CONF_TELEGRAM_CHAT_ID,
+    CONF_TELEGRAM_ENABLED,
+    CONF_TELEGRAM_SEND_SNAPSHOT,
     DEFAULT_REMOTE_NAME,
     DOMAIN,
     HEADER_AUTH_KEY,
@@ -57,6 +61,12 @@ class SessionManager:
         self.room_name: str = "Kumpel (Raum)"
         self.notify_service: str = ""
 
+        # Telegram Chat Bridge Config
+        self.telegram_enabled: bool = False
+        self.telegram_chat_id: str = ""
+        self.telegram_send_snapshot: bool = True
+        self._telegram_unsub: list[Callable[[], None]] = []
+
     def update_config(self, options: dict[str, Any]) -> None:
         """Update federation configuration from Options Flow or entry data."""
         self.remote_enabled = options.get(CONF_REMOTE_ENABLED, False)
@@ -67,6 +77,11 @@ class SessionManager:
         self.room_id = (options.get(CONF_ROOM_ID) or "").strip().lower()
         self.room_name = options.get(CONF_ROOM_NAME, "Kumpel (Raum)")
         self.notify_service = (options.get(CONF_NOTIFY_SERVICE) or "").strip()
+
+        self.telegram_enabled = options.get(CONF_TELEGRAM_ENABLED, False)
+        self.telegram_chat_id = str(options.get(CONF_TELEGRAM_CHAT_ID) or "").strip()
+        self.telegram_send_snapshot = options.get(CONF_TELEGRAM_SEND_SNAPSHOT, True)
+        self._setup_telegram_listeners()
 
         self.sync_remote_station()
         if self.remote_enabled and self.remote_url and self.shared_secret:
@@ -153,6 +168,160 @@ class SessionManager:
             )
         except Exception:
             pass
+
+    def _setup_telegram_listeners(self) -> None:
+        """Manage Home Assistant event subscriptions for incoming Telegram events."""
+        for unsub in self._telegram_unsub:
+            try:
+                unsub()
+            except Exception:
+                pass
+        self._telegram_unsub.clear()
+
+        if self.telegram_enabled:
+            self._telegram_unsub.append(
+                self.hass.bus.async_listen("telegram_text", self._async_handle_telegram_text)
+            )
+            self._telegram_unsub.append(
+                self.hass.bus.async_listen("telegram_callback", self._async_handle_telegram_callback)
+            )
+            _LOGGER.info(
+                "ChatAssistant Telegram bridge activated (chat_id: %s)",
+                self.telegram_chat_id or "all",
+            )
+
+    async def _async_handle_telegram_text(self, event: Event) -> None:
+        """Relay incoming text from Telegram to active ChatAssistant stations."""
+        if not self.telegram_enabled:
+            return
+        chat_id = str(event.data.get("chat_id", ""))
+        if self.telegram_chat_id and chat_id != self.telegram_chat_id:
+            return
+
+        text = event.data.get("text", "")
+        from_name = event.data.get("from_first") or "Telegram"
+        if not text:
+            return
+
+        _LOGGER.debug("Telegram text received from %s: %s", from_name, text)
+        payload = {
+            "event_type": "chat_message",
+            "sender_id": "telegram",
+            "sender_name": f"✈️ {from_name}",
+            "text": text,
+            "image": None,
+            "timestamp": time.time(),
+            "is_telegram": True,
+        }
+        for station in self._stations.values():
+            if not station.is_remote:
+                self.send_to_station(station.station_id, payload)
+
+    async def _async_handle_telegram_callback(self, event: Event) -> None:
+        """Handle interactive inline keyboard button press from Telegram."""
+        if not self.telegram_enabled:
+            return
+        chat_id = str(event.data.get("chat_id", ""))
+        if self.telegram_chat_id and chat_id != self.telegram_chat_id:
+            return
+
+        data = event.data.get("data", "")
+        query_id = event.data.get("id")
+
+        if query_id:
+            try:
+                await self.hass.services.async_call(
+                    "telegram_bot",
+                    "answer_callback_query",
+                    {"callback_query_id": query_id, "message": "Aktion ausgeführt ✓"},
+                )
+            except Exception as err:
+                _LOGGER.debug("Callback query answer error: %s", err)
+
+        if data == "/ca_package":
+            reply_msg = "⚡ Schnellantwort via Telegram: Bitte Paket vor der Tür abstellen."
+            for station in self._stations.values():
+                if not station.is_remote:
+                    self.send_to_station(
+                        station.station_id,
+                        {
+                            "event_type": "chat_message",
+                            "sender_id": "telegram",
+                            "sender_name": "✈️ Telegram (Aktion)",
+                            "text": reply_msg,
+                            "timestamp": time.time(),
+                        },
+                    )
+        elif data == "/ca_moment":
+            reply_msg = "⚡ Schnellantwort via Telegram: Einen Moment bitte, ich komme gleich."
+            for station in self._stations.values():
+                if not station.is_remote:
+                    self.send_to_station(
+                        station.station_id,
+                        {
+                            "event_type": "chat_message",
+                            "sender_id": "telegram",
+                            "sender_name": "✈️ Telegram (Aktion)",
+                            "text": reply_msg,
+                            "timestamp": time.time(),
+                        },
+                    )
+        elif data == "/ca_door":
+            self.hass.bus.async_fire("chatassistant_door_unlock_requested", {"source": "telegram"})
+        elif data == "/ca_end":
+            for session_id in list(self._sessions.keys()):
+                self.end_call(session_id)
+
+    async def async_send_telegram_message(self, text: str, sender_name: str = "") -> None:
+        """Send an outgoing chat message from ChatAssistant to Telegram."""
+        if not self.telegram_enabled:
+            return
+        try:
+            target = (
+                [int(self.telegram_chat_id)]
+                if self.telegram_chat_id.lstrip("-").isdigit()
+                else (self.telegram_chat_id or None)
+            )
+            msg_text = f"💬 *{sender_name}*: {text}" if sender_name else text
+            service_data: dict[str, Any] = {
+                "message": msg_text,
+                "parse_mode": "markdown",
+            }
+            if target:
+                service_data["target"] = target
+            await self.hass.services.async_call("telegram_bot", "send_message", service_data)
+        except Exception as err:
+            _LOGGER.warning("Could not send Telegram message: %s", err)
+
+    async def async_send_telegram_snapshot(
+        self, filepath: str, peer_name: str = "Besucher"
+    ) -> None:
+        """Send visitor photo to Telegram with interactive action buttons."""
+        if not self.telegram_enabled or not self.telegram_send_snapshot:
+            return
+        try:
+            target = (
+                [int(self.telegram_chat_id)]
+                if self.telegram_chat_id.lstrip("-").isdigit()
+                else (self.telegram_chat_id or None)
+            )
+            time_str = time.strftime("%H:%M:%S")
+            caption = f"🔔 *Besucher an Station {peer_name}* ({time_str} Uhr)"
+            service_data: dict[str, Any] = {
+                "file": filepath,
+                "caption": caption,
+                "parse_mode": "markdown",
+                "inline_keyboard": [
+                    ["📦 Paket ablegen:/ca_package", "⏳ Gleich da:/ca_moment"],
+                    ["🔓 Haustür öffnen:/ca_door", "🚫 Beenden:/ca_end"],
+                ],
+            }
+            if target:
+                service_data["target"] = target
+            await self.hass.services.async_call("telegram_bot", "send_photo", service_data)
+            _LOGGER.info("Visitor snapshot sent to Telegram (%s)", filepath)
+        except Exception as err:
+            _LOGGER.warning("Could not send Telegram snapshot: %s", err)
 
     def sync_remote_station(self) -> None:
         """Add or remove remote partner in station list based on configuration."""
@@ -726,6 +895,13 @@ class SessionManager:
                     "image": image,
                     "timestamp": timestamp,
                 },
+            )
+
+        if self.telegram_enabled and text:
+            station = self.get_station(sender_id)
+            sender_name = station.name if station else sender_id
+            self.hass.async_create_task(
+                self.async_send_telegram_message(text, sender_name)
             )
 
     def forward_transcription(

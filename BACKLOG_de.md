@@ -9,9 +9,9 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | Priorität | Epic / Feature | Beschreibung | Geplante Version | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | **P1 – Must-Have** | **Türöffner & Quick Actions** | Direktes Entriegeln von Haustür / Gartentor im laufenden Videoanruf | `v1.2.0` | ✅ Erledigt |
-| **P1 – Messenger** | **Telegram Chat-Brücke (Bidirektional)** | Nachrichten zwischen ChatAssistant & Telegram senden/empfangen | `v1.5.0` | 🚀 Startbereit (Nächster Schritt) |
-| **P1 – Design** | **WashData / AI Session UI-Redesign** | Modernes Card-Design (Tile-, Detail- & Panel-Layouts, Pro Card / Bubble Card Ästhetik) | `v1.5.0` | 🚀 Startbereit (Nächster Schritt) |
-| **P2 – Messenger** | **WhatsApp Chat-Brücke (Bidirektional)** | Anbindung über lokales Baileys/Web-Gateway oder Meta Cloud API | `v1.6.0` | 💡 Geplant |
+| **P1 – Messenger** | **Telegram Chat-Brücke (Bidirektional)** | Nachrichten zwischen ChatAssistant & Telegram senden/empfangen | `v1.6.0` | ✅ Erledigt |
+| **P1 – Design** | **WashData / AI Session UI-Redesign** | Modernes Card-Design (Tile-, Detail- & Panel-Layouts, Pro Card / Bubble Card Ästhetik) | `v1.6.0` | ✅ Erledigt |
+| **P2 – Messenger** | **WhatsApp Chat-Brücke (Bidirektional)** | Anbindung über lokales Baileys/Web-Gateway oder Meta Cloud API | `v1.7.0` | 🚀 Startbereit (Nächster Schritt) |
 | **P2 – Messenger** | **Signal Chat-Brücke (Bidirektional)** | E2EE Nachrichten über Signal-CLI REST API | `v1.6.0` | 💡 Geplant |
 | **P1 – Datenschutz** | **Anonymer Raum-Code & Magic Invite** | Remote-Verbindung ohne Weitergabe von Nabu Casa URLs oder IP-Adressen | `v1.3.0` | ✅ Erledigt |
 | **P1 – Must-Have** | **Vordefinierte Schnellantworten** | 1-Klick-Ansagen für Paketboten & Besucher am Lautsprecher | `v1.2.0` | ✅ Erledigt |

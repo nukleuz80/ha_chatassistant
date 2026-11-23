@@ -10,13 +10,16 @@ from homeassistant.data_entry_flow import FlowResult
 
 from .const import (
     CONF_MY_NABU_URL,
+    CONF_NOTIFY_SERVICE,
     CONF_REMOTE_ENABLED,
     CONF_REMOTE_NAME,
     CONF_REMOTE_URL,
     CONF_ROOM_ID,
     CONF_ROOM_NAME,
-    CONF_NOTIFY_SERVICE,
     CONF_SHARED_SECRET,
+    CONF_TELEGRAM_CHAT_ID,
+    CONF_TELEGRAM_ENABLED,
+    CONF_TELEGRAM_SEND_SNAPSHOT,
     DEFAULT_REMOTE_NAME,
     DOMAIN,
 )
@@ -111,10 +114,24 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 ): str,
                 vol.Optional(
                     CONF_ROOM_NAME,
-    CONF_NOTIFY_SERVICE,
-                    default=current_options.get(CONF_ROOM_NAME,
-    CONF_NOTIFY_SERVICE, "Kumpel (Raum)"),
+                    default=current_options.get(CONF_ROOM_NAME, "Kumpel (Raum)"),
                 ): str,
+                vol.Optional(
+                    CONF_NOTIFY_SERVICE,
+                    default=current_options.get(CONF_NOTIFY_SERVICE, ""),
+                ): str,
+                vol.Optional(
+                    CONF_TELEGRAM_ENABLED,
+                    default=current_options.get(CONF_TELEGRAM_ENABLED, False),
+                ): bool,
+                vol.Optional(
+                    CONF_TELEGRAM_CHAT_ID,
+                    default=current_options.get(CONF_TELEGRAM_CHAT_ID, ""),
+                ): str,
+                vol.Optional(
+                    CONF_TELEGRAM_SEND_SNAPSHOT,
+                    default=current_options.get(CONF_TELEGRAM_SEND_SNAPSHOT, True),
+                ): bool,
             }
         )
 

@@ -9,9 +9,9 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | Priority | Epic / Feature | Description | Target Version | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | **P1 – Must-Have** | **Door Strike & Quick Actions** | Unlock front door or gate directly inside active video call | `v1.2.0` | ✅ Completed |
-| **P1 – Messenger** | **Telegram Chat Bridge (Bi-directional)** | Send and receive messages between ChatAssistant & Telegram | `v1.5.0` | 🚀 Ready (Next Step) |
-| **P1 – Design** | **WashData / AI Session UI Redesign** | Modern card design (Tile, Detail & Panel layouts, Pro Card / Bubble Card style) | `v1.5.0` | 🚀 Ready (Next Step) |
-| **P2 – Messenger** | **WhatsApp Chat Bridge (Bi-directional)**| Connect via local Baileys/Web gateway or Meta Cloud API | `v1.6.0` | 💡 Planned |
+| **P1 – Messenger** | **Telegram Chat Bridge (Bi-directional)** | Send and receive messages between ChatAssistant & Telegram | `v1.6.0` | ✅ Completed |
+| **P1 – Design** | **WashData / AI Session UI Redesign** | Modern card design (Tile, Detail & Panel layouts, Pro Card / Bubble Card style) | `v1.6.0` | ✅ Completed |
+| **P2 – Messenger** | **WhatsApp Chat Bridge (Bi-directional)**| Connect via local Baileys/Web gateway or Meta Cloud API | `v1.7.0` | 🚀 Ready (Next Step) |
 | **P2 – Messenger** | **Signal Chat Bridge (Bi-directional)**  | E2EE messaging via Signal-CLI REST API | `v1.6.0` | 💡 Planned |
 | **P1 – Privacy** | **Anonymous Room-Code & Magic Invite** | Connect to friends remotely without exposing Nabu Casa URLs or IP addresses | `v1.3.0` | ✅ Completed |
 | **P1 – Must-Have** | **Pre-recorded TTS Quick Replies** | 1-click canned voice messages for couriers and visitors | `v1.2.0` | ✅ Completed |

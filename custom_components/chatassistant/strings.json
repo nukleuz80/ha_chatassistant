@@ -23,7 +23,10 @@
           "my_nabu_url": "Eigene Nabu Casa URL (optional)",
           "room_id": "Anonymer Raum-Code / Room-ID (Alternative zu Nabu Casa URL)",
           "room_name": "Name des Raum-Partners (z. B. Kumpel Alex)",
-          "notify_service": "Mobile Push-Dienst für Anrufe (z. B. notify.notify oder notify.mobile_app_handy)"
+          "notify_service": "Mobile Push-Dienst für Anrufe (z. B. notify.notify oder notify.mobile_app_handy)",
+          "telegram_enabled": "Telegram Chat-Brücke aktivieren",
+          "telegram_chat_id": "Telegram Chat-ID (optional, leer lassen für alle berechtigten Chats)",
+          "telegram_send_snapshot": "Besucher-Foto bei Anruf automatisch an Telegram senden"
         }
       }
     }
