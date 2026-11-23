@@ -22,6 +22,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P3 – Audio/DSP** | **Hardware-Echounterdrückung (AEC)** | Erweiterte WebRTC-Constraints & Kalibrierung für Wandtablets | `v1.4.0` | ✅ Erledigt |
 | **P4 – Ausbau** | **Mehrteilnehmer-Konferenz** | Gruppen-Videoanrufe mit 3+ Stationen im Haus | `v2.0.0` | ✅ Erledigt |
 | **P4 – KI** | **KI-Gesprächszusammenfassung** | Lokale LLM-Zusammenfassung von Sprachnachrichten via Assist | `v1.8.0` | ✅ Erledigt |
+| **P3 – Netzwerk** | **Multi-Provider Remote-Federation (Nabu Casa, Cloudflare, Tailscale)** | Asymmetrische Verbindungen & Provider-Mix (Cloudflare Tunnel Bypass, Tailscale Funnel/MagicDNS, TURN-Relay Fallback) | `v2.1.0` | 💡 Geplant |
 
 ---
 
@@ -143,3 +144,22 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
   * **Modulare Layout-Modi:** Umschaltbar zwischen `tile` (kompakte Kachel), `detail` (reichhaltige Übersicht mit Tabs & Verlauf) und `panel` (Großansicht).
   * **Visuelle Ästhetik:** Dezente Glasmorphismus-Flächen (`rgba(255, 255, 255, 0.04)`), 1px Rahmen (`rgba(255, 255, 255, 0.08)`), runde Badge-Pills für Status und Rollen.
   * **Dashboard-Standard:** Volle Harmonisierung mit `custom:bubble-card` und Pro Cards (`custom:*-card-pro`) gemäß AGENTS.md.
+
+---
+
+### 11. Multi-Provider Remote-Federation: Nabu Casa, Cloudflare Tunnels & Tailscale (P3)
+* **Ziel:** Maximale Flexibilität bei Remote-Verbindungen zwischen zwei unabhängigen Home Assistant Instanzen – egal welche Zugangsmethode auf welcher Seite verwendet wird (Nabu Casa ↔ Cloudflare, Nabu Casa ↔ Tailscale, Cloudflare ↔ Tailscale, etc.).
+* **Architektur & Funktionsumfang:**
+  * **Anbieter-Agnostisches Signaling:** ChatAssistant trennt strikt zwischen Signalisierung (`/api/chatassistant/remote_signal`) und direktem P2P-WebRTC-Medienstrom (Audio/Video).
+  * **Cloudflare Tunnel & Zero Trust Support:**
+    * Unterstützung benutzerdefinierter Domänen (`https://ha.meinedomain.de`).
+    * Dokumentation und Header-Pass-Through für Cloudflare Zero Trust Access (Bypass-Regeln für `/api/chatassistant/*`).
+  * **Tailscale Funnel & Node Sharing Integration:**
+    * Unterstützung von öffentlich gerouteten Tailscale Funnel URLs (`https://<node>.<tailnet>.ts.net`) ohne Portweiterleitung.
+    * Unterstützung von direktem internem Routing via Tailscale MagicDNS (`http://<node>.<tailnet>.ts.net:8123`) oder Tailscale IP (`100.x.y.z`), wenn beide Instanzen im selben Tailnet oder per Node Sharing verknüpft sind.
+  * **Auto-Detection im Options Flow:**
+    * Intelligente Erkennung der aktiven externen Schnittstelle (Nabu Casa Cloud URL, Cloudflare Hostname oder Tailscale Funnel) mit automatischer Vorausfüllung im Konfigurationsdialog.
+  * **Integrierter TURN-Relay-Fallback:**
+    * Automatischer Relay-Fallback für restriktive Firmennetzwerke oder Mobilfunk mit Symmetric NAT / CGNAT, falls direktes P2P-Hole-Punching über STUN scheitert.
+  * **Asymmetrischer Handshake (One-Way Reachable):**
+    * Unterstützung für Konstellationen, bei denen nur eine Instanz öffentlich erreichbar ist (z. B. Instanz A auf Nabu Casa, Instanz B rein privat hinter CGNAT ohne Funnel): Instanz B pollt oder hält eine persistente WebSocket-Verbindung zu Instanz A aufrecht.
