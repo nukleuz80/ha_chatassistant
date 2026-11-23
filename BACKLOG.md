@@ -9,6 +9,10 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | Priority | Epic / Feature | Description | Target Version | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | **P1 – Must-Have** | **Door Strike & Quick Actions** | Unlock front door or gate directly inside active video call | `v1.2.0` | ✅ Completed |
+| **P1 – Messenger** | **Telegram Chat Bridge (Bi-directional)** | Send and receive messages between ChatAssistant & Telegram | `v1.5.0` | 🚀 Ready (Next Step) |
+| **P1 – Design** | **WashData / AI Session UI Redesign** | Modern card design (Tile, Detail & Panel layouts, Pro Card / Bubble Card style) | `v1.5.0` | 🚀 Ready (Next Step) |
+| **P2 – Messenger** | **WhatsApp Chat Bridge (Bi-directional)**| Connect via local Baileys/Web gateway or Meta Cloud API | `v1.6.0` | 💡 Planned |
+| **P2 – Messenger** | **Signal Chat Bridge (Bi-directional)**  | E2EE messaging via Signal-CLI REST API | `v1.6.0` | 💡 Planned |
 | **P1 – Privacy** | **Anonymous Room-Code & Magic Invite** | Connect to friends remotely without exposing Nabu Casa URLs or IP addresses | `v1.3.0` | ✅ Completed |
 | **P1 – Must-Have** | **Pre-recorded TTS Quick Replies** | 1-click canned voice messages for couriers and visitors | `v1.2.0` | ✅ Completed |
 | **P1 – Must-Have** | **Simultaneous Ringing (Call Hunting)**| Ring all wall tablets simultaneously ("first-to-answer" rule) | `v1.2.0` | ✅ Completed |
@@ -84,3 +88,25 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 * **Features:**
   * Full-mesh WebRTC or lightweight SFU for 3–6 concurrent stations.
   * Local LLM transcription summaries via HA Assist / Ollama.
+---
+
+### 9. Messenger Chat Bridges: Telegram, WhatsApp & Signal (P1 & P2)
+* **Goal:** Bi-directional messaging between ChatAssistant intercom stations and external chat apps.
+* **Telegram Bridge (P1 – Next Implementation Step):**
+  * Direct integration with the existing Home Assistant `telegram_bot` service.
+  * Inbound: Telegram messages are routed into ChatAssistant chat drawer with a blue Telegram badge.
+  * Outbound: Messages typed in the drawer are delivered directly to the configured Telegram chat ID.
+* **WhatsApp Bridge (P2):**
+  * Connected via self-hosted Baileys / `whatsapp-http-api` gateway (QR-code pairing) or Meta Cloud API.
+  * Supports bidirectional text, snapshots, and voice messages.
+* **Signal Bridge (P2):**
+  * Secure E2EE integration via local `signal-cli-rest-api` container.
+
+---
+
+### 10. WashData / AI Session Design & Layout System (P1)
+* **Design Standard:** Seamless adoption of the modern, high-contrast UI style from `ha_washdata` and `agent_sessions`.
+* **Key Components:**
+  * **Modular Layout Modes:** Selectable `tile` (compact tile), `detail` (rich overview with tabs & history), and `panel` (full-page intercom).
+  * **Visual Style:** Translucent frosted cards (`rgba(255, 255, 255, 0.04)`), crisp borders (`rgba(255, 255, 255, 0.08)`), pill badges, and smooth action buttons.
+  * **Dashboard Alignment:** Adheres strictly to `custom:bubble-card` and Pro Cards (`custom:*-card-pro`) as required by project standards.

@@ -9,6 +9,10 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | Priorität | Epic / Feature | Beschreibung | Geplante Version | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | **P1 – Must-Have** | **Türöffner & Quick Actions** | Direktes Entriegeln von Haustür / Gartentor im laufenden Videoanruf | `v1.2.0` | ✅ Erledigt |
+| **P1 – Messenger** | **Telegram Chat-Brücke (Bidirektional)** | Nachrichten zwischen ChatAssistant & Telegram senden/empfangen | `v1.5.0` | 🚀 Startbereit (Nächster Schritt) |
+| **P1 – Design** | **WashData / AI Session UI-Redesign** | Modernes Card-Design (Tile-, Detail- & Panel-Layouts, Pro Card / Bubble Card Ästhetik) | `v1.5.0` | 🚀 Startbereit (Nächster Schritt) |
+| **P2 – Messenger** | **WhatsApp Chat-Brücke (Bidirektional)** | Anbindung über lokales Baileys/Web-Gateway oder Meta Cloud API | `v1.6.0` | 💡 Geplant |
+| **P2 – Messenger** | **Signal Chat-Brücke (Bidirektional)** | E2EE Nachrichten über Signal-CLI REST API | `v1.6.0` | 💡 Geplant |
 | **P1 – Datenschutz** | **Anonymer Raum-Code & Magic Invite** | Remote-Verbindung ohne Weitergabe von Nabu Casa URLs oder IP-Adressen | `v1.3.0` | ✅ Erledigt |
 | **P1 – Must-Have** | **Vordefinierte Schnellantworten** | 1-Klick-Ansagen für Paketboten & Besucher am Lautsprecher | `v1.2.0` | ✅ Erledigt |
 | **P1 – Must-Have** | **Rufgruppen & Paralleles Klingeln** | Simultaner Ruf an alle Wandtablets ("First-to-answer" Prinzip) | `v1.2.0` | ✅ Erledigt |
@@ -117,3 +121,25 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 * **Funktionsumfang:**
   * Full-Mesh WebRTC oder selektiver Forwarding-Modus für Konferenzen (3–6 Teilnehmer).
   * Lokale Transkriptions-Zusammenfassung mit HA Assist / Ollama: *„Paketbote war um 14:12 da und hat gemeldet, dass er die Sendung in der Garage hinterlegt hat.“*
+---
+
+### 9. Messenger Chat-Bridges: Telegram, WhatsApp & Signal (P1 & P2)
+* **Ziel:** ChatAssistant-Nachrichten nahtlos bidirektional mit externen Messengern austauschen.
+* **Telegram Bridge (P1 – Nächster Umsetzungsschritt):**
+  * Direkte Nutzung der bereits in Home Assistant aktiven `telegram_bot`-Integration.
+  * Eingehend: Telegram-Nachrichten triggern den SessionManager und werden im Chat-Drawer der aktiven Stationen mit blauem Telegram-Badge visualisiert.
+  * Ausgehend: Im Chat-Drawer verfasste Nachrichten werden direkt an die konfigurierte `chat_id` versendet.
+* **WhatsApp Bridge (P2):**
+  * Anbindung über ein leichtgewichtiges lokales Web-Gateway (Baileys / `whatsapp-http-api`) via QR-Code Pairing (normale Handynummer) oder optional Meta Cloud API.
+  * Eingehender und ausgehender Empfang von Text, Fotos und Sprachnachrichten.
+* **Signal Bridge (P2):**
+  * E2EE-Signal-Austausch über die `signal-cli-rest-api` Schnittstelle.
+
+---
+
+### 10. WashData / AI-Session Design- & Layout-System (P1)
+* **Design-Vorgabe:** Konsequente Anwendung des modernen, hochfunktionalen Designs aus `ha_washdata` und `agent_sessions`.
+* **Kernbestandteile:**
+  * **Modulare Layout-Modi:** Umschaltbar zwischen `tile` (kompakte Kachel), `detail` (reichhaltige Übersicht mit Tabs & Verlauf) und `panel` (Großansicht).
+  * **Visuelle Ästhetik:** Dezente Glasmorphismus-Flächen (`rgba(255, 255, 255, 0.04)`), 1px Rahmen (`rgba(255, 255, 255, 0.08)`), runde Badge-Pills für Status und Rollen.
+  * **Dashboard-Standard:** Volle Harmonisierung mit `custom:bubble-card` und Pro Cards (`custom:*-card-pro`) gemäß AGENTS.md.
