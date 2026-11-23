@@ -8,6 +8,7 @@ import voluptuous as vol
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
 
 from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO
 from .session_manager import SessionManager

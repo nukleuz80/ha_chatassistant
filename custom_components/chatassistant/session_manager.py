@@ -65,8 +65,8 @@ class SessionManager:
         self.shared_secret = (options.get(CONF_SHARED_SECRET) or "").strip()
         self.my_nabu_url = (options.get(CONF_MY_NABU_URL) or "").strip().rstrip("/")
         self.room_id = (options.get(CONF_ROOM_ID) or "").strip().lower()
-        self.room_name = options.get(CONF_ROOM_NAME,
-    CONF_NOTIFY_SERVICE, "Kumpel (Raum)")
+        self.room_name = options.get(CONF_ROOM_NAME, "Kumpel (Raum)")
+        self.notify_service = (options.get(CONF_NOTIFY_SERVICE) or "").strip()
 
         self.sync_remote_station()
         if self.remote_enabled and self.remote_url and self.shared_secret:

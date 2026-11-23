@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [1.4.2] - 2026-11-23
+
+### 🐛 Bugfix Release
+* **Fixed WebSocket Imports:** Restored missing `config_validation` import in `websocket.py`.
+* **Fixed Options Parser:** Resolved argument count in `session_manager.py` when retrieving `notify_service`.
+
+---
+
 ## [1.4.1] - 2026-11-23
 
 ### 🚀 GitHub Actions Release Automation & HACS Asset Packaging
