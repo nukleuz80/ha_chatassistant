@@ -2,10 +2,11 @@
   "domain": "chatassistant",
   "name": "ChatAssistant",
   "codeowners": ["@homeassistant"],
+  "config_flow": true,
   "documentation": "https://github.com/custom-components/chatassistant",
   "integration_type": "service",
   "iot_class": "local_push",
   "issue_tracker": "https://github.com/custom-components/chatassistant/issues",
   "single_config_entry": true,
-  "version": "1.0.0"
+  "version": "1.0.1"
 }

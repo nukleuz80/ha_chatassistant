@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.0.1] - 2026-11-23
+
+### 🎨 Design & Branding
+* **Offizielles Vektor-Logo eingebunden:** Integration des hochauflösenden ChatAssistant-Logos (`logo.svg` und `icon.svg`) in die Dokumentation (`README.md`, `README_de.md`) und im Repository-Root (`brand/`).
+* **Lovelace-Karten-Header:** Einbindung des ChatAssistant-Emblems (`icon.svg`) direkt im Kopfbereich der Dashboard-Karte.
+* **Auto-Import Flow:** Automatische Initialisierung der Konfigurationseinträge beim Laden der Integration.
+
+---
+
 ## [1.0.0] - 2026-11-23
 
 ### 🎉 Initialer Release

@@ -1,8 +1,12 @@
-# 💬 ChatAssistant for Home Assistant
+<div align="center">
 
-**Local, End-to-End Encrypted Video & Voice Intercom with Mutual Consent, Live Transcription, and Media Chat.**
+<img src="brand/logo.svg" alt="ChatAssistant Logo" width="620">
 
-[🇩🇪 Deutsch](README_de.md) | [🇬🇧 English](README.md)
+### Local, End-to-End Encrypted Video & Voice Intercom with Mutual Consent, Live Transcription, and Media Chat
+
+**[🇩🇪 Deutsch](README_de.md)** &nbsp;|&nbsp; **[🇬🇧 English](README.md)**
+
+</div>
 
 ---
 

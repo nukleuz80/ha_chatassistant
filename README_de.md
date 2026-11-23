@@ -1,8 +1,12 @@
-# 💬 ChatAssistant für Home Assistant
+<div align="center">
 
-**Lokale, Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage mit beidseitiger Zustimmung, Live-Transkription und Medien-Chat.**
+<img src="brand/logo.svg" alt="ChatAssistant Logo" width="620">
 
-[🇩🇪 Deutsch](README_de.md) | [🇬🇧 English](README.md)
+### Lokale, Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage mit beidseitiger Zustimmung, Live-Transkription und Medien-Chat
+
+**[🇩🇪 Deutsch](README_de.md)** &nbsp;|&nbsp; **[🇬🇧 English](README.md)**
+
+</div>
 
 ---
 
