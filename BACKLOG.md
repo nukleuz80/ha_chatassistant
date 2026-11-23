@@ -1,0 +1,85 @@
+# 📋 ChatAssistant – Product Backlog & Feature Roadmap
+
+This backlog contains all planned enhancements, market must-haves (based on competitive analysis of systems like DoorBird, 2N, Ring, Nest, and Matrix), and architectural milestones for **ChatAssistant**.
+
+---
+
+## 🎯 Epics Overview & Prioritization
+
+| Priority | Epic / Feature | Description | Target Version | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| **P1 – Must-Have** | **Door Strike & Quick Actions** | Unlock front door or gate directly inside active video call | `v1.2.0` | 📝 Ready |
+| **P1 – Must-Have** | **Pre-recorded TTS Quick Replies** | 1-click canned voice messages for couriers and visitors | `v1.2.0` | 📝 Ready |
+| **P1 – Must-Have** | **Simultaneous Ringing (Call Hunting)**| Ring all wall tablets simultaneously ("first-to-answer" rule) | `v1.3.0` | 📝 Ready |
+| **P2 – Security** | **Call History & Snapshot Archive** | Automatic camera snapshot on ring event with event timeline | `v1.3.0` | 📝 Ready |
+| **P2 – Mobile** | **Mobile Companion Push Wakeup** | Actionable push notifications with snapshot preview on iOS/Android | `v1.4.0` | 💡 Concept |
+| **P3 – Comfort** | **Do Not Disturb (DND) & Sleep Mode** | Time-based muting of specific stations (nursery/bedroom) | `v1.4.0` | 💡 Concept |
+| **P3 – Audio/DSP** | **Hardware Echo Cancellation (AEC)** | Tuned WebRTC audio constraints & calibration for tablets | `v1.5.0` | 💡 Concept |
+| **P4 – Scale** | **Multi-Party Conference** | Group video calls with 3+ intercom stations | `v2.0.0` | 💡 Concept |
+| **P4 – AI** | **AI Call Transcription Summary** | Local LLM summary of missed visitor voice messages via Assist | `v2.0.0` | 💡 Concept |
+
+---
+
+## 🚀 Detailed Feature Specifications
+
+### 1. Door Strike Relay & Quick Actions (P1)
+* **Goal:** Enable users to buzz the door open directly during a call without navigating away from the stream.
+* **Features:**
+  * Prominent quick-action button in active call toolbar (key/door strike icon).
+  * Configurable target entity (`lock.*`, `switch.*`, `button.*`).
+  * Auto-release pulse duration (e.g. buzzer active for 3–5 seconds).
+  * Optional PIN code or confirmation prompt to prevent accidental triggers.
+  * Visual feedback banner ("Door unlocked ✓") overlaying video.
+
+### 2. Pre-recorded TTS Quick Replies (P1)
+* **Goal:** Swift responses to delivery couriers or visitors without requiring a full duplex conversation.
+* **Features:**
+  * Selectable quick-reply chips in incoming call modal or during call:
+    * 📦 *"Please leave the parcel on the porch."*
+    * ⏳ *"One moment please, coming right down."*
+    * 🚫 *"Not available right now, please return later."*
+  * Audio broadcast through Home Assistant TTS (`tts.speak`) to station media player.
+  * Customizable templates in configuration.
+
+### 3. Simultaneous Ringing / Call Hunting (P1)
+* **Goal:** Ring all intercom stations across the house; the first station to answer receives the call.
+* **Features:**
+  * Broadcast call mode targeting all registered stations or an intercom group.
+  * Simultaneous ringing chime and mutual consent modal.
+  * As soon as Station A accepts, signaling sends `call_claimed_by_peer` cancellation to others.
+  * Non-answering stations stop ringing immediately and display: *"Call answered by [Station A]"*.
+
+### 4. Call History & Snapshot Archive (P2)
+* **Goal:** Full audit trail of all ring events (including missed visitors) with locally stored photographic evidence.
+* **Features:**
+  * Automatic camera snapshot capture on ring initiation.
+  * 100% local storage in `/config/www/chatassistant/history/snapshot_<timestamp>.jpg`.
+  * Dedicated "Call History" tab in Lovelace card with filter for Answered, Missed, Rejected.
+  * Retention policy with automated cleanup (e.g. max 100 snapshots or 14-day expiry).
+
+### 5. Mobile Companion Push Wakeup (P2)
+* **Goal:** Notify mobile smartphones immediately on incoming rings with direct answer actions.
+* **Features:**
+  * High-priority notification dispatched via Home Assistant Companion App.
+  * Action buttons: `[Accept with Video]`, `[Audio Only]`, `[Quick Reply: Drop Package]`, `[Decline]`.
+  * Deep-link straight into `/chatassistant/home`.
+
+### 6. Do Not Disturb (DND) & Quiet Hours (P3)
+* **Goal:** Mute individual stations based on schedules or state.
+* **Features:**
+  * `switch.chatassistant_<station_id>_dnd` entity per station.
+  * Automated schedules via HA Automations.
+  * Moon/mute status badge in dashboard header.
+
+### 7. Enhanced Audio DSP Calibration (P3)
+* **Goal:** Eliminate echo and acoustic feedback on low-cost wall tablets.
+* **Features:**
+  * Fine-tuning of WebRTC `echoCancellation`, `noiseSuppression`, and `autoGainControl`.
+  * Card slider for microphone sensitivity and playback volume.
+  * Built-in loopback test tool.
+
+### 8. Multi-Party Conferencing & AI Summaries (P4)
+* **Goal:** Multi-station family calls and AI intelligence for missed messages.
+* **Features:**
+  * Full-mesh WebRTC or lightweight SFU for 3–6 concurrent stations.
+  * Local LLM transcription summaries via HA Assist / Ollama.

@@ -183,7 +183,14 @@ Ja! Browser wie Chrome, Safari und Firefox auf Android und iOS unterstützen Web
 
 ---
 
+## 🗺️ Roadmap & Backlog
+
+Alle geplanten Erweiterungen, Markt-Must-Haves (Türöffner-Relais, TTS-Schnellantworten, paralleles Klingeln, Schnappschuss-Historie) und Meilensteine findest du in unserem ausführlichen **[Produkt-Backlog (BACKLOG_de.md)](BACKLOG_de.md)**.
+
+---
+
 ## 📄 Lizenz & Changelog
 
 * **Lizenz:** MIT
 * Siehe [CHANGELOG_de.md](CHANGELOG_de.md) für die vollständige Versionshistorie.
+* Siehe [BACKLOG_de.md](BACKLOG_de.md) für anstehende Features.

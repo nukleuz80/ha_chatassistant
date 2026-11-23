@@ -1,0 +1,118 @@
+# 📋 ChatAssistant – Produkt-Backlog & Feature-Roadmap
+
+Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basierend auf der Wettbewerbsanalyse führender Systeme wie DoorBird, 2N, Ring, Nest und Matrix) sowie architektonische Meilensteine für **ChatAssistant**.
+
+---
+
+## 🎯 Übersicht der Epics & Priorisierung
+
+| Priorität | Epic / Feature | Beschreibung | Geplante Version | Status |
+| :--- | :--- | :--- | :--- | :--- |
+| **P1 – Must-Have** | **Türöffner & Quick Actions** | Direktes Entriegeln von Haustür / Gartentor im laufenden Videoanruf | `v1.2.0` | 📝 Bereit |
+| **P1 – Must-Have** | **Vordefinierte Schnellantworten** | 1-Klick-Ansagen (TTS) für Paketboten & Besucher am Lautsprecher | `v1.2.0` | 📝 Bereit |
+| **P1 – Must-Have** | **Rufgruppen & Paralleles Klingeln** | Simultaner Ruf an alle Wandtablets ("First-to-answer" Prinzip) | `v1.3.0` | 📝 Bereit |
+| **P2 – Sicherheit** | **Klingel-Historie & Schnappschüsse** | Automatischer Kamera-Snapshot bei Anruf mit Event-Timeline | `v1.3.0` | 📝 Bereit |
+| **P2 – Mobil** | **Mobile Companion Push-Aufweckung** | Actionable Notifications mit Live-Bild auf Android/iOS | `v1.4.0` | 💡 Konzept |
+| **P3 – Komfort** | **„Bitte nicht stören“ (DND) & Schlafmodus** | Zeitgesteuerte Stummschaltung einzelner Stationen (Kinderzimmer) | `v1.4.0` | 💡 Konzept |
+| **P3 – Audio/DSP** | **Hardware-Echounterdrückung (AEC)** | Erweiterte WebRTC-Constraints & Kalibrierung für Wandtablets | `v1.5.0` | 💡 Konzept |
+| **P4 – Ausbau** | **Mehrteilnehmer-Konferenz** | Gruppen-Videoanrufe mit 3+ Stationen im Haus | `v2.0.0` | 💡 Konzept |
+| **P4 – KI** | **KI-Gesprächszusammenfassung** | Lokale LLM-Zusammenfassung von Sprachnachrichten via Assist | `v2.0.0` | 💡 Konzept |
+
+---
+
+## 🚀 Detaillierte Feature-Spezifikationen
+
+### 1. Türöffner-Relais & Quick Actions (P1)
+* **Ziel:** Der Nutzer muss während eines Video- oder Audio-Telefonats nicht das Gespräch verlassen, um die Tür zu öffnen.
+* **Funktionsumfang:**
+  * Prominenter Aktions-Button in der aktiven Anrufer-Leiste (z. B. Schlüssel-/Tür-Symbol).
+  * Konfigurierbare Ziel-Entität in der Card-Konfiguration (`lock.*`, `switch.*`, `button.*`).
+  * Konfigurierbare Auto-Schließung / Impulsdauer (z. B. Summer für 3–5 Sekunden).
+  * Optionaler PIN-Schutz oder Bestätigungsdialog gegen versehentliches Antippen.
+  * Visuelles Feedback („Tür entriegelt ✓“) direkt im Stream.
+* **Akzeptanzkriterien:**
+  - [ ] Klick auf Türöffner ruft den passenden HA-Service (`lock.unlock`, `switch.turn_on`, `button.press`) auf.
+  - [ ] Taste ist während aktiver P2P-Sitzung sofort bedienbar.
+  - [ ] Statusanzeige meldet Erfolg oder Fehler optisch zurück.
+
+---
+
+### 2. Vordefinierte Schnellantworten / Pre-recorded TTS (P1)
+* **Ziel:** Schnelle Reaktion auf Paketboten oder Besucher ohne zwingende Annahme des Vollbild-Gesprächs.
+* **Funktionsumfang:**
+  * Auswahl von vordefinierten Schnellantworten im Klingel-Modal („Mutual Consent“-Dialog) oder während des Anrufs:
+    * 📦 *„Bitte legen Sie das Paket vor die Tür.“*
+    * ⏳ *„Einen Moment bitte, ich komme gleich.“*
+    * 🚫 *„Wir haben gerade keine Zeit, bitte versuchen Sie es später.“*
+  * Ausgabe über Home Assistant TTS (`tts.speak` bzw. konfigurierten `media_player` der Außen-/Gegenstation).
+  * Frei anpassbare Textvorlagen in den Optionen.
+* **Akzeptanzkriterien:**
+  - [ ] Klick auf Schnellantwort sendet Text an TTS-Dienst der Gegenstation.
+  - [ ] Klingelmodus wird nach Ansage sauber beendet oder weitergeführt.
+
+---
+
+### 3. Rufgruppen & Paralleles Klingeln (Simultaneous Ringing) (P1)
+* **Ziel:** Eingehende Anrufe signalisieren auf allen Tablets im Haus gleichzeitig; die erste annehmende Station verbindet sich.
+* **Funktionsumfang:**
+  * Broadcast-Anrufmodus: Anruf geht an eine Gruppe von Stationen (`all` oder konfigurierte Stationsliste).
+  * Alle Zielstationen spielen zeitgleich das Klingelzeichen ab und zeigen das Zustimmungs-Popup.
+  * Sobald Station A auf `[Annehmen]` klickt, sendet der Signaling-Server ein Abbruch-Signal (`call_claimed_by_peer`) an alle übrigen Stationen.
+  * Die übrigen Stationen stoppen das Klingeln und zeigen kurz den Hinweis: *„Anruf von [Station A] entgegengenommen“*.
+* **Akzeptanzkriterien:**
+  - [ ] Kein Deadlock oder doppelte Verbindung.
+  - [ ] Sofortiger Stopp des Klingeltons auf nicht angenommenen Geräten.
+
+---
+
+### 4. Klingel-Historie mit automatischem Schnappschuss (P2)
+* **Ziel:** Lückenlose Nachvollziehbarkeit aller Rufe (inklusive verpasster Besucher) mit lokalem Bildnachweis.
+* **Funktionsumfang:**
+  * Automatisches Triggern eines Schnappschusses bei Beginn jedes Anrufs.
+  * Lokale Speicherung unter `/config/www/chatassistant/history/snapshot_<timestamp>.jpg`.
+  * Eigener Reiter oder Dropdown in der Lovelace-Card: „Anrufverlauf“.
+  * Unterscheidung nach: *Angenommen*, *Verpasst*, *Abgelehnt* mit Zeitstempel und Thumbnail.
+  * Konfigurierbare Aufbewahrungsfrist (z. B. max. 100 Bilder oder 14 Tage Auto-Pruning).
+* **Akzeptanzkriterien:**
+  - [ ] DSGVO-konforme, 100 % lokale Speicherung im Home Assistant Speicher.
+  - [ ] Lösch- und Bereinigungsfunktion.
+
+---
+
+### 5. Mobile Companion Push-Aufweckung (P2)
+* **Ziel:** Auch unterwegs auf dem Smartphone sofort über eingehende Rufe informiert werden und beitreten können.
+* **Funktionsumfang:**
+  * Versand einer High-Priority Notification an die Home Assistant Companion App.
+  * Actionable Notification mit Buttons: `[Mit Video annehmen]`, `[Nur Audio]`, `[Schnellantwort: Paket ablegen]`, `[Ablehnen]`.
+  * Direkt-Sprung ins ChatAssistant Dashboard via Deep-Link (`/chatassistant/home`).
+* **Akzeptanzkriterien:**
+  - [ ] Klingelton auf Smartphone bei Anruf.
+  - [ ] Bild-Vorschau in der Notification.
+
+---
+
+### 6. „Bitte nicht stören“ (DND) & Ruhezeiten (P3)
+* **Ziel:** Gezieltes Stummschalten einzelner Stationen (z. B. Schlafzimmer, Kinderzimmer).
+* **Funktionsumfang:**
+  * `switch.chatassistant_<station_id>_dnd` Entität in Home Assistant.
+  * Zeitpläne über Home Assistant Automations (z. B. DND täglich von 20:00 bis 07:00 Uhr).
+  * Optische Anzeige eines Mond-/Mute-Icons auf der stummgeschalteten Station.
+* **Akzeptanzkriterien:**
+  - [ ] Anrufe an DND-Stationen klingeln nicht akustisch, können aber optional stumm visualisiert werden.
+
+---
+
+### 7. Erweiterte Audio-DSP-Kalibrierung (P3)
+* **Ziel:** Perfekte Sprachverständlichkeit ohne Rückkopplungen auf günstigen Wandtablets.
+* **Funktionsumfang:**
+  * Feinjustierung der WebRTC MediaStream-Constraints (`echoCancellation`, `noiseSuppression`, `autoGainControl`).
+  * Individueller Mikrofonpegel- und Gain-Schieberegler in den Card-Einstellungen.
+  * Test-Schleife (Loopback-Test) zum Einpegeln der Station.
+
+---
+
+### 8. Mehrteilnehmer-Konferenz & KI-Zusammenfassung (P4)
+* **Ziel:** Ausbau von 1:1 P2P zu Multi-Party-Hauskonferenzen sowie smarte Auswertung verpasster Anrufe.
+* **Funktionsumfang:**
+  * Full-Mesh WebRTC oder selektiver Forwarding-Modus für Konferenzen (3–6 Teilnehmer).
+  * Lokale Transkriptions-Zusammenfassung mit HA Assist / Ollama: *„Paketbote war um 14:12 da und hat gemeldet, dass er die Sendung in der Garage hinterlegt hat.“*

@@ -113,7 +113,14 @@ Your friend performs the identical steps on their Home Assistant instance:
 
 ---
 
+## 🗺️ Roadmap & Backlog
+
+All planned features, market must-haves (door buzzer triggers, canned TTS quick replies, simultaneous ringing, snapshot history), and epics are documented in our **[Product Backlog (BACKLOG.md)](BACKLOG.md)**.
+
+---
+
 ## 📄 License & Changelog
 
 * **License:** MIT
 * See [CHANGELOG.md](CHANGELOG.md) for full version history.
+* See [BACKLOG.md](BACKLOG.md) for upcoming features.
