@@ -17,6 +17,7 @@
 ### 🛡️ Key Features
 
 * **🔒 End-to-End Encryption (E2EE):** Media streams are encrypted directly on devices using standard **DTLS-SRTP**. No video or audio is ever decrypted on third-party servers.
+* **🔐 Anonymous Room-Code & Magic Invite (No Nabu Casa URL Needed):** For users who do not want to share their personal Nabu Casa URL or public IP, simply agree on a secret room code (e.g. `kumpel-chat-2026`). Signaling is anonymized via the global `0.peerjs.com` broker without exposing any instance addresses!
 * **🌐 Worldwide Remote Federation (Nabu Casa Cloud):** Connect two separate Home Assistant instances securely over the internet without exposing router ports.
 * **🤝 Mutual Consent:** Calls require active recipient consent. Camera and microphone only turn on after clicking **`[Accept with Video]`** or **`[Accept Audio Only]`**.
 * **🎥 HD Video with Picture-in-Picture (PiP):** Full-screen remote participant stream plus a floating local camera preview.

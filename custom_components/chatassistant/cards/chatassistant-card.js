@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Live Transcription, and Text/Image Chat.
- * Version: 1.2.0
+ * Version: 1.3.0
  */
 
 // Safe storage utilities
@@ -127,6 +127,8 @@ class SignalingClient {
         my_nabu_url: reg.my_nabu_url,
         remote_enabled: reg.remote_enabled,
         remote_name: reg.remote_name,
+        room_id: reg.room_id,
+        room_name: reg.room_name,
         stations: reg.stations,
       });
 
@@ -208,6 +210,175 @@ class SignalingClient {
       text,
       is_final: isFinal,
     });
+  }
+}
+
+// ==========================================
+// 2b. RoomSignalingClient (Anonymous P2P Broker via WSS)
+// ==========================================
+class RoomSignalingClient {
+  constructor(roomId, myName, onEvent) {
+    this._roomId = (roomId || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    this._myName = myName || 'Gast';
+    this._onEvent = onEvent;
+    this._ws = null;
+    this._myPeerId = null;
+    this._partnerPeerId = null;
+    this._heartbeatInterval = null;
+    this._reconnectTimer = null;
+    this._role = null;
+  }
+
+  connect() {
+    this.disconnect();
+    if (!this._roomId) return;
+
+    this._role = safeGetStorage(`ca_role_${this._roomId}`, null);
+    if (!this._role) {
+      this._role = '1';
+      safeSetStorage(`ca_role_${this._roomId}`, this._role);
+    }
+    const otherRole = this._role === '1' ? '2' : '1';
+    this._myPeerId = `ca_${this._roomId}_${this._role}`;
+    this._partnerPeerId = `ca_${this._roomId}_${otherRole}`;
+
+    const token = Math.random().toString(36).substring(2, 10);
+    const wsUrl = `wss://0.peerjs.com/peerjs?key=peerjs&id=${this._myPeerId}&token=${token}`;
+
+    try {
+      this._ws = new WebSocket(wsUrl);
+
+      this._ws.onopen = () => {
+        console.log(`[ChatAssistant Room] Verbunden mit Raum '${this._roomId}' als '${this._myPeerId}'`);
+        this._heartbeatInterval = setInterval(() => {
+          if (this._ws && this._ws.readyState === WebSocket.OPEN) {
+            this._ws.send(JSON.stringify({ type: 'HEARTBEAT' }));
+          }
+        }, 15000);
+
+        this._onEvent({
+          event_type: 'room_connected',
+          roomId: this._roomId,
+          partnerId: this._partnerPeerId,
+          role: this._role,
+        });
+
+        this.sendSignal('PING', { senderName: this._myName });
+      };
+
+      this._ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          this._handleMessage(msg);
+        } catch (e) {}
+      };
+
+      this._ws.onerror = (err) => {
+        console.warn('[ChatAssistant Room] WebSocket Fehler:', err);
+      };
+
+      this._ws.onclose = () => {
+        if (this._heartbeatInterval) clearInterval(this._heartbeatInterval);
+        this._heartbeatInterval = null;
+        this._reconnectTimer = setTimeout(() => this.connect(), 10000);
+      };
+    } catch (err) {
+      console.error('[ChatAssistant Room] Verbindungsfehler:', err);
+    }
+  }
+
+  _handleMessage(msg) {
+    if (!msg || !msg.type) return;
+
+    if (msg.type === 'PING') {
+      this.sendSignal('PONG', { senderName: this._myName });
+      this._onEvent({
+        event_type: 'room_partner_online',
+        roomId: this._roomId,
+        partnerName: (msg.payload && msg.payload.senderName) || 'Kumpel',
+      });
+    } else if (msg.type === 'PONG') {
+      this._onEvent({
+        event_type: 'room_partner_online',
+        roomId: this._roomId,
+        partnerName: (msg.payload && msg.payload.senderName) || 'Kumpel',
+      });
+    } else if (msg.type === 'OFFER') {
+      this._onEvent({
+        event_type: 'incoming_call',
+        caller_id: 'room_partner',
+        caller_name: (msg.payload && msg.payload.caller_name) || `Kumpel (Raum: ${this._roomId})`,
+        call_mode: (msg.payload && msg.payload.call_mode) || 'video',
+        sdp: msg.payload && msg.payload.sdp,
+        is_room: true,
+      });
+    } else if (msg.type === 'ANSWER') {
+      this._onEvent({
+        event_type: 'call_answered',
+        callee_id: 'room_partner',
+        accepted_mode: (msg.payload && msg.payload.accepted_mode) || 'video',
+        sdp: msg.payload && msg.payload.sdp,
+        is_room: true,
+      });
+    } else if (msg.type === 'CANDIDATE') {
+      this._onEvent({
+        event_type: 'ice_candidate',
+        candidate: msg.payload && msg.payload.candidate,
+      });
+    } else if (msg.type === 'BYE') {
+      this._onEvent({
+        event_type: 'call_ended',
+        reason: (msg.payload && msg.payload.reason) || 'hangup',
+      });
+    } else if (msg.type === 'REJECT') {
+      this._onEvent({
+        event_type: 'call_rejected',
+        reason: (msg.payload && msg.payload.reason) || 'declined',
+      });
+    } else if (msg.type === 'CHAT') {
+      this._onEvent({
+        event_type: 'chat_message',
+        sender_id: 'room_partner',
+        text: msg.payload && msg.payload.text,
+        image: msg.payload && msg.payload.image,
+        timestamp: (msg.payload && msg.payload.timestamp) || Date.now(),
+      });
+    } else if (msg.type === 'TRANSCRIPTION') {
+      this._onEvent({
+        event_type: 'transcription',
+        sender_id: 'room_partner',
+        text: msg.payload && msg.payload.text,
+        is_final: msg.payload && msg.payload.is_final,
+      });
+    }
+  }
+
+  sendSignal(type, payload = {}) {
+    if (!this._ws || this._ws.readyState !== WebSocket.OPEN) return;
+    const msg = {
+      type,
+      src: this._myPeerId,
+      dst: this._partnerPeerId,
+      payload,
+    };
+    this._ws.send(JSON.stringify(msg));
+  }
+
+  switchRole() {
+    this._role = this._role === '1' ? '2' : '1';
+    safeSetStorage(`ca_role_${this._roomId}`, this._role);
+    this.connect();
+  }
+
+  disconnect() {
+    if (this._heartbeatInterval) clearInterval(this._heartbeatInterval);
+    this._heartbeatInterval = null;
+    if (this._reconnectTimer) clearTimeout(this._reconnectTimer);
+    this._reconnectTimer = null;
+    if (this._ws) {
+      try { this._ws.close(); } catch (e) {}
+      this._ws = null;
+    }
   }
 }
 
@@ -563,6 +734,12 @@ class ChatAssistantCard extends HTMLElement {
       this._callHistory = [];
     }
     this._callStartTime = 0;
+
+    this._roomId = safeGetStorage('chatassistant_room_id', '');
+    this._roomName = safeGetStorage('chatassistant_room_name', 'Kumpel (Raum)');
+    this._roomClient = null;
+    this._roomPartnerOnline = false;
+    this._isRoomModalOpen = false;
   }
 
   static getStubConfig(hass) {
@@ -584,6 +761,15 @@ class ChatAssistantCard extends HTMLElement {
 
     safeSetStorage('chatassistant_station_id', this._stationId);
     safeSetStorage('chatassistant_station_name', this._stationName);
+
+    if (this._config.room_id) {
+      this._roomId = this._config.room_id;
+      safeSetStorage('chatassistant_room_id', this._roomId);
+    }
+    if (this._config.room_name) {
+      this._roomName = this._config.room_name;
+      safeSetStorage('chatassistant_room_name', this._roomName);
+    }
 
     this._render();
   }
@@ -609,20 +795,105 @@ class ChatAssistantCard extends HTMLElement {
       (remoteStream) => this._onRemoteStream(remoteStream),
       (candidate) => {
         if (this._call) {
-          this._signaling.sendIceCandidate(this._call.peerId, candidate).catch(() => {});
+          if (this._call.is_room && this._roomClient) {
+            this._roomClient.sendSignal('CANDIDATE', { candidate });
+          } else if (this._signaling) {
+            this._signaling.sendIceCandidate(this._call.peerId, candidate).catch(() => {});
+          }
         }
       }
     );
 
     this._transcription = new TranscriptionEngine((text, isFinal) => {
       if (this._call) {
-        this._signaling.sendTranscription(this._call.peerId, text, isFinal).catch(() => {});
+        if (this._call.is_room && this._roomClient) {
+          this._roomClient.sendSignal('TRANSCRIPTION', { text, is_final: isFinal });
+        } else if (this._signaling) {
+          this._signaling.sendTranscription(this._call.peerId, text, isFinal).catch(() => {});
+        }
       }
     });
 
     this._chat = new ChatOverlay();
 
     this._signaling.init().catch((err) => console.error('[ChatAssistant] Connect error:', err));
+
+    if (this._roomId) {
+      this._initRoomClient();
+    }
+  }
+
+  _initRoomClient() {
+    if (this._roomClient) {
+      this._roomClient.disconnect();
+      this._roomClient = null;
+    }
+    if (!this._roomId) return;
+    this._roomClient = new RoomSignalingClient(
+      this._roomId,
+      this._stationName,
+      (event) => this._onRoomSignalingEvent(event)
+    );
+    this._roomClient.connect();
+  }
+
+  _onRoomSignalingEvent(event) {
+    switch (event.event_type) {
+      case 'room_connected':
+        this._updateView();
+        break;
+
+      case 'room_partner_online':
+        this._roomPartnerOnline = true;
+        if (event.partnerName) this._roomPartnerName = event.partnerName;
+        this._updateView();
+        break;
+
+      case 'room_partner_offline':
+        this._roomPartnerOnline = false;
+        this._updateView();
+        break;
+
+      case 'incoming_call':
+        this._handleIncomingCall(event);
+        break;
+
+      case 'call_answered':
+        this._handleCallAnswered(event);
+        break;
+
+      case 'call_rejected':
+        this._handleCallRejected(event);
+        break;
+
+      case 'ice_candidate':
+        if (this._webrtc) this._webrtc.addIceCandidate(event.candidate);
+        break;
+
+      case 'call_ended':
+        this._terminateCall();
+        break;
+
+      case 'chat_message':
+        this._chat.addMessage(
+          this._call ? this._call.peerName : (this._roomName || 'Kumpel (Raum)'),
+          event.text,
+          event.image,
+          false
+        );
+        this._updateChatList();
+        break;
+
+      case 'transcription':
+        if (this._transcription) {
+          this._transcription.addSubtitle(
+            this._call ? this._call.peerName : (this._roomName || 'Kumpel (Raum)'),
+            event.text
+          );
+          this._updateSubtitles();
+        }
+        break;
+    }
   }
 
   _onSignalingEvent(event) {
@@ -631,6 +902,17 @@ class ChatAssistantCard extends HTMLElement {
         this._myNabuUrl = event.my_nabu_url || '';
         this._remoteEnabled = !!event.remote_enabled;
         this._remoteName = event.remote_name || '';
+        if (event.room_id && !this._roomId) {
+          this._roomId = event.room_id;
+          safeSetStorage('chatassistant_room_id', this._roomId);
+        }
+        if (event.room_name && !this._config.room_name) {
+          this._roomName = event.room_name;
+          safeSetStorage('chatassistant_room_name', this._roomName);
+        }
+        if (this._roomId && !this._roomClient) {
+          this._initRoomClient();
+        }
         if (event.stations) {
           this._stations = event.stations.filter((s) => s.station_id !== this._stationId);
         }
@@ -690,13 +972,29 @@ class ChatAssistantCard extends HTMLElement {
 
   async _startCall(targetId, targetName, callMode) {
     if (this._call) return;
-    this._call = { peerId: targetId, peerName: targetName, mode: callMode, state: 'calling' };
+    const isRoom = targetId === 'room_partner';
+    this._call = {
+      peerId: targetId,
+      peerName: targetName,
+      mode: callMode,
+      state: 'calling',
+      is_room: isRoom,
+    };
     this._updateView();
 
     try {
       await this._webrtc.initialize(callMode);
       const offer = await this._webrtc.createOffer();
-      await this._signaling.sendOffer(targetId, callMode, offer);
+      if (isRoom) {
+        if (!this._roomClient) throw new Error('Raum-Verbindung nicht aktiv');
+        this._roomClient.sendSignal('OFFER', {
+          sdp: offer,
+          call_mode: callMode,
+          caller_name: this._stationName,
+        });
+      } else {
+        await this._signaling.sendOffer(targetId, callMode, offer);
+      }
     } catch (err) {
       alert(`Fehler beim Anrufaufbau: ${err.message}`);
       this._terminateCall();
@@ -705,7 +1003,11 @@ class ChatAssistantCard extends HTMLElement {
 
   _handleIncomingCall(event) {
     if (this._call) {
-      this._signaling.sendReject(event.caller_id, 'busy');
+      if (event.is_room && this._roomClient) {
+        this._roomClient.sendSignal('REJECT', { reason: 'busy' });
+      } else if (this._signaling) {
+        this._signaling.sendReject(event.caller_id, 'busy');
+      }
       return;
     }
 
@@ -716,6 +1018,7 @@ class ChatAssistantCard extends HTMLElement {
       peerName: event.caller_name || event.caller_id,
       mode: event.call_mode,
       state: 'ringing',
+      is_room: !!event.is_room,
     };
     this._updateView();
   }
@@ -732,7 +1035,14 @@ class ChatAssistantCard extends HTMLElement {
     try {
       await this._webrtc.initialize(acceptedMode);
       const answer = await this._webrtc.handleOfferAndCreateAnswer(this._pendingOffer);
-      await this._signaling.sendAnswer(this._call.peerId, acceptedMode, answer);
+      if (this._call.is_room && this._roomClient) {
+        this._roomClient.sendSignal('ANSWER', {
+          sdp: answer,
+          accepted_mode: acceptedMode,
+        });
+      } else if (this._signaling) {
+        await this._signaling.sendAnswer(this._call.peerId, acceptedMode, answer);
+      }
 
       this._transcription.start();
       this._bindMediaElements();
@@ -745,7 +1055,11 @@ class ChatAssistantCard extends HTMLElement {
   async _rejectCall() {
     this._audioSynth.stop();
     if (this._call) {
-      await this._signaling.sendReject(this._call.peerId, 'declined');
+      if (this._call.is_room && this._roomClient) {
+        this._roomClient.sendSignal('REJECT', { reason: 'declined' });
+      } else if (this._signaling) {
+        await this._signaling.sendReject(this._call.peerId, 'declined');
+      }
     }
     this._terminateCall();
   }
@@ -789,8 +1103,12 @@ class ChatAssistantCard extends HTMLElement {
     }
     this._callStartTime = 0;
 
-    if (this._call && this._signaling) {
-      this._signaling.sendCallEnd(this._call.peerId).catch(() => {});
+    if (this._call) {
+      if (this._call.is_room && this._roomClient) {
+        this._roomClient.sendSignal('BYE', { reason: 'hangup' });
+      } else if (this._signaling) {
+        this._signaling.sendCallEnd(this._call.peerId).catch(() => {});
+      }
     }
     if (this._webrtc) this._webrtc.close();
     if (this._chat) this._chat.clear();
@@ -827,8 +1145,13 @@ class ChatAssistantCard extends HTMLElement {
     if (!this._call) return;
     this._audioSynth.stop();
     const peerId = this._call.peerId;
-    this._signaling.sendChatMessage(peerId, `⚡ Schnellantwort: ${text}`);
-    this._signaling.sendReject(peerId, `Schnellantwort: ${text}`);
+    if (this._call.is_room && this._roomClient) {
+      this._roomClient.sendSignal('CHAT', { text: `⚡ Schnellantwort: ${text}`, timestamp: Date.now() });
+      this._roomClient.sendSignal('REJECT', { reason: `Schnellantwort: ${text}` });
+    } else if (this._signaling) {
+      this._signaling.sendChatMessage(peerId, `⚡ Schnellantwort: ${text}`);
+      this._signaling.sendReject(peerId, `Schnellantwort: ${text}`);
+    }
     this._addCallHistory(this._call.peerName, this._call.mode, 'quick_reply', 0);
     alert(`Schnellantwort gesendet:\n"${text}"`);
     this._terminateCall();
@@ -901,7 +1224,11 @@ class ChatAssistantCard extends HTMLElement {
     if (!this._call || (!text && !imageBase64)) return;
     this._chat.addMessage('Ich', text, imageBase64, true);
     this._updateChatList();
-    this._signaling.sendChatMessage(this._call.peerId, text, imageBase64);
+    if (this._call.is_room && this._roomClient) {
+      this._roomClient.sendSignal('CHAT', { text, image: imageBase64, timestamp: Date.now() });
+    } else if (this._signaling) {
+      this._signaling.sendChatMessage(this._call.peerId, text, imageBase64);
+    }
   }
 
   _updateChatList() {
@@ -1050,6 +1377,78 @@ class ChatAssistantCard extends HTMLElement {
 
           .door-btn {
             background: #10b981 !important;
+          }
+
+          .modal-backdrop {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.78);
+            backdrop-filter: blur(8px);
+            z-index: 50;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            box-sizing: border-box;
+          }
+          .modal-box {
+            background: #1f2125;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 18px;
+            width: 100%;
+            max-width: 440px;
+            padding: 20px;
+            box-shadow: 0 16px 40px rgba(0, 0, 0, 0.6);
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            color: var(--ca-text);
+          }
+          .modal-title {
+            font-size: 1.1rem;
+            font-weight: 700;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+          }
+          .modal-desc {
+            font-size: 0.8rem;
+            color: var(--ca-subtext);
+            line-height: 1.4;
+          }
+          .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+          }
+          .form-label {
+            font-size: 0.78rem;
+            font-weight: 600;
+            color: var(--ca-subtext);
+          }
+          .form-input {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-radius: 10px;
+            padding: 8px 12px;
+            color: white;
+            font-size: 0.9rem;
+            outline: none;
+          }
+          .form-input:focus {
+            border-color: var(--ca-primary);
+          }
+          .role-pill {
+            font-size: 0.65rem;
+            background: rgba(234, 179, 8, 0.2);
+            color: #facc15;
+            border: 1px solid rgba(234, 179, 8, 0.4);
+            padding: 2px 6px;
+            border-radius: 6px;
+            font-weight: 600;
           }
 
           .door-toast {
@@ -1394,6 +1793,51 @@ class ChatAssistantCard extends HTMLElement {
 
         ${this._currentTab === 'stations' ? `
           <div class="station-list">
+            ${this._roomId ? `
+              <div style="font-size: 0.82rem; color: var(--ca-subtext); margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center;">
+                <span>Anonymer P2P-Raum:</span>
+                <button id="btnOpenRoomModal" style="background: none; border: none; color: #c084fc; font-size: 0.75rem; cursor: pointer; padding: 0;">⚙️ Raum-Optionen</button>
+              </div>
+              <div class="station-card" style="border: 1px solid rgba(168, 85, 247, 0.4); background: rgba(168, 85, 247, 0.08); margin-bottom: 12px;">
+                <div class="station-left">
+                  <div class="indicator ${this._roomPartnerOnline ? '' : 'offline'}"></div>
+                  <div>
+                    <div style="font-weight: 600; display: flex; align-items: center; gap: 6px;">
+                      ${this._escape(this._roomName || 'Kumpel (Raum)')}
+                      <span class="room-pill">🔑 ${this._escape(this._roomId)}</span>
+                      <span class="role-pill">Rolle ${this._roomClient ? this._roomClient._role : (safeGetStorage(`ca_role_${this._roomId}`, '1'))}</span>
+                    </div>
+                    <div style="font-size: 0.75rem; color: var(--ca-subtext);">
+                      ${this._roomPartnerOnline ? '✅ Partner im Raum online & bereit' : '⏳ Wartet auf Partner... (Rolle prüfen)'}
+                    </div>
+                  </div>
+                </div>
+                <div class="btn-row">
+                  <button class="btn-audio" id="btnCallRoomAudio">
+                    🎙️ Audio
+                  </button>
+                  <button class="btn-video" id="btnCallRoomVideo">
+                    📹 Video
+                  </button>
+                </div>
+              </div>
+            ` : `
+              <div class="remote-banner" style="border: 1px dashed rgba(168, 85, 247, 0.45); background: rgba(168, 85, 247, 0.06); margin-bottom: 12px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
+                  <div style="font-size: 0.82rem; font-weight: 600; color: #c084fc;">
+                    🔐 Anonymer Raum-Code & Magic Invite
+                  </div>
+                  <span class="room-pill">Keine URL nötig</span>
+                </div>
+                <div style="font-size: 0.75rem; color: var(--ca-subtext); margin-bottom: 10px; line-height: 1.35;">
+                  Verbinde dich diskret und ohne Weitergabe deiner Nabu Casa URL oder IP-Adresse mit Freunden.
+                </div>
+                <button id="btnOpenRoomModal" class="btn-video" style="width: 100%; justify-content: center; background: linear-gradient(135deg, #9333ea, #6366f1);">
+                  🔑 Raum-Code beitreten oder erstellen
+                </button>
+              </div>
+            `}
+
             ${localStations.length >= 2 ? `
               <div style="margin-bottom: 6px;">
                 <button id="btnBroadcastCall" class="btn-video" style="width: 100%; justify-content: center; background: linear-gradient(135deg, #3b82f6, #8b5cf6);">
@@ -1509,6 +1953,59 @@ class ChatAssistantCard extends HTMLElement {
             }).join('')}
           </div>
         `}
+
+        ${this._isRoomModalOpen ? `
+          <div class="modal-backdrop" id="roomModalBackdrop">
+            <div class="modal-box">
+              <div class="modal-title">
+                <span>🔐 Anonymer Raum & Magic Invite</span>
+                <button id="btnCloseRoomModal" style="background: none; border: none; color: white; font-size: 1.2rem; cursor: pointer; padding: 2px 6px;">✕</button>
+              </div>
+              <div class="modal-desc">
+                Die Verbindung wird anonym über den weltweiten WebRTC-Signaling-Broker (0.peerjs.com) vermittelt.
+                Weder deine Nabu Casa URL noch deine IP-Adresse werden weitergegeben.
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Geheimer Raum-Code:</label>
+                <div style="display: flex; gap: 6px;">
+                  <input type="text" id="inputRoomId" class="form-input" style="flex: 1;" placeholder="z. B. kumpel-chat-2026" value="${this._escape(this._roomId)}" />
+                  <button id="btnGenerateRoomId" class="chip-btn" style="padding: 6px 10px;" title="Zufälligen Code generieren">🎲 Neu</button>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Name des Partners (Anzeige im Chat):</label>
+                <input type="text" id="inputRoomName" class="form-input" placeholder="z. B. Stefan (Büro)" value="${this._escape(this._roomName || 'Kumpel (Raum)')}" />
+              </div>
+
+              <div class="form-group">
+                <label class="form-label">Eigene Peer-Rolle im Raum:</label>
+                <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.25); padding: 8px 12px; border-radius: 10px;">
+                  <span style="font-size: 0.82rem;">Rolle: <strong>${this._roomClient ? this._roomClient._role : (safeGetStorage(`ca_role_${this._roomId}`, '1'))}</strong> (Eine Station muss 1, die andere 2 sein)</span>
+                  <button id="btnModalSwitchRole" class="chip-btn" style="padding: 4px 8px;">🔄 Tauschen</button>
+                </div>
+              </div>
+
+              <div style="display: flex; gap: 8px; margin-top: 6px;">
+                <button id="btnCopyInvite" class="btn-audio" style="flex: 1; justify-content: center; font-size: 0.8rem;">
+                  📋 Einladung kopieren
+                </button>
+                <button id="btnSaveRoom" class="btn-success" style="flex: 1; justify-content: center; font-size: 0.8rem;">
+                  💾 Speichern & Verbinden
+                </button>
+              </div>
+
+              ${this._roomId ? `
+                <div style="text-align: center; margin-top: 4px;">
+                  <button id="btnLeaveRoom" style="background: none; border: none; color: var(--ca-red); font-size: 0.75rem; cursor: pointer; text-decoration: underline;">
+                    🗑️ Raum verlassen & Trennen
+                  </button>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        ` : ''}
       `;
 
       const tStations = this.shadowRoot.getElementById('tabStations');
@@ -1577,6 +2074,101 @@ class ChatAssistantCard extends HTMLElement {
         };
       }
 
+      const btnRoomAudio = this.shadowRoot.getElementById('btnCallRoomAudio');
+      if (btnRoomAudio) {
+        btnRoomAudio.onclick = () => this._startCall('room_partner', this._roomName || 'Kumpel (Raum)', 'audio');
+      }
+
+      const btnRoomVideo = this.shadowRoot.getElementById('btnCallRoomVideo');
+      if (btnRoomVideo) {
+        btnRoomVideo.onclick = () => this._startCall('room_partner', this._roomName || 'Kumpel (Raum)', 'video');
+      }
+
+      const btnOpenModal = this.shadowRoot.getElementById('btnOpenRoomModal');
+      if (btnOpenModal) {
+        btnOpenModal.onclick = () => {
+          this._isRoomModalOpen = true;
+          this._updateView();
+        };
+      }
+
+      const btnCloseModal = this.shadowRoot.getElementById('btnCloseRoomModal');
+      if (btnCloseModal) {
+        btnCloseModal.onclick = () => {
+          this._isRoomModalOpen = false;
+          this._updateView();
+        };
+      }
+
+      const btnGenRoom = this.shadowRoot.getElementById('btnGenerateRoomId');
+      if (btnGenRoom) {
+        btnGenRoom.onclick = () => {
+          const inp = this.shadowRoot.getElementById('inputRoomId');
+          if (inp) inp.value = 'ca-' + Math.random().toString(36).substring(2, 8);
+        };
+      }
+
+      const btnSwitchRole = this.shadowRoot.getElementById('btnModalSwitchRole');
+      if (btnSwitchRole) {
+        btnSwitchRole.onclick = () => {
+          if (this._roomClient) {
+            this._roomClient.switchRole();
+          } else {
+            const currentR = safeGetStorage(`ca_role_${this._roomId}`, '1');
+            safeSetStorage(`ca_role_${this._roomId}`, currentR === '1' ? '2' : '1');
+          }
+          this._updateView();
+        };
+      }
+
+      const btnCopyInv = this.shadowRoot.getElementById('btnCopyInvite');
+      if (btnCopyInv) {
+        btnCopyInv.onclick = () => {
+          const inp = this.shadowRoot.getElementById('inputRoomId');
+          const code = (inp && inp.value.trim()) || this._roomId;
+          const myRole = this._roomClient ? this._roomClient._role : (safeGetStorage(`ca_role_${code}`, '1'));
+          const friendRole = myRole === '1' ? '2' : '1';
+          const inviteText = `Hallo! Lass uns privat über Home Assistant ChatAssistant telefonieren.\nRaum-Code: ${code}\n(Ich nutze Rolle ${myRole}, bitte stelle bei dir Rolle ${friendRole} ein!)`;
+          navigator.clipboard.writeText(inviteText);
+          btnCopyInv.innerText = '✅ Kopiert!';
+          setTimeout(() => { if (btnCopyInv) btnCopyInv.innerText = '📋 Einladung kopieren'; }, 2000);
+        };
+      }
+
+      const btnSaveRoom = this.shadowRoot.getElementById('btnSaveRoom');
+      if (btnSaveRoom) {
+        btnSaveRoom.onclick = () => {
+          const inpId = this.shadowRoot.getElementById('inputRoomId');
+          const inpName = this.shadowRoot.getElementById('inputRoomName');
+          const newRoomId = (inpId && inpId.value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '')) || '';
+          const newRoomName = (inpName && inpName.value.trim()) || 'Kumpel (Raum)';
+          this._roomId = newRoomId;
+          this._roomName = newRoomName;
+          safeSetStorage('chatassistant_room_id', this._roomId);
+          safeSetStorage('chatassistant_room_name', this._roomName);
+          this._isRoomModalOpen = false;
+          this._initRoomClient();
+          this._updateView();
+        };
+      }
+
+      const btnLeaveRoom = this.shadowRoot.getElementById('btnLeaveRoom');
+      if (btnLeaveRoom) {
+        btnLeaveRoom.onclick = () => {
+          if (confirm('Möchtest du den Raum wirklich verlassen?')) {
+            this._roomId = '';
+            safeSetStorage('chatassistant_room_id', '');
+            if (this._roomClient) {
+              this._roomClient.disconnect();
+              this._roomClient = null;
+            }
+            this._roomPartnerOnline = false;
+            this._isRoomModalOpen = false;
+            this._updateView();
+          }
+        };
+      }
+
     } else if (this._call.state === 'calling') {
       container.innerHTML = ConsentDialog.renderCalling(this._escape(this._call.peerName));
       const cancelBtn = this.shadowRoot.getElementById('btnCancelCall');
@@ -1601,7 +2193,7 @@ class ChatAssistantCard extends HTMLElement {
     } else if (this._call.state === 'connected') {
       container.innerHTML = `
         <div class="stage">
-          <div class="e2ee-tag">🔒 DTLS-SRTP E2EE (Lokal)</div>
+          <div class="e2ee-tag">🔒 DTLS-SRTP E2EE ${this._call.is_room ? '(Raum-P2P)' : '(Lokal)'}</div>
           <div class="door-toast" id="doorToast" style="display: none;">🔓 Haustür entriegelt! ✓</div>
 
           <video id="remoteVideo" autoplay playsinline></video>
@@ -1720,7 +2312,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v1.2.0 geladen ',
+    '%c CHATASSISTANT %c v1.3.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

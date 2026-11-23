@@ -27,6 +27,8 @@ CONF_REMOTE_NAME = "remote_name"
 CONF_REMOTE_URL = "remote_url"
 CONF_SHARED_SECRET = "shared_secret"
 CONF_MY_NABU_URL = "my_nabu_url"
+CONF_ROOM_ID = "room_id"
+CONF_ROOM_NAME = "room_name"
 
 DEFAULT_REMOTE_NAME = "Kumpel (Remote)"
 HEADER_AUTH_KEY = "X-ChatAssistant-Key"

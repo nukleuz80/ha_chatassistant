@@ -9,6 +9,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | Priorität | Epic / Feature | Beschreibung | Geplante Version | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | **P1 – Must-Have** | **Türöffner & Quick Actions** | Direktes Entriegeln von Haustür / Gartentor im laufenden Videoanruf | `v1.2.0` | ✅ Erledigt |
+| **P1 – Datenschutz** | **Anonymer Raum-Code & Magic Invite** | Remote-Verbindung ohne Weitergabe von Nabu Casa URLs oder IP-Adressen | `v1.3.0` | ✅ Erledigt |
 | **P1 – Must-Have** | **Vordefinierte Schnellantworten** | 1-Klick-Ansagen für Paketboten & Besucher am Lautsprecher | `v1.2.0` | ✅ Erledigt |
 | **P1 – Must-Have** | **Rufgruppen & Paralleles Klingeln** | Simultaner Ruf an alle Wandtablets ("First-to-answer" Prinzip) | `v1.2.0` | ✅ Erledigt |
 | **P2 – Sicherheit** | **Klingel-Historie & Gesprächsverlauf** | Lückenloses lokales Anrufprotokoll mit Status, Dauer & Zeitstempeln | `v1.2.0` | ✅ Erledigt |

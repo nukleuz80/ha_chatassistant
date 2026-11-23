@@ -9,6 +9,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | Priority | Epic / Feature | Description | Target Version | Status |
 | :--- | :--- | :--- | :--- | :--- |
 | **P1 – Must-Have** | **Door Strike & Quick Actions** | Unlock front door or gate directly inside active video call | `v1.2.0` | ✅ Completed |
+| **P1 – Privacy** | **Anonymous Room-Code & Magic Invite** | Connect to friends remotely without exposing Nabu Casa URLs or IP addresses | `v1.3.0` | ✅ Completed |
 | **P1 – Must-Have** | **Pre-recorded TTS Quick Replies** | 1-click canned voice messages for couriers and visitors | `v1.2.0` | ✅ Completed |
 | **P1 – Must-Have** | **Simultaneous Ringing (Call Hunting)**| Ring all wall tablets simultaneously ("first-to-answer" rule) | `v1.2.0` | ✅ Completed |
 | **P2 – Security** | **Call History & Timeline** | Audit trail of all incoming and outgoing calls with durations | `v1.2.0` | ✅ Completed |

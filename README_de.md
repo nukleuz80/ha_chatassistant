@@ -17,6 +17,7 @@
 ### 🛡️ Hauptmerkmale
 
 * **🔒 Ende-zu-Ende-Verschlüsselung (E2EE):** Bild und Ton werden standardmäßig per **DTLS-SRTP** hardwarenah auf den Endgeräten verschlüsselt. Kein Videostrom passiert je fremde Cloud-Server.
+* **🔐 Anonymer Raum-Code & Magic Invite (Ohne Nabu Casa URL):** Wer seine persönliche Nabu Casa Cloud-URL oder DuckDNS-Domain nicht herausgeben möchte, nutzt einfach einen geheimen Raum-Code (z. B. `kumpel-chat-2026`). Das Signaling läuft anonym über den weltweiten Broker `0.peerjs.com` – völlig ohne Nabu-Casa- oder IP-Offenlegung!
 * **🌐 Weltweite Remote-Verbindung (Nabu Casa Cloud):** Zwei getrennte Home-Assistant-Instanzen können sich über das Internet direkt miteinander verbinden. Perfekt, um mit Freunden oder Familie sicher und privat per Video zu sprechen.
 * **🤝 Beidseitige Zustimmung („Mutual Consent“):** Bei einem Anruf klingelt das Zielgerät. Kamera und Mikrofon werden erst nach Klick auf **`[Mit Video annehmen]`** oder **`[Nur Audio annehmen]`** aktiviert.
 * **🎥 HD-Video mit Picture-in-Picture (PiP):** Großes Bild des Gesprächspartners plus frei schwebendes eigenes Vorschaubild.

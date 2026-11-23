@@ -15,6 +15,8 @@ from .const import (
     CONF_REMOTE_ENABLED,
     CONF_REMOTE_NAME,
     CONF_REMOTE_URL,
+    CONF_ROOM_ID,
+    CONF_ROOM_NAME,
     CONF_SHARED_SECRET,
     DEFAULT_REMOTE_NAME,
     DOMAIN,
@@ -49,6 +51,8 @@ class SessionManager:
         self.remote_url: str = ""
         self.shared_secret: str = ""
         self.my_nabu_url: str = ""
+        self.room_id: str = ""
+        self.room_name: str = "Kumpel (Raum)"
 
     def update_config(self, options: dict[str, Any]) -> None:
         """Update federation configuration from Options Flow or entry data."""
@@ -57,6 +61,8 @@ class SessionManager:
         self.remote_url = (options.get(CONF_REMOTE_URL) or "").strip().rstrip("/")
         self.shared_secret = (options.get(CONF_SHARED_SECRET) or "").strip()
         self.my_nabu_url = (options.get(CONF_MY_NABU_URL) or "").strip().rstrip("/")
+        self.room_id = (options.get(CONF_ROOM_ID) or "").strip().lower()
+        self.room_name = options.get(CONF_ROOM_NAME, "Kumpel (Raum)")
 
         self.sync_remote_station()
         if self.remote_enabled and self.remote_url and self.shared_secret:

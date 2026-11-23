@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [1.3.0] - 2026-11-23
+
+### 🔐 Anonymous P2P Room & Magic Invite Token (No Nabu Casa URL Needed)
+* **Privacy-Preserving Remote Intercom:** Connect to friends and family without sharing personal Nabu Casa URLs, DuckDNS domains, or public IP addresses.
+* **Global Anonymous WebRTC Signaling Broker:** Utilizes the global, secure WebRTC broker `0.peerjs.com` directly from the Lovelace card frontend.
+* **Secret Room-Code Pairing:** Both parties enter the same room code (e.g. `secret-chat-2026` or a randomly generated `ca-7x4k9m`).
+* **1-Click Magic Invite Copy:** Copies a pre-formatted invite text for messengers (WhatsApp, Signal, Telegram) with room ID and peer roles.
+* **Role Switcher:** Dynamic `🔄 Switch Role` button resolves collisions if both parties join under the same default role.
+* **Automated Partner Presence:** Continuous heartbeats and PING/PONG handshakes verify partner online status in real-time.
+* **Full Feature Parity in Rooms:** Crystal-clear audio, HD video, live transcription subtitles, in-call chat, snapshots, and canned quick replies.
+* **Dual Configuration Support:** Configure room codes either system-wide in Integration Options or directly in the card's interactive room modal.
+
+---
+
 ## [1.2.0] - 2026-11-23
 
 ### 🚪 Door Strike & Quick Actions (P1)

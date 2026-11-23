@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.3.0] - 2026-11-23
+
+### 🔐 Anonymer P2P-Raum & Magic Invite Token (Ohne Nabu Casa URL)
+* **Datensparsame Remote-Verbindung:** Verbinde dich mit Freunden und Familie, ohne deine persönliche Nabu Casa Cloud-URL, DuckDNS-Domain oder IP-Adresse preiszugeben.
+* **Weltweiter anonymer WebRTC-Broker:** Vermittlung über den globalen, verschlüsselten Signaling-Broker `0.peerjs.com` direkt im Browser/Card-Frontend.
+* **Geheimer Raum-Code:** Beide Stationen treten demselben selbstgewählten oder per Zufallsgenerator erzeugten Raum-Code (z. B. `kumpel-chat-2026` oder `ca-7x4k9m`) bei.
+* **1-Klick-Einladungslink (Magic Invite):** Fertiger Text für Messenger (WhatsApp, Signal, Telegram) wird direkt mit Raum-Code und zugewiesener Peer-Rolle (Rolle 1 / Rolle 2) in die Zwischenablage kopiert.
+* **Dynamische Rollen-Umschaltung:** Integrierter Button `🔄 Rolle tauschen`, falls beide Teilnehmer versehentlich auf derselben Rolle beitreten.
+* **Automatische Anwesenheits-Erkennung:** Signaling-Heartbeats und PING/PONG-Presence zeigen sofort an, ob der Partner im Raum online und anrufbereit ist.
+* **Voller Funktionsumfang im Raum:** Audio- und HD-Videoanrufe, Live-Untertitel, Text- & Fotochat sowie Schnellantworten funktionieren nahtlos über die anonyme Raum-Verbindung.
+* **Options Flow & UI-Card Integration:** Raum-Code kann entweder global in den Integrations-Optionen oder direkt in der Lovelace-Karte über das neue Dialog-Overlay konfiguriert werden.
+
+---
+
 ## [1.2.0] - 2026-11-23
 
 ### 🚪 Türöffner & Quick Actions (P1)

@@ -20,7 +20,9 @@
           "remote_name": "Name des Partners (z. B. Kumpel Alex)",
           "remote_url": "Nabu Casa URL des Partners (https://xyz.ui.nabu.casa)",
           "shared_secret": "Gemeinsamer Partnerschlüssel (Shared Secret)",
-          "my_nabu_url": "Eigene Nabu Casa URL (optional)"
+          "my_nabu_url": "Eigene Nabu Casa URL (optional)",
+          "room_id": "Anonymer Raum-Code / Room-ID (Alternative zu Nabu Casa URL)",
+          "room_name": "Name des Raum-Partners (z. B. Kumpel Alex)"
         }
       }
     }

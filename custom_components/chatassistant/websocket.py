@@ -60,6 +60,8 @@ async def ws_register_station(
             "my_nabu_url": manager.get_my_nabu_url(),
             "remote_enabled": manager.remote_enabled,
             "remote_name": manager.remote_name,
+            "room_id": manager.room_id,
+            "room_name": manager.room_name,
         },
     )
 
