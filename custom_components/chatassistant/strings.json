@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "ChatAssistant",
+        "description": "Möchten Sie ChatAssistant (verschlüsselter Video- & Sprachchat mit Transkription) einrichten?"
+      }
+    },
+    "abort": {
+      "already_configured": "ChatAssistant ist bereits konfiguriert."
+    }
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "ChatAssistant",
+        "description": "Do you want to set up ChatAssistant (encrypted video and voice chat with transcription)?"
+      }
+    },
+    "abort": {
+      "already_configured": "ChatAssistant is already configured."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "online_stations": {
+        "name": "Online stations"
+      },
+      "active_calls": {
+        "name": "Active calls"
+      }
+    },
+    "binary_sensor": {
+      "ringing": {
+        "name": "Call ringing"
+      }
+    }
+  }
+}
