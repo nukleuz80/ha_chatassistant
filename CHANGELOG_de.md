@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.4.1] - 2026-11-23
+
+### 🚀 GitHub Actions Automatisierung & HACS Release-Packaging
+* **Automatisierter Release-Workflow:** Neuer GitHub Actions Workflow (`.github/workflows/release.yml`) zur automatischen Generierung von GitHub Releases bei jedem Git-Tag-Push.
+* **HACS-konformes ZIP-Packaging:** Automatisches Packen und Anhängen des `chatassistant.zip` Release-Assets für zuverlässige 1-Klick-Installationen und Updates via HACS.
+* **Synchronisierte Versionspflege:** Konsistente Versionsabgleiche über Manifest, Lovelace-Ressourcen und Git-Tags.
+
+---
+
 ## [1.4.0] - 2026-11-23
 
 ### 🌙 „Bitte nicht stören“ (DND) & Schlafmodus (P3)

@@ -1,0 +1,55 @@
+name: Release ZIP & GitHub Release
+
+# Builds chatassistant.zip and attaches it to GitHub releases.
+# HACS installs and updates download this file (zip_release: true in hacs.json).
+
+on:
+  push:
+    tags:
+      - 'v*'
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.4.1)"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build ZIP and publish Release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Check version alignment
+        run: |
+          version=$(jq -r .version custom_components/chatassistant/manifest.json)
+          tag="${{ github.ref_name || inputs.tag }}"
+          echo "Manifest version: $version, Tag: $tag"
+          if [ "v$version" != "$tag" ]; then
+            echo "::warning::manifest.json says $version, but tag is $tag"
+          fi
+
+      - name: Build chatassistant.zip
+        # The files of the integration sit at the top of the archive, as HACS expects
+        run: |
+          cd custom_components/chatassistant
+          zip -r -X "$GITHUB_WORKSPACE/chatassistant.zip" . -x "*/__pycache__/*" "*.pyc"
+          unzip -l "$GITHUB_WORKSPACE/chatassistant.zip" | tail -n 5
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ github.ref_name || inputs.tag }}"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists, uploading chatassistant.zip..."
+            gh release upload "$TAG" chatassistant.zip --clobber
+          else
+            echo "Creating GitHub Release $TAG..."
+            gh release create "$TAG" chatassistant.zip --title "ChatAssistant $TAG" --generate-notes
+          fi

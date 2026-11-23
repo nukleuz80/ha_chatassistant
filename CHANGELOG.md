@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [1.4.1] - 2026-11-23
+
+### 🚀 GitHub Actions Release Automation & HACS Asset Packaging
+* **Automated Release Workflow:** Added `.github/workflows/release.yml` to automatically publish GitHub Releases upon git tag push.
+* **HACS Compliant ZIP Packaging:** Automatic packaging and attachment of `chatassistant.zip` release asset for seamless HACS installs and updates.
+* **Synchronized Versions:** Consistent validation across integration manifest, lovelace resources, and Git tags.
+
+---
+
 ## [1.4.0] - 2026-11-23
 
 ### 🌙 Do Not Disturb (DND) & Sleep Mode (P3)
