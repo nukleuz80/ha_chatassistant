@@ -1,6 +1,7 @@
 """ChatAssistant Custom Component."""
 from __future__ import annotations
 
+import importlib
 import logging
 from typing import Any
 
@@ -10,11 +11,11 @@ from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
+from . import websocket
 from .const import DOMAIN
 from .session_manager import SessionManager
 from .stt_bridge import STTBridge
 from .views import ChatAssistantRemoteSignalView
-from .websocket import async_setup_websocket
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -24,6 +25,9 @@ PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
 
 def _ensure_data(hass: HomeAssistant) -> None:
     """Ensure ChatAssistant data store and modules exist."""
+    importlib.reload(websocket)
+    websocket.async_setup_websocket(hass)
+
     if DOMAIN not in hass.data:
         manager = SessionManager(hass)
         stt_bridge = STTBridge(hass)
@@ -32,7 +36,6 @@ def _ensure_data(hass: HomeAssistant) -> None:
             "stt_bridge": stt_bridge,
             "view_registered": False,
         }
-        async_setup_websocket(hass)
 
     if not hass.data[DOMAIN].get("view_registered", False):
         manager = hass.data[DOMAIN]["session_manager"]
