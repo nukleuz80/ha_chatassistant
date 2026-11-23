@@ -2,7 +2,7 @@
 
 <img src="brand/logo.svg" alt="ChatAssistant Logo" width="620">
 
-### Lokale, Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage mit beidseitiger Zustimmung, Live-Transkription und Medien-Chat
+### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage mit beidseitiger Zustimmung, Live-Transkription, Medien-Chat und weltweiter Remote-Verbindung über Nabu Casa Cloud
 
 **[🇩🇪 Deutsch](README_de.md)** &nbsp;|&nbsp; **[🇬🇧 English](README.md)**
 
@@ -12,11 +12,12 @@
 
 ## 🌟 Überblick
 
-**ChatAssistant** verwandelt Home-Assistant-Dashboards, Wandtablets und Smartphones in eine vollwertige, private Gegensprechanlage. Die gesamte Kommunikation läuft **zu 100 % lokal** über Peer-to-Peer-Verbindungen (WebRTC) ohne externe Cloud-Server.
+**ChatAssistant** verwandelt Home-Assistant-Dashboards, Wandtablets, Laptops und Smartphones in eine vollwertige, private Gegensprechanlage. Die Kommunikation läuft sowohl **lokal im eigenen Heimnetz** als auch **weltweit über das Internet** zwischen zwei unabhängigen Home-Assistant-Instanzen (z. B. mit Freunden oder Verwandten via Nabu Casa Cloud) – stets direkt, hardwarenah und **Ende-zu-Ende verschlüsselt (DTLS-SRTP)**.
 
 ### 🛡️ Hauptmerkmale
 
-* **🔒 Ende-zu-Ende-Verschlüsselung (E2EE):** Bild und Ton werden standardmäßig per **DTLS-SRTP** hardwarenah auf den Endgeräten verschlüsselt.
+* **🔒 Ende-zu-Ende-Verschlüsselung (E2EE):** Bild und Ton werden standardmäßig per **DTLS-SRTP** hardwarenah auf den Endgeräten verschlüsselt. Kein Videostrom passiert je fremde Cloud-Server.
+* **🌐 Weltweite Remote-Verbindung (Nabu Casa Cloud):** Zwei getrennte Home-Assistant-Instanzen können sich über das Internet direkt miteinander verbinden. Perfekt, um mit Freunden oder Familie sicher und privat per Video zu sprechen.
 * **🤝 Beidseitige Zustimmung („Mutual Consent“):** Bei einem Anruf klingelt das Zielgerät. Kamera und Mikrofon werden erst nach Klick auf **`[Mit Video annehmen]`** oder **`[Nur Audio annehmen]`** aktiviert.
 * **🎥 HD-Video mit Picture-in-Picture (PiP):** Großes Bild des Gesprächspartners plus frei schwebendes eigenes Vorschaubild.
 * **🎙️ Live-Transkription (Untertitel):** Gesprochene Sätze beider Teilnehmer werden in Echtzeit erkannt und als dynamischer Untertitel-Ticker über dem Videobild eingeblendet.
@@ -29,23 +30,98 @@
 
 ---
 
+## 🌐 Anleitung: Remote-Verbindung mit einem Kumpel (über Nabu Casa Cloud)
+
+Mit ChatAssistant können sich zwei Home-Assistant-Instanzen über das Internet verbinden, ohne Ports im Router öffnen zu müssen. Beide Seiten nutzen einfach ihre offizielle **Home Assistant Cloud (Nabu Casa)**.
+
+```
++-----------------------------------+              +-----------------------------------+
+|      Deine HA-Instanz             |              |      HA-Instanz deines Kumpels    |
+|   (https://deine-id.ui.nabu.casa) |              |   (https://kumpel-id.ui.nabu.casa)|
++-----------------+-----------------+              +-----------------+-----------------+
+                  |                                                  |
+                  |  1. Signaling via HTTPS / Nabu Casa Cloud        |
+                  |  (/api/chatassistant/remote_signal mit PSK)      |
+                  +------------------------------------------------->+
+                  |  2. Mutual Consent: Kumpel bestätigt Annahme     |
+                  |<-------------------------------------------------+
+                  |                                                  |
+                  |  3. Direkter P2P WebRTC-Stream via STUN          |
+                  |<================================================>|
+                  |  🔒 DTLS-SRTP Ende-zu-Ende verschlüsselt         |
+```
+
+### Voraussetzungen
+1. **Beide Seiten** haben `ChatAssistant` in Home Assistant installiert.
+2. **Beide Seiten** nutzen **Home Assistant Cloud (Nabu Casa)** mit aktivierter Remote-Verbindung (`https://<deine-id>.ui.nabu.casa`).
+3. Ihr vereinbart ein gemeinsames Passwort bzw. einen Schlüssel (**Shared Secret / Pairing Token**), z. B. `mein_geheimer_schluessel_2026`.
+
+---
+
+### Schritt-für-Schritt-Einrichtung
+
+#### Schritt 1: Eigene Nabu Casa Cloud-URL ermitteln
+* Öffne deine ChatAssistant-Dashboard-Karte: Unten in der Box **„Deine Nabu Casa Cloud-Adresse“** wird deine URL automatisch angezeigt. Klicke einfach auf **`[Kopieren]`**.
+* *Alternativ:* In Home Assistant unter **Einstellungen → Home Assistant Cloud** findest du deine Adresse (`https://xxxxxxxx.ui.nabu.casa`).
+* **Sende diese URL deinem Kumpel** (z. B. per WhatsApp, Signal oder E-Mail). Dein Kumpel sendet dir im Gegenzug seine Nabu Casa URL.
+
+#### Schritt 2: Remote-Verbindung bei dir einrichten
+1. Gehe in Home Assistant auf **Einstellungen → Geräte & Dienste**.
+2. Suche den Eintrag **ChatAssistant** und klicke auf **Konfigurieren**.
+3. Fülle das Konfigurationsmenü aus:
+   * **Remote-Verbindung aktivieren:** `[x]` (Häkchen setzen)
+   * **Name des Partners:** Name deines Kumpels (z. B. `Kumpel Alex`)
+   * **Nabu Casa URL des Partners:** Die vollständige Nabu Casa URL deines Kumpels (z. B. `https://kumpel-id.ui.nabu.casa`)
+   * **Gemeinsamer Partnerschlüssel:** Das vereinbarte Geheimnis (z. B. `mein_geheimer_schluessel_2026`)
+4. Klicke auf **Absenden**.
+
+#### Schritt 3: Dein Kumpel richtet die Verbindung bei sich ein
+Dein Kumpel macht genau dasselbe auf seiner Home Assistant Instanz:
+1. **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren**.
+2. **Remote-Verbindung aktivieren:** `[x]`.
+3. **Name des Partners:** Dein Name (z. B. `Stefan`).
+4. **Nabu Casa URL des Partners:** **Deine** Nabu Casa URL (z. B. `https://deine-id.ui.nabu.casa`).
+5. **Gemeinsamer Partnerschlüssel:** Exakt **dasselbe** Passwort (`mein_geheimer_schluessel_2026`).
+6. Klick auf **Absenden**.
+
+#### Schritt 4: Verbindung testen & anrufen
+1. Öffne dein Dashboard mit der ChatAssistant-Karte.
+2. In der Liste erscheint nun dein Kumpel mit dem Badge **`🌐 Nabu Casa`**.
+3. Klicke auf **`🔄 Verbindung prüfen`**: Die Karte sendet einen verschlüsselten Ping. Sobald die Bestätigung **`✅ Partner online und erreichbar!`** erscheint, steht die Verbindung!
+4. Klicke auf **`📹 Video`** oder **`🎙️ Audio`**:
+   * Bei deinem Kumpel klingelt das Dashboard mit einem angenehmen Klingelton.
+   * Das Zustimmungs-Fenster („Mutual Consent“) erscheint.
+   * Sobald er auf **`Mit Video annehmen`** klickt, öffnet sich sofort der voll verschlüsselte Live-Videostream!
+
+---
+
+## 🔒 Datenschutz & Sicherheit bei Remote-Gesprächen
+
+* **Kein zentraler Vermittlungsserver:** Der Medien-Stream fließt über Peer-to-Peer (WebRTC) direkt von Browser zu Browser.
+* **DTLS-SRTP Standard:** Videobilder und Audiodaten sind kryptografisch abgesichert.
+* **Schutz vor Fremdzugriff:** Der Signalisierungs-Endpunkt (`/api/chatassistant/remote_signal`) akzeptiert nur Anfragen, wenn der hinterlegte Partnerschlüssel exakt übereinstimmt (gesichert durch Timing-Attack-resistente Hash-Prüfung).
+
+---
+
 ## 🏗️ Modulare Architektur
 
 Das Projekt ist strikt modular aufgebaut:
 
 ### Backend (`custom_components/chatassistant/`)
-* `const.py` – Status-Definitionen (`idle`, `ringing`, `connected`, `ended`) und Timeouts.
-* `models.py` – Typisierte Datenklassen (`StationInfo`, `CallSession`, `ChatMessage`).
-* `session_manager.py` – Anruf-Lifecycle, Besetzt-Prüfung und Event-Dispatching.
-* `websocket.py` – Home Assistant WebSocket API Signaling-Hub.
+* `views.py` – Sicherer Remote-Signalisierungs-Endpunkt (`/api/chatassistant/remote_signal`) für Nabu Casa Cloud-Handshakes.
+* `const.py` – Status-Definitionen, Remote-Konfigurationskonstanten und Timeouts.
+* `models.py` – Typisierte Datenklassen (`StationInfo`, `CallSession`, `ChatMessage`) inklusive Remote-Partner-Kennzeichnung.
+* `session_manager.py` – Anruf-Lifecycle, Routing von lokalen und weltweiten Remote-Anrufen, STUN-Signal-Relay.
+* `websocket.py` – Home Assistant WebSocket API Signaling-Hub mit Remote-Ping- und Status-Befehlen.
+* `config_flow.py` – Benutzeroberfläche zur Konfiguration (Options Flow) für Nabu Casa URLs und Partnerschlüssel.
 * `stt_bridge.py` – Schnittstelle zur Sprachtranskription.
 * `sensor.py` & `binary_sensor.py` – Entitäten für Dashboard & Automationen.
 
 ### Frontend (`www/chatassistant/`)
-* `chatassistant-card.js` – Haupt-Lovelace-Element.
+* `chatassistant-card.js` – Selbstständige, gebündelte Lovelace-Karte mit integrierten Google- & Cloudflare-STUN-Servern.
 * `modules/audio-synth.js` – Web-Audio-Synthesizer für Klingel- und Besetztzeichen.
 * `modules/signaling-client.js` – WebSocket-Kommunikation mit Home Assistant.
-* `modules/webrtc-manager.js` – RTCPeerConnection, Medien-Streams und DTLS-SRTP.
+* `modules/webrtc-manager.js` – RTCPeerConnection, STUN-Server-Konfiguration und DTLS-SRTP.
 * `modules/consent-dialog.js` – UI für den Zustimmungs-Handshake.
 * `modules/chat-overlay.js` – Medien- und Text-Chat Drawer.
 * `modules/transcription.js` – Live-Spracherkennung und Untertitel-Ticker.
@@ -54,21 +130,28 @@ Das Projekt ist strikt modular aufgebaut:
 
 ## 🚀 Installation & Einrichtung
 
-### 1. Manuelle Installation / HACS
+### 1. Installation via HACS oder manuell
 1. Ordner `custom_components/chatassistant/` in dein Home Assistant Verzeichnis `/config/custom_components/` kopieren.
-2. Ordner `cards/` (bzw. Frontend-Dateien) nach `/config/www/chatassistant/` ablegen.
-3. In `configuration.yaml` eintragen:
+2. Den Ordner `custom_components/chatassistant/cards/` nach `/config/www/chatassistant/` ablegen.
+3. In `configuration.yaml` sicherstellen:
    ```yaml
    chatassistant:
    ```
 4. Ressource in Home Assistant registrieren:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=1.0.0`
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=1.1.0`
    * **Typ:** `JavaScript-Modul`
 5. Home Assistant neu starten.
 
 ---
 
 ## 📱 Dashboard-Integration
+
+### Als Standard-Kartenansicht:
+```yaml
+type: custom:chatassistant-card
+title: ChatAssistant
+station_name: Wohnzimmer Wandtablet
+```
 
 ### Als modales Pop-up (z. B. mit `custom:bubble-card`):
 ```yaml
@@ -80,19 +163,27 @@ icon: mdi:phone-in-talk
 cards:
   - type: custom:chatassistant-card
     title: ChatAssistant
-    station_name: Wandtablet Flur
+    station_name: Flur Tablet
 ```
 
-### Als Standard-Kartenansicht:
-```yaml
-type: custom:chatassistant-card
-title: ChatAssistant
-station_name: Wandtablet Flur
-```
+---
+
+## ❓ Häufige Fragen & Fehlerbehebung (FAQ)
+
+### Brauche ich eine Portweiterleitung im Router?
+**Nein!** Da beide Seiten die Nabu Casa Cloud nutzen, läuft die Signalisierung über den sicheren Nabu-Casa-Tunnel. Die Videodaten werden über Standard-STUN-Server direkt zwischen den Browsern ausgehandelt.
+
+### Warum erhalte ich „Partner nicht erreichbar“ beim Klick auf Verbindung prüfen?
+1. Überprüfe, ob die Nabu Casa URL deines Kumpels korrekt mit `https://` beginnt und kein Tippfehler vorliegt.
+2. Stelle sicher, dass der **Partnerschlüssel (Shared Secret)** bei beiden exakt identisch geschrieben ist (Groß-/Kleinschreibung beachten).
+3. Vergewissere dich, dass beide Home-Assistant-Instanzen online sind und die Remote-Verbindung in Nabu Casa aktiviert ist.
+
+### Funktioniert die Kamera auf Smartphones und Tablets?
+Ja! Browser wie Chrome, Safari und Firefox auf Android und iOS unterstützen WebRTC nativ. Wichtig ist nur, dass beim ersten Anruf dem Browser der Zugriff auf Kamera und Mikrofon erlaubt wird.
 
 ---
 
 ## 📄 Lizenz & Changelog
 
 * **Lizenz:** MIT
-* Siehe [CHANGELOG_de.md](CHANGELOG_de.md) für die Versionshistorie.
+* Siehe [CHANGELOG_de.md](CHANGELOG_de.md) für die vollständige Versionshistorie.

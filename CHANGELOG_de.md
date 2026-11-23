@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.1.0] - 2026-11-23
+
+### 🌐 Remote-Verbindung & Nabu Casa Cloud Federation
+* **Weltweite Remote-Verbindung:** Direkte Verbindung zweier unabhängiger Home Assistant Instanzen über Nabu Casa Cloud ohne Portweiterleitungen im Router.
+* **Sicherer Signalisierungs-Endpunkt:** Neuer aiohttp-View `/api/chatassistant/remote_signal` zur Vermittlung von Anrufen, ICE-Kandidaten, Transkriptionen und Chatnachrichten via HTTPS.
+* **Pre-Shared Key Authentifizierung (PSK):** Kryptografischer Handshake mit Constant-Time Hash-Vergleich zur Abwehr von Brute-Force- und Timing-Angriffen.
+* **Automatische Nabu-Casa-Erkennung:** Eigene Nabu-Casa-Adresse wird automatisch ermittelt und in der Lovelace-Karte mit Ein-Klick-Kopierbutton bereitgestellt.
+* **STUN-Server-Erweiterung:** Google- und Cloudflare-STUN-Server (`stun:stun.l.google.com:19302`, `stun:stun.cloudflare.com:3478`) für zuverlässige NAT-Traversal-Verbindungen.
+* **Options Flow & UI-Konfiguration:** Vollständig geführter Einstellungsdialog unter *Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren*.
+* **Live-Verbindungstest:** Neuer Ping-Befehl (`chatassistant/ping_remote`) und Karten-Button zur sofortigen Prüfung des Remote-Partner-Status.
+
+---
+
 ## [1.0.1] - 2026-11-23
 
 ### 🎨 Design & Branding

@@ -10,6 +10,21 @@
       "already_configured": "ChatAssistant ist bereits konfiguriert."
     }
   },
+  "options": {
+    "step": {
+      "init": {
+        "title": "ChatAssistant Remote-Verbindung (Nabu Casa)",
+        "description": "Verbinden Sie Ihre Home Assistant Instanz mit der Ihres Kumpels über die Nabu Casa Cloud. Beide Instanzen müssen denselben Partnerschlüssel verwenden.\n\nEigene erkannte Nabu Casa URL: {detected_nabu_url}",
+        "data": {
+          "remote_enabled": "Remote-Verbindung aktivieren",
+          "remote_name": "Name des Partners (z. B. Kumpel Alex)",
+          "remote_url": "Nabu Casa URL des Partners (https://xyz.ui.nabu.casa)",
+          "shared_secret": "Gemeinsamer Partnerschlüssel (Shared Secret)",
+          "my_nabu_url": "Eigene Nabu Casa URL (optional)"
+        }
+      }
+    }
+  },
   "entity": {
     "sensor": {
       "online_stations": {

@@ -2,7 +2,7 @@
 
 <img src="brand/logo.svg" alt="ChatAssistant Logo" width="620">
 
-### Local, End-to-End Encrypted Video & Voice Intercom with Mutual Consent, Live Transcription, and Media Chat
+### End-to-End Encrypted Video & Voice Intercom with Mutual Consent, Live Transcription, Media Chat, and Worldwide Remote Federation via Nabu Casa Cloud
 
 **[🇩🇪 Deutsch](README_de.md)** &nbsp;|&nbsp; **[🇬🇧 English](README.md)**
 
@@ -12,57 +12,108 @@
 
 ## 🌟 Overview
 
-**ChatAssistant** turns Home Assistant dashboards, wall-mounted tablets, and smartphones into a private intercom station. All media streaming runs **100% locally** over peer-to-peer WebRTC connections without third-party cloud servers.
+**ChatAssistant** turns Home Assistant dashboards, wall tablets, laptops, and smartphones into a private, high-definition intercom system. Communication functions both **locally on the local area network** and **globally across the internet** between two independent Home Assistant instances (e.g. connecting with friends or family via Nabu Casa Cloud) — fully hardware-accelerated and **end-to-end encrypted with DTLS-SRTP**.
 
 ### 🛡️ Key Features
 
-* **🔒 End-to-End Encryption (E2EE):** Media streams are encrypted directly on devices using standard **DTLS-SRTP**.
-* **🤝 Mutual Consent:** Incoming calls require the recipient to confirm before camera or microphone access is granted (`[Accept with Video]`, `[Accept Audio Only]`, or `[Decline]`).
-* **🎥 HD Video with Picture-in-Picture (PiP):** Full-screen remote video with a floating local camera preview.
-* **🎙️ Live Transcription:** Real-time speech-to-text overlay displays spoken dialogue as interactive subtitles.
-* **💬 Text & Media Chat:** Built-in drawer to send text messages and live camera snapshots during the call.
+* **🔒 End-to-End Encryption (E2EE):** Media streams are encrypted directly on devices using standard **DTLS-SRTP**. No video or audio is ever decrypted on third-party servers.
+* **🌐 Worldwide Remote Federation (Nabu Casa Cloud):** Connect two separate Home Assistant instances securely over the internet without exposing router ports.
+* **🤝 Mutual Consent:** Calls require active recipient consent. Camera and microphone only turn on after clicking **`[Accept with Video]`** or **`[Accept Audio Only]`**.
+* **🎥 HD Video with Picture-in-Picture (PiP):** Full-screen remote participant stream plus a floating local camera preview.
+* **🎙️ Live Transcription:** Real-time speech-to-text overlay displays spoken sentences as dynamic subtitles on top of the video feed.
+* **💬 Text & Media Chat:** Integrated drawer to send text messages and live snapshots during the call.
 * **📊 Home Assistant Entities:**
-  * `sensor.chatassistant_online_stations`: Count and names of connected stations.
-  * `sensor.chatassistant_active_calls`: Currently connected calls.
-  * `binary_sensor.chatassistant_ringing`: Ringing state indicator for house-wide automations.
-  * `chatassistant_call_event`: Native Home Assistant bus event for popup triggers.
+  * `sensor.chatassistant_online_stations`: Count and names of online stations.
+  * `sensor.chatassistant_active_calls`: Currently active calls.
+  * `binary_sensor.chatassistant_ringing`: Ringing status indicator for automations.
+  * `chatassistant_call_event`: Native bus events for popups and notifications.
 
 ---
 
-## 🏗️ Architecture
+## 🌐 Guide: Remote Connection with a Friend (via Nabu Casa Cloud)
 
-### Backend (`custom_components/chatassistant/`)
-* `const.py` – Call states (`idle`, `ringing`, `connected`, `ended`) and constants.
-* `models.py` – Data structures (`StationInfo`, `CallSession`, `ChatMessage`).
-* `session_manager.py` – Call lifecycle and peer state management.
-* `websocket.py` – Signaling hub via Home Assistant WebSocket API.
-* `stt_bridge.py` – Speech-to-text integration interface.
-* `sensor.py` & `binary_sensor.py` – Entities for dashboard status and automations.
+ChatAssistant allows two Home Assistant instances to connect across the internet without opening ports in your home router. Both parties simply use their official **Home Assistant Cloud (Nabu Casa)** subscription.
 
-### Frontend (`www/chatassistant/`)
-* `chatassistant-card.js` – Lovelace custom card entry point.
-* `modules/audio-synth.js` – Web Audio API synthesizer for ring and busy tones.
-* `modules/signaling-client.js` – WebSocket client communication.
-* `modules/webrtc-manager.js` – RTCPeerConnection and stream management.
-* `modules/consent-dialog.js` – Mutual consent UI dialog.
-* `modules/chat-overlay.js` – Text and snapshot image drawer.
-* `modules/transcription.js` – Live transcription subtitle renderer.
-
----
-
-## 🚀 Setup & Lovelace Configuration
-
-Add the card to any dashboard or wrap it inside a `custom:bubble-card` pop-up:
-
-```yaml
-type: custom:chatassistant-card
-title: ChatAssistant
-station_name: Kitchen Tablet
 ```
++-----------------------------------+              +-----------------------------------+
+|      Your HA Instance             |              |      Friend's HA Instance         |
+|   (https://your-id.ui.nabu.casa)  |              |   (https://friend-id.ui.nabu.casa)|
++-----------------+-----------------+              +-----------------+-----------------+
+                  |                                                  |
+                  |  1. Signaling via HTTPS / Nabu Casa Cloud        |
+                  |  (/api/chatassistant/remote_signal with PSK)      |
+                  +------------------------------------------------->+
+                  |  2. Mutual Consent: Friend accepts call          |
+                  |<-------------------------------------------------+
+                  |                                                  |
+                  |  3. Direct P2P WebRTC Stream via STUN            |
+                  |<================================================>|
+                  |  🔒 DTLS-SRTP End-to-End Encrypted               |
+```
+
+### Requirements
+1. **Both instances** have `ChatAssistant` installed.
+2. **Both instances** are logged into **Home Assistant Cloud (Nabu Casa)** with Remote Control enabled (`https://<id>.ui.nabu.casa`).
+3. Agree on a shared secret / pairing key (e.g., `our_secret_key_2026`).
+
+---
+
+### Step-by-Step Setup
+
+#### Step 1: Find your Nabu Casa URL
+* Open your ChatAssistant dashboard card: At the bottom in **"Your Nabu Casa Cloud Address"**, your URL is automatically displayed. Click **`[Copy]`**.
+* Send this URL to your friend. In return, ask your friend for their Nabu Casa URL.
+
+#### Step 2: Configure ChatAssistant on your instance
+1. In Home Assistant, go to **Settings → Devices & Services**.
+2. Find **ChatAssistant** and click **Configure**.
+3. Fill in the options:
+   * **Enable Remote Connection:** `[x]` (Checked)
+   * **Partner Name:** Your friend's name (e.g., `Friend Alex`)
+   * **Partner's Nabu Casa URL:** The full Nabu Casa URL of your friend (`https://friend-id.ui.nabu.casa`)
+   * **Shared Secret:** The agreed secret key (`our_secret_key_2026`)
+4. Click **Submit**.
+
+#### Step 3: Your friend configures their instance
+Your friend performs the identical steps on their Home Assistant instance:
+1. **Settings → Devices & Services → ChatAssistant → Configure**.
+2. **Enable Remote Connection:** `[x]`.
+3. **Partner Name:** Your name.
+4. **Partner's Nabu Casa URL:** **Your** Nabu Casa URL (`https://your-id.ui.nabu.casa`).
+5. **Shared Secret:** Exactly the **same** secret key (`our_secret_key_2026`).
+6. Click **Submit**.
+
+#### Step 4: Test connection and place a call
+1. Open your dashboard with the ChatAssistant card.
+2. Your friend now appears with a **`🌐 Nabu Casa`** badge in the station list.
+3. Click **`🔄 Check Connection`**: ChatAssistant sends an encrypted ping. Once **`✅ Partner online and reachable!`** appears, you are connected!
+4. Click **`📹 Video`** or **`🎙️ Audio`**:
+   * Your friend's dashboard will chime with an incoming call popup.
+   * As soon as they accept, the encrypted HD video/audio stream starts!
+
+---
+
+## 🔒 Security & Privacy
+
+* **Direct Peer-to-Peer:** Media streams travel directly between browsers via WebRTC (NAT-traversal facilitated by Google and Cloudflare STUN servers).
+* **DTLS-SRTP Encryption:** High-grade cryptographic protection on video and audio.
+* **Pre-Shared Key Authentication:** The signaling endpoint (`/api/chatassistant/remote_signal`) rejects unauthorized requests with `401 Unauthorized` using constant-time comparison to prevent timing attacks.
+
+---
+
+## 🚀 Installation
+
+1. Copy `custom_components/chatassistant/` into `/config/custom_components/`.
+2. Copy `custom_components/chatassistant/cards/` into `/config/www/chatassistant/`.
+3. Ensure `chatassistant:` is present in `configuration.yaml`.
+4. Register the Lovelace resource:
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=1.1.0`
+   * **Type:** `JavaScript Module`
+5. Restart Home Assistant.
 
 ---
 
 ## 📄 License & Changelog
 
 * **License:** MIT
-* See [CHANGELOG.md](CHANGELOG.md) for version history.
+* See [CHANGELOG.md](CHANGELOG.md) for full version history.

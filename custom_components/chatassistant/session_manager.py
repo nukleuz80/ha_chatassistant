@@ -1,4 +1,4 @@
-"""Session manager for ChatAssistant calling logic."""
+"""Session manager for ChatAssistant calling logic and remote federation."""
 from __future__ import annotations
 
 import logging
@@ -7,12 +7,21 @@ from typing import Any
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .const import (
+    CONF_MY_NABU_URL,
+    CONF_REMOTE_ENABLED,
+    CONF_REMOTE_NAME,
+    CONF_REMOTE_URL,
+    CONF_SHARED_SECRET,
+    DEFAULT_REMOTE_NAME,
     DOMAIN,
+    HEADER_AUTH_KEY,
     MODE_AUDIO,
     MODE_VIDEO,
+    REMOTE_STATION_PREFIX,
     SIGNAL_STATION_UPDATED,
     STATUS_CONNECTED,
     STATUS_ENDED,
@@ -22,15 +31,74 @@ from .const import (
 from .models import CallSession, StationInfo
 
 _LOGGER = logging.getLogger(__name__)
+REMOTE_PARTNER_ID = f"{REMOTE_STATION_PREFIX}partner"
 
 
 class SessionManager:
     """Coordinates stations, call lifecycles, and signaling dispatch."""
 
     def __init__(self, hass: HomeAssistant) -> None:
+        """Initialize SessionManager."""
         self.hass = hass
         self._stations: dict[str, StationInfo] = {}
         self._sessions: dict[str, CallSession] = {}
+
+        # Remote Federation Config
+        self.remote_enabled: bool = False
+        self.remote_name: str = DEFAULT_REMOTE_NAME
+        self.remote_url: str = ""
+        self.shared_secret: str = ""
+        self.my_nabu_url: str = ""
+
+    def update_config(self, options: dict[str, Any]) -> None:
+        """Update federation configuration from Options Flow or entry data."""
+        self.remote_enabled = options.get(CONF_REMOTE_ENABLED, False)
+        self.remote_name = options.get(CONF_REMOTE_NAME, DEFAULT_REMOTE_NAME)
+        self.remote_url = (options.get(CONF_REMOTE_URL) or "").strip().rstrip("/")
+        self.shared_secret = (options.get(CONF_SHARED_SECRET) or "").strip()
+        self.my_nabu_url = (options.get(CONF_MY_NABU_URL) or "").strip().rstrip("/")
+
+        self.sync_remote_station()
+        if self.remote_enabled and self.remote_url and self.shared_secret:
+            self.hass.async_create_task(self.async_ping_remote())
+
+    def get_my_nabu_url(self) -> str:
+        """Retrieve own Nabu Casa or external URL."""
+        if self.my_nabu_url:
+            return self.my_nabu_url
+        try:
+            from homeassistant.components import cloud
+
+            if cloud.async_is_logged_in(self.hass):
+                url = cloud.async_remote_ui_url(self.hass)
+                if url:
+                    return url.rstrip("/")
+        except Exception:
+            pass
+        return (self.hass.config.external_url or "").rstrip("/")
+
+    def sync_remote_station(self) -> None:
+        """Add or remove remote partner in station list based on configuration."""
+        if self.remote_enabled and self.remote_url:
+            remote_station = self._stations.get(REMOTE_PARTNER_ID)
+            if not remote_station:
+                remote_station = StationInfo(
+                    station_id=REMOTE_PARTNER_ID,
+                    name=self.remote_name,
+                    is_remote=True,
+                    remote_url=self.remote_url,
+                    status=STATUS_IDLE,
+                    last_seen=time.time(),
+                )
+                self._stations[REMOTE_PARTNER_ID] = remote_station
+            else:
+                remote_station.name = self.remote_name
+                remote_station.remote_url = self.remote_url
+                remote_station.is_remote = True
+        else:
+            self._stations.pop(REMOTE_PARTNER_ID, None)
+
+        self.broadcast_station_list()
 
     def register_station(
         self,
@@ -44,6 +112,7 @@ class SessionManager:
             name=name,
             connection=connection,
             last_seen=time.time(),
+            is_remote=False,
         )
         self._stations[station_id] = station
         _LOGGER.debug("Station registered: %s (%s)", name, station_id)
@@ -52,7 +121,7 @@ class SessionManager:
 
     def unregister_station(self, station_id: str) -> None:
         """Unregister a station on disconnect."""
-        if station_id in self._stations:
+        if station_id in self._stations and not self._stations[station_id].is_remote:
             station = self._stations[station_id]
             if station.current_peer_id:
                 self.end_call(station_id, reason="peer_disconnected")
@@ -74,13 +143,15 @@ class SessionManager:
         return self._stations.get(station_id)
 
     def list_stations(self) -> list[dict[str, Any]]:
-        """List all registered stations."""
+        """List all registered stations, including active remote partners."""
         return [s.to_dict() for s in self._stations.values()]
 
     def send_to_station(self, station_id: str, event_data: dict[str, Any]) -> bool:
-        """Deliver a signaling event directly to a station's WebSocket."""
+        """Deliver a signaling event directly to a local station's WebSocket."""
         station = self._stations.get(station_id)
-        if not station or station.subscription_id is None:
+        if not station or station.is_remote or station.subscription_id is None:
+            return False
+        if station.connection is None:
             return False
         station.connection.send_message(
             websocket_api.event_message(station.subscription_id, event_data)
@@ -91,7 +162,7 @@ class SessionManager:
         """Broadcast updated station directory and notify HA entity platform."""
         stations = self.list_stations()
         for station in self._stations.values():
-            if station.subscription_id is not None:
+            if not station.is_remote and station.subscription_id is not None and station.connection:
                 station.connection.send_message(
                     websocket_api.event_message(
                         station.subscription_id,
@@ -99,8 +170,75 @@ class SessionManager:
                     )
                 )
 
-        # Update HA entities
         async_dispatcher_send(self.hass, SIGNAL_STATION_UPDATED)
+
+    async def async_send_to_remote(
+        self,
+        action: str,
+        payload: dict[str, Any],
+        target_url: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Deliver signaling event via HTTPS to remote Nabu Casa endpoint."""
+        url_base = (target_url or self.remote_url).rstrip("/")
+        if not url_base:
+            _LOGGER.warning("No remote URL configured to send action '%s'", action)
+            return None
+
+        endpoint = f"{url_base}/api/chatassistant/remote_signal"
+        headers = {
+            "Content-Type": "application/json",
+            HEADER_AUTH_KEY: self.shared_secret,
+        }
+        body = {
+            "action": action,
+            "secret": self.shared_secret,
+            "sender_nabu_url": self.get_my_nabu_url(),
+            **payload,
+        }
+
+        session = async_get_clientsession(self.hass)
+        try:
+            async with session.post(
+                endpoint, json=body, headers=headers, timeout=12
+            ) as resp:
+                if resp.status == 200:
+                    return await resp.json()
+                _LOGGER.warning(
+                    "Remote signal '%s' to %s returned HTTP %d",
+                    action,
+                    endpoint,
+                    resp.status,
+                )
+        except Exception as err:
+            _LOGGER.warning(
+                "Failed to send remote signal '%s' to %s: %s",
+                action,
+                endpoint,
+                err,
+            )
+        return None
+
+    async def async_ping_remote(self) -> bool:
+        """Check if remote partner instance is reachable."""
+        res = await self.async_send_to_remote(
+            "ping",
+            {
+                "sender_id": "system",
+                "sender_name": self.hass.config.location_name or "Home Assistant",
+            },
+        )
+        remote_station = self._stations.get(REMOTE_PARTNER_ID)
+        if res and res.get("status") == "ok":
+            if remote_station:
+                remote_station.last_seen = time.time()
+                remote_station.status = STATUS_IDLE
+            self.broadcast_station_list()
+            return True
+
+        if remote_station:
+            remote_station.last_seen = 0.0
+        self.broadcast_station_list()
+        return False
 
     def initiate_call_offer(
         self,
@@ -109,12 +247,12 @@ class SessionManager:
         call_mode: str,
         sdp: dict[str, Any],
     ) -> tuple[bool, str]:
-        """Handle a call offer from caller to callee."""
+        """Handle a call offer from caller to callee (local or remote)."""
         caller = self.get_station(caller_id)
         callee = self.get_station(callee_id)
 
         if not callee:
-            return False, f"Zielstation '{callee_id}' ist nicht online."
+            return False, f"Zielstation '{callee_id}' ist nicht erreichbar."
         if callee.status != STATUS_IDLE:
             return False, f"Zielstation '{callee_id}' ist momentan besetzt."
 
@@ -126,6 +264,8 @@ class SessionManager:
             call_mode=call_mode,
             state=STATUS_RINGING,
             created_at=time.time(),
+            is_remote=callee.is_remote,
+            remote_url=callee.remote_url if callee.is_remote else None,
         )
         self._sessions[session_id] = session
 
@@ -143,23 +283,40 @@ class SessionManager:
                 "caller_id": caller_id,
                 "caller_name": caller.name if caller else caller_id,
                 "callee_id": callee_id,
-                "callee_name": callee.name if callee else callee_id,
+                "callee_name": callee.name,
                 "call_mode": call_mode,
+                "is_remote": callee.is_remote,
             },
         )
 
-        # Notify callee with the SDP offer
-        self.send_to_station(
-            callee_id,
-            {
-                "event_type": "incoming_call",
-                "session_id": session_id,
-                "caller_id": caller_id,
-                "caller_name": caller.name if caller else caller_id,
-                "call_mode": call_mode,
-                "sdp": sdp,
-            },
-        )
+        if callee.is_remote:
+            # Deliver call offer to remote partner via HTTPS
+            self.hass.async_create_task(
+                self.async_send_to_remote(
+                    "call_offer",
+                    {
+                        "session_id": session_id,
+                        "caller_id": caller_id,
+                        "caller_name": caller.name if caller else caller_id,
+                        "call_mode": call_mode,
+                        "sdp": sdp,
+                    },
+                    target_url=callee.remote_url,
+                )
+            )
+        else:
+            # Local delivery
+            self.send_to_station(
+                callee_id,
+                {
+                    "event_type": "incoming_call",
+                    "session_id": session_id,
+                    "caller_id": caller_id,
+                    "caller_name": caller.name if caller else caller_id,
+                    "call_mode": call_mode,
+                    "sdp": sdp,
+                },
+            )
 
         self.broadcast_station_list()
         return True, session_id
@@ -171,20 +328,20 @@ class SessionManager:
         accepted_mode: str,
         sdp: dict[str, Any],
     ) -> bool:
-        """Handle call acceptance by callee."""
+        """Handle call acceptance by callee (local or remote caller)."""
         callee = self.get_station(callee_id)
         caller = self.get_station(caller_id)
 
-        if not caller:
+        if not caller and caller_id != REMOTE_PARTNER_ID:
             return False
 
         if callee:
             callee.status = STATUS_CONNECTED
             callee.current_peer_id = caller_id
-        caller.status = STATUS_CONNECTED
-        caller.current_peer_id = callee_id
+        if caller:
+            caller.status = STATUS_CONNECTED
+            caller.current_peer_id = callee_id
 
-        # Fire HA Bus Event
         self.hass.bus.async_fire(
             f"{DOMAIN}_call_event",
             {
@@ -195,15 +352,29 @@ class SessionManager:
             },
         )
 
-        self.send_to_station(
-            caller_id,
-            {
-                "event_type": "call_answered",
-                "callee_id": callee_id,
-                "accepted_mode": accepted_mode,
-                "sdp": sdp,
-            },
-        )
+        if caller and caller.is_remote:
+            self.hass.async_create_task(
+                self.async_send_to_remote(
+                    "call_answer",
+                    {
+                        "callee_id": callee_id,
+                        "callee_name": callee.name if callee else callee_id,
+                        "accepted_mode": accepted_mode,
+                        "sdp": sdp,
+                    },
+                    target_url=caller.remote_url,
+                )
+            )
+        else:
+            self.send_to_station(
+                caller_id,
+                {
+                    "event_type": "call_answered",
+                    "callee_id": callee_id,
+                    "accepted_mode": accepted_mode,
+                    "sdp": sdp,
+                },
+            )
 
         self.broadcast_station_list()
         return True
@@ -221,6 +392,19 @@ class SessionManager:
         if caller:
             caller.status = STATUS_IDLE
             caller.current_peer_id = None
+
+        if caller and caller.is_remote:
+            self.hass.async_create_task(
+                self.async_send_to_remote(
+                    "call_reject",
+                    {
+                        "callee_id": callee_id,
+                        "reason": reason,
+                    },
+                    target_url=caller.remote_url,
+                )
+            )
+        elif caller:
             self.send_to_station(
                 caller_id,
                 {
@@ -239,11 +423,10 @@ class SessionManager:
                 "reason": reason,
             },
         )
-
         self.broadcast_station_list()
 
     def end_call(self, client_id: str, reason: str = "hangup") -> None:
-        """Terminate call for station and its peer."""
+        """Terminate call for station and its peer (local or remote)."""
         station = self.get_station(client_id)
         if not station or not station.current_peer_id:
             if station:
@@ -260,14 +443,27 @@ class SessionManager:
         if peer:
             peer.status = STATUS_IDLE
             peer.current_peer_id = None
-            self.send_to_station(
-                peer_id,
-                {
-                    "event_type": "call_ended",
-                    "sender_id": client_id,
-                    "reason": reason,
-                },
-            )
+
+            if peer.is_remote:
+                self.hass.async_create_task(
+                    self.async_send_to_remote(
+                        "call_end",
+                        {
+                            "sender_id": client_id,
+                            "reason": reason,
+                        },
+                        target_url=peer.remote_url,
+                    )
+                )
+            else:
+                self.send_to_station(
+                    peer_id,
+                    {
+                        "event_type": "call_ended",
+                        "sender_id": client_id,
+                        "reason": reason,
+                    },
+                )
 
         self.hass.bus.async_fire(
             f"{DOMAIN}_call_event",
@@ -278,5 +474,276 @@ class SessionManager:
                 "reason": reason,
             },
         )
-
         self.broadcast_station_list()
+
+    def forward_ice_candidate(
+        self, sender_id: str, target_id: str, candidate: dict[str, Any]
+    ) -> None:
+        """Forward an ICE candidate to peer (local or remote)."""
+        target = self.get_station(target_id)
+        if target and target.is_remote:
+            self.hass.async_create_task(
+                self.async_send_to_remote(
+                    "ice_candidate",
+                    {
+                        "sender_id": sender_id,
+                        "candidate": candidate,
+                    },
+                    target_url=target.remote_url,
+                )
+            )
+        else:
+            self.send_to_station(
+                target_id,
+                {
+                    "event_type": "ice_candidate",
+                    "sender_id": sender_id,
+                    "candidate": candidate,
+                },
+            )
+
+    def forward_chat_message(
+        self,
+        sender_id: str,
+        target_id: str,
+        text: str | None,
+        image: str | None,
+        timestamp: float,
+    ) -> None:
+        """Forward a chat message or photo to peer (local or remote)."""
+        target = self.get_station(target_id)
+        if target and target.is_remote:
+            self.hass.async_create_task(
+                self.async_send_to_remote(
+                    "chat_message",
+                    {
+                        "sender_id": sender_id,
+                        "text": text,
+                        "image": image,
+                        "timestamp": timestamp,
+                    },
+                    target_url=target.remote_url,
+                )
+            )
+        else:
+            self.send_to_station(
+                target_id,
+                {
+                    "event_type": "chat_message",
+                    "sender_id": sender_id,
+                    "text": text,
+                    "image": image,
+                    "timestamp": timestamp,
+                },
+            )
+
+    def forward_transcription(
+        self, sender_id: str, target_id: str, text: str, is_final: bool
+    ) -> None:
+        """Forward speech transcription subtitles to peer (local or remote)."""
+        target = self.get_station(target_id)
+        if target and target.is_remote:
+            self.hass.async_create_task(
+                self.async_send_to_remote(
+                    "transcription",
+                    {
+                        "sender_id": sender_id,
+                        "text": text,
+                        "is_final": is_final,
+                    },
+                    target_url=target.remote_url,
+                )
+            )
+        else:
+            self.send_to_station(
+                target_id,
+                {
+                    "event_type": "transcription",
+                    "sender_id": sender_id,
+                    "text": text,
+                    "is_final": is_final,
+                },
+            )
+
+    async def async_handle_remote_signal(self, data: dict[str, Any]) -> dict[str, Any]:
+        """Process incoming signaling request received via HTTP from remote partner."""
+        action = data.get("action")
+        sender_url = data.get("sender_nabu_url")
+
+        # Automatically record remote partner station info
+        remote_station = self._stations.get(REMOTE_PARTNER_ID)
+        if not remote_station and self.remote_enabled:
+            self.sync_remote_station()
+            remote_station = self._stations.get(REMOTE_PARTNER_ID)
+
+        if remote_station:
+            remote_station.last_seen = time.time()
+            if sender_url and not remote_station.remote_url:
+                remote_station.remote_url = sender_url
+
+        if action == "ping":
+            return {
+                "status": "ok",
+                "name": self.hass.config.location_name or "Home Assistant",
+                "state": STATUS_IDLE,
+            }
+
+        if action == "call_offer":
+            caller_id = data.get("caller_id", "remote_caller")
+            caller_name = data.get("caller_name", self.remote_name)
+            call_mode = data.get("call_mode", MODE_VIDEO)
+            sdp = data.get("sdp", {})
+            session_id = data.get("session_id", f"remote_{int(time.time())}")
+
+            if remote_station:
+                remote_station.status = STATUS_RINGING
+
+            # Fire HA event
+            self.hass.bus.async_fire(
+                f"{DOMAIN}_call_event",
+                {
+                    "action": "incoming_call",
+                    "caller_id": REMOTE_PARTNER_ID,
+                    "caller_name": f"{caller_name} (Remote)",
+                    "call_mode": call_mode,
+                    "is_remote": True,
+                },
+            )
+
+            # Push to all local stations
+            for station in self._stations.values():
+                if not station.is_remote and station.subscription_id is not None:
+                    self.send_to_station(
+                        station.station_id,
+                        {
+                            "event_type": "incoming_call",
+                            "session_id": session_id,
+                            "caller_id": REMOTE_PARTNER_ID,
+                            "caller_name": f"{caller_name} (Remote)",
+                            "call_mode": call_mode,
+                            "sdp": sdp,
+                        },
+                    )
+
+            self.broadcast_station_list()
+            return {"status": "ringing", "session_id": session_id}
+
+        if action == "call_answer":
+            accepted_mode = data.get("accepted_mode", MODE_VIDEO)
+            sdp = data.get("sdp", {})
+
+            # Find local station currently in call with remote partner
+            for station in self._stations.values():
+                if not station.is_remote and station.current_peer_id == REMOTE_PARTNER_ID:
+                    station.status = STATUS_CONNECTED
+                    if remote_station:
+                        remote_station.status = STATUS_CONNECTED
+                        remote_station.current_peer_id = station.station_id
+
+                    self.send_to_station(
+                        station.station_id,
+                        {
+                            "event_type": "call_answered",
+                            "callee_id": REMOTE_PARTNER_ID,
+                            "accepted_mode": accepted_mode,
+                            "sdp": sdp,
+                        },
+                    )
+                    break
+
+            self.broadcast_station_list()
+            return {"status": "connected"}
+
+        if action == "call_reject":
+            reason = data.get("reason", "declined")
+            for station in self._stations.values():
+                if not station.is_remote and station.current_peer_id == REMOTE_PARTNER_ID:
+                    station.status = STATUS_IDLE
+                    station.current_peer_id = None
+                    self.send_to_station(
+                        station.station_id,
+                        {
+                            "event_type": "call_rejected",
+                            "callee_id": REMOTE_PARTNER_ID,
+                            "reason": reason,
+                        },
+                    )
+
+            if remote_station:
+                remote_station.status = STATUS_IDLE
+                remote_station.current_peer_id = None
+
+            self.broadcast_station_list()
+            return {"status": "rejected"}
+
+        if action == "call_end":
+            reason = data.get("reason", "hangup")
+            for station in self._stations.values():
+                if not station.is_remote and station.current_peer_id == REMOTE_PARTNER_ID:
+                    station.status = STATUS_IDLE
+                    station.current_peer_id = None
+                    self.send_to_station(
+                        station.station_id,
+                        {
+                            "event_type": "call_ended",
+                            "sender_id": REMOTE_PARTNER_ID,
+                            "reason": reason,
+                        },
+                    )
+
+            if remote_station:
+                remote_station.status = STATUS_IDLE
+                remote_station.current_peer_id = None
+
+            self.broadcast_station_list()
+            return {"status": "ended"}
+
+        if action == "ice_candidate":
+            candidate = data.get("candidate", {})
+            for station in self._stations.values():
+                if not station.is_remote and station.current_peer_id == REMOTE_PARTNER_ID:
+                    self.send_to_station(
+                        station.station_id,
+                        {
+                            "event_type": "ice_candidate",
+                            "sender_id": REMOTE_PARTNER_ID,
+                            "candidate": candidate,
+                        },
+                    )
+            return {"status": "ok"}
+
+        if action == "chat_message":
+            text = data.get("text")
+            image = data.get("image")
+            timestamp = data.get("timestamp", time.time())
+            for station in self._stations.values():
+                if not station.is_remote and station.current_peer_id == REMOTE_PARTNER_ID:
+                    self.send_to_station(
+                        station.station_id,
+                        {
+                            "event_type": "chat_message",
+                            "sender_id": REMOTE_PARTNER_ID,
+                            "text": text,
+                            "image": image,
+                            "timestamp": timestamp,
+                        },
+                    )
+            return {"status": "ok"}
+
+        if action == "transcription":
+            text = data.get("text", "")
+            is_final = data.get("is_final", True)
+            for station in self._stations.values():
+                if not station.is_remote and station.current_peer_id == REMOTE_PARTNER_ID:
+                    self.send_to_station(
+                        station.station_id,
+                        {
+                            "event_type": "transcription",
+                            "sender_id": REMOTE_PARTNER_ID,
+                            "text": text,
+                            "is_final": is_final,
+                        },
+                    )
+            return {"status": "ok"}
+
+        return {"error": "unsupported_action", "action": action}

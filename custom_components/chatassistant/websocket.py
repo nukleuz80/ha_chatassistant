@@ -57,6 +57,9 @@ async def ws_register_station(
             "success": True,
             "station_id": station_id,
             "stations": manager.list_stations(),
+            "my_nabu_url": manager.get_my_nabu_url(),
+            "remote_enabled": manager.remote_enabled,
+            "remote_name": manager.remote_name,
         },
     )
 
@@ -95,7 +98,7 @@ async def ws_call_offer(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Dispatch a call offer to a target station."""
+    """Dispatch a call offer to a target station (local or remote)."""
     manager = _get_manager(hass)
     success, result = manager.initiate_call_offer(
         caller_id=msg["caller_id"],
@@ -136,7 +139,9 @@ async def ws_call_answer(
     )
 
     if not success:
-        connection.send_error(msg["id"], "caller_disconnected", "Caller is no longer available")
+        connection.send_error(
+            msg["id"], "caller_disconnected", "Caller is no longer available"
+        )
         return
 
     connection.send_result(msg["id"], {"status": "connected"})
@@ -180,15 +185,12 @@ async def ws_ice_candidate(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Forward an ICE candidate between peers."""
+    """Forward an ICE candidate between peers (local or remote)."""
     manager = _get_manager(hass)
-    manager.send_to_station(
-        msg["target_id"],
-        {
-            "event_type": "ice_candidate",
-            "sender_id": msg["sender_id"],
-            "candidate": msg["candidate"],
-        },
+    manager.forward_ice_candidate(
+        sender_id=msg["sender_id"],
+        target_id=msg["target_id"],
+        candidate=msg["candidate"],
     )
     connection.send_result(msg["id"], {"success": True})
 
@@ -228,17 +230,14 @@ async def ws_chat_message(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Forward chat messages and images between stations."""
+    """Forward chat messages and images between stations (local or remote)."""
     manager = _get_manager(hass)
-    manager.send_to_station(
-        msg["target_id"],
-        {
-            "event_type": "chat_message",
-            "sender_id": msg["sender_id"],
-            "text": msg.get("text"),
-            "image": msg.get("image"),
-            "timestamp": msg["timestamp"],
-        },
+    manager.forward_chat_message(
+        sender_id=msg["sender_id"],
+        target_id=msg["target_id"],
+        text=msg.get("text"),
+        image=msg.get("image"),
+        timestamp=msg["timestamp"],
     )
     connection.send_result(msg["id"], {"success": True})
 
@@ -258,18 +257,48 @@ async def ws_transcription(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Relay transcription subtitles to call peer."""
+    """Relay transcription subtitles to call peer (local or remote)."""
     manager = _get_manager(hass)
     stt_bridge = _get_stt_bridge(hass)
 
-    payload = await stt_bridge.async_process_transcription(
+    await stt_bridge.async_process_transcription(
         sender_id=msg["sender_id"],
         target_id=msg["target_id"],
         text=msg["text"],
         is_final=msg.get("is_final", True),
     )
-    manager.send_to_station(msg["target_id"], payload)
+    manager.forward_transcription(
+        sender_id=msg["sender_id"],
+        target_id=msg["target_id"],
+        text=msg["text"],
+        is_final=msg.get("is_final", True),
+    )
     connection.send_result(msg["id"], {"success": True})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/ping_remote",
+    }
+)
+@websocket_api.async_response
+async def ws_ping_remote(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Ping the configured remote partner instance."""
+    manager = _get_manager(hass)
+    is_online = await manager.async_ping_remote()
+    connection.send_result(
+        msg["id"],
+        {
+            "success": is_online,
+            "remote_enabled": manager.remote_enabled,
+            "remote_name": manager.remote_name,
+            "stations": manager.list_stations(),
+        },
+    )
 
 
 def async_setup_websocket(hass: HomeAssistant) -> None:
@@ -283,3 +312,4 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_ice_candidate)
     websocket_api.async_register_command(hass, ws_chat_message)
     websocket_api.async_register_command(hass, ws_transcription)
+    websocket_api.async_register_command(hass, ws_ping_remote)

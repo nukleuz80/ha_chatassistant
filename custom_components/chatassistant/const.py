@@ -20,3 +20,14 @@ SIGNAL_CALL_STATE = f"{DOMAIN}_call_state"
 # Timeouts in seconds
 CALL_RING_TIMEOUT = 45
 STATION_TIMEOUT = 120
+
+# Remote / Federation Configuration
+CONF_REMOTE_ENABLED = "remote_enabled"
+CONF_REMOTE_NAME = "remote_name"
+CONF_REMOTE_URL = "remote_url"
+CONF_SHARED_SECRET = "shared_secret"
+CONF_MY_NABU_URL = "my_nabu_url"
+
+DEFAULT_REMOTE_NAME = "Kumpel (Remote)"
+HEADER_AUTH_KEY = "X-ChatAssistant-Key"
+REMOTE_STATION_PREFIX = "remote_"

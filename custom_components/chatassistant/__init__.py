@@ -13,6 +13,7 @@ from homeassistant.helpers.typing import ConfigType
 from .const import DOMAIN
 from .session_manager import SessionManager
 from .stt_bridge import STTBridge
+from .views import ChatAssistantRemoteSignalView
 from .websocket import async_setup_websocket
 
 _LOGGER = logging.getLogger(__name__)
@@ -29,8 +30,14 @@ def _ensure_data(hass: HomeAssistant) -> None:
         hass.data[DOMAIN] = {
             "session_manager": manager,
             "stt_bridge": stt_bridge,
+            "view_registered": False,
         }
         async_setup_websocket(hass)
+
+    if not hass.data[DOMAIN].get("view_registered", False):
+        manager = hass.data[DOMAIN]["session_manager"]
+        hass.http.register_view(ChatAssistantRemoteSignalView(hass, manager))
+        hass.data[DOMAIN]["view_registered"] = True
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -49,8 +56,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up ChatAssistant from a config entry."""
     _ensure_data(hass)
 
-    # Register platforms (Sensors, Binary Sensors)
+    manager: SessionManager = hass.data[DOMAIN]["session_manager"]
+    manager.update_config({**entry.data, **entry.options})
+
+    # Forward entry setups to platforms
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+
+    # Listen for options updates
+    entry.async_on_unload(entry.add_update_listener(async_reload_entry))
 
     async def async_handle_call(call: ServiceCall) -> None:
         """Handle service call to trigger an intercom call."""
@@ -60,6 +73,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     hass.services.async_register(DOMAIN, "call", async_handle_call)
     return True
+
+
+async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Reload ChatAssistant entry when options change."""
+    await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
