@@ -15,6 +15,7 @@ from .const import (
     CONF_REMOTE_URL,
     CONF_ROOM_ID,
     CONF_ROOM_NAME,
+    CONF_NOTIFY_SERVICE,
     CONF_SHARED_SECRET,
     DEFAULT_REMOTE_NAME,
     DOMAIN,
@@ -110,7 +111,9 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 ): str,
                 vol.Optional(
                     CONF_ROOM_NAME,
-                    default=current_options.get(CONF_ROOM_NAME, "Kumpel (Raum)"),
+    CONF_NOTIFY_SERVICE,
+                    default=current_options.get(CONF_ROOM_NAME,
+    CONF_NOTIFY_SERVICE, "Kumpel (Raum)"),
                 ): str,
             }
         )

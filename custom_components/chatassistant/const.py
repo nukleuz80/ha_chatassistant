@@ -5,6 +5,7 @@ DOMAIN = "chatassistant"
 
 # Call Statuses
 STATUS_IDLE = "idle"
+STATUS_DND = "dnd"
 STATUS_RINGING = "ringing"
 STATUS_CONNECTED = "connected"
 STATUS_ENDED = "ended"
@@ -29,6 +30,7 @@ CONF_SHARED_SECRET = "shared_secret"
 CONF_MY_NABU_URL = "my_nabu_url"
 CONF_ROOM_ID = "room_id"
 CONF_ROOM_NAME = "room_name"
+CONF_NOTIFY_SERVICE = "notify_service"
 
 DEFAULT_REMOTE_NAME = "Kumpel (Remote)"
 HEADER_AUTH_KEY = "X-ChatAssistant-Key"

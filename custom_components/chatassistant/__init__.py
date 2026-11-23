@@ -71,7 +71,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         target_id = call.data.get("target_id")
         _LOGGER.info("ChatAssistant call requested to %s from %s", target_id, caller_id)
 
+    async def async_handle_set_dnd(call: ServiceCall) -> None:
+        """Handle service call to set Do-Not-Disturb (Ruhemodus)."""
+        station_id = call.data.get("station_id")
+        dnd = call.data.get("dnd", True)
+        if station_id:
+            manager.set_station_dnd(station_id, dnd)
+
     hass.services.async_register(DOMAIN, "call", async_handle_call)
+    hass.services.async_register(DOMAIN, "set_dnd", async_handle_set_dnd)
     return True
 
 
@@ -83,4 +91,5 @@ async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload ChatAssistant config entry."""
     hass.services.async_remove(DOMAIN, "call")
+    hass.services.async_remove(DOMAIN, "set_dnd")
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

@@ -4,6 +4,30 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.4.0] - 2026-11-23
+
+### 🌙 „Bitte nicht stören“ (DND) & Schlafmodus (P3)
+* **1-Klick DND-Schalter im Karten-Header:** Stationen können sofort per Klick auf `🌙 DND` stummgeschaltet werden.
+* **Akustische Stummschaltung:** Eingehende Anrufe spielen keinen Rufton mehr ab, sodass Schlaf- oder Arbeitsbereiche ungestört bleiben.
+* **Ruhemodus-Signalisierung:** Stationen im DND-Modus werden auf anderen Stationen mit dem violetten Abzeichen `🌙 Ruhemodus` gekennzeichnet.
+* **Ausschluss bei Rundumrufen:** Bei einem Broadcast-Anruf (`📢 Alle Stationen anrufen`) werden DND-Stationen automatisch übersprungen.
+* **Neuer Home-Assistant-Dienst:** `chatassistant.set_dnd` ermöglicht zeitgesteuerte Automatisierungen (z. B. automatische Nachtruhe von 22:00 bis 07:00 Uhr).
+
+### 📱 Mobile Companion Push-Aufweckung (Actionable Notifications) (P2)
+* **Benachrichtigung auf Smartphones:** Bei jedem Anruf kann eine Push-Mitteilung an die Home Assistant Companion App gesendet werden (konfigurierbar über `notify_service`).
+* **Interaktive Schnellaktionen:** Direkte Buttons in der Benachrichtigung:
+  * `[📹 Anruf öffnen]` (springt direkt in das Dashboard)
+  * `[📦 Paket ablegen]` (sendet sofort Schnellantwort an die Station)
+  * `[🚫 Ablehnen]`
+* **Automatisches Bereinigen:** Sobald der Anruf an einer Station entgegengenommen oder beendet wird, verschwindet die Push-Mitteilung automatisch vom Smartphone.
+
+### 🎛️ Audio-DSP-Kalibrierung & 4-Sekunden-Echoprobe (Loopback) (P3)
+* **WebRTC-Audioverarbeitung anpassbar:** Akustische Echounterdrückung (AEC), Rauschunterdrückung (Noise Suppression) und Auto-Gain (AGC) können per Checkbox individuell ein- oder ausgeschaltet werden.
+* **4-Sekunden-Mikrofontest:** Integrierter Schnelltest nimmt 4 Sekunden Sprache auf und spielt sie zur unmittelbaren Qualitäts- und Lautstärkekontrolle direkt ab.
+* **Dienst-Dokumentation (`services.yaml`):** Alle ChatAssistant-Dienste (`call`, `set_dnd`) sind ab sofort vollständig in Home Assistant dokumentiert.
+
+---
+
 ## [1.3.0] - 2026-11-23
 
 ### 🔐 Anonymer P2P-Raum & Magic Invite Token (Ohne Nabu Casa URL)

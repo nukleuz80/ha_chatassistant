@@ -17,6 +17,7 @@ from .const import (
     CONF_REMOTE_URL,
     CONF_ROOM_ID,
     CONF_ROOM_NAME,
+    CONF_NOTIFY_SERVICE,
     CONF_SHARED_SECRET,
     DEFAULT_REMOTE_NAME,
     DOMAIN,
@@ -26,6 +27,7 @@ from .const import (
     REMOTE_STATION_PREFIX,
     SIGNAL_STATION_UPDATED,
     STATUS_CONNECTED,
+    STATUS_DND,
     STATUS_ENDED,
     STATUS_IDLE,
     STATUS_RINGING,
@@ -53,6 +55,7 @@ class SessionManager:
         self.my_nabu_url: str = ""
         self.room_id: str = ""
         self.room_name: str = "Kumpel (Raum)"
+        self.notify_service: str = ""
 
     def update_config(self, options: dict[str, Any]) -> None:
         """Update federation configuration from Options Flow or entry data."""
@@ -62,7 +65,8 @@ class SessionManager:
         self.shared_secret = (options.get(CONF_SHARED_SECRET) or "").strip()
         self.my_nabu_url = (options.get(CONF_MY_NABU_URL) or "").strip().rstrip("/")
         self.room_id = (options.get(CONF_ROOM_ID) or "").strip().lower()
-        self.room_name = options.get(CONF_ROOM_NAME, "Kumpel (Raum)")
+        self.room_name = options.get(CONF_ROOM_NAME,
+    CONF_NOTIFY_SERVICE, "Kumpel (Raum)")
 
         self.sync_remote_station()
         if self.remote_enabled and self.remote_url and self.shared_secret:
@@ -82,6 +86,73 @@ class SessionManager:
         except Exception:
             pass
         return (self.hass.config.external_url or "").rstrip("/")
+
+    def set_station_dnd(self, station_id: str, dnd: bool) -> bool:
+        """Update Do-Not-Disturb status for a station."""
+        station = self._stations.get(station_id)
+        if station:
+            station.dnd = dnd
+            if dnd and station.status == STATUS_IDLE:
+                station.status = STATUS_DND
+            elif not dnd and station.status == STATUS_DND:
+                station.status = STATUS_IDLE
+            self.broadcast_station_list()
+            _LOGGER.debug("Station %s DND set to %s", station_id, dnd)
+            return True
+        return False
+
+    async def async_send_push_notification(
+        self, caller_name: str, callee_id: str, session_id: str, call_mode: str
+    ) -> None:
+        """Send actionable mobile push notification when a call arrives."""
+        if not self.notify_service:
+            return
+        parts = self.notify_service.split(".", 1)
+        domain = parts[0]
+        service = parts[1] if len(parts) > 1 else "notify"
+        target_label = "Rundumruf" if callee_id == "all" else (self._stations[callee_id].name if callee_id in self._stations else callee_id)
+        try:
+            await self.hass.services.async_call(
+                domain,
+                service,
+                {
+                    "title": "📞 Eingehender Anruf: ChatAssistant",
+                    "message": f"{caller_name} ruft an ({target_label})",
+                    "data": {
+                        "tag": f"chatassistant_call_{session_id}",
+                        "clickAction": "/chatassistant/home",
+                        "url": "/chatassistant/home",
+                        "actions": [
+                            {"action": "open_call", "title": "📹 Anruf öffnen", "uri": "/chatassistant/home"},
+                            {"action": "quick_reply_package", "title": "📦 Paket ablegen"},
+                            {"action": "reject_call", "title": "🚫 Ablehnen"},
+                        ],
+                    },
+                },
+            )
+        except Exception as err:
+            _LOGGER.warning("Could not send push notification via %s: %s", self.notify_service, err)
+
+    async def async_clear_push_notification(self, session_id: str) -> None:
+        """Clear active call notification from mobile device."""
+        if not self.notify_service:
+            return
+        parts = self.notify_service.split(".", 1)
+        domain = parts[0]
+        service = parts[1] if len(parts) > 1 else "notify"
+        try:
+            await self.hass.services.async_call(
+                domain,
+                service,
+                {
+                    "message": "clear_notification",
+                    "data": {
+                        "tag": f"chatassistant_call_{session_id}",
+                    },
+                },
+            )
+        except Exception:
+            pass
 
     def sync_remote_station(self) -> None:
         """Add or remove remote partner in station list based on configuration."""
@@ -111,6 +182,7 @@ class SessionManager:
         station_id: str,
         name: str,
         connection: websocket_api.ActiveConnection,
+        dnd: bool = False,
     ) -> StationInfo:
         """Register a new station or reconnect an existing one."""
         station = StationInfo(
@@ -119,6 +191,8 @@ class SessionManager:
             connection=connection,
             last_seen=time.time(),
             is_remote=False,
+            dnd=dnd,
+            status=STATUS_DND if dnd else STATUS_IDLE,
         )
         self._stations[station_id] = station
         _LOGGER.debug("Station registered: %s (%s)", name, station_id)
@@ -263,6 +337,7 @@ class SessionManager:
                 if not s.is_remote
                 and s.station_id != caller_id
                 and s.status == STATUS_IDLE
+                and not s.dnd
             ]
             if not idle_stations:
                 return False, "Keine anderen Stationen online oder alle besetzt."
@@ -307,6 +382,12 @@ class SessionManager:
                     "call_mode": call_mode,
                 },
             )
+            if self.notify_service:
+                self.hass.async_create_task(
+                    self.async_send_push_notification(
+                        caller.name if caller else caller_id, "all", session_id, call_mode
+                    )
+                )
             self.broadcast_station_list()
             return True, session_id
 
@@ -349,6 +430,12 @@ class SessionManager:
                 "is_remote": callee.is_remote,
             },
         )
+        if self.notify_service:
+            self.hass.async_create_task(
+                self.async_send_push_notification(
+                    caller.name if caller else caller_id, callee_id, session_id, call_mode
+                )
+            )
 
         if callee.is_remote:
             # Deliver call offer to remote partner via HTTPS

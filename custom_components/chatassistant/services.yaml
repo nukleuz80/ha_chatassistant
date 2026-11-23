@@ -1,0 +1,35 @@
+call:
+  name: Anruf starten
+  description: Initiiert einen Intercom-Sprach- oder Videoanruf an eine Station oder alle Stationen.
+  fields:
+    caller_id:
+      name: Anrufer-ID
+      description: ID der anrufenden Station oder 'System'.
+      example: 'wandtablet_flur'
+      selector:
+        text:
+    target_id:
+      name: Ziel-ID
+      description: ID der Zielstation oder 'all' für Rundumruf.
+      required: true
+      example: 'all'
+      selector:
+        text:
+
+set_dnd:
+  name: Bitte nicht stören (Ruhemodus) umschalten
+  description: Aktiviert oder deaktiviert den DND-Schlafmodus einer Station.
+  fields:
+    station_id:
+      name: Stations-ID
+      description: Die ID der betroffenen Station.
+      required: true
+      example: 'wandtablet_flur'
+      selector:
+        text:
+    dnd:
+      name: DND aktivieren
+      description: True für Ruhemodus an, False für aus.
+      default: true
+      selector:
+        boolean:

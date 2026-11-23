@@ -28,6 +28,25 @@ def _get_stt_bridge(hass: HomeAssistant) -> STTBridge:
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "chatassistant/set_dnd",
+        vol.Required("station_id"): cv.string,
+        vol.Required("dnd"): cv.boolean,
+    }
+)
+@websocket_api.async_response
+async def ws_set_dnd(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Set Do-Not-Disturb status for a station."""
+    manager: SessionManager = hass.data[DOMAIN]["session_manager"]
+    success = manager.set_station_dnd(msg["station_id"], msg["dnd"])
+    connection.send_result(msg["id"], {"success": success, "dnd": msg["dnd"]})
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "chatassistant/register",
         vol.Required("station_id"): str,
         vol.Required("name"): str,
@@ -306,6 +325,7 @@ async def ws_ping_remote(
 def async_setup_websocket(hass: HomeAssistant) -> None:
     """Register all ChatAssistant WebSocket commands."""
     websocket_api.async_register_command(hass, ws_register_station)
+    websocket_api.async_register_command(hass, ws_set_dnd)
     websocket_api.async_register_command(hass, ws_subscribe_events)
     websocket_api.async_register_command(hass, ws_call_offer)
     websocket_api.async_register_command(hass, ws_call_answer)

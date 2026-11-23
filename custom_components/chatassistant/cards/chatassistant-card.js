@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Live Transcription, and Text/Image Chat.
- * Version: 1.3.0
+ * Version: 1.4.0
  */
 
 // Safe storage utilities
@@ -104,11 +104,12 @@ class AudioSynthesizer {
 // 2. SignalingClient Module
 // ==========================================
 class SignalingClient {
-  constructor(hass, stationId, stationName, onEvent) {
+  constructor(hass, stationId, stationName, onEvent, dnd = false) {
     this._hass = hass;
     this._stationId = stationId;
     this._stationName = stationName;
     this._onEvent = onEvent;
+    this._dnd = dnd;
     this._subscribed = false;
   }
 
@@ -120,6 +121,7 @@ class SignalingClient {
         type: 'chatassistant/register',
         station_id: this._stationId,
         name: this._stationName,
+        dnd: !!this._dnd,
       });
 
       this._onEvent({
@@ -142,6 +144,17 @@ class SignalingClient {
     } catch (err) {
       console.error('[ChatAssistant] Signaling-Fehler:', err);
       throw err;
+    }
+  }
+
+  async setDnd(enabled) {
+    this._dnd = !!enabled;
+    if (this._hass && this._hass.connection) {
+      return this._hass.connection.sendMessagePromise({
+        type: 'chatassistant/set_dnd',
+        station_id: this._stationId,
+        dnd: this._dnd,
+      });
     }
   }
 
@@ -383,6 +396,74 @@ class RoomSignalingClient {
 }
 
 // ==========================================
+// ==========================================
+// 2c. AudioLoopbackTester (Microphone Quality Test)
+// ==========================================
+class AudioLoopbackTester {
+  constructor() {
+    this._recorder = null;
+    this._chunks = [];
+    this._audioEl = null;
+  }
+
+  async record(seconds = 4, onTick = () => {}) {
+    this.stop();
+    this._chunks = [];
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    this._recorder = new MediaRecorder(stream);
+    this._recorder.ondataavailable = (e) => {
+      if (e.data && e.data.size > 0) this._chunks.push(e.data);
+    };
+
+    return new Promise((resolve, reject) => {
+      let remaining = seconds;
+      onTick(remaining);
+      const timer = setInterval(() => {
+        remaining -= 1;
+        onTick(remaining);
+        if (remaining <= 0) {
+          clearInterval(timer);
+          try {
+            if (this._recorder && this._recorder.state !== 'inactive') {
+              this._recorder.stop();
+            }
+            stream.getTracks().forEach((t) => t.stop());
+          } catch (e) {}
+        }
+      }, 1000);
+
+      this._recorder.onstop = () => {
+        const blob = new Blob(this._chunks, { type: 'audio/webm' });
+        resolve(blob);
+      };
+      this._recorder.onerror = (e) => reject(e);
+      this._recorder.start();
+    });
+  }
+
+  play(blob, onEnd = () => {}) {
+    this.stop();
+    const url = URL.createObjectURL(blob);
+    this._audioEl = new Audio(url);
+    this._audioEl.onended = () => {
+      URL.revokeObjectURL(url);
+      onEnd();
+    };
+    this._audioEl.play();
+  }
+
+  stop() {
+    if (this._recorder && this._recorder.state !== 'inactive') {
+      try { this._recorder.stop(); } catch (e) {}
+    }
+    this._recorder = null;
+    if (this._audioEl) {
+      try { this._audioEl.pause(); } catch (e) {}
+      this._audioEl = null;
+    }
+  }
+}
+
 // 3. WebRTCManager Module
 // ==========================================
 class WebRTCManager {
@@ -393,7 +474,7 @@ class WebRTCManager {
     this._localStream = null;
   }
 
-  async initialize(callMode) {
+  async initialize(callMode, dspConfig = {}) {
     this.close();
 
     const config = {
@@ -421,9 +502,9 @@ class WebRTCManager {
 
     const constraints = {
       audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
+        echoCancellation: dspConfig.echoCancellation !== false,
+        noiseSuppression: dspConfig.noiseSuppression !== false,
+        autoGainControl: dspConfig.autoGainControl !== false,
       },
       video: callMode === 'video' ? {
         width: { ideal: 1280 },
@@ -740,6 +821,14 @@ class ChatAssistantCard extends HTMLElement {
     this._roomClient = null;
     this._roomPartnerOnline = false;
     this._isRoomModalOpen = false;
+
+    this._isDnd = safeGetStorage(`chatassistant_dnd_${this._stationId}`, 'false') === 'true';
+    this._audioEchoCancellation = safeGetStorage('ca_dsp_aec', 'true') === 'true';
+    this._audioNoiseSuppression = safeGetStorage('ca_dsp_ns', 'true') === 'true';
+    this._audioAutoGain = safeGetStorage('ca_dsp_agc', 'true') === 'true';
+    this._isAudioModalOpen = false;
+    this._loopback = new AudioLoopbackTester();
+    this._loopbackStatus = '';
   }
 
   static getStubConfig(hass) {
@@ -788,7 +877,8 @@ class ChatAssistantCard extends HTMLElement {
       this._hass,
       this._stationId,
       this._stationName,
-      (event) => this._onSignalingEvent(event)
+      (event) => this._onSignalingEvent(event),
+      this._isDnd
     );
 
     this._webrtc = new WebRTCManager(
@@ -820,6 +910,26 @@ class ChatAssistantCard extends HTMLElement {
 
     if (this._roomId) {
       this._initRoomClient();
+    }
+  }
+
+  _toggleDnd() {
+    this._isDnd = !this._isDnd;
+    safeSetStorage(`chatassistant_dnd_${this._stationId}`, this._isDnd ? 'true' : 'false');
+    if (this._signaling) {
+      this._signaling.setDnd(this._isDnd);
+    }
+    this._renderHeaderBadges();
+    this._updateView();
+  }
+
+  _renderHeaderBadges() {
+    const badgeEl = this.shadowRoot.getElementById('stationBadge');
+    if (badgeEl) badgeEl.innerText = `📍 ${this._stationName}`;
+    const dndBtn = this.shadowRoot.getElementById('btnToggleDnd');
+    if (dndBtn) {
+      dndBtn.innerHTML = this._isDnd ? '🌙 DND An' : '🔔 DND Aus';
+      dndBtn.className = `chip-btn ${this._isDnd ? 'dnd-active' : ''}`;
     }
   }
 
@@ -983,7 +1093,12 @@ class ChatAssistantCard extends HTMLElement {
     this._updateView();
 
     try {
-      await this._webrtc.initialize(callMode);
+      const dspConfig = {
+        echoCancellation: this._audioEchoCancellation,
+        noiseSuppression: this._audioNoiseSuppression,
+        autoGainControl: this._audioAutoGain,
+      };
+      await this._webrtc.initialize(callMode, dspConfig);
       const offer = await this._webrtc.createOffer();
       if (isRoom) {
         if (!this._roomClient) throw new Error('Raum-Verbindung nicht aktiv');
@@ -1011,7 +1126,9 @@ class ChatAssistantCard extends HTMLElement {
       return;
     }
 
-    this._audioSynth.playRingChime();
+    if (!this._isDnd) {
+      this._audioSynth.playRingChime();
+    }
     this._pendingOffer = event.sdp;
     this._call = {
       peerId: event.caller_id,
@@ -1033,7 +1150,12 @@ class ChatAssistantCard extends HTMLElement {
     this._updateView();
 
     try {
-      await this._webrtc.initialize(acceptedMode);
+      const dspConfig = {
+        echoCancellation: this._audioEchoCancellation,
+        noiseSuppression: this._audioNoiseSuppression,
+        autoGainControl: this._audioAutoGain,
+      };
+      await this._webrtc.initialize(acceptedMode, dspConfig);
       const answer = await this._webrtc.handleOfferAndCreateAnswer(this._pendingOffer);
       if (this._call.is_room && this._roomClient) {
         this._roomClient.sendSignal('ANSWER', {
@@ -1451,6 +1573,32 @@ class ChatAssistantCard extends HTMLElement {
             font-weight: 600;
           }
 
+          .dnd-active {
+            background: rgba(168, 85, 247, 0.28) !important;
+            border-color: #a855f7 !important;
+            color: #f3e8ff !important;
+            font-weight: 700;
+          }
+          .dnd-badge {
+            font-size: 0.65rem;
+            background: rgba(168, 85, 247, 0.2);
+            color: #c084fc;
+            border: 1px solid rgba(168, 85, 247, 0.4);
+            padding: 2px 6px;
+            border-radius: 6px;
+            font-weight: 600;
+          }
+          .dsp-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+          }
+          .dsp-row:last-child { border-bottom: none; }
+          .dsp-label { font-size: 0.85rem; font-weight: 600; }
+          .dsp-desc { font-size: 0.74rem; color: var(--ca-subtext); margin-top: 2px; }
+
           .door-toast {
             position: absolute;
             top: 50%;
@@ -1756,7 +1904,12 @@ class ChatAssistantCard extends HTMLElement {
               <img src="/local/chatassistant/icon.svg" class="header-icon" alt="ChatAssistant" />
               <span id="cardTitle">${this._config.title || 'ChatAssistant'}</span>
             </div>
-            <div class="station-badge" id="stationBadge">📍 ${this._stationName}</div>
+            <div style="display: flex; gap: 8px; align-items: center;">
+              <button id="btnToggleDnd" class="chip-btn ${this._isDnd ? 'dnd-active' : ''}" title="Bitte nicht stören (Ruhemodus)">
+                ${this._isDnd ? '🌙 DND An' : '🔔 DND Aus'}
+              </button>
+              <div class="station-badge" id="stationBadge">📍 ${this._stationName}</div>
+            </div>
           </div>
 
           <div id="viewContainer"></div>
@@ -1766,8 +1919,7 @@ class ChatAssistantCard extends HTMLElement {
     } else {
       const titleEl = this.shadowRoot.getElementById('cardTitle');
       if (titleEl) titleEl.innerText = this._config.title || 'ChatAssistant';
-      const badgeEl = this.shadowRoot.getElementById('stationBadge');
-      if (badgeEl) badgeEl.innerText = `📍 ${this._stationName}`;
+      this._renderHeaderBadges();
     }
 
     this._updateView();
@@ -1793,6 +1945,11 @@ class ChatAssistantCard extends HTMLElement {
 
         ${this._currentTab === 'stations' ? `
           <div class="station-list">
+            <div style="display: flex; justify-content: flex-end; margin-bottom: 4px;">
+              <button id="btnOpenAudioModal" style="background: none; border: none; color: var(--ca-primary); font-size: 0.75rem; cursor: pointer; padding: 0;">
+                🎛️ Audio-DSP & Mikrofon-Test
+              </button>
+            </div>
             ${this._roomId ? `
               <div style="font-size: 0.82rem; color: var(--ca-subtext); margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center;">
                 <span>Anonymer P2P-Raum:</span>
@@ -1861,10 +2018,11 @@ class ChatAssistantCard extends HTMLElement {
                   <div>
                     <div style="font-weight: 600; display: flex; align-items: center; gap: 6px;">
                       ${this._escape(s.name)}
+                      ${s.dnd || s.status === 'dnd' ? `<span class="dnd-badge">🌙 Ruhemodus</span>` : ''}
                       ${s.is_remote ? `<span class="remote-pill">🌐 Nabu Casa</span>` : ''}
                     </div>
                     <div style="font-size: 0.75rem; color: var(--ca-subtext);">
-                      ${s.status === 'idle' ? (s.last_seen > 0 ? (s.is_remote ? 'Remote Online' : 'Bereit') : 'Nicht erreichbar') : 'Im Gespräch'}
+                      ${(s.dnd || s.status === 'dnd') ? 'Bitte nicht stören aktiv' : (s.status === 'idle' ? (s.last_seen > 0 ? (s.is_remote ? 'Remote Online' : 'Bereit') : 'Nicht erreichbar') : 'Im Gespräch')}
                     </div>
                   </div>
                 </div>
@@ -2003,6 +2161,64 @@ class ChatAssistantCard extends HTMLElement {
                   </button>
                 </div>
               ` : ''}
+            </div>
+          </div>
+        ` : ''}
+        ${this._isAudioModalOpen ? `
+          <div class="modal-backdrop" id="audioModalBackdrop">
+            <div class="modal-box">
+              <div class="modal-title">
+                <span>🎛️ Audio-DSP & Mikrofon-Kalibrierung</span>
+                <button id="btnCloseAudioModal" style="background: none; border: none; color: white; font-size: 1.2rem; cursor: pointer; padding: 2px 6px;">✕</button>
+              </div>
+              <div class="modal-desc">
+                Passe die WebRTC-Audioverarbeitung für Wandtablets oder Laptops an und teste dein Mikrofon mit einer 4-Sekunden-Echoprobe.
+              </div>
+
+              <div style="display: flex; flex-direction: column; gap: 6px;">
+                <div class="dsp-row">
+                  <div>
+                    <div class="dsp-label">Akustische Echounterdrückung (AEC)</div>
+                    <div class="dsp-desc">Verhindert Rückkopplungen bei Lautsprechern</div>
+                  </div>
+                  <input type="checkbox" id="checkAec" ${this._audioEchoCancellation ? 'checked' : ''} style="transform: scale(1.3); cursor: pointer;" />
+                </div>
+
+                <div class="dsp-row">
+                  <div>
+                    <div class="dsp-label">Rauschunterdrückung (Noise Suppression)</div>
+                    <div class="dsp-desc">Filtert Hintergrund- und Lüftergeräusche</div>
+                  </div>
+                  <input type="checkbox" id="checkNs" ${this._audioNoiseSuppression ? 'checked' : ''} style="transform: scale(1.3); cursor: pointer;" />
+                </div>
+
+                <div class="dsp-row">
+                  <div>
+                    <div class="dsp-label">Automatische Pegelanpassung (AGC)</div>
+                    <div class="dsp-desc">Hält die Lautstärke von leisen und lauten Stimmen konstant</div>
+                  </div>
+                  <input type="checkbox" id="checkAgc" ${this._audioAutoGain ? 'checked' : ''} style="transform: scale(1.3); cursor: pointer;" />
+                </div>
+              </div>
+
+              <div style="background: rgba(0,0,0,0.3); border: 1px dashed rgba(255,255,255,0.14); border-radius: 12px; padding: 12px; text-align: center;">
+                <div style="font-weight: 600; font-size: 0.85rem; margin-bottom: 4px;">🎤 4-Sekunden-Echoprobe (Loopback)</div>
+                <div style="font-size: 0.75rem; color: var(--ca-subtext); margin-bottom: 10px;">
+                  Nimmt 4s Sprache auf und spielt sie dir sofort vor, um Klang & Lautstärke zu prüfen.
+                </div>
+                <button id="btnStartLoopback" class="btn-video" style="margin: 0 auto; justify-content: center; font-size: 0.82rem; padding: 8px 16px;">
+                  🎙️ Mikrofontest starten
+                </button>
+                <div id="loopbackStatusText" style="font-size: 0.8rem; margin-top: 8px; color: #60a5fa; min-height: 18px;">
+                  ${this._loopbackStatus || ''}
+                </div>
+              </div>
+
+              <div style="display: flex; gap: 8px; margin-top: 6px;">
+                <button id="btnSaveAudioDsp" class="btn-success" style="width: 100%; justify-content: center; font-size: 0.82rem;">
+                  💾 Einstellungen speichern & Schließen
+                </button>
+              </div>
             </div>
           </div>
         ` : ''}
@@ -2148,6 +2364,71 @@ class ChatAssistantCard extends HTMLElement {
           safeSetStorage('chatassistant_room_name', this._roomName);
           this._isRoomModalOpen = false;
           this._initRoomClient();
+          this._updateView();
+        };
+      }
+
+      const btnDnd = this.shadowRoot.getElementById('btnToggleDnd');
+      if (btnDnd) {
+        btnDnd.onclick = () => this._toggleDnd();
+      }
+
+      const btnOpenAudio = this.shadowRoot.getElementById('btnOpenAudioModal');
+      if (btnOpenAudio) {
+        btnOpenAudio.onclick = () => {
+          this._isAudioModalOpen = true;
+          this._loopbackStatus = '';
+          this._updateView();
+        };
+      }
+
+      const btnCloseAudio = this.shadowRoot.getElementById('btnCloseAudioModal');
+      if (btnCloseAudio) {
+        btnCloseAudio.onclick = () => {
+          this._loopback.stop();
+          this._isAudioModalOpen = false;
+          this._updateView();
+        };
+      }
+
+      const btnStartLoopback = this.shadowRoot.getElementById('btnStartLoopback');
+      if (btnStartLoopback) {
+        btnStartLoopback.onclick = async () => {
+          btnStartLoopback.disabled = true;
+          const statusEl = this.shadowRoot.getElementById('loopbackStatusText');
+          try {
+            const blob = await this._loopback.record(4, (sec) => {
+              if (statusEl) statusEl.innerText = `🔴 Aufnahme läuft... Bitte sprechen! (${sec}s)`;
+            });
+            if (statusEl) statusEl.innerText = '🔊 Wiedergabe deiner Stimme läuft...';
+            this._loopback.play(blob, () => {
+              if (statusEl) statusEl.innerText = '✅ Mikrofontest beendet! Klingt alles sauber?';
+              btnStartLoopback.disabled = false;
+            });
+          } catch (err) {
+            if (statusEl) statusEl.innerText = `❌ Fehler: ${err.message}`;
+            btnStartLoopback.disabled = false;
+          }
+        };
+      }
+
+      const btnSaveAudio = this.shadowRoot.getElementById('btnSaveAudioDsp');
+      if (btnSaveAudio) {
+        btnSaveAudio.onclick = () => {
+          this._loopback.stop();
+          const checkAec = this.shadowRoot.getElementById('checkAec');
+          const checkNs = this.shadowRoot.getElementById('checkNs');
+          const checkAgc = this.shadowRoot.getElementById('checkAgc');
+
+          this._audioEchoCancellation = checkAec ? checkAec.checked : true;
+          this._audioNoiseSuppression = checkNs ? checkNs.checked : true;
+          this._audioAutoGain = checkAgc ? checkAgc.checked : true;
+
+          safeSetStorage('ca_dsp_aec', this._audioEchoCancellation ? 'true' : 'false');
+          safeSetStorage('ca_dsp_ns', this._audioNoiseSuppression ? 'true' : 'false');
+          safeSetStorage('ca_dsp_agc', this._audioAutoGain ? 'true' : 'false');
+
+          this._isAudioModalOpen = false;
           this._updateView();
         };
       }
@@ -2312,7 +2593,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v1.3.0 geladen ',
+    '%c CHATASSISTANT %c v1.4.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

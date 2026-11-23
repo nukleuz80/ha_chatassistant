@@ -4,6 +4,30 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [1.4.0] - 2026-11-23
+
+### 🌙 Do Not Disturb (DND) & Sleep Mode (P3)
+* **1-Click DND Toggle in Header:** Instantly silence wall tablets and laptops directly via the card header.
+* **Silent Incoming Calls:** Incoming call chimes are suppressed to prevent waking sleeping children or interrupting meetings.
+* **DND Presence Indicator:** Stations in DND mode are marked with a distinct purple `🌙 Sleep Mode` badge across all stations.
+* **Exclusion from Broadcasts:** Broadcast hunting calls (`Call All Stations`) automatically bypass stations in DND mode.
+* **Dedicated Service:** `chatassistant.set_dnd` allows automated time-based schedules (e.g. night mode from 22:00 to 07:00).
+
+### 📱 Mobile Companion Push Notifications (Actionable) (P2)
+* **Real-time Mobile Alerts:** Forwards incoming calls to the Home Assistant Companion App using configurable `notify_service`.
+* **Actionable Notification Buttons:** Direct action buttons in the phone lockscreen notification:
+  * `[📹 Open Call]` (deep links directly into ChatAssistant dashboard)
+  * `[📦 Drop Package]` (sends immediate canned response)
+  * `[🚫 Decline]`
+* **Automatic Dismissal:** Active notifications are automatically cleared once the call is claimed or ended.
+
+### 🎛️ Audio DSP Calibration & 4-Second Loopback Test (P3)
+* **Granular WebRTC Audio Constraints:** Toggle Acoustic Echo Cancellation (AEC), Noise Suppression, and Auto Gain Control (AGC).
+* **Instant 4-Second Loopback Probe:** Records 4 seconds of microphone input and plays it back immediately to test voice quality.
+* **Service Definitions (`services.yaml`):** Formal service schemas registered for Developer Tools and Automations.
+
+---
+
 ## [1.3.0] - 2026-11-23
 
 ### 🔐 Anonymous P2P Room & Magic Invite Token (No Nabu Casa URL Needed)

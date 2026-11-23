@@ -23,6 +23,7 @@ class StationInfo:
     last_seen: float = 0.0
     is_remote: bool = False
     remote_url: str | None = None
+    dnd: bool = False
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to JSON-serializable dictionary."""
@@ -34,6 +35,7 @@ class StationInfo:
             "last_seen": self.last_seen or time.time(),
             "is_remote": self.is_remote,
             "remote_url": self.remote_url,
+            "dnd": self.dnd,
         }
 
 
@@ -49,6 +51,7 @@ class CallSession:
     created_at: float = 0.0
     is_remote: bool = False
     remote_url: str | None = None
+    dnd: bool = False
 
 
 @dataclass
