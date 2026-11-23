@@ -21,7 +21,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P3 – Komfort** | **„Bitte nicht stören“ (DND) & Schlafmodus** | Zeitgesteuerte Stummschaltung einzelner Stationen (Kinderzimmer) | `v1.4.0` | ✅ Erledigt |
 | **P3 – Audio/DSP** | **Hardware-Echounterdrückung (AEC)** | Erweiterte WebRTC-Constraints & Kalibrierung für Wandtablets | `v1.4.0` | ✅ Erledigt |
 | **P4 – Ausbau** | **Mehrteilnehmer-Konferenz** | Gruppen-Videoanrufe mit 3+ Stationen im Haus | `v2.0.0` | 🚀 Startbereit (Nächster Schritt) |
-| **P4 – KI** | **KI-Gesprächszusammenfassung** | Lokale LLM-Zusammenfassung von Sprachnachrichten via Assist | `v2.0.0` | 🚀 Startbereit (Nächster Schritt) |
+| **P4 – KI** | **KI-Gesprächszusammenfassung** | Lokale LLM-Zusammenfassung von Sprachnachrichten via Assist | `v1.8.0` | ✅ Erledigt |
 
 ---
 

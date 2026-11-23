@@ -12,6 +12,9 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .const import (
+    CONF_AI_PROMPT,
+    CONF_AI_SUMMARY_ENABLED,
+    CONF_CONVERSATION_AGENT,
     CONF_MY_NABU_URL,
     CONF_NOTIFY_SERVICE,
     CONF_REMOTE_ENABLED,
@@ -31,6 +34,7 @@ from .const import (
     CONF_WHATSAPP_NOTIFY_SERVICE,
     CONF_WHATSAPP_RECIPIENT,
     CONF_WHATSAPP_SEND_SNAPSHOT,
+    DEFAULT_AI_PROMPT,
     DEFAULT_REMOTE_NAME,
     DOMAIN,
     HEADER_AUTH_KEY,
@@ -38,6 +42,7 @@ from .const import (
     MODE_VIDEO,
     REMOTE_STATION_PREFIX,
     SIGNAL_STATION_UPDATED,
+    SIGNAL_SUMMARY_UPDATED,
     STATUS_CONNECTED,
     STATUS_DND,
     STATUS_ENDED,
@@ -90,6 +95,17 @@ class SessionManager:
         self._signal_unsub: list[Callable[[], None]] = []
         self._generic_msg_unsub: Callable[[], None] | None = None
 
+        # AI Call Summary Config (Assist & LLM)
+        self.ai_summary_enabled: bool = True
+        self.conversation_agent: str = "conversation.home_assistant"
+        self.ai_prompt: str = DEFAULT_AI_PROMPT
+        self.last_call_summary: dict[str, Any] = {}
+        self._session_transcripts: dict[str, list[dict[str, Any]]] = {}
+
+    def _get_pair_key(self, a: str, b: str) -> str:
+        """Generate consistent dictionary key for two communicating stations."""
+        return "_".join(sorted([str(a), str(b)]))
+
     def update_config(self, options: dict[str, Any]) -> None:
         """Update federation configuration from Options Flow or entry data."""
         self.remote_enabled = options.get(CONF_REMOTE_ENABLED, False)
@@ -118,6 +134,10 @@ class SessionManager:
         self.signal_send_snapshot = options.get(CONF_SIGNAL_SEND_SNAPSHOT, True)
         self._setup_signal_listeners()
         self._setup_generic_listener()
+
+        self.ai_summary_enabled = options.get(CONF_AI_SUMMARY_ENABLED, True)
+        self.conversation_agent = str(options.get(CONF_CONVERSATION_AGENT) or "conversation.home_assistant").strip()
+        self.ai_prompt = str(options.get(CONF_AI_PROMPT) or DEFAULT_AI_PROMPT).strip()
 
         self.sync_remote_station()
         if self.remote_enabled and self.remote_url and self.shared_secret:
@@ -560,6 +580,90 @@ class SessionManager:
             _LOGGER.info("Visitor snapshot dispatched to Signal (%s)", filepath)
         except Exception as err:
             _LOGGER.warning("Could not send Signal snapshot: %s", err)
+
+    async def async_generate_call_summary(
+        self, transcript: str, caller_name: str = "Besucher"
+    ) -> str | None:
+        """Generate an AI summary of a conversation using Home Assistant conversation agent."""
+        if not self.ai_summary_enabled or not transcript.strip():
+            return None
+
+        prompt = (
+            self.ai_prompt.replace("{transcript}", transcript)
+            if "{transcript}" in self.ai_prompt
+            else f"{self.ai_prompt}\n\n{transcript}"
+        )
+        service_data: dict[str, Any] = {"text": prompt}
+        if self.conversation_agent:
+            service_data["agent_id"] = self.conversation_agent
+
+        try:
+            res = await self.hass.services.async_call(
+                "conversation",
+                "process",
+                service_data,
+                blocking=True,
+                return_response=True,
+            )
+            summary = ""
+            if isinstance(res, dict):
+                response_block = res.get("response", {})
+                speech_block = response_block.get("speech", {})
+                plain_block = speech_block.get("plain", {})
+                summary = plain_block.get("speech", "")
+
+            if summary and not summary.startswith("Sorry, I had a problem"):
+                _LOGGER.info("AI call summary generated for %s: %s", caller_name, summary)
+                self.last_call_summary = {
+                    "summary": summary,
+                    "caller": caller_name,
+                    "timestamp": time.time(),
+                    "transcript": transcript,
+                    "agent_used": self.conversation_agent or "default",
+                }
+                async_dispatcher_send(self.hass, SIGNAL_SUMMARY_UPDATED)
+
+                # Fire bus event for automations
+                self.hass.bus.async_fire(
+                    f"{DOMAIN}_ai_summary_ready",
+                    {
+                        "summary": summary,
+                        "caller": caller_name,
+                        "transcript": transcript,
+                        "timestamp": time.time(),
+                    },
+                )
+
+                # Broadcast to all local stations via WebSocket so cards update immediately
+                payload = {
+                    "event_type": "ai_summary_ready",
+                    "summary": summary,
+                    "caller": caller_name,
+                    "timestamp": time.time(),
+                }
+                for station in self._stations.values():
+                    if not station.is_remote:
+                        self.send_to_station(station.station_id, payload)
+
+                # Forward summary to enabled messenger bridges
+                summary_msg = f"✨ *KI-Zusammenfassung ({caller_name})*:\n{summary}"
+                if self.telegram_enabled:
+                    self.hass.async_create_task(
+                        self.async_send_telegram_message(summary_msg)
+                    )
+                if self.whatsapp_enabled:
+                    self.hass.async_create_task(
+                        self.async_send_whatsapp_message(summary_msg)
+                    )
+                if self.signal_enabled:
+                    self.hass.async_create_task(
+                        self.async_send_signal_message(summary_msg)
+                    )
+
+                return summary
+        except Exception as err:
+            _LOGGER.warning("Could not generate AI call summary: %s", err)
+        return None
 
     def sync_remote_station(self) -> None:
         """Add or remove remote partner in station list based on configuration."""
@@ -1021,6 +1125,19 @@ class SessionManager:
                 "reason": reason,
             },
         )
+
+        # Trigger AI summary if transcript was recorded (e.g. voicemail message)
+        pair_key = self._get_pair_key(caller_id, callee_id)
+        transcript_entries = self._session_transcripts.pop(pair_key, [])
+        if transcript_entries and self.ai_summary_enabled:
+            caller_name = caller.name if caller else caller_id
+            full_transcript = "\n".join(
+                f"{entry['sender']}: {entry['text']}" for entry in transcript_entries
+            )
+            self.hass.async_create_task(
+                self.async_generate_call_summary(full_transcript, caller_name)
+            )
+
         self.broadcast_station_list()
 
     def end_call(self, client_id: str, reason: str = "hangup") -> None:
@@ -1072,6 +1189,19 @@ class SessionManager:
                 "reason": reason,
             },
         )
+
+        # Trigger AI summary if conversation transcript was accumulated
+        pair_key = self._get_pair_key(client_id, peer_id)
+        transcript_entries = self._session_transcripts.pop(pair_key, [])
+        if transcript_entries and self.ai_summary_enabled:
+            caller_name = peer.name if peer else peer_id
+            full_transcript = "\n".join(
+                f"{entry['sender']}: {entry['text']}" for entry in transcript_entries
+            )
+            self.hass.async_create_task(
+                self.async_generate_call_summary(full_transcript, caller_name)
+            )
+
         self.broadcast_station_list()
 
     def forward_ice_candidate(
@@ -1138,6 +1268,13 @@ class SessionManager:
         if text:
             station = self.get_station(sender_id)
             sender_name = station.name if station else sender_id
+            pair_key = self._get_pair_key(sender_id, target_id)
+            if pair_key not in self._session_transcripts:
+                self._session_transcripts[pair_key] = []
+            self._session_transcripts[pair_key].append(
+                {"sender": sender_name, "text": text.strip(), "time": timestamp}
+            )
+
             if self.telegram_enabled:
                 self.hass.async_create_task(
                     self.async_send_telegram_message(text, sender_name)
@@ -1155,6 +1292,16 @@ class SessionManager:
         self, sender_id: str, target_id: str, text: str, is_final: bool
     ) -> None:
         """Forward speech transcription subtitles to peer (local or remote)."""
+        if text and is_final:
+            station = self.get_station(sender_id)
+            sender_name = station.name if station else sender_id
+            pair_key = self._get_pair_key(sender_id, target_id)
+            if pair_key not in self._session_transcripts:
+                self._session_transcripts[pair_key] = []
+            self._session_transcripts[pair_key].append(
+                {"sender": sender_name, "text": text.strip(), "time": time.time()}
+            )
+
         target = self.get_station(target_id)
         if target and target.is_remote:
             self.hass.async_create_task(

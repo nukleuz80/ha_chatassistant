@@ -25,11 +25,14 @@
 * **✈️ Universelle Messenger-Bridges (Telegram, WhatsApp, Signal):** Eingehende Nachrichten aus Telegram, WhatsApp (`notify.whatsapp`) oder Signal (`notify.signal`) werden live in den Video-Chat-Drawer aller Wandstationen eingespeist (mit stylishen Pro-Badges). Bei Türklingel-Events wird automatisch ein Besucher-Foto an alle konfigurierten Messenger versendet. Im Chat-Drawer verfasste Antworten werden automatisch an die Messenger zurückgespiegelt.
 * **🎨 WashData / Bubble Card Pro Layout-Modi:** Wähle zwischen `layout: tile` (kompakte 1-Zeilen-Kachel im Pro Card / Bubble Card Stil mit Live-Status, 1-Click DND, Anruf-Button und Expander `⛶`), `detail` (klassische Intercom-Konsole) und `panel` (großflächiges Wandtablet-Display).
 * **💬 Text- & Bild-Chat mit Service `chatassistant.send_broadcast_message`:** Ausklappbarer Drawer für Textnachrichten und Kamera-Schnappschüsse direkt während des Gesprächs, inklusive externer Einspeisung aus Home Assistant Automationen.
+* **✨ KI-Gesprächszusammenfassung via Assist & LLM:** Automatische 1–2-Satz-Zusammenfassung von verpassten Anrufen oder Voicemails über Home Assistant Conversation Agents (Assist, Google AI, Claude, Ollama) inklusive schicker Pro Card Box im Verlauf.
 * **📊 Home-Assistant-Entitäten:**
   * `sensor.chatassistant_online_stations`: Anzahl und Namen verbundener Stationen.
   * `sensor.chatassistant_active_calls`: Aktuell laufende Gespräche.
+  * `sensor.chatassistant_last_call_summary`: Letzte KI-Gesprächszusammenfassung mit Metadaten.
   * `binary_sensor.chatassistant_ringing`: Signalisiert ein eingehendes Klingeln im Haus (perfekt für Automationen).
   * `chatassistant_call_event`: Native Bus-Events für Klingel-Popups via `browser_mod` oder Tablet-Aktivierung.
+  * `chatassistant_ai_summary_ready`: Event bei neu erzeugter KI-Zusammenfassung.
 
 ---
 
@@ -141,7 +144,7 @@ Das Projekt ist strikt modular aufgebaut:
    chatassistant:
    ```
 4. Ressource in Home Assistant registrieren:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=1.7.0`
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=1.8.0`
    * **Typ:** `JavaScript-Modul`
 5. Home Assistant neu starten.
 

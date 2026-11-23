@@ -9,6 +9,9 @@ from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
 
 from .const import (
+    CONF_AI_PROMPT,
+    CONF_AI_SUMMARY_ENABLED,
+    CONF_CONVERSATION_AGENT,
     CONF_MY_NABU_URL,
     CONF_NOTIFY_SERVICE,
     CONF_REMOTE_ENABLED,
@@ -28,6 +31,7 @@ from .const import (
     CONF_WHATSAPP_NOTIFY_SERVICE,
     CONF_WHATSAPP_RECIPIENT,
     CONF_WHATSAPP_SEND_SNAPSHOT,
+    DEFAULT_AI_PROMPT,
     DEFAULT_REMOTE_NAME,
     DOMAIN,
 )
@@ -172,6 +176,18 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                     CONF_SIGNAL_SEND_SNAPSHOT,
                     default=current_options.get(CONF_SIGNAL_SEND_SNAPSHOT, True),
                 ): bool,
+                vol.Optional(
+                    CONF_AI_SUMMARY_ENABLED,
+                    default=current_options.get(CONF_AI_SUMMARY_ENABLED, True),
+                ): bool,
+                vol.Optional(
+                    CONF_CONVERSATION_AGENT,
+                    default=current_options.get(CONF_CONVERSATION_AGENT, "conversation.home_assistant"),
+                ): str,
+                vol.Optional(
+                    CONF_AI_PROMPT,
+                    default=current_options.get(CONF_AI_PROMPT, DEFAULT_AI_PROMPT),
+                ): str,
             }
         )
 

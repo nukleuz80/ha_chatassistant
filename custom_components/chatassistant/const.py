@@ -17,6 +17,7 @@ MODE_AUDIO = "audio"
 # Events & Signals
 SIGNAL_STATION_UPDATED = f"{DOMAIN}_station_updated"
 SIGNAL_CALL_STATE = f"{DOMAIN}_call_state"
+SIGNAL_SUMMARY_UPDATED = f"{DOMAIN}_summary_updated"
 
 # Timeouts in seconds
 CALL_RING_TIMEOUT = 45
@@ -48,6 +49,12 @@ CONF_SIGNAL_ENABLED = "signal_enabled"
 CONF_SIGNAL_NOTIFY_SERVICE = "signal_notify_service"
 CONF_SIGNAL_RECIPIENT = "signal_recipient"
 CONF_SIGNAL_SEND_SNAPSHOT = "signal_send_snapshot"
+
+# AI Call Summary Configuration (Assist & LLM)
+CONF_AI_SUMMARY_ENABLED = "ai_summary_enabled"
+CONF_CONVERSATION_AGENT = "conversation_agent"
+CONF_AI_PROMPT = "ai_prompt"
+DEFAULT_AI_PROMPT = "Fasse die folgende Nachricht/das Gespräch des Besuchers an der Haustür-Gegensprechanlage prägnant in 1-2 Sätzen zusammen:\n\n{transcript}"
 
 DEFAULT_REMOTE_NAME = "Kumpel (Remote)"
 HEADER_AUTH_KEY = "X-ChatAssistant-Key"

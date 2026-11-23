@@ -34,7 +34,10 @@
           "signal_enabled": "Signal Chat-Brücke aktivieren",
           "signal_notify_service": "Signal Benachrichtigungsdienst (z. B. notify.signal)",
           "signal_recipient": "Signal Ziel-Rufnummer oder Gruppe (z. B. +491701234567)",
-          "signal_send_snapshot": "Besucher-Foto bei Anruf automatisch an Signal senden"
+          "signal_send_snapshot": "Besucher-Foto bei Anruf automatisch an Signal senden",
+          "ai_summary_enabled": "KI-Gesprächszusammenfassung via Assist/LLM aktivieren",
+          "conversation_agent": "Sprachassistent / Konversations-Agent (z. B. conversation.home_assistant oder conversation.google_ai_conversation)",
+          "ai_prompt": "KI-Prompt für Gesprächszusammenfassungen"
         }
       }
     }
@@ -46,6 +49,9 @@
       },
       "active_calls": {
         "name": "Aktive Gespräche"
+      },
+      "last_call_summary": {
+        "name": "Letzte KI-Gesprächszusammenfassung"
       }
     },
     "binary_sensor": {

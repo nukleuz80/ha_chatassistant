@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Live Transcription, and Text/Image Chat.
- * Version: 1.7.0
+ * Version: 1.8.0
  */
 
 // Safe storage utilities
@@ -1121,6 +1121,17 @@ class ChatAssistantCard extends HTMLElement {
           this._updateSubtitles();
         }
         break;
+
+      case 'ai_summary_ready':
+        if (event.summary && this._callHistory && this._callHistory.length > 0) {
+          const targetCall = this._callHistory.find(h => !h.summary && (h.peerName === event.caller || (event.caller && event.caller.includes(h.peerName)) || (h.peerName && h.peerName.includes(event.caller)))) || this._callHistory[0];
+          if (targetCall) {
+            targetCall.summary = event.summary;
+            safeSetStorage('chatassistant_call_history', JSON.stringify(this._callHistory));
+            this._updateView();
+          }
+        }
+        break;
     }
   }
 
@@ -1916,6 +1927,37 @@ class ChatAssistantCard extends HTMLElement {
             gap: 10px;
           }
 
+          .ca-summary-box {
+            margin-top: 4px;
+            padding: 8px 12px;
+            background: linear-gradient(135deg, rgba(168, 85, 247, 0.12), rgba(59, 130, 246, 0.10));
+            border: 1px solid rgba(168, 85, 247, 0.28);
+            border-radius: 10px;
+            font-size: 0.8rem;
+          }
+
+          .ca-summary-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 3px;
+          }
+
+          .ca-summary-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 3px;
+            font-weight: 600;
+            color: #c084fc;
+            font-size: 0.72rem;
+          }
+
+          .ca-summary-text {
+            color: rgba(255, 255, 255, 0.95);
+            line-height: 1.35;
+            font-style: italic;
+          }
+
           .history-thumb-wrap {
             position: relative;
             width: 44px;
@@ -2525,37 +2567,47 @@ class ChatAssistantCard extends HTMLElement {
               const snapSrc = h.snapshotUrl || h.snapshotData || '';
 
               return `
-                <div class="history-item" data-id="${h.id}">
-                  <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
-                    ${hasSnap ? `
-                      <div class="history-thumb-wrap" data-snap-id="${h.id}" title="Klicken für Großansicht">
-                        <img src="${snapSrc}" class="history-thumb" alt="Schnappschuss" />
-                        <div class="thumb-badge">🔍</div>
-                      </div>
-                    ` : `
-                      <div class="history-icon-circle ${h.mode}">
-                        ${h.mode === 'video' ? '📹' : '🎙️'}
-                      </div>
-                    `}
-                    <div style="min-width: 0;">
-                      <div style="font-weight: 600; font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
-                        ${this._escape(h.peerName)}
-                      </div>
-                      <div style="font-size: 0.74rem; color: var(--ca-subtext); margin-top: 2px;">
-                        ${dayStr} um ${dateStr} ${h.duration > 0 ? `• ${h.duration}s` : ''}
+                <div class="history-item" data-id="${h.id}" style="flex-direction: column; align-items: stretch; gap: 6px;">
+                  <div style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
+                    <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                      ${hasSnap ? `
+                        <div class="history-thumb-wrap" data-snap-id="${h.id}" title="Klicken für Großansicht">
+                          <img src="${snapSrc}" class="history-thumb" alt="Schnappschuss" />
+                          <div class="thumb-badge">🔍</div>
+                        </div>
+                      ` : `
+                        <div class="history-icon-circle ${h.mode}">
+                          ${h.mode === 'video' ? '📹' : '🎙️'}
+                        </div>
+                      `}
+                      <div style="min-width: 0;">
+                        <div style="font-weight: 600; font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                          ${this._escape(h.peerName)}
+                        </div>
+                        <div style="font-size: 0.74rem; color: var(--ca-subtext); margin-top: 2px;">
+                          ${dayStr} um ${dateStr} ${h.duration > 0 ? `• ${h.duration}s` : ''}
+                        </div>
                       </div>
                     </div>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                      <span class="history-badge ${h.status}">
+                        ${statusLabel}
+                      </span>
+                      ${hasSnap ? `
+                        <button class="btn-snap-view" data-snap-id="${h.id}" title="Großansicht öffnen" style="background: none; border: none; cursor: pointer; font-size: 0.95rem; padding: 3px 6px; color: var(--ca-subtext);">
+                          🖼️
+                        </button>
+                      ` : ''}
+                    </div>
                   </div>
-                  <div style="display: flex; align-items: center; gap: 8px;">
-                    <span class="history-badge ${h.status}">
-                      ${statusLabel}
-                    </span>
-                    ${hasSnap ? `
-                      <button class="btn-snap-view" data-snap-id="${h.id}" title="Großansicht öffnen" style="background: none; border: none; cursor: pointer; font-size: 0.95rem; padding: 3px 6px; color: var(--ca-subtext);">
-                        🖼️
-                      </button>
-                    ` : ''}
-                  </div>
+                  ${h.summary ? `
+                    <div class="ca-summary-box">
+                      <div class="ca-summary-header">
+                        <span class="ca-summary-badge">✨ KI-Zusammenfassung</span>
+                      </div>
+                      <div class="ca-summary-text">${this._escape(h.summary)}</div>
+                    </div>
+                  ` : ''}
                 </div>
               `;
             }).join('')}
@@ -3127,7 +3179,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v1.7.0 geladen ',
+    '%c CHATASSISTANT %c v1.8.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

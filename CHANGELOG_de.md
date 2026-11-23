@@ -4,6 +4,23 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.8.0] - 2026-11-23
+
+### ✨ KI-Gesprächszusammenfassung via Home Assistant Assist & LLMs (P4)
+* **Automatische KI-Analyse von Anrufen & Voicemails:**
+  * Sobald ein Anruf beendet oder mit Sprachnachricht abgewiesen wird, analysiert ChatAssistant das während des Rufs erfasste Transkript und erzeugt über `conversation.process` eine prägnante, deutschsprachige 1–2-Satz-Zusammenfassung.
+  * Kompatibel mit allen in Home Assistant konfigurierten Conversation-Agents (Home Assistant Assist, Google AI / Gemini, Claude, Ollama, OpenRouter).
+* **Neue Entität `sensor.chatassistant_last_call_summary`:**
+  * Liefert die Zusammenfassung als Sensorzustand und vollständige Metadaten (`caller`, `transcript`, `agent_used`, `timestamp`) in den Attributen für Dashboards und Benachrichtigungen.
+* **Pro Card Callout im Anrufverlauf (`📜 Verlauf`):**
+  * Anrufe mit hinterlassenen Nachrichten oder Transkripten erhalten eine edle, lila-blaue Pro Card Callout-Box (`✨ KI-Zusammenfassung`) mit formatiertem Text direkt im Verlauf.
+* **Multi-Channel Zusammenfassungs-Zustellung:**
+  * Die KI-Zusammenfassung wird bei Vorliegen automatisch an verbundene Messenger (Telegram, WhatsApp, Signal) und mobile Push-Dienste übertragen.
+* **Neuer Home Assistant Service `chatassistant.generate_summary`:**
+  * Erlaubt das manuelle oder automatisierte Triggern von KI-Zusammenfassungen für beliebige Transkripte.
+
+---
+
 ## [1.7.0] - 2026-11-23
 
 ### 💬 Universelle Messenger-Bridges: WhatsApp & Signal (Bidirektional) (P2)

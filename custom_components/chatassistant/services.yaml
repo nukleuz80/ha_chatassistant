@@ -62,3 +62,22 @@ send_broadcast_message:
             - 'signal'
             - 'telegram'
             - 'system'
+
+generate_summary:
+  name: KI-Gesprächszusammenfassung generieren
+  description: Erzeugt über Home Assistant Assist / LLM eine prägnante Zusammenfassung für einen Gesprächs- oder Sprachnachrichten-Text.
+  fields:
+    text:
+      name: Transkript-Text
+      description: Der zu analysierende Gesprächs- oder Voicemail-Inhalt.
+      required: true
+      example: 'Paketbote: Guten Tag, ich habe das Paket in der Garage abgelegt.'
+      selector:
+        text:
+          multiline: true
+    caller:
+      name: Name des Anrufers / Besuchers
+      description: Bezeichnung des Anrufers.
+      example: 'DHL Paketbote'
+      selector:
+        text:

@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [1.8.0] - 2026-11-23
+
+### ✨ AI Conversation Summary via Home Assistant Assist & LLMs (P4)
+* **Automatic AI Analysis of Calls & Voicemails:**
+  * When a call ends or is rejected with a spoken message, ChatAssistant analyzes the recorded speech transcript via `conversation.process` to generate a concise 1–2 sentence summary.
+  * Fully compatible with all configured conversation agents in Home Assistant (HA Assist, Google AI / Gemini, Anthropic Claude, Ollama, OpenRouter).
+* **New Entity `sensor.chatassistant_last_call_summary`:**
+  * Exposes the AI summary as sensor state with comprehensive metadata (`caller`, `transcript`, `agent_used`, `timestamp`) in attributes.
+* **Pro Card Callout in Call History (`📜 History`):**
+  * Calls with voice messages render a stylish, gradient-accented callout box (`✨ KI-Zusammenfassung`) directly beneath the call record.
+* **Multi-Channel Summary Dispatch:**
+  * Summaries are automatically mirrored to enabled messenger bridges (Telegram, WhatsApp, Signal) and mobile app notifications.
+* **New Service `chatassistant.generate_summary`:**
+  * Enables automations to generate AI summaries on demand for any text transcript.
+
+---
+
 ## [1.7.0] - 2026-11-23
 
 ### 💬 Universal Messenger Bridges: WhatsApp & Signal (Bi-directional) (P2)

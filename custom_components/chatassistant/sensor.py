@@ -10,7 +10,7 @@ from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, SIGNAL_STATION_UPDATED, STATUS_CONNECTED
+from .const import DOMAIN, SIGNAL_STATION_UPDATED, SIGNAL_SUMMARY_UPDATED, STATUS_CONNECTED
 from .session_manager import SessionManager
 
 
@@ -25,6 +25,7 @@ async def async_setup_entry(
     entities: list[SensorEntity] = [
         ChatAssistantOnlineStationsSensor(manager, entry.entry_id),
         ChatAssistantActiveCallsSensor(manager, entry.entry_id),
+        ChatAssistantLastCallSummarySensor(manager, entry.entry_id),
     ]
 
     async_add_entities(entities)
@@ -111,3 +112,47 @@ class ChatAssistantActiveCallsSensor(ChatAssistantBaseSensor):
             1 for s in self._manager.list_stations() if s.get("status") == STATUS_CONNECTED
         )
         return connected_count // 2
+
+
+class ChatAssistantLastCallSummarySensor(ChatAssistantBaseSensor):
+    """Sensor reporting the AI summary of the last call or visitor message."""
+
+    _attr_translation_key = "last_call_summary"
+    _attr_icon = "mdi:text-box-sparkles"
+
+    def __init__(self, manager: SessionManager, entry_id: str) -> None:
+        super().__init__(manager, entry_id)
+        self._attr_unique_id = f"{entry_id}_last_call_summary"
+
+    async def async_added_to_hass(self) -> None:
+        """Register dispatcher callback when added to hass."""
+        await super().async_added_to_hass()
+        self.async_on_remove(
+            async_dispatcher_connect(
+                self.hass,
+                SIGNAL_SUMMARY_UPDATED,
+                self._handle_update,
+            )
+        )
+
+    @property
+    def native_value(self) -> str:
+        """Return the AI summary text (or empty if none)."""
+        summary_info = self._manager.last_call_summary
+        if not summary_info:
+            return "Keine Zusammenfassung"
+        text = str(summary_info.get("summary", "")).strip()
+        # Limit native state string to 255 chars for HA core state database
+        return (text[:250] + "...") if len(text) > 255 else (text or "Keine Zusammenfassung")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return detailed summary attributes."""
+        info = self._manager.last_call_summary or {}
+        return {
+            "summary": info.get("summary", ""),
+            "caller": info.get("caller", ""),
+            "timestamp": info.get("timestamp", 0),
+            "transcript": info.get("transcript", ""),
+            "agent_used": info.get("agent_used", ""),
+        }

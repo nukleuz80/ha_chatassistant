@@ -25,6 +25,14 @@ PLATFORMS: list[Platform] = [Platform.SENSOR, Platform.BINARY_SENSOR]
 
 def _ensure_data(hass: HomeAssistant) -> None:
     """Ensure ChatAssistant data store and modules exist."""
+    import sys
+    for mod_name in list(sys.modules.keys()):
+        if mod_name.startswith("custom_components.chatassistant") and mod_name != __name__:
+            try:
+                importlib.reload(sys.modules[mod_name])
+            except Exception:
+                pass
+
     importlib.reload(websocket)
     websocket.async_setup_websocket(hass)
 
@@ -90,9 +98,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         platform = call.data.get("platform", "system")
         manager.broadcast_chat_message(text=text, sender_name=sender, platform=platform)
 
+    async def async_handle_generate_summary(call: ServiceCall) -> None:
+        """Handle service call to generate an AI summary for a transcript."""
+        text = call.data.get("text", "")
+        caller = call.data.get("caller", "Besucher")
+        if text:
+            await manager.async_generate_call_summary(text, caller)
+
     hass.services.async_register(DOMAIN, "call", async_handle_call)
     hass.services.async_register(DOMAIN, "set_dnd", async_handle_set_dnd)
     hass.services.async_register(DOMAIN, "send_broadcast_message", async_handle_broadcast_message)
+    hass.services.async_register(DOMAIN, "generate_summary", async_handle_generate_summary)
     return True
 
 
@@ -106,4 +122,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.services.async_remove(DOMAIN, "call")
     hass.services.async_remove(DOMAIN, "set_dnd")
     hass.services.async_remove(DOMAIN, "send_broadcast_message")
+    hass.services.async_remove(DOMAIN, "generate_summary")
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)

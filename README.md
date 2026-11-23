@@ -25,11 +25,14 @@
 * **✈️ Universal Messenger Bridges (Telegram, WhatsApp, Signal):** Inbound messages from Telegram, WhatsApp (`notify.whatsapp`), or Signal (`notify.signal`) are injected live into the in-call chat drawer across all wall stations with distinctive Pro badges. Doorbell ring events automatically dispatch snapshot photos to all configured messengers, and replies in the drawer are mirrored back to messengers.
 * **🎨 WashData / Bubble Card Pro Layouts:** Switch seamlessly between `layout: tile` (compact 1-row tile in Bubble Card / Pro Card style with animated status, 1-click DND, call button, and expander `⛶`), `detail` (standard intercom console), and `panel` (maximized wall display).
 * **💬 Text & Media Chat with `chatassistant.send_broadcast_message`:** Integrated drawer to send text messages and live snapshots during the call, plus programmatic injection from Home Assistant automations.
+* **✨ AI Call Summary via Assist & LLMs:** Automated 1–2 sentence summary of missed calls or voicemail messages using Home Assistant Conversation agents (Assist, Google AI, Claude, Ollama) with stylish Pro Card callouts.
 * **📊 Home Assistant Entities:**
   * `sensor.chatassistant_online_stations`: Count and names of online stations.
   * `sensor.chatassistant_active_calls`: Currently active calls.
+  * `sensor.chatassistant_last_call_summary`: Last AI conversation summary with metadata.
   * `binary_sensor.chatassistant_ringing`: Ringing status indicator for automations.
   * `chatassistant_call_event`: Native bus events for popups and notifications.
+  * `chatassistant_ai_summary_ready`: Event triggered when an AI summary is ready.
 
 ---
 
@@ -110,7 +113,7 @@ Your friend performs the identical steps on their Home Assistant instance:
 2. Copy `custom_components/chatassistant/cards/` into `/config/www/chatassistant/`.
 3. Ensure `chatassistant:` is present in `configuration.yaml`.
 4. Register the Lovelace resource:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=1.7.0`
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=1.8.0`
    * **Type:** `JavaScript Module`
 5. Restart Home Assistant.
 
