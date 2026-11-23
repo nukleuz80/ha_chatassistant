@@ -4,6 +4,26 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [1.2.0] - 2026-11-23
+
+### 🚪 Türöffner & Quick Actions (P1)
+* **Direktes Entriegeln im Video-Call:** Prominenter Türöffner-Button (`🔓`) in der aktiven Gesprächsleiste zur sofortigen Ansteuerung konfigurierter `lock.*`, `switch.*` oder `button.*` Entitäten ohne Verlassen des Streams.
+* **Optisches Erfolgsfeedback:** Einblendung eines schwebenden Status-Banners (`🔓 Haustür entriegelt! ✓`) direkt auf dem Videobild.
+
+### ⚡ Vordefinierte Schnellantworten (P1)
+* **1-Klick-Antworten im Klingel-Modal:** Sofortiges Versenden vordefinierter Textnachrichten (📦 *Paket ablegen*, ⏳ *Komme gleich*, 🚫 *Später*) an Besucher oder Paketboten.
+* **Signal-Weiterleitung:** Die Gegenstation empfängt die Schnellantwort direkt im Anruf-Overlay und beendet den Rufvorgang sauber.
+
+### 📢 Rufgruppen & Paralleles Klingeln (Simultaneous Ringing) (P1)
+* **Broadcast-Anrufe:** Neuer Button `📢 Alle Stationen anrufen (Rundumruf)` bei mehreren verfügbaren Stationen im Haus.
+* **First-to-Answer Prinzip:** Die erste annehmende Station übernimmt die Verbindung (`call_claimed_by_peer`). Alle übrigen Geräte stoppen sofort das Klingeln.
+
+### 📜 Anruf-Historie & Tab-Umschaltung (P2)
+* **Lokales Anrufprotokoll:** Neuer Reiter `📜 Verlauf` mit lückenloser Historie aller Rufe (Angenommen, Verpasst, Abgelehnt, Schnellantwort) inklusive Gesprächsdauer und Zeitstempeln.
+* **Verlauf leeren:** 1-Klick-Bereinigungsfunktion für das Anrufprotokoll.
+
+---
+
 ## [1.1.0] - 2026-11-23
 
 ### 🌐 Remote-Verbindung & Nabu Casa Cloud Federation

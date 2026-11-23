@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Live Transcription, and Text/Image Chat.
- * Version: 1.1.0
+ * Version: 1.2.0
  */
 
 // Safe storage utilities
@@ -352,6 +352,23 @@ class ConsentDialog {
             🔴 Ablehnen
           </button>
         </div>
+
+        <div class="quick-replies-container" style="margin-top: 18px; border-top: 1px dashed rgba(255,255,255,0.15); padding-top: 12px;">
+          <div style="font-size: 0.75rem; color: var(--ca-subtext); margin-bottom: 6px;">
+            ⚡ Schnellantwort an Besucher senden:
+          </div>
+          <div style="display: flex; gap: 6px; justify-content: center; flex-wrap: wrap;">
+            <button class="chip-btn" data-reply="Bitte legen Sie das Paket vor die Haustür. Danke!">
+              📦 Paket ablegen
+            </button>
+            <button class="chip-btn" data-reply="Einen Moment bitte, ich komme gleich zur Tür!">
+              ⏳ Komme gleich
+            </button>
+            <button class="chip-btn" data-reply="Wir haben gerade keine Zeit, bitte versuchen Sie es später.">
+              🚫 Später
+            </button>
+          </div>
+        </div>
       </div>
     `;
   }
@@ -538,6 +555,14 @@ class ChatAssistantCard extends HTMLElement {
     this._myNabuUrl = '';
     this._remoteEnabled = false;
     this._remoteName = '';
+
+    this._currentTab = 'stations';
+    try {
+      this._callHistory = JSON.parse(safeGetStorage('chatassistant_call_history', '[]')) || [];
+    } catch (e) {
+      this._callHistory = [];
+    }
+    this._callStartTime = 0;
   }
 
   static getStubConfig(hass) {
@@ -627,6 +652,13 @@ class ChatAssistantCard extends HTMLElement {
 
       case 'call_rejected':
         this._handleCallRejected(event);
+        break;
+
+      case 'call_claimed_by_peer':
+        this._audioSynth.stop();
+        this._call = null;
+        alert(`Anruf wurde von ${event.claimed_by_name || 'einer anderen Station'} entgegengenommen.`);
+        this._updateView();
         break;
 
       case 'ice_candidate':
@@ -720,6 +752,7 @@ class ChatAssistantCard extends HTMLElement {
 
   async _handleCallAnswered(event) {
     if (!this._call) return;
+    this._callStartTime = Date.now();
     try {
       await this._webrtc.handleAnswer(event.sdp);
       this._call.state = 'connected';
@@ -734,6 +767,9 @@ class ChatAssistantCard extends HTMLElement {
 
   _handleCallRejected(event) {
     this._audioSynth.playBusyTone();
+    if (this._call) {
+      this._addCallHistory(this._call.peerName, this._call.mode, 'rejected', 0);
+    }
     alert(`Anruf abgelehnt (${event.reason || 'Besetzt'}).`);
     this._terminateCall();
   }
@@ -741,6 +777,17 @@ class ChatAssistantCard extends HTMLElement {
   _terminateCall() {
     this._audioSynth.stop();
     if (this._transcription) this._transcription.stop();
+
+    if (this._call) {
+      const duration = this._callStartTime ? Math.round((Date.now() - this._callStartTime) / 1000) : 0;
+      this._addCallHistory(
+        this._call.peerName || 'Station',
+        this._call.mode,
+        this._call.state === 'connected' ? 'connected' : 'missed',
+        duration
+      );
+    }
+    this._callStartTime = 0;
 
     if (this._call && this._signaling) {
       this._signaling.sendCallEnd(this._call.peerId).catch(() => {});
@@ -755,6 +802,56 @@ class ChatAssistantCard extends HTMLElement {
     this._isVideoDisabled = false;
     this._isChatOpen = false;
     this._updateView();
+  }
+
+  _addCallHistory(peerName, mode, status, duration = 0) {
+    const item = {
+      id: `call_${Date.now()}`,
+      timestamp: Date.now(),
+      peerName: peerName || 'Unbekannt',
+      mode: mode || 'video',
+      status: status || 'connected',
+      duration: duration || 0,
+    };
+    this._callHistory = [item, ...(this._callHistory || [])].slice(0, 50);
+    safeSetStorage('chatassistant_call_history', JSON.stringify(this._callHistory));
+  }
+
+  _clearCallHistory() {
+    this._callHistory = [];
+    safeSetStorage('chatassistant_call_history', '[]');
+    this._updateView();
+  }
+
+  _sendQuickReply(text) {
+    if (!this._call) return;
+    this._audioSynth.stop();
+    const peerId = this._call.peerId;
+    this._signaling.sendChatMessage(peerId, `⚡ Schnellantwort: ${text}`);
+    this._signaling.sendReject(peerId, `Schnellantwort: ${text}`);
+    this._addCallHistory(this._call.peerName, this._call.mode, 'quick_reply', 0);
+    alert(`Schnellantwort gesendet:\n"${text}"`);
+    this._terminateCall();
+  }
+
+  async _triggerDoorOpen() {
+    const entity = this._config.door_entity;
+    if (!entity || !this._hass) return;
+    const domain = entity.split('.')[0];
+    let service = 'turn_on';
+    if (domain === 'lock') service = 'unlock';
+    else if (domain === 'button') service = 'press';
+
+    try {
+      await this._hass.callService(domain, service, { entity_id: entity });
+      const toast = this.shadowRoot.getElementById('doorToast');
+      if (toast) {
+        toast.style.display = 'block';
+        setTimeout(() => { if (toast) toast.style.display = 'none'; }, 2400);
+      }
+    } catch (err) {
+      alert(`Türöffner-Fehler: ${err.message}`);
+    }
   }
 
   _onRemoteStream(stream) {
@@ -936,6 +1033,86 @@ class ChatAssistantCard extends HTMLElement {
             border-radius: 14px;
             padding: 12px 14px;
           }
+
+          .chip-btn {
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            color: var(--ca-text);
+            font-size: 0.75rem;
+            padding: 5px 10px;
+            border-radius: 12px;
+            cursor: pointer;
+            transition: background 0.15s ease;
+          }
+          .chip-btn:hover {
+            background: rgba(255, 255, 255, 0.18);
+          }
+
+          .door-btn {
+            background: #10b981 !important;
+          }
+
+          .door-toast {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(16, 185, 129, 0.96);
+            color: white;
+            padding: 12px 22px;
+            border-radius: 28px;
+            font-weight: 700;
+            font-size: 1.05rem;
+            box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
+            z-index: 25;
+            pointer-events: none;
+          }
+
+          .tabs-row {
+            display: flex;
+            gap: 6px;
+            margin-bottom: 14px;
+            background: rgba(0, 0, 0, 0.25);
+            padding: 4px;
+            border-radius: 12px;
+          }
+
+          .tab-btn {
+            flex: 1;
+            padding: 7px 12px;
+            background: none;
+            color: var(--ca-subtext);
+            font-size: 0.8rem;
+            border-radius: 8px;
+            justify-content: center;
+          }
+
+          .tab-btn.active {
+            background: rgba(255, 255, 255, 0.12);
+            color: var(--ca-text);
+            font-weight: 700;
+          }
+
+          .history-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 12px;
+            padding: 10px 14px;
+          }
+
+          .history-badge {
+            font-size: 0.72rem;
+            padding: 3px 8px;
+            border-radius: 6px;
+            font-weight: 600;
+          }
+          .history-badge.connected { background: rgba(16, 185, 129, 0.18); color: #34d399; }
+          .history-badge.missed { background: rgba(239, 68, 68, 0.18); color: #f87171; }
+          .history-badge.rejected { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
+          .history-badge.quick_reply { background: rgba(59, 130, 246, 0.18); color: #60a5fa; }
 
           .btn-row {
             display: flex;
@@ -1202,76 +1379,162 @@ class ChatAssistantCard extends HTMLElement {
     if (!container) return;
 
     if (!this._call) {
+      const localStations = this._stations.filter((s) => !s.is_remote);
       const remoteStations = this._stations.filter((s) => s.is_remote);
 
       container.innerHTML = `
-        <div class="station-list">
-          <div style="font-size: 0.85rem; color: var(--ca-subtext); margin-bottom: 6px;">
-            Erkannte Stationen (${this._stations.length}):
-          </div>
-          ${this._stations.length === 0 ? `
-            <div style="text-align: center; color: var(--ca-subtext); padding: 30px 10px;">
-              Keine weiteren ChatAssistant-Stationen online.<br>
-              <span style="font-size: 0.75rem; opacity: 0.75;">Öffne das Dashboard auf einem weiteren Gerät oder verbinde einen Remote-Partner.</span>
+        <div class="tabs-row">
+          <button class="tab-btn ${this._currentTab === 'stations' ? 'active' : ''}" id="tabStations">
+            📞 Stationen (${this._stations.length})
+          </button>
+          <button class="tab-btn ${this._currentTab === 'history' ? 'active' : ''}" id="tabHistory">
+            📜 Verlauf (${(this._callHistory || []).length})
+          </button>
+        </div>
+
+        ${this._currentTab === 'stations' ? `
+          <div class="station-list">
+            ${localStations.length >= 2 ? `
+              <div style="margin-bottom: 6px;">
+                <button id="btnBroadcastCall" class="btn-video" style="width: 100%; justify-content: center; background: linear-gradient(135deg, #3b82f6, #8b5cf6);">
+                  📢 Alle Stationen anrufen (Rundumruf)
+                </button>
+              </div>
+            ` : ''}
+
+            <div style="font-size: 0.82rem; color: var(--ca-subtext); margin-bottom: 6px;">
+              Verfügbare Stationen (${this._stations.length}):
             </div>
-          ` : this._stations.map((s) => `
-            <div class="station-card">
-              <div class="station-left">
-                <div class="indicator ${s.status !== 'idle' ? 'busy' : (s.last_seen > 0 ? '' : 'offline')}"></div>
-                <div>
-                  <div style="font-weight: 600; display: flex; align-items: center; gap: 6px;">
-                    ${this._escape(s.name)}
-                    ${s.is_remote ? `<span class="remote-pill">🌐 Nabu Casa</span>` : ''}
-                  </div>
-                  <div style="font-size: 0.75rem; color: var(--ca-subtext);">
-                    ${s.status === 'idle' ? (s.last_seen > 0 ? (s.is_remote ? 'Remote Online' : 'Bereit') : 'Nicht erreichbar') : 'Im Gespräch'}
+            ${this._stations.length === 0 ? `
+              <div style="text-align: center; color: var(--ca-subtext); padding: 30px 10px;">
+                Keine weiteren ChatAssistant-Stationen online.<br>
+                <span style="font-size: 0.75rem; opacity: 0.75;">Öffne das Dashboard auf einem weiteren Gerät oder verbinde einen Remote-Partner.</span>
+              </div>
+            ` : this._stations.map((s) => `
+              <div class="station-card">
+                <div class="station-left">
+                  <div class="indicator ${s.status !== 'idle' ? 'busy' : (s.last_seen > 0 ? '' : 'offline')}"></div>
+                  <div>
+                    <div style="font-weight: 600; display: flex; align-items: center; gap: 6px;">
+                      ${this._escape(s.name)}
+                      ${s.is_remote ? `<span class="remote-pill">🌐 Nabu Casa</span>` : ''}
+                    </div>
+                    <div style="font-size: 0.75rem; color: var(--ca-subtext);">
+                      ${s.status === 'idle' ? (s.last_seen > 0 ? (s.is_remote ? 'Remote Online' : 'Bereit') : 'Nicht erreichbar') : 'Im Gespräch'}
+                    </div>
                   </div>
                 </div>
+                <div class="btn-row">
+                  <button class="btn-audio" data-audio="${s.station_id}" data-name="${s.name}" ${s.status !== 'idle' ? 'disabled' : ''}>
+                    🎙️ Audio
+                  </button>
+                  <button class="btn-video" data-video="${s.station_id}" data-name="${s.name}" ${s.status !== 'idle' ? 'disabled' : ''}>
+                    📹 Video
+                  </button>
+                </div>
               </div>
-              <div class="btn-row">
-                <button class="btn-audio" data-audio="${s.station_id}" data-name="${s.name}" ${s.status !== 'idle' ? 'disabled' : ''}>
-                  🎙️ Audio
-                </button>
-                <button class="btn-video" data-video="${s.station_id}" data-name="${s.name}" ${s.status !== 'idle' ? 'disabled' : ''}>
-                  📹 Video
-                </button>
-              </div>
-            </div>
-          `).join('')}
+            `).join('')}
 
-          ${remoteStations.length > 0 ? `
-            <div style="margin-top: 10px; display: flex; gap: 8px;">
-              <button id="btnPingRemote" class="btn-audio" style="font-size: 0.78rem; padding: 7px 12px; width: 100%; justify-content: center;">
-                🔄 Verbindung zu ${this._escape(remoteStations[0].name)} prüfen
-              </button>
-            </div>
-          ` : `
-            <div class="remote-banner">
-              <div style="font-size: 0.82rem; font-weight: 600; margin-bottom: 4px;">
-                🌐 Mit Kumpel verbinden (Remote über Nabu Casa Cloud)
+            ${remoteStations.length > 0 ? `
+              <div style="margin-top: 10px; display: flex; gap: 8px;">
+                <button id="btnPingRemote" class="btn-audio" style="font-size: 0.78rem; padding: 7px 12px; width: 100%; justify-content: center;">
+                  🔄 Verbindung zu ${this._escape(remoteStations[0].name)} prüfen
+                </button>
               </div>
-              <div style="font-size: 0.75rem; color: var(--ca-subtext); margin-bottom: 8px;">
-                Ermöglicht weltweite, Ende-zu-Ende verschlüsselte Video- und Sprachanrufe über das Internet zwischen zwei Home Assistant Instanzen.
+            ` : `
+              <div class="remote-banner">
+                <div style="font-size: 0.82rem; font-weight: 600; margin-bottom: 4px;">
+                  🌐 Mit Kumpel verbinden (Remote über Nabu Casa Cloud)
+                </div>
+                <div style="font-size: 0.75rem; color: var(--ca-subtext); margin-bottom: 8px;">
+                  Ermöglicht weltweite, Ende-zu-Ende verschlüsselte Video- und Sprachanrufe über das Internet zwischen zwei Home Assistant Instanzen.
+                </div>
+                <div style="font-size: 0.75rem; color: var(--ca-primary); font-weight: 600;">
+                  ⚙️ In Home Assistant: Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren
+                </div>
               </div>
-              <div style="font-size: 0.75rem; color: var(--ca-primary); font-weight: 600;">
-                ⚙️ In Home Assistant: Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren
-              </div>
-            </div>
-          `}
+            `}
 
-          ${this._myNabuUrl ? `
-            <div class="nabu-info-bar">
-              <div style="font-size: 0.74rem; color: var(--ca-subtext); margin-bottom: 3px;">
-                Deine Nabu Casa Cloud-Adresse:
+            ${this._myNabuUrl ? `
+              <div class="nabu-info-bar">
+                <div style="font-size: 0.74rem; color: var(--ca-subtext); margin-bottom: 3px;">
+                  Deine Nabu Casa Cloud-Adresse:
+                </div>
+                <div style="font-size: 0.78rem; font-family: monospace; background: rgba(0,0,0,0.3); padding: 5px 8px; border-radius: 6px; word-break: break-all; display: flex; justify-content: space-between; align-items: center;">
+                  <span>${this._escape(this._myNabuUrl)}</span>
+                  <button id="btnCopyUrl" style="background: none; border: none; color: var(--ca-primary); font-size: 0.75rem; padding: 2px 6px; cursor: pointer;">Kopieren</button>
+                </div>
               </div>
-              <div style="font-size: 0.78rem; font-family: monospace; background: rgba(0,0,0,0.3); padding: 5px 8px; border-radius: 6px; word-break: break-all; display: flex; justify-content: space-between; align-items: center;">
-                <span>${this._escape(this._myNabuUrl)}</span>
-                <button id="btnCopyUrl" style="background: none; border: none; color: var(--ca-primary); font-size: 0.75rem; padding: 2px 6px; cursor: pointer;">Kopieren</button>
-              </div>
+            ` : ''}
+          </div>
+        ` : `
+          <div class="station-list">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
+              <span style="font-size: 0.82rem; color: var(--ca-subtext);">Anrufliste (${(this._callHistory || []).length}):</span>
+              ${(this._callHistory || []).length > 0 ? `
+                <button id="btnClearHistory" style="background: none; border: none; color: var(--ca-subtext); font-size: 0.75rem; cursor: pointer; padding: 2px 6px;">
+                  🗑️ Verlauf leeren
+                </button>
+              ` : ''}
             </div>
-          ` : ''}
-        </div>
+
+            ${(this._callHistory || []).length === 0 ? `
+              <div style="text-align: center; color: var(--ca-subtext); padding: 36px 10px;">
+                Noch keine Anrufe in der Historie verzeichnet.
+              </div>
+            ` : (this._callHistory || []).map((h) => {
+              const d = new Date(h.timestamp);
+              const dateStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+              const dayStr = d.toLocaleDateString([], { day: '2-digit', month: '2-digit' });
+              let statusLabel = 'Angenommen';
+              if (h.status === 'missed') statusLabel = 'Verpasst';
+              else if (h.status === 'rejected') statusLabel = 'Abgelehnt';
+              else if (h.status === 'quick_reply') statusLabel = 'Schnellantwort';
+
+              return `
+                <div class="history-item">
+                  <div>
+                    <div style="font-weight: 600; font-size: 0.88rem;">
+                      ${h.mode === 'video' ? '📹' : '🎙️'} ${this._escape(h.peerName)}
+                    </div>
+                    <div style="font-size: 0.74rem; color: var(--ca-subtext); margin-top: 2px;">
+                      ${dayStr} um ${dateStr} ${h.duration > 0 ? `• ${h.duration}s` : ''}
+                    </div>
+                  </div>
+                  <span class="history-badge ${h.status}">
+                    ${statusLabel}
+                  </span>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        `}
       `;
+
+      const tStations = this.shadowRoot.getElementById('tabStations');
+      if (tStations) {
+        tStations.onclick = () => {
+          this._currentTab = 'stations';
+          this._updateView();
+        };
+      }
+      const tHistory = this.shadowRoot.getElementById('tabHistory');
+      if (tHistory) {
+        tHistory.onclick = () => {
+          this._currentTab = 'history';
+          this._updateView();
+        };
+      }
+
+      const btnBc = this.shadowRoot.getElementById('btnBroadcastCall');
+      if (btnBc) {
+        btnBc.onclick = () => this._startCall('all', 'Alle Stationen (Rundumruf)', 'video');
+      }
+
+      const btnClr = this.shadowRoot.getElementById('btnClearHistory');
+      if (btnClr) {
+        btnClr.onclick = () => this._clearCallHistory();
+      }
 
       container.querySelectorAll('[data-video]').forEach((btn) => {
         btn.onclick = () => this._startCall(btn.dataset.video, btn.dataset.name, 'video');
@@ -1328,10 +1591,18 @@ class ChatAssistantCard extends HTMLElement {
       const rBtn = this.shadowRoot.getElementById('btnReject');
       if (rBtn) rBtn.onclick = () => this._rejectCall();
 
+      container.querySelectorAll('.chip-btn').forEach((btn) => {
+        btn.onclick = () => {
+          const text = btn.dataset.reply;
+          this._sendQuickReply(text);
+        };
+      });
+
     } else if (this._call.state === 'connected') {
       container.innerHTML = `
         <div class="stage">
           <div class="e2ee-tag">🔒 DTLS-SRTP E2EE (Lokal)</div>
+          <div class="door-toast" id="doorToast" style="display: none;">🔓 Haustür entriegelt! ✓</div>
 
           <video id="remoteVideo" autoplay playsinline></video>
           ${this._call.mode === 'video' ? `
@@ -1344,6 +1615,9 @@ class ChatAssistantCard extends HTMLElement {
             <button class="circle-btn" id="btnMute" title="Mikrofon stummschalten">🎙️</button>
             ${this._call.mode === 'video' ? `
               <button class="circle-btn" id="btnCamera" title="Kamera ein/aus">📷</button>
+            ` : ''}
+            ${this._config.door_entity ? `
+              <button class="circle-btn door-btn" id="btnDoorUnlock" title="Haustür öffnen">🔓</button>
             ` : ''}
             <button class="circle-btn" id="btnChatToggle" title="Chat & Bilder">💬</button>
             <button class="circle-btn hangup" id="btnHangup" title="Auflegen">🔴</button>
@@ -1373,6 +1647,8 @@ class ChatAssistantCard extends HTMLElement {
       if (muteBtn) muteBtn.onclick = () => this._toggleMute();
       const camBtn = this.shadowRoot.getElementById('btnCamera');
       if (camBtn) camBtn.onclick = () => this._toggleVideo();
+      const doorBtn = this.shadowRoot.getElementById('btnDoorUnlock');
+      if (doorBtn) doorBtn.onclick = () => this._triggerDoorOpen();
       const chatBtn = this.shadowRoot.getElementById('btnChatToggle');
       if (chatBtn) chatBtn.onclick = () => this._toggleChat();
       const closeBtn = this.shadowRoot.getElementById('btnCloseChat');
@@ -1444,7 +1720,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v1.1.0 geladen ',
+    '%c CHATASSISTANT %c v1.2.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

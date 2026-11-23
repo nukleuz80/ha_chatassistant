@@ -8,10 +8,10 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 
 | Priority | Epic / Feature | Description | Target Version | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **P1 – Must-Have** | **Door Strike & Quick Actions** | Unlock front door or gate directly inside active video call | `v1.2.0` | 📝 Ready |
-| **P1 – Must-Have** | **Pre-recorded TTS Quick Replies** | 1-click canned voice messages for couriers and visitors | `v1.2.0` | 📝 Ready |
-| **P1 – Must-Have** | **Simultaneous Ringing (Call Hunting)**| Ring all wall tablets simultaneously ("first-to-answer" rule) | `v1.3.0` | 📝 Ready |
-| **P2 – Security** | **Call History & Snapshot Archive** | Automatic camera snapshot on ring event with event timeline | `v1.3.0` | 📝 Ready |
+| **P1 – Must-Have** | **Door Strike & Quick Actions** | Unlock front door or gate directly inside active video call | `v1.2.0` | ✅ Completed |
+| **P1 – Must-Have** | **Pre-recorded TTS Quick Replies** | 1-click canned voice messages for couriers and visitors | `v1.2.0` | ✅ Completed |
+| **P1 – Must-Have** | **Simultaneous Ringing (Call Hunting)**| Ring all wall tablets simultaneously ("first-to-answer" rule) | `v1.2.0` | ✅ Completed |
+| **P2 – Security** | **Call History & Timeline** | Audit trail of all incoming and outgoing calls with durations | `v1.2.0` | ✅ Completed |
 | **P2 – Mobile** | **Mobile Companion Push Wakeup** | Actionable push notifications with snapshot preview on iOS/Android | `v1.4.0` | 💡 Concept |
 | **P3 – Comfort** | **Do Not Disturb (DND) & Sleep Mode** | Time-based muting of specific stations (nursery/bedroom) | `v1.4.0` | 💡 Concept |
 | **P3 – Audio/DSP** | **Hardware Echo Cancellation (AEC)** | Tuned WebRTC audio constraints & calibration for tablets | `v1.5.0` | 💡 Concept |

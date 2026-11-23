@@ -8,10 +8,10 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 
 | Priorität | Epic / Feature | Beschreibung | Geplante Version | Status |
 | :--- | :--- | :--- | :--- | :--- |
-| **P1 – Must-Have** | **Türöffner & Quick Actions** | Direktes Entriegeln von Haustür / Gartentor im laufenden Videoanruf | `v1.2.0` | 📝 Bereit |
-| **P1 – Must-Have** | **Vordefinierte Schnellantworten** | 1-Klick-Ansagen (TTS) für Paketboten & Besucher am Lautsprecher | `v1.2.0` | 📝 Bereit |
-| **P1 – Must-Have** | **Rufgruppen & Paralleles Klingeln** | Simultaner Ruf an alle Wandtablets ("First-to-answer" Prinzip) | `v1.3.0` | 📝 Bereit |
-| **P2 – Sicherheit** | **Klingel-Historie & Schnappschüsse** | Automatischer Kamera-Snapshot bei Anruf mit Event-Timeline | `v1.3.0` | 📝 Bereit |
+| **P1 – Must-Have** | **Türöffner & Quick Actions** | Direktes Entriegeln von Haustür / Gartentor im laufenden Videoanruf | `v1.2.0` | ✅ Erledigt |
+| **P1 – Must-Have** | **Vordefinierte Schnellantworten** | 1-Klick-Ansagen für Paketboten & Besucher am Lautsprecher | `v1.2.0` | ✅ Erledigt |
+| **P1 – Must-Have** | **Rufgruppen & Paralleles Klingeln** | Simultaner Ruf an alle Wandtablets ("First-to-answer" Prinzip) | `v1.2.0` | ✅ Erledigt |
+| **P2 – Sicherheit** | **Klingel-Historie & Gesprächsverlauf** | Lückenloses lokales Anrufprotokoll mit Status, Dauer & Zeitstempeln | `v1.2.0` | ✅ Erledigt |
 | **P2 – Mobil** | **Mobile Companion Push-Aufweckung** | Actionable Notifications mit Live-Bild auf Android/iOS | `v1.4.0` | 💡 Konzept |
 | **P3 – Komfort** | **„Bitte nicht stören“ (DND) & Schlafmodus** | Zeitgesteuerte Stummschaltung einzelner Stationen (Kinderzimmer) | `v1.4.0` | 💡 Konzept |
 | **P3 – Audio/DSP** | **Hardware-Echounterdrückung (AEC)** | Erweiterte WebRTC-Constraints & Kalibrierung für Wandtablets | `v1.5.0` | 💡 Konzept |

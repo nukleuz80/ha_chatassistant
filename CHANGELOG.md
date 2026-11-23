@@ -4,6 +4,26 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [1.2.0] - 2026-11-23
+
+### 🚪 Door Strike & Quick Actions (P1)
+* **In-Call Door Unlock:** Quick action button (`🔓`) in active call toolbar to trigger configured `lock.*`, `switch.*`, or `button.*` entities without leaving the video stream.
+* **Visual Confirmation:** Animated overlay banner confirming unlock events.
+
+### ⚡ Pre-Recorded Quick Replies (P1)
+* **1-Click Canned Responses:** Selectable chips in the incoming call modal (📦 *Drop package*, ⏳ *Coming right down*, 🚫 *Later*) for couriers and visitors.
+* **Instant Relay:** Canned messages are transmitted to the caller followed by clean call termination.
+
+### 📢 Simultaneous Ringing & Call Hunting (P1)
+* **House-Wide Broadcast:** `📢 Call All Stations` button rings all idle tablets simultaneously.
+* **First-to-Answer Handshake:** First station to accept claims the call (`call_claimed_by_peer`); others stop ringing immediately.
+
+### 📜 Call History & History Tab (P2)
+* **Persistent Call Log:** Dedicated `📜 History` tab displaying past calls (Connected, Missed, Rejected, Quick Reply) with timestamps and durations.
+* **Clear History:** 1-click purge button for stored call records.
+
+---
+
 ## [1.1.0] - 2026-11-23
 
 ### 🌐 Remote Federation & Nabu Casa Cloud

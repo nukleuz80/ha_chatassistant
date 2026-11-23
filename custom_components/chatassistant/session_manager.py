@@ -247,8 +247,63 @@ class SessionManager:
         call_mode: str,
         sdp: dict[str, Any],
     ) -> tuple[bool, str]:
-        """Handle a call offer from caller to callee (local or remote)."""
+        """Handle a call offer from caller to callee (local, remote, or broadcast 'all')."""
         caller = self.get_station(caller_id)
+
+        if callee_id == "all":
+            idle_stations = [
+                s
+                for s in self._stations.values()
+                if not s.is_remote
+                and s.station_id != caller_id
+                and s.status == STATUS_IDLE
+            ]
+            if not idle_stations:
+                return False, "Keine anderen Stationen online oder alle besetzt."
+
+            session_id = f"call_{caller_id}_all_{int(time.time())}"
+            session = CallSession(
+                session_id=session_id,
+                caller_id=caller_id,
+                callee_id="all",
+                call_mode=call_mode,
+                state=STATUS_RINGING,
+                created_at=time.time(),
+            )
+            self._sessions[session_id] = session
+
+            if caller:
+                caller.status = STATUS_RINGING
+                caller.current_peer_id = "all"
+
+            for s in idle_stations:
+                s.status = STATUS_RINGING
+                s.current_peer_id = caller_id
+                self.send_to_station(
+                    s.station_id,
+                    {
+                        "event_type": "incoming_call",
+                        "session_id": session_id,
+                        "caller_id": caller_id,
+                        "caller_name": f"{caller.name if caller else caller_id} (Rundumruf)",
+                        "call_mode": call_mode,
+                        "sdp": sdp,
+                        "is_broadcast": True,
+                    },
+                )
+
+            self.hass.bus.async_fire(
+                f"{DOMAIN}_call_event",
+                {
+                    "action": "broadcast_incoming_call",
+                    "caller_id": caller_id,
+                    "caller_name": caller.name if caller else caller_id,
+                    "call_mode": call_mode,
+                },
+            )
+            self.broadcast_station_list()
+            return True, session_id
+
         callee = self.get_station(callee_id)
 
         if not callee:
@@ -335,6 +390,27 @@ class SessionManager:
         if not caller and caller_id != REMOTE_PARTNER_ID:
             return False
 
+        if caller and caller.current_peer_id == "all":
+            caller.current_peer_id = callee_id
+            for s in self._stations.values():
+                if (
+                    not s.is_remote
+                    and s.station_id != callee_id
+                    and s.current_peer_id == caller_id
+                    and s.status == STATUS_RINGING
+                ):
+                    s.status = STATUS_IDLE
+                    s.current_peer_id = None
+                    self.send_to_station(
+                        s.station_id,
+                        {
+                            "event_type": "call_claimed_by_peer",
+                            "caller_id": caller_id,
+                            "claimed_by": callee_id,
+                            "claimed_by_name": callee.name if callee else callee_id,
+                        },
+                    )
+
         if callee:
             callee.status = STATUS_CONNECTED
             callee.current_peer_id = caller_id
@@ -385,6 +461,28 @@ class SessionManager:
         """Handle call rejection by callee."""
         callee = self.get_station(callee_id)
         caller = self.get_station(caller_id)
+
+        if caller and caller.current_peer_id == "all":
+            if callee:
+                callee.status = STATUS_IDLE
+                callee.current_peer_id = None
+            other_ringing = any(
+                s.current_peer_id == caller_id and s.status == STATUS_RINGING
+                for s in self._stations.values()
+            )
+            if not other_ringing:
+                caller.status = STATUS_IDLE
+                caller.current_peer_id = None
+                self.send_to_station(
+                    caller_id,
+                    {
+                        "event_type": "call_rejected",
+                        "callee_id": "all",
+                        "reason": "all_declined",
+                    },
+                )
+            self.broadcast_station_list()
+            return
 
         if callee:
             callee.status = STATUS_IDLE
