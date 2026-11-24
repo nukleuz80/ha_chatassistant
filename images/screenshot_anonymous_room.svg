@@ -1,0 +1,83 @@
+<svg width="840" height="500" viewBox="0 0 840 500" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="840" y2="500" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#141824"/>
+      <stop offset="1" stop-color="#0b0f19"/>
+    </linearGradient>
+    <linearGradient id="modalBg" x1="0" y1="0" x2="600" y2="400" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1e293b"/>
+      <stop offset="1" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="btnGrad" x1="0" y1="0" x2="160" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3b82f6"/>
+      <stop offset="1" stop-color="#2563eb"/>
+    </linearGradient>
+  </defs>
+
+  <style>
+    .title { font-family: system-ui, -apple-system, sans-serif; font-weight: 700; fill: #ffffff; font-size: 18px; }
+    .subtitle { font-family: system-ui, -apple-system, sans-serif; font-weight: 400; fill: #94a3b8; font-size: 13px; }
+    .label { font-family: system-ui, -apple-system, sans-serif; font-weight: 600; fill: #cbd5e1; font-size: 13px; }
+    .code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-weight: 700; fill: #38bdf8; font-size: 16px; }
+    .btn-text { font-family: system-ui, -apple-system, sans-serif; font-weight: 600; font-size: 13px; fill: #ffffff; }
+    .invite-text { font-family: system-ui, -apple-system, sans-serif; font-weight: 400; font-size: 12px; fill: #cbd5e1; }
+  </style>
+
+  <!-- Background Canvas -->
+  <rect x="0" y="0" width="840" height="500" rx="20" fill="url(#bg)" stroke="#334155" stroke-width="1.5"/>
+
+  <!-- Centered Modal Box -->
+  <g transform="translate(120, 40)">
+    <rect x="0" y="0" width="600" height="420" rx="18" fill="url(#modalBg)" stroke="#475569" stroke-width="1.5"/>
+
+    <!-- Modal Header -->
+    <circle cx="36" cy="36" r="16" fill="#3b82f6" fill-opacity="0.2"/>
+    <text x="27" y="42" font-size="16">🔑</text>
+    <text x="64" y="34" class="title">Anonymer P2P-Raum &amp; Magic Invite</text>
+    <text x="64" y="52" class="subtitle">Sichere Verbindung via 0.peerjs.com – Keine Nabu Casa URL oder IP nötig!</text>
+
+    <!-- Room Code Field -->
+    <text x="28" y="96" class="label">1. Geheimer Raum-Code:</text>
+    <rect x="28" y="106" width="410" height="42" rx="10" fill="#0b0f19" stroke="#334155" stroke-width="1"/>
+    <text x="44" y="133" class="code">kumpel-chat-2026</text>
+    <!-- Dice Random Button -->
+    <rect x="450" y="106" width="122" height="42" rx="10" fill="#1e293b" stroke="#3b82f6" stroke-width="1"/>
+    <text x="472" y="132" class="btn-text" fill="#93c5fd">🎲 Würfeln</text>
+
+    <!-- Role Selection -->
+    <text x="28" y="176" class="label">2. Deine Rolle im Raum:</text>
+    <rect x="28" y="186" width="260" height="40" rx="10" fill="#1e3a8a" fill-opacity="0.4" stroke="#3b82f6" stroke-width="1.5"/>
+    <circle cx="48" cy="206" r="6" fill="#3b82f6"/>
+    <text x="64" y="211" class="label" fill="#ffffff">● Rolle 1 (Wandstation Du)</text>
+
+    <rect x="300" y="186" width="180" height="40" rx="10" fill="#0b0f19" stroke="#334155" stroke-width="1"/>
+    <circle cx="320" cy="206" r="5" stroke="#94a3b8" fill="none"/>
+    <text x="334" y="211" class="subtitle">○ Rolle 2 (Partner)</text>
+
+    <rect x="490" y="186" width="82" height="40" rx="10" fill="#1e293b" stroke="#475569" stroke-width="1"/>
+    <text x="500" y="211" font-size="12" class="btn-text" fill="#cbd5e1">🔄 Tausch</text>
+
+    <!-- Magic Invite Box -->
+    <text x="28" y="254" class="label">3. Einladung an Kumpel teilen (WhatsApp / Signal / Telegram):</text>
+    <rect x="28" y="264" width="544" height="64" rx="10" fill="#0b0f19" stroke="#334155" stroke-width="1"/>
+    <text x="40" y="288" class="invite-text">„Komm in meinen ChatAssistant-Raum! Code: <tspan fill="#38bdf8" font-weight="700">kumpel-chat-2026</tspan></text>
+    <text x="40" y="308" class="invite-text">Wähle einfach <tspan fill="#60a5fa" font-weight="700">Rolle 2</tspan> aus, um sicher per Video/Audio anzurufen.“</text>
+    <rect x="390" y="278" width="168" height="34" rx="8" fill="#059669"/>
+    <text x="404" y="300" class="btn-text">📋 Magic Invite kopieren</text>
+
+    <!-- Presence Status Banner -->
+    <rect x="28" y="348" width="544" height="48" rx="12" fill="#064e3b" fill-opacity="0.5" stroke="#10b981" stroke-width="1.5"/>
+    <circle cx="50" cy="372" r="6" fill="#10b981">
+      <animate attributeName="opacity" values="1;0.4;1" dur="1.5s" repeatCount="indefinite"/>
+    </circle>
+    <text x="68" y="368" font-family="sans-serif" font-weight="700" font-size="13" fill="#6ee7b7">Partner online und verbunden!</text>
+    <text x="68" y="384" font-family="sans-serif" font-weight="400" font-size="11" fill="#a7f3d0">Kumpel Alex ist im Raum bereit für Anrufe.</text>
+
+    <!-- Action Call Buttons -->
+    <rect x="375" y="356" width="90" height="32" rx="8" fill="#2563eb"/>
+    <text x="388" y="377" class="btn-text">📹 Video</text>
+
+    <rect x="475" y="356" width="85" height="32" rx="8" fill="#1e293b" stroke="#3b82f6" stroke-width="1"/>
+    <text x="490" y="377" class="btn-text">🎙️ Audio</text>
+  </g>
+</svg>

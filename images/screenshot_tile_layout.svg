@@ -1,0 +1,91 @@
+<svg width="840" height="340" viewBox="0 0 840 340" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="tileBg" x1="0" y1="0" x2="840" y2="340" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#141824"/>
+      <stop offset="1" stop-color="#0b0f19"/>
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="0" y1="0" x2="480" y2="64" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1e293b"/>
+      <stop offset="1" stop-color="#131c2e"/>
+    </linearGradient>
+  </defs>
+
+  <style>
+    .title { font-family: system-ui, -apple-system, sans-serif; font-weight: 700; fill: #ffffff; font-size: 15px; }
+    .subtitle { font-family: system-ui, -apple-system, sans-serif; font-weight: 400; fill: #94a3b8; font-size: 12px; }
+    .section-title { font-family: system-ui, -apple-system, sans-serif; font-weight: 700; fill: #e2e8f0; font-size: 16px; }
+    .btn-text { font-family: system-ui, -apple-system, sans-serif; font-weight: 600; font-size: 12px; fill: #ffffff; }
+  </style>
+
+  <!-- Container -->
+  <rect x="0" y="0" width="840" height="340" rx="18" fill="url(#tileBg)" stroke="#334155" stroke-width="1.5"/>
+
+  <!-- Section Header -->
+  <g transform="translate(30, 24)">
+    <text x="0" y="16" class="section-title">WashData &amp; Bubble Card Pro Layouts (Kompakter Kachelmodus)</text>
+    <text x="0" y="34" class="subtitle">Schlanke 1-Zeilen-Kachel für das Haupt-Dashboard (`layout: tile`) mit 1-Klick-Expander und DND-Steuerung</text>
+  </g>
+
+  <!-- Example 1: Compact Tile - Standby (Ready) -->
+  <g transform="translate(30, 85)">
+    <rect x="0" y="0" width="780" height="68" rx="16" fill="url(#cardGrad)" stroke="#334155" stroke-width="1.2"/>
+
+    <!-- Left Icon (Intercom with glowing ring) -->
+    <rect x="14" y="12" width="44" height="44" rx="12" fill="#1e3a8a" fill-opacity="0.5" stroke="#3b82f6" stroke-width="1.5"/>
+    <circle cx="36" cy="34" r="6" fill="#60a5fa"/>
+    <circle cx="36" cy="34" r="14" fill="none" stroke="#3b82f6" stroke-width="1.5" stroke-dasharray="2 3"/>
+
+    <!-- Title and Subtitle -->
+    <text x="70" y="30" class="title">Haustür Gegensprechanlage</text>
+    <text x="70" y="48" class="subtitle">🟢 3 Stationen online • Bereit für Rufe</text>
+
+    <!-- Right Action Buttons -->
+    <!-- DND Toggle Pill -->
+    <rect x="440" y="18" width="100" height="32" rx="16" fill="#1e293b" stroke="#475569" stroke-width="1"/>
+    <text x="456" y="39" class="btn-text" fill="#cbd5e1">🌙 DND Aus</text>
+
+    <!-- Call Button -->
+    <rect x="550" y="18" width="110" height="32" rx="16" fill="#2563eb"/>
+    <text x="566" y="39" class="btn-text">📞 Anrufen</text>
+
+    <!-- Expand to Full Intercom -->
+    <rect x="670" y="18" width="95" height="32" rx="16" fill="#1e293b" stroke="#3b82f6" stroke-width="1"/>
+    <text x="686" y="39" class="btn-text" fill="#93c5fd">⛶ Öffnen</text>
+  </g>
+
+  <!-- Example 2: Compact Tile - In Call State (Active) -->
+  <g transform="translate(30, 175)">
+    <rect x="0" y="0" width="780" height="68" rx="16" fill="#064e3b" fill-opacity="0.25" stroke="#10b981" stroke-width="1.5"/>
+
+    <!-- Left Icon (Glowing Green Active Call) -->
+    <rect x="14" y="12" width="44" height="44" rx="12" fill="#065f46" stroke="#10b981" stroke-width="1.5"/>
+    <circle cx="36" cy="34" r="6" fill="#34d399">
+      <animate attributeName="opacity" values="1;0.4;1" dur="1s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="36" cy="34" r="15" fill="none" stroke="#10b981" stroke-width="1.5">
+      <animate attributeName="r" values="12;18;12" dur="1.5s" repeatCount="indefinite"/>
+    </circle>
+
+    <!-- Title and Subtitle -->
+    <text x="70" y="30" class="title">Wohnzimmer ↔ Haustür Außenstation</text>
+    <text x="70" y="48" class="subtitle" fill="#6ee7b7">🔴 Gespräch aktiv (01:24 Min) • DTLS-SRTP E2EE</text>
+
+    <!-- Right Action Buttons -->
+    <!-- Door Unlock Button -->
+    <rect x="495" y="18" width="135" height="32" rx="16" fill="#059669" stroke="#34d399" stroke-width="1"/>
+    <text x="510" y="39" class="btn-text">🔓 Tür öffnen</text>
+
+    <!-- Fullscreen Video -->
+    <rect x="640" y="18" width="125" height="32" rx="16" fill="#2563eb"/>
+    <text x="656" y="39" class="btn-text">⛶ Zum Video</text>
+  </g>
+
+  <!-- Info Pill Bottom -->
+  <g transform="translate(30, 268)">
+    <rect x="0" y="0" width="780" height="42" rx="10" fill="#0f172a" stroke="#334155" stroke-width="1"/>
+    <text x="18" y="26" font-family="system-ui, sans-serif" font-size="12" fill="#94a3b8">
+      <tspan font-weight="700" fill="#38bdf8">Tipp: </tspan>
+      Im Kachelmodus schaltet die Karte bei einem eingehenden Anruf automatisch in den vollen Video-Modus um!
+    </text>
+  </g>
+</svg>

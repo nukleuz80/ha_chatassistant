@@ -1,0 +1,147 @@
+<svg width="840" height="520" viewBox="0 0 840 520" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="cardBg" x1="0" y1="0" x2="840" y2="520" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#141824"/>
+      <stop offset="1" stop-color="#0d111a"/>
+    </linearGradient>
+    <linearGradient id="headerGrad" x1="0" y1="0" x2="840" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3b82f6" stop-opacity="0.15"/>
+      <stop offset="0.5" stop-color="#8b5cf6" stop-opacity="0.2"/>
+      <stop offset="1" stop-color="#ec4899" stop-opacity="0.15"/>
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0" y1="0" x2="200" y2="0" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#3b82f6"/>
+      <stop offset="1" stop-color="#8b5cf6"/>
+    </linearGradient>
+    <linearGradient id="videoFeed1" x1="0" y1="0" x2="385" y2="185" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1e293b"/>
+      <stop offset="1" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="videoFeed2" x1="0" y1="0" x2="385" y2="185" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#1e1e38"/>
+      <stop offset="1" stop-color="#0f1123"/>
+    </linearGradient>
+    <linearGradient id="videoFeed3" x1="0" y1="0" x2="385" y2="185" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#162e2c"/>
+      <stop offset="1" stop-color="#091817"/>
+    </linearGradient>
+    <linearGradient id="videoFeed4" x1="0" y1="0" x2="385" y2="185" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#2a1b3d"/>
+      <stop offset="1" stop-color="#140a21"/>
+    </linearGradient>
+    <filter id="shadow" x="-8" y="-4" width="856" height="536" filterUnits="userSpaceOnUse">
+      <feDropShadow dx="0" dy="8" stdDeviation="16" flood-color="#000000" flood-opacity="0.6"/>
+    </filter>
+  </defs>
+
+  <style>
+    .title { font-family: system-ui, -apple-system, sans-serif; font-weight: 700; fill: #ffffff; font-size: 17px; }
+    .subtitle { font-family: system-ui, -apple-system, sans-serif; font-weight: 500; fill: #94a3b8; font-size: 12px; }
+    .badge { font-family: system-ui, -apple-system, sans-serif; font-weight: 600; font-size: 11px; }
+    .btn-text { font-family: system-ui, -apple-system, sans-serif; font-weight: 600; font-size: 13px; fill: #ffffff; }
+    .ticker { font-family: system-ui, -apple-system, sans-serif; font-weight: 500; font-size: 13px; fill: #e2e8f0; }
+  </style>
+
+  <!-- Card Container with Shadow & Border -->
+  <rect x="10" y="10" width="820" height="500" rx="20" fill="url(#cardBg)" stroke="#334155" stroke-width="1.5" filter="url(#shadow)"/>
+
+  <!-- Top Ambient Banner -->
+  <path d="M10 30 Q10 10 30 10 L810 10 Q830 10 830 30 L830 65 L10 65 Z" fill="url(#headerGrad)"/>
+
+  <!-- Header Bar -->
+  <g transform="translate(26, 22)">
+    <!-- Intercom Icon -->
+    <rect x="0" y="0" width="34" height="34" rx="10" fill="#3b82f6" fill-opacity="0.2" stroke="#3b82f6" stroke-width="1"/>
+    <path d="M11 11 L17 17 L23 11 M17 17 L17 24" stroke="#60a5fa" stroke-width="2" stroke-linecap="round"/>
+    <circle cx="17" cy="11" r="3" fill="#60a5fa"/>
+
+    <!-- Titles -->
+    <text x="44" y="16" class="title">Hauskonferenz (Multi-Party WebRTC Full-Mesh)</text>
+    <text x="44" y="31" class="subtitle">4 Stationen aktiv verbunden • DTLS-SRTP Ende-zu-Ende verschlüsselt</text>
+
+    <!-- Top Status Badges -->
+    <rect x="620" y="4" width="160" height="26" rx="13" fill="#10b981" fill-opacity="0.15" stroke="#10b981" stroke-width="1"/>
+    <circle cx="634" cy="17" r="4.5" fill="#10b981">
+      <animate attributeName="opacity" values="1;0.4;1" dur="2s" repeatCount="indefinite"/>
+    </circle>
+    <text x="645" y="21" class="badge" fill="#34d399">4 STATIONEN LIVE</text>
+  </g>
+
+  <!-- Video Grid Container (2x2) -->
+  <g transform="translate(26, 75)">
+    <!-- Tile 1: Flur Tablet (Du) -->
+    <rect x="0" y="0" width="385" height="175" rx="14" fill="url(#videoFeed1)" stroke="#3b82f6" stroke-width="1.5"/>
+    <!-- Simulated Camera Feed Artwork -->
+    <circle cx="192" cy="75" r="32" fill="#334155" fill-opacity="0.6"/>
+    <path d="M142 150 C142 110, 242 110, 242 150" fill="#334155" fill-opacity="0.6"/>
+    <!-- Tile 1 Badge -->
+    <rect x="12" y="12" width="150" height="24" rx="12" fill="#0f172a" fill-opacity="0.85" stroke="#334155" stroke-width="1"/>
+    <circle cx="24" cy="24" r="4" fill="#3b82f6"/>
+    <text x="34" y="28" class="badge" fill="#93c5fd">Wandtablet Flur (Du)</text>
+    <rect x="345" y="12" width="28" height="24" rx="8" fill="#0f172a" fill-opacity="0.85" stroke="#334155" stroke-width="1"/>
+    <text x="353" y="28" class="badge" fill="#10b981">🎙️</text>
+
+    <!-- Tile 2: Wohnzimmer (Active Speaker) -->
+    <rect x="403" y="0" width="385" height="175" rx="14" fill="url(#videoFeed2)" stroke="#10b981" stroke-width="2"/>
+    <circle cx="595" cy="75" r="32" fill="#3b3b5c" fill-opacity="0.6"/>
+    <path d="M545 150 C545 110, 645 110, 645 150" fill="#3b3b5c" fill-opacity="0.6"/>
+    <!-- Speaker Wave Ring Animation -->
+    <circle cx="595" cy="75" r="40" fill="none" stroke="#10b981" stroke-width="1.5" stroke-opacity="0.6"/>
+    <!-- Tile 2 Badge -->
+    <rect x="415" y="12" width="170" height="24" rx="12" fill="#064e3b" fill-opacity="0.9" stroke="#10b981" stroke-width="1"/>
+    <circle cx="427" cy="24" r="4" fill="#34d399">
+      <animate attributeName="r" values="3.5;5;3.5" dur="1.2s" repeatCount="indefinite"/>
+    </circle>
+    <text x="437" y="28" class="badge" fill="#6ee7b7">Wohnzimmer (Spricht...)</text>
+    <rect x="748" y="12" width="28" height="24" rx="8" fill="#0f172a" fill-opacity="0.85" stroke="#334155" stroke-width="1"/>
+    <text x="756" y="28" class="badge" fill="#10b981">🔊</text>
+
+    <!-- Tile 3: Büro PC -->
+    <rect x="0" y="190" width="385" height="175" rx="14" fill="url(#videoFeed3)" stroke="#334155" stroke-width="1"/>
+    <circle cx="192" cy="265" r="32" fill="#1e3a38" fill-opacity="0.6"/>
+    <path d="M142 340 C142 300, 242 300, 242 340" fill="#1e3a38" fill-opacity="0.6"/>
+    <!-- Tile 3 Badge -->
+    <rect x="12" y="202" width="115" height="24" rx="12" fill="#0f172a" fill-opacity="0.85" stroke="#334155" stroke-width="1"/>
+    <circle cx="24" cy="214" r="4" fill="#10b981"/>
+    <text x="34" y="218" class="badge" fill="#e2e8f0">Büro Laptop</text>
+
+    <!-- Tile 4: Küche Tablet -->
+    <rect x="403" y="190" width="385" height="175" rx="14" fill="url(#videoFeed4)" stroke="#334155" stroke-width="1"/>
+    <circle cx="595" cy="265" r="32" fill="#38244f" fill-opacity="0.6"/>
+    <path d="M545 340 C545 300, 645 300, 645 340" fill="#38244f" fill-opacity="0.6"/>
+    <!-- Tile 4 Badge -->
+    <rect x="415" y="202" width="125" height="24" rx="12" fill="#0f172a" fill-opacity="0.85" stroke="#334155" stroke-width="1"/>
+    <circle cx="427" cy="214" r="4" fill="#10b981"/>
+    <text x="437" y="218" class="badge" fill="#e2e8f0">Küche Tablet</text>
+  </g>
+
+  <!-- Live Subtitle Overlay Ticker -->
+  <g transform="translate(140, 422)">
+    <rect x="0" y="0" width="560" height="32" rx="16" fill="#0f172a" fill-opacity="0.92" stroke="#475569" stroke-width="1"/>
+    <text x="20" y="21" class="ticker">
+      <tspan fill="#38bdf8" font-weight="700">Wohnzimmer: </tspan>
+      <tspan fill="#f1f5f9">„Das Abendessen ist fertig, kommt ihr bitte alle runter?“</tspan>
+    </text>
+  </g>
+
+  <!-- Bottom Control Bar -->
+  <g transform="translate(195, 465)">
+    <!-- Mute Mic -->
+    <rect x="0" y="0" width="85" height="34" rx="17" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+    <text x="14" y="22" class="btn-text">🎙️ Stumm</text>
+
+    <!-- Camera Off -->
+    <rect x="95" y="0" width="90" height="34" rx="17" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+    <text x="108" y="22" class="btn-text">📷 Video</text>
+
+    <!-- In-Call Chat Drawer -->
+    <rect x="195" y="0" width="85" height="34" rx="17" fill="#1e293b" stroke="#334155" stroke-width="1"/>
+    <text x="210" y="22" class="btn-text">💬 Chat</text>
+    <circle cx="270" cy="10" r="7" fill="#ef4444"/>
+    <text x="267" y="14" font-family="sans-serif" font-weight="700" font-size="9" fill="#ffffff">2</text>
+
+    <!-- Hang up / Leave Conference -->
+    <rect x="290" y="0" width="160" height="34" rx="17" fill="#dc2626"/>
+    <text x="306" y="22" class="btn-text">✕ Konferenz verlassen</text>
+  </g>
+</svg>

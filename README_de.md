@@ -73,6 +73,10 @@
 
 ## 👥 Lokales Intercom & Hauskonferenz (Multi-Video-Grid)
 
+<div align="center">
+  <img src="images/screenshot_conference_grid.svg" alt="ChatAssistant Hauskonferenz Multi-Video-Grid" width="800">
+</div>
+
 Mit Version 2.0 unterstützt ChatAssistant vollwertige Gruppen-Videokonferenzen zwischen mehreren Wandtablets, Smartphones und Dashboards im Haus – ganz ohne zentralen Video-Server (MCU/SFU), sondern über ein hocheffizientes **WebRTC Full-Mesh**.
 
 ```
@@ -97,6 +101,10 @@ Mit Version 2.0 unterstützt ChatAssistant vollwertige Gruppen-Videokonferenzen 
 ---
 
 ## 🔐 Remote-Verbindung mit Freunden: Anonymer Raum-Code & Magic Invite
+
+<div align="center">
+  <img src="images/screenshot_anonymous_room.svg" alt="Anonymer Raum-Code & Magic Invite Dialog" width="800">
+</div>
 
 > [!TIP]
 > **Das empfohlene Verfahren für Verbindungen über das Internet:** Du benötigst keine Nabu-Casa-URL deines Freundes, keine Domain und keine Portfreigaben im Router.
@@ -158,6 +166,10 @@ Verpasse keinen Besucher mehr an der Haustür, selbst wenn du unterwegs bist! Ch
 
 ## ✨ KI-Gesprächszusammenfassung via Assist & LLM
 
+<div align="center">
+  <img src="images/screenshot_history_ai_summary.svg" alt="Klingel-Historie mit Schnappschüssen und KI-Zusammenfassung" width="800">
+</div>
+
 Wurde ein Anruf verpasst oder hat ein Besucher eine Nachricht hinterlassen, fasst ChatAssistant das Gespräch automatisch prägnant in 1–2 Sätzen zusammen.
 
 * **Unterstützte KI-Modelle:** Funktioniert mit allen in Home Assistant hinterlegten Conversation-Agents:
@@ -171,6 +183,10 @@ Wurde ein Anruf verpasst oder hat ein Besucher eine Nachricht hinterlassen, fass
 ---
 
 ## 🚪 Türöffner, Schnappschuss-Archiv & Audio-DSP
+
+<div align="center">
+  <img src="images/screenshot_door_call.svg" alt="Aktiver Tür-Videoanruf mit Türöffner und Schnellaktionen" width="800">
+</div>
 
 ### 1. Türöffner (`door_entity`)
 Verknüpfe jedes smarte Schloss, jedes Relais oder jeden Summer:
@@ -193,6 +209,10 @@ Verknüpfe jedes smarte Schloss, jedes Relais oder jeden Summer:
 ---
 
 ## 📱 Dashboard-Integration & Layout-Modi
+
+<div align="center">
+  <img src="images/screenshot_tile_layout.svg" alt="WashData und Bubble Card Pro Kachelmodus" width="800">
+</div>
 
 Entsprechend den Richtlinien moderner Home Assistant Dashboards unterstützt ChatAssistant schlanke Kacheln im **Pro Card & Bubble Card Stil**:
 

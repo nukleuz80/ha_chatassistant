@@ -73,6 +73,10 @@
 
 ## 👥 Local Intercom & Home Conference (Multi-Video Grid)
 
+<div align="center">
+  <img src="images/screenshot_conference_grid.svg" alt="ChatAssistant Home Conference Multi-Video Grid" width="800">
+</div>
+
 With version 2.0, ChatAssistant supports group video conferences between multiple wall tablets, smartphones, and dashboards in the house — without a central video server (MCU/SFU), utilizing a high-performance **WebRTC Full-Mesh**.
 
 ```
@@ -97,6 +101,10 @@ With version 2.0, ChatAssistant supports group video conferences between multipl
 ---
 
 ## 🔐 Remote Connection with Friends: Anonymous Room-Code & Magic Invite
+
+<div align="center">
+  <img src="images/screenshot_anonymous_room.svg" alt="Anonymous Room-Code and Magic Invite Dialog" width="800">
+</div>
 
 > [!TIP]
 > **The recommended method for connecting over the internet:** No need to share your friend's Nabu Casa URL, your domain name, or router ports.
@@ -158,6 +166,10 @@ Never miss a visitor at the door even when away from home! ChatAssistant connect
 
 ## ✨ AI Conversation Summary via Assist & LLMs
 
+<div align="center">
+  <img src="images/screenshot_history_ai_summary.svg" alt="Call History with Snapshots and AI Summary Callout" width="800">
+</div>
+
 If a call is missed or a visitor leaves a voice message, ChatAssistant automatically summarizes the interaction into 1–2 concise sentences.
 
 * **Supported AI Engines:** Works with any Home Assistant conversation agent:
@@ -171,6 +183,10 @@ If a call is missed or a visitor leaves a voice message, ChatAssistant automatic
 ---
 
 ## 🚪 Door Opener, Snapshot Archive & Audio DSP
+
+<div align="center">
+  <img src="images/screenshot_door_call.svg" alt="Doorbell Video Call with Door Opener and Quick Actions" width="800">
+</div>
 
 ### 1. Door Release (`door_entity`)
 Connect any smart lock, relay, or buzzer:
@@ -193,6 +209,10 @@ Click the settings gear (`⚙️`) to tune WebRTC audio processing to your wall 
 ---
 
 ## 📱 Dashboard Integration & Layout Modes
+
+<div align="center">
+  <img src="images/screenshot_tile_layout.svg" alt="WashData and Bubble Card Pro Tile Layout" width="800">
+</div>
 
 ChatAssistant conforms to the latest **Pro Card & Bubble Card** guidelines:
 
