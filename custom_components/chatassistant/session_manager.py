@@ -8,11 +8,13 @@ import time
 from typing import Any
 
 from homeassistant.components import websocket_api
-from homeassistant.core import Event, HomeAssistant
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_call_later
 
 from .const import (
+    CALL_RING_TIMEOUT,
     POLL_QUEUE_MAX,
     POLL_QUEUE_TTL,
     CONF_AI_PROMPT,
@@ -99,6 +101,7 @@ class SessionManager:
         self.asymmetric_reverse: bool = False
         self._asymmetric_poll_queue: dict[str, list[dict[str, Any]]] = {}
         self._poll_partner_online = True
+        self._ring_timers: dict[str, CALLBACK_TYPE] = {}
         self._asymmetric_poll_task: asyncio.Task | None = None
 
         # Telegram Chat Bridge Config
@@ -305,7 +308,7 @@ class SessionManager:
         if not text:
             return
 
-        _LOGGER.debug("Telegram text received from %s: %s", from_name, text)
+        _LOGGER.debug("Telegram text received from %s", from_name)
         payload = {
             "event_type": "chat_message",
             "sender_id": "telegram",
@@ -385,8 +388,8 @@ class SessionManager:
                 },
             )
         elif data == "/ca_end":
-            for session_id in list(self._sessions.keys()):
-                self.end_call(session_id)
+            for session in list(self._sessions.values()):
+                self.end_call(session.caller_id, reason="telegram")
 
     async def async_send_telegram_message(self, text: str, sender_name: str = "") -> None:
         """Send an outgoing chat message from ChatAssistant to Telegram."""
@@ -672,7 +675,7 @@ class SessionManager:
                 summary = plain_block.get("speech", "")
 
             if summary and not summary.startswith("Sorry, I had a problem"):
-                _LOGGER.info("AI call summary generated for %s: %s", caller_name, summary)
+                _LOGGER.debug("AI call summary generated for %s", caller_name)
                 self.last_call_summary = {
                     "summary": summary,
                     "caller": caller_name,
@@ -771,10 +774,20 @@ class SessionManager:
         self.broadcast_station_list()
         return station
 
-    def unregister_station(self, station_id: str) -> None:
-        """Unregister a station on disconnect."""
+    def unregister_station(
+        self,
+        station_id: str,
+        connection: websocket_api.ActiveConnection | None = None,
+    ) -> None:
+        """Unregister a station on disconnect.
+
+        With a connection given, only that connection's registration is
+        removed, so a closing old tab cannot drop a newer registration.
+        """
         if station_id in self._stations and not self._stations[station_id].is_remote:
             station = self._stations[station_id]
+            if connection is not None and station.connection is not connection:
+                return
             if station.conference_id:
                 self.leave_conference(station_id)
             if station.current_peer_id:
@@ -1087,6 +1100,7 @@ class SessionManager:
                     )
                 )
             self.broadcast_station_list()
+            self._start_ring_timer(caller_id, session_id)
             return True, session_id
 
         callee = self.get_station(callee_id)
@@ -1191,6 +1205,7 @@ class SessionManager:
             )
 
         self.broadcast_station_list()
+        self._start_ring_timer(caller_id, session_id)
         return True, session_id
 
     def accept_call(
@@ -1206,6 +1221,7 @@ class SessionManager:
 
         if not caller and caller_id != REMOTE_PARTNER_ID:
             return False
+        self._cancel_ring_timer(caller_id)
 
         # Multi-party conference mesh answer
         is_conference = (
@@ -1302,6 +1318,8 @@ class SessionManager:
         """Handle call rejection by callee."""
         callee = self.get_station(callee_id)
         caller = self.get_station(caller_id)
+        if not (caller and caller.current_peer_id == "all"):
+            self._cancel_ring_timer(caller_id)
 
         if caller and caller.current_peer_id == "all":
             if callee:
@@ -1377,8 +1395,49 @@ class SessionManager:
 
         self.broadcast_station_list()
 
+    def _start_ring_timer(self, caller_id: str, session_id: str) -> None:
+        """End an unanswered call after CALL_RING_TIMEOUT seconds."""
+        self._cancel_ring_timer(caller_id)
+
+        @callback
+        def _ring_timeout(_now: Any) -> None:
+            self._ring_timers.pop(caller_id, None)
+            caller = self.get_station(caller_id)
+            if session_id not in self._sessions or (
+                caller and caller.status != STATUS_RINGING
+            ):
+                return
+            _LOGGER.debug("Call %s not answered, ending it", session_id)
+            if caller and not caller.is_remote:
+                self.send_to_station(
+                    caller_id,
+                    {
+                        "event_type": "call_ended",
+                        "sender_id": caller_id,
+                        "reason": "no_answer",
+                    },
+                )
+            self.end_call(caller_id, reason="no_answer")
+
+        self._ring_timers[caller_id] = async_call_later(
+            self.hass, CALL_RING_TIMEOUT, _ring_timeout
+        )
+
+    def _cancel_ring_timer(self, station_id: str) -> None:
+        """Cancel a pending ring timeout."""
+        if unsub := self._ring_timers.pop(station_id, None):
+            unsub()
+
+    def _drop_sessions(self, station_id: str) -> None:
+        """Forget call sessions a station took part in."""
+        for session_id, session in list(self._sessions.items()):
+            if station_id in (session.caller_id, session.callee_id):
+                del self._sessions[session_id]
+
     def end_call(self, client_id: str, reason: str = "hangup") -> None:
         """Terminate call for station and its peer (local or remote)."""
+        self._cancel_ring_timer(client_id)
+        self._drop_sessions(client_id)
         station = self.get_station(client_id)
         if not station or not station.current_peer_id:
             if station:
@@ -1387,6 +1446,25 @@ class SessionManager:
             return
 
         peer_id = station.current_peer_id
+        if peer_id == "all":
+            # Unanswered ring-all call: release every station still ringing
+            station.status = STATUS_IDLE
+            station.current_peer_id = None
+            for other in self._stations.values():
+                if other.current_peer_id == client_id and not other.is_remote:
+                    other.status = STATUS_IDLE
+                    other.current_peer_id = None
+                    self.send_to_station(
+                        other.station_id,
+                        {
+                            "event_type": "call_ended",
+                            "sender_id": client_id,
+                            "reason": reason,
+                        },
+                    )
+            self.broadcast_station_list()
+            return
+        self._cancel_ring_timer(peer_id)
         peer = self.get_station(peer_id)
 
         station.status = STATUS_IDLE
@@ -1445,6 +1523,23 @@ class SessionManager:
         self, sender_id: str, target_id: str, candidate: dict[str, Any]
     ) -> None:
         """Forward an ICE candidate to peer (local or remote)."""
+        if target_id == "all":
+            sender = self.get_station(sender_id)
+            if sender and sender.current_peer_id not in (None, "all"):
+                target_id = sender.current_peer_id
+            else:
+                # Ring-all offer still ringing: every ringing station buffers it
+                for other in self._stations.values():
+                    if other.current_peer_id == sender_id and not other.is_remote:
+                        self.send_to_station(
+                            other.station_id,
+                            {
+                                "event_type": "ice_candidate",
+                                "sender_id": sender_id,
+                                "candidate": candidate,
+                            },
+                        )
+                return
         target = self.get_station(target_id)
         if target and target.is_remote:
             self.hass.async_create_task(
@@ -1864,3 +1959,6 @@ class SessionManager:
 
         self._asymmetric_poll_queue.clear()
         self._stations.pop(REMOTE_PARTNER_ID, None)
+        for unsub in self._ring_timers.values():
+            unsub()
+        self._ring_timers.clear()

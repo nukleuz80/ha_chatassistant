@@ -4,6 +4,29 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.2.0] - 2026-11-24
+
+### 🔒 Security & privacy
+* **Visitor snapshots are private:** stored in `/config/chatassistant/snapshots/` with random file names and served only to logged-in users via `/api/chatassistant/snapshot/…` (the card uses signed links). Existing photos are moved out of the public `www` folder on start-up. Base64 is validated and limited to 5 MB.
+* **No script injection in the card:** one escape function for text and attributes (including quotes); images are only shown from inline JPEG/PNG/WebP data or the snapshot endpoint. Covers chat, subtitles, station list and room/remote messages.
+* **Remote endpoint hardened:** disabled when remote pairing is off, wrong secrets count towards Home Assistant's IP ban, secrets shorter than 12 characters are refused, non-string secrets no longer cause a 500, and incoming names/texts/images are validated.
+* **Stations belong to their connection:** websocket commands may only act for a station registered on the same connection; a closing old tab no longer removes a newer registration.
+
+### 🐛 Fixes
+* **Stations could never register:** the register command called a non-existent `connection.on_close`; the disconnect callback now uses the connection's subscription cleanup.
+* **House conference connects:** card and server agree on `peers` / `participants`; the joining station calls everyone already in the conference.
+* **ICE candidates are buffered** until the peer and its remote description exist; ring-all calls switch to the station that answered.
+* **Ring-all calls end cleanly:** hanging up releases every ringing station; unanswered calls end after 45 s; finished sessions are removed; the Telegram `/ca_end` button works.
+* **Card lifecycle:** camera, sockets, ringtone and the subscription are released when the card is removed; after a Home Assistant restart the station registers again automatically.
+* **Room client** no longer loops reconnecting after `disconnect()`.
+* **No runtime module reloads** (blocking, swallowed errors); websocket commands, views and services are registered once.
+
+### 🧹 Standards
+* Service actions with schemas, registered in `async_setup`; `chatassistant.call` now asks a dashboard station to dial; unknown stations raise a translated `ServiceValidationError`.
+* Manifest: correct code owner and URLs, `dependencies` / `after_dependencies`; device shows the real integration version; ringing sensor no longer uses the connectivity device class; summary sensor is unknown instead of a German placeholder and its transcript is not recorded; no message contents in logs; no unprompted import flow.
+
+---
+
 ## [2.1.1] - 2026-11-24
 
 ### 🐛 Fixes (code review of v2.1.0)

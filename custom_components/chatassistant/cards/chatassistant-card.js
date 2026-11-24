@@ -2,8 +2,25 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.1.1
+ * Version: 2.2.0
  */
+
+// HTML escaping for text and attribute values (escapes quotes too)
+const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+function caEscape(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (c) => CA_ESCAPE_MAP[c]);
+}
+
+// Only allow image sources we create ourselves: inline JPEG/PNG/WebP data,
+// blob URLs and (signed) snapshot URLs served by the integration.
+const CA_SNAPSHOT_PREFIX = '/api/chatassistant/snapshot/';
+function caSafeImageSrc(value) {
+  if (typeof value !== 'string') return '';
+  if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(value)) return value;
+  if (/^blob:/.test(value)) return value;
+  if (value.startsWith(CA_SNAPSHOT_PREFIX) && /^[A-Za-z0-9_./?=&%-]+$/.test(value)) return value;
+  return '';
+}
 
 // Safe storage utilities
 function safeGetStorage(key, fallback) {
@@ -136,29 +153,55 @@ class SignalingClient {
         stations: reg.stations,
       });
 
-      this._hass.connection.subscribeMessage((msg) => this._onEvent(msg), {
-        type: 'chatassistant/subscribe_events',
-        station_id: this._stationId,
-      });
+      // No automatic resubscribe: after a reconnect the station must
+      // register again first, which the 'ready' listener below does.
+      this._unsubscribe = await this._hass.connection.subscribeMessage(
+        (msg) => this._onEvent(msg),
+        { type: 'chatassistant/subscribe_events', station_id: this._stationId },
+        { resubscribe: false }
+      );
 
       this._subscribed = true;
+      if (!this._onReady) {
+        this._connection = this._hass.connection;
+        this._onReady = () => {
+          this._subscribed = false;
+          this._unsubscribe = null;
+          this.init().catch((err) => console.error('[ChatAssistant] Re-register failed:', err));
+        };
+        this._connection.addEventListener('ready', this._onReady);
+      }
       console.log(`[ChatAssistant] Station '${this._stationName}' (${this._stationId}) verbunden.`);
 
       try {
         const confs = await this.getConferences();
-        if (confs && confs.conferences && confs.conferences['hauskonferenz']) {
+        const house = ((confs && confs.conferences) || []).find((c) => c.conference_id === 'hauskonferenz');
+        if (house) {
           this._onEvent({
             event_type: 'conference_state_updated',
             conference_id: 'hauskonferenz',
-            participant_count: confs.conferences['hauskonferenz'].length,
-            participants: confs.conferences['hauskonferenz'],
+            participants: house.participants,
           });
         }
-      } catch (e) {}
+      } catch (e) {
+        console.debug('[ChatAssistant] Could not load conference state:', e);
+      }
     } catch (err) {
       console.error('[ChatAssistant] Signaling-Fehler:', err);
       throw err;
     }
+  }
+
+  destroy() {
+    if (this._connection && this._onReady) {
+      this._connection.removeEventListener('ready', this._onReady);
+    }
+    this._onReady = null;
+    if (this._unsubscribe) {
+      this._unsubscribe().catch((err) => console.debug('[ChatAssistant] Unsubscribe failed:', err));
+    }
+    this._unsubscribe = null;
+    this._subscribed = false;
   }
 
   async setDnd(enabled) {
@@ -325,9 +368,12 @@ class RoomSignalingClient {
         console.warn('[ChatAssistant Room] WebSocket Fehler:', err);
       };
 
+      const socket = this._ws;
       this._ws.onclose = () => {
+        if (this._ws !== socket) return; // replaced or closed on purpose
         if (this._heartbeatInterval) clearInterval(this._heartbeatInterval);
         this._heartbeatInterval = null;
+        if (this._reconnectTimer) clearTimeout(this._reconnectTimer);
         this._reconnectTimer = setTimeout(() => this.connect(), 10000);
       };
     } catch (err) {
@@ -424,8 +470,14 @@ class RoomSignalingClient {
     if (this._reconnectTimer) clearTimeout(this._reconnectTimer);
     this._reconnectTimer = null;
     if (this._ws) {
-      try { this._ws.close(); } catch (e) {}
-      this._ws = null;
+      const socket = this._ws;
+      this._ws = null; // makes the old onclose a no-op, no reconnect loop
+      socket.onclose = null;
+      socket.onmessage = null;
+      socket.onerror = null;
+      try { socket.close(); } catch (e) {
+        console.debug('[ChatAssistant] Room socket close failed:', e);
+      }
     }
   }
 }
@@ -510,6 +562,26 @@ class WebRTCManager {
     this._localStream = null;
     this._dspConfig = {};
     this._iceServers = iceServers || null;
+    // Candidates that arrive before the peer or its remote description exist
+    this._pendingCandidates = [];
+  }
+
+  _flushCandidates(peerId) {
+    const peer = this._peers.get(peerId);
+    if (!peer || !peer.pc || !peer.pc.remoteDescription) return;
+    const cutoff = Date.now() - 60000;
+    const singlePeer = this._peers.size === 1;
+    const keep = [];
+    for (const item of this._pendingCandidates) {
+      if (item.at < cutoff) continue;
+      if (item.peerId === peerId || (singlePeer && item.peerId === 'p2p_default')) {
+        peer.pc.addIceCandidate(new RTCIceCandidate(item.candidate))
+          .catch((err) => console.debug('[ChatAssistant] Buffered ICE candidate rejected:', err));
+      } else {
+        keep.push(item);
+      }
+    }
+    this._pendingCandidates = keep;
   }
 
   setIceServers(iceServers) {
@@ -627,6 +699,7 @@ class WebRTCManager {
       peer = this._peers.get(peerId);
     }
     await peer.pc.setRemoteDescription(new RTCSessionDescription(offerSdp));
+    this._flushCandidates(peerId);
     const answer = await peer.pc.createAnswer();
     await peer.pc.setLocalDescription(answer);
     return { type: answer.type, sdp: answer.sdp };
@@ -645,6 +718,9 @@ class WebRTCManager {
     }
     if (peer && peer.pc) {
       await peer.pc.setRemoteDescription(new RTCSessionDescription(answerSdp));
+      for (const [id, info] of this._peers) {
+        if (info === peer) this._flushCandidates(id);
+      }
     }
   }
 
@@ -655,13 +731,18 @@ class WebRTCManager {
       peerId = arg1;
       candidateJson = arg2;
     }
+    if (!candidateJson) return;
     let peer = this._peers.get(peerId);
     if (!peer && this._peers.size === 1) {
       peer = this._peers.values().next().value;
     }
-    if (peer && peer.pc) {
-      await peer.pc.addIceCandidate(new RTCIceCandidate(candidateJson));
+    if (!peer || !peer.pc || !peer.pc.remoteDescription) {
+      // Callee still ringing or offer/answer not applied yet: keep it
+      this._pendingCandidates.push({ peerId, candidate: candidateJson, at: Date.now() });
+      if (this._pendingCandidates.length > 200) this._pendingCandidates.shift();
+      return;
     }
+    await peer.pc.addIceCandidate(new RTCIceCandidate(candidateJson));
   }
 
   toggleMicrophone(mute) {
@@ -701,6 +782,7 @@ class WebRTCManager {
       this._localStream = null;
     }
     this.closePeers();
+    this._pendingCandidates = [];
   }
 }
 
@@ -842,16 +924,14 @@ class TranscriptionEngine {
     if (!container) return;
     container.innerHTML = this._transcripts.map((t) => `
       <div class="transcript-line ${t.sender === 'Ich' ? 'me' : 'peer'}">
-        <span class="transcript-sender">${t.sender}:</span>
+        <span class="transcript-sender">${this._escape(t.sender)}:</span>
         <span class="transcript-text">${this._escape(t.text)}</span>
       </div>
     `).join('');
   }
 
   _escape(str) {
-    const el = document.createElement('div');
-    el.innerText = str;
-    return el.innerHTML;
+    return caEscape(str);
   }
 }
 
@@ -898,7 +978,7 @@ class ChatOverlay {
             ${this._escape(m.senderName)} • ${m.time}
           </div>
           ${m.text ? `<div class="chat-text">${this._escape(m.text)}</div>` : ''}
-          ${m.image ? `<img class="chat-img" src="${m.image}" alt="Bild" />` : ''}
+          ${caSafeImageSrc(m.image) ? `<img class="chat-img" src="${caSafeImageSrc(m.image)}" alt="Bild" />` : ''}
         </div>
       `;
     }).join('');
@@ -916,9 +996,7 @@ class ChatOverlay {
   }
 
   _escape(str) {
-    const el = document.createElement('div');
-    el.innerText = str;
-    return el.innerHTML;
+    return caEscape(str);
   }
 }
 
@@ -1030,15 +1108,41 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   set hass(hass) {
-    const firstInit = !this._hass;
     this._hass = hass;
-
-    if (firstInit && hass && hass.connection) {
+    if (this._signaling) this._signaling._hass = hass;
+    if (!this._modulesReady && hass && hass.connection && this.isConnected) {
       this._initModules();
     }
   }
 
+  connectedCallback() {
+    if (!this._modulesReady && this._hass && this._hass.connection) {
+      this._initModules();
+    }
+  }
+
+  disconnectedCallback() {
+    // Card removed (view change, dashboard edit): release camera, sockets,
+    // ringtone and the backend subscription.
+    if (!this._modulesReady) return;
+    this._modulesReady = false;
+    if (this._audioSynth) this._audioSynth.stop();
+    if (this._transcription) this._transcription.stop();
+    if (this._webrtc) this._webrtc.close();
+    if (this._roomClient) {
+      this._roomClient.disconnect();
+      this._roomClient = null;
+    }
+    if (this._signaling) {
+      this._signaling.destroy();
+      this._signaling = null;
+    }
+    this._call = null;
+    this._isConference = false;
+  }
+
   _initModules() {
+    this._modulesReady = true;
     this._signaling = new SignalingClient(
       this._hass,
       this._stationId,
@@ -1243,6 +1347,17 @@ class ChatAssistantCard extends HTMLElement {
         this._handleCallRejected(event);
         break;
 
+      case 'dial_request': {
+        // Triggered by the chatassistant.call service action
+        if (this._call || this._isConference) break;
+        const target = event.target_id === 'all'
+          ? null
+          : (this._stations || []).find((st) => st.station_id === event.target_id);
+        const targetName = target ? target.name : 'Alle Stationen (Rundumruf)';
+        this._startCall(event.target_id, targetName, event.call_mode === 'audio' ? 'audio' : 'video');
+        break;
+      }
+
       case 'call_claimed_by_peer':
         this._audioSynth.stop();
         this._call = null;
@@ -1277,7 +1392,7 @@ class ChatAssistantCard extends HTMLElement {
 
       case 'conference_state_updated':
         if (event.conference_id === 'hauskonferenz' || !this._conferenceId || event.conference_id === this._conferenceId) {
-          this._activeConferenceParticipants = event.participant_count || 0;
+          this._activeConferenceParticipants = Number(event.participants) || 0;
           this._updateConferenceBanner();
         }
         break;
@@ -1427,6 +1542,10 @@ class ChatAssistantCard extends HTMLElement {
   async _handleCallAnswered(event) {
     if (!this._call) return;
     this._callStartTime = Date.now();
+    if (event.callee_id && this._call.peerId === 'all') {
+      // Ring-all call: talk to the station that picked up from now on
+      this._call.peerId = event.callee_id;
+    }
     try {
       await this._webrtc.handleAnswer(event.sdp);
       this._call.state = 'connected';
@@ -1527,10 +1646,9 @@ class ChatAssistantCard extends HTMLElement {
 
       if (this._signaling) {
         const res = await this._signaling.joinConference(conferenceId);
-        if (res && res.existing_peers && res.existing_peers.length > 0) {
-          for (const peer of res.existing_peers) {
-            await this._initiateConferenceMeshPeer(peer.station_id, peer.name);
-          }
+        // The joining station calls everyone already in the conference
+        for (const peer of (res && res.peers) || []) {
+          await this._initiateConferenceMeshPeer(peer.peer_id, peer.peer_name);
         }
       }
     } catch (err) {
@@ -2771,7 +2889,7 @@ class ChatAssistantCard extends HTMLElement {
               <button id="btnToggleDnd" class="chip-btn ${this._isDnd ? 'dnd-active' : ''}" title="Bitte nicht stören (Ruhemodus)">
                 ${this._isDnd ? '🌙 DND An' : '🔔 DND Aus'}
               </button>
-              <div class="station-badge" id="stationBadge">📍 ${this._stationName}</div>
+              <div class="station-badge" id="stationBadge">📍 ${this._escape(this._stationName)}</div>
             </div>
           </div>
 
@@ -2994,10 +3112,10 @@ class ChatAssistantCard extends HTMLElement {
                   </div>
                 </div>
                 <div class="btn-row">
-                  <button class="btn-audio" data-audio="${s.station_id}" data-name="${s.name}" ${s.status !== 'idle' ? 'disabled' : ''}>
+                  <button class="btn-audio" data-audio="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" ${s.status !== 'idle' ? 'disabled' : ''}>
                     🎙️ Audio
                   </button>
-                  <button class="btn-video" data-video="${s.station_id}" data-name="${s.name}" ${s.status !== 'idle' ? 'disabled' : ''}>
+                  <button class="btn-video" data-video="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" ${s.status !== 'idle' ? 'disabled' : ''}>
                     📹 Video
                   </button>
                 </div>
@@ -3061,15 +3179,15 @@ class ChatAssistantCard extends HTMLElement {
               else if (h.status === 'quick_reply') statusLabel = 'Schnellantwort';
 
               const hasSnap = Boolean(h.snapshotUrl || h.snapshotData);
-              const snapSrc = h.snapshotUrl || h.snapshotData || '';
+              const snapSrc = this._snapshotSrc(h);
 
               return `
-                <div class="history-item" data-id="${h.id}" style="flex-direction: column; align-items: stretch; gap: 6px;">
+                <div class="history-item" data-id="${this._escape(h.id)}" style="flex-direction: column; align-items: stretch; gap: 6px;">
                   <div style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
                     <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
                       ${hasSnap ? `
-                        <div class="history-thumb-wrap" data-snap-id="${h.id}" title="Klicken für Großansicht">
-                          <img src="${snapSrc}" class="history-thumb" alt="Schnappschuss" />
+                        <div class="history-thumb-wrap" data-snap-id="${this._escape(h.id)}" title="Klicken für Großansicht">
+                          ${snapSrc ? `<img src="${snapSrc}" class="history-thumb" alt="Schnappschuss" />` : ''}
                           <div class="thumb-badge">🔍</div>
                         </div>
                       ` : `
@@ -3091,7 +3209,7 @@ class ChatAssistantCard extends HTMLElement {
                         ${statusLabel}
                       </span>
                       ${hasSnap ? `
-                        <button class="btn-snap-view" data-snap-id="${h.id}" title="Großansicht öffnen" style="background: none; border: none; cursor: pointer; font-size: 0.95rem; padding: 3px 6px; color: var(--ca-subtext);">
+                        <button class="btn-snap-view" data-snap-id="${this._escape(h.id)}" title="Großansicht öffnen" style="background: none; border: none; cursor: pointer; font-size: 0.95rem; padding: 3px 6px; color: var(--ca-subtext);">
                           🖼️
                         </button>
                       ` : ''}
@@ -3234,7 +3352,7 @@ class ChatAssistantCard extends HTMLElement {
               </div>
 
               <div style="width: 100%; border-radius: 12px; overflow: hidden; background: #000; display: flex; justify-content: center; align-items: center; max-height: 380px; border: 1px solid rgba(255, 255, 255, 0.1);">
-                <img src="${this._activeSnapshotModal.snapshotUrl || this._activeSnapshotModal.snapshotData}" style="max-width: 100%; max-height: 380px; object-fit: contain;" alt="Schnappschuss" />
+                <img src="${this._snapshotSrc(this._activeSnapshotModal)}" style="max-width: 100%; max-height: 380px; object-fit: contain;" alt="Schnappschuss" />
               </div>
 
               <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
@@ -3243,7 +3361,7 @@ class ChatAssistantCard extends HTMLElement {
                   ${this._activeSnapshotModal.duration > 0 ? ` (${this._activeSnapshotModal.duration}s)` : ''}
                 </span>
                 <div style="display: flex; gap: 8px;">
-                  <a href="${this._activeSnapshotModal.snapshotUrl || this._activeSnapshotModal.snapshotData}" download="visitor_${this._activeSnapshotModal.timestamp}.jpg" class="chip-btn" style="text-decoration: none; display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; color: white;">
+                  <a href="${this._snapshotSrc(this._activeSnapshotModal)}" download="visitor_${Number(this._activeSnapshotModal.timestamp) || 0}.jpg" class="chip-btn" style="text-decoration: none; display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; color: white;">
                     ⬇️ Speichern
                   </a>
                   <button id="btnDeleteSnapshotModal" class="chip-btn" style="background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.4); color: #f87171; padding: 6px 12px;">
@@ -3711,9 +3829,35 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _escape(text) {
-    const div = document.createElement('div');
-    div.innerText = text || '';
-    return div.innerHTML;
+    return caEscape(text);
+  }
+
+  /**
+   * Snapshots need a logged-in request; <img> cannot send the token, so
+   * the card asks Home Assistant for a signed URL and caches it.
+   */
+  _snapshotSrc(item) {
+    if (!item) return '';
+    const url = item.snapshotUrl;
+    if (url && url.startsWith(CA_SNAPSHOT_PREFIX)) {
+      this._signedSnapshots = this._signedSnapshots || new Map();
+      const cached = this._signedSnapshots.get(url);
+      if (cached && cached.expires > Date.now()) return caSafeImageSrc(cached.path);
+      if ((!cached || !cached.pending) && this._hass) {
+        this._signedSnapshots.set(url, { pending: true, expires: 0, path: '' });
+        this._hass.callWS({ type: 'auth/sign_path', path: url, expires: 3600 })
+          .then((res) => {
+            this._signedSnapshots.set(url, { path: res.path, expires: Date.now() + 3300 * 1000 });
+            this._updateView();
+          })
+          .catch((err) => {
+            console.warn('[ChatAssistant] Could not sign snapshot URL:', err);
+            this._signedSnapshots.delete(url);
+          });
+      }
+      return '';
+    }
+    return caSafeImageSrc(item.snapshotData);
   }
 
   getCardSize() {
@@ -3732,7 +3876,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.1.1 geladen ',
+    '%c CHATASSISTANT %c v2.2.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

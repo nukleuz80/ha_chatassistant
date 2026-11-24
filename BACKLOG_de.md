@@ -32,20 +32,20 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 
 | Prio | Befund | Ort | Status |
 | :--- | :--- | :--- | :--- |
-| **P1 – Sicherheit** | XSS: Absendername und Bild-URL aus Raum-/Remote-Nachrichten unescaped im `innerHTML`; `_escape` maskiert keine Anführungszeichen | `chatassistant-card.js:836, 880, 2960` | 🔴 Offen |
-| **P1 – Datenschutz** | Besucherfotos unter `/local/chatassistant/history/` ohne Login abrufbar, Dateiname = Zeitstempel vom Client | `websocket.py:369-399` | 🔴 Offen |
-| **P1 – Sicherheit** | Remote-Endpunkt: kein IP-Ban bei falschem Secret, 500 bei Nicht-String-Secret, aktiv auch bei `remote_enabled=False`, Felder unvalidiert | `views.py:26-60` | 🔴 Offen |
-| **P1 – Sicherheit** | Fremde Verbindung kann Station abmelden; WS-Befehle vertrauen `sender_id`/`station_id` vom Client; `delete_snapshot` ohne Admin-Prüfung | `session_manager.py:693-725`, `websocket.py` | 🔴 Offen |
-| **P1 – Bug** | Hauskonferenz: Feldnamen Server/Karte passen nicht (`peers`/`existing_peers`, `participants`/`participant_count`, Liste/Dict) | `chatassistant-card.js:147, 1259, 1513`, `session_manager.py:744` | 🔴 Offen |
-| **P2 – Bug** | ICE-Kandidaten ohne Puffer vor `setRemoteDescription`; beim Rundumruf bleibt `peerId='all'` | `chatassistant-card.js:642, 1344` | 🔴 Offen |
-| **P2 – Bug** | Rundumruf: Stationen bleiben „besetzt“; kein Ring-Timeout; `/ca_end` wirkungslos; `_sessions` wächst unbegrenzt | `session_manager.py:1287-1304` | 🔴 Offen |
-| **P2 – Bug** | `importlib.reload` aller Module bei jedem Setup (blockierend, verschluckt Fehler) | `__init__.py:26-51` | 🔴 Offen |
+| **P1 – Sicherheit** | XSS: Absendername und Bild-URL aus Raum-/Remote-Nachrichten unescaped im `innerHTML`; `_escape` maskiert keine Anführungszeichen | `chatassistant-card.js:836, 880, 2960` | ✅ Erledigt (v2.2.0) |
+| **P1 – Datenschutz** | Besucherfotos unter `/local/chatassistant/history/` ohne Login abrufbar, Dateiname = Zeitstempel vom Client | `websocket.py:369-399` | ✅ Erledigt (v2.2.0) |
+| **P1 – Sicherheit** | Remote-Endpunkt: kein IP-Ban bei falschem Secret, 500 bei Nicht-String-Secret, aktiv auch bei `remote_enabled=False`, Felder unvalidiert | `views.py:26-60` | ✅ Erledigt (v2.2.0) |
+| **P1 – Sicherheit** | Fremde Verbindung kann Station abmelden; WS-Befehle vertrauen `sender_id`/`station_id` vom Client; `delete_snapshot` ohne Admin-Prüfung | `session_manager.py:693-725`, `websocket.py` | ✅ Erledigt (v2.2.0) |
+| **P1 – Bug** | Hauskonferenz: Feldnamen Server/Karte passen nicht (`peers`/`existing_peers`, `participants`/`participant_count`, Liste/Dict) | `chatassistant-card.js:147, 1259, 1513`, `session_manager.py:744` | ✅ Erledigt (v2.2.0) |
+| **P2 – Bug** | ICE-Kandidaten ohne Puffer vor `setRemoteDescription`; beim Rundumruf bleibt `peerId='all'` | `chatassistant-card.js:642, 1344` | ✅ Erledigt (v2.2.0) |
+| **P2 – Bug** | Rundumruf: Stationen bleiben „besetzt“; kein Ring-Timeout; `/ca_end` wirkungslos; `_sessions` wächst unbegrenzt | `session_manager.py:1287-1304` | ✅ Erledigt (v2.2.0) |
+| **P2 – Bug** | `importlib.reload` aller Module bei jedem Setup (blockierend, verschluckt Fehler) | `__init__.py:26-51` | ✅ Erledigt (v2.2.0) |
 | **P2 – Bug** | ~~Unload räumt Messenger-Listener und Stationen nicht ab~~ (v2.1.0/v2.1.1) | `__init__.py:118`, `session_manager.py:230-473` | ✅ Erledigt |
-| **P2 – Bug** | Karte ohne `disconnectedCallback`; nach HA-Neustart keine Neuanmeldung | `chatassistant-card.js` | 🔴 Offen |
-| **P2 – Bug** | Room-Client: Reconnect-Schleife durch altes `onclose` | `chatassistant-card.js:326, 419` | 🔴 Offen |
-| **P3 – Bug** | Services ohne Schema, Service `call` ohne Funktion | `__init__.py:79-110` | 🔴 Offen |
-| **P3 – Hygiene** | `sync_to_ha.sh` löscht Besucherfotos (`--delete` ohne `--exclude=history`) und überschreibt deployte `const.py` | `sync_to_ha.sh:6-7` | 🔴 Offen |
-| **P3 – Standard** | Übersetzungen (en.json ohne `options`, deutsche Quelle, fest codierte Texte), `except: pass`, keine HA-Exceptions, `sw_version` fest, Klingel-Sensor mit `CONNECTIVITY`, Transkript in Attributen, manifest (`codeowners`, URLs, `dependencies`), ungefragter Import-Flow, feste Farben, Karte nicht per Integration ausgeliefert, tote `cards/modules` | diverse | 🔴 Offen |
+| **P2 – Bug** | Karte ohne `disconnectedCallback`; nach HA-Neustart keine Neuanmeldung | `chatassistant-card.js` | ✅ Erledigt (v2.2.0) |
+| **P2 – Bug** | Room-Client: Reconnect-Schleife durch altes `onclose` | `chatassistant-card.js:326, 419` | ✅ Erledigt (v2.2.0) |
+| **P3 – Bug** | Services ohne Schema, Service `call` ohne Funktion | `__init__.py:79-110` | ✅ Erledigt (v2.2.0) |
+| **P3 – Hygiene** | `sync_to_ha.sh` löscht Besucherfotos (`--delete` ohne `--exclude=history`) und überschreibt deployte `const.py` | `sync_to_ha.sh:6-7` | ✅ Erledigt (v2.2.0) |
+| **P3 – Standard** | Übersetzungen (en.json ohne `options`, deutsche Quelle, fest codierte Texte), `except: pass`, keine HA-Exceptions, `sw_version` fest, Klingel-Sensor mit `CONNECTIVITY`, Transkript in Attributen, manifest (`codeowners`, URLs, `dependencies`), ungefragter Import-Flow, feste Farben, Karte nicht per Integration ausgeliefert, tote `cards/modules` | diverse | 🟡 Teilweise (v2.2.0: en.json-Optionen, Exceptions, sw_version, Geräteklasse, Transkript, Manifest, Import-Flow) |
 
 | **P2 – Bug** | Asymmetrischer Modus im CGNAT-Fall: erreichbare Seite puffert nur nach gescheitertem Versand, ohne `remote_url` keine Partner-Station; HTTP-Fehler (502/530) werden nicht gepuffert | `session_manager.py` (`async_send_to_remote`, `sync_remote_station`) | 🔴 Offen |
 | **P2 – Sicherheit** | TURN-Zugangsdaten statisch und an jeden angemeldeten Nutzer; besser zeitlich begrenzte Credentials (coturn `use-auth-secret`) | `websocket.py:91`, `session_manager.py` (`get_ice_servers`) | 🔴 Offen |

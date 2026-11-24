@@ -76,5 +76,10 @@
         "custom": "Custom URL"
       }
     }
+  },
+  "exceptions": {
+    "unknown_station": {
+      "message": "Station {station_id} is not connected."
+    }
   }
 }

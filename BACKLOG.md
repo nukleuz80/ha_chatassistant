@@ -32,20 +32,20 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 
 | Prio | Finding | Location | Status |
 | :--- | :--- | :--- | :--- |
-| **P1 – Security** | XSS: sender name and image URL from room/remote messages unescaped in `innerHTML`; `_escape` does not escape quotes | `chatassistant-card.js:836, 880, 2960` | 🔴 Open |
-| **P1 – Privacy** | Visitor snapshots under `/local/chatassistant/history/` reachable without login, file name = client timestamp | `websocket.py:369-399` | 🔴 Open |
-| **P1 – Security** | Remote endpoint: no IP ban on wrong secret, 500 on non-string secret, active even with `remote_enabled=False`, fields unvalidated | `views.py:26-60` | 🔴 Open |
-| **P1 – Security** | Foreign connection can unregister a station; WS commands trust client `sender_id`/`station_id`; `delete_snapshot` not admin-only | `session_manager.py:693-725`, `websocket.py` | 🔴 Open |
-| **P1 – Bug** | House conference: server/card field names mismatch (`peers`/`existing_peers`, `participants`/`participant_count`, list/dict) | `chatassistant-card.js:147, 1259, 1513`, `session_manager.py:744` | 🔴 Open |
-| **P2 – Bug** | ICE candidates not buffered before `setRemoteDescription`; ring-all call keeps `peerId='all'` | `chatassistant-card.js:642, 1344` | 🔴 Open |
-| **P2 – Bug** | Ring-all: stations stay busy; no ring timeout; `/ca_end` no-op; `_sessions` grows unbounded | `session_manager.py:1287-1304` | 🔴 Open |
-| **P2 – Bug** | `importlib.reload` of all modules on every setup (blocking, swallows errors) | `__init__.py:26-51` | 🔴 Open |
+| **P1 – Security** | XSS: sender name and image URL from room/remote messages unescaped in `innerHTML`; `_escape` does not escape quotes | `chatassistant-card.js:836, 880, 2960` | ✅ Done (v2.2.0) |
+| **P1 – Privacy** | Visitor snapshots under `/local/chatassistant/history/` reachable without login, file name = client timestamp | `websocket.py:369-399` | ✅ Done (v2.2.0) |
+| **P1 – Security** | Remote endpoint: no IP ban on wrong secret, 500 on non-string secret, active even with `remote_enabled=False`, fields unvalidated | `views.py:26-60` | ✅ Done (v2.2.0) |
+| **P1 – Security** | Foreign connection can unregister a station; WS commands trust client `sender_id`/`station_id`; `delete_snapshot` not admin-only | `session_manager.py:693-725`, `websocket.py` | ✅ Done (v2.2.0) |
+| **P1 – Bug** | House conference: server/card field names mismatch (`peers`/`existing_peers`, `participants`/`participant_count`, list/dict) | `chatassistant-card.js:147, 1259, 1513`, `session_manager.py:744` | ✅ Done (v2.2.0) |
+| **P2 – Bug** | ICE candidates not buffered before `setRemoteDescription`; ring-all call keeps `peerId='all'` | `chatassistant-card.js:642, 1344` | ✅ Done (v2.2.0) |
+| **P2 – Bug** | Ring-all: stations stay busy; no ring timeout; `/ca_end` no-op; `_sessions` grows unbounded | `session_manager.py:1287-1304` | ✅ Done (v2.2.0) |
+| **P2 – Bug** | `importlib.reload` of all modules on every setup (blocking, swallows errors) | `__init__.py:26-51` | ✅ Done (v2.2.0) |
 | **P2 – Bug** | ~~Unload does not remove messenger listeners and stations~~ (v2.1.0/v2.1.1) | `__init__.py:118`, `session_manager.py:230-473` | ✅ Done |
-| **P2 – Bug** | Card has no `disconnectedCallback`; no re-register after HA restart | `chatassistant-card.js` | 🔴 Open |
-| **P2 – Bug** | Room client reconnect loop via stale `onclose` | `chatassistant-card.js:326, 419` | 🔴 Open |
-| **P3 – Bug** | Services without schema, `call` service does nothing | `__init__.py:79-110` | 🔴 Open |
-| **P3 – Hygiene** | `sync_to_ha.sh` deletes visitor snapshots (`--delete` without `--exclude=history`) and overwrites deployed `const.py` | `sync_to_ha.sh:6-7` | 🔴 Open |
-| **P3 – Standards** | Translations (en.json missing `options`, German source, hardcoded texts), `except: pass`, no HA exceptions, hardcoded `sw_version`, doorbell sensor uses `CONNECTIVITY`, transcript in attributes, manifest (`codeowners`, URLs, `dependencies`), unprompted import flow, hardcoded colors, card not served by the integration, dead `cards/modules` | various | 🔴 Open |
+| **P2 – Bug** | Card has no `disconnectedCallback`; no re-register after HA restart | `chatassistant-card.js` | ✅ Done (v2.2.0) |
+| **P2 – Bug** | Room client reconnect loop via stale `onclose` | `chatassistant-card.js:326, 419` | ✅ Done (v2.2.0) |
+| **P3 – Bug** | Services without schema, `call` service does nothing | `__init__.py:79-110` | ✅ Done (v2.2.0) |
+| **P3 – Hygiene** | `sync_to_ha.sh` deletes visitor snapshots (`--delete` without `--exclude=history`) and overwrites deployed `const.py` | `sync_to_ha.sh:6-7` | ✅ Done (v2.2.0) |
+| **P3 – Standards** | Translations (en.json missing `options`, German source, hardcoded texts), `except: pass`, no HA exceptions, hardcoded `sw_version`, doorbell sensor uses `CONNECTIVITY`, transcript in attributes, manifest (`codeowners`, URLs, `dependencies`), unprompted import flow, hardcoded colors, card not served by the integration, dead `cards/modules` | various | 🟡 Partly (v2.2.0: en.json options, exceptions, sw_version, device class, transcript, manifest, import flow) |
 
 | **P2 – Bug** | Asymmetric mode in the CGNAT case: reachable side only buffers after a failed send, no partner station without `remote_url`; HTTP errors (502/530) are not buffered | `session_manager.py` (`async_send_to_remote`, `sync_remote_station`) | 🔴 Open |
 | **P2 – Security** | TURN credentials are static and go to every logged-in user; prefer time-limited credentials (coturn `use-auth-secret`) | `websocket.py:91`, `session_manager.py` (`get_ice_servers`) | 🔴 Open |

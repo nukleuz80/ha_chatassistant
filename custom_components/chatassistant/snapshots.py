@@ -1,0 +1,89 @@
+"""Visitor snapshot storage for ChatAssistant (blocking helpers, run in executor)."""
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+import re
+import secrets
+import time
+
+from homeassistant.core import HomeAssistant
+
+from .const import (
+    SNAPSHOT_DIR,
+    SNAPSHOT_FILENAME_RE,
+    SNAPSHOT_MAX_FILES,
+    SNAPSHOT_URL_PREFIX,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+_LEGACY_DIR = ("www", "chatassistant", "history")
+
+
+def snapshot_dir(hass: HomeAssistant) -> Path:
+    """Return the private snapshot directory."""
+    return Path(hass.config.path(*SNAPSHOT_DIR))
+
+
+def snapshot_path(hass: HomeAssistant, filename: str) -> Path | None:
+    """Return the path of a snapshot, or None for an invalid name."""
+    if not re.match(SNAPSHOT_FILENAME_RE, filename):
+        return None
+    return snapshot_dir(hass) / filename
+
+
+def save_snapshot(hass: HomeAssistant, image: bytes) -> tuple[str, Path]:
+    """Store a snapshot under a random name and prune old ones."""
+    directory = snapshot_dir(hass)
+    directory.mkdir(parents=True, exist_ok=True)
+    filename = f"snap_{int(time.time() * 1000)}_{secrets.token_hex(8)}.jpg"
+    path = directory / filename
+    path.write_bytes(image)
+
+    files = sorted(directory.glob("snap_*.jpg"), key=lambda p: p.stat().st_mtime)
+    for old in files[:-SNAPSHOT_MAX_FILES]:
+        try:
+            old.unlink()
+        except OSError as err:
+            _LOGGER.warning("Could not prune snapshot %s: %s", old, err)
+    return filename, path
+
+
+def delete_snapshot(hass: HomeAssistant, filename: str) -> bool:
+    """Delete a snapshot; return True when a file was removed."""
+    path = snapshot_path(hass, filename)
+    if path is None or not path.is_file():
+        return False
+    try:
+        path.unlink()
+    except OSError as err:
+        _LOGGER.warning("Could not delete snapshot %s: %s", path, err)
+        return False
+    return True
+
+
+def snapshot_url(filename: str) -> str:
+    """Return the authenticated URL path of a snapshot."""
+    return f"{SNAPSHOT_URL_PREFIX}{filename}"
+
+
+def migrate_legacy_snapshots(hass: HomeAssistant) -> None:
+    """Move snapshots out of the public /config/www folder (pre 2.2.0)."""
+    legacy = Path(hass.config.path(*_LEGACY_DIR))
+    if not legacy.is_dir():
+        return
+    target = snapshot_dir(hass)
+    moved = 0
+    for old in legacy.glob("snap_*.jpg"):
+        target.mkdir(parents=True, exist_ok=True)
+        new = target / f"snap_{int(old.stat().st_mtime * 1000)}_{secrets.token_hex(8)}.jpg"
+        try:
+            old.replace(new)
+            moved += 1
+        except OSError as err:
+            _LOGGER.warning("Could not move legacy snapshot %s: %s", old, err)
+    if moved:
+        _LOGGER.info(
+            "Moved %d visitor snapshots out of the public www folder", moved
+        )

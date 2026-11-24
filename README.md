@@ -5,7 +5,7 @@
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
 **Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.1.1-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.2.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
@@ -57,7 +57,7 @@
   * Predefined 1-click quick responses (`📦 Leave package`, `⏳ Coming soon`, `🚫 Later`).
 * **📸 Visitor Snapshot Archive & GDPR History (v1.5):**
   * Automatic snapshot capture upon call acceptance plus a manual in-call `📸` snapshot button.
-  * Local GDPR-compliant storage (`/local/chatassistant/history/`) with auto-pruning (max 50 photos) and a lightbox viewer with zoom, download, and instant deletion.
+  * Local GDPR-compliant storage (`/config/chatassistant/snapshots/`, login required) with auto-pruning (max 50 photos) and a lightbox viewer with zoom, download, and instant deletion.
 * **🌙 Do Not Disturb (DND) & Sleep Mode (v1.4):**
   * 1-click DND toggle button, visual status badge, and automatic exclusion from broadcast calls.
 * **📱 Mobile Companion Push Wakeup (v1.4):**
@@ -195,7 +195,8 @@ Connect any smart lock, relay, or buzzer:
 
 ### 2. GDPR-Compliant Visitor Snapshot Archive
 * An automated snapshot is saved when a video call is accepted. A manual `📸` button is also available during the call.
-* Images are saved locally under `/config/www/chatassistant/history/` (no third-party cloud storage).
+* Images are saved locally under `/config/chatassistant/snapshots/` (no third-party cloud storage) and are only served to logged-in users (`/api/chatassistant/snapshot/…`, signed links). Since v2.2.0 they no longer live in the public `www` folder; older photos are moved automatically on start-up.
+* To send photos to Telegram, allow the folder: `homeassistant: allowlist_external_dirs: [/config/chatassistant]` in `configuration.yaml`.
 * Automatic rolling pruning retains a maximum of 50 snapshots to conserve storage space.
 * In the **`📜 History`** tab, click any thumbnail to open the Lightbox modal with full zoom, download (`⬇️ Save`), or immediate GDPR deletion (`🗑️ Delete`).
 
@@ -342,7 +343,7 @@ For advanced administrators who wish to maintain a permanent direct HTTPS signal
 1. Copy `custom_components/chatassistant/` into `/config/custom_components/chatassistant/`.
 2. Copy `custom_components/chatassistant/cards/` into `/config/www/chatassistant/`.
 3. Register the Lovelace resource under **Settings → Dashboards → Resources**:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.1.1`
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.2.0`
    * **Type:** `JavaScript Module`
 4. Restart Home Assistant.
 

@@ -9,6 +9,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.loader import async_get_loaded_integration
 
 from .const import DOMAIN, SIGNAL_STATION_UPDATED, SIGNAL_SUMMARY_UPDATED, STATUS_CONNECTED
 from .session_manager import SessionManager
@@ -49,7 +50,7 @@ class ChatAssistantBaseSensor(SensorEntity):
             name="ChatAssistant Hub",
             manufacturer="Home Assistant Community",
             model="ChatAssistant E2EE Intercom",
-            sw_version="1.0.0",
+            sw_version=str(async_get_loaded_integration(self.hass, DOMAIN).version),
         )
 
     async def async_added_to_hass(self) -> None:
@@ -119,6 +120,7 @@ class ChatAssistantLastCallSummarySensor(ChatAssistantBaseSensor):
 
     _attr_translation_key = "last_call_summary"
     _attr_icon = "mdi:text-box-sparkles"
+    _unrecorded_attributes = frozenset({"summary", "transcript"})
 
     def __init__(self, manager: SessionManager, entry_id: str) -> None:
         super().__init__(manager, entry_id)
@@ -136,18 +138,18 @@ class ChatAssistantLastCallSummarySensor(ChatAssistantBaseSensor):
         )
 
     @property
-    def native_value(self) -> str:
-        """Return the AI summary text (or empty if none)."""
+    def native_value(self) -> str | None:
+        """Return the AI summary text (unknown until a summary exists)."""
         summary_info = self._manager.last_call_summary
         if not summary_info:
-            return "Keine Zusammenfassung"
+            return None
         text = str(summary_info.get("summary", "")).strip()
-        # Limit native state string to 255 chars for HA core state database
-        return (text[:250] + "...") if len(text) > 255 else (text or "Keine Zusammenfassung")
+        # State strings are limited to 255 characters
+        return (text[:250] + "...") if len(text) > 255 else (text or None)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return detailed summary attributes."""
+        """Return detailed summary attributes (transcript is not recorded)."""
         info = self._manager.last_call_summary or {}
         return {
             "summary": info.get("summary", ""),

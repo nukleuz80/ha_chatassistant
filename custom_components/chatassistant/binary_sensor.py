@@ -3,15 +3,13 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.components.binary_sensor import (
-    BinarySensorDeviceClass,
-    BinarySensorEntity,
-)
+from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.loader import async_get_loaded_integration
 
 from .const import DOMAIN, SIGNAL_STATION_UPDATED, STATUS_RINGING
 from .session_manager import SessionManager
@@ -33,7 +31,6 @@ class ChatAssistantRingingBinarySensor(BinarySensorEntity):
     _attr_has_entity_name = True
     _attr_translation_key = "ringing"
     _attr_icon = "mdi:phone-ring"
-    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
 
     def __init__(self, manager: SessionManager, entry_id: str) -> None:
         self._manager = manager
@@ -48,7 +45,7 @@ class ChatAssistantRingingBinarySensor(BinarySensorEntity):
             name="ChatAssistant Hub",
             manufacturer="Home Assistant Community",
             model="ChatAssistant E2EE Intercom",
-            sw_version="1.0.0",
+            sw_version=str(async_get_loaded_integration(self.hass, DOMAIN).version),
         )
 
     @property

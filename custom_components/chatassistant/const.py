@@ -79,3 +79,10 @@ CONF_ASYMMETRIC_REVERSE = "asymmetric_reverse"
 # Signals buffered for a polling (asymmetric) remote partner
 POLL_QUEUE_MAX = 100
 POLL_QUEUE_TTL = 30  # seconds
+
+# Visitor snapshots: stored outside /config/www and served only to logged-in users
+SNAPSHOT_DIR = ("chatassistant", "snapshots")
+SNAPSHOT_URL_PREFIX = "/api/chatassistant/snapshot/"
+SNAPSHOT_MAX_FILES = 50
+SNAPSHOT_MAX_BYTES = 5 * 1024 * 1024
+SNAPSHOT_FILENAME_RE = r"^snap_[0-9]+_[0-9a-f]{16}\.jpg$"

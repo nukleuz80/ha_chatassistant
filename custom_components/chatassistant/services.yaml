@@ -4,7 +4,8 @@ call:
   fields:
     caller_id:
       name: Anrufer-ID
-      description: ID der anrufenden Station oder 'System'.
+      description: ID der Dashboard-Station, die den Anruf aufbaut.
+      required: true
       example: 'wandtablet_flur'
       selector:
         text:
@@ -15,6 +16,15 @@ call:
       example: 'all'
       selector:
         text:
+    call_mode:
+      name: Anrufart
+      description: video oder audio.
+      default: video
+      selector:
+        select:
+          options:
+            - video
+            - audio
 
 set_dnd:
   name: Bitte nicht stören (Ruhemodus) umschalten

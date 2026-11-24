@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.1.1-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.2.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -57,7 +57,7 @@
   * Vordefinierte 1-Klick-Schnellantworten (`📦 Paket ablegen`, `⏳ Komme gleich`, `🚫 Später`).
 * **📸 Besucher-Schnappschuss-Archiv & DSGVO-Historie (v1.5):**
   * Automatische Standbild-Erfassung bei Anrufannahme sowie manuelle `📸`-Taste im Gespräch.
-  * Lokale DSGVO-konforme Speicherung (`/local/chatassistant/history/`) mit Auto-Pruning (max. 50 Bilder) und Lightbox-Zoom/Download/Lösch-Modal.
+  * Lokale DSGVO-konforme Speicherung (`/config/chatassistant/snapshots/`, nur mit Login abrufbar) mit Auto-Pruning (max. 50 Bilder) und Lightbox-Zoom/Download/Lösch-Modal.
 * **🌙 „Bitte nicht stören“ (DND) & Ruhemodus (v1.4):**
   * 1-Klick DND-Schalter, optisches Ruhemodus-Badge und automatischer Ausschluss aus Rundumrufen.
 * **📱 Mobile Companion Push-Aufweckung (v1.4):**
@@ -195,7 +195,8 @@ Verknüpfe jedes smarte Schloss, jedes Relais oder jeden Summer:
 
 ### 2. DSGVO-konformes Besucher-Schnappschuss-Archiv
 * Bei jedem Videoanruf wird automatisch ein Standbild erfasst. Zudem steht während des Gesprächs eine manuelle `📸`-Taste bereit.
-* Die Bilder werden lokal unter `/config/www/chatassistant/history/` abgelegt (keine Fremdserver).
+* Die Bilder werden lokal unter `/config/chatassistant/snapshots/` abgelegt (keine Fremdserver) und nur an angemeldete Nutzer ausgeliefert (`/api/chatassistant/snapshot/…`, signierte Links). Seit v2.2.0 liegen sie nicht mehr im öffentlichen `www`-Ordner; ältere Fotos werden beim Start automatisch verschoben.
+* Für den Foto-Versand an Telegram muss der Ordner erlaubt sein: `homeassistant: allowlist_external_dirs: [/config/chatassistant]` in der `configuration.yaml`.
 * Ein automatisches Rollen-Pruning beschränkt den Speicherplatz auf maximal 50 Schnappschüsse.
 * Im Reiter **`📜 Verlauf`** lassen sich Bilder per Klick in einem Lightbox-Modal mit Vollbild-Zoom öffnen, als JPEG herunterladen (`⬇️ Speichern`) oder sofort DSGVO-konform löschen (`🗑️ Löschen`).
 
@@ -342,7 +343,7 @@ Für Power-User, die zwei Home-Assistant-Instanzen dauerhaft über einen direkte
 1. Ordner `custom_components/chatassistant/` nach `/config/custom_components/chatassistant/` kopieren.
 2. Den Kartenordner `custom_components/chatassistant/cards/` nach `/config/www/chatassistant/` ablegen.
 3. In Home Assistant unter **Dashboards → Ressourcen** eintragen:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.1.1`
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.2.0`
    * **Typ:** `JavaScript-Modul`
 4. Home Assistant neu starten.
 

@@ -4,6 +4,29 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.2.0] - 2026-11-24
+
+### 🔒 Sicherheit & Datenschutz
+* **Besucherfotos sind privat:** Ablage in `/config/chatassistant/snapshots/` mit zufälligen Dateinamen, Auslieferung nur an angemeldete Nutzer über `/api/chatassistant/snapshot/…` (die Karte nutzt signierte Links). Vorhandene Fotos werden beim Start aus dem öffentlichen `www`-Ordner verschoben. Base64 wird geprüft und auf 5 MB begrenzt.
+* **Kein eingeschleuster Code in der Karte:** eine Escape-Funktion für Text und Attribute (inklusive Anführungszeichen); Bilder nur noch aus JPEG/PNG/WebP-Daten oder vom Foto-Endpunkt. Betrifft Chat, Untertitel, Stationsliste sowie Raum- und Remote-Nachrichten.
+* **Remote-Endpunkt abgesichert:** aus, wenn der Fernzugriff aus ist; falsche Secrets zählen für die IP-Sperre von Home Assistant; Secrets unter 12 Zeichen werden abgelehnt; Nicht-Text-Secrets führen nicht mehr zu einem 500er; eingehende Namen, Texte und Bilder werden geprüft.
+* **Stationen gehören ihrer Verbindung:** WebSocket-Befehle wirken nur für Stationen, die auf derselben Verbindung angemeldet sind; ein alter Tab, der schließt, meldet keine neuere Anmeldung mehr ab.
+
+### 🐛 Fehlerbehebungen
+* **Stationen konnten sich nie anmelden:** Der Anmeldebefehl rief das nicht existierende `connection.on_close` auf; das Abmelden läuft jetzt über die Aufräumliste der Verbindung.
+* **Hauskonferenz verbindet:** Karte und Server nutzen dieselben Felder (`peers` / `participants`); die neue Station ruft alle bereits Anwesenden an.
+* **ICE-Kandidaten werden gepuffert,** bis Gegenstelle und Remote-Beschreibung existieren; beim Rundumruf wechselt die Karte auf die Station, die abgenommen hat.
+* **Rundumrufe enden sauber:** Auflegen gibt alle klingelnden Stationen frei; unbeantwortete Anrufe enden nach 45 s; beendete Sitzungen werden entfernt; der Telegram-Knopf `/ca_end` funktioniert.
+* **Lebenszyklus der Karte:** Kamera, Verbindungen, Klingelton und Abo werden beim Entfernen der Karte freigegeben; nach einem HA-Neustart meldet sich die Station automatisch wieder an.
+* **Raum-Client** gerät nach `disconnect()` nicht mehr in eine Reconnect-Schleife.
+* **Kein Neuladen von Modulen zur Laufzeit** (blockierend, verschluckte Fehler); WebSocket-Befehle, Views und Services werden einmal registriert.
+
+### 🧹 Standards
+* Service-Aktionen mit Schemas, registriert in `async_setup`; `chatassistant.call` lässt jetzt eine Dashboard-Station wählen; unbekannte Stationen lösen einen übersetzten `ServiceValidationError` aus.
+* Manifest: richtiger Code-Owner und richtige URLs, `dependencies` / `after_dependencies`; das Gerät zeigt die echte Integrationsversion; der Klingel-Sensor nutzt nicht mehr die Geräteklasse „Verbindung“; der Zusammenfassungs-Sensor ist „unbekannt“ statt eines deutschen Platzhalters, das Transkript wird nicht aufgezeichnet; keine Nachrichteninhalte im Log; kein ungefragter Import-Flow.
+
+---
+
 ## [2.1.1] - 2026-11-24
 
 ### 🐛 Fehlerbehebungen (Code-Review von v2.1.0)

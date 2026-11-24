@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 import base64
+import binascii
+from collections.abc import Awaitable, Callable
+import functools
 import logging
-import os
-import re
-import time
 from typing import Any
 
 import voluptuous as vol
@@ -14,11 +14,16 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 
-from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO
+from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO, SNAPSHOT_MAX_BYTES
 from .session_manager import SessionManager
+from .snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_url
 from .stt_bridge import STTBridge
 
 _LOGGER = logging.getLogger(__name__)
+
+_WsHandler = Callable[
+    [HomeAssistant, websocket_api.ActiveConnection, dict[str, Any]], Awaitable[None]
+]
 
 
 def _get_manager(hass: HomeAssistant) -> SessionManager:
@@ -30,6 +35,33 @@ def _get_stt_bridge(hass: HomeAssistant) -> STTBridge:
     """Retrieve the STTBridge instance."""
     return hass.data[DOMAIN]["stt_bridge"]
 
+def _require_station(field: str) -> Callable[[_WsHandler], _WsHandler]:
+    """Reject commands for a station that belongs to another connection.
+
+    Station ids come from the client, so a command may only act for a
+    station registered on the same websocket connection.
+    """
+
+    def decorator(func: _WsHandler) -> _WsHandler:
+        @functools.wraps(func)
+        async def wrapper(
+            hass: HomeAssistant,
+            connection: websocket_api.ActiveConnection,
+            msg: dict[str, Any],
+        ) -> None:
+            station = _get_manager(hass).get_station(msg[field])
+            if station is None or station.is_remote or station.connection is not connection:
+                connection.send_error(
+                    msg["id"], "not_owner", "Station is not registered on this connection"
+                )
+                return
+            await func(hass, connection, msg)
+
+        return wrapper
+
+    return decorator
+
+
 
 @websocket_api.websocket_command(
     {
@@ -39,6 +71,7 @@ def _get_stt_bridge(hass: HomeAssistant) -> STTBridge:
     }
 )
 @websocket_api.async_response
+@_require_station("station_id")
 async def ws_set_dnd(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
@@ -75,9 +108,10 @@ async def ws_register_station(
 
     @callback
     def on_disconnect() -> None:
-        manager.unregister_station(station_id)
+        manager.unregister_station(station_id, connection)
 
-    connection.on_close(on_disconnect)
+    # Callbacks in connection.subscriptions run when the connection closes
+    connection.subscriptions[msg["id"]] = on_disconnect
     connection.send_result(
         msg["id"],
         {
@@ -102,6 +136,7 @@ async def ws_register_station(
     }
 )
 @websocket_api.async_response
+@_require_station("station_id")
 async def ws_subscribe_events(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
@@ -124,6 +159,7 @@ async def ws_subscribe_events(
     }
 )
 @websocket_api.async_response
+@_require_station("caller_id")
 async def ws_call_offer(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
@@ -155,6 +191,7 @@ async def ws_call_offer(
     }
 )
 @websocket_api.async_response
+@_require_station("callee_id")
 async def ws_call_answer(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
@@ -187,6 +224,7 @@ async def ws_call_answer(
     }
 )
 @websocket_api.async_response
+@_require_station("callee_id")
 async def ws_call_reject(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
@@ -211,6 +249,7 @@ async def ws_call_reject(
     }
 )
 @websocket_api.async_response
+@_require_station("sender_id")
 async def ws_ice_candidate(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
@@ -234,6 +273,7 @@ async def ws_ice_candidate(
     }
 )
 @websocket_api.async_response
+@_require_station("sender_id")
 async def ws_call_end(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
@@ -256,6 +296,7 @@ async def ws_call_end(
     }
 )
 @websocket_api.async_response
+@_require_station("sender_id")
 async def ws_chat_message(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
@@ -283,6 +324,7 @@ async def ws_chat_message(
     }
 )
 @websocket_api.async_response
+@_require_station("sender_id")
 async def ws_transcription(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
@@ -347,76 +389,36 @@ async def ws_save_snapshot(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Save visitor snapshot to www/chatassistant/history/."""
+    """Store a visitor snapshot in the private snapshot folder."""
     image_str = msg["image"]
-    timestamp = int(msg.get("timestamp") or time.time())
-
-    # Strip base64 data prefix if present (e.g. data:image/jpeg;base64,...)
     if "," in image_str:
         image_str = image_str.split(",", 1)[1]
-
+    if len(image_str) > SNAPSHOT_MAX_BYTES * 4 // 3 + 4:
+        connection.send_error(msg["id"], "invalid_image", "Image too large")
+        return
     try:
-        image_data = base64.b64decode(image_str)
-    except Exception as err:
-        connection.send_error(
-            msg["id"], "invalid_image", f"Base64 decode failed: {err}"
-        )
+        image_data = base64.b64decode(image_str, validate=True)
+    except (binascii.Error, ValueError):
+        connection.send_error(msg["id"], "invalid_image", "Invalid base64 image")
         return
 
-    def _save_and_prune() -> str:
-        history_dir = hass.config.path("www", "chatassistant", "history")
-        os.makedirs(history_dir, exist_ok=True)
-        filename = f"snap_{timestamp}.jpg"
-        filepath = os.path.join(history_dir, filename)
-        with open(filepath, "wb") as f:
-            f.write(image_data)
-
-        # Auto-prune to keep max 50 snapshots
-        try:
-            files = [
-                os.path.join(history_dir, f)
-                for f in os.listdir(history_dir)
-                if f.startswith("snap_") and f.endswith(".jpg")
-            ]
-            if len(files) > 50:
-                files.sort(key=lambda x: os.path.getmtime(x))
-                for old_file in files[:-50]:
-                    try:
-                        os.remove(old_file)
-                    except OSError:
-                        pass
-        except Exception as prune_err:
-            _LOGGER.warning("Error pruning old snapshots: %s", prune_err)
-
-        return f"/local/chatassistant/history/{filename}"
-
-    url = await hass.async_add_executor_job(_save_and_prune)
-    filename = f"snap_{timestamp}.jpg"
+    filename, filepath = await hass.async_add_executor_job(
+        save_snapshot, hass, image_data
+    )
     connection.send_result(
         msg["id"],
-        {"success": True, "url": url, "filename": filename},
+        {"success": True, "url": snapshot_url(filename), "filename": filename},
     )
 
-    # Relay snapshot to messenger bridges if configured
-    try:
-        manager = _get_manager(hass)
-        peer_name = msg.get("peer_name") or "Besucher"
-        history_dir = hass.config.path("www", "chatassistant", "history")
-        filepath = os.path.join(history_dir, filename)
-        if manager.telegram_enabled and manager.telegram_send_snapshot:
-            hass.async_create_task(
-                manager.async_send_telegram_snapshot(filepath, peer_name)
-            )
-        if manager.whatsapp_enabled and manager.whatsapp_send_snapshot:
-            hass.async_create_task(
-                manager.async_send_whatsapp_snapshot(filepath, peer_name)
-            )
-        if manager.signal_enabled and manager.signal_send_snapshot:
-            hass.async_create_task(
-                manager.async_send_signal_snapshot(filepath, peer_name)
-            )
-    except Exception as err:
-        _LOGGER.debug("Snapshot messenger relay error: %s", err)
+    manager = _get_manager(hass)
+    peer_name = (msg.get("peer_name") or "Besucher")[:64]
+    path = str(filepath)
+    if manager.telegram_enabled and manager.telegram_send_snapshot:
+        hass.async_create_task(manager.async_send_telegram_snapshot(path, peer_name))
+    if manager.whatsapp_enabled and manager.whatsapp_send_snapshot:
+        hass.async_create_task(manager.async_send_whatsapp_snapshot(path, peer_name))
+    if manager.signal_enabled and manager.signal_send_snapshot:
+        hass.async_create_task(manager.async_send_signal_snapshot(path, peer_name))
 
 
 @websocket_api.websocket_command(
@@ -431,26 +433,12 @@ async def ws_delete_snapshot(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Delete a visitor snapshot file from www/chatassistant/history/."""
+    """Delete a visitor snapshot."""
     filename = msg["filename"]
-    # Sanitize filename: only alphanumeric, underscore, hyphen, and ends with .jpg
-    if not re.match(r"^snap_[a-zA-Z0-9_\-]+\.jpg$", filename):
-        connection.send_error(msg["id"], "invalid_filename", "Ungültiger Dateiname")
+    if snapshot_path(hass, filename) is None:
+        connection.send_error(msg["id"], "invalid_filename", "Invalid file name")
         return
-
-    def _delete_file() -> bool:
-        history_dir = hass.config.path("www", "chatassistant", "history")
-        filepath = os.path.join(history_dir, filename)
-        if os.path.isfile(filepath):
-            try:
-                os.remove(filepath)
-                return True
-            except OSError as err:
-                _LOGGER.warning("Could not delete snapshot %s: %s", filepath, err)
-                return False
-        return False
-
-    success = await hass.async_add_executor_job(_delete_file)
+    success = await hass.async_add_executor_job(delete_snapshot, hass, filename)
     connection.send_result(msg["id"], {"success": success})
 
 
@@ -462,6 +450,7 @@ async def ws_delete_snapshot(
     }
 )
 @websocket_api.async_response
+@_require_station("station_id")
 async def ws_conference_join(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
@@ -485,6 +474,7 @@ async def ws_conference_join(
     }
 )
 @websocket_api.async_response
+@_require_station("station_id")
 async def ws_conference_leave(
     hass: HomeAssistant,
     connection: websocket_api.ActiveConnection,
@@ -537,7 +527,4 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_get_conferences,
     ]
     for cmd in commands:
-        try:
-            websocket_api.async_register_command(hass, cmd)
-        except Exception:
-            pass
+        websocket_api.async_register_command(hass, cmd)

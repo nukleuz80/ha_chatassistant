@@ -1,24 +1,66 @@
-"""HTTP Views for ChatAssistant remote signaling."""
+"""HTTP views for ChatAssistant (remote signaling and visitor snapshots)."""
 from __future__ import annotations
 
 import logging
+from pathlib import Path
+import re
 import secrets
 from typing import TYPE_CHECKING, Any
 
 from aiohttp import web
+
 from homeassistant.components.http import HomeAssistantView
+from homeassistant.components.http.ban import process_wrong_login
 from homeassistant.core import HomeAssistant
 
-from .const import HEADER_AUTH_KEY
+from .const import (
+    HEADER_AUTH_KEY,
+    MODE_AUDIO,
+    MODE_VIDEO,
+    SNAPSHOT_DIR,
+    SNAPSHOT_FILENAME_RE,
+)
 
 if TYPE_CHECKING:
     from .session_manager import SessionManager
 
 _LOGGER = logging.getLogger(__name__)
 
+_MIN_SECRET_LENGTH = 12
+_MAX_TEXT_LENGTH = 2000
+_MAX_NAME_LENGTH = 64
+_MAX_IMAGE_LENGTH = 3 * 1024 * 1024
+_IMAGE_RE = re.compile(r"^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$")
+_NAME_FIELDS = ("caller_name", "sender_name", "peer_name", "callee_name")
+_MODE_FIELDS = ("call_mode", "accepted_mode", "mode")
+
+
+def _sanitize_remote_payload(data: dict[str, Any]) -> dict[str, Any]:
+    """Drop or trim untrusted fields before they reach the dashboards."""
+    clean = dict(data)
+    for key in _NAME_FIELDS:
+        if key in clean:
+            value = clean[key]
+            clean[key] = value[:_MAX_NAME_LENGTH] if isinstance(value, str) else ""
+    for key in _MODE_FIELDS:
+        if key in clean and clean[key] not in (MODE_AUDIO, MODE_VIDEO):
+            clean[key] = MODE_AUDIO
+    if "text" in clean:
+        value = clean["text"]
+        clean["text"] = value[:_MAX_TEXT_LENGTH] if isinstance(value, str) else ""
+    if "image" in clean:
+        image = clean["image"]
+        if not (
+            isinstance(image, str)
+            and len(image) <= _MAX_IMAGE_LENGTH
+            and _IMAGE_RE.match(image)
+        ):
+            clean["image"] = None
+    return clean
+
 
 class ChatAssistantRemoteSignalView(HomeAssistantView):
-    """View to handle incoming signaling from remote Home Assistant instances."""
+    """Handle incoming signaling from a paired remote Home Assistant instance."""
 
     url = "/api/chatassistant/remote_signal"
     name = "api:chatassistant:remote_signal"
@@ -30,45 +72,81 @@ class ChatAssistantRemoteSignalView(HomeAssistantView):
         self.manager = manager
 
     async def post(self, request: web.Request) -> web.Response:
-        """Handle incoming remote signaling request."""
+        """Handle an incoming remote signaling request."""
         configured_secret = self.manager.shared_secret
-        if not configured_secret:
+        if not self.manager.remote_enabled or not configured_secret:
+            return web.json_response(
+                {"error": "not_configured", "message": "Remote pairing is disabled"},
+                status=403,
+            )
+        if len(configured_secret) < _MIN_SECRET_LENGTH:
             _LOGGER.warning(
-                "ChatAssistant remote signaling rejected: no shared secret configured"
+                "ChatAssistant remote signaling rejected: the shared secret must be "
+                "at least %d characters long",
+                _MIN_SECRET_LENGTH,
             )
             return web.json_response(
-                {
-                    "error": "not_configured",
-                    "message": "Remote pairing secret is not configured",
-                },
+                {"error": "weak_secret", "message": "Shared secret too short"},
                 status=403,
             )
 
-        auth_header = request.headers.get(HEADER_AUTH_KEY, "")
         try:
-            data: dict[str, Any] = await request.json()
-        except Exception:
+            data = await request.json()
+        except ValueError:
             return web.json_response(
-                {"error": "bad_request", "message": "Malformed JSON"},
+                {"error": "bad_request", "message": "Malformed JSON"}, status=400
+            )
+        if not isinstance(data, dict):
+            return web.json_response(
+                {"error": "bad_request", "message": "Expected a JSON object"},
                 status=400,
             )
 
-        provided_secret = auth_header or data.get("secret", "")
-        if not secrets.compare_digest(provided_secret, configured_secret):
+        provided = request.headers.get(HEADER_AUTH_KEY) or data.get("secret") or ""
+        if not isinstance(provided, str) or not secrets.compare_digest(
+            provided.encode("utf-8"), configured_secret.encode("utf-8")
+        ):
             _LOGGER.warning(
                 "ChatAssistant remote signaling rejected: invalid shared secret"
             )
+            # Counts towards Home Assistant's IP ban (http: ip_ban_enabled)
+            await process_wrong_login(request)
             return web.json_response(
                 {"error": "unauthorized", "message": "Invalid authentication secret"},
                 status=401,
             )
 
         try:
-            result = await self.manager.async_handle_remote_signal(data)
-            return web.json_response(result)
-        except Exception as err:
-            _LOGGER.exception("Error processing ChatAssistant remote signal: %s", err)
-            return web.json_response(
-                {"error": "internal_error", "message": str(err)},
-                status=500,
+            result = await self.manager.async_handle_remote_signal(
+                _sanitize_remote_payload(data)
             )
+        except Exception:
+            _LOGGER.exception("Error processing ChatAssistant remote signal")
+            return web.json_response(
+                {"error": "internal_error", "message": "Internal error"}, status=500
+            )
+        return web.json_response(result)
+
+
+class ChatAssistantSnapshotView(HomeAssistantView):
+    """Serve visitor snapshots to authenticated users (or signed paths)."""
+
+    url = "/api/chatassistant/snapshot/{filename}"
+    name = "api:chatassistant:snapshot"
+    requires_auth = True
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Initialize the view."""
+        self.hass = hass
+
+    async def get(self, request: web.Request, filename: str) -> web.StreamResponse:
+        """Return the snapshot file."""
+        if not re.match(SNAPSHOT_FILENAME_RE, filename):
+            return web.Response(status=404)
+        path = Path(self.hass.config.path(*SNAPSHOT_DIR, filename))
+        exists = await self.hass.async_add_executor_job(path.is_file)
+        if not exists:
+            return web.Response(status=404)
+        return web.FileResponse(
+            path, headers={"Cache-Control": "private, max-age=3600"}
+        )
