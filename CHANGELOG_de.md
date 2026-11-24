@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.0.1] - 2026-11-24
+
+### 🎨 Branding
+* **Integrations-Logo wird in Home Assistant angezeigt:** `icon.png`, `icon@2x.png`, `logo.png` und `logo@2x.png` in `custom_components/chatassistant/brand/` (und `brand/`) ergänzt. Home Assistant liest für eigene Integrationen nur PNG-Dateien, der bisherige reine SVG-Ordner zeigte daher kein Logo.
+
+---
+
 ## [2.0.0] - 2026-11-23
 
 ### 👥 Mehrteilnehmer-Konferenz (Multi-Party WebRTC Mesh Intercom & Multi-Video-Grid)
