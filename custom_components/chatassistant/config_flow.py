@@ -25,6 +25,7 @@ from .const import (
     CONF_CF_CLIENT_SECRET,
     CONF_CONVERSATION_AGENT,
     CONF_MSG_TELEGRAM_ENABLED,
+    CONF_MSG_WHATSAPP_ENABLED,
     CONF_MY_NABU_URL,
     CONF_NOTIFY_SERVICE,
     CONF_REMOTE_ENABLED,
@@ -47,24 +48,30 @@ from .const import (
     CONF_TURN_PASSWORD,
     CONF_TURN_SERVER,
     CONF_TURN_USERNAME,
+    CONF_WAHA_API_KEY,
+    CONF_WAHA_URL,
     CONF_WHATSAPP_ENABLED,
     CONF_WHATSAPP_NOTIFY_SERVICE,
     CONF_WHATSAPP_RECIPIENT,
     CONF_WHATSAPP_SEND_SNAPSHOT,
     DEFAULT_AI_PROMPT,
     DEFAULT_REMOTE_NAME,
+    DEFAULT_WAHA_SESSION,
+    DEFAULT_WAHA_URL,
     DOMAIN,
     REMOTE_PROVIDER_CLOUDFLARE,
     REMOTE_PROVIDER_CUSTOM,
     REMOTE_PROVIDER_NABU,
     REMOTE_PROVIDER_TAILSCALE,
 )
+from .messenger.base import MessengerError
 from .messenger.telegram_user import (
     TelegramLogin,
     async_load_session,
     async_remove_session,
     async_save_session,
 )
+from .messenger.whatsapp_waha import WahaClient, async_test_connection
 
 
 _PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
@@ -141,7 +148,7 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
     ) -> FlowResult:
         """Choose what to configure."""
         return self.async_show_menu(
-            step_id="init", menu_options=["remote", "telegram"]
+            step_id="init", menu_options=["remote", "telegram", "whatsapp"]
         )
 
     async def async_step_telegram(
@@ -208,6 +215,63 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
         )
         return self.async_show_form(
             step_id="telegram", data_schema=schema, errors=errors
+        )
+
+    async def async_step_whatsapp(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """WhatsApp module: linked device through the local WAHA gateway."""
+        errors: dict[str, str] = {}
+        current = {**self.config_entry.data, **self.config_entry.options}
+
+        if user_input is not None:
+            url = str(user_input.get(CONF_WAHA_URL) or DEFAULT_WAHA_URL).strip().rstrip("/")
+            key = str(user_input.get(CONF_WAHA_API_KEY) or "").strip()
+            changes = {
+                CONF_MSG_WHATSAPP_ENABLED: user_input[CONF_MSG_WHATSAPP_ENABLED],
+                CONF_WAHA_URL: url,
+                CONF_WAHA_API_KEY: key,
+            }
+            if user_input.get("wa_logout"):
+                try:
+                    await WahaClient(self.hass, url, key).request(
+                        "POST", f"/api/sessions/{DEFAULT_WAHA_SESSION}/logout"
+                    )
+                except MessengerError:
+                    errors["base"] = "waha_cannot_connect"
+                else:
+                    return self._save({**changes, CONF_MSG_WHATSAPP_ENABLED: False})
+            elif not changes[CONF_MSG_WHATSAPP_ENABLED]:
+                return self._save(changes)
+            elif not url.startswith(("http://", "https://")):
+                errors[CONF_WAHA_URL] = "waha_invalid_url"
+            else:
+                try:
+                    await async_test_connection(self.hass, url, key)
+                except MessengerError as err:
+                    errors["base"] = (
+                        "waha_invalid_key" if "API key" in str(err) else "waha_cannot_connect"
+                    )
+                else:
+                    return self._save(changes)
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_MSG_WHATSAPP_ENABLED,
+                    default=current.get(CONF_MSG_WHATSAPP_ENABLED, False),
+                ): bool,
+                vol.Optional(
+                    CONF_WAHA_URL, default=current.get(CONF_WAHA_URL, DEFAULT_WAHA_URL)
+                ): str,
+                vol.Optional(
+                    CONF_WAHA_API_KEY, default=current.get(CONF_WAHA_API_KEY, "")
+                ): _PASSWORD_SELECTOR,
+                vol.Optional("wa_logout", default=False): bool,
+            }
+        )
+        return self.async_show_form(
+            step_id="whatsapp", data_schema=schema, errors=errors
         )
 
     async def async_step_telegram_code(

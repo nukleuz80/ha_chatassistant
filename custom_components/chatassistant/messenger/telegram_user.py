@@ -286,6 +286,8 @@ class TelegramUserModule(MessengerModule):
             "sender": "" if msg.out else _display_name(msg.sender),
             "media": _media_kind(msg),
             "read": bool(msg.out and msg.id <= read_max),
+            "sort": msg.id,
+            "cursor": msg.id,
         }
 
     async def async_list_chats(self, limit: int) -> list[dict[str, Any]]:
@@ -315,12 +317,16 @@ class TelegramUserModule(MessengerModule):
         return chats
 
     async def async_get_messages(
-        self, chat_id: str, limit: int, before_id: int | None
+        self, chat_id: str, limit: int, before: int | str | None
     ) -> list[dict[str, Any]]:
         """Return messages oldest first."""
         client = self._require_client()
         entity = await self._entity(chat_id)
-        messages = await client.get_messages(entity, limit=limit, max_id=before_id or 0)
+        try:
+            max_id = int(before or 0)
+        except (TypeError, ValueError) as err:
+            raise MessengerError("Invalid cursor") from err
+        messages = await client.get_messages(entity, limit=limit, max_id=max_id)
         return [self._message_dict(m, chat_id) for m in reversed(messages)]
 
     async def async_send_text(self, chat_id: str, text: str) -> dict[str, Any]:
@@ -336,11 +342,13 @@ class TelegramUserModule(MessengerModule):
         entity = await self._entity(chat_id)
         await client.send_read_acknowledge(entity)
 
-    async def async_get_media(self, chat_id: str, message_id: int) -> tuple[bytes, str]:
+    async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
         """Download the photo of a message."""
         client = self._require_client()
+        if not str(message_id).isdigit():
+            raise MessengerError("Invalid message id")
         entity = await self._entity(chat_id)
-        msg = await client.get_messages(entity, ids=message_id)
+        msg = await client.get_messages(entity, ids=int(message_id))
         if msg is None or not (msg.photo or msg.sticker):
             raise MessengerError("No photo")
         if msg.sticker:

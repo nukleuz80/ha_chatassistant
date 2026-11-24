@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.3.0
+ * Version: 2.4.0
  */
 
 // HTML escaping for text and attribute values (escapes quotes too)
@@ -3986,6 +3986,8 @@ class ChatAssistantMessenger extends HTMLElement {
     this._loadingOlder = false;
     this._noMore = false;
     this._notice = '';
+    this._qr = {};
+    this._qrTimer = null;
     this.onUnreadChange = null;
     this._onReady = () => this._reload();
     this._onVisibility = () => {
@@ -4009,6 +4011,8 @@ class ChatAssistantMessenger extends HTMLElement {
       this._hass.connection.removeEventListener('ready', this._onReady);
     }
     document.removeEventListener('visibilitychange', this._onVisibility);
+    clearInterval(this._qrTimer);
+    this._qrTimer = null;
     if (this._resizeObserver) this._resizeObserver.disconnect();
     this._started = false;
   }
@@ -4083,6 +4087,7 @@ class ChatAssistantMessenger extends HTMLElement {
       const idx = this._modules.findIndex((m) => m.key === event.key);
       const mod = { key: event.key, name: event.name, status: event.status, error: event.error };
       if (idx >= 0) this._modules[idx] = mod; else this._modules.push(mod);
+      if (mod.status === 'pairing' && this._qrTimer) this._fetchQr();
       this._loadChats();
       return;
     }
@@ -4118,10 +4123,12 @@ class ChatAssistantMessenger extends HTMLElement {
     }
     if (event.type === 'read') {
       if (event.outbox) {
-        if (this._isOpen(event.module, event.chat_id)) {
+        const ids = Array.isArray(event.ids) ? event.ids.map(String) : null;
+        if (ids || this._isOpen(event.module, event.chat_id)) {
           let changed = false;
           for (const m of this._messages) {
-            if (m.out && !m.read && m.id <= event.max_id) { m.read = true; changed = true; }
+            if (!m.out || m.read || m.module !== event.module) continue;
+            if (ids ? ids.includes(String(m.id)) : m.id <= event.max_id) { m.read = true; changed = true; }
           }
           if (changed) this._renderMessages(false);
         }
@@ -4136,10 +4143,15 @@ class ChatAssistantMessenger extends HTMLElement {
     }
   }
 
+  _msgSort(m) {
+    return typeof m.sort === 'number' ? m.sort : Number(m.id) || 0;
+  }
+
   _appendMessage(msg) {
-    if (this._messages.some((m) => m.id === msg.id)) return;
+    if (msg.id === null || msg.id === undefined) return;
+    if (this._messages.some((m) => String(m.id) === String(msg.id))) return;
     this._messages.push(msg);
-    this._messages.sort((a, b) => a.id - b.id);
+    this._messages.sort((a, b) => this._msgSort(a) - this._msgSort(b));
     this._renderMessages(false);
   }
 
@@ -4215,11 +4227,11 @@ class ChatAssistantMessenger extends HTMLElement {
         module: chat.module,
         chat_id: String(chat.id),
         limit: 40,
-        before_id: this._messages[0].id,
+        before: this._messages[0].cursor ?? this._messages[0].id,
       });
       if (this._open !== chat) return;
-      const older = (res.messages || []).filter((m) => !this._messages.some((x) => x.id === m.id));
-      this._noMore = (res.messages || []).length < 40;
+      const older = (res.messages || []).filter((m) => !this._messages.some((x) => String(x.id) === String(m.id)));
+      this._noMore = (res.messages || []).length < 40 || !older.length;
       this._messages = older.concat(this._messages);
       this._renderMessages(false);
       box.scrollTop = box.scrollHeight - prevHeight;
@@ -4246,7 +4258,9 @@ class ChatAssistantMessenger extends HTMLElement {
       });
       input.value = '';
       this._autoGrow(input);
-      if (res && res.message) this._onEvent({ type: 'sent', module: chat.module, message: res.message });
+      if (res && res.message && res.message.id != null) {
+        this._onEvent({ type: 'sent', module: chat.module, message: res.message });
+      }
     } catch (err) {
       this._toast(`Senden fehlgeschlagen: ${(err && err.message) || ''}`);
     } finally {
@@ -4298,6 +4312,10 @@ class ChatAssistantMessenger extends HTMLElement {
       const name = caEscape(m.name || m.key);
       if (m.status === 'starting') lines.push(`${name} verbindet …`);
       else if (m.status === 'unauthorized') lines.push(`${name}: bitte in den ChatAssistant-Optionen anmelden.`);
+      else if (m.status === 'pairing') {
+        const qr = this._qr[m.key];
+        lines.push(`<div class="pair"><strong>${name} koppeln</strong><br>Am Handy: ${name} → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen, dann diesen Code scannen.${qr ? `<img class="qr" alt="QR-Code" src="${caEscape(qr)}">` : '<br>QR-Code wird geladen …'}</div>`);
+      }
       else if (m.status === 'error') lines.push(`${name}: Verbindung fehlgeschlagen (${caEscape(m.error || '')}).`);
     }
     for (const [key, err] of Object.entries(this._errors || {})) {
@@ -4327,6 +4345,8 @@ class ChatAssistantMessenger extends HTMLElement {
         .icon-btn:hover { background: rgba(127,127,127,.15); }
         .status { padding: 0 12px; font-size: 0.8rem; color: var(--secondary-text-color); }
         .status div { padding: 4px 0; }
+        .pair { margin: 6px 0; padding: 12px; border-radius: 10px; background: rgba(127,127,127,.1); color: var(--primary-text-color); font-size: 0.85rem; text-align: center; }
+        .pair img.qr { display: block; margin: 10px auto 0; width: min(260px, 80%); background: #fff; padding: 8px; border-radius: 8px; image-rendering: pixelated; }
         .chat-list { flex: 1; overflow-y: auto; }
         .chat { display: flex; gap: 10px; align-items: center; padding: 10px 12px; cursor: pointer; min-height: 56px; }
         .chat:hover { background: rgba(127,127,127,.08); }
@@ -4433,8 +4453,38 @@ class ChatAssistantMessenger extends HTMLElement {
     this._renderMessages(true);
   }
 
+  _syncQr() {
+    const pairing = this._modules.filter((m) => m.status === 'pairing');
+    for (const key of Object.keys(this._qr)) {
+      if (!pairing.some((m) => m.key === key)) delete this._qr[key];
+    }
+    if (!pairing.length || !this._started) {
+      clearInterval(this._qrTimer);
+      this._qrTimer = null;
+      return;
+    }
+    if (!this._qrTimer) {
+      // WhatsApp renews the code about every 20 seconds
+      this._qrTimer = setInterval(() => this._fetchQr(), 15000);
+      this._fetchQr();
+    }
+  }
+
+  async _fetchQr() {
+    for (const m of this._modules.filter((x) => x.status === 'pairing')) {
+      try {
+        const res = await this._hass.callWS({ type: 'chatassistant/messenger/qr', module: m.key });
+        if (res && res.qr && caSafeImageSrc(res.qr)) this._qr[m.key] = res.qr;
+      } catch (err) {
+        /* next try in 15 s */
+      }
+    }
+    this.shadowRoot.querySelector('.status').innerHTML = this._statusHtml();
+  }
+
   _renderList() {
     const root = this.shadowRoot;
+    this._syncQr();
     root.querySelector('.status').innerHTML = this._statusHtml();
     const list = root.querySelector('.chat-list');
     const chats = this._filter
@@ -4538,7 +4588,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.3.0 geladen ',
+    '%c CHATASSISTANT %c v2.4.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

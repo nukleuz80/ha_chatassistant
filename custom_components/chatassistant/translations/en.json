@@ -17,7 +17,8 @@
         "description": "What would you like to set up? Every messenger is a module of its own and can be switched on and off separately.",
         "menu_options": {
           "remote": "📞 Calls, remote access & notifications",
-          "telegram": "✈️ Messenger: Telegram (your own account)"
+          "telegram": "✈️ Messenger: Telegram (your own account)",
+          "whatsapp": "🟢 Messenger: WhatsApp (linked device)"
         }
       },
       "remote": {
@@ -82,6 +83,19 @@
         "data": {
           "password": "Password"
         }
+      },
+      "whatsapp": {
+        "title": "WhatsApp module",
+        "description": "WhatsApp as a linked device – like WhatsApp Web – through the local app \"WAHA WhatsApp (ChatAssistant)\". After saving, a QR code appears in the \"Chats\" tab: on your phone open WhatsApp → Settings → Linked devices → Link a device.\n\n⚠️ WAHA uses the unofficial WhatsApp Web protocol (against WhatsApp's terms of service; bans are rare but possible).",
+        "data": {
+          "messenger_whatsapp_enabled": "WhatsApp module enabled",
+          "waha_url": "WAHA app address",
+          "waha_api_key": "WAHA app API key",
+          "wa_logout": "Log out of WhatsApp (unlink)"
+        },
+        "data_description": {
+          "waha_url": "Local app: http://local-waha:3000"
+        }
       }
     },
     "error": {
@@ -91,7 +105,10 @@
       "telegram_code_expired": "The code has expired – please start again.",
       "telegram_wrong_password": "The password is wrong.",
       "telegram_flood": "Too many attempts – Telegram blocks for a while. Please try again later.",
-      "telegram_cannot_connect": "Could not connect to Telegram."
+      "telegram_cannot_connect": "Could not connect to Telegram.",
+      "waha_cannot_connect": "WAHA is not reachable – is the app running and the address correct?",
+      "waha_invalid_key": "WAHA rejected the API key.",
+      "waha_invalid_url": "The address must start with http:// or https://."
     }
   },
   "entity": {

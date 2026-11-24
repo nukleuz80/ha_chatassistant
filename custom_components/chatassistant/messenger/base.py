@@ -5,6 +5,7 @@ from abc import ABC, abstractmethod
 from typing import Any
 
 STATUS_STARTING = "starting"
+STATUS_PAIRING = "pairing"
 STATUS_CONNECTED = "connected"
 STATUS_UNAUTHORIZED = "unauthorized"
 STATUS_ERROR = "error"
@@ -23,9 +24,10 @@ class MessengerModule(ABC):
 
     chat:    {"module", "id", "name", "unread", "last_text", "last_ts",
               "kind" (user/group/channel/bot), "pinned", "muted"}
-    message: {"module", "chat_id", "id", "text", "ts", "out", "sender",
-              "media" (photo/video/voice/audio/document/sticker/other/None),
-              "read"}
+    message: {"module", "chat_id", "id" (int or str), "text", "ts", "out",
+              "sender", "media" (photo/video/voice/audio/document/sticker/
+              other/None), "read", "sort" (number for ordering),
+              "cursor" (value to pass as ``before`` for older messages)}
     """
 
     key: str
@@ -59,7 +61,7 @@ class MessengerModule(ABC):
 
     @abstractmethod
     async def async_get_messages(
-        self, chat_id: str, limit: int, before_id: int | None
+        self, chat_id: str, limit: int, before: int | str | None
     ) -> list[dict[str, Any]]:
         """Return messages of a chat, oldest first."""
 
@@ -72,5 +74,12 @@ class MessengerModule(ABC):
         """Mark all messages of a chat as read."""
 
     @abstractmethod
-    async def async_get_media(self, chat_id: str, message_id: int) -> tuple[bytes, str]:
+    async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
         """Return the photo of a message as (bytes, content type)."""
+
+    async def async_get_qr(self) -> str | None:
+        """Return a pairing QR code as data URL while pairing (else None)."""
+        return None
+
+    async def async_logout(self) -> None:
+        """Unlink the account (optional)."""

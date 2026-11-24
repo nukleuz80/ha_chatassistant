@@ -105,7 +105,9 @@ async def ws_chats(
         vol.Required("module"): str,
         vol.Required("chat_id"): str,
         vol.Optional("limit", default=40): vol.All(int, vol.Range(min=1, max=100)),
-        vol.Optional("before_id"): vol.All(int, vol.Range(min=1)),
+        vol.Optional("before"): vol.Any(
+            vol.All(int, vol.Range(min=1)), vol.All(str, vol.Length(max=200))
+        ),
     }
 )
 @websocket_api.require_admin
@@ -117,7 +119,7 @@ async def ws_messages(
     """Return messages of one chat, oldest first."""
     module = _hub(hass).get(msg["module"])
     messages = await asyncio.wait_for(
-        module.async_get_messages(msg["chat_id"], msg["limit"], msg.get("before_id")), 30
+        module.async_get_messages(msg["chat_id"], msg["limit"], msg.get("before")), 30
     )
     connection.send_result(msg["id"], {"messages": messages})
 
@@ -140,8 +142,10 @@ async def ws_send(
     hub = _hub(hass)
     module = hub.get(msg["module"])
     sent = await asyncio.wait_for(module.async_send_text(msg["chat_id"], msg["text"]), 30)
-    # Other open displays show the message right away
-    hub.emit({"type": "sent", "module": module.key, "message": sent})
+    # Other open displays show the message right away (WhatsApp reports it via
+    # its own event when the gateway returns no message id)
+    if sent.get("id") is not None:
+        hub.emit({"type": "sent", "module": module.key, "message": sent})
     connection.send_result(msg["id"], {"message": sent})
 
 
@@ -162,6 +166,21 @@ async def ws_mark_read(
     module = _hub(hass).get(msg["module"])
     await asyncio.wait_for(module.async_mark_read(msg["chat_id"]), 30)
     connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "chatassistant/messenger/qr", vol.Required("module"): str}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_qr(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Return the pairing QR code of a module (data URL) while pairing."""
+    module = _hub(hass).get(msg["module"])
+    qr = await asyncio.wait_for(module.async_get_qr(), 20)
+    connection.send_result(msg["id"], {"qr": qr})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "chatassistant/messenger/subscribe"})
@@ -185,5 +204,13 @@ def ws_subscribe(
 @callback
 def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
     """Register the messenger commands."""
-    for command in (ws_modules, ws_chats, ws_messages, ws_send, ws_mark_read, ws_subscribe):
+    for command in (
+        ws_modules,
+        ws_chats,
+        ws_messages,
+        ws_send,
+        ws_mark_read,
+        ws_qr,
+        ws_subscribe,
+    ):
         websocket_api.async_register_command(hass, command)

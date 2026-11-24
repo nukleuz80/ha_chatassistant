@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.3.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.4.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -147,7 +147,7 @@ Im Reiter **`💬 Chats`** der Karte nutzt du deine Messenger wie am Handy oder 
 | Modul | Anbindung | Status |
 | :--- | :--- | :--- |
 | ✈️ **Telegram** | Dein eigenes Konto über die offizielle Telegram-API (MTProto, Telethon) – kein Bot | ✅ seit v2.3.0 |
-| 🟢 **WhatsApp** | Gekoppeltes Gerät wie WhatsApp Web | 🔜 geplant |
+| 🟢 **WhatsApp** | Gekoppeltes Gerät wie WhatsApp Web, über die lokale App WAHA (GOWS-Engine, ohne Browser) | ✅ seit v2.4.0 |
 
 ### Telegram einrichten
 1. Auf [my.telegram.org](https://my.telegram.org) anmelden → **API development tools** → App anlegen (Name beliebig). Du bekommst **API-ID** und **API-Hash**.
@@ -156,7 +156,15 @@ Im Reiter **`💬 Chats`** der Karte nutzt du deine Messenger wie am Handy oder 
 4. Telegram schickt dir einen **Login-Code** in die App – eintragen. Ist dein Konto mit einem Cloud-Passwort geschützt, fragt der Dialog danach.
 5. Fertig: Der Reiter **💬 Chats** erscheint in der Karte. In Telegram unter *Einstellungen → Geräte* siehst du die Sitzung als „Home Assistant“ und kannst sie dort jederzeit beenden.
 
-**Datenschutz:** Die Chats werden nicht gespeichert, sondern live von Telegram geladen. Die Anmeldung liegt in `.storage/chatassistant.telegram_session`. Chats und Fotos sind **nur für Administratoren** sichtbar. Über *Abmelden und Sitzung löschen* im selben Dialog wird die Anmeldung entfernt.
+### WhatsApp einrichten
+> ⚠️ WAHA nutzt das inoffizielle WhatsApp-Web-Protokoll. Das verstößt gegen die Nutzungsbedingungen von WhatsApp; eine Sperre ist selten, aber möglich. Am sichersten mit einer Zweitnummer.
+
+1. **App installieren:** Den Ordner `addon/waha` dieses Repos nach `/addons/waha` kopieren (z. B. im Terminal-Add-on: `cp -r /config/ha_chatassistant_repo/addon/waha /addons/`). Dann *Einstellungen → Apps → App-Store → ⋮ → Nach Updates suchen* und unter *Lokale Apps* „WAHA WhatsApp (ChatAssistant)“ installieren.
+2. In den App-Optionen einen zufälligen `api_key` (mindestens 16 Zeichen) setzen und die App starten. Port 3000 bleibt geschlossen; ChatAssistant spricht die App intern an.
+3. **ChatAssistant → Konfigurieren → 🟢 Messenger: WhatsApp:** Modul einschalten, Adresse `http://local-waha:3000` und denselben API-Key eintragen.
+4. Im Reiter **💬 Chats** erscheint ein QR-Code. Am Handy: *WhatsApp → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen* und scannen.
+
+**Datenschutz:** Die Chats werden nicht gespeichert, sondern live von Telegram geladen. Die Telegram-Anmeldung liegt in `.storage/chatassistant.telegram_session`, die WhatsApp-Kopplung in den Daten der WAHA-App (Teil der HA-Backups). Chats und Fotos sind **nur für Administratoren** sichtbar. Über *Abmelden und Sitzung löschen* im selben Dialog wird die Anmeldung entfernt.
 
 ## ✈️ Universelle Messenger-Bridges (Telegram, WhatsApp, Signal)
 
@@ -361,7 +369,7 @@ Für Power-User, die zwei Home-Assistant-Instanzen dauerhaft über einen direkte
 1. Ordner `custom_components/chatassistant/` nach `/config/custom_components/chatassistant/` kopieren.
 2. Den Kartenordner `custom_components/chatassistant/cards/` nach `/config/www/chatassistant/` ablegen.
 3. In Home Assistant unter **Dashboards → Ressourcen** eintragen:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.3.0`
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.4.0`
    * **Typ:** `JavaScript-Modul`
 4. Home Assistant neu starten.
 

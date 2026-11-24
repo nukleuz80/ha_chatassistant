@@ -5,7 +5,7 @@
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
 **Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.3.0-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.4.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
@@ -147,7 +147,7 @@ The card's **`💬 Chats`** tab lets you use your messengers like on your phone 
 | Module | Connection | Status |
 | :--- | :--- | :--- |
 | ✈️ **Telegram** | Your own account via the official Telegram API (MTProto, Telethon) – not a bot | ✅ since v2.3.0 |
-| 🟢 **WhatsApp** | Linked device like WhatsApp Web | 🔜 planned |
+| 🟢 **WhatsApp** | Linked device like WhatsApp Web, through the local WAHA app (GOWS engine, no browser) | ✅ since v2.4.0 |
 
 ### Setting up Telegram
 1. Log in at [my.telegram.org](https://my.telegram.org) → **API development tools** → create an app (any name). You get an **API ID** and **API hash**.
@@ -156,7 +156,15 @@ The card's **`💬 Chats`** tab lets you use your messengers like on your phone 
 4. Telegram sends a **login code** to your app – enter it. If your account has a cloud password, the dialog asks for it.
 5. Done: the **💬 Chats** tab appears in the card. In Telegram under *Settings → Devices* the session shows up as "Home Assistant" and can be ended there at any time.
 
-**Privacy:** chats are not stored; they are loaded live from Telegram. The login lives in `.storage/chatassistant.telegram_session`. Chats and photos are visible to **administrators only**. *Log out and delete the session* in the same dialog removes the login.
+### Setting up WhatsApp
+> ⚠️ WAHA uses the unofficial WhatsApp Web protocol. This is against WhatsApp's terms of service; bans are rare but possible. A second number is the safest choice.
+
+1. **Install the app:** copy this repo's `addon/waha` folder to `/addons/waha` (e.g. in the terminal add-on: `cp -r /config/ha_chatassistant_repo/addon/waha /addons/`). Then *Settings → Apps → App store → ⋮ → Check for updates* and install "WAHA WhatsApp (ChatAssistant)" under *Local apps*.
+2. Set a random `api_key` (at least 16 characters) in the app options and start the app. Port 3000 stays closed; ChatAssistant talks to the app internally.
+3. **ChatAssistant → Configure → 🟢 Messenger: WhatsApp:** switch the module on and enter the address `http://local-waha:3000` and the same API key.
+4. A QR code appears in the **💬 Chats** tab. On your phone: *WhatsApp → Settings → Linked devices → Link a device* and scan it.
+
+**Privacy:** chats are not stored; they are loaded live from Telegram. The Telegram login lives in `.storage/chatassistant.telegram_session`, the WhatsApp pairing in the WAHA app's data (part of HA backups). Chats and photos are visible to **administrators only**. *Log out and delete the session* in the same dialog removes the login.
 
 ## ✈️ Universal Messenger Bridges (Telegram, WhatsApp, Signal)
 
@@ -361,7 +369,7 @@ For advanced administrators who wish to maintain a permanent direct HTTPS signal
 1. Copy `custom_components/chatassistant/` into `/config/custom_components/chatassistant/`.
 2. Copy `custom_components/chatassistant/cards/` into `/config/www/chatassistant/`.
 3. Register the Lovelace resource under **Settings → Dashboards → Resources**:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.3.0`
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.4.0`
    * **Type:** `JavaScript Module`
 4. Restart Home Assistant.
 

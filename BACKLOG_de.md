@@ -25,7 +25,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P3 – Netzwerk** | **Multi-Provider Remote-Federation (Nabu Casa, Cloudflare, Tailscale)** | Asymmetrische Verbindungen & Provider-Mix (Cloudflare Tunnel Bypass, Tailscale Funnel/MagicDNS, TURN-Relay Fallback) | `v2.1.0` | ✅ Erledigt |
 | **P1 – Messenger** | **Messenger-Module: Chats wie in der App** | Reiter „💬 Chats“ mit Chatliste, Verlauf, Fotos, Lesehaken; jedes Modul ein-/ausschaltbar | `v2.3.0` | ✅ Erledigt |
 | **P1 – Messenger** | **Telegram mit eigenem Konto (Telethon)** | Anmeldung per Code in den Optionen, Live-Nachrichten, Gelesen-Abgleich mit dem Handy | `v2.3.0` | ✅ Erledigt |
-| **P1 – Messenger** | **WhatsApp als gekoppeltes Gerät** | Wie WhatsApp Web über lokales Gateway (WAHA), Kopplung per QR-Code; Entscheidung zum Sperr-Risiko offen | – | 🔴 Offen |
+| **P1 – Messenger** | **WhatsApp als gekoppeltes Gerät** | Wie WhatsApp Web über lokales Gateway (WAHA), Kopplung per QR-Code im Chats-Reiter | `v2.4.0` | ✅ Erledigt |
 | **P2 – Messenger** | **Messenger: Fotos/Sprachnachrichten senden, Antworten, Suche im Verlauf** | Nächste Ausbaustufe des Chats-Reiters | – | 🔴 Offen |
 
 ---

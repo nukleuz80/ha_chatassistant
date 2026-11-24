@@ -1,0 +1,21 @@
+name: "WAHA WhatsApp (ChatAssistant)"
+description: "WhatsApp als gekoppeltes Gerät (wie WhatsApp Web) für den Chats-Reiter von ChatAssistant"
+version: "2026.11.0"
+slug: "waha"
+url: "https://github.com/nukleuz80/ha_chatassistant"
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: services
+boot: auto
+ports:
+  3000/tcp: null
+ports_description:
+  3000/tcp: "WAHA-API und Dashboard (nur bei Bedarf freigeben)"
+options:
+  api_key: ""
+  log_level: "info"
+schema:
+  api_key: password
+  log_level: list(error|warn|info|debug)

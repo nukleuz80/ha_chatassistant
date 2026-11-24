@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.4.0] - 2026-11-24
+
+### ✨ Neu: WhatsApp-Modul
+* **WhatsApp als gekoppeltes Gerät** (wie WhatsApp Web) im Reiter `💬 Chats`: Chatliste mit Ungelesen-Zählern, Verlauf, Fotos, Lesehaken pro Nachricht, Senden, Gelesen-Abgleich mit dem Handy.
+* Verbindung über das lokale **WAHA**-Gateway (GOWS-Engine, ohne Browser); Ereignisse kommen live über den WebSocket von WAHA und verbinden sich bei Abbrüchen selbst neu.
+* **Koppeln in der Karte:** Solange WhatsApp nicht verbunden ist, zeigt der Chats-Reiter den QR-Code (erneuert sich automatisch) – am Handy unter *Verknüpfte Geräte* scannen.
+* Optionsmenü: neuer Punkt **🟢 Messenger: WhatsApp** (Adresse, API-Key, Verbindungstest, Abmelden).
+* **WAHA-App für Home Assistant** in `addon/waha`: API-Key aus den App-Optionen, Port standardmäßig geschlossen, Sitzung in den App-Daten (in Backups enthalten).
+
+### 🧹 Sonstiges
+* Die Messenger-Schnittstelle unterstützt Text-IDs und Cursor (für WhatsApp nötig); der Foto-Endpunkt akzeptiert WhatsApp-IDs.
+
+---
+
 ## [2.3.0] - 2026-11-24
 
 ### ✨ Neu: Messenger-Module – Chats wie in der App

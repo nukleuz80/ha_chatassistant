@@ -1,0 +1,459 @@
+"""WhatsApp as a linked device (like WhatsApp Web) through a local WAHA gateway."""
+from __future__ import annotations
+
+import asyncio
+import base64
+from datetime import UTC, datetime
+import json
+import logging
+from typing import TYPE_CHECKING, Any
+from urllib.parse import quote, urlparse
+
+import aiohttp
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+from ..const import MESSENGER_MEDIA_MAX_BYTES
+from .base import (
+    STATUS_CONNECTED,
+    STATUS_ERROR,
+    STATUS_PAIRING,
+    STATUS_STARTING,
+    STATUS_STOPPED,
+    STATUS_UNAUTHORIZED,
+    MessengerError,
+    MessengerModule,
+)
+
+if TYPE_CHECKING:
+    from . import MessengerHub
+
+_LOGGER = logging.getLogger(__name__)
+
+KEY = "whatsapp"
+EVENTS = ("session.status", "message.any", "message.ack")
+ACK_READ = 3
+_STATUS_MAP = {
+    "WORKING": STATUS_CONNECTED,
+    "SCAN_QR_CODE": STATUS_PAIRING,
+    "STARTING": STATUS_STARTING,
+    "STOPPED": STATUS_STOPPED,
+    "FAILED": STATUS_ERROR,
+}
+_MEDIA_LABELS = {
+    "photo": "📷",
+    "sticker": "🙂",
+    "voice": "🎤",
+    "video": "🎬",
+    "audio": "🎵",
+    "document": "📎",
+    "other": "📎",
+}
+
+
+class WahaNotFoundError(MessengerError):
+    """The gateway answered 404."""
+
+
+def _iso(timestamp: Any) -> str | None:
+    try:
+        return datetime.fromtimestamp(int(timestamp), UTC).isoformat()
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
+def _skip_chat(chat_id: str) -> bool:
+    return not chat_id or chat_id == "status@broadcast"
+
+
+def _chat_kind(chat_id: str) -> str:
+    if chat_id.endswith("@g.us"):
+        return "group"
+    if chat_id.endswith("@newsletter"):
+        return "channel"
+    return "user"
+
+
+def _media_kind(payload: dict[str, Any]) -> str | None:
+    if not payload.get("hasMedia"):
+        return None
+    media = payload.get("media") or {}
+    mime = str(media.get("mimetype") or "")
+    if mime == "image/webp":
+        return "sticker"
+    if mime.startswith("image/"):
+        return "photo"
+    if mime.startswith("video/"):
+        return "video"
+    if mime.startswith("audio/"):
+        return "voice" if "ogg" in mime or "opus" in mime else "audio"
+    if mime:
+        return "document"
+    return "other"
+
+
+def _sender_name(payload: dict[str, Any]) -> str:
+    """Best effort: engines put the push name in different places."""
+    data = payload.get("_data") or {}
+    info = data.get("Info") if isinstance(data, dict) else None
+    for value in (
+        payload.get("notifyName"),
+        payload.get("pushName"),
+        data.get("notifyName") if isinstance(data, dict) else None,
+        data.get("pushName") if isinstance(data, dict) else None,
+        info.get("PushName") if isinstance(info, dict) else None,
+    ):
+        if value:
+            return str(value)
+    author = payload.get("participant") or payload.get("author") or ""
+    return str(author).split("@")[0]
+
+
+def _preview(payload: dict[str, Any] | None) -> str:
+    if not payload:
+        return ""
+    text = str(payload.get("body") or "")
+    kind = _media_kind(payload)
+    if kind:
+        return f"{_MEDIA_LABELS[kind]} {text}".strip()
+    return text
+
+
+class WahaClient:
+    """Small REST client for the WAHA gateway."""
+
+    def __init__(self, hass: HomeAssistant, url: str, api_key: str) -> None:
+        """Initialize the client."""
+        self.hass = hass
+        self.url = url.rstrip("/")
+        self.api_key = api_key
+
+    async def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json_body: Any = None,
+        timeout: float = 20,
+        raw: bool = False,
+    ) -> Any:
+        """Call the gateway and return JSON (or bytes and content type)."""
+        session = async_get_clientsession(self.hass)
+        try:
+            async with session.request(
+                method,
+                f"{self.url}{path}",
+                headers={"X-Api-Key": self.api_key, "Accept": "application/json"},
+                params=params,
+                json=json_body,
+                timeout=aiohttp.ClientTimeout(total=timeout),
+            ) as resp:
+                if resp.status == 401:
+                    raise MessengerError("WAHA rejected the API key")
+                if resp.status == 404:
+                    raise WahaNotFoundError(f"Not found: {path}")
+                if resp.status >= 400:
+                    text = (await resp.text())[:200]
+                    raise MessengerError(f"WAHA error {resp.status}: {text}")
+                if raw:
+                    if (resp.content_length or 0) > MESSENGER_MEDIA_MAX_BYTES:
+                        raise MessengerError("File too large")
+                    return await resp.read(), resp.content_type
+                if resp.content_type == "application/json":
+                    return await resp.json()
+                return await resp.text()
+        except aiohttp.ClientError as err:
+            raise MessengerError(f"WAHA not reachable: {err}") from err
+
+
+async def async_test_connection(hass: HomeAssistant, url: str, api_key: str) -> None:
+    """Raise MessengerError if the gateway cannot be used."""
+    await WahaClient(hass, url, api_key).request(
+        "GET", "/api/sessions", params={"all": "true"}, timeout=10
+    )
+
+
+class WahaWhatsAppModule(MessengerModule):
+    """The user's WhatsApp account, linked through WAHA."""
+
+    key = KEY
+    name = "WhatsApp"
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        hub: MessengerHub,
+        url: str,
+        api_key: str,
+        session: str,
+    ) -> None:
+        """Initialize the module."""
+        super().__init__()
+        self.hass = hass
+        self._hub = hub
+        self._client = WahaClient(hass, url, api_key)
+        self._session = session
+        self._names: dict[str, str] = {}
+        self._task: asyncio.Task[None] | None = None
+        self._stopping = False
+        self._restarted_failed = False
+
+    @property
+    def _s(self) -> str:
+        return quote(self._session, safe="")
+
+    @staticmethod
+    def _chat_path(chat_id: str) -> str:
+        return quote(chat_id, safe="@.")
+
+    async def async_start(self) -> None:
+        """Start the event loop; it connects and keeps reconnecting."""
+        self.status = STATUS_STARTING
+        self._stopping = False
+        self._task = self.hass.async_create_background_task(
+            self._run(), name="chatassistant_waha_events"
+        )
+
+    async def async_stop(self) -> None:
+        """Stop listening (the WhatsApp session in WAHA keeps running)."""
+        self._stopping = True
+        self.status = STATUS_STOPPED
+        if self._task is not None:
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+            self._task = None
+
+    def _set_status(self, waha_status: str | None) -> None:
+        status = _STATUS_MAP.get(str(waha_status or ""), STATUS_STARTING)
+        error = "failed" if status == STATUS_ERROR else None
+        if status == self.status and error == self.error:
+            return
+        self.status = status
+        self.error = error
+        if status == STATUS_CONNECTED:
+            self._restarted_failed = False
+        self._hub.emit({"type": "status", **self.as_dict()})
+
+    async def _ensure_session(self) -> None:
+        try:
+            info = await self._client.request("GET", f"/api/sessions/{self._s}")
+        except WahaNotFoundError:
+            info = await self._client.request(
+                "POST", "/api/sessions", json_body={"name": self._session, "start": True}
+            )
+        status = info.get("status") if isinstance(info, dict) else None
+        if status == "STOPPED" or (status == "FAILED" and not self._restarted_failed):
+            action = "start" if status == "STOPPED" else "restart"
+            self._restarted_failed = status == "FAILED"
+            await self._client.request("POST", f"/api/sessions/{self._s}/{action}")
+            info = await self._client.request("GET", f"/api/sessions/{self._s}")
+            status = info.get("status") if isinstance(info, dict) else None
+        self._set_status(status)
+
+    async def _run(self) -> None:
+        backoff = 2
+        session = async_get_clientsession(self.hass)
+        ws_url = self._client.url.replace("http", "ws", 1) + "/ws"
+        params = [("session", self._session), ("x-api-key", self._client.api_key)]
+        params += [("events", event) for event in EVENTS]
+        while not self._stopping:
+            try:
+                await self._ensure_session()
+                async with session.ws_connect(ws_url, params=params, heartbeat=30) as ws:
+                    backoff = 2
+                    async for msg in ws:
+                        if msg.type == aiohttp.WSMsgType.TEXT:
+                            await self._handle_event(json.loads(msg.data))
+                        elif msg.type in (aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR):
+                            break
+            except asyncio.CancelledError:
+                raise
+            except MessengerError as err:
+                if "API key" in str(err):
+                    self.status = STATUS_UNAUTHORIZED
+                    self.error = "invalid_api_key"
+                else:
+                    self.status = STATUS_ERROR
+                    self.error = str(err)
+                self._hub.emit({"type": "status", **self.as_dict()})
+            except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+                _LOGGER.debug("WAHA event connection lost: %s", err)
+                if self.status == STATUS_CONNECTED:
+                    self.status = STATUS_STARTING
+                    self._hub.emit({"type": "status", **self.as_dict()})
+            if self._stopping:
+                break
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2, 60)
+
+    async def _handle_event(self, event: dict[str, Any]) -> None:
+        name = event.get("event")
+        payload = event.get("payload") or {}
+        if name == "session.status":
+            self._set_status(payload.get("status"))
+        elif name == "message.any":
+            chat_id = str(payload.get("to") if payload.get("fromMe") else payload.get("from") or "")
+            if _skip_chat(chat_id):
+                return
+            message = self._message_dict(payload, chat_id)
+            if not payload.get("fromMe") and _chat_kind(chat_id) == "user" and chat_id not in self._names:
+                self._names[chat_id] = message["sender"] or chat_id.split("@")[0]
+            self._hub.emit(
+                {
+                    "type": "message",
+                    "module": KEY,
+                    "chat": {
+                        "module": KEY,
+                        "id": chat_id,
+                        "name": self._names.get(chat_id, chat_id.split("@")[0]),
+                        "kind": _chat_kind(chat_id),
+                        "last_text": _preview(payload),
+                        "last_out": bool(payload.get("fromMe")),
+                        "last_ts": message["ts"],
+                    },
+                    "message": message,
+                }
+            )
+        elif name == "message.ack":
+            if payload.get("fromMe") and int(payload.get("ack") or 0) >= ACK_READ:
+                self._hub.emit(
+                    {
+                        "type": "read",
+                        "module": KEY,
+                        "chat_id": str(payload.get("to") or payload.get("from") or ""),
+                        "ids": [str(payload.get("id"))],
+                        "outbox": True,
+                    }
+                )
+
+    def _message_dict(self, payload: dict[str, Any], chat_id: str) -> dict[str, Any]:
+        timestamp = int(payload.get("timestamp") or 0)
+        out = bool(payload.get("fromMe"))
+        ack = payload.get("ack")
+        return {
+            "module": KEY,
+            "chat_id": chat_id,
+            "id": str(payload.get("id")),
+            "text": str(payload.get("body") or ""),
+            "ts": _iso(timestamp),
+            "out": out,
+            "sender": "" if out else _sender_name(payload),
+            "media": _media_kind(payload),
+            "read": bool(out and isinstance(ack, int) and ack >= ACK_READ),
+            "sort": timestamp * 1000,
+            "cursor": timestamp,
+        }
+
+    def _require_connected(self) -> None:
+        if self.status != STATUS_CONNECTED:
+            raise MessengerError("WhatsApp is not connected")
+
+    async def async_list_chats(self, limit: int) -> list[dict[str, Any]]:
+        """Return the newest chats."""
+        self._require_connected()
+        items = await self._client.request(
+            "GET", f"/api/{self._s}/chats/overview", params={"limit": limit, "offset": 0}
+        )
+        chats: list[dict[str, Any]] = []
+        for item in items or []:
+            chat_id = str(item.get("id") or "")
+            if _skip_chat(chat_id):
+                continue
+            raw = item.get("_chat") or {}
+            last = item.get("lastMessage") or None
+            name = str(item.get("name") or chat_id.split("@")[0])
+            self._names[chat_id] = name
+            unread = raw.get("unreadCount", raw.get("unread_count", 0)) if isinstance(raw, dict) else 0
+            chats.append(
+                {
+                    "module": KEY,
+                    "id": chat_id,
+                    "name": name,
+                    "unread": int(unread or 0),
+                    "last_text": _preview(last),
+                    "last_out": bool(last and last.get("fromMe")),
+                    "last_ts": _iso(last.get("timestamp")) if last else None,
+                    "kind": _chat_kind(chat_id),
+                    "pinned": bool(isinstance(raw, dict) and raw.get("pinned")),
+                    "muted": bool(isinstance(raw, dict) and raw.get("isMuted")),
+                }
+            )
+        return chats
+
+    async def async_get_messages(
+        self, chat_id: str, limit: int, before: int | str | None
+    ) -> list[dict[str, Any]]:
+        """Return messages oldest first."""
+        self._require_connected()
+        params: dict[str, Any] = {"limit": limit, "downloadMedia": "false"}
+        if before:
+            try:
+                params["filter.timestamp.lte"] = int(before)
+            except (TypeError, ValueError) as err:
+                raise MessengerError("Invalid cursor") from err
+        items = await self._client.request(
+            "GET", f"/api/{self._s}/chats/{self._chat_path(chat_id)}/messages", params=params
+        )
+        messages = [self._message_dict(m, chat_id) for m in items or []]
+        messages.sort(key=lambda m: m["sort"])
+        return messages
+
+    async def async_send_text(self, chat_id: str, text: str) -> dict[str, Any]:
+        """Send a message as the user."""
+        self._require_connected()
+        result = await self._client.request(
+            "POST",
+            "/api/sendText",
+            json_body={"session": self._session, "chatId": chat_id, "text": text},
+        )
+        if isinstance(result, dict) and result.get("id") and result.get("timestamp"):
+            return self._message_dict({**result, "fromMe": True}, chat_id)
+        return {"module": KEY, "chat_id": chat_id, "id": None, "text": text, "out": True}
+
+    async def async_mark_read(self, chat_id: str) -> None:
+        """Mark the chat read (also on the phone)."""
+        self._require_connected()
+        await self._client.request(
+            "POST", f"/api/{self._s}/chats/{self._chat_path(chat_id)}/messages/read", json_body={}
+        )
+
+    async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
+        """Download the image of a message through the gateway."""
+        self._require_connected()
+        msg = await self._client.request(
+            "GET",
+            f"/api/{self._s}/chats/{self._chat_path(chat_id)}/messages/{quote(message_id, safe='@._')}",
+            params={"downloadMedia": "true"},
+            timeout=60,
+        )
+        media = (msg or {}).get("media") or {}
+        mime = str(media.get("mimetype") or "")
+        url = media.get("url")
+        if not url or not mime.startswith("image/"):
+            raise MessengerError("No image")
+        # media.url carries WAHA's own base URL; fetch the path from our address
+        data, content_type = await self._client.request(
+            "GET", urlparse(str(url)).path, raw=True, timeout=60
+        )
+        if len(data) > MESSENGER_MEDIA_MAX_BYTES:
+            raise MessengerError("File too large")
+        return data, mime if mime in ("image/jpeg", "image/png", "image/webp") else content_type
+
+    async def async_get_qr(self) -> str | None:
+        """Return the pairing QR code as data URL."""
+        if self.status != STATUS_PAIRING:
+            return None
+        data, content_type = await self._client.request(
+            "GET", f"/api/{self._s}/auth/qr", params={"format": "image"}, raw=True
+        )
+        mime = content_type if content_type.startswith("image/") else "image/png"
+        return f"data:{mime};base64,{base64.b64encode(data).decode()}"
+
+    async def async_logout(self) -> None:
+        """Unlink WhatsApp from the gateway."""
+        await self._client.request("POST", f"/api/sessions/{self._s}/logout")

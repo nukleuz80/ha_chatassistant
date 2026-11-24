@@ -9,8 +9,13 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from ..const import (
     CONF_MSG_TELEGRAM_ENABLED,
+    CONF_MSG_WHATSAPP_ENABLED,
     CONF_TG_API_HASH,
     CONF_TG_API_ID,
+    CONF_WAHA_API_KEY,
+    CONF_WAHA_SESSION,
+    CONF_WAHA_URL,
+    DEFAULT_WAHA_SESSION,
     SIGNAL_MESSENGER_EVENT,
 )
 from .base import STATUS_ERROR, MessengerError, MessengerModule
@@ -54,6 +59,17 @@ class MessengerHub:
                 int(options[CONF_TG_API_ID]),
                 str(options[CONF_TG_API_HASH]),
                 session,
+            )
+
+        if options.get(CONF_MSG_WHATSAPP_ENABLED) and options.get(CONF_WAHA_URL):
+            from .whatsapp_waha import WahaWhatsAppModule
+
+            self.modules["whatsapp"] = WahaWhatsAppModule(
+                self.hass,
+                self,
+                str(options[CONF_WAHA_URL]),
+                str(options.get(CONF_WAHA_API_KEY, "")),
+                str(options.get(CONF_WAHA_SESSION) or DEFAULT_WAHA_SESSION),
             )
 
         for module in self.modules.values():

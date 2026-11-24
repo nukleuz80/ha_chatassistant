@@ -34,6 +34,9 @@ _MAX_IMAGE_LENGTH = 3 * 1024 * 1024
 _IMAGE_RE = re.compile(r"^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$")
 _NAME_FIELDS = ("caller_name", "sender_name", "peer_name", "callee_name")
 _MODE_FIELDS = ("call_mode", "accepted_mode", "mode")
+# Telegram: numeric ids; WhatsApp: 4912345@c.us / true_4912345@c.us_3EB0…
+_MEDIA_CHAT_RE = re.compile(r"^[A-Za-z0-9@._:-]{1,100}$")
+_MEDIA_ID_RE = re.compile(r"^[A-Za-z0-9@._:-]{1,200}$")
 
 
 def _sanitize_remote_payload(data: dict[str, Any]) -> dict[str, Any]:
@@ -171,12 +174,12 @@ class ChatAssistantMessengerMediaView(HomeAssistantView):
         user = request.get("hass_user")
         if user is None or not user.is_admin:
             return web.Response(status=403)
-        if not re.match(r"^-?[0-9]{1,20}$", chat_id) or not message_id.isdigit():
+        if not _MEDIA_CHAT_RE.match(chat_id) or not _MEDIA_ID_RE.match(message_id):
             return web.Response(status=404)
         hub = self.hass.data[DOMAIN]["messenger_hub"]
         try:
             data, content_type = await hub.get(module).async_get_media(
-                chat_id, int(message_id)
+                chat_id, message_id
             )
         except Exception as err:  # noqa: BLE001 - not found / not connected
             _LOGGER.debug("Messenger media not available: %s", err)

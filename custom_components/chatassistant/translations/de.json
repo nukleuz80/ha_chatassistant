@@ -17,7 +17,8 @@
         "description": "Was möchtest du einrichten? Jeder Messenger ist ein eigenes Modul und lässt sich einzeln ein- und ausschalten.",
         "menu_options": {
           "remote": "📞 Anrufe, Fernzugriff & Benachrichtigungen",
-          "telegram": "✈️ Messenger: Telegram (eigenes Konto)"
+          "telegram": "✈️ Messenger: Telegram (eigenes Konto)",
+          "whatsapp": "🟢 Messenger: WhatsApp (gekoppeltes Gerät)"
         }
       },
       "remote": {
@@ -82,6 +83,19 @@
         "data": {
           "password": "Passwort"
         }
+      },
+      "whatsapp": {
+        "title": "WhatsApp-Modul",
+        "description": "WhatsApp als gekoppeltes Gerät – wie WhatsApp Web – über die lokale App „WAHA WhatsApp (ChatAssistant)“. Nach dem Speichern erscheint im Reiter „Chats“ ein QR-Code: am Handy WhatsApp → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen.\n\n⚠️ WAHA nutzt das inoffizielle WhatsApp-Web-Protokoll (verstößt gegen die WhatsApp-Nutzungsbedingungen, Sperre selten, aber möglich).",
+        "data": {
+          "messenger_whatsapp_enabled": "WhatsApp-Modul aktiv",
+          "waha_url": "Adresse der WAHA-App",
+          "waha_api_key": "API-Key der WAHA-App",
+          "wa_logout": "WhatsApp abmelden (Kopplung aufheben)"
+        },
+        "data_description": {
+          "waha_url": "Lokale App: http://local-waha:3000"
+        }
       }
     },
     "error": {
@@ -91,7 +105,10 @@
       "telegram_code_expired": "Der Code ist abgelaufen – bitte noch einmal von vorn.",
       "telegram_wrong_password": "Das Passwort stimmt nicht.",
       "telegram_flood": "Zu viele Versuche – Telegram sperrt kurz. Bitte später erneut.",
-      "telegram_cannot_connect": "Verbindung zu Telegram fehlgeschlagen."
+      "telegram_cannot_connect": "Verbindung zu Telegram fehlgeschlagen.",
+      "waha_cannot_connect": "WAHA nicht erreichbar – läuft die App, stimmt die Adresse?",
+      "waha_invalid_key": "WAHA lehnt den API-Key ab.",
+      "waha_invalid_url": "Die Adresse muss mit http:// oder https:// beginnen."
     }
   },
   "entity": {
