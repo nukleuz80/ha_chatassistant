@@ -326,7 +326,20 @@ class SessionManager:
                         },
                     )
         elif data == "/ca_door":
-            self.hass.bus.async_fire("chatassistant_door_unlock_requested", {"source": "telegram"})
+            if not self.telegram_chat_id:
+                _LOGGER.warning(
+                    "Ignoring Telegram door unlock request: no telegram_chat_id "
+                    "configured, so the sender cannot be verified"
+                )
+                return
+            self.hass.bus.async_fire(
+                "chatassistant_door_unlock_requested",
+                {
+                    "source": "telegram",
+                    "chat_id": chat_id,
+                    "user_id": event.data.get("user_id"),
+                },
+            )
         elif data == "/ca_end":
             for session_id in list(self._sessions.keys()):
                 self.end_call(session_id)

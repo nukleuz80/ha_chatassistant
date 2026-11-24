@@ -145,7 +145,7 @@ Das Projekt ist strikt modular aufgebaut:
    chatassistant:
    ```
 4. Ressource in Home Assistant registrieren:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=1.8.0`
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.0.2`
    * **Typ:** `JavaScript-Modul`
 5. Home Assistant neu starten.
 

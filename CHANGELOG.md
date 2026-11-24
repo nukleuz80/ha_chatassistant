@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.0.2] - 2026-11-24
+
+### 🐛 Fixes
+* **Options dialog works again:** the options flow no longer assigns `self.config_entry` (read-only property in current Home Assistant), which made "Configure" fail for remote, Telegram, WhatsApp, Signal and AI settings.
+* **Stations can register again:** `chatassistant/register` now accepts the `dnd` field the card has been sending since v1.4.0 and passes it on; before, the card's registration was rejected and no station appeared.
+* **Telegram door button hardened:** the `/ca_door` inline button only fires `chatassistant_door_unlock_requested` when a `telegram_chat_id` is configured; the event now carries `chat_id` and `user_id` so automations can check the sender.
+* README installation snippet now references the current card version.
+
+---
+
 ## [2.0.1] - 2026-11-24
 
 ### 🎨 Branding

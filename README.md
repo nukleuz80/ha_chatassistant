@@ -114,7 +114,7 @@ Your friend performs the identical steps on their Home Assistant instance:
 2. Copy `custom_components/chatassistant/cards/` into `/config/www/chatassistant/`.
 3. Ensure `chatassistant:` is present in `configuration.yaml`.
 4. Register the Lovelace resource:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=1.8.0`
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.0.2`
    * **Type:** `JavaScript Module`
 5. Restart Home Assistant.
 

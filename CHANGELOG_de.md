@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.0.2] - 2026-11-24
+
+### 🐛 Fehlerbehebungen
+* **Optionsdialog funktioniert wieder:** Der Options-Flow setzt `self.config_entry` nicht mehr (in aktuellem Home Assistant schreibgeschützt). Dadurch schlug „Konfigurieren“ für Fernzugriff, Telegram, WhatsApp, Signal und KI fehl.
+* **Stationen können sich wieder anmelden:** `chatassistant/register` akzeptiert jetzt das Feld `dnd`, das die Karte seit v1.4.0 mitschickt, und reicht es weiter. Vorher wurde die Anmeldung abgelehnt und keine Station erschien.
+* **Telegram-Türknopf abgesichert:** Der Inline-Knopf `/ca_door` löst `chatassistant_door_unlock_requested` nur noch aus, wenn eine `telegram_chat_id` eingetragen ist; das Ereignis enthält jetzt `chat_id` und `user_id`, damit Automationen den Absender prüfen können.
+* Installationsbeispiel im README verweist auf die aktuelle Kartenversion.
+
+---
+
 ## [2.0.1] - 2026-11-24
 
 ### 🎨 Branding

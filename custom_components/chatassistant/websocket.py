@@ -55,6 +55,7 @@ async def ws_set_dnd(
         vol.Required("type"): "chatassistant/register",
         vol.Required("station_id"): str,
         vol.Required("name"): str,
+        vol.Optional("dnd", default=False): cv.boolean,
     }
 )
 @websocket_api.async_response
@@ -68,7 +69,9 @@ async def ws_register_station(
     station_id = msg["station_id"]
     name = msg["name"]
 
-    station = manager.register_station(station_id, name, connection)
+    station = manager.register_station(
+        station_id, name, connection, dnd=msg["dnd"]
+    )
 
     @callback
     def on_disconnect() -> None:
