@@ -18,7 +18,8 @@
         "menu_options": {
           "remote": "📞 Anrufe, Fernzugriff & Benachrichtigungen",
           "telegram": "✈️ Messenger: Telegram (eigenes Konto)",
-          "whatsapp": "🟢 Messenger: WhatsApp (gekoppeltes Gerät)"
+          "whatsapp": "🟢 Messenger: WhatsApp (gekoppeltes Gerät)",
+          "signal": "💬 Messenger: Signal (neue Nummer oder gekoppeltes Gerät)"
         }
       },
       "remote": {
@@ -96,6 +97,39 @@
         "data_description": {
           "waha_url": "Lokale App: http://local-waha:3000"
         }
+      },
+      "signal": {
+        "title": "Signal-Modul",
+        "description": "Signal über die lokale App „Signal (ChatAssistant)“. Was möchtest du tun?\n\n• **Neue Nummer registrieren** – die Nummer wird ein eigenes Signal-Konto von Home Assistant (keine Handy-App nötig; ein Handy, das diese Nummer in Signal nutzt, wird abgemeldet).\n• **Mit Handy koppeln** – nach dem Speichern zeigt der Reiter „Chats“ einen QR-Code: am Handy Signal → Einstellungen → Gekoppelte Geräte → ➕.\n\nSignal speichert keinen Verlauf auf dem Server: Die Chats beginnen mit der Verbindung und werden lokal in Home Assistant gespeichert.",
+        "data": {
+          "messenger_signal_enabled": "Signal-Modul aktiv",
+          "signal_url": "Adresse der Signal-App",
+          "signal_number": "Telefonnummer (+49…)",
+          "signal_action": "Aktion"
+        },
+        "data_description": {
+          "signal_url": "Lokale App: http://local-signal:8080",
+          "signal_number": "Für die Registrierung nötig; beim Koppeln leer lassen."
+        }
+      },
+      "signal_captcha": {
+        "title": "Signal: Captcha",
+        "description": "Signal möchte sicher sein, dass ein Mensch **{number}** registriert.\n\n1. {captcha_url} öffnen und das Captcha lösen.\n2. Den Link **„Open Signal“** mit Rechtsklick (oder lange drücken) kopieren – er beginnt mit `signalcaptcha://`.\n3. Hier einfügen. Der Link gilt etwa eine Minute.",
+        "data": {
+          "captcha": "Captcha-Link"
+        }
+      },
+      "signal_verify": {
+        "title": "Signal: Bestätigungscode",
+        "description": "Signal hat einen Code an **{number}** geschickt (SMS oder Anruf). Bitte hier eingeben.",
+        "data": {
+          "code": "Bestätigungscode",
+          "profile_name": "Profilname (für deine Kontakte sichtbar)",
+          "pin": "Signal-PIN (optional, 4–20 Zeichen)"
+        },
+        "data_description": {
+          "pin": "Schützt die Nummer davor, dass jemand anderes sie neu registriert. Gut aufbewahren."
+        }
       }
     },
     "error": {
@@ -108,7 +142,17 @@
       "telegram_cannot_connect": "Verbindung zu Telegram fehlgeschlagen.",
       "waha_cannot_connect": "WAHA nicht erreichbar – läuft die App, stimmt die Adresse?",
       "waha_invalid_key": "WAHA lehnt den API-Key ab.",
-      "waha_invalid_url": "Die Adresse muss mit http:// oder https:// beginnen."
+      "waha_invalid_url": "Die Adresse muss mit http:// oder https:// beginnen.",
+      "signal_cannot_connect": "Signal-App nicht erreichbar – läuft sie, stimmt die Adresse?",
+      "signal_wrong_mode": "Das Signal-Gateway muss im json-rpc-Modus laufen.",
+      "signal_number_required": "Für die Registrierung wird eine Telefonnummer benötigt.",
+      "signal_not_registered": "Diese Nummer ist in der Signal-App nicht registriert – „Neue Nummer registrieren“ oder „Mit Handy koppeln“ wählen.",
+      "signal_captcha": "Captcha fehlt oder ist abgelaufen – bitte neu lösen und den signalcaptcha://-Link einfügen.",
+      "signal_rate_limit": "Zu viele Versuche – Signal sperrt kurz. Bitte später erneut.",
+      "signal_invalid_code": "Der Code ist falsch oder abgelaufen.",
+      "signal_pin_required": "Die Nummer ist mit einer Signal-PIN geschützt – bitte eingeben.",
+      "signal_pin_length": "Die PIN braucht 4 bis 20 Zeichen.",
+      "signal_failed": "Signal hat die Anfrage abgelehnt – Details im Log."
     }
   },
   "entity": {
@@ -136,6 +180,14 @@
         "cloudflare": "Cloudflare Tunnel",
         "tailscale": "Tailscale",
         "custom": "Eigene URL"
+      }
+    },
+    "signal_action": {
+      "options": {
+        "keep": "Nur speichern (Nummer ist schon registriert)",
+        "register": "Neue Nummer registrieren (Code per SMS)",
+        "register_voice": "Neue Nummer registrieren (Code per Anruf)",
+        "link": "Mit Handy koppeln (QR-Code im Reiter Chats)"
       }
     }
   },

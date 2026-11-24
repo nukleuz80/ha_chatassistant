@@ -26,6 +26,8 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Messenger** | **Messenger-Module: Chats wie in der App** | Reiter „💬 Chats“ mit Chatliste, Verlauf, Fotos, Lesehaken; jedes Modul ein-/ausschaltbar | `v2.3.0` | ✅ Erledigt |
 | **P1 – Messenger** | **Telegram mit eigenem Konto (Telethon)** | Anmeldung per Code in den Optionen, Live-Nachrichten, Gelesen-Abgleich mit dem Handy | `v2.3.0` | ✅ Erledigt |
 | **P1 – Messenger** | **WhatsApp als gekoppeltes Gerät** | Wie WhatsApp Web über lokales Gateway (WAHA), Kopplung per QR-Code im Chats-Reiter | `v2.4.0` | ✅ Erledigt |
+| **P1 – Messenger** | **Signal: neue Nummer oder gekoppeltes Gerät** | Registrierung in den Optionen (Captcha + Code) oder Kopplung per QR; lokaler Verlauf; neuer Chat per Nummer | `v2.5.0` | ✅ Erledigt |
+| **P3 – Sicherheit** | **Signal-App ohne API-Passwort** | signal-cli-rest-api hat keine Anmeldung; der Port ist zu, aber andere Apps im internen Netz könnten sie erreichen – kleinen Auth-Proxy ergänzen | – | 🔴 Offen |
 | **P2 – Messenger** | **Messenger: Fotos/Sprachnachrichten senden, Antworten, Suche im Verlauf** | Nächste Ausbaustufe des Chats-Reiters | – | 🔴 Offen |
 
 ---

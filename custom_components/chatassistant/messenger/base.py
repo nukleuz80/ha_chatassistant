@@ -45,7 +45,13 @@ class MessengerModule(ABC):
             "name": self.name,
             "status": self.status,
             "error": self.error,
+            "new_chat": self.can_new_chat and self.status == STATUS_CONNECTED,
         }
+
+    @property
+    def can_new_chat(self) -> bool:
+        """Whether a chat can be started by phone number."""
+        return False
 
     @abstractmethod
     async def async_start(self) -> None:
@@ -80,6 +86,10 @@ class MessengerModule(ABC):
     async def async_get_qr(self) -> str | None:
         """Return a pairing QR code as data URL while pairing (else None)."""
         return None
+
+    async def async_open_chat(self, address: str) -> dict[str, Any]:
+        """Start a chat with a phone number and return it (optional)."""
+        raise MessengerError(f"{self.name} cannot start new chats here")
 
     async def async_logout(self) -> None:
         """Unlink the account (optional)."""

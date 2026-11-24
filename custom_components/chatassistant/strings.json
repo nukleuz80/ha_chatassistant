@@ -18,7 +18,8 @@
         "menu_options": {
           "remote": "📞 Calls, remote access & notifications",
           "telegram": "✈️ Messenger: Telegram (your own account)",
-          "whatsapp": "🟢 Messenger: WhatsApp (linked device)"
+          "whatsapp": "🟢 Messenger: WhatsApp (linked device)",
+          "signal": "💬 Messenger: Signal (new number or linked device)"
         }
       },
       "remote": {
@@ -96,6 +97,39 @@
         "data_description": {
           "waha_url": "Local app: http://local-waha:3000"
         }
+      },
+      "signal": {
+        "title": "Signal module",
+        "description": "Signal through the local app “Signal (ChatAssistant)”. Choose what to do:\n\n• **Register new number** – the number becomes a Signal account of Home Assistant (no phone app needed; a phone using this number in Signal is signed out).\n• **Link to phone** – after saving, the Chats tab shows a QR code: Signal on the phone → Settings → Linked devices → ➕.\n\nSignal keeps no history on its servers: chats start when the module is connected and are stored locally in Home Assistant.",
+        "data": {
+          "messenger_signal_enabled": "Signal module enabled",
+          "signal_url": "Address of the Signal app",
+          "signal_number": "Phone number (+49…)",
+          "signal_action": "Action"
+        },
+        "data_description": {
+          "signal_url": "Local app: http://local-signal:8080",
+          "signal_number": "Required for registration; leave empty when linking."
+        }
+      },
+      "signal_captcha": {
+        "title": "Signal: captcha",
+        "description": "Signal wants to make sure a human registers **{number}**.\n\n1. Open {captcha_url} and solve the captcha.\n2. Right-click (or long-press) the link **“Open Signal”** and copy it – it starts with `signalcaptcha://`.\n3. Paste it here. The link is valid for about one minute.",
+        "data": {
+          "captcha": "Captcha link"
+        }
+      },
+      "signal_verify": {
+        "title": "Signal: verification code",
+        "description": "Signal sent a code to **{number}** (SMS or call). Enter it here.",
+        "data": {
+          "code": "Verification code",
+          "profile_name": "Profile name (visible to your contacts)",
+          "pin": "Signal PIN (optional, 4–20 characters)"
+        },
+        "data_description": {
+          "pin": "Protects the number against re-registration by others. Keep it safe."
+        }
       }
     },
     "error": {
@@ -108,7 +142,17 @@
       "telegram_cannot_connect": "Could not connect to Telegram.",
       "waha_cannot_connect": "WAHA is not reachable – is the app running and the address correct?",
       "waha_invalid_key": "WAHA rejected the API key.",
-      "waha_invalid_url": "The address must start with http:// or https://."
+      "waha_invalid_url": "The address must start with http:// or https://.",
+      "signal_cannot_connect": "Signal app not reachable – is it running and is the address correct?",
+      "signal_wrong_mode": "The Signal gateway must run in json-rpc mode.",
+      "signal_number_required": "A phone number is required for registration.",
+      "signal_not_registered": "This number is not registered in the Signal app – choose “Register new number” or “Link to phone”.",
+      "signal_captcha": "Captcha missing or expired – please solve it again and paste the signalcaptcha:// link.",
+      "signal_rate_limit": "Too many attempts – Signal blocks for a while. Please try again later.",
+      "signal_invalid_code": "The code is wrong or expired.",
+      "signal_pin_required": "This number is protected by a Signal PIN – please enter it.",
+      "signal_pin_length": "The PIN needs 4 to 20 characters.",
+      "signal_failed": "Signal rejected the request – see the log for details."
     }
   },
   "entity": {
@@ -136,6 +180,14 @@
         "cloudflare": "Cloudflare Tunnel",
         "tailscale": "Tailscale",
         "custom": "Eigene URL"
+      }
+    },
+    "signal_action": {
+      "options": {
+        "keep": "Save only (number already registered)",
+        "register": "Register new number (code by SMS)",
+        "register_voice": "Register new number (code by call)",
+        "link": "Link to phone (QR code in the Chats tab)"
       }
     }
   },

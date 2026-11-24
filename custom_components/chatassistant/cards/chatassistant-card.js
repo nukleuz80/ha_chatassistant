@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.4.0
+ * Version: 2.5.0
  */
 
 // HTML escaping for text and attribute values (escapes quotes too)
@@ -3926,6 +3926,11 @@ class ChatAssistantCard extends HTMLElement {
 const CA_MESSENGER_MODULES = {
   telegram: { label: 'Telegram', icon: '✈️', color: '#2aabee' },
   whatsapp: { label: 'WhatsApp', icon: '🟢', color: '#25d366' },
+  signal: { label: 'Signal', icon: '💬', color: '#3a76f0' },
+};
+
+const CA_MESSENGER_PAIR_HINT = {
+  signal: 'Am Handy: Signal → Einstellungen → Gekoppelte Geräte → ➕, dann diesen Code scannen.',
 };
 
 function caMsgDayLabel(date) {
@@ -4085,7 +4090,7 @@ class ChatAssistantMessenger extends HTMLElement {
     if (!event || !event.type) return;
     if (event.type === 'status') {
       const idx = this._modules.findIndex((m) => m.key === event.key);
-      const mod = { key: event.key, name: event.name, status: event.status, error: event.error };
+      const mod = { key: event.key, name: event.name, status: event.status, error: event.error, new_chat: !!event.new_chat };
       if (idx >= 0) this._modules[idx] = mod; else this._modules.push(mod);
       if (mod.status === 'pairing' && this._qrTimer) this._fetchQr();
       this._loadChats();
@@ -4311,10 +4316,11 @@ class ChatAssistantMessenger extends HTMLElement {
     for (const m of this._modules) {
       const name = caEscape(m.name || m.key);
       if (m.status === 'starting') lines.push(`${name} verbindet …`);
+      else if (m.status === 'unauthorized' && m.error === 'not_registered') lines.push(`${name}: Die Nummer ist noch nicht registriert – bitte in den ChatAssistant-Optionen registrieren oder koppeln.`);
       else if (m.status === 'unauthorized') lines.push(`${name}: bitte in den ChatAssistant-Optionen anmelden.`);
       else if (m.status === 'pairing') {
         const qr = this._qr[m.key];
-        lines.push(`<div class="pair"><strong>${name} koppeln</strong><br>Am Handy: ${name} → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen, dann diesen Code scannen.${qr ? `<img class="qr" alt="QR-Code" src="${caEscape(qr)}">` : '<br>QR-Code wird geladen …'}</div>`);
+        lines.push(`<div class="pair"><strong>${name} koppeln</strong><br>${caEscape(CA_MESSENGER_PAIR_HINT[m.key] || `Am Handy: ${m.name || m.key} → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen, dann diesen Code scannen.`)}${qr ? `<img class="qr" alt="QR-Code" src="${caEscape(qr)}">` : '<br>QR-Code wird geladen …'}</div>`);
       }
       else if (m.status === 'error') lines.push(`${name}: Verbindung fehlgeschlagen (${caEscape(m.error || '')}).`);
     }
@@ -4399,6 +4405,7 @@ class ChatAssistantMessenger extends HTMLElement {
         <section class="list-pane">
           <div class="list-head">
             <input class="search" type="search" placeholder="Chats durchsuchen" aria-label="Chats durchsuchen">
+            <button class="icon-btn new-chat" title="Neuer Chat" aria-label="Neuer Chat" hidden>✏️</button>
             <button class="icon-btn refresh" title="Neu laden" aria-label="Neu laden">⟳</button>
           </div>
           <div class="status"></div>
@@ -4421,6 +4428,7 @@ class ChatAssistantMessenger extends HTMLElement {
       this._renderList();
     });
     root.querySelector('.refresh').addEventListener('click', () => this._reload());
+    root.querySelector('.new-chat').addEventListener('click', () => this._newChat());
     root.querySelector('.chat-list').addEventListener('click', (ev) => {
       const row = ev.target.closest('.chat');
       if (row) this._openChat(row.dataset.module, row.dataset.id);
@@ -4482,8 +4490,25 @@ class ChatAssistantMessenger extends HTMLElement {
     this.shadowRoot.querySelector('.status').innerHTML = this._statusHtml();
   }
 
+  async _newChat() {
+    const module = this._modules.find((m) => m.new_chat && m.status === 'connected');
+    if (!module) return;
+    const address = window.prompt(`Neuer ${module.name || module.key}-Chat – Telefonnummer mit Ländervorwahl:`, '+49');
+    if (!address || address.trim().length < 4) return;
+    try {
+      const res = await this._hass.callWS({ type: 'chatassistant/messenger/new_chat', module: module.key, address: address.trim() });
+      const chat = res && res.chat;
+      if (!chat) return;
+      if (!this._findChat(chat.module, chat.id)) this._chats.unshift(chat);
+      await this._openChat(chat.module, chat.id);
+    } catch (err) {
+      this._toast(`Chat konnte nicht gestartet werden: ${(err && err.message) || ''}`);
+    }
+  }
+
   _renderList() {
     const root = this.shadowRoot;
+    root.querySelector('.new-chat').hidden = !this._modules.some((m) => m.new_chat && m.status === 'connected');
     this._syncQr();
     root.querySelector('.status').innerHTML = this._statusHtml();
     const list = root.querySelector('.chat-list');
@@ -4588,7 +4613,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.4.0 geladen ',
+    '%c CHATASSISTANT %c v2.5.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

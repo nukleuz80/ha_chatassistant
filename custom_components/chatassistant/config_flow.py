@@ -1,6 +1,7 @@
 """Config flow for ChatAssistant."""
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import voluptuous as vol
@@ -24,6 +25,7 @@ from .const import (
     CONF_CF_CLIENT_ID,
     CONF_CF_CLIENT_SECRET,
     CONF_CONVERSATION_AGENT,
+    CONF_MSG_SIGNAL_ENABLED,
     CONF_MSG_TELEGRAM_ENABLED,
     CONF_MSG_WHATSAPP_ENABLED,
     CONF_MY_NABU_URL,
@@ -37,8 +39,10 @@ from .const import (
     CONF_SHARED_SECRET,
     CONF_SIGNAL_ENABLED,
     CONF_SIGNAL_NOTIFY_SERVICE,
+    CONF_SIGNAL_NUMBER,
     CONF_SIGNAL_RECIPIENT,
     CONF_SIGNAL_SEND_SNAPSHOT,
+    CONF_SIGNAL_URL,
     CONF_TELEGRAM_CHAT_ID,
     CONF_TELEGRAM_ENABLED,
     CONF_TELEGRAM_SEND_SNAPSHOT,
@@ -56,6 +60,7 @@ from .const import (
     CONF_WHATSAPP_SEND_SNAPSHOT,
     DEFAULT_AI_PROMPT,
     DEFAULT_REMOTE_NAME,
+    DEFAULT_SIGNAL_URL,
     DEFAULT_WAHA_SESSION,
     DEFAULT_WAHA_URL,
     DOMAIN,
@@ -65,6 +70,11 @@ from .const import (
     REMOTE_PROVIDER_TAILSCALE,
 )
 from .messenger.base import MessengerError
+from .messenger.signal_cli import (
+    SignalClient,
+    async_test_connection as async_test_signal,
+    valid_phone,
+)
 from .messenger.telegram_user import (
     TelegramLogin,
     async_load_session,
@@ -73,6 +83,8 @@ from .messenger.telegram_user import (
 )
 from .messenger.whatsapp_waha import WahaClient, async_test_connection
 
+
+_LOGGER = logging.getLogger(__name__)
 
 _PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
@@ -93,6 +105,23 @@ def _telegram_error(err: Exception) -> str:
     if name in ("FloodWaitError", "PhoneNumberFloodError"):
         return "telegram_flood"
     return "telegram_cannot_connect"
+
+
+SIGNAL_ACTIONS = ["keep", "register", "register_voice", "link"]
+
+
+def _signal_error(err: Exception) -> str:
+    """Map a gateway message to a form error."""
+    text = str(err).lower()
+    if "captcha" in text:
+        return "signal_captcha"
+    if "rate" in text or "429" in text or "limit" in text:
+        return "signal_rate_limit"
+    if "verif" in text or "code" in text:
+        return "signal_invalid_code"
+    if "pin" in text or "lock" in text:
+        return "signal_pin_required"
+    return "signal_failed"
 
 
 class ChatAssistantConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -136,6 +165,7 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
         """Initialize the flow state."""
         self._tg_login: TelegramLogin | None = None
         self._tg_input: dict[str, Any] = {}
+        self._signal_input: dict[str, Any] = {}
 
     def _save(self, changes: dict[str, Any]) -> FlowResult:
         """Store changed options without dropping the other sections."""
@@ -148,7 +178,7 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
     ) -> FlowResult:
         """Choose what to configure."""
         return self.async_show_menu(
-            step_id="init", menu_options=["remote", "telegram", "whatsapp"]
+            step_id="init", menu_options=["remote", "telegram", "whatsapp", "signal"]
         )
 
     async def async_step_telegram(
@@ -272,6 +302,151 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
         )
         return self.async_show_form(
             step_id="whatsapp", data_schema=schema, errors=errors
+        )
+
+    async def async_step_signal(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Signal module: register a new number or link to a phone."""
+        errors: dict[str, str] = {}
+        current = {**self.config_entry.data, **self.config_entry.options}
+
+        if user_input is not None:
+            url = str(user_input.get(CONF_SIGNAL_URL) or DEFAULT_SIGNAL_URL).strip().rstrip("/")
+            number = str(user_input.get(CONF_SIGNAL_NUMBER) or "").replace(" ", "")
+            action = user_input.get("signal_action", "keep")
+            changes = {
+                CONF_MSG_SIGNAL_ENABLED: user_input[CONF_MSG_SIGNAL_ENABLED],
+                CONF_SIGNAL_URL: url,
+                CONF_SIGNAL_NUMBER: number,
+            }
+            if not changes[CONF_MSG_SIGNAL_ENABLED]:
+                return self._save(changes)
+            if not url.startswith(("http://", "https://")):
+                errors[CONF_SIGNAL_URL] = "waha_invalid_url"
+            elif number and not valid_phone(number):
+                errors[CONF_SIGNAL_NUMBER] = "telegram_invalid_phone"
+            elif action in ("register", "register_voice") and not number:
+                errors[CONF_SIGNAL_NUMBER] = "signal_number_required"
+            else:
+                try:
+                    accounts = await async_test_signal(self.hass, url)
+                except MessengerError as err:
+                    errors["base"] = (
+                        "signal_wrong_mode" if str(err) == "wrong_mode" else "signal_cannot_connect"
+                    )
+                else:
+                    if action == "link":
+                        # The module shows the QR code in the Chats tab
+                        return self._save({**changes, CONF_SIGNAL_NUMBER: ""})
+                    if action in ("register", "register_voice"):
+                        self._signal_input = {
+                            **changes,
+                            "use_voice": action == "register_voice",
+                        }
+                        return await self.async_step_signal_captcha()
+                    if number and number not in accounts:
+                        errors[CONF_SIGNAL_NUMBER] = "signal_not_registered"
+                    else:
+                        return self._save(changes)
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_MSG_SIGNAL_ENABLED,
+                    default=current.get(CONF_MSG_SIGNAL_ENABLED, False),
+                ): bool,
+                vol.Optional(
+                    CONF_SIGNAL_URL, default=current.get(CONF_SIGNAL_URL, DEFAULT_SIGNAL_URL)
+                ): str,
+                vol.Optional(
+                    CONF_SIGNAL_NUMBER, default=current.get(CONF_SIGNAL_NUMBER, "")
+                ): str,
+                vol.Required("signal_action", default="keep"): SelectSelector(
+                    SelectSelectorConfig(
+                        options=SIGNAL_ACTIONS,
+                        mode=SelectSelectorMode.LIST,
+                        translation_key="signal_action",
+                    )
+                ),
+            }
+        )
+        return self.async_show_form(step_id="signal", data_schema=schema, errors=errors)
+
+    async def async_step_signal_captcha(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Paste the captcha link and request the verification code."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            captcha = str(user_input.get("captcha") or "").strip()
+            if not captcha.startswith("signalcaptcha://"):
+                errors["captcha"] = "signal_captcha"
+            else:
+                client = SignalClient(self.hass, self._signal_input[CONF_SIGNAL_URL])
+                try:
+                    await client.register(
+                        self._signal_input[CONF_SIGNAL_NUMBER],
+                        captcha,
+                        bool(self._signal_input.get("use_voice")),
+                    )
+                except MessengerError as err:
+                    errors["base"] = _signal_error(err)
+                else:
+                    return await self.async_step_signal_verify()
+        return self.async_show_form(
+            step_id="signal_captcha",
+            data_schema=vol.Schema({vol.Required("captcha"): str}),
+            errors=errors,
+            description_placeholders={
+                "number": self._signal_input.get(CONF_SIGNAL_NUMBER, ""),
+                "captcha_url": "https://signalcaptchas.org/registration/generate.html",
+            },
+        )
+
+    async def async_step_signal_verify(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Enter the code from the SMS or call and set name and PIN."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            number = self._signal_input[CONF_SIGNAL_NUMBER]
+            code = str(user_input.get("code") or "").replace("-", "").replace(" ", "")
+            pin = str(user_input.get("pin") or "").strip()
+            client = SignalClient(self.hass, self._signal_input[CONF_SIGNAL_URL])
+            if not code.isdigit():
+                errors["code"] = "signal_invalid_code"
+            elif pin and (len(pin) < 4 or len(pin) > 20):
+                errors["pin"] = "signal_pin_length"
+            else:
+                try:
+                    await client.verify(number, code, pin or None)
+                except MessengerError as err:
+                    errors["base"] = _signal_error(err)
+                else:
+                    try:
+                        await client.set_profile_name(
+                            number, str(user_input.get("profile_name") or "Home Assistant")
+                        )
+                        if pin:
+                            await client.set_pin(number, pin)
+                    except MessengerError as err:  # registered anyway; not fatal
+                        _LOGGER.warning("Signal profile/PIN could not be set: %s", err)
+                    changes = {
+                        k: v for k, v in self._signal_input.items() if k != "use_voice"
+                    }
+                    return self._save(changes)
+        return self.async_show_form(
+            step_id="signal_verify",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("code"): str,
+                    vol.Required("profile_name", default="Home Assistant"): str,
+                    vol.Optional("pin", default=""): _PASSWORD_SELECTOR,
+                }
+            ),
+            errors=errors,
+            description_placeholders={"number": self._signal_input.get(CONF_SIGNAL_NUMBER, "")},
         )
 
     async def async_step_telegram_code(

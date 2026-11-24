@@ -5,7 +5,7 @@
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
 **Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.4.0-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.5.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
@@ -148,6 +148,7 @@ The card's **`💬 Chats`** tab lets you use your messengers like on your phone 
 | :--- | :--- | :--- |
 | ✈️ **Telegram** | Your own account via the official Telegram API (MTProto, Telethon) – not a bot | ✅ since v2.3.0 |
 | 🟢 **WhatsApp** | Linked device like WhatsApp Web, through the local WAHA app (GOWS engine, no browser) | ✅ since v2.4.0 |
+| 💬 **Signal** | Register a **new number** directly in Home Assistant, or link to your phone – through the local Signal app (signal-cli) | ✅ since v2.5.0 |
 
 ### Setting up Telegram
 1. Log in at [my.telegram.org](https://my.telegram.org) → **API development tools** → create an app (any name). You get an **API ID** and **API hash**.
@@ -164,7 +165,18 @@ The card's **`💬 Chats`** tab lets you use your messengers like on your phone 
 3. **ChatAssistant → Configure → 🟢 Messenger: WhatsApp:** switch the module on and enter the address `http://local-waha:3000` and the same API key.
 4. A QR code appears in the **💬 Chats** tab. On your phone: *WhatsApp → Settings → Linked devices → Link a device* and scan it.
 
-**Privacy:** chats are not stored; they are loaded live from Telegram. The Telegram login lives in `.storage/chatassistant.telegram_session`, the WhatsApp pairing in the WAHA app's data (part of HA backups). Chats and photos are visible to **administrators only**. *Log out and delete the session* in the same dialog removes the login.
+### Setting up Signal
+Signal tolerates the open-source client signal-cli; it is widely used (also by Home Assistant's own Signal integration).
+
+1. **Install the app:** copy `addon/signal` to `/addons/signal` (terminal add-on: `cp -r /config/ha_chatassistant_repo/addon/signal /addons/`), then *Check for updates* and install "Signal (ChatAssistant)" under *Local apps* and start it (no options needed).
+2. **ChatAssistant → Configure → 💬 Messenger: Signal:** switch the module on, address `http://local-signal:8080`, then choose an action:
+   * **Register new number (SMS or call):** enter the number (`+49…`), solve the captcha on [signalcaptchas.org](https://signalcaptchas.org/registration/generate.html), copy the `signalcaptcha://…` link from "Open Signal" and paste it, then enter the code. Set a profile name and – recommended – a Signal PIN. The number becomes a Signal account of Home Assistant; no phone app needed.
+   * **Link to phone:** the **💬 Chats** tab shows a QR code. On the phone: *Signal → Settings → Linked devices → ➕*.
+3. New chats: the ✏️ button in the chat list starts a chat with any phone number that uses Signal.
+
+Signal keeps no history on its servers: chats start when the module is connected and are stored locally in `.storage/chatassistant.signal_history` (500 messages per chat). Disappearing messages are removed here as well; view-once media stays on the phone.
+
+**Privacy:** Telegram and WhatsApp chats are not stored; they are loaded live. The Telegram login lives in `.storage/chatassistant.telegram_session`, the WhatsApp pairing in the WAHA app's data (part of HA backups). Chats and photos are visible to **administrators only**. *Log out and delete the session* in the same dialog removes the login.
 
 ## ✈️ Universal Messenger Bridges (Telegram, WhatsApp, Signal)
 
@@ -369,7 +381,7 @@ For advanced administrators who wish to maintain a permanent direct HTTPS signal
 1. Copy `custom_components/chatassistant/` into `/config/custom_components/chatassistant/`.
 2. Copy `custom_components/chatassistant/cards/` into `/config/www/chatassistant/`.
 3. Register the Lovelace resource under **Settings → Dashboards → Resources**:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.4.0`
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.5.0`
    * **Type:** `JavaScript Module`
 4. Restart Home Assistant.
 

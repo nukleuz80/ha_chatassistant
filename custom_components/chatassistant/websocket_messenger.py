@@ -183,6 +183,25 @@ async def ws_qr(
     connection.send_result(msg["id"], {"qr": qr})
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/new_chat",
+        vol.Required("module"): str,
+        vol.Required("address"): vol.All(str, vol.Strip, vol.Length(min=3, max=40)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_new_chat(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Start a chat with a phone number."""
+    module = _hub(hass).get(msg["module"])
+    chat = await asyncio.wait_for(module.async_open_chat(msg["address"]), 30)
+    connection.send_result(msg["id"], {"chat": chat})
+
+
 @websocket_api.websocket_command({vol.Required("type"): "chatassistant/messenger/subscribe"})
 @websocket_api.require_admin
 @callback
@@ -211,6 +230,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_send,
         ws_mark_read,
         ws_qr,
+        ws_new_chat,
         ws_subscribe,
     ):
         websocket_api.async_register_command(hass, command)

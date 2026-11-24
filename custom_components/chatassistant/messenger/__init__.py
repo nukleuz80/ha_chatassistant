@@ -8,8 +8,11 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from ..const import (
+    CONF_MSG_SIGNAL_ENABLED,
     CONF_MSG_TELEGRAM_ENABLED,
     CONF_MSG_WHATSAPP_ENABLED,
+    CONF_SIGNAL_NUMBER,
+    CONF_SIGNAL_URL,
     CONF_TG_API_HASH,
     CONF_TG_API_ID,
     CONF_WAHA_API_KEY,
@@ -70,6 +73,16 @@ class MessengerHub:
                 str(options[CONF_WAHA_URL]),
                 str(options.get(CONF_WAHA_API_KEY, "")),
                 str(options.get(CONF_WAHA_SESSION) or DEFAULT_WAHA_SESSION),
+            )
+
+        if options.get(CONF_MSG_SIGNAL_ENABLED) and options.get(CONF_SIGNAL_URL):
+            from .signal_cli import SignalModule
+
+            self.modules["signal"] = SignalModule(
+                self.hass,
+                self,
+                str(options[CONF_SIGNAL_URL]),
+                str(options.get(CONF_SIGNAL_NUMBER) or ""),
             )
 
         for module in self.modules.values():

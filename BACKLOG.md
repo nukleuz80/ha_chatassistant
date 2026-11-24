@@ -26,6 +26,8 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1 – Messenger** | **Messenger modules: chats like in the app** | "💬 Chats" tab with chat list, history, photos, read receipts; every module can be switched on/off | `v2.3.0` | ✅ Completed |
 | **P1 – Messenger** | **Telegram with your own account (Telethon)** | Login with code in the options, live messages, read state synced with the phone | `v2.3.0` | ✅ Completed |
 | **P1 – Messenger** | **WhatsApp as a linked device** | Like WhatsApp Web via local gateway (WAHA), pairing by QR code in the Chats tab | `v2.4.0` | ✅ Completed |
+| **P1 – Messenger** | **Signal: new number or linked device** | Register in the options (captcha + code) or link by QR; local history; new chat by number | `v2.5.0` | ✅ Completed |
+| **P3 – Security** | **Signal app without API password** | signal-cli-rest-api has no auth; port is closed, but other apps in the internal network could reach it – add a small auth proxy | – | 🔴 Open |
 | **P2 – Messenger** | **Messenger: send photos/voice, replies, search in history** | Next stage of the Chats tab | – | 🔴 Open |
 
 ---

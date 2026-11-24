@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.5.0] - 2026-11-24
+
+### ✨ New: Signal module
+* **Signal in the `💬 Chats` tab:** chat list, history, photos, read receipts (✓✓ when read), sending, group chats; messages from a linked phone and "read on the phone" are synced.
+* **Register a new number right in the options** (captcha from signalcaptchas.org, code by SMS or call, profile name, optional Signal PIN) – no phone app needed. Alternatively **link to the phone** by QR code in the Chats tab.
+* **✏️ New chat** button: start a chat with any phone number that uses Signal (checked before).
+* Signal keeps no server history, so ChatAssistant stores the chats locally (`.storage/chatassistant.signal_history`, 500 messages per chat). Disappearing messages are deleted here too; view-once media is not stored.
+* **Signal app for Home Assistant** in `addon/signal` (signal-cli-rest-api 0.102, json-rpc mode, port closed, account data in the app data).
+
+---
+
 ## [2.4.0] - 2026-11-24
 
 ### ✨ New: WhatsApp module

@@ -1,0 +1,3 @@
+build_from:
+  amd64: "bbernhard/signal-cli-rest-api:0.102"
+  aarch64: "bbernhard/signal-cli-rest-api:0.102"

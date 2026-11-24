@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.4.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.5.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -148,6 +148,7 @@ Im Reiter **`💬 Chats`** der Karte nutzt du deine Messenger wie am Handy oder 
 | :--- | :--- | :--- |
 | ✈️ **Telegram** | Dein eigenes Konto über die offizielle Telegram-API (MTProto, Telethon) – kein Bot | ✅ seit v2.3.0 |
 | 🟢 **WhatsApp** | Gekoppeltes Gerät wie WhatsApp Web, über die lokale App WAHA (GOWS-Engine, ohne Browser) | ✅ seit v2.4.0 |
+| 💬 **Signal** | **Neue Nummer** direkt in Home Assistant registrieren oder mit dem Handy koppeln – über die lokale Signal-App (signal-cli) | ✅ seit v2.5.0 |
 
 ### Telegram einrichten
 1. Auf [my.telegram.org](https://my.telegram.org) anmelden → **API development tools** → App anlegen (Name beliebig). Du bekommst **API-ID** und **API-Hash**.
@@ -164,7 +165,18 @@ Im Reiter **`💬 Chats`** der Karte nutzt du deine Messenger wie am Handy oder 
 3. **ChatAssistant → Konfigurieren → 🟢 Messenger: WhatsApp:** Modul einschalten, Adresse `http://local-waha:3000` und denselben API-Key eintragen.
 4. Im Reiter **💬 Chats** erscheint ein QR-Code. Am Handy: *WhatsApp → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen* und scannen.
 
-**Datenschutz:** Die Chats werden nicht gespeichert, sondern live von Telegram geladen. Die Telegram-Anmeldung liegt in `.storage/chatassistant.telegram_session`, die WhatsApp-Kopplung in den Daten der WAHA-App (Teil der HA-Backups). Chats und Fotos sind **nur für Administratoren** sichtbar. Über *Abmelden und Sitzung löschen* im selben Dialog wird die Anmeldung entfernt.
+### Signal einrichten
+Signal duldet den Open-Source-Client signal-cli; er ist weit verbreitet (auch die Signal-Integration von Home Assistant nutzt ihn).
+
+1. **App installieren:** `addon/signal` nach `/addons/signal` kopieren (Terminal-Add-on: `cp -r /config/ha_chatassistant_repo/addon/signal /addons/`), dann *Nach Updates suchen*, unter *Lokale Apps* „Signal (ChatAssistant)“ installieren und starten (keine Optionen nötig).
+2. **ChatAssistant → Konfigurieren → 💬 Messenger: Signal:** Modul einschalten, Adresse `http://local-signal:8080`, dann eine Aktion wählen:
+   * **Neue Nummer registrieren (SMS oder Anruf):** Nummer (`+49…`) eintragen, Captcha auf [signalcaptchas.org](https://signalcaptchas.org/registration/generate.html) lösen, den `signalcaptcha://…`-Link von „Open Signal“ kopieren und einfügen, dann den Code eingeben. Profilname und – empfohlen – eine Signal-PIN setzen. Die Nummer wird ein eigenes Signal-Konto von Home Assistant; keine Handy-App nötig.
+   * **Mit Handy koppeln:** Der Reiter **💬 Chats** zeigt einen QR-Code. Am Handy: *Signal → Einstellungen → Gekoppelte Geräte → ➕*.
+3. Neue Chats: Der ✏️-Knopf in der Chatliste startet einen Chat mit jeder Nummer, die Signal nutzt.
+
+Signal speichert keinen Verlauf auf dem Server: Die Chats beginnen mit der Verbindung und liegen lokal in `.storage/chatassistant.signal_history` (500 Nachrichten pro Chat). Selbstlöschende Nachrichten werden auch hier gelöscht; Einmal-Ansicht-Medien bleiben auf dem Handy.
+
+**Datenschutz:** Telegram- und WhatsApp-Chats werden nicht gespeichert, sondern live geladen. Die Telegram-Anmeldung liegt in `.storage/chatassistant.telegram_session`, die WhatsApp-Kopplung in den Daten der WAHA-App (Teil der HA-Backups). Chats und Fotos sind **nur für Administratoren** sichtbar. Über *Abmelden und Sitzung löschen* im selben Dialog wird die Anmeldung entfernt.
 
 ## ✈️ Universelle Messenger-Bridges (Telegram, WhatsApp, Signal)
 
@@ -369,7 +381,7 @@ Für Power-User, die zwei Home-Assistant-Instanzen dauerhaft über einen direkte
 1. Ordner `custom_components/chatassistant/` nach `/config/custom_components/chatassistant/` kopieren.
 2. Den Kartenordner `custom_components/chatassistant/cards/` nach `/config/www/chatassistant/` ablegen.
 3. In Home Assistant unter **Dashboards → Ressourcen** eintragen:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.4.0`
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.5.0`
    * **Typ:** `JavaScript-Modul`
 4. Home Assistant neu starten.
 

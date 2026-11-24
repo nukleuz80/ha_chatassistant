@@ -1,0 +1,19 @@
+name: "Signal (ChatAssistant)"
+description: "Signal-Konto (neue Nummer oder gekoppeltes Gerät) für den Chats-Reiter von ChatAssistant"
+version: "2026.11.0"
+slug: "signal"
+url: "https://github.com/nukleuz80/ha_chatassistant"
+arch:
+  - amd64
+  - aarch64
+init: false
+startup: services
+boot: auto
+ports:
+  8080/tcp: null
+ports_description:
+  8080/tcp: "signal-cli-rest-api (nur bei Bedarf freigeben – ohne Passwortschutz!)"
+options:
+  log_level: "info"
+schema:
+  log_level: list(error|warn|info|debug)

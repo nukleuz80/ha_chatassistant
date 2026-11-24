@@ -1,0 +1,767 @@
+"""Signal through a local signal-cli-rest-api gateway (json-rpc mode).
+
+Signal keeps no message history on its servers, so the chats this module shows
+are stored locally in ``.storage`` from the moment the account is connected.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import binascii
+import json
+import logging
+import re
+import time
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
+
+import aiohttp
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
+
+from ..const import (
+    MESSENGER_MEDIA_MAX_BYTES,
+    SIGNAL_HISTORY_MAX_CHATS,
+    SIGNAL_HISTORY_MAX_MESSAGES,
+    SIGNAL_HISTORY_STORE_KEY,
+    SIGNAL_HISTORY_STORE_VERSION,
+)
+from .base import (
+    STATUS_CONNECTED,
+    STATUS_ERROR,
+    STATUS_PAIRING,
+    STATUS_STARTING,
+    STATUS_STOPPED,
+    STATUS_UNAUTHORIZED,
+    MessengerError,
+    MessengerModule,
+)
+
+if TYPE_CHECKING:
+    from . import MessengerHub
+
+_LOGGER = logging.getLogger(__name__)
+
+KEY = "signal"
+DEVICE_NAME = "Home Assistant"
+PHONE_RE = re.compile(r"^\+[1-9][0-9]{6,14}$")
+QR_CACHE_SECONDS = 90
+RECEIPT_BATCH = 30
+_MEDIA_LABELS = {
+    "photo": "📷",
+    "sticker": "🙂",
+    "voice": "🎤",
+    "video": "🎬",
+    "audio": "🎵",
+    "document": "📎",
+}
+
+
+def valid_phone(number: str) -> bool:
+    """Return True for an E.164 phone number such as +4917012345678."""
+    return bool(PHONE_RE.match(number))
+
+
+def _iso(ms: int) -> str | None:
+    try:
+        return datetime.fromtimestamp(ms / 1000, UTC).isoformat()
+    except (TypeError, ValueError, OverflowError, OSError):
+        return None
+
+
+def _media_kind(content_type: str) -> str:
+    if content_type == "image/webp":
+        return "sticker"
+    if content_type.startswith("image/"):
+        return "photo"
+    if content_type.startswith("video/"):
+        return "video"
+    if content_type.startswith("audio/"):
+        return "voice" if "aac" in content_type or "ogg" in content_type else "audio"
+    return "document"
+
+
+def user_chat_id(uuid: str | None, number: str | None) -> str | None:
+    """Chat id of a person: the ACI uuid when known, else the phone number."""
+    if uuid:
+        return f"u:{uuid}"
+    if number and valid_phone(number):
+        return f"n:{number[1:]}"
+    return None
+
+
+def group_chat_id(internal_id: str) -> str | None:
+    """Chat id of a group (hex keeps it URL safe)."""
+    try:
+        return "g:" + base64.b64decode(internal_id, validate=True).hex()
+    except (binascii.Error, ValueError):
+        return None
+
+
+def recipient_for(chat_id: str) -> str:
+    """Translate a chat id into a signal-cli-rest-api recipient."""
+    kind, _, value = chat_id.partition(":")
+    if kind == "u" and re.fullmatch(r"[0-9a-fA-F-]{36}", value):
+        return value
+    if kind == "n" and value.isdigit():
+        return f"+{value}"
+    if kind == "g" and re.fullmatch(r"[0-9a-f]{2,128}", value):
+        internal = base64.b64encode(bytes.fromhex(value)).decode()
+        return "group." + base64.b64encode(internal.encode()).decode()
+    raise MessengerError("Unknown chat")
+
+
+class SignalClient:
+    """Small REST client for signal-cli-rest-api."""
+
+    def __init__(self, hass: HomeAssistant, url: str) -> None:
+        """Initialize the client."""
+        self.hass = hass
+        self.url = url.rstrip("/")
+
+    async def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json_body: Any = None,
+        timeout: float = 20,
+        raw: bool = False,
+    ) -> Any:
+        """Call the gateway and return JSON (or bytes and content type)."""
+        session = async_get_clientsession(self.hass)
+        try:
+            async with session.request(
+                method,
+                f"{self.url}{path}",
+                params=params,
+                json=json_body,
+                timeout=aiohttp.ClientTimeout(total=timeout),
+            ) as resp:
+                if resp.status >= 400:
+                    text = await resp.text()
+                    try:
+                        detail = str(json.loads(text).get("error") or text)
+                    except (ValueError, AttributeError):
+                        detail = text
+                    raise MessengerError(detail[:300] or f"Signal error {resp.status}")
+                if raw:
+                    if (resp.content_length or 0) > MESSENGER_MEDIA_MAX_BYTES:
+                        raise MessengerError("File too large")
+                    return await resp.read(), resp.content_type
+                if resp.status == 204:
+                    return None
+                text = await resp.text()
+                if not text:
+                    return None
+                try:
+                    return json.loads(text)
+                except ValueError:
+                    return text
+        except aiohttp.ClientError as err:
+            raise MessengerError(f"Signal gateway not reachable: {err}") from err
+        except TimeoutError as err:
+            raise MessengerError("Signal gateway did not answer") from err
+
+    @staticmethod
+    def num(number: str) -> str:
+        """Phone number for a URL path."""
+        return quote(number, safe="+")
+
+    async def about(self) -> dict[str, Any]:
+        """Return gateway information (mode, versions)."""
+        result = await self.request("GET", "/v1/about", timeout=10)
+        return result if isinstance(result, dict) else {}
+
+    async def accounts(self) -> list[str]:
+        """Return the registered or linked phone numbers."""
+        result = await self.request("GET", "/v1/accounts", timeout=10)
+        return [str(n) for n in result or [] if isinstance(n, str)]
+
+    async def register(self, number: str, captcha: str, use_voice: bool) -> None:
+        """Ask Signal to send a verification code to a new number."""
+        await self.request(
+            "POST",
+            f"/v1/register/{self.num(number)}",
+            json_body={"captcha": captcha, "use_voice": use_voice},
+            timeout=60,
+        )
+
+    async def verify(self, number: str, code: str, pin: str | None) -> None:
+        """Finish the registration with the received code."""
+        body = {"pin": pin} if pin else {}
+        await self.request(
+            "POST",
+            f"/v1/register/{self.num(number)}/verify/{quote(code, safe='')}",
+            json_body=body,
+            timeout=60,
+        )
+
+    async def set_pin(self, number: str, pin: str) -> None:
+        """Protect the account with a Signal PIN (registration lock)."""
+        await self.request(
+            "POST", f"/v1/accounts/{self.num(number)}/pin", json_body={"pin": pin}, timeout=60
+        )
+
+    async def set_profile_name(self, number: str, name: str) -> None:
+        """Set the name other Signal users see."""
+        await self.request(
+            "PUT", f"/v1/profiles/{self.num(number)}", json_body={"name": name}, timeout=60
+        )
+
+
+async def async_test_connection(hass: HomeAssistant, url: str) -> list[str]:
+    """Check the gateway; return its accounts. Raise MessengerError if unusable."""
+    client = SignalClient(hass, url)
+    about = await client.about()
+    if about.get("mode") not in ("json-rpc", "json-rpc-native"):
+        raise MessengerError("wrong_mode")
+    return await client.accounts()
+
+
+class SignalModule(MessengerModule):
+    """A Signal account (registered here or linked to a phone)."""
+
+    key = KEY
+    name = "Signal"
+
+    def __init__(self, hass: HomeAssistant, hub: MessengerHub, url: str, number: str) -> None:
+        """Initialize the module."""
+        super().__init__()
+        self.hass = hass
+        self._hub = hub
+        self._client = SignalClient(hass, url)
+        self._number = number
+        self.account: str | None = None
+        self._store: Store[dict[str, Any]] = Store(
+            hass, SIGNAL_HISTORY_STORE_VERSION, SIGNAL_HISTORY_STORE_KEY
+        )
+        self._chats: dict[str, dict[str, Any]] = {}
+        self._names: dict[str, str] = {}
+        self._groups: dict[str, dict[str, Any]] = {}
+        self._by_number: dict[str, str] = {}
+        self._task: asyncio.Task[None] | None = None
+        self._stopping = False
+        self._qr: tuple[float, str] | None = None
+
+    @property
+    def can_new_chat(self) -> bool:
+        """Signal chats can be started with a phone number."""
+        return True
+
+    # ---- lifecycle -------------------------------------------------------
+
+    async def async_start(self) -> None:
+        """Load the local history and start the receive loop."""
+        data = await self._store.async_load() or {}
+        self._chats = data.get("chats") or {}
+        self._names = data.get("names") or {}
+        self._prune_expired()
+        self.status = STATUS_STARTING
+        self._stopping = False
+        self._task = self.hass.async_create_background_task(
+            self._run(), name="chatassistant_signal_receive"
+        )
+
+    async def async_stop(self) -> None:
+        """Stop receiving and write the history."""
+        self._stopping = True
+        self.status = STATUS_STOPPED
+        if self._task is not None:
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+            self._task = None
+        await self._store.async_save(self._data())
+
+    def _data(self) -> dict[str, Any]:
+        return {"chats": self._chats, "names": self._names}
+
+    def _save(self) -> None:
+        self._store.async_delay_save(self._data, 5)
+
+    def _set_status(self, status: str, error: str | None = None) -> None:
+        if status == self.status and error == self.error:
+            return
+        self.status = status
+        self.error = error
+        self._hub.emit({"type": "status", **self.as_dict()})
+
+    async def _find_account(self) -> str | None:
+        accounts = await self._client.accounts()
+        if self._number:
+            return self._number if self._number in accounts else None
+        return accounts[0] if accounts else None
+
+    async def _run(self) -> None:
+        backoff = 2
+        session = async_get_clientsession(self.hass)
+        while not self._stopping:
+            try:
+                account = await self._find_account()
+                if account is None:
+                    if self._number:
+                        # A number was set but is not registered in the gateway
+                        self._set_status(STATUS_UNAUTHORIZED, "not_registered")
+                        await asyncio.sleep(30)
+                    else:
+                        self._set_status(STATUS_PAIRING)
+                        await asyncio.sleep(5)
+                    continue
+                self.account = account
+                self._qr = None
+                await self._refresh_directory()
+                ws_url = self._client.url.replace("http", "ws", 1)
+                ws_url += f"/v1/receive/{SignalClient.num(account)}"
+                async with session.ws_connect(ws_url, heartbeat=30) as ws:
+                    backoff = 2
+                    self._set_status(STATUS_CONNECTED)
+                    async for msg in ws:
+                        if msg.type == aiohttp.WSMsgType.TEXT:
+                            try:
+                                await self._handle(json.loads(msg.data))
+                            except (ValueError, KeyError, TypeError) as err:
+                                _LOGGER.debug("Ignoring Signal message: %s", err)
+                        elif msg.type in (aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR):
+                            break
+            except asyncio.CancelledError:
+                raise
+            except MessengerError as err:
+                self._set_status(STATUS_ERROR, str(err))
+            except (aiohttp.ClientError, TimeoutError) as err:
+                _LOGGER.debug("Signal receive connection lost: %s", err)
+                if self.status == STATUS_CONNECTED:
+                    self._set_status(STATUS_STARTING)
+            if self._stopping:
+                break
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2, 60)
+
+    async def _refresh_directory(self) -> None:
+        """Read contact and group names from the gateway."""
+        assert self.account is not None
+        num = SignalClient.num(self.account)
+        try:
+            contacts = await self._client.request("GET", f"/v1/contacts/{num}")
+            for contact in contacts or []:
+                chat_id = user_chat_id(contact.get("uuid"), contact.get("number"))
+                name = (
+                    contact.get("name")
+                    or contact.get("profile_name")
+                    or contact.get("given_name")
+                    or contact.get("username")
+                    or contact.get("number")
+                )
+                if chat_id and name:
+                    self._names[chat_id] = str(name)
+                if contact.get("uuid") and contact.get("number"):
+                    self._by_number[str(contact["number"])] = str(contact["uuid"])
+            groups = await self._client.request("GET", f"/v1/groups/{num}")
+            self._groups = {}
+            for group in groups or []:
+                chat_id = group_chat_id(str(group.get("internal_id") or ""))
+                if chat_id and group.get("member", True) and not group.get("blocked"):
+                    self._groups[chat_id] = group
+                    self._names[chat_id] = str(group.get("name") or "Gruppe")
+        except MessengerError as err:
+            _LOGGER.debug("Signal directory not available: %s", err)
+
+    # ---- incoming --------------------------------------------------------
+
+    def _chat(self, chat_id: str, kind: str) -> dict[str, Any]:
+        chat = self._chats.get(chat_id)
+        if chat is None:
+            chat = {"kind": kind, "unread": 0, "messages": []}
+            self._chats[chat_id] = chat
+            if len(self._chats) > SIGNAL_HISTORY_MAX_CHATS:
+                oldest = min(self._chats, key=lambda c: self._chats[c].get("last_sort", 0))
+                self._chats.pop(oldest, None)
+        return chat
+
+    def _merge_number_chat(self, uuid: str | None, number: str | None) -> None:
+        """A chat started by number becomes the uuid chat once the uuid is known."""
+        if not uuid or not number or not valid_phone(number):
+            return
+        old, new = f"n:{number[1:]}", f"u:{uuid}"
+        if old in self._chats and new not in self._chats:
+            self._chats[new] = self._chats.pop(old)
+            for message in self._chats[new]["messages"]:
+                message["chat_id"] = new
+        if old in self._names and new not in self._names:
+            self._names[new] = self._names[old]
+
+    def _chat_dict(self, chat_id: str) -> dict[str, Any]:
+        chat = self._chats.get(chat_id) or {"kind": "group" if chat_id.startswith("g:") else "user"}
+        last = chat["messages"][-1] if chat.get("messages") else None
+        return {
+            "module": KEY,
+            "id": chat_id,
+            "name": self._names.get(chat_id) or self._fallback_name(chat_id),
+            "unread": int(chat.get("unread") or 0),
+            "last_text": self._preview(last),
+            "last_out": bool(last and last.get("out")),
+            "last_ts": last.get("ts") if last else None,
+            "kind": chat.get("kind", "user"),
+            "pinned": False,
+            "muted": False,
+        }
+
+    @staticmethod
+    def _fallback_name(chat_id: str) -> str:
+        kind, _, value = chat_id.partition(":")
+        if kind == "n":
+            return f"+{value}"
+        return "Gruppe" if kind == "g" else "Signal-Kontakt"
+
+    @staticmethod
+    def _preview(message: dict[str, Any] | None) -> str:
+        if not message:
+            return ""
+        media = message.get("media")
+        if media:
+            return f"{_MEDIA_LABELS.get(media, '📎')} {message.get('text') or ''}".strip()
+        return str(message.get("text") or "")
+
+    def _add_message(
+        self,
+        chat_id: str,
+        kind: str,
+        *,
+        ts: int,
+        text: str,
+        out: bool,
+        author: str | None,
+        sender: str,
+        attachments: list[dict[str, Any]],
+        expires_in: int = 0,
+    ) -> dict[str, Any] | None:
+        chat = self._chat(chat_id, kind)
+        msg_id = str(ts) if out or kind == "user" else f"{ts}-{(author or '')[:8]}"
+        if any(m["id"] == msg_id for m in chat["messages"][-50:]):
+            return None
+        attachment = attachments[0] if attachments else None
+        content_type = str((attachment or {}).get("contentType") or "")
+        message = {
+            "module": KEY,
+            "chat_id": chat_id,
+            "id": msg_id,
+            "text": text,
+            "ts": _iso(ts),
+            "out": out,
+            "sender": "" if out or kind == "user" else sender,
+            "media": _media_kind(content_type) if attachment else None,
+            "read": False,
+            "sort": ts,
+            "cursor": ts,
+            "author": author,
+            "att": {"id": attachment.get("id"), "type": content_type} if attachment else None,
+        }
+        if expires_in > 0:
+            # Disappearing messages are removed here as well
+            message["expires"] = time.time() + expires_in
+        chat["messages"].append(message)
+        chat["messages"].sort(key=lambda m: m["sort"])
+        del chat["messages"][:-SIGNAL_HISTORY_MAX_MESSAGES]
+        chat["last_sort"] = max(chat.get("last_sort", 0), ts)
+        if not out:
+            chat["unread"] = int(chat.get("unread") or 0) + 1
+        self._save()
+        return message
+
+    @staticmethod
+    def _public(message: dict[str, Any]) -> dict[str, Any]:
+        return {k: v for k, v in message.items() if k not in ("author", "att", "expires")}
+
+    def _prune_expired(self) -> None:
+        now = time.time()
+        changed = False
+        for chat in self._chats.values():
+            kept = [m for m in chat["messages"] if m.get("expires", now + 1) > now]
+            if len(kept) != len(chat["messages"]):
+                chat["messages"] = kept
+                changed = True
+        if changed:
+            self._save()
+
+    def _emit_message(self, chat_id: str, message: dict[str, Any]) -> None:
+        self._hub.emit(
+            {
+                "type": "message",
+                "module": KEY,
+                "chat": self._chat_dict(chat_id),
+                "message": self._public(message),
+            }
+        )
+
+    async def _handle(self, data: dict[str, Any]) -> None:
+        envelope = data.get("envelope") if isinstance(data, dict) else None
+        if not isinstance(envelope, dict):
+            return
+        uuid = envelope.get("sourceUuid")
+        number = envelope.get("sourceNumber") or envelope.get("source")
+        if isinstance(number, str) and not number.startswith("+"):
+            number = None
+        self._merge_number_chat(uuid, number)
+        if uuid and number:
+            self._by_number[number] = uuid
+        source_chat = user_chat_id(uuid, number)
+        source_name = str(envelope.get("sourceName") or "")
+        if source_chat and source_name and source_chat not in self._names:
+            self._names[source_chat] = source_name
+
+        data_message = envelope.get("dataMessage")
+        sync = envelope.get("syncMessage")
+        receipt = envelope.get("receiptMessage")
+        if isinstance(data_message, dict):
+            self._handle_data(data_message, envelope, source_chat, source_name, uuid or number)
+        elif isinstance(sync, dict):
+            self._handle_sync(sync)
+        elif isinstance(receipt, dict) and receipt.get("isRead"):
+            self._handle_read_receipt(receipt, source_chat)
+
+    def _handle_data(
+        self,
+        data_message: dict[str, Any],
+        envelope: dict[str, Any],
+        source_chat: str | None,
+        source_name: str,
+        author: str | None,
+    ) -> None:
+        text = str(data_message.get("message") or "")
+        attachments = [a for a in data_message.get("attachments") or [] if isinstance(a, dict)]
+        if data_message.get("viewOnce"):
+            # View-once media is only meant for the phone
+            attachments, text = [], text or "👁️ Einmal-Ansicht (nur am Handy)"
+        if not text and not attachments:
+            return  # reactions, typing, group updates …
+        group = data_message.get("groupInfo") or {}
+        chat_id = group_chat_id(str(group.get("groupId") or "")) if group else source_chat
+        if not chat_id:
+            return
+        kind = "group" if chat_id.startswith("g:") else "user"
+        if kind == "group" and group.get("groupName") and chat_id not in self._names:
+            self._names[chat_id] = str(group["groupName"])
+        ts = int(data_message.get("timestamp") or envelope.get("timestamp") or time.time() * 1000)
+        message = self._add_message(
+            chat_id,
+            kind,
+            ts=ts,
+            text=text,
+            out=False,
+            author=author,
+            sender=source_name or self._names.get(source_chat or "", ""),
+            attachments=attachments,
+            expires_in=int(data_message.get("expiresInSeconds") or 0),
+        )
+        if message:
+            self._emit_message(chat_id, message)
+
+    def _handle_sync(self, sync: dict[str, Any]) -> None:
+        sent = sync.get("sentMessage")
+        if isinstance(sent, dict):
+            text = str(sent.get("message") or "")
+            attachments = [a for a in sent.get("attachments") or [] if isinstance(a, dict)]
+            group = sent.get("groupInfo") or {}
+            chat_id = (
+                group_chat_id(str(group.get("groupId") or ""))
+                if group
+                else user_chat_id(
+                    sent.get("destinationUuid"),
+                    sent.get("destinationNumber") or sent.get("destination"),
+                )
+            )
+            if chat_id and (text or attachments):
+                message = self._add_message(
+                    chat_id,
+                    "group" if chat_id.startswith("g:") else "user",
+                    ts=int(sent.get("timestamp") or time.time() * 1000),
+                    text=text,
+                    out=True,
+                    author=None,
+                    sender="",
+                    attachments=attachments,
+                    expires_in=int(sent.get("expiresInSeconds") or 0),
+                )
+                if message:
+                    self._emit_message(chat_id, message)
+        for read in sync.get("readMessages") or []:
+            # Read on the phone: clear the unread counter of that chat
+            chat_id = user_chat_id(read.get("senderUuid"), read.get("senderNumber") or read.get("sender"))
+            for cid, chat in self._chats.items():
+                if chat.get("unread") and (cid == chat_id or self._has_author(chat, read)):
+                    self._clear_unread(cid)
+
+    @staticmethod
+    def _has_author(chat: dict[str, Any], read: dict[str, Any]) -> bool:
+        ts = read.get("timestamp")
+        author = read.get("senderUuid") or read.get("senderNumber") or read.get("sender")
+        return chat.get("kind") == "group" and any(
+            m.get("sort") == ts and m.get("author") == author for m in chat["messages"][-50:]
+        )
+
+    def _clear_unread(self, chat_id: str) -> None:
+        chat = self._chats[chat_id]
+        chat["unread"] = 0
+        for message in chat["messages"]:
+            if not message["out"]:
+                message["read"] = True
+        self._save()
+        self._hub.emit({"type": "read", "module": KEY, "chat_id": chat_id, "outbox": False})
+
+    def _handle_read_receipt(self, receipt: dict[str, Any], source_chat: str | None) -> None:
+        stamps = {str(ts) for ts in receipt.get("timestamps") or []}
+        if not stamps:
+            return
+        candidates = [source_chat] if source_chat in self._chats else []
+        candidates += [c for c, chat in self._chats.items() if chat.get("kind") == "group"]
+        for chat_id in candidates:
+            ids = []
+            for message in self._chats[chat_id]["messages"]:
+                if message["out"] and not message["read"] and message["id"] in stamps:
+                    message["read"] = True
+                    ids.append(message["id"])
+            if ids:
+                self._save()
+                self._hub.emit(
+                    {"type": "read", "module": KEY, "chat_id": chat_id, "ids": ids, "outbox": True}
+                )
+
+    # ---- MessengerModule API ---------------------------------------------
+
+    def _require_connected(self) -> str:
+        if self.status != STATUS_CONNECTED or not self.account:
+            raise MessengerError("Signal is not connected")
+        return self.account
+
+    async def async_list_chats(self, limit: int) -> list[dict[str, Any]]:
+        """Return the newest chats from the local history (plus groups)."""
+        self._require_connected()
+        self._prune_expired()
+        ids = sorted(self._chats, key=lambda c: self._chats[c].get("last_sort", 0), reverse=True)
+        ids += [g for g in self._groups if g not in self._chats]
+        return [self._chat_dict(chat_id) for chat_id in ids[:limit]]
+
+    async def async_get_messages(
+        self, chat_id: str, limit: int, before: int | str | None
+    ) -> list[dict[str, Any]]:
+        """Return stored messages oldest first."""
+        self._require_connected()
+        self._prune_expired()
+        messages = (self._chats.get(chat_id) or {}).get("messages") or []
+        if before:
+            try:
+                limit_sort = int(before)
+            except (TypeError, ValueError) as err:
+                raise MessengerError("Invalid cursor") from err
+            messages = [m for m in messages if m["sort"] < limit_sort]
+        return [self._public(m) for m in messages[-limit:]]
+
+    async def async_send_text(self, chat_id: str, text: str) -> dict[str, Any]:
+        """Send a message as the account."""
+        account = self._require_connected()
+        result = await self._client.request(
+            "POST",
+            "/v2/send",
+            json_body={"number": account, "recipients": [recipient_for(chat_id)], "message": text},
+            timeout=30,
+        )
+        try:
+            ts = int((result or {}).get("timestamp"))
+        except (TypeError, ValueError, AttributeError):
+            ts = int(time.time() * 1000)
+        message = self._add_message(
+            chat_id,
+            "group" if chat_id.startswith("g:") else "user",
+            ts=ts,
+            text=text,
+            out=True,
+            author=None,
+            sender="",
+            attachments=[],
+        )
+        if message is None:
+            return {"module": KEY, "chat_id": chat_id, "id": None, "text": text, "out": True}
+        return self._public(message)
+
+    async def async_mark_read(self, chat_id: str) -> None:
+        """Send read receipts for unread messages and clear the counter."""
+        account = self._require_connected()
+        chat = self._chats.get(chat_id)
+        if not chat:
+            return
+        unread = [m for m in chat["messages"] if not m["out"] and not m["read"]]
+        chat["unread"] = 0
+        for message in unread:
+            message["read"] = True
+        self._save()
+        num = SignalClient.num(account)
+        for message in unread[-RECEIPT_BATCH:]:
+            if not message.get("author"):
+                continue
+            try:
+                await self._client.request(
+                    "POST",
+                    f"/v1/receipts/{num}",
+                    json_body={
+                        "receipt_type": "read",
+                        "recipient": message["author"],
+                        "timestamp": message["sort"],
+                    },
+                )
+            except MessengerError as err:
+                _LOGGER.debug("Signal read receipt failed: %s", err)
+
+    async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
+        """Return a received image from the gateway."""
+        self._require_connected()
+        messages = (self._chats.get(chat_id) or {}).get("messages") or []
+        message = next((m for m in messages if m["id"] == message_id), None)
+        att = (message or {}).get("att") or {}
+        content_type = str(att.get("type") or "")
+        if not att.get("id") or content_type not in ("image/jpeg", "image/png", "image/webp", "image/gif"):
+            raise MessengerError("No image")
+        data, _ = await self._client.request(
+            "GET", f"/v1/attachments/{quote(str(att['id']), safe='.')}", raw=True, timeout=60
+        )
+        if len(data) > MESSENGER_MEDIA_MAX_BYTES:
+            raise MessengerError("File too large")
+        return data, content_type
+
+    async def async_open_chat(self, address: str) -> dict[str, Any]:
+        """Start a chat with a phone number registered at Signal."""
+        account = self._require_connected()
+        number = address.replace(" ", "").replace("-", "").replace("/", "")
+        if number.startswith("00"):
+            number = "+" + number[2:]
+        if not valid_phone(number):
+            raise MessengerError("Bitte die Nummer mit + und Ländervorwahl eingeben")
+        result = await self._client.request(
+            "GET", f"/v1/search/{SignalClient.num(account)}", params={"numbers": number}
+        )
+        entry = next((r for r in result or [] if isinstance(r, dict)), {})
+        if not entry.get("registered"):
+            raise MessengerError("Diese Nummer nutzt Signal nicht")
+        uuid = self._by_number.get(number)
+        chat_id = f"u:{uuid}" if uuid else f"n:{number[1:]}"
+        self._names.setdefault(chat_id, number)
+        return self._chat_dict(chat_id)
+
+    async def async_get_qr(self) -> str | None:
+        """Return a QR code to link this gateway to a phone (data URL)."""
+        if self.status != STATUS_PAIRING:
+            return None
+        now = time.monotonic()
+        if self._qr and now - self._qr[0] < QR_CACHE_SECONDS:
+            return self._qr[1]
+        data, content_type = await self._client.request(
+            "GET", "/v1/qrcodelink", params={"device_name": DEVICE_NAME}, raw=True, timeout=30
+        )
+        mime = content_type if content_type.startswith("image/") else "image/png"
+        url = f"data:{mime};base64,{base64.b64encode(data).decode()}"
+        self._qr = (now, url)
+        return url
