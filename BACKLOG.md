@@ -40,13 +40,16 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Bug** | ICE candidates not buffered before `setRemoteDescription`; ring-all call keeps `peerId='all'` | `chatassistant-card.js:642, 1344` | 🔴 Open |
 | **P2 – Bug** | Ring-all: stations stay busy; no ring timeout; `/ca_end` no-op; `_sessions` grows unbounded | `session_manager.py:1287-1304` | 🔴 Open |
 | **P2 – Bug** | `importlib.reload` of all modules on every setup (blocking, swallows errors) | `__init__.py:26-51` | 🔴 Open |
-| **P2 – Bug** | Unload does not remove messenger listeners and stations | `__init__.py:118`, `session_manager.py:230-473` | 🔴 Open |
+| **P2 – Bug** | ~~Unload does not remove messenger listeners and stations~~ (v2.1.0/v2.1.1) | `__init__.py:118`, `session_manager.py:230-473` | ✅ Done |
 | **P2 – Bug** | Card has no `disconnectedCallback`; no re-register after HA restart | `chatassistant-card.js` | 🔴 Open |
 | **P2 – Bug** | Room client reconnect loop via stale `onclose` | `chatassistant-card.js:326, 419` | 🔴 Open |
 | **P3 – Bug** | Services without schema, `call` service does nothing | `__init__.py:79-110` | 🔴 Open |
 | **P3 – Hygiene** | `sync_to_ha.sh` deletes visitor snapshots (`--delete` without `--exclude=history`) and overwrites deployed `const.py` | `sync_to_ha.sh:6-7` | 🔴 Open |
 | **P3 – Standards** | Translations (en.json missing `options`, German source, hardcoded texts), `except: pass`, no HA exceptions, hardcoded `sw_version`, doorbell sensor uses `CONNECTIVITY`, transcript in attributes, manifest (`codeowners`, URLs, `dependencies`), unprompted import flow, hardcoded colors, card not served by the integration, dead `cards/modules` | various | 🔴 Open |
 
+| **P2 – Bug** | Asymmetric mode in the CGNAT case: reachable side only buffers after a failed send, no partner station without `remote_url`; HTTP errors (502/530) are not buffered | `session_manager.py` (`async_send_to_remote`, `sync_remote_station`) | 🔴 Open |
+| **P2 – Security** | TURN credentials are static and go to every logged-in user; prefer time-limited credentials (coturn `use-auth-secret`) | `websocket.py:91`, `session_manager.py` (`get_ice_servers`) | 🔴 Open |
+| **P3 – Standards** | Partner `remote_provider` accepted unvalidated; unused imports; `cards/` ends up in the deployment; commits as `root` instead of repo identity | `session_manager.py`, `config_flow.py`, `sync_to_ha.sh` | 🔴 Open |
 ---
 
 ## 🚀 Detailed Feature Specifications

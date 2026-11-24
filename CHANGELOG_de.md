@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.1.1] - 2026-11-24
+
+### 🐛 Fehlerbehebungen (Code-Review von v2.1.0)
+* **Speichern der Optionen wirft keine Dashboards mehr raus:** Beim Neuladen des Eintrags bleiben lokale Stationen, Sitzungen und Konferenzen erhalten (Dashboards melden sich nur einmal pro Verbindung an); nur die Partner-Station wird neu aufgebaut.
+* **Asymmetrische Abfrageschleife verzögert den HA-Start nicht mehr:** Sie läuft jetzt als Hintergrundaufgabe.
+* **Keine Log-Flut mehr, wenn der Partner offline ist:** Eine Warnung beim Wegfall, eine Info-Zeile, wenn er wieder erreichbar ist.
+* **Begrenzter Signalpuffer für abfragende Partner:** nur im asymmetrischen Modus, höchstens 100 Signale, Ablauf nach 30 s, Pings werden nicht gepuffert, offene Signale eines Anrufs verfallen bei Auflegen oder Ablehnen.
+* **Secrets im Optionsdialog maskiert:** Shared Secret, Cloudflare Client Secret und TURN-Passwort als Passwortfelder.
+* **Provider-Auswahl übersetzt:** Auswahlliste mit lesbaren Namen statt Rohwerten.
+* Beim Entladen werden Fehler nicht mehr stumm verschluckt; Cache-Buster der Karte erhöht (die Kachel-Änderung nach dem Tag v2.1.0 gehört jetzt zu einer Version).
+
+---
+
 ## [2.1.0] - 2026-11-24
 
 ### 🌐 Multi-Provider Remote-Federation & TURN-Relay Fallback

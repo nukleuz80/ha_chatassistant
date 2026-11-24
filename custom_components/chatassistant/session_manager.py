@@ -13,6 +13,8 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .const import (
+    POLL_QUEUE_MAX,
+    POLL_QUEUE_TTL,
     CONF_AI_PROMPT,
     CONF_AI_SUMMARY_ENABLED,
     CONF_ASYMMETRIC_REVERSE,
@@ -96,6 +98,7 @@ class SessionManager:
         self.turn_password: str = ""
         self.asymmetric_reverse: bool = False
         self._asymmetric_poll_queue: dict[str, list[dict[str, Any]]] = {}
+        self._poll_partner_online = True
         self._asymmetric_poll_task: asyncio.Task | None = None
 
         # Telegram Chat Bridge Config
@@ -177,8 +180,9 @@ class SessionManager:
         # Manage asymmetric reverse background polling loop
         if self.asymmetric_reverse and self.remote_enabled and self.remote_url and self.shared_secret:
             if not self._asymmetric_poll_task or self._asymmetric_poll_task.done():
-                self._asymmetric_poll_task = self.hass.async_create_task(
-                    self._async_asymmetric_poll_loop()
+                self._asymmetric_poll_task = self.hass.async_create_background_task(
+                    self._async_asymmetric_poll_loop(),
+                    name="chatassistant_asymmetric_poll",
                 )
         else:
             if self._asymmetric_poll_task and not self._asymmetric_poll_task.done():
@@ -954,18 +958,43 @@ class SessionManager:
                     endpoint,
                     resp.status,
                 )
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001 - network errors of any kind
+            if action == "poll_signals":
+                # The poll loop retries every few seconds; log only on state change
+                if self._poll_partner_online:
+                    _LOGGER.warning(
+                        "Remote partner %s unreachable for polling: %s", endpoint, err
+                    )
+                self._poll_partner_online = False
+                return None
             _LOGGER.warning(
                 "Failed to send remote signal '%s' to %s: %s",
                 action,
                 endpoint,
                 err,
             )
-            if action != "poll_signals":
-                self._asymmetric_poll_queue.setdefault(REMOTE_PARTNER_ID, []).append(
-                    {"action": action, **payload}
-                )
+            if self.asymmetric_reverse and action != "ping":
+                self._queue_partner_signal(action, payload)
         return None
+
+    def _queue_partner_signal(self, action: str, payload: dict[str, Any]) -> None:
+        """Buffer a signal for the polling partner (bounded, expiring)."""
+        queue = self._asymmetric_poll_queue.setdefault(REMOTE_PARTNER_ID, [])
+        session_id = payload.get("session_id")
+        if action in ("call_end", "call_reject") and session_id:
+            # The call is over: drop everything still pending for it
+            queue[:] = [sig for sig in queue if sig.get("session_id") != session_id]
+        queue.append({"action": action, **payload, "_queued_at": time.time()})
+        del queue[:-POLL_QUEUE_MAX]
+
+    def _pop_partner_signals(self, station_id: str) -> list[dict[str, Any]]:
+        """Return queued, not yet expired signals for a polling partner."""
+        cutoff = time.time() - POLL_QUEUE_TTL
+        return [
+            {k: v for k, v in sig.items() if k != "_queued_at"}
+            for sig in self._asymmetric_poll_queue.pop(station_id, [])
+            if sig.get("_queued_at", 0) >= cutoff
+        ]
 
     async def async_ping_remote(self) -> bool:
         """Check if remote partner instance is reachable."""
@@ -1590,7 +1619,7 @@ class SessionManager:
 
         if action == "poll_signals":
             station_id = data.get("station_id", REMOTE_PARTNER_ID)
-            queued = self._asymmetric_poll_queue.pop(station_id, [])
+            queued = self._pop_partner_signals(station_id)
             return {
                 "status": "ok",
                 "signals": queued,
@@ -1791,6 +1820,9 @@ class SessionManager:
                     "poll_signals",
                     {"station_id": REMOTE_PARTNER_ID},
                 )
+                if res is not None and not self._poll_partner_online:
+                    _LOGGER.info("Remote partner reachable again for polling")
+                    self._poll_partner_online = True
                 if res and isinstance(res, dict):
                     signals = res.get("signals")
                     if signals and isinstance(signals, list):
@@ -1809,39 +1841,26 @@ class SessionManager:
         _LOGGER.info("Asymmetric reverse polling loop stopped")
 
     async def async_unload(self) -> None:
-        """Clean up background tasks, messenger listeners, and active stations on unload."""
+        """Stop background work and messenger listeners on entry unload.
+
+        The manager outlives a config entry reload, and connected dashboards
+        register only once per websocket connection, so local stations,
+        sessions and conferences are kept; the remote partner station is
+        rebuilt from the new options by update_config().
+        """
         if self._asymmetric_poll_task and not self._asymmetric_poll_task.done():
             self._asymmetric_poll_task.cancel()
-            self._asymmetric_poll_task = None
+        self._asymmetric_poll_task = None
 
-        for unsub in self._telegram_unsub:
-            try:
-                unsub()
-            except Exception:
-                pass
+        for unsub in (*self._telegram_unsub, *self._whatsapp_unsub, *self._signal_unsub):
+            unsub()
         self._telegram_unsub.clear()
-
-        for unsub in self._whatsapp_unsub:
-            try:
-                unsub()
-            except Exception:
-                pass
         self._whatsapp_unsub.clear()
-
-        for unsub in self._signal_unsub:
-            try:
-                unsub()
-            except Exception:
-                pass
         self._signal_unsub.clear()
 
         if self._generic_msg_unsub:
-            try:
-                self._generic_msg_unsub()
-            except Exception:
-                pass
+            self._generic_msg_unsub()
             self._generic_msg_unsub = None
 
-        self._stations.clear()
-        self._sessions.clear()
-        self._conferences.clear()
+        self._asymmetric_poll_queue.clear()
+        self._stations.pop(REMOTE_PARTNER_ID, None)

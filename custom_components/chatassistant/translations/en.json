@@ -66,5 +66,15 @@
         "name": "Call ringing"
       }
     }
+  },
+  "selector": {
+    "remote_provider": {
+      "options": {
+        "nabu_casa": "Nabu Casa",
+        "cloudflare": "Cloudflare Tunnel",
+        "tailscale": "Tailscale",
+        "custom": "Custom URL"
+      }
+    }
   }
 }

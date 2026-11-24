@@ -40,13 +40,16 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Bug** | ICE-Kandidaten ohne Puffer vor `setRemoteDescription`; beim Rundumruf bleibt `peerId='all'` | `chatassistant-card.js:642, 1344` | 🔴 Offen |
 | **P2 – Bug** | Rundumruf: Stationen bleiben „besetzt“; kein Ring-Timeout; `/ca_end` wirkungslos; `_sessions` wächst unbegrenzt | `session_manager.py:1287-1304` | 🔴 Offen |
 | **P2 – Bug** | `importlib.reload` aller Module bei jedem Setup (blockierend, verschluckt Fehler) | `__init__.py:26-51` | 🔴 Offen |
-| **P2 – Bug** | Unload räumt Messenger-Listener und Stationen nicht ab | `__init__.py:118`, `session_manager.py:230-473` | 🔴 Offen |
+| **P2 – Bug** | ~~Unload räumt Messenger-Listener und Stationen nicht ab~~ (v2.1.0/v2.1.1) | `__init__.py:118`, `session_manager.py:230-473` | ✅ Erledigt |
 | **P2 – Bug** | Karte ohne `disconnectedCallback`; nach HA-Neustart keine Neuanmeldung | `chatassistant-card.js` | 🔴 Offen |
 | **P2 – Bug** | Room-Client: Reconnect-Schleife durch altes `onclose` | `chatassistant-card.js:326, 419` | 🔴 Offen |
 | **P3 – Bug** | Services ohne Schema, Service `call` ohne Funktion | `__init__.py:79-110` | 🔴 Offen |
 | **P3 – Hygiene** | `sync_to_ha.sh` löscht Besucherfotos (`--delete` ohne `--exclude=history`) und überschreibt deployte `const.py` | `sync_to_ha.sh:6-7` | 🔴 Offen |
 | **P3 – Standard** | Übersetzungen (en.json ohne `options`, deutsche Quelle, fest codierte Texte), `except: pass`, keine HA-Exceptions, `sw_version` fest, Klingel-Sensor mit `CONNECTIVITY`, Transkript in Attributen, manifest (`codeowners`, URLs, `dependencies`), ungefragter Import-Flow, feste Farben, Karte nicht per Integration ausgeliefert, tote `cards/modules` | diverse | 🔴 Offen |
 
+| **P2 – Bug** | Asymmetrischer Modus im CGNAT-Fall: erreichbare Seite puffert nur nach gescheitertem Versand, ohne `remote_url` keine Partner-Station; HTTP-Fehler (502/530) werden nicht gepuffert | `session_manager.py` (`async_send_to_remote`, `sync_remote_station`) | 🔴 Offen |
+| **P2 – Sicherheit** | TURN-Zugangsdaten statisch und an jeden angemeldeten Nutzer; besser zeitlich begrenzte Credentials (coturn `use-auth-secret`) | `websocket.py:91`, `session_manager.py` (`get_ice_servers`) | 🔴 Offen |
+| **P3 – Standard** | `remote_provider` vom Partner ungeprüft übernommen; ungenutzte Importe; `cards/` landet im Deploy; Commits unter `root` statt Repo-Identität | `session_manager.py`, `config_flow.py`, `sync_to_ha.sh` | 🔴 Offen |
 ---
 
 ## 🚀 Detaillierte Feature-Spezifikationen

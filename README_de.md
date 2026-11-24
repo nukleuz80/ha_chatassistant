@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.1.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.1.1-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -342,7 +342,7 @@ Für Power-User, die zwei Home-Assistant-Instanzen dauerhaft über einen direkte
 1. Ordner `custom_components/chatassistant/` nach `/config/custom_components/chatassistant/` kopieren.
 2. Den Kartenordner `custom_components/chatassistant/cards/` nach `/config/www/chatassistant/` ablegen.
 3. In Home Assistant unter **Dashboards → Ressourcen** eintragen:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.1.0`
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.1.1`
    * **Typ:** `JavaScript-Modul`
 4. Home Assistant neu starten.
 

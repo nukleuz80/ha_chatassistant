@@ -7,6 +7,16 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
+from homeassistant.helpers.selector import (
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
+
+_PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
 from .const import (
     CONF_AI_PROMPT,
@@ -125,13 +135,17 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(
                     CONF_REMOTE_PROVIDER,
                     default=current_options.get(CONF_REMOTE_PROVIDER, detected_provider),
-                ): vol.In(
-                    [
-                        REMOTE_PROVIDER_NABU,
-                        REMOTE_PROVIDER_CLOUDFLARE,
-                        REMOTE_PROVIDER_TAILSCALE,
-                        REMOTE_PROVIDER_CUSTOM,
-                    ]
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=[
+                            REMOTE_PROVIDER_NABU,
+                            REMOTE_PROVIDER_CLOUDFLARE,
+                            REMOTE_PROVIDER_TAILSCALE,
+                            REMOTE_PROVIDER_CUSTOM,
+                        ],
+                        mode=SelectSelectorMode.DROPDOWN,
+                        translation_key="remote_provider",
+                    )
                 ),
                 vol.Optional(
                     CONF_REMOTE_NAME,
@@ -144,7 +158,7 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(
                     CONF_SHARED_SECRET,
                     default=current_options.get(CONF_SHARED_SECRET, ""),
-                ): str,
+                ): _PASSWORD_SELECTOR,
                 vol.Optional(
                     CONF_CF_CLIENT_ID,
                     default=current_options.get(CONF_CF_CLIENT_ID, ""),
@@ -152,7 +166,7 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(
                     CONF_CF_CLIENT_SECRET,
                     default=current_options.get(CONF_CF_CLIENT_SECRET, ""),
-                ): str,
+                ): _PASSWORD_SELECTOR,
                 vol.Optional(
                     CONF_TURN_SERVER,
                     default=current_options.get(CONF_TURN_SERVER, ""),
@@ -164,7 +178,7 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(
                     CONF_TURN_PASSWORD,
                     default=current_options.get(CONF_TURN_PASSWORD, ""),
-                ): str,
+                ): _PASSWORD_SELECTOR,
                 vol.Optional(
                     CONF_ASYMMETRIC_REVERSE,
                     default=current_options.get(CONF_ASYMMETRIC_REVERSE, False),

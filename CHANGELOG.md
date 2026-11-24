@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.1.1] - 2026-11-24
+
+### 🐛 Fixes (code review of v2.1.0)
+* **Saving options no longer drops connected dashboards:** a config entry reload now keeps local stations, sessions and conferences (dashboards register only once per connection); only the remote partner station is rebuilt.
+* **Asymmetric poll loop no longer delays Home Assistant start-up:** it now runs as a background task.
+* **No more log flood when the partner is offline:** failed polls log one warning when the partner goes offline and one info line when it is back.
+* **Bounded signal buffer for polling partners:** only used with asymmetric mode, at most 100 signals, expiring after 30 s, pings are not buffered, and a call's pending signals are dropped when it ends or is rejected.
+* **Secrets masked in the options dialog:** shared secret, Cloudflare client secret and TURN password use password fields.
+* **Provider selection translated:** dropdown with readable labels instead of raw values.
+* Unload no longer swallows errors silently; card cache buster bumped (the tile card change after the v2.1.0 tag is now part of a version).
+
+---
+
 ## [2.1.0] - 2026-11-24
 
 ### 🌐 Multi-Provider Remote Federation & TURN Relay Fallback

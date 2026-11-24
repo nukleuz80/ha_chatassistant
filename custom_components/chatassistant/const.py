@@ -75,3 +75,7 @@ CONF_TURN_SERVER = "turn_server"
 CONF_TURN_USERNAME = "turn_username"
 CONF_TURN_PASSWORD = "turn_password"
 CONF_ASYMMETRIC_REVERSE = "asymmetric_reverse"
+
+# Signals buffered for a polling (asymmetric) remote partner
+POLL_QUEUE_MAX = 100
+POLL_QUEUE_TTL = 30  # seconds
