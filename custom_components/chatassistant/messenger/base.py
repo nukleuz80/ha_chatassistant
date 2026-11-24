@@ -1,0 +1,76 @@
+"""Common interface for messenger modules."""
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from typing import Any
+
+STATUS_STARTING = "starting"
+STATUS_CONNECTED = "connected"
+STATUS_UNAUTHORIZED = "unauthorized"
+STATUS_ERROR = "error"
+STATUS_STOPPED = "stopped"
+
+
+class MessengerError(Exception):
+    """Raised when a messenger action fails."""
+
+
+class MessengerModule(ABC):
+    """A messenger account that ChatAssistant shows as a normal chat app.
+
+    Chats and messages are exchanged as plain dicts so the websocket layer and
+    the card do not depend on a messenger library:
+
+    chat:    {"module", "id", "name", "unread", "last_text", "last_ts",
+              "kind" (user/group/channel/bot), "pinned", "muted"}
+    message: {"module", "chat_id", "id", "text", "ts", "out", "sender",
+              "media" (photo/video/voice/audio/document/sticker/other/None),
+              "read"}
+    """
+
+    key: str
+    name: str
+
+    def __init__(self) -> None:
+        """Initialize the module state."""
+        self.status = STATUS_STOPPED
+        self.error: str | None = None
+
+    def as_dict(self) -> dict[str, Any]:
+        """Describe the module for the card."""
+        return {
+            "key": self.key,
+            "name": self.name,
+            "status": self.status,
+            "error": self.error,
+        }
+
+    @abstractmethod
+    async def async_start(self) -> None:
+        """Connect the account and start receiving messages."""
+
+    @abstractmethod
+    async def async_stop(self) -> None:
+        """Disconnect the account."""
+
+    @abstractmethod
+    async def async_list_chats(self, limit: int) -> list[dict[str, Any]]:
+        """Return the most recent chats."""
+
+    @abstractmethod
+    async def async_get_messages(
+        self, chat_id: str, limit: int, before_id: int | None
+    ) -> list[dict[str, Any]]:
+        """Return messages of a chat, oldest first."""
+
+    @abstractmethod
+    async def async_send_text(self, chat_id: str, text: str) -> dict[str, Any]:
+        """Send a text message and return it."""
+
+    @abstractmethod
+    async def async_mark_read(self, chat_id: str) -> None:
+        """Mark all messages of a chat as read."""
+
+    @abstractmethod
+    async def async_get_media(self, chat_id: str, message_id: int) -> tuple[bytes, str]:
+        """Return the photo of a message as (bytes, content type)."""

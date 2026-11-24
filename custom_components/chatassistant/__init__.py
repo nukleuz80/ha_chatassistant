@@ -9,13 +9,18 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
-from . import websocket
+from . import websocket, websocket_messenger
 from .const import DOMAIN
+from .messenger import MessengerHub
 from .services import async_setup_services
 from .session_manager import SessionManager
 from .snapshots import migrate_legacy_snapshots
 from .stt_bridge import STTBridge
-from .views import ChatAssistantRemoteSignalView, ChatAssistantSnapshotView
+from .views import (
+    ChatAssistantMessengerMediaView,
+    ChatAssistantRemoteSignalView,
+    ChatAssistantSnapshotView,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -31,10 +36,13 @@ def _ensure_data(hass: HomeAssistant) -> None:
     hass.data[DOMAIN] = {
         "session_manager": manager,
         "stt_bridge": STTBridge(hass),
+        "messenger_hub": MessengerHub(hass),
     }
     websocket.async_setup_websocket(hass)
+    websocket_messenger.async_setup_messenger_websocket(hass)
     hass.http.register_view(ChatAssistantRemoteSignalView(hass, manager))
     hass.http.register_view(ChatAssistantSnapshotView(hass))
+    hass.http.register_view(ChatAssistantMessengerMediaView(hass))
     # Fire and forget: move snapshots from the public www folder once
     hass.async_add_executor_job(migrate_legacy_snapshots, hass)
 
@@ -51,7 +59,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     _ensure_data(hass)
 
     manager: SessionManager = hass.data[DOMAIN]["session_manager"]
-    manager.update_config({**entry.data, **entry.options})
+    options = {**entry.data, **entry.options}
+    manager.update_config(options)
+    await hass.data[DOMAIN]["messenger_hub"].async_start(options)
 
     # Forward entry setups to platforms
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -71,5 +81,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload ChatAssistant config entry."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
+        await hass.data[DOMAIN]["messenger_hub"].async_stop()
         await hass.data[DOMAIN]["session_manager"].async_unload()
     return unload_ok

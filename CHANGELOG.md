@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.3.0] - 2026-11-24
+
+### ✨ New: messenger modules – chats like in the app
+* **New `💬 Chats` tab** in the card: chat list with unread counters, pinned and muted chats, search, conversation history with day separators, photos and stickers, read receipts (✓/✓✓), links, loading older messages by scrolling up, and sending. Two-pane layout on wide screens; unread total in the tab label.
+* **Telegram module with your own account** (official Telegram API via Telethon, not a bot): log in from the options with API ID, API hash, phone number, login code and optional cloud password. Messages from your phone appear live, reading on the phone clears the counter, reading here marks the chat read everywhere.
+* **Every messenger is a module** that can be switched on and off; the options are now a menu (calls/remote access, Telegram).
+* Chats and photos are available to **administrators only** (websocket commands and the media endpoint).
+
+### 🧹 Other
+* Options keep the other sections when one section is saved.
+* `strings.json` options are now in English (source language); new texts in German and English.
+
+---
+
 ## [2.2.0] - 2026-11-24
 
 ### 🔒 Security & privacy

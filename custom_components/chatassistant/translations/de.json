@@ -13,6 +13,14 @@
   "options": {
     "step": {
       "init": {
+        "title": "ChatAssistant-Optionen",
+        "description": "Was möchtest du einrichten? Jeder Messenger ist ein eigenes Modul und lässt sich einzeln ein- und ausschalten.",
+        "menu_options": {
+          "remote": "📞 Anrufe, Fernzugriff & Benachrichtigungen",
+          "telegram": "✈️ Messenger: Telegram (eigenes Konto)"
+        }
+      },
+      "remote": {
         "title": "ChatAssistant Remote-Verbindung & Multi-Provider Federation",
         "description": "Verbinden Sie Ihre Home Assistant Instanz mit der Ihres Kumpels über Nabu Casa Cloud, Cloudflare Tunnels oder Tailscale mit automatischem TURN-Relay Fallback.\n\nEigene erkannte Nabu Casa URL: {detected_nabu_url}",
         "data": {
@@ -46,7 +54,44 @@
           "conversation_agent": "Sprachassistent / Konversations-Agent (z. B. conversation.home_assistant oder conversation.google_ai_conversation)",
           "ai_prompt": "KI-Prompt für Gesprächszusammenfassungen"
         }
+      },
+      "telegram": {
+        "title": "Telegram-Modul",
+        "description": "Telegram mit deinem eigenen Konto – wie die App am Handy: alle Chats, Gruppen und Verlauf im Reiter „Chats“ der Karte.\n\nAPI-ID und API-Hash bekommst du auf https://my.telegram.org unter „API development tools“. Danach schickt Telegram dir einen Login-Code in die App.",
+        "data": {
+          "messenger_telegram_enabled": "Telegram-Modul aktiv",
+          "tg_api_id": "API-ID",
+          "tg_api_hash": "API-Hash",
+          "tg_phone": "Telefonnummer (mit Ländervorwahl, z. B. +49…)",
+          "tg_logout": "Abmelden und Sitzung löschen"
+        },
+        "data_description": {
+          "tg_logout": "Entfernt die Anmeldung von diesem Home Assistant und schaltet das Modul aus. In Telegram unter Einstellungen → Geräte siehst du die Sitzung als „Home Assistant“."
+        }
+      },
+      "telegram_code": {
+        "title": "Telegram-Login-Code",
+        "description": "Telegram hat dir einen Code geschickt – meist als Nachricht vom Konto „Telegram“ in der App. Gib ihn hier ein.",
+        "data": {
+          "code": "Login-Code"
+        }
+      },
+      "telegram_password": {
+        "title": "Zweistufige Bestätigung",
+        "description": "Dein Konto ist mit einem zusätzlichen Passwort geschützt. Gib das Telegram-Cloud-Passwort ein.",
+        "data": {
+          "password": "Passwort"
+        }
       }
+    },
+    "error": {
+      "telegram_invalid_api": "API-ID oder API-Hash ungültig.",
+      "telegram_invalid_phone": "Telefonnummer ungültig – bitte mit + und Ländervorwahl.",
+      "telegram_invalid_code": "Der Code stimmt nicht.",
+      "telegram_code_expired": "Der Code ist abgelaufen – bitte noch einmal von vorn.",
+      "telegram_wrong_password": "Das Passwort stimmt nicht.",
+      "telegram_flood": "Zu viele Versuche – Telegram sperrt kurz. Bitte später erneut.",
+      "telegram_cannot_connect": "Verbindung zu Telegram fehlgeschlagen."
     }
   },
   "entity": {

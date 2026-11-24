@@ -13,6 +13,14 @@
   "options": {
     "step": {
       "init": {
+        "title": "ChatAssistant options",
+        "description": "What would you like to set up? Every messenger is a module of its own and can be switched on and off separately.",
+        "menu_options": {
+          "remote": "📞 Calls, remote access & notifications",
+          "telegram": "✈️ Messenger: Telegram (your own account)"
+        }
+      },
+      "remote": {
         "title": "ChatAssistant Remote Federation & TURN Relay",
         "description": "Connect your Home Assistant instance with a remote instance via Nabu Casa Cloud, Cloudflare Tunnels or Tailscale with automatic TURN relay fallback.\n\nDetected Nabu Casa URL: {detected_nabu_url}",
         "data": {
@@ -46,7 +54,44 @@
           "conversation_agent": "Conversation agent (e.g. conversation.home_assistant or conversation.google_ai_conversation)",
           "ai_prompt": "AI prompt for conversation summaries"
         }
+      },
+      "telegram": {
+        "title": "Telegram module",
+        "description": "Telegram with your own account – like the phone app: all chats, groups and history in the card's \"Chats\" tab.\n\nGet the API ID and API hash at https://my.telegram.org under \"API development tools\". Telegram then sends a login code to your app.",
+        "data": {
+          "messenger_telegram_enabled": "Telegram module enabled",
+          "tg_api_id": "API ID",
+          "tg_api_hash": "API hash",
+          "tg_phone": "Phone number (with country code, e.g. +49…)",
+          "tg_logout": "Log out and delete the session"
+        },
+        "data_description": {
+          "tg_logout": "Removes the login from this Home Assistant and switches the module off. In Telegram under Settings → Devices the session is shown as \"Home Assistant\"."
+        }
+      },
+      "telegram_code": {
+        "title": "Telegram login code",
+        "description": "Telegram sent you a code – usually as a message from the \"Telegram\" account in the app. Enter it here.",
+        "data": {
+          "code": "Login code"
+        }
+      },
+      "telegram_password": {
+        "title": "Two-step verification",
+        "description": "Your account is protected with an additional password. Enter your Telegram cloud password.",
+        "data": {
+          "password": "Password"
+        }
       }
+    },
+    "error": {
+      "telegram_invalid_api": "Invalid API ID or API hash.",
+      "telegram_invalid_phone": "Invalid phone number – use + and the country code.",
+      "telegram_invalid_code": "The code is wrong.",
+      "telegram_code_expired": "The code has expired – please start again.",
+      "telegram_wrong_password": "The password is wrong.",
+      "telegram_flood": "Too many attempts – Telegram blocks for a while. Please try again later.",
+      "telegram_cannot_connect": "Could not connect to Telegram."
     }
   },
   "entity": {

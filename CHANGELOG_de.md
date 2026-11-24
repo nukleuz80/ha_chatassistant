@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.3.0] - 2026-11-24
+
+### ✨ Neu: Messenger-Module – Chats wie in der App
+* **Neuer Reiter `💬 Chats`** in der Karte: Chatliste mit Ungelesen-Zählern, angehefteten und stummen Chats, Suche, Verlauf mit Tagestrennern, Fotos und Sticker, Lesehaken (✓/✓✓), Links, ältere Nachrichten durch Hochscrollen, Senden. Zweispaltig auf breiten Bildschirmen; Ungelesen-Summe im Reiter.
+* **Telegram-Modul mit deinem eigenen Konto** (offizielle Telegram-API über Telethon, kein Bot): Anmeldung in den Optionen mit API-ID, API-Hash, Telefonnummer, Login-Code und ggf. Cloud-Passwort. Nachrichten vom Handy erscheinen live, Lesen am Handy setzt den Zähler zurück, Lesen hier markiert den Chat überall als gelesen.
+* **Jeder Messenger ist ein Modul** zum Ein- und Ausschalten; die Optionen sind jetzt ein Menü (Anrufe/Fernzugriff, Telegram).
+* Chats und Fotos gibt es **nur für Administratoren** (WebSocket-Befehle und Foto-Endpunkt).
+
+### 🧹 Sonstiges
+* Beim Speichern eines Options-Bereichs bleiben die anderen Bereiche erhalten.
+* Die Optionen in `strings.json` sind jetzt englisch (Quellsprache); neue Texte auf Deutsch und Englisch.
+
+---
+
 ## [2.2.0] - 2026-11-24
 
 ### 🔒 Sicherheit & Datenschutz

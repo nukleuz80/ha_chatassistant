@@ -86,3 +86,15 @@ SNAPSHOT_URL_PREFIX = "/api/chatassistant/snapshot/"
 SNAPSHOT_MAX_FILES = 50
 SNAPSHOT_MAX_BYTES = 5 * 1024 * 1024
 SNAPSHOT_FILENAME_RE = r"^snap_[0-9]+_[0-9a-f]{16}\.jpg$"
+
+# Messenger modules (each one can be switched on and off in the options)
+SIGNAL_MESSENGER_EVENT = f"{DOMAIN}_messenger_event"
+MESSENGER_TELEGRAM = "telegram"
+CONF_MSG_TELEGRAM_ENABLED = "messenger_telegram_enabled"
+CONF_TG_API_ID = "tg_api_id"
+CONF_TG_API_HASH = "tg_api_hash"
+CONF_TG_PHONE = "tg_phone"
+TELEGRAM_SESSION_STORE_KEY = f"{DOMAIN}.telegram_session"
+TELEGRAM_SESSION_STORE_VERSION = 1
+MESSENGER_MEDIA_URL_PREFIX = "/api/chatassistant/messenger/media/"
+MESSENGER_MEDIA_MAX_BYTES = 10 * 1024 * 1024

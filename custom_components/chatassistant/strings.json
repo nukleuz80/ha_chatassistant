@@ -13,40 +13,85 @@
   "options": {
     "step": {
       "init": {
-        "title": "ChatAssistant Remote-Verbindung & Multi-Provider Federation",
-        "description": "Verbinden Sie Ihre Home Assistant Instanz mit der Ihres Kumpels über Nabu Casa Cloud, Cloudflare Tunnels oder Tailscale mit automatischem TURN-Relay Fallback.\n\nEigene erkannte Nabu Casa URL: {detected_nabu_url}",
+        "title": "ChatAssistant options",
+        "description": "What would you like to set up? Every messenger is a module of its own and can be switched on and off separately.",
+        "menu_options": {
+          "remote": "📞 Calls, remote access & notifications",
+          "telegram": "✈️ Messenger: Telegram (your own account)"
+        }
+      },
+      "remote": {
+        "title": "ChatAssistant Remote Federation & TURN Relay",
+        "description": "Connect your Home Assistant instance with a remote instance via Nabu Casa Cloud, Cloudflare Tunnels or Tailscale with automatic TURN relay fallback.\n\nDetected Nabu Casa URL: {detected_nabu_url}",
         "data": {
-          "remote_enabled": "Remote-Verbindung aktivieren",
-          "remote_provider": "Verbindungs-Provider (Nabu Casa, Cloudflare Tunnels, Tailscale, Custom)",
-          "remote_name": "Name des Partners (z. B. Kumpel Alex)",
-          "remote_url": "Remote-URL des Partners (Nabu Casa, Cloudflare Tunnel oder Tailscale)",
-          "shared_secret": "Gemeinsamer Partnerschlüssel (Shared Secret)",
-          "cf_client_id": "Cloudflare Access Client-ID (Service Token für Cloudflare Tunnels)",
-          "cf_client_secret": "Cloudflare Access Client-Secret (Service Token für Cloudflare Tunnels)",
-          "turn_server": "TURN-Server URL für Relay-Fallback (z. B. turn:turn.meinedomain.de:3478)",
-          "turn_username": "TURN-Server Benutzername",
-          "turn_password": "TURN-Server Passwort / Credential",
-          "asymmetric_reverse": "Asymmetrische Signalisierung (Polling-Modus bei striktem CGNAT ohne eingehenden Port)",
-          "my_nabu_url": "Eigene Nabu Casa / Remote URL (optional)",
-          "room_id": "Anonymer Raum-Code / Room-ID (Alternative zu Nabu Casa URL)",
-          "room_name": "Name des Raum-Partners (z. B. Kumpel Alex)",
-          "notify_service": "Mobile Push-Dienst für Anrufe (z. B. notify.notify oder notify.mobile_app_handy)",
-          "telegram_enabled": "Telegram Chat-Brücke aktivieren",
-          "telegram_chat_id": "Telegram Chat-ID (optional, leer lassen für alle berechtigten Chats)",
-          "telegram_send_snapshot": "Besucher-Foto bei Anruf automatisch an Telegram senden",
-          "whatsapp_enabled": "WhatsApp Chat-Brücke aktivieren",
-          "whatsapp_notify_service": "WhatsApp Benachrichtigungsdienst (z. B. notify.whatsapp)",
-          "whatsapp_recipient": "WhatsApp Ziel-Rufnummer (z. B. +491701234567)",
-          "whatsapp_send_snapshot": "Besucher-Foto bei Anruf automatisch an WhatsApp senden",
-          "signal_enabled": "Signal Chat-Brücke aktivieren",
-          "signal_notify_service": "Signal Benachrichtigungsdienst (z. B. notify.signal)",
-          "signal_recipient": "Signal Ziel-Rufnummer oder Gruppe (z. B. +491701234567)",
-          "signal_send_snapshot": "Besucher-Foto bei Anruf automatisch an Signal senden",
-          "ai_summary_enabled": "KI-Gesprächszusammenfassung via Assist/LLM aktivieren",
-          "conversation_agent": "Sprachassistent / Konversations-Agent (z. B. conversation.home_assistant oder conversation.google_ai_conversation)",
-          "ai_prompt": "KI-Prompt für Gesprächszusammenfassungen"
+          "remote_enabled": "Enable remote connection",
+          "remote_provider": "Connection provider (Nabu Casa, Cloudflare Tunnels, Tailscale, Custom)",
+          "remote_name": "Remote partner name (e.g. Buddy Alex)",
+          "remote_url": "Remote URL of partner (Nabu Casa, Cloudflare Tunnel or Tailscale)",
+          "shared_secret": "Shared pairing secret (Shared Secret)",
+          "cf_client_id": "Cloudflare Access Client ID (Service Token for Cloudflare Tunnels)",
+          "cf_client_secret": "Cloudflare Access Client Secret (Service Token for Cloudflare Tunnels)",
+          "turn_server": "TURN server URL for relay fallback (e.g. turn:turn.mydomain.com:3478)",
+          "turn_username": "TURN server username",
+          "turn_password": "TURN server password / credential",
+          "asymmetric_reverse": "Asymmetric signaling (Polling mode for strict CGNAT without inbound port)",
+          "my_nabu_url": "Own Nabu Casa / remote URL (optional)",
+          "room_id": "Anonymous Room Code / Room ID (Alternative to Nabu Casa URL)",
+          "room_name": "Room partner name (e.g. Buddy Alex)",
+          "notify_service": "Mobile push service for incoming calls (e.g. notify.notify or notify.mobile_app_phone)",
+          "telegram_enabled": "Enable Telegram chat bridge",
+          "telegram_chat_id": "Telegram Chat ID (optional, leave blank for all authorized chats)",
+          "telegram_send_snapshot": "Automatically send doorbell visitor snapshot to Telegram",
+          "whatsapp_enabled": "Enable WhatsApp chat bridge",
+          "whatsapp_notify_service": "WhatsApp notification service (e.g. notify.whatsapp)",
+          "whatsapp_recipient": "WhatsApp target phone number (e.g. +491701234567)",
+          "whatsapp_send_snapshot": "Automatically send doorbell visitor snapshot to WhatsApp",
+          "signal_enabled": "Enable Signal chat bridge",
+          "signal_notify_service": "Signal notification service (e.g. notify.signal)",
+          "signal_recipient": "Signal recipient or group (e.g. +491701234567)",
+          "signal_send_snapshot": "Automatically send doorbell visitor snapshot to Signal",
+          "ai_summary_enabled": "Enable AI call summary via Assist/LLM",
+          "conversation_agent": "Conversation agent (e.g. conversation.home_assistant or conversation.google_ai_conversation)",
+          "ai_prompt": "AI prompt for conversation summaries"
+        }
+      },
+      "telegram": {
+        "title": "Telegram module",
+        "description": "Telegram with your own account – like the phone app: all chats, groups and history in the card's \"Chats\" tab.\n\nGet the API ID and API hash at https://my.telegram.org under \"API development tools\". Telegram then sends a login code to your app.",
+        "data": {
+          "messenger_telegram_enabled": "Telegram module enabled",
+          "tg_api_id": "API ID",
+          "tg_api_hash": "API hash",
+          "tg_phone": "Phone number (with country code, e.g. +49…)",
+          "tg_logout": "Log out and delete the session"
+        },
+        "data_description": {
+          "tg_logout": "Removes the login from this Home Assistant and switches the module off. In Telegram under Settings → Devices the session is shown as \"Home Assistant\"."
+        }
+      },
+      "telegram_code": {
+        "title": "Telegram login code",
+        "description": "Telegram sent you a code – usually as a message from the \"Telegram\" account in the app. Enter it here.",
+        "data": {
+          "code": "Login code"
+        }
+      },
+      "telegram_password": {
+        "title": "Two-step verification",
+        "description": "Your account is protected with an additional password. Enter your Telegram cloud password.",
+        "data": {
+          "password": "Password"
         }
       }
+    },
+    "error": {
+      "telegram_invalid_api": "Invalid API ID or API hash.",
+      "telegram_invalid_phone": "Invalid phone number – use + and the country code.",
+      "telegram_invalid_code": "The code is wrong.",
+      "telegram_code_expired": "The code has expired – please start again.",
+      "telegram_wrong_password": "The password is wrong.",
+      "telegram_flood": "Too many attempts – Telegram blocks for a while. Please try again later.",
+      "telegram_cannot_connect": "Could not connect to Telegram."
     }
   },
   "entity": {

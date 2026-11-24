@@ -14,6 +14,7 @@ from homeassistant.components.http.ban import process_wrong_login
 from homeassistant.core import HomeAssistant
 
 from .const import (
+    DOMAIN,
     HEADER_AUTH_KEY,
     MODE_AUDIO,
     MODE_VIDEO,
@@ -149,4 +150,39 @@ class ChatAssistantSnapshotView(HomeAssistantView):
             return web.Response(status=404)
         return web.FileResponse(
             path, headers={"Cache-Control": "private, max-age=3600"}
+        )
+
+
+class ChatAssistantMessengerMediaView(HomeAssistantView):
+    """Serve photos of messenger messages to admin users (or signed paths)."""
+
+    url = "/api/chatassistant/messenger/media/{module}/{chat_id}/{message_id}"
+    name = "api:chatassistant:messenger_media"
+    requires_auth = True
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Initialize the view."""
+        self.hass = hass
+
+    async def get(
+        self, request: web.Request, module: str, chat_id: str, message_id: str
+    ) -> web.StreamResponse:
+        """Download the photo from the messenger and return it."""
+        user = request.get("hass_user")
+        if user is None or not user.is_admin:
+            return web.Response(status=403)
+        if not re.match(r"^-?[0-9]{1,20}$", chat_id) or not message_id.isdigit():
+            return web.Response(status=404)
+        hub = self.hass.data[DOMAIN]["messenger_hub"]
+        try:
+            data, content_type = await hub.get(module).async_get_media(
+                chat_id, int(message_id)
+            )
+        except Exception as err:  # noqa: BLE001 - not found / not connected
+            _LOGGER.debug("Messenger media not available: %s", err)
+            return web.Response(status=404)
+        return web.Response(
+            body=data,
+            content_type=content_type,
+            headers={"Cache-Control": "private, max-age=86400"},
         )

@@ -1,0 +1,189 @@
+"""WebSocket commands for the messenger tab (admin users only)."""
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable
+import functools
+import logging
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.components import websocket_api
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_connect
+
+from .const import DOMAIN, SIGNAL_MESSENGER_EVENT
+from .messenger import MessengerHub
+from .messenger.base import MessengerError
+
+_LOGGER = logging.getLogger(__name__)
+
+MAX_TEXT = 4096
+
+
+def _hub(hass: HomeAssistant) -> MessengerHub:
+    return hass.data[DOMAIN]["messenger_hub"]
+
+
+def _messenger_errors(
+    func: Callable[
+        [HomeAssistant, websocket_api.ActiveConnection, dict[str, Any]],
+        Awaitable[None],
+    ],
+) -> Callable[
+    [HomeAssistant, websocket_api.ActiveConnection, dict[str, Any]],
+    Awaitable[None],
+]:
+    """Turn messenger failures into websocket errors."""
+
+    @functools.wraps(func)
+    async def wrapper(
+        hass: HomeAssistant,
+        connection: websocket_api.ActiveConnection,
+        msg: dict[str, Any],
+    ) -> None:
+        try:
+            await func(hass, connection, msg)
+        except MessengerError as err:
+            connection.send_error(msg["id"], "messenger_error", str(err))
+        except asyncio.TimeoutError:
+            connection.send_error(msg["id"], "timeout", "Messenger did not answer")
+        except Exception as err:  # noqa: BLE001 - library errors (flood wait, …)
+            _LOGGER.warning("Messenger command %s failed: %s", msg["type"], err)
+            connection.send_error(msg["id"], "messenger_error", type(err).__name__)
+
+    return wrapper
+
+
+@websocket_api.websocket_command({vol.Required("type"): "chatassistant/messenger/modules"})
+@websocket_api.require_admin
+@callback
+def ws_modules(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """List the enabled messenger modules and their status."""
+    hub = _hub(hass)
+    connection.send_result(msg["id"], [m.as_dict() for m in hub.modules.values()])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/chats",
+        vol.Optional("module"): str,
+        vol.Optional("limit", default=50): vol.All(int, vol.Range(min=1, max=200)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_chats(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Return the chat list of all (or one) connected modules, newest first."""
+    hub = _hub(hass)
+    modules = [hub.get(msg["module"])] if "module" in msg else list(hub.modules.values())
+    chats: list[dict[str, Any]] = []
+    errors: dict[str, str] = {}
+    for module in modules:
+        try:
+            chats.extend(await asyncio.wait_for(module.async_list_chats(msg["limit"]), 30))
+        except (MessengerError, asyncio.TimeoutError) as err:
+            errors[module.key] = str(err) or type(err).__name__
+    pinned = [c for c in chats if c.get("pinned")]
+    rest = sorted(
+        (c for c in chats if not c.get("pinned")),
+        key=lambda c: c.get("last_ts") or "",
+        reverse=True,
+    )
+    connection.send_result(msg["id"], {"chats": pinned + rest, "errors": errors})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/messages",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): str,
+        vol.Optional("limit", default=40): vol.All(int, vol.Range(min=1, max=100)),
+        vol.Optional("before_id"): vol.All(int, vol.Range(min=1)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_messages(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Return messages of one chat, oldest first."""
+    module = _hub(hass).get(msg["module"])
+    messages = await asyncio.wait_for(
+        module.async_get_messages(msg["chat_id"], msg["limit"], msg.get("before_id")), 30
+    )
+    connection.send_result(msg["id"], {"messages": messages})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/send",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): str,
+        vol.Required("text"): vol.All(str, vol.Strip, vol.Length(min=1, max=MAX_TEXT)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_send(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Send a text message."""
+    hub = _hub(hass)
+    module = hub.get(msg["module"])
+    sent = await asyncio.wait_for(module.async_send_text(msg["chat_id"], msg["text"]), 30)
+    # Other open displays show the message right away
+    hub.emit({"type": "sent", "module": module.key, "message": sent})
+    connection.send_result(msg["id"], {"message": sent})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/mark_read",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_mark_read(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Mark a chat as read."""
+    module = _hub(hass).get(msg["module"])
+    await asyncio.wait_for(module.async_mark_read(msg["chat_id"]), 30)
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command({vol.Required("type"): "chatassistant/messenger/subscribe"})
+@websocket_api.require_admin
+@callback
+def ws_subscribe(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Stream new messages, read receipts and module status."""
+
+    @callback
+    def forward(event: dict[str, Any]) -> None:
+        connection.send_message(websocket_api.event_message(msg["id"], event))
+
+    connection.subscriptions[msg["id"]] = async_dispatcher_connect(
+        hass, SIGNAL_MESSENGER_EVENT, forward
+    )
+    connection.send_result(msg["id"])
+
+
+@callback
+def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
+    """Register the messenger commands."""
+    for command in (ws_modules, ws_chats, ws_messages, ws_send, ws_mark_read, ws_subscribe):
+        websocket_api.async_register_command(hass, command)

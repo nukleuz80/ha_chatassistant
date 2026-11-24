@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.2.0
+ * Version: 2.3.0
  */
 
 // HTML escaping for text and attribute values (escapes quotes too)
@@ -1110,6 +1110,7 @@ class ChatAssistantCard extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     if (this._signaling) this._signaling._hass = hass;
+    if (this._messengerEl) this._messengerEl.hass = hass;
     if (!this._modulesReady && hass && hass.connection && this.isConnected) {
       this._initModules();
     }
@@ -1137,6 +1138,11 @@ class ChatAssistantCard extends HTMLElement {
       this._signaling.destroy();
       this._signaling = null;
     }
+    if (this._messengerEl) {
+      this._messengerEl.destroy();
+      this._messengerEl = null;
+    }
+    this._messengerAvailable = false;
     this._call = null;
     this._isConference = false;
   }
@@ -1186,6 +1192,34 @@ class ChatAssistantCard extends HTMLElement {
     if (this._roomId) {
       this._initRoomClient();
     }
+
+    this._initMessenger();
+  }
+
+  async _initMessenger() {
+    // Chats tab only for admins with at least one enabled messenger module
+    if (this._config && this._config.show_chats === false) return;
+    let modules = [];
+    try {
+      modules = await this._hass.callWS({ type: 'chatassistant/messenger/modules' });
+    } catch (err) {
+      return;
+    }
+    if (!this._modulesReady || !modules.length) return;
+    this._messengerAvailable = true;
+    this._messengerUnread = 0;
+    this._messengerEl = document.createElement('chatassistant-messenger');
+    this._messengerEl.onUnreadChange = (count) => {
+      this._messengerUnread = count;
+      const tab = this.shadowRoot.getElementById('tabChats');
+      if (tab) tab.textContent = this._chatsTabLabel();
+    };
+    this._messengerEl.hass = this._hass;
+    this._updateView();
+  }
+
+  _chatsTabLabel() {
+    return `💬 Chats${this._messengerUnread ? ` (${this._messengerUnread})` : ''}`;
   }
 
   _toggleDnd() {
@@ -2909,6 +2943,10 @@ class ChatAssistantCard extends HTMLElement {
   _updateView() {
     const container = this.shadowRoot.getElementById('viewContainer');
     if (!container) return;
+    // The messenger keeps its DOM between renders; remember the focused input
+    this._messengerFocus = this._messengerEl && this._messengerEl.isConnected
+      ? this._messengerEl.shadowRoot.activeElement
+      : null;
 
     const cardBox = this.shadowRoot.querySelector('.card-box');
     const isTileMode = this._layout === 'tile' && !this._isTileExpanded && !this._call;
@@ -3002,9 +3040,12 @@ class ChatAssistantCard extends HTMLElement {
           <button class="tab-btn ${this._currentTab === 'history' ? 'active' : ''}" id="tabHistory">
             📜 Verlauf (${(this._callHistory || []).length})
           </button>
+          ${this._messengerAvailable ? `
+            <button class="tab-btn ${this._currentTab === 'chats' ? 'active' : ''}" id="tabChats">${caEscape(this._chatsTabLabel())}</button>
+          ` : ''}
         </div>
 
-        ${this._currentTab === 'stations' ? `
+        ${this._currentTab === 'chats' && this._messengerAvailable ? '<div id="caMessengerSlot"></div>' : this._currentTab === 'stations' || (this._currentTab === 'chats') ? `
           <div class="station-list">
             <div style="display: flex; justify-content: flex-end; margin-bottom: 4px;">
               <button id="btnOpenAudioModal" style="background: none; border: none; color: var(--ca-primary); font-size: 0.75rem; cursor: pointer; padding: 0;">
@@ -3373,6 +3414,20 @@ class ChatAssistantCard extends HTMLElement {
           </div>
         ` : ''}
       `;
+
+      const messengerSlot = this.shadowRoot.getElementById('caMessengerSlot');
+      if (messengerSlot && this._messengerEl) {
+        messengerSlot.replaceWith(this._messengerEl);
+        if (this._messengerFocus) this._messengerFocus.focus();
+      }
+      this._messengerFocus = null;
+      const tChats = this.shadowRoot.getElementById('tabChats');
+      if (tChats) {
+        tChats.onclick = () => {
+          this._currentTab = 'chats';
+          this._updateView();
+        };
+      }
 
       const tStations = this.shadowRoot.getElementById('tabStations');
       if (tStations) {
@@ -3865,6 +3920,613 @@ class ChatAssistantCard extends HTMLElement {
   }
 }
 
+/* ===================================================================
+ * Messenger tab: Telegram (and later more modules) as a normal chat app
+ * =================================================================== */
+const CA_MESSENGER_MODULES = {
+  telegram: { label: 'Telegram', icon: '✈️', color: '#2aabee' },
+  whatsapp: { label: 'WhatsApp', icon: '🟢', color: '#25d366' },
+};
+
+function caMsgDayLabel(date) {
+  const today = new Date();
+  const d0 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const d1 = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  const diff = Math.round((d0 - d1) / 86400000);
+  if (diff === 0) return 'Heute';
+  if (diff === 1) return 'Gestern';
+  return date.toLocaleDateString('de-DE', { weekday: diff < 7 ? 'long' : undefined, day: '2-digit', month: '2-digit', year: diff > 300 ? 'numeric' : undefined });
+}
+
+function caMsgTime(iso, withDate) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const now = new Date();
+  if (!withDate || d.toDateString() === now.toDateString()) {
+    return d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  }
+  const label = caMsgDayLabel(d);
+  if (label === 'Gestern') return label;
+  return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
+}
+
+function caMsgFormatText(text) {
+  const escaped = caEscape(text || '');
+  return escaped
+    .replace(/https?:\/\/[^\s<]+/g, (url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`)
+    .replace(/\n/g, '<br>');
+}
+
+function caMsgInitials(name) {
+  const parts = String(name || '?').trim().split(/\s+/).filter(Boolean);
+  const letters = parts.length > 1 ? parts[0][0] + parts[1][0] : (parts[0] || '?').slice(0, 2);
+  return letters.toUpperCase();
+}
+
+function caMsgAvatarColor(name) {
+  let hash = 0;
+  for (const ch of String(name || '')) hash = (hash * 31 + ch.codePointAt(0)) | 0;
+  return `hsl(${Math.abs(hash) % 360}, 55%, 45%)`;
+}
+
+class ChatAssistantMessenger extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+    this._modules = [];
+    this._chats = [];
+    this._errors = {};
+    this._open = null;
+    this._messages = [];
+    this._filter = '';
+    this._mediaUrls = new Map();
+    this._unsub = null;
+    this._started = false;
+    this._loadingOlder = false;
+    this._noMore = false;
+    this._notice = '';
+    this.onUnreadChange = null;
+    this._onReady = () => this._reload();
+    this._onVisibility = () => {
+      if (this._visible() && this._open && this._open.unread) this._markRead(this._open);
+    };
+    this._renderShell();
+  }
+
+  set hass(hass) {
+    const first = !this._hass;
+    this._hass = hass;
+    if (first && hass && hass.connection) this._start();
+  }
+
+  destroy() {
+    if (this._unsub) {
+      this._unsub.then((unsub) => unsub && unsub()).catch(() => {});
+      this._unsub = null;
+    }
+    if (this._hass && this._hass.connection) {
+      this._hass.connection.removeEventListener('ready', this._onReady);
+    }
+    document.removeEventListener('visibilitychange', this._onVisibility);
+    if (this._resizeObserver) this._resizeObserver.disconnect();
+    this._started = false;
+  }
+
+  async _start() {
+    if (this._started) return;
+    this._started = true;
+    this._hass.connection.addEventListener('ready', this._onReady);
+    document.addEventListener('visibilitychange', this._onVisibility);
+    this._unsub = this._hass.connection.subscribeMessage(
+      (event) => this._onEvent(event),
+      { type: 'chatassistant/messenger/subscribe' }
+    );
+    this._unsub.catch(() => {});
+    await this._reload();
+  }
+
+  async _reload() {
+    try {
+      this._modules = await this._hass.callWS({ type: 'chatassistant/messenger/modules' });
+    } catch (err) {
+      this._modules = [];
+      this._notice = err && err.code === 'unauthorized' ? 'Chats sind nur für Administratoren sichtbar.' : 'Messenger nicht erreichbar.';
+      this._renderList();
+      return;
+    }
+    await this._loadChats();
+    if (this._open) await this._loadMessages(true);
+  }
+
+  async _loadChats() {
+    if (!this._modules.some((m) => m.status === 'connected')) {
+      this._chats = [];
+      this._renderList();
+      return;
+    }
+    try {
+      const res = await this._hass.callWS({ type: 'chatassistant/messenger/chats', limit: 80 });
+      this._chats = res.chats || [];
+      this._errors = res.errors || {};
+    } catch (err) {
+      this._errors = { all: (err && err.message) || 'Fehler' };
+    }
+    this._renderList();
+    this._emitUnread();
+  }
+
+  _emitUnread() {
+    const total = this._chats.reduce((sum, c) => sum + (c.muted ? 0 : (c.unread || 0)), 0);
+    if (typeof this.onUnreadChange === 'function') this.onUnreadChange(total);
+  }
+
+  _chatKey(module, id) {
+    return `${module}:${id}`;
+  }
+
+  _findChat(module, id) {
+    return this._chats.find((c) => c.module === module && String(c.id) === String(id));
+  }
+
+  _isOpen(module, chatId) {
+    return this._open && this._open.module === module && String(this._open.id) === String(chatId);
+  }
+
+  _visible() {
+    return this.isConnected && document.visibilityState === 'visible';
+  }
+
+  _onEvent(event) {
+    if (!event || !event.type) return;
+    if (event.type === 'status') {
+      const idx = this._modules.findIndex((m) => m.key === event.key);
+      const mod = { key: event.key, name: event.name, status: event.status, error: event.error };
+      if (idx >= 0) this._modules[idx] = mod; else this._modules.push(mod);
+      this._loadChats();
+      return;
+    }
+    if (event.type === 'message' || event.type === 'sent') {
+      const msg = event.message;
+      if (!msg) return;
+      const module = msg.module || event.module;
+      let chat = this._findChat(module, msg.chat_id);
+      if (!chat) {
+        chat = Object.assign({ module, id: msg.chat_id, name: '', unread: 0, kind: 'user' }, event.chat || {});
+        this._chats.unshift(chat);
+      } else if (event.chat && event.chat.name && !chat.name) {
+        chat.name = event.chat.name;
+      }
+      chat.last_text = (event.chat && event.chat.last_text) || msg.text || chat.last_text;
+      chat.last_out = !!msg.out;
+      chat.last_ts = msg.ts || chat.last_ts;
+      const open = this._isOpen(module, msg.chat_id);
+      if (open) {
+        this._appendMessage(msg);
+        if (!msg.out && this._visible()) this._markRead(chat);
+      } else if (!msg.out && event.type === 'message') {
+        chat.unread = (chat.unread || 0) + 1;
+      }
+      if (!chat.pinned) {
+        this._chats = this._chats.filter((c) => c !== chat);
+        const firstUnpinned = this._chats.findIndex((c) => !c.pinned);
+        this._chats.splice(firstUnpinned < 0 ? this._chats.length : firstUnpinned, 0, chat);
+      }
+      this._renderList();
+      this._emitUnread();
+      return;
+    }
+    if (event.type === 'read') {
+      if (event.outbox) {
+        if (this._isOpen(event.module, event.chat_id)) {
+          let changed = false;
+          for (const m of this._messages) {
+            if (m.out && !m.read && m.id <= event.max_id) { m.read = true; changed = true; }
+          }
+          if (changed) this._renderMessages(false);
+        }
+      } else {
+        const chat = this._findChat(event.module, event.chat_id);
+        if (chat && chat.unread) {
+          chat.unread = 0;
+          this._renderList();
+          this._emitUnread();
+        }
+      }
+    }
+  }
+
+  _appendMessage(msg) {
+    if (this._messages.some((m) => m.id === msg.id)) return;
+    this._messages.push(msg);
+    this._messages.sort((a, b) => a.id - b.id);
+    this._renderMessages(false);
+  }
+
+  async _markRead(chat) {
+    if (!chat) return;
+    const had = chat.unread;
+    chat.unread = 0;
+    if (had) { this._renderList(); this._emitUnread(); }
+    try {
+      await this._hass.callWS({ type: 'chatassistant/messenger/mark_read', module: chat.module, chat_id: String(chat.id) });
+    } catch (err) {
+      /* not critical */
+    }
+  }
+
+  async _openChat(module, id) {
+    const chat = this._findChat(module, id);
+    if (!chat) return;
+    this._open = chat;
+    this._messages = [];
+    this._noMore = false;
+    this.shadowRoot.querySelector('.wrap').dataset.mode = 'chat';
+    this._renderHeader();
+    this._renderList();
+    this._renderMessages(true);
+    await this._loadMessages(true);
+    this._markRead(chat);
+    const input = this.shadowRoot.querySelector('textarea');
+    if (input && window.matchMedia('(pointer: fine)').matches) input.focus();
+  }
+
+  _closeChat() {
+    this._open = null;
+    this._messages = [];
+    this.shadowRoot.querySelector('.wrap').dataset.mode = 'list';
+    this._renderHeader();
+    this._renderList();
+    this._renderMessages(true);
+  }
+
+  async _loadMessages(scrollToEnd) {
+    const chat = this._open;
+    if (!chat) return;
+    const box = this.shadowRoot.querySelector('.msgs');
+    box.dataset.loading = '1';
+    try {
+      const res = await this._hass.callWS({
+        type: 'chatassistant/messenger/messages',
+        module: chat.module,
+        chat_id: String(chat.id),
+        limit: 40,
+      });
+      if (this._open !== chat) return;
+      this._messages = res.messages || [];
+      this._noMore = this._messages.length < 40;
+      this._renderMessages(scrollToEnd);
+    } catch (err) {
+      this._toast(`Nachrichten konnten nicht geladen werden: ${(err && err.message) || ''}`);
+    } finally {
+      delete box.dataset.loading;
+    }
+  }
+
+  async _loadOlder() {
+    const chat = this._open;
+    if (!chat || this._loadingOlder || this._noMore || !this._messages.length) return;
+    this._loadingOlder = true;
+    const box = this.shadowRoot.querySelector('.msgs');
+    const prevHeight = box.scrollHeight;
+    try {
+      const res = await this._hass.callWS({
+        type: 'chatassistant/messenger/messages',
+        module: chat.module,
+        chat_id: String(chat.id),
+        limit: 40,
+        before_id: this._messages[0].id,
+      });
+      if (this._open !== chat) return;
+      const older = (res.messages || []).filter((m) => !this._messages.some((x) => x.id === m.id));
+      this._noMore = (res.messages || []).length < 40;
+      this._messages = older.concat(this._messages);
+      this._renderMessages(false);
+      box.scrollTop = box.scrollHeight - prevHeight;
+    } catch (err) {
+      /* try again on next scroll */
+    } finally {
+      this._loadingOlder = false;
+    }
+  }
+
+  async _send() {
+    const chat = this._open;
+    const input = this.shadowRoot.querySelector('textarea');
+    const text = (input.value || '').trim();
+    if (!chat || !text) return;
+    const button = this.shadowRoot.querySelector('.send');
+    button.disabled = true;
+    try {
+      const res = await this._hass.callWS({
+        type: 'chatassistant/messenger/send',
+        module: chat.module,
+        chat_id: String(chat.id),
+        text,
+      });
+      input.value = '';
+      this._autoGrow(input);
+      if (res && res.message) this._onEvent({ type: 'sent', module: chat.module, message: res.message });
+    } catch (err) {
+      this._toast(`Senden fehlgeschlagen: ${(err && err.message) || ''}`);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  _toast(text) {
+    const el = this.shadowRoot.querySelector('.toast');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => el.classList.remove('show'), 4000);
+  }
+
+  _autoGrow(el) {
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+  }
+
+  async _loadMedia(img) {
+    const path = img.dataset.media;
+    if (!path || !this._hass) return;
+    if (this._mediaUrls.has(path)) {
+      img.src = this._mediaUrls.get(path);
+      return;
+    }
+    try {
+      const res = await this._hass.callWS({ type: 'auth/sign_path', path, expires: 86400 });
+      this._mediaUrls.set(path, res.path);
+      img.src = res.path;
+    } catch (err) {
+      img.replaceWith(document.createTextNode('📷'));
+    }
+  }
+
+  _moduleBadge(module) {
+    const info = CA_MESSENGER_MODULES[module] || { label: module, icon: '💬', color: 'var(--primary-color)' };
+    return `<span class="badge" style="background:${info.color}" title="${caEscape(info.label)}">${info.icon}</span>`;
+  }
+
+  _statusHtml() {
+    const lines = [];
+    if (this._notice) lines.push(caEscape(this._notice));
+    if (!this._modules.length && !this._notice) {
+      lines.push('Kein Messenger aktiv. Einschalten unter Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren.');
+    }
+    for (const m of this._modules) {
+      const name = caEscape(m.name || m.key);
+      if (m.status === 'starting') lines.push(`${name} verbindet …`);
+      else if (m.status === 'unauthorized') lines.push(`${name}: bitte in den ChatAssistant-Optionen anmelden.`);
+      else if (m.status === 'error') lines.push(`${name}: Verbindung fehlgeschlagen (${caEscape(m.error || '')}).`);
+    }
+    for (const [key, err] of Object.entries(this._errors || {})) {
+      lines.push(`${caEscape(key)}: ${caEscape(err)}`);
+    }
+    return lines.map((l) => `<div>${l}</div>`).join('');
+  }
+
+  _renderShell() {
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host { display: block; }
+        .wrap { position: relative; display: flex; height: var(--ca-messenger-height, min(72vh, 640px)); min-height: 360px;
+          border-radius: 12px; overflow: hidden; border: 1px solid var(--divider-color, rgba(127,127,127,.25));
+          background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color); font-size: 0.95rem; }
+        .list-pane { display: flex; flex-direction: column; width: 100%; min-width: 0; }
+        .chat-pane { display: none; flex-direction: column; flex: 1; min-width: 0; background: var(--secondary-background-color, rgba(127,127,127,.06)); }
+        .wrap[data-mode="chat"] .list-pane { display: none; }
+        .wrap[data-mode="chat"] .chat-pane { display: flex; }
+        :host([wide]) .list-pane { display: flex !important; width: 340px; flex: none; border-right: 1px solid var(--divider-color, rgba(127,127,127,.25)); }
+        :host([wide]) .chat-pane { display: flex !important; }
+        :host([wide]) .back { display: none; }
+        .list-head { display: flex; gap: 8px; padding: 10px; }
+        .search { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 20px; border: 1px solid var(--divider-color, rgba(127,127,127,.3));
+          background: var(--secondary-background-color, transparent); color: inherit; font: inherit; }
+        .icon-btn { min-width: 40px; min-height: 40px; border: none; border-radius: 50%; background: transparent; color: inherit; font-size: 1.1rem; cursor: pointer; }
+        .icon-btn:hover { background: rgba(127,127,127,.15); }
+        .status { padding: 0 12px; font-size: 0.8rem; color: var(--secondary-text-color); }
+        .status div { padding: 4px 0; }
+        .chat-list { flex: 1; overflow-y: auto; }
+        .chat { display: flex; gap: 10px; align-items: center; padding: 10px 12px; cursor: pointer; min-height: 56px; }
+        .chat:hover { background: rgba(127,127,127,.08); }
+        .chat.active { background: rgba(127,127,127,.16); }
+        .avatar { position: relative; flex: none; width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+          color: #fff; font-weight: 600; font-size: 1rem; }
+        .avatar .badge { position: absolute; right: -3px; bottom: -3px; width: 18px; height: 18px; border-radius: 50%; font-size: 10px;
+          display: flex; align-items: center; justify-content: center; border: 2px solid var(--card-background-color, #1c1c1c); }
+        .chat-main { flex: 1; min-width: 0; }
+        .row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+        .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .time { flex: none; font-size: 0.75rem; color: var(--secondary-text-color); }
+        .time.unread { color: var(--primary-color); font-weight: 600; }
+        .preview { font-size: 0.85rem; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .count { flex: none; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--primary-color); color: var(--text-primary-color, #fff);
+          font-size: 0.75rem; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+        .count.muted { background: var(--disabled-text-color, #888); }
+        .chat-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.25));
+          background: var(--card-background-color, #1c1c1c); min-height: 56px; }
+        .chat-head .avatar { width: 38px; height: 38px; font-size: 0.85rem; }
+        .chat-head .sub { font-size: 0.75rem; color: var(--secondary-text-color); }
+        .msgs { flex: 1; overflow-y: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 3px; }
+        .day { align-self: center; margin: 10px 0 6px; padding: 3px 10px; border-radius: 10px; font-size: 0.75rem;
+          background: rgba(127,127,127,.18); color: var(--secondary-text-color); }
+        .msg { max-width: min(78%, 520px); padding: 6px 10px 4px; border-radius: 12px; line-height: 1.35; word-wrap: break-word; overflow-wrap: anywhere;
+          background: var(--card-background-color, #2a2a2a); align-self: flex-start; box-shadow: 0 1px 1px rgba(0,0,0,.12); }
+        .msg.out { align-self: flex-end; background: color-mix(in srgb, var(--primary-color) 22%, var(--card-background-color, #2a2a2a)); }
+        .msg .sender { font-size: 0.78rem; font-weight: 600; margin-bottom: 2px; }
+        .msg .meta { float: right; margin: 4px 0 0 10px; font-size: 0.7rem; color: var(--secondary-text-color); white-space: nowrap; }
+        .msg .meta .read { color: var(--primary-color); }
+        .msg a { color: var(--primary-color); }
+        .msg img.photo { display: block; max-width: 100%; max-height: 320px; border-radius: 8px; margin: 2px 0 4px; min-height: 60px; min-width: 80px;
+          background: rgba(127,127,127,.15); cursor: zoom-in; }
+        .msg .media { font-size: 0.85rem; color: var(--secondary-text-color); }
+        .composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--divider-color, rgba(127,127,127,.25));
+          background: var(--card-background-color, #1c1c1c); }
+        textarea { flex: 1; resize: none; max-height: 140px; padding: 10px 14px; border-radius: 20px; border: 1px solid var(--divider-color, rgba(127,127,127,.3));
+          background: var(--secondary-background-color, transparent); color: inherit; font: inherit; line-height: 1.3; }
+        .send { width: 44px; height: 44px; border: none; border-radius: 50%; background: var(--primary-color); color: var(--text-primary-color, #fff);
+          font-size: 1.1rem; cursor: pointer; flex: none; }
+        .send:disabled { opacity: .5; }
+        .empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--secondary-text-color); padding: 20px; text-align: center; }
+        .hint { padding: 24px 16px; text-align: center; color: var(--secondary-text-color); font-size: 0.85rem; }
+        .toast { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px;
+          background: var(--error-color, #db4437); color: #fff; font-size: 0.85rem; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 90%; }
+        .toast.show { opacity: 1; }
+        .msgs[data-loading]::before { content: '…'; align-self: center; color: var(--secondary-text-color); }
+      </style>
+      <div class="wrap" data-mode="list">
+        <section class="list-pane">
+          <div class="list-head">
+            <input class="search" type="search" placeholder="Chats durchsuchen" aria-label="Chats durchsuchen">
+            <button class="icon-btn refresh" title="Neu laden" aria-label="Neu laden">⟳</button>
+          </div>
+          <div class="status"></div>
+          <div class="chat-list"></div>
+        </section>
+        <section class="chat-pane">
+          <div class="chat-head"></div>
+          <div class="msgs"></div>
+          <form class="composer">
+            <textarea rows="1" placeholder="Nachricht" aria-label="Nachricht"></textarea>
+            <button class="send" type="submit" aria-label="Senden">➤</button>
+          </form>
+        </section>
+        <div class="toast"></div>
+      </div>
+    `;
+    const root = this.shadowRoot;
+    root.querySelector('.search').addEventListener('input', (ev) => {
+      this._filter = ev.target.value.toLowerCase();
+      this._renderList();
+    });
+    root.querySelector('.refresh').addEventListener('click', () => this._reload());
+    root.querySelector('.chat-list').addEventListener('click', (ev) => {
+      const row = ev.target.closest('.chat');
+      if (row) this._openChat(row.dataset.module, row.dataset.id);
+    });
+    root.querySelector('.chat-head').addEventListener('click', (ev) => {
+      if (ev.target.closest('.back')) this._closeChat();
+    });
+    const form = root.querySelector('.composer');
+    const input = root.querySelector('textarea');
+    form.addEventListener('submit', (ev) => { ev.preventDefault(); this._send(); });
+    input.addEventListener('input', () => this._autoGrow(input));
+    input.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && window.matchMedia('(pointer: fine)').matches) {
+        ev.preventDefault();
+        this._send();
+      }
+    });
+    const msgs = root.querySelector('.msgs');
+    msgs.addEventListener('scroll', () => { if (msgs.scrollTop < 60) this._loadOlder(); });
+    msgs.addEventListener('click', (ev) => {
+      const img = ev.target.closest('img.photo');
+      if (img && img.src) window.open(img.src, '_blank', 'noopener');
+    });
+    this._resizeObserver = new ResizeObserver((entries) => {
+      const width = entries[0].contentRect.width;
+      this.toggleAttribute('wide', width >= 720);
+    });
+    this._resizeObserver.observe(this);
+    this._renderHeader();
+    this._renderMessages(true);
+  }
+
+  _renderList() {
+    const root = this.shadowRoot;
+    root.querySelector('.status').innerHTML = this._statusHtml();
+    const list = root.querySelector('.chat-list');
+    const chats = this._filter
+      ? this._chats.filter((c) => (c.name || '').toLowerCase().includes(this._filter))
+      : this._chats;
+    if (!chats.length) {
+      list.innerHTML = this._modules.some((m) => m.status === 'connected')
+        ? `<div class="hint">${this._filter ? 'Kein Chat gefunden.' : 'Noch keine Chats.'}</div>`
+        : '';
+      return;
+    }
+    list.innerHTML = chats.map((c) => {
+      const active = this._open && this._chatKey(c.module, c.id) === this._chatKey(this._open.module, this._open.id);
+      const unread = c.unread || 0;
+      const prefix = c.last_out ? 'Du: ' : '';
+      return `
+        <div class="chat ${active ? 'active' : ''}" data-module="${caEscape(c.module)}" data-id="${caEscape(c.id)}" role="button" tabindex="0">
+          <div class="avatar" style="background:${caMsgAvatarColor(c.name)}">${caEscape(caMsgInitials(c.name))}${this._moduleBadge(c.module)}</div>
+          <div class="chat-main">
+            <div class="row">
+              <span class="name">${c.pinned ? '📌 ' : ''}${caEscape(c.name || 'Unbekannt')}${c.muted ? ' 🔕' : ''}</span>
+              <span class="time ${unread && !c.muted ? 'unread' : ''}">${caEscape(caMsgTime(c.last_ts, true))}</span>
+            </div>
+            <div class="row">
+              <span class="preview">${caEscape(prefix + (c.last_text || ''))}</span>
+              ${unread ? `<span class="count ${c.muted ? 'muted' : ''}">${unread > 999 ? '999+' : unread}</span>` : ''}
+            </div>
+          </div>
+        </div>`;
+    }).join('');
+  }
+
+  _renderHeader() {
+    const head = this.shadowRoot.querySelector('.chat-head');
+    const chat = this._open;
+    if (!chat) {
+      head.innerHTML = '';
+      return;
+    }
+    const info = CA_MESSENGER_MODULES[chat.module] || { label: chat.module };
+    const kind = { group: 'Gruppe', channel: 'Kanal', bot: 'Bot', user: '' }[chat.kind] || '';
+    head.innerHTML = `
+      <button class="icon-btn back" aria-label="Zurück">‹</button>
+      <div class="avatar" style="background:${caMsgAvatarColor(chat.name)}">${caEscape(caMsgInitials(chat.name))}</div>
+      <div style="min-width:0">
+        <div class="name">${caEscape(chat.name || 'Unbekannt')}</div>
+        <div class="sub">${caEscape([info.label, kind].filter(Boolean).join(' · '))}</div>
+      </div>`;
+  }
+
+  _renderMessages(scrollToEnd) {
+    const box = this.shadowRoot.querySelector('.msgs');
+    const composer = this.shadowRoot.querySelector('.composer');
+    if (!this._open) {
+      box.innerHTML = '<div class="empty">Wähle links einen Chat aus.</div>';
+      composer.style.display = 'none';
+      return;
+    }
+    composer.style.display = this._open.kind === 'channel' ? 'none' : '';
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    const showSender = this._open.kind === 'group';
+    let lastDay = '';
+    const parts = [];
+    for (const m of this._messages) {
+      const d = m.ts ? new Date(m.ts) : null;
+      const day = d ? d.toDateString() : '';
+      if (day && day !== lastDay) {
+        parts.push(`<div class="day">${caEscape(caMsgDayLabel(d))}</div>`);
+        lastDay = day;
+      }
+      const media = m.media === 'photo' || m.media === 'sticker'
+        ? `<img class="photo" alt="Foto" loading="lazy" data-media="${caEscape(`/api/chatassistant/messenger/media/${m.module}/${m.chat_id}/${m.id}`)}">`
+        : (m.media ? `<div class="media">${{ voice: '🎤 Sprachnachricht', video: '🎬 Video', audio: '🎵 Audio', document: '📎 Datei', other: '📎 Anhang' }[m.media] || '📎'}</div>` : '');
+      const ticks = m.out ? (m.read ? ' <span class="read">✓✓</span>' : ' ✓') : '';
+      parts.push(`
+        <div class="msg ${m.out ? 'out' : ''}">
+          ${showSender && !m.out && m.sender ? `<div class="sender" style="color:${caMsgAvatarColor(m.sender)}">${caEscape(m.sender)}</div>` : ''}
+          ${media}
+          ${m.text ? `<span>${caMsgFormatText(m.text)}</span>` : ''}
+          <span class="meta">${caEscape(caMsgTime(m.ts, false))}${ticks}</span>
+        </div>`);
+    }
+    box.innerHTML = parts.join('') || '<div class="empty">Noch keine Nachrichten.</div>';
+    box.querySelectorAll('img.photo').forEach((img) => this._loadMedia(img));
+    if (scrollToEnd || atBottom) box.scrollTop = box.scrollHeight;
+  }
+}
+
+if (!customElements.get('chatassistant-messenger')) {
+  customElements.define('chatassistant-messenger', ChatAssistantMessenger);
+}
+
 if (!customElements.get('chatassistant-card')) {
   customElements.define('chatassistant-card', ChatAssistantCard);
   window.customCards = window.customCards || [];
@@ -3876,7 +4538,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.2.0 geladen ',
+    '%c CHATASSISTANT %c v2.3.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

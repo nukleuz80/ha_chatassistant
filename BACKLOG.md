@@ -23,6 +23,10 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P4 – Scale** | **Multi-Party Conference** | Group video calls with 3+ intercom stations | `v2.0.0` | ✅ Completed |
 | **P4 – AI** | **AI Call Transcription Summary** | Local LLM summary of missed visitor voice messages via Assist | `v1.8.0` | ✅ Completed |
 | **P3 – Network** | **Multi-Provider Remote Federation (Nabu Casa, Cloudflare, Tailscale)** | Asymmetric connection routing & provider mix (Cloudflare Tunnel Bypass, Tailscale Funnel/MagicDNS, TURN relay fallback) | `v2.1.0` | ✅ Completed |
+| **P1 – Messenger** | **Messenger modules: chats like in the app** | "💬 Chats" tab with chat list, history, photos, read receipts; every module can be switched on/off | `v2.3.0` | ✅ Completed |
+| **P1 – Messenger** | **Telegram with your own account (Telethon)** | Login with code in the options, live messages, read state synced with the phone | `v2.3.0` | ✅ Completed |
+| **P1 – Messenger** | **WhatsApp as a linked device** | Like WhatsApp Web via local gateway (WAHA), pairing by QR code; decision on ban risk pending | – | 🔴 Open |
+| **P2 – Messenger** | **Messenger: send photos/voice, replies, search in history** | Next stage of the Chats tab | – | 🔴 Open |
 
 ---
 

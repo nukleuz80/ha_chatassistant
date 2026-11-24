@@ -5,7 +5,7 @@
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
 **Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.2.0-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.3.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
@@ -139,6 +139,24 @@ With version 2.0, ChatAssistant supports group video conferences between multipl
    * Click **`📹 Video`** or **`🎙️ Audio`** — the remote station rings immediately with mutual consent!
 
 ---
+
+## 💬 Messenger modules: chats like in the app (since v2.3.0)
+
+The card's **`💬 Chats`** tab lets you use your messengers like on your phone or in the browser: chat list with unread counters, conversation history, photos, read receipts and an input field. On wide screens (tablet, wall display) the chat list and conversation sit side by side like Telegram Desktop. Every messenger is a **module of its own** and can be switched on and off separately.
+
+| Module | Connection | Status |
+| :--- | :--- | :--- |
+| ✈️ **Telegram** | Your own account via the official Telegram API (MTProto, Telethon) – not a bot | ✅ since v2.3.0 |
+| 🟢 **WhatsApp** | Linked device like WhatsApp Web | 🔜 planned |
+
+### Setting up Telegram
+1. Log in at [my.telegram.org](https://my.telegram.org) → **API development tools** → create an app (any name). You get an **API ID** and **API hash**.
+2. In Home Assistant: **Settings → Devices & services → ChatAssistant → Configure → ✈️ Messenger: Telegram**.
+3. Switch the module on and enter API ID, API hash and phone number (with `+49…`).
+4. Telegram sends a **login code** to your app – enter it. If your account has a cloud password, the dialog asks for it.
+5. Done: the **💬 Chats** tab appears in the card. In Telegram under *Settings → Devices* the session shows up as "Home Assistant" and can be ended there at any time.
+
+**Privacy:** chats are not stored; they are loaded live from Telegram. The login lives in `.storage/chatassistant.telegram_session`. Chats and photos are visible to **administrators only**. *Log out and delete the session* in the same dialog removes the login.
 
 ## ✈️ Universal Messenger Bridges (Telegram, WhatsApp, Signal)
 
@@ -343,7 +361,7 @@ For advanced administrators who wish to maintain a permanent direct HTTPS signal
 1. Copy `custom_components/chatassistant/` into `/config/custom_components/chatassistant/`.
 2. Copy `custom_components/chatassistant/cards/` into `/config/www/chatassistant/`.
 3. Register the Lovelace resource under **Settings → Dashboards → Resources**:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.2.0`
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.3.0`
    * **Type:** `JavaScript Module`
 4. Restart Home Assistant.
 

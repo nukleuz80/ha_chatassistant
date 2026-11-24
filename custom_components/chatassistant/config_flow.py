@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from typing import Any
+
 import voluptuous as vol
 
 from homeassistant import config_entries
@@ -16,8 +17,6 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-_PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
-
 from .const import (
     CONF_AI_PROMPT,
     CONF_AI_SUMMARY_ENABLED,
@@ -25,6 +24,7 @@ from .const import (
     CONF_CF_CLIENT_ID,
     CONF_CF_CLIENT_SECRET,
     CONF_CONVERSATION_AGENT,
+    CONF_MSG_TELEGRAM_ENABLED,
     CONF_MY_NABU_URL,
     CONF_NOTIFY_SERVICE,
     CONF_REMOTE_ENABLED,
@@ -41,6 +41,9 @@ from .const import (
     CONF_TELEGRAM_CHAT_ID,
     CONF_TELEGRAM_ENABLED,
     CONF_TELEGRAM_SEND_SNAPSHOT,
+    CONF_TG_API_HASH,
+    CONF_TG_API_ID,
+    CONF_TG_PHONE,
     CONF_TURN_PASSWORD,
     CONF_TURN_SERVER,
     CONF_TURN_USERNAME,
@@ -50,13 +53,39 @@ from .const import (
     CONF_WHATSAPP_SEND_SNAPSHOT,
     DEFAULT_AI_PROMPT,
     DEFAULT_REMOTE_NAME,
-    DEFAULT_REMOTE_PROVIDER,
     DOMAIN,
     REMOTE_PROVIDER_CLOUDFLARE,
     REMOTE_PROVIDER_CUSTOM,
     REMOTE_PROVIDER_NABU,
     REMOTE_PROVIDER_TAILSCALE,
 )
+from .messenger.telegram_user import (
+    TelegramLogin,
+    async_load_session,
+    async_remove_session,
+    async_save_session,
+)
+
+
+_PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+
+
+def _telegram_error(err: Exception) -> str:
+    """Map Telethon errors to translated form errors."""
+    name = type(err).__name__
+    if name in ("PhoneCodeInvalidError", "PhoneCodeEmptyError"):
+        return "telegram_invalid_code"
+    if name == "PhoneCodeExpiredError":
+        return "telegram_code_expired"
+    if name == "PasswordHashInvalidError":
+        return "telegram_wrong_password"
+    if name in ("PhoneNumberInvalidError", "PhoneNumberBannedError"):
+        return "telegram_invalid_phone"
+    if name in ("ApiIdInvalidError", "ApiIdPublishedFloodError"):
+        return "telegram_invalid_api"
+    if name in ("FloodWaitError", "PhoneNumberFloodError"):
+        return "telegram_flood"
+    return "telegram_cannot_connect"
 
 
 class ChatAssistantConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -96,14 +125,154 @@ class ChatAssistantConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
     """Handle options for ChatAssistant."""
 
+    def __init__(self) -> None:
+        """Initialize the flow state."""
+        self._tg_login: TelegramLogin | None = None
+        self._tg_input: dict[str, Any] = {}
+
+    def _save(self, changes: dict[str, Any]) -> FlowResult:
+        """Store changed options without dropping the other sections."""
+        return self.async_create_entry(
+            title="", data={**self.config_entry.options, **changes}
+        )
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
-        """Manage the options."""
+        """Choose what to configure."""
+        return self.async_show_menu(
+            step_id="init", menu_options=["remote", "telegram"]
+        )
+
+    async def async_step_telegram(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Telegram module: switch on/off and log in with the user's account."""
+        errors: dict[str, str] = {}
+        current = {**self.config_entry.data, **self.config_entry.options}
+
+        if user_input is not None:
+            if user_input.get("tg_logout"):
+                await async_remove_session(self.hass)
+                return self._save({CONF_MSG_TELEGRAM_ENABLED: False})
+            enabled = user_input[CONF_MSG_TELEGRAM_ENABLED]
+            changes = {
+                CONF_MSG_TELEGRAM_ENABLED: enabled,
+                CONF_TG_API_ID: str(user_input.get(CONF_TG_API_ID, "")).strip(),
+                CONF_TG_API_HASH: str(user_input.get(CONF_TG_API_HASH, "")).strip(),
+                CONF_TG_PHONE: str(user_input.get(CONF_TG_PHONE, "")).replace(" ", ""),
+            }
+            if not enabled:
+                return self._save(changes)
+            if not changes[CONF_TG_API_ID].isdigit() or not changes[CONF_TG_API_HASH]:
+                errors["base"] = "telegram_invalid_api"
+            elif not changes[CONF_TG_PHONE].startswith("+"):
+                errors[CONF_TG_PHONE] = "telegram_invalid_phone"
+            else:
+                same_account = all(
+                    current.get(k) == changes[k]
+                    for k in (CONF_TG_API_ID, CONF_TG_API_HASH, CONF_TG_PHONE)
+                )
+                if same_account and await async_load_session(self.hass):
+                    return self._save(changes)
+                self._tg_input = changes
+                await self._async_close_login()
+                self._tg_login = TelegramLogin(
+                    self.hass, int(changes[CONF_TG_API_ID]), changes[CONF_TG_API_HASH]
+                )
+                try:
+                    await self._tg_login.async_send_code(changes[CONF_TG_PHONE])
+                except Exception as err:  # noqa: BLE001 - mapped to a form error
+                    errors["base"] = _telegram_error(err)
+                    await self._async_close_login()
+                else:
+                    return await self.async_step_telegram_code()
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_MSG_TELEGRAM_ENABLED,
+                    default=current.get(CONF_MSG_TELEGRAM_ENABLED, False),
+                ): bool,
+                vol.Optional(
+                    CONF_TG_API_ID, default=current.get(CONF_TG_API_ID, "")
+                ): str,
+                vol.Optional(
+                    CONF_TG_API_HASH, default=current.get(CONF_TG_API_HASH, "")
+                ): _PASSWORD_SELECTOR,
+                vol.Optional(
+                    CONF_TG_PHONE, default=current.get(CONF_TG_PHONE, "")
+                ): str,
+                vol.Optional("tg_logout", default=False): bool,
+            }
+        )
+        return self.async_show_form(
+            step_id="telegram", data_schema=schema, errors=errors
+        )
+
+    async def async_step_telegram_code(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Enter the login code Telegram sent to the app."""
+        errors: dict[str, str] = {}
+        if user_input is not None and self._tg_login is not None:
+            try:
+                done = await self._tg_login.async_sign_in_code(user_input["code"])
+            except Exception as err:  # noqa: BLE001 - mapped to a form error
+                errors["base"] = _telegram_error(err)
+            else:
+                if not done:
+                    return await self.async_step_telegram_password()
+                return await self._async_finish_telegram()
+        return self.async_show_form(
+            step_id="telegram_code",
+            data_schema=vol.Schema({vol.Required("code"): str}),
+            errors=errors,
+        )
+
+    async def async_step_telegram_password(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Enter the two-step verification password."""
+        errors: dict[str, str] = {}
+        if user_input is not None and self._tg_login is not None:
+            try:
+                await self._tg_login.async_sign_in_password(user_input["password"])
+            except Exception as err:  # noqa: BLE001 - mapped to a form error
+                errors["base"] = _telegram_error(err)
+            else:
+                return await self._async_finish_telegram()
+        return self.async_show_form(
+            step_id="telegram_password",
+            data_schema=vol.Schema({vol.Required("password"): _PASSWORD_SELECTOR}),
+            errors=errors,
+        )
+
+    async def _async_finish_telegram(self) -> FlowResult:
+        assert self._tg_login is not None
+        await async_save_session(self.hass, self._tg_login.session_string())
+        await self._async_close_login()
+        return self._save(self._tg_input)
+
+    async def _async_close_login(self) -> None:
+        if self._tg_login is not None:
+            login, self._tg_login = self._tg_login, None
+            await login.async_close()
+
+    @callback
+    def async_remove(self) -> None:
+        """Disconnect a pending login when the dialog is closed."""
+        if self._tg_login is not None:
+            self.hass.async_create_task(self._async_close_login())
+
+    async def async_step_remote(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Calls, remote pairing and notification bridges."""
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            return self._save(user_input)
 
         current_options = {**self.config_entry.data, **self.config_entry.options}
 
@@ -259,7 +428,7 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
         )
 
         return self.async_show_form(
-            step_id="init",
+            step_id="remote",
             data_schema=schema,
             errors=errors,
             description_placeholders={

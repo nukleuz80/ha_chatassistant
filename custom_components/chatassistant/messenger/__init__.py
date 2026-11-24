@@ -1,0 +1,82 @@
+"""Messenger hub: runs the enabled messenger modules."""
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+
+from ..const import (
+    CONF_MSG_TELEGRAM_ENABLED,
+    CONF_TG_API_HASH,
+    CONF_TG_API_ID,
+    SIGNAL_MESSENGER_EVENT,
+)
+from .base import STATUS_ERROR, MessengerError, MessengerModule
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class MessengerHub:
+    """Holds the messenger modules of the config entry."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Initialize the hub."""
+        self.hass = hass
+        self.modules: dict[str, MessengerModule] = {}
+
+    @callback
+    def emit(self, event: dict[str, Any]) -> None:
+        """Forward a module event to subscribed cards."""
+        async_dispatcher_send(self.hass, SIGNAL_MESSENGER_EVENT, event)
+
+    def get(self, key: str) -> MessengerModule:
+        """Return an enabled module or raise."""
+        module = self.modules.get(key)
+        if module is None:
+            raise MessengerError(f"Messenger {key} is not enabled")
+        return module
+
+    async def async_start(self, options: dict[str, Any]) -> None:
+        """Create and start every enabled module."""
+        if (
+            options.get(CONF_MSG_TELEGRAM_ENABLED)
+            and options.get(CONF_TG_API_ID)
+            and options.get(CONF_TG_API_HASH)
+        ):
+            from .telegram_user import TelegramUserModule, async_load_session
+
+            session = await async_load_session(self.hass)
+            self.modules["telegram"] = TelegramUserModule(
+                self.hass,
+                self,
+                int(options[CONF_TG_API_ID]),
+                str(options[CONF_TG_API_HASH]),
+                session,
+            )
+
+        for module in self.modules.values():
+            # Connect in the background so a slow messenger never blocks setup
+            self.hass.async_create_background_task(
+                self._async_start_module(module),
+                name=f"chatassistant_messenger_{module.key}",
+            )
+
+    async def _async_start_module(self, module: MessengerModule) -> None:
+        try:
+            await module.async_start()
+        except Exception as err:  # noqa: BLE001 - shown in the card, logged here
+            module.status = STATUS_ERROR
+            module.error = str(err) or type(err).__name__
+            _LOGGER.warning("Messenger %s could not start: %s", module.key, err)
+        self.emit({"type": "status", **module.as_dict()})
+
+    async def async_stop(self) -> None:
+        """Stop all modules."""
+        for module in list(self.modules.values()):
+            try:
+                await module.async_stop()
+            except Exception:  # noqa: BLE001
+                _LOGGER.exception("Messenger %s did not stop cleanly", module.key)
+        self.modules.clear()
