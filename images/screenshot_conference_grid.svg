@@ -9,9 +9,24 @@
       <stop offset="0.5" stop-color="#8b5cf6" stop-opacity="0.2"/>
       <stop offset="1" stop-color="#ec4899" stop-opacity="0.15"/>
     </linearGradient>
-    <linearGradient id="accentGrad" x1="0" y1="0" x2="200" y2="0" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#3b82f6"/>
-      <stop offset="1" stop-color="#8b5cf6"/>
+    <linearGradient id="logoBgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="50%" stop-color="#1e1b4b" />
+      <stop offset="100%" stop-color="#090d16" />
+    </linearGradient>
+    <linearGradient id="logoRimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.6" />
+      <stop offset="50%" stop-color="#818cf8" stop-opacity="0.2" />
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0.5" />
+    </linearGradient>
+    <linearGradient id="logoAccentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="50%" stop-color="#6366f1" />
+      <stop offset="100%" stop-color="#a855f7" />
+    </linearGradient>
+    <linearGradient id="logoEmeraldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="100%" stop-color="#059669" />
     </linearGradient>
     <linearGradient id="videoFeed1" x1="0" y1="0" x2="385" y2="185" gradientUnits="userSpaceOnUse">
       <stop stop-color="#1e293b"/>
@@ -32,6 +47,41 @@
     <filter id="shadow" x="-8" y="-4" width="856" height="536" filterUnits="userSpaceOnUse">
       <feDropShadow dx="0" dy="8" stdDeviation="16" flood-color="#000000" flood-opacity="0.6"/>
     </filter>
+
+    <!-- Official ChatAssistant Emblem (from brand/icon.svg) -->
+    <g id="officialChatAssistantIcon">
+      <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#logoBgGrad)" />
+      <rect x="16" y="16" width="480" height="480" rx="112" fill="none" stroke="url(#logoRimGrad)" stroke-width="4" />
+      <path d="M 50 120 C 120 40, 392 40, 462 120 C 392 70, 120 70, 50 120 Z" fill="#ffffff" opacity="0.08" />
+      <g opacity="0.3">
+        <circle cx="256" cy="240" r="160" fill="none" stroke="#38bdf8" stroke-width="3" stroke-dasharray="6 8" />
+        <circle cx="256" cy="240" r="190" fill="none" stroke="#818cf8" stroke-width="2" stroke-dasharray="4 12" />
+      </g>
+      <g opacity="0.9">
+        <line x1="84" y1="240" x2="84" y2="240" stroke="#38bdf8" stroke-width="8" stroke-linecap="round" />
+        <line x1="98" y1="225" x2="98" y2="255" stroke="#38bdf8" stroke-width="8" stroke-linecap="round" />
+        <line x1="112" y1="210" x2="112" y2="270" stroke="#38bdf8" stroke-width="8" stroke-linecap="round" />
+        <line x1="126" y1="228" x2="126" y2="252" stroke="#38bdf8" stroke-width="8" stroke-linecap="round" />
+        <line x1="386" y1="228" x2="386" y2="252" stroke="#a855f7" stroke-width="8" stroke-linecap="round" />
+        <line x1="400" y1="210" x2="400" y2="270" stroke="#a855f7" stroke-width="8" stroke-linecap="round" />
+        <line x1="414" y1="225" x2="414" y2="255" stroke="#a855f7" stroke-width="8" stroke-linecap="round" />
+        <line x1="428" y1="240" x2="428" y2="240" stroke="#a855f7" stroke-width="8" stroke-linecap="round" />
+      </g>
+      <rect x="156" y="140" width="200" height="200" rx="46" fill="#111827" stroke="url(#logoAccentGrad)" stroke-width="8" />
+      <path d="M 356 200 L 404 165 C 410 160, 418 165, 418 174 L 418 306 C 418 315, 410 320, 404 315 L 356 280 Z" fill="url(#logoAccentGrad)" opacity="0.95" />
+      <circle cx="256" cy="240" r="54" fill="#1e293b" stroke="#38bdf8" stroke-width="5" />
+      <circle cx="256" cy="240" r="38" fill="url(#logoBgGrad)" stroke="#818cf8" stroke-width="4" />
+      <circle cx="256" cy="240" r="20" fill="url(#logoAccentGrad)" />
+      <ellipse cx="246" cy="230" rx="9" ry="5" transform="rotate(-30 246 230)" fill="#ffffff" opacity="0.7" />
+      <circle cx="186" cy="170" r="9" fill="url(#logoEmeraldGrad)" />
+      <circle cx="186" cy="170" r="4" fill="#ffffff" />
+      <g transform="translate(256, 385)">
+        <path d="M 0 -36 L 30 -24 L 30 6 C 30 28, 0 42, 0 42 C 0 42, -30 28, -30 6 L -30 -24 Z" fill="#064e3b" stroke="url(#logoEmeraldGrad)" stroke-width="4" />
+        <path d="M -8 -4 L -8 -13 C -8 -18, 8 -18, 8 -13 L 8 -4" fill="none" stroke="#ecfdf5" stroke-width="4" stroke-linecap="round" />
+        <rect x="-12" y="-4" width="24" height="18" rx="4" fill="url(#logoEmeraldGrad)" />
+        <circle cx="0" cy="4" r="3" fill="#064e3b" />
+      </g>
+    </g>
   </defs>
 
   <style>
@@ -48,30 +98,27 @@
   <!-- Top Ambient Banner -->
   <path d="M10 30 Q10 10 30 10 L810 10 Q830 10 830 30 L830 65 L10 65 Z" fill="url(#headerGrad)"/>
 
-  <!-- Header Bar -->
-  <g transform="translate(26, 22)">
-    <!-- Intercom Icon -->
-    <rect x="0" y="0" width="34" height="34" rx="10" fill="#3b82f6" fill-opacity="0.2" stroke="#3b82f6" stroke-width="1"/>
-    <path d="M11 11 L17 17 L23 11 M17 17 L17 24" stroke="#60a5fa" stroke-width="2" stroke-linecap="round"/>
-    <circle cx="17" cy="11" r="3" fill="#60a5fa"/>
+  <!-- Header Bar with Official ChatAssistant Logo Emblem -->
+  <g transform="translate(26, 18)">
+    <!-- Official Logo Emblem Built In -->
+    <use href="#officialChatAssistantIcon" transform="scale(0.076)" />
 
     <!-- Titles -->
-    <text x="44" y="16" class="title">Hauskonferenz (Multi-Party WebRTC Full-Mesh)</text>
-    <text x="44" y="31" class="subtitle">4 Stationen aktiv verbunden • DTLS-SRTP Ende-zu-Ende verschlüsselt</text>
+    <text x="46" y="18" class="title">ChatAssistant: Hauskonferenz (WebRTC Mesh)</text>
+    <text x="46" y="33" class="subtitle">4 Stationen aktiv verbunden • DTLS-SRTP Ende-zu-Ende verschlüsselt</text>
 
     <!-- Top Status Badges -->
-    <rect x="620" y="4" width="160" height="26" rx="13" fill="#10b981" fill-opacity="0.15" stroke="#10b981" stroke-width="1"/>
-    <circle cx="634" cy="17" r="4.5" fill="#10b981">
+    <rect x="620" y="6" width="160" height="26" rx="13" fill="#10b981" fill-opacity="0.15" stroke="#10b981" stroke-width="1"/>
+    <circle cx="634" cy="19" r="4.5" fill="#10b981">
       <animate attributeName="opacity" values="1;0.4;1" dur="2s" repeatCount="indefinite"/>
     </circle>
-    <text x="645" y="21" class="badge" fill="#34d399">4 STATIONEN LIVE</text>
+    <text x="645" y="23" class="badge" fill="#34d399">4 STATIONEN LIVE</text>
   </g>
 
   <!-- Video Grid Container (2x2) -->
   <g transform="translate(26, 75)">
     <!-- Tile 1: Flur Tablet (Du) -->
     <rect x="0" y="0" width="385" height="175" rx="14" fill="url(#videoFeed1)" stroke="#3b82f6" stroke-width="1.5"/>
-    <!-- Simulated Camera Feed Artwork -->
     <circle cx="192" cy="75" r="32" fill="#334155" fill-opacity="0.6"/>
     <path d="M142 150 C142 110, 242 110, 242 150" fill="#334155" fill-opacity="0.6"/>
     <!-- Tile 1 Badge -->
@@ -85,7 +132,6 @@
     <rect x="403" y="0" width="385" height="175" rx="14" fill="url(#videoFeed2)" stroke="#10b981" stroke-width="2"/>
     <circle cx="595" cy="75" r="32" fill="#3b3b5c" fill-opacity="0.6"/>
     <path d="M545 150 C545 110, 645 110, 645 150" fill="#3b3b5c" fill-opacity="0.6"/>
-    <!-- Speaker Wave Ring Animation -->
     <circle cx="595" cy="75" r="40" fill="none" stroke="#10b981" stroke-width="1.5" stroke-opacity="0.6"/>
     <!-- Tile 2 Badge -->
     <rect x="415" y="12" width="170" height="24" rx="12" fill="#064e3b" fill-opacity="0.9" stroke="#10b981" stroke-width="1"/>
@@ -100,7 +146,6 @@
     <rect x="0" y="190" width="385" height="175" rx="14" fill="url(#videoFeed3)" stroke="#334155" stroke-width="1"/>
     <circle cx="192" cy="265" r="32" fill="#1e3a38" fill-opacity="0.6"/>
     <path d="M142 340 C142 300, 242 300, 242 340" fill="#1e3a38" fill-opacity="0.6"/>
-    <!-- Tile 3 Badge -->
     <rect x="12" y="202" width="115" height="24" rx="12" fill="#0f172a" fill-opacity="0.85" stroke="#334155" stroke-width="1"/>
     <circle cx="24" cy="214" r="4" fill="#10b981"/>
     <text x="34" y="218" class="badge" fill="#e2e8f0">Büro Laptop</text>
@@ -109,7 +154,6 @@
     <rect x="403" y="190" width="385" height="175" rx="14" fill="url(#videoFeed4)" stroke="#334155" stroke-width="1"/>
     <circle cx="595" cy="265" r="32" fill="#38244f" fill-opacity="0.6"/>
     <path d="M545 340 C545 300, 645 300, 645 340" fill="#38244f" fill-opacity="0.6"/>
-    <!-- Tile 4 Badge -->
     <rect x="415" y="202" width="125" height="24" rx="12" fill="#0f172a" fill-opacity="0.85" stroke="#334155" stroke-width="1"/>
     <circle cx="427" cy="214" r="4" fill="#10b981"/>
     <text x="437" y="218" class="badge" fill="#e2e8f0">Küche Tablet</text>
@@ -126,21 +170,17 @@
 
   <!-- Bottom Control Bar -->
   <g transform="translate(195, 465)">
-    <!-- Mute Mic -->
     <rect x="0" y="0" width="85" height="34" rx="17" fill="#1e293b" stroke="#334155" stroke-width="1"/>
     <text x="14" y="22" class="btn-text">🎙️ Stumm</text>
 
-    <!-- Camera Off -->
     <rect x="95" y="0" width="90" height="34" rx="17" fill="#1e293b" stroke="#334155" stroke-width="1"/>
     <text x="108" y="22" class="btn-text">📷 Video</text>
 
-    <!-- In-Call Chat Drawer -->
     <rect x="195" y="0" width="85" height="34" rx="17" fill="#1e293b" stroke="#334155" stroke-width="1"/>
     <text x="210" y="22" class="btn-text">💬 Chat</text>
     <circle cx="270" cy="10" r="7" fill="#ef4444"/>
     <text x="267" y="14" font-family="sans-serif" font-weight="700" font-size="9" fill="#ffffff">2</text>
 
-    <!-- Hang up / Leave Conference -->
     <rect x="290" y="0" width="160" height="34" rx="17" fill="#dc2626"/>
     <text x="306" y="22" class="btn-text">✕ Konferenz verlassen</text>
   </g>

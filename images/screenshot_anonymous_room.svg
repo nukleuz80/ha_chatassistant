@@ -8,10 +8,50 @@
       <stop stop-color="#1e293b"/>
       <stop offset="1" stop-color="#0f172a"/>
     </linearGradient>
-    <linearGradient id="btnGrad" x1="0" y1="0" x2="160" y2="0" gradientUnits="userSpaceOnUse">
-      <stop stop-color="#3b82f6"/>
-      <stop offset="1" stop-color="#2563eb"/>
+    <linearGradient id="aLogoBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="50%" stop-color="#1e1b4b" />
+      <stop offset="100%" stop-color="#090d16" />
     </linearGradient>
+    <linearGradient id="aLogoRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.6" />
+      <stop offset="50%" stop-color="#818cf8" stop-opacity="0.2" />
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0.5" />
+    </linearGradient>
+    <linearGradient id="aLogoAccent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="50%" stop-color="#6366f1" />
+      <stop offset="100%" stop-color="#a855f7" />
+    </linearGradient>
+    <linearGradient id="aLogoEmerald" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+
+    <!-- Official ChatAssistant Emblem (from brand/icon.svg) -->
+    <g id="officialChatAssistantIcon">
+      <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#aLogoBg)" />
+      <rect x="16" y="16" width="480" height="480" rx="112" fill="none" stroke="url(#aLogoRim)" stroke-width="6" />
+      <path d="M 50 120 C 120 40, 392 40, 462 120 C 392 70, 120 70, 50 120 Z" fill="#ffffff" opacity="0.08" />
+      <g opacity="0.3">
+        <circle cx="256" cy="240" r="160" fill="none" stroke="#38bdf8" stroke-width="4" stroke-dasharray="6 8" />
+        <circle cx="256" cy="240" r="190" fill="none" stroke="#818cf8" stroke-width="3" stroke-dasharray="4 12" />
+      </g>
+      <rect x="156" y="140" width="200" height="200" rx="46" fill="#111827" stroke="url(#aLogoAccent)" stroke-width="9" />
+      <path d="M 356 200 L 404 165 C 410 160, 418 165, 418 174 L 418 306 C 418 315, 410 320, 404 315 L 356 280 Z" fill="url(#aLogoAccent)" opacity="0.95" />
+      <circle cx="256" cy="240" r="54" fill="#1e293b" stroke="#38bdf8" stroke-width="6" />
+      <circle cx="256" cy="240" r="38" fill="url(#aLogoBg)" stroke="#818cf8" stroke-width="5" />
+      <circle cx="256" cy="240" r="20" fill="url(#aLogoAccent)" />
+      <ellipse cx="246" cy="230" rx="9" ry="5" transform="rotate(-30 246 230)" fill="#ffffff" opacity="0.7" />
+      <circle cx="186" cy="170" r="10" fill="url(#aLogoEmerald)" />
+      <circle cx="186" cy="170" r="4.5" fill="#ffffff" />
+      <g transform="translate(256, 385)">
+        <path d="M 0 -36 L 30 -24 L 30 6 C 30 28, 0 42, 0 42 C 0 42, -30 28, -30 6 L -30 -24 Z" fill="#064e3b" stroke="url(#aLogoEmerald)" stroke-width="4.5" />
+        <path d="M -8 -4 L -8 -13 C -8 -18, 8 -18, 8 -13 L 8 -4" fill="none" stroke="#ecfdf5" stroke-width="4.5" stroke-linecap="round" />
+        <rect x="-12" y="-4" width="24" height="18" rx="4" fill="url(#aLogoEmerald)" />
+        <circle cx="0" cy="4" r="3" fill="#064e3b" />
+      </g>
+    </g>
   </defs>
 
   <style>
@@ -30,17 +70,15 @@
   <g transform="translate(120, 40)">
     <rect x="0" y="0" width="600" height="420" rx="18" fill="url(#modalBg)" stroke="#475569" stroke-width="1.5"/>
 
-    <!-- Modal Header -->
-    <circle cx="36" cy="36" r="16" fill="#3b82f6" fill-opacity="0.2"/>
-    <text x="27" y="42" font-size="16">🔑</text>
-    <text x="64" y="34" class="title">Anonymer P2P-Raum &amp; Magic Invite</text>
-    <text x="64" y="52" class="subtitle">Sichere Verbindung via 0.peerjs.com – Keine Nabu Casa URL oder IP nötig!</text>
+    <!-- Modal Header with Official Logo Emblem -->
+    <use href="#officialChatAssistantIcon" transform="translate(20, 18) scale(0.076)" />
+    <text x="68" y="34" class="title">ChatAssistant: Anonymer P2P-Raum &amp; Magic Invite</text>
+    <text x="68" y="52" class="subtitle">Sichere Verbindung via 0.peerjs.com – Keine Nabu Casa URL oder IP nötig!</text>
 
     <!-- Room Code Field -->
     <text x="28" y="96" class="label">1. Geheimer Raum-Code:</text>
     <rect x="28" y="106" width="410" height="42" rx="10" fill="#0b0f19" stroke="#334155" stroke-width="1"/>
     <text x="44" y="133" class="code">kumpel-chat-2026</text>
-    <!-- Dice Random Button -->
     <rect x="450" y="106" width="122" height="42" rx="10" fill="#1e293b" stroke="#3b82f6" stroke-width="1"/>
     <text x="472" y="132" class="btn-text" fill="#93c5fd">🎲 Würfeln</text>
 

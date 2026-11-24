@@ -2807,7 +2807,7 @@ class ChatAssistantCard extends HTMLElement {
         container.innerHTML = `
           <div class="ca-tile" id="tileCardRoot">
             <div class="ca-tile-icon ${this._isDnd ? 'dnd' : (onlineCount > 0 ? 'online' : 'idle')}">
-              ${this._isDnd ? '🌙' : '📹'}
+              ${this._isDnd ? '🌙' : '<img src="/local/chatassistant/icon.svg" style="width: 24px; height: 24px; border-radius: 6px; object-fit: contain;" alt="ChatAssistant" />'}
               ${onlineCount > 0 ? '<div class="ca-status-dot"></div>' : ''}
             </div>
             <div class="ca-tile-info" id="tileCardBody">

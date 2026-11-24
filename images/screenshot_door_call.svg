@@ -9,6 +9,50 @@
       <stop offset="0.5" stop-color="#111827"/>
       <stop offset="1" stop-color="#0f172a"/>
     </linearGradient>
+    <linearGradient id="dLogoBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="50%" stop-color="#1e1b4b" />
+      <stop offset="100%" stop-color="#090d16" />
+    </linearGradient>
+    <linearGradient id="dLogoRim" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.6" />
+      <stop offset="50%" stop-color="#818cf8" stop-opacity="0.2" />
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0.5" />
+    </linearGradient>
+    <linearGradient id="dLogoAccent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="50%" stop-color="#6366f1" />
+      <stop offset="100%" stop-color="#a855f7" />
+    </linearGradient>
+    <linearGradient id="dLogoEmerald" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+
+    <!-- Official ChatAssistant Emblem (from brand/icon.svg) -->
+    <g id="officialChatAssistantIcon">
+      <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#dLogoBg)" />
+      <rect x="16" y="16" width="480" height="480" rx="112" fill="none" stroke="url(#dLogoRim)" stroke-width="6" />
+      <path d="M 50 120 C 120 40, 392 40, 462 120 C 392 70, 120 70, 50 120 Z" fill="#ffffff" opacity="0.08" />
+      <g opacity="0.3">
+        <circle cx="256" cy="240" r="160" fill="none" stroke="#38bdf8" stroke-width="4" stroke-dasharray="6 8" />
+        <circle cx="256" cy="240" r="190" fill="none" stroke="#818cf8" stroke-width="3" stroke-dasharray="4 12" />
+      </g>
+      <rect x="156" y="140" width="200" height="200" rx="46" fill="#111827" stroke="url(#dLogoAccent)" stroke-width="9" />
+      <path d="M 356 200 L 404 165 C 410 160, 418 165, 418 174 L 418 306 C 418 315, 410 320, 404 315 L 356 280 Z" fill="url(#dLogoAccent)" opacity="0.95" />
+      <circle cx="256" cy="240" r="54" fill="#1e293b" stroke="#38bdf8" stroke-width="6" />
+      <circle cx="256" cy="240" r="38" fill="url(#dLogoBg)" stroke="#818cf8" stroke-width="5" />
+      <circle cx="256" cy="240" r="20" fill="url(#dLogoAccent)" />
+      <ellipse cx="246" cy="230" rx="9" ry="5" transform="rotate(-30 246 230)" fill="#ffffff" opacity="0.7" />
+      <circle cx="186" cy="170" r="10" fill="url(#dLogoEmerald)" />
+      <circle cx="186" cy="170" r="4.5" fill="#ffffff" />
+      <g transform="translate(256, 385)">
+        <path d="M 0 -36 L 30 -24 L 30 6 C 30 28, 0 42, 0 42 C 0 42, -30 28, -30 6 L -30 -24 Z" fill="#064e3b" stroke="url(#dLogoEmerald)" stroke-width="4.5" />
+        <path d="M -8 -4 L -8 -13 C -8 -18, 8 -18, 8 -13 L 8 -4" fill="none" stroke="#ecfdf5" stroke-width="4.5" stroke-linecap="round" />
+        <rect x="-12" y="-4" width="24" height="18" rx="4" fill="url(#dLogoEmerald)" />
+        <circle cx="0" cy="4" r="3" fill="#064e3b" />
+      </g>
+    </g>
   </defs>
 
   <style>
@@ -27,9 +71,7 @@
     <rect x="0" y="0" width="780" height="380" rx="16" fill="url(#cameraStream)" stroke="#1f2937" stroke-width="1"/>
 
     <!-- Simulated Door Camera Visual: Doorway & Courier Silhouette -->
-    <!-- Doorway frame -->
     <rect x="240" y="30" width="300" height="350" rx="4" fill="#1e293b" fill-opacity="0.3" stroke="#334155" stroke-width="1"/>
-    <!-- Courier Silhouette -->
     <circle cx="390" cy="140" r="44" fill="#374151" fill-opacity="0.8"/>
     <path d="M310 320 C310 210, 470 210, 470 320" fill="#374151" fill-opacity="0.8"/>
     <!-- Parcel in hands -->
@@ -37,12 +79,13 @@
     <path d="M390 240 L390 300" stroke="#fef3c7" stroke-width="2"/>
     <path d="M345 270 L435 270" stroke="#fef3c7" stroke-width="2"/>
 
-    <!-- Live Stream Badges (Top Left) -->
-    <rect x="16" y="16" width="180" height="28" rx="14" fill="#0f172a" fill-opacity="0.85" stroke="#334155" stroke-width="1"/>
-    <circle cx="30" cy="30" r="5" fill="#ef4444">
+    <!-- Live Stream Header with Official Emblem Built In -->
+    <rect x="16" y="16" width="220" height="30" rx="15" fill="#0f172a" fill-opacity="0.9" stroke="#334155" stroke-width="1"/>
+    <use href="#officialChatAssistantIcon" transform="translate(22, 19) scale(0.048)" />
+    <circle cx="56" cy="31" r="4.5" fill="#ef4444">
       <animate attributeName="opacity" values="1;0.2;1" dur="1s" repeatCount="indefinite"/>
     </circle>
-    <text x="42" y="34" class="badge-text">🔔 Haustür Außenkamera</text>
+    <text x="67" y="35" class="badge-text">Haustür Außenstation</text>
 
     <!-- HD & E2EE Badges (Top Right) -->
     <rect x="635" y="16" width="130" height="28" rx="14" fill="#065f46" fill-opacity="0.9" stroke="#10b981" stroke-width="1"/>
@@ -53,8 +96,8 @@
     <text x="296" y="95" class="toast-text">🔓 Haustür entriegelt! ✓</text>
 
     <!-- Messenger Bridge Status Pill -->
-    <rect x="16" y="54" width="225" height="26" rx="13" fill="#0284c7" fill-opacity="0.85" stroke="#38bdf8" stroke-width="1"/>
-    <text x="28" y="71" font-size="11" class="badge-text">✈️ Telegram: Foto an Stefan gesendet</text>
+    <rect x="16" y="56" width="225" height="26" rx="13" fill="#0284c7" fill-opacity="0.85" stroke="#38bdf8" stroke-width="1"/>
+    <text x="28" y="73" font-size="11" class="badge-text">✈️ Telegram: Foto an Stefan gesendet</text>
 
     <!-- Subtitle / Transkript Ticker -->
     <rect x="110" y="335" width="560" height="32" rx="16" fill="#0f172a" fill-opacity="0.92" stroke="#475569" stroke-width="1"/>
@@ -85,19 +128,15 @@
 
   <!-- Bottom Main Call Actions -->
   <g transform="translate(190, 460)">
-    <!-- Mute Mic -->
     <rect x="0" y="0" width="85" height="38" rx="19" fill="#1f2937" stroke="#374151" stroke-width="1"/>
     <text x="14" y="24" class="btn-text">🎙️ Stumm</text>
 
-    <!-- Snapshot Camera -->
     <rect x="95" y="0" width="85" height="38" rx="19" fill="#1f2937" stroke="#374151" stroke-width="1"/>
     <text x="110" y="24" class="btn-text">📸 Foto</text>
 
-    <!-- Door Unlock Button (Prominent) -->
     <rect x="190" y="0" width="160" height="38" rx="19" fill="#059669" stroke="#10b981" stroke-width="1.5"/>
     <text x="206" y="24" class="btn-text">🔓 Haustür öffnen</text>
 
-    <!-- Hang up -->
     <rect x="360" y="0" width="95" height="38" rx="19" fill="#dc2626"/>
     <text x="376" y="24" class="btn-text">📞 Beenden</text>
   </g>
