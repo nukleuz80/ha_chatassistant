@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.5.1] - 2026-11-24
+
+### 🐛 Fixes (Telegram in the Chats tab)
+* **Link previews** were treated as photos (preview image shown like a picture) or as "📎 Attachment". They now appear as a link card with site, title, description and image below the text.
+* **Hidden links** ("click here" with a URL behind it) are clickable now; only http(s) and mailto links are allowed.
+* **Pictures sent as files** (uncompressed JPEG/PNG/WebP) are shown as images instead of "📎 File".
+* Plain URLs no longer swallow trailing punctuation such as `).` or `,`.
+* A photo that cannot be loaded shows "📷 Photo not available" instead of an empty frame.
+
+---
+
 ## [2.5.0] - 2026-11-24
 
 ### ✨ New: Signal module

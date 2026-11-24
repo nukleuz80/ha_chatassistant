@@ -81,10 +81,25 @@ def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
 
 
+IMAGE_MIMES = ("image/jpeg", "image/png", "image/webp")
+
+
+def _image_document(msg: Any) -> bool:
+    """A picture sent as file (not compressed) that the card can show."""
+    doc = msg.document
+    return bool(
+        doc is not None
+        and not msg.sticker
+        and getattr(doc, "mime_type", "") in IMAGE_MIMES
+        and (getattr(doc, "size", 0) or 0) <= MESSENGER_MEDIA_MAX_BYTES
+    )
+
+
 def _media_kind(msg: Any) -> str | None:
-    if msg.media is None:
+    if msg.media is None or msg.web_preview is not None:
+        # Link previews are shown as a link card, not as an attachment
         return None
-    if msg.photo:
+    if msg.photo or _image_document(msg):
         return "photo"
     if msg.sticker:
         return "sticker"
@@ -97,6 +112,33 @@ def _media_kind(msg: Any) -> str | None:
     if msg.document:
         return "document"
     return "other"
+
+
+def _link_preview(msg: Any) -> dict[str, Any] | None:
+    page = msg.web_preview
+    url = getattr(page, "url", None) if page is not None else None
+    if not url or not str(url).startswith(("http://", "https://")):
+        return None
+    return {
+        "url": str(url),
+        "site": str(getattr(page, "site_name", "") or getattr(page, "display_url", "") or ""),
+        "title": str(getattr(page, "title", "") or ""),
+        "description": str(getattr(page, "description", "") or "")[:300],
+        "image": getattr(page, "photo", None) is not None,
+    }
+
+
+def _text_links(msg: Any) -> list[dict[str, Any]]:
+    """Links hidden behind text ("click here"); offsets count UTF-16 units."""
+    from telethon.tl import types
+
+    links = []
+    for entity in msg.entities or []:
+        if isinstance(entity, types.MessageEntityTextUrl) and str(entity.url).startswith(
+            ("http://", "https://", "mailto:")
+        ):
+            links.append({"offset": entity.offset, "length": entity.length, "url": entity.url})
+    return links
 
 
 def _chat_kind(entity: Any) -> str:
@@ -285,6 +327,8 @@ class TelegramUserModule(MessengerModule):
             "out": bool(msg.out),
             "sender": "" if msg.out else _display_name(msg.sender),
             "media": _media_kind(msg),
+            "link": _link_preview(msg),
+            "links": _text_links(msg),
             "read": bool(msg.out and msg.id <= read_max),
             "sort": msg.id,
             "cursor": msg.id,
@@ -349,8 +393,11 @@ class TelegramUserModule(MessengerModule):
             raise MessengerError("Invalid message id")
         entity = await self._entity(chat_id)
         msg = await client.get_messages(entity, ids=int(message_id))
-        if msg is None or not (msg.photo or msg.sticker):
+        if msg is None or not (msg.photo or msg.sticker or _image_document(msg)):
             raise MessengerError("No photo")
+        if _image_document(msg):
+            data = await client.download_media(msg, file=bytes)
+            return data, msg.document.mime_type
         if msg.sticker:
             size = getattr(msg.document, "size", 0) or 0
             if size > MESSENGER_MEDIA_MAX_BYTES:

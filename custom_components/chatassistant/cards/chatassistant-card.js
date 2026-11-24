@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.5.0
+ * Version: 2.5.1
  */
 
 // HTML escaping for text and attribute values (escapes quotes too)
@@ -3956,11 +3956,36 @@ function caMsgTime(iso, withDate) {
   return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
 }
 
-function caMsgFormatText(text) {
-  const escaped = caEscape(text || '');
-  return escaped
-    .replace(/https?:\/\/[^\s<]+/g, (url) => `<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`)
-    .replace(/\n/g, '<br>');
+function caMsgSafeUrl(url) {
+  return /^(https?:\/\/|mailto:)/i.test(String(url || '')) ? String(url) : '';
+}
+
+function caMsgLinkify(text) {
+  // Plain URLs in text; trailing punctuation stays outside the link
+  return String(text || '').split(/(https?:\/\/[^\s<>"]+)/g).map((part, i) => {
+    if (i % 2 === 0) return caEscape(part).replace(/\n/g, '<br>');
+    const match = part.match(/^(.*?)([.,;:!?)\]}'"»]*)$/);
+    const url = match[1] || part;
+    const tail = match[1] ? match[2] : '';
+    return `<a href="${caEscape(url)}" target="_blank" rel="noopener noreferrer">${caEscape(url)}</a>${caEscape(tail)}`;
+  }).join('');
+}
+
+function caMsgFormatText(text, links) {
+  const value = String(text || '');
+  const ranges = (Array.isArray(links) ? links : [])
+    .filter((l) => l && caMsgSafeUrl(l.url) && l.offset >= 0 && l.length > 0 && l.offset + l.length <= value.length)
+    .sort((a, b) => a.offset - b.offset);
+  let html = '';
+  let pos = 0;
+  for (const link of ranges) {
+    if (link.offset < pos) continue;
+    html += caMsgLinkify(value.slice(pos, link.offset));
+    const label = value.slice(link.offset, link.offset + link.length);
+    html += `<a href="${caEscape(link.url)}" target="_blank" rel="noopener noreferrer" title="${caEscape(link.url)}">${caEscape(label).replace(/\n/g, '<br>')}</a>`;
+    pos = link.offset + link.length;
+  }
+  return html + caMsgLinkify(value.slice(pos));
 }
 
 function caMsgInitials(name) {
@@ -4293,12 +4318,20 @@ class ChatAssistantMessenger extends HTMLElement {
       img.src = this._mediaUrls.get(path);
       return;
     }
+    img.onerror = () => {
+      this._mediaUrls.delete(path);
+      if (img.classList.contains('preview-img')) { img.remove(); return; }
+      const note = document.createElement('div');
+      note.className = 'media';
+      note.textContent = '📷 Foto nicht verfügbar';
+      img.replaceWith(note);
+    };
     try {
       const res = await this._hass.callWS({ type: 'auth/sign_path', path, expires: 86400 });
       this._mediaUrls.set(path, res.path);
       img.src = res.path;
     } catch (err) {
-      img.replaceWith(document.createTextNode('📷'));
+      img.onerror();
     }
   }
 
@@ -4387,6 +4420,13 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg img.photo { display: block; max-width: 100%; max-height: 320px; border-radius: 8px; margin: 2px 0 4px; min-height: 60px; min-width: 80px;
           background: rgba(127,127,127,.15); cursor: zoom-in; }
         .msg .media { font-size: 0.85rem; color: var(--secondary-text-color); }
+        .msg a.preview { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 2px; padding: 6px 8px; border-left: 3px solid var(--primary-color);
+          border-radius: 6px; background: rgba(127,127,127,.12); color: inherit; text-decoration: none; overflow: hidden; }
+        .msg a.preview:hover { background: rgba(127,127,127,.2); }
+        .preview-img { display: block; width: 100%; max-height: 200px; object-fit: cover; border-radius: 4px; margin-bottom: 4px; }
+        .preview-site { font-size: 0.75rem; font-weight: 600; color: var(--primary-color); }
+        .preview-title { font-size: 0.85rem; font-weight: 600; }
+        .preview-desc { font-size: 0.8rem; color: var(--secondary-text-color); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
         .composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--divider-color, rgba(127,127,127,.25));
           background: var(--card-background-color, #1c1c1c); }
         textarea { flex: 1; resize: none; max-height: 140px; padding: 10px 14px; border-radius: 20px; border: 1px solid var(--divider-color, rgba(127,127,127,.3));
@@ -4584,16 +4624,25 @@ class ChatAssistantMessenger extends HTMLElement {
         ? `<img class="photo" alt="Foto" loading="lazy" data-media="${caEscape(`/api/chatassistant/messenger/media/${m.module}/${m.chat_id}/${m.id}`)}">`
         : (m.media ? `<div class="media">${{ voice: '🎤 Sprachnachricht', video: '🎬 Video', audio: '🎵 Audio', document: '📎 Datei', other: '📎 Anhang' }[m.media] || '📎'}</div>` : '');
       const ticks = m.out ? (m.read ? ' <span class="read">✓✓</span>' : ' ✓') : '';
+      const link = m.link && caMsgSafeUrl(m.link.url) ? m.link : null;
+      const preview = link ? `
+          <a class="preview" href="${caEscape(link.url)}" target="_blank" rel="noopener noreferrer">
+            ${link.image ? `<img class="preview-img" alt="" loading="lazy" data-media="${caEscape(`/api/chatassistant/messenger/media/${m.module}/${m.chat_id}/${m.id}`)}">` : ''}
+            ${link.site ? `<span class="preview-site">${caEscape(link.site)}</span>` : ''}
+            ${link.title ? `<span class="preview-title">${caEscape(link.title)}</span>` : ''}
+            ${link.description ? `<span class="preview-desc">${caEscape(link.description)}</span>` : ''}
+          </a>` : '';
       parts.push(`
         <div class="msg ${m.out ? 'out' : ''}">
           ${showSender && !m.out && m.sender ? `<div class="sender" style="color:${caMsgAvatarColor(m.sender)}">${caEscape(m.sender)}</div>` : ''}
           ${media}
-          ${m.text ? `<span>${caMsgFormatText(m.text)}</span>` : ''}
+          ${m.text ? `<span>${caMsgFormatText(m.text, m.links)}</span>` : ''}
+          ${preview}
           <span class="meta">${caEscape(caMsgTime(m.ts, false))}${ticks}</span>
         </div>`);
     }
     box.innerHTML = parts.join('') || '<div class="empty">Noch keine Nachrichten.</div>';
-    box.querySelectorAll('img.photo').forEach((img) => this._loadMedia(img));
+    box.querySelectorAll('img.photo, img.preview-img').forEach((img) => this._loadMedia(img));
     if (scrollToEnd || atBottom) box.scrollTop = box.scrollHeight;
   }
 }
@@ -4613,7 +4662,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.5.0 geladen ',
+    '%c CHATASSISTANT %c v2.5.1 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

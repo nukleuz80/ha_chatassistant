@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.5.1] - 2026-11-24
+
+### 🐛 Fehlerbehebungen (Telegram im Chats-Reiter)
+* **Link-Vorschauen** wurden als Foto (Vorschaubild wie ein Bild) oder als „📎 Anhang“ angezeigt. Jetzt erscheinen sie als Link-Karte mit Seite, Titel, Beschreibung und Bild unter dem Text.
+* **Versteckte Links** („hier klicken“ mit dahinterliegender Adresse) sind jetzt anklickbar; erlaubt sind nur http(s)- und mailto-Links.
+* **Als Datei gesendete Bilder** (unkomprimiertes JPEG/PNG/WebP) werden als Bild angezeigt statt „📎 Datei“.
+* Normale Links nehmen keine Satzzeichen am Ende mehr mit (z. B. `).` oder `,`).
+* Ein Foto, das nicht geladen werden kann, zeigt „📷 Foto nicht verfügbar“ statt eines leeren Rahmens.
+
+---
+
 ## [2.5.0] - 2026-11-24
 
 ### ✨ Neu: Signal-Modul
