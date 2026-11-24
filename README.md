@@ -3,9 +3,9 @@
 <img src="brand/logo.svg?v=2" alt="ChatAssistant Logo" width="620">
 
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
-**Multi-Party Mesh Conference • Anonymous Room-Code • Messenger Bridges • AI Summaries • Door Buzzer**
+**Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.0.2-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.1.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
@@ -342,7 +342,7 @@ For advanced administrators who wish to maintain a permanent direct HTTPS signal
 1. Copy `custom_components/chatassistant/` into `/config/custom_components/chatassistant/`.
 2. Copy `custom_components/chatassistant/cards/` into `/config/www/chatassistant/`.
 3. Register the Lovelace resource under **Settings → Dashboards → Resources**:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.0.2`
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.1.0`
    * **Type:** `JavaScript Module`
 4. Restart Home Assistant.
 

@@ -11,11 +11,15 @@ from homeassistant.data_entry_flow import FlowResult
 from .const import (
     CONF_AI_PROMPT,
     CONF_AI_SUMMARY_ENABLED,
+    CONF_ASYMMETRIC_REVERSE,
+    CONF_CF_CLIENT_ID,
+    CONF_CF_CLIENT_SECRET,
     CONF_CONVERSATION_AGENT,
     CONF_MY_NABU_URL,
     CONF_NOTIFY_SERVICE,
     CONF_REMOTE_ENABLED,
     CONF_REMOTE_NAME,
+    CONF_REMOTE_PROVIDER,
     CONF_REMOTE_URL,
     CONF_ROOM_ID,
     CONF_ROOM_NAME,
@@ -27,13 +31,21 @@ from .const import (
     CONF_TELEGRAM_CHAT_ID,
     CONF_TELEGRAM_ENABLED,
     CONF_TELEGRAM_SEND_SNAPSHOT,
+    CONF_TURN_PASSWORD,
+    CONF_TURN_SERVER,
+    CONF_TURN_USERNAME,
     CONF_WHATSAPP_ENABLED,
     CONF_WHATSAPP_NOTIFY_SERVICE,
     CONF_WHATSAPP_RECIPIENT,
     CONF_WHATSAPP_SEND_SNAPSHOT,
     DEFAULT_AI_PROMPT,
     DEFAULT_REMOTE_NAME,
+    DEFAULT_REMOTE_PROVIDER,
     DOMAIN,
+    REMOTE_PROVIDER_CLOUDFLARE,
+    REMOTE_PROVIDER_CUSTOM,
+    REMOTE_PROVIDER_NABU,
+    REMOTE_PROVIDER_TAILSCALE,
 )
 
 
@@ -86,6 +98,7 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
         current_options = {**self.config_entry.data, **self.config_entry.options}
 
         detected_nabu_url = ""
+        detected_provider = REMOTE_PROVIDER_NABU
         try:
             from homeassistant.components import cloud
 
@@ -94,12 +107,32 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
         except Exception:
             pass
 
+        ext_url = str(getattr(self.hass.config, "external_url", "") or "")
+        if ext_url:
+            if "trycloudflare.com" in ext_url or "cloudflare" in ext_url:
+                detected_provider = REMOTE_PROVIDER_CLOUDFLARE
+            elif "ts.net" in ext_url or ext_url.startswith("http://100.") or ext_url.startswith("https://100."):
+                detected_provider = REMOTE_PROVIDER_TAILSCALE
+            elif not detected_nabu_url and ("nabu.casa" not in ext_url):
+                detected_provider = REMOTE_PROVIDER_CUSTOM
+
         schema = vol.Schema(
             {
                 vol.Optional(
                     CONF_REMOTE_ENABLED,
                     default=current_options.get(CONF_REMOTE_ENABLED, False),
                 ): bool,
+                vol.Optional(
+                    CONF_REMOTE_PROVIDER,
+                    default=current_options.get(CONF_REMOTE_PROVIDER, detected_provider),
+                ): vol.In(
+                    [
+                        REMOTE_PROVIDER_NABU,
+                        REMOTE_PROVIDER_CLOUDFLARE,
+                        REMOTE_PROVIDER_TAILSCALE,
+                        REMOTE_PROVIDER_CUSTOM,
+                    ]
+                ),
                 vol.Optional(
                     CONF_REMOTE_NAME,
                     default=current_options.get(CONF_REMOTE_NAME, DEFAULT_REMOTE_NAME),
@@ -112,6 +145,30 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                     CONF_SHARED_SECRET,
                     default=current_options.get(CONF_SHARED_SECRET, ""),
                 ): str,
+                vol.Optional(
+                    CONF_CF_CLIENT_ID,
+                    default=current_options.get(CONF_CF_CLIENT_ID, ""),
+                ): str,
+                vol.Optional(
+                    CONF_CF_CLIENT_SECRET,
+                    default=current_options.get(CONF_CF_CLIENT_SECRET, ""),
+                ): str,
+                vol.Optional(
+                    CONF_TURN_SERVER,
+                    default=current_options.get(CONF_TURN_SERVER, ""),
+                ): str,
+                vol.Optional(
+                    CONF_TURN_USERNAME,
+                    default=current_options.get(CONF_TURN_USERNAME, ""),
+                ): str,
+                vol.Optional(
+                    CONF_TURN_PASSWORD,
+                    default=current_options.get(CONF_TURN_PASSWORD, ""),
+                ): str,
+                vol.Optional(
+                    CONF_ASYMMETRIC_REVERSE,
+                    default=current_options.get(CONF_ASYMMETRIC_REVERSE, False),
+                ): bool,
                 vol.Optional(
                     CONF_MY_NABU_URL,
                     default=current_options.get(CONF_MY_NABU_URL, detected_nabu_url),

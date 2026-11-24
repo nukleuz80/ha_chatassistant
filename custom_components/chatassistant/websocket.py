@@ -87,6 +87,8 @@ async def ws_register_station(
             "my_nabu_url": manager.get_my_nabu_url(),
             "remote_enabled": manager.remote_enabled,
             "remote_name": manager.remote_name,
+            "remote_provider": manager.remote_provider,
+            "ice_servers": manager.get_ice_servers(),
             "room_id": manager.room_id,
             "room_name": manager.room_name,
         },
@@ -325,6 +327,7 @@ async def ws_ping_remote(
             "success": is_online,
             "remote_enabled": manager.remote_enabled,
             "remote_name": manager.remote_name,
+            "remote_provider": manager.remote_provider,
             "stations": manager.list_stations(),
         },
     )

@@ -1,6 +1,7 @@
 """Session manager for ChatAssistant calling logic and remote federation."""
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 import logging
 import time
@@ -14,11 +15,15 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from .const import (
     CONF_AI_PROMPT,
     CONF_AI_SUMMARY_ENABLED,
+    CONF_ASYMMETRIC_REVERSE,
+    CONF_CF_CLIENT_ID,
+    CONF_CF_CLIENT_SECRET,
     CONF_CONVERSATION_AGENT,
     CONF_MY_NABU_URL,
     CONF_NOTIFY_SERVICE,
     CONF_REMOTE_ENABLED,
     CONF_REMOTE_NAME,
+    CONF_REMOTE_PROVIDER,
     CONF_REMOTE_URL,
     CONF_ROOM_ID,
     CONF_ROOM_NAME,
@@ -30,16 +35,24 @@ from .const import (
     CONF_TELEGRAM_CHAT_ID,
     CONF_TELEGRAM_ENABLED,
     CONF_TELEGRAM_SEND_SNAPSHOT,
+    CONF_TURN_PASSWORD,
+    CONF_TURN_SERVER,
+    CONF_TURN_USERNAME,
     CONF_WHATSAPP_ENABLED,
     CONF_WHATSAPP_NOTIFY_SERVICE,
     CONF_WHATSAPP_RECIPIENT,
     CONF_WHATSAPP_SEND_SNAPSHOT,
     DEFAULT_AI_PROMPT,
     DEFAULT_REMOTE_NAME,
+    DEFAULT_REMOTE_PROVIDER,
     DOMAIN,
     HEADER_AUTH_KEY,
     MODE_AUDIO,
     MODE_VIDEO,
+    REMOTE_PROVIDER_CLOUDFLARE,
+    REMOTE_PROVIDER_CUSTOM,
+    REMOTE_PROVIDER_NABU,
+    REMOTE_PROVIDER_TAILSCALE,
     REMOTE_STATION_PREFIX,
     SIGNAL_STATION_UPDATED,
     SIGNAL_SUMMARY_UPDATED,
@@ -66,15 +79,24 @@ class SessionManager:
         self._sessions: dict[str, CallSession] = {}
         self._conferences: dict[str, set[str]] = {}
 
-        # Remote Federation Config
+        # Remote Federation Config (Multi-Provider & Relay v2.1.0)
         self.remote_enabled: bool = False
         self.remote_name: str = DEFAULT_REMOTE_NAME
+        self.remote_provider: str = DEFAULT_REMOTE_PROVIDER
         self.remote_url: str = ""
         self.shared_secret: str = ""
         self.my_nabu_url: str = ""
         self.room_id: str = ""
         self.room_name: str = "Kumpel (Raum)"
         self.notify_service: str = ""
+        self.cf_client_id: str = ""
+        self.cf_client_secret: str = ""
+        self.turn_server: str = ""
+        self.turn_username: str = ""
+        self.turn_password: str = ""
+        self.asymmetric_reverse: bool = False
+        self._asymmetric_poll_queue: dict[str, list[dict[str, Any]]] = {}
+        self._asymmetric_poll_task: asyncio.Task | None = None
 
         # Telegram Chat Bridge Config
         self.telegram_enabled: bool = False
@@ -112,12 +134,19 @@ class SessionManager:
         """Update federation configuration from Options Flow or entry data."""
         self.remote_enabled = options.get(CONF_REMOTE_ENABLED, False)
         self.remote_name = options.get(CONF_REMOTE_NAME, DEFAULT_REMOTE_NAME)
+        self.remote_provider = options.get(CONF_REMOTE_PROVIDER, DEFAULT_REMOTE_PROVIDER)
         self.remote_url = (options.get(CONF_REMOTE_URL) or "").strip().rstrip("/")
         self.shared_secret = (options.get(CONF_SHARED_SECRET) or "").strip()
         self.my_nabu_url = (options.get(CONF_MY_NABU_URL) or "").strip().rstrip("/")
         self.room_id = (options.get(CONF_ROOM_ID) or "").strip().lower()
         self.room_name = options.get(CONF_ROOM_NAME, "Kumpel (Raum)")
         self.notify_service = (options.get(CONF_NOTIFY_SERVICE) or "").strip()
+        self.cf_client_id = (options.get(CONF_CF_CLIENT_ID) or "").strip()
+        self.cf_client_secret = (options.get(CONF_CF_CLIENT_SECRET) or "").strip()
+        self.turn_server = (options.get(CONF_TURN_SERVER) or "").strip()
+        self.turn_username = (options.get(CONF_TURN_USERNAME) or "").strip()
+        self.turn_password = (options.get(CONF_TURN_PASSWORD) or "").strip()
+        self.asymmetric_reverse = options.get(CONF_ASYMMETRIC_REVERSE, False)
 
         self.telegram_enabled = options.get(CONF_TELEGRAM_ENABLED, False)
         self.telegram_chat_id = str(options.get(CONF_TELEGRAM_CHAT_ID) or "").strip()
@@ -144,6 +173,17 @@ class SessionManager:
         self.sync_remote_station()
         if self.remote_enabled and self.remote_url and self.shared_secret:
             self.hass.async_create_task(self.async_ping_remote())
+
+        # Manage asymmetric reverse background polling loop
+        if self.asymmetric_reverse and self.remote_enabled and self.remote_url and self.shared_secret:
+            if not self._asymmetric_poll_task or self._asymmetric_poll_task.done():
+                self._asymmetric_poll_task = self.hass.async_create_task(
+                    self._async_asymmetric_poll_loop()
+                )
+        else:
+            if self._asymmetric_poll_task and not self._asymmetric_poll_task.done():
+                self._asymmetric_poll_task.cancel()
+                self._asymmetric_poll_task = None
 
     def get_my_nabu_url(self) -> str:
         """Retrieve own Nabu Casa or external URL."""
@@ -690,6 +730,7 @@ class SessionManager:
                     name=self.remote_name,
                     is_remote=True,
                     remote_url=self.remote_url,
+                    remote_provider=self.remote_provider,
                     status=STATUS_IDLE,
                     last_seen=time.time(),
                 )
@@ -697,6 +738,7 @@ class SessionManager:
             else:
                 remote_station.name = self.remote_name
                 remote_station.remote_url = self.remote_url
+                remote_station.remote_provider = self.remote_provider
                 remote_station.is_remote = True
         else:
             self._stations.pop(REMOTE_PARTNER_ID, None)
@@ -876,7 +918,7 @@ class SessionManager:
         payload: dict[str, Any],
         target_url: str | None = None,
     ) -> dict[str, Any] | None:
-        """Deliver signaling event via HTTPS to remote Nabu Casa endpoint."""
+        """Deliver signaling event via HTTPS to remote endpoint (Nabu Casa, Cloudflare, Tailscale)."""
         url_base = (target_url or self.remote_url).rstrip("/")
         if not url_base:
             _LOGGER.warning("No remote URL configured to send action '%s'", action)
@@ -887,10 +929,15 @@ class SessionManager:
             "Content-Type": "application/json",
             HEADER_AUTH_KEY: self.shared_secret,
         }
+        if self.cf_client_id and self.cf_client_secret:
+            headers["CF-Access-Client-Id"] = self.cf_client_id
+            headers["CF-Access-Client-Secret"] = self.cf_client_secret
+
         body = {
             "action": action,
             "secret": self.shared_secret,
             "sender_nabu_url": self.get_my_nabu_url(),
+            "remote_provider": self.remote_provider,
             **payload,
         }
 
@@ -914,6 +961,10 @@ class SessionManager:
                 endpoint,
                 err,
             )
+            if action != "poll_signals":
+                self._asymmetric_poll_queue.setdefault(REMOTE_PARTNER_ID, []).append(
+                    {"action": action, **payload}
+                )
         return None
 
     async def async_ping_remote(self) -> bool:
@@ -1522,6 +1573,7 @@ class SessionManager:
         """Process incoming signaling request received via HTTP from remote partner."""
         action = data.get("action")
         sender_url = data.get("sender_nabu_url")
+        sender_provider = data.get("remote_provider")
 
         # Automatically record remote partner station info
         remote_station = self._stations.get(REMOTE_PARTNER_ID)
@@ -1533,12 +1585,24 @@ class SessionManager:
             remote_station.last_seen = time.time()
             if sender_url and not remote_station.remote_url:
                 remote_station.remote_url = sender_url
+            if sender_provider:
+                remote_station.remote_provider = sender_provider
+
+        if action == "poll_signals":
+            station_id = data.get("station_id", REMOTE_PARTNER_ID)
+            queued = self._asymmetric_poll_queue.pop(station_id, [])
+            return {
+                "status": "ok",
+                "signals": queued,
+                "remote_provider": self.remote_provider,
+            }
 
         if action == "ping":
             return {
                 "status": "ok",
                 "name": self.hass.config.location_name or "Home Assistant",
                 "state": STATUS_IDLE,
+                "remote_provider": self.remote_provider,
             }
 
         if action == "call_offer":
@@ -1700,3 +1764,84 @@ class SessionManager:
             return {"status": "ok"}
 
         return {"error": "unsupported_action", "action": action}
+
+    def get_ice_servers(self) -> list[dict[str, Any]]:
+        """Return configured ICE servers (STUN + optional TURN relay)."""
+        servers: list[dict[str, Any]] = [
+            {"urls": "stun:stun.l.google.com:19302"},
+            {"urls": "stun:stun1.l.google.com:19302"},
+            {"urls": "stun:stun2.l.google.com:19302"},
+            {"urls": "stun:stun.cloudflare.com:3478"},
+        ]
+        if self.turn_server:
+            turn_entry: dict[str, Any] = {"urls": self.turn_server}
+            if self.turn_username:
+                turn_entry["username"] = self.turn_username
+            if self.turn_password:
+                turn_entry["credential"] = self.turn_password
+            servers.insert(0, turn_entry)
+        return servers
+
+    async def _async_asymmetric_poll_loop(self) -> None:
+        """Background worker polling remote partner when operating in asymmetric reverse mode."""
+        _LOGGER.info("Starting asymmetric reverse polling loop for remote federation")
+        while self.asymmetric_reverse and self.remote_enabled and self.remote_url:
+            try:
+                res = await self.async_send_to_remote(
+                    "poll_signals",
+                    {"station_id": REMOTE_PARTNER_ID},
+                )
+                if res and isinstance(res, dict):
+                    signals = res.get("signals")
+                    if signals and isinstance(signals, list):
+                        for sig in signals:
+                            if isinstance(sig, dict):
+                                await self.async_handle_remote_signal(sig)
+            except asyncio.CancelledError:
+                break
+            except Exception as err:
+                _LOGGER.debug("Error in asymmetric poll iteration: %s", err)
+
+            try:
+                await asyncio.sleep(2.5)
+            except asyncio.CancelledError:
+                break
+        _LOGGER.info("Asymmetric reverse polling loop stopped")
+
+    async def async_unload(self) -> None:
+        """Clean up background tasks, messenger listeners, and active stations on unload."""
+        if self._asymmetric_poll_task and not self._asymmetric_poll_task.done():
+            self._asymmetric_poll_task.cancel()
+            self._asymmetric_poll_task = None
+
+        for unsub in self._telegram_unsub:
+            try:
+                unsub()
+            except Exception:
+                pass
+        self._telegram_unsub.clear()
+
+        for unsub in self._whatsapp_unsub:
+            try:
+                unsub()
+            except Exception:
+                pass
+        self._whatsapp_unsub.clear()
+
+        for unsub in self._signal_unsub:
+            try:
+                unsub()
+            except Exception:
+                pass
+        self._signal_unsub.clear()
+
+        if self._generic_msg_unsub:
+            try:
+                self._generic_msg_unsub()
+            except Exception:
+                pass
+            self._generic_msg_unsub = None
+
+        self._stations.clear()
+        self._sessions.clear()
+        self._conferences.clear()

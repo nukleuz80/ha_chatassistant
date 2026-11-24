@@ -23,6 +23,7 @@ class StationInfo:
     last_seen: float = 0.0
     is_remote: bool = False
     remote_url: str | None = None
+    remote_provider: str | None = None
     dnd: bool = False
     conference_id: str | None = None
 
@@ -36,6 +37,7 @@ class StationInfo:
             "last_seen": self.last_seen or time.time(),
             "is_remote": self.is_remote,
             "remote_url": self.remote_url,
+            "remote_provider": self.remote_provider,
             "dnd": self.dnd,
             "conference_id": self.conference_id,
         }
@@ -53,6 +55,7 @@ class CallSession:
     created_at: float = 0.0
     is_remote: bool = False
     remote_url: str | None = None
+    remote_provider: str | None = None
     dnd: bool = False
 
 

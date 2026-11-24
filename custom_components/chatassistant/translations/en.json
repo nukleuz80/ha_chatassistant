@@ -3,11 +3,50 @@
     "step": {
       "user": {
         "title": "ChatAssistant",
-        "description": "Do you want to set up ChatAssistant (encrypted video and voice chat with transcription)?"
+        "description": "Do you want to set up ChatAssistant (encrypted video and voice intercom with transcription)?"
       }
     },
     "abort": {
       "already_configured": "ChatAssistant is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "ChatAssistant Remote Federation & TURN Relay",
+        "description": "Connect your Home Assistant instance with a remote instance via Nabu Casa Cloud, Cloudflare Tunnels or Tailscale with automatic TURN relay fallback.\n\nDetected Nabu Casa URL: {detected_nabu_url}",
+        "data": {
+          "remote_enabled": "Enable remote connection",
+          "remote_provider": "Connection provider (Nabu Casa, Cloudflare Tunnels, Tailscale, Custom)",
+          "remote_name": "Remote partner name (e.g. Buddy Alex)",
+          "remote_url": "Remote URL of partner (Nabu Casa, Cloudflare Tunnel or Tailscale)",
+          "shared_secret": "Shared pairing secret (Shared Secret)",
+          "cf_client_id": "Cloudflare Access Client ID (Service Token for Cloudflare Tunnels)",
+          "cf_client_secret": "Cloudflare Access Client Secret (Service Token for Cloudflare Tunnels)",
+          "turn_server": "TURN server URL for relay fallback (e.g. turn:turn.mydomain.com:3478)",
+          "turn_username": "TURN server username",
+          "turn_password": "TURN server password / credential",
+          "asymmetric_reverse": "Asymmetric signaling (Polling mode for strict CGNAT without inbound port)",
+          "my_nabu_url": "Own Nabu Casa / remote URL (optional)",
+          "room_id": "Anonymous Room Code / Room ID (Alternative to Nabu Casa URL)",
+          "room_name": "Room partner name (e.g. Buddy Alex)",
+          "notify_service": "Mobile push service for incoming calls (e.g. notify.notify or notify.mobile_app_phone)",
+          "telegram_enabled": "Enable Telegram chat bridge",
+          "telegram_chat_id": "Telegram Chat ID (optional, leave blank for all authorized chats)",
+          "telegram_send_snapshot": "Automatically send doorbell visitor snapshot to Telegram",
+          "whatsapp_enabled": "Enable WhatsApp chat bridge",
+          "whatsapp_notify_service": "WhatsApp notification service (e.g. notify.whatsapp)",
+          "whatsapp_recipient": "WhatsApp target phone number (e.g. +491701234567)",
+          "whatsapp_send_snapshot": "Automatically send doorbell visitor snapshot to WhatsApp",
+          "signal_enabled": "Enable Signal chat bridge",
+          "signal_notify_service": "Signal notification service (e.g. notify.signal)",
+          "signal_recipient": "Signal recipient or group (e.g. +491701234567)",
+          "signal_send_snapshot": "Automatically send doorbell visitor snapshot to Signal",
+          "ai_summary_enabled": "Enable AI call summary via Assist/LLM",
+          "conversation_agent": "Conversation agent (e.g. conversation.home_assistant or conversation.google_ai_conversation)",
+          "ai_prompt": "AI prompt for conversation summaries"
+        }
+      }
     }
   },
   "entity": {
@@ -17,6 +56,9 @@
       },
       "active_calls": {
         "name": "Active calls"
+      },
+      "last_call_summary": {
+        "name": "Last AI call summary"
       }
     },
     "binary_sensor": {

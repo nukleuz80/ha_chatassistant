@@ -119,6 +119,10 @@ async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload ChatAssistant config entry."""
+    manager = hass.data.get(DOMAIN, {}).get("session_manager")
+    if manager is not None:
+        await manager.async_unload()
+
     hass.services.async_remove(DOMAIN, "call")
     hass.services.async_remove(DOMAIN, "set_dnd")
     hass.services.async_remove(DOMAIN, "send_broadcast_message")

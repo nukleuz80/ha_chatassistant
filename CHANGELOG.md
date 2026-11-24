@@ -4,6 +4,32 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.1.0] - 2026-11-24
+
+### 🌐 Multi-Provider Remote Federation & TURN Relay Fallback
+* **Multi-Provider Remote Intercom (Nabu Casa, Cloudflare Tunnels, Tailscale & Custom):**
+  * Flexible inter-instance connection across disparate network architectures.
+  * Supports official Nabu Casa Cloud Remote UI, Cloudflare Tunnels (including Cloudflare Zero Trust Service Token authentication via `CF-Access-Client-Id` and `CF-Access-Client-Secret` headers to bypass access protection gates), and Tailscale Funnel / MagicDNS (`.ts.net` or `100.x.y.z`).
+  * Automatic interface and provider detection in `ConfigFlow` and `OptionsFlow` recommending optimal paths based on `external_url` and cloud connectivity.
+* **Configurable STUN/TURN Relay Server Fallback:**
+  * Optional configuration of custom TURN relay server credentials (`turn_server`, `turn_username`, `turn_password`) to guarantee traversal across symmetric NAT, CGNAT, and restrictive mobile or corporate firewalls.
+  * Dynamic ICE server delivery to the client Lovelace card (`WebRTCManager`), routing audio and video streams through the TURN relay when direct P2P connections are blocked.
+* **Asymmetric Reverse Signaling Mode (`asymmetric_reverse`):**
+  * Resilient signaling handshake for instances operating behind strict CGNAT without public inbound ports, reverse proxy, or tunnels.
+  * Background polling worker (`poll_signals`) pulling queued offers, answers, and candidates from the reachable remote instance.
+* **Frontend Provider Badging (`chatassistant-card.js`):**
+  * Dynamic station badges in the station list identifying the connection provider:
+    * `🌐 Nabu Casa`
+    * `☁️ Cloudflare`
+    * `🛡️ Tailscale`
+    * `🔗 Remote`
+* **Clean Lifecycle Management & Unload Safety:**
+  * `async_unload_entry` completely terminates background polling tasks (`_asymmetric_poll_task`), unregisters messenger listeners, and cleans up active stations.
+* **Full Backward Compatibility:**
+  * Multi-Party House Conference (`v2.0.0`), 1:1 P2P direct calls, Anonymous Room-Codes, Doorbell snapshot archiving, AI call summaries, and Messenger bridges remain 100% operational.
+
+---
+
 ## [2.0.2] - 2026-11-24
 
 ### 🐛 Fixes

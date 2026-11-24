@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.0.2
+ * Version: 2.1.0
  */
 
 // Safe storage utilities
@@ -129,6 +129,8 @@ class SignalingClient {
         my_nabu_url: reg.my_nabu_url,
         remote_enabled: reg.remote_enabled,
         remote_name: reg.remote_name,
+        remote_provider: reg.remote_provider,
+        ice_servers: reg.ice_servers,
         room_id: reg.room_id,
         room_name: reg.room_name,
         stations: reg.stations,
@@ -500,13 +502,20 @@ class AudioLoopbackTester {
 // 3. WebRTCManager Module (Multi-Peer Mesh & P2P)
 // ==========================================
 class WebRTCManager {
-  constructor(onRemoteStream, onIceCandidate, onRemoteStreamEnded = () => {}) {
+  constructor(onRemoteStream, onIceCandidate, onRemoteStreamEnded = () => {}, iceServers = null) {
     this._onRemoteStream = onRemoteStream;
     this._onIceCandidate = onIceCandidate;
     this._onRemoteStreamEnded = onRemoteStreamEnded;
     this._peers = new Map(); // peerId -> { pc, peerName, stream }
     this._localStream = null;
     this._dspConfig = {};
+    this._iceServers = iceServers || null;
+  }
+
+  setIceServers(iceServers) {
+    if (Array.isArray(iceServers) && iceServers.length > 0) {
+      this._iceServers = iceServers;
+    }
   }
 
   async acquireLocalStream(callMode = 'video', dspConfig = {}) {
@@ -542,7 +551,7 @@ class WebRTCManager {
     }
 
     const config = {
-      iceServers: [
+      iceServers: this._iceServers || [
         { urls: 'stun:stun.l.google.com:19302' },
         { urls: 'stun:stun1.l.google.com:19302' },
         { urls: 'stun:stun2.l.google.com:19302' },
@@ -1183,6 +1192,10 @@ class ChatAssistantCard extends HTMLElement {
         this._myNabuUrl = event.my_nabu_url || '';
         this._remoteEnabled = !!event.remote_enabled;
         this._remoteName = event.remote_name || '';
+        this._remoteProvider = event.remote_provider || 'nabu_casa';
+        if (event.ice_servers && this._webrtc) {
+          this._webrtc.setIceServers(event.ice_servers);
+        }
         if (event.room_id && !this._roomId) {
           this._roomId = event.room_id;
           safeSetStorage('chatassistant_room_id', this._roomId);
@@ -2077,6 +2090,24 @@ class ChatAssistantCard extends HTMLElement {
             font-weight: 600;
           }
 
+          .remote-pill.cloudflare {
+            background: rgba(249, 115, 22, 0.2);
+            color: #fb923c;
+            border-color: rgba(249, 115, 22, 0.4);
+          }
+
+          .remote-pill.tailscale {
+            background: rgba(16, 185, 129, 0.2);
+            color: #34d399;
+            border-color: rgba(16, 185, 129, 0.4);
+          }
+
+          .remote-pill.custom {
+            background: rgba(168, 85, 247, 0.2);
+            color: #c084fc;
+            border-color: rgba(168, 85, 247, 0.4);
+          }
+
           .nabu-info-bar {
             margin-top: 14px;
             background: rgba(255, 255, 255, 0.03);
@@ -2949,7 +2980,13 @@ class ChatAssistantCard extends HTMLElement {
                     <div style="font-weight: 600; display: flex; align-items: center; gap: 6px;">
                       ${this._escape(s.name)}
                       ${s.dnd || s.status === 'dnd' ? `<span class="dnd-badge">🌙 Ruhemodus</span>` : ''}
-                      ${s.is_remote ? `<span class="remote-pill">🌐 Nabu Casa</span>` : ''}
+                      ${s.is_remote ? (() => {
+                        const prov = s.remote_provider || this._remoteProvider || 'nabu_casa';
+                        if (prov === 'cloudflare') return '<span class="remote-pill cloudflare">☁️ Cloudflare</span>';
+                        if (prov === 'tailscale') return '<span class="remote-pill tailscale">🛡️ Tailscale</span>';
+                        if (prov === 'custom') return '<span class="remote-pill custom">🔗 Remote</span>';
+                        return '<span class="remote-pill">🌐 Nabu Casa</span>';
+                      })() : ''}
                     </div>
                     <div style="font-size: 0.75rem; color: var(--ca-subtext);">
                       ${(s.dnd || s.status === 'dnd') ? 'Bitte nicht stören aktiv' : (s.status === 'idle' ? (s.last_seen > 0 ? (s.is_remote ? 'Remote Online' : 'Bereit') : 'Nicht erreichbar') : 'Im Gespräch')}
@@ -3695,7 +3732,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.0.2 geladen ',
+    '%c CHATASSISTANT %c v2.1.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

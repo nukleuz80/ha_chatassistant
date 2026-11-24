@@ -60,3 +60,18 @@ DEFAULT_AI_PROMPT = "Fasse die folgende Nachricht/das Gespräch des Besuchers an
 DEFAULT_REMOTE_NAME = "Kumpel (Remote)"
 HEADER_AUTH_KEY = "X-ChatAssistant-Key"
 REMOTE_STATION_PREFIX = "remote_"
+
+# Multi-Provider Federation & TURN Relay (v2.1.0)
+CONF_REMOTE_PROVIDER = "remote_provider"
+REMOTE_PROVIDER_NABU = "nabu_casa"
+REMOTE_PROVIDER_CLOUDFLARE = "cloudflare"
+REMOTE_PROVIDER_TAILSCALE = "tailscale"
+REMOTE_PROVIDER_CUSTOM = "custom"
+DEFAULT_REMOTE_PROVIDER = REMOTE_PROVIDER_NABU
+
+CONF_CF_CLIENT_ID = "cf_client_id"
+CONF_CF_CLIENT_SECRET = "cf_client_secret"
+CONF_TURN_SERVER = "turn_server"
+CONF_TURN_USERNAME = "turn_username"
+CONF_TURN_PASSWORD = "turn_password"
+CONF_ASYMMETRIC_REVERSE = "asymmetric_reverse"

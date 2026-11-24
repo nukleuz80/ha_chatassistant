@@ -22,7 +22,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P3 – Audio/DSP** | **Hardware Echo Cancellation (AEC)** | Tuned WebRTC audio constraints & calibration for tablets | `v1.4.0` | ✅ Completed |
 | **P4 – Scale** | **Multi-Party Conference** | Group video calls with 3+ intercom stations | `v2.0.0` | ✅ Completed |
 | **P4 – AI** | **AI Call Transcription Summary** | Local LLM summary of missed visitor voice messages via Assist | `v1.8.0` | ✅ Completed |
-| **P3 – Network** | **Multi-Provider Remote Federation (Nabu Casa, Cloudflare, Tailscale)** | Asymmetric connection routing & provider mix (Cloudflare Tunnel Bypass, Tailscale Funnel/MagicDNS, TURN relay fallback) | `v2.1.0` | 💡 Planned |
+| **P3 – Network** | **Multi-Provider Remote Federation (Nabu Casa, Cloudflare, Tailscale)** | Asymmetric connection routing & provider mix (Cloudflare Tunnel Bypass, Tailscale Funnel/MagicDNS, TURN relay fallback) | `v2.1.0` | ✅ Completed |
 
 ---
 

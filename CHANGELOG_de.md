@@ -4,6 +4,32 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.1.0] - 2026-11-24
+
+### 🌐 Multi-Provider Remote-Federation & TURN-Relay Fallback
+* **Multi-Provider Remote-Verbindung (Nabu Casa, Cloudflare Tunnels, Tailscale & Custom):**
+  * Flexible Vernetzung zweier unabhängiger Home Assistant Instanzen über unterschiedliche Zugangspfade.
+  * Unterstützt offizielle Nabu Casa Remote UI, Cloudflare Tunnels (inklusive Cloudflare Zero Trust Service Token Authentifizierung via `CF-Access-Client-Id` und `CF-Access-Client-Secret` Headern zur Umgehung von Login-Gates), sowie Tailscale Funnel / MagicDNS (`.ts.net` oder `100.x.y.z`).
+  * Automatische Provider-Erkennung in `ConfigFlow` und `OptionsFlow` basierend auf `external_url` und Cloud-Status.
+* **Konfigurierbarer STUN/TURN-Relay Fallback:**
+  * Optionale Konfiguration eines dedizierten TURN-Servers (`turn_server`, `turn_username`, `turn_password`) zur Überwindung von symmetrischem NAT, CGNAT und restriktiven Mobilfunk- oder Firmen-Firewalls.
+  * Dynamische Übergabe der ICE-Server an die Lovelace-Karte (`WebRTCManager`), wodurch Mediendaten bei direkten P2P-Blockaden zuverlässig über das TURN-Relay geroutet werden.
+* **Asymmetrischer Signalisierungs-Modus (`asymmetric_reverse`):**
+  * Zuverlässige Signalisierung auch dann, wenn eine Instanz hinter striktem CGNAT ohne eingehenden Port, Tunnel oder öffentliche IP-Adresse betrieben wird.
+  * Hintergrund-Polling-Loop (`poll_signals`), die Signalisierungsereignisse (Offers, Answers, Candidates) bei der erreichbaren Remote-Instanz abruft und puffert.
+* **Frontend-Provider-Badging (`chatassistant-card.js`):**
+  * Dynamische Status-Pills in der Stationen-Liste für Remote-Partner:
+    * `🌐 Nabu Casa`
+    * `☁️ Cloudflare`
+    * `🛡️ Tailscale`
+    * `🔗 Remote`
+* **Sauberes Lifecycle-Management & Unload-Sicherheit:**
+  * `async_unload_entry` räumt Hintergrund-Tasks (`_asymmetric_poll_task`), Messenger-Listener und aktive Stationen restlos ab.
+* **100% Abwärtskompatibilität:**
+  * WebRTC-Hauskonferenz (`v2.0.0`), 1:1 P2P-Direktrufe, Anonymer Raum-Code, Besucher-Fotos, KI-Gesprächszusammenfassungen und Chat-Brücken bleiben uneingeschränkt funktionsfähig.
+
+---
+
 ## [2.0.2] - 2026-11-24
 
 ### 🐛 Fehlerbehebungen

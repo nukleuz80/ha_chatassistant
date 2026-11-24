@@ -13,14 +13,21 @@
   "options": {
     "step": {
       "init": {
-        "title": "ChatAssistant Remote-Verbindung (Nabu Casa)",
-        "description": "Verbinden Sie Ihre Home Assistant Instanz mit der Ihres Kumpels über die Nabu Casa Cloud. Beide Instanzen müssen denselben Partnerschlüssel verwenden.\n\nEigene erkannte Nabu Casa URL: {detected_nabu_url}",
+        "title": "ChatAssistant Remote-Verbindung & Multi-Provider Federation",
+        "description": "Verbinden Sie Ihre Home Assistant Instanz mit der Ihres Kumpels über Nabu Casa Cloud, Cloudflare Tunnels oder Tailscale mit automatischem TURN-Relay Fallback.\n\nEigene erkannte Nabu Casa URL: {detected_nabu_url}",
         "data": {
           "remote_enabled": "Remote-Verbindung aktivieren",
+          "remote_provider": "Verbindungs-Provider (Nabu Casa, Cloudflare Tunnels, Tailscale, Custom)",
           "remote_name": "Name des Partners (z. B. Kumpel Alex)",
-          "remote_url": "Nabu Casa URL des Partners (https://xyz.ui.nabu.casa)",
+          "remote_url": "Remote-URL des Partners (Nabu Casa, Cloudflare Tunnel oder Tailscale)",
           "shared_secret": "Gemeinsamer Partnerschlüssel (Shared Secret)",
-          "my_nabu_url": "Eigene Nabu Casa URL (optional)",
+          "cf_client_id": "Cloudflare Access Client-ID (Service Token für Cloudflare Tunnels)",
+          "cf_client_secret": "Cloudflare Access Client-Secret (Service Token für Cloudflare Tunnels)",
+          "turn_server": "TURN-Server URL für Relay-Fallback (z. B. turn:turn.meinedomain.de:3478)",
+          "turn_username": "TURN-Server Benutzername",
+          "turn_password": "TURN-Server Passwort / Credential",
+          "asymmetric_reverse": "Asymmetrische Signalisierung (Polling-Modus bei striktem CGNAT ohne eingehenden Port)",
+          "my_nabu_url": "Eigene Nabu Casa / Remote URL (optional)",
           "room_id": "Anonymer Raum-Code / Room-ID (Alternative zu Nabu Casa URL)",
           "room_name": "Name des Raum-Partners (z. B. Kumpel Alex)",
           "notify_service": "Mobile Push-Dienst für Anrufe (z. B. notify.notify oder notify.mobile_app_handy)",
