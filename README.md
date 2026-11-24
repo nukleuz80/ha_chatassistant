@@ -2,7 +2,15 @@
 
 <img src="brand/logo.svg?v=2" alt="ChatAssistant Logo" width="620">
 
-### End-to-End Encrypted Video & Voice Intercom with Mutual Consent, Live Transcription, Media Chat, and Worldwide Remote Federation via Nabu Casa Cloud
+### End-to-End Encrypted Video & Voice Intercom for Home Assistant
+**Multi-Party Mesh Conference • Anonymous Room-Code • Messenger Bridges • AI Summaries • Door Buzzer**
+
+[![Release](https://img.shields.io/badge/Release-v2.0.2-blue.svg?style=flat-square)](CHANGELOG.md)
+[![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
+[![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
+[![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
+[![HACS](https://img.shields.io/badge/HACS-Custom%20Repository-blueviolet.svg?style=flat-square)](README.md)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
 **[🇩🇪 Deutsch](README_de.md)** &nbsp;|&nbsp; **[🇬🇧 English](README.md)**
 
@@ -10,144 +18,331 @@
 
 ---
 
+> [!IMPORTANT]
+> ### 📢 Important Notice: What is Obsolete?
+> **Manually exchanging personal Nabu Casa Cloud URLs (`https://xxxx.ui.nabu.casa`) and static shared secrets between two households is obsolete as of version 1.3.0!**
+>
+> * **Why is it obsolete?** The legacy mechanism (v1.1) required friends or family members to copy and exchange their private Nabu Casa instance addresses and shared secrets into Home Assistant integration settings. This was cumbersome, required Nabu Casa subscriptions on both sides, and exposed private access URLs.
+> * **The modern, recommended method:** **[Anonymous Room-Code & Magic Invite](#-remote-connection-with-friends-anonymous-room-code--magic-invite)**. Both sides simply agree on a short shared codeword (e.g. `buddy-chat-2026`) or generate an anonymous token with one click (e.g. `ca-7x4k9m`). P2P signaling is encrypted and completely anonymized via the global broker `0.peerjs.com` — **zero URL exposure, zero IP disclosure, no DNS, and no router port forwarding**.
+> *(Note: The legacy Nabu Casa direct endpoint `/api/chatassistant/remote_signal` remains available for backward compatibility, but is no longer necessary for normal remote intercom).*
+
+---
+
 ## 🌟 Overview
 
-**ChatAssistant** turns Home Assistant dashboards, wall tablets, laptops, and smartphones into a private, high-definition intercom system. Communication functions both **locally on the local area network** and **globally across the internet** between two independent Home Assistant instances (e.g. connecting with friends or family via Nabu Casa Cloud) — fully hardware-accelerated and **end-to-end encrypted with DTLS-SRTP**.
+**ChatAssistant** turns Home Assistant dashboards, wall tablets, laptops, and smartphones into a private, high-definition intercom system. Communication works both **locally on the local area network** and **globally across the internet** (connecting with friends, family, or remote locations) — fully hardware-accelerated and **end-to-end encrypted with DTLS-SRTP**.
 
 ### 🛡️ Key Features
 
-* **👥 Multi-Party Intercom Conference (WebRTC Mesh & Multi-Video Grid):** Group video intercom between 3+ wall tablets and dashboards with dynamic responsive 1x1, 1x2, 2x2, or 3x2 video grid and 1-click join ("Hauskonferenz") without requiring an external SFU or media server.
-* **🔒 End-to-End Encryption (E2EE):** Media streams are encrypted directly on devices using standard **DTLS-SRTP**. No video or audio is ever decrypted on third-party servers.
-* **🔐 Anonymous Room-Code & Magic Invite (No Nabu Casa URL Needed):** For users who do not want to share their personal Nabu Casa URL or public IP, simply agree on a secret room code (e.g. `kumpel-chat-2026`). Signaling is anonymized via the global `0.peerjs.com` broker without exposing any instance addresses!
-* **🌐 Worldwide Remote Federation (Nabu Casa Cloud):** Connect two separate Home Assistant instances securely over the internet without exposing router ports.
-* **🤝 Mutual Consent:** Calls require active recipient consent. Camera and microphone only turn on after clicking **`[Accept with Video]`** or **`[Accept Audio Only]`**.
-* **🎥 HD Video with Picture-in-Picture (PiP):** Full-screen remote participant stream plus a floating local camera preview.
-* **🎙️ Live Transcription:** Real-time speech-to-text overlay displays spoken sentences as dynamic subtitles on top of the video feed.
-* **✈️ Universal Messenger Bridges (Telegram, WhatsApp, Signal):** Inbound messages from Telegram, WhatsApp (`notify.whatsapp`), or Signal (`notify.signal`) are injected live into the in-call chat drawer across all wall stations with distinctive Pro badges. Doorbell ring events automatically dispatch snapshot photos to all configured messengers, and replies in the drawer are mirrored back to messengers.
-* **🎨 WashData / Bubble Card Pro Layouts:** Switch seamlessly between `layout: tile` (compact 1-row tile in Bubble Card / Pro Card style with animated status, 1-click DND, call button, and expander `⛶`), `detail` (standard intercom console), and `panel` (maximized wall display).
-* **💬 Text & Media Chat with `chatassistant.send_broadcast_message`:** Integrated drawer to send text messages and live snapshots during the call, plus programmatic injection from Home Assistant automations.
-* **✨ AI Call Summary via Assist & LLMs:** Automated 1–2 sentence summary of missed calls or voicemail messages using Home Assistant Conversation agents (Assist, Google AI, Claude, Ollama) with stylish Pro Card callouts.
-* **📊 Home Assistant Entities:**
-  * `sensor.chatassistant_online_stations`: Count and names of online stations.
-  * `sensor.chatassistant_active_calls`: Currently active calls.
-  * `sensor.chatassistant_last_call_summary`: Last AI conversation summary with metadata.
-  * `binary_sensor.chatassistant_ringing`: Ringing status indicator for automations.
-  * `chatassistant_call_event`: Native bus events for popups and notifications.
-  * `chatassistant_ai_summary_ready`: Event triggered when an AI summary is ready.
+* **👥 Multi-Party Home Conference (WebRTC Full-Mesh & Multi-Video Grid v2.0):**
+  * Group video calls between 3+ wall tablets and dashboards in your home without requiring an external SFU or media server.
+  * Dynamic multi-video grid: Responsively adapts to the participant count (1x1, 1x2, 2x2, 3x2).
+  * 1-click join ("Hauskonferenz") directly from the Pro Card header with a live participant count indicator.
+* **🔐 Anonymous Room-Code & Magic Invite (Modern Remote Method):**
+  * Connect globally peer-to-peer without sharing personal Nabu Casa URLs, DuckDNS domains, or IP addresses.
+  * 1-click Magic Invite link for easy sharing via WhatsApp, Signal, or Telegram.
+* **🔒 End-to-End Encryption (DTLS-SRTP):**
+  * Video and audio are hardware-encrypted directly on the edge devices. No video stream ever passes unencrypted through third-party servers.
+* **🤝 Mutual Consent:**
+  * Privacy-first design: Camera and microphone are only activated after clicking `[Accept with Video]` or `[Accept Audio Only]`.
+* **✨ AI Call Summary via Assist & LLMs (v1.8):**
+  * Automatic 1–2 sentence summary of missed calls or voicemail messages using local or cloud LLMs (Home Assistant Assist, OpenAI, Gemini, Claude, Ollama).
+  * Dedicated sensor `sensor.chatassistant_last_call_summary` and Pro Card callout boxes in the call log.
+* **✈️ Universal Messenger Bridges (Telegram, WhatsApp, Signal v1.6 & v1.7):**
+  * Automatic dispatch of visitor snapshot photos to messengers during doorbell ring events.
+  * Interactive Telegram inline action buttons: `[📦 Leave package]`, `[⏳ Coming soon]`, `[🔓 Open door]`.
+  * Inbound messenger messages appear live in the in-call chat drawer with distinct Pro badges. Responses typed in the drawer are mirrored directly back to the messenger.
+* **🚪 Door Opener & Quick Actions (v1.2):**
+  * Direct door release button (`🔓`) on the active video screen supporting `lock.*`, `button.*`, and `switch.*` with floating confirmation toast.
+  * Predefined 1-click quick responses (`📦 Leave package`, `⏳ Coming soon`, `🚫 Later`).
+* **📸 Visitor Snapshot Archive & GDPR History (v1.5):**
+  * Automatic snapshot capture upon call acceptance plus a manual in-call `📸` snapshot button.
+  * Local GDPR-compliant storage (`/local/chatassistant/history/`) with auto-pruning (max 50 photos) and a lightbox viewer with zoom, download, and instant deletion.
+* **🌙 Do Not Disturb (DND) & Sleep Mode (v1.4):**
+  * 1-click DND toggle button, visual status badge, and automatic exclusion from broadcast calls.
+* **📱 Mobile Companion Push Wakeup (v1.4):**
+  * Actionable push notifications on smartphones during incoming calls with quick actions and auto-dismissal upon call answer.
+* **🎛️ Audio DSP & Loopback Microphone Test (v1.4):**
+  * Configurable Acoustic Echo Cancellation (AEC), Noise Suppression (NS), and Auto Gain Control (AGC) with an integrated 4-second loopback voice test.
+* **🎨 WashData & Bubble Card Pro Layouts (v1.6):**
+  * Select between `layout: tile` (compact 1-row tile in Pro Card / Bubble Card style), `layout: detail` (classic intercom console), and `layout: panel` (kiosk display).
+* **🎙️ Live Transcription & In-Call Chat:**
+  * Real-time speech-to-text overlay displaying live subtitles over the video feed, plus a sliding media chat drawer.
 
 ---
 
-## 🌐 Guide: Remote Connection with a Friend (via Nabu Casa Cloud)
+## 👥 Local Intercom & Home Conference (Multi-Video Grid)
 
-ChatAssistant allows two Home Assistant instances to connect across the internet without opening ports in your home router. Both parties simply use their official **Home Assistant Cloud (Nabu Casa)** subscription.
+With version 2.0, ChatAssistant supports group video conferences between multiple wall tablets, smartphones, and dashboards in the house — without a central video server (MCU/SFU), utilizing a high-performance **WebRTC Full-Mesh**.
 
 ```
-+-----------------------------------+              +-----------------------------------+
-|      Your HA Instance             |              |      Friend's HA Instance         |
-|   (https://your-id.ui.nabu.casa)  |              |   (https://friend-id.ui.nabu.casa)|
-+-----------------+-----------------+              +-----------------+-----------------+
-                  |                                                  |
-                  |  1. Signaling via HTTPS / Nabu Casa Cloud        |
-                  |  (/api/chatassistant/remote_signal with PSK)      |
-                  +------------------------------------------------->+
-                  |  2. Mutual Consent: Friend accepts call          |
-                  |<-------------------------------------------------+
-                  |                                                  |
-                  |  3. Direct P2P WebRTC Stream via STUN            |
-                  |<================================================>|
-                  |  🔒 DTLS-SRTP End-to-End Encrypted               |
+       [ Hallway Tablet ]
+          /           \
+         /             \  (DTLS-SRTP E2EE)
+        /               \
+[ Living Room Tablet ] --- [ Office PC / Phone ]
 ```
 
-### Requirements
-1. **Both instances** have `ChatAssistant` installed.
-2. **Both instances** are logged into **Home Assistant Cloud (Nabu Casa)** with Remote Control enabled (`https://<id>.ui.nabu.casa`).
-3. Agree on a shared secret / pairing key (e.g., `our_secret_key_2026`).
+### How to use Home Conference:
+1. **Join:** Click the **`👥 Join Home Conference`** banner in the **Stations** tab of the ChatAssistant card.
+2. **Authorize Camera & Mic:** Confirm in the consent dialog whether you want to join with video or audio only.
+3. **Multi-Video Grid:** As more stations join, the video canvas dynamically reorganizes:
+   * **1 participant:** Full-size single view
+   * **2 participants:** 1x2 two-column view (responsively stacked on mobile screens)
+   * **3–4 participants:** 2x2 tile grid
+   * **5–6 participants:** 3x2 widescreen grid
+4. **Group Features:** Each tile displays the station name and active speaker indicator. In-call chat and live subtitles are automatically broadcast to all conference participants.
+5. **Leave:** Clicking `✕ Leave Conference` disconnects your station cleanly while other participants continue talking uninterrupted.
 
 ---
 
-### Step-by-Step Setup
+## 🔐 Remote Connection with Friends: Anonymous Room-Code & Magic Invite
 
-#### Step 1: Find your Nabu Casa URL
-* Open your ChatAssistant dashboard card: At the bottom in **"Your Nabu Casa Cloud Address"**, your URL is automatically displayed. Click **`[Copy]`**.
-* Send this URL to your friend. In return, ask your friend for their Nabu Casa URL.
+> [!TIP]
+> **The recommended method for connecting over the internet:** No need to share your friend's Nabu Casa URL, your domain name, or router ports.
 
-#### Step 2: Configure ChatAssistant on your instance
-1. In Home Assistant, go to **Settings → Devices & Services**.
-2. Find **ChatAssistant** and click **Configure**.
-3. Fill in the options:
-   * **Enable Remote Connection:** `[x]` (Checked)
-   * **Partner Name:** Your friend's name (e.g., `Friend Alex`)
-   * **Partner's Nabu Casa URL:** The full Nabu Casa URL of your friend (`https://friend-id.ui.nabu.casa`)
-   * **Shared Secret:** The agreed secret key (`our_secret_key_2026`)
-4. Click **Submit**.
+```
++---------------------------+                      +---------------------------+
+|    Your HA Instance       |                      |    Friend's HA Instance   |
+| (e.g. Hallway Tablet)     |                      | (e.g. Living Room)        |
++-------------+-------------+                      +-------------+-------------+
+              |                                                  |
+              | 1. Both join the same room: "buddy-chat-2026"    |
+              +-----------------> [ 0.peerjs.com ] <-------------+
+              |             (Anonymous P2P Signaling)            |
+              |                                                  |
+              | 2. Direct DTLS-SRTP WebRTC Audio/Video Stream    |
+              |<================================================>|
+```
 
-#### Step 3: Your friend configures their instance
-Your friend performs the identical steps on their Home Assistant instance:
-1. **Settings → Devices & Services → ChatAssistant → Configure**.
-2. **Enable Remote Connection:** `[x]`.
-3. **Partner Name:** Your name.
-4. **Partner's Nabu Casa URL:** **Your** Nabu Casa URL (`https://your-id.ui.nabu.casa`).
-5. **Shared Secret:** Exactly the **same** secret key (`our_secret_key_2026`).
-6. Click **Submit**.
+### Step-by-Step Setup (Under 60 Seconds):
 
-#### Step 4: Test connection and place a call
-1. Open your dashboard with the ChatAssistant card.
-2. Your friend now appears with a **`🌐 Nabu Casa`** badge in the station list.
-3. Click **`🔄 Check Connection`**: ChatAssistant sends an encrypted ping. Once **`✅ Partner online and reachable!`** appears, you are connected!
-4. Click **`📹 Video`** or **`🎙️ Audio`**:
-   * Your friend's dashboard will chime with an incoming call popup.
-   * As soon as they accept, the encrypted HD video/audio stream starts!
-
----
-
-## 🔒 Security & Privacy
-
-* **Direct Peer-to-Peer:** Media streams travel directly between browsers via WebRTC (NAT-traversal facilitated by Google and Cloudflare STUN servers).
-* **DTLS-SRTP Encryption:** High-grade cryptographic protection on video and audio.
-* **Pre-Shared Key Authentication:** The signaling endpoint (`/api/chatassistant/remote_signal`) rejects unauthorized requests with `401 Unauthorized` using constant-time comparison to prevent timing attacks.
+1. **Agree on a Room Code:**
+   * Open your ChatAssistant card. Click the key icon (`🔑`) or room code button.
+   * Enter a shared room name (e.g. `buddy-chat-2026`) or click **`🎲 Random`** to generate a code (e.g. `ca-9x2k4m`).
+2. **Send Magic Invite via Messenger:**
+   * Click **`📋 Copy Magic Invite`**. ChatAssistant copies an invitation text including the room code and role assignment directly to your clipboard.
+   * Send the invitation to your friend via WhatsApp, Signal, or Telegram.
+3. **Friend Joins:**
+   * Your friend opens their ChatAssistant card, enters the same room code, and selects the partner role.
+   * *(If both inadvertently selected the same role, click `🔄 Swap Role`).*
+4. **Live Presence & Calling:**
+   * Once both parties are in the room, your friend's station lights up with a **`🟢 Room Online`** badge.
+   * Click **`📹 Video`** or **`🎙️ Audio`** — the remote station rings immediately with mutual consent!
 
 ---
 
-## 🚀 Installation
+## ✈️ Universal Messenger Bridges (Telegram, WhatsApp, Signal)
 
-1. Copy `custom_components/chatassistant/` into `/config/custom_components/`.
-2. Copy `custom_components/chatassistant/cards/` into `/config/www/chatassistant/`.
-3. Ensure `chatassistant:` is present in `configuration.yaml`.
-4. Register the Lovelace resource:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.0.2`
-   * **Type:** `JavaScript Module`
-5. Restart Home Assistant.
+Never miss a visitor at the door even when away from home! ChatAssistant connects natively to your preferred messengers.
+
+### 1. Telegram Bridge (`telegram_bot`)
+* **Automatic Visitor Photos:** When someone rings the doorbell, ChatAssistant immediately dispatches a high-resolution snapshot to your Telegram chat.
+* **Interactive Inline Action Buttons:** Directly underneath the photo:
+  * `[📦 Leave package]` – Plays an announcement at the outdoor intercom.
+  * `[⏳ Coming soon]` – Informs the visitor that someone is on their way.
+  * `[🔓 Open door]` – Triggers the door buzzer (protected by chat ID & user ID verification).
+  * `[🚫 Dismiss]` – Cancels the call.
+* **Bidirectional Chat:** Reply in Telegram with text. Your message appears live as a blue `✈️ Telegram` bubble in the in-call drawer of all wall stations!
+
+### 2. WhatsApp & Signal Bridges
+* **WhatsApp (`notify.whatsapp`):** Sends visitor snapshots directly to your configured mobile number. Inbound WhatsApp messages appear with a stylish green `🟢 WhatsApp` badge.
+* **Signal (`notify.signal`):** Complete privacy via Signal-CLI. Visitor photos and notifications are delivered with end-to-end encryption (badged with `🔵 Signal`).
+
+### Configuring Messenger Bridges:
+1. In Home Assistant: **Settings → Devices & Services → ChatAssistant → Configure**.
+2. Enable the desired bridges (Telegram, WhatsApp, and/or Signal).
+3. Enter your chat IDs / phone numbers and enable **Send snapshot on ring**.
 
 ---
 
-## 📱 Dashboard Integration
+## ✨ AI Conversation Summary via Assist & LLMs
 
-### As a Compact Pro Tile (`layout: tile` - Bubble Card Style):
+If a call is missed or a visitor leaves a voice message, ChatAssistant automatically summarizes the interaction into 1–2 concise sentences.
+
+* **Supported AI Engines:** Works with any Home Assistant conversation agent:
+  * **Local:** Home Assistant Assist, Ollama (Llama 3, Mistral), LocalAI.
+  * **Cloud:** OpenAI (GPT-4o), Google Generative AI (Gemini), Anthropic (Claude), OpenRouter.
+* **Sensors & Call History:**
+  * Summaries are stored in `sensor.chatassistant_last_call_summary` (with attributes for caller, duration, timestamp, and transcript).
+  * A purple Pro Card callout box (`✨ AI Summary`) appears directly in the **`📜 History`** tab.
+  * Summaries can be automatically forwarded to your smartphone via mobile push or Telegram.
+
+---
+
+## 🚪 Door Opener, Snapshot Archive & Audio DSP
+
+### 1. Door Release (`door_entity`)
+Connect any smart lock, relay, or buzzer:
+* Supports `lock.*` (calls `lock.unlock`), `button.*` (calls `button.press`), and `switch.*` (calls `switch.turn_on`).
+* An unlock button (`🔓`) appears directly on the live video stream. Clicking it unlocks the door instantly and displays a floating toast confirmation (`🔓 Door unlocked! ✓`).
+
+### 2. GDPR-Compliant Visitor Snapshot Archive
+* An automated snapshot is saved when a video call is accepted. A manual `📸` button is also available during the call.
+* Images are saved locally under `/config/www/chatassistant/history/` (no third-party cloud storage).
+* Automatic rolling pruning retains a maximum of 50 snapshots to conserve storage space.
+* In the **`📜 History`** tab, click any thumbnail to open the Lightbox modal with full zoom, download (`⬇️ Save`), or immediate GDPR deletion (`🗑️ Delete`).
+
+### 3. Hardware Audio DSP & 4-Second Loopback Test
+Click the settings gear (`⚙️`) to tune WebRTC audio processing to your wall tablet acoustics:
+* **Acoustic Echo Cancellation (AEC):** Prevents feedback loops between tablet speakers and microphone.
+* **Noise Suppression (NS):** Filters out background noise and fans.
+* **Auto Gain Control (AGC):** Automatically balances microphone levels for optimal speech clarity.
+* **4-Second Loopback Test:** Records 4 seconds of your voice and plays it back immediately for audio quality verification.
+
+---
+
+## 📱 Dashboard Integration & Layout Modes
+
+ChatAssistant conforms to the latest **Pro Card & Bubble Card** guidelines:
+
+### 1. Compact Pro Tile (`layout: tile` - Bubble Card Style):
+Designed for main dashboards. Occupies a single row with animated status, DND toggle, quick-call button, and an expander button `⛶` to open the full intercom:
+
 ```yaml
 type: custom:chatassistant-card
 title: Front Door Intercom
 station_name: Hallway Tablet
 layout: tile
+door_entity: lock.front_door
 ```
 
-### As Standard Card View (`layout: detail`):
+### 2. Full Intercom Console (`layout: detail`):
+Standard view for dedicated intercom screens with station list, conference banner, history, and settings tabs:
+
 ```yaml
 type: custom:chatassistant-card
-title: ChatAssistant
+title: ChatAssistant Intercom
 station_name: Living Room Tablet
 layout: detail
+door_entity: switch.door_buzzer
+```
+
+### 3. Large Wall Kiosk Display (`layout: panel`):
+Maximized layout for wall tablets with always-visible video and control bars.
+
+### 4. Modal Pop-up with `custom:bubble-card`:
+```yaml
+type: custom:bubble-card
+card_type: pop-up
+hash: '#intercom'
+name: Intercom
+icon: mdi:phone-in-talk
+cards:
+  - type: custom:chatassistant-card
+    title: ChatAssistant
+    station_name: Wall Station
+    layout: detail
+    door_entity: lock.front_door
 ```
 
 ---
 
-## 🗺️ Roadmap & Backlog
+## 📊 Home Assistant Reference
 
-All planned features, market must-haves (door buzzer triggers, canned TTS quick replies, simultaneous ringing, snapshot history), and epics are documented in our **[Product Backlog (BACKLOG.md)](BACKLOG.md)**.
+### Entities
+
+| Entity | Type | Description |
+| :--- | :--- | :--- |
+| `sensor.chatassistant_online_stations` | Sensor | Count of available online stations (attributes list all stations). |
+| `sensor.chatassistant_active_calls` | Sensor | Count of currently active calls in the home. |
+| `sensor.chatassistant_last_call_summary` | Sensor | Text of the most recent AI summary (attributes: `caller`, `transcript`, `agent_used`, `timestamp`). |
+| `binary_sensor.chatassistant_ringing` | Binary Sensor | Turns `on` while an incoming call is ringing (ideal for automation chimes). |
+
+### Services
+
+#### `chatassistant.call`
+Initiates a targeted call to a specific station or all stations.
+```yaml
+service: chatassistant.call
+data:
+  caller_id: 'automation_trigger'
+  target_id: 'all' # or specific station ID e.g. 'hallway_tablet'
+```
+
+#### `chatassistant.set_dnd`
+Toggles Do Not Disturb mode on a station.
+```yaml
+service: chatassistant.set_dnd
+data:
+  station_id: 'bedroom_tablet'
+  dnd: true
+```
+
+#### `chatassistant.send_broadcast_message`
+Injects an external text message directly into the in-call chat drawer of all active stations.
+```yaml
+service: chatassistant.send_broadcast_message
+data:
+  message: 'Courier is at the front gate!'
+  sender: 'Gate Sensor'
+  platform: 'system' # 'whatsapp', 'signal', 'telegram', or 'system'
+```
+
+#### `chatassistant.generate_summary`
+Triggers an AI summary for any arbitrary conversation text or voicemail.
+```yaml
+service: chatassistant.generate_summary
+data:
+  text: 'Visitor: Dropped off the parcel in the garage.'
+  caller: 'Courier'
+```
+
+### Native Bus Events
+
+* **`chatassistant_call_event`:** Fired on call start, answer, and termination (includes `event: 'incoming_call'`, `caller_id`, `target_id`). Perfect for `browser_mod` popups.
+* **`chatassistant_door_unlock_requested`:** Fired when the door unlock action is triggered via Telegram (`/ca_door`), including `chat_id` and `user_id` for authorization checks.
+* **`chatassistant_ai_summary_ready`:** Fired when a new AI conversation summary has been generated.
 
 ---
 
-## 📄 License & Changelog
+## 🌐 Optional Legacy Federation: Direct Nabu Casa URL Linking
 
-* **License:** MIT
-* See [CHANGELOG.md](CHANGELOG.md) for full version history.
-* See [BACKLOG.md](BACKLOG.md) for upcoming features.
+> [!NOTE]
+> This method from version 1.1 remains supported for backward compatibility, but is largely superseded by the **Anonymous Room-Code**.
+
+For advanced administrators who wish to maintain a permanent direct HTTPS signaling hook (`/api/chatassistant/remote_signal`) between two Home Assistant instances:
+1. **Find Nabu Casa URL:** In Home Assistant under *Settings → Home Assistant Cloud*, note your URL (`https://xxxx.ui.nabu.casa`).
+2. **Agree on Pre-Shared Key:** Pick a shared secret password.
+3. **Configure:** In *Settings → Devices & Services → ChatAssistant → Configure*, enable **Remote Connection**, enter the partner's URL, and paste the shared key.
+4. The remote instance performs the inverse configuration using your URL.
+
+---
+
+## 🚀 Installation & Update
+
+### 1. Installation via HACS (Recommended)
+1. Add this repository to **HACS → Integrations → Three Dots (top right) → Custom Repositories**:
+   * **URL:** `https://github.com/your-account/ha_chatassistant`
+   * **Type:** `Integration`
+2. Click **Install**.
+3. Restart Home Assistant and add ChatAssistant via **Settings → Devices & Services → Add Integration**.
+
+### 2. Manual Installation
+1. Copy `custom_components/chatassistant/` into `/config/custom_components/chatassistant/`.
+2. Copy `custom_components/chatassistant/cards/` into `/config/www/chatassistant/`.
+3. Register the Lovelace resource under **Settings → Dashboards → Resources**:
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.0.2`
+   * **Type:** `JavaScript Module`
+4. Restart Home Assistant.
+
+---
+
+## ❓ Frequently Asked Questions (FAQ)
+
+### Do I need to forward router ports?
+**No, never!** Signaling runs through Home Assistant internally, via the secure broker `0.peerjs.com` (Room-Code), or via the Nabu Casa tunnel. Audio and video flow directly peer-to-peer over WebRTC STUN (Google & Cloudflare).
+
+### Why is the Room Code preferred over exchanging Nabu Casa URLs?
+The Room Code does not expose your private Home Assistant URLs, passwords, or public IP addresses. It works even if your friend does not have Home Assistant Cloud, and requires zero manual URL configuration.
+
+### Why does camera or microphone access fail?
+Ensure Home Assistant is accessed over **HTTPS** (or `localhost`). Browsers strictly block WebRTC camera and microphone access on unencrypted `http://` connections.
+
+---
+
+## 📄 License & Documentation
+
+* **License:** MIT License
+* **Changelog:** See [CHANGELOG.md](CHANGELOG.md)
+* **Roadmap & Planned Features:** See [BACKLOG.md](BACKLOG.md)
