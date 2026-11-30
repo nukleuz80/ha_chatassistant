@@ -5,7 +5,7 @@
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
 **Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.5.1-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.6.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
@@ -175,6 +175,14 @@ Signal tolerates the open-source client signal-cli; it is widely used (also by H
 3. New chats: the ✏️ button in the chat list starts a chat with any phone number that uses Signal.
 
 Signal keeps no history on its servers: chats start when the module is connected and are stored locally in `.storage/chatassistant.signal_history` (500 messages per chat). Disappearing messages are removed here as well; view-once media stays on the phone.
+
+### In the chat: photos, voice messages, replies, search (since v2.6.0)
+Works for all three messengers:
+* **📎 Attachment:** pick a photo, video or file (up to 15 MB) or paste an image with Ctrl+V. The text in the input becomes the caption.
+* **🎤 Voice message:** with an empty input the send button becomes a microphone. Tap to record, ➤ sends, 🗑️ discards (max. 5 minutes). Home Assistant converts the recording with ffmpeg (Opus for Telegram/WhatsApp, AAC for Signal) so it shows up as a real voice message. The microphone needs HTTPS or the Companion app.
+* **Received media:** voice messages, audio and videos play right in the chat (▶), files can be downloaded (⬇). Files a browser could execute are only offered as download.
+* **↩ Reply:** tap ↩ next to a message (desktop: double-click). Quotes are clickable and jump to the original message.
+* **🔍 Search:** in the chat header; tapping a hit jumps to that point in the history, "↓ Latest" goes back. Telegram searches the whole history on the server, WhatsApp the last 1000 messages, Signal the locally stored history.
 
 **Privacy:** Telegram and WhatsApp chats are not stored; they are loaded live. The Telegram login lives in `.storage/chatassistant.telegram_session`, the WhatsApp pairing in the WAHA app's data (part of HA backups). Chats and photos are visible to **administrators only**. *Log out and delete the session* in the same dialog removes the login.
 
@@ -381,7 +389,7 @@ For advanced administrators who wish to maintain a permanent direct HTTPS signal
 1. Copy `custom_components/chatassistant/` into `/config/custom_components/chatassistant/`.
 2. Copy `custom_components/chatassistant/cards/` into `/config/www/chatassistant/`.
 3. Register the Lovelace resource under **Settings → Dashboards → Resources**:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.5.1`
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.6.0`
    * **Type:** `JavaScript Module`
 4. Restart Home Assistant.
 

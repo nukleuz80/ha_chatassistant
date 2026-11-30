@@ -8,11 +8,13 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+from dataclasses import replace
+from datetime import UTC, datetime
 import json
 import logging
+from pathlib import Path
 import re
 import time
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
@@ -37,7 +39,10 @@ from .base import (
     STATUS_UNAUTHORIZED,
     MessengerError,
     MessengerModule,
+    OutgoingMedia,
+    text_matches,
 )
+from .media import async_convert_voice
 
 if TYPE_CHECKING:
     from . import MessengerHub
@@ -49,6 +54,11 @@ DEVICE_NAME = "Home Assistant"
 PHONE_RE = re.compile(r"^\+[1-9][0-9]{6,14}$")
 QR_CACHE_SECONDS = 90
 RECEIPT_BATCH = 30
+# Signal keeps no copy of what we send, so sent files are kept here to show
+# them again later (oldest are removed first)
+SENT_MEDIA_DIR = (".storage", "chatassistant.signal_media")
+SENT_MEDIA_KEEP = 200
+LOCAL_ATT_RE = re.compile(r"^local:[0-9]{1,16}$")
 _MEDIA_LABELS = {
     "photo": "📷",
     "sticker": "🙂",
@@ -439,6 +449,7 @@ class SignalModule(MessengerModule):
         sender: str,
         attachments: list[dict[str, Any]],
         expires_in: int = 0,
+        quote_info: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
         chat = self._chat(chat_id, kind)
         msg_id = str(ts) if out or kind == "user" else f"{ts}-{(author or '')[:8]}"
@@ -459,7 +470,15 @@ class SignalModule(MessengerModule):
             "sort": ts,
             "cursor": ts,
             "author": author,
-            "att": {"id": attachment.get("id"), "type": content_type} if attachment else None,
+            "att": {
+                "id": attachment.get("id"),
+                "type": content_type,
+                "name": str(attachment.get("filename") or ""),
+                "size": int(attachment.get("size") or 0),
+            }
+            if attachment
+            else None,
+            "reply": self._reply_from_quote(chat, quote_info),
         }
         if expires_in > 0:
             # Disappearing messages are removed here as well
@@ -473,9 +492,54 @@ class SignalModule(MessengerModule):
         self._save()
         return message
 
+    def _reply_from_quote(
+        self, chat: dict[str, Any], info: dict[str, Any] | None
+    ) -> dict[str, Any] | None:
+        """Link a quote (timestamp + author) to the stored message it answers."""
+        if not isinstance(info, dict) or not info.get("id"):
+            return None
+        ts = int(info["id"])
+        author = info.get("authorUuid") or info.get("authorNumber") or info.get("author")
+        own = author in (self.account, None) or (
+            self.account is not None and self._by_number.get(self.account) == author
+        )
+        candidates = [m for m in chat["messages"] if m.get("sort") == ts]
+        match = next(
+            (m for m in candidates if m["out"] == own or m.get("author") == author),
+            candidates[0] if candidates else None,
+        )
+        if match is not None:
+            sender = "Du" if match["out"] else match.get("sender") or self._author_name(author)
+            return {"id": match["id"], "text": self._preview(match)[:200], "sender": sender}
+        return {
+            "id": str(ts),
+            "text": str(info.get("text") or "")[:200],
+            "sender": "Du" if own else self._author_name(author),
+        }
+
+    def _author_name(self, author: str | None) -> str:
+        if not author:
+            return ""
+        chat_id = (
+            user_chat_id(None, author) if author.startswith("+") else user_chat_id(author, None)
+        )
+        return self._names.get(chat_id or "", "")
+
     @staticmethod
     def _public(message: dict[str, Any]) -> dict[str, Any]:
-        return {k: v for k, v in message.items() if k not in ("author", "att", "expires")}
+        public = {
+            k: v for k, v in message.items() if k not in ("author", "att", "expires")
+        }
+        att = message.get("att") or {}
+        sort = int(message.get("sort") or 0)
+        public["anchor"] = sort + 1
+        public.setdefault("reply", None)
+        public["file"] = (
+            {"name": att.get("name", ""), "size": att.get("size", 0), "mime": att.get("type", "")}
+            if att and not str(att.get("type", "")).startswith("image/")
+            else None
+        )
+        return public
 
     def _prune_expired(self) -> None:
         now = time.time()
@@ -557,6 +621,7 @@ class SignalModule(MessengerModule):
             sender=source_name or self._names.get(source_chat or "", ""),
             attachments=attachments,
             expires_in=int(data_message.get("expiresInSeconds") or 0),
+            quote_info=data_message.get("quote"),
         )
         if message:
             self._emit_message(chat_id, message)
@@ -586,6 +651,7 @@ class SignalModule(MessengerModule):
                     sender="",
                     attachments=attachments,
                     expires_in=int(sent.get("expiresInSeconds") or 0),
+                    quote_info=sent.get("quote"),
                 )
                 if message:
                     self._emit_message(chat_id, message)
@@ -661,19 +727,60 @@ class SignalModule(MessengerModule):
             messages = [m for m in messages if m["sort"] < limit_sort]
         return [self._public(m) for m in messages[-limit:]]
 
-    async def async_send_text(self, chat_id: str, text: str) -> dict[str, Any]:
-        """Send a message as the account."""
+    def _quote_fields(
+        self, chat_id: str, reply_to: str | None
+    ) -> tuple[dict[str, Any], dict[str, Any] | None]:
+        """Request fields and stored quote for an answer to a message."""
+        if not reply_to:
+            return {}, None
+        messages = (self._chats.get(chat_id) or {}).get("messages") or []
+        quoted = next((m for m in messages if m["id"] == reply_to), None)
+        if quoted is None:
+            raise MessengerError("Message not found")
+        author = self.account if quoted["out"] else quoted.get("author")
+        if not author:
+            raise MessengerError("Cannot answer this message")
+        fields = {
+            "quote_timestamp": quoted["sort"],
+            "quote_author": author,
+            "quote_message": str(quoted.get("text") or ""),
+        }
+        return fields, {"id": quoted["sort"], "author": author}
+
+    async def _async_send(
+        self,
+        chat_id: str,
+        text: str,
+        reply_to: str | None,
+        attachment: tuple[OutgoingMedia, str] | None = None,
+    ) -> dict[str, Any]:
         account = self._require_connected()
-        result = await self._client.request(
-            "POST",
-            "/v2/send",
-            json_body={"number": account, "recipients": [recipient_for(chat_id)], "message": text},
-            timeout=30,
-        )
+        fields, quote_info = self._quote_fields(chat_id, reply_to)
+        body: dict[str, Any] = {
+            "number": account,
+            "recipients": [recipient_for(chat_id)],
+            "message": text,
+            **fields,
+        }
+        if attachment is not None:
+            body["base64_attachments"] = [attachment[1]]
+        result = await self._client.request("POST", "/v2/send", json_body=body, timeout=120)
         try:
             ts = int((result or {}).get("timestamp"))
         except (TypeError, ValueError, AttributeError):
             ts = int(time.time() * 1000)
+        attachments: list[dict[str, Any]] = []
+        if attachment is not None:
+            media = attachment[0]
+            await self.hass.async_add_executor_job(self._write_sent, ts, media.data)
+            attachments = [
+                {
+                    "id": f"local:{ts}",
+                    "contentType": media.mime,
+                    "filename": media.filename,
+                    "size": len(media.data),
+                }
+            ]
         message = self._add_message(
             chat_id,
             "group" if chat_id.startswith("g:") else "user",
@@ -682,11 +789,67 @@ class SignalModule(MessengerModule):
             out=True,
             author=None,
             sender="",
-            attachments=[],
+            attachments=attachments,
+            quote_info=quote_info,
         )
         if message is None:
             return {"module": KEY, "chat_id": chat_id, "id": None, "text": text, "out": True}
         return self._public(message)
+
+    async def async_send_text(
+        self, chat_id: str, text: str, reply_to: str | None = None
+    ) -> dict[str, Any]:
+        """Send a message as the account."""
+        return await self._async_send(chat_id, text, reply_to)
+
+    async def async_send_media(
+        self,
+        chat_id: str,
+        media: OutgoingMedia,
+        caption: str,
+        reply_to: str | None = None,
+    ) -> dict[str, Any]:
+        """Send a photo, video, voice message or file."""
+        self._require_connected()
+        if media.kind == "voice":
+            converted = await async_convert_voice(self.hass, media, "aac")
+            media = converted or replace(media, kind="audio")
+        name = re.sub(r"[;,\s]", "_", media.filename) or "file"
+        data_url = (
+            f"data:{media.mime};filename={name};base64,"
+            + base64.b64encode(media.data).decode()
+        )
+        return await self._async_send(chat_id, caption, reply_to, (media, data_url))
+
+    async def async_search(
+        self, chat_id: str, query: str, limit: int
+    ) -> list[dict[str, Any]]:
+        """Search the local history of a chat, newest first."""
+        self._require_connected()
+        self._prune_expired()
+        messages = (self._chats.get(chat_id) or {}).get("messages") or []
+        hits = [
+            m
+            for m in reversed(messages)
+            if text_matches(m.get("text"), query)
+            or text_matches((m.get("att") or {}).get("name"), query)
+        ]
+        return [self._public(m) for m in hits[:limit]]
+
+    def _media_dir(self) -> Path:
+        return Path(self.hass.config.path(*SENT_MEDIA_DIR))
+
+    def _write_sent(self, ts: int, data: bytes) -> None:
+        folder = self._media_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / str(ts)).write_bytes(data)
+        files = sorted(folder.iterdir(), key=lambda f: f.stat().st_mtime)
+        for old in files[:-SENT_MEDIA_KEEP]:
+            old.unlink(missing_ok=True)
+
+    def _read_sent(self, ts: str) -> bytes | None:
+        path = self._media_dir() / ts
+        return path.read_bytes() if path.is_file() else None
 
     async def async_mark_read(self, chat_id: str) -> None:
         """Send read receipts for unread messages and clear the counter."""
@@ -717,14 +880,22 @@ class SignalModule(MessengerModule):
                 _LOGGER.debug("Signal read receipt failed: %s", err)
 
     async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
-        """Return a received image from the gateway."""
+        """Return the attachment of a message (received via gateway or sent here)."""
         self._require_connected()
         messages = (self._chats.get(chat_id) or {}).get("messages") or []
         message = next((m for m in messages if m["id"] == message_id), None)
         att = (message or {}).get("att") or {}
-        content_type = str(att.get("type") or "")
-        if not att.get("id") or content_type not in ("image/jpeg", "image/png", "image/webp", "image/gif"):
-            raise MessengerError("No image")
+        content_type = str(att.get("type") or "") or "application/octet-stream"
+        att_id = str(att.get("id") or "")
+        if not att_id:
+            raise MessengerError("No attachment")
+        if att_id.startswith("local:"):
+            if not LOCAL_ATT_RE.match(att_id):
+                raise MessengerError("No attachment")
+            local = await self.hass.async_add_executor_job(self._read_sent, att_id[6:])
+            if local is None:
+                raise MessengerError("No attachment")
+            return local, content_type
         data, _ = await self._client.request(
             "GET", f"/v1/attachments/{quote(str(att['id']), safe='.')}", raw=True, timeout=60
         )

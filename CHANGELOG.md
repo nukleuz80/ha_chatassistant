@@ -4,6 +4,22 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.6.0] - 2026-11-30
+
+### ✨ New: photos, voice messages, replies and search in the `💬 Chats` tab
+For Telegram, WhatsApp and Signal alike:
+* **📎 Send photos, videos and files** (up to 15 MB), also by pasting (Ctrl+V); the typed text becomes the caption.
+* **🎤 Record voice messages:** with an empty input ➤ turns into a microphone (max. 5 minutes, 🗑️ discards). The recording is converted with ffmpeg to the messenger's format (Opus/Ogg for Telegram and WhatsApp, AAC for Signal) and shows up there as a real voice message with duration. Without ffmpeg it is sent as an audio file.
+* **Play received voice messages, audio and videos** (▶) and **download files** (⬇, with name and size).
+* **↩ Reply** to a message (button next to it, double-click on desktop); quotes are shown and jump to the original message when tapped, loading older messages if needed.
+* **🔍 Search the history** of a chat with highlighted hits; a hit jumps to that point, "↓ Latest" goes back. Telegram searches on the server, WhatsApp the last 1000 messages, Signal the local history.
+* Signal: sent photos and files stay visible (local copy of the last 200 in `.storage/chatassistant.signal_media`), quotes are recognised on receive too.
+
+### 🔒 Security
+* Attachments are shown inline only as image, audio or video; everything else (e.g. HTML files) is a download only, with `nosniff` and a sandbox CSP. Upload and media are admin-only.
+
+---
+
 ## [2.5.1] - 2026-11-24
 
 ### 🐛 Fixes (Telegram in the Chats tab)

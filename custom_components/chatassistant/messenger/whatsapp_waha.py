@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from dataclasses import replace
 from datetime import UTC, datetime
 import json
 import logging
@@ -24,7 +25,10 @@ from .base import (
     STATUS_UNAUTHORIZED,
     MessengerError,
     MessengerModule,
+    OutgoingMedia,
+    text_matches,
 )
+from .media import async_convert_voice
 
 if TYPE_CHECKING:
     from . import MessengerHub
@@ -34,6 +38,12 @@ _LOGGER = logging.getLogger(__name__)
 KEY = "whatsapp"
 EVENTS = ("session.status", "message.any", "message.ack")
 ACK_READ = 3
+SEARCH_SCAN = 1000
+_SEND_PATHS = {
+    "photo": "/api/sendImage",
+    "video": "/api/sendVideo",
+    "voice": "/api/sendVoice",
+}
 _STATUS_MAP = {
     "WORKING": STATUS_CONNECTED,
     "SCAN_QR_CODE": STATUS_PAIRING,
@@ -91,6 +101,28 @@ def _media_kind(payload: dict[str, Any]) -> str | None:
     if mime:
         return "document"
     return "other"
+
+
+def _file_info(payload: dict[str, Any]) -> dict[str, Any] | None:
+    media = payload.get("media") if payload.get("hasMedia") else None
+    if not isinstance(media, dict):
+        return None
+    mime = str(media.get("mimetype") or "")
+    if mime.startswith("image/"):
+        return None
+    return {"name": str(media.get("filename") or ""), "size": 0, "mime": mime}
+
+
+def _reply(payload: dict[str, Any]) -> dict[str, Any] | None:
+    quoted = payload.get("replyTo")
+    if not isinstance(quoted, dict) or not quoted.get("id"):
+        return None
+    participant = str(quoted.get("participant") or "")
+    return {
+        "id": str(quoted["id"]),
+        "text": str(quoted.get("body") or "")[:200],
+        "sender": participant.split("@")[0],
+    }
 
 
 def _sender_name(payload: dict[str, Any]) -> str:
@@ -347,6 +379,9 @@ class WahaWhatsAppModule(MessengerModule):
             "read": bool(out and isinstance(ack, int) and ack >= ACK_READ),
             "sort": timestamp * 1000,
             "cursor": timestamp,
+            "anchor": timestamp,
+            "reply": _reply(payload),
+            "file": _file_info(payload),
         }
 
     def _require_connected(self) -> None:
@@ -403,17 +438,78 @@ class WahaWhatsAppModule(MessengerModule):
         messages.sort(key=lambda m: m["sort"])
         return messages
 
-    async def async_send_text(self, chat_id: str, text: str) -> dict[str, Any]:
+    def _sent(
+        self, result: Any, chat_id: str, text: str, reply_to: str | None
+    ) -> dict[str, Any]:
+        if isinstance(result, dict) and result.get("id") and result.get("timestamp"):
+            message = self._message_dict({**result, "fromMe": True}, chat_id)
+            if reply_to and not message["reply"]:
+                message["reply"] = {"id": reply_to, "text": "", "sender": ""}
+            return message
+        return {"module": KEY, "chat_id": chat_id, "id": None, "text": text, "out": True}
+
+    async def async_send_text(
+        self, chat_id: str, text: str, reply_to: str | None = None
+    ) -> dict[str, Any]:
         """Send a message as the user."""
         self._require_connected()
+        body: dict[str, Any] = {"session": self._session, "chatId": chat_id, "text": text}
+        if reply_to:
+            body["reply_to"] = reply_to
+        result = await self._client.request("POST", "/api/sendText", json_body=body)
+        return self._sent(result, chat_id, text, reply_to)
+
+    async def async_send_media(
+        self,
+        chat_id: str,
+        media: OutgoingMedia,
+        caption: str,
+        reply_to: str | None = None,
+    ) -> dict[str, Any]:
+        """Send a photo, video, voice message or file through the gateway."""
+        self._require_connected()
+        if media.kind == "voice":
+            converted = await async_convert_voice(self.hass, media, "ogg")
+            media = converted or replace(media, kind="audio")
+        mime = "audio/ogg; codecs=opus" if media.kind == "voice" else media.mime
+        body: dict[str, Any] = {
+            "session": self._session,
+            "chatId": chat_id,
+            "file": {
+                "mimetype": mime,
+                "filename": media.filename,
+                "data": base64.b64encode(media.data).decode(),
+            },
+        }
+        if media.kind != "voice" and caption:
+            body["caption"] = caption
+        if media.kind == "voice":
+            body["convert"] = False
+        if reply_to:
+            body["reply_to"] = reply_to
         result = await self._client.request(
-            "POST",
-            "/api/sendText",
-            json_body={"session": self._session, "chatId": chat_id, "text": text},
+            "POST", _SEND_PATHS.get(media.kind, "/api/sendFile"), json_body=body, timeout=120
         )
-        if isinstance(result, dict) and result.get("id") and result.get("timestamp"):
-            return self._message_dict({**result, "fromMe": True}, chat_id)
-        return {"module": KEY, "chat_id": chat_id, "id": None, "text": text, "out": True}
+        return self._sent(result, chat_id, caption, reply_to)
+
+    async def async_search(
+        self, chat_id: str, query: str, limit: int
+    ) -> list[dict[str, Any]]:
+        """Search the recent messages of a chat (WAHA has no text search)."""
+        self._require_connected()
+        items = await self._client.request(
+            "GET",
+            f"/api/{self._s}/chats/{self._chat_path(chat_id)}/messages",
+            params={"limit": SEARCH_SCAN, "downloadMedia": "false"},
+            timeout=60,
+        )
+        hits = [
+            self._message_dict(m, chat_id)
+            for m in items or []
+            if isinstance(m, dict) and text_matches(m.get("body"), query)
+        ]
+        hits.sort(key=lambda m: m["sort"], reverse=True)
+        return hits[:limit]
 
     async def async_mark_read(self, chat_id: str) -> None:
         """Mark the chat read (also on the phone)."""
@@ -423,7 +519,7 @@ class WahaWhatsAppModule(MessengerModule):
         )
 
     async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
-        """Download the image of a message through the gateway."""
+        """Download the attachment of a message through the gateway."""
         self._require_connected()
         msg = await self._client.request(
             "GET",
@@ -434,15 +530,15 @@ class WahaWhatsAppModule(MessengerModule):
         media = (msg or {}).get("media") or {}
         mime = str(media.get("mimetype") or "")
         url = media.get("url")
-        if not url or not mime.startswith("image/"):
-            raise MessengerError("No image")
+        if not url:
+            raise MessengerError("No attachment")
         # media.url carries WAHA's own base URL; fetch the path from our address
         data, content_type = await self._client.request(
             "GET", urlparse(str(url)).path, raw=True, timeout=60
         )
         if len(data) > MESSENGER_MEDIA_MAX_BYTES:
             raise MessengerError("File too large")
-        return data, mime if mime in ("image/jpeg", "image/png", "image/webp") else content_type
+        return data, mime.split(";")[0].strip() or content_type
 
     async def async_get_qr(self) -> str | None:
         """Return the pairing QR code as data URL."""

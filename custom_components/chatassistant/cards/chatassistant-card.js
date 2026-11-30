@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.5.1
+ * Version: 2.6.0
  */
 
 // HTML escaping for text and attribute values (escapes quotes too)
@@ -3988,6 +3988,35 @@ function caMsgFormatText(text, links) {
   return html + caMsgLinkify(value.slice(pos));
 }
 
+function caMsgSize(bytes) {
+  const n = Number(bytes) || 0;
+  if (!n) return '';
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${Math.round(n / 1024)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1).replace('.', ',')} MB`;
+}
+
+function caMsgHighlight(text, query) {
+  const value = String(text || '');
+  const q = String(query || '').trim();
+  if (!q) return caEscape(value);
+  const lower = value.toLowerCase();
+  const needle = q.toLowerCase();
+  let html = '';
+  let pos = 0;
+  let idx = lower.indexOf(needle);
+  while (idx >= 0) {
+    html += caEscape(value.slice(pos, idx)) + `<mark>${caEscape(value.slice(idx, idx + q.length))}</mark>`;
+    pos = idx + q.length;
+    idx = lower.indexOf(needle, pos);
+  }
+  return html + caEscape(value.slice(pos));
+}
+
+const CA_MSG_MEDIA_LABELS = { photo: '📷 Foto', sticker: '🙂 Sticker', voice: '🎤 Sprachnachricht', video: '🎬 Video', audio: '🎵 Audio', document: '📎 Datei', other: '📎 Anhang' };
+const CA_MSG_UPLOAD_MAX = 15 * 1024 * 1024;
+const CA_MSG_REC_MAX_MS = 5 * 60 * 1000;
+
 function caMsgInitials(name) {
   const parts = String(name || '?').trim().split(/\s+/).filter(Boolean);
   const letters = parts.length > 1 ? parts[0][0] + parts[1][0] : (parts[0] || '?').slice(0, 2);
@@ -4018,6 +4047,13 @@ class ChatAssistantMessenger extends HTMLElement {
     this._notice = '';
     this._qr = {};
     this._qrTimer = null;
+    this._reply = null;
+    this._attach = null;
+    this._attachUrl = null;
+    this._rec = null;
+    this._sending = false;
+    this._jumped = false;
+    this._search = null;
     this.onUnreadChange = null;
     this._onReady = () => this._reload();
     this._onVisibility = () => {
@@ -4043,6 +4079,8 @@ class ChatAssistantMessenger extends HTMLElement {
     document.removeEventListener('visibilitychange', this._onVisibility);
     clearInterval(this._qrTimer);
     this._qrTimer = null;
+    this._stopRec(true);
+    this._setAttach(null);
     if (this._resizeObserver) this._resizeObserver.disconnect();
     this._started = false;
   }
@@ -4179,6 +4217,11 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _appendMessage(msg) {
     if (msg.id === null || msg.id === undefined) return;
+    if (this._jumped) {
+      // An older part of the chat is shown; the new message waits behind ↓
+      this.shadowRoot.querySelector('.to-latest').classList.add('new');
+      return;
+    }
     if (this._messages.some((m) => String(m.id) === String(msg.id))) return;
     this._messages.push(msg);
     this._messages.sort((a, b) => this._msgSort(a) - this._msgSort(b));
@@ -4203,6 +4246,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._open = chat;
     this._messages = [];
     this._noMore = false;
+    this._resetChatState();
     this.shadowRoot.querySelector('.wrap').dataset.mode = 'chat';
     this._renderHeader();
     this._renderList();
@@ -4213,9 +4257,21 @@ class ChatAssistantMessenger extends HTMLElement {
     if (input && window.matchMedia('(pointer: fine)').matches) input.focus();
   }
 
+  _resetChatState() {
+    this._stopRec(true);
+    this._reply = null;
+    this._setAttach(null);
+    this._closeSearch();
+    this._setJumped(false);
+    const input = this.shadowRoot.querySelector('textarea');
+    if (input) { input.value = ''; this._autoGrow(input); }
+    this._renderComposer();
+  }
+
   _closeChat() {
     this._open = null;
     this._messages = [];
+    this._resetChatState();
     this.shadowRoot.querySelector('.wrap').dataset.mode = 'list';
     this._renderHeader();
     this._renderList();
@@ -4237,6 +4293,7 @@ class ChatAssistantMessenger extends HTMLElement {
       if (this._open !== chat) return;
       this._messages = res.messages || [];
       this._noMore = this._messages.length < 40;
+      this._setJumped(false);
       this._renderMessages(scrollToEnd);
     } catch (err) {
       this._toast(`Nachrichten konnten nicht geladen werden: ${(err && err.message) || ''}`);
@@ -4276,31 +4333,379 @@ class ChatAssistantMessenger extends HTMLElement {
     const chat = this._open;
     const input = this.shadowRoot.querySelector('textarea');
     const text = (input.value || '').trim();
-    if (!chat || !text) return;
-    const button = this.shadowRoot.querySelector('.send');
-    button.disabled = true;
+    if (!chat || this._sending) return;
+    if (this._attach) {
+      const file = this._attach;
+      const ok = await this._upload(file, { caption: text });
+      if (ok && this._open === chat) {
+        input.value = '';
+        this._autoGrow(input);
+        this._setAttach(null);
+      }
+      return;
+    }
+    if (!text) return;
+    this._sending = true;
+    this._renderComposer();
     try {
-      const res = await this._hass.callWS({
-        type: 'chatassistant/messenger/send',
-        module: chat.module,
-        chat_id: String(chat.id),
-        text,
-      });
+      const req = { type: 'chatassistant/messenger/send', module: chat.module, chat_id: String(chat.id), text };
+      if (this._reply) req.reply_to = String(this._reply.id);
+      const res = await this._hass.callWS(req);
       input.value = '';
       this._autoGrow(input);
+      this._setReply(null);
       if (res && res.message && res.message.id != null) {
         this._onEvent({ type: 'sent', module: chat.module, message: res.message });
       }
     } catch (err) {
       this._toast(`Senden fehlgeschlagen: ${(err && err.message) || ''}`);
     } finally {
-      button.disabled = false;
+      this._sending = false;
+      this._renderComposer();
     }
   }
 
-  _toast(text) {
+  async _upload(file, { caption = '', voice = false } = {}) {
+    const chat = this._open;
+    if (!chat || !file) return false;
+    if (file.size > CA_MSG_UPLOAD_MAX) {
+      this._toast('Die Datei ist zu groß (höchstens 15 MB).');
+      return false;
+    }
+    this._sending = true;
+    this._renderComposer();
+    this._toast(voice ? 'Sprachnachricht wird gesendet …' : 'Wird gesendet …', true);
+    const form = new FormData();
+    form.append('file', file, file.name || (voice ? 'voice.webm' : 'datei'));
+    if (caption) form.append('caption', caption);
+    if (this._reply) form.append('reply_to', String(this._reply.id));
+    if (voice) form.append('voice', '1');
+    try {
+      const resp = await this._hass.fetchWithAuth(
+        `/api/chatassistant/messenger/upload/${encodeURIComponent(chat.module)}/${encodeURIComponent(String(chat.id))}`,
+        { method: 'POST', body: form }
+      );
+      let res = null;
+      try { res = await resp.json(); } catch (err) { res = null; }
+      if (!resp.ok) throw new Error((res && res.message) || `HTTP ${resp.status}`);
+      this._hideToast();
+      this._setReply(null);
+      if (res && res.message && res.message.id != null) {
+        this._onEvent({ type: 'sent', module: chat.module, message: res.message });
+      }
+      return true;
+    } catch (err) {
+      this._toast(`Senden fehlgeschlagen: ${(err && err.message) || ''}`);
+      return false;
+    } finally {
+      this._sending = false;
+      this._renderComposer();
+    }
+  }
+
+  // ---- answer, attachment, voice recording -------------------------------
+
+  _msgById(id) {
+    return this._messages.find((m) => String(m.id) === String(id));
+  }
+
+  _msgPreview(m) {
+    if (!m) return '';
+    const label = m.media ? (CA_MSG_MEDIA_LABELS[m.media] || '📎') : '';
+    if (m.file && m.file.name && m.media === 'document') return `📎 ${m.file.name}${m.text ? ` ${m.text}` : ''}`;
+    return [label, m.text || ''].filter(Boolean).join(' ');
+  }
+
+  _setReply(m) {
+    this._reply = m ? { id: m.id, text: this._msgPreview(m).slice(0, 200), sender: m.out ? 'Du' : (m.sender || this._open?.name || '') } : null;
+    const bar = this.shadowRoot.querySelector('.reply-bar');
+    bar.hidden = !this._reply;
+    bar.innerHTML = this._reply ? `
+      <div class="bar-text"><strong>↩ ${caEscape(this._reply.sender || 'Antwort')}</strong><span>${caEscape(this._reply.text || '…')}</span></div>
+      <button type="button" class="icon-btn" data-act="cancel-reply" aria-label="Antwort abbrechen">✕</button>` : '';
+    if (m) {
+      const input = this.shadowRoot.querySelector('textarea');
+      if (input) input.focus();
+    }
+  }
+
+  _setAttach(file) {
+    if (this._attachUrl) { URL.revokeObjectURL(this._attachUrl); this._attachUrl = null; }
+    this._attach = file || null;
+    const bar = this.shadowRoot.querySelector('.attach-bar');
+    if (!bar) return;
+    bar.hidden = !file;
+    if (!file) { bar.innerHTML = ''; this._renderComposer(); return; }
+    const isImage = /^image\/(jpeg|png|webp|gif)$/.test(file.type);
+    if (isImage) this._attachUrl = URL.createObjectURL(file);
+    bar.innerHTML = `
+      ${isImage ? `<img class="thumb" alt="" src="${caEscape(this._attachUrl)}">` : '<span class="file-icon">📎</span>'}
+      <div class="bar-text"><strong>${caEscape(file.name || 'Bild')}</strong><span>${caEscape(caMsgSize(file.size))} · Text wird als Bildunterschrift gesendet</span></div>
+      <button type="button" class="icon-btn" data-act="cancel-attach" aria-label="Anhang entfernen">✕</button>`;
+    this._renderComposer();
+  }
+
+  _canRecord() {
+    return !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  }
+
+  _renderComposer() {
+    const root = this.shadowRoot;
+    const send = root.querySelector('.send');
+    const input = root.querySelector('textarea');
+    const composer = root.querySelector('.composer');
+    const recBar = root.querySelector('.rec-bar');
+    if (!send || !input) return;
+    const recording = !!this._rec;
+    recBar.hidden = !recording;
+    composer.classList.toggle('recording', recording);
+    const mic = !this._attach && !(input.value || '').trim() && this._canRecord();
+    send.dataset.mode = mic ? 'mic' : 'send';
+    send.textContent = this._sending ? '…' : (mic ? '🎤' : '➤');
+    send.setAttribute('aria-label', mic ? 'Sprachnachricht aufnehmen' : 'Senden');
+    send.disabled = this._sending;
+    root.querySelector('.attach').disabled = this._sending;
+  }
+
+  async _startRec() {
+    if (this._rec || this._sending || !this._open) return;
+    if (!this._canRecord()) { this._toast('Aufnehmen wird von diesem Browser nicht unterstützt.'); return; }
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      this._toast('Kein Zugriff auf das Mikrofon (Freigabe im Browser/der App erlauben).');
+      return;
+    }
+    const type = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
+    let recorder;
+    try {
+      recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    } catch (err) {
+      stream.getTracks().forEach((t) => t.stop());
+      this._toast('Aufnahme konnte nicht gestartet werden.');
+      return;
+    }
+    const chat = this._open;
+    const rec = { recorder, stream, chunks: [], start: Date.now(), cancel: false, timer: null };
+    recorder.ondataavailable = (ev) => { if (ev.data && ev.data.size) rec.chunks.push(ev.data); };
+    recorder.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      clearInterval(rec.timer);
+      if (this._rec === rec) this._rec = null;
+      this._renderComposer();
+      if (rec.cancel || !rec.chunks.length || this._open !== chat) return;
+      const mime = (recorder.mimeType || type || 'audio/webm').split(';')[0];
+      const ext = mime.includes('mp4') ? 'm4a' : (mime.includes('ogg') ? 'ogg' : 'webm');
+      this._upload(new File(rec.chunks, `voice.${ext}`, { type: mime }), { voice: true });
+    };
+    this._rec = rec;
+    const clock = this.shadowRoot.querySelector('.rec-time');
+    const tick = () => {
+      const ms = Date.now() - rec.start;
+      const sec = Math.floor(ms / 1000);
+      clock.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+      if (ms >= CA_MSG_REC_MAX_MS) this._stopRec(false);
+    };
+    tick();
+    rec.timer = setInterval(tick, 500);
+    recorder.start(1000);
+    this._renderComposer();
+  }
+
+  _stopRec(cancel) {
+    const rec = this._rec;
+    if (!rec) return;
+    rec.cancel = cancel;
+    try {
+      if (rec.recorder.state !== 'inactive') rec.recorder.stop();
+      else rec.recorder.onstop();
+    } catch (err) {
+      rec.stream.getTracks().forEach((t) => t.stop());
+      clearInterval(rec.timer);
+      this._rec = null;
+      this._renderComposer();
+    }
+  }
+
+  // ---- media playback and downloads ---------------------------------------
+
+  _mediaPath(m) {
+    return `/api/chatassistant/messenger/media/${m.module}/${m.chat_id}/${m.id}`;
+  }
+
+  async _signedMedia(path) {
+    if (this._mediaUrls.has(path)) return this._mediaUrls.get(path);
+    const res = await this._hass.callWS({ type: 'auth/sign_path', path, expires: 86400 });
+    this._mediaUrls.set(path, res.path);
+    return res.path;
+  }
+
+  async _play(button) {
+    const path = button.dataset.media;
+    button.disabled = true;
+    try {
+      const url = await this._signedMedia(path);
+      const el = document.createElement(button.dataset.kind === 'video' ? 'video' : 'audio');
+      el.controls = true;
+      el.autoplay = true;
+      el.preload = 'auto';
+      if (el.tagName === 'VIDEO') { el.playsInline = true; el.className = 'video'; } else { el.className = 'audio'; }
+      el.onerror = () => {
+        this._mediaUrls.delete(path);
+        const note = document.createElement('div');
+        note.className = 'media';
+        note.textContent = `${button.dataset.label || '📎'} nicht verfügbar (zu groß oder nur am Handy)`;
+        el.replaceWith(note);
+      };
+      el.src = url;
+      button.replaceWith(el);
+    } catch (err) {
+      button.disabled = false;
+      this._toast('Konnte nicht geladen werden.');
+    }
+  }
+
+  async _download(link) {
+    try {
+      const url = await this._signedMedia(link.dataset.media);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = link.dataset.name || 'datei';
+      a.rel = 'noopener';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+    } catch (err) {
+      this._toast('Datei konnte nicht geladen werden.');
+    }
+  }
+
+  // ---- search and jumping -------------------------------------------------
+
+  _openSearch() {
+    if (!this._open) return;
+    const bar = this.shadowRoot.querySelector('.search-bar');
+    bar.hidden = false;
+    const input = bar.querySelector('input');
+    input.focus();
+    input.select();
+  }
+
+  _closeSearch() {
+    this._search = null;
+    const root = this.shadowRoot;
+    const bar = root.querySelector('.search-bar');
+    if (!bar) return;
+    bar.hidden = true;
+    root.querySelector('.results').hidden = true;
+    root.querySelector('.msgs').hidden = false;
+  }
+
+  async _runSearch(query) {
+    const chat = this._open;
+    const q = String(query || '').trim();
+    if (!chat) return;
+    if (q.length < 2) { this._toast('Bitte mindestens 2 Zeichen eingeben.'); return; }
+    this._search = { query: q, results: null };
+    this._renderResults();
+    try {
+      const res = await this._hass.callWS({ type: 'chatassistant/messenger/search', module: chat.module, chat_id: String(chat.id), query: q, limit: 50 });
+      if (this._open !== chat || !this._search || this._search.query !== q) return;
+      this._search.results = res.messages || [];
+    } catch (err) {
+      if (!this._search) return;
+      this._search.results = [];
+      this._search.error = (err && err.message) || 'Fehler';
+    }
+    this._renderResults();
+  }
+
+  _renderResults() {
+    const root = this.shadowRoot;
+    const box = root.querySelector('.results');
+    const msgs = root.querySelector('.msgs');
+    const search = this._search;
+    box.hidden = !search;
+    msgs.hidden = !!search;
+    if (!search) return;
+    if (!search.results) { box.innerHTML = '<div class="hint">Suche läuft …</div>'; return; }
+    if (search.error) { box.innerHTML = `<div class="hint">Suche fehlgeschlagen: ${caEscape(search.error)}</div>`; return; }
+    if (!search.results.length) { box.innerHTML = `<div class="hint">Nichts gefunden für „${caEscape(search.query)}“.</div>`; return; }
+    const note = this._open && this._open.module === 'whatsapp' ? '<div class="hint small">WhatsApp: durchsucht die letzten 1000 Nachrichten.</div>' : (this._open && this._open.module === 'signal' ? '<div class="hint small">Signal: durchsucht den hier gespeicherten Verlauf.</div>' : '');
+    box.innerHTML = `<div class="hits-count">${search.results.length} Treffer</div>` + search.results.map((m, i) => `
+      <div class="hit" data-idx="${i}" role="button" tabindex="0">
+        <div class="row"><span class="name">${caEscape(m.out ? 'Du' : (m.sender || this._open.name || ''))}</span><span class="time">${caEscape(caMsgTime(m.ts, true))}</span></div>
+        <div class="hit-text">${caMsgHighlight(this._msgPreview(m), search.query)}</div>
+      </div>`).join('') + note;
+  }
+
+  _setJumped(on) {
+    this._jumped = !!on;
+    const btn = this.shadowRoot.querySelector('.to-latest');
+    if (!btn) return;
+    btn.hidden = !this._jumped;
+    if (!this._jumped) btn.classList.remove('new');
+  }
+
+  async _jumpTo(hit) {
+    const chat = this._open;
+    if (!chat || !hit) return;
+    this._search = null;
+    this._renderResults();
+    if (this._msgById(hit.id)) { this._highlight(hit.id); return; }
+    const box = this.shadowRoot.querySelector('.msgs');
+    box.dataset.loading = '1';
+    try {
+      const res = await this._hass.callWS({
+        type: 'chatassistant/messenger/messages',
+        module: chat.module,
+        chat_id: String(chat.id),
+        limit: 40,
+        before: hit.anchor ?? hit.cursor ?? hit.id,
+      });
+      if (this._open !== chat) return;
+      this._messages = res.messages || [];
+      this._noMore = this._messages.length < 40;
+      this._setJumped(true);
+      this._renderMessages(false);
+      this._highlight(hit.id);
+    } catch (err) {
+      this._toast('Die Nachricht konnte nicht geladen werden.');
+    } finally {
+      delete box.dataset.loading;
+    }
+  }
+
+  async _scrollToMessage(id) {
+    for (let page = 0; page < 10 && !this._msgById(id) && !this._noMore; page += 1) {
+      const before = this._messages.length;
+      await this._loadOlder();
+      if (this._messages.length === before) break;
+    }
+    if (this._msgById(id)) this._highlight(id);
+    else this._toast('Die zitierte Nachricht ist nicht mehr geladen.');
+  }
+
+  _highlight(id) {
+    const box = this.shadowRoot.querySelector('.msgs');
+    const el = Array.from(box.querySelectorAll('.msg[data-id]')).find((x) => x.dataset.id === String(id));
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    el.classList.remove('flash');
+    void el.offsetWidth;
+    el.classList.add('flash');
+  }
+
+  _hideToast() {
+    const el = this.shadowRoot.querySelector('.toast');
+    el.classList.remove('show');
+  }
+
+  _toast(text, info = false) {
     const el = this.shadowRoot.querySelector('.toast');
     el.textContent = text;
+    el.classList.toggle('info', !!info);
     el.classList.add('show');
     clearTimeout(this._toastTimer);
     this._toastTimer = setTimeout(() => el.classList.remove('show'), 4000);
@@ -4440,6 +4845,57 @@ class ChatAssistantMessenger extends HTMLElement {
           background: var(--error-color, #db4437); color: #fff; font-size: 0.85rem; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 90%; }
         .toast.show { opacity: 1; }
         .msgs[data-loading]::before { content: '…'; align-self: center; color: var(--secondary-text-color); }
+        .toast.info { background: var(--primary-color); color: var(--text-primary-color, #fff); }
+        .chat-pane { position: relative; }
+        .chat-head .head-main { flex: 1; min-width: 0; }
+        .search-bar { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.25));
+          background: var(--card-background-color, #1c1c1c); }
+        .search-bar[hidden], .results[hidden], .msgs[hidden], .reply-bar[hidden], .attach-bar[hidden], .rec-bar[hidden], .to-latest[hidden] { display: none !important; }
+        .msg-search { flex: 1; min-width: 0; padding: 8px 12px; border-radius: 20px; border: 1px solid var(--divider-color, rgba(127,127,127,.3));
+          background: var(--secondary-background-color, transparent); color: inherit; font: inherit; }
+        .results { flex: 1; overflow-y: auto; }
+        .hits-count { padding: 8px 12px 4px; font-size: 0.75rem; color: var(--secondary-text-color); }
+        .hit { padding: 8px 12px; cursor: pointer; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.12)); }
+        .hit:hover { background: rgba(127,127,127,.08); }
+        .hit-text { font-size: 0.85rem; color: var(--secondary-text-color); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        mark { background: color-mix(in srgb, var(--primary-color) 35%, transparent); color: inherit; border-radius: 2px; }
+        .hint.small { padding: 10px 16px; font-size: 0.75rem; }
+        .msg { position: relative; }
+        .msg.flash { animation: ca-flash 1.6s ease-out; }
+        @keyframes ca-flash { 0%, 40% { box-shadow: 0 0 0 3px var(--primary-color); } 100% { box-shadow: 0 1px 1px rgba(0,0,0,.12); } }
+        .msg .reply-btn { position: absolute; top: 2px; width: 30px; height: 30px; border: none; border-radius: 50%; cursor: pointer; font-size: 0.9rem;
+          background: var(--card-background-color, #2a2a2a); color: var(--secondary-text-color); box-shadow: 0 1px 3px rgba(0,0,0,.25); opacity: 0; transition: opacity .15s; }
+        .msg:not(.out) .reply-btn { right: -36px; }
+        .msg.out .reply-btn { left: -36px; }
+        .msg:hover .reply-btn, .msg:focus-within .reply-btn { opacity: 1; }
+        @media (pointer: coarse) { .msg .reply-btn { opacity: .55; } }
+        .quote { margin: 2px 0 4px; padding: 4px 8px; border-left: 3px solid var(--primary-color); border-radius: 6px; background: rgba(127,127,127,.14);
+          font-size: 0.8rem; cursor: pointer; display: flex; flex-direction: column; overflow: hidden; }
+        .quote strong { color: var(--primary-color); font-size: 0.75rem; }
+        .quote span { color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .msg .play { display: flex; align-items: center; gap: 6px; margin: 2px 0 4px; padding: 8px 12px; min-height: 40px; border: none; border-radius: 18px; cursor: pointer;
+          background: rgba(127,127,127,.18); color: inherit; font: inherit; font-size: 0.85rem; }
+        .msg audio.audio { display: block; width: min(280px, 62vw); height: 40px; margin: 2px 0 4px; }
+        .msg video.video { display: block; max-width: 100%; max-height: 360px; border-radius: 8px; margin: 2px 0 4px; background: #000; }
+        .msg a.file { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; padding: 8px 10px; border-radius: 8px; background: rgba(127,127,127,.14);
+          color: inherit; text-decoration: none; cursor: pointer; }
+        .msg a.file small { color: var(--secondary-text-color); }
+        .reply-bar, .attach-bar, .rec-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--divider-color, rgba(127,127,127,.25));
+          background: var(--card-background-color, #1c1c1c); }
+        .bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 0.8rem; border-left: 3px solid var(--primary-color); padding-left: 8px; }
+        .bar-text strong { color: var(--primary-color); }
+        .bar-text span { color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .attach-bar .thumb { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; }
+        .attach-bar .file-icon { font-size: 1.4rem; }
+        .rec-bar .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--error-color, #db4437); animation: ca-blink 1s infinite; }
+        @keyframes ca-blink { 50% { opacity: .2; } }
+        .rec-bar .rec-time { flex: 1; font-variant-numeric: tabular-nums; }
+        .rec-bar .rec-send { width: 44px; height: 44px; border: none; border-radius: 50%; background: var(--primary-color); color: var(--text-primary-color, #fff); font-size: 1.1rem; cursor: pointer; }
+        .composer.recording { display: none !important; }
+        .composer .attach { flex: none; }
+        .to-latest { position: absolute; right: 14px; bottom: 76px; z-index: 2; padding: 8px 14px; border: none; border-radius: 18px; cursor: pointer;
+          background: var(--card-background-color, #2a2a2a); color: var(--primary-text-color); box-shadow: 0 2px 6px rgba(0,0,0,.3); font: inherit; font-size: 0.85rem; }
+        .to-latest.new::after { content: ' •'; color: var(--primary-color); font-weight: 700; }
       </style>
       <div class="wrap" data-mode="list">
         <section class="list-pane">
@@ -4453,10 +4909,26 @@ class ChatAssistantMessenger extends HTMLElement {
         </section>
         <section class="chat-pane">
           <div class="chat-head"></div>
+          <div class="search-bar" hidden>
+            <input class="msg-search" type="search" placeholder="Im Chat suchen – Enter" aria-label="Im Chat suchen" enterkeyhint="search">
+            <button type="button" class="icon-btn search-close" aria-label="Suche schließen">✕</button>
+          </div>
           <div class="msgs"></div>
+          <div class="results" hidden></div>
+          <button type="button" class="to-latest" hidden>↓ Neueste</button>
+          <div class="reply-bar" hidden></div>
+          <div class="attach-bar" hidden></div>
+          <div class="rec-bar" hidden>
+            <button type="button" class="icon-btn" data-act="rec-cancel" aria-label="Aufnahme verwerfen">🗑️</button>
+            <span class="rec-dot"></span>
+            <span class="rec-time">0:00</span>
+            <button type="button" class="rec-send" data-act="rec-send" aria-label="Sprachnachricht senden">➤</button>
+          </div>
           <form class="composer">
+            <button type="button" class="icon-btn attach" title="Foto, Video oder Datei senden" aria-label="Anhang senden">📎</button>
+            <input type="file" class="file-input" hidden>
             <textarea rows="1" placeholder="Nachricht" aria-label="Nachricht"></textarea>
-            <button class="send" type="submit" aria-label="Senden">➤</button>
+            <button class="send" type="button" aria-label="Senden">➤</button>
           </form>
         </section>
         <div class="toast"></div>
@@ -4475,11 +4947,47 @@ class ChatAssistantMessenger extends HTMLElement {
     });
     root.querySelector('.chat-head').addEventListener('click', (ev) => {
       if (ev.target.closest('.back')) this._closeChat();
+      else if (ev.target.closest('.search-toggle')) this._openSearch();
+    });
+    const searchInput = root.querySelector('.msg-search');
+    searchInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') { ev.preventDefault(); this._runSearch(searchInput.value); }
+      else if (ev.key === 'Escape') this._closeSearch();
+    });
+    root.querySelector('.search-close').addEventListener('click', () => this._closeSearch());
+    root.querySelector('.results').addEventListener('click', (ev) => {
+      const hit = ev.target.closest('.hit');
+      if (hit && this._search && this._search.results) this._jumpTo(this._search.results[Number(hit.dataset.idx)]);
+    });
+    root.querySelector('.to-latest').addEventListener('click', () => this._loadMessages(true));
+    root.querySelector('.chat-pane').addEventListener('click', (ev) => {
+      const act = ev.target.closest('[data-act]');
+      if (!act) return;
+      const name = act.dataset.act;
+      if (name === 'cancel-reply') this._setReply(null);
+      else if (name === 'cancel-attach') this._setAttach(null);
+      else if (name === 'rec-cancel') this._stopRec(true);
+      else if (name === 'rec-send') this._stopRec(false);
     });
     const form = root.querySelector('.composer');
     const input = root.querySelector('textarea');
+    const fileInput = root.querySelector('.file-input');
     form.addEventListener('submit', (ev) => { ev.preventDefault(); this._send(); });
-    input.addEventListener('input', () => this._autoGrow(input));
+    root.querySelector('.send').addEventListener('click', () => {
+      if (root.querySelector('.send').dataset.mode === 'mic') this._startRec();
+      else this._send();
+    });
+    root.querySelector('.attach').addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', () => {
+      const file = fileInput.files && fileInput.files[0];
+      fileInput.value = '';
+      if (file) this._setAttach(file);
+    });
+    input.addEventListener('paste', (ev) => {
+      const file = Array.from((ev.clipboardData && ev.clipboardData.files) || []).find((f) => f.type.startsWith('image/'));
+      if (file) { ev.preventDefault(); this._setAttach(file); }
+    });
+    input.addEventListener('input', () => { this._autoGrow(input); this._renderComposer(); });
     input.addEventListener('keydown', (ev) => {
       if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && window.matchMedia('(pointer: fine)').matches) {
         ev.preventDefault();
@@ -4490,7 +4998,21 @@ class ChatAssistantMessenger extends HTMLElement {
     msgs.addEventListener('scroll', () => { if (msgs.scrollTop < 60) this._loadOlder(); });
     msgs.addEventListener('click', (ev) => {
       const img = ev.target.closest('img.photo');
-      if (img && img.src) window.open(img.src, '_blank', 'noopener');
+      if (img && img.src) { window.open(img.src, '_blank', 'noopener'); return; }
+      const replyBtn = ev.target.closest('.reply-btn');
+      if (replyBtn) { this._setReply(this._msgById(replyBtn.closest('.msg').dataset.id)); return; }
+      const quote = ev.target.closest('.quote');
+      if (quote) { this._scrollToMessage(quote.dataset.reply); return; }
+      const play = ev.target.closest('button.play');
+      if (play) { this._play(play); return; }
+      const file = ev.target.closest('a.file');
+      if (file) { ev.preventDefault(); this._download(file); }
+    });
+    msgs.addEventListener('dblclick', (ev) => {
+      const el = ev.target.closest('.msg[data-id]');
+      if (el && !ev.target.closest('a, button, audio, video') && this._open && this._open.kind !== 'channel') {
+        this._setReply(this._msgById(el.dataset.id));
+      }
     });
     this._resizeObserver = new ResizeObserver((entries) => {
       const width = entries[0].contentRect.width;
@@ -4499,6 +5021,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._resizeObserver.observe(this);
     this._renderHeader();
     this._renderMessages(true);
+    this._renderComposer();
   }
 
   _syncQr() {
@@ -4594,10 +5117,28 @@ class ChatAssistantMessenger extends HTMLElement {
     head.innerHTML = `
       <button class="icon-btn back" aria-label="Zurück">‹</button>
       <div class="avatar" style="background:${caMsgAvatarColor(chat.name)}">${caEscape(caMsgInitials(chat.name))}</div>
-      <div style="min-width:0">
+      <div class="head-main">
         <div class="name">${caEscape(chat.name || 'Unbekannt')}</div>
         <div class="sub">${caEscape([info.label, kind].filter(Boolean).join(' · '))}</div>
-      </div>`;
+      </div>
+      <button class="icon-btn search-toggle" title="Im Chat suchen" aria-label="Im Chat suchen">🔍</button>`;
+  }
+
+  _mediaHtml(m) {
+    if (!m.media) return '';
+    const path = caEscape(this._mediaPath(m));
+    if (m.media === 'photo' || m.media === 'sticker') {
+      return `<img class="photo" alt="Foto" loading="lazy" data-media="${path}">`;
+    }
+    const label = CA_MSG_MEDIA_LABELS[m.media] || '📎 Anhang';
+    if (m.media === 'voice' || m.media === 'audio' || m.media === 'video') {
+      const name = m.media === 'audio' && m.file && m.file.name ? ` · ${caEscape(m.file.name)}` : '';
+      return `<button type="button" class="play" data-media="${path}" data-kind="${m.media === 'video' ? 'video' : 'audio'}" data-label="${caEscape(label)}">▶ ${caEscape(label)}${name}</button>`;
+    }
+    const file = m.file || {};
+    const name = file.name || label.replace(/^📎 /, '');
+    const size = caMsgSize(file.size);
+    return `<a class="file" href="#" data-media="${path}" data-name="${caEscape(file.name || 'datei')}">📎 <span>${caEscape(name)}</span>${size ? ` <small>${caEscape(size)}</small>` : ''} <small>⬇</small></a>`;
   }
 
   _renderMessages(scrollToEnd) {
@@ -4609,6 +5150,7 @@ class ChatAssistantMessenger extends HTMLElement {
       return;
     }
     composer.style.display = this._open.kind === 'channel' ? 'none' : '';
+    this._renderComposer();
     const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
     const showSender = this._open.kind === 'group';
     let lastDay = '';
@@ -4620,9 +5162,12 @@ class ChatAssistantMessenger extends HTMLElement {
         parts.push(`<div class="day">${caEscape(caMsgDayLabel(d))}</div>`);
         lastDay = day;
       }
-      const media = m.media === 'photo' || m.media === 'sticker'
-        ? `<img class="photo" alt="Foto" loading="lazy" data-media="${caEscape(`/api/chatassistant/messenger/media/${m.module}/${m.chat_id}/${m.id}`)}">`
-        : (m.media ? `<div class="media">${{ voice: '🎤 Sprachnachricht', video: '🎬 Video', audio: '🎵 Audio', document: '📎 Datei', other: '📎 Anhang' }[m.media] || '📎'}</div>` : '');
+      const media = this._mediaHtml(m);
+      const quote = m.reply && m.reply.id != null ? `
+          <div class="quote" data-reply="${caEscape(String(m.reply.id))}" role="button" tabindex="0">
+            <strong>${caEscape(m.reply.sender || 'Antwort auf')}</strong><span>${caEscape(m.reply.text || 'Nachricht')}</span>
+          </div>` : '';
+      const canReply = this._open.kind !== 'channel';
       const ticks = m.out ? (m.read ? ' <span class="read">✓✓</span>' : ' ✓') : '';
       const link = m.link && caMsgSafeUrl(m.link.url) ? m.link : null;
       const preview = link ? `
@@ -4633,12 +5178,14 @@ class ChatAssistantMessenger extends HTMLElement {
             ${link.description ? `<span class="preview-desc">${caEscape(link.description)}</span>` : ''}
           </a>` : '';
       parts.push(`
-        <div class="msg ${m.out ? 'out' : ''}">
+        <div class="msg ${m.out ? 'out' : ''}" data-id="${caEscape(String(m.id))}">
           ${showSender && !m.out && m.sender ? `<div class="sender" style="color:${caMsgAvatarColor(m.sender)}">${caEscape(m.sender)}</div>` : ''}
+          ${quote}
           ${media}
           ${m.text ? `<span>${caMsgFormatText(m.text, m.links)}</span>` : ''}
           ${preview}
           <span class="meta">${caEscape(caMsgTime(m.ts, false))}${ticks}</span>
+          ${canReply ? '<button type="button" class="reply-btn" title="Antworten" aria-label="Antworten">↩</button>' : ''}
         </div>`);
     }
     box.innerHTML = parts.join('') || '<div class="empty">Noch keine Nachrichten.</div>';
@@ -4662,7 +5209,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.5.1 geladen ',
+    '%c CHATASSISTANT %c v2.6.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

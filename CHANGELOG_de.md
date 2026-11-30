@@ -4,6 +4,22 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.6.0] - 2026-11-30
+
+### ✨ Neu: Fotos, Sprachnachrichten, Antworten und Suche im Reiter `💬 Chats`
+Für Telegram, WhatsApp und Signal gleichermaßen:
+* **📎 Fotos, Videos und Dateien senden** (bis 15 MB), auch per Einfügen (Strg+V); der eingegebene Text wird zur Bildunterschrift.
+* **🎤 Sprachnachrichten aufnehmen:** Bei leerem Eingabefeld wird ➤ zum Mikrofon (höchstens 5 Minuten, 🗑️ verwirft). Die Aufnahme wird mit ffmpeg in das Format des Messengers umgewandelt (Opus/Ogg für Telegram und WhatsApp, AAC für Signal) und erscheint dort als echte Sprachnachricht mit Dauer. Ohne ffmpeg geht sie als Audiodatei raus.
+* **Empfangene Sprachnachrichten, Audio und Videos abspielen** (▶) und **Dateien herunterladen** (⬇, mit Name und Größe).
+* **↩ Antworten** auf eine Nachricht (Knopf am Rand, am PC Doppelklick); Zitate werden angezeigt und springen beim Antippen zur Originalnachricht, ältere Nachrichten werden dafür nachgeladen.
+* **🔍 Suche im Verlauf** eines Chats mit hervorgehobenen Treffern; ein Treffer springt an die Stelle im Verlauf, „↓ Neueste“ führt zurück. Telegram sucht auf dem Server, WhatsApp in den letzten 1000 Nachrichten, Signal im lokalen Verlauf.
+* Signal: gesendete Fotos und Dateien bleiben sichtbar (lokale Kopie der letzten 200 in `.storage/chatassistant.signal_media`), Zitate werden auch beim Empfang erkannt.
+
+### 🔒 Sicherheit
+* Anhänge werden nur als Bild, Audio oder Video direkt angezeigt; alles andere (z. B. HTML-Dateien) nur als Download, mit `nosniff` und Sandbox-CSP. Upload und Medien nur für Administratoren.
+
+---
+
 ## [2.5.1] - 2026-11-24
 
 ### 🐛 Fehlerbehebungen (Telegram im Chats-Reiter)

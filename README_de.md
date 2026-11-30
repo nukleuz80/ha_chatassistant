@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.5.1-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.6.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -175,6 +175,14 @@ Signal duldet den Open-Source-Client signal-cli; er ist weit verbreitet (auch di
 3. Neue Chats: Der ✏️-Knopf in der Chatliste startet einen Chat mit jeder Nummer, die Signal nutzt.
 
 Signal speichert keinen Verlauf auf dem Server: Die Chats beginnen mit der Verbindung und liegen lokal in `.storage/chatassistant.signal_history` (500 Nachrichten pro Chat). Selbstlöschende Nachrichten werden auch hier gelöscht; Einmal-Ansicht-Medien bleiben auf dem Handy.
+
+### Im Chat: Fotos, Sprachnachrichten, Antworten, Suche (seit v2.6.0)
+Gilt für alle drei Messenger:
+* **📎 Anhang:** Foto, Video oder Datei auswählen (bis 15 MB) oder ein Bild mit Strg+V einfügen. Der Text im Eingabefeld wird zur Bildunterschrift.
+* **🎤 Sprachnachricht:** Ist das Eingabefeld leer, wird der Senden-Knopf zum Mikrofon. Tippen startet die Aufnahme, ➤ sendet, 🗑️ verwirft (höchstens 5 Minuten). Home Assistant wandelt die Aufnahme mit ffmpeg um (Opus für Telegram/WhatsApp, AAC für Signal), damit sie dort als echte Sprachnachricht erscheint. Das Mikrofon braucht HTTPS bzw. die Companion-App.
+* **Empfangene Medien:** Sprachnachrichten, Audio und Videos spielen direkt im Chat (▶), Dateien lassen sich herunterladen (⬇). Dateien, die ein Browser ausführen könnte, kommen nur als Download.
+* **↩ Antworten:** Am Rand einer Nachricht ↩ antippen (am PC: Doppelklick). Zitate in Nachrichten sind anklickbar und springen zur Originalnachricht.
+* **🔍 Suche:** Im Chat-Kopf; Treffer antippen springt an die Stelle im Verlauf, „↓ Neueste“ führt zurück. Telegram durchsucht den ganzen Verlauf auf dem Server, WhatsApp die letzten 1000 Nachrichten, Signal den lokal gespeicherten Verlauf.
 
 **Datenschutz:** Telegram- und WhatsApp-Chats werden nicht gespeichert, sondern live geladen. Die Telegram-Anmeldung liegt in `.storage/chatassistant.telegram_session`, die WhatsApp-Kopplung in den Daten der WAHA-App (Teil der HA-Backups). Chats und Fotos sind **nur für Administratoren** sichtbar. Über *Abmelden und Sitzung löschen* im selben Dialog wird die Anmeldung entfernt.
 
@@ -381,7 +389,7 @@ Für Power-User, die zwei Home-Assistant-Instanzen dauerhaft über einen direkte
 1. Ordner `custom_components/chatassistant/` nach `/config/custom_components/chatassistant/` kopieren.
 2. Den Kartenordner `custom_components/chatassistant/cards/` nach `/config/www/chatassistant/` ablegen.
 3. In Home Assistant unter **Dashboards → Ressourcen** eintragen:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.5.1`
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.6.0`
    * **Typ:** `JavaScript-Modul`
 4. Home Assistant neu starten.
 

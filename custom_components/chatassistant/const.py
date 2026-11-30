@@ -113,4 +113,7 @@ SIGNAL_HISTORY_MAX_CHATS = 300
 TELEGRAM_SESSION_STORE_KEY = f"{DOMAIN}.telegram_session"
 TELEGRAM_SESSION_STORE_VERSION = 1
 MESSENGER_MEDIA_URL_PREFIX = "/api/chatassistant/messenger/media/"
-MESSENGER_MEDIA_MAX_BYTES = 10 * 1024 * 1024
+MESSENGER_MEDIA_MAX_BYTES = 20 * 1024 * 1024
+# Home Assistant accepts request bodies up to 16 MiB
+MESSENGER_UPLOAD_MAX_BYTES = 15 * 1024 * 1024
+MESSENGER_UPLOAD_URL = "/api/chatassistant/messenger/upload/{module}/{chat_id}"

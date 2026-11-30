@@ -130,6 +130,7 @@ async def ws_messages(
         vol.Required("module"): str,
         vol.Required("chat_id"): str,
         vol.Required("text"): vol.All(str, vol.Strip, vol.Length(min=1, max=MAX_TEXT)),
+        vol.Optional("reply_to"): vol.All(vol.Coerce(str), vol.Length(min=1, max=200)),
     }
 )
 @websocket_api.require_admin
@@ -141,12 +142,37 @@ async def ws_send(
     """Send a text message."""
     hub = _hub(hass)
     module = hub.get(msg["module"])
-    sent = await asyncio.wait_for(module.async_send_text(msg["chat_id"], msg["text"]), 30)
+    sent = await asyncio.wait_for(
+        module.async_send_text(msg["chat_id"], msg["text"], msg.get("reply_to")), 30
+    )
     # Other open displays show the message right away (WhatsApp reports it via
     # its own event when the gateway returns no message id)
     if sent.get("id") is not None:
         hub.emit({"type": "sent", "module": module.key, "message": sent})
     connection.send_result(msg["id"], {"message": sent})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/search",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): str,
+        vol.Required("query"): vol.All(str, vol.Strip, vol.Length(min=2, max=100)),
+        vol.Optional("limit", default=50): vol.All(int, vol.Range(min=1, max=100)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_search(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Search the messages of one chat, newest first."""
+    module = _hub(hass).get(msg["module"])
+    messages = await asyncio.wait_for(
+        module.async_search(msg["chat_id"], msg["query"], msg["limit"]), 60
+    )
+    connection.send_result(msg["id"], {"messages": messages})
 
 
 @websocket_api.websocket_command(
@@ -228,6 +254,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_chats,
         ws_messages,
         ws_send,
+        ws_search,
         ws_mark_read,
         ws_qr,
         ws_new_chat,

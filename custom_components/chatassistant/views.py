@@ -1,11 +1,13 @@
 """HTTP views for ChatAssistant (remote signaling and visitor snapshots)."""
 from __future__ import annotations
 
+import asyncio
 import logging
 from pathlib import Path
 import re
 import secrets
 from typing import TYPE_CHECKING, Any
+from urllib.parse import unquote
 
 from aiohttp import web
 
@@ -16,6 +18,8 @@ from homeassistant.core import HomeAssistant
 from .const import (
     DOMAIN,
     HEADER_AUTH_KEY,
+    MESSENGER_UPLOAD_MAX_BYTES,
+    MESSENGER_UPLOAD_URL,
     MODE_AUDIO,
     MODE_VIDEO,
     SNAPSHOT_DIR,
@@ -37,6 +41,13 @@ _MODE_FIELDS = ("call_mode", "accepted_mode", "mode")
 # Telegram: numeric ids; WhatsApp: 4912345@c.us / true_4912345@c.us_3EB0…
 _MEDIA_CHAT_RE = re.compile(r"^[A-Za-z0-9@._:-]{1,100}$")
 _MEDIA_ID_RE = re.compile(r"^[A-Za-z0-9@._:-]{1,200}$")
+# Content types the browser may render inline; everything else is a download
+# so a received file can never run as a page on the Home Assistant origin
+_INLINE_TYPES = re.compile(
+    r"^(image/(jpeg|png|webp|gif)|audio/[a-z0-9.+-]+|video/[a-z0-9.+-]+)$"
+)
+_UPLOAD_MIME_RE = re.compile(r"^[a-z]+/[a-z0-9.+-]{1,100}$")
+_MAX_CAPTION = 1024
 
 
 def _sanitize_remote_payload(data: dict[str, Any]) -> dict[str, Any]:
@@ -184,8 +195,88 @@ class ChatAssistantMessengerMediaView(HomeAssistantView):
         except Exception as err:  # noqa: BLE001 - not found / not connected
             _LOGGER.debug("Messenger media not available: %s", err)
             return web.Response(status=404)
-        return web.Response(
-            body=data,
-            content_type=content_type,
-            headers={"Cache-Control": "private, max-age=86400"},
-        )
+        content_type = (content_type or "").split(";")[0].strip().lower()
+        headers = {
+            "Cache-Control": "private, max-age=86400",
+            "X-Content-Type-Options": "nosniff",
+            "Content-Security-Policy": "default-src 'none'; sandbox",
+        }
+        if not _INLINE_TYPES.match(content_type):
+            content_type = "application/octet-stream"
+            headers["Content-Disposition"] = "attachment"
+        return web.Response(body=data, content_type=content_type, headers=headers)
+
+
+class ChatAssistantMessengerUploadView(HomeAssistantView):
+    """Send a photo, video, voice message or file from the card (admins only)."""
+
+    url = MESSENGER_UPLOAD_URL
+    name = "api:chatassistant:messenger_upload"
+    requires_auth = True
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Initialize the view."""
+        self.hass = hass
+
+    async def post(
+        self, request: web.Request, module: str, chat_id: str
+    ) -> web.Response:
+        """Read the multipart upload and hand it to the messenger module."""
+        from .messenger.base import MessengerError, OutgoingMedia, media_kind_for_mime
+
+        user = request.get("hass_user")
+        if user is None or not user.is_admin:
+            return web.Response(status=403)
+        if not _MEDIA_CHAT_RE.match(chat_id):
+            return web.Response(status=404)
+        if not request.content_type.startswith("multipart/"):
+            return self.json_message("Expected multipart/form-data", status_code=400)
+        fields: dict[str, str] = {}
+        data = b""
+        filename = "file"
+        mime = "application/octet-stream"
+        try:
+            reader = await request.multipart()
+            while (part := await reader.next()) is not None:
+                if part.name == "file":
+                    filename = re.sub(
+                        r"[^\w.() -]", "_", unquote(part.filename or "file")
+                    )[:100]
+                    mime = (part.headers.get("Content-Type") or mime).split(";")[0].lower()
+                    data = await part.read(decode=False)
+                    if len(data) > MESSENGER_UPLOAD_MAX_BYTES:
+                        return self.json_message("File too large", status_code=413)
+                elif part.name in ("caption", "reply_to", "voice"):
+                    fields[part.name] = (await part.text())[:_MAX_CAPTION]
+        except ValueError:
+            return self.json_message("Invalid upload", status_code=400)
+        if not data:
+            return self.json_message("No file", status_code=400)
+        if not _UPLOAD_MIME_RE.match(mime):
+            mime = "application/octet-stream"
+        kind = "voice" if fields.get("voice") == "1" else media_kind_for_mime(mime)
+        reply_to = fields.get("reply_to") or None
+        if reply_to is not None and not _MEDIA_ID_RE.match(reply_to):
+            return self.json_message("Invalid reply", status_code=400)
+        hub = self.hass.data[DOMAIN]["messenger_hub"]
+        try:
+            target = hub.get(module)
+            sent = await asyncio.wait_for(
+                target.async_send_media(
+                    chat_id,
+                    OutgoingMedia(data=data, filename=filename, mime=mime, kind=kind),
+                    fields.get("caption", "").strip(),
+                    reply_to,
+                ),
+                180,
+            )
+        except MessengerError as err:
+            return self.json_message(str(err), status_code=400)
+        except TimeoutError:
+            return self.json_message("Messenger did not answer", status_code=504)
+        except Exception as err:  # noqa: BLE001 - library errors (flood wait, …)
+            _LOGGER.warning("Messenger upload to %s failed: %s", module, err)
+            return self.json_message(type(err).__name__, status_code=502)
+        if sent.get("id") is not None:
+            hub.emit({"type": "sent", "module": target.key, "message": sent})
+        return self.json({"message": sent})

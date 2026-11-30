@@ -1,7 +1,9 @@
 """Telegram as the user's own account (like the phone app), via Telethon."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
+import io
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -20,7 +22,9 @@ from .base import (
     STATUS_UNAUTHORIZED,
     MessengerError,
     MessengerModule,
+    OutgoingMedia,
 )
+from .media import async_convert_voice
 
 if TYPE_CHECKING:
     from . import MessengerHub
@@ -139,6 +143,24 @@ def _text_links(msg: Any) -> list[dict[str, Any]]:
         ):
             links.append({"offset": entity.offset, "length": entity.length, "url": entity.url})
     return links
+
+
+def _file_info(msg: Any) -> dict[str, Any] | None:
+    """Name, size and type of an attachment (not for photos and stickers)."""
+    if msg.document is None or msg.sticker or msg.web_preview is not None:
+        return None
+    file = msg.file
+    return {
+        "name": str(getattr(file, "name", "") or ""),
+        "size": int(getattr(file, "size", 0) or 0),
+        "mime": str(getattr(file, "mime_type", "") or ""),
+    }
+
+
+def _reply_id(msg: Any) -> int | None:
+    header = getattr(msg, "reply_to", None)
+    value = getattr(header, "reply_to_msg_id", None) if header is not None else None
+    return int(value) if value else None
 
 
 def _chat_kind(entity: Any) -> str:
@@ -313,7 +335,20 @@ class TelegramUserModule(MessengerModule):
             except ValueError as err:
                 raise MessengerError("Unknown chat") from err
 
-    def _message_dict(self, msg: Any, chat_id: str) -> dict[str, Any]:
+    def _reply_dict(self, reply_id: int | None, quoted: Any) -> dict[str, Any] | None:
+        if reply_id is None:
+            return None
+        if quoted is None:
+            return {"id": reply_id, "text": "", "sender": ""}
+        return {
+            "id": reply_id,
+            "text": _preview(quoted)[:200],
+            "sender": "Du" if quoted.out else _display_name(quoted.sender),
+        }
+
+    def _message_dict(
+        self, msg: Any, chat_id: str, quoted: Any = None
+    ) -> dict[str, Any]:
         read_max = self._read_outbox.get(chat_id, 0)
         text = msg.message or ""
         if msg.action is not None and not text:
@@ -332,7 +367,33 @@ class TelegramUserModule(MessengerModule):
             "read": bool(msg.out and msg.id <= read_max),
             "sort": msg.id,
             "cursor": msg.id,
+            "anchor": msg.id + 1,
+            "reply": self._reply_dict(_reply_id(msg), quoted),
+            "file": _file_info(msg),
         }
+
+    async def _quoted(self, entity: Any, messages: list[Any]) -> dict[int, Any]:
+        """Fetch the messages that the given ones answer, in one request."""
+        known = {m.id: m for m in messages if m is not None}
+        wanted = {r for m in messages if m is not None and (r := _reply_id(m))}
+        missing = [r for r in wanted if r not in known]
+        if missing:
+            try:
+                fetched = await self._require_client().get_messages(entity, ids=missing)
+            except Exception as err:  # noqa: BLE001 - quotes are optional
+                _LOGGER.debug("Quoted Telegram messages not available: %s", err)
+                fetched = []
+            known.update({m.id: m for m in fetched if m is not None})
+        return {r: known.get(r) for r in wanted}
+
+    async def _dicts(
+        self, entity: Any, messages: list[Any], chat_id: str
+    ) -> list[dict[str, Any]]:
+        quoted = await self._quoted(entity, messages)
+        return [
+            self._message_dict(m, chat_id, quoted.get(_reply_id(m) or 0))
+            for m in messages
+        ]
 
     async def async_list_chats(self, limit: int) -> list[dict[str, Any]]:
         """Return the newest dialogs."""
@@ -371,14 +432,65 @@ class TelegramUserModule(MessengerModule):
         except (TypeError, ValueError) as err:
             raise MessengerError("Invalid cursor") from err
         messages = await client.get_messages(entity, limit=limit, max_id=max_id)
-        return [self._message_dict(m, chat_id) for m in reversed(messages)]
+        return await self._dicts(entity, list(reversed(messages)), chat_id)
 
-    async def async_send_text(self, chat_id: str, text: str) -> dict[str, Any]:
+    async def async_search(
+        self, chat_id: str, query: str, limit: int
+    ) -> list[dict[str, Any]]:
+        """Search the chat on the Telegram server, newest first."""
+        client = self._require_client()
+        entity = await self._entity(chat_id)
+        messages = await client.get_messages(entity, search=query, limit=limit)
+        return await self._dicts(entity, list(messages), chat_id)
+
+    @staticmethod
+    def _reply_int(reply_to: str | None) -> int | None:
+        if reply_to is None or reply_to == "":
+            return None
+        if not str(reply_to).isdigit():
+            raise MessengerError("Invalid message id")
+        return int(reply_to)
+
+    async def async_send_text(
+        self, chat_id: str, text: str, reply_to: str | None = None
+    ) -> dict[str, Any]:
         """Send a message as the user."""
         client = self._require_client()
         entity = await self._entity(chat_id)
-        msg = await client.send_message(entity, text)
-        return self._message_dict(msg, chat_id)
+        msg = await client.send_message(entity, text, reply_to=self._reply_int(reply_to))
+        return (await self._dicts(entity, [msg], chat_id))[0]
+
+    async def async_send_media(
+        self,
+        chat_id: str,
+        media: OutgoingMedia,
+        caption: str,
+        reply_to: str | None = None,
+    ) -> dict[str, Any]:
+        """Send a photo, video, voice message or file as the user."""
+        client = self._require_client()
+        entity = await self._entity(chat_id)
+        if media.kind == "voice":
+            converted = await async_convert_voice(self.hass, media, "ogg")
+            media = converted or replace(media, kind="audio")
+        upload = io.BytesIO(media.data)
+        upload.name = media.filename
+        attributes = None
+        if media.kind == "voice":
+            from telethon.tl.types import DocumentAttributeAudio
+
+            attributes = [DocumentAttributeAudio(duration=media.duration, voice=True)]
+        msg = await client.send_file(
+            entity,
+            upload,
+            attributes=attributes,
+            caption=caption or None,
+            reply_to=self._reply_int(reply_to),
+            voice_note=media.kind == "voice",
+            force_document=media.kind == "document",
+            mime_type=media.mime,
+        )
+        return (await self._dicts(entity, [msg], chat_id))[0]
 
     async def async_mark_read(self, chat_id: str) -> None:
         """Mark the chat as read (also on the phone)."""
@@ -387,17 +499,23 @@ class TelegramUserModule(MessengerModule):
         await client.send_read_acknowledge(entity)
 
     async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
-        """Download the photo of a message."""
+        """Download the photo, voice message, video or file of a message."""
         client = self._require_client()
         if not str(message_id).isdigit():
             raise MessengerError("Invalid message id")
         entity = await self._entity(chat_id)
         msg = await client.get_messages(entity, ids=int(message_id))
-        if msg is None or not (msg.photo or msg.sticker or _image_document(msg)):
-            raise MessengerError("No photo")
-        if _image_document(msg):
+        if msg is None or msg.media is None:
+            raise MessengerError("No attachment")
+        if msg.document is not None and not msg.sticker and msg.web_preview is None:
+            size = getattr(msg.document, "size", 0) or 0
+            if size > MESSENGER_MEDIA_MAX_BYTES:
+                raise MessengerError("Too large")
             data = await client.download_media(msg, file=bytes)
-            return data, msg.document.mime_type
+            mime = getattr(msg.document, "mime_type", "") or "application/octet-stream"
+            return data, mime
+        if not (msg.photo or msg.sticker):
+            raise MessengerError("No attachment")
         if msg.sticker:
             size = getattr(msg.document, "size", 0) or 0
             if size > MESSENGER_MEDIA_MAX_BYTES:
@@ -418,6 +536,12 @@ class TelegramUserModule(MessengerModule):
                 await event.get_sender()
             except Exception:  # noqa: BLE001 - name is optional
                 _LOGGER.debug("Sender of a Telegram message could not be resolved")
+        quoted = None
+        if _reply_id(msg):
+            try:
+                quoted = await msg.get_reply_message()
+            except Exception:  # noqa: BLE001 - quote is optional
+                quoted = None
         chat = event.chat
         if chat is None:
             try:
@@ -437,7 +561,7 @@ class TelegramUserModule(MessengerModule):
                     "last_out": bool(msg.out),
                     "last_ts": _iso(msg.date),
                 },
-                "message": self._message_dict(msg, chat_id),
+                "message": self._message_dict(msg, chat_id, quoted),
             }
         )
 

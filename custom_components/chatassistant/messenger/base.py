@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from typing import Any
 
 STATUS_STARTING = "starting"
@@ -16,6 +17,33 @@ class MessengerError(Exception):
     """Raised when a messenger action fails."""
 
 
+@dataclass(slots=True)
+class OutgoingMedia:
+    """A file the user sends from the card."""
+
+    data: bytes
+    filename: str
+    mime: str
+    kind: str  # photo, video, voice, audio or document
+    duration: int = 0  # seconds, known for converted voice messages
+
+
+def media_kind_for_mime(mime: str) -> str:
+    """Pick how an outgoing file is sent from its content type."""
+    if mime in ("image/jpeg", "image/png", "image/webp", "image/gif"):
+        return "photo"
+    if mime.startswith("video/"):
+        return "video"
+    if mime.startswith("audio/"):
+        return "audio"
+    return "document"
+
+
+def text_matches(text: str | None, query: str) -> bool:
+    """Case-insensitive search used by modules without server-side search."""
+    return bool(text) and query.casefold() in str(text).casefold()
+
+
 class MessengerModule(ABC):
     """A messenger account that ChatAssistant shows as a normal chat app.
 
@@ -27,7 +55,11 @@ class MessengerModule(ABC):
     message: {"module", "chat_id", "id" (int or str), "text", "ts", "out",
               "sender", "media" (photo/video/voice/audio/document/sticker/
               other/None), "read", "sort" (number for ordering),
-              "cursor" (value to pass as ``before`` for older messages)}
+              "cursor" (value to pass as ``before`` for older messages),
+              "anchor" (value to pass as ``before`` to get this message and
+              older ones, used to jump to a search hit),
+              "reply" ({"id", "text", "sender"} of the quoted message or None),
+              "file" ({"name", "size", "mime"} of the attachment or None)}
     """
 
     key: str
@@ -72,8 +104,26 @@ class MessengerModule(ABC):
         """Return messages of a chat, oldest first."""
 
     @abstractmethod
-    async def async_send_text(self, chat_id: str, text: str) -> dict[str, Any]:
-        """Send a text message and return it."""
+    async def async_send_text(
+        self, chat_id: str, text: str, reply_to: str | None = None
+    ) -> dict[str, Any]:
+        """Send a text message (optionally as answer) and return it."""
+
+    async def async_send_media(
+        self,
+        chat_id: str,
+        media: OutgoingMedia,
+        caption: str,
+        reply_to: str | None = None,
+    ) -> dict[str, Any]:
+        """Send a photo, video, voice message or file and return it."""
+        raise MessengerError(f"{self.name} cannot send files")
+
+    async def async_search(
+        self, chat_id: str, query: str, limit: int
+    ) -> list[dict[str, Any]]:
+        """Return messages of a chat containing the text, newest first."""
+        raise MessengerError(f"{self.name} cannot search")
 
     @abstractmethod
     async def async_mark_read(self, chat_id: str) -> None:
@@ -81,7 +131,7 @@ class MessengerModule(ABC):
 
     @abstractmethod
     async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
-        """Return the photo of a message as (bytes, content type)."""
+        """Return the attachment of a message as (bytes, content type)."""
 
     async def async_get_qr(self) -> str | None:
         """Return a pairing QR code as data URL while pairing (else None)."""
