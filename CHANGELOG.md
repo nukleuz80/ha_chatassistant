@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.8.0] - 2026-11-30
+
+### ✨ New: Matrix in the `💬 Chats` tab
+* New messenger module **🟩 Matrix** for any homeserver (matrix.org or your own). Log in from the options with password or access token; the server address is discovered through `.well-known`. No extra app and no new dependency.
+* Chat list with unread counters, history with paging, live messages, read receipts of others (✓✓), read state synced with Element & co.
+* Send and receive photos, videos, files and voice messages, replies with quote, server-side search (with jump to the hit).
+* Invitations show up at the top of the list; opening one accepts it. ✏️ starts a direct chat with a Matrix ID; with several messengers offering this, the card asks which one first.
+* Rooms of bridges (Discord, Slack, IRC …) work like normal chats.
+* 🔒 End-to-end encrypted rooms are shown with a lock but cannot be read; sending into them is blocked.
+
+---
+
 ## [2.7.0] - 2026-11-30
 
 ### 🔒 Safer and more reliable remote connection

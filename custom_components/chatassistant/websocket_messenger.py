@@ -213,7 +213,7 @@ async def ws_qr(
     {
         vol.Required("type"): "chatassistant/messenger/new_chat",
         vol.Required("module"): str,
-        vol.Required("address"): vol.All(str, vol.Strip, vol.Length(min=3, max=40)),
+        vol.Required("address"): vol.All(str, vol.Strip, vol.Length(min=3, max=255)),
     }
 )
 @websocket_api.require_admin

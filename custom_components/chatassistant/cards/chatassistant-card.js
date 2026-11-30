@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.7.0
+ * Version: 2.8.0
  */
 
 // HTML escaping for text and attribute values (escapes quotes too)
@@ -3927,6 +3927,7 @@ const CA_MESSENGER_MODULES = {
   telegram: { label: 'Telegram', icon: '✈️', color: '#2aabee' },
   whatsapp: { label: 'WhatsApp', icon: '🟢', color: '#25d366' },
   signal: { label: 'Signal', icon: '💬', color: '#3a76f0' },
+  matrix: { label: 'Matrix', icon: '🟩', color: '#0dbd8b' },
 };
 
 const CA_MESSENGER_PAIR_HINT = {
@@ -4632,7 +4633,7 @@ class ChatAssistantMessenger extends HTMLElement {
     if (!search.results) { box.innerHTML = '<div class="hint">Suche läuft …</div>'; return; }
     if (search.error) { box.innerHTML = `<div class="hint">Suche fehlgeschlagen: ${caEscape(search.error)}</div>`; return; }
     if (!search.results.length) { box.innerHTML = `<div class="hint">Nichts gefunden für „${caEscape(search.query)}“.</div>`; return; }
-    const note = this._open && this._open.module === 'whatsapp' ? '<div class="hint small">WhatsApp: durchsucht die letzten 1000 Nachrichten.</div>' : (this._open && this._open.module === 'signal' ? '<div class="hint small">Signal: durchsucht den hier gespeicherten Verlauf.</div>' : '');
+    const note = this._open && this._open.module === 'whatsapp' ? '<div class="hint small">WhatsApp: durchsucht die letzten 1000 Nachrichten.</div>' : (this._open && this._open.module === 'signal' ? '<div class="hint small">Signal: durchsucht den hier gespeicherten Verlauf.</div>' : (this._open && this._open.module === 'matrix' ? '<div class="hint small">Matrix: Suche auf dem Server; verschlüsselte Räume lassen sich nicht durchsuchen.</div>' : ''));
     box.innerHTML = `<div class="hits-count">${search.results.length} Treffer</div>` + search.results.map((m, i) => `
       <div class="hit" data-idx="${i}" role="button" tabindex="0">
         <div class="row"><span class="name">${caEscape(m.out ? 'Du' : (m.sender || this._open.name || ''))}</span><span class="time">${caEscape(caMsgTime(m.ts, true))}</span></div>
@@ -5054,9 +5055,23 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   async _newChat() {
-    const module = this._modules.find((m) => m.new_chat && m.status === 'connected');
-    if (!module) return;
-    const address = window.prompt(`Neuer ${module.name || module.key}-Chat – Telefonnummer mit Ländervorwahl:`, '+49');
+    const modules = this._modules.filter((m) => m.new_chat && m.status === 'connected');
+    if (!modules.length) return;
+    let module = modules[0];
+    if (modules.length > 1) {
+      const list = modules.map((m, i) => `${i + 1} = ${m.name || m.key}`).join(', ');
+      const pick = window.prompt(`Neuer Chat – welcher Messenger? (${list})`, '1');
+      if (!pick) return;
+      module = modules[parseInt(pick, 10) - 1];
+      if (!module) return;
+    }
+    const isMatrix = module.key === 'matrix';
+    const address = window.prompt(
+      isMatrix
+        ? 'Neuer Matrix-Chat – Matrix-ID (z. B. @name:matrix.org):'
+        : `Neuer ${module.name || module.key}-Chat – Telefonnummer mit Ländervorwahl:`,
+      isMatrix ? '@' : '+49',
+    );
     if (!address || address.trim().length < 4) return;
     try {
       const res = await this._hass.callWS({ type: 'chatassistant/messenger/new_chat', module: module.key, address: address.trim() });
@@ -5209,7 +5224,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.7.0 geladen ',
+    '%c CHATASSISTANT %c v2.8.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

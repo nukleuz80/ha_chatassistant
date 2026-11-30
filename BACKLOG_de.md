@@ -29,6 +29,9 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Messenger** | **Signal: neue Nummer oder gekoppeltes Gerät** | Registrierung in den Optionen (Captcha + Code) oder Kopplung per QR; lokaler Verlauf; neuer Chat per Nummer | `v2.5.0` | ✅ Erledigt |
 | **P3 – Sicherheit** | **Signal-App ohne API-Passwort** | signal-cli-rest-api hat keine Anmeldung; der Port ist zu, aber andere Apps im internen Netz könnten sie erreichen – kleinen Auth-Proxy ergänzen. Blockiert: Die API kann nicht nur auf localhost lauschen (`PORT` nimmt nur eine Zahl), ein Proxy davor ließe Port 8081 daneben offen; bräuchte iptables (NET_ADMIN) oder eine Bind-Option im Original | – | ⛔ Blockiert |
 | **P2 – Messenger** | **Messenger: Fotos/Sprachnachrichten senden, Antworten, Suche im Verlauf** | 📎 Anhänge, 🎤 Aufnahme (ffmpeg), ▶ Abspielen, ↩ Antworten, 🔍 Suche mit Sprung | `v2.6.0` | ✅ Erledigt |
+| **P2 – Messenger** | **Matrix-Modul** | Jeder Homeserver, Passwort oder Token, Medien, Antworten, Suche, Einladungen, Bridges | `v2.8.0` | ✅ Erledigt |
+| **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |
+| **P3 – Messenger** | **Discord-Bot-Modul** | Eigenes Modul über einen Discord-Bot (Alternative zur Matrix-Bridge) | – | 🔴 Offen |
 
 ---
 

@@ -5,7 +5,7 @@
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
 **Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.7.0-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.8.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
@@ -149,6 +149,7 @@ The card's **`💬 Chats`** tab lets you use your messengers like on your phone 
 | ✈️ **Telegram** | Your own account via the official Telegram API (MTProto, Telethon) – not a bot | ✅ since v2.3.0 |
 | 🟢 **WhatsApp** | Linked device like WhatsApp Web, through the local WAHA app (GOWS engine, no browser) | ✅ since v2.4.0 |
 | 💬 **Signal** | Register a **new number** directly in Home Assistant, or link to your phone – through the local Signal app (signal-cli) | ✅ since v2.5.0 |
+| 🟩 **Matrix** | Your account on any homeserver (matrix.org or your own) – including bridges to Discord, Slack, IRC … | ✅ since v2.8.0 |
 
 ### Setting up Telegram
 1. Log in at [my.telegram.org](https://my.telegram.org) → **API development tools** → create an app (any name). You get an **API ID** and **API hash**.
@@ -176,8 +177,18 @@ Signal tolerates the open-source client signal-cli; it is widely used (also by H
 
 Signal keeps no history on its servers: chats start when the module is connected and are stored locally in `.storage/chatassistant.signal_history` (500 messages per chat). Disappearing messages are removed here as well; view-once media stays on the phone.
 
+### Setting up Matrix (since v2.8.0)
+Matrix is an open, decentralised chat network. You need an account on a homeserver (e.g. [matrix.org](https://matrix.org) or your own Synapse/Conduit). No extra app needed. Rooms of **bridges** (Discord, Slack, IRC, Telegram, WhatsApp …) show up as normal chats, so Matrix can connect almost any service.
+
+1. **ChatAssistant → Configure → 🟩 Messenger: Matrix:** switch the module on.
+2. Enter the **homeserver** (e.g. `matrix.org`) and your **Matrix ID** (e.g. `@name:matrix.org`). With a full Matrix ID the homeserver field can stay empty; the right server address is discovered automatically.
+3. Enter your **password** – or, if your server only allows single sign-on, an **access token** (Element: *Settings → Help & About → Access token*). The password is not stored; the token is kept in private storage (`.storage/chatassistant.matrix_session`). Element shows the session as "Home Assistant (ChatAssistant)".
+4. Invitations are listed at the top of the chat list; **opening one accepts it**. The ✏️ button starts a direct chat with a Matrix ID.
+
+> 🔒 **Encrypted rooms:** ChatAssistant cannot read end-to-end encrypted rooms (yet). They are shown with a lock; messages in them read "Encrypted message", and sending is blocked so nothing is ever written unencrypted into an encrypted room. New chats started from ChatAssistant are unencrypted. Element encrypts new direct chats by default – so start chats with ChatAssistant from here.
+
 ### In the chat: photos, voice messages, replies, search (since v2.6.0)
-Works for all three messengers:
+Works for all messengers (for Matrix only in unencrypted rooms):
 * **📎 Attachment:** pick a photo, video or file (up to 15 MB) or paste an image with Ctrl+V. The text in the input becomes the caption.
 * **🎤 Voice message:** with an empty input the send button becomes a microphone. Tap to record, ➤ sends, 🗑️ discards (max. 5 minutes). Home Assistant converts the recording with ffmpeg (Opus for Telegram/WhatsApp, AAC for Signal) so it shows up as a real voice message. The microphone needs HTTPS or the Companion app.
 * **Received media:** voice messages, audio and videos play right in the chat (▶), files can be downloaded (⬇). Files a browser could execute are only offered as download.
@@ -389,7 +400,7 @@ For advanced administrators who wish to maintain a permanent direct HTTPS signal
 1. Copy `custom_components/chatassistant/` into `/config/custom_components/chatassistant/`.
 2. Copy `custom_components/chatassistant/cards/` into `/config/www/chatassistant/`.
 3. Register the Lovelace resource under **Settings → Dashboards → Resources**:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.7.0`
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.8.0`
    * **Type:** `JavaScript Module`
 4. Restart Home Assistant.
 

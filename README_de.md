@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.7.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.8.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -149,6 +149,7 @@ Im Reiter **`💬 Chats`** der Karte nutzt du deine Messenger wie am Handy oder 
 | ✈️ **Telegram** | Dein eigenes Konto über die offizielle Telegram-API (MTProto, Telethon) – kein Bot | ✅ seit v2.3.0 |
 | 🟢 **WhatsApp** | Gekoppeltes Gerät wie WhatsApp Web, über die lokale App WAHA (GOWS-Engine, ohne Browser) | ✅ seit v2.4.0 |
 | 💬 **Signal** | **Neue Nummer** direkt in Home Assistant registrieren oder mit dem Handy koppeln – über die lokale Signal-App (signal-cli) | ✅ seit v2.5.0 |
+| 🟩 **Matrix** | Dein Konto auf jedem Homeserver (matrix.org oder eigener) – auch Bridges zu Discord, Slack, IRC … | ✅ seit v2.8.0 |
 
 ### Telegram einrichten
 1. Auf [my.telegram.org](https://my.telegram.org) anmelden → **API development tools** → App anlegen (Name beliebig). Du bekommst **API-ID** und **API-Hash**.
@@ -176,8 +177,18 @@ Signal duldet den Open-Source-Client signal-cli; er ist weit verbreitet (auch di
 
 Signal speichert keinen Verlauf auf dem Server: Die Chats beginnen mit der Verbindung und liegen lokal in `.storage/chatassistant.signal_history` (500 Nachrichten pro Chat). Selbstlöschende Nachrichten werden auch hier gelöscht; Einmal-Ansicht-Medien bleiben auf dem Handy.
 
+### Matrix einrichten (seit v2.8.0)
+Matrix ist ein offenes, dezentrales Chat-Netz. Du brauchst ein Konto auf einem Homeserver (z. B. [matrix.org](https://matrix.org) oder ein eigener Synapse/Conduit). Keine Zusatz-App nötig. Räume von **Bridges** (Discord, Slack, IRC, Telegram, WhatsApp …) erscheinen als normale Chats, so lässt sich über Matrix fast jeder Dienst anbinden.
+
+1. **ChatAssistant → Konfigurieren → 🟩 Messenger: Matrix:** Modul einschalten.
+2. **Homeserver** (z. B. `matrix.org`) und **Matrix-ID** (z. B. `@name:matrix.org`) eintragen. Mit voller Matrix-ID kann das Homeserver-Feld leer bleiben; die richtige Server-Adresse wird automatisch gefunden.
+3. **Passwort** eintragen – oder, wenn dein Server nur Single Sign-on erlaubt, ein **Zugangstoken** (Element: *Einstellungen → Hilfe & Info → Zugriffstoken*). Das Passwort wird nicht gespeichert; das Token liegt im privaten Speicher (`.storage/chatassistant.matrix_session`). In Element erscheint die Sitzung als „Home Assistant (ChatAssistant)“.
+4. Einladungen stehen oben in der Chatliste; **Öffnen nimmt sie an**. Der ✏️-Knopf startet einen Direktchat mit einer Matrix-ID.
+
+> 🔒 **Verschlüsselte Räume:** Ende-zu-Ende-verschlüsselte Räume kann ChatAssistant (noch) nicht lesen. Sie erscheinen mit Schloss; Nachrichten darin zeigen „Verschlüsselte Nachricht“, und Senden ist gesperrt, damit nie unverschlüsselt in einen verschlüsselten Raum geschrieben wird. Neue Chats aus ChatAssistant sind unverschlüsselt. Element verschlüsselt neue Direktchats standardmäßig – für Chats mit ChatAssistant den Chat daher von hier aus starten.
+
 ### Im Chat: Fotos, Sprachnachrichten, Antworten, Suche (seit v2.6.0)
-Gilt für alle drei Messenger:
+Gilt für alle Messenger (bei Matrix nur in unverschlüsselten Räumen):
 * **📎 Anhang:** Foto, Video oder Datei auswählen (bis 15 MB) oder ein Bild mit Strg+V einfügen. Der Text im Eingabefeld wird zur Bildunterschrift.
 * **🎤 Sprachnachricht:** Ist das Eingabefeld leer, wird der Senden-Knopf zum Mikrofon. Tippen startet die Aufnahme, ➤ sendet, 🗑️ verwirft (höchstens 5 Minuten). Home Assistant wandelt die Aufnahme mit ffmpeg um (Opus für Telegram/WhatsApp, AAC für Signal), damit sie dort als echte Sprachnachricht erscheint. Das Mikrofon braucht HTTPS bzw. die Companion-App.
 * **Empfangene Medien:** Sprachnachrichten, Audio und Videos spielen direkt im Chat (▶), Dateien lassen sich herunterladen (⬇). Dateien, die ein Browser ausführen könnte, kommen nur als Download.
@@ -389,7 +400,7 @@ Für Power-User, die zwei Home-Assistant-Instanzen dauerhaft über einen direkte
 1. Ordner `custom_components/chatassistant/` nach `/config/custom_components/chatassistant/` kopieren.
 2. Den Kartenordner `custom_components/chatassistant/cards/` nach `/config/www/chatassistant/` ablegen.
 3. In Home Assistant unter **Dashboards → Ressourcen** eintragen:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.7.0`
+   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.8.0`
    * **Typ:** `JavaScript-Modul`
 4. Home Assistant neu starten.
 

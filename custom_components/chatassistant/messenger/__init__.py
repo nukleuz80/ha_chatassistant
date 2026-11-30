@@ -8,6 +8,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from ..const import (
+    CONF_MSG_MATRIX_ENABLED,
     CONF_MSG_SIGNAL_ENABLED,
     CONF_MSG_TELEGRAM_ENABLED,
     CONF_MSG_WHATSAPP_ENABLED,
@@ -84,6 +85,13 @@ class MessengerHub:
                 str(options[CONF_SIGNAL_URL]),
                 str(options.get(CONF_SIGNAL_NUMBER) or ""),
             )
+
+        if options.get(CONF_MSG_MATRIX_ENABLED):
+            from .matrix import MatrixModule, async_load_session as load_matrix
+
+            matrix_session = await load_matrix(self.hass)
+            if matrix_session:
+                self.modules["matrix"] = MatrixModule(self.hass, self, matrix_session)
 
         for module in self.modules.values():
             # Connect in the background so a slow messenger never blocks setup

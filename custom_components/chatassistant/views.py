@@ -42,9 +42,10 @@ _MAX_IMAGE_LENGTH = 3 * 1024 * 1024
 _IMAGE_RE = re.compile(r"^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$")
 _NAME_FIELDS = ("caller_name", "sender_name", "peer_name", "callee_name")
 _MODE_FIELDS = ("call_mode", "accepted_mode", "mode")
-# Telegram: numeric ids; WhatsApp: 4912345@c.us / true_4912345@c.us_3EB0…
-_MEDIA_CHAT_RE = re.compile(r"^[A-Za-z0-9@._:-]{1,100}$")
-_MEDIA_ID_RE = re.compile(r"^[A-Za-z0-9@._:-]{1,200}$")
+# Telegram: numeric ids; WhatsApp: 4912345@c.us / true_4912345@c.us_3EB0…;
+# Matrix: !room:server.org / $event_id
+_MEDIA_CHAT_RE = re.compile(r"^[A-Za-z0-9@._:!-]{1,255}$")
+_MEDIA_ID_RE = re.compile(r"^[A-Za-z0-9@._:$-]{1,255}$")
 # Content types the browser may render inline; everything else is a download
 # so a received file can never run as a page on the Home Assistant origin
 _INLINE_TYPES = re.compile(

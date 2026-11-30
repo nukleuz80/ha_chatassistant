@@ -29,6 +29,9 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1 – Messenger** | **Signal: new number or linked device** | Register in the options (captcha + code) or link by QR; local history; new chat by number | `v2.5.0` | ✅ Completed |
 | **P3 – Security** | **Signal app without API password** | signal-cli-rest-api has no auth; port is closed, but other apps in the internal network could reach it – add a small auth proxy. Blocked: the API cannot listen on localhost only (`PORT` takes only a number), so a proxy in front would leave port 8081 open next to it; needs iptables (NET_ADMIN) or an upstream bind option | – | ⛔ Blocked |
 | **P2 – Messenger** | **Messenger: send photos/voice, replies, search in history** | 📎 attachments, 🎤 recording (ffmpeg), ▶ playback, ↩ replies, 🔍 search with jump | `v2.6.0` | ✅ Done |
+| **P2 – Messenger** | **Matrix module** | Any homeserver, password or token, media, replies, search, invitations, bridges | `v2.8.0` | ✅ Done |
+| **P3 – Messenger** | **Matrix: encrypted rooms** | E2EE with a crypto store (vodozemac/matrix-nio), device verification | – | 🔴 Open |
+| **P3 – Messenger** | **Discord bot module** | Own module through a Discord bot (alternative to the Matrix bridge) | – | 🔴 Open |
 
 ---
 

@@ -19,7 +19,8 @@
           "remote": "📞 Anrufe, Fernzugriff & Benachrichtigungen",
           "telegram": "✈️ Messenger: Telegram (eigenes Konto)",
           "whatsapp": "🟢 Messenger: WhatsApp (gekoppeltes Gerät)",
-          "signal": "💬 Messenger: Signal (neue Nummer oder gekoppeltes Gerät)"
+          "signal": "💬 Messenger: Signal (neue Nummer oder gekoppeltes Gerät)",
+          "matrix": "🟩 Messenger: Matrix (beliebiger Homeserver, auch Bridges)"
         }
       },
       "remote": {
@@ -134,6 +135,22 @@
         "data_description": {
           "pin": "Schützt die Nummer davor, dass jemand anderes sie neu registriert. Gut aufbewahren."
         }
+      },
+      "matrix": {
+        "title": "Matrix-Modul",
+        "description": "Dein Matrix-Konto (matrix.org oder eigener Homeserver). Räume von Bridges (Discord, Slack, IRC …) erscheinen als normale Chats.\n\nAnmeldung mit Benutzername und Passwort oder mit einem Zugangstoken (Element: Einstellungen → Hilfe & Info → Zugriffstoken), falls dein Server nur Single Sign-on erlaubt. Das Token liegt im privaten Speicher von Home Assistant, das Passwort wird nicht gespeichert.\n\n🔒 Ende-zu-Ende-verschlüsselte Räume können hier nicht gelesen oder beschrieben werden; sie sind mit einem Schloss markiert.",
+        "data": {
+          "messenger_matrix_enabled": "Matrix-Modul eingeschaltet",
+          "matrix_homeserver": "Homeserver",
+          "matrix_user": "Matrix-ID oder Benutzername",
+          "matrix_password": "Passwort (nur zum Anmelden)",
+          "matrix_token": "Zugangstoken (statt Passwort)",
+          "mx_logout": "Abmelden (dieses Gerät aus dem Konto entfernen)"
+        },
+        "data_description": {
+          "matrix_homeserver": "z. B. matrix.org – kann leer bleiben, wenn du eine volle Matrix-ID wie @name:matrix.org einträgst",
+          "matrix_password": "Leer lassen, um die bestehende Anmeldung zu behalten."
+        }
       }
     },
     "error": {
@@ -156,7 +173,11 @@
       "signal_invalid_code": "Der Code ist falsch oder abgelaufen.",
       "signal_pin_required": "Die Nummer ist mit einer Signal-PIN geschützt – bitte eingeben.",
       "signal_pin_length": "Die PIN braucht 4 bis 20 Zeichen.",
-      "signal_failed": "Signal hat die Anfrage abgelehnt – Details im Log."
+      "signal_failed": "Signal hat die Anfrage abgelehnt – Details im Log.",
+      "matrix_no_server": "Homeserver oder volle Matrix-ID (@name:server) eintragen.",
+      "matrix_missing_login": "Benutzername und Passwort oder ein Zugangstoken eintragen.",
+      "matrix_invalid_login": "Der Server hat die Anmeldung abgelehnt.",
+      "matrix_cannot_connect": "Der Matrix-Server ist nicht erreichbar."
     }
   },
   "entity": {

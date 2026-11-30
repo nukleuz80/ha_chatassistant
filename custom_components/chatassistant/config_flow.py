@@ -25,6 +25,9 @@ from .const import (
     CONF_CF_CLIENT_ID,
     CONF_CF_CLIENT_SECRET,
     CONF_CONVERSATION_AGENT,
+    CONF_MATRIX_HOMESERVER,
+    CONF_MATRIX_USER,
+    CONF_MSG_MATRIX_ENABLED,
     CONF_MSG_SIGNAL_ENABLED,
     CONF_MSG_TELEGRAM_ENABLED,
     CONF_MSG_WHATSAPP_ENABLED,
@@ -71,6 +74,13 @@ from .const import (
     REMOTE_PROVIDER_TAILSCALE,
 )
 from .messenger.base import MessengerError
+from .messenger.matrix import (
+    MatrixApiError,
+    async_load_session as async_load_matrix_session,
+    async_login as async_matrix_login,
+    async_remove_session as async_remove_matrix_session,
+    async_save_session as async_save_matrix_session,
+)
 from .messenger.signal_cli import (
     SignalClient,
     async_test_connection as async_test_signal,
@@ -179,7 +189,7 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
     ) -> FlowResult:
         """Choose what to configure."""
         return self.async_show_menu(
-            step_id="init", menu_options=["remote", "telegram", "whatsapp", "signal"]
+            step_id="init", menu_options=["remote", "telegram", "whatsapp", "signal", "matrix"]
         )
 
     async def async_step_telegram(
@@ -303,6 +313,79 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
         )
         return self.async_show_form(
             step_id="whatsapp", data_schema=schema, errors=errors
+        )
+
+    async def async_step_matrix(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Matrix module: log in with password or access token."""
+        errors: dict[str, str] = {}
+        current = {**self.config_entry.data, **self.config_entry.options}
+
+        if user_input is not None:
+            homeserver = str(user_input.get(CONF_MATRIX_HOMESERVER) or "").strip()
+            user = str(user_input.get(CONF_MATRIX_USER) or "").strip()
+            password = str(user_input.get("matrix_password") or "")
+            token = str(user_input.get("matrix_token") or "").strip()
+            changes = {
+                CONF_MSG_MATRIX_ENABLED: user_input[CONF_MSG_MATRIX_ENABLED],
+                CONF_MATRIX_HOMESERVER: homeserver,
+                CONF_MATRIX_USER: user,
+            }
+            if user_input.get("mx_logout"):
+                await async_remove_matrix_session(self.hass)
+                return self._save({**changes, CONF_MSG_MATRIX_ENABLED: False})
+            if not changes[CONF_MSG_MATRIX_ENABLED]:
+                return self._save(changes)
+            session = await async_load_matrix_session(self.hass)
+            if session and not password and not token:
+                # Already logged in: keep the stored token
+                return self._save(changes)
+            if not (homeserver or user.startswith("@")):
+                errors[CONF_MATRIX_HOMESERVER] = "matrix_no_server"
+            elif not token and not (user and password):
+                errors["base"] = "matrix_missing_login"
+            else:
+                try:
+                    new_session = await async_matrix_login(
+                        self.hass, homeserver, user, password, token
+                    )
+                except MatrixApiError as err:
+                    errors["base"] = (
+                        "matrix_invalid_login"
+                        if err.status in (401, 403)
+                        else "matrix_cannot_connect"
+                    )
+                except MessengerError:
+                    errors["base"] = "matrix_cannot_connect"
+                else:
+                    if session and session.get("access_token") != new_session["access_token"]:
+                        # The new login replaces the old device on the server
+                        await async_remove_matrix_session(self.hass)
+                    await async_save_matrix_session(self.hass, new_session)
+                    changes[CONF_MATRIX_USER] = new_session["user_id"] or user
+                    return self._save(changes)
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_MSG_MATRIX_ENABLED,
+                    default=current.get(CONF_MSG_MATRIX_ENABLED, False),
+                ): bool,
+                vol.Optional(
+                    CONF_MATRIX_HOMESERVER,
+                    default=current.get(CONF_MATRIX_HOMESERVER, ""),
+                ): str,
+                vol.Optional(
+                    CONF_MATRIX_USER, default=current.get(CONF_MATRIX_USER, "")
+                ): str,
+                vol.Optional("matrix_password", default=""): _PASSWORD_SELECTOR,
+                vol.Optional("matrix_token", default=""): _PASSWORD_SELECTOR,
+                vol.Optional("mx_logout", default=False): bool,
+            }
+        )
+        return self.async_show_form(
+            step_id="matrix", data_schema=schema, errors=errors
         )
 
     async def async_step_signal(
