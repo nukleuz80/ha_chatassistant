@@ -74,11 +74,16 @@ CONF_CF_CLIENT_SECRET = "cf_client_secret"
 CONF_TURN_SERVER = "turn_server"
 CONF_TURN_USERNAME = "turn_username"
 CONF_TURN_PASSWORD = "turn_password"
+# coturn use-auth-secret: short-lived credentials per user instead of a password
+CONF_TURN_SECRET = "turn_secret"
+TURN_CREDENTIAL_TTL = 12 * 3600  # seconds
 CONF_ASYMMETRIC_REVERSE = "asymmetric_reverse"
 
 # Signals buffered for a polling (asymmetric) remote partner
 POLL_QUEUE_MAX = 100
 POLL_QUEUE_TTL = 30  # seconds
+# A partner that polled within this time gets its signals through the queue
+POLL_PARTNER_WINDOW = 15  # seconds
 
 # Visitor snapshots: stored outside /config/www and served only to logged-in users
 SNAPSHOT_DIR = ("chatassistant", "snapshots")

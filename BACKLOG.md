@@ -27,7 +27,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1 – Messenger** | **Telegram with your own account (Telethon)** | Login with code in the options, live messages, read state synced with the phone | `v2.3.0` | ✅ Completed |
 | **P1 – Messenger** | **WhatsApp as a linked device** | Like WhatsApp Web via local gateway (WAHA), pairing by QR code in the Chats tab | `v2.4.0` | ✅ Completed |
 | **P1 – Messenger** | **Signal: new number or linked device** | Register in the options (captcha + code) or link by QR; local history; new chat by number | `v2.5.0` | ✅ Completed |
-| **P3 – Security** | **Signal app without API password** | signal-cli-rest-api has no auth; port is closed, but other apps in the internal network could reach it – add a small auth proxy | – | 🔴 Open |
+| **P3 – Security** | **Signal app without API password** | signal-cli-rest-api has no auth; port is closed, but other apps in the internal network could reach it – add a small auth proxy. Blocked: the API cannot listen on localhost only (`PORT` takes only a number), so a proxy in front would leave port 8081 open next to it; needs iptables (NET_ADMIN) or an upstream bind option | – | ⛔ Blocked |
 | **P2 – Messenger** | **Messenger: send photos/voice, replies, search in history** | 📎 attachments, 🎤 recording (ffmpeg), ▶ playback, ↩ replies, 🔍 search with jump | `v2.6.0` | ✅ Done |
 
 ---
@@ -51,11 +51,11 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Bug** | Room client reconnect loop via stale `onclose` | `chatassistant-card.js:326, 419` | ✅ Done (v2.2.0) |
 | **P3 – Bug** | Services without schema, `call` service does nothing | `__init__.py:79-110` | ✅ Done (v2.2.0) |
 | **P3 – Hygiene** | `sync_to_ha.sh` deletes visitor snapshots (`--delete` without `--exclude=history`) and overwrites deployed `const.py` | `sync_to_ha.sh:6-7` | ✅ Done (v2.2.0) |
-| **P3 – Standards** | Translations (en.json missing `options`, German source, hardcoded texts), `except: pass`, no HA exceptions, hardcoded `sw_version`, doorbell sensor uses `CONNECTIVITY`, transcript in attributes, manifest (`codeowners`, URLs, `dependencies`), unprompted import flow, hardcoded colors, card not served by the integration, dead `cards/modules` | various | 🟡 Partly (v2.2.0: en.json options, exceptions, sw_version, device class, transcript, manifest, import flow) |
+| **P3 – Standards** | Translations (en.json missing `options`, German source, hardcoded texts), `except: pass`, no HA exceptions, hardcoded `sw_version`, doorbell sensor uses `CONNECTIVITY`, transcript in attributes, manifest (`codeowners`, URLs, `dependencies`), unprompted import flow, hardcoded colors, card not served by the integration, dead `cards/modules` | various | 🟡 Partly (v2.2.0: en.json options, exceptions, sw_version, device class, transcript, manifest, import flow; v2.7.0: `except: pass`, `cards/modules`) – open: hardcoded colors, card served by the integration |
 
-| **P2 – Bug** | Asymmetric mode in the CGNAT case: reachable side only buffers after a failed send, no partner station without `remote_url`; HTTP errors (502/530) are not buffered | `session_manager.py` (`async_send_to_remote`, `sync_remote_station`) | 🔴 Open |
-| **P2 – Security** | TURN credentials are static and go to every logged-in user; prefer time-limited credentials (coturn `use-auth-secret`) | `websocket.py:91`, `session_manager.py` (`get_ice_servers`) | 🔴 Open |
-| **P3 – Standards** | Partner `remote_provider` accepted unvalidated; unused imports; `cards/` ends up in the deployment; commits as `root` instead of repo identity | `session_manager.py`, `config_flow.py`, `sync_to_ha.sh` | 🔴 Open |
+| **P2 – Bug** | Asymmetric mode in the CGNAT case: reachable side only buffers after a failed send, no partner station without `remote_url`; HTTP errors (502/530) are not buffered | `session_manager.py` (`async_send_to_remote`, `sync_remote_station`) | ✅ Done (v2.7.0) |
+| **P2 – Security** | TURN credentials are static and go to every logged-in user; prefer time-limited credentials (coturn `use-auth-secret`) | `websocket.py:91`, `session_manager.py` (`get_ice_servers`) | ✅ Done (v2.7.0) |
+| **P3 – Standards** | Partner `remote_provider` accepted unvalidated; unused imports; `cards/` ends up in the deployment; commits as `root` instead of repo identity | `session_manager.py`, `config_flow.py`, `sync_to_ha.sh` | ✅ Done (v2.7.0; `cards/` was already excluded) |
 ---
 
 ## 🚀 Detailed Feature Specifications

@@ -50,6 +50,7 @@ from .const import (
     CONF_TG_API_ID,
     CONF_TG_PHONE,
     CONF_TURN_PASSWORD,
+    CONF_TURN_SECRET,
     CONF_TURN_SERVER,
     CONF_TURN_USERNAME,
     CONF_WAHA_API_KEY,
@@ -522,8 +523,8 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
 
             if cloud.async_is_logged_in(self.hass):
                 detected_nabu_url = cloud.async_remote_ui_url(self.hass) or ""
-        except Exception:
-            pass
+        except Exception as err:  # noqa: BLE001 - cloud is optional
+            _LOGGER.debug("Nabu Casa remote URL not available: %s", err)
 
         ext_url = str(getattr(self.hass.config, "external_url", "") or "")
         if ext_url:
@@ -586,6 +587,10 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(
                     CONF_TURN_PASSWORD,
                     default=current_options.get(CONF_TURN_PASSWORD, ""),
+                ): _PASSWORD_SELECTOR,
+                vol.Optional(
+                    CONF_TURN_SECRET,
+                    default=current_options.get(CONF_TURN_SECRET, ""),
                 ): _PASSWORD_SELECTOR,
                 vol.Optional(
                     CONF_ASYMMETRIC_REVERSE,

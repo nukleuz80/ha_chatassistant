@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.7.0] - 2026-11-30
+
+### 🔒 Fernverbindung sicherer und verlässlicher
+* **TURN mit Ablaufzeit:** Neues Feld „TURN-Secret“ in den Optionen (Fernverbindung). Mit gesetztem Secret (coturn `use-auth-secret`) bekommt jeder Nutzer eigene TURN-Zugangsdaten, die nach 12 Stunden ablaufen; Benutzername und Passwort werden dann nicht mehr ans Dashboard gegeben. Ohne Secret bleibt alles wie bisher.
+* **Asymmetrischer Modus (CGNAT):** Die erreichbare Seite merkt jetzt, dass der Partner sie abfragt, und legt Anrufsignale sofort für ihn bereit, statt erst einen Versand zu versuchen, der 12 Sekunden lang ins Leere läuft. Der Partner erscheint auch ohne eingetragene Partner-URL als Station und gilt als erreichbar. Antwortet der Partner mit einem HTTP-Fehler (z. B. 502/530 von Cloudflare oder Nabu Casa), wird das Signal wie bei einem Netzwerkfehler gepuffert.
+* Verbindungsart und Absender-URL vom Partner werden geprüft; unbekannte Werte werden verworfen.
+
+### 🧹 Aufgeräumt
+* Ungenutzte Importe und Variablen entfernt, stille `except: pass` durch gezielte Behandlung mit Log ersetzt.
+* Nicht mehr genutzte Kartenmodule (`cards/modules`) entfernt.
+* `sync_to_ha.sh` findet Repo und Konfigurationsordner selbst und funktioniert auch auf Netzlaufwerken (`rsync --inplace`).
+
+---
+
 ## [2.6.1] - 2026-11-30
 
 ### 🔧 Telegram bereit für Home Assistant 2026.12

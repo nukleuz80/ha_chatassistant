@@ -27,7 +27,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Messenger** | **Telegram mit eigenem Konto (Telethon)** | Anmeldung per Code in den Optionen, Live-Nachrichten, Gelesen-Abgleich mit dem Handy | `v2.3.0` | ✅ Erledigt |
 | **P1 – Messenger** | **WhatsApp als gekoppeltes Gerät** | Wie WhatsApp Web über lokales Gateway (WAHA), Kopplung per QR-Code im Chats-Reiter | `v2.4.0` | ✅ Erledigt |
 | **P1 – Messenger** | **Signal: neue Nummer oder gekoppeltes Gerät** | Registrierung in den Optionen (Captcha + Code) oder Kopplung per QR; lokaler Verlauf; neuer Chat per Nummer | `v2.5.0` | ✅ Erledigt |
-| **P3 – Sicherheit** | **Signal-App ohne API-Passwort** | signal-cli-rest-api hat keine Anmeldung; der Port ist zu, aber andere Apps im internen Netz könnten sie erreichen – kleinen Auth-Proxy ergänzen | – | 🔴 Offen |
+| **P3 – Sicherheit** | **Signal-App ohne API-Passwort** | signal-cli-rest-api hat keine Anmeldung; der Port ist zu, aber andere Apps im internen Netz könnten sie erreichen – kleinen Auth-Proxy ergänzen. Blockiert: Die API kann nicht nur auf localhost lauschen (`PORT` nimmt nur eine Zahl), ein Proxy davor ließe Port 8081 daneben offen; bräuchte iptables (NET_ADMIN) oder eine Bind-Option im Original | – | ⛔ Blockiert |
 | **P2 – Messenger** | **Messenger: Fotos/Sprachnachrichten senden, Antworten, Suche im Verlauf** | 📎 Anhänge, 🎤 Aufnahme (ffmpeg), ▶ Abspielen, ↩ Antworten, 🔍 Suche mit Sprung | `v2.6.0` | ✅ Erledigt |
 
 ---
@@ -51,11 +51,11 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Bug** | Room-Client: Reconnect-Schleife durch altes `onclose` | `chatassistant-card.js:326, 419` | ✅ Erledigt (v2.2.0) |
 | **P3 – Bug** | Services ohne Schema, Service `call` ohne Funktion | `__init__.py:79-110` | ✅ Erledigt (v2.2.0) |
 | **P3 – Hygiene** | `sync_to_ha.sh` löscht Besucherfotos (`--delete` ohne `--exclude=history`) und überschreibt deployte `const.py` | `sync_to_ha.sh:6-7` | ✅ Erledigt (v2.2.0) |
-| **P3 – Standard** | Übersetzungen (en.json ohne `options`, deutsche Quelle, fest codierte Texte), `except: pass`, keine HA-Exceptions, `sw_version` fest, Klingel-Sensor mit `CONNECTIVITY`, Transkript in Attributen, manifest (`codeowners`, URLs, `dependencies`), ungefragter Import-Flow, feste Farben, Karte nicht per Integration ausgeliefert, tote `cards/modules` | diverse | 🟡 Teilweise (v2.2.0: en.json-Optionen, Exceptions, sw_version, Geräteklasse, Transkript, Manifest, Import-Flow) |
+| **P3 – Standard** | Übersetzungen (en.json ohne `options`, deutsche Quelle, fest codierte Texte), `except: pass`, keine HA-Exceptions, `sw_version` fest, Klingel-Sensor mit `CONNECTIVITY`, Transkript in Attributen, manifest (`codeowners`, URLs, `dependencies`), ungefragter Import-Flow, feste Farben, Karte nicht per Integration ausgeliefert, tote `cards/modules` | diverse | 🟡 Teilweise (v2.2.0: en.json-Optionen, Exceptions, sw_version, Geräteklasse, Transkript, Manifest, Import-Flow; v2.7.0: `except: pass`, `cards/modules`) – offen: feste Farben, Karte per Integration ausliefern |
 
-| **P2 – Bug** | Asymmetrischer Modus im CGNAT-Fall: erreichbare Seite puffert nur nach gescheitertem Versand, ohne `remote_url` keine Partner-Station; HTTP-Fehler (502/530) werden nicht gepuffert | `session_manager.py` (`async_send_to_remote`, `sync_remote_station`) | 🔴 Offen |
-| **P2 – Sicherheit** | TURN-Zugangsdaten statisch und an jeden angemeldeten Nutzer; besser zeitlich begrenzte Credentials (coturn `use-auth-secret`) | `websocket.py:91`, `session_manager.py` (`get_ice_servers`) | 🔴 Offen |
-| **P3 – Standard** | `remote_provider` vom Partner ungeprüft übernommen; ungenutzte Importe; `cards/` landet im Deploy; Commits unter `root` statt Repo-Identität | `session_manager.py`, `config_flow.py`, `sync_to_ha.sh` | 🔴 Offen |
+| **P2 – Bug** | Asymmetrischer Modus im CGNAT-Fall: erreichbare Seite puffert nur nach gescheitertem Versand, ohne `remote_url` keine Partner-Station; HTTP-Fehler (502/530) werden nicht gepuffert | `session_manager.py` (`async_send_to_remote`, `sync_remote_station`) | ✅ Erledigt (v2.7.0) |
+| **P2 – Sicherheit** | TURN-Zugangsdaten statisch und an jeden angemeldeten Nutzer; besser zeitlich begrenzte Credentials (coturn `use-auth-secret`) | `websocket.py:91`, `session_manager.py` (`get_ice_servers`) | ✅ Erledigt (v2.7.0) |
+| **P3 – Standard** | `remote_provider` vom Partner ungeprüft übernommen; ungenutzte Importe; `cards/` landet im Deploy; Commits unter `root` statt Repo-Identität | `session_manager.py`, `config_flow.py`, `sync_to_ha.sh` | ✅ Erledigt (v2.7.0; `cards/` war schon ausgenommen) |
 ---
 
 ## 🚀 Detaillierte Feature-Spezifikationen

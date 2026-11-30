@@ -22,6 +22,10 @@ from .const import (
     MESSENGER_UPLOAD_URL,
     MODE_AUDIO,
     MODE_VIDEO,
+    REMOTE_PROVIDER_CLOUDFLARE,
+    REMOTE_PROVIDER_CUSTOM,
+    REMOTE_PROVIDER_NABU,
+    REMOTE_PROVIDER_TAILSCALE,
     SNAPSHOT_DIR,
     SNAPSHOT_FILENAME_RE,
 )
@@ -48,6 +52,13 @@ _INLINE_TYPES = re.compile(
 )
 _UPLOAD_MIME_RE = re.compile(r"^[a-z]+/[a-z0-9.+-]{1,100}$")
 _MAX_CAPTION = 1024
+_PROVIDERS = (
+    REMOTE_PROVIDER_NABU,
+    REMOTE_PROVIDER_CLOUDFLARE,
+    REMOTE_PROVIDER_TAILSCALE,
+    REMOTE_PROVIDER_CUSTOM,
+)
+_URL_RE = re.compile(r"^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$")
 
 
 def _sanitize_remote_payload(data: dict[str, Any]) -> dict[str, Any]:
@@ -63,6 +74,13 @@ def _sanitize_remote_payload(data: dict[str, Any]) -> dict[str, Any]:
     if "text" in clean:
         value = clean["text"]
         clean["text"] = value[:_MAX_TEXT_LENGTH] if isinstance(value, str) else ""
+    if clean.get("remote_provider") not in _PROVIDERS:
+        clean.pop("remote_provider", None)
+    url = clean.get("sender_nabu_url")
+    if url is not None and not (
+        isinstance(url, str) and len(url) <= 300 and _URL_RE.match(url)
+    ):
+        clean.pop("sender_nabu_url", None)
     if "image" in clean:
         image = clean["image"]
         if not (

@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.7.0] - 2026-11-30
+
+### 🔒 Safer and more reliable remote connection
+* **TURN with expiry:** New field "TURN shared secret" in the options (remote connection). With a secret (coturn `use-auth-secret`) every user gets their own TURN credentials that expire after 12 hours; username and password are no longer handed to the dashboard. Without a secret nothing changes.
+* **Asymmetric mode (CGNAT):** The reachable side now notices that the partner polls it and queues call signals for it right away, instead of first trying a delivery that runs into a 12-second timeout. The partner shows up as a station even without a partner URL and counts as reachable. If the partner answers with an HTTP error (e.g. 502/530 from Cloudflare or Nabu Casa), the signal is buffered like on a network error.
+* Connection type and sender URL from the partner are validated; unknown values are dropped.
+
+### 🧹 Cleanup
+* Removed unused imports and variables, replaced silent `except: pass` with targeted handling and logging.
+* Removed unused card modules (`cards/modules`).
+* `sync_to_ha.sh` finds the repo and config folder on its own and also works on network drives (`rsync --inplace`).
+
+---
+
 ## [2.6.1] - 2026-11-30
 
 ### 🔧 Telegram ready for Home Assistant 2026.12

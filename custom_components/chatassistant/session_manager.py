@@ -2,7 +2,10 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 from collections.abc import Callable
+import hashlib
+import hmac
 import logging
 import time
 from typing import Any
@@ -15,6 +18,7 @@ from homeassistant.helpers.event import async_call_later
 
 from .const import (
     CALL_RING_TIMEOUT,
+    POLL_PARTNER_WINDOW,
     POLL_QUEUE_MAX,
     POLL_QUEUE_TTL,
     CONF_AI_PROMPT,
@@ -40,6 +44,7 @@ from .const import (
     CONF_TELEGRAM_ENABLED,
     CONF_TELEGRAM_SEND_SNAPSHOT,
     CONF_TURN_PASSWORD,
+    CONF_TURN_SECRET,
     CONF_TURN_SERVER,
     CONF_TURN_USERNAME,
     CONF_WHATSAPP_ENABLED,
@@ -51,20 +56,15 @@ from .const import (
     DEFAULT_REMOTE_PROVIDER,
     DOMAIN,
     HEADER_AUTH_KEY,
-    MODE_AUDIO,
     MODE_VIDEO,
-    REMOTE_PROVIDER_CLOUDFLARE,
-    REMOTE_PROVIDER_CUSTOM,
-    REMOTE_PROVIDER_NABU,
-    REMOTE_PROVIDER_TAILSCALE,
     REMOTE_STATION_PREFIX,
     SIGNAL_STATION_UPDATED,
     SIGNAL_SUMMARY_UPDATED,
     STATUS_CONNECTED,
     STATUS_CONFERENCE,
     STATUS_DND,
-    STATUS_ENDED,
     STATUS_IDLE,
+    TURN_CREDENTIAL_TTL,
     STATUS_RINGING,
 )
 from .models import CallSession, StationInfo
@@ -72,6 +72,16 @@ from .models import CallSession, StationInfo
 _LOGGER = logging.getLogger(__name__)
 REMOTE_PARTNER_ID = f"{REMOTE_STATION_PREFIX}partner"
 
+
+
+def turn_rest_credentials(
+    secret: str, user_id: str | None, now: float | None = None
+) -> dict[str, str]:
+    """Time-limited TURN credentials (TURN REST API, coturn use-auth-secret)."""
+    expires = int(now if now is not None else time.time()) + TURN_CREDENTIAL_TTL
+    username = f"{expires}:{user_id or 'chatassistant'}"
+    digest = hmac.new(secret.encode(), username.encode(), hashlib.sha1).digest()
+    return {"username": username, "credential": base64.b64encode(digest).decode()}
 
 class SessionManager:
     """Coordinates stations, call lifecycles, and signaling dispatch."""
@@ -98,8 +108,11 @@ class SessionManager:
         self.turn_server: str = ""
         self.turn_username: str = ""
         self.turn_password: str = ""
+        self.turn_secret: str = ""
         self.asymmetric_reverse: bool = False
         self._asymmetric_poll_queue: dict[str, list[dict[str, Any]]] = {}
+        # When the partner (behind CGNAT) last fetched signals from us
+        self._partner_polled_at: float = 0.0
         self._poll_partner_online = True
         self._ring_timers: dict[str, CALLBACK_TYPE] = {}
         self._asymmetric_poll_task: asyncio.Task | None = None
@@ -152,6 +165,7 @@ class SessionManager:
         self.turn_server = (options.get(CONF_TURN_SERVER) or "").strip()
         self.turn_username = (options.get(CONF_TURN_USERNAME) or "").strip()
         self.turn_password = (options.get(CONF_TURN_PASSWORD) or "").strip()
+        self.turn_secret = (options.get(CONF_TURN_SECRET) or "").strip()
         self.asymmetric_reverse = options.get(CONF_ASYMMETRIC_REVERSE, False)
 
         self.telegram_enabled = options.get(CONF_TELEGRAM_ENABLED, False)
@@ -203,8 +217,8 @@ class SessionManager:
                 url = cloud.async_remote_ui_url(self.hass)
                 if url:
                     return url.rstrip("/")
-        except Exception:
-            pass
+        except Exception as err:  # noqa: BLE001 - cloud is optional
+            _LOGGER.debug("Nabu Casa remote URL not available: %s", err)
         return (self.hass.config.external_url or "").rstrip("/")
 
     def set_station_dnd(self, station_id: str, dnd: bool) -> bool:
@@ -271,15 +285,16 @@ class SessionManager:
                     },
                 },
             )
-        except Exception:
-            pass
+        except Exception as err:  # noqa: BLE001 - any notify service may fail
+            _LOGGER.debug("Could not clear the call notification: %s", err)
 
     def _setup_telegram_listeners(self) -> None:
         """Manage Home Assistant event subscriptions for incoming Telegram events."""
         for unsub in self._telegram_unsub:
             try:
                 unsub()
-            except Exception:
+            except ValueError:
+                # Listener was already removed
                 pass
         self._telegram_unsub.clear()
 
@@ -449,7 +464,8 @@ class SessionManager:
         for unsub in self._whatsapp_unsub:
             try:
                 unsub()
-            except Exception:
+            except ValueError:
+                # Listener was already removed
                 pass
         self._whatsapp_unsub.clear()
 
@@ -483,7 +499,8 @@ class SessionManager:
         for unsub in self._signal_unsub:
             try:
                 unsub()
-            except Exception:
+            except ValueError:
+                # Listener was already removed
                 pass
         self._signal_unsub.clear()
 
@@ -517,7 +534,8 @@ class SessionManager:
         if self._generic_msg_unsub:
             try:
                 self._generic_msg_unsub()
-            except Exception:
+            except ValueError:
+                # Listener was already removed
                 pass
             self._generic_msg_unsub = None
 
@@ -729,9 +747,13 @@ class SessionManager:
             _LOGGER.warning("Could not generate AI call summary: %s", err)
         return None
 
+    def _partner_polling(self) -> bool:
+        """True while a partner behind CGNAT fetches its signals from us."""
+        return time.time() - self._partner_polled_at < POLL_PARTNER_WINDOW
+
     def sync_remote_station(self) -> None:
         """Add or remove remote partner in station list based on configuration."""
-        if self.remote_enabled and self.remote_url:
+        if self.remote_enabled and (self.remote_url or self._partner_polling()):
             remote_station = self._stations.get(REMOTE_PARTNER_ID)
             if not remote_station:
                 remote_station = StationInfo(
@@ -938,6 +960,12 @@ class SessionManager:
         target_url: str | None = None,
     ) -> dict[str, Any] | None:
         """Deliver signaling event via HTTPS to remote endpoint (Nabu Casa, Cloudflare, Tailscale)."""
+        queueable = action not in ("ping", "poll_signals")
+        if queueable and self._partner_polling():
+            # The partner cannot be reached directly but fetches its signals
+            # from us every few seconds: hand them over through the queue.
+            self._queue_partner_signal(action, payload)
+            return {"status": "queued"}
         url_base = (target_url or self.remote_url).rstrip("/")
         if not url_base:
             _LOGGER.warning("No remote URL configured to send action '%s'", action)
@@ -973,6 +1001,10 @@ class SessionManager:
                     endpoint,
                     resp.status,
                 )
+                # 502/530 from Cloudflare or Nabu Casa: the partner is offline,
+                # keep the signal for its next poll like a network error
+                if self.asymmetric_reverse and queueable:
+                    self._queue_partner_signal(action, payload)
         except Exception as err:  # noqa: BLE001 - network errors of any kind
             if action == "poll_signals":
                 # The poll loop retries every few seconds; log only on state change
@@ -988,7 +1020,7 @@ class SessionManager:
                 endpoint,
                 err,
             )
-            if self.asymmetric_reverse and action != "ping":
+            if self.asymmetric_reverse and queueable:
                 self._queue_partner_signal(action, payload)
         return None
 
@@ -1013,6 +1045,9 @@ class SessionManager:
 
     async def async_ping_remote(self) -> bool:
         """Check if remote partner instance is reachable."""
+        if self._partner_polling():
+            # The partner polls us, so it is online even if we cannot reach it
+            return True
         res = await self.async_send_to_remote(
             "ping",
             {
@@ -1701,6 +1736,9 @@ class SessionManager:
         sender_url = data.get("sender_nabu_url")
         sender_provider = data.get("remote_provider")
 
+        if action == "poll_signals":
+            self._partner_polled_at = time.time()
+
         # Automatically record remote partner station info
         remote_station = self._stations.get(REMOTE_PARTNER_ID)
         if not remote_station and self.remote_enabled:
@@ -1732,7 +1770,6 @@ class SessionManager:
             }
 
         if action == "call_offer":
-            caller_id = data.get("caller_id", "remote_caller")
             caller_name = data.get("caller_name", self.remote_name)
             call_mode = data.get("call_mode", MODE_VIDEO)
             sdp = data.get("sdp", {})
@@ -1891,8 +1928,13 @@ class SessionManager:
 
         return {"error": "unsupported_action", "action": action}
 
-    def get_ice_servers(self) -> list[dict[str, Any]]:
-        """Return configured ICE servers (STUN + optional TURN relay)."""
+    def get_ice_servers(self, user_id: str | None = None) -> list[dict[str, Any]]:
+        """Return configured ICE servers (STUN + optional TURN relay).
+
+        With a TURN secret (coturn ``use-auth-secret``) every user gets
+        credentials that expire after TURN_CREDENTIAL_TTL, so a leaked
+        dashboard config cannot use the relay forever.
+        """
         servers: list[dict[str, Any]] = [
             {"urls": "stun:stun.l.google.com:19302"},
             {"urls": "stun:stun1.l.google.com:19302"},
@@ -1901,9 +1943,11 @@ class SessionManager:
         ]
         if self.turn_server:
             turn_entry: dict[str, Any] = {"urls": self.turn_server}
-            if self.turn_username:
+            if self.turn_secret:
+                turn_entry.update(turn_rest_credentials(self.turn_secret, user_id))
+            elif self.turn_username:
                 turn_entry["username"] = self.turn_username
-            if self.turn_password:
+            if self.turn_password and not self.turn_secret:
                 turn_entry["credential"] = self.turn_password
             servers.insert(0, turn_entry)
         return servers

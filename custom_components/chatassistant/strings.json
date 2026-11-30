@@ -36,6 +36,7 @@
           "turn_server": "TURN server URL for relay fallback (e.g. turn:turn.mydomain.com:3478)",
           "turn_username": "TURN server username",
           "turn_password": "TURN server password / credential",
+          "turn_secret": "TURN shared secret (coturn use-auth-secret, recommended)",
           "asymmetric_reverse": "Asymmetric signaling (Polling mode for strict CGNAT without inbound port)",
           "my_nabu_url": "Own Nabu Casa / remote URL (optional)",
           "room_id": "Anonymous Room Code / Room ID (Alternative to Nabu Casa URL)",
@@ -55,6 +56,9 @@
           "ai_summary_enabled": "Enable AI call summary via Assist/LLM",
           "conversation_agent": "Conversation agent (e.g. conversation.home_assistant or conversation.google_ai_conversation)",
           "ai_prompt": "AI prompt for conversation summaries"
+        },
+        "data_description": {
+          "turn_secret": "With a shared secret every user gets TURN credentials that expire after 12 hours; username and password are then ignored. coturn: use-auth-secret and static-auth-secret=<same value>."
         }
       },
       "telegram": {

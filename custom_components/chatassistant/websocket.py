@@ -102,7 +102,7 @@ async def ws_register_station(
     station_id = msg["station_id"]
     name = msg["name"]
 
-    station = manager.register_station(
+    manager.register_station(
         station_id, name, connection, dnd=msg["dnd"]
     )
 
@@ -122,7 +122,7 @@ async def ws_register_station(
             "remote_enabled": manager.remote_enabled,
             "remote_name": manager.remote_name,
             "remote_provider": manager.remote_provider,
-            "ice_servers": manager.get_ice_servers(),
+            "ice_servers": manager.get_ice_servers(connection.user.id),
             "room_id": manager.room_id,
             "room_name": manager.room_name,
         },
