@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.6.1] - 2026-11-30
+
+### 🔧 Telegram ready for Home Assistant 2026.12
+* Messages and visitor photos to Telegram now use `chat_id` instead of `target`. Home Assistant 2026.12 removes `target` from `telegram_bot`; without this change no message would arrive there, and the error would only show as a warning in the log. `chat_id` already works with current versions.
+
+---
+
 ## [2.6.0] - 2026-11-30
 
 ### ✨ New: photos, voice messages, replies and search in the `💬 Chats` tab

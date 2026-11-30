@@ -407,7 +407,9 @@ class SessionManager:
                 "parse_mode": "markdown",
             }
             if target:
-                service_data["target"] = target
+                # 'target' is gone from telegram_bot in HA 2026.12, 'chat_id' works
+                # since 2025 (v2.6.1)
+                service_data["chat_id"] = target
             await self.hass.services.async_call("telegram_bot", "send_message", service_data)
         except Exception as err:
             _LOGGER.warning("Could not send Telegram message: %s", err)
@@ -436,7 +438,7 @@ class SessionManager:
                 ],
             }
             if target:
-                service_data["target"] = target
+                service_data["chat_id"] = target
             await self.hass.services.async_call("telegram_bot", "send_photo", service_data)
             _LOGGER.info("Visitor snapshot sent to Telegram (%s)", filepath)
         except Exception as err:
