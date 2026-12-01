@@ -36,6 +36,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Fehler** | **Ohne HTTPS bricht der Konferenzbeitritt ab** | Nur-Zuhören-Modus (recvonly), Hinweis mit Abhilfe, Ton ohne Kamera | `v2.9.2` | ✅ Erledigt |
 | **P1 – Fehler** | **Anruf-Wettläufe & Partner-Anrufe** | Späte Klicks prüfen, Partner-Anruf nur an freie Stationen, Konferenz-Bild bei 3+ Stationen | `v2.9.3` | ✅ Erledigt |
 | **P0 – Fehler** | **v2.9.3 lädt nicht · Anruf-Chat kommt nicht an** | Neu auf 2.9.2 aufgebaut, Chat-Felder dürfen leer sein, „Nicht zugestellt“ | `v2.9.4` | ✅ Erledigt |
+| **P2 – Design** | **Einheitliches Design & Bedienung** | mdi-Icons, Knopf-System, Theme-Farben, Toasts & Dialoge statt Pop-ups | `v2.10.0` | ✅ Erledigt |
 | **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔴 Offen |
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |
 | **P3 – Messenger** | **Discord-Bot-Modul** | Eigenes Modul über einen Discord-Bot (Alternative zur Matrix-Bridge) | – | 🔴 Offen |

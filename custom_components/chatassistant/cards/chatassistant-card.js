@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.9.4
+ * Version: 2.10.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -26,6 +26,150 @@ function caSafeImageSrc(value) {
 }
 
 // Safe storage utilities
+// ---- Shared UI: design tokens, toasts and dialogs (v2.10.0) ----------------
+// Replaces alert/confirm/prompt: those block the whole page, look different
+// on every device and are suppressed in some kiosk browsers / the Companion app.
+const CA_TOKENS_CSS = `
+  --ca-r-sm: 8px;
+  --ca-r-md: 12px;
+  --ca-r-lg: 18px;
+  --ca-r-full: 999px;
+  --ca-fs-xs: 0.75rem;
+  --ca-fs-sm: 0.85rem;
+  --ca-fs-md: 1rem;
+  --ca-fs-lg: 1.2rem;
+  --ca-green: var(--success-color, #10b981);
+  --ca-red: var(--error-color, #ef4444);
+  --ca-amber: var(--warning-color, #f59e0b);
+  --ca-on-accent: var(--text-primary-color, #ffffff);
+  --ca-surface-1: rgba(127, 127, 127, 0.08);
+  --ca-surface-2: rgba(127, 127, 127, 0.14);
+  --ca-surface-3: rgba(127, 127, 127, 0.22);
+  --ca-border: rgba(127, 127, 127, 0.24);
+  --ca-focus: 0 0 0 2px var(--ca-bg, #000), 0 0 0 4px var(--ca-primary, #3b82f6);
+`;
+// Surfaces follow the theme's text colour, so they work on light and dark themes
+const CA_TOKENS_MIX_CSS = `
+  @supports (color: color-mix(in srgb, red 50%, blue)) {
+    :host {
+      --ca-surface-1: color-mix(in srgb, var(--ca-text, var(--primary-text-color, #888)) 6%, transparent);
+      --ca-surface-2: color-mix(in srgb, var(--ca-text, var(--primary-text-color, #888)) 11%, transparent);
+      --ca-surface-3: color-mix(in srgb, var(--ca-text, var(--primary-text-color, #888)) 18%, transparent);
+      --ca-border: color-mix(in srgb, var(--ca-text, var(--primary-text-color, #888)) 16%, transparent);
+    }
+  }
+`;
+const CA_UI_CSS = `
+  .ca-toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
+    display: flex; flex-direction: column; gap: 8px; z-index: 1000; pointer-events: none;
+    width: min(92vw, 420px); }
+  .ca-toast { pointer-events: auto; display: flex; align-items: center; gap: 10px;
+    padding: 12px 14px; border-radius: var(--ca-r-md); font-size: var(--ca-fs-sm);
+    background: var(--ca-toast-bg, #323232); color: #fff; box-shadow: 0 6px 24px rgba(0,0,0,.35);
+    animation: ca-toast-in .18s ease-out; line-height: 1.35; white-space: pre-line; }
+  .ca-toast.error { --ca-toast-bg: #b3261e; }
+  .ca-toast.success { --ca-toast-bg: #1b7a4b; }
+  ha-icon.ca-i { --mdc-icon-size: 1.15em; vertical-align: -0.18em; }
+  .ca-toast ha-icon { --mdc-icon-size: 20px; flex: none; }
+  .ca-toast span { flex: 1; }
+  .ca-toast button { background: none; color: inherit; padding: 4px; min-width: 32px; min-height: 32px;
+    border-radius: var(--ca-r-full); justify-content: center; opacity: .8; }
+  @keyframes ca-toast-in { from { opacity: 0; transform: translateY(8px); } }
+  .ca-dialog-backdrop { position: fixed; inset: 0; z-index: 1001; display: flex; align-items: center;
+    justify-content: center; background: rgba(0,0,0,.5); padding: 16px; }
+  .ca-dialog { width: min(100%, 380px); background: var(--ca-bg, var(--card-background-color, #1c1c1c));
+    color: var(--ca-text, var(--primary-text-color, #fff)); border-radius: var(--ca-r-lg);
+    padding: 20px; box-shadow: 0 12px 40px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 14px; }
+  .ca-dialog h3 { margin: 0; font-size: var(--ca-fs-md); font-weight: 700; }
+  .ca-dialog p { margin: 0; font-size: var(--ca-fs-sm); color: var(--ca-subtext, var(--secondary-text-color)); }
+  .ca-dialog input, .ca-dialog select { width: 100%; box-sizing: border-box; padding: 10px 12px;
+    border-radius: var(--ca-r-sm); border: 1px solid var(--ca-border); background: var(--ca-surface-1);
+    color: inherit; font-size: var(--ca-fs-md); font-family: inherit; }
+  .ca-dialog input:focus, .ca-dialog select:focus { outline: none; box-shadow: var(--ca-focus); }
+  .ca-dialog .ca-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+  .ca-dialog .ca-dialog-actions button { min-height: 40px; padding: 0 16px; border-radius: var(--ca-r-full);
+    font-weight: 600; font-size: var(--ca-fs-sm); }
+  .ca-dialog .ca-btn-text { background: none; color: var(--ca-primary); }
+  .ca-dialog .ca-btn-filled { background: var(--ca-primary); color: var(--ca-on-accent); }
+  .ca-dialog .ca-btn-filled.danger { background: var(--ca-red); }
+`;
+
+function caUiStyle(root) {
+  if (!root.querySelector('style[data-ca-ui]')) {
+    const style = document.createElement('style');
+    style.dataset.caUi = '1';
+    style.textContent = `:host { ${CA_TOKENS_CSS} } ${CA_TOKENS_MIX_CSS} ${CA_UI_CSS}`;
+    root.appendChild(style);
+  }
+}
+
+const CA_TOAST_ICONS = { info: 'mdi:information-outline', error: 'mdi:alert-circle-outline', success: 'mdi:check-circle-outline' };
+
+/** Short, non-blocking notice at the bottom of the card. */
+function caToast(root, message, kind = 'info', timeout = 4500) {
+  if (!root) return;
+  caUiStyle(root);
+  let box = root.querySelector('.ca-toasts');
+  if (!box) {
+    box = document.createElement('div');
+    box.className = 'ca-toasts';
+    box.setAttribute('role', 'status');
+    box.setAttribute('aria-live', 'polite');
+    root.appendChild(box);
+  }
+  const toast = document.createElement('div');
+  toast.className = `ca-toast ${kind}`;
+  toast.innerHTML = `<ha-icon icon="${CA_TOAST_ICONS[kind] || CA_TOAST_ICONS.info}"></ha-icon>
+    <span></span><button type="button" aria-label="Schließen"><ha-icon icon="mdi:close"></ha-icon></button>`;
+  toast.querySelector('span').textContent = message;
+  const close = () => toast.remove();
+  toast.querySelector('button').addEventListener('click', close);
+  box.appendChild(toast);
+  while (box.children.length > 3) box.firstElementChild.remove();
+  if (timeout) setTimeout(close, timeout);
+}
+
+/**
+ * Modal dialog. Resolves with true/false (confirm), the entered text or the
+ * chosen value (prompt with input/options), or null when cancelled.
+ */
+function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelText = 'Abbrechen',
+  danger = false, input = null, options = null } = {}) {
+  return new Promise((resolve) => {
+    if (!root) { resolve(null); return; }
+    caUiStyle(root);
+    const back = document.createElement('div');
+    back.className = 'ca-dialog-backdrop';
+    back.innerHTML = `<div class="ca-dialog" role="dialog" aria-modal="true">
+      ${title ? `<h3>${caEscape(title)}</h3>` : ''}
+      ${message ? `<p>${caEscape(message)}</p>` : ''}
+      ${options ? `<select>${options.map((o) => `<option value="${caEscape(o.value)}">${caEscape(o.label)}</option>`).join('')}</select>` : ''}
+      ${input ? `<input type="${caEscape(input.type || 'text')}" placeholder="${caEscape(input.placeholder || '')}" value="${caEscape(input.value || '')}" />` : ''}
+      <div class="ca-dialog-actions">
+        ${cancelText ? `<button type="button" class="ca-btn-text" data-act="cancel">${caEscape(cancelText)}</button>` : ''}
+        <button type="button" class="ca-btn-filled ${danger ? 'danger' : ''}" data-act="ok">${caEscape(confirmText)}</button>
+      </div></div>`;
+    const field = back.querySelector('input') || back.querySelector('select');
+    const finish = (ok) => {
+      back.remove();
+      if (!ok) resolve(input || options ? null : false);
+      else if (field) resolve(field.value.trim());
+      else resolve(true);
+    };
+    back.addEventListener('click', (ev) => {
+      if (ev.target === back) finish(false);
+      const act = ev.target.closest('[data-act]');
+      if (act) finish(act.dataset.act === 'ok');
+    });
+    back.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') finish(false);
+      if (ev.key === 'Enter' && ev.target.tagName !== 'BUTTON') finish(true);
+    });
+    root.appendChild(back);
+    (field || back.querySelector('[data-act="ok"]')).focus();
+  });
+}
+
 function safeGetStorage(key, fallback) {
   try {
     return (typeof window !== 'undefined' && window.localStorage && window.localStorage.getItem(key)) || fallback;
@@ -857,14 +1001,14 @@ class ConsentDialog {
         <div class="consent-buttons">
           ${isVideo ? `
             <button id="btnAcceptVideo" class="btn-success">
-              📹 Mit Video annehmen
+              <ha-icon icon="mdi:video"></ha-icon> Mit Video annehmen
             </button>
           ` : ''}
           <button id="btnAcceptAudio" class="btn-audio">
-            🎙️ Nur Audio annehmen
+            <ha-icon icon="mdi:microphone"></ha-icon> Nur Audio annehmen
           </button>
           <button id="btnReject" class="btn-danger">
-            🔴 Ablehnen
+            <ha-icon icon="mdi:phone-hangup"></ha-icon> Ablehnen
           </button>
         </div>
 
@@ -874,13 +1018,13 @@ class ConsentDialog {
           </div>
           <div style="display: flex; gap: 6px; justify-content: center; flex-wrap: wrap;">
             <button class="chip-btn" data-reply="Bitte legen Sie das Paket vor die Haustür. Danke!">
-              📦 Paket ablegen
+              <ha-icon icon="mdi:package-variant-closed"></ha-icon> Paket ablegen
             </button>
             <button class="chip-btn" data-reply="Einen Moment bitte, ich komme gleich zur Tür!">
-              ⏳ Komme gleich
+              <ha-icon icon="mdi:timer-sand"></ha-icon> Komme gleich
             </button>
             <button class="chip-btn" data-reply="Wir haben gerade keine Zeit, bitte versuchen Sie es später.">
-              🚫 Später
+              <ha-icon icon="mdi:cancel"></ha-icon> Später
             </button>
           </div>
         </div>
@@ -900,7 +1044,7 @@ class ConsentDialog {
         </div>
         <div style="margin-top: 20px;">
           <button id="btnCancelCall" class="btn-danger">
-            ❌ Abbrechen
+            <ha-icon icon="mdi:close"></ha-icon> Abbrechen
           </button>
         </div>
       </div>
@@ -1602,7 +1746,7 @@ class TranscriptionEngine {
     const showStatus = this.statusText && (
       ['error', 'unavailable', 'muted'].includes(this.status) || Date.now() - (this._statusAt || 0) < 4000);
     const status = showStatus
-      ? `<div class="transcript-status ${this.status}">📝 ${this._escape(this.statusText)}</div>` : '';
+      ? `<div class="transcript-status ${this.status}"><ha-icon class="ca-i" icon="mdi:text-box-outline"></ha-icon> ${this._escape(this.statusText)}</div>` : '';
     container.innerHTML = status + this._lines.map((t) => `
       <div class="transcript-line ${t.sender === 'Ich' ? 'me' : 'peer'}${t.final ? '' : ' live'}">
         <span class="transcript-sender">${this._escape(t.sender)}:</span>
@@ -1919,14 +2063,15 @@ class ChatAssistantCard extends HTMLElement {
     this._messengerEl.onUnreadChange = (count) => {
       this._messengerUnread = count;
       const tab = this.shadowRoot.getElementById('tabChats');
-      if (tab) tab.textContent = this._chatsTabLabel();
+      const label = tab && tab.querySelector('.tab-label');
+      if (label) label.textContent = this._chatsTabLabel();
     };
     this._messengerEl.hass = this._hass;
     this._updateView();
   }
 
   _chatsTabLabel() {
-    return `💬 Chats${this._messengerUnread ? ` (${this._messengerUnread})` : ''}`;
+    return `Chats${this._messengerUnread ? ` (${this._messengerUnread})` : ''}`;
   }
 
   _toggleDnd() {
@@ -1944,7 +2089,7 @@ class ChatAssistantCard extends HTMLElement {
     if (badgeEl) badgeEl.innerText = `📍 ${this._stationName}`;
     const dndBtn = this.shadowRoot.getElementById('btnToggleDnd');
     if (dndBtn) {
-      dndBtn.innerHTML = this._isDnd ? '🌙 DND An' : '🔔 DND Aus';
+      dndBtn.innerHTML = this._isDnd ? '<ha-icon icon="mdi:bell-sleep"></ha-icon> Nicht stören an' : '<ha-icon icon="mdi:bell-ring-outline"></ha-icon> Nicht stören aus';
       dndBtn.className = `chip-btn ${this._isDnd ? 'dnd-active' : ''}`;
     }
     const collapseBtn = this.shadowRoot.getElementById('btnCollapseTile');
@@ -2109,7 +2254,7 @@ class ChatAssistantCard extends HTMLElement {
         this._call = null;
         this._pendingOffer = null;
         this._updateView();
-        alert(`Anruf wurde von ${event.claimed_by_name || 'einer anderen Station'} entgegengenommen.`);
+        caToast(this.shadowRoot, `Anruf wurde von ${event.claimed_by_name || 'einer anderen Station'} entgegengenommen.`);
         break;
 
       case 'ice_candidate':
@@ -2216,7 +2361,7 @@ class ChatAssistantCard extends HTMLElement {
         await this._signaling.sendOffer(targetId, callMode, offer);
       }
     } catch (err) {
-      alert(`Fehler beim Anrufaufbau: ${err.message}`);
+      caToast(this.shadowRoot, `Anruf konnte nicht aufgebaut werden: ${err.message}`, 'error');
       this._terminateCall();
     }
   }
@@ -2329,7 +2474,7 @@ class ChatAssistantCard extends HTMLElement {
         this._currentCallSnapshot
       );
     }
-    alert(`Anruf abgelehnt (${event.reason || 'Besetzt'}).`);
+    caToast(this.shadowRoot, `Anruf abgelehnt (${event.reason || 'Besetzt'}).`, 'error');
     this._terminateCall();
   }
 
@@ -2401,7 +2546,7 @@ class ChatAssistantCard extends HTMLElement {
 
   async _startConference(conferenceId = 'hauskonferenz') {
     if (this._call) {
-      alert('Bitte beende zuerst das aktuelle Gespräch.');
+      caToast(this.shadowRoot, 'Bitte beende zuerst das aktuelle Gespräch.');
       return;
     }
     this._isConference = true;
@@ -2438,7 +2583,7 @@ class ChatAssistantCard extends HTMLElement {
       }
     } catch (err) {
       console.error('[ChatAssistant] Conference join error:', err);
-      alert(`Fehler beim Konferenzbeitritt: ${err.message}`);
+      caToast(this.shadowRoot, `Beitritt zur Konferenz fehlgeschlagen: ${err.message}`, 'error');
       this._leaveConference();
     }
   }
@@ -2529,7 +2674,7 @@ class ChatAssistantCard extends HTMLElement {
     }
     const bannerBtn = this.shadowRoot.getElementById('btnJoinHauskonferenz');
     if (bannerBtn) {
-      bannerBtn.innerText = this._activeConferenceParticipants > 0 ? 'Beitreten 🚀' : 'Starten 🎙️';
+      bannerBtn.innerHTML = this._activeConferenceParticipants > 0 ? '<ha-icon icon="mdi:account-multiple-plus"></ha-icon> Beitreten' : '<ha-icon icon="mdi:microphone"></ha-icon> Starten';
     }
   }
 
@@ -2631,7 +2776,7 @@ class ChatAssistantCard extends HTMLElement {
       this._currentCallSnapshotUrl,
       this._currentCallSnapshot
     );
-    alert(`Schnellantwort gesendet:\n"${text}"`);
+    caToast(this.shadowRoot, `Schnellantwort gesendet:\n„${text}“`, 'success');
     this._terminateCall();
   }
 
@@ -2651,7 +2796,7 @@ class ChatAssistantCard extends HTMLElement {
         setTimeout(() => { if (toast) toast.style.display = 'none'; }, 2400);
       }
     } catch (err) {
-      alert(`Türöffner-Fehler: ${err.message}`);
+      caToast(this.shadowRoot, `Türöffner hat nicht reagiert: ${err.message}`, 'error');
     }
   }
 
@@ -2731,7 +2876,7 @@ class ChatAssistantCard extends HTMLElement {
     if (this._transcription) this._transcription.setMuted(this._isMuted);
     const btn = this.shadowRoot.getElementById('btnMute');
     if (btn) {
-      btn.innerHTML = this._isMuted ? '🔇' : '🎙️';
+      btn.innerHTML = `<ha-icon icon="mdi:${this._isMuted ? 'microphone-off' : 'microphone'}"></ha-icon>`;
       btn.classList.toggle('off', this._isMuted);
     }
   }
@@ -2741,7 +2886,7 @@ class ChatAssistantCard extends HTMLElement {
     if (this._webrtc) this._webrtc.toggleCamera(this._isVideoDisabled);
     const btn = this.shadowRoot.getElementById('btnCamera');
     if (btn) {
-      btn.innerHTML = this._isVideoDisabled ? '🚫' : '📷';
+      btn.innerHTML = `<ha-icon icon="mdi:${this._isVideoDisabled ? 'video-off' : 'video'}"></ha-icon>`;
       btn.classList.toggle('off', this._isVideoDisabled);
     }
   }
@@ -2833,16 +2978,16 @@ class ChatAssistantCard extends HTMLElement {
             align-items: center;
             justify-content: space-between;
             padding: 10px 14px;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 18px;
+            background: var(--ca-surface-1);
+            border: 1px solid var(--ca-border);
+            border-radius: var(--ca-r-lg);
             gap: 12px;
             cursor: pointer;
             transition: background 0.18s ease, border-color 0.18s ease, transform 0.12s ease;
           }
           .ca-tile:hover {
-            background: rgba(255, 255, 255, 0.07);
-            border-color: rgba(255, 255, 255, 0.16);
+            background: var(--ca-surface-2);
+            border-color: var(--ca-border);
           }
           .ca-tile-icon {
             width: 44px;
@@ -2851,8 +2996,8 @@ class ChatAssistantCard extends HTMLElement {
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.25rem;
-            background: rgba(255, 255, 255, 0.08);
+            font-size: var(--ca-fs-lg);
+            background: var(--ca-surface-2);
             flex-shrink: 0;
             position: relative;
           }
@@ -2872,7 +3017,7 @@ class ChatAssistantCard extends HTMLElement {
             right: 2px;
             width: 10px;
             height: 10px;
-            background: #10b981;
+            background: var(--ca-green);
             border-radius: 50%;
             border: 2px solid #18191a;
           }
@@ -2892,7 +3037,7 @@ class ChatAssistantCard extends HTMLElement {
             text-overflow: ellipsis;
           }
           .ca-tile-subtitle {
-            font-size: 0.75rem;
+            font-size: var(--ca-fs-xs);
             color: var(--ca-subtext);
             display: flex;
             align-items: center;
@@ -2902,9 +3047,9 @@ class ChatAssistantCard extends HTMLElement {
             text-overflow: ellipsis;
           }
           .ca-tile-pill {
-            background: rgba(255, 255, 255, 0.09);
+            background: var(--ca-surface-2);
             padding: 1px 6px;
-            border-radius: 8px;
+            border-radius: var(--ca-r-sm);
             font-size: 0.68rem;
             font-weight: 600;
           }
@@ -2915,8 +3060,8 @@ class ChatAssistantCard extends HTMLElement {
             flex-shrink: 0;
           }
           .ca-tile-btn {
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(255, 255, 255, 0.1);
+            background: var(--ca-surface-2);
+            border: 1px solid var(--ca-border);
             color: var(--ca-text);
             width: 38px;
             height: 38px;
@@ -2924,19 +3069,19 @@ class ChatAssistantCard extends HTMLElement {
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.05rem;
+            font-size: var(--ca-fs-md);
             padding: 0;
             cursor: pointer;
             transition: background 0.15s ease, transform 0.12s ease;
           }
           .ca-tile-btn:hover {
-            background: rgba(255, 255, 255, 0.18);
+            background: var(--ca-surface-3);
             transform: scale(1.06);
           }
           .ca-tile-btn.primary {
             background: var(--ca-primary, #3b82f6);
             border-color: transparent;
-            color: white;
+            color: var(--ca-on-accent);
           }
           .ca-tile-btn.primary:hover {
             background: #2563eb;
@@ -2944,7 +3089,7 @@ class ChatAssistantCard extends HTMLElement {
           .ca-tile-btn.active {
             background: rgba(192, 132, 252, 0.3);
             border-color: rgba(192, 132, 252, 0.5);
-            color: #e9d5ff;
+            color: #a855f7;
           }
 
           .header {
@@ -2959,23 +3104,23 @@ class ChatAssistantCard extends HTMLElement {
             align-items: center;
             gap: 10px;
             font-weight: 700;
-            font-size: 1.15rem;
+            font-size: var(--ca-fs-lg);
             letter-spacing: -0.01em;
           }
 
           .header-icon {
             width: 28px;
             height: 28px;
-            border-radius: 8px;
+            border-radius: var(--ca-r-sm);
             object-fit: contain;
             box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
           }
 
           .station-badge {
-            font-size: 0.8rem;
-            background: rgba(255, 255, 255, 0.1);
+            font-size: var(--ca-fs-xs);
+            background: var(--ca-surface-2);
             padding: 4px 12px;
-            border-radius: 20px;
+            border-radius: var(--ca-r-lg);
             color: var(--ca-subtext);
           }
 
@@ -2989,9 +3134,9 @@ class ChatAssistantCard extends HTMLElement {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            background: rgba(255, 255, 255, 0.04);
-            border: 1px solid rgba(255, 255, 255, 0.08);
-            border-radius: 14px;
+            background: var(--ca-surface-1);
+            border: 1px solid var(--ca-border);
+            border-radius: var(--ca-r-md);
             padding: 12px 16px;
           }
 
@@ -3017,7 +3162,7 @@ class ChatAssistantCard extends HTMLElement {
             color: #60a5fa;
             border: 1px solid rgba(59, 130, 246, 0.4);
             padding: 2px 6px;
-            border-radius: 6px;
+            border-radius: var(--ca-r-sm);
             font-weight: 600;
           }
 
@@ -3041,37 +3186,37 @@ class ChatAssistantCard extends HTMLElement {
 
           .nabu-info-bar {
             margin-top: 14px;
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px dashed rgba(255, 255, 255, 0.14);
-            border-radius: 12px;
+            background: var(--ca-surface-1);
+            border: 1px dashed var(--ca-border);
+            border-radius: var(--ca-r-md);
             padding: 10px 14px;
-            font-size: 0.8rem;
+            font-size: var(--ca-fs-xs);
           }
 
           .remote-banner {
             margin-top: 14px;
             background: rgba(59, 130, 246, 0.08);
             border: 1px solid rgba(59, 130, 246, 0.2);
-            border-radius: 14px;
+            border-radius: var(--ca-r-md);
             padding: 12px 14px;
           }
 
           .chip-btn {
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(255, 255, 255, 0.16);
+            background: var(--ca-surface-2);
+            border: 1px solid var(--ca-border);
             color: var(--ca-text);
-            font-size: 0.75rem;
+            font-size: var(--ca-fs-xs);
             padding: 5px 10px;
-            border-radius: 12px;
+            border-radius: var(--ca-r-md);
             cursor: pointer;
             transition: background 0.15s ease;
           }
           .chip-btn:hover {
-            background: rgba(255, 255, 255, 0.18);
+            background: var(--ca-surface-3);
           }
 
           .door-btn {
-            background: #10b981 !important;
+            background: var(--ca-green) !important;
           }
 
           .modal-backdrop {
@@ -3090,9 +3235,9 @@ class ChatAssistantCard extends HTMLElement {
             box-sizing: border-box;
           }
           .modal-box {
-            background: #1f2125;
-            border: 1px solid rgba(255, 255, 255, 0.15);
-            border-radius: 18px;
+            background: var(--ca-bg);
+            border: 1px solid var(--ca-border);
+            border-radius: var(--ca-r-lg);
             width: 100%;
             max-width: 440px;
             padding: 20px;
@@ -3103,14 +3248,14 @@ class ChatAssistantCard extends HTMLElement {
             color: var(--ca-text);
           }
           .modal-title {
-            font-size: 1.1rem;
+            font-size: var(--ca-fs-lg);
             font-weight: 700;
             display: flex;
             justify-content: space-between;
             align-items: center;
           }
           .modal-desc {
-            font-size: 0.8rem;
+            font-size: var(--ca-fs-xs);
             color: var(--ca-subtext);
             line-height: 1.4;
           }
@@ -3120,17 +3265,17 @@ class ChatAssistantCard extends HTMLElement {
             gap: 5px;
           }
           .form-label {
-            font-size: 0.78rem;
+            font-size: var(--ca-fs-xs);
             font-weight: 600;
             color: var(--ca-subtext);
           }
           .form-input {
-            background: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(255, 255, 255, 0.16);
-            border-radius: 10px;
+            background: var(--ca-surface-2);
+            border: 1px solid var(--ca-border);
+            border-radius: var(--ca-r-md);
             padding: 8px 12px;
-            color: white;
-            font-size: 0.9rem;
+            color: var(--ca-text);
+            font-size: var(--ca-fs-sm);
             outline: none;
           }
           .form-input:focus {
@@ -3139,17 +3284,17 @@ class ChatAssistantCard extends HTMLElement {
           .role-pill {
             font-size: 0.65rem;
             background: rgba(234, 179, 8, 0.2);
-            color: #facc15;
+            color: #ca8a04;
             border: 1px solid rgba(234, 179, 8, 0.4);
             padding: 2px 6px;
-            border-radius: 6px;
+            border-radius: var(--ca-r-sm);
             font-weight: 600;
           }
 
           .dnd-active {
             background: rgba(168, 85, 247, 0.28) !important;
             border-color: #a855f7 !important;
-            color: #f3e8ff !important;
+            color: #a855f7 !important;
             font-weight: 700;
           }
           .dnd-badge {
@@ -3158,7 +3303,7 @@ class ChatAssistantCard extends HTMLElement {
             color: #c084fc;
             border: 1px solid rgba(168, 85, 247, 0.4);
             padding: 2px 6px;
-            border-radius: 6px;
+            border-radius: var(--ca-r-sm);
             font-weight: 600;
           }
           .dsp-row {
@@ -3166,11 +3311,11 @@ class ChatAssistantCard extends HTMLElement {
             justify-content: space-between;
             align-items: center;
             padding: 8px 0;
-            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            border-bottom: 1px solid var(--ca-border);
           }
           .dsp-row:last-child { border-bottom: none; }
-          .dsp-label { font-size: 0.85rem; font-weight: 600; }
-          .dsp-desc { font-size: 0.74rem; color: var(--ca-subtext); margin-top: 2px; }
+          .dsp-label { font-size: var(--ca-fs-sm); font-weight: 600; }
+          .dsp-desc { font-size: var(--ca-fs-xs); color: var(--ca-subtext); margin-top: 2px; }
 
           .media-notice {
             position: absolute;
@@ -3180,10 +3325,10 @@ class ChatAssistantCard extends HTMLElement {
             width: min(92%, 560px);
             z-index: 6;
             padding: 8px 12px;
-            border-radius: 10px;
+            border-radius: var(--ca-r-md);
             background: rgba(180, 83, 9, 0.92);
             color: #fff;
-            font-size: 0.8rem;
+            font-size: var(--ca-fs-xs);
             line-height: 1.35;
             text-align: center;
           }
@@ -3197,7 +3342,7 @@ class ChatAssistantCard extends HTMLElement {
             padding: 12px 22px;
             border-radius: 28px;
             font-weight: 700;
-            font-size: 1.05rem;
+            font-size: var(--ca-fs-md);
             box-shadow: 0 8px 28px rgba(0, 0, 0, 0.5);
             z-index: 25;
             pointer-events: none;
@@ -3209,7 +3354,7 @@ class ChatAssistantCard extends HTMLElement {
             margin-bottom: 14px;
             background: rgba(0, 0, 0, 0.25);
             padding: 4px;
-            border-radius: 12px;
+            border-radius: var(--ca-r-md);
           }
 
           .tab-btn {
@@ -3217,13 +3362,13 @@ class ChatAssistantCard extends HTMLElement {
             padding: 7px 12px;
             background: none;
             color: var(--ca-subtext);
-            font-size: 0.8rem;
-            border-radius: 8px;
+            font-size: var(--ca-fs-xs);
+            border-radius: var(--ca-r-sm);
             justify-content: center;
           }
 
           .tab-btn.active {
-            background: rgba(255, 255, 255, 0.12);
+            background: var(--ca-surface-2);
             color: var(--ca-text);
             font-weight: 700;
           }
@@ -3232,9 +3377,9 @@ class ChatAssistantCard extends HTMLElement {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            background: rgba(255, 255, 255, 0.03);
-            border: 1px solid rgba(255, 255, 255, 0.06);
-            border-radius: 12px;
+            background: var(--ca-surface-1);
+            border: 1px solid var(--ca-border);
+            border-radius: var(--ca-r-md);
             padding: 8px 12px;
             gap: 10px;
           }
@@ -3244,8 +3389,8 @@ class ChatAssistantCard extends HTMLElement {
             padding: 8px 12px;
             background: linear-gradient(135deg, rgba(168, 85, 247, 0.12), rgba(59, 130, 246, 0.10));
             border: 1px solid rgba(168, 85, 247, 0.28);
-            border-radius: 10px;
-            font-size: 0.8rem;
+            border-radius: var(--ca-r-md);
+            font-size: var(--ca-fs-xs);
           }
 
           .ca-summary-header {
@@ -3261,7 +3406,7 @@ class ChatAssistantCard extends HTMLElement {
             gap: 3px;
             font-weight: 600;
             color: #c084fc;
-            font-size: 0.72rem;
+            font-size: var(--ca-fs-xs);
           }
 
           .ca-summary-text {
@@ -3274,10 +3419,10 @@ class ChatAssistantCard extends HTMLElement {
             position: relative;
             width: 44px;
             height: 44px;
-            border-radius: 8px;
+            border-radius: var(--ca-r-sm);
             overflow: hidden;
             cursor: pointer;
-            border: 1.5px solid rgba(255, 255, 255, 0.18);
+            border: 1.5px solid var(--ca-border);
             flex-shrink: 0;
             background: #000;
             transition: transform 0.15s ease, border-color 0.15s ease;
@@ -3305,26 +3450,26 @@ class ChatAssistantCard extends HTMLElement {
           .history-icon-circle {
             width: 44px;
             height: 44px;
-            border-radius: 8px;
+            border-radius: var(--ca-r-sm);
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.2rem;
-            background: rgba(255, 255, 255, 0.08);
+            font-size: var(--ca-fs-lg);
+            background: var(--ca-surface-2);
             flex-shrink: 0;
           }
           .history-icon-circle.video { background: rgba(59, 130, 246, 0.18); color: #60a5fa; }
           .history-icon-circle.audio { background: rgba(16, 185, 129, 0.18); color: #34d399; }
 
           .history-badge {
-            font-size: 0.72rem;
+            font-size: var(--ca-fs-xs);
             padding: 3px 8px;
-            border-radius: 6px;
+            border-radius: var(--ca-r-sm);
             font-weight: 600;
           }
           .history-badge.connected { background: rgba(16, 185, 129, 0.18); color: #34d399; }
-          .history-badge.missed { background: rgba(239, 68, 68, 0.18); color: #f87171; }
-          .history-badge.rejected { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
+          .history-badge.missed { background: rgba(239, 68, 68, 0.18); color: var(--ca-red); }
+          .history-badge.rejected { background: rgba(245, 158, 11, 0.18); color: #d97706; }
           .history-badge.quick_reply { background: rgba(59, 130, 246, 0.18); color: #60a5fa; }
 
           .btn-row {
@@ -3336,22 +3481,29 @@ class ChatAssistantCard extends HTMLElement {
             cursor: pointer;
             border: none;
             outline: none;
-            border-radius: 12px;
-            padding: 9px 14px;
-            font-size: 0.85rem;
+            border-radius: var(--ca-r-full);
+            padding: 0 16px;
+            min-height: 40px;
+            font-size: var(--ca-fs-sm);
             font-weight: 600;
-            display: flex;
+            font-family: inherit;
+            display: inline-flex;
             align-items: center;
+            justify-content: center;
             gap: 6px;
-            transition: transform 0.12s ease, opacity 0.2s;
+            transition: transform 0.12s ease, background-color 0.15s ease, opacity 0.2s, box-shadow 0.15s ease;
+            -webkit-tap-highlight-color: transparent;
           }
+          button ha-icon { --mdc-icon-size: 20px; display: inline-flex; pointer-events: none; }
+          button:hover:not(:disabled) { filter: brightness(1.08); }
+          button:focus-visible { box-shadow: var(--ca-focus); }
+          button:active:not(:disabled) { transform: scale(0.96); }
+          button:disabled { opacity: 0.45; cursor: default; }
 
-          button:active { transform: scale(0.96); }
-
-          .btn-video { background: var(--ca-primary); color: white; }
-          .btn-audio { background: rgba(255, 255, 255, 0.12); color: var(--ca-text); }
-          .btn-success { background: var(--ca-green); color: white; }
-          .btn-danger { background: var(--ca-red); color: white; }
+          .btn-video { background: var(--ca-primary); color: var(--ca-on-accent); }
+          .btn-audio { background: var(--ca-surface-2); color: var(--ca-text); }
+          .btn-success { background: var(--ca-green); color: var(--ca-on-accent); }
+          .btn-danger { background: var(--ca-red); color: var(--ca-on-accent); }
 
           .call-modal {
             text-align: center;
@@ -3379,8 +3531,8 @@ class ChatAssistantCard extends HTMLElement {
             100% { transform: scale(0.96); box-shadow: 0 0 0 0 rgba(59, 130, 246, 0); }
           }
 
-          .call-modal-title { font-size: 1.25rem; font-weight: 700; margin-bottom: 6px; }
-          .call-modal-caller { color: var(--ca-subtext); font-size: 0.95rem; margin-bottom: 24px; }
+          .call-modal-title { font-size: var(--ca-fs-lg); font-weight: 700; margin-bottom: 6px; }
+          .call-modal-caller { color: var(--ca-subtext); font-size: var(--ca-fs-md); margin-bottom: 24px; }
           .consent-buttons { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
 
           .stage {
@@ -3388,7 +3540,7 @@ class ChatAssistantCard extends HTMLElement {
             width: 100%;
             height: 390px;
             background: #000;
-            border-radius: 16px;
+            border-radius: var(--ca-r-lg);
             overflow: hidden;
           }
 
@@ -3404,7 +3556,7 @@ class ChatAssistantCard extends HTMLElement {
             right: 14px;
             width: 110px;
             height: 145px;
-            border-radius: 12px;
+            border-radius: var(--ca-r-md);
             object-fit: cover;
             border: 2px solid rgba(255, 255, 255, 0.65);
             box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6);
@@ -3419,8 +3571,8 @@ class ChatAssistantCard extends HTMLElement {
             background: rgba(0, 0, 0, 0.65);
             backdrop-filter: blur(10px);
             padding: 5px 12px;
-            border-radius: 20px;
-            font-size: 0.75rem;
+            border-radius: var(--ca-r-lg);
+            font-size: var(--ca-fs-xs);
             color: var(--ca-green);
             display: flex;
             align-items: center;
@@ -3444,8 +3596,8 @@ class ChatAssistantCard extends HTMLElement {
             background: rgba(0, 0, 0, 0.72);
             backdrop-filter: blur(8px);
             padding: 5px 9px;
-            border-radius: 7px;
-            font-size: 0.8rem;
+            border-radius: var(--ca-r-sm);
+            font-size: var(--ca-fs-xs);
             line-height: 1.25;
             max-width: fit-content;
           }
@@ -3456,7 +3608,7 @@ class ChatAssistantCard extends HTMLElement {
             background: rgba(0, 0, 0, 0.6);
             color: #e5e7eb;
             padding: 3px 8px;
-            border-radius: 999px;
+            border-radius: var(--ca-r-full);
             font-size: 0.7rem;
           }
           .transcript-status.error, .transcript-status.unavailable { color: #fbbf24; }
@@ -3490,10 +3642,10 @@ class ChatAssistantCard extends HTMLElement {
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.15rem;
+            font-size: var(--ca-fs-lg);
           }
 
-          .circle-btn.off { background: #f59e0b; color: black; }
+          .circle-btn.off { background: var(--ca-amber); color: black; }
           .circle-btn.hangup { background: var(--ca-red); }
 
           .chat-drawer {
@@ -3521,7 +3673,7 @@ class ChatAssistantCard extends HTMLElement {
             justify-content: space-between;
             align-items: center;
             font-weight: 600;
-            font-size: 0.9rem;
+            font-size: var(--ca-fs-sm);
           }
 
           .chat-list {
@@ -3536,8 +3688,8 @@ class ChatAssistantCard extends HTMLElement {
           .chat-bubble {
             max-width: 84%;
             padding: 8px 12px;
-            border-radius: 14px;
-            font-size: 0.85rem;
+            border-radius: var(--ca-r-md);
+            font-size: var(--ca-fs-sm);
           }
 
           .chat-bubble.outgoing {
@@ -3558,7 +3710,7 @@ class ChatAssistantCard extends HTMLElement {
             align-items: center;
             gap: 3px;
             padding: 1px 6px;
-            border-radius: 9999px;
+            border-radius: var(--ca-r-full);
             font-size: 0.65rem;
             font-weight: 600;
             margin-right: 4px;
@@ -3581,11 +3733,11 @@ class ChatAssistantCard extends HTMLElement {
           }
           .ca-badge-system {
             background: rgba(234, 179, 8, 0.22);
-            color: #facc15;
+            color: #ca8a04;
             border: 1px solid rgba(234, 179, 8, 0.35);
           }
-          .chat-img { width: 100%; border-radius: 9px; margin-top: 4px; }
-          .chat-failed { margin-top: 4px; font-size: 0.75rem; color: var(--error-color, #f87171); }
+          .chat-img { width: 100%; border-radius: var(--ca-r-sm); margin-top: 4px; }
+          .chat-failed { margin-top: 4px; font-size: var(--ca-fs-xs); color: var(--error-color, #f87171); }
 
           .chat-bottom {
             padding: 10px;
@@ -3599,11 +3751,11 @@ class ChatAssistantCard extends HTMLElement {
             flex: 1;
             background: rgba(255, 255, 255, 0.08);
             border: 1px solid rgba(255, 255, 255, 0.14);
-            border-radius: 18px;
+            border-radius: var(--ca-r-lg);
             padding: 7px 12px;
             color: white;
             outline: none;
-            font-size: 0.85rem;
+            font-size: var(--ca-fs-sm);
           }
 
           /* Multi-Party Conference Grid Layout */
@@ -3653,7 +3805,7 @@ class ChatAssistantCard extends HTMLElement {
           .conf-tile {
             position: relative;
             background: #14171c;
-            border-radius: 14px;
+            border-radius: var(--ca-r-md);
             overflow: hidden;
             border: 1.5px solid rgba(255, 255, 255, 0.08);
             display: flex;
@@ -3674,10 +3826,10 @@ class ChatAssistantCard extends HTMLElement {
             background: rgba(0, 0, 0, 0.65);
             backdrop-filter: blur(6px);
             color: #ffffff;
-            font-size: 0.72rem;
+            font-size: var(--ca-fs-xs);
             font-weight: 600;
             padding: 3px 8px;
-            border-radius: 6px;
+            border-radius: var(--ca-r-sm);
             border: 1px solid rgba(255, 255, 255, 0.12);
             pointer-events: none;
             z-index: 2;
@@ -3685,7 +3837,7 @@ class ChatAssistantCard extends HTMLElement {
           .conf-banner {
             border: 1px solid rgba(59, 130, 246, 0.35);
             background: linear-gradient(135deg, rgba(59, 130, 246, 0.12), rgba(16, 185, 129, 0.08));
-            border-radius: 14px;
+            border-radius: var(--ca-r-md);
             padding: 12px 14px;
             margin-bottom: 12px;
             display: flex;
@@ -3696,12 +3848,12 @@ class ChatAssistantCard extends HTMLElement {
           .conf-banner-icon {
             width: 38px;
             height: 38px;
-            border-radius: 10px;
+            border-radius: var(--ca-r-md);
             background: rgba(59, 130, 246, 0.2);
             display: flex;
             align-items: center;
             justify-content: center;
-            font-size: 1.25rem;
+            font-size: var(--ca-fs-lg);
             flex-shrink: 0;
           }
           .pulse-green {
@@ -3723,19 +3875,20 @@ class ChatAssistantCard extends HTMLElement {
             <div style="display: flex; gap: 8px; align-items: center;">
               ${this._isTileExpanded ? `
                 <button id="btnCollapseTile" class="chip-btn" style="font-size: 0.75rem; background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.4); color: #f87171;" title="Zur Kachelansicht minimieren">
-                  ✕ Schließen
+                  <ha-icon icon="mdi:close"></ha-icon> Schließen
                 </button>
               ` : ''}
               <button id="btnToggleDnd" class="chip-btn ${this._isDnd ? 'dnd-active' : ''}" title="Bitte nicht stören (Ruhemodus)">
-                ${this._isDnd ? '🌙 DND An' : '🔔 DND Aus'}
+                ${this._isDnd ? '<ha-icon icon="mdi:bell-sleep"></ha-icon> Nicht stören an' : '<ha-icon icon="mdi:bell-ring-outline"></ha-icon> Nicht stören aus'}
               </button>
-              <div class="station-badge" id="stationBadge">📍 ${this._escape(this._stationName)}</div>
+              <div class="station-badge" id="stationBadge"><ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._stationName)}</div>
             </div>
           </div>
 
           <div id="viewContainer"></div>
         </div>
       `;
+      caUiStyle(this.shadowRoot);
       this._rendered = true;
     } else {
       const titleEl = this.shadowRoot.getElementById('cardTitle');
@@ -3769,7 +3922,7 @@ class ChatAssistantCard extends HTMLElement {
         container.innerHTML = `
           <div class="ca-tile" id="tileCardRoot">
             <div class="ca-tile-icon ${this._isDnd ? 'dnd' : (onlineCount > 0 ? 'online' : 'idle')}">
-              ${this._isDnd ? '🌙' : '<img src="' + CA_ICON_URL + '" style="width: 24px; height: 24px; border-radius: 6px; object-fit: contain;" alt="ChatAssistant" />'}
+              ${this._isDnd ? '<ha-icon class="ca-i" icon="mdi:bell-sleep"></ha-icon>' : '<img src="' + CA_ICON_URL + '" style="width: 24px; height: 24px; border-radius: 6px; object-fit: contain;" alt="ChatAssistant" />'}
               ${onlineCount > 0 ? '<div class="ca-status-dot"></div>' : ''}
             </div>
             <div class="ca-tile-info" id="tileCardBody">
@@ -3778,24 +3931,24 @@ class ChatAssistantCard extends HTMLElement {
               </div>
               <div class="ca-tile-subtitle">
                 ${this._isDnd ? `
-                  <span style="color: #c084fc;">🌙 Ruhemodus</span>
+                  <span style="color: #c084fc;"><ha-icon class="ca-i" icon="mdi:bell-sleep"></ha-icon> Ruhemodus</span>
                 ` : `
                   <span>${onlineLabel}</span>
                 `}
                 ${(this._callHistory || []).length > 0 ? `
-                  <span class="ca-tile-pill">📜 ${(this._callHistory || []).length}</span>
+                  <span class="ca-tile-pill"><ha-icon class="ca-i" icon="mdi:history"></ha-icon> ${(this._callHistory || []).length}</span>
                 ` : ''}
               </div>
             </div>
             <div class="ca-tile-actions">
-              <button class="ca-tile-btn ${this._isDnd ? 'active' : ''}" id="tileBtnDnd" title="Ruhemodus (DND) umschalten">
-                🌙
+              <button class="ca-tile-btn ${this._isDnd ? 'active' : ''}" id="tileBtnDnd" title="Ruhemodus (DND) umschalten" aria-label="Ruhemodus (DND) umschalten">
+                <ha-icon icon="mdi:bell-sleep"></ha-icon>
               </button>
-              <button class="ca-tile-btn primary" id="tileBtnCall" title="Schnellruf / Rundumruf">
-                📞
+              <button class="ca-tile-btn primary" id="tileBtnCall" title="Schnellruf / Rundumruf" aria-label="Schnellruf / Rundumruf">
+                <ha-icon icon="mdi:phone"></ha-icon>
               </button>
-              <button class="ca-tile-btn" id="tileBtnExpand" title="Gegensprechanlage öffnen">
-                ⛶
+              <button class="ca-tile-btn" id="tileBtnExpand" title="Gegensprechanlage öffnen" aria-label="Gegensprechanlage öffnen">
+                <ha-icon icon="mdi:arrow-expand"></ha-icon>
               </button>
             </div>
           </div>
@@ -3841,13 +3994,13 @@ class ChatAssistantCard extends HTMLElement {
       container.innerHTML = `
         <div class="tabs-row">
           <button class="tab-btn ${this._currentTab === 'stations' ? 'active' : ''}" id="tabStations">
-            📞 Stationen (${this._stations.length})
+            <ha-icon icon="mdi:phone"></ha-icon> Stationen (${this._stations.length})
           </button>
           <button class="tab-btn ${this._currentTab === 'history' ? 'active' : ''}" id="tabHistory">
-            📜 Verlauf (${(this._callHistory || []).length})
+            <ha-icon icon="mdi:history"></ha-icon> Verlauf (${(this._callHistory || []).length})
           </button>
           ${this._messengerAvailable ? `
-            <button class="tab-btn ${this._currentTab === 'chats' ? 'active' : ''}" id="tabChats">${caEscape(this._chatsTabLabel())}</button>
+            <button class="tab-btn ${this._currentTab === 'chats' ? 'active' : ''}" id="tabChats"><ha-icon icon="mdi:chat-outline"></ha-icon> <span class="tab-label">${caEscape(this._chatsTabLabel())}</span></button>
           ` : ''}
         </div>
 
@@ -3855,7 +4008,7 @@ class ChatAssistantCard extends HTMLElement {
           <div class="station-list">
             <div style="display: flex; justify-content: flex-end; margin-bottom: 4px;">
               <button id="btnOpenAudioModal" style="background: none; border: none; color: var(--ca-primary); font-size: 0.75rem; cursor: pointer; padding: 0;">
-                🎛️ Audio-DSP & Mikrofon-Test
+                <ha-icon icon="mdi:tune-vertical"></ha-icon> Audio-DSP & Mikrofon-Test
               </button>
             </div>
             ${window.isSecureContext === false ? `
@@ -3866,7 +4019,7 @@ class ChatAssistantCard extends HTMLElement {
             ${this._roomId ? `
               <div style="font-size: 0.82rem; color: var(--ca-subtext); margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center;">
                 <span>Anonymer P2P-Raum:</span>
-                <button id="btnOpenRoomModal" style="background: none; border: none; color: #c084fc; font-size: 0.75rem; cursor: pointer; padding: 0;">⚙️ Raum-Optionen</button>
+                <button id="btnOpenRoomModal" style="background: none; border: none; color: #c084fc; font-size: 0.75rem; cursor: pointer; padding: 0;"><ha-icon icon="mdi:cog-outline"></ha-icon> Raum-Optionen</button>
               </div>
               <div class="station-card" style="border: 1px solid rgba(168, 85, 247, 0.4); background: rgba(168, 85, 247, 0.08); margin-bottom: 12px;">
                 <div class="station-left">
@@ -3874,7 +4027,7 @@ class ChatAssistantCard extends HTMLElement {
                   <div>
                     <div style="font-weight: 600; display: flex; align-items: center; gap: 6px;">
                       ${this._escape(this._roomName || 'Kumpel (Raum)')}
-                      <span class="room-pill">🔑 ${this._escape(this._roomId)}</span>
+                      <span class="room-pill"><ha-icon class="ca-i" icon="mdi:key-variant"></ha-icon> ${this._escape(this._roomId)}</span>
                       <span class="role-pill">Rolle ${this._roomClient ? this._roomClient._role : (safeGetStorage(`ca_role_${this._roomId}`, '1'))}</span>
                     </div>
                     <div style="font-size: 0.75rem; color: var(--ca-subtext);">
@@ -3884,10 +4037,10 @@ class ChatAssistantCard extends HTMLElement {
                 </div>
                 <div class="btn-row">
                   <button class="btn-audio" id="btnCallRoomAudio">
-                    🎙️ Audio
+                    <ha-icon icon="mdi:microphone"></ha-icon> Audio
                   </button>
                   <button class="btn-video" id="btnCallRoomVideo">
-                    📹 Video
+                    <ha-icon icon="mdi:video"></ha-icon> Video
                   </button>
                 </div>
               </div>
@@ -3895,7 +4048,7 @@ class ChatAssistantCard extends HTMLElement {
               <div class="remote-banner" style="border: 1px dashed rgba(168, 85, 247, 0.45); background: rgba(168, 85, 247, 0.06); margin-bottom: 12px;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
                   <div style="font-size: 0.82rem; font-weight: 600; color: #c084fc;">
-                    🔐 Anonymer Raum-Code & Magic Invite
+                    <ha-icon class="ca-i" icon="mdi:shield-key-outline"></ha-icon> Anonymer Raum-Code & Magic Invite
                   </div>
                   <span class="room-pill">Keine URL nötig</span>
                 </div>
@@ -3903,14 +4056,14 @@ class ChatAssistantCard extends HTMLElement {
                   Verbinde dich diskret und ohne Weitergabe deiner Nabu Casa URL oder IP-Adresse mit Freunden.
                 </div>
                 <button id="btnOpenRoomModal" class="btn-video" style="width: 100%; justify-content: center; background: linear-gradient(135deg, #9333ea, #6366f1);">
-                  🔑 Raum-Code beitreten oder erstellen
+                  <ha-icon icon="mdi:key-variant"></ha-icon> Raum-Code beitreten oder erstellen
                 </button>
               </div>
             `}
 
             <div class="conf-banner" id="bannerHauskonferenz">
               <div style="display: flex; align-items: center; gap: 10px;">
-                <div class="conf-banner-icon">👥</div>
+                <div class="conf-banner-icon"><ha-icon class="ca-i" icon="mdi:account-group"></ha-icon></div>
                 <div>
                   <div style="font-weight: 600; font-size: 0.88rem; display: flex; align-items: center; gap: 6px;">
                     Hauskonferenz
@@ -3922,14 +4075,14 @@ class ChatAssistantCard extends HTMLElement {
                 </div>
               </div>
               <button class="btn-video ${this._activeConferenceParticipants > 0 ? 'pulse-green' : ''}" id="btnJoinHauskonferenz" style="background: linear-gradient(135deg, #10b981, #059669); padding: 7px 14px; font-weight: 600;">
-                ${this._activeConferenceParticipants > 0 ? 'Beitreten 🚀' : 'Starten 🎙️'}
+                ${this._activeConferenceParticipants > 0 ? '<ha-icon icon="mdi:account-multiple-plus"></ha-icon> Beitreten' : '<ha-icon icon="mdi:microphone"></ha-icon> Starten'}
               </button>
             </div>
 
             ${localStations.length >= 2 ? `
               <div style="margin-bottom: 6px;">
                 <button id="btnBroadcastCall" class="btn-video" style="width: 100%; justify-content: center; background: linear-gradient(135deg, #3b82f6, #8b5cf6);">
-                  📢 Alle Stationen anrufen (Rundumruf)
+                  <ha-icon icon="mdi:bullhorn-outline"></ha-icon> Alle Stationen anrufen (Rundumruf)
                 </button>
               </div>
             ` : ''}
@@ -3949,13 +4102,13 @@ class ChatAssistantCard extends HTMLElement {
                   <div>
                     <div style="font-weight: 600; display: flex; align-items: center; gap: 6px;">
                       ${this._escape(s.name)}
-                      ${s.dnd || s.status === 'dnd' ? `<span class="dnd-badge">🌙 Ruhemodus</span>` : ''}
+                      ${s.dnd || s.status === 'dnd' ? `<span class="dnd-badge"><ha-icon class="ca-i" icon="mdi:bell-sleep"></ha-icon> Ruhemodus</span>` : ''}
                       ${s.is_remote ? (() => {
                         const prov = s.remote_provider || this._remoteProvider || 'nabu_casa';
-                        if (prov === 'cloudflare') return '<span class="remote-pill cloudflare">☁️ Cloudflare</span>';
-                        if (prov === 'tailscale') return '<span class="remote-pill tailscale">🛡️ Tailscale</span>';
-                        if (prov === 'custom') return '<span class="remote-pill custom">🔗 Remote</span>';
-                        return '<span class="remote-pill">🌐 Nabu Casa</span>';
+                        if (prov === 'cloudflare') return '<span class="remote-pill cloudflare"><ha-icon class="ca-i" icon="mdi:cloud-outline"></ha-icon> Cloudflare</span>';
+                        if (prov === 'tailscale') return '<span class="remote-pill tailscale"><ha-icon class="ca-i" icon="mdi:shield-lock-outline"></ha-icon> Tailscale</span>';
+                        if (prov === 'custom') return '<span class="remote-pill custom"><ha-icon class="ca-i" icon="mdi:link-variant"></ha-icon> Remote</span>';
+                        return '<span class="remote-pill"><ha-icon class="ca-i" icon="mdi:web"></ha-icon> Nabu Casa</span>';
                       })() : ''}
                     </div>
                     <div style="font-size: 0.75rem; color: var(--ca-subtext);">
@@ -3965,10 +4118,10 @@ class ChatAssistantCard extends HTMLElement {
                 </div>
                 <div class="btn-row">
                   <button class="btn-audio" data-audio="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" ${s.status !== 'idle' ? 'disabled' : ''}>
-                    🎙️ Audio
+                    <ha-icon icon="mdi:microphone"></ha-icon> Audio
                   </button>
                   <button class="btn-video" data-video="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" ${s.status !== 'idle' ? 'disabled' : ''}>
-                    📹 Video
+                    <ha-icon icon="mdi:video"></ha-icon> Video
                   </button>
                 </div>
               </div>
@@ -3977,19 +4130,19 @@ class ChatAssistantCard extends HTMLElement {
             ${remoteStations.length > 0 ? `
               <div style="margin-top: 10px; display: flex; gap: 8px;">
                 <button id="btnPingRemote" class="btn-audio" style="font-size: 0.78rem; padding: 7px 12px; width: 100%; justify-content: center;">
-                  🔄 Verbindung zu ${this._escape(remoteStations[0].name)} prüfen
+                  <ha-icon icon="mdi:refresh"></ha-icon> Verbindung zu ${this._escape(remoteStations[0].name)} prüfen
                 </button>
               </div>
             ` : `
               <div class="remote-banner">
                 <div style="font-size: 0.82rem; font-weight: 600; margin-bottom: 4px;">
-                  🌐 Mit Kumpel verbinden (Remote über Nabu Casa Cloud)
+                  <ha-icon class="ca-i" icon="mdi:web"></ha-icon> Mit Kumpel verbinden (Remote über Nabu Casa Cloud)
                 </div>
                 <div style="font-size: 0.75rem; color: var(--ca-subtext); margin-bottom: 8px;">
                   Ermöglicht weltweite, Ende-zu-Ende verschlüsselte Video- und Sprachanrufe über das Internet zwischen zwei Home Assistant Instanzen.
                 </div>
                 <div style="font-size: 0.75rem; color: var(--ca-primary); font-weight: 600;">
-                  ⚙️ In Home Assistant: Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren
+                  <ha-icon class="ca-i" icon="mdi:cog-outline"></ha-icon> In Home Assistant: Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren
                 </div>
               </div>
             `}
@@ -4012,7 +4165,7 @@ class ChatAssistantCard extends HTMLElement {
               <span style="font-size: 0.82rem; color: var(--ca-subtext);">Anrufliste (${(this._callHistory || []).length}):</span>
               ${(this._callHistory || []).length > 0 ? `
                 <button id="btnClearHistory" style="background: none; border: none; color: var(--ca-subtext); font-size: 0.75rem; cursor: pointer; padding: 2px 6px;">
-                  🗑️ Verlauf leeren
+                  <ha-icon icon="mdi:delete-outline"></ha-icon> Verlauf leeren
                 </button>
               ` : ''}
             </div>
@@ -4040,7 +4193,7 @@ class ChatAssistantCard extends HTMLElement {
                       ${hasSnap ? `
                         <div class="history-thumb-wrap" data-snap-id="${this._escape(h.id)}" title="Klicken für Großansicht">
                           ${snapSrc ? `<img src="${snapSrc}" class="history-thumb" alt="Schnappschuss" />` : ''}
-                          <div class="thumb-badge">🔍</div>
+                          <div class="thumb-badge"><ha-icon class="ca-i" icon="mdi:magnify"></ha-icon></div>
                         </div>
                       ` : `
                         <div class="history-icon-circle ${h.mode}">
@@ -4061,8 +4214,8 @@ class ChatAssistantCard extends HTMLElement {
                         ${statusLabel}
                       </span>
                       ${hasSnap ? `
-                        <button class="btn-snap-view" data-snap-id="${this._escape(h.id)}" title="Großansicht öffnen" style="background: none; border: none; cursor: pointer; font-size: 0.95rem; padding: 3px 6px; color: var(--ca-subtext);">
-                          🖼️
+                        <button class="btn-snap-view" data-snap-id="${this._escape(h.id)}" title="Großansicht öffnen" style="background: none; border: none; cursor: pointer; font-size: 0.95rem; padding: 3px 6px; color: var(--ca-subtext);" aria-label="Großansicht öffnen">
+                          <ha-icon icon="mdi:image-outline"></ha-icon>
                         </button>
                       ` : ''}
                     </div>
@@ -4070,7 +4223,7 @@ class ChatAssistantCard extends HTMLElement {
                   ${h.summary ? `
                     <div class="ca-summary-box">
                       <div class="ca-summary-header">
-                        <span class="ca-summary-badge">✨ KI-Zusammenfassung</span>
+                        <span class="ca-summary-badge"><ha-icon class="ca-i" icon="mdi:creation"></ha-icon> KI-Zusammenfassung</span>
                       </div>
                       <div class="ca-summary-text">${this._escape(h.summary)}</div>
                     </div>
@@ -4085,8 +4238,8 @@ class ChatAssistantCard extends HTMLElement {
           <div class="modal-backdrop" id="roomModalBackdrop">
             <div class="modal-box">
               <div class="modal-title">
-                <span>🔐 Anonymer Raum & Magic Invite</span>
-                <button id="btnCloseRoomModal" style="background: none; border: none; color: white; font-size: 1.2rem; cursor: pointer; padding: 2px 6px;">✕</button>
+                <span><ha-icon class="ca-i" icon="mdi:shield-key-outline"></ha-icon> Anonymer Raum & Magic Invite</span>
+                <button id="btnCloseRoomModal" style="background: none; border: none; color: white; font-size: 1.2rem; cursor: pointer; padding: 2px 6px;"><ha-icon icon="mdi:close"></ha-icon></button>
               </div>
               <div class="modal-desc">
                 Die Verbindung wird anonym über den weltweiten WebRTC-Signaling-Broker (0.peerjs.com) vermittelt.
@@ -4097,7 +4250,7 @@ class ChatAssistantCard extends HTMLElement {
                 <label class="form-label">Geheimer Raum-Code:</label>
                 <div style="display: flex; gap: 6px;">
                   <input type="text" id="inputRoomId" class="form-input" style="flex: 1;" placeholder="z. B. kumpel-chat-2026" value="${this._escape(this._roomId)}" />
-                  <button id="btnGenerateRoomId" class="chip-btn" style="padding: 6px 10px;" title="Zufälligen Code generieren">🎲 Neu</button>
+                  <button id="btnGenerateRoomId" class="chip-btn" style="padding: 6px 10px;" title="Zufälligen Code generieren"><ha-icon icon="mdi:dice-5-outline"></ha-icon> Neu</button>
                 </div>
               </div>
 
@@ -4110,23 +4263,23 @@ class ChatAssistantCard extends HTMLElement {
                 <label class="form-label">Eigene Peer-Rolle im Raum:</label>
                 <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.25); padding: 8px 12px; border-radius: 10px;">
                   <span style="font-size: 0.82rem;">Rolle: <strong>${this._roomClient ? this._roomClient._role : (safeGetStorage(`ca_role_${this._roomId}`, '1'))}</strong> (Eine Station muss 1, die andere 2 sein)</span>
-                  <button id="btnModalSwitchRole" class="chip-btn" style="padding: 4px 8px;">🔄 Tauschen</button>
+                  <button id="btnModalSwitchRole" class="chip-btn" style="padding: 4px 8px;"><ha-icon icon="mdi:swap-horizontal"></ha-icon> Tauschen</button>
                 </div>
               </div>
 
               <div style="display: flex; gap: 8px; margin-top: 6px;">
                 <button id="btnCopyInvite" class="btn-audio" style="flex: 1; justify-content: center; font-size: 0.8rem;">
-                  📋 Einladung kopieren
+                  <ha-icon icon="mdi:content-copy"></ha-icon> Einladung kopieren
                 </button>
                 <button id="btnSaveRoom" class="btn-success" style="flex: 1; justify-content: center; font-size: 0.8rem;">
-                  💾 Speichern & Verbinden
+                  <ha-icon icon="mdi:content-save-outline"></ha-icon> Speichern & Verbinden
                 </button>
               </div>
 
               ${this._roomId ? `
                 <div style="text-align: center; margin-top: 4px;">
                   <button id="btnLeaveRoom" style="background: none; border: none; color: var(--ca-red); font-size: 0.75rem; cursor: pointer; text-decoration: underline;">
-                    🗑️ Raum verlassen & Trennen
+                    <ha-icon icon="mdi:delete-outline"></ha-icon> Raum verlassen & Trennen
                   </button>
                 </div>
               ` : ''}
@@ -4137,8 +4290,8 @@ class ChatAssistantCard extends HTMLElement {
           <div class="modal-backdrop" id="audioModalBackdrop">
             <div class="modal-box">
               <div class="modal-title">
-                <span>🎛️ Audio-DSP & Mikrofon-Kalibrierung</span>
-                <button id="btnCloseAudioModal" style="background: none; border: none; color: white; font-size: 1.2rem; cursor: pointer; padding: 2px 6px;">✕</button>
+                <span><ha-icon class="ca-i" icon="mdi:tune-vertical"></ha-icon> Audio-DSP & Mikrofon-Kalibrierung</span>
+                <button id="btnCloseAudioModal" style="background: none; border: none; color: white; font-size: 1.2rem; cursor: pointer; padding: 2px 6px;"><ha-icon icon="mdi:close"></ha-icon></button>
               </div>
               <div class="modal-desc">
                 Passe die WebRTC-Audioverarbeitung für Wandtablets oder Laptops an und teste dein Mikrofon mit einer 4-Sekunden-Echoprobe.
@@ -4171,12 +4324,12 @@ class ChatAssistantCard extends HTMLElement {
               </div>
 
               <div style="background: rgba(0,0,0,0.3); border: 1px dashed rgba(255,255,255,0.14); border-radius: 12px; padding: 12px; text-align: center;">
-                <div style="font-weight: 600; font-size: 0.85rem; margin-bottom: 4px;">🎤 4-Sekunden-Echoprobe (Loopback)</div>
+                <div style="font-weight: 600; font-size: 0.85rem; margin-bottom: 4px;"><ha-icon class="ca-i" icon="mdi:microphone"></ha-icon> 4-Sekunden-Echoprobe (Loopback)</div>
                 <div style="font-size: 0.75rem; color: var(--ca-subtext); margin-bottom: 10px;">
                   Nimmt 4s Sprache auf und spielt sie dir sofort vor, um Klang & Lautstärke zu prüfen.
                 </div>
                 <button id="btnStartLoopback" class="btn-video" style="margin: 0 auto; justify-content: center; font-size: 0.82rem; padding: 8px 16px;">
-                  🎙️ Mikrofontest starten
+                  <ha-icon icon="mdi:microphone"></ha-icon> Mikrofontest starten
                 </button>
                 <div id="loopbackStatusText" style="font-size: 0.8rem; margin-top: 8px; color: #60a5fa; min-height: 18px;">
                   ${this._loopbackStatus || ''}
@@ -4185,7 +4338,7 @@ class ChatAssistantCard extends HTMLElement {
 
               <div style="display: flex; gap: 8px; margin-top: 6px;">
                 <button id="btnSaveAudioDsp" class="btn-success" style="width: 100%; justify-content: center; font-size: 0.82rem;">
-                  💾 Einstellungen speichern & Schließen
+                  <ha-icon icon="mdi:content-save-outline"></ha-icon> Einstellungen speichern & Schließen
                 </button>
               </div>
             </div>
@@ -4196,8 +4349,8 @@ class ChatAssistantCard extends HTMLElement {
           <div class="modal-backdrop" id="snapshotModalBackdrop">
             <div class="modal-box" style="max-width: 520px;">
               <div class="modal-title">
-                <span>📸 Besucher-Schnappschuss</span>
-                <button id="btnCloseSnapshotModal" style="background: none; border: none; color: white; font-size: 1.2rem; cursor: pointer; padding: 2px 6px;">✕</button>
+                <span><ha-icon class="ca-i" icon="mdi:camera-iris"></ha-icon> Besucher-Schnappschuss</span>
+                <button id="btnCloseSnapshotModal" style="background: none; border: none; color: white; font-size: 1.2rem; cursor: pointer; padding: 2px 6px;"><ha-icon icon="mdi:close"></ha-icon></button>
               </div>
               <div style="font-size: 0.82rem; color: var(--ca-subtext); margin-top: -6px;">
                 ${this._escape(this._activeSnapshotModal.peerName)} • ${new Date(this._activeSnapshotModal.timestamp).toLocaleString([], { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
@@ -4217,7 +4370,7 @@ class ChatAssistantCard extends HTMLElement {
                     ⬇️ Speichern
                   </a>
                   <button id="btnDeleteSnapshotModal" class="chip-btn" style="background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.4); color: #f87171; padding: 6px 12px;">
-                    🗑️ Löschen
+                    <ha-icon icon="mdi:delete-outline"></ha-icon> Löschen
                   </button>
                 </div>
               </div>
@@ -4298,9 +4451,13 @@ class ChatAssistantCard extends HTMLElement {
 
       const deleteSnapBtn = this.shadowRoot.getElementById('btnDeleteSnapshotModal');
       if (deleteSnapBtn) deleteSnapBtn.onclick = () => {
-        if (confirm('Diesen Schnappschuss wirklich löschen?')) {
-          this._deleteSnapshot(this._activeSnapshotModal);
-        }
+        const snap = this._activeSnapshotModal;
+        caDialog(this.shadowRoot, {
+          title: 'Schnappschuss löschen?',
+          message: 'Das Bild wird endgültig entfernt.',
+          confirmText: 'Löschen',
+          danger: true,
+        }).then((ok) => { if (ok) this._deleteSnapshot(snap); });
       };
 
       container.querySelectorAll('[data-video]').forEach((btn) => {
@@ -4489,8 +4646,14 @@ class ChatAssistantCard extends HTMLElement {
 
       const btnLeaveRoom = this.shadowRoot.getElementById('btnLeaveRoom');
       if (btnLeaveRoom) {
-        btnLeaveRoom.onclick = () => {
-          if (confirm('Möchtest du den Raum wirklich verlassen?')) {
+        btnLeaveRoom.onclick = async () => {
+          const ok = await caDialog(this.shadowRoot, {
+            title: 'Raum verlassen?',
+            message: 'Du kannst später über den Einladungslink wieder beitreten.',
+            confirmText: 'Verlassen',
+            danger: true,
+          });
+          if (ok) {
             this._roomId = '';
             safeSetStorage('chatassistant_room_id', '');
             if (this._roomClient) {
@@ -4531,18 +4694,18 @@ class ChatAssistantCard extends HTMLElement {
           <div class="stage conference-stage">
             <div class="e2ee-tag">🔒 DTLS-SRTP E2EE Mesh • Hauskonferenz (${this._remoteStreams.size + 1} Stationen)</div>
             ${this._mediaNoticeHtml()}
-            <div class="door-toast" id="doorToast" style="display: none;">🔓 Haustür entriegelt! ✓</div>
-            <div class="door-toast" id="snapToast" style="display: none; background: rgba(30, 64, 175, 0.9);">📸 Schnappschuss archiviert! ✓</div>
+            <div class="door-toast" id="doorToast" style="display: none;"><ha-icon class="ca-i" icon="mdi:lock-open-variant"></ha-icon> Haustür entriegelt! ✓</div>
+            <div class="door-toast" id="snapToast" style="display: none; background: rgba(30, 64, 175, 0.9);"><ha-icon class="ca-i" icon="mdi:camera-iris"></ha-icon> Schnappschuss archiviert! ✓</div>
 
             <div class="conference-grid count-${Math.min(this._remoteStreams.size + 1, 6)}" id="conferenceGrid">
               <div class="conf-tile conf-local-tile">
                 <video class="conf-video" id="localVideo" autoplay playsinline muted></video>
-                <div class="conf-tile-badge">📍 ${this._escape(this._stationName)} (Ich)</div>
+                <div class="conf-tile-badge"><ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._stationName)} (Ich)</div>
               </div>
               ${Array.from(this._remoteStreams.entries()).map(([pid, info]) => `
                 <div class="conf-tile" id="tile-${pid}">
                   <video class="conf-video" id="video-${pid}" autoplay playsinline></video>
-                  <div class="conf-tile-badge">👤 ${this._escape(info.peerName || pid)}</div>
+                  <div class="conf-tile-badge"><ha-icon class="ca-i" icon="mdi:account"></ha-icon> ${this._escape(info.peerName || pid)}</div>
                 </div>
               `).join('')}
             </div>
@@ -4550,27 +4713,27 @@ class ChatAssistantCard extends HTMLElement {
             <div class="subtitles-box" id="subtitlesContainer"></div>
 
             <div class="action-bar">
-              <button class="circle-btn" id="btnMute" title="Mikrofon stummschalten">🎙️</button>
-              <button class="circle-btn" id="btnCamera" title="Kamera ein/aus">📷</button>
-              <button class="circle-btn" id="btnSnapshot" title="Schnappschuss aufnehmen & archivieren">📸</button>
+              <button class="circle-btn" id="btnMute" title="Mikrofon stummschalten" aria-label="Mikrofon stummschalten"><ha-icon icon="mdi:microphone"></ha-icon></button>
+              <button class="circle-btn" id="btnCamera" title="Kamera ein/aus" aria-label="Kamera ein/aus"><ha-icon icon="mdi:video"></ha-icon></button>
+              <button class="circle-btn" id="btnSnapshot" title="Schnappschuss aufnehmen & archivieren" aria-label="Schnappschuss aufnehmen & archivieren"><ha-icon icon="mdi:camera-iris"></ha-icon></button>
               ${this._config.door_entity ? `
-                <button class="circle-btn door-btn" id="btnDoorUnlock" title="Haustür öffnen">🔓</button>
+                <button class="circle-btn door-btn" id="btnDoorUnlock" title="Haustür öffnen" aria-label="Haustür öffnen"><ha-icon icon="mdi:lock-open-variant-outline"></ha-icon></button>
               ` : ''}
-              <button class="circle-btn" id="btnChatToggle" title="Chat & Bilder">💬</button>
-              <button class="circle-btn hangup" id="btnHangup" title="Konferenz verlassen">🔴</button>
+              <button class="circle-btn" id="btnChatToggle" title="Chat & Bilder" aria-label="Chat & Bilder"><ha-icon icon="mdi:chat-outline"></ha-icon></button>
+              <button class="circle-btn hangup" id="btnHangup" title="Konferenz verlassen" aria-label="Konferenz verlassen"><ha-icon icon="mdi:phone-hangup"></ha-icon></button>
             </div>
 
             <div class="chat-drawer" id="chatDrawer">
               <div class="chat-top">
-                <span>💬 Konferenz-Chat & Bilder</span>
-                <button id="btnCloseChat" style="background: none; color: white; padding: 4px;">✕</button>
+                <span><ha-icon class="ca-i" icon="mdi:chat-outline"></ha-icon> Konferenz-Chat & Bilder</span>
+                <button id="btnCloseChat" style="background: none; color: white; padding: 4px;"><ha-icon icon="mdi:close"></ha-icon></button>
               </div>
               <div class="chat-list" id="chatList"></div>
               <div class="chat-bottom">
                 <input type="file" id="fileInput" accept="image/*" style="display: none;" />
-                <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto aufnehmen / senden">📷</button>
+                <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto aufnehmen / senden" aria-label="Foto aufnehmen / senden"><ha-icon icon="mdi:camera"></ha-icon></button>
                 <input type="text" id="chatInput" placeholder="Nachricht an alle schreiben..." />
-                <button id="btnSend" class="btn-video" style="padding: 7px 11px;">➤</button>
+                <button id="btnSend" class="btn-video" style="padding: 7px 11px;"><ha-icon icon="mdi:send"></ha-icon></button>
               </div>
             </div>
           </div>
@@ -4580,8 +4743,8 @@ class ChatAssistantCard extends HTMLElement {
           <div class="stage">
             <div class="e2ee-tag">🔒 DTLS-SRTP E2EE ${this._call.is_room ? '(Raum-P2P)' : '(Lokal)'}</div>
             ${this._mediaNoticeHtml()}
-            <div class="door-toast" id="doorToast" style="display: none;">🔓 Haustür entriegelt! ✓</div>
-            <div class="door-toast" id="snapToast" style="display: none; background: rgba(30, 64, 175, 0.9);">📸 Schnappschuss archiviert! ✓</div>
+            <div class="door-toast" id="doorToast" style="display: none;"><ha-icon class="ca-i" icon="mdi:lock-open-variant"></ha-icon> Haustür entriegelt! ✓</div>
+            <div class="door-toast" id="snapToast" style="display: none; background: rgba(30, 64, 175, 0.9);"><ha-icon class="ca-i" icon="mdi:camera-iris"></ha-icon> Schnappschuss archiviert! ✓</div>
 
             <video id="remoteVideo" autoplay playsinline></video>
             ${this._call.mode === 'video' ? `
@@ -4591,29 +4754,29 @@ class ChatAssistantCard extends HTMLElement {
             <div class="subtitles-box" id="subtitlesContainer"></div>
 
             <div class="action-bar">
-              <button class="circle-btn" id="btnMute" title="Mikrofon stummschalten">🎙️</button>
+              <button class="circle-btn" id="btnMute" title="Mikrofon stummschalten" aria-label="Mikrofon stummschalten"><ha-icon icon="mdi:microphone"></ha-icon></button>
               ${this._call.mode === 'video' ? `
-                <button class="circle-btn" id="btnCamera" title="Kamera ein/aus">📷</button>
-                <button class="circle-btn" id="btnSnapshot" title="Schnappschuss aufnehmen & archivieren">📸</button>
+                <button class="circle-btn" id="btnCamera" title="Kamera ein/aus" aria-label="Kamera ein/aus"><ha-icon icon="mdi:video"></ha-icon></button>
+                <button class="circle-btn" id="btnSnapshot" title="Schnappschuss aufnehmen & archivieren" aria-label="Schnappschuss aufnehmen & archivieren"><ha-icon icon="mdi:camera-iris"></ha-icon></button>
               ` : ''}
               ${this._config.door_entity ? `
-                <button class="circle-btn door-btn" id="btnDoorUnlock" title="Haustür öffnen">🔓</button>
+                <button class="circle-btn door-btn" id="btnDoorUnlock" title="Haustür öffnen" aria-label="Haustür öffnen"><ha-icon icon="mdi:lock-open-variant-outline"></ha-icon></button>
               ` : ''}
-              <button class="circle-btn" id="btnChatToggle" title="Chat & Bilder">💬</button>
-              <button class="circle-btn hangup" id="btnHangup" title="Auflegen">🔴</button>
+              <button class="circle-btn" id="btnChatToggle" title="Chat & Bilder" aria-label="Chat & Bilder"><ha-icon icon="mdi:chat-outline"></ha-icon></button>
+              <button class="circle-btn hangup" id="btnHangup" title="Auflegen" aria-label="Auflegen"><ha-icon icon="mdi:phone-hangup"></ha-icon></button>
             </div>
 
             <div class="chat-drawer" id="chatDrawer">
               <div class="chat-top">
-                <span>💬 Chat & Bilder</span>
-                <button id="btnCloseChat" style="background: none; color: white; padding: 4px;">✕</button>
+                <span><ha-icon class="ca-i" icon="mdi:chat-outline"></ha-icon> Chat & Bilder</span>
+                <button id="btnCloseChat" style="background: none; color: white; padding: 4px;"><ha-icon icon="mdi:close"></ha-icon></button>
               </div>
               <div class="chat-list" id="chatList"></div>
               <div class="chat-bottom">
                 <input type="file" id="fileInput" accept="image/*" style="display: none;" />
-                <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto aufnehmen / senden">📷</button>
+                <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto aufnehmen / senden" aria-label="Foto aufnehmen / senden"><ha-icon icon="mdi:camera"></ha-icon></button>
                 <input type="text" id="chatInput" placeholder="Nachricht schreiben..." />
-                <button id="btnSend" class="btn-video" style="padding: 7px 11px;">➤</button>
+                <button id="btnSend" class="btn-video" style="padding: 7px 11px;"><ha-icon icon="mdi:send"></ha-icon></button>
               </div>
             </div>
           </div>
@@ -4879,6 +5042,7 @@ class ChatAssistantMessenger extends HTMLElement {
       if (this._visible() && this._open && this._open.unread) this._markRead(this._open);
     };
     this._renderShell();
+    caUiStyle(this.shadowRoot);
   }
 
   set hass(hass) {
@@ -5257,7 +5421,7 @@ class ChatAssistantMessenger extends HTMLElement {
     bar.hidden = !this._reply;
     bar.innerHTML = this._reply ? `
       <div class="bar-text"><strong>↩ ${caEscape(this._reply.sender || 'Antwort')}</strong><span>${caEscape(this._reply.text || '…')}</span></div>
-      <button type="button" class="icon-btn" data-act="cancel-reply" aria-label="Antwort abbrechen">✕</button>` : '';
+      <button type="button" class="icon-btn" data-act="cancel-reply" aria-label="Antwort abbrechen"><ha-icon icon="mdi:close"></ha-icon></button>` : '';
     if (m) {
       const input = this.shadowRoot.querySelector('textarea');
       if (input) input.focus();
@@ -5274,9 +5438,9 @@ class ChatAssistantMessenger extends HTMLElement {
     const isImage = /^image\/(jpeg|png|webp|gif)$/.test(file.type);
     if (isImage) this._attachUrl = URL.createObjectURL(file);
     bar.innerHTML = `
-      ${isImage ? `<img class="thumb" alt="" src="${caEscape(this._attachUrl)}">` : '<span class="file-icon">📎</span>'}
+      ${isImage ? `<img class="thumb" alt="" src="${caEscape(this._attachUrl)}">` : '<span class="file-icon"><ha-icon class="ca-i" icon="mdi:paperclip"></ha-icon></span>'}
       <div class="bar-text"><strong>${caEscape(file.name || 'Bild')}</strong><span>${caEscape(caMsgSize(file.size))} · Text wird als Bildunterschrift gesendet</span></div>
-      <button type="button" class="icon-btn" data-act="cancel-attach" aria-label="Anhang entfernen">✕</button>`;
+      <button type="button" class="icon-btn" data-act="cancel-attach" aria-label="Anhang entfernen"><ha-icon icon="mdi:close"></ha-icon></button>`;
     this._renderComposer();
   }
 
@@ -5296,7 +5460,7 @@ class ChatAssistantMessenger extends HTMLElement {
     composer.classList.toggle('recording', recording);
     const mic = !this._attach && !(input.value || '').trim() && this._canRecord();
     send.dataset.mode = mic ? 'mic' : 'send';
-    send.textContent = this._sending ? '…' : (mic ? '🎤' : '➤');
+    send.innerHTML = this._sending ? '…' : `<ha-icon icon="mdi:${mic ? 'microphone' : 'send'}"></ha-icon>`;
     send.setAttribute('aria-label', mic ? 'Sprachnachricht aufnehmen' : 'Senden');
     send.disabled = this._sending;
     root.querySelector('.attach').disabled = this._sending;
@@ -5608,8 +5772,8 @@ class ChatAssistantMessenger extends HTMLElement {
       <style>
         :host { display: block; }
         .wrap { position: relative; display: flex; height: var(--ca-messenger-height, min(72vh, 640px)); min-height: 360px;
-          border-radius: 12px; overflow: hidden; border: 1px solid var(--divider-color, rgba(127,127,127,.25));
-          background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color); font-size: 0.95rem; }
+          border-radius: var(--ca-r-md); overflow: hidden; border: 1px solid var(--divider-color, rgba(127,127,127,.25));
+          background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color); font-size: var(--ca-fs-md); }
         .list-pane { display: flex; flex-direction: column; width: 100%; min-width: 0; }
         .chat-pane { display: none; flex-direction: column; flex: 1; min-width: 0; background: var(--secondary-background-color, rgba(127,127,127,.06)); }
         .wrap[data-mode="chat"] .list-pane { display: none; }
@@ -5618,66 +5782,66 @@ class ChatAssistantMessenger extends HTMLElement {
         :host([wide]) .chat-pane { display: flex !important; }
         :host([wide]) .back { display: none; }
         .list-head { display: flex; gap: 8px; padding: 10px; }
-        .search { flex: 1; min-width: 0; padding: 9px 12px; border-radius: 20px; border: 1px solid var(--divider-color, rgba(127,127,127,.3));
+        .search { flex: 1; min-width: 0; padding: 9px 12px; border-radius: var(--ca-r-lg); border: 1px solid var(--divider-color, rgba(127,127,127,.3));
           background: var(--secondary-background-color, transparent); color: inherit; font: inherit; }
-        .icon-btn { min-width: 40px; min-height: 40px; border: none; border-radius: 50%; background: transparent; color: inherit; font-size: 1.1rem; cursor: pointer; }
+        .icon-btn { min-width: 40px; min-height: 40px; border: none; border-radius: 50%; background: transparent; color: inherit; font-size: var(--ca-fs-lg); cursor: pointer; }
         .icon-btn:hover { background: rgba(127,127,127,.15); }
-        .status { padding: 0 12px; font-size: 0.8rem; color: var(--secondary-text-color); }
+        .status { padding: 0 12px; font-size: var(--ca-fs-xs); color: var(--secondary-text-color); }
         .status div { padding: 4px 0; }
-        .pair { margin: 6px 0; padding: 12px; border-radius: 10px; background: rgba(127,127,127,.1); color: var(--primary-text-color); font-size: 0.85rem; text-align: center; }
-        .pair img.qr { display: block; margin: 10px auto 0; width: min(260px, 80%); background: #fff; padding: 8px; border-radius: 8px; image-rendering: pixelated; }
+        .pair { margin: 6px 0; padding: 12px; border-radius: var(--ca-r-md); background: rgba(127,127,127,.1); color: var(--primary-text-color); font-size: var(--ca-fs-sm); text-align: center; }
+        .pair img.qr { display: block; margin: 10px auto 0; width: min(260px, 80%); background: #fff; padding: 8px; border-radius: var(--ca-r-sm); image-rendering: pixelated; }
         .chat-list { flex: 1; overflow-y: auto; }
         .chat { display: flex; gap: 10px; align-items: center; padding: 10px 12px; cursor: pointer; min-height: 56px; }
         .chat:hover { background: rgba(127,127,127,.08); }
         .chat.active { background: rgba(127,127,127,.16); }
         .avatar { position: relative; flex: none; width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-          color: #fff; font-weight: 600; font-size: 1rem; }
+          color: #fff; font-weight: 600; font-size: var(--ca-fs-md); }
         .avatar .badge { position: absolute; right: -3px; bottom: -3px; width: 18px; height: 18px; border-radius: 50%; font-size: 10px;
           display: flex; align-items: center; justify-content: center; border: 2px solid var(--card-background-color, #1c1c1c); }
         .chat-main { flex: 1; min-width: 0; }
         .row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
         .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .time { flex: none; font-size: 0.75rem; color: var(--secondary-text-color); }
+        .time { flex: none; font-size: var(--ca-fs-xs); color: var(--secondary-text-color); }
         .time.unread { color: var(--primary-color); font-weight: 600; }
-        .preview { font-size: 0.85rem; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .count { flex: none; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: var(--primary-color); color: var(--text-primary-color, #fff);
-          font-size: 0.75rem; font-weight: 600; display: flex; align-items: center; justify-content: center; }
+        .preview { font-size: var(--ca-fs-sm); color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .count { flex: none; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--ca-r-md); background: var(--primary-color); color: var(--text-primary-color, #fff);
+          font-size: var(--ca-fs-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; }
         .count.muted { background: var(--disabled-text-color, #888); }
         .chat-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.25));
           background: var(--card-background-color, #1c1c1c); min-height: 56px; }
-        .chat-head .avatar { width: 38px; height: 38px; font-size: 0.85rem; }
-        .chat-head .sub { font-size: 0.75rem; color: var(--secondary-text-color); }
+        .chat-head .avatar { width: 38px; height: 38px; font-size: var(--ca-fs-sm); }
+        .chat-head .sub { font-size: var(--ca-fs-xs); color: var(--secondary-text-color); }
         .msgs { flex: 1; overflow-y: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 3px; }
-        .day { align-self: center; margin: 10px 0 6px; padding: 3px 10px; border-radius: 10px; font-size: 0.75rem;
+        .day { align-self: center; margin: 10px 0 6px; padding: 3px 10px; border-radius: var(--ca-r-md); font-size: var(--ca-fs-xs);
           background: rgba(127,127,127,.18); color: var(--secondary-text-color); }
-        .msg { max-width: min(78%, 520px); padding: 6px 10px 4px; border-radius: 12px; line-height: 1.35; word-wrap: break-word; overflow-wrap: anywhere;
+        .msg { max-width: min(78%, 520px); padding: 6px 10px 4px; border-radius: var(--ca-r-md); line-height: 1.35; word-wrap: break-word; overflow-wrap: anywhere;
           background: var(--card-background-color, #2a2a2a); align-self: flex-start; box-shadow: 0 1px 1px rgba(0,0,0,.12); }
         .msg.out { align-self: flex-end; background: color-mix(in srgb, var(--primary-color) 22%, var(--card-background-color, #2a2a2a)); }
-        .msg .sender { font-size: 0.78rem; font-weight: 600; margin-bottom: 2px; }
+        .msg .sender { font-size: var(--ca-fs-xs); font-weight: 600; margin-bottom: 2px; }
         .msg .meta { float: right; margin: 4px 0 0 10px; font-size: 0.7rem; color: var(--secondary-text-color); white-space: nowrap; }
         .msg .meta .read { color: var(--primary-color); }
         .msg a { color: var(--primary-color); }
-        .msg img.photo { display: block; max-width: 100%; max-height: 320px; border-radius: 8px; margin: 2px 0 4px; min-height: 60px; min-width: 80px;
+        .msg img.photo { display: block; max-width: 100%; max-height: 320px; border-radius: var(--ca-r-sm); margin: 2px 0 4px; min-height: 60px; min-width: 80px;
           background: rgba(127,127,127,.15); cursor: zoom-in; }
-        .msg .media { font-size: 0.85rem; color: var(--secondary-text-color); }
+        .msg .media { font-size: var(--ca-fs-sm); color: var(--secondary-text-color); }
         .msg a.preview { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 2px; padding: 6px 8px; border-left: 3px solid var(--primary-color);
-          border-radius: 6px; background: rgba(127,127,127,.12); color: inherit; text-decoration: none; overflow: hidden; }
+          border-radius: var(--ca-r-sm); background: rgba(127,127,127,.12); color: inherit; text-decoration: none; overflow: hidden; }
         .msg a.preview:hover { background: rgba(127,127,127,.2); }
-        .preview-img { display: block; width: 100%; max-height: 200px; object-fit: cover; border-radius: 4px; margin-bottom: 4px; }
-        .preview-site { font-size: 0.75rem; font-weight: 600; color: var(--primary-color); }
-        .preview-title { font-size: 0.85rem; font-weight: 600; }
-        .preview-desc { font-size: 0.8rem; color: var(--secondary-text-color); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+        .preview-img { display: block; width: 100%; max-height: 200px; object-fit: cover; border-radius: var(--ca-r-sm); margin-bottom: 4px; }
+        .preview-site { font-size: var(--ca-fs-xs); font-weight: 600; color: var(--primary-color); }
+        .preview-title { font-size: var(--ca-fs-sm); font-weight: 600; }
+        .preview-desc { font-size: var(--ca-fs-xs); color: var(--secondary-text-color); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
         .composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--divider-color, rgba(127,127,127,.25));
           background: var(--card-background-color, #1c1c1c); }
-        textarea { flex: 1; resize: none; max-height: 140px; padding: 10px 14px; border-radius: 20px; border: 1px solid var(--divider-color, rgba(127,127,127,.3));
+        textarea { flex: 1; resize: none; max-height: 140px; padding: 10px 14px; border-radius: var(--ca-r-lg); border: 1px solid var(--divider-color, rgba(127,127,127,.3));
           background: var(--secondary-background-color, transparent); color: inherit; font: inherit; line-height: 1.3; }
         .send { width: 44px; height: 44px; border: none; border-radius: 50%; background: var(--primary-color); color: var(--text-primary-color, #fff);
-          font-size: 1.1rem; cursor: pointer; flex: none; }
+          font-size: var(--ca-fs-lg); cursor: pointer; flex: none; }
         .send:disabled { opacity: .5; }
         .empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--secondary-text-color); padding: 20px; text-align: center; }
-        .hint { padding: 24px 16px; text-align: center; color: var(--secondary-text-color); font-size: 0.85rem; }
-        .toast { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); padding: 8px 14px; border-radius: 8px;
-          background: var(--error-color, #db4437); color: #fff; font-size: 0.85rem; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 90%; }
+        .hint { padding: 24px 16px; text-align: center; color: var(--secondary-text-color); font-size: var(--ca-fs-sm); }
+        .toast { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); padding: 8px 14px; border-radius: var(--ca-r-sm);
+          background: var(--error-color, #db4437); color: #fff; font-size: var(--ca-fs-sm); opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 90%; }
         .toast.show { opacity: 1; }
         .msgs[data-loading]::before { content: '…'; align-self: center; color: var(--secondary-text-color); }
         .toast.info { background: var(--primary-color); color: var(--text-primary-color, #fff); }
@@ -5686,65 +5850,65 @@ class ChatAssistantMessenger extends HTMLElement {
         .search-bar { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.25));
           background: var(--card-background-color, #1c1c1c); }
         .search-bar[hidden], .results[hidden], .msgs[hidden], .reply-bar[hidden], .attach-bar[hidden], .rec-bar[hidden], .to-latest[hidden] { display: none !important; }
-        .msg-search { flex: 1; min-width: 0; padding: 8px 12px; border-radius: 20px; border: 1px solid var(--divider-color, rgba(127,127,127,.3));
+        .msg-search { flex: 1; min-width: 0; padding: 8px 12px; border-radius: var(--ca-r-lg); border: 1px solid var(--divider-color, rgba(127,127,127,.3));
           background: var(--secondary-background-color, transparent); color: inherit; font: inherit; }
         .results { flex: 1; overflow-y: auto; }
-        .hits-count { padding: 8px 12px 4px; font-size: 0.75rem; color: var(--secondary-text-color); }
+        .hits-count { padding: 8px 12px 4px; font-size: var(--ca-fs-xs); color: var(--secondary-text-color); }
         .hit { padding: 8px 12px; cursor: pointer; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.12)); }
         .hit:hover { background: rgba(127,127,127,.08); }
-        .hit-text { font-size: 0.85rem; color: var(--secondary-text-color); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-        mark { background: color-mix(in srgb, var(--primary-color) 35%, transparent); color: inherit; border-radius: 2px; }
-        .hint.small { padding: 10px 16px; font-size: 0.75rem; }
+        .hit-text { font-size: var(--ca-fs-sm); color: var(--secondary-text-color); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        mark { background: color-mix(in srgb, var(--primary-color) 35%, transparent); color: inherit; border-radius: var(--ca-r-sm); }
+        .hint.small { padding: 10px 16px; font-size: var(--ca-fs-xs); }
         .msg { position: relative; }
         .msg.flash { animation: ca-flash 1.6s ease-out; }
         @keyframes ca-flash { 0%, 40% { box-shadow: 0 0 0 3px var(--primary-color); } 100% { box-shadow: 0 1px 1px rgba(0,0,0,.12); } }
-        .msg .reply-btn { position: absolute; top: 2px; width: 30px; height: 30px; border: none; border-radius: 50%; cursor: pointer; font-size: 0.9rem;
+        .msg .reply-btn { position: absolute; top: 2px; width: 30px; height: 30px; border: none; border-radius: 50%; cursor: pointer; font-size: var(--ca-fs-sm);
           background: var(--card-background-color, #2a2a2a); color: var(--secondary-text-color); box-shadow: 0 1px 3px rgba(0,0,0,.25); opacity: 0; transition: opacity .15s; }
         .msg:not(.out) .reply-btn { right: -36px; }
         .msg.out .reply-btn { left: -36px; }
         .msg:hover .reply-btn, .msg:focus-within .reply-btn { opacity: 1; }
         @media (pointer: coarse) { .msg .reply-btn { opacity: .55; } }
-        .quote { margin: 2px 0 4px; padding: 4px 8px; border-left: 3px solid var(--primary-color); border-radius: 6px; background: rgba(127,127,127,.14);
-          font-size: 0.8rem; cursor: pointer; display: flex; flex-direction: column; overflow: hidden; }
-        .quote strong { color: var(--primary-color); font-size: 0.75rem; }
+        .quote { margin: 2px 0 4px; padding: 4px 8px; border-left: 3px solid var(--primary-color); border-radius: var(--ca-r-sm); background: rgba(127,127,127,.14);
+          font-size: var(--ca-fs-xs); cursor: pointer; display: flex; flex-direction: column; overflow: hidden; }
+        .quote strong { color: var(--primary-color); font-size: var(--ca-fs-xs); }
         .quote span { color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .msg .play { display: flex; align-items: center; gap: 6px; margin: 2px 0 4px; padding: 8px 12px; min-height: 40px; border: none; border-radius: 18px; cursor: pointer;
-          background: rgba(127,127,127,.18); color: inherit; font: inherit; font-size: 0.85rem; }
+        .msg .play { display: flex; align-items: center; gap: 6px; margin: 2px 0 4px; padding: 8px 12px; min-height: 40px; border: none; border-radius: var(--ca-r-lg); cursor: pointer;
+          background: rgba(127,127,127,.18); color: inherit; font: inherit; font-size: var(--ca-fs-sm); }
         .msg .transcript { margin: 2px 0 4px; padding: 6px 10px; border-left: 3px solid var(--primary-color); border-radius: 4px 10px 10px 4px;
-          background: rgba(127,127,127,.10); font-size: 0.85rem; line-height: 1.35; white-space: pre-wrap; word-break: break-word; }
+          background: rgba(127,127,127,.10); font-size: var(--ca-fs-sm); line-height: 1.35; white-space: pre-wrap; word-break: break-word; }
         .msg .transcript.pending, .msg .transcript.empty { font-style: italic; color: var(--secondary-text-color); }
         .msg .transcript.error { color: var(--error-color, #db4437); display: flex; align-items: center; gap: 6px; }
-        .msg .tr-btn { margin: 0 0 4px; padding: 4px 10px; min-height: 32px; border: 1px solid rgba(127,127,127,.35); border-radius: 14px; cursor: pointer;
-          background: transparent; color: var(--secondary-text-color); font: inherit; font-size: 0.8rem; }
+        .msg .tr-btn { margin: 0 0 4px; padding: 4px 10px; min-height: 32px; border: 1px solid rgba(127,127,127,.35); border-radius: var(--ca-r-md); cursor: pointer;
+          background: transparent; color: var(--secondary-text-color); font: inherit; font-size: var(--ca-fs-xs); }
         .msg .transcript.error .tr-btn { margin: 0; min-height: 28px; padding: 2px 8px; }
         .msg audio.audio { display: block; width: min(280px, 62vw); height: 40px; margin: 2px 0 4px; }
-        .msg video.video { display: block; max-width: 100%; max-height: 360px; border-radius: 8px; margin: 2px 0 4px; background: #000; }
-        .msg a.file { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; padding: 8px 10px; border-radius: 8px; background: rgba(127,127,127,.14);
+        .msg video.video { display: block; max-width: 100%; max-height: 360px; border-radius: var(--ca-r-sm); margin: 2px 0 4px; background: #000; }
+        .msg a.file { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; padding: 8px 10px; border-radius: var(--ca-r-sm); background: rgba(127,127,127,.14);
           color: inherit; text-decoration: none; cursor: pointer; }
         .msg a.file small { color: var(--secondary-text-color); }
         .reply-bar, .attach-bar, .rec-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--divider-color, rgba(127,127,127,.25));
           background: var(--card-background-color, #1c1c1c); }
-        .bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 0.8rem; border-left: 3px solid var(--primary-color); padding-left: 8px; }
+        .bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--ca-fs-xs); border-left: 3px solid var(--primary-color); padding-left: 8px; }
         .bar-text strong { color: var(--primary-color); }
         .bar-text span { color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .attach-bar .thumb { width: 44px; height: 44px; object-fit: cover; border-radius: 6px; }
+        .attach-bar .thumb { width: 44px; height: 44px; object-fit: cover; border-radius: var(--ca-r-sm); }
         .attach-bar .file-icon { font-size: 1.4rem; }
         .rec-bar .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--error-color, #db4437); animation: ca-blink 1s infinite; }
         @keyframes ca-blink { 50% { opacity: .2; } }
         .rec-bar .rec-time { flex: 1; font-variant-numeric: tabular-nums; }
-        .rec-bar .rec-send { width: 44px; height: 44px; border: none; border-radius: 50%; background: var(--primary-color); color: var(--text-primary-color, #fff); font-size: 1.1rem; cursor: pointer; }
+        .rec-bar .rec-send { width: 44px; height: 44px; border: none; border-radius: 50%; background: var(--primary-color); color: var(--text-primary-color, #fff); font-size: var(--ca-fs-lg); cursor: pointer; }
         .composer.recording { display: none !important; }
         .composer .attach { flex: none; }
-        .to-latest { position: absolute; right: 14px; bottom: 76px; z-index: 2; padding: 8px 14px; border: none; border-radius: 18px; cursor: pointer;
-          background: var(--card-background-color, #2a2a2a); color: var(--primary-text-color); box-shadow: 0 2px 6px rgba(0,0,0,.3); font: inherit; font-size: 0.85rem; }
+        .to-latest { position: absolute; right: 14px; bottom: 76px; z-index: 2; padding: 8px 14px; border: none; border-radius: var(--ca-r-lg); cursor: pointer;
+          background: var(--card-background-color, #2a2a2a); color: var(--primary-text-color); box-shadow: 0 2px 6px rgba(0,0,0,.3); font: inherit; font-size: var(--ca-fs-sm); }
         .to-latest.new::after { content: ' •'; color: var(--primary-color); font-weight: 700; }
       </style>
       <div class="wrap" data-mode="list">
         <section class="list-pane">
           <div class="list-head">
             <input class="search" type="search" placeholder="Chats durchsuchen" aria-label="Chats durchsuchen">
-            <button class="icon-btn new-chat" title="Neuer Chat" aria-label="Neuer Chat" hidden>✏️</button>
-            <button class="icon-btn refresh" title="Neu laden" aria-label="Neu laden">⟳</button>
+            <button class="icon-btn new-chat" title="Neuer Chat" aria-label="Neuer Chat" hidden><ha-icon icon="mdi:message-plus-outline"></ha-icon></button>
+            <button class="icon-btn refresh" title="Neu laden" aria-label="Neu laden"><ha-icon icon="mdi:refresh"></ha-icon></button>
           </div>
           <div class="status"></div>
           <div class="chat-list"></div>
@@ -5753,24 +5917,24 @@ class ChatAssistantMessenger extends HTMLElement {
           <div class="chat-head"></div>
           <div class="search-bar" hidden>
             <input class="msg-search" type="search" placeholder="Im Chat suchen – Enter" aria-label="Im Chat suchen" enterkeyhint="search">
-            <button type="button" class="icon-btn search-close" aria-label="Suche schließen">✕</button>
+            <button type="button" class="icon-btn search-close" aria-label="Suche schließen"><ha-icon icon="mdi:close"></ha-icon></button>
           </div>
           <div class="msgs"></div>
           <div class="results" hidden></div>
-          <button type="button" class="to-latest" hidden>↓ Neueste</button>
+          <button type="button" class="to-latest" hidden><ha-icon icon="mdi:arrow-down"></ha-icon> Neueste</button>
           <div class="reply-bar" hidden></div>
           <div class="attach-bar" hidden></div>
           <div class="rec-bar" hidden>
-            <button type="button" class="icon-btn" data-act="rec-cancel" aria-label="Aufnahme verwerfen">🗑️</button>
+            <button type="button" class="icon-btn" data-act="rec-cancel" aria-label="Aufnahme verwerfen"><ha-icon icon="mdi:delete-outline"></ha-icon></button>
             <span class="rec-dot"></span>
             <span class="rec-time">0:00</span>
-            <button type="button" class="rec-send" data-act="rec-send" aria-label="Sprachnachricht senden">➤</button>
+            <button type="button" class="rec-send" data-act="rec-send" aria-label="Sprachnachricht senden"><ha-icon icon="mdi:send"></ha-icon></button>
           </div>
           <form class="composer">
-            <button type="button" class="icon-btn attach" title="Foto, Video oder Datei senden" aria-label="Anhang senden">📎</button>
+            <button type="button" class="icon-btn attach" title="Foto, Video oder Datei senden" aria-label="Anhang senden"><ha-icon icon="mdi:paperclip"></ha-icon></button>
             <input type="file" class="file-input" hidden>
             <textarea rows="1" placeholder="Nachricht" aria-label="Nachricht"></textarea>
-            <button class="send" type="button" aria-label="Senden">➤</button>
+            <button class="send" type="button" aria-label="Senden"><ha-icon icon="mdi:send"></ha-icon></button>
           </form>
         </section>
         <div class="toast"></div>
@@ -5902,19 +6066,23 @@ class ChatAssistantMessenger extends HTMLElement {
     if (!modules.length) return;
     let module = modules[0];
     if (modules.length > 1) {
-      const list = modules.map((m, i) => `${i + 1} = ${m.name || m.key}`).join(', ');
-      const pick = window.prompt(`Neuer Chat – welcher Messenger? (${list})`, '1');
+      const pick = await caDialog(this.shadowRoot, {
+        title: 'Neuer Chat',
+        message: 'Über welchen Messenger?',
+        confirmText: 'Weiter',
+        options: modules.map((m) => ({ value: m.key, label: m.name || m.key })),
+      });
       if (!pick) return;
-      module = modules[parseInt(pick, 10) - 1];
+      module = modules.find((m) => m.key === pick);
       if (!module) return;
     }
     const isMatrix = module.key === 'matrix';
-    const address = window.prompt(
-      isMatrix
-        ? 'Neuer Matrix-Chat – Matrix-ID (z. B. @name:matrix.org):'
-        : `Neuer ${module.name || module.key}-Chat – Telefonnummer mit Ländervorwahl:`,
-      isMatrix ? '@' : '+49',
-    );
+    const address = await caDialog(this.shadowRoot, {
+      title: `Neuer ${module.name || module.key}-Chat`,
+      message: isMatrix ? 'Matrix-ID, z. B. @name:matrix.org' : 'Telefonnummer mit Ländervorwahl',
+      confirmText: 'Chat starten',
+      input: { type: isMatrix ? 'text' : 'tel', value: isMatrix ? '@' : '+49' },
+    });
     if (!address || address.trim().length < 4) return;
     try {
       const res = await this._hass.callWS({ type: 'chatassistant/messenger/new_chat', module: module.key, address: address.trim() });
@@ -5951,7 +6119,7 @@ class ChatAssistantMessenger extends HTMLElement {
           <div class="avatar" style="background:${caMsgAvatarColor(c.name)}">${caEscape(caMsgInitials(c.name))}${this._moduleBadge(c.module)}</div>
           <div class="chat-main">
             <div class="row">
-              <span class="name">${c.pinned ? '📌 ' : ''}${caEscape(c.name || 'Unbekannt')}${c.muted ? ' 🔕' : ''}</span>
+              <span class="name">${c.pinned ? '<ha-icon class="ca-i" icon="mdi:pin"></ha-icon> ' : ''}${caEscape(c.name || 'Unbekannt')}${c.muted ? ' <ha-icon class="ca-i" icon="mdi:bell-off-outline"></ha-icon>' : ''}</span>
               <span class="time ${unread && !c.muted ? 'unread' : ''}">${caEscape(caMsgTime(c.last_ts, true))}</span>
             </div>
             <div class="row">
@@ -5973,13 +6141,13 @@ class ChatAssistantMessenger extends HTMLElement {
     const info = CA_MESSENGER_MODULES[chat.module] || { label: chat.module };
     const kind = { group: 'Gruppe', channel: 'Kanal', bot: 'Bot', user: '' }[chat.kind] || '';
     head.innerHTML = `
-      <button class="icon-btn back" aria-label="Zurück">‹</button>
+      <button class="icon-btn back" aria-label="Zurück"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
       <div class="avatar" style="background:${caMsgAvatarColor(chat.name)}">${caEscape(caMsgInitials(chat.name))}</div>
       <div class="head-main">
         <div class="name">${caEscape(chat.name || 'Unbekannt')}</div>
         <div class="sub">${caEscape([info.label, kind].filter(Boolean).join(' · '))}</div>
       </div>
-      <button class="icon-btn search-toggle" title="Im Chat suchen" aria-label="Im Chat suchen">🔍</button>`;
+      <button class="icon-btn search-toggle" title="Im Chat suchen" aria-label="Im Chat suchen"><ha-icon icon="mdi:magnify"></ha-icon></button>`;
   }
 
   _mediaHtml(m) {
@@ -5991,13 +6159,13 @@ class ChatAssistantMessenger extends HTMLElement {
     const label = CA_MSG_MEDIA_LABELS[m.media] || '📎 Anhang';
     if (m.media === 'voice' || m.media === 'audio' || m.media === 'video') {
       const name = m.media === 'audio' && m.file && m.file.name ? ` · ${caEscape(m.file.name)}` : '';
-      return `<button type="button" class="play" data-media="${path}" data-kind="${m.media === 'video' ? 'video' : 'audio'}" data-label="${caEscape(label)}">▶ ${caEscape(label)}${name}</button>`
+      return `<button type="button" class="play" data-media="${path}" data-kind="${m.media === 'video' ? 'video' : 'audio'}" data-label="${caEscape(label)}"><ha-icon icon="mdi:play"></ha-icon> ${caEscape(label)}${name}</button>`
         + `<div class="tr-slot">${this._transcriptInner(m)}</div>`;
     }
     const file = m.file || {};
     const name = file.name || label.replace(/^📎 /, '');
     const size = caMsgSize(file.size);
-    return `<a class="file" href="#" data-media="${path}" data-name="${caEscape(file.name || 'datei')}">📎 <span>${caEscape(name)}</span>${size ? ` <small>${caEscape(size)}</small>` : ''} <small>⬇</small></a>`;
+    return `<a class="file" href="#" data-media="${path}" data-name="${caEscape(file.name || 'datei')}"><ha-icon class="ca-i" icon="mdi:paperclip"></ha-icon> <span>${caEscape(name)}</span>${size ? ` <small>${caEscape(size)}</small>` : ''} <small>⬇</small></a>`;
   }
 
   _renderMessages(scrollToEnd) {
@@ -6044,7 +6212,7 @@ class ChatAssistantMessenger extends HTMLElement {
           ${m.text ? `<span>${caMsgFormatText(m.text, m.links)}</span>` : ''}
           ${preview}
           <span class="meta">${caEscape(caMsgTime(m.ts, false))}${ticks}</span>
-          ${canReply ? '<button type="button" class="reply-btn" title="Antworten" aria-label="Antworten">↩</button>' : ''}
+          ${canReply ? '<button type="button" class="reply-btn" title="Antworten" aria-label="Antworten"><ha-icon icon="mdi:reply"></ha-icon></button>' : ''}
         </div>`);
     }
     box.innerHTML = parts.join('') || '<div class="empty">Noch keine Nachrichten.</div>';
@@ -6063,15 +6231,15 @@ class ChatAssistantMessenger extends HTMLElement {
     const key = this._trKey(m.module, m.chat_id, m.id);
     if (typeof m.transcript === 'string') {
       return m.transcript
-        ? `<div class="transcript" title="Automatisch abgeschrieben">📝 ${caEscape(m.transcript)}</div>`
-        : '<div class="transcript empty">📝 Keine Sprache erkannt</div>';
+        ? `<div class="transcript" title="Automatisch abgeschrieben"><ha-icon class="ca-i" icon="mdi:text-box-outline"></ha-icon> ${caEscape(m.transcript)}</div>`
+        : '<div class="transcript empty"><ha-icon class="ca-i" icon="mdi:text-box-outline"></ha-icon> Keine Sprache erkannt</div>';
     }
-    if (this._trPending.has(key)) return '<div class="transcript pending">📝 Wird abgeschrieben …</div>';
+    if (this._trPending.has(key)) return '<div class="transcript pending"><ha-icon class="ca-i" icon="mdi:text-box-outline"></ha-icon> Wird abgeschrieben …</div>';
     if (!this._stt || !this._stt.available) return '';
     if (this._trErrors[key]) {
-      return `<div class="transcript error">📝 Abschreiben nicht möglich <button type="button" class="tr-btn" title="Nochmal versuchen">↻</button></div>`;
+      return `<div class="transcript error"><ha-icon class="ca-i" icon="mdi:text-box-outline"></ha-icon> Abschreiben nicht möglich <button type="button" class="tr-btn" title="Nochmal versuchen" aria-label="Nochmal versuchen"><ha-icon icon="mdi:refresh"></ha-icon></button></div>`;
     }
-    return '<button type="button" class="tr-btn" title="In Text umwandeln">📝 Text</button>';
+    return '<button type="button" class="tr-btn" title="In Text umwandeln"><ha-icon icon="mdi:text-box-outline"></ha-icon> Text</button>';
   }
 
   _updateTranscript(m) {
@@ -6145,7 +6313,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.9.4 geladen ',
+    '%c CHATASSISTANT %c v2.10.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

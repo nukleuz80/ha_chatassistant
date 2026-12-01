@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.10.0] - 2026-12-02
+
+### 🎨 Einheitliches Design
+* **Moderne Icons statt Emojis.** Alle Knöpfe und Hinweise nutzen jetzt die Material Design Icons von Home Assistant (wie im restlichen Dashboard) statt Emojis, die auf jedem Gerät anders aussehen.
+* **Einheitliche Knöpfe:** gleiche Form (abgerundet), mindestens 40 px hoch für Touch, sichtbarer Fokusrahmen bei Tastaturbedienung, Hover- und Deaktiviert-Zustand.
+* **Passt zu hellen und dunklen Themes.** Flächen, Rahmen, Eingabefelder und Dialoge leiten ihre Farben aus dem Home-Assistant-Theme ab statt aus festen Weißtönen. Erfolg-, Fehler- und Warnfarben folgen `--success-color`, `--error-color` und `--warning-color`. Die Anrufansicht über dem Video bleibt bewusst dunkel.
+* Feste Abstufungen für Rundungen und Schriftgrößen statt Dutzender Einzelwerte.
+
+### ✨ Bedienung
+* **Keine Browser-Pop-ups mehr.** Meldungen erscheinen als Hinweis am unteren Rand, der von selbst verschwindet; Rückfragen (Schnappschuss löschen, Raum verlassen) und „Neuer Chat“ als eigener Dialog mit Auswahlliste und Eingabefeld. Pop-ups blockierten die ganze Seite und funktionierten in Kiosk-Browsern und der Companion-App teils gar nicht.
+* „DND An/Aus“ heißt jetzt „Nicht stören an/aus“; Knöpfe nur mit Icon haben eine Beschriftung für Screenreader.
+
+---
+
 ## [2.9.4] - 2026-12-01
 
 ### 🐛 Fehlerbehebungen

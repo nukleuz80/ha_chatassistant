@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.10.0] - 2026-12-02
+
+### 🎨 Consistent design
+* **Modern icons instead of emojis.** All buttons and notices use Home Assistant's Material Design Icons (like the rest of the dashboard) instead of emojis that look different on every device.
+* **Consistent buttons:** same rounded shape, at least 40 px high for touch, a visible focus ring for keyboard use, hover and disabled states.
+* **Fits light and dark themes.** Surfaces, borders, inputs and dialogs take their colours from the Home Assistant theme instead of fixed white tints. Success, error and warning colours follow `--success-color`, `--error-color` and `--warning-color`. The call view over the video stays dark on purpose.
+* Fixed steps for corner radius and font size instead of dozens of single values.
+
+### ✨ Usability
+* **No more browser pop-ups.** Messages appear as a notice at the bottom that fades out by itself; questions (delete snapshot, leave room) and "New chat" use a proper dialog with a picker and an input field. Pop-ups blocked the whole page and partly did not work in kiosk browsers and the Companion app.
+* "DND on/off" is now "Do not disturb on/off" (German UI); icon-only buttons have a label for screen readers.
+
+---
+
 ## [2.9.4] - 2026-12-01
 
 ### 🐛 Fixes
