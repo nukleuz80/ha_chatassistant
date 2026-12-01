@@ -23,6 +23,7 @@ from .const import (
     POLL_QUEUE_TTL,
     CONF_AI_PROMPT,
     CONF_AI_SUMMARY_ENABLED,
+    CONF_SAVE_TRANSCRIPTS,
     CONF_ASYMMETRIC_REVERSE,
     CONF_CF_CLIENT_ID,
     CONF_CF_CLIENT_SECRET,
@@ -67,6 +68,7 @@ from .const import (
     TURN_CREDENTIAL_TTL,
     STATUS_RINGING,
 )
+from .transcripts import format_transcript, save_transcript
 from .models import CallSession, StationInfo
 
 _LOGGER = logging.getLogger(__name__)
@@ -144,6 +146,9 @@ class SessionManager:
         self.ai_prompt: str = DEFAULT_AI_PROMPT
         self.last_call_summary: dict[str, Any] = {}
         self._session_transcripts: dict[str, list[dict[str, Any]]] = {}
+        self.save_transcripts: bool = True
+        # Everyone who took part in a conference, to hand them its transcript
+        self._conference_members: dict[str, set[str]] = {}
 
     def _get_pair_key(self, a: str, b: str) -> str:
         """Generate consistent dictionary key for two communicating stations."""
@@ -187,6 +192,7 @@ class SessionManager:
         self._setup_generic_listener()
 
         self.ai_summary_enabled = options.get(CONF_AI_SUMMARY_ENABLED, True)
+        self.save_transcripts = options.get(CONF_SAVE_TRANSCRIPTS, True)
         self.conversation_agent = str(options.get(CONF_CONVERSATION_AGENT) or "conversation.home_assistant").strip()
         self.ai_prompt = str(options.get(CONF_AI_PROMPT) or DEFAULT_AI_PROMPT).strip()
 
@@ -852,6 +858,7 @@ class SessionManager:
         ]
 
         self._conferences[conference_id].add(station_id)
+        self._conference_members.setdefault(conference_id, set()).add(station_id)
 
         for peer in existing_peers:
             self.send_to_station(
@@ -900,6 +907,13 @@ class SessionManager:
 
             if remaining_count == 0:
                 del self._conferences[conference_id]
+                members = self._conference_members.pop(conference_id, set())
+                self._finish_transcript(
+                    f"conf:{conference_id}",
+                    members | {station_id},
+                    "Hauskonferenz",
+                    f"Hauskonferenz {conference_id}",
+                )
 
         self.broadcast_conference_state(conference_id)
         self.broadcast_station_list()
@@ -1463,16 +1477,14 @@ class SessionManager:
         )
 
         # Trigger AI summary if transcript was recorded (e.g. voicemail message)
-        pair_key = self._get_pair_key(caller_id, callee_id)
-        transcript_entries = self._session_transcripts.pop(pair_key, [])
-        if transcript_entries and self.ai_summary_enabled:
-            caller_name = caller.name if caller else caller_id
-            full_transcript = "\n".join(
-                f"{entry['sender']}: {entry['text']}" for entry in transcript_entries
-            )
-            self.hass.async_create_task(
-                self.async_generate_call_summary(full_transcript, caller_name)
-            )
+        callee = self.get_station(callee_id)
+        self._finish_transcript(
+            self._get_pair_key(caller_id, callee_id),
+            {caller_id, callee_id},
+            caller.name if caller else caller_id,
+            f"Gespräch {caller.name if caller else caller_id} ↔ "
+            f"{callee.name if callee else callee_id}",
+        )
 
         self.broadcast_station_list()
 
@@ -1590,18 +1602,91 @@ class SessionManager:
         )
 
         # Trigger AI summary if conversation transcript was accumulated
-        pair_key = self._get_pair_key(client_id, peer_id)
-        transcript_entries = self._session_transcripts.pop(pair_key, [])
-        if transcript_entries and self.ai_summary_enabled:
-            caller_name = peer.name if peer else peer_id
-            full_transcript = "\n".join(
-                f"{entry['sender']}: {entry['text']}" for entry in transcript_entries
-            )
-            self.hass.async_create_task(
-                self.async_generate_call_summary(full_transcript, caller_name)
-            )
+        me = self.get_station(client_id)
+        self._finish_transcript(
+            self._get_pair_key(client_id, peer_id),
+            {client_id, peer_id},
+            peer.name if peer else peer_id,
+            f"Gespräch {me.name if me else client_id} ↔ "
+            f"{peer.name if peer else peer_id}",
+        )
 
         self.broadcast_station_list()
+
+    def _transcript_key(self, sender_id: str, target_id: str) -> str:
+        """Where a line of a call belongs: the pair, or the whole conference."""
+        station = self.get_station(sender_id)
+        if station and station.conference_id:
+            return f"conf:{station.conference_id}"
+        return self._get_pair_key(sender_id, target_id)
+
+    @callback
+    def _finish_transcript(
+        self,
+        key: str,
+        station_ids: set[str],
+        peer_name: str,
+        title: str,
+    ) -> None:
+        """Hand over what was said in a finished call: file, stations, summary."""
+        entries = self._session_transcripts.pop(key, [])
+        if not entries:
+            return
+        if self.ai_summary_enabled:
+            full_transcript = "\n".join(
+                f"{entry['sender']}: {entry['text']}" for entry in entries
+            )
+            self.hass.async_create_task(
+                self.async_generate_call_summary(full_transcript, peer_name)
+            )
+        if self.save_transcripts:
+            self.hass.async_create_task(
+                self._async_save_transcript(entries, station_ids, peer_name, title)
+            )
+
+    async def _async_save_transcript(
+        self,
+        entries: list[dict[str, Any]],
+        station_ids: set[str],
+        peer_name: str,
+        title: str,
+    ) -> None:
+        """Write the transcript file and tell the stations where it is."""
+        text = format_transcript(title, entries)
+        try:
+            filename = await self.hass.async_add_executor_job(
+                save_transcript, self.hass, text
+            )
+        except OSError as err:
+            _LOGGER.warning("Could not save call transcript: %s", err)
+            return
+        names = {
+            sid: (st.name if (st := self.get_station(sid)) else sid)
+            for sid in station_ids
+        }
+        for sid in station_ids:
+            station = self.get_station(sid)
+            if station is None or station.is_remote:
+                continue
+            others = [n for other, n in names.items() if other != sid]
+            self.send_to_station(
+                sid,
+                {
+                    "event_type": "call_transcript",
+                    "filename": filename,
+                    "peer_name": ", ".join(sorted(others)) or peer_name,
+                    "lines": len(entries),
+                },
+            )
+        self.hass.bus.async_fire(
+            f"{DOMAIN}_call_event",
+            {
+                "action": "transcript_saved",
+                "filename": filename,
+                "stations": sorted(names.values()),
+                "lines": len(entries),
+            },
+        )
 
     def forward_ice_candidate(
         self, sender_id: str, target_id: str, candidate: dict[str, Any]
@@ -1702,7 +1787,7 @@ class SessionManager:
         if text:
             station = self.get_station(sender_id)
             sender_name = station.name if station else sender_id
-            pair_key = self._get_pair_key(sender_id, target_id)
+            pair_key = self._transcript_key(sender_id, target_id)
             if pair_key not in self._session_transcripts:
                 self._session_transcripts[pair_key] = []
             self._session_transcripts[pair_key].append(
@@ -1730,7 +1815,7 @@ class SessionManager:
         sender_name = station.name if station else sender_id
 
         if text and is_final:
-            pair_key = self._get_pair_key(sender_id, target_id)
+            pair_key = self._transcript_key(sender_id, target_id)
             if pair_key not in self._session_transcripts:
                 self._session_transcripts[pair_key] = []
             self._session_transcripts[pair_key].append(

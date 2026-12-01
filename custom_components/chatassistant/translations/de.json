@@ -70,13 +70,15 @@
           "call_transcription": "Untertitel in Anrufen",
           "stt_engine": "Spracherkennung",
           "stt_language": "Sprache",
-          "voice_auto_transcribe": "Eingehende Sprachnachrichten automatisch abschreiben"
+          "voice_auto_transcribe": "Eingehende Sprachnachrichten automatisch abschreiben",
+          "save_transcripts": "Gesprächsprotokolle speichern"
         },
         "data_description": {
           "call_transcription": "Automatisch nutzt Home Assistant, wenn eine Spracherkennung eingerichtet ist, sonst die Spracherkennung des Browsers.",
           "stt_engine": "Leer = die Spracherkennung deiner bevorzugten Assist-Pipeline.",
           "stt_language": "z. B. de-DE. Leer = Sprache der Assist-Pipeline bzw. von Home Assistant.",
-          "voice_auto_transcribe": "Der Text erscheint unter der Sprachnachricht. Aus: auf 📝 an der Sprachnachricht tippen."
+          "voice_auto_transcribe": "Der Text erscheint unter der Sprachnachricht. Aus: auf 📝 an der Sprachnachricht tippen.",
+          "save_transcripts": "Was im Gespräch gesagt wurde, wird als Textdatei in /config/chatassistant/transcripts gespeichert (die neuesten 200). Im Anrufverlauf öffnet es sich über „Protokoll“. Aus: der Text dient nur der KI-Zusammenfassung."
         }
       },
       "telegram": {

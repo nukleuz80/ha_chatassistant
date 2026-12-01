@@ -148,3 +148,7 @@ CALL_TRANSCRIPTION_MODES = [
 ]
 TRANSCRIPT_STORE_KEY = "chatassistant.transcripts"
 TRANSCRIPT_STORE_VERSION = 1
+CONF_SAVE_TRANSCRIPTS = "save_transcripts"
+TRANSCRIPT_DIR = ("chatassistant", "transcripts")
+TRANSCRIPT_FILENAME_RE = r"^call_\d+_[0-9a-f]{16}\.txt$"
+TRANSCRIPT_MAX_FILES = 200

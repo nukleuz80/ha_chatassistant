@@ -18,6 +18,7 @@ from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO, SNAPSHOT_MAX_BYTES
 from .session_manager import SessionManager
 from .snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_url
 from .stt_bridge import STTBridge
+from .transcripts import delete_transcript, read_transcript, transcript_path
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -455,6 +456,55 @@ async def ws_delete_snapshot(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "chatassistant/transcript/get",
+        vol.Required("filename"): cv.string,
+    }
+)
+@websocket_api.async_response
+async def ws_transcript_get(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return the text of a saved call transcript."""
+    filename = msg["filename"]
+    if transcript_path(hass, filename) is None:
+        connection.send_error(msg["id"], "invalid_filename", "Invalid file name")
+        return
+    try:
+        text = await hass.async_add_executor_job(read_transcript, hass, filename)
+    except (OSError, UnicodeDecodeError) as err:
+        _LOGGER.warning("Could not read transcript %s: %s", filename, err)
+        text = None
+    if text is None:
+        connection.send_error(msg["id"], "not_found", "Transcript not found")
+        return
+    connection.send_result(msg["id"], {"filename": filename, "text": text})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/transcript/delete",
+        vol.Required("filename"): cv.string,
+    }
+)
+@websocket_api.async_response
+async def ws_transcript_delete(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Delete a saved call transcript."""
+    filename = msg["filename"]
+    if transcript_path(hass, filename) is None:
+        connection.send_error(msg["id"], "invalid_filename", "Invalid file name")
+        return
+    success = await hass.async_add_executor_job(delete_transcript, hass, filename)
+    connection.send_result(msg["id"], {"success": success})
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "chatassistant/conference_join",
         vol.Required("station_id"): cv.string,
         vol.Optional("conference_id", default="hauskonferenz"): cv.string,
@@ -533,6 +583,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_ping_remote,
         ws_save_snapshot,
         ws_delete_snapshot,
+        ws_transcript_get,
+        ws_transcript_delete,
         ws_conference_join,
         ws_conference_leave,
         ws_get_conferences,

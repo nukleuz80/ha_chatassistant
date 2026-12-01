@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.0] - 2026-12-02
+
+### 📝 Gesprächsprotokolle
+* **Was im Gespräch gesagt wurde, bleibt erhalten.** Läuft die Transkription, speichert Home Assistant am Ende jedes Anrufs und jeder Hauskonferenz ein Protokoll mit Uhrzeit und Sprecher als Textdatei in `/config/chatassistant/transcripts` (die neuesten 200). Bisher wurde der Text nach der KI-Zusammenfassung verworfen.
+* **Im Anrufverlauf** hat das Gespräch einen Knopf „Protokoll“: Er zeigt den Text und lädt ihn als `.txt` herunter. Das Protokoll ist für alle Stationen des Gesprächs abrufbar, auch ohne KI-Zusammenfassung.
+* Neue Option unter Transkription: **Gesprächsprotokolle speichern** (an). Aus: der Text dient nur der KI-Zusammenfassung.
+* Für Automationen: Ereignis `chatassistant_call_event` mit `action: transcript_saved`.
+
+### 🐛 Fehlerbehebungen
+* **Hauskonferenz: Untertitel und Chat gingen verloren.** Sie wurden gesammelt, aber nie abgeholt: Sie blieben bis zum Neustart im Speicher und kamen in keine Zusammenfassung. Jetzt landen sie im Protokoll und in der Zusammenfassung, sobald die Konferenz endet.
+* Der Text der KI-Zusammenfassung im Verlauf war im hellen Theme kaum lesbar (weiß auf hell).
+* Letzte Emojis im Anrufverlauf durch Icons ersetzt.
+
+---
+
 ## [2.10.0] - 2026-12-02
 
 ### 🎨 Einheitliches Design

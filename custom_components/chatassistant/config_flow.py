@@ -27,6 +27,7 @@ from .const import (
     CONF_STT_ENGINE,
     CONF_STT_LANGUAGE,
     CONF_VOICE_AUTO_TRANSCRIBE,
+    CONF_SAVE_TRANSCRIPTS,
     CONF_AI_PROMPT,
     CONF_AI_SUMMARY_ENABLED,
     CONF_ASYMMETRIC_REVERSE,
@@ -221,6 +222,7 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                         user_input.get(CONF_STT_LANGUAGE) or ""
                     ).strip(),
                     CONF_VOICE_AUTO_TRANSCRIBE: user_input[CONF_VOICE_AUTO_TRANSCRIBE],
+                    CONF_SAVE_TRANSCRIPTS: user_input[CONF_SAVE_TRANSCRIPTS],
                 }
             )
         from .transcription import Transcriber
@@ -254,6 +256,10 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 vol.Required(
                     CONF_VOICE_AUTO_TRANSCRIBE,
                     default=current.get(CONF_VOICE_AUTO_TRANSCRIBE, True),
+                ): bool,
+                vol.Required(
+                    CONF_SAVE_TRANSCRIPTS,
+                    default=current.get(CONF_SAVE_TRANSCRIPTS, True),
                 ): bool,
             }
         )

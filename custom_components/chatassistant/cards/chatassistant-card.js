@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.10.0
+ * Version: 2.11.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -86,6 +86,10 @@ const CA_UI_CSS = `
     border-radius: var(--ca-r-sm); border: 1px solid var(--ca-border); background: var(--ca-surface-1);
     color: inherit; font-size: var(--ca-fs-md); font-family: inherit; }
   .ca-dialog input:focus, .ca-dialog select:focus { outline: none; box-shadow: var(--ca-focus); }
+  .ca-dialog:has(.ca-dialog-pre) { width: min(100%, 560px); }
+  .ca-dialog-pre { margin: 0; max-height: 50vh; overflow: auto; white-space: pre-wrap; word-break: break-word;
+    font-size: var(--ca-fs-sm); line-height: 1.45; font-family: inherit; padding: 12px; border-radius: var(--ca-r-sm);
+    background: var(--ca-surface-1); border: 1px solid var(--ca-border); }
   .ca-dialog .ca-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
   .ca-dialog .ca-dialog-actions button { min-height: 40px; padding: 0 16px; border-radius: var(--ca-r-full);
     font-weight: 600; font-size: var(--ca-fs-sm); }
@@ -134,7 +138,7 @@ function caToast(root, message, kind = 'info', timeout = 4500) {
  * chosen value (prompt with input/options), or null when cancelled.
  */
 function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelText = 'Abbrechen',
-  danger = false, input = null, options = null } = {}) {
+  danger = false, input = null, options = null, pre = null } = {}) {
   return new Promise((resolve) => {
     if (!root) { resolve(null); return; }
     caUiStyle(root);
@@ -143,6 +147,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
     back.innerHTML = `<div class="ca-dialog" role="dialog" aria-modal="true">
       ${title ? `<h3>${caEscape(title)}</h3>` : ''}
       ${message ? `<p>${caEscape(message)}</p>` : ''}
+      ${pre !== null ? `<pre class="ca-dialog-pre" tabindex="0">${caEscape(pre)}</pre>` : ''}
       ${options ? `<select>${options.map((o) => `<option value="${caEscape(o.value)}">${caEscape(o.label)}</option>`).join('')}</select>` : ''}
       ${input ? `<input type="${caEscape(input.type || 'text')}" placeholder="${caEscape(input.placeholder || '')}" value="${caEscape(input.value || '')}" />` : ''}
       <div class="ca-dialog-actions">
@@ -2360,6 +2365,10 @@ class ChatAssistantCard extends HTMLElement {
         }
         break;
 
+      case 'call_transcript':
+        this._attachTranscript(event);
+        break;
+
       case 'ai_summary_ready':
         if (event.summary && this._callHistory && this._callHistory.length > 0) {
           const targetCall = this._callHistory.find(h => !h.summary && (h.peerName === event.caller || (event.caller && event.caller.includes(h.peerName)) || (h.peerName && h.peerName.includes(event.caller)))) || this._callHistory[0];
@@ -2719,6 +2728,77 @@ class ChatAssistantCard extends HTMLElement {
     const bannerBtn = this.shadowRoot.getElementById('btnJoinHauskonferenz');
     if (bannerBtn) {
       bannerBtn.innerHTML = this._activeConferenceParticipants > 0 ? '<ha-icon icon="mdi:account-multiple-plus"></ha-icon> Beitreten' : '<ha-icon icon="mdi:microphone"></ha-icon> Starten';
+    }
+  }
+
+  _attachTranscript(event) {
+    if (!event || !event.filename) return;
+    const history = this._callHistory || [];
+    // The file arrives right after the call: newest entry without a transcript,
+    // preferably the same partner, from the last few minutes
+    const recent = history.filter((h) => !h.transcriptFile && Date.now() - h.timestamp < 10 * 60 * 1000);
+    const names = String(event.peer_name || '').toLowerCase();
+    const target = recent.find((h) => h.peerName && names.includes(String(h.peerName).toLowerCase()))
+      || recent[0];
+    if (target) {
+      target.transcriptFile = event.filename;
+      target.transcriptLines = event.lines || 0;
+    } else {
+      // No matching entry (e.g. conference): add one so the transcript is reachable
+      const item = {
+        id: `call_${Date.now()}`,
+        timestamp: Date.now(),
+        peerName: event.peer_name || 'Gespräch',
+        mode: 'audio',
+        status: 'connected',
+        duration: 0,
+        transcriptFile: event.filename,
+        transcriptLines: event.lines || 0,
+      };
+      this._callHistory = [item, ...history].slice(0, 50);
+    }
+    safeSetStorage('chatassistant_call_history', JSON.stringify(this._callHistory));
+    if (!this._call) this._updateView();
+  }
+
+  async _openTranscript(item) {
+    if (!item || !item.transcriptFile || !this._hass) return;
+    let text;
+    try {
+      const res = await this._hass.callWS({ type: 'chatassistant/transcript/get', filename: item.transcriptFile });
+      text = res && res.text;
+    } catch (err) {
+      const gone = err && err.code === 'not_found';
+      caToast(this.shadowRoot, gone
+        ? 'Dieses Protokoll gibt es nicht mehr (Home Assistant behält die neuesten 200).'
+        : 'Protokoll konnte nicht geladen werden.', 'error');
+      if (gone) {
+        item.transcriptFile = null;
+        safeSetStorage('chatassistant_call_history', JSON.stringify(this._callHistory));
+        this._updateView();
+      }
+      return;
+    }
+    const download = await caDialog(this.shadowRoot, {
+      title: `Protokoll – ${item.peerName || 'Gespräch'}`,
+      pre: text || '',
+      confirmText: 'Herunterladen',
+      cancelText: 'Schließen',
+    });
+    if (!download) return;
+    try {
+      const blob = new Blob([text || ''], { type: 'text/plain;charset=utf-8' });
+      const a = document.createElement('a');
+      const d = new Date(item.timestamp || Date.now());
+      const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+      a.href = URL.createObjectURL(blob);
+      a.download = `Gespraech_${stamp}.txt`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    } catch (err) {
+      caToast(this.shadowRoot, 'Herunterladen ist in diesem Browser nicht möglich.', 'error');
     }
   }
 
@@ -3450,12 +3530,12 @@ class ChatAssistantCard extends HTMLElement {
             align-items: center;
             gap: 3px;
             font-weight: 600;
-            color: #c084fc;
+            color: #a855f7;
             font-size: var(--ca-fs-xs);
           }
 
           .ca-summary-text {
-            color: rgba(255, 255, 255, 0.95);
+            color: var(--ca-text);
             line-height: 1.35;
             font-style: italic;
           }
@@ -4244,7 +4324,7 @@ class ChatAssistantCard extends HTMLElement {
                         </div>
                       ` : `
                         <div class="history-icon-circle ${h.mode}">
-                          ${h.mode === 'video' ? '📹' : '🎙️'}
+                          <ha-icon icon="${h.mode === 'video' ? 'mdi:video' : 'mdi:microphone'}"></ha-icon>
                         </div>
                       `}
                       <div style="min-width: 0;">
@@ -4260,6 +4340,11 @@ class ChatAssistantCard extends HTMLElement {
                       <span class="history-badge ${h.status}">
                         ${statusLabel}
                       </span>
+                      ${h.transcriptFile ? `
+                        <button class="chip-btn btn-transcript" data-id="${this._escape(h.id)}" title="Gesprächsprotokoll öffnen">
+                          <ha-icon icon="mdi:text-box-outline"></ha-icon> Protokoll
+                        </button>
+                      ` : ''}
                       ${hasSnap ? `
                         <button class="btn-snap-view" data-snap-id="${this._escape(h.id)}" title="Großansicht öffnen" style="background: none; border: none; cursor: pointer; font-size: 0.95rem; padding: 3px 6px; color: var(--ca-subtext);" aria-label="Großansicht öffnen">
                           <ha-icon icon="mdi:image-outline"></ha-icon>
@@ -4469,6 +4554,14 @@ class ChatAssistantCard extends HTMLElement {
       if (btnClr) {
         btnClr.onclick = () => this._clearCallHistory();
       }
+
+      container.querySelectorAll('.btn-transcript').forEach((btn) => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const found = (this._callHistory || []).find((h) => h.id === btn.dataset.id);
+          this._openTranscript(found);
+        };
+      });
 
       container.querySelectorAll('.history-thumb-wrap, .btn-snap-view').forEach((btn) => {
         btn.onclick = (e) => {
@@ -6361,7 +6454,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.10.0 geladen ',
+    '%c CHATASSISTANT %c v2.11.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

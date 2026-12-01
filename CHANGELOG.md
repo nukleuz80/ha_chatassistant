@@ -4,6 +4,21 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.0] - 2026-12-02
+
+### 📝 Call transcripts
+* **What was said in a call is kept.** When transcription is on, Home Assistant saves a transcript with time and speaker as a text file in `/config/chatassistant/transcripts` (the newest 200) at the end of every call and house conference. Until now the text was dropped after the AI summary.
+* **In the call history** the call has a "Transcript" button (German UI: „Protokoll“): it shows the text and downloads it as `.txt`. Every station of the call can open it, also without AI summary.
+* New option under transcription: **Save call transcripts** (on). Off: the text is only used for the AI summary.
+* For automations: event `chatassistant_call_event` with `action: transcript_saved`.
+
+### 🐛 Fixes
+* **House conference: subtitles and chat were lost.** They were collected but never picked up: they stayed in memory until a restart and never reached a summary. Now they go into the transcript and the summary when the conference ends.
+* The AI summary text in the history was hard to read in light themes (white on light).
+* Last emojis in the call history replaced by icons.
+
+---
+
 ## [2.10.0] - 2026-12-02
 
 ### 🎨 Consistent design
