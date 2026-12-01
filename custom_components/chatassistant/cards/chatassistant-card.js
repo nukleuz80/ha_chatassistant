@@ -2823,7 +2823,16 @@ class ChatAssistantCard extends HTMLElement {
     this._currentCallSnapshotUrl = null;
   }
 
-  _clearCallHistory() {
+  async _clearCallHistory() {
+    const count = (this._callHistory || []).length;
+    if (!count) return;
+    const ok = await caDialog(this.shadowRoot, {
+      title: 'Verlauf leeren?',
+      message: `${count} ${count === 1 ? 'Eintrag wird' : 'Einträge werden'} auf diesem Gerät entfernt. Gespeicherte Protokolle und Schnappschüsse bleiben in Home Assistant.`,
+      confirmText: 'Leeren',
+      danger: true,
+    });
+    if (!ok) return;
     this._callHistory = [];
     safeSetStorage('chatassistant_call_history', '[]');
     this._updateView();
