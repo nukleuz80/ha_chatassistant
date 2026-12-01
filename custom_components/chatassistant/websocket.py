@@ -319,7 +319,7 @@ async def ws_chat_message(
         vol.Required("type"): "chatassistant/transcription",
         vol.Required("sender_id"): str,
         vol.Required("target_id"): str,
-        vol.Required("text"): str,
+        vol.Required("text"): vol.All(str, vol.Length(max=1000)),
         vol.Optional("is_final", default=True): bool,
     }
 )

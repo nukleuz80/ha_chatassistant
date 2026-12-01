@@ -4,6 +4,27 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.9.0] - 2026-12-01
+
+### 🎙️ Transkription über Home Assistant
+* **Live-Untertitel im Anruf über die Spracherkennung von Home Assistant** (z. B. Home Assistant Cloud, Whisper oder jede andere STT-Integration) statt nur über die Spracherkennung des Browsers. Damit funktionieren Untertitel jetzt auch in Firefox, in der Companion-App, auf Wandtablets und ohne Google-Server.
+* Die Karte erkennt selbst, wann jemand spricht (adaptive Sprachpausenerkennung mit Rauschanpassung), schickt jeden Satz als 16-kHz-Audio über die bestehende Home-Assistant-Verbindung und zeigt eine graue Live-Zeile, bis der Text da ist. Die Sätze erscheinen immer in der gesprochenen Reihenfolge.
+* Stummgeschaltet wird nichts übertragen. Ein Satz, der beim Stummschalten noch lief, wird bis dahin abgeschrieben.
+* Fällt die Spracherkennung von Home Assistant aus (keine Engine, wiederholte Fehler), wechselt die Karte automatisch auf den Browser. Ein kleiner Status-Chip zeigt, was gerade transkribiert und ob es Probleme gibt.
+* **Sprachnachrichten in Telegram, WhatsApp, Signal und Matrix werden abgeschrieben:** Der Text erscheint unter der Nachricht. Eingehende Sprachnachrichten werden automatisch abgeschrieben (abschaltbar), für alles andere gibt es den Knopf *📝 Text*. Lange Nachrichten werden an Sprechpausen in Stücke geteilt, sodass auch mehrminütige Aufnahmen vollständig ankommen. Die Texte werden zwischengespeichert und nur einmal erzeugt.
+* Neuer Optionsschritt **Transkription**: Untertitel-Modus (automatisch / Home Assistant / Browser / aus), Spracherkennung, Sprache und automatisches Abschreiben. Ohne Angabe nimmt ChatAssistant die Spracherkennung und Sprache der Assist-Pipeline.
+* Karten-Option `transcription: auto | ha | browser | off`.
+* Neuer Dienst **`chatassistant.transcribe`** (mit Antwort): schreibt eine Audiodatei oder eine Sprachnachricht aus einem Chat ab, z. B. für Automationen.
+
+### 🐛 Fehlerbehebungen
+* Untertitel: Zwischenergebnisse überschreiben jetzt die laufende Zeile, statt den Verlauf zu füllen. Höchstens vier Zeilen, alte verschwinden nach 15 Sekunden.
+* Untertitel: Die Browser-Erkennung startete nach Fehlern in einer Endlosschleife neu und lief beim Stummschalten weiter. Jetzt mit Pause zwischen Neustarts, sauberem Stopp beim Stummschalten und klarer Meldung, wenn das Mikrofon verweigert wird.
+* Untertitel im Remote-Raum: Zwischenergebnisse werden nicht mehr an den Server geschickt, nur fertige Sätze. Sie landen jetzt auch in der KI-Zusammenfassung.
+* Untertitel-Texte sind auf 1000 Zeichen begrenzt und werden escaped.
+* Konferenz: Untertitel zeigen den Namen der Station statt ihrer ID.
+
+---
+
 ## [2.8.1] - 2026-12-01
 
 ### 🔧 Karte kommt mit der Integration

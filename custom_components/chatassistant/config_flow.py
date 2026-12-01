@@ -10,6 +10,8 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -19,6 +21,12 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CALL_TRANSCRIPTION_AUTO,
+    CALL_TRANSCRIPTION_MODES,
+    CONF_CALL_TRANSCRIPTION,
+    CONF_STT_ENGINE,
+    CONF_STT_LANGUAGE,
+    CONF_VOICE_AUTO_TRANSCRIBE,
     CONF_AI_PROMPT,
     CONF_AI_SUMMARY_ENABLED,
     CONF_ASYMMETRIC_REVERSE,
@@ -189,7 +197,74 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
     ) -> FlowResult:
         """Choose what to configure."""
         return self.async_show_menu(
-            step_id="init", menu_options=["remote", "telegram", "whatsapp", "signal", "matrix"]
+            step_id="init", menu_options=[
+                "remote",
+                "transcription",
+                "telegram",
+                "whatsapp",
+                "signal",
+                "matrix",
+            ]
+        )
+
+    async def async_step_transcription(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Speech-to-text for live captions and voice messages."""
+        current = {**self.config_entry.data, **self.config_entry.options}
+        if user_input is not None:
+            return self._save(
+                {
+                    CONF_CALL_TRANSCRIPTION: user_input[CONF_CALL_TRANSCRIPTION],
+                    CONF_STT_ENGINE: user_input.get(CONF_STT_ENGINE) or "",
+                    CONF_STT_LANGUAGE: str(
+                        user_input.get(CONF_STT_LANGUAGE) or ""
+                    ).strip(),
+                    CONF_VOICE_AUTO_TRANSCRIBE: user_input[CONF_VOICE_AUTO_TRANSCRIBE],
+                }
+            )
+        from .transcription import Transcriber
+
+        probe = Transcriber(self.hass)
+        probe.update_options(current)
+        info = probe.info()
+        engine = current.get(CONF_STT_ENGINE) or None
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_CALL_TRANSCRIPTION,
+                    default=current.get(
+                        CONF_CALL_TRANSCRIPTION, CALL_TRANSCRIPTION_AUTO
+                    ),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=CALL_TRANSCRIPTION_MODES,
+                        translation_key="call_transcription",
+                        mode=SelectSelectorMode.LIST,
+                    )
+                ),
+                vol.Optional(
+                    CONF_STT_ENGINE,
+                    description={"suggested_value": engine},
+                ): EntitySelector(EntitySelectorConfig(domain="stt")),
+                vol.Optional(
+                    CONF_STT_LANGUAGE,
+                    default=current.get(CONF_STT_LANGUAGE, ""),
+                ): str,
+                vol.Required(
+                    CONF_VOICE_AUTO_TRANSCRIBE,
+                    default=current.get(CONF_VOICE_AUTO_TRANSCRIBE, True),
+                ): bool,
+            }
+        )
+        return self.async_show_form(
+            step_id="transcription",
+            data_schema=schema,
+            description_placeholders={
+                "engine": info.get("engine_name") or info.get("engine") or "–",
+                "language": info.get("language") or "–",
+                "status": "✅" if info["available"] else "⚠️",
+            },
         )
 
     async def async_step_telegram(

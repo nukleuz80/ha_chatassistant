@@ -130,3 +130,21 @@ MESSENGER_MEDIA_MAX_BYTES = 20 * 1024 * 1024
 # Home Assistant accepts request bodies up to 16 MiB
 MESSENGER_UPLOAD_MAX_BYTES = 15 * 1024 * 1024
 MESSENGER_UPLOAD_URL = "/api/chatassistant/messenger/upload/{module}/{chat_id}"
+
+# Speech-to-text (v2.9.0)
+CONF_STT_ENGINE = "stt_engine"
+CONF_STT_LANGUAGE = "stt_language"
+CONF_CALL_TRANSCRIPTION = "call_transcription"
+CONF_VOICE_AUTO_TRANSCRIBE = "voice_auto_transcribe"
+CALL_TRANSCRIPTION_AUTO = "auto"
+CALL_TRANSCRIPTION_HA = "ha"
+CALL_TRANSCRIPTION_BROWSER = "browser"
+CALL_TRANSCRIPTION_OFF = "off"
+CALL_TRANSCRIPTION_MODES = [
+    CALL_TRANSCRIPTION_AUTO,
+    CALL_TRANSCRIPTION_HA,
+    CALL_TRANSCRIPTION_BROWSER,
+    CALL_TRANSCRIPTION_OFF,
+]
+TRANSCRIPT_STORE_KEY = "chatassistant.transcripts"
+TRANSCRIPT_STORE_VERSION = 1

@@ -91,3 +91,41 @@ generate_summary:
       example: 'DHL Paketbote'
       selector:
         text:
+
+transcribe:
+  name: Sprachaufnahme abschreiben
+  description: Wandelt eine Audio- oder Videodatei oder eine Messenger-Sprachnachricht über die Spracherkennung von Home Assistant in Text um und gibt ihn als Antwort zurück.
+  fields:
+    file:
+      name: Datei
+      description: Pfad zu einer Aufnahme (OGG, MP3, M4A, WAV, WebM, MP4 …) in einem freigegebenen Ordner, z. B. /media/klingel.mp3.
+      example: '/media/klingel.mp3'
+      selector:
+        text:
+    module:
+      name: Messenger
+      description: Modul der Sprachnachricht (telegram, whatsapp, signal, matrix).
+      example: 'telegram'
+      selector:
+        select:
+          options:
+            - telegram
+            - whatsapp
+            - signal
+            - matrix
+    chat_id:
+      name: Chat-ID
+      description: ID des Chats mit der Sprachnachricht.
+      selector:
+        text:
+    message_id:
+      name: Nachrichten-ID
+      description: ID der Sprachnachricht.
+      selector:
+        text:
+    language:
+      name: Sprache
+      description: Sprachcode wie de-DE. Leer = Sprache aus den Einstellungen.
+      example: 'de-DE'
+      selector:
+        text:

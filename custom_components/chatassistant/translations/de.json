@@ -17,6 +17,7 @@
         "description": "Was möchtest du einrichten? Jeder Messenger ist ein eigenes Modul und lässt sich einzeln ein- und ausschalten.",
         "menu_options": {
           "remote": "📞 Anrufe, Fernzugriff & Benachrichtigungen",
+          "transcription": "📝 Transkription (Untertitel & Sprachnachrichten)",
           "telegram": "✈️ Messenger: Telegram (eigenes Konto)",
           "whatsapp": "🟢 Messenger: WhatsApp (gekoppeltes Gerät)",
           "signal": "💬 Messenger: Signal (neue Nummer oder gekoppeltes Gerät)",
@@ -60,6 +61,22 @@
         },
         "data_description": {
           "turn_secret": "Mit Secret bekommt jeder Nutzer TURN-Zugangsdaten, die nach 12 Stunden ablaufen; Benutzername und Passwort werden dann ignoriert. coturn: use-auth-secret und static-auth-secret=<gleicher Wert>."
+        }
+      },
+      "transcription": {
+        "title": "Transkription",
+        "description": "ChatAssistant schreibt mit, was gesagt wird: Live-Untertitel in Anrufen und den Text von Sprachnachrichten. Dafür nutzt es die Spracherkennung von Home Assistant (Home Assistant Cloud, Whisper …), dieselbe wie Assist.\n\n{status} Aktuell: **{engine}**, Sprache **{language}**.",
+        "data": {
+          "call_transcription": "Untertitel in Anrufen",
+          "stt_engine": "Spracherkennung",
+          "stt_language": "Sprache",
+          "voice_auto_transcribe": "Eingehende Sprachnachrichten automatisch abschreiben"
+        },
+        "data_description": {
+          "call_transcription": "Automatisch nutzt Home Assistant, wenn eine Spracherkennung eingerichtet ist, sonst die Spracherkennung des Browsers.",
+          "stt_engine": "Leer = die Spracherkennung deiner bevorzugten Assist-Pipeline.",
+          "stt_language": "z. B. de-DE. Leer = Sprache der Assist-Pipeline bzw. von Home Assistant.",
+          "voice_auto_transcribe": "Der Text erscheint unter der Sprachnachricht. Aus: auf 📝 an der Sprachnachricht tippen."
         }
       },
       "telegram": {
@@ -214,11 +231,28 @@
         "register_voice": "Neue Nummer registrieren (Code per Anruf)",
         "link": "Mit Handy koppeln (QR-Code im Reiter Chats)"
       }
+    },
+    "call_transcription": {
+      "options": {
+        "auto": "Automatisch (empfohlen)",
+        "ha": "Spracherkennung von Home Assistant",
+        "browser": "Spracherkennung des Browsers",
+        "off": "Aus"
+      }
     }
   },
   "exceptions": {
     "unknown_station": {
       "message": "Station {station_id} ist nicht verbunden."
+    },
+    "transcription_failed": {
+      "message": "Abschreiben fehlgeschlagen ({code})."
+    },
+    "path_not_allowed": {
+      "message": "{path} liegt nicht in einem Ordner, den Home Assistant lesen darf (allowlist_external_dirs, /media)."
+    },
+    "message_incomplete": {
+      "message": "Für eine Sprachnachricht braucht es module, chat_id und message_id."
     }
   }
 }

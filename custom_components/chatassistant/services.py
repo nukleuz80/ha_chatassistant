@@ -1,19 +1,28 @@
 """Service actions for ChatAssistant."""
 from __future__ import annotations
 
+from pathlib import Path
+
 import voluptuous as vol
 
-from homeassistant.core import HomeAssistant, ServiceCall
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.core import (
+    HomeAssistant,
+    ServiceCall,
+    ServiceResponse,
+    SupportsResponse,
+)
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 
 from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO
 from .session_manager import SessionManager
+from .transcription import MEDIA_MAX_BYTES, Transcriber, TranscriptionError
 
 SERVICE_CALL = "call"
 SERVICE_SET_DND = "set_dnd"
 SERVICE_BROADCAST = "send_broadcast_message"
 SERVICE_SUMMARY = "generate_summary"
+SERVICE_TRANSCRIBE = "transcribe"
 
 CALL_SCHEMA = vol.Schema(
     {
@@ -42,6 +51,18 @@ SUMMARY_SCHEMA = vol.Schema(
         vol.Required("text"): vol.All(cv.string, vol.Length(min=1)),
         vol.Optional("caller", default="Besucher"): cv.string,
     }
+)
+TRANSCRIBE_SCHEMA = vol.All(
+    vol.Schema(
+        {
+            vol.Optional("file"): cv.string,
+            vol.Optional("module"): cv.string,
+            vol.Optional("chat_id"): cv.string,
+            vol.Optional("message_id"): cv.string,
+            vol.Optional("language"): vol.All(cv.string, vol.Length(max=20)),
+        }
+    ),
+    cv.has_at_least_one_key("file", "message_id"),
 )
 
 
@@ -100,9 +121,64 @@ def async_setup_services(hass: HomeAssistant) -> None:
             call.data["text"], call.data["caller"]
         )
 
+    async def handle_transcribe(call: ServiceCall) -> ServiceResponse:
+        """Turn a recording (file or messenger voice message) into text."""
+        transcriber: Transcriber = hass.data[DOMAIN]["transcriber"]
+        try:
+            if "file" in call.data:
+                path = Path(call.data["file"])
+                if not hass.config.is_allowed_path(str(path)):
+                    raise ServiceValidationError(
+                        translation_domain=DOMAIN,
+                        translation_key="path_not_allowed",
+                        translation_placeholders={"path": str(path)},
+                    )
+                data = await hass.async_add_executor_job(_read_file, path)
+                text, choice = await transcriber.async_transcribe_file(
+                    data, call.data.get("language")
+                )
+                return {
+                    "text": text,
+                    "engine": choice.engine_id,
+                    "language": choice.language,
+                }
+            if not call.data.get("module") or not call.data.get("chat_id"):
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="message_incomplete"
+                )
+            text = await transcriber.async_transcribe_message(
+                call.data["module"], call.data["chat_id"], call.data["message_id"]
+            )
+        except TranscriptionError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="transcription_failed",
+                translation_placeholders={"code": err.code},
+            ) from err
+        except OSError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="transcription_failed",
+                translation_placeholders={"code": "file_not_readable"},
+            ) from err
+        return {"text": text}
+
     hass.services.async_register(DOMAIN, SERVICE_CALL, handle_call, CALL_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_SET_DND, handle_set_dnd, SET_DND_SCHEMA)
     hass.services.async_register(
         DOMAIN, SERVICE_BROADCAST, handle_broadcast, BROADCAST_SCHEMA
     )
     hass.services.async_register(DOMAIN, SERVICE_SUMMARY, handle_summary, SUMMARY_SCHEMA)
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_TRANSCRIBE,
+        handle_transcribe,
+        TRANSCRIBE_SCHEMA,
+        supports_response=SupportsResponse.ONLY,
+    )
+
+
+def _read_file(path: Path) -> bytes:
+    if path.stat().st_size > MEDIA_MAX_BYTES:
+        raise OSError("File too large")
+    return path.read_bytes()

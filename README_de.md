@@ -67,7 +67,7 @@
 * **🎨 WashData & Bubble Card Pro Layouts (v1.6):**
   * Konfigurierbar über `layout: tile` (kompakte 1-Zeilen-Kachel im Pro Card / Bubble Card Stil), `layout: detail` (Intercom-Konsole) und `layout: panel` (Wanddisplay).
 * **🎙️ Live-Transkription & In-Call Chat:**
-  * Echtzeit-Spracherkennung beider Teilnehmer als Live-Untertitel-Ticker plus Medien-Chat-Drawer.
+  * Live-Untertitel beider Teilnehmer über die Spracherkennung von Home Assistant (oder den Browser) plus Medien-Chat-Drawer. Sprachnachrichten aus den Messenger-Chats werden abgeschrieben (seit v2.9.0).
 
 ---
 
@@ -196,6 +196,27 @@ Gilt für alle Messenger (bei Matrix nur in unverschlüsselten Räumen):
 * **🔍 Suche:** Im Chat-Kopf; Treffer antippen springt an die Stelle im Verlauf, „↓ Neueste“ führt zurück. Telegram durchsucht den ganzen Verlauf auf dem Server, WhatsApp die letzten 1000 Nachrichten, Signal den lokal gespeicherten Verlauf.
 
 **Datenschutz:** Telegram- und WhatsApp-Chats werden nicht gespeichert, sondern live geladen. Die Telegram-Anmeldung liegt in `.storage/chatassistant.telegram_session`, die WhatsApp-Kopplung in den Daten der WAHA-App (Teil der HA-Backups). Chats und Fotos sind **nur für Administratoren** sichtbar. Über *Abmelden und Sitzung löschen* im selben Dialog wird die Anmeldung entfernt.
+
+## 🎙️ Transkription: Live-Untertitel & Sprachnachrichten (seit v2.9.0)
+ChatAssistant nutzt die **Spracherkennung von Home Assistant** – dieselbe wie Assist. Das kann Home Assistant Cloud sein, ein lokales Whisper oder jede andere STT-Integration.
+
+* **Live-Untertitel im Anruf:** Die Karte erkennt, wann du sprichst, und schickt jeden Satz über die bestehende Home-Assistant-Verbindung zur Spracherkennung. Eine graue Live-Zeile zeigt, dass gerade gesprochen wird; danach erscheint der fertige Satz. Stummgeschaltet wird nichts übertragen.
+* **Sprachnachrichten:** Unter jeder Sprachnachricht in Telegram, WhatsApp, Signal und Matrix steht der Text. Eingehende werden automatisch abgeschrieben, sonst genügt ein Tipp auf *📝 Text*. Auch mehrminütige Nachrichten werden vollständig abgeschrieben.
+
+**Einrichten:** *Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Transkription*
+* **Untertitel im Anruf:** *Automatisch* (Home Assistant, sonst Browser), *Home Assistant*, *Browser* oder *Aus*.
+* **Spracherkennung / Sprache:** leer lassen, um die Einstellungen der Assist-Pipeline zu übernehmen.
+* **Eingehende Sprachnachrichten automatisch abschreiben:** an oder aus.
+
+Pro Karte lässt sich der Modus überschreiben:
+```yaml
+type: custom:chatassistant-card
+transcription: auto # auto | ha | browser | off
+```
+
+> ℹ️ Der Modus *Browser* nutzt die Web Speech API (Chrome/Edge/Safari schicken das Audio dabei an Google bzw. Apple, Firefox kann es nicht). Mit *Home Assistant* bleibt das Audio bei deiner Spracherkennung – bei einer lokalen Engine im Haus. Ist keine Engine eingerichtet, fällt *Automatisch* auf den Browser zurück; der Status-Chip über den Untertiteln zeigt, was gerade aktiv ist.
+
+**Datenschutz:** Abgeschriebene Sprachnachrichten werden in `.storage/chatassistant.transcripts` zwischengespeichert (nur die neuesten 3000), damit sie nicht jedes Mal neu erzeugt werden. Sie sind wie die Chats nur für Administratoren sichtbar.
 
 ## ✈️ Universelle Messenger-Bridges (Telegram, WhatsApp, Signal)
 
@@ -355,6 +376,17 @@ data:
   message: 'Paketbote steht an der Haustür!'
   sender: 'Haustür-Sensor'
   platform: 'system' # 'whatsapp', 'signal', 'telegram' oder 'system'
+```
+
+#### `chatassistant.transcribe`
+Schreibt eine Audiodatei (erlaubt sind `/config/www`, `/media` und `allowlist_external_dirs`) oder eine Sprachnachricht aus einem Chat ab und gibt den Text zurück (seit v2.9.0).
+```yaml
+action: chatassistant.transcribe
+data:
+  file: /media/klingel/nachricht.ogg
+  # oder: module: telegram, chat_id: '42', message_id: 1234
+  language: de-DE # optional
+response_variable: ergebnis # ergebnis.text, ergebnis.engine, ergebnis.language
 ```
 
 #### `chatassistant.generate_summary`

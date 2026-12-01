@@ -67,7 +67,7 @@
 * **🎨 WashData & Bubble Card Pro Layouts (v1.6):**
   * Select between `layout: tile` (compact 1-row tile in Pro Card / Bubble Card style), `layout: detail` (classic intercom console), and `layout: panel` (kiosk display).
 * **🎙️ Live Transcription & In-Call Chat:**
-  * Real-time speech-to-text overlay displaying live subtitles over the video feed, plus a sliding media chat drawer.
+  * Live captions for both sides through Home Assistant speech-to-text (or the browser), plus a sliding media chat drawer. Voice messages in the messenger chats are transcribed (since v2.9.0).
 
 ---
 
@@ -196,6 +196,27 @@ Works for all messengers (for Matrix only in unencrypted rooms):
 * **🔍 Search:** in the chat header; tapping a hit jumps to that point in the history, "↓ Latest" goes back. Telegram searches the whole history on the server, WhatsApp the last 1000 messages, Signal the locally stored history.
 
 **Privacy:** Telegram and WhatsApp chats are not stored; they are loaded live. The Telegram login lives in `.storage/chatassistant.telegram_session`, the WhatsApp pairing in the WAHA app's data (part of HA backups). Chats and photos are visible to **administrators only**. *Log out and delete the session* in the same dialog removes the login.
+
+## 🎙️ Transcription: live captions & voice messages (since v2.9.0)
+ChatAssistant uses **Home Assistant speech-to-text** – the same as Assist. That can be Home Assistant Cloud, a local Whisper or any other STT integration.
+
+* **Live captions in calls:** the card detects when you speak and sends each sentence over the existing Home Assistant connection to speech-to-text. A grey live line shows that someone is talking; then the finished sentence appears. Nothing is sent while muted.
+* **Voice messages:** each voice message in Telegram, WhatsApp, Signal and Matrix shows its text. Incoming ones are transcribed automatically, otherwise tap *📝 Text*. Messages of several minutes are transcribed completely.
+
+**Setup:** *Settings → Devices & services → ChatAssistant → Configure → Transcription*
+* **Call captions:** *Automatic* (Home Assistant, otherwise the browser), *Home Assistant*, *Browser* or *Off*.
+* **Speech-to-text engine / language:** leave empty to use the Assist pipeline's settings.
+* **Transcribe incoming voice messages automatically:** on or off.
+
+Each card can override the mode:
+```yaml
+type: custom:chatassistant-card
+transcription: auto # auto | ha | browser | off
+```
+
+> ℹ️ *Browser* mode uses the Web Speech API (Chrome/Edge/Safari send the audio to Google or Apple; Firefox does not support it). With *Home Assistant* the audio stays with your speech-to-text engine – inside your home with a local engine. Without an engine, *Automatic* falls back to the browser; the status chip above the captions shows what is active.
+
+**Privacy:** transcribed voice messages are cached in `.storage/chatassistant.transcripts` (newest 3000 only) so they are not created again each time. Like the chats they are visible to administrators only.
 
 ## ✈️ Universal Messenger Bridges (Telegram, WhatsApp, Signal)
 
@@ -355,6 +376,17 @@ data:
   message: 'Courier is at the front gate!'
   sender: 'Gate Sensor'
   platform: 'system' # 'whatsapp', 'signal', 'telegram', or 'system'
+```
+
+#### `chatassistant.transcribe`
+Transcribes an audio file (allowed: `/config/www`, `/media` and `allowlist_external_dirs`) or a voice message from a chat and returns the text (since v2.9.0).
+```yaml
+action: chatassistant.transcribe
+data:
+  file: /media/klingel/nachricht.ogg
+  # or: module: telegram, chat_id: '42', message_id: 1234
+  language: de-DE # optional
+response_variable: result # result.text, result.engine, result.language
 ```
 
 #### `chatassistant.generate_summary`

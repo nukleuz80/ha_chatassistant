@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.8.1
+ * Version: 2.9.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -861,81 +861,717 @@ class ConsentDialog {
 // ==========================================
 // 5. TranscriptionEngine Module
 // ==========================================
-class TranscriptionEngine {
-  constructor(onLocalTranscript) {
-    this._onLocalTranscript = onLocalTranscript;
-    this._recognition = null;
-    this._transcripts = [];
+// Live captions in calls. Two ways to recognise speech:
+//  * 'ha'      – the card finds sentences in its own microphone stream (voice
+//                activity detection) and streams each one as 16 kHz PCM to
+//                the speech-to-text engine of Home Assistant (Cloud, Whisper …)
+//  * 'browser' – the Web Speech API of Chrome/Edge/Safari
+// Both stop listening while the microphone is muted.
+
+const CA_STT_RATE = 16000;
+const CA_STT_FRAME = 320; // 20 ms at 16 kHz
+
+// Streaming downsampler (box filter + fractional step): good enough for speech
+class CaResampler {
+  constructor(inRate, outRate = CA_STT_RATE) {
+    this.ratio = inRate / outRate;
+    this._rest = new Float32Array(0);
+    this._pos = 0;
   }
 
-  start() {
-    const SpeechRecClass = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRecClass) {
-      console.log('[ChatAssistant] Web Speech API nicht verfügbar.');
+  process(input) {
+    const data = new Float32Array(this._rest.length + input.length);
+    data.set(this._rest, 0);
+    data.set(input, this._rest.length);
+    const r = this.ratio;
+    if (r <= 1) {
+      this._rest = new Float32Array(0);
+      return data;
+    }
+    const out = new Float32Array(Math.floor((data.length - this._pos) / r) + 1);
+    let n = 0;
+    let pos = this._pos;
+    while (pos + r <= data.length) {
+      const s = Math.floor(pos);
+      const e = Math.min(data.length, Math.floor(pos + r));
+      let sum = 0;
+      for (let i = s; i < e; i++) sum += data[i];
+      out[n++] = sum / Math.max(1, e - s);
+      pos += r;
+    }
+    const keep = Math.floor(pos);
+    this._rest = data.slice(keep);
+    this._pos = pos - keep;
+    return out.subarray(0, n);
+  }
+}
+
+// Voice activity detection on 20 ms frames. The noise floor is the quietest
+// level of the last 3 s ("minimum statistics"): words always have short gaps,
+// so it follows a fan or TV switched on mid-call, yet stays put while talking.
+// feed() returns events: {type:'start', frames:[…pre-roll]}, {type:'frame',
+// frame}, {type:'end', reason:'silence'|'max'}.
+class CaVad {
+  constructor(opts = {}) {
+    this.startFrames = opts.startFrames || 4; // 80 ms of speech to start
+    this.hangFrames = opts.hangFrames || 40; // 800 ms of silence to end
+    this.maxFrames = opts.maxFrames || 750; // 15 s per sentence at most
+    this.prerollFrames = opts.prerollFrames || 15; // 300 ms before the start
+    this.minLevel = opts.minLevel ?? -52; // dBFS, never treat quieter as speech
+    this.margin = opts.margin ?? 11; // dB above the noise floor
+    this.window = opts.window || 150; // frames for the noise floor (3 s)
+    this.warmup = opts.warmup || 10; // frames before the first decision
+    this.floor = -100;
+    this.speaking = false;
+    this._levels = [];
+    this._loud = 0;
+    this._quiet = 0;
+    this._count = 0;
+    this._preroll = [];
+  }
+
+  static level(frame) {
+    let sum = 0;
+    for (let i = 0; i < frame.length; i++) sum += frame[i] * frame[i];
+    const rms = Math.sqrt(sum / Math.max(1, frame.length));
+    return rms > 0 ? 20 * Math.log10(rms) : -100;
+  }
+
+  feed(frame) {
+    const db = CaVad.level(frame);
+    const events = [];
+    this._levels.push(db);
+    if (this._levels.length > this.window) this._levels.shift();
+    let floor = 0;
+    for (const l of this._levels) floor = Math.min(floor, l);
+    this.floor = floor;
+    if (this._levels.length < this.warmup) return events;
+    const startLevel = Math.max(this.minLevel, floor + this.margin);
+    const keepLevel = Math.max(this.minLevel - 3, floor + this.margin - 4);
+    if (!this.speaking) {
+      this._preroll.push(frame);
+      if (this._preroll.length > this.prerollFrames + this.startFrames) this._preroll.shift();
+      this._loud = db > startLevel ? this._loud + 1 : 0;
+      if (this._loud >= this.startFrames) {
+        this.speaking = true;
+        this._quiet = 0;
+        this._count = this._preroll.length;
+        events.push({ type: 'start', frames: this._preroll.slice() });
+        this._preroll = [];
+      }
+      return events;
+    }
+    this._count += 1;
+    events.push({ type: 'frame', frame });
+    this._quiet = db > keepLevel ? 0 : this._quiet + 1;
+    if (this._quiet >= this.hangFrames) {
+      events.push({ type: 'end', reason: 'silence' });
+      this._reset();
+    } else if (this._count >= this.maxFrames) {
+      events.push({ type: 'end', reason: 'max' });
+      this._reset();
+      // Still talking: the next sentence starts right away
+      this._loud = this.startFrames - 1;
+    }
+    return events;
+  }
+
+  _reset() {
+    this.speaking = false;
+    this._loud = 0;
+    this._quiet = 0;
+    this._count = 0;
+    this._preroll = [];
+  }
+}
+
+function caFloatToPcm16(frames) {
+  let len = 0;
+  for (const f of frames) len += f.length;
+  const out = new Int16Array(len);
+  let o = 0;
+  for (const f of frames) {
+    for (let i = 0; i < f.length; i++) {
+      const v = Math.max(-1, Math.min(1, f[i]));
+      out[o++] = v < 0 ? v * 0x8000 : v * 0x7fff;
+    }
+  }
+  return out;
+}
+
+const CA_STT_WORKLET = `
+class CaSttTap extends AudioWorkletProcessor {
+  constructor() {
+    super();
+    this.buf = new Float32Array(1024);
+    this.fill = 0;
+  }
+  process(inputs) {
+    const ch = inputs[0] && inputs[0][0];
+    if (ch) {
+      let i = 0;
+      while (i < ch.length) {
+        const n = Math.min(this.buf.length - this.fill, ch.length - i);
+        this.buf.set(ch.subarray(i, i + n), this.fill);
+        this.fill += n;
+        i += n;
+        if (this.fill === this.buf.length) {
+          this.port.postMessage(this.buf.slice(0));
+          this.fill = 0;
+        }
+      }
+    }
+    return true;
+  }
+}
+registerProcessor('ca-stt-tap', CaSttTap);
+`;
+
+// One sentence = one websocket subscription; audio goes as binary messages
+class CaSttSegment {
+  constructor(engine, seq) {
+    this.engine = engine;
+    this.seq = seq;
+    this.handlerId = null;
+    this.pending = [];
+    this.ended = false;
+    this.done = false;
+    this.unsub = null;
+    this._batch = [];
+    this._batchLen = 0;
+  }
+
+  async open(hass, language) {
+    try {
+      this.unsub = await hass.connection.subscribeMessage(
+        (ev) => this._onEvent(ev),
+        language ? { type: 'chatassistant/stt/stream', language } : { type: 'chatassistant/stt/stream' },
+        { resubscribe: false }
+      );
+    } catch (err) {
+      this.done = true;
+      this.engine._segmentFailed(this, (err && err.code) || 'open_failed');
+    }
+  }
+
+  _onEvent(ev) {
+    if (ev.type === 'ready') {
+      this.handlerId = ev.handler_id;
+      for (const chunk of this.pending) this._send(chunk);
+      this.pending = [];
+      if (this.ended) this._send(null);
       return;
     }
+    if (ev.type === 'result' || ev.type === 'error') {
+      this.done = true;
+      this._close();
+      if (ev.type === 'result') this.engine._segmentResult(this, ev.text || '');
+      else this.engine._segmentFailed(this, ev.code || 'error');
+    }
+  }
 
+  push(pcm16) {
+    if (this.ended || this.done) return;
+    this._batch.push(pcm16);
+    this._batchLen += pcm16.length;
+    if (this._batchLen >= CA_STT_FRAME * 5) this._flush(); // 100 ms per message
+  }
+
+  _flush() {
+    if (!this._batchLen) return;
+    const merged = new Int16Array(this._batchLen);
+    let o = 0;
+    for (const b of this._batch) { merged.set(b, o); o += b.length; }
+    this._batch = [];
+    this._batchLen = 0;
+    if (this.handlerId === null) this.pending.push(merged);
+    else this._send(merged);
+  }
+
+  end() {
+    if (this.ended) return;
+    this._flush();
+    this.ended = true;
+    if (this.handlerId !== null) this._send(null);
+  }
+
+  _send(pcm16) {
+    const socket = this.engine._socket();
+    if (!socket || socket.readyState !== 1) return;
+    const bytes = pcm16 ? new Uint8Array(pcm16.buffer, pcm16.byteOffset, pcm16.byteLength) : null;
+    const msg = new Uint8Array(1 + (bytes ? bytes.length : 0));
+    msg[0] = this.handlerId;
+    if (bytes) msg.set(bytes, 1);
+    try { socket.send(msg); } catch (err) { /* connection lost */ }
+  }
+
+  _close() {
+    const unsub = this.unsub;
+    this.unsub = null;
+    if (unsub) Promise.resolve().then(() => unsub()).catch(() => {});
+  }
+
+  abort() {
+    this.end();
+    this.done = true;
+    this._close();
+  }
+}
+
+class TranscriptionEngine {
+  constructor({ onLocal, onChange, getHass } = {}) {
+    this._onLocal = onLocal || (() => {});
+    this._onChange = onChange || (() => {});
+    this._getHass = getHass || (() => null);
+    this._lines = [];
+    this.mode = 'off'; // active way: 'ha' | 'browser' | 'off'
+    this.status = 'idle'; // idle | listening | speaking | muted | error | unavailable
+    this.statusText = '';
+    this._wanted = 'auto';
+    this._info = null;
+    this._infoAt = 0;
+    this._muted = false;
+    this._running = false;
+    this._seq = 0;
+    this._segments = new Set();
+    this._results = new Map();
+    this._nextOut = 1;
+    this._failures = 0;
+    this._ctx = null;
+    this._recognition = null;
+    this._lastInterimSent = 0;
+    this._interimTimer = null;
+    this._sweep = null;
+  }
+
+  // 'auto' | 'ha' | 'browser' | 'off' (card option overrides the integration)
+  configure(mode) {
+    this._wanted = mode || 'auto';
+  }
+
+  async _loadInfo() {
+    const hass = this._getHass();
+    if (!hass || !hass.connection) return null;
+    if (this._info && Date.now() - this._infoAt < 60000) return this._info;
     try {
-      this._recognition = new SpeechRecClass();
-      this._recognition.continuous = true;
-      this._recognition.interimResults = true;
-      this._recognition.lang = 'de-DE';
-
-      this._recognition.onresult = (event) => {
-        let transcript = '';
-        for (let i = event.resultIndex; i < event.results.length; ++i) {
-          transcript += event.results[i][0].transcript;
-        }
-        const text = transcript.trim();
-        if (text) {
-          const isFinal = event.results[event.results.length - 1].isFinal;
-          this.addSubtitle('Ich', text);
-          this._onLocalTranscript(text, isFinal);
-        }
-      };
-
-      this._recognition.onerror = (e) => {
-        console.warn('[ChatAssistant] Speech event:', e.error);
-      };
-
-      this._recognition.onend = () => {
-        if (this._recognition) {
-          try { this._recognition.start(); } catch (err) {}
-        }
-      };
-
-      this._recognition.start();
+      this._info = await hass.connection.sendMessagePromise({ type: 'chatassistant/stt/info' });
     } catch (err) {
-      console.warn('[ChatAssistant] Speech error:', err);
+      this._info = { available: false, error: 'old_backend', call_mode: 'auto' };
+    }
+    this._infoAt = Date.now();
+    return this._info;
+  }
+
+  _language() {
+    const info = this._info || {};
+    if (info.language) return info.language;
+    const hass = this._getHass();
+    const lang = (hass && (hass.locale && hass.locale.language || hass.language)) || navigator.language || 'de';
+    return lang.includes('-') ? lang : `${lang}-${lang.toUpperCase()}`;
+  }
+
+  async start(stream, muted = false) {
+    this.stop();
+    this._running = true;
+    this._muted = !!muted;
+    const runId = ++this._runId;
+    const info = await this._loadInfo();
+    if (!this._running || runId !== this._runId) return;
+    let wanted = this._wanted;
+    if (wanted === 'auto') wanted = (info && info.call_mode) || 'auto';
+    const hasBrowser = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+    const hasHa = !!(info && info.available) && !!stream && stream.getAudioTracks().length > 0
+      && !!(window.AudioContext || window.webkitAudioContext);
+    let mode = 'off';
+    if (wanted === 'ha') mode = hasHa ? 'ha' : (hasBrowser ? 'browser' : 'off');
+    else if (wanted === 'browser') mode = hasBrowser ? 'browser' : (hasHa ? 'ha' : 'off');
+    else if (wanted !== 'off') mode = hasHa ? 'ha' : (hasBrowser ? 'browser' : 'off');
+    this.mode = mode;
+    this._sweep = setInterval(() => this._expire(), 2000);
+    if (mode === 'ha') {
+      this._setStatus('listening', `Untertitel: ${info.engine_name || 'Home Assistant'}`);
+      await this._startHa(stream, runId);
+    } else if (mode === 'browser') {
+      this._setStatus('listening', 'Untertitel: Browser-Spracherkennung');
+      this._startBrowser();
+    } else {
+      this._setStatus(wanted === 'off' ? 'idle' : 'unavailable',
+        wanted === 'off' ? '' : 'Untertitel nicht verfügbar');
     }
   }
 
   stop() {
-    if (this._recognition) {
-      try { this._recognition.stop(); } catch (err) {}
-      this._recognition = null;
+    this._running = false;
+    this._runId = (this._runId || 0) + 1;
+    if (this._sweep) { clearInterval(this._sweep); this._sweep = null; }
+    if (this._interimTimer) { clearTimeout(this._interimTimer); this._interimTimer = null; }
+    for (const seg of this._segments) seg.abort();
+    this._segments.clear();
+    this._results.clear();
+    this._current = null;
+    if (this._ctx) {
+      try { this._ctx.close(); } catch (err) { /* already closed */ }
+      this._ctx = null;
     }
-    this._transcripts = [];
+    if (this._recognition) {
+      const rec = this._recognition;
+      this._recognition = null;
+      try { rec.abort(); } catch (err) { /* not started */ }
+    }
+    this._lines = [];
+    this.mode = 'off';
+    this.status = 'idle';
+    this.statusText = '';
+    this._failures = 0;
   }
 
-  addSubtitle(sender, text) {
-    this._transcripts.push({ sender, text, timestamp: Date.now() });
-    if (this._transcripts.length > 4) this._transcripts.shift();
+  setMuted(muted) {
+    this._muted = !!muted;
+    if (!this._running) return;
+    if (this._muted) {
+      if (this._current) { this._current.end(); this._current = null; }
+      if (this._vad) this._vad._reset();
+      this._dropLive('Ich');
+      if (this._recognition) {
+        const rec = this._recognition;
+        this._recognition = null;
+        try { rec.abort(); } catch (err) { /* ignore */ }
+      }
+      this._setStatus('muted', 'Stumm – keine Untertitel');
+    } else {
+      if (this.mode === 'browser' && !this._recognition) this._startBrowser();
+      this._setStatus('listening', this.mode === 'ha' ? 'Untertitel aktiv' : 'Untertitel: Browser-Spracherkennung');
+    }
+  }
+
+  // ---- Home Assistant speech-to-text ------------------------------------
+
+  _socket() {
+    const hass = this._getHass();
+    return hass && hass.connection && hass.connection.socket;
+  }
+
+  async _startHa(stream, runId) {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    let ctx;
+    try {
+      ctx = new Ctx();
+    } catch (err) {
+      this._fallbackToBrowser('audio');
+      return;
+    }
+    this._ctx = ctx;
+    const source = ctx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
+    this._resampler = new CaResampler(ctx.sampleRate);
+    this._vad = new CaVad({ maxFrames: Math.min(750, ((this._info && this._info.max_seconds) || 30) * 50 - 50) });
+    this._frameBuf = new Float32Array(CA_STT_FRAME);
+    this._frameFill = 0;
+    const onAudio = (samples) => {
+      if (!this._running || runId !== this._runId) return;
+      this._onSamples(samples);
+    };
+    let tapped = false;
+    if (ctx.audioWorklet && window.AudioWorkletNode) {
+      let url = null;
+      try {
+        url = URL.createObjectURL(new Blob([CA_STT_WORKLET], { type: 'application/javascript' }));
+        await ctx.audioWorklet.addModule(url);
+        if (runId !== this._runId) return;
+        const node = new AudioWorkletNode(ctx, 'ca-stt-tap');
+        node.port.onmessage = (e) => onAudio(e.data);
+        source.connect(node);
+        // A silent sink keeps the graph running without echoing the microphone
+        const sink = ctx.createGain();
+        sink.gain.value = 0;
+        node.connect(sink).connect(ctx.destination);
+        tapped = true;
+      } catch (err) {
+        console.debug('[ChatAssistant] AudioWorklet not usable, using ScriptProcessor', err);
+      } finally {
+        if (url) URL.revokeObjectURL(url);
+      }
+    }
+    if (!tapped && ctx.createScriptProcessor) {
+      const proc = ctx.createScriptProcessor(4096, 1, 1);
+      proc.onaudioprocess = (e) => onAudio(new Float32Array(e.inputBuffer.getChannelData(0)));
+      const sink = ctx.createGain();
+      sink.gain.value = 0;
+      source.connect(proc);
+      proc.connect(sink).connect(ctx.destination);
+      tapped = true;
+    }
+    if (!tapped) {
+      this._fallbackToBrowser('audio');
+      return;
+    }
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  }
+
+  _onSamples(samples) {
+    const out = this._resampler.process(samples);
+    let i = 0;
+    while (i < out.length) {
+      const take = Math.min(CA_STT_FRAME - this._frameFill, out.length - i);
+      this._frameBuf.set(out.subarray(i, i + take), this._frameFill);
+      this._frameFill += take;
+      i += take;
+      if (this._frameFill === CA_STT_FRAME) {
+        this._onFrame(this._frameBuf.slice(0));
+        this._frameFill = 0;
+      }
+    }
+  }
+
+  _onFrame(frame) {
+    if (this._muted) return;
+    for (const ev of this._vad.feed(frame)) {
+      if (ev.type === 'start') {
+        const seg = new CaSttSegment(this, ++this._seq);
+        this._segments.add(seg);
+        this._current = seg;
+        seg.open(this._getHass(), this._info && this._info.language);
+        for (const f of ev.frames) seg.push(caFloatToPcm16([f]));
+        this._setLive('Ich', '🎙️ …');
+        this._setStatus('speaking', 'Hört zu …');
+      } else if (ev.type === 'frame') {
+        if (this._current) this._current.push(caFloatToPcm16([ev.frame]));
+      } else if (ev.type === 'end') {
+        if (this._current) this._current.end();
+        this._current = null;
+        this._setStatus('listening', 'Untertitel aktiv');
+      }
+    }
+  }
+
+  // Results arrive per sentence; show them in the order they were spoken
+  _segmentResult(seg, text) {
+    this._failures = 0;
+    this._results.set(seg.seq, text);
+    this._drainResults();
+  }
+
+  _segmentFailed(seg, code) {
+    this._results.set(seg.seq, '');
+    this._drainResults();
+    if (code === 'too_many_streams') return;
+    this._failures += 1;
+    console.warn('[ChatAssistant] Speech-to-text error:', code);
+    if (code === 'no_engine' || code === 'unsupported_language' || code === 'unsupported_format'
+        || code === 'unknown_command' || this._failures >= 3) {
+      this._info = null;
+      this._fallbackToBrowser(code);
+    } else {
+      this._setStatus('error', 'Spracherkennung hakt …');
+    }
+  }
+
+  _drainResults() {
+    while (this._results.has(this._nextOut)) {
+      const text = (this._results.get(this._nextOut) || '').trim();
+      this._results.delete(this._nextOut);
+      for (const seg of this._segments) if (seg.seq === this._nextOut) this._segments.delete(seg);
+      this._nextOut += 1;
+      if (text) {
+        this._commit('Ich', text);
+        this._onLocal(text, true);
+      }
+    }
+    const stillOpen = [...this._segments].some((s) => !s.done && s !== this._current);
+    if (!stillOpen && !this._current) this._dropLive('Ich');
+    this._onChange();
+  }
+
+  _fallbackToBrowser(reason) {
+    if (!this._running) return;
+    for (const seg of this._segments) seg.abort();
+    this._segments.clear();
+    this._results.clear();
+    this._current = null;
+    if (this._ctx) {
+      try { this._ctx.close(); } catch (err) { /* ignore */ }
+      this._ctx = null;
+    }
+    this._dropLive('Ich');
+    if (window.SpeechRecognition || window.webkitSpeechRecognition) {
+      this.mode = 'browser';
+      this._setStatus('listening', 'Untertitel: Browser-Spracherkennung');
+      if (!this._muted) this._startBrowser();
+    } else {
+      this.mode = 'off';
+      this._setStatus('unavailable', `Untertitel nicht verfügbar (${reason})`);
+    }
+  }
+
+  // ---- Browser speech recognition ----------------------------------------
+
+  _startBrowser() {
+    const SpeechRecClass = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecClass || this._muted || this._recognition) return;
+    let rec;
+    try {
+      rec = new SpeechRecClass();
+    } catch (err) {
+      this._setStatus('unavailable', 'Untertitel nicht verfügbar');
+      return;
+    }
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = this._language();
+    let errors = 0;
+    rec.onresult = (event) => {
+      errors = 0;
+      let finalText = '';
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; ++i) {
+        const r = event.results[i];
+        if (r.isFinal) finalText += r[0].transcript;
+        else interim += r[0].transcript;
+      }
+      finalText = finalText.trim();
+      interim = interim.trim();
+      if (finalText) {
+        this._commit('Ich', finalText);
+        this._onLocal(finalText, true);
+        if (this._interimTimer) { clearTimeout(this._interimTimer); this._interimTimer = null; }
+      }
+      if (interim) {
+        this._setLive('Ich', interim);
+        this._sendInterim(interim);
+      }
+      this._onChange();
+    };
+    rec.onerror = (e) => {
+      errors += 1;
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed' || e.error === 'language-not-supported') {
+        this._recognition = null;
+        this._setStatus('unavailable', e.error === 'language-not-supported'
+          ? 'Sprache vom Browser nicht unterstützt' : 'Browser erlaubt keine Spracherkennung');
+      } else if (e.error !== 'no-speech' && e.error !== 'aborted') {
+        console.warn('[ChatAssistant] Speech event:', e.error);
+      }
+    };
+    rec.onend = () => {
+      if (this._recognition !== rec || !this._running || this._muted) return;
+      // Chrome ends after silence or network hiccups: restart, slower after errors
+      setTimeout(() => {
+        if (this._recognition !== rec) return;
+        try { rec.start(); } catch (err) { /* already running */ }
+      }, Math.min(5000, 250 * 2 ** Math.min(errors, 4)));
+    };
+    this._recognition = rec;
+    try {
+      rec.start();
+    } catch (err) {
+      this._recognition = null;
+      console.warn('[ChatAssistant] Speech error:', err);
+    }
+  }
+
+  // Interim words reach the partner at most every 400 ms
+  _sendInterim(text) {
+    this._pendingInterim = text;
+    if (this._interimTimer) return;
+    const wait = Math.max(0, 400 - (Date.now() - this._lastInterimSent));
+    this._interimTimer = setTimeout(() => {
+      this._interimTimer = null;
+      if (!this._running || !this._pendingInterim) return;
+      this._lastInterimSent = Date.now();
+      this._onLocal(this._pendingInterim, false);
+      this._pendingInterim = '';
+    }, wait);
+  }
+
+  // ---- subtitle lines ----------------------------------------------------
+
+  // Peer text: interim updates replace the live line of that speaker
+  addSubtitle(sender, text, isFinal = true) {
+    const clean = String(text || '').trim();
+    if (!clean) return;
+    if (isFinal) this._commit(sender, clean);
+    else this._setLive(sender, clean);
+  }
+
+  _setLive(sender, text) {
+    const line = this._lines.find((l) => l.sender === sender && !l.final);
+    if (line) {
+      line.text = text;
+      line.ts = Date.now();
+    } else {
+      this._lines.push({ sender, text, final: false, ts: Date.now() });
+    }
+    this._trim();
+  }
+
+  _dropLive(sender) {
+    this._lines = this._lines.filter((l) => l.final || l.sender !== sender);
+  }
+
+  _commit(sender, text) {
+    const line = this._lines.find((l) => l.sender === sender && !l.final);
+    if (line) {
+      line.text = text;
+      line.final = true;
+      line.ts = Date.now();
+      // Keep the order of speaking: move the finished line behind older ones
+      this._lines = this._lines.filter((l) => l !== line);
+      const firstLive = this._lines.findIndex((l) => !l.final);
+      if (firstLive === -1) this._lines.push(line);
+      else this._lines.splice(firstLive, 0, line);
+    } else {
+      const firstLive = this._lines.findIndex((l) => !l.final);
+      const entry = { sender, text, final: true, ts: Date.now() };
+      if (firstLive === -1) this._lines.push(entry);
+      else this._lines.splice(firstLive, 0, entry);
+    }
+    this._trim();
+  }
+
+  _trim() {
+    const live = this._lines.filter((l) => !l.final);
+    const finals = this._lines.filter((l) => l.final).slice(-Math.max(1, 4 - live.length));
+    this._lines = this._lines.filter((l) => !l.final || finals.includes(l));
+  }
+
+  // Finished lines fade out after 15 s of quiet; live lines after 8 s
+  _expire() {
+    const now = Date.now();
+    const before = this._lines.length;
+    this._lines = this._lines.filter((l) => now - l.ts < (l.final ? 15000 : 8000));
+    if (this._lines.length !== before) this._onChange();
+  }
+
+  _setStatus(status, text) {
+    this.status = status;
+    this.statusText = text || '';
+    this._statusAt = Date.now();
+    this._onChange();
   }
 
   renderSubtitles(container) {
     if (!container) return;
-    container.innerHTML = this._transcripts.map((t) => `
-      <div class="transcript-line ${t.sender === 'Ich' ? 'me' : 'peer'}">
+    const showStatus = this.statusText && (
+      ['error', 'unavailable', 'muted'].includes(this.status) || Date.now() - (this._statusAt || 0) < 4000);
+    const status = showStatus
+      ? `<div class="transcript-status ${this.status}">📝 ${this._escape(this.statusText)}</div>` : '';
+    container.innerHTML = status + this._lines.map((t) => `
+      <div class="transcript-line ${t.sender === 'Ich' ? 'me' : 'peer'}${t.final ? '' : ' live'}">
         <span class="transcript-sender">${this._escape(t.sender)}:</span>
         <span class="transcript-text">${this._escape(t.text)}</span>
       </div>
     `).join('');
+    if (showStatus && !['error', 'unavailable', 'muted'].includes(this.status)) {
+      clearTimeout(this._statusTimer);
+      this._statusTimer = setTimeout(() => this._onChange(), 4100);
+    }
   }
 
   _escape(str) {
     return caEscape(str);
   }
+}
+
+if (typeof window !== 'undefined') {
+  window.ChatAssistantStt = { CaResampler, CaVad, caFloatToPcm16, TranscriptionEngine, CaSttSegment };
 }
 
 // ==========================================
@@ -1094,6 +1730,7 @@ class ChatAssistantCard extends HTMLElement {
     this._layout = this._config.layout || 'detail';
     if (this._config.station_id) this._stationId = this._config.station_id;
     if (this._config.station_name) this._stationName = this._config.station_name;
+    if (this._transcription) this._transcription.configure(this._config.transcription || 'auto');
 
     safeSetStorage('chatassistant_station_id', this._stationId);
     safeSetStorage('chatassistant_station_name', this._stationName);
@@ -1178,15 +1815,19 @@ class ChatAssistantCard extends HTMLElement {
       (peerId) => this._onRemoteStreamEnded(peerId)
     );
 
-    this._transcription = new TranscriptionEngine((text, isFinal) => {
-      if (this._call) {
+    this._transcription = new TranscriptionEngine({
+      getHass: () => this._hass,
+      onChange: () => this._updateSubtitles(),
+      onLocal: (text, isFinal) => {
+        if (!this._call) return;
         if (this._call.is_room && this._roomClient) {
           this._roomClient.sendSignal('TRANSCRIPTION', { text, is_final: isFinal });
         } else if (this._signaling) {
           this._signaling.sendTranscription(this._call.peerId, text, isFinal).catch(() => {});
         }
-      }
+      },
     });
+    this._transcription.configure(this._config.transcription || 'auto');
 
     this._chat = new ChatOverlay();
 
@@ -1319,7 +1960,8 @@ class ChatAssistantCard extends HTMLElement {
         if (this._transcription) {
           this._transcription.addSubtitle(
             this._call ? this._call.peerName : (this._roomName || 'Kumpel (Raum)'),
-            event.text
+            event.text,
+            event.is_final !== false
           );
           this._updateSubtitles();
         }
@@ -1452,7 +2094,11 @@ class ChatAssistantCard extends HTMLElement {
 
       case 'transcription':
         if (this._transcription) {
-          this._transcription.addSubtitle(this._call ? this._call.peerName : 'Partner', event.text);
+          this._transcription.addSubtitle(
+            this._conferenceName(event.sender_id) || (this._call ? this._call.peerName : 'Partner'),
+            event.text,
+            event.is_final !== false
+          );
           this._updateSubtitles();
         }
         break;
@@ -1556,7 +2202,7 @@ class ChatAssistantCard extends HTMLElement {
         await this._signaling.sendAnswer(this._call.peerId, acceptedMode, answer);
       }
 
-      this._transcription.start();
+      this._startTranscription();
       this._bindMediaElements();
     } catch (err) {
       console.error('[ChatAssistant] Accept error:', err);
@@ -1588,7 +2234,7 @@ class ChatAssistantCard extends HTMLElement {
       this._call.state = 'connected';
       this._call.mode = event.accepted_mode;
       this._updateView();
-      this._transcription.start();
+      this._startTranscription();
       this._bindMediaElements();
     } catch (err) {
       console.error('[ChatAssistant] Handshake error:', err);
@@ -1678,7 +2324,7 @@ class ChatAssistantCard extends HTMLElement {
         autoGainControl: this._audioAutoGain,
       };
       await this._webrtc.acquireLocalStream('video', dspConfig);
-      this._transcription.start();
+      this._startTranscription();
       this._bindMediaElements();
 
       if (this._signaling) {
@@ -1957,9 +2603,24 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
+  _startTranscription() {
+    if (!this._transcription) return;
+    const stream = this._webrtc ? this._webrtc._localStream : null;
+    this._transcription.start(stream, this._isMuted).catch((err) =>
+      console.warn('[ChatAssistant] Transcription start failed:', err));
+  }
+
+  // In a conference several people talk: label lines with the station name
+  _conferenceName(senderId) {
+    if (!this._isConference || !senderId) return '';
+    const station = (this._stations || []).find((s) => s.station_id === senderId || s.id === senderId);
+    return station ? (station.name || station.station_name || '') : '';
+  }
+
   _toggleMute() {
     this._isMuted = !this._isMuted;
     if (this._webrtc) this._webrtc.toggleMicrophone(this._isMuted);
+    if (this._transcription) this._transcription.setMuted(this._isMuted);
     const btn = this.shadowRoot.getElementById('btnMute');
     if (btn) {
       btn.innerHTML = this._isMuted ? '🔇' : '🎙️';
@@ -2659,6 +3320,17 @@ class ChatAssistantCard extends HTMLElement {
             max-width: fit-content;
           }
 
+          .transcript-line.live { opacity: 0.75; font-style: italic; }
+          .transcript-status {
+            align-self: flex-start;
+            background: rgba(0, 0, 0, 0.6);
+            color: #e5e7eb;
+            padding: 3px 8px;
+            border-radius: 999px;
+            font-size: 0.7rem;
+          }
+          .transcript-status.error, .transcript-status.unavailable { color: #fbbf24; }
+          .transcript-status.muted { color: #9ca3af; }
           .transcript-line.me { color: #60a5fa; }
           .transcript-line.peer { color: #34d399; }
           .transcript-sender { font-weight: 700; margin-right: 4px; }
@@ -4058,6 +4730,11 @@ class ChatAssistantMessenger extends HTMLElement {
     this._sending = false;
     this._jumped = false;
     this._search = null;
+    this._stt = { available: false };
+    this._trPending = new Set();
+    this._trErrors = {};
+    this._trQueue = [];
+    this._trActive = 0;
     this.onUnreadChange = null;
     this._onReady = () => this._reload();
     this._onVisibility = () => {
@@ -4110,6 +4787,11 @@ class ChatAssistantMessenger extends HTMLElement {
       this._notice = err && err.code === 'unauthorized' ? 'Chats sind nur für Administratoren sichtbar.' : 'Messenger nicht erreichbar.';
       this._renderList();
       return;
+    }
+    try {
+      this._stt = await this._hass.callWS({ type: 'chatassistant/stt/info' });
+    } catch (err) {
+      this._stt = { available: false };
     }
     await this._loadChats();
     if (this._open) await this._loadMessages(true);
@@ -4191,6 +4873,17 @@ class ChatAssistantMessenger extends HTMLElement {
       }
       this._renderList();
       this._emitUnread();
+      return;
+    }
+    if (event.type === 'transcript') {
+      const key = this._trKey(event.module, event.chat_id, event.message_id);
+      this._trPending.delete(key);
+      delete this._trErrors[key];
+      const m = this._messages.find((x) => this._trKey(x.module, x.chat_id, x.id) === key);
+      if (m) {
+        m.transcript = event.text || '';
+        this._updateTranscript(m);
+      }
       return;
     }
     if (event.type === 'read') {
@@ -4879,6 +5572,13 @@ class ChatAssistantMessenger extends HTMLElement {
         .quote span { color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .msg .play { display: flex; align-items: center; gap: 6px; margin: 2px 0 4px; padding: 8px 12px; min-height: 40px; border: none; border-radius: 18px; cursor: pointer;
           background: rgba(127,127,127,.18); color: inherit; font: inherit; font-size: 0.85rem; }
+        .msg .transcript { margin: 2px 0 4px; padding: 6px 10px; border-left: 3px solid var(--primary-color); border-radius: 4px 10px 10px 4px;
+          background: rgba(127,127,127,.10); font-size: 0.85rem; line-height: 1.35; white-space: pre-wrap; word-break: break-word; }
+        .msg .transcript.pending, .msg .transcript.empty { font-style: italic; color: var(--secondary-text-color); }
+        .msg .transcript.error { color: var(--error-color, #db4437); display: flex; align-items: center; gap: 6px; }
+        .msg .tr-btn { margin: 0 0 4px; padding: 4px 10px; min-height: 32px; border: 1px solid rgba(127,127,127,.35); border-radius: 14px; cursor: pointer;
+          background: transparent; color: var(--secondary-text-color); font: inherit; font-size: 0.8rem; }
+        .msg .transcript.error .tr-btn { margin: 0; min-height: 28px; padding: 2px 8px; }
         .msg audio.audio { display: block; width: min(280px, 62vw); height: 40px; margin: 2px 0 4px; }
         .msg video.video { display: block; max-width: 100%; max-height: 360px; border-radius: 8px; margin: 2px 0 4px; background: #000; }
         .msg a.file { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; padding: 8px 10px; border-radius: 8px; background: rgba(127,127,127,.14);
@@ -5009,6 +5709,8 @@ class ChatAssistantMessenger extends HTMLElement {
       if (quote) { this._scrollToMessage(quote.dataset.reply); return; }
       const play = ev.target.closest('button.play');
       if (play) { this._play(play); return; }
+      const trBtn = ev.target.closest('.tr-btn');
+      if (trBtn) { this._transcribe(this._msgById(trBtn.closest('.msg').dataset.id)); return; }
       const file = ev.target.closest('a.file');
       if (file) { ev.preventDefault(); this._download(file); }
     });
@@ -5151,7 +5853,8 @@ class ChatAssistantMessenger extends HTMLElement {
     const label = CA_MSG_MEDIA_LABELS[m.media] || '📎 Anhang';
     if (m.media === 'voice' || m.media === 'audio' || m.media === 'video') {
       const name = m.media === 'audio' && m.file && m.file.name ? ` · ${caEscape(m.file.name)}` : '';
-      return `<button type="button" class="play" data-media="${path}" data-kind="${m.media === 'video' ? 'video' : 'audio'}" data-label="${caEscape(label)}">▶ ${caEscape(label)}${name}</button>`;
+      return `<button type="button" class="play" data-media="${path}" data-kind="${m.media === 'video' ? 'video' : 'audio'}" data-label="${caEscape(label)}">▶ ${caEscape(label)}${name}</button>`
+        + `<div class="tr-slot">${this._transcriptInner(m)}</div>`;
     }
     const file = m.file || {};
     const name = file.name || label.replace(/^📎 /, '');
@@ -5209,6 +5912,83 @@ class ChatAssistantMessenger extends HTMLElement {
     box.innerHTML = parts.join('') || '<div class="empty">Noch keine Nachrichten.</div>';
     box.querySelectorAll('img.photo, img.preview-img').forEach((img) => this._loadMedia(img));
     if (scrollToEnd || atBottom) box.scrollTop = box.scrollHeight;
+    this._autoTranscribe();
+  }
+
+  // ---- voice message transcripts --------------------------------------
+
+  _trKey(module, chatId, id) {
+    return `${module}|${chatId}|${id}`;
+  }
+
+  _transcriptInner(m) {
+    const key = this._trKey(m.module, m.chat_id, m.id);
+    if (typeof m.transcript === 'string') {
+      return m.transcript
+        ? `<div class="transcript" title="Automatisch abgeschrieben">📝 ${caEscape(m.transcript)}</div>`
+        : '<div class="transcript empty">📝 Keine Sprache erkannt</div>';
+    }
+    if (this._trPending.has(key)) return '<div class="transcript pending">📝 Wird abgeschrieben …</div>';
+    if (!this._stt || !this._stt.available) return '';
+    if (this._trErrors[key]) {
+      return `<div class="transcript error">📝 Abschreiben nicht möglich <button type="button" class="tr-btn" title="Nochmal versuchen">↻</button></div>`;
+    }
+    return '<button type="button" class="tr-btn" title="In Text umwandeln">📝 Text</button>';
+  }
+
+  _updateTranscript(m) {
+    const el = this.shadowRoot.querySelector(`.msg[data-id="${CSS.escape(String(m.id))}"] .tr-slot`);
+    if (!el) return;
+    const box = this.shadowRoot.querySelector('.msgs');
+    const atBottom = box && box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    el.innerHTML = this._transcriptInner(m);
+    if (box && atBottom) box.scrollTop = box.scrollHeight;
+  }
+
+  _autoTranscribe() {
+    if (!this._stt || !this._stt.available || !this._stt.voice_auto) return;
+    for (const m of this._messages) {
+      if (m.media !== 'voice' || m.out || typeof m.transcript === 'string') continue;
+      const key = this._trKey(m.module, m.chat_id, m.id);
+      if (this._trPending.has(key) || this._trErrors[key] || this._trQueue.includes(m)) continue;
+      this._trQueue.push(m);
+    }
+    this._pumpTranscripts();
+  }
+
+  _pumpTranscripts() {
+    while (this._trActive < 2 && this._trQueue.length) {
+      const m = this._trQueue.pop(); // newest first
+      this._trActive += 1;
+      this._transcribe(m).finally(() => {
+        this._trActive -= 1;
+        this._pumpTranscripts();
+      });
+    }
+  }
+
+  async _transcribe(m) {
+    if (!m) return;
+    const key = this._trKey(m.module, m.chat_id, m.id);
+    if (this._trPending.has(key)) return;
+    this._trPending.add(key);
+    delete this._trErrors[key];
+    this._updateTranscript(m);
+    try {
+      const res = await this._hass.callWS({
+        type: 'chatassistant/messenger/transcribe',
+        module: m.module,
+        chat_id: String(m.chat_id),
+        message_id: m.id,
+      });
+      m.transcript = (res && res.text) || '';
+    } catch (err) {
+      this._trErrors[key] = (err && err.code) || 'error';
+      console.warn('[ChatAssistant] Transcription failed:', err);
+    } finally {
+      this._trPending.delete(key);
+      this._updateTranscript(m);
+    }
   }
 }
 
@@ -5227,7 +6007,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.8.1 geladen ',
+    '%c CHATASSISTANT %c v2.9.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

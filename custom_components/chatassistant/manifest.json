@@ -2,8 +2,11 @@
   "domain": "chatassistant",
   "name": "ChatAssistant",
   "after_dependencies": [
+    "assist_pipeline",
     "cloud",
     "conversation",
+    "ffmpeg",
+    "stt",
     "telegram_bot"
   ],
   "codeowners": [
@@ -23,5 +26,5 @@
     "telethon==1.46.0"
   ],
   "single_config_entry": true,
-  "version": "2.8.1"
+  "version": "2.9.0"
 }

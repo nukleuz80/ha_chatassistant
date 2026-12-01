@@ -13,13 +13,14 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
-from . import websocket, websocket_messenger
+from . import websocket, websocket_messenger, websocket_stt
 from .const import CARD_URL_BASE, DOMAIN
 from .messenger import MessengerHub
 from .services import async_setup_services
 from .session_manager import SessionManager
 from .snapshots import migrate_legacy_snapshots
 from .stt_bridge import STTBridge
+from .transcription import Transcriber
 from .views import (
     ChatAssistantMessengerMediaView,
     ChatAssistantMessengerUploadView,
@@ -42,9 +43,11 @@ def _ensure_data(hass: HomeAssistant) -> None:
         "session_manager": manager,
         "stt_bridge": STTBridge(hass),
         "messenger_hub": MessengerHub(hass),
+        "transcriber": Transcriber(hass),
     }
     websocket.async_setup_websocket(hass)
     websocket_messenger.async_setup_messenger_websocket(hass)
+    websocket_stt.async_setup_stt_websocket(hass)
     hass.http.register_view(ChatAssistantRemoteSignalView(hass, manager))
     hass.http.register_view(ChatAssistantSnapshotView(hass))
     hass.http.register_view(ChatAssistantMessengerMediaView(hass))
@@ -87,6 +90,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     manager: SessionManager = hass.data[DOMAIN]["session_manager"]
     options = {**entry.data, **entry.options}
     manager.update_config(options)
+    transcriber: Transcriber = hass.data[DOMAIN]["transcriber"]
+    transcriber.update_options(options)
+    transcriber.async_start()
     await hass.data[DOMAIN]["messenger_hub"].async_start(options)
 
     # Forward entry setups to platforms
@@ -107,6 +113,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload ChatAssistant config entry."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
+        hass.data[DOMAIN]["transcriber"].async_stop()
         await hass.data[DOMAIN]["messenger_hub"].async_stop()
         await hass.data[DOMAIN]["session_manager"].async_unload()
     return unload_ok

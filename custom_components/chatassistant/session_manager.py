@@ -1708,6 +1708,10 @@ class SessionManager:
 
         target = self.get_station(target_id)
         if target and target.is_remote:
+            if not is_final:
+                # Interim words would cost one HTTP request each; the partner
+                # gets the finished sentence instead
+                return
             self.hass.async_create_task(
                 self.async_send_to_remote(
                     "transcription",
@@ -1913,8 +1917,23 @@ class SessionManager:
         if action == "transcription":
             text = data.get("text", "")
             is_final = data.get("is_final", True)
+            if not isinstance(text, str) or not isinstance(is_final, bool):
+                return {"error": "bad_request"}
             for station in self._stations.values():
                 if not station.is_remote and station.current_peer_id == REMOTE_PARTNER_ID:
+                    if text.strip() and is_final:
+                        # Partner's words belong into the call summary too
+                        remote = self.get_station(REMOTE_PARTNER_ID)
+                        self._session_transcripts.setdefault(
+                            self._get_pair_key(station.station_id, REMOTE_PARTNER_ID),
+                            [],
+                        ).append(
+                            {
+                                "sender": remote.name if remote else self.remote_name,
+                                "text": text.strip(),
+                                "time": time.time(),
+                            }
+                        )
                     self.send_to_station(
                         station.station_id,
                         {

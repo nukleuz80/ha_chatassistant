@@ -4,6 +4,27 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.9.0] - 2026-12-01
+
+### 🎙️ Transcription through Home Assistant
+* **Live call captions through Home Assistant speech-to-text** (e.g. Home Assistant Cloud, Whisper or any other STT integration) instead of only the browser's speech recognition. Captions now work in Firefox, in the Companion app, on wall tablets and without Google servers.
+* The card detects speech itself (adaptive voice activity detection that follows the noise level), sends each sentence as 16 kHz audio over the existing Home Assistant connection and shows a grey live line until the text arrives. Sentences always appear in the order they were spoken.
+* Nothing is sent while muted. A sentence still running when you mute is transcribed up to that point.
+* If Home Assistant speech-to-text is not available (no engine, repeated errors) the card switches to the browser automatically. A small status chip shows what is transcribing and whether there are problems.
+* **Voice messages in Telegram, WhatsApp, Signal and Matrix are transcribed:** the text appears below the message. Incoming voice messages are transcribed automatically (can be turned off); everything else has a *📝 Text* button. Long messages are split at pauses so recordings of several minutes come through completely. Transcripts are cached and created only once.
+* New options step **Transcription**: caption mode (automatic / Home Assistant / browser / off), speech-to-text engine, language and automatic transcription. By default ChatAssistant uses the engine and language of the Assist pipeline.
+* Card option `transcription: auto | ha | browser | off`.
+* New service **`chatassistant.transcribe`** (with response): transcribes an audio file or a voice message from a chat, e.g. for automations.
+
+### 🐛 Fixes
+* Captions: interim results now replace the live line instead of filling the history. At most four lines; old ones disappear after 15 seconds.
+* Captions: browser recognition restarted in an endless loop after errors and kept running while muted. It now waits between restarts, stops cleanly on mute and says clearly when the microphone is denied.
+* Captions in the remote room: interim results are no longer sent to the server, only finished sentences. These now also reach the AI summary.
+* Caption texts are limited to 1000 characters and escaped.
+* Conference: captions show the station's name instead of its ID.
+
+---
+
 ## [2.8.1] - 2026-12-01
 
 ### 🔧 Card ships with the integration

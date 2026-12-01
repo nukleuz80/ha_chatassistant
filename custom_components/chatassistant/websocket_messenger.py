@@ -121,6 +121,7 @@ async def ws_messages(
     messages = await asyncio.wait_for(
         module.async_get_messages(msg["chat_id"], msg["limit"], msg.get("before")), 30
     )
+    await hass.data[DOMAIN]["transcriber"].async_attach(messages)
     connection.send_result(msg["id"], {"messages": messages})
 
 

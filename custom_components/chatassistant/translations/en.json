@@ -17,6 +17,7 @@
         "description": "What would you like to set up? Every messenger is a module of its own and can be switched on and off separately.",
         "menu_options": {
           "remote": "📞 Calls, remote access & notifications",
+          "transcription": "📝 Transcription (captions & voice messages)",
           "telegram": "✈️ Messenger: Telegram (your own account)",
           "whatsapp": "🟢 Messenger: WhatsApp (linked device)",
           "signal": "💬 Messenger: Signal (new number or linked device)",
@@ -60,6 +61,22 @@
         },
         "data_description": {
           "turn_secret": "With a shared secret every user gets TURN credentials that expire after 12 hours; username and password are then ignored. coturn: use-auth-secret and static-auth-secret=<same value>."
+        }
+      },
+      "transcription": {
+        "title": "Transcription",
+        "description": "ChatAssistant writes down what is said: live captions in calls and the text of voice messages. It uses the speech-to-text engines of Home Assistant (Home Assistant Cloud, Whisper, …), the same ones Assist uses.\n\n{status} Currently used: **{engine}**, language **{language}**.",
+        "data": {
+          "call_transcription": "Captions in calls",
+          "stt_engine": "Speech-to-text engine",
+          "stt_language": "Language",
+          "voice_auto_transcribe": "Transcribe incoming voice messages automatically"
+        },
+        "data_description": {
+          "call_transcription": "Automatic uses Home Assistant when an engine is available, otherwise the browser's own speech recognition.",
+          "stt_engine": "Empty = the engine of your preferred Assist pipeline.",
+          "stt_language": "e.g. de-DE. Empty = the language of the Assist pipeline or of Home Assistant.",
+          "voice_auto_transcribe": "The text appears below the voice message. Off: tap 📝 on a voice message."
         }
       },
       "telegram": {
@@ -214,11 +231,28 @@
         "register_voice": "Register new number (code by call)",
         "link": "Link to phone (QR code in the Chats tab)"
       }
+    },
+    "call_transcription": {
+      "options": {
+        "auto": "Automatic (recommended)",
+        "ha": "Home Assistant speech-to-text",
+        "browser": "Browser speech recognition",
+        "off": "Off"
+      }
     }
   },
   "exceptions": {
     "unknown_station": {
       "message": "Station {station_id} is not connected."
+    },
+    "transcription_failed": {
+      "message": "Transcription failed ({code})."
+    },
+    "path_not_allowed": {
+      "message": "{path} is not in a folder Home Assistant may read (allowlist_external_dirs, /media)."
+    },
+    "message_incomplete": {
+      "message": "A voice message needs module, chat_id and message_id."
     }
   }
 }
