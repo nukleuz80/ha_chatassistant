@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 DOMAIN = "chatassistant"
+# The integration serves its own card from cards/ under this path
+CARD_URL_BASE = "/chatassistant_card"
 
 # Call Statuses
 STATUS_IDLE = "idle"

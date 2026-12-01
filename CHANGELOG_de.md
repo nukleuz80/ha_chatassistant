@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.8.1] - 2026-12-01
+
+### 🔧 Karte kommt mit der Integration
+* Die Integration liefert ihre Karte jetzt selbst aus `custom_components/chatassistant/cards/` aus und lädt sie auf jeder Seite. Installationen über den Marketplace brauchen keine Dashboard-Ressource und keine Dateien in `www/` mehr, und Updates bringen die passende Karte automatisch mit.
+* Auch das Kopf-Icon kommt jetzt von der Integration.
+* README: Installation über den Marketplace mit richtiger Repository-URL und Knopf *Im Marketplace öffnen*; manuelle Installation aus dem Release-ZIP; Hinweis für das Update von einer manuell eingebundenen Karte.
+
+---
+
 ## [2.8.0] - 2026-11-30
 
 ### ✨ Neu: Matrix im Reiter `💬 Chats`

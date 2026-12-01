@@ -2,8 +2,11 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.8.0
+ * Version: 2.8.1
  */
+
+// Served by the integration itself (v2.8.1+), whichever way the card is loaded
+const CA_ICON_URL = '/chatassistant_card/icon.svg';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -2911,7 +2914,7 @@ class ChatAssistantCard extends HTMLElement {
         <div class="card-box">
           <div class="header">
             <div class="logo-wrap">
-              <img src="/local/chatassistant/icon.svg" class="header-icon" alt="ChatAssistant" />
+              <img src="${CA_ICON_URL}" class="header-icon" alt="ChatAssistant" />
               <span id="cardTitle">${this._config.title || 'ChatAssistant'}</span>
             </div>
             <div style="display: flex; gap: 8px; align-items: center;">
@@ -2963,7 +2966,7 @@ class ChatAssistantCard extends HTMLElement {
         container.innerHTML = `
           <div class="ca-tile" id="tileCardRoot">
             <div class="ca-tile-icon ${this._isDnd ? 'dnd' : (onlineCount > 0 ? 'online' : 'idle')}">
-              ${this._isDnd ? '🌙' : '<img src="/local/chatassistant/icon.svg" style="width: 24px; height: 24px; border-radius: 6px; object-fit: contain;" alt="ChatAssistant" />'}
+              ${this._isDnd ? '🌙' : '<img src="' + CA_ICON_URL + '" style="width: 24px; height: 24px; border-radius: 6px; object-fit: contain;" alt="ChatAssistant" />'}
               ${onlineCount > 0 ? '<div class="ca-status-dot"></div>' : ''}
             </div>
             <div class="ca-tile-info" id="tileCardBody">
@@ -5224,7 +5227,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.8.0 geladen ',
+    '%c CHATASSISTANT %c v2.8.1 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

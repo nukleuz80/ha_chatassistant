@@ -5,11 +5,11 @@
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
 **Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.8.0-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.8.1-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
-[![HACS](https://img.shields.io/badge/HACS-Custom%20Repository-blueviolet.svg?style=flat-square)](README.md)
+[![Marketplace](https://img.shields.io/badge/Marketplace-Custom%20Repository-blueviolet.svg?style=flat-square)](#-installation--update)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
 **[🇩🇪 Deutsch](README_de.md)** &nbsp;|&nbsp; **[🇬🇧 English](README.md)**
@@ -389,20 +389,23 @@ For advanced administrators who wish to maintain a permanent direct HTTPS signal
 
 ## 🚀 Installation & Update
 
-### 1. Installation via HACS (Recommended)
-1. Add this repository to **HACS → Integrations → Three Dots (top right) → Custom Repositories**:
-   * **URL:** `https://github.com/your-account/ha_chatassistant`
+### 1. Installation via the Marketplace (recommended)
+[![Open in the Marketplace](https://img.shields.io/badge/Marketplace-Open%20Repository-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
+
+1. Click the button above, or add the repository by hand in the **Marketplace → three dots (top right) → Custom repositories**:
+   * **URL:** `https://github.com/nukleuz80/ha_chatassistant`
    * **Type:** `Integration`
-2. Click **Install**.
-3. Restart Home Assistant and add ChatAssistant via **Settings → Devices & Services → Add Integration**.
+2. Search for **ChatAssistant** and click **Download**.
+3. Restart Home Assistant and add ChatAssistant under **Settings → Devices & services → Add integration**.
+4. Add the **ChatAssistant card** to a dashboard (card picker → *ChatAssistant*, or `type: custom:chatassistant-card`).
+
+Since v2.8.1 the integration loads its card by itself: no dashboard resource and no files in `www/` are needed, and every update brings the matching card along.
 
 ### 2. Manual Installation
-1. Copy `custom_components/chatassistant/` into `/config/custom_components/chatassistant/`.
-2. Copy `custom_components/chatassistant/cards/` into `/config/www/chatassistant/`.
-3. Register the Lovelace resource under **Settings → Dashboards → Resources**:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.8.0`
-   * **Type:** `JavaScript Module`
-4. Restart Home Assistant.
+1. Download `chatassistant.zip` from the [latest release](https://github.com/nukleuz80/ha_chatassistant/releases/latest) and unpack it into `/config/custom_components/chatassistant/` (or copy the folder `custom_components/chatassistant/` from this repository).
+2. Restart Home Assistant and add the integration as described above.
+
+> **Upgrading from 2.8.0 or older with a manual card setup?** Remove the old dashboard resource or `extra_module_url` entry `/local/chatassistant/chatassistant-card.js` and the folder `/config/www/chatassistant/` (keep `history/` if it is still there); the integration now serves the card itself.
 
 ---
 

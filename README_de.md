@@ -5,11 +5,11 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.8.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.8.1-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
-[![HACS](https://img.shields.io/badge/HACS-Custom%20Repository-blueviolet.svg?style=flat-square)](README_de.md)
+[![Marketplace](https://img.shields.io/badge/Marketplace-Custom%20Repository-blueviolet.svg?style=flat-square)](#-installation--update)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 
 **[🇩🇪 Deutsch](README_de.md)** &nbsp;|&nbsp; **[🇬🇧 English](README.md)**
@@ -389,20 +389,23 @@ Für Power-User, die zwei Home-Assistant-Instanzen dauerhaft über einen direkte
 
 ## 🚀 Installation & Update
 
-### 1. Installation via HACS (Empfohlen)
-1. Füge dieses Repository in **HACS → Integrationen → Drei Punkte (oben rechts) → Benutzerdefinierte Repositories** hinzu:
-   * **URL:** `https://github.com/dein-account/ha_chatassistant`
+### 1. Installation über den Marketplace (empfohlen)
+[![Im Marketplace öffnen](https://img.shields.io/badge/Marketplace-Repository%20öffnen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
+
+1. Auf den Knopf oben klicken oder das Repository von Hand im **Marketplace → drei Punkte (oben rechts) → Benutzerdefinierte Repositories** hinzufügen:
+   * **URL:** `https://github.com/nukleuz80/ha_chatassistant`
    * **Typ:** `Integration`
-2. Klicke auf **Installieren**.
-3. Starte Home Assistant neu und füge ChatAssistant unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** hinzu.
+2. Nach **ChatAssistant** suchen und **Herunterladen** klicken.
+3. Home Assistant neu starten und ChatAssistant unter **Einstellungen → Geräte & Dienste → Integration hinzufügen** einrichten.
+4. Die **ChatAssistant-Karte** einem Dashboard hinzufügen (Kartenauswahl → *ChatAssistant* oder `type: custom:chatassistant-card`).
+
+Seit v2.8.1 lädt die Integration ihre Karte selbst: Es braucht keine Dashboard-Ressource und keine Dateien in `www/`, und jedes Update bringt die passende Karte gleich mit.
 
 ### 2. Manuelle Installation
-1. Ordner `custom_components/chatassistant/` nach `/config/custom_components/chatassistant/` kopieren.
-2. Den Kartenordner `custom_components/chatassistant/cards/` nach `/config/www/chatassistant/` ablegen.
-3. In Home Assistant unter **Dashboards → Ressourcen** eintragen:
-   * **URL:** `/local/chatassistant/chatassistant-card.js?v=2.8.0`
-   * **Typ:** `JavaScript-Modul`
-4. Home Assistant neu starten.
+1. `chatassistant.zip` aus dem [neuesten Release](https://github.com/nukleuz80/ha_chatassistant/releases/latest) herunterladen und nach `/config/custom_components/chatassistant/` entpacken (oder den Ordner `custom_components/chatassistant/` aus diesem Repository kopieren).
+2. Home Assistant neu starten und die Integration wie oben einrichten.
+
+> **Update von 2.8.0 oder älter mit manuell eingebundener Karte?** Die alte Dashboard-Ressource bzw. den `extra_module_url`-Eintrag `/local/chatassistant/chatassistant-card.js` und den Ordner `/config/www/chatassistant/` entfernen (`history/` behalten, falls noch vorhanden); die Integration liefert die Karte jetzt selbst aus.
 
 ---
 
