@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.9.2] - 2026-12-01
+
+### 🐛 Fixes
+* **Listen only instead of an error without microphone or camera.** When Home Assistant is opened without HTTPS (e.g. `http://192.168.x.x:8123`) the browser does not allow microphone and camera, and joining the house conference failed with "navigator.mediaDevices is undefined". The station now joins anyway, shows the others' sound and picture and explains in a notice why it cannot send and what helps (HTTPS or the Companion app). The same applies to blocked permissions and missing microphones.
+* If only the camera is missing or busy, the call continues with sound.
+* The station list warns up front when the page is opened without HTTPS; the microphone test explains the reason.
+
+---
+
 ## [2.9.1] - 2026-12-01
 
 ### 🐛 Fixes

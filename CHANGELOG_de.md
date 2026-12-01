@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.9.2] - 2026-12-01
+
+### 🐛 Fehlerbehebungen
+* **Ohne Mikrofon oder Kamera nur zuhören statt Fehlermeldung.** Wurde Home Assistant ohne HTTPS geöffnet (z. B. `http://192.168.x.x:8123`), gibt der Browser Mikrofon und Kamera nicht frei, und der Beitritt zur Hauskonferenz brach mit „navigator.mediaDevices is undefined“ ab. Jetzt tritt die Station trotzdem bei, zeigt Ton und Bild der anderen und erklärt in einem Hinweis, warum sie nicht senden kann und was hilft (HTTPS oder Companion-App). Dasselbe gilt für blockierte Berechtigungen und fehlende Mikrofone.
+* Fehlt nur die Kamera oder ist sie belegt, geht das Gespräch mit Ton weiter.
+* Die Stationsliste warnt vorab, wenn die Seite ohne HTTPS geöffnet ist; der Mikrofontest meldet den Grund verständlich.
+
+---
+
 ## [2.9.1] - 2026-12-01
 
 ### 🐛 Fehlerbehebungen

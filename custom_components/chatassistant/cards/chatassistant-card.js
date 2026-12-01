@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.9.1
+ * Version: 2.9.2
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -499,6 +499,11 @@ class AudioLoopbackTester {
   async record(seconds = 4, onTick = () => {}) {
     this.stop();
     this._chunks = [];
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      throw new Error(window.isSecureContext === false
+        ? 'Ohne HTTPS gibt der Browser das Mikrofon nicht frei.'
+        : 'Dieser Browser unterstützt keinen Mikrofonzugriff.');
+    }
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     this._recorder = new MediaRecorder(stream);
     this._recorder.ondataavailable = (e) => {
@@ -610,12 +615,37 @@ class WebRTCManager {
       } : false,
     };
 
+    // Without microphone/camera the station still joins and only listens
+    // and watches (v2.9.2): no HTTPS, permission denied or no device.
+    if (this._receiveOnly) return null;
+    this._callMode = callMode;
+    const media = navigator.mediaDevices;
+    if (!media || !media.getUserMedia) {
+      this._receiveOnly = true;
+      this.mediaIssue = window.isSecureContext === false ? 'insecure' : 'unsupported';
+      console.warn('[ChatAssistant] No getUserMedia (%s): joining receive-only', this.mediaIssue);
+      return null;
+    }
     try {
-      this._localStream = await navigator.mediaDevices.getUserMedia(constraints);
+      this._localStream = await media.getUserMedia(constraints);
+      this.mediaIssue = null;
       return this._localStream;
     } catch (err) {
-      console.error('[ChatAssistant] getUserMedia failed:', err);
-      throw new Error(`Kamerazugriff verweigert oder nicht unterstützt: ${err.message}`);
+      console.warn('[ChatAssistant] getUserMedia failed:', err);
+      if (constraints.video && err && err.name !== 'NotAllowedError' && err.name !== 'SecurityError') {
+        // No or busy camera: talk without picture
+        try {
+          this._localStream = await media.getUserMedia({ audio: constraints.audio, video: false });
+          this.mediaIssue = 'camera';
+          return this._localStream;
+        } catch (err2) {
+          console.warn('[ChatAssistant] Audio-only getUserMedia failed:', err2);
+        }
+      }
+      this._receiveOnly = true;
+      this.mediaIssue = err && (err.name === 'NotAllowedError' || err.name === 'SecurityError')
+        ? 'denied' : 'unavailable';
+      return null;
     }
   }
 
@@ -681,6 +711,11 @@ class WebRTCManager {
     if (!peer) {
       this._createPeer(peerId);
       peer = this._peers.get(peerId);
+    }
+    if (!this._localStream && peer.pc.getTransceivers().length === 0) {
+      // Receive-only: still ask for the peer's sound and picture
+      peer.pc.addTransceiver('audio', { direction: 'recvonly' });
+      if (this._callMode !== 'audio') peer.pc.addTransceiver('video', { direction: 'recvonly' });
     }
     const offer = await peer.pc.createOffer();
     await peer.pc.setLocalDescription(offer);
@@ -784,6 +819,8 @@ class WebRTCManager {
       this._localStream.getTracks().forEach((t) => t.stop());
       this._localStream = null;
     }
+    this._receiveOnly = false;
+    this.mediaIssue = null;
     this.closePeers();
     this._pendingCandidates = [];
   }
@@ -2144,6 +2181,7 @@ class ChatAssistantCard extends HTMLElement {
         autoGainControl: this._audioAutoGain,
       };
       await this._webrtc.initialize(callMode, dspConfig);
+      this._refreshMediaNotice();
       const offer = await this._webrtc.createOffer();
       if (isRoom) {
         if (!this._roomClient) throw new Error('Raum-Verbindung nicht aktiv');
@@ -2201,6 +2239,7 @@ class ChatAssistantCard extends HTMLElement {
         autoGainControl: this._audioAutoGain,
       };
       await this._webrtc.initialize(acceptedMode, dspConfig);
+      this._refreshMediaNotice();
       const answer = await this._webrtc.handleOfferAndCreateAnswer(this._pendingOffer);
       if (this._call.is_room && this._roomClient) {
         this._roomClient.sendSignal('ANSWER', {
@@ -2264,6 +2303,31 @@ class ChatAssistantCard extends HTMLElement {
     }
     alert(`Anruf abgelehnt (${event.reason || 'Besetzt'}).`);
     this._terminateCall();
+  }
+
+  _mediaNoticeHtml() {
+    const issue = this._webrtc && this._webrtc.mediaIssue;
+    if (!issue) return '';
+    const texts = {
+      insecure: '🔇 Nur Zuhören: Diese Seite ist ohne HTTPS geöffnet, deshalb gibt der Browser Mikrofon und Kamera nicht frei. Öffne Home Assistant über HTTPS (z. B. die Nabu-Casa-Adresse) oder in der Companion-App.',
+      denied: '🔇 Nur Zuhören: Mikrofon und Kamera sind im Browser blockiert. Über das Symbol links in der Adresszeile erlauben und erneut beitreten.',
+      unavailable: '🔇 Nur Zuhören: Kein Mikrofon gefunden oder es wird gerade von einer anderen App benutzt.',
+      unsupported: '🔇 Nur Zuhören: Dieser Browser unterstützt keinen Mikrofonzugriff.',
+      camera: '📷 Kamera nicht verfügbar – du bist nur mit Ton dabei.',
+    };
+    return `<div class="media-notice">${caEscape(texts[issue] || texts.unavailable)}</div>`;
+  }
+
+  // The call view is drawn before the microphone is asked for: add the
+  // notice afterwards without re-rendering the videos
+  _refreshMediaNotice() {
+    const root = this.shadowRoot;
+    if (!root) return;
+    const tag = root.querySelector('.stage .e2ee-tag');
+    const old = root.querySelector('.media-notice');
+    if (old) old.remove();
+    const html = this._mediaNoticeHtml();
+    if (tag && html) tag.insertAdjacentHTML('afterend', html);
   }
 
   _terminateCall() {
@@ -2333,6 +2397,7 @@ class ChatAssistantCard extends HTMLElement {
         autoGainControl: this._audioAutoGain,
       };
       await this._webrtc.acquireLocalStream('video', dspConfig);
+      this._refreshMediaNotice();
       this._startTranscription();
       this._bindMediaElements();
 
@@ -2377,6 +2442,7 @@ class ChatAssistantCard extends HTMLElement {
       const peerId = event.caller_id;
       const peerName = event.caller_name || peerId;
       await this._webrtc.acquireLocalStream('video', dspConfig);
+      this._refreshMediaNotice();
       const answer = await this._webrtc.handleOfferAndCreateAnswer(peerId, event.sdp, peerName);
       if (this._signaling) {
         await this._signaling.sendAnswer(peerId, 'video', answer);
@@ -3066,6 +3132,21 @@ class ChatAssistantCard extends HTMLElement {
           .dsp-label { font-size: 0.85rem; font-weight: 600; }
           .dsp-desc { font-size: 0.74rem; color: var(--ca-subtext); margin-top: 2px; }
 
+          .media-notice {
+            position: absolute;
+            top: 44px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: min(92%, 560px);
+            z-index: 6;
+            padding: 8px 12px;
+            border-radius: 10px;
+            background: rgba(180, 83, 9, 0.92);
+            color: #fff;
+            font-size: 0.8rem;
+            line-height: 1.35;
+            text-align: center;
+          }
           .door-toast {
             position: absolute;
             top: 50%;
@@ -3736,6 +3817,11 @@ class ChatAssistantCard extends HTMLElement {
                 🎛️ Audio-DSP & Mikrofon-Test
               </button>
             </div>
+            ${window.isSecureContext === false ? `
+              <div style="font-size: 0.75rem; color: #fbbf24; margin-bottom: 8px; line-height: 1.35;">
+                ⚠️ Ohne HTTPS geöffnet: Der Browser sperrt Mikrofon und Kamera. Gespräche gehen hier nur zum Zuhören und Zusehen – für Sprechen Home Assistant über HTTPS oder die Companion-App öffnen.
+              </div>
+            ` : ''}
             ${this._roomId ? `
               <div style="font-size: 0.82rem; color: var(--ca-subtext); margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center;">
                 <span>Anonymer P2P-Raum:</span>
@@ -4403,6 +4489,7 @@ class ChatAssistantCard extends HTMLElement {
         container.innerHTML = `
           <div class="stage conference-stage">
             <div class="e2ee-tag">🔒 DTLS-SRTP E2EE Mesh • Hauskonferenz (${this._remoteStreams.size + 1} Stationen)</div>
+            ${this._mediaNoticeHtml()}
             <div class="door-toast" id="doorToast" style="display: none;">🔓 Haustür entriegelt! ✓</div>
             <div class="door-toast" id="snapToast" style="display: none; background: rgba(30, 64, 175, 0.9);">📸 Schnappschuss archiviert! ✓</div>
 
@@ -4451,6 +4538,7 @@ class ChatAssistantCard extends HTMLElement {
         container.innerHTML = `
           <div class="stage">
             <div class="e2ee-tag">🔒 DTLS-SRTP E2EE ${this._call.is_room ? '(Raum-P2P)' : '(Lokal)'}</div>
+            ${this._mediaNoticeHtml()}
             <div class="door-toast" id="doorToast" style="display: none;">🔓 Haustür entriegelt! ✓</div>
             <div class="door-toast" id="snapToast" style="display: none; background: rgba(30, 64, 175, 0.9);">📸 Schnappschuss archiviert! ✓</div>
 
@@ -6016,7 +6104,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.9.1 geladen ',
+    '%c CHATASSISTANT %c v2.9.2 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );
