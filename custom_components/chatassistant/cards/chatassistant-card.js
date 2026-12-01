@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.9.0
+ * Version: 2.9.1
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -1766,6 +1766,15 @@ class ChatAssistantCard extends HTMLElement {
     // Card removed (view change, dashboard edit): release camera, sockets,
     // ringtone and the backend subscription.
     if (!this._modulesReady) return;
+    // A running call or conference is ended properly first, so the other
+    // stations and the backend do not keep it open (v2.9.1)
+    if (this._call) {
+      try {
+        this._terminateCall();
+      } catch (err) {
+        console.warn('[ChatAssistant] Hangup on leave failed:', err);
+      }
+    }
     this._modulesReady = false;
     if (this._audioSynth) this._audioSynth.stop();
     if (this._transcription) this._transcription.stop();
@@ -6007,7 +6016,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.9.0 geladen ',
+    '%c CHATASSISTANT %c v2.9.1 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

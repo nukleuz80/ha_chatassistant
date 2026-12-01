@@ -784,6 +784,14 @@ class SessionManager:
         dnd: bool = False,
     ) -> StationInfo:
         """Register a new station or reconnect an existing one."""
+        old = self._stations.get(station_id)
+        if old is not None and not old.is_remote:
+            # Reload or crash without a goodbye: end what the old instance
+            # left open, or the peers stay "in call" with this station
+            if old.conference_id:
+                self.leave_conference(station_id)
+            if old.current_peer_id:
+                self.end_call(station_id, reason="peer_disconnected")
         station = StationInfo(
             station_id=station_id,
             name=name,

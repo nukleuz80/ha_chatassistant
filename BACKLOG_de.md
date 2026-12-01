@@ -32,6 +32,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Messenger** | **Matrix-Modul** | Jeder Homeserver, Passwort oder Token, Medien, Antworten, Suche, Einladungen, Bridges | `v2.8.0` | ✅ Erledigt |
 | **P1 – Verteilung** | **Karte kommt mit der Integration** | Karte von der Integration ausgeliefert und geladen, Marketplace-Installation ohne Ressourcen, öffentliches Repository | `v2.8.1` | ✅ Erledigt |
 | **P1 – Transkription** | **Transkription über Home Assistant** | Live-Untertitel über die STT-Engine von HA (Satzerkennung in der Karte, Rückfall auf Browser), Sprachnachrichten abschreiben (automatisch + 📝, lange Nachrichten in Stücken), Optionsschritt, Dienst `transcribe` | `v2.9.0` | ✅ Erledigt |
+| **P1 – Fehler** | **Gespräch/Konferenz bleibt nach Verlassen der Ansicht offen** | Karte legt beim Entfernen auf und meldet sich ab; Backend räumt beim Neuanmelden auf | `v2.9.1` | ✅ Erledigt |
 | **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔴 Offen |
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |
 | **P3 – Messenger** | **Discord-Bot-Modul** | Eigenes Modul über einen Discord-Bot (Alternative zur Matrix-Bridge) | – | 🔴 Offen |

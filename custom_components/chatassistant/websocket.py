@@ -145,8 +145,18 @@ async def ws_subscribe_events(
     """Subscribe a station to real-time events (calls, chat, signaling)."""
     manager = _get_manager(hass)
     station_id = msg["station_id"]
-    manager.set_station_subscription(station_id, msg["id"])
-    connection.send_result(msg["id"])
+    sub_id = msg["id"]
+    manager.set_station_subscription(station_id, sub_id)
+
+    @callback
+    def on_unsubscribe() -> None:
+        """The card went away (view left, dashboard closed): station offline."""
+        station = manager.get_station(station_id)
+        if station is not None and station.subscription_id == sub_id:
+            manager.unregister_station(station_id, connection)
+
+    connection.subscriptions[sub_id] = on_unsubscribe
+    connection.send_result(sub_id)
 
 
 @websocket_api.websocket_command(

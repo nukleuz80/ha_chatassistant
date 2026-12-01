@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.9.1] - 2026-12-01
+
+### 🐛 Fehlerbehebungen
+* **Gespräch oder Hauskonferenz blieb offen, wenn man die Ansicht verließ.** Die Karte hat beim Verlassen nicht aufgelegt und sich nicht abgemeldet. Die Gegenstelle blieb deshalb „Im Gespräch“ mit gesperrten Knöpfen, und die Konferenz zeigte weiter Teilnehmer. Jetzt legt die Karte beim Verlassen auf bzw. verlässt die Konferenz, und die Station meldet sich ab.
+* Wird eine Station neu geladen, ohne sich zu verabschieden (Absturz, Neuladen der Seite), räumt Home Assistant beim erneuten Anmelden das alte Gespräch bzw. die Konferenz auf.
+
+---
+
 ## [2.9.0] - 2026-12-01
 
 ### 🎙️ Transkription über Home Assistant

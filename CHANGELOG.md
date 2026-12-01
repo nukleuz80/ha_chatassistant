@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.9.1] - 2026-12-01
+
+### 🐛 Fixes
+* **A call or house conference stayed open when leaving the view.** The card neither hung up nor signed off when it was removed, so the other station stayed "in call" with disabled buttons and the conference kept showing participants. The card now hangs up or leaves the conference, and the station signs off.
+* When a station reloads without saying goodbye (crash, page reload), Home Assistant cleans up the old call or conference when it registers again.
+
+---
+
 ## [2.9.0] - 2026-12-01
 
 ### 🎙️ Transcription through Home Assistant
