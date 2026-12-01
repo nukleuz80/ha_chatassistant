@@ -12,6 +12,10 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 * **Passt zu hellen und dunklen Themes.** Flächen, Rahmen, Eingabefelder und Dialoge leiten ihre Farben aus dem Home-Assistant-Theme ab statt aus festen Weißtönen. Erfolg-, Fehler- und Warnfarben folgen `--success-color`, `--error-color` und `--warning-color`. Die Anrufansicht über dem Video bleibt bewusst dunkel.
 * Feste Abstufungen für Rundungen und Schriftgrößen statt Dutzender Einzelwerte.
 
+### 🐛 Fehlerbehebungen
+* **Anonymer Raum: Partner wurde nie als offline erkannt.** Ging der Partner, blieb „Partner online“ stehen. Jetzt prüfen beide Seiten alle 15 Sekunden, ob der andere noch da ist, und wer den Raum verlässt, meldet sich sofort ab.
+* Ist die eigene Rolle im Raum schon belegt (zweiter Tab oder zweites Gerät), erscheint ein Hinweis statt endloser stiller Verbindungsversuche.
+
 ### ✨ Bedienung
 * **Keine Browser-Pop-ups mehr.** Meldungen erscheinen als Hinweis am unteren Rand, der von selbst verschwindet; Rückfragen (Schnappschuss löschen, Raum verlassen) und „Neuer Chat“ als eigener Dialog mit Auswahlliste und Eingabefeld. Pop-ups blockierten die ganze Seite und funktionierten in Kiosk-Browsern und der Companion-App teils gar nicht.
 * „DND An/Aus“ heißt jetzt „Nicht stören an/aus“; Knöpfe nur mit Icon haben eine Beschriftung für Screenreader.

@@ -471,6 +471,8 @@ class RoomSignalingClient {
     this.disconnect();
     if (!this._roomId) return;
 
+    this._idTaken = false;
+    this._partnerSeenAt = null;
     this._role = safeGetStorage(`ca_role_${this._roomId}`, null);
     if (!this._role) {
       this._role = '1';
@@ -491,6 +493,12 @@ class RoomSignalingClient {
         this._heartbeatInterval = setInterval(() => {
           if (this._ws && this._ws.readyState === WebSocket.OPEN) {
             this._ws.send(JSON.stringify({ type: 'HEARTBEAT' }));
+            // Presence: the partner answers with PONG; silence means it left
+            this.sendSignal('PING', { senderName: this._myName });
+            if (this._partnerSeenAt && Date.now() - this._partnerSeenAt > 50000) {
+              this._partnerSeenAt = 0;
+              this._onEvent({ event_type: 'room_partner_offline', roomId: this._roomId });
+            }
           }
         }, 15000);
 
@@ -518,6 +526,7 @@ class RoomSignalingClient {
       const socket = this._ws;
       this._ws.onclose = () => {
         if (this._ws !== socket) return; // replaced or closed on purpose
+        if (this._idTaken) return; // reconnecting would be refused again
         if (this._heartbeatInterval) clearInterval(this._heartbeatInterval);
         this._heartbeatInterval = null;
         if (this._reconnectTimer) clearTimeout(this._reconnectTimer);
@@ -530,6 +539,22 @@ class RoomSignalingClient {
 
   _handleMessage(msg) {
     if (!msg || !msg.type) return;
+
+    if (msg.type === 'ID-TAKEN') {
+      // Another tab or device already uses this role in the room
+      this._idTaken = true;
+      this._onEvent({ event_type: 'room_error', roomId: this._roomId, reason: 'id_taken' });
+      return;
+    }
+    if (msg.type === 'EXPIRE' || msg.type === 'LEAVE') {
+      // EXPIRE: the server could not deliver to the partner; LEAVE: it left
+      if (this._partnerSeenAt !== 0 || msg.type === 'LEAVE') {
+        this._partnerSeenAt = 0;
+        this._onEvent({ event_type: 'room_partner_offline', roomId: this._roomId });
+      }
+      return;
+    }
+    if (msg.src && msg.src === this._partnerPeerId) this._partnerSeenAt = Date.now();
 
     if (msg.type === 'PING') {
       this.sendSignal('PONG', { senderName: this._myName });
@@ -618,6 +643,14 @@ class RoomSignalingClient {
     this._reconnectTimer = null;
     if (this._ws) {
       const socket = this._ws;
+      // Tell the partner right away instead of letting it wait for a timeout
+      if (socket.readyState === WebSocket.OPEN) {
+        try {
+          socket.send(JSON.stringify({ type: 'LEAVE', src: this._myPeerId, dst: this._partnerPeerId }));
+        } catch (e) {
+          console.debug('[ChatAssistant] Room leave failed:', e);
+        }
+      }
       this._ws = null; // makes the old onclose a no-op, no reconnect loop
       socket.onclose = null;
       socket.onmessage = null;
@@ -2122,15 +2155,26 @@ class ChatAssistantCard extends HTMLElement {
         this._updateView();
         break;
 
-      case 'room_partner_online':
+      case 'room_partner_online': {
+        // Presence pings arrive every 15 s: only re-render on a change
+        const changed = !this._roomPartnerOnline
+          || (event.partnerName && event.partnerName !== this._roomPartnerName);
         this._roomPartnerOnline = true;
         if (event.partnerName) this._roomPartnerName = event.partnerName;
-        this._updateView();
+        if (changed && !this._call) this._updateView();
         break;
+      }
 
       case 'room_partner_offline':
+        if (!this._roomPartnerOnline) break;
         this._roomPartnerOnline = false;
-        this._updateView();
+        if (!this._call) this._updateView();
+        break;
+
+      case 'room_error':
+        if (event.reason === 'id_taken') {
+          caToast(this.shadowRoot, 'Diese Rolle ist im Raum schon belegt (anderer Tab oder anderes Gerät). Schließe den anderen oder tausche in den Raum-Optionen die Rolle.', 'error', 9000);
+        }
         break;
 
       case 'incoming_call':
