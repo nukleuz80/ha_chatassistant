@@ -3396,7 +3396,7 @@ class ChatAssistantCard extends HTMLElement {
             display: flex;
             gap: 6px;
             margin-bottom: 14px;
-            background: rgba(0, 0, 0, 0.25);
+            background: var(--ca-surface-2);
             padding: 4px;
             border-radius: var(--ca-r-md);
           }
@@ -3412,9 +3412,10 @@ class ChatAssistantCard extends HTMLElement {
           }
 
           .tab-btn.active {
-            background: var(--ca-surface-2);
+            background: var(--ca-bg);
             color: var(--ca-text);
             font-weight: 700;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
           }
 
           .history-item {
@@ -5877,7 +5878,8 @@ class ChatAssistantMessenger extends HTMLElement {
         .preview-desc { font-size: var(--ca-fs-xs); color: var(--secondary-text-color); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
         .composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--divider-color, rgba(127,127,127,.25));
           background: var(--card-background-color, #1c1c1c); }
-        textarea { flex: 1; resize: none; max-height: 140px; padding: 10px 14px; border-radius: var(--ca-r-lg); border: 1px solid var(--divider-color, rgba(127,127,127,.3));
+        textarea:focus { outline: none; border-color: var(--primary-color); }
+        textarea { flex: 1; resize: none; min-height: 44px; box-sizing: border-box; max-height: 140px; padding: 11px 14px; border-radius: var(--ca-r-lg); border: 1px solid var(--divider-color, rgba(127,127,127,.3));
           background: var(--secondary-background-color, transparent); color: inherit; font: inherit; line-height: 1.3; }
         .send { width: 44px; height: 44px; border: none; border-radius: 50%; background: var(--primary-color); color: var(--text-primary-color, #fff);
           font-size: var(--ca-fs-lg); cursor: pointer; flex: none; }
