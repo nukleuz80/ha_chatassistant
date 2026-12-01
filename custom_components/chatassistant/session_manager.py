@@ -59,6 +59,7 @@ from .const import (
     HEADER_AUTH_KEY,
     MODE_VIDEO,
     REMOTE_STATION_PREFIX,
+    SNAPSHOT_MAX_BYTES,
     SIGNAL_STATION_UPDATED,
     SIGNAL_SUMMARY_UPDATED,
     STATUS_CONNECTED,
@@ -2055,8 +2056,37 @@ class SessionManager:
             text = data.get("text")
             image = data.get("image")
             timestamp = data.get("timestamp", time.time())
+            # The partner is trusted by secret, but its data still goes into
+            # every card: only plain text and inline pictures of sane size
+            if text is not None and (not isinstance(text, str) or len(text) > 4000):
+                return {"error": "bad_request"}
+            if image is not None and (
+                not isinstance(image, str)
+                or not image.startswith(
+                    ("data:image/jpeg;", "data:image/png;", "data:image/webp;")
+                )
+                or len(image) > SNAPSHOT_MAX_BYTES * 4 // 3 + 64
+            ):
+                return {"error": "bad_request"}
+            if not text and not image:
+                return {"error": "bad_request"}
+            if not isinstance(timestamp, (int, float)) or isinstance(timestamp, bool):
+                timestamp = time.time()
+            remote = self.get_station(REMOTE_PARTNER_ID)
             for station in self._stations.values():
                 if not station.is_remote and station.current_peer_id == REMOTE_PARTNER_ID:
+                    if text and text.strip():
+                        # Like local chat: the partner's lines belong in the transcript
+                        self._session_transcripts.setdefault(
+                            self._get_pair_key(station.station_id, REMOTE_PARTNER_ID),
+                            [],
+                        ).append(
+                            {
+                                "sender": remote.name if remote else self.remote_name,
+                                "text": text.strip(),
+                                "time": time.time(),
+                            }
+                        )
                     self.send_to_station(
                         station.station_id,
                         {

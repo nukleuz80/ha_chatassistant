@@ -3997,7 +3997,7 @@ class ChatAssistantCard extends HTMLElement {
           <div class="header">
             <div class="logo-wrap">
               <img src="${CA_ICON_URL}" class="header-icon" alt="ChatAssistant" />
-              <span id="cardTitle">${this._config.title || 'ChatAssistant'}</span>
+              <span id="cardTitle">${this._escape(this._config.title || 'ChatAssistant')}</span>
             </div>
             <div style="display: flex; gap: 8px; align-items: center;">
               ${this._isTileExpanded ? `
