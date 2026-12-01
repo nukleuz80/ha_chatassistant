@@ -1024,7 +1024,7 @@ class ConsentDialog {
     const isVideo = callMode === 'video';
     return `
       <div class="call-modal">
-        <div class="pulse-ring ring-active">🔔</div>
+        <div class="pulse-ring ring-active"><ha-icon icon="mdi:bell-ring"></ha-icon></div>
         <div class="call-modal-title">
           Eingehender ${isVideo ? 'Videoanruf' : 'Sprachanruf'}!
         </div>
@@ -1068,7 +1068,7 @@ class ConsentDialog {
   static renderCalling(peerName) {
     return `
       <div class="call-modal">
-        <div class="pulse-ring">📡</div>
+        <div class="pulse-ring"><ha-icon icon="mdi:phone-outgoing"></ha-icon></div>
         <div class="call-modal-title">
           Rufe an: ${peerName}...
         </div>
@@ -1832,13 +1832,13 @@ class ChatOverlay {
     listElement.innerHTML = this._messages.map((m) => {
       let badge = '';
       if (m.platform === 'telegram') {
-        badge = '<span class="ca-msg-badge ca-badge-telegram">✈️ Telegram</span>';
+        badge = '<span class="ca-msg-badge ca-badge-telegram"><ha-icon class="ca-i" icon="mdi:send-circle-outline"></ha-icon> Telegram</span>';
       } else if (m.platform === 'whatsapp') {
-        badge = '<span class="ca-msg-badge ca-badge-whatsapp">🟢 WhatsApp</span>';
+        badge = '<span class="ca-msg-badge ca-badge-whatsapp"><ha-icon class="ca-i" icon="mdi:whatsapp"></ha-icon> WhatsApp</span>';
       } else if (m.platform === 'signal') {
-        badge = '<span class="ca-msg-badge ca-badge-signal">🔵 Signal</span>';
+        badge = '<span class="ca-msg-badge ca-badge-signal"><ha-icon class="ca-i" icon="mdi:message-lock-outline"></ha-icon> Signal</span>';
       } else if (m.platform === 'system') {
-        badge = '<span class="ca-msg-badge ca-badge-system">⚡ System</span>';
+        badge = '<span class="ca-msg-badge ca-badge-system"><ha-icon class="ca-i" icon="mdi:home-assistant"></ha-icon> System</span>';
       }
       return `
         <div class="chat-bubble ${m.isMe ? 'outgoing' : 'incoming'}">
@@ -3555,6 +3555,8 @@ class ChatAssistantCard extends HTMLElement {
             padding: 32px 14px;
           }
 
+          .pulse-ring ha-icon { --mdc-icon-size: 36px; color: var(--primary-color); }
+          .pulse-ring.ring-active ha-icon { color: var(--ca-green); }
           .pulse-ring {
             width: 72px;
             height: 72px;
@@ -4737,7 +4739,7 @@ class ChatAssistantCard extends HTMLElement {
       if (this._isConference) {
         container.innerHTML = `
           <div class="stage conference-stage">
-            <div class="e2ee-tag">🔒 DTLS-SRTP E2EE Mesh • Hauskonferenz (${this._remoteStreams.size + 1} Stationen)</div>
+            <div class="e2ee-tag"><ha-icon class="ca-i" icon="mdi:lock"></ha-icon> DTLS-SRTP E2EE Mesh • Hauskonferenz (${this._remoteStreams.size + 1} Stationen)</div>
             ${this._mediaNoticeHtml()}
             <div class="door-toast" id="doorToast" style="display: none;"><ha-icon class="ca-i" icon="mdi:lock-open-variant"></ha-icon> Haustür entriegelt! ✓</div>
             <div class="door-toast" id="snapToast" style="display: none; background: rgba(30, 64, 175, 0.9);"><ha-icon class="ca-i" icon="mdi:camera-iris"></ha-icon> Schnappschuss archiviert! ✓</div>
@@ -4786,7 +4788,7 @@ class ChatAssistantCard extends HTMLElement {
       } else {
         container.innerHTML = `
           <div class="stage">
-            <div class="e2ee-tag">🔒 DTLS-SRTP E2EE ${this._call.is_room ? '(Raum-P2P)' : '(Lokal)'}</div>
+            <div class="e2ee-tag"><ha-icon class="ca-i" icon="mdi:lock"></ha-icon> DTLS-SRTP E2EE ${this._call.is_room ? '(Raum-P2P)' : '(Lokal)'}</div>
             ${this._mediaNoticeHtml()}
             <div class="door-toast" id="doorToast" style="display: none;"><ha-icon class="ca-i" icon="mdi:lock-open-variant"></ha-icon> Haustür entriegelt! ✓</div>
             <div class="door-toast" id="snapToast" style="display: none; background: rgba(30, 64, 175, 0.9);"><ha-icon class="ca-i" icon="mdi:camera-iris"></ha-icon> Schnappschuss archiviert! ✓</div>
