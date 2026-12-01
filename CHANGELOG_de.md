@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.9.3] - 2026-12-01
+
+### 🐛 Fehlerbehebungen
+* **Gespräche zwischen zwei Home-Assistant-Instanzen klingeln nur noch an freien Stationen.** Bisher klingelte ein Anruf vom Partner auch an Stationen, die gerade telefonierten oder im Ruhemodus waren. Legte der Partner vor dem Abheben auf, klingelten die Stationen weiter. Jetzt merkt sich jede klingelnde Station den Anrufer: Auflegen, Ablehnen oder Abheben an einer anderen Station beendet das Klingeln überall. Ist keine Station frei, hört der Anrufer sofort „besetzt“.
+* Lehnt eine Station einen Partner-Anruf ab, klingelt es an den anderen weiter, statt dass der ganze Anruf abgebrochen wird.
+* **Späte Klicks stören kein laufendes Gespräch mehr.** Ein verspätetes „Ablehnen“ nach einem Rundruf, ein „Annehmen“ nach dem Auflegen oder ein altes „Auflegen“ konnten ein anderes Gespräch beenden oder einen toten Anruf annehmen. Home Assistant prüft das jetzt.
+* **Hauskonferenz mit drei oder mehr Stationen:** Bei der ersten Station fehlte manchmal das Bild einer Teilnehmerin, weil der Videostrom überschrieben wurde. Kurze WLAN-Aussetzer werfen niemanden mehr sofort aus der Konferenz, und ein erneuter Beitritt entfernt nicht mehr die neue Verbindung.
+* Hebt eine andere Station einen Rundruf ab, räumt die Karte Audio, Transkription und Verbindung vollständig auf. Scheitert der Verbindungsaufbau beim Abheben, legt die Karte sauber auf, statt im Anruf hängen zu bleiben.
+
+---
+
 ## [2.9.2] - 2026-12-01
 
 ### 🐛 Fehlerbehebungen

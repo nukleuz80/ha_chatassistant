@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.9.3] - 2026-12-01
+
+### 🐛 Fixes
+* **Calls between two Home Assistant instances only ring free stations.** A call from the partner also rang stations that were busy or in quiet mode, and they kept ringing when the partner hung up before anyone answered. Every ringing station now remembers the caller: hanging up, declining or answering elsewhere stops the ringing everywhere. If no station is free, the caller hears "busy" at once.
+* If one station declines a partner call, the others keep ringing instead of the whole call being dropped.
+* **Late clicks no longer disturb a running call.** A late "decline" after a ring-all call, an "accept" after the caller hung up or a stale "hang up" could end another call or accept a dead one. Home Assistant now checks this.
+* **House conference with three or more stations:** the first station sometimes missed one participant's picture because the video stream was overwritten. Short Wi-Fi hiccups no longer drop anyone from the conference at once, and rejoining no longer removes the new connection.
+* When another station answers a ring-all call, the card fully releases audio, transcription and the connection. If connecting fails while answering, the card hangs up cleanly instead of staying stuck in the call.
+
+---
+
 ## [2.9.2] - 2026-12-01
 
 ### 🐛 Fixes

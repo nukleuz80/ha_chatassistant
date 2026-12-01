@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.9.2
+ * Version: 2.9.3
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -296,13 +296,15 @@ class SignalingClient {
     });
   }
 
-  async sendTranscription(targetId, text, isFinal = true) {
+  async sendTranscription(targetId, text, isFinal = true, speakerRole = 'local') {
     return this._hass.connection.sendMessagePromise({
       type: 'chatassistant/transcription',
       sender_id: this._stationId,
       target_id: targetId,
       text,
       is_final: isFinal,
+      speaker_role: speakerRole || 'local',
+      timestamp: Date.now(),
     });
   }
 }
@@ -446,6 +448,8 @@ class RoomSignalingClient {
         sender_id: 'room_partner',
         text: msg.payload && msg.payload.text,
         is_final: msg.payload && msg.payload.is_final,
+        speaker_role: (msg.payload && msg.payload.speaker_role) || 'local',
+        timestamp: (msg.payload && msg.payload.timestamp) || Date.now(),
       });
     }
   }
@@ -682,8 +686,21 @@ class WebRTCManager {
     };
 
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'disconnected' || pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+      const state = pc.connectionState;
+      // A replaced connection (same peer joined again) must not remove the new one
+      const current = () => {
+        const info = this._peers.get(peerId);
+        return !!info && info.pc === pc;
+      };
+      if ((state === 'failed' || state === 'closed') && current()) {
         this._onRemoteStreamEnded(peerId);
+      } else if (state === 'disconnected') {
+        // Often only a short Wi-Fi hiccup that recovers by itself
+        setTimeout(() => {
+          if (current() && (pc.connectionState === 'disconnected' || pc.connectionState === 'failed')) {
+            this._onRemoteStreamEnded(peerId);
+          }
+        }, 8000);
       }
     };
 
@@ -1155,12 +1172,168 @@ class CaSttSegment {
   }
 }
 
+class CaRemoteStreamTap {
+  constructor(engine, peerId, peerName = '') {
+    this.engine = engine;
+    this.peerId = peerId;
+    this.peerName = peerName;
+    this._running = false;
+    this._seq = 0;
+    this._segments = new Set();
+    this._results = new Map();
+    this._nextOut = 1;
+    this._current = null;
+    this._source = null;
+    this._node = null;
+    this._sink = null;
+    this._suppressedUntil = 0;
+  }
+
+  _socket() {
+    return this.engine._socket();
+  }
+
+  suppress(ms = 60000) {
+    this._suppressedUntil = Math.max(this._suppressedUntil, Date.now() + ms);
+    if (this._current) {
+      this._current.abort();
+      this._segments.delete(this._current);
+      this._current = null;
+    }
+    if (this._vad) this._vad._reset();
+  }
+
+  async start(stream, ctx, workletReady, info) {
+    this.stop();
+    if (!stream || stream.getAudioTracks().length === 0 || !ctx) return;
+    this._running = true;
+    this._resampler = new CaResampler(ctx.sampleRate);
+    this._vad = new CaVad({ maxFrames: Math.min(750, ((info && info.max_seconds) || 30) * 50 - 50) });
+    this._frameBuf = new Float32Array(CA_STT_FRAME);
+    this._frameFill = 0;
+    this._info = info;
+
+    const audioStream = new MediaStream(stream.getAudioTracks());
+    this._source = ctx.createMediaStreamSource(audioStream);
+    const onAudio = (samples) => {
+      if (!this._running) return;
+      this._onSamples(samples);
+    };
+
+    let tapped = false;
+    if (workletReady && window.AudioWorkletNode) {
+      try {
+        const node = new AudioWorkletNode(ctx, 'ca-stt-tap');
+        node.port.onmessage = (e) => onAudio(e.data);
+        const sink = ctx.createGain();
+        sink.gain.value = 0;
+        this._source.connect(node);
+        node.connect(sink).connect(ctx.destination);
+        this._node = node;
+        this._sink = sink;
+        tapped = true;
+      } catch (err) {
+        console.debug('[ChatAssistant] Remote AudioWorklet tap failed, using ScriptProcessor', err);
+      }
+    }
+    if (!tapped && ctx.createScriptProcessor) {
+      const proc = ctx.createScriptProcessor(4096, 1, 1);
+      proc.onaudioprocess = (e) => onAudio(new Float32Array(e.inputBuffer.getChannelData(0)));
+      const sink = ctx.createGain();
+      sink.gain.value = 0;
+      this._source.connect(proc);
+      proc.connect(sink).connect(ctx.destination);
+      this._node = proc;
+      this._sink = sink;
+    }
+  }
+
+  _onSamples(samples) {
+    const out = this._resampler.process(samples);
+    let i = 0;
+    while (i < out.length) {
+      const take = Math.min(CA_STT_FRAME - this._frameFill, out.length - i);
+      this._frameBuf.set(out.subarray(i, i + take), this._frameFill);
+      this._frameFill += take;
+      i += take;
+      if (this._frameFill === CA_STT_FRAME) {
+        this._onFrame(this._frameBuf.slice(0));
+        this._frameFill = 0;
+      }
+    }
+  }
+
+  _onFrame(frame) {
+    if (Date.now() < this._suppressedUntil) return;
+    for (const ev of this._vad.feed(frame)) {
+      if (ev.type === 'start') {
+        const seg = new CaSttSegment(this, ++this._seq);
+        this._segments.add(seg);
+        this._current = seg;
+        seg.open(this.engine._getHass(), this._info && this._info.language);
+        for (const f of ev.frames) seg.push(caFloatToPcm16([f]));
+      } else if (ev.type === 'frame') {
+        if (this._current) this._current.push(caFloatToPcm16([ev.frame]));
+      } else if (ev.type === 'end') {
+        if (this._current) this._current.end();
+        this._current = null;
+      }
+    }
+  }
+
+  _segmentResult(seg, text) {
+    this._results.set(seg.seq, text);
+    this._drainResults();
+  }
+
+  _segmentFailed(seg, code) {
+    this._results.set(seg.seq, '');
+    this._drainResults();
+  }
+
+  _drainResults() {
+    while (this._results.has(this._nextOut)) {
+      const text = (this._results.get(this._nextOut) || '').trim();
+      this._results.delete(this._nextOut);
+      for (const seg of this._segments) if (seg.seq === this._nextOut) this._segments.delete(seg);
+      this._nextOut += 1;
+      if (text && Date.now() >= this._suppressedUntil) {
+        this.engine._onRemoteFallbackResult(this.peerId, this.peerName, text);
+      }
+    }
+  }
+
+  stop() {
+    this._running = false;
+    for (const seg of this._segments) seg.abort();
+    this._segments.clear();
+    this._results.clear();
+    this._current = null;
+    try { if (this._source) this._source.disconnect(); } catch (e) {}
+    try { if (this._node) this._node.disconnect(); } catch (e) {}
+    try { if (this._sink) this._sink.disconnect(); } catch (e) {}
+    this._source = null;
+    this._node = null;
+    this._sink = null;
+  }
+}
+
 class TranscriptionEngine {
   constructor({ onLocal, onChange, getHass } = {}) {
     this._onLocal = onLocal || (() => {});
     this._onChange = onChange || (() => {});
     this._getHass = getHass || (() => null);
     this._lines = [];
+    this._fullTranscript = [];
+    this._localSpeakerLabel = 'speaker 01';
+    this._defaultRemoteLabel = 'speaker 02';
+    this._remoteSpeakerLabels = new Map();
+    this._remoteStreams = new Map();
+    this._remoteTaps = new Map();
+    this._peerHasStt = new Map();
+    this._lastFinalBySpeaker = new Map();
+    this._remoteCtx = null;
+    this._remoteWorkletReady = false;
     this.mode = 'off'; // active way: 'ha' | 'browser' | 'off'
     this.status = 'idle'; // idle | listening | speaking | muted | error | unavailable
     this.statusText = '';
@@ -1179,6 +1352,84 @@ class TranscriptionEngine {
     this._lastInterimSent = 0;
     this._interimTimer = null;
     this._sweep = null;
+  }
+
+  setSpeakerLabels(localLabel, defaultRemoteLabel = null) {
+    if (localLabel) this.setLocalSpeakerLabel(localLabel);
+    if (defaultRemoteLabel) this._defaultRemoteLabel = defaultRemoteLabel;
+  }
+
+  setLocalSpeakerLabel(label) {
+    if (!label || label === this._localSpeakerLabel) return;
+    const prev = this._localSpeakerLabel;
+    this._localSpeakerLabel = label;
+    let changed = false;
+    for (const l of this._lines) {
+      if (l.role === 'local' || l.sender === prev) {
+        l.sender = label;
+        changed = true;
+      }
+    }
+    for (const f of this._fullTranscript) {
+      if (f.speakerRole === 'local' || f.speakerLabel === prev) {
+        f.speakerLabel = label;
+        changed = true;
+      }
+    }
+    if (changed) this._onChange();
+  }
+
+  setRemoteSpeakerLabel(peerId, label) {
+    if (!label) return;
+    const key = peerId || 'default';
+    const prev = this._remoteSpeakerLabels.get(key) || this._defaultRemoteLabel;
+    this._remoteSpeakerLabels.set(key, label);
+    let changed = false;
+    for (const l of this._lines) {
+      if (l.role === 'remote' && (l.senderId === key || (!l.senderId && l.sender === prev))) {
+        l.sender = label;
+        changed = true;
+      }
+    }
+    for (const f of this._fullTranscript) {
+      if (f.speakerRole === 'remote' && (f.senderId === key || (!f.senderId && f.speakerLabel === prev))) {
+        f.speakerLabel = label;
+        changed = true;
+      }
+    }
+    if (changed) this._onChange();
+  }
+
+  getFullTranscript() {
+    return [...this._fullTranscript];
+  }
+
+  clearFullTranscript() {
+    this._fullTranscript = [];
+    this._lastFinalBySpeaker.clear();
+  }
+
+  formatTranscriptText(participantsMap = null) {
+    const lines = this._fullTranscript;
+    if (!lines.length) return '';
+    const nowStr = new Date().toLocaleString();
+    const speakerNames = new Map();
+    if (participantsMap) {
+      for (const [k, v] of Object.entries(participantsMap)) {
+        if (v) speakerNames.set(k, v);
+      }
+    }
+    for (const entry of lines) {
+      if (entry.speakerLabel && entry.senderName && !speakerNames.has(entry.speakerLabel)) {
+        speakerNames.set(entry.speakerLabel, entry.senderName);
+      }
+    }
+    const headerSpeakers = [...speakerNames.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([lbl, name]) => `${lbl}: ${name}`)
+      .join(', ');
+    const body = lines.map((e) => `${e.speakerLabel}: ${e.text}`).join('\n');
+    return `# ChatAssistant Transkript - ${nowStr}\n${headerSpeakers ? `# ${headerSpeakers}\n` : ''}\n${body}\n`;
   }
 
   // 'auto' | 'ha' | 'browser' | 'off' (card option overrides the integration)
@@ -1208,9 +1459,13 @@ class TranscriptionEngine {
   }
 
   async start(stream, muted = false) {
-    this.stop();
+    this.stop(false);
     this._running = true;
     this._muted = !!muted;
+    this._fullTranscript = [];
+    this._lastFinalBySpeaker.clear();
+    this._peerHasStt.clear();
+    this._remoteSpeakerLabels.clear();
     const runId = ++this._runId;
     const info = await this._loadInfo();
     if (!this._running || runId !== this._runId) return;
@@ -1235,9 +1490,18 @@ class TranscriptionEngine {
       this._setStatus(wanted === 'off' ? 'idle' : 'unavailable',
         wanted === 'off' ? '' : 'Untertitel nicht verfügbar');
     }
+
+    // Start remote-stream fallback STT for any queued remote streams if HA STT is available
+    if (wanted !== 'off' && info && info.available && this._remoteStreams.size > 0) {
+      for (const [pid, entry] of this._remoteStreams.entries()) {
+        if (entry && entry.stream) {
+          this._startRemoteTap(pid, entry.stream, entry.peerName).catch(() => {});
+        }
+      }
+    }
   }
 
-  stop() {
+  stop(keepTranscript = true) {
     this._running = false;
     this._runId = (this._runId || 0) + 1;
     if (this._sweep) { clearInterval(this._sweep); this._sweep = null; }
@@ -1250,12 +1514,24 @@ class TranscriptionEngine {
       try { this._ctx.close(); } catch (err) { /* already closed */ }
       this._ctx = null;
     }
+    for (const tap of this._remoteTaps.values()) tap.stop();
+    this._remoteTaps.clear();
+    this._remoteStreams.clear();
+    if (this._remoteCtx) {
+      try { this._remoteCtx.close(); } catch (err) { /* already closed */ }
+      this._remoteCtx = null;
+      this._remoteWorkletReady = false;
+    }
     if (this._recognition) {
       const rec = this._recognition;
       this._recognition = null;
       try { rec.abort(); } catch (err) { /* not started */ }
     }
     this._lines = [];
+    if (!keepTranscript) {
+      this._fullTranscript = [];
+      this._lastFinalBySpeaker.clear();
+    }
     this.mode = 'off';
     this.status = 'idle';
     this.statusText = '';
@@ -1268,7 +1544,7 @@ class TranscriptionEngine {
     if (this._muted) {
       if (this._current) { this._current.end(); this._current = null; }
       if (this._vad) this._vad._reset();
-      this._dropLive('Ich');
+      this._dropLive(this._localSpeakerLabel);
       if (this._recognition) {
         const rec = this._recognition;
         this._recognition = null;
@@ -1279,6 +1555,99 @@ class TranscriptionEngine {
       if (this.mode === 'browser' && !this._recognition) this._startBrowser();
       this._setStatus('listening', this.mode === 'ha' ? 'Untertitel aktiv' : 'Untertitel: Browser-Spracherkennung');
     }
+  }
+
+  // ---- Remote-stream STT fallback ---------------------------------------
+
+  async _ensureRemoteCtx() {
+    if (this._remoteCtx) {
+      if (this._remoteCtx.state === 'suspended') {
+        this._remoteCtx.resume().catch(() => {});
+      }
+      return this._remoteCtx;
+    }
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return null;
+    try {
+      this._remoteCtx = new Ctx();
+      if (this._remoteCtx.audioWorklet && window.AudioWorkletNode) {
+        let url = null;
+        try {
+          url = URL.createObjectURL(new Blob([CA_STT_WORKLET], { type: 'application/javascript' }));
+          await this._remoteCtx.audioWorklet.addModule(url);
+          this._remoteWorkletReady = true;
+        } catch (err) {
+          this._remoteWorkletReady = false;
+        } finally {
+          if (url) URL.revokeObjectURL(url);
+        }
+      }
+      if (this._remoteCtx.state === 'suspended') {
+        this._remoteCtx.resume().catch(() => {});
+      }
+      return this._remoteCtx;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  setRemoteStream(peerId, stream, peerName = '') {
+    const key = peerId || 'default';
+    if (!stream || stream.getAudioTracks().length === 0) return;
+    this._remoteStreams.set(key, { stream, peerName });
+    if (this._running && this._info && this._info.available && this._wanted !== 'off') {
+      this._startRemoteTap(key, stream, peerName).catch(() => {});
+    }
+  }
+
+  removeRemoteStream(peerId) {
+    const key = peerId || 'default';
+    this._remoteStreams.delete(key);
+    const tap = this._remoteTaps.get(key);
+    if (tap) {
+      tap.stop();
+      this._remoteTaps.delete(key);
+    }
+  }
+
+  async _startRemoteTap(peerId, stream, peerName) {
+    if (!this._running) return;
+    const ctx = await this._ensureRemoteCtx();
+    if (!this._running || !ctx) return;
+    const prev = this._remoteTaps.get(peerId);
+    if (prev) prev.stop();
+    const tap = new CaRemoteStreamTap(this, peerId, peerName);
+    const lastPeerStt = this._peerHasStt.get(peerId) || 0;
+    if (Date.now() - lastPeerStt < 60000) {
+      tap.suppress(60000 - (Date.now() - lastPeerStt));
+    }
+    this._remoteTaps.set(peerId, tap);
+    await tap.start(stream, ctx, this._remoteWorkletReady, this._info);
+  }
+
+  markRemoteTranscriptionReceived(peerId = 'default') {
+    const now = Date.now();
+    this._peerHasStt.set(peerId, now);
+    if (peerId === 'default' || peerId === 'room_partner') {
+      for (const tap of this._remoteTaps.values()) tap.suppress(60000);
+    } else {
+      const tap = this._remoteTaps.get(peerId);
+      if (tap) tap.suppress(60000);
+      // In 1:1 calls peerId might differ from tap key 'p2p_default'
+      if (this._remoteTaps.size === 1) {
+        for (const t of this._remoteTaps.values()) t.suppress(60000);
+      }
+    }
+  }
+
+  _onRemoteFallbackResult(peerId, peerName, text) {
+    if (!this._running) return;
+    const lastPeerStt = this._peerHasStt.get(peerId) || 0;
+    if (Date.now() - lastPeerStt < 60000) return;
+    const label = this._remoteSpeakerLabels.get(peerId) || this._defaultRemoteLabel || 'speaker 02';
+    this.addSubtitle(label, text, true, { role: 'remote', senderId: peerId, senderName: peerName });
+    this._onLocal(text, true, 'remote', peerId);
+    this._onChange();
   }
 
   // ---- Home Assistant speech-to-text ------------------------------------
@@ -1368,7 +1737,7 @@ class TranscriptionEngine {
         this._current = seg;
         seg.open(this._getHass(), this._info && this._info.language);
         for (const f of ev.frames) seg.push(caFloatToPcm16([f]));
-        this._setLive('Ich', '🎙️ …');
+        this._setLive(this._localSpeakerLabel, '🎙️ …', { role: 'local' });
         this._setStatus('speaking', 'Hört zu …');
       } else if (ev.type === 'frame') {
         if (this._current) this._current.push(caFloatToPcm16([ev.frame]));
@@ -2084,10 +2453,15 @@ class ChatAssistantCard extends HTMLElement {
       }
 
       case 'call_claimed_by_peer':
+        // Another station took the ring-all call: release everything that
+        // may already have started here (no hangup: it is not our call)
         this._audioSynth.stop();
+        if (this._transcription) this._transcription.stop();
+        if (this._webrtc) this._webrtc.close();
         this._call = null;
-        alert(`Anruf wurde von ${event.claimed_by_name || 'einer anderen Station'} entgegengenommen.`);
+        this._pendingOffer = null;
         this._updateView();
+        alert(`Anruf wurde von ${event.claimed_by_name || 'einer anderen Station'} entgegengenommen.`);
         break;
 
       case 'ice_candidate':
@@ -2204,7 +2578,7 @@ class ChatAssistantCard extends HTMLElement {
       if (event.is_room && this._roomClient) {
         this._roomClient.sendSignal('REJECT', { reason: 'busy' });
       } else if (this._signaling) {
-        this._signaling.sendReject(event.caller_id, 'busy');
+        this._signaling.sendReject(event.caller_id, 'busy').catch(() => {});
       }
       return;
     }
@@ -2264,7 +2638,11 @@ class ChatAssistantCard extends HTMLElement {
       if (this._call.is_room && this._roomClient) {
         this._roomClient.sendSignal('REJECT', { reason: 'declined' });
       } else if (this._signaling) {
-        await this._signaling.sendReject(this._call.peerId, 'declined');
+        try {
+          await this._signaling.sendReject(this._call.peerId, 'declined');
+        } catch (err) {
+          console.warn('[ChatAssistant] Reject failed:', err);
+        }
       }
     }
     this._terminateCall();
@@ -2285,7 +2663,9 @@ class ChatAssistantCard extends HTMLElement {
       this._startTranscription();
       this._bindMediaElements();
     } catch (err) {
+      // Without a working answer the call would hang in "calling" forever
       console.error('[ChatAssistant] Handshake error:', err);
+      this._terminateCall();
     }
   }
 
@@ -2447,7 +2827,12 @@ class ChatAssistantCard extends HTMLElement {
       if (this._signaling) {
         await this._signaling.sendAnswer(peerId, 'video', answer);
       }
-      this._remoteStreams.set(peerId, { stream: null, peerName });
+      // ontrack usually fired already while the offer was applied: keep
+      // that stream, only add a tile for peers without one yet
+      if (!this._remoteStreams.has(peerId)) {
+        this._remoteStreams.set(peerId, { stream: null, peerName });
+        this._updateView();
+      }
       this._bindMediaElements();
     } catch (err) {
       console.error('[ChatAssistant] Error accepting conference peer offer:', err);
@@ -2587,8 +2972,8 @@ class ChatAssistantCard extends HTMLElement {
       this._roomClient.sendSignal('CHAT', { text: `⚡ Schnellantwort: ${text}`, timestamp: Date.now() });
       this._roomClient.sendSignal('REJECT', { reason: `Schnellantwort: ${text}` });
     } else if (this._signaling) {
-      this._signaling.sendChatMessage(peerId, `⚡ Schnellantwort: ${text}`);
-      this._signaling.sendReject(peerId, `Schnellantwort: ${text}`);
+      Promise.resolve(this._signaling.sendChatMessage(peerId, `⚡ Schnellantwort: ${text}`)).catch(() => {});
+      this._signaling.sendReject(peerId, `Schnellantwort: ${text}`).catch(() => {});
     }
     this._addCallHistory(
       this._call.peerName,
@@ -6104,7 +6489,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.9.2 geladen ',
+    '%c CHATASSISTANT %c v2.9.3 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

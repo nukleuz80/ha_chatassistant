@@ -34,6 +34,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Transkription** | **Transkription über Home Assistant** | Live-Untertitel über die STT-Engine von HA (Satzerkennung in der Karte, Rückfall auf Browser), Sprachnachrichten abschreiben (automatisch + 📝, lange Nachrichten in Stücken), Optionsschritt, Dienst `transcribe` | `v2.9.0` | ✅ Erledigt |
 | **P1 – Fehler** | **Gespräch/Konferenz bleibt nach Verlassen der Ansicht offen** | Karte legt beim Entfernen auf und meldet sich ab; Backend räumt beim Neuanmelden auf | `v2.9.1` | ✅ Erledigt |
 | **P1 – Fehler** | **Ohne HTTPS bricht der Konferenzbeitritt ab** | Nur-Zuhören-Modus (recvonly), Hinweis mit Abhilfe, Ton ohne Kamera | `v2.9.2` | ✅ Erledigt |
+| **P1 – Fehler** | **Anruf-Wettläufe & Partner-Anrufe** | Späte Klicks prüfen, Partner-Anruf nur an freie Stationen, Konferenz-Bild bei 3+ Stationen | `v2.9.3` | ✅ Erledigt |
 | **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔴 Offen |
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |
 | **P3 – Messenger** | **Discord-Bot-Modul** | Eigenes Modul über einen Discord-Bot (Alternative zur Matrix-Bridge) | – | 🔴 Offen |
