@@ -35,6 +35,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1 – Bug** | **Call/conference stays open after leaving the view** | Card hangs up and signs off when removed; backend cleans up on re-register | `v2.9.1` | ✅ Done |
 | **P1 – Bug** | **Joining the conference fails without HTTPS** | Listen-only mode (recvonly), notice with remedy, sound without camera | `v2.9.2` | ✅ Done |
 | **P1 – Bug** | **Call races & partner calls** | Check late clicks, partner call only rings free stations, conference picture with 3+ stations | `v2.9.3` | ✅ Done |
+| **P0 – Bug** | **v2.9.3 does not load · call chat never arrives** | Rebuilt on 2.9.2, chat fields may be empty, "Not delivered" | `v2.9.4` | ✅ Done |
 | **P2 – Transcription** | **Test transcription on real devices** | Captions in the Android/iOS app, Firefox and on the wall tablet in a real call (echo, volume, latency) | – | 🔴 Open |
 | **P3 – Messenger** | **Matrix: encrypted rooms** | E2EE with a crypto store (vodozemac/matrix-nio), device verification | – | 🔴 Open |
 | **P3 – Messenger** | **Discord bot module** | Own module through a Discord bot (alternative to the Matrix bridge) | – | 🔴 Open |

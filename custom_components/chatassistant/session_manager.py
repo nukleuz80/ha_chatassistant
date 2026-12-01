@@ -4,12 +4,9 @@ from __future__ import annotations
 import asyncio
 import base64
 from collections.abc import Callable
-from datetime import datetime
 import hashlib
 import hmac
 import logging
-from pathlib import Path
-import re
 import time
 from typing import Any
 
@@ -67,9 +64,6 @@ from .const import (
     STATUS_CONFERENCE,
     STATUS_DND,
     STATUS_IDLE,
-    TRANSCRIPT_DIR,
-    TRANSCRIPT_FILENAME_RE,
-    TRANSCRIPT_URL_PREFIX,
     TURN_CREDENTIAL_TTL,
     STATUS_RINGING,
 )
@@ -77,12 +71,6 @@ from .models import CallSession, StationInfo
 
 _LOGGER = logging.getLogger(__name__)
 REMOTE_PARTNER_ID = f"{REMOTE_STATION_PREFIX}partner"
-
-
-def _write_transcript_file(path: Path, content: str) -> None:
-    """Write formatted transcript text file to disk (runs in executor)."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(content, encoding="utf-8")
 
 
 
@@ -156,235 +144,10 @@ class SessionManager:
         self.ai_prompt: str = DEFAULT_AI_PROMPT
         self.last_call_summary: dict[str, Any] = {}
         self._session_transcripts: dict[str, list[dict[str, Any]]] = {}
-        self._session_speakers: dict[str, dict[str, str]] = {}
-        self._session_speaker_names: dict[str, dict[str, str]] = {}
-        self._session_call_ids: dict[str, str] = {}
-        self._session_started_at: dict[str, float] = {}
-        self._last_remote_call_station_id: str | None = None
-        self._delivered_transcript_call_ids: list[str] = []
 
     def _get_pair_key(self, a: str, b: str) -> str:
         """Generate consistent dictionary key for two communicating stations."""
         return "_".join(sorted([str(a), str(b)]))
-
-    def _sanitize_transcript_filename(
-        self, call_id: str, ts: float | None = None
-    ) -> str:
-        """Build a safe .txt filename matching TRANSCRIPT_FILENAME_RE."""
-        safe_id = re.sub(r"[^A-Za-z0-9._-]", "_", str(call_id or "call")).strip("._-")
-        if not safe_id:
-            safe_id = "call"
-        filename = f"transcript_{safe_id}_{int(ts if ts is not None else time.time())}.txt"
-        if not re.match(TRANSCRIPT_FILENAME_RE, filename):
-            filename = f"transcript_{int(time.time())}.txt"
-        return filename
-
-    def _assign_speaker_role(
-        self,
-        transcript_key: str,
-        station_id: str,
-        role: str | None = None,
-        name: str | None = None,
-    ) -> str:
-        """Return or assign a deterministic 'speaker NN' label for a station."""
-        speakers = self._session_speakers.setdefault(transcript_key, {})
-        names = self._session_speaker_names.setdefault(transcript_key, {})
-        if station_id in speakers:
-            label = speakers[station_id]
-        else:
-            label = role or f"speaker {len(speakers) + 1:02d}"
-            speakers[station_id] = label
-
-        resolved_name = name
-        if not resolved_name:
-            st = self.get_station(station_id)
-            resolved_name = st.name if st else (
-                self.remote_name if station_id == REMOTE_PARTNER_ID else station_id
-            )
-        if resolved_name and (label not in names or names[label] == station_id):
-            names[label] = resolved_name
-        return label
-
-    def _init_call_transcript_session(
-        self,
-        transcript_key: str,
-        call_id: str,
-        caller_id: str,
-        callee_id: str | None = None,
-        started_at: float | None = None,
-    ) -> None:
-        """Initialize deterministic speaker roles for a new call or conference."""
-        self._session_call_ids[transcript_key] = call_id
-        self._session_started_at[transcript_key] = started_at or time.time()
-        self._session_speakers[transcript_key] = {}
-        self._session_speaker_names[transcript_key] = {}
-        self._assign_speaker_role(transcript_key, caller_id, role="speaker 01")
-        if callee_id and callee_id != "all":
-            self._assign_speaker_role(transcript_key, callee_id, role="speaker 02")
-
-    def _migrate_ring_all_transcript(self, caller_id: str, callee_id: str) -> None:
-        """Move any ring-all transcript state into the answered pair_key."""
-        ring_key = self._get_pair_key(caller_id, "all")
-        pair_key = self._get_pair_key(caller_id, callee_id)
-        ring_entries = self._session_transcripts.pop(ring_key, [])
-        ring_call_id = self._session_call_ids.pop(ring_key, None)
-        ring_started = self._session_started_at.pop(ring_key, None)
-        self._session_speakers.pop(ring_key, None)
-        self._session_speaker_names.pop(ring_key, None)
-
-        if ring_entries:
-            self._session_transcripts.setdefault(pair_key, []).extend(ring_entries)
-
-        if pair_key not in self._session_speakers:
-            self._init_call_transcript_session(
-                pair_key,
-                ring_call_id or f"call_{caller_id}_{callee_id}_{int(time.time())}",
-                caller_id,
-                callee_id,
-                ring_started,
-            )
-        else:
-            self._assign_speaker_role(pair_key, caller_id, role="speaker 01")
-            self._assign_speaker_role(pair_key, callee_id, role="speaker 02")
-
-    def _pop_transcript_bundle(
-        self, transcript_key: str
-    ) -> dict[str, Any] | None:
-        """Pop transcript entries and metadata for finalization."""
-        entries = self._session_transcripts.pop(transcript_key, [])
-        speaker_map = self._session_speakers.pop(transcript_key, {})
-        speaker_names = self._session_speaker_names.pop(transcript_key, {})
-        call_id = self._session_call_ids.pop(transcript_key, None) or transcript_key
-        started_at = self._session_started_at.pop(transcript_key, None) or time.time()
-
-        if not entries:
-            return None
-
-        speakers_mapping: dict[str, str] = {}
-        for station_id, label in speaker_map.items():
-            st = self.get_station(station_id)
-            fallback_name = st.name if st else (
-                self.remote_name if station_id == REMOTE_PARTNER_ID else station_id
-            )
-            speakers_mapping[label] = speaker_names.get(label) or fallback_name
-
-        body_lines: list[str] = []
-        for entry in entries:
-            lbl = entry.get("speaker_label") or entry.get("sender") or "speaker 01"
-            if lbl not in speakers_mapping:
-                speakers_mapping[lbl] = (
-                    entry.get("speaker_name") or entry.get("sender") or lbl
-                )
-            txt = (entry.get("text") or "").strip()
-            if txt:
-                body_lines.append(f"{lbl}: {txt}")
-
-        if not body_lines:
-            return None
-
-        dt_str = datetime.fromtimestamp(started_at).strftime("%Y-%m-%d %H:%M:%S")
-        speakers_header = ", ".join(
-            f"{lbl}={name}" for lbl, name in sorted(speakers_mapping.items())
-        )
-        header_lines = [
-            f"# Call Transcript - {dt_str} (call_id: {call_id})",
-            f"# Speakers: {speakers_header}",
-            "",
-        ]
-        txt_content = "\n".join(header_lines + body_lines) + "\n"
-        filename = self._sanitize_transcript_filename(call_id, started_at)
-        return {
-            "call_id": call_id,
-            "filename": filename,
-            "txt_content": txt_content,
-            "ai_transcript": "\n".join(body_lines),
-            "speakers": dict(sorted(speakers_mapping.items())),
-            "started_at": started_at,
-        }
-
-    def _record_delivered_transcript(self, call_id: str) -> None:
-        """Track recently delivered transcript call_ids (bounded)."""
-        if call_id in self._delivered_transcript_call_ids:
-            return
-        self._delivered_transcript_call_ids.append(call_id)
-        if len(self._delivered_transcript_call_ids) > 50:
-            self._delivered_transcript_call_ids.pop(0)
-
-    async def _async_deliver_transcript_bundle(
-        self,
-        bundle: dict[str, Any],
-        recipient_ids: list[str],
-        remote_url: str | None = None,
-        fallback_caller_name: str = "Besucher",
-    ) -> None:
-        """Write transcript .txt file and deliver transcript_ready to participants."""
-        filename = bundle["filename"]
-        txt_content = bundle["txt_content"]
-        call_id = bundle["call_id"]
-        speakers = bundle["speakers"]
-        file_path = Path(self.hass.config.path(TRANSCRIPT_DIR, filename))
-
-        try:
-            await self.hass.async_add_executor_job(
-                _write_transcript_file, file_path, txt_content
-            )
-        except OSError as err:
-            _LOGGER.warning("Could not write transcript file %s: %s", file_path, err)
-
-        event_payload = {
-            "event_type": "transcript_ready",
-            "call_id": call_id,
-            "filename": filename,
-            "url": f"{TRANSCRIPT_URL_PREFIX}{filename}",
-            "transcript": txt_content,
-            "speakers": speakers,
-        }
-        self._record_delivered_transcript(call_id)
-
-        seen_recipients: set[str] = set()
-        for rid in recipient_ids:
-            if not rid or rid in ("all", REMOTE_PARTNER_ID) or rid in seen_recipients:
-                continue
-            seen_recipients.add(rid)
-            self.send_to_station(rid, event_payload)
-
-        if remote_url:
-            await self.async_send_to_remote(
-                "call_transcript",
-                {
-                    "call_id": call_id,
-                    "filename": filename,
-                    "transcript": txt_content,
-                    "speakers": speakers,
-                    "timestamp": bundle["started_at"],
-                },
-                target_url=remote_url,
-            )
-
-        if self.ai_summary_enabled:
-            await self.async_generate_call_summary(
-                bundle["ai_transcript"], fallback_caller_name
-            )
-
-    def _schedule_transcript_finalization(
-        self,
-        transcript_key: str,
-        recipient_ids: list[str],
-        remote_url: str | None = None,
-        fallback_caller_name: str = "Besucher",
-    ) -> None:
-        """Synchronously pop transcript state and schedule async file/event delivery."""
-        bundle = self._pop_transcript_bundle(transcript_key)
-        if not bundle:
-            return
-        self.hass.async_create_task(
-            self._async_deliver_transcript_bundle(
-                bundle,
-                recipient_ids,
-                remote_url=remote_url,
-                fallback_caller_name=fallback_caller_name,
-            )
-        )
 
     def update_config(self, options: dict[str, Any]) -> None:
         """Update federation configuration from Options Flow or entry data."""
@@ -1082,15 +845,6 @@ class SessionManager:
         if conference_id not in self._conferences:
             self._conferences[conference_id] = set()
 
-        if conference_id not in self._session_speakers:
-            self._session_speakers[conference_id] = {}
-            self._session_speaker_names[conference_id] = {}
-            self._session_call_ids[conference_id] = (
-                f"conf_{conference_id}_{int(time.time())}"
-            )
-            self._session_started_at[conference_id] = time.time()
-        self._assign_speaker_role(conference_id, station_id, name=station.name)
-
         existing_peers = [
             {"peer_id": peer_id, "peer_name": s.name}
             for peer_id in self._conferences[conference_id]
@@ -1146,16 +900,6 @@ class SessionManager:
 
             if remaining_count == 0:
                 del self._conferences[conference_id]
-                recipients = list(
-                    self._session_speakers.get(conference_id, {}).keys()
-                )
-                if station_id not in recipients:
-                    recipients.append(station_id)
-                self._schedule_transcript_finalization(
-                    conference_id,
-                    recipients,
-                    fallback_caller_name=f"Konferenz {conference_id}",
-                )
 
         self.broadcast_conference_state(conference_id)
         self.broadcast_station_list()
@@ -1364,16 +1108,6 @@ class SessionManager:
                 created_at=time.time(),
             )
             self._sessions[session_id] = session
-        pair_key = self._get_pair_key(caller_id, callee_id)
-        self._init_call_transcript_session(
-            pair_key, session_id, caller_id, callee_id, session.created_at
-        )
-        if callee.is_remote:
-            self._last_remote_call_station_id = caller_id
-            ring_key = self._get_pair_key(caller_id, "all")
-            self._init_call_transcript_session(
-                ring_key, session_id, caller_id, None, session.created_at
-            )
 
             if caller:
                 caller.status = STATUS_RINGING
@@ -1459,12 +1193,6 @@ class SessionManager:
             remote_url=callee.remote_url if callee.is_remote else None,
         )
         self._sessions[session_id] = session
-        pair_key = self._get_pair_key(caller_id, callee_id)
-        self._init_call_transcript_session(
-            pair_key, session_id, caller_id, callee_id, session.created_at
-        )
-        if callee.is_remote:
-            self._last_remote_call_station_id = caller_id
 
         if caller:
             caller.status = STATUS_RINGING

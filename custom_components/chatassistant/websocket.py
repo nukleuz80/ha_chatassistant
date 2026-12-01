@@ -300,8 +300,9 @@ async def ws_call_end(
         vol.Required("type"): "chatassistant/chat_message",
         vol.Required("sender_id"): str,
         vol.Required("target_id"): str,
-        vol.Optional("text"): str,
-        vol.Optional("image"): str,
+        # The card sends the unused field as null (text only or photo only)
+        vol.Optional("text"): vol.Any(None, str),
+        vol.Optional("image"): vol.Any(None, str),
         vol.Required("timestamp"): vol.Coerce(float),
     }
 )

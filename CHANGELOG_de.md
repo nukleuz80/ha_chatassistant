@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.9.4] - 2026-12-01
+
+### 🐛 Fehlerbehebungen
+* **v2.9.3 ließ sich nicht laden – bitte direkt auf 2.9.4 aktualisieren.** In v2.9.3 waren versehentlich unfertige Änderungen an der Gesprächsprotokollierung enthalten: Die Integration startete nicht (fehlende Konstanten), und ein Rundruf an alle Stationen brach ab. 2.9.4 baut auf 2.9.2 auf und enthält nur die geprüften Korrekturen aus 2.9.3.
+* **Chat während eines Gesprächs und in der Hauskonferenz kam nie bei den anderen an.** Die Karte schickt das ungenutzte Feld (Bild bei Text, Text bei Foto) leer mit, und Home Assistant hat solche Nachrichten abgelehnt. Man sah nur die eigenen Nachrichten. Jetzt kommen Text, Fotos und Schnellantworten an.
+* Wird eine Chatnachricht trotzdem abgelehnt, steht darunter „Nicht zugestellt“, statt so zu tun, als wäre sie angekommen.
+
+---
+
 ## [2.9.3] - 2026-12-01
 
 ### 🐛 Fehlerbehebungen

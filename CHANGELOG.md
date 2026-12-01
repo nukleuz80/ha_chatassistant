@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.9.4] - 2026-12-01
+
+### 🐛 Fixes
+* **v2.9.3 did not load – please update straight to 2.9.4.** v2.9.3 accidentally contained unfinished work on call transcripts: the integration did not start (missing constants) and a ring-all call failed. 2.9.4 builds on 2.9.2 and contains only the tested fixes from 2.9.3.
+* **Chat during a call and in the house conference never reached the others.** The card sends the unused field empty (image with text, text with a photo) and Home Assistant rejected such messages, so you only saw your own. Text, photos and quick replies now arrive.
+* If a chat message is still rejected, it shows "Not delivered" instead of pretending it arrived.
+
+---
+
 ## [2.9.3] - 2026-12-01
 
 ### 🐛 Fixes
