@@ -14,6 +14,7 @@ All notable changes to this project are documented in this file.
 
 ### 🐛 Fixes
 * **Anonymous room: the partner was never shown as offline.** When the partner left, "partner online" stayed. Both sides now check every 15 seconds whether the other is still there, and leaving the room signs off at once.
+* The "last call summary" sensor used an icon that does not exist and showed none. The actions (call, do not disturb, broadcast, summary, transcribe) now have their own icons.
 * If your role in the room is already taken (second tab or device), a notice appears instead of endless silent reconnects.
 
 ### ✨ Usability

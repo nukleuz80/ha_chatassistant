@@ -119,7 +119,7 @@ class ChatAssistantLastCallSummarySensor(ChatAssistantBaseSensor):
     """Sensor reporting the AI summary of the last call or visitor message."""
 
     _attr_translation_key = "last_call_summary"
-    _attr_icon = "mdi:text-box-sparkles"
+    _attr_icon = "mdi:text-box-check-outline"
     _unrecorded_attributes = frozenset({"summary", "transcript"})
 
     def __init__(self, manager: SessionManager, entry_id: str) -> None:

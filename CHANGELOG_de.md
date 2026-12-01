@@ -14,6 +14,7 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ### 🐛 Fehlerbehebungen
 * **Anonymer Raum: Partner wurde nie als offline erkannt.** Ging der Partner, blieb „Partner online“ stehen. Jetzt prüfen beide Seiten alle 15 Sekunden, ob der andere noch da ist, und wer den Raum verlässt, meldet sich sofort ab.
+* Der Sensor „Letzte Anrufzusammenfassung“ hatte ein Icon, das es nicht gibt, und zeigte keins. Die Aktionen (Anrufen, Nicht stören, Rundruf, Zusammenfassung, Transkription) haben jetzt eigene Icons.
 * Ist die eigene Rolle im Raum schon belegt (zweiter Tab oder zweites Gerät), erscheint ein Hinweis statt endloser stiller Verbindungsversuche.
 
 ### ✨ Bedienung
