@@ -2273,7 +2273,7 @@ class ChatAssistantCard extends HTMLElement {
 
       case 'room_error':
         if (event.reason === 'id_taken') {
-          caToast(this.shadowRoot, 'Diese Rolle ist im Raum schon belegt (anderer Tab oder anderes Gerät). Schließe den anderen oder tausche in den Raum-Optionen die Rolle.', 'error', 9000);
+          caToast(this.shadowRoot, 'Diese Seite ist im Raum schon belegt (anderer Tab oder anderes Gerät). Schließe den anderen oder tausche in den Raum-Optionen die Seite.', 'error', 9000);
         }
         break;
 
@@ -3553,6 +3553,8 @@ class ChatAssistantCard extends HTMLElement {
             border: 1px solid var(--ca-border);
             border-radius: var(--ca-r-md);
             padding: 8px 12px;
+            min-height: 40px;
+            box-sizing: border-box;
             color: var(--ca-text);
             font-size: var(--ca-fs-sm);
             outline: none;
@@ -4318,10 +4320,10 @@ class ChatAssistantCard extends HTMLElement {
                     <div style="font-weight: 600; display: flex; align-items: center; gap: 6px;">
                       ${this._escape(this._roomName || 'Kumpel (Raum)')}
                       <span class="room-pill"><ha-icon class="ca-i" icon="mdi:key-variant"></ha-icon> ${this._escape(this._roomId)}</span>
-                      <span class="role-pill">Rolle ${this._roomClient ? this._roomClient._role : (safeGetStorage(`ca_role_${this._roomId}`, '1'))}</span>
+                      <span class="role-pill">Seite ${this._roomClient ? this._roomClient._role : (safeGetStorage(`ca_role_${this._roomId}`, '1'))}</span>
                     </div>
                     <div style="font-size: 0.75rem; color: var(--ca-subtext);">
-                      ${this._roomPartnerOnline ? '<ha-icon class="ca-i" icon="mdi:check-circle" style="color: var(--ca-green);"></ha-icon> Partner ist im Raum und bereit' : '<ha-icon class="ca-i" icon="mdi:timer-sand"></ha-icon> Wartet auf den Partner … (Rolle prüfen)'}
+                      ${this._roomPartnerOnline ? '<ha-icon class="ca-i" icon="mdi:check-circle" style="color: var(--ca-green);"></ha-icon> Partner ist im Raum und bereit' : '<ha-icon class="ca-i" icon="mdi:timer-sand"></ha-icon> Wartet auf den Partner … (Seite prüfen)'}
                     </div>
                   </div>
                 </div>
@@ -4556,9 +4558,9 @@ class ChatAssistantCard extends HTMLElement {
               </div>
 
               <div class="form-group">
-                <label class="form-label">Eigene Peer-Rolle im Raum:</label>
-                <div style="display: flex; justify-content: space-between; align-items: center; background: var(--ca-surface-2); padding: 8px 12px; border-radius: 10px;">
-                  <span style="font-size: 0.82rem;">Rolle: <strong>${this._roomClient ? this._roomClient._role : (safeGetStorage(`ca_role_${this._roomId}`, '1'))}</strong> (Eine Station muss 1, die andere 2 sein)</span>
+                <label class="form-label">Deine Seite im Raum:</label>
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; background: var(--ca-surface-2); padding: 8px 12px; border-radius: 10px;">
+                  <span style="font-size: 0.82rem;">${(() => { const r = this._roomClient ? this._roomClient._role : safeGetStorage(`ca_role_${this._roomId}`, '1'); return `Du: Seite <strong>${r}</strong> · Kumpel: Seite <strong>${r === '1' ? '2' : '1'}</strong>`; })()}</span>
                   <button id="btnModalSwitchRole" class="chip-btn" style="padding: 4px 8px;"><ha-icon icon="mdi:swap-horizontal"></ha-icon> Tauschen</button>
                 </div>
               </div>
@@ -4853,7 +4855,7 @@ class ChatAssistantCard extends HTMLElement {
           const code = (inp && inp.value.trim()) || this._roomId;
           const myRole = this._roomClient ? this._roomClient._role : (safeGetStorage(`ca_role_${code}`, '1'));
           const friendRole = myRole === '1' ? '2' : '1';
-          const inviteText = `Hallo! Lass uns privat über Home Assistant ChatAssistant telefonieren.\nRaum-Code: ${code}\n(Ich nutze Rolle ${myRole}, bitte stelle bei dir Rolle ${friendRole} ein!)`;
+          const inviteText = `Hallo! Lass uns privat über Home Assistant ChatAssistant telefonieren.\nRaum-Code: ${code}\n(Ich bin Seite ${myRole}, bitte stelle bei dir Seite ${friendRole} ein.)`;
           caCopy(this.shadowRoot, inviteText, 'Einladung');
         };
       }

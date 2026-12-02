@@ -126,14 +126,14 @@ With version 2.0, ChatAssistant supports group video conferences between multipl
 ### Step-by-Step Setup (Under 60 Seconds):
 
 1. **Agree on a Room Code:**
-   * Open your ChatAssistant card. Click the key icon (`🔑`) or room code button.
-   * Enter a shared room name (e.g. `buddy-chat-2026`) or click **`🎲 Random`** to generate a code (e.g. `ca-9x2k4m`).
+   * Open your ChatAssistant card. Tap **"Raum-Code beitreten oder erstellen"** (join or create a room code).
+   * Enter a shared room name (e.g. `buddy-chat-2026`) or tap **`🎲 Neu`** (new) to generate a code (e.g. `ca-9x2k4m`).
 2. **Send Magic Invite via Messenger:**
-   * Click **`📋 Copy Magic Invite`**. ChatAssistant copies an invitation text including the room code and role assignment directly to your clipboard.
+   * Tap **`📋 Einladung kopieren`** (copy invitation). ChatAssistant copies an invitation text with the room code and side (1 or 2) to your clipboard.
    * Send the invitation to your friend via WhatsApp, Signal, or Telegram.
 3. **Friend Joins:**
-   * Your friend opens their ChatAssistant card, enters the same room code, and selects the partner role.
-   * *(If both inadvertently selected the same role, click `🔄 Swap Role`).*
+   * Your friend opens their ChatAssistant card, enters the same room code, and picks the other side.
+   * *(If both ended up on the same side, tap `🔄 Tauschen` (swap).)*
 4. **Live Presence & Calling:**
    * Once both parties are in the room, your friend's station lights up with a **`🟢 Room Online`** badge.
    * Click **`📹 Video`** or **`🎙️ Audio`** — the remote station rings immediately with mutual consent!

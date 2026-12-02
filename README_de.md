@@ -126,14 +126,14 @@ Mit Version 2.0 unterstützt ChatAssistant vollwertige Gruppen-Videokonferenzen 
 ### Schritt-für-Schritt Einrichtung (in 60 Sekunden):
 
 1. **Raum-Code vereinbaren:**
-   * Öffne deine ChatAssistant-Karte. Klicke auf den Schlüssel-Button (`🔑`) oder das Raum-Code-Symbol.
-   * Wähle einen gemeinsamen Raumnamen (z. B. `kumpel-chat-2026`) oder klicke auf **`🎲 Würfeln`** für einen Zufallscode (z. B. `ca-9x2k4m`).
+   * Öffne deine ChatAssistant-Karte. Tippe auf **„Raum-Code beitreten oder erstellen“**.
+   * Wähle einen gemeinsamen Raumnamen (z. B. `kumpel-chat-2026`) oder tippe auf **`🎲 Neu`** für einen Zufallscode (z. B. `ca-9x2k4m`).
 2. **Magic Invite per Messenger senden:**
-   * Klicke auf **`📋 Magic Invite kopieren`**. ChatAssistant kopiert einen vorbereiteten Einladungstext inklusive Raum-Code und Rollenzuweisung direkt in deine Zwischenablage.
+   * Tippe auf **`📋 Einladung kopieren`**. ChatAssistant kopiert einen vorbereiteten Einladungstext mit Raum-Code und Seite (1 oder 2) in deine Zwischenablage.
    * Sende den Text per WhatsApp, Signal oder Telegram an deinen Freund.
 3. **Freund tritt bei:**
-   * Dein Kumpel öffnet seine ChatAssistant-Karte, gibt denselben Raum-Code ein und wählt die Partner-Rolle.
-   * *(Sollten beide versehentlich dieselbe Rolle gewählt haben, reicht ein Klick auf `🔄 Rolle tauschen`).*
+   * Dein Kumpel öffnet seine ChatAssistant-Karte, gibt denselben Raum-Code ein und wählt die andere Seite.
+   * *(Haben beide versehentlich dieselbe Seite, reicht ein Tipp auf `🔄 Tauschen`.)*
 4. **Live-Presence & Anruf:**
    * Sobald beide im Raum sind, leuchtet der Partner mit dem Badge **`🟢 Raum Online`** auf.
    * Klicke auf **`📹 Video`** oder **`🎙️ Audio`** – die Gegenseite klingelt sofort mit beidseitiger Zustimmung!
