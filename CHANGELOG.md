@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.22] - 2026-12-02
+
+### 🎨 Design
+* **Who and how long:** during a call the partner's name and a running clock are shown at the top right. Audio calls show a large avatar with initials instead of a black area.
+
+---
+
 ## [2.11.21] - 2026-12-02
 
 ### 🎨 Usability

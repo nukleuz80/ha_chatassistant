@@ -59,6 +59,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P3 – Usability** | **History: today/yesterday and readable length** | Bug hunt | `v2.11.19` | ✅ Done |
 | **P3 – Design** | **Checkboxes in the theme colour** | Bug hunt | `v2.11.20` | ✅ Done |
 | **P3 – Usability** | **Room dialog: sides instead of roles, equal field height** | Bug hunt | `v2.11.21` | ✅ Done |
+| **P2 – Design** | **Call view: name, clock, avatar for audio calls** | Bug hunt | `v2.11.22` | ✅ Done |
 | **P2 – Transcription** | **Consent before transcribing** | Both sides agree before the call is transcribed (idea from Antigravity's draft) | – | 📋 Open |
 | **P2 – Transcription** | **Test transcription on real devices** | Captions in the Android/iOS app, Firefox and on the wall tablet in a real call (echo, volume, latency) | – | 🔴 Open |
 | **P3 – Messenger** | **Matrix: encrypted rooms** | E2EE with a crypto store (vodozemac/matrix-nio), device verification | – | 🔴 Open |

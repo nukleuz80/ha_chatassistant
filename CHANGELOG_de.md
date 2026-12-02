@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.22] - 2026-12-02
+
+### 🎨 Design
+* **Wer spricht, wie lange:** Im laufenden Gespräch steht oben rechts der Name des Gegenübers mit einer mitlaufenden Uhr. Bei Sprachanrufen zeigt die Fläche statt Schwarz einen großen Avatar mit Initialen.
+
+---
+
 ## [2.11.21] - 2026-12-02
 
 ### 🎨 Bedienung
