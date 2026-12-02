@@ -2300,7 +2300,7 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'call_ended':
-        this._terminateCall();
+        this._onCallEndedByPeer(event);
         break;
 
       case 'chat_message':
@@ -2440,7 +2440,7 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'call_ended':
-        this._terminateCall();
+        this._onCallEndedByPeer(event);
         break;
 
       case 'chat_message':
@@ -2668,7 +2668,22 @@ class ChatAssistantCard extends HTMLElement {
     if (tag && html) tag.insertAdjacentHTML('afterend', html);
   }
 
-  _terminateCall() {
+  // The other side hung up, cancelled or lost its connection (v2.11.31)
+  _onCallEndedByPeer(event) {
+    const call = this._call;
+    if (call && !this._isConference) {
+      const name = call.peerName || 'Die Gegenstelle';
+      const reason = event && event.reason;
+      let text = '';
+      if (reason === 'peer_disconnected') text = `Verbindung zu ${name} verloren.`;
+      else if (call.state === 'connected') text = `${name} hat aufgelegt.`;
+      else if (call.state === 'ringing') text = `Verpasster Anruf von ${name}.`;
+      if (text) caToast(this.shadowRoot, text, reason === 'peer_disconnected' ? 'error' : 'info');
+    }
+    this._terminateCall(true);
+  }
+
+  _terminateCall(endedByPeer = false) {
     if (this._isConference) {
       this._leaveConference();
       return;
@@ -2692,7 +2707,8 @@ class ChatAssistantCard extends HTMLElement {
     }
     this._callStartTime = 0;
 
-    if (this._call) {
+    // Only tell the other side when we hang up, not when it already did
+    if (this._call && !endedByPeer) {
       if (this._call.is_room && this._roomClient) {
         this._roomClient.sendSignal('BYE', { reason: 'hangup' });
       } else if (this._signaling) {
