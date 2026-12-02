@@ -3388,6 +3388,21 @@ class ChatAssistantCard extends HTMLElement {
             padding: 12px 14px;
           }
 
+          .loopback-status { font-size: 0.8rem; margin-top: 8px; color: var(--ca-primary); }
+          .loopback-status:empty { display: none; }
+          .modal-close {
+            background: none;
+            border: none;
+            color: var(--ca-subtext);
+            cursor: pointer;
+            min-width: 36px;
+            min-height: 36px;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+          }
+          .modal-close:hover { background: var(--ca-surface-2); color: var(--ca-text); }
           .chip-btn {
             background: var(--ca-surface-2);
             border: 1px solid var(--ca-border);
@@ -4350,7 +4365,7 @@ class ChatAssistantCard extends HTMLElement {
                 <div style="font-size: 0.74rem; color: var(--ca-subtext); margin-bottom: 3px;">
                   Deine Nabu Casa Cloud-Adresse:
                 </div>
-                <div style="font-size: 0.78rem; font-family: monospace; background: rgba(0,0,0,0.3); padding: 5px 8px; border-radius: 6px; word-break: break-all; display: flex; justify-content: space-between; align-items: center;">
+                <div style="font-size: 0.78rem; font-family: monospace; background: var(--ca-surface-2); padding: 5px 8px; border-radius: 6px; word-break: break-all; display: flex; justify-content: space-between; align-items: center;">
                   <span>${this._escape(this._myNabuUrl)}</span>
                   <button id="btnCopyUrl" style="background: none; border: none; color: var(--ca-primary); font-size: 0.75rem; padding: 2px 6px; cursor: pointer;">Kopieren</button>
                 </div>
@@ -4443,7 +4458,7 @@ class ChatAssistantCard extends HTMLElement {
             <div class="modal-box">
               <div class="modal-title">
                 <span><ha-icon class="ca-i" icon="mdi:shield-key-outline"></ha-icon> Freunde per Raum-Code</span>
-                <button id="btnCloseRoomModal" style="background: none; border: none; color: white; font-size: 1.2rem; cursor: pointer; padding: 2px 6px;"><ha-icon icon="mdi:close"></ha-icon></button>
+                <button id="btnCloseRoomModal" class="modal-close" title="Schließen" aria-label="Schließen"><ha-icon icon="mdi:close"></ha-icon></button>
               </div>
               <div class="modal-desc">
                 Die Verbindung wird anonym über den weltweiten WebRTC-Signaling-Broker (0.peerjs.com) vermittelt.
@@ -4465,7 +4480,7 @@ class ChatAssistantCard extends HTMLElement {
 
               <div class="form-group">
                 <label class="form-label">Eigene Peer-Rolle im Raum:</label>
-                <div style="display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.25); padding: 8px 12px; border-radius: 10px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; background: var(--ca-surface-2); padding: 8px 12px; border-radius: 10px;">
                   <span style="font-size: 0.82rem;">Rolle: <strong>${this._roomClient ? this._roomClient._role : (safeGetStorage(`ca_role_${this._roomId}`, '1'))}</strong> (Eine Station muss 1, die andere 2 sein)</span>
                   <button id="btnModalSwitchRole" class="chip-btn" style="padding: 4px 8px;"><ha-icon icon="mdi:swap-horizontal"></ha-icon> Tauschen</button>
                 </div>
@@ -4495,7 +4510,7 @@ class ChatAssistantCard extends HTMLElement {
             <div class="modal-box">
               <div class="modal-title">
                 <span><ha-icon class="ca-i" icon="mdi:tune-vertical"></ha-icon> Mikrofon & Ton einstellen</span>
-                <button id="btnCloseAudioModal" style="background: none; border: none; color: white; font-size: 1.2rem; cursor: pointer; padding: 2px 6px;"><ha-icon icon="mdi:close"></ha-icon></button>
+                <button id="btnCloseAudioModal" class="modal-close" title="Schließen" aria-label="Schließen"><ha-icon icon="mdi:close"></ha-icon></button>
               </div>
               <div class="modal-desc">
                 Passe die WebRTC-Audioverarbeitung für Wandtablets oder Laptops an und teste dein Mikrofon mit einer 4-Sekunden-Echoprobe.
@@ -4527,7 +4542,7 @@ class ChatAssistantCard extends HTMLElement {
                 </div>
               </div>
 
-              <div style="background: rgba(0,0,0,0.3); border: 1px dashed rgba(255,255,255,0.14); border-radius: 12px; padding: 12px; text-align: center;">
+              <div style="background: var(--ca-surface-2); border: 1px solid var(--ca-border); border-radius: 12px; padding: 12px; text-align: center;">
                 <div style="font-weight: 600; font-size: 0.85rem; margin-bottom: 4px;"><ha-icon class="ca-i" icon="mdi:microphone"></ha-icon> 4-Sekunden-Echoprobe (Loopback)</div>
                 <div style="font-size: 0.75rem; color: var(--ca-subtext); margin-bottom: 10px;">
                   Nimmt 4s Sprache auf und spielt sie dir sofort vor, um Klang & Lautstärke zu prüfen.
@@ -4535,9 +4550,7 @@ class ChatAssistantCard extends HTMLElement {
                 <button id="btnStartLoopback" class="btn-video" style="margin: 0 auto; justify-content: center; font-size: 0.82rem; padding: 8px 16px;">
                   <ha-icon icon="mdi:microphone"></ha-icon> Mikrofontest starten
                 </button>
-                <div id="loopbackStatusText" style="font-size: 0.8rem; margin-top: 8px; color: #60a5fa; min-height: 18px;">
-                  ${this._loopbackStatus || ''}
-                </div>
+                <div id="loopbackStatusText" class="loopback-status" role="status">${this._loopbackStatus || ''}</div>
               </div>
 
               <div style="display: flex; gap: 8px; margin-top: 6px;">
@@ -4554,7 +4567,7 @@ class ChatAssistantCard extends HTMLElement {
             <div class="modal-box" style="max-width: 520px;">
               <div class="modal-title">
                 <span><ha-icon class="ca-i" icon="mdi:camera-iris"></ha-icon> Besucher-Schnappschuss</span>
-                <button id="btnCloseSnapshotModal" style="background: none; border: none; color: white; font-size: 1.2rem; cursor: pointer; padding: 2px 6px;"><ha-icon icon="mdi:close"></ha-icon></button>
+                <button id="btnCloseSnapshotModal" class="modal-close" title="Schließen" aria-label="Schließen"><ha-icon icon="mdi:close"></ha-icon></button>
               </div>
               <div style="font-size: 0.82rem; color: var(--ca-subtext); margin-top: -6px;">
                 ${this._escape(this._activeSnapshotModal.peerName)} • ${new Date(this._activeSnapshotModal.timestamp).toLocaleString([], { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
@@ -4570,7 +4583,7 @@ class ChatAssistantCard extends HTMLElement {
                   ${this._activeSnapshotModal.duration > 0 ? ` (${this._activeSnapshotModal.duration}s)` : ''}
                 </span>
                 <div style="display: flex; gap: 8px;">
-                  <a href="${this._snapshotSrc(this._activeSnapshotModal)}" download="visitor_${Number(this._activeSnapshotModal.timestamp) || 0}.jpg" class="chip-btn" style="text-decoration: none; display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; color: white;">
+                  <a href="${this._snapshotSrc(this._activeSnapshotModal)}" download="visitor_${Number(this._activeSnapshotModal.timestamp) || 0}.jpg" class="chip-btn" style="text-decoration: none; display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px;">
                     ⬇️ Speichern
                   </a>
                   <button id="btnDeleteSnapshotModal" class="chip-btn" style="background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.4); color: #f87171; padding: 6px 12px;">
@@ -4819,15 +4832,15 @@ class ChatAssistantCard extends HTMLElement {
           const statusEl = this.shadowRoot.getElementById('loopbackStatusText');
           try {
             const blob = await this._loopback.record(4, (sec) => {
-              if (statusEl) statusEl.innerText = `🔴 Aufnahme läuft... Bitte sprechen! (${sec}s)`;
+              if (statusEl) statusEl.innerText = `Aufnahme läuft … bitte sprechen (${sec} s)`;
             });
-            if (statusEl) statusEl.innerText = '🔊 Wiedergabe deiner Stimme läuft...';
+            if (statusEl) statusEl.innerText = 'Deine Stimme wird abgespielt …';
             this._loopback.play(blob, () => {
-              if (statusEl) statusEl.innerText = '✅ Mikrofontest beendet! Klingt alles sauber?';
+              if (statusEl) statusEl.innerText = 'Test fertig. Klang alles sauber?';
               btnStartLoopback.disabled = false;
             });
           } catch (err) {
-            if (statusEl) statusEl.innerText = `❌ Fehler: ${err.message}`;
+            if (statusEl) statusEl.innerText = `Fehler: ${err.message}`;
             btnStartLoopback.disabled = false;
           }
         };
@@ -4936,14 +4949,14 @@ class ChatAssistantCard extends HTMLElement {
             <div class="chat-drawer" id="chatDrawer">
               <div class="chat-top">
                 <span><ha-icon class="ca-i" icon="mdi:chat-outline"></ha-icon> Konferenz-Chat & Bilder</span>
-                <button id="btnCloseChat" style="background: none; color: white; padding: 4px;"><ha-icon icon="mdi:close"></ha-icon></button>
+                <button id="btnCloseChat" style="background: none; color: white; padding: 4px;" title="Chat schließen" aria-label="Chat schließen"><ha-icon icon="mdi:close"></ha-icon></button>
               </div>
               <div class="chat-list" id="chatList"></div>
               <div class="chat-bottom">
                 <input type="file" id="fileInput" accept="image/*" style="display: none;" />
                 <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto aufnehmen / senden" aria-label="Foto aufnehmen / senden"><ha-icon icon="mdi:camera"></ha-icon></button>
                 <input type="text" id="chatInput" placeholder="Nachricht an alle schreiben..." />
-                <button id="btnSend" class="btn-video" style="padding: 7px 11px;"><ha-icon icon="mdi:send"></ha-icon></button>
+                <button id="btnSend" class="btn-video" style="padding: 7px 11px;" title="Senden" aria-label="Senden"><ha-icon icon="mdi:send"></ha-icon></button>
               </div>
             </div>
           </div>
@@ -4979,14 +4992,14 @@ class ChatAssistantCard extends HTMLElement {
             <div class="chat-drawer" id="chatDrawer">
               <div class="chat-top">
                 <span><ha-icon class="ca-i" icon="mdi:chat-outline"></ha-icon> Chat & Bilder</span>
-                <button id="btnCloseChat" style="background: none; color: white; padding: 4px;"><ha-icon icon="mdi:close"></ha-icon></button>
+                <button id="btnCloseChat" style="background: none; color: white; padding: 4px;" title="Chat schließen" aria-label="Chat schließen"><ha-icon icon="mdi:close"></ha-icon></button>
               </div>
               <div class="chat-list" id="chatList"></div>
               <div class="chat-bottom">
                 <input type="file" id="fileInput" accept="image/*" style="display: none;" />
                 <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto aufnehmen / senden" aria-label="Foto aufnehmen / senden"><ha-icon icon="mdi:camera"></ha-icon></button>
                 <input type="text" id="chatInput" placeholder="Nachricht schreiben..." />
-                <button id="btnSend" class="btn-video" style="padding: 7px 11px;"><ha-icon icon="mdi:send"></ha-icon></button>
+                <button id="btnSend" class="btn-video" style="padding: 7px 11px;" title="Senden" aria-label="Senden"><ha-icon icon="mdi:send"></ha-icon></button>
               </div>
             </div>
           </div>
