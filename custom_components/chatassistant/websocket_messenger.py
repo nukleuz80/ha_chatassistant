@@ -90,6 +90,9 @@ async def ws_chats(
             chats.extend(await asyncio.wait_for(module.async_list_chats(msg["limit"]), 30))
         except (MessengerError, asyncio.TimeoutError) as err:
             errors[module.key] = str(err) or type(err).__name__
+        except Exception as err:  # noqa: BLE001 - one module must not hide the others
+            _LOGGER.warning("Chat list of %s failed: %s", module.key, err)
+            errors[module.key] = type(err).__name__
     pinned = [c for c in chats if c.get("pinned")]
     rest = sorted(
         (c for c in chats if not c.get("pinned")),
