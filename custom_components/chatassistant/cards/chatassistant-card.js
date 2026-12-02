@@ -5933,7 +5933,13 @@ class ChatAssistantMessenger extends HTMLElement {
       else if (m.status === 'error') lines.push(`${name}: Verbindung fehlgeschlagen (${caEscape(m.error || '')}).`);
     }
     for (const [key, err] of Object.entries(this._errors || {})) {
-      lines.push(`${caEscape(key)}: ${caEscape(err)}`);
+      if (key === 'all') {
+        lines.push(`Chats konnten nicht geladen werden (${caEscape(err)}).`);
+        continue;
+      }
+      const mod = this._modules.find((m) => m.key === key);
+      const label = caEscape((mod && mod.name) || key);
+      lines.push(`${label}: Chats konnten gerade nicht geladen werden (${caEscape(err)}).${this._modules.length > 1 ? ' Die anderen Messenger sind unten zu sehen.' : ''}`);
     }
     return lines.map((l) => `<div>${l}</div>`).join('');
   }
