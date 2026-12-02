@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.11.51
+ * Version: 2.11.52
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -3712,7 +3712,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.11.51',
+      version: '2.11.52',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -4359,36 +4359,10 @@ class ChatAssistantCard extends HTMLElement {
             gap: 10px;
           }
 
-          .station-card {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 10px;
-            justify-content: space-between;
-            align-items: center;
-            background: var(--ca-surface-1);
-            border: 1px solid var(--ca-border);
-            border-radius: var(--ca-r-md);
-            padding: 12px 16px;
-          }
 
-          .station-left {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            min-width: 0;
-          }
 
-          .station-card .btn-row { margin-left: auto; }
 
-          .conf-banner { flex-wrap: wrap; }
-          .conf-banner > button { margin-left: auto; white-space: nowrap; }
 
-          /* Narrow cards: call buttons get their own full-width row (v2.11.29) */
-          @container (max-width: 400px) {
-            .station-card .btn-row { width: 100%; margin-left: 0; }
-            .station-card .btn-row > button { flex: 1; justify-content: center; }
-            .conf-banner > button { width: 100%; justify-content: center; }
-          }
 
           .indicator {
             width: 10px;
@@ -4429,22 +4403,7 @@ class ChatAssistantCard extends HTMLElement {
             border-color: rgba(168, 85, 247, 0.4);
           }
 
-          .nabu-info-bar {
-            margin-top: 14px;
-            background: var(--ca-surface-1);
-            border: 1px dashed var(--ca-border);
-            border-radius: var(--ca-r-md);
-            padding: 10px 14px;
-            font-size: var(--ca-fs-xs);
-          }
 
-          .remote-banner {
-            margin-top: 14px;
-            background: rgba(59, 130, 246, 0.08);
-            border: 1px solid rgba(59, 130, 246, 0.2);
-            border-radius: var(--ca-r-md);
-            padding: 12px 14px;
-          }
 
           .loopback-status { font-size: 0.8rem; margin-top: 8px; color: var(--ca-primary); }
           .loopback-status:empty { display: none; }
@@ -4543,30 +4502,12 @@ class ChatAssistantCard extends HTMLElement {
           .form-input:focus {
             border-color: var(--ca-primary);
           }
-          .role-pill {
-            font-size: 0.65rem;
-            background: rgba(234, 179, 8, 0.2);
-            color: #ca8a04;
-            border: 1px solid rgba(234, 179, 8, 0.4);
-            padding: 2px 6px;
-            border-radius: var(--ca-r-sm);
-            font-weight: 600;
-          }
 
           .dnd-active {
             background: rgba(168, 85, 247, 0.28) !important;
             border-color: #a855f7 !important;
             color: #a855f7 !important;
             font-weight: 700;
-          }
-          .dnd-badge {
-            font-size: 0.65rem;
-            background: rgba(168, 85, 247, 0.2);
-            color: #c084fc;
-            border: 1px solid rgba(168, 85, 247, 0.4);
-            padding: 2px 6px;
-            border-radius: var(--ca-r-sm);
-            font-weight: 600;
           }
           .dsp-row {
             display: flex;
@@ -4610,39 +4551,9 @@ class ChatAssistantCard extends HTMLElement {
             pointer-events: none;
           }
 
-          .tabs-row {
-            display: flex;
-            gap: 6px;
-            margin-bottom: 14px;
-            background: var(--ca-surface-2);
-            padding: 4px;
-            border-radius: var(--ca-r-md);
-          }
 
-          .tab-btn {
-            flex: 1;
-            padding: 7px 12px;
-            background: none;
-            color: var(--ca-subtext);
-            font-size: var(--ca-fs-xs);
-            border-radius: var(--ca-r-sm);
-            justify-content: center;
-            white-space: nowrap;
-            min-width: 0;
-          }
 
-          /* Narrow cards: tabs drop their icons so labels stay on one line */
-          @container (max-width: 400px) {
-            .tab-btn { padding: 7px 6px; }
-            .tab-btn > ha-icon { display: none !important; }
-          }
 
-          .tab-btn.active {
-            background: var(--ca-bg);
-            color: var(--ca-text);
-            font-weight: 700;
-            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
-          }
 
           /* History entry: name keeps its room, status/buttons wrap below (v2.11.30) */
           .hist-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
@@ -4759,10 +4670,6 @@ class ChatAssistantCard extends HTMLElement {
           .room-pill.green { background: rgba(16, 185, 129, 0.14); color: #059669; border-color: rgba(16, 185, 129, 0.35); }
           .history-badge.quick_reply { background: rgba(59, 130, 246, 0.18); color: #60a5fa; }
 
-          .btn-row {
-            display: flex;
-            gap: 8px;
-          }
 
           button {
             cursor: pointer;
@@ -5323,31 +5230,6 @@ class ChatAssistantCard extends HTMLElement {
             pointer-events: none;
             z-index: 2;
           }
-          .conf-banner {
-            border: 1px solid rgba(59, 130, 246, 0.35);
-            background: linear-gradient(135deg, rgba(59, 130, 246, 0.12), rgba(16, 185, 129, 0.08));
-            border-radius: var(--ca-r-md);
-            padding: 12px 14px;
-            margin-bottom: 12px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 10px;
-          }
-          .conf-banner-icon {
-            width: 38px;
-            height: 38px;
-            border-radius: var(--ca-r-md);
-            background: rgba(59, 130, 246, 0.2);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: var(--ca-fs-lg);
-            flex-shrink: 0;
-          }
-          .pulse-green {
-            animation: pulse-green-border 2s infinite;
-          }
           @keyframes pulse-green-border {
             0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); }
             70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
@@ -5639,7 +5521,7 @@ class ChatAssistantCard extends HTMLElement {
           <button class="ca-quick-tile ring" id="btnBroadcastCall">
             <span class="ca-quick-icon"><ha-icon icon="mdi:bullhorn-outline"></ha-icon></span>
             <span class="ca-quick-title">Rundruf</span>
-            <span class="ca-quick-sub">Alle anrufen, wer zuerst abnimmt, spricht</span>
+            <span class="ca-quick-sub">Alle Stationen klingeln</span>
           </button>
         ` : ''}
       </div>
@@ -8212,7 +8094,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.11.51 geladen ',
+    '%c CHATASSISTANT %c v2.11.52 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

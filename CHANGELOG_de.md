@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.52] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **Protokolle doppelt in der Liste:** Beim allerersten Protokoll nach dem Update stand das gerade gespeicherte Gespräch zweimal im Reiter Protokolle.
+* Ältere Protokolle heißen nicht mehr „Hauskonferenz hauskonferenz“.
+
+### 🧹 Aufgeräumt
+* Rund 4 KB nicht mehr genutzte Stile der alten Startseite entfernt; Kachel *Rundruf* mit kürzerem Text.
+* Neuer Ablauftest `tests/test_transcript_flow.py`: Konferenz mit drei Stationen, früh Verlassen, Chat im Gespräch, Protokoll-Liste mit Rechten, KI-Auswertung.
+
+---
+
 ## [2.11.51] - 2026-12-02
 
 ### 🎨 Design

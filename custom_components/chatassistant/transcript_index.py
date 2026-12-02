@@ -27,6 +27,15 @@ _LINE_RE = re.compile(r"^\[(\d\d:\d\d:\d\d|--:--:--)\] ([^:]+): (.*)$")
 _HEAD_TIME_RE = re.compile(r" – (\d\d\.\d\d\.\d{4} \d\d:\d\d)$")
 
 
+def _tidy_title(head: str) -> str:
+    """Drop the doubled word older files have ("Hauskonferenz hauskonferenz")."""
+    words: list[str] = []
+    for word in head.split():
+        if not words or word.lower() != words[-1].lower():
+            words.append(word)
+    return " ".join(words) or "Gespräch"
+
+
 def _scan_files(directory: Path) -> list[dict[str, Any]]:
     """Describe transcript files that predate the index (blocking)."""
     found: list[dict[str, Any]] = []
@@ -53,7 +62,7 @@ def _scan_files(directory: Path) -> list[dict[str, Any]]:
         found.append(
             {
                 "filename": path.name,
-                "title": head.strip() or "Gespräch",
+                "title": _tidy_title(head),
                 "started": started,
                 "ended": mtime,
                 "lines": len(spoken),
@@ -101,6 +110,8 @@ class TranscriptIndex:
     async def async_add(self, item: dict[str, Any]) -> None:
         """Record a newly saved transcript."""
         items = await self._async_items()
+        # The very first load scans the folder and may already hold this file
+        items[:] = [old for old in items if old.get("filename") != item.get("filename")]
         items.insert(0, item)
         del items[TRANSCRIPT_MAX_FILES:]
         self._store.async_delay_save(self._data, 1)

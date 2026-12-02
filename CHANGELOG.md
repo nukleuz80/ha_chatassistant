@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.52] - 2026-12-02
+
+### 🐛 Bug fixes
+* **Transcripts listed twice:** the very first transcript after the update showed up twice in the Protokolle tab.
+* Older transcripts are no longer titled "Hauskonferenz hauskonferenz".
+
+### 🧹 Cleanup
+* Removed about 4 KB of styles left over from the old start page; shorter text on the *Rundruf* tile.
+* New flow test `tests/test_transcript_flow.py`: conference of three stations, leaving early, chatting during the call, transcript list with permissions, AI processing.
+
+---
+
 ## [2.11.51] - 2026-12-02
 
 ### 🎨 Design

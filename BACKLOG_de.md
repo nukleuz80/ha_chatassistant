@@ -89,6 +89,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Fehler** | **Mitschreiben auf dem iPhone, Telegram-Besucherfoto** | Fehlersuche | `v2.11.49` | ✅ Erledigt |
 | **P2 – Feature** | **Gesprächsverlauf, Teilprotokoll beim Verlassen, KI-Auswertung** | Transkription | `v2.11.50` | ✅ Erledigt |
 | **P1 – Design** | **Startseite im WashData-Stil, Reiter Protokolle, Download-Formate, Protokoll-Verlust beim Chatten** | Design / Transkription | `v2.11.51` | ✅ Erledigt |
+| **P1 – Fehler** | **Protokolle doppelt in der Liste, alte Titel doppelt, Aufräumen + Ablauftest** | Transkription | `v2.11.52` | ✅ Erledigt |
 | **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔴 Offen |
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |
 | **P3 – Messenger** | **Discord-Bot-Modul** | Eigenes Modul über einen Discord-Bot (Alternative zur Matrix-Bridge) | – | 🔴 Offen |
