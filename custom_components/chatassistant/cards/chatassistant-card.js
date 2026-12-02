@@ -957,12 +957,12 @@ class WebRTCManager {
         return !!info && info.pc === pc;
       };
       if ((state === 'failed' || state === 'closed') && current()) {
-        this._onRemoteStreamEnded(peerId);
+        this._onRemoteStreamEnded(peerId, 'failed');
       } else if (state === 'disconnected') {
         // Often only a short Wi-Fi hiccup that recovers by itself
         setTimeout(() => {
           if (current() && (pc.connectionState === 'disconnected' || pc.connectionState === 'failed')) {
-            this._onRemoteStreamEnded(peerId);
+            this._onRemoteStreamEnded(peerId, 'failed');
           }
         }, 8000);
       }
@@ -2149,7 +2149,7 @@ class ChatAssistantCard extends HTMLElement {
           }
         }
       },
-      (peerId) => this._onRemoteStreamEnded(peerId)
+      (peerId, why) => this._onRemoteStreamEnded(peerId, why)
     );
 
     this._transcription = new TranscriptionEngine({
@@ -2859,11 +2859,20 @@ class ChatAssistantCard extends HTMLElement {
     this._updateView();
   }
 
-  _onRemoteStreamEnded(peerId) {
+  _onRemoteStreamEnded(peerId, why = 'closed') {
     if (this._isConference) {
       this._remoteStreams.delete(peerId);
       this._updateView();
       this._bindMediaElements();
+      return;
+    }
+    // 1:1 call whose media connection broke down for good (after the grace
+    // time for Wi-Fi hiccups): end it instead of leaving a frozen picture.
+    // Matters most for room calls, where no server notices (v2.11.32)
+    // Only a real breakdown – closing it ourselves reports 'closed'
+    if (why === 'failed' && this._call && this._call.state === 'connected') {
+      caToast(this.shadowRoot, `Verbindung zu ${this._call.peerName || 'der Gegenstelle'} abgebrochen.`, 'error');
+      this._terminateCall();
     }
   }
 
