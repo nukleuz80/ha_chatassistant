@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.33] - 2026-12-02
+
+### 🐛 Bug fixes
+* **Room-code call rang forever:** if the friend didn't answer (tablet off, tab in the background), both sides kept ringing – unlike calls inside the house there is no Home Assistant timer here. It now stops after 45 seconds like at home: the caller sees "Niemand hat abgenommen." and "Nicht erreicht" in the history, the friend gets "Verpasst".
+
+---
+
 ## [2.11.32] - 2026-12-02
 
 ### 🐛 Bug fixes

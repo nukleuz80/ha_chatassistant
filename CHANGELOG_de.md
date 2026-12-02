@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.33] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **Raum-Code-Anruf klingelte endlos:** Nahm der Kumpel nicht ab (Tablet aus, Tab im Hintergrund), klingelte es bei beiden Seiten ohne Ende – anders als bei Anrufen im Haus gibt es hier keinen Home-Assistant-Zeitgeber. Jetzt hört es wie im Haus nach 45 Sekunden auf: Der Anrufer sieht „Niemand hat abgenommen.“ und „Nicht erreicht“ im Verlauf, beim Kumpel steht „Verpasst“.
+
+---
+
 ## [2.11.32] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen

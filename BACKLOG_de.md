@@ -70,6 +70,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Fehler** | **Verlauf und Reiter auf dem Handy** | Fehlersuche | `v2.11.30` | ✅ Erledigt |
 | **P2 – Bedienung** | **Hinweis, wenn die Gegenseite auflegt oder die Verbindung verliert** | Fehlersuche | `v2.11.31` | ✅ Erledigt |
 | **P1 – Fehler** | **Gespräch hing nach Verbindungsabbruch (v. a. Raum-Code)** | Fehlersuche | `v2.11.32` | ✅ Erledigt |
+| **P2 – Fehler** | **Raum-Code-Anruf klingelte endlos** | Fehlersuche | `v2.11.33` | ✅ Erledigt |
 | **P2 – Transkription** | **Zustimmung vor dem Mitschreiben** | Beide Seiten stimmen zu, bevor transkribiert wird (Idee aus Antigravitys Entwurf) | – | 📋 Offen |
 | **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔴 Offen |
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |
