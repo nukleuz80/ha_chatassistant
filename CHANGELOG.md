@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.19] - 2026-12-02
+
+### 🎨 Usability
+* **Easier to read history:** calls from today and yesterday show as "today" and "yesterday" (German labels), calls of the past week with the weekday. The length now reads "42 s" or "3:05 Min." instead of "185s".
+
+---
+
 ## [2.11.18] - 2026-12-02
 
 ### 🎨 Design

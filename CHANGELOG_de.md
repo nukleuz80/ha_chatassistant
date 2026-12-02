@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.19] - 2026-12-02
+
+### 🎨 Bedienung
+* **Verlauf leichter lesbar:** Anrufe von heute und gestern stehen als „Heute“ und „Gestern“ in der Liste, Anrufe der letzten Woche mit Wochentag. Die Dauer heißt jetzt „42 s“ oder „3:05 Min.“ statt „185s“.
+
+---
+
 ## [2.11.18] - 2026-12-02
 
 ### 🎨 Design
