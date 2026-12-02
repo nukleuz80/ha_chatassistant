@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.37] - 2026-12-02
+
+### 🐛 Bug fixes
+* **Call chat closed by itself:** when any other station went online or offline during a call, the card rebuilt the whole call view – the chat closed, a half-typed message was lost and the videos had to restart. During a call the station list is now updated quietly and drawn after hanging up.
+
+---
+
 ## [2.11.36] - 2026-12-02
 
 ### 🐛 Bug fixes

@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.37] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **Chat im Gespräch klappte von selbst zu:** Ging während eines Gesprächs irgendeine andere Station online oder offline, baute die Karte die ganze Gesprächsansicht neu auf – der Chat schloss sich, halb getippter Text war weg und die Videobilder mussten neu anlaufen. Die Stationsliste wird während eines Gesprächs jetzt nur still aktualisiert und nach dem Auflegen gezeichnet.
+
+---
+
 ## [2.11.36] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen
