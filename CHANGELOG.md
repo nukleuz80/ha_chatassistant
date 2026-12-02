@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.2] - 2026-12-02
+
+### 🐛 Fixes
+* **History: "not reached" instead of "missed".** When you called and nobody answered, your own history said "missed" as if you had missed a call.
+* **Ring-all:** the history now names the station that picked up instead of "all stations". The backend files subtitles sent to "all" after pick-up under the right call, so nothing is missing in the transcript.
+* Only admins can delete saved transcripts.
+
+---
+
 ## [2.11.1] - 2026-12-02
 
 ### 🐛 Fixes

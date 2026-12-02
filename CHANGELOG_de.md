@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.2] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **Verlauf: „Nicht erreicht“ statt „Verpasst“.** Rief man selbst an und niemand nahm ab, stand bei einem selbst „Verpasst“, als hätte man einen Anruf verpasst.
+* **Rundruf:** Im Verlauf steht jetzt die Station, die abgenommen hat, statt „Alle Stationen (Rundumruf)“. Das Backend ordnet Untertitel an „alle“ nach dem Abnehmen dem richtigen Gespräch zu, damit nichts im Protokoll fehlt.
+* Gespeicherte Protokolle löschen dürfen nur Admins.
+
+---
+
 ## [2.11.1] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen
