@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.23] - 2026-12-02
+
+### 🐛 Bug fixes
+* **Length of answered calls:** the tablet that answered a call never showed a call length in its history, because the start time was only taken on the caller's side. Both sides now show how long the call lasted – in the snapshot dialog too, in the new format ("3:05 Min.").
+
+---
+
 ## [2.11.22] - 2026-12-02
 
 ### 🎨 Design

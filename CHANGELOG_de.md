@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.23] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **Dauer angenommener Anrufe:** Auf dem Tablet, das einen Anruf angenommen hat, stand im Verlauf nie eine Gesprächsdauer, weil die Startzeit nur beim Anrufer gemessen wurde. Jetzt zeigen beide Seiten, wie lange gesprochen wurde – auch im Schnappschuss-Dialog im neuen Format („3:05 Min.“).
+
+---
+
 ## [2.11.22] - 2026-12-02
 
 ### 🎨 Design
