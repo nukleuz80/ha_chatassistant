@@ -3624,6 +3624,13 @@ class ChatAssistantCard extends HTMLElement {
           .history-badge.missed { background: rgba(239, 68, 68, 0.18); color: var(--ca-red); }
           .history-badge.rejected { background: rgba(245, 158, 11, 0.18); color: #d97706; }
           .history-badge.no_answer { background: var(--ca-surface-2); color: var(--ca-subtext); }
+          .room-pill {
+            display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+            padding: 2px 8px; border-radius: 999px; font-size: 0.68rem; font-weight: 600;
+            background: rgba(168, 85, 247, 0.12); color: #9333ea;
+            border: 1px solid rgba(168, 85, 247, 0.3);
+          }
+          .room-pill.green { background: rgba(16, 185, 129, 0.14); color: #059669; border-color: rgba(16, 185, 129, 0.35); }
           .history-badge.quick_reply { background: rgba(59, 130, 246, 0.18); color: #60a5fa; }
 
           .btn-row {
@@ -4164,7 +4171,7 @@ class ChatAssistantCard extends HTMLElement {
           <div class="station-list">
             <div style="display: flex; justify-content: flex-end; margin-bottom: 4px;">
               <button id="btnOpenAudioModal" style="background: none; border: none; color: var(--ca-primary); font-size: 0.75rem; cursor: pointer; padding: 0;">
-                <ha-icon icon="mdi:tune-vertical"></ha-icon> Audio-DSP & Mikrofon-Test
+                <ha-icon icon="mdi:tune-vertical"></ha-icon> Mikrofon & Ton testen
               </button>
             </div>
             ${window.isSecureContext === false ? `
@@ -4204,7 +4211,7 @@ class ChatAssistantCard extends HTMLElement {
               <div class="remote-banner" style="border: 1px dashed rgba(168, 85, 247, 0.45); background: rgba(168, 85, 247, 0.06); margin-bottom: 12px;">
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
                   <div style="font-size: 0.82rem; font-weight: 600; color: #c084fc;">
-                    <ha-icon class="ca-i" icon="mdi:shield-key-outline"></ha-icon> Anonymer Raum-Code & Magic Invite
+                    <ha-icon class="ca-i" icon="mdi:shield-key-outline"></ha-icon> Freunde per Raum-Code
                   </div>
                   <span class="room-pill">Keine URL nötig</span>
                 </div>
@@ -4223,7 +4230,7 @@ class ChatAssistantCard extends HTMLElement {
                 <div>
                   <div style="font-weight: 600; font-size: 0.88rem; display: flex; align-items: center; gap: 6px;">
                     Hauskonferenz
-                    <span class="room-pill" style="background: rgba(16, 185, 129, 0.2); color: #34d399; border-color: rgba(16, 185, 129, 0.35);">WebRTC Mesh</span>
+                    <span class="room-pill green">Im ganzen Haus</span>
                   </div>
                   <div id="confBannerSub" style="font-size: 0.75rem; color: var(--ca-subtext);">
                     ${this._activeConferenceParticipants > 0 ? `🟢 ${this._activeConferenceParticipants} Station(en) im Gespräch` : 'Alle Tablets & Stationen gleichzeitig verbinden'}
@@ -4400,7 +4407,7 @@ class ChatAssistantCard extends HTMLElement {
           <div class="modal-backdrop" id="roomModalBackdrop">
             <div class="modal-box">
               <div class="modal-title">
-                <span><ha-icon class="ca-i" icon="mdi:shield-key-outline"></ha-icon> Anonymer Raum & Magic Invite</span>
+                <span><ha-icon class="ca-i" icon="mdi:shield-key-outline"></ha-icon> Freunde per Raum-Code</span>
                 <button id="btnCloseRoomModal" style="background: none; border: none; color: white; font-size: 1.2rem; cursor: pointer; padding: 2px 6px;"><ha-icon icon="mdi:close"></ha-icon></button>
               </div>
               <div class="modal-desc">
@@ -4452,7 +4459,7 @@ class ChatAssistantCard extends HTMLElement {
           <div class="modal-backdrop" id="audioModalBackdrop">
             <div class="modal-box">
               <div class="modal-title">
-                <span><ha-icon class="ca-i" icon="mdi:tune-vertical"></ha-icon> Audio-DSP & Mikrofon-Kalibrierung</span>
+                <span><ha-icon class="ca-i" icon="mdi:tune-vertical"></ha-icon> Mikrofon & Ton einstellen</span>
                 <button id="btnCloseAudioModal" style="background: none; border: none; color: white; font-size: 1.2rem; cursor: pointer; padding: 2px 6px;"><ha-icon icon="mdi:close"></ha-icon></button>
               </div>
               <div class="modal-desc">
