@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.28] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **Kopfzeile auf dem Handy:** In schmalen Karten stand „Nicht stören aus“ auf drei Zeilen, und der Stationsname wurde am Rand abgeschnitten. Die Kopfzeile bricht jetzt sauber um; unter 400 px Kartenbreite zeigt der Knopf nur die Glocke (Vorlesetext bleibt „Nicht stören an/aus“).
+* **Stationsname einheitlich:** Nach dem Umschalten von „Nicht stören“ wechselte das Ortssymbol vor dem Stationsnamen zu einem 📍-Emoji. Jetzt bleibt es das gleiche Symbol.
+
+---
+
 ## [2.11.27] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen

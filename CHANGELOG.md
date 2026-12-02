@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.28] - 2026-12-02
+
+### 🐛 Bug fixes
+* **Header on phones:** in narrow cards "Nicht stören aus" took three lines and the station name was cut off at the edge. The header now wraps cleanly; below 400 px card width the button shows just the bell (screen readers still hear "Nicht stören an/aus").
+* **Consistent station name:** after toggling do-not-disturb the location icon in front of the station name turned into a 📍 emoji. It now stays the same icon.
+
+---
+
 ## [2.11.27] - 2026-12-02
 
 ### 🐛 Bug fixes
