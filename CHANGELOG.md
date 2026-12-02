@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.21] - 2026-12-02
+
+### 🎨 Usability
+* **Clearer room code dialog:** instead of "own peer role: 1 (one station must be 1, the other 2)" it shows "you: side 1 · buddy: side 2". The invitation text, hints and room display also talk about "sides". Both input fields have the same height.
+* **README:** the room code guide names the buttons as they are labelled in the card.
+
+---
+
 ## [2.11.20] - 2026-12-02
 
 ### 🎨 Design

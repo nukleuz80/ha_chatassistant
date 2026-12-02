@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.21] - 2026-12-02
+
+### 🎨 Bedienung
+* **Raum-Code-Dialog verständlicher:** Statt „Eigene Peer-Rolle: 1 (Eine Station muss 1, die andere 2 sein)“ steht dort „Du: Seite 1 · Kumpel: Seite 2“. Einladungstext, Hinweise und Raumanzeige sprechen ebenfalls von „Seite“. Beide Eingabefelder sind gleich hoch.
+* **README:** Die Anleitung für Raum-Codes nennt die Knöpfe so, wie sie in der Karte heißen.
+
+---
+
 ## [2.11.20] - 2026-12-02
 
 ### 🎨 Design
