@@ -233,7 +233,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
     });
     back.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') finish(false);
-      if (ev.key === 'Enter' && ev.target.tagName !== 'BUTTON') finish(true);
+      if (ev.key === 'Enter' && !ev.isComposing && ev.target.tagName !== 'BUTTON') finish(true);
     });
     root.appendChild(back);
     (field || back.querySelector('[data-act="ok"]')).focus();
@@ -1920,6 +1920,10 @@ class ChatOverlay {
 
   renderMessages(listElement) {
     if (!listElement) return;
+    if (!this._messages.length) {
+      listElement.innerHTML = '<div class="chat-empty">Noch keine Nachrichten. Schreib etwas oder schick ein Foto.</div>';
+      return;
+    }
     listElement.innerHTML = this._messages.map((m) => {
       let badge = '';
       if (m.platform === 'telegram') {
@@ -4010,7 +4014,8 @@ class ChatAssistantCard extends HTMLElement {
             position: absolute;
             top: 0;
             right: 0;
-            width: 290px;
+            width: min(290px, 100%);
+            box-sizing: border-box;
             height: 100%;
             background: rgba(18, 19, 21, 0.96);
             backdrop-filter: blur(16px);
@@ -4107,13 +4112,43 @@ class ChatAssistantCard extends HTMLElement {
 
           .chat-bottom input[type="text"] {
             flex: 1;
+            min-width: 0;
             background: rgba(255, 255, 255, 0.08);
             border: 1px solid rgba(255, 255, 255, 0.14);
             border-radius: var(--ca-r-lg);
             padding: 7px 12px;
+            min-height: 40px;
+            box-sizing: border-box;
             color: white;
             outline: none;
             font-size: var(--ca-fs-sm);
+          }
+
+          .chat-empty {
+            margin: auto;
+            padding: 16px;
+            text-align: center;
+            font-size: var(--ca-fs-sm);
+            color: rgba(255, 255, 255, 0.55);
+          }
+
+          .chat-bottom input[type="text"]:focus {
+            border-color: var(--primary-color, #3b82f6);
+          }
+
+          /* Touch targets in the call chat (v2.11.27) */
+          .chat-top button,
+          .chat-bottom button {
+            min-width: 40px;
+            min-height: 40px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+          }
+
+          /* iOS zooms into inputs below 16px */
+          @media (pointer: coarse) {
+            .chat-bottom input[type="text"] { font-size: 16px; }
           }
 
           /* Multi-Party Conference Grid Layout */
@@ -5100,7 +5135,7 @@ class ChatAssistantCard extends HTMLElement {
               <div class="chat-bottom">
                 <input type="file" id="fileInput" accept="image/*" style="display: none;" />
                 <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto aufnehmen / senden" aria-label="Foto aufnehmen / senden"><ha-icon icon="mdi:camera"></ha-icon></button>
-                <input type="text" id="chatInput" placeholder="Nachricht an alle …" />
+                <input type="text" id="chatInput" placeholder="Nachricht an alle …" aria-label="Nachricht an alle" enterkeyhint="send" autocomplete="off" />
                 <button id="btnSend" class="btn-video" style="padding: 7px 11px;" title="Senden" aria-label="Senden"><ha-icon icon="mdi:send"></ha-icon></button>
               </div>
             </div>
@@ -5147,7 +5182,7 @@ class ChatAssistantCard extends HTMLElement {
               <div class="chat-bottom">
                 <input type="file" id="fileInput" accept="image/*" style="display: none;" />
                 <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto aufnehmen / senden" aria-label="Foto aufnehmen / senden"><ha-icon icon="mdi:camera"></ha-icon></button>
-                <input type="text" id="chatInput" placeholder="Nachricht …" />
+                <input type="text" id="chatInput" placeholder="Nachricht …" aria-label="Nachricht" enterkeyhint="send" autocomplete="off" />
                 <button id="btnSend" class="btn-video" style="padding: 7px 11px;" title="Senden" aria-label="Senden"><ha-icon icon="mdi:send"></ha-icon></button>
               </div>
             </div>
@@ -5204,7 +5239,8 @@ class ChatAssistantCard extends HTMLElement {
           }
         };
         input.onkeydown = (e) => {
-          if (e.key === 'Enter') sendBtn.click();
+          // Not while a keyboard suggestion/IME is still composing (v2.11.27)
+          if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) sendBtn.click();
         };
       }
 
@@ -6272,6 +6308,7 @@ class ChatAssistantMessenger extends HTMLElement {
         .composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--divider-color, rgba(127,127,127,.25));
           background: var(--card-background-color, #1c1c1c); }
         textarea:focus { outline: none; border-color: var(--primary-color); }
+        @media (pointer: coarse) { textarea, .msg-search { font-size: 16px; } }
         textarea { flex: 1; resize: none; min-height: 44px; box-sizing: border-box; max-height: 140px; padding: 11px 14px; border-radius: var(--ca-r-lg); border: 1px solid var(--divider-color, rgba(127,127,127,.3));
           background: var(--secondary-background-color, transparent); color: inherit; font: inherit; line-height: 1.3; }
         .send { width: 44px; height: 44px; border: none; border-radius: 50%; background: var(--primary-color); color: var(--text-primary-color, #fff);
