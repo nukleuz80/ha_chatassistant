@@ -55,6 +55,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Fehler** | **Fotos aus der Dateiauswahl kommen an, Grenzen für Stations-Chat** | Fehlersuche | `v2.11.15` | ✅ Erledigt |
 | **P1 – Sicherheit** | **Chat nur zwischen Gesprächspartnern** | Fehlersuche | `v2.11.16` | ✅ Erledigt |
 | **P1 – Sicherheit** | **Untertitel nur zwischen Gesprächspartnern** | Fehlersuche | `v2.11.17` | ✅ Erledigt |
+| **P3 – Design** | **Klarerer Stationsstatus (Farbe, Klingelt, Konferenz)** | Fehlersuche | `v2.11.18` | ✅ Erledigt |
 | **P2 – Transkription** | **Zustimmung vor dem Mitschreiben** | Beide Seiten stimmen zu, bevor transkribiert wird (Idee aus Antigravitys Entwurf) | – | 📋 Offen |
 | **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔴 Offen |
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |

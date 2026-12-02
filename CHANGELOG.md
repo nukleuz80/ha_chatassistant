@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.18] - 2026-12-02
+
+### 🎨 Design
+* **Clearer station status:** the dot in front of a station in a call is now amber instead of red – red stays "do not disturb". Instead of always "in a call" the list shows "ringing" and "in the house conference".
+* **"Test microphone & sound"** is properly aligned and has a large enough touch target.
+
+---
+
 ## [2.11.17] - 2026-12-02
 
 ### 🔒 Security

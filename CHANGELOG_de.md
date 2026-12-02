@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.18] - 2026-12-02
+
+### 🎨 Design
+* **Klarerer Stationsstatus:** Der Punkt vor einer Station ist bei laufendem Gespräch jetzt gelb statt rot – Rot bleibt „Bitte nicht stören“. Statt pauschal „Im Gespräch“ zeigt die Liste „Klingelt gerade“ und „In der Hauskonferenz“.
+* **„Mikrofon & Ton testen“** ist sauber ausgerichtet und hat eine ausreichend große Tippfläche.
+
+---
+
 ## [2.11.17] - 2026-12-02
 
 ### 🔒 Sicherheit
