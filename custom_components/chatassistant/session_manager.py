@@ -1523,6 +1523,51 @@ class SessionManager:
             self.hass, CALL_RING_TIMEOUT, _ring_timeout
         )
 
+    def _start_remote_ring_timer(self) -> None:
+        """Stop ringing for a partner call whose hangup never arrived."""
+        self._cancel_ring_timer(REMOTE_PARTNER_ID)
+
+        @callback
+        def _remote_ring_timeout(_now: Any) -> None:
+            self._ring_timers.pop(REMOTE_PARTNER_ID, None)
+            ringing = [
+                s
+                for s in self._stations.values()
+                if not s.is_remote
+                and s.status == STATUS_RINGING
+                and s.current_peer_id == REMOTE_PARTNER_ID
+            ]
+            if not ringing:
+                return
+            _LOGGER.debug("Partner call not answered, ending it")
+            for station in ringing:
+                station.status = STATUS_IDLE
+                station.current_peer_id = None
+                self.send_to_station(
+                    station.station_id,
+                    {
+                        "event_type": "call_ended",
+                        "sender_id": REMOTE_PARTNER_ID,
+                        "reason": "no_answer",
+                    },
+                )
+            remote = self.get_station(REMOTE_PARTNER_ID)
+            if remote:
+                remote.status = STATUS_IDLE
+            self.hass.async_create_task(
+                self.async_send_to_remote(
+                    "call_reject",
+                    {"callee_id": REMOTE_PARTNER_ID, "reason": "no_answer"},
+                    target_url=remote.remote_url if remote else None,
+                )
+            )
+            self.broadcast_station_list()
+
+        # A little longer than the partner's own timeout, which normally wins
+        self._ring_timers[REMOTE_PARTNER_ID] = async_call_later(
+            self.hass, CALL_RING_TIMEOUT + 15, _remote_ring_timeout
+        )
+
     def _cancel_ring_timer(self, station_id: str) -> None:
         """Cancel a pending ring timeout."""
         if unsub := self._ring_timers.pop(station_id, None):
@@ -1986,6 +2031,7 @@ class SessionManager:
                 )
 
             self.broadcast_station_list()
+            self._start_remote_ring_timer()
             return {"status": "ringing", "session_id": session_id}
 
         if action == "call_answer":
