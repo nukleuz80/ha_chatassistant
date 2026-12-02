@@ -16,7 +16,7 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 ## [2.11.1] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen
-* **Chat vom Partner-Home-Assistant wird geprüft.** Text und Bild wurden ungeprüft an alle Stationen weitergereicht. Jetzt nur noch Text bis 4000 Zeichen und Bilder (JPEG/PNG/WebP) bis 5 MB. Die Chatzeilen des Partners stehen jetzt auch im Gesprächsprotokoll, wie die eigenen.
+* **Chat vom Partner-Home-Assistant wird geprüft.** Text und Bild wurden ungeprüft an alle Stationen weitergereicht. Jetzt nur noch Text bis 2000 Zeichen und Bilder (JPEG/PNG/WebP) bis 3 MB. Die Chatzeilen des Partners stehen jetzt auch im Gesprächsprotokoll, wie die eigenen.
 * **„Verlauf leeren“ fragt nach.** Ein Fehltipp löschte bisher den ganzen Anrufverlauf samt Schnappschüssen und Zusammenfassungen.
 * **Einheitliche Hinweise auch im Messenger:** gleiche Gestaltung wie im Rest der Karte, mit Schließen-Knopf, über dem Eingabefeld.
 * Ein eigener Kartentitel mit Sonderzeichen wird korrekt angezeigt.
