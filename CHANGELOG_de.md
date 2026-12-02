@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.11] - 2026-12-02
+
+### 🎨 Helles Design
+* **Schließen-Knopf sichtbar:** In den Dialogen „Freunde per Raum-Code“, „Mikrofon & Ton einstellen“ und beim Besucherfoto war das X weiß auf weißem Grund und damit unsichtbar. Jetzt passt es sich dem Design an, hat eine größere Tippfläche und eine Beschriftung für Screenreader.
+* Echoprobe, Rollen-Zeile und Nabu-Casa-Adresse nutzen die Flächenfarbe des Designs statt fest dunkler Kästen; die Download-Schaltfläche beim Besucherfoto ist im hellen Design lesbar.
+* Der Status der Echoprobe kommt ohne Emojis aus, und unter dem Knopf bleibt kein leerer Platz mehr.
+* „Senden“ und „Chat schließen“ im Gesprächs-Chat sind für Screenreader beschriftet.
+
+---
+
 ## [2.11.10] - 2026-12-02
 
 ### 🌍 Bedienung

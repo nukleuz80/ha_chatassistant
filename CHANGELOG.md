@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.11] - 2026-12-02
+
+### 🎨 Light themes
+* **Close button visible:** in the dialogs for room codes, microphone & sound and the visitor photo the X was white on white and therefore invisible. It now follows the theme, has a larger touch target and a screen reader label.
+* The loopback test, the role row and the Nabu Casa address use the theme's surface colour instead of fixed dark boxes; the download button on the visitor photo is readable in light themes.
+* The loopback status no longer uses emoji, and no empty space is left under the button.
+* "Send" and "Close chat" in the call chat have screen reader labels.
+
+---
+
 ## [2.11.10] - 2026-12-02
 
 ### 🌍 Usability

@@ -48,6 +48,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1 – Privacy** | **AI summary only to participants** | Bug hunt | `v2.11.8` | ✅ Done |
 | **P3 – Design** | **MDI instead of emoji, connection check as notice** | Bug hunt | `v2.11.9` | ✅ Done |
 | **P2 – Usability** | **Services translated, notice for over-long messages** | Bug hunt | `v2.11.10` | ✅ Done |
+| **P2 – Design** | **Dialogs readable in light themes (close X, surfaces)** | Bug hunt | `v2.11.11` | ✅ Done |
 | **P2 – Transcription** | **Consent before transcribing** | Both sides agree before the call is transcribed (idea from Antigravity's draft) | – | 📋 Open |
 | **P2 – Transcription** | **Test transcription on real devices** | Captions in the Android/iOS app, Firefox and on the wall tablet in a real call (echo, volume, latency) | – | 🔴 Open |
 | **P3 – Messenger** | **Matrix: encrypted rooms** | E2EE with a crypto store (vodozemac/matrix-nio), device verification | – | 🔴 Open |
