@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.15] - 2026-12-02
+
+### 🐛 Bug fixes
+* **Photos in the call chat did not arrive:** a picture from the file picker was sent unchanged. Phone photos (several MB, often HEIC) and GIFs never showed on the other side, without notice. The picture is now shrunk to a JPEG of at most 1280 px first (usually under 300 KB). A format the browser cannot read is reported.
+
+### 🔒 Security
+* Chat messages between stations have the same limits as the partner's: text up to 4000 characters, pictures only as JPEG, PNG or WebP of sane size.
+* Visitor snapshots are only stored when they really are JPEG data, and are served with `nosniff`.
+
+---
+
 ## [2.11.14] - 2026-12-02
 
 ### 🐛 Bug fixes

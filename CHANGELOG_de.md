@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.15] - 2026-12-02
+
+### 🐛 Fehlerbehebung
+* **Fotos im Gesprächs-Chat kamen nicht an:** Ein Bild aus der Dateiauswahl ging unverändert raus. Handyfotos (mehrere MB, oft HEIC) und GIFs zeigte die Gegenseite nie an, ohne Hinweis. Jetzt wird das Bild vorher auf ein JPEG mit höchstens 1280 px verkleinert (meist unter 300 KB). Ein Format, das der Browser nicht lesen kann, meldet die Karte.
+
+### 🔒 Sicherheit
+* Chatnachrichten zwischen Stationen haben dieselben Grenzen wie die des Partners: Text bis 4000 Zeichen, Bilder nur als JPEG, PNG oder WebP in vernünftiger Größe.
+* Besucherfotos werden nur gespeichert, wenn es wirklich JPEG-Daten sind, und mit `nosniff` ausgeliefert.
+
+---
+
 ## [2.11.14] - 2026-12-02
 
 ### 🐛 Fehlerbehebung
