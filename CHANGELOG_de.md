@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.36] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **Stumm-Knopf zeigte „Mikrofon an“, obwohl stumm:** Änderte sich während eines Gesprächs die Stationsliste (z. B. eine andere Station ging online), baute die Karte die Gesprächsansicht neu auf, und Stumm- und Kamera-Knopf sprangen optisch auf „an“ – das Mikrofon blieb aber stumm. Beide Knöpfe werden jetzt immer aus dem tatsächlichen Zustand gezeichnet.
+
+### 🎨 Bedienung
+* Stumm- und Kamera-Knopf sagen Screenreadern, ob sie gedrückt sind („Mikrofon ist stumm – einschalten“).
+
+---
+
 ## [2.11.35] - 2026-12-02
 
 ### 🎨 Bedienung

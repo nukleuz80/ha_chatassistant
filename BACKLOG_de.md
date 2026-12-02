@@ -73,6 +73,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Fehler** | **Raum-Code-Anruf klingelte endlos** | Fehlersuche | `v2.11.33` | ✅ Erledigt |
 | **P3 – Fehler** | **Raum-Anruf endet, wenn der Kumpel den Raum verlässt** | Fehlersuche | `v2.11.34` | ✅ Erledigt |
 | **P3 – Bedienung** | **Eingehender Anruf: Warnungsdialog und Fokus auf Annehmen** | Barrierefreiheit | `v2.11.35` | ✅ Erledigt |
+| **P2 – Fehler** | **Stumm-Knopf zeigte nach Neuaufbau „Mikrofon an“** | Fehlersuche | `v2.11.36` | ✅ Erledigt |
 | **P2 – Transkription** | **Zustimmung vor dem Mitschreiben** | Beide Seiten stimmen zu, bevor transkribiert wird (Idee aus Antigravitys Entwurf) | – | 📋 Offen |
 | **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔴 Offen |
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |

@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.36] - 2026-12-02
+
+### 🐛 Bug fixes
+* **Mute button showed "mic on" while muted:** when the station list changed during a call (e.g. another station came online), the card rebuilt the call view and the mute and camera buttons jumped back to "on" – while the mic stayed muted. Both buttons are now always drawn from the real state.
+
+### 🎨 Usability
+* Mute and camera buttons tell screen readers whether they are pressed ("Mikrofon ist stumm – einschalten").
+
+---
+
 ## [2.11.35] - 2026-12-02
 
 ### 🎨 Usability
