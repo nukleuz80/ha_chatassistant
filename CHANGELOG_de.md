@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.8] - 2026-12-02
+
+### 🔒 Datenschutz
+* **KI-Zusammenfassung nur bei den Beteiligten.** Die Zusammenfassung eines Gesprächs ging bisher an jedes Tablet im Haus. Unbeteiligte Stationen hängten sie an ihren eigenen letzten Anruf und überschrieben dabei sogar eine vorhandene Zusammenfassung. Jetzt bekommen sie nur die Stationen des Gesprächs, jeweils mit dem Namen des Gegenübers.
+* Die Karte ordnet eine Zusammenfassung nur einem Anruf der letzten 15 Minuten ohne eigene Zusammenfassung zu, nie einem älteren.
+
+---
+
 ## [2.11.7] - 2026-12-02
 
 ### 🔒 Sicherheit

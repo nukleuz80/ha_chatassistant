@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.8] - 2026-12-02
+
+### 🔒 Privacy
+* **AI summary only for the people in the call.** A call summary used to go to every tablet in the house. Uninvolved stations attached it to their own last call and even overwrote an existing summary. Now only the stations of the call get it, each with the other side's name.
+* The card files a summary only under a call from the last 15 minutes that has none yet, never under an older one.
+
+---
+
 ## [2.11.7] - 2026-12-02
 
 ### 🔒 Security
