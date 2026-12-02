@@ -2439,8 +2439,7 @@ class ChatAssistantCard extends HTMLElement {
         if (this._isConference) {
           if (this._webrtc) this._webrtc.closePeer(event.peer_id);
           this._remoteStreams.delete(event.peer_id);
-          this._updateView();
-          this._bindMediaElements();
+          this._syncConferenceGrid();
         }
         break;
 
@@ -2837,9 +2836,8 @@ class ChatAssistantCard extends HTMLElement {
       // that stream, only add a tile for peers without one yet
       if (!this._remoteStreams.has(peerId)) {
         this._remoteStreams.set(peerId, { stream: null, peerName });
-        this._updateView();
       }
-      this._bindMediaElements();
+      this._syncConferenceGrid();
     } catch (err) {
       console.error('[ChatAssistant] Error accepting conference peer offer:', err);
     }
@@ -2889,8 +2887,7 @@ class ChatAssistantCard extends HTMLElement {
   _onRemoteStreamEnded(peerId, why = 'closed') {
     if (this._isConference) {
       this._remoteStreams.delete(peerId);
-      this._updateView();
-      this._bindMediaElements();
+      this._syncConferenceGrid();
       return;
     }
     // 1:1 call whose media connection broke down for good (after the grace
@@ -3149,6 +3146,38 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
+  _confTileHtml(pid, info) {
+    return `
+                <div class="conf-tile" id="tile-${this._escape(pid)}">
+                  <video class="conf-video" id="video-${this._escape(pid)}" autoplay playsinline></video>
+                  <div class="conf-tile-badge"><ha-icon class="ca-i" icon="mdi:account"></ha-icon> ${this._escape(info.peerName || pid)}</div>
+                </div>`;
+  }
+
+  // Add/remove only the tiles that changed, so a peer joining or leaving
+  // does not close the chat or restart every video (v2.11.39)
+  _syncConferenceGrid() {
+    const grid = this.shadowRoot.getElementById('conferenceGrid');
+    if (!grid) {
+      this._updateView();
+      this._bindMediaElements();
+      return;
+    }
+    grid.querySelectorAll('.conf-tile:not(.conf-local-tile)').forEach((tile) => {
+      if (!this._remoteStreams.has(tile.id.slice(5))) tile.remove();
+    });
+    this._remoteStreams.forEach((info, pid) => {
+      if (this.shadowRoot.getElementById(`tile-${pid}`)) return;
+      const tpl = document.createElement('template');
+      tpl.innerHTML = this._confTileHtml(pid, info).trim();
+      grid.appendChild(tpl.content.firstElementChild);
+    });
+    grid.className = `conference-grid count-${Math.min(this._remoteStreams.size + 1, 6)}`;
+    const count = this.shadowRoot.getElementById('confCount');
+    if (count) count.textContent = String(this._remoteStreams.size + 1);
+    this._bindMediaElements();
+  }
+
   _onRemoteStream(arg1, arg2, arg3) {
     let peerId, stream, peerName;
     if (arg2) {
@@ -3163,8 +3192,7 @@ class ChatAssistantCard extends HTMLElement {
     if (this._isConference) {
       this._remoteStreams.set(peerId, { stream, peerName: peerName || peerId });
       if (this._confPeers) this._confPeers.add(peerName || peerId);
-      this._updateView();
-      this._bindMediaElements();
+      this._syncConferenceGrid();
     } else {
       this._remoteStream = stream;
       this._bindMediaElements();
@@ -5229,7 +5257,7 @@ class ChatAssistantCard extends HTMLElement {
       if (this._isConference) {
         container.innerHTML = `
           <div class="stage conference-stage">
-            <div class="e2ee-tag"><ha-icon class="ca-i" icon="mdi:lock"></ha-icon> DTLS-SRTP E2EE Mesh • Hauskonferenz (${this._remoteStreams.size + 1} Stationen)</div>
+            <div class="e2ee-tag"><ha-icon class="ca-i" icon="mdi:lock"></ha-icon> DTLS-SRTP E2EE Mesh • Hauskonferenz (<span id="confCount">${this._remoteStreams.size + 1}</span> Stationen)</div>
             ${this._mediaNoticeHtml()}
             <div class="door-toast" id="doorToast" style="display: none;"><ha-icon class="ca-i" icon="mdi:lock-open-variant"></ha-icon> Haustür entriegelt! ✓</div>
             <div class="door-toast" id="snapToast" style="display: none; background: rgba(30, 64, 175, 0.9);"><ha-icon class="ca-i" icon="mdi:camera-iris"></ha-icon> Schnappschuss archiviert! ✓</div>
@@ -5239,12 +5267,7 @@ class ChatAssistantCard extends HTMLElement {
                 <video class="conf-video" id="localVideo" autoplay playsinline muted></video>
                 <div class="conf-tile-badge"><ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._stationName)} (Ich)</div>
               </div>
-              ${Array.from(this._remoteStreams.entries()).map(([pid, info]) => `
-                <div class="conf-tile" id="tile-${pid}">
-                  <video class="conf-video" id="video-${pid}" autoplay playsinline></video>
-                  <div class="conf-tile-badge"><ha-icon class="ca-i" icon="mdi:account"></ha-icon> ${this._escape(info.peerName || pid)}</div>
-                </div>
-              `).join('')}
+              ${Array.from(this._remoteStreams.entries()).map(([pid, info]) => this._confTileHtml(pid, info)).join('')}
             </div>
 
             <div class="subtitles-box" id="subtitlesContainer"></div>
