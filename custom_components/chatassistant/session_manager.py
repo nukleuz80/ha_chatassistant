@@ -555,8 +555,10 @@ class SessionManager:
         text = event.data.get("text") or event.data.get("message")
         if not text:
             return
-        platform = str(event.data.get("platform", "system")).lower()
-        sender = str(event.data.get("sender") or platform.capitalize())
+        # Fired by automations or webhooks: keep it to plain, bounded strings
+        text = str(text)[:4000]
+        platform = str(event.data.get("platform", "system")).lower()[:32]
+        sender = str(event.data.get("sender") or platform.capitalize())[:64]
         self.broadcast_chat_message(text=text, sender_name=sender, platform=platform)
 
     def broadcast_chat_message(
