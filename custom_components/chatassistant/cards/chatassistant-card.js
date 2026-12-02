@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.11.43
+ * Version: 2.11.44
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -3225,6 +3225,7 @@ class ChatAssistantCard extends HTMLElement {
       this._remoteStreams.set(peerId, { stream, peerName: peerName || peerId });
       if (this._confPeers) this._confPeers.add(peerName || peerId);
       this._syncConferenceGrid();
+      this._scheduleVideoCheck(peerId);
     } else {
       this._remoteStream = stream;
       this._bindMediaElements();
@@ -3289,6 +3290,84 @@ class ChatAssistantCard extends HTMLElement {
         this._showUnmuteHint(videoEl);
       });
     });
+  }
+
+  // A remote tile that stays black: say so in the tile and write what the
+  // browser actually receives to the HA log for debugging (v2.11.44)
+  _scheduleVideoCheck(peerId, delay = 7000) {
+    if (!this._videoChecks) this._videoChecks = new Set();
+    if (this._videoChecks.has(peerId)) return;
+    this._videoChecks.add(peerId);
+    setTimeout(() => this._videoChecks.delete(peerId), delay + 100);
+    setTimeout(() => this._checkRemoteVideo(peerId).catch((err) =>
+      console.warn('[ChatAssistant] Video check failed:', err)), delay);
+  }
+
+  async _checkRemoteVideo(peerId) {
+    if (!this._isConference || !this._remoteStreams.has(peerId)) return;
+    const videoEl = this.shadowRoot.getElementById(`video-${peerId}`);
+    if (!videoEl || videoEl.videoWidth > 0) {
+      const old = videoEl && videoEl.parentElement.querySelector('.conf-diag');
+      if (old) old.remove();
+      return;
+    }
+    const info = this._remoteStreams.get(peerId) || {};
+    const peer = this._webrtc && this._webrtc._peers.get(peerId);
+    const diag = {
+      version: '2.11.44',
+      ua: navigator.userAgent,
+      peer: info.peerName || peerId,
+      hasStream: !!info.stream,
+      tracks: info.stream ? info.stream.getTracks().map((t) =>
+        `${t.kind}:${t.readyState}${t.muted ? ':muted' : ''}${t.enabled ? '' : ':disabled'}`) : [],
+      srcObject: !!videoEl.srcObject,
+      paused: videoEl.paused,
+      readyState: videoEl.readyState,
+      conn: peer ? peer.pc.connectionState : 'no-peer',
+      ice: peer ? peer.pc.iceConnectionState : '',
+      signaling: peer ? peer.pc.signalingState : '',
+      transceivers: peer ? peer.pc.getTransceivers().map((t) =>
+        `${t.receiver.track ? t.receiver.track.kind : '?'}:${t.currentDirection || t.direction}`) : [],
+    };
+    if (peer) {
+      try {
+        const stats = await peer.pc.getStats();
+        const codecs = {};
+        stats.forEach((r) => { if (r.type === 'codec') codecs[r.id] = r.mimeType; });
+        stats.forEach((r) => {
+          if (r.type === 'inbound-rtp' && (r.kind || r.mediaType) === 'video') {
+            diag.inVideo = {
+              bytes: r.bytesReceived, packets: r.packetsReceived,
+              decoded: r.framesDecoded, dropped: r.framesDropped,
+              codec: codecs[r.codecId] || '', w: r.frameWidth, h: r.frameHeight,
+            };
+          }
+          if (r.type === 'outbound-rtp' && (r.kind || r.mediaType) === 'video') {
+            diag.outVideoBytes = r.bytesSent;
+          }
+        });
+      } catch (e) {
+        diag.statsError = String(e);
+      }
+    }
+    const tile = videoEl.parentElement;
+    if (tile && !tile.querySelector('.conf-diag')) {
+      const el = document.createElement('div');
+      el.className = 'conf-diag';
+      el.textContent = diag.inVideo && diag.inVideo.bytes > 0
+        ? 'Bild kommt an, wird aber nicht angezeigt'
+        : 'Kein Bild von dieser Station empfangen';
+      tile.appendChild(el);
+    }
+    console.warn('[ChatAssistant] Remote video black:', diag);
+    if (this._hass) {
+      this._hass.callService('system_log', 'write', {
+        message: `ChatAssistant: remote video black ${JSON.stringify(diag)}`,
+        level: 'warning',
+        logger: 'custom_components.chatassistant.card',
+      }).catch(() => {});
+    }
+    if (videoEl.paused) this._ensurePlaying(videoEl);
   }
 
   _showUnmuteHint(videoEl) {
@@ -4425,7 +4504,7 @@ class ChatAssistantCard extends HTMLElement {
           .conference-stage {
             position: relative;
             width: 100%;
-            height: 480px;
+            height: 560px;
             background: #0d0f12;
             border-radius: var(--ca-radius);
             overflow: hidden;
@@ -4440,6 +4519,8 @@ class ChatAssistantCard extends HTMLElement {
             box-sizing: border-box;
             width: 100%;
             height: 100%;
+            /* Room for the lock tag on top and the action bar below */
+            padding: 44px 8px 84px;
           }
           .conference-grid.count-1 {
             grid-template-columns: 1fr;
@@ -4475,6 +4556,27 @@ class ChatAssistantCard extends HTMLElement {
             align-items: center;
             justify-content: center;
             transition: border-color 0.2s ease, box-shadow 0.2s ease;
+          }
+          /* The own tile is a normal grid tile, not the 1:1 call's
+             corner preview (v2.11.44) */
+          .conf-local-tile #localVideo {
+            position: static;
+            width: 100%;
+            height: 100%;
+            border: none;
+            border-radius: 0;
+            box-shadow: none;
+          }
+          .conf-diag {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            max-width: 85%;
+            text-align: center;
+            font-size: 13px;
+            color: rgba(255, 255, 255, 0.75);
+            pointer-events: none;
           }
           .conf-video {
             width: 100%;
@@ -7076,7 +7178,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.11.43 geladen ',
+    '%c CHATASSISTANT %c v2.11.44 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

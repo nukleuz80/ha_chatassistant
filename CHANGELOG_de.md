@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.44] - 2026-12-02
+
+### 🐛 Fehlerbehebung
+* **Eigenes Bild in der Konferenz als volle Kachel:** Das eigene Bild klebte als kleines Vorschaubild oben rechts in seiner Kachel (Stil aus dem Einzelgespräch). Die Knopfleiste verdeckt die untere Kachel nicht mehr.
+* **Diagnose für schwarze Kacheln:** Bleibt das Bild einer Station schwarz, steht das in der Kachel, und die Karte schreibt Verbindungs- und Empfangsdaten ins HA-Protokoll.
+
+---
+
 ## [2.11.43] - 2026-12-02
 
 ### 🐛 Fehlerbehebung

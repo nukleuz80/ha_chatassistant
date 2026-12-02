@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.44] - 2026-12-02
+
+### 🐛 Bug fixes
+* **Own picture as a full tile in the conference:** The own picture stuck as a small preview in the top right of its tile (style of the 1:1 call). The action bar no longer covers the lower tile.
+* **Diagnostics for black tiles:** If a station's picture stays black, the tile says so and the card writes connection and receive data to the HA log.
+
+---
+
 ## [2.11.43] - 2026-12-02
 
 ### 🐛 Bug fixes
