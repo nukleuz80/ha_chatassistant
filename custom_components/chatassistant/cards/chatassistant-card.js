@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.13.3
+ * Version: 2.14.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -2782,6 +2782,10 @@ class ChatAssistantCard extends HTMLElement {
         if (!this._call) this._updateView();
         break;
 
+      case 'friend_added':
+        caToast(this.shadowRoot, `${event.name || 'Ein Freund'} hat deine Einladung angenommen.`, 'success', 6000);
+        break;
+
       case 'stations_updated':
         const mine = (event.stations || []).find((s) => s.station_id === this._stationId);
         if (mine && mine.name) this._myLabel = mine.name;
@@ -3935,7 +3939,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.13.3',
+      version: '2.14.0',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -5863,6 +5867,8 @@ class ChatAssistantCard extends HTMLElement {
 
   _startTabHtml(localStations) {
     const n = this._activeConferenceParticipants || 0;
+    const plain = this._stations.filter((s) => !s.friend_id);
+    const friends = this._stations.filter((s) => s.friend_id);
     const roomPartner = this._roomId ? `
       <div class="ca-row room">
         <div class="indicator ${this._roomPartnerOnline ? '' : (this._roomRelayBroken ? 'busy' : 'offline')}"></div>
@@ -5894,14 +5900,14 @@ class ChatAssistantCard extends HTMLElement {
         ` : ''}
       </div>
       ${this._lastTranscriptHtml()}
-      <div class="ca-section-title"><span>Stationen</span><span>${this._stations.length + (this._roomId ? 1 : 0)}</span></div>
+      <div class="ca-section-title"><span>Stationen</span><span>${plain.length + (this._roomId ? 1 : 0)}</span></div>
       <div class="ca-list">
         ${roomPartner}
-        ${this._stations.length === 0 && !this._roomId ? `
+        ${plain.length === 0 && !this._roomId ? `
           <div class="ca-empty"><ha-icon icon="mdi:tablet-cellphone"></ha-icon>
             <div>Noch keine weitere Station online.</div>
             <small>Öffne das Dashboard auf einem zweiten Gerät; es erscheint dann hier.</small></div>
-        ` : this._stations.map((s) => {
+        ` : plain.map((s) => {
           const st = this._stationState(s);
           const busy = s.status !== 'idle';
           return `
@@ -5917,7 +5923,113 @@ class ChatAssistantCard extends HTMLElement {
             </div>
           </div>`;
         }).join('')}
+      </div>
+      ${this._friendsHtml(friends)}`;
+  }
+
+  // Friends: other Home Assistants saved by invite code (v2.14.0)
+  _friendsHtml(friends) {
+    const rows = friends.map((s) => {
+      const st = this._stationState(s);
+      const off = s.status !== 'idle' || !s.online;
+      const name = this._escape(s.name);
+      return `
+        <div class="ca-row">
+          <div class="indicator ${st.cls}"></div>
+          <div class="ca-row-main">
+            <div class="ca-row-name">${name} <span class="remote-pill"><ha-icon class="ca-i" icon="mdi:${s.shared ? 'account-group' : 'account'}"></ha-icon> ${s.shared ? 'Gemeinsam' : 'Nur ich'}</span></div>
+            <div class="ca-row-sub">${st.text}</div>
+          </div>
+          <div class="ca-row-actions">
+            <button class="ca-icon-btn" data-audio="${this._escape(s.station_id)}" data-name="${name}" ${off ? 'disabled' : ''} title="Sprachanruf" aria-label="Sprachanruf an ${name}"><ha-icon icon="mdi:phone"></ha-icon></button>
+            <button class="ca-icon-btn primary" data-video="${this._escape(s.station_id)}" data-name="${name}" ${off ? 'disabled' : ''} title="Videoanruf" aria-label="Videoanruf an ${name}"><ha-icon icon="mdi:video"></ha-icon></button>
+            <button class="ca-icon-btn" data-friend-menu="${this._escape(s.friend_id)}" title="Mehr" aria-label="Mehr zu ${name}"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
+          </div>
+        </div>`;
+    }).join('');
+    return `
+      <div class="ca-section-title"><span>Freunde</span><button class="ca-link" id="btnAddFriend"><ha-icon class="ca-i" icon="mdi:account-plus-outline"></ha-icon> Hinzufügen</button></div>
+      <div class="ca-list">
+        ${rows || `<div class="ca-empty"><ha-icon icon="mdi:account-heart-outline"></ha-icon>
+          <div>Noch keine Freunde.</div>
+          <small>Lade jemanden mit einem eigenen Home Assistant und ChatAssistant ein. Danach reicht ein Tipp zum Anrufen.</small></div>`}
       </div>`;
+  }
+
+  async _addFriend() {
+    const root = this.shadowRoot;
+    const what = await caDialog(root, {
+      title: 'Freund hinzufügen',
+      message: 'Einer von euch erstellt einen Einladungscode, der andere gibt ihn ein. Der Code gilt 24 Stunden und nur einmal.',
+      confirmText: 'Weiter',
+      options: [
+        { value: 'invite', label: 'Einladungscode erstellen' },
+        { value: 'accept', label: 'Einladungscode eingeben' },
+      ],
+    });
+    if (!what) return;
+    const scope = await caDialog(root, {
+      title: 'Für wen?',
+      message: 'Eigene Freunde siehst nur du, auf allen deinen Geräten. Gemeinsame Kontakte sehen alle im Haus.',
+      confirmText: 'Weiter',
+      options: [
+        { value: 'me', label: 'Nur für mich' },
+        { value: 'shared', label: 'Gemeinsame Kontakte' },
+      ],
+    });
+    if (!scope) return;
+    const shared = scope === 'shared';
+    try {
+      if (what === 'invite') {
+        const res = await this._hass.callWS({ type: 'chatassistant/friends/invite', shared });
+        const copy = await caDialog(root, {
+          title: 'Einladungscode',
+          message: 'Schick diesen Code deinem Freund (z. B. per Messenger). Er gibt ihn in seiner ChatAssistant-Karte unter Freunde → Hinzufügen → „Einladungscode eingeben“ ein.',
+          pre: res.code,
+          confirmText: 'Kopieren',
+          cancelText: 'Schließen',
+        });
+        if (copy) await caCopy(root, res.code, 'Einladungscode');
+      } else {
+        const code = await caDialog(root, {
+          title: 'Einladungscode eingeben',
+          confirmText: 'Freund speichern',
+          input: { placeholder: 'CAF1.…' },
+        });
+        if (!code) return;
+        const res = await this._hass.callWS({ type: 'chatassistant/friends/accept', code, shared });
+        caToast(root, `${res.friend.name} ist jetzt dein Freund.`, 'success');
+      }
+    } catch (err) {
+      caToast(root, (err && err.message) || 'Das hat nicht geklappt.', 'error', 7000);
+    }
+  }
+
+  async _friendMenu(friendId) {
+    const root = this.shadowRoot;
+    const st = this._stations.find((s) => s.friend_id === friendId);
+    if (!st) return;
+    const options = [{ value: 'rename', label: 'Umbenennen' }];
+    if (!st.shared) options.push({ value: 'share', label: 'In gemeinsame Kontakte verschieben' });
+    options.push({ value: 'remove', label: 'Entfernen' });
+    const act = await caDialog(root, { title: st.name, confirmText: 'Weiter', options });
+    if (!act) return;
+    try {
+      if (act === 'rename') {
+        const name = await caDialog(root, { title: 'Umbenennen', confirmText: 'Speichern', input: { value: st.device_name || st.name } });
+        if (name) await this._hass.callWS({ type: 'chatassistant/friends/update', friend_id: friendId, name });
+      } else if (act === 'share') {
+        if (await caDialog(root, { title: 'Gemeinsam nutzen?', message: `${st.name} sehen dann alle im Haus, und Anrufe klingeln überall. Zurück geht es nicht.`, confirmText: 'Verschieben' })) {
+          await this._hass.callWS({ type: 'chatassistant/friends/update', friend_id: friendId, shared: true });
+        }
+      } else if (act === 'remove') {
+        if (await caDialog(root, { title: 'Freund entfernen?', message: `${st.name} wird hier und beim anderen Home Assistant gelöscht. Für neue Anrufe braucht ihr wieder einen Einladungscode.`, confirmText: 'Entfernen', danger: true })) {
+          await this._hass.callWS({ type: 'chatassistant/friends/remove', friend_id: friendId });
+        }
+      }
+    } catch (err) {
+      caToast(root, (err && err.message) || 'Das hat nicht geklappt.', 'error', 7000);
+    }
   }
 
   _txTitle(item) {
@@ -6317,7 +6429,7 @@ class ChatAssistantCard extends HTMLElement {
       }
 
       const localStations = this._stations.filter((s) => !s.is_remote);
-      const remoteStations = this._stations.filter((s) => s.is_remote);
+      const remoteStations = this._stations.filter((s) => s.is_remote && !s.friend_id);
 
       container.innerHTML = `
         ${this._homeHtml(localStations, remoteStations)}
@@ -6541,6 +6653,11 @@ class ChatAssistantCard extends HTMLElement {
 
       container.querySelectorAll('[data-video]').forEach((btn) => {
         btn.onclick = () => this._startCall(btn.dataset.video, btn.dataset.name, 'video');
+      });
+      const addFriend = this.shadowRoot.getElementById('btnAddFriend');
+      if (addFriend) addFriend.onclick = () => this._addFriend();
+      container.querySelectorAll('[data-friend-menu]').forEach((btn) => {
+        btn.onclick = () => this._friendMenu(btn.dataset.friendMenu);
       });
       container.querySelectorAll('[data-audio]').forEach((btn) => {
         btn.onclick = () => this._startCall(btn.dataset.audio, btn.dataset.name, 'audio');
@@ -6992,6 +7109,7 @@ class ChatAssistantCard extends HTMLElement {
     if (s.status === 'ringing') return { cls: 'busy', text: 'Klingelt gerade' };
     if (s.status === 'conference') return { cls: 'busy', text: 'In der Hauskonferenz' };
     if (s.status && s.status !== 'idle') return { cls: 'busy', text: 'Im Gespräch' };
+    if (s.friend_id) return s.online ? { cls: '', text: 'Online' } : { cls: 'offline', text: 'Nicht erreichbar' };
     if (!(s.last_seen > 0)) return { cls: 'offline', text: 'Nicht erreichbar' };
     return { cls: '', text: s.is_remote ? 'Remote Online' : 'Bereit' };
   }
@@ -8507,7 +8625,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.13.3 geladen ',
+    '%c CHATASSISTANT %c v2.14.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

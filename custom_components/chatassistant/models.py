@@ -29,6 +29,10 @@ class StationInfo:
     # Home Assistant user behind the connection, shown next to the device (v2.13.0)
     user_name: str | None = None
     show_user: bool = True
+    # Home Assistant user id (local stations) or owner of a personal friend (v2.14.0)
+    user_id: str | None = None
+    friend_id: str | None = None
+    online: bool = True
 
     @property
     def label(self) -> str:
@@ -53,7 +57,14 @@ class StationInfo:
             "remote_provider": self.remote_provider,
             "dnd": self.dnd,
             "conference_id": self.conference_id,
+            "friend_id": self.friend_id,
+            "shared": self.friend_id is not None and self.user_id is None,
+            "online": self.online,
         }
+
+    def visible_to(self, user_id: str | None) -> bool:
+        """Personal friends are listed only for their owner."""
+        return self.friend_id is None or self.user_id is None or self.user_id == user_id
 
 
 @dataclass

@@ -4,18 +4,22 @@ from __future__ import annotations
 import asyncio
 import base64
 from collections.abc import Callable
+from datetime import timedelta
 import hashlib
 import hmac
 import logging
+import secrets
 import time
 from typing import Any
+
+import aiohttp
 
 from homeassistant.components import websocket_api
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 
 from .announce import async_announce, in_quiet_time, render_text
 from .call_media import (
@@ -88,6 +92,16 @@ from .const import (
 )
 from .transcript_index import PREVIEW_LINES, TranscriptIndex
 from .transcripts import format_transcript, save_transcript
+from .friends import (
+    FRIEND_STATION_PREFIX,
+    INVITE_TTL,
+    Friend,
+    FriendStore,
+    clean_name,
+    clean_url,
+    decode_invite,
+    encode_invite,
+)
 from .models import CallSession, StationInfo
 
 _LOGGER = logging.getLogger(__name__)
@@ -129,6 +143,11 @@ class SessionManager:
         self.hass = hass
         self._stations: dict[str, StationInfo] = {}
         self._sessions: dict[str, CallSession] = {}
+        # Friends: saved partner instances, each with its own secret (v2.14.0)
+        self.friends = FriendStore(hass)
+        self._friends_loaded = False
+        self._friend_ping_unsub: CALLBACK_TYPE | None = None
+        self._refused_friends: set[str] = set()
         self._conferences: dict[str, set[str]] = {}
 
         # Remote Federation Config (Multi-Provider & Relay v2.1.0)
@@ -932,6 +951,7 @@ class SessionManager:
         connection: websocket_api.ActiveConnection,
         dnd: bool = False,
         user_name: str | None = None,
+        user_id: str | None = None,
     ) -> StationInfo:
         """Register a new station or reconnect an existing one."""
         old = self._stations.get(station_id)
@@ -952,6 +972,7 @@ class SessionManager:
             status=STATUS_DND if dnd else STATUS_IDLE,
             user_name=(user_name or "").strip()[:64] or None,
             show_user=self.show_user_name,
+            user_id=user_id,
         )
         self._stations[station_id] = station
         _LOGGER.debug("Station registered: %s (%s)", name, station_id)
@@ -1102,16 +1123,19 @@ class SessionManager:
             self._stations[station_id].subscription_id = sub_id
             self.send_to_station(
                 station_id,
-                {"event_type": "stations_updated", "stations": self.list_stations()},
+                {
+                    "event_type": "stations_updated",
+                    "stations": self.list_stations(self._stations[station_id].user_id),
+                },
             )
 
     def get_station(self, station_id: str) -> StationInfo | None:
         """Retrieve station info by ID."""
         return self._stations.get(station_id)
 
-    def list_stations(self) -> list[dict[str, Any]]:
-        """List all registered stations, including active remote partners."""
-        return [s.to_dict() for s in self._stations.values()]
+    def list_stations(self, user_id: str | None = None) -> list[dict[str, Any]]:
+        """List the stations a user may see; personal friends only for their owner."""
+        return [s.to_dict() for s in self._stations.values() if s.visible_to(user_id)]
 
     def send_to_station(self, station_id: str, event_data: dict[str, Any]) -> bool:
         """Deliver a signaling event directly to a local station's WebSocket."""
@@ -1127,13 +1151,15 @@ class SessionManager:
 
     def broadcast_station_list(self) -> None:
         """Broadcast updated station directory and notify HA entity platform."""
-        stations = self.list_stations()
+        by_user: dict[str | None, list[dict[str, Any]]] = {}
         for station in self._stations.values():
             if not station.is_remote and station.subscription_id is not None and station.connection:
+                if station.user_id not in by_user:
+                    by_user[station.user_id] = self.list_stations(station.user_id)
                 station.connection.send_message(
                     websocket_api.event_message(
                         station.subscription_id,
-                        {"event_type": "stations_updated", "stations": stations},
+                        {"event_type": "stations_updated", "stations": by_user[station.user_id]},
                     )
                 )
 
@@ -1181,28 +1207,50 @@ class SessionManager:
     ) -> dict[str, Any] | None:
         """Deliver signaling event via HTTPS to remote endpoint (Nabu Casa, Cloudflare, Tailscale)."""
         queueable = action not in ("ping", "poll_signals")
+        url_base = (target_url or self.remote_url).rstrip("/")
+        friend = self.friends.by_url(url_base) if url_base else None
+        if friend is not None:
+            # A friend has its own secret and never polls (v2.14.0)
+            return await self._async_post_remote(
+                url_base, friend.secret, action, payload, timeout, queueable=False
+            )
         if queueable and self._partner_polling():
             # The partner cannot be reached directly but fetches its signals
             # from us every few seconds: hand them over through the queue.
             self._queue_partner_signal(action, payload)
             return {"status": "queued"}
-        url_base = (target_url or self.remote_url).rstrip("/")
         if not url_base:
             _LOGGER.warning("No remote URL configured to send action '%s'", action)
             return None
+        return await self._async_post_remote(
+            url_base, self.shared_secret, action, payload, timeout, queueable
+        )
 
+    async def _async_post_remote(
+        self,
+        url_base: str,
+        secret: str,
+        action: str,
+        payload: dict[str, Any],
+        timeout: float,
+        queueable: bool,
+        quiet: bool = False,
+    ) -> dict[str, Any] | None:
+        """POST one signal to a partner's remote_signal endpoint."""
+        log = _LOGGER.debug if quiet else _LOGGER.warning
         endpoint = f"{url_base}/api/chatassistant/remote_signal"
         headers = {
             "Content-Type": "application/json",
-            HEADER_AUTH_KEY: self.shared_secret,
+            HEADER_AUTH_KEY: secret,
         }
-        if self.cf_client_id and self.cf_client_secret:
+        # Cloudflare Access keys belong to the configured partner only
+        if self.cf_client_id and self.cf_client_secret and url_base == self.remote_url:
             headers["CF-Access-Client-Id"] = self.cf_client_id
             headers["CF-Access-Client-Secret"] = self.cf_client_secret
 
         body = {
             "action": action,
-            "secret": self.shared_secret,
+            "secret": secret,
             "sender_nabu_url": self.get_my_nabu_url(),
             "remote_provider": self.remote_provider,
             **payload,
@@ -1215,7 +1263,10 @@ class SessionManager:
             ) as resp:
                 if resp.status == 200:
                     return await resp.json()
-                _LOGGER.warning(
+                if resp.status == 401:
+                    log("Remote signal '%s' to %s was refused (401)", action, endpoint)
+                    return {"status": "unauthorized"}
+                log(
                     "Remote signal '%s' to %s returned HTTP %d",
                     action,
                     endpoint,
@@ -1234,7 +1285,7 @@ class SessionManager:
                     )
                 self._poll_partner_online = False
                 return None
-            _LOGGER.warning(
+            log(
                 "Failed to send remote signal '%s' to %s: %s",
                 action,
                 endpoint,
@@ -1369,7 +1420,7 @@ class SessionManager:
 
         callee = self.get_station(callee_id)
 
-        if not callee:
+        if not callee or not callee.visible_to(caller.user_id if caller else None):
             return False, f"Zielstation '{callee_id}' ist nicht erreichbar."
 
         # Check for multi-party conference mesh calling
@@ -1725,19 +1776,19 @@ class SessionManager:
             self.hass, CALL_RING_TIMEOUT, _ring_timeout
         )
 
-    def _start_remote_ring_timer(self) -> None:
+    def _start_remote_ring_timer(self, rid: str = REMOTE_PARTNER_ID) -> None:
         """Stop ringing for a partner call whose hangup never arrived."""
-        self._cancel_ring_timer(REMOTE_PARTNER_ID)
+        self._cancel_ring_timer(rid)
 
         @callback
         def _remote_ring_timeout(_now: Any) -> None:
-            self._ring_timers.pop(REMOTE_PARTNER_ID, None)
+            self._ring_timers.pop(rid, None)
             ringing = [
                 s
                 for s in self._stations.values()
                 if not s.is_remote
                 and s.status == STATUS_RINGING
-                and s.current_peer_id == REMOTE_PARTNER_ID
+                and s.current_peer_id == rid
             ]
             if not ringing:
                 return
@@ -1749,24 +1800,24 @@ class SessionManager:
                     station.station_id,
                     {
                         "event_type": "call_ended",
-                        "sender_id": REMOTE_PARTNER_ID,
+                        "sender_id": rid,
                         "reason": "no_answer",
                     },
                 )
-            remote = self.get_station(REMOTE_PARTNER_ID)
+            remote = self.get_station(rid)
             if remote:
                 remote.status = STATUS_IDLE
             self.hass.async_create_task(
                 self.async_send_to_remote(
                     "call_reject",
-                    {"callee_id": REMOTE_PARTNER_ID, "reason": "no_answer"},
+                    {"callee_id": rid, "reason": "no_answer"},
                     target_url=remote.remote_url if remote else None,
                 )
             )
             self.broadcast_station_list()
 
         # A little longer than the partner's own timeout, which normally wins
-        self._ring_timers[REMOTE_PARTNER_ID] = async_call_later(
+        self._ring_timers[rid] = async_call_later(
             self.hass, CALL_RING_TIMEOUT + 15, _remote_ring_timeout
         )
 
@@ -2366,30 +2417,253 @@ class SessionManager:
             "duration": float(duration) if isinstance(duration, (int, float)) else None,
         }
 
-    async def async_handle_remote_signal(self, data: dict[str, Any]) -> dict[str, Any]:
-        """Process incoming signaling request received via HTTP from remote partner."""
+    # ---------- Friends (v2.14.0) ----------
+
+    async def async_setup_friends(self) -> None:
+        """Load the friends once, list them and check now and then who is online."""
+        if not self._friends_loaded:
+            await self.friends.async_load()
+            self._friends_loaded = True
+        self.sync_friend_stations()
+        if self._friend_ping_unsub is None:
+            self._friend_ping_unsub = async_track_time_interval(
+                self.hass, self._async_ping_friends, timedelta(minutes=5)
+            )
+        self.hass.async_create_task(self._async_ping_friends())
+
+    def sync_friend_stations(self) -> None:
+        """Mirror the saved friends into the station list."""
+        wanted = {f.station_id: f for f in self.friends.friends.values()}
+        for station_id in [
+            sid for sid in self._stations if sid.startswith(FRIEND_STATION_PREFIX)
+        ]:
+            if station_id not in wanted:
+                self._stations.pop(station_id, None)
+        for station_id, friend in wanted.items():
+            station = self._stations.get(station_id)
+            if station is None:
+                self._stations[station_id] = StationInfo(
+                    station_id=station_id,
+                    name=friend.name,
+                    is_remote=True,
+                    remote_url=friend.url,
+                    remote_provider="friend",
+                    status=STATUS_IDLE,
+                    friend_id=friend.friend_id,
+                    user_id=friend.owner,
+                    online=False,
+                )
+            else:
+                station.name = friend.name
+                station.remote_url = friend.url
+                station.user_id = friend.owner
+        self.broadcast_station_list()
+
+    async def _async_ping_friends(self, _now: Any = None) -> None:
+        """Ask every friend at once whether it is reachable."""
+        friends = [
+            f for f in self.friends.friends.values() if f.friend_id not in self._refused_friends
+        ]
+        if not friends:
+            return
+        results = await asyncio.gather(
+            *(
+                self._async_post_remote(
+                    f.url, f.secret, "ping", {"sender_id": "system"}, 8,
+                    queueable=False, quiet=True,
+                )
+                for f in friends
+            )
+        )
+        changed = False
+        for friend, res in zip(friends, results, strict=True):
+            if res and res.get("status") == "unauthorized":
+                # The other side no longer knows us: stop knocking, or its
+                # IP ban would count every ping as a wrong login
+                self._refused_friends.add(friend.friend_id)
+            station = self._stations.get(friend.station_id)
+            if station is None:
+                continue
+            online = bool(res and res.get("status") == "ok")
+            if online:
+                station.last_seen = time.time()
+            if station.online != online:
+                station.online = online
+                changed = True
+        if changed:
+            self.broadcast_station_list()
+
+    def create_friend_invite(self, user_id: str | None, shared: bool, my_name: str) -> dict[str, Any]:
+        """One-time invite code, valid for INVITE_TTL."""
+        url = clean_url(self.get_my_nabu_url())
+        if not url:
+            raise HomeAssistantError("no_external_url")
+        token = self.friends.create_invite(None if shared else user_id)
+        return {
+            "code": encode_invite(url, token, clean_name(my_name, "Home Assistant")),
+            "expires": time.time() + INVITE_TTL,
+        }
+
+    async def async_accept_friend_invite(
+        self,
+        code: str,
+        user_id: str | None,
+        shared: bool,
+        my_name: str,
+        name: str | None = None,
+    ) -> Friend:
+        """Redeem an invite at the other Home Assistant and save the friend."""
+        invite = decode_invite(code)
+        if invite is None:
+            raise HomeAssistantError("invalid_code")
+        my_url = clean_url(self.get_my_nabu_url())
+        if not my_url:
+            raise HomeAssistantError("no_external_url")
+        if my_url == invite["url"]:
+            raise HomeAssistantError("own_code")
+        session = async_get_clientsession(self.hass)
+        result: Any = None
+        try:
+            async with session.post(
+                f"{invite['url']}/api/chatassistant/remote_signal",
+                json={
+                    "action": "friend_request",
+                    "token": invite["token"],
+                    "url": my_url,
+                    "name": clean_name(my_name, "Home Assistant"),
+                },
+                timeout=aiohttp.ClientTimeout(total=15),
+                allow_redirects=False,
+            ) as resp:
+                if resp.status == 200:
+                    result = await resp.json()
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            _LOGGER.warning("Friend invite could not be redeemed: %s", err)
+            raise HomeAssistantError("unreachable") from err
+        secret = result.get("secret") if isinstance(result, dict) else None
+        if not isinstance(secret, str) or not 32 <= len(secret) <= 200:
+            raise HomeAssistantError("invite_refused")
+        try:
+            friend = self.friends.add(
+                name or invite["name"], invite["url"], secret, None if shared else user_id
+            )
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
+        self._refused_friends.discard(friend.friend_id)
+        self.sync_friend_stations()
+        self.hass.async_create_task(self._async_ping_friends())
+        return friend
+
+    def handle_friend_request(self, data: dict[str, Any]) -> dict[str, Any] | None:
+        """The other side redeems our invite: answer with the friendship secret."""
+        token = data.get("token")
+        url = clean_url(data.get("url"))
+        if not isinstance(token, str) or not url:
+            return None
+        invite = self.friends.redeem_invite(token)
+        if invite is None:
+            return None
+        secret = secrets.token_urlsafe(32)
+        try:
+            friend = self.friends.add(clean_name(data.get("name")), url, secret, invite.get("owner"))
+        except ValueError:
+            return None
+        self.sync_friend_stations()
+        station = self._stations.get(friend.station_id)
+        if station:
+            station.online = True
+            station.last_seen = time.time()
+        for local in self._stations.values():
+            if not local.is_remote and station and station.visible_to(local.user_id):
+                self.send_to_station(
+                    local.station_id, {"event_type": "friend_added", "name": friend.name}
+                )
+        self.broadcast_station_list()
+        return {"status": "ok", "secret": secret}
+
+    def friend_for_user(self, friend_id: str, user_id: str | None) -> Friend | None:
+        """A friend the user may see."""
+        friend = self.friends.friends.get(friend_id)
+        if friend is None or (friend.owner is not None and friend.owner != user_id):
+            return None
+        return friend
+
+    def update_friend(self, friend: Friend, name: str | None, shared: bool | None) -> None:
+        """Rename a friend or move it to the shared contacts."""
+        self.friends.update(friend, name=name, shared=shared)
+        self.sync_friend_stations()
+
+    async def async_remove_friend(self, friend: Friend) -> None:
+        """Forget a friend here and tell the other side, so it stops calling."""
+        url, secret = friend.url, friend.secret
+        self._forget_friend(friend)
+        await self._async_post_remote(
+            url, secret, "friend_removed", {"sender_id": "system"}, 10,
+            queueable=False, quiet=True,
+        )
+
+    def _forget_friend(self, friend: Friend) -> None:
+        """Drop a friend and end a call with it."""
+        for station in self._stations.values():
+            if not station.is_remote and station.current_peer_id == friend.station_id:
+                station.status = STATUS_IDLE
+                station.current_peer_id = None
+                self.send_to_station(
+                    station.station_id,
+                    {"event_type": "call_ended", "sender_id": friend.station_id, "reason": "hangup"},
+                )
+        self._cancel_ring_timer(friend.station_id)
+        self._refused_friends.discard(friend.friend_id)
+        self.friends.remove(friend)
+        self.sync_friend_stations()
+
+    async def async_handle_remote_signal(
+        self, data: dict[str, Any], friend: Friend | None = None
+    ) -> dict[str, Any]:
+        """Process a signal from the configured partner or from a friend."""
+        if friend is not None:
+            return await self._async_handle_partner_signal(data, friend)
+        return await self._async_handle_partner_signal(data, None)
+
+    async def _async_handle_partner_signal(
+        self, data: dict[str, Any], friend: Friend | None
+    ) -> dict[str, Any]:
+        """Signals of one partner; rid is its id in the station list."""
+        rid = friend.station_id if friend else REMOTE_PARTNER_ID
         action = data.get("action")
         sender_url = data.get("sender_nabu_url")
         sender_provider = data.get("remote_provider")
 
         if action == "poll_signals":
+            if friend is not None:
+                return {"error": "unsupported_action", "action": action}
             self._partner_polled_at = time.time()
 
+        if action == "friend_removed":
+            if friend is None:
+                return {"error": "unsupported_action", "action": action}
+            self._forget_friend(friend)
+            return {"status": "ok"}
+
         # Automatically record remote partner station info
-        remote_station = self._stations.get(REMOTE_PARTNER_ID)
-        if not remote_station and self.remote_enabled:
+        remote_station = self._stations.get(rid)
+        if not remote_station and friend is None and self.remote_enabled:
             self.sync_remote_station()
-            remote_station = self._stations.get(REMOTE_PARTNER_ID)
+            remote_station = self._stations.get(rid)
+        partner_name = remote_station.label if remote_station else self.remote_name
 
         if remote_station:
             remote_station.last_seen = time.time()
-            if sender_url and not remote_station.remote_url:
+            if not remote_station.online:
+                remote_station.online = True
+                self.broadcast_station_list()
+            if friend is None and sender_url and not remote_station.remote_url:
                 remote_station.remote_url = sender_url
             if sender_provider:
                 remote_station.remote_provider = sender_provider
 
         if action == "poll_signals":
-            station_id = data.get("station_id", REMOTE_PARTNER_ID)
+            station_id = data.get("station_id", rid)
             queued = self._pop_partner_signals(station_id)
             return {
                 "status": "ok",
@@ -2406,7 +2680,11 @@ class SessionManager:
             }
 
         if action == "call_offer":
-            caller_name = data.get("caller_name", self.remote_name)
+            # A friend shows with the name saved here, not the one it sends
+            caller_name = partner_name if friend else data.get("caller_name", self.remote_name)
+            if not isinstance(caller_name, str):
+                caller_name = self.remote_name
+            caller_name = caller_name[:80]
             call_mode = data.get("call_mode", MODE_VIDEO)
             sdp = data.get("sdp", {})
             session_id = data.get("session_id", f"remote_{int(time.time())}")
@@ -2420,13 +2698,15 @@ class SessionManager:
                 and station.subscription_id is not None
                 and station.status == STATUS_IDLE
                 and not station.dnd
+                # A personal friend rings only its owner's devices
+                and (friend is None or friend.owner is None or station.user_id == friend.owner)
             ]
             if not targets:
                 # Tell the caller right away (also works in polling mode)
                 self.hass.async_create_task(
                     self.async_send_to_remote(
                         "call_reject",
-                        {"callee_id": REMOTE_PARTNER_ID, "reason": "busy"},
+                        {"callee_id": rid, "reason": "busy"},
                         target_url=remote_station.remote_url if remote_station else None,
                     )
                 )
@@ -2436,21 +2716,24 @@ class SessionManager:
                 remote_station.status = STATUS_RINGING
             for station in targets:
                 station.status = STATUS_RINGING
-                station.current_peer_id = REMOTE_PARTNER_ID
+                station.current_peer_id = rid
 
             # Fire HA event
             self.hass.bus.async_fire(
                 f"{DOMAIN}_call_event",
                 {
                     "action": "incoming_call",
-                    "caller_id": REMOTE_PARTNER_ID,
+                    "caller_id": rid,
                     "caller_name": f"{caller_name} (Remote)",
                     "call_mode": call_mode,
                     "is_remote": True,
                 },
             )
 
-            self.announce_call(caller_name, "alle", call_mode)
+            if friend is None or friend.owner is None:
+                self.announce_call(caller_name, "alle", call_mode)
+            if friend is not None:
+                self.friends.touch(friend)
 
             # Push to the ringing local stations
             for station in targets:
@@ -2459,7 +2742,7 @@ class SessionManager:
                     {
                         "event_type": "incoming_call",
                         "session_id": session_id,
-                        "caller_id": REMOTE_PARTNER_ID,
+                        "caller_id": rid,
                         "caller_name": f"{caller_name} (Remote)",
                         "call_mode": call_mode,
                         "sdp": sdp,
@@ -2467,7 +2750,7 @@ class SessionManager:
                 )
 
             self.broadcast_station_list()
-            self._start_remote_ring_timer()
+            self._start_remote_ring_timer(rid)
             return {"status": "ringing", "session_id": session_id}
 
         if action == "call_answer":
@@ -2476,7 +2759,7 @@ class SessionManager:
 
             # Find local station currently in call with remote partner
             for station in self._stations.values():
-                if not station.is_remote and station.current_peer_id == REMOTE_PARTNER_ID:
+                if not station.is_remote and station.current_peer_id == rid:
                     station.status = STATUS_CONNECTED
                     if remote_station:
                         remote_station.status = STATUS_CONNECTED
@@ -2486,7 +2769,7 @@ class SessionManager:
                         station.station_id,
                         {
                             "event_type": "call_answered",
-                            "callee_id": REMOTE_PARTNER_ID,
+                            "callee_id": rid,
                             "accepted_mode": accepted_mode,
                             "sdp": sdp,
                         },
@@ -2499,14 +2782,14 @@ class SessionManager:
         if action == "call_reject":
             reason = data.get("reason", "declined")
             for station in self._stations.values():
-                if not station.is_remote and station.current_peer_id == REMOTE_PARTNER_ID:
+                if not station.is_remote and station.current_peer_id == rid:
                     station.status = STATUS_IDLE
                     station.current_peer_id = None
                     self.send_to_station(
                         station.station_id,
                         {
                             "event_type": "call_rejected",
-                            "callee_id": REMOTE_PARTNER_ID,
+                            "callee_id": rid,
                             "reason": reason,
                         },
                     )
@@ -2521,14 +2804,14 @@ class SessionManager:
         if action == "call_end":
             reason = data.get("reason", "hangup")
             for station in self._stations.values():
-                if not station.is_remote and station.current_peer_id == REMOTE_PARTNER_ID:
+                if not station.is_remote and station.current_peer_id == rid:
                     station.status = STATUS_IDLE
                     station.current_peer_id = None
                     self.send_to_station(
                         station.station_id,
                         {
                             "event_type": "call_ended",
-                            "sender_id": REMOTE_PARTNER_ID,
+                            "sender_id": rid,
                             "reason": reason,
                         },
                     )
@@ -2543,12 +2826,12 @@ class SessionManager:
         if action == "ice_candidate":
             candidate = data.get("candidate", {})
             for station in self._stations.values():
-                if not station.is_remote and station.current_peer_id == REMOTE_PARTNER_ID:
+                if not station.is_remote and station.current_peer_id == rid:
                     self.send_to_station(
                         station.station_id,
                         {
                             "event_type": "ice_candidate",
-                            "sender_id": REMOTE_PARTNER_ID,
+                            "sender_id": rid,
                             "candidate": candidate,
                         },
                     )
@@ -2577,17 +2860,17 @@ class SessionManager:
                 return {"error": "bad_request"}
             if not isinstance(timestamp, (int, float)) or isinstance(timestamp, bool):
                 timestamp = time.time()
-            remote = self.get_station(REMOTE_PARTNER_ID)
+            remote = self.get_station(rid)
             for station in self._stations.values():
-                if not station.is_remote and station.current_peer_id == REMOTE_PARTNER_ID:
+                if not station.is_remote and station.current_peer_id == rid:
                     if text and text.strip():
                         # Like local chat: the partner's lines belong in the transcript
                         self._session_transcripts.setdefault(
-                            self._get_pair_key(station.station_id, REMOTE_PARTNER_ID),
+                            self._get_pair_key(station.station_id, rid),
                             [],
                         ).append(
                             {
-                                "sender": remote.label if remote else self.remote_name,
+                                "sender": remote.label if remote else partner_name,
                                 "text": text.strip(),
                                 "time": time.time(),
                             }
@@ -2596,7 +2879,7 @@ class SessionManager:
                         station.station_id,
                         {
                             "event_type": "chat_message",
-                            "sender_id": REMOTE_PARTNER_ID,
+                            "sender_id": rid,
                             "text": text,
                             "image": image,
                             "media": media,
@@ -2609,17 +2892,17 @@ class SessionManager:
             consent = data.get("consent")
             if consent not in ("request", "accept", "decline", "stop"):
                 return {"error": "bad_request"}
-            remote = self.get_station(REMOTE_PARTNER_ID)
+            remote = self.get_station(rid)
             sender_name = str(data.get("sender_name") or "")[:80] or (
-                remote.label if remote else self.remote_name
+                remote.label if remote else partner_name
             )
             for station in self._stations.values():
-                if not station.is_remote and station.current_peer_id == REMOTE_PARTNER_ID:
+                if not station.is_remote and station.current_peer_id == rid:
                     self.send_to_station(
                         station.station_id,
                         {
                             "event_type": "transcript_consent",
-                            "sender_id": REMOTE_PARTNER_ID,
+                            "sender_id": rid,
                             "sender_name": sender_name,
                             "action": consent,
                             "is_conference": False,
@@ -2633,16 +2916,16 @@ class SessionManager:
             if not isinstance(text, str) or not isinstance(is_final, bool):
                 return {"error": "bad_request"}
             for station in self._stations.values():
-                if not station.is_remote and station.current_peer_id == REMOTE_PARTNER_ID:
+                if not station.is_remote and station.current_peer_id == rid:
                     if text.strip() and is_final:
                         # Partner's words belong into the call summary too
-                        remote = self.get_station(REMOTE_PARTNER_ID)
+                        remote = self.get_station(rid)
                         self._session_transcripts.setdefault(
-                            self._get_pair_key(station.station_id, REMOTE_PARTNER_ID),
+                            self._get_pair_key(station.station_id, rid),
                             [],
                         ).append(
                             {
-                                "sender": remote.label if remote else self.remote_name,
+                                "sender": remote.label if remote else partner_name,
                                 "text": text.strip(),
                                 "time": time.time(),
                             }
@@ -2651,7 +2934,7 @@ class SessionManager:
                         station.station_id,
                         {
                             "event_type": "transcription",
-                            "sender_id": REMOTE_PARTNER_ID,
+                            "sender_id": rid,
                             "text": text,
                             "is_final": is_final,
                         },
@@ -2737,6 +3020,11 @@ class SessionManager:
 
         self._asymmetric_poll_queue.clear()
         self._stations.pop(REMOTE_PARTNER_ID, None)
+        if self._friend_ping_unsub:
+            self._friend_ping_unsub()
+            self._friend_ping_unsub = None
+        for station_id in [sid for sid in self._stations if sid.startswith(FRIEND_STATION_PREFIX)]:
+            self._stations.pop(station_id, None)
         for unsub in self._ring_timers.values():
             unsub()
         self._ring_timers.clear()

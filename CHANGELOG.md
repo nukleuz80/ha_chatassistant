@@ -4,6 +4,24 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.14.0] - 2026-12-02
+
+### ✨ Friends (stage 1 of the friends list)
+* New **Friends** section on the start page: save other Home Assistants running ChatAssistant and call them with one tap (voice, video, call chat, media, transcription). Any number of friends instead of a single remote partner.
+* **Invite code** (valid 24 hours, once only): one side creates it, the other enters it. Afterwards every friendship has its own random secret.
+* **Just me or shared:** personal friends are visible only to their owner (on all their devices), and only their devices ring, without an Echo announcement across the house. Shared contacts are visible to everyone.
+* Rename, move to the shared contacts, remove (on both sides). Online dot, checked every 5 minutes. A friend shows with the name saved here.
+* The existing remote partner from the options keeps working unchanged.
+
+### 🔒 Security
+* Cloudflare Access keys are only sent to the configured partner, never to friends.
+* When the other side refuses (401), ChatAssistant stops pinging it, so no IP ban builds up there.
+
+### 🧪 Tests
+* New tests in real HA: inviting, one-time redeeming, wrong secret, a personal friend rings only its owner, other users can neither see, call nor remove it, moving, removing on both sides, accepting an invite and calling.
+
+---
+
 ## [2.13.3] - 2026-12-02
 
 ### ✨ One tab per messenger

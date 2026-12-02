@@ -4,6 +4,24 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.14.0] - 2026-12-02
+
+### ✨ Freunde (Etappe 1 der Freundesliste)
+* Neuer Bereich **Freunde** auf der Startseite: andere Home Assistants mit ChatAssistant speichern und mit einem Tipp anrufen (Sprache, Video, Anruf-Chat, Medien, Mitschreiben). Beliebig viele Freunde statt nur eines Remote-Partners.
+* **Einladungscode** (gilt 24 Stunden, nur einmal): einer erstellt ihn, der andere gibt ihn ein. Danach hat jede Freundschaft ein eigenes, zufälliges Geheimnis.
+* **Nur für mich oder gemeinsam:** Eigene Freunde sieht nur ihr Besitzer (auf allen seinen Geräten), und nur seine Geräte klingeln, ohne Echo-Ansage im ganzen Haus. Gemeinsame Kontakte sehen alle.
+* Umbenennen, in die gemeinsamen Kontakte verschieben, entfernen (auf beiden Seiten). Online-Punkt, alle 5 Minuten geprüft. Ein Freund erscheint mit dem hier gespeicherten Namen.
+* Der bisherige Remote-Partner aus den Optionen funktioniert unverändert weiter.
+
+### 🔒 Sicherheit
+* Cloudflare-Access-Schlüssel gehen nur noch an den konfigurierten Partner, nie an Freunde.
+* Lehnt die Gegenseite ab (401), hört ChatAssistant auf, sie anzupingen, damit dort keine IP-Sperre entsteht.
+
+### 🧪 Tests
+* Neue Tests in echtem HA: Einladen, einmaliges Einlösen, falsches Geheimnis, eigener Freund klingelt nur beim Besitzer, fremde Benutzer dürfen ihn weder sehen, anrufen noch entfernen, Verschieben, Entfernen auf beiden Seiten, Einladung annehmen und anrufen.
+
+---
+
 ## [2.13.3] - 2026-12-02
 
 ### ✨ Reiter je Messenger

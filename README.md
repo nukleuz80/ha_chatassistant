@@ -5,7 +5,7 @@
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
 **Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.13.3-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.14.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
@@ -137,6 +137,20 @@ With version 2.0, ChatAssistant supports group video conferences between multipl
 4. **Live Presence & Calling:**
    * Once both parties are in the room, your friend's station lights up with a **`🟢 Room Online`** badge.
    * Click **`📹 Video`** or **`🎙️ Audio`** — the remote station rings immediately with mutual consent!
+
+---
+
+## 🤝 Friends: call other Home Assistants with one tap (since v2.14.0)
+
+The card's start page has a **Friends** section. A friend is another home with its own Home Assistant and ChatAssistant, e.g. grandma or a buddy. Once connected, one tap starts a voice or video call, including call chat, media and transcription.
+
+1. **Friends → Add → "Create invite code"**. Choose **Just me** (only you see the friend, on all your devices, and only your devices ring) or **Shared contacts** (for everyone in the house).
+2. Send the code (`CAF1.…`) to your friend, e.g. by messenger. It is valid for **24 hours and once only**.
+3. Your friend taps **Friends → Add → "Enter invite code"** on their side. Done: you are in each other's list, with a green dot when the other side is reachable.
+
+Use **⋮** to rename a friend, move it to the shared contacts or remove it. Removing deletes it on both sides.
+
+**Security:** Every friendship has **its own random secret** (256 bits), exchanged over HTTPS when the code is redeemed; the code itself only holds a one-time key. Wrong secrets and invalid codes count towards Home Assistant's IP ban. The server hands personal friends only to their owner; shared contacts can only be renamed or removed by administrators. Both sides need access from outside (Nabu Casa or an external URL).
 
 ---
 

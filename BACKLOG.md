@@ -102,7 +102,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P3 – Messenger** | **Matrix: encrypted rooms** | E2EE with a crypto store (vodozemac/matrix-nio), device verification | – | 🔴 Open |
 | **P3 – Messenger** | **Discord bot module** | Own module through a Discord bot (alternative to the Matrix bridge) | – | 🔴 Open |
 | **P3 – Alexa** | **Echo Show support via a smart home skill** | Show the call picture on the Echo Show through the Alexa camera interface (WebRTC), ideally with talking through the Echo microphone; Amazon does not hand out the Echo's own camera. First check whether custom skills may talk back | – | ⏸️ On hold |
-| **P2 – Feature** | **Friends list: save external partners and call them again** | "⭐ Add as friend" from history or transcript, then one-tap call and chat from the start page; several Nabu Casa partners, permanent room friends via friend request (details section 12) | – | 📋 Planned |
+| **P2 – Feature** | **Friends list: save external partners and call them again** | Stage 1 (friends by invite code, personal/shared, any number of remote partners) done; open: room friends, invite to the house conference, QR (details section 12) | `v2.14.0` | 🚧 Partly |
 
 ---
 

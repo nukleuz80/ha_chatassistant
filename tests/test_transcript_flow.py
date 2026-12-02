@@ -69,7 +69,13 @@ def _install_stubs() -> None:
     mod("homeassistant.helpers")
     mod("homeassistant.helpers.aiohttp_client", async_get_clientsession=lambda hass: None)
     mod("homeassistant.helpers.dispatcher", async_dispatcher_send=lambda *a, **k: None)
-    mod("homeassistant.helpers.event", async_call_later=lambda *a, **k: (lambda: None))
+    mod(
+        "homeassistant.helpers.event",
+        async_call_later=lambda *a, **k: (lambda: None),
+        async_track_time_interval=lambda *a, **k: (lambda: None),
+    )
+    if "aiohttp" not in sys.modules:
+        mod("aiohttp", ClientError=OSError, ClientTimeout=lambda **k: None)
     mod("homeassistant.helpers.storage", Store=_Store)
     mod("homeassistant.const")
     mod("homeassistant.util")

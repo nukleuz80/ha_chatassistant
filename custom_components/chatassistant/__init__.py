@@ -94,6 +94,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     manager: SessionManager = hass.data[DOMAIN]["session_manager"]
     options = {**entry.data, **entry.options}
     manager.update_config(options)
+    await manager.async_setup_friends()
     transcriber: Transcriber = hass.data[DOMAIN]["transcriber"]
     transcriber.update_options(options)
     transcriber.async_start()

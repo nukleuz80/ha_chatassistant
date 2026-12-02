@@ -1,0 +1,239 @@
+"""Friends: other Home Assistant instances saved for calling again (v2.14.0).
+
+A friend is created through a one-time invite code. The inviting side makes
+the code; the other side redeems it, and the inviting side answers with a
+secret that belongs to this friendship alone. Every friend belongs to one
+Home Assistant user (personal) or to the whole household (shared).
+"""
+from __future__ import annotations
+
+import base64
+import binascii
+from dataclasses import asdict, dataclass, field
+import hashlib
+import json
+import secrets
+import time
+from typing import Any
+from urllib.parse import urlparse
+
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.storage import Store
+
+FRIENDS_STORE_KEY = "chatassistant.friends"
+FRIENDS_STORE_VERSION = 1
+FRIEND_STATION_PREFIX = "remote_f_"
+INVITE_PREFIX = "CAF1."
+INVITE_TTL = 24 * 3600
+MAX_FRIENDS = 100
+MAX_PENDING_INVITES = 20
+NAME_MAX = 60
+URL_MAX = 300
+
+
+def clean_name(value: Any, fallback: str = "Freund") -> str:
+    """One line of at most NAME_MAX characters."""
+    text = " ".join(str(value or "").split())[:NAME_MAX]
+    return text or fallback
+
+
+def clean_url(value: Any) -> str | None:
+    """Base URL of a Home Assistant (http or https, no path), else None."""
+    if not isinstance(value, str) or len(value) > URL_MAX:
+        return None
+    parsed = urlparse(value.strip())
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
+        return None
+    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        return None
+    return f"{parsed.scheme}://{parsed.netloc}{parsed.path.rstrip('/')}"
+
+
+def _hash(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def encode_invite(url: str, token: str, name: str) -> str:
+    """Invite code to pass on (chat, mail, QR)."""
+    raw = json.dumps({"u": url, "t": token, "n": name}, separators=(",", ":"))
+    return INVITE_PREFIX + base64.urlsafe_b64encode(raw.encode("utf-8")).decode().rstrip("=")
+
+
+def decode_invite(code: Any) -> dict[str, str] | None:
+    """Return url, token and name of an invite code, or None if malformed."""
+    if not isinstance(code, str):
+        return None
+    code = "".join(code.split())
+    if not code.startswith(INVITE_PREFIX) or len(code) > 1200:
+        return None
+    body = code[len(INVITE_PREFIX):]
+    try:
+        data = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+    except (binascii.Error, ValueError, UnicodeDecodeError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    url = clean_url(data.get("u"))
+    token = data.get("t")
+    if not url or not isinstance(token, str) or not 20 <= len(token) <= 100:
+        return None
+    return {"url": url, "token": token, "name": clean_name(data.get("n"))}
+
+
+@dataclass
+class Friend:
+    """A saved partner instance."""
+
+    friend_id: str
+    name: str
+    url: str
+    secret: str
+    owner: str | None = None  # Home Assistant user id; None = shared
+    created: float = field(default_factory=time.time)
+    last_talked: float | None = None
+
+    @property
+    def station_id(self) -> str:
+        """Id of the friend in the station list."""
+        return f"{FRIEND_STATION_PREFIX}{self.friend_id}"
+
+    def public(self) -> dict[str, Any]:
+        """Description for the card, without the secret."""
+        return {
+            "friend_id": self.friend_id,
+            "station_id": self.station_id,
+            "name": self.name,
+            "url": self.url,
+            "shared": self.owner is None,
+            "created": self.created,
+            "last_talked": self.last_talked,
+        }
+
+
+class FriendStore:
+    """Friends and pending invites, stored in .storage."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Prepare the store; call async_load before use."""
+        self._store: Store[dict[str, Any]] = Store(
+            hass, FRIENDS_STORE_VERSION, FRIENDS_STORE_KEY, private=True
+        )
+        self.friends: dict[str, Friend] = {}
+        self._invites: list[dict[str, Any]] = []
+
+    async def async_load(self) -> None:
+        """Read the stored friends."""
+        data = await self._store.async_load() or {}
+        self.friends = {}
+        for raw in data.get("friends", []):
+            try:
+                friend = Friend(**raw)
+            except TypeError:
+                continue
+            self.friends[friend.friend_id] = friend
+        self._invites = list(data.get("invites", []))
+        self._drop_expired()
+
+    def _data(self) -> dict[str, Any]:
+        return {
+            "friends": [asdict(f) for f in self.friends.values()],
+            "invites": self._invites,
+        }
+
+    def _save(self) -> None:
+        self._store.async_delay_save(self._data, 1)
+
+    def _drop_expired(self) -> None:
+        now = time.time()
+        self._invites = [i for i in self._invites if i.get("expires", 0) > now]
+
+    # ----- lookups -----
+
+    def visible(self, user_id: str | None) -> list[Friend]:
+        """Shared friends plus the user's own, newest first."""
+        return sorted(
+            (f for f in self.friends.values() if f.owner is None or f.owner == user_id),
+            key=lambda f: f.created,
+            reverse=True,
+        )
+
+    def by_station(self, station_id: str) -> Friend | None:
+        """Friend behind a station id."""
+        if not station_id.startswith(FRIEND_STATION_PREFIX):
+            return None
+        return self.friends.get(station_id[len(FRIEND_STATION_PREFIX):])
+
+    def by_secret(self, provided: str) -> Friend | None:
+        """Friend whose secret matches; compares in constant time."""
+        found = None
+        for friend in self.friends.values():
+            if secrets.compare_digest(provided.encode("utf-8"), friend.secret.encode("utf-8")):
+                found = friend
+        return found
+
+    def by_url(self, url: str) -> Friend | None:
+        """Friend at a base URL."""
+        for friend in self.friends.values():
+            if friend.url == url:
+                return friend
+        return None
+
+    # ----- invites -----
+
+    def create_invite(self, owner: str | None) -> str:
+        """Store a one-time token and return it."""
+        self._drop_expired()
+        if len(self._invites) >= MAX_PENDING_INVITES:
+            self._invites.pop(0)
+        token = secrets.token_urlsafe(32)
+        self._invites.append(
+            {"hash": _hash(token), "owner": owner, "expires": time.time() + INVITE_TTL}
+        )
+        self._save()
+        return token
+
+    def redeem_invite(self, token: str) -> dict[str, Any] | None:
+        """Use up a token; return its invite or None when unknown or expired."""
+        self._drop_expired()
+        wanted = _hash(token)
+        for invite in self._invites:
+            if secrets.compare_digest(invite["hash"], wanted):
+                self._invites.remove(invite)
+                self._save()
+                return invite
+        return None
+
+    # ----- changes -----
+
+    def add(self, name: str, url: str, secret: str, owner: str | None) -> Friend:
+        """Save a friend; the same URL for the same owner is replaced."""
+        for old in list(self.friends.values()):
+            if old.url == url and old.owner == owner:
+                del self.friends[old.friend_id]
+        if len(self.friends) >= MAX_FRIENDS:
+            raise ValueError("too_many_friends")
+        friend_id = secrets.token_hex(4)
+        while friend_id in self.friends:
+            friend_id = secrets.token_hex(4)
+        friend = Friend(friend_id=friend_id, name=clean_name(name), url=url, secret=secret, owner=owner)
+        self.friends[friend_id] = friend
+        self._save()
+        return friend
+
+    def update(self, friend: Friend, name: str | None = None, shared: bool | None = None) -> None:
+        """Rename a friend or move it to the shared contacts."""
+        if name is not None:
+            friend.name = clean_name(name, friend.name)
+        if shared:
+            friend.owner = None
+        self._save()
+
+    def remove(self, friend: Friend) -> None:
+        """Forget a friend."""
+        self.friends.pop(friend.friend_id, None)
+        self._save()
+
+    def touch(self, friend: Friend) -> None:
+        """Remember when we last talked."""
+        friend.last_talked = time.time()
+        self._save()

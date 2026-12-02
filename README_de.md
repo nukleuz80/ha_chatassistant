@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.13.3-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.14.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -137,6 +137,20 @@ Mit Version 2.0 unterstützt ChatAssistant vollwertige Gruppen-Videokonferenzen 
 4. **Live-Presence & Anruf:**
    * Sobald beide im Raum sind, leuchtet der Partner mit dem Badge **`🟢 Raum Online`** auf.
    * Klicke auf **`📹 Video`** oder **`🎙️ Audio`** – die Gegenseite klingelt sofort mit beidseitiger Zustimmung!
+
+---
+
+## 🤝 Freunde: andere Home Assistants mit einem Tipp anrufen (seit v2.14.0)
+
+Auf der Startseite der Karte gibt es den Bereich **Freunde**. Ein Freund ist ein anderes Zuhause mit eigenem Home Assistant und ChatAssistant, z. B. Oma oder ein Kumpel. Einmal verbunden, reicht ein Tipp für Sprach- oder Videoanruf, inklusive Anruf-Chat, Medien und Mitschreiben.
+
+1. **Freunde → Hinzufügen → „Einladungscode erstellen“**. Du wählst **Nur für mich** (nur du siehst den Freund, auf allen deinen Geräten, und nur deine Geräte klingeln) oder **Gemeinsame Kontakte** (für alle im Haus).
+2. Den Code (`CAF1.…`) schickst du deinem Freund, z. B. per Messenger. Er gilt **24 Stunden und nur einmal**.
+3. Der Freund tippt bei sich auf **Freunde → Hinzufügen → „Einladungscode eingeben“**. Fertig: Ihr steht gegenseitig in der Liste, mit grünem Punkt, wenn der andere erreichbar ist.
+
+Über **⋮** lässt sich ein Freund umbenennen, in die gemeinsamen Kontakte verschieben oder entfernen. Entfernen löscht ihn auf beiden Seiten.
+
+**Sicherheit:** Jede Freundschaft hat ein **eigenes, zufälliges Geheimnis** (256 Bit), das beim Einlösen über HTTPS ausgetauscht wird; der Code selbst enthält nur einen Einmal-Schlüssel. Falsche Geheimnisse und ungültige Codes zählen für die IP-Sperre von Home Assistant. Eigene Freunde liefert der Server nur an ihren Besitzer aus; gemeinsame Kontakte dürfen nur Administratoren umbenennen oder entfernen. Voraussetzung auf beiden Seiten: Zugang von außen (Nabu Casa oder externe URL).
 
 ---
 

@@ -106,24 +106,7 @@ class ChatAssistantRemoteSignalView(HomeAssistantView):
         self.manager = manager
 
     async def post(self, request: web.Request) -> web.Response:
-        """Handle an incoming remote signaling request."""
-        configured_secret = self.manager.shared_secret
-        if not self.manager.remote_enabled or not configured_secret:
-            return web.json_response(
-                {"error": "not_configured", "message": "Remote pairing is disabled"},
-                status=403,
-            )
-        if len(configured_secret) < _MIN_SECRET_LENGTH:
-            _LOGGER.warning(
-                "ChatAssistant remote signaling rejected: the shared secret must be "
-                "at least %d characters long",
-                _MIN_SECRET_LENGTH,
-            )
-            return web.json_response(
-                {"error": "weak_secret", "message": "Shared secret too short"},
-                status=403,
-            )
-
+        """Handle a signal from the configured partner or from a friend."""
         try:
             data = await request.json()
         except ValueError:
@@ -136,23 +119,58 @@ class ChatAssistantRemoteSignalView(HomeAssistantView):
                 status=400,
             )
 
+        if data.get("action") == "friend_request":
+            # Authenticated by the one-time invite token instead of a secret (v2.14.0)
+            answer = self.manager.handle_friend_request(data)
+            if answer is None:
+                _LOGGER.warning("ChatAssistant friend request rejected: unknown or expired invite")
+                await process_wrong_login(request)
+                return web.json_response(
+                    {"error": "unauthorized", "message": "Invalid or expired invite"},
+                    status=401,
+                )
+            return web.json_response(answer)
+
         provided = request.headers.get(HEADER_AUTH_KEY) or data.get("secret") or ""
-        if not isinstance(provided, str) or not secrets.compare_digest(
-            provided.encode("utf-8"), configured_secret.encode("utf-8")
-        ):
-            _LOGGER.warning(
-                "ChatAssistant remote signaling rejected: invalid shared secret"
-            )
-            # Counts towards Home Assistant's IP ban (http: ip_ban_enabled)
-            await process_wrong_login(request)
-            return web.json_response(
-                {"error": "unauthorized", "message": "Invalid authentication secret"},
-                status=401,
-            )
+        if not isinstance(provided, str):
+            provided = ""
+        friend = self.manager.friends.by_secret(provided) if provided else None
+
+        if friend is None:
+            configured_secret = self.manager.shared_secret
+            if not self.manager.remote_enabled or not configured_secret:
+                if not provided:
+                    return web.json_response(
+                        {"error": "not_configured", "message": "Remote pairing is disabled"},
+                        status=403,
+                    )
+                configured_secret = ""
+            elif len(configured_secret) < _MIN_SECRET_LENGTH:
+                _LOGGER.warning(
+                    "ChatAssistant remote signaling rejected: the shared secret must be "
+                    "at least %d characters long",
+                    _MIN_SECRET_LENGTH,
+                )
+                return web.json_response(
+                    {"error": "weak_secret", "message": "Shared secret too short"},
+                    status=403,
+                )
+            if not configured_secret or not secrets.compare_digest(
+                provided.encode("utf-8"), configured_secret.encode("utf-8")
+            ):
+                _LOGGER.warning(
+                    "ChatAssistant remote signaling rejected: invalid shared secret"
+                )
+                # Counts towards Home Assistant's IP ban (http: ip_ban_enabled)
+                await process_wrong_login(request)
+                return web.json_response(
+                    {"error": "unauthorized", "message": "Invalid authentication secret"},
+                    status=401,
+                )
 
         try:
             result = await self.manager.async_handle_remote_signal(
-                _sanitize_remote_payload(data)
+                _sanitize_remote_payload(data), friend
             )
         except Exception:
             _LOGGER.exception("Error processing ChatAssistant remote signal")

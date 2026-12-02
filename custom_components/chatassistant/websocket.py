@@ -127,6 +127,7 @@ async def ws_register_station(
         connection,
         dnd=msg["dnd"],
         user_name=user.name if user is not None else None,
+        user_id=user.id if user is not None else None,
     )
 
     @callback
@@ -141,7 +142,7 @@ async def ws_register_station(
             "success": True,
             "station_id": station_id,
             "my_label": manager.get_station(station_id).label,
-            "stations": manager.list_stations(),
+            "stations": manager.list_stations(user.id if user is not None else None),
             "my_nabu_url": manager.get_my_nabu_url(),
             "remote_enabled": manager.remote_enabled,
             "remote_name": manager.remote_name,
@@ -517,7 +518,7 @@ async def ws_ping_remote(
             "remote_enabled": manager.remote_enabled,
             "remote_name": manager.remote_name,
             "remote_provider": manager.remote_provider,
-            "stations": manager.list_stations(),
+            "stations": manager.list_stations(connection.user.id),
         },
     )
 
@@ -794,6 +795,147 @@ async def ws_get_conferences(
     connection.send_result(msg["id"], {"conferences": confs})
 
 
+# ---------- Friends (v2.14.0) ----------
+
+_FRIEND_ERRORS = {
+    "no_external_url": "Kein Zugang von außen (Nabu Casa oder externe URL) eingerichtet.",
+    "invalid_code": "Das ist kein gültiger Einladungscode.",
+    "own_code": "Das ist eine Einladung von diesem Home Assistant.",
+    "unreachable": "Der andere Home Assistant ist gerade nicht erreichbar.",
+    "invite_refused": "Die Einladung ist abgelaufen oder wurde schon benutzt.",
+    "too_many_friends": "Es sind schon 100 Freunde gespeichert.",
+}
+
+
+def _my_friend_name(hass: HomeAssistant, connection: websocket_api.ActiveConnection, shared: bool) -> str:
+    """How we show up at the friend: the home, or the user and the home."""
+    home = hass.config.location_name or "Home Assistant"
+    user = connection.user
+    if shared or user is None or not user.name:
+        return home
+    return f"{user.name} ({home})"
+
+
+def _may_manage(friend_shared: bool, connection: websocket_api.ActiveConnection) -> bool:
+    """Own friends: the owner; shared contacts: administrators."""
+    return not friend_shared or connection.user.is_admin
+
+
+@websocket_api.websocket_command({vol.Required("type"): "chatassistant/friends/list"})
+@callback
+def ws_friends_list(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Shared friends and the user's own."""
+    manager = _get_manager(hass)
+    connection.send_result(
+        msg["id"],
+        {
+            "friends": [f.public() for f in manager.friends.visible(connection.user.id)],
+            "can_invite": bool(manager.get_my_nabu_url()),
+            "is_admin": connection.user.is_admin,
+        },
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/friends/invite",
+        vol.Optional("shared", default=False): cv.boolean,
+    }
+)
+@callback
+def ws_friends_invite(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Create a one-time invite code."""
+    manager = _get_manager(hass)
+    try:
+        result = manager.create_friend_invite(
+            connection.user.id, msg["shared"], _my_friend_name(hass, connection, msg["shared"])
+        )
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], str(err), _FRIEND_ERRORS.get(str(err), str(err)))
+        return
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/friends/accept",
+        vol.Required("code"): vol.All(str, vol.Length(min=10, max=1200)),
+        vol.Optional("shared", default=False): cv.boolean,
+        vol.Optional("name"): vol.All(str, vol.Length(max=60)),
+    }
+)
+@websocket_api.async_response
+async def ws_friends_accept(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Redeem an invite code from another Home Assistant."""
+    manager = _get_manager(hass)
+    try:
+        friend = await manager.async_accept_friend_invite(
+            msg["code"],
+            connection.user.id,
+            msg["shared"],
+            _my_friend_name(hass, connection, msg["shared"]),
+            (msg.get("name") or "").strip() or None,
+        )
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], str(err), _FRIEND_ERRORS.get(str(err), str(err)))
+        return
+    connection.send_result(msg["id"], {"friend": friend.public()})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/friends/update",
+        vol.Required("friend_id"): str,
+        vol.Optional("name"): vol.All(str, vol.Length(min=1, max=60)),
+        vol.Optional("shared"): vol.Equal(True),
+    }
+)
+@callback
+def ws_friends_update(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Rename a friend or move an own friend to the shared contacts."""
+    manager = _get_manager(hass)
+    friend = manager.friend_for_user(msg["friend_id"], connection.user.id)
+    if friend is None:
+        connection.send_error(msg["id"], "not_found", "Freund nicht gefunden")
+        return
+    if not _may_manage(friend.owner is None, connection):
+        connection.send_error(msg["id"], "unauthorized", "Gemeinsame Kontakte ändern nur Administratoren")
+        return
+    manager.update_friend(friend, msg.get("name"), msg.get("shared"))
+    connection.send_result(msg["id"], {"friend": friend.public()})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/friends/remove",
+        vol.Required("friend_id"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_friends_remove(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Remove a friend here and at the other side."""
+    manager = _get_manager(hass)
+    friend = manager.friend_for_user(msg["friend_id"], connection.user.id)
+    if friend is None:
+        connection.send_error(msg["id"], "not_found", "Freund nicht gefunden")
+        return
+    if not _may_manage(friend.owner is None, connection):
+        connection.send_error(msg["id"], "unauthorized", "Gemeinsame Kontakte entfernen nur Administratoren")
+        return
+    await manager.async_remove_friend(friend)
+    connection.send_result(msg["id"], {"success": True})
+
+
 def async_setup_websocket(hass: HomeAssistant) -> None:
     """Register all ChatAssistant WebSocket commands."""
     commands = [
@@ -821,6 +963,11 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_conference_join,
         ws_conference_leave,
         ws_get_conferences,
+        ws_friends_list,
+        ws_friends_invite,
+        ws_friends_accept,
+        ws_friends_update,
+        ws_friends_remove,
     ]
     for cmd in commands:
         websocket_api.async_register_command(hass, cmd)

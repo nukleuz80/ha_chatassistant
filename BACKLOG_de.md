@@ -102,7 +102,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |
 | **P3 – Messenger** | **Discord-Bot-Modul** | Eigenes Modul über einen Discord-Bot (Alternative zur Matrix-Bridge) | – | 🔴 Offen |
 | **P3 – Alexa** | **Echo-Show-Unterstützung per Smart-Home-Skill** | Anrufbild über die Alexa-Kamera-Schnittstelle (WebRTC) auf den Echo Show, möglichst mit Sprechen über das Echo-Mikrofon; die Echo-Kamera selbst gibt Amazon nicht heraus. Vorher prüfen, ob eigene Skills Sprechen dürfen | – | ⏸️ Zurückgestellt |
-| **P2 – Funktion** | **Freundesliste: externe Gesprächspartner speichern und wieder anrufen** | Aus Verlauf oder Protokoll „⭐ Als Freund hinzufügen“, danach Ein-Tipp-Anruf und Chat von der Startseite; mehrere Nabu-Casa-Partner, feste Raum-Freunde per Freundschaftsanfrage (Details Abschnitt 12) | – | 📋 Geplant |
+| **P2 – Funktion** | **Freundesliste: externe Gesprächspartner speichern und wieder anrufen** | Etappe 1 (Freunde per Einladungscode, persönlich/gemeinsam, beliebig viele Remote-Partner) erledigt; offen: Raum-Freunde, Einladung in die Hauskonferenz, QR (Details Abschnitt 12) | `v2.14.0` | 🚧 Teilweise |
 
 ---
 
