@@ -154,6 +154,8 @@ const CA_UI_CSS = `
     color: inherit; font-size: var(--ca-fs-md); font-family: inherit; }
   .ca-dialog input:focus, .ca-dialog select:focus { outline: none; box-shadow: var(--ca-focus); }
   .ca-dialog:has(.ca-dialog-pre) { width: min(100%, 560px); }
+  .ca-dialog:has(.ca-dialog-img) { width: min(100%, 720px); }
+  .ca-dialog-img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 8px; object-fit: contain; }
   .ca-dialog-pre { margin: 0; max-height: 50vh; overflow: auto; white-space: pre-wrap; word-break: break-word;
     font-size: var(--ca-fs-sm); line-height: 1.45; font-family: inherit; padding: 12px; border-radius: var(--ca-r-sm);
     background: var(--ca-surface-1); border: 1px solid var(--ca-border); }
@@ -206,7 +208,7 @@ function caToast(root, message, kind = 'info', timeout = 4500) {
  * chosen value (prompt with input/options), or null when cancelled.
  */
 function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelText = 'Abbrechen',
-  danger = false, input = null, options = null, pre = null } = {}) {
+  danger = false, input = null, options = null, pre = null, image = null } = {}) {
   return new Promise((resolve) => {
     if (!root) { resolve(null); return; }
     caUiStyle(root);
@@ -216,6 +218,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
       ${title ? `<h3>${caEscape(title)}</h3>` : ''}
       ${message ? `<p>${caEscape(message)}</p>` : ''}
       ${pre !== null ? `<pre class="ca-dialog-pre" tabindex="0">${caEscape(pre)}</pre>` : ''}
+      ${image ? `<img class="ca-dialog-img" src="${caEscape(image)}" alt="${caEscape(title || 'Bild')}" />` : ''}
       ${options ? `<select>${options.map((o) => `<option value="${caEscape(o.value)}">${caEscape(o.label)}</option>`).join('')}</select>` : ''}
       ${input ? `<input type="${caEscape(input.type || 'text')}" placeholder="${caEscape(input.placeholder || '')}" value="${caEscape(input.value || '')}" />` : ''}
       <div class="ca-dialog-actions">
@@ -1945,12 +1948,30 @@ class ChatOverlay {
             ${this._escape(m.senderName)} • ${m.time}
           </div>
           ${m.text ? `<div class="chat-text">${this._escape(m.text)}</div>` : ''}
-          ${caSafeImageSrc(m.image) ? `<img class="chat-img" src="${caSafeImageSrc(m.image)}" alt="Bild" />` : ''}
+          ${caSafeImageSrc(m.image) ? `<img class="chat-img" src="${caSafeImageSrc(m.image)}" alt="Foto von ${this._escape(m.senderName)} – antippen zum Vergrößern" role="button" tabindex="0" />` : ''}
           ${m.failed ? '<div class="chat-failed">Nicht zugestellt</div>' : ''}
         </div>
       `;
     }).join('');
     listElement.scrollTop = listElement.scrollHeight;
+    // Photos get their height only once loaded: scroll again then (v2.11.42)
+    listElement.querySelectorAll('img.chat-img').forEach((img) => {
+      if (!img.complete) {
+        img.addEventListener('load', () => { listElement.scrollTop = listElement.scrollHeight; }, { once: true });
+      }
+    });
+    if (!listElement._caZoomBound) {
+      listElement._caZoomBound = true;
+      const zoom = (ev) => {
+        const img = ev.target.closest && ev.target.closest('img.chat-img');
+        if (!img) return;
+        if (ev.type === 'keydown' && ev.key !== 'Enter' && ev.key !== ' ') return;
+        ev.preventDefault();
+        caDialog(listElement.getRootNode(), { title: 'Foto', image: img.getAttribute('src'), confirmText: 'Schließen', cancelText: '' });
+      };
+      listElement.addEventListener('click', zoom);
+      listElement.addEventListener('keydown', zoom);
+    }
   }
 
   captureSnapshot(videoElement) {
@@ -4298,7 +4319,8 @@ class ChatAssistantCard extends HTMLElement {
             color: #ca8a04;
             border: 1px solid rgba(234, 179, 8, 0.35);
           }
-          .chat-img { width: 100%; border-radius: var(--ca-r-sm); margin-top: 4px; }
+          .chat-img { width: 100%; border-radius: var(--ca-r-sm); margin-top: 4px; cursor: zoom-in; display: block; }
+          .chat-img:focus-visible { outline: 2px solid var(--ca-primary); outline-offset: 2px; }
           .chat-failed { margin-top: 4px; font-size: var(--ca-fs-xs); color: var(--error-color, #f87171); }
 
           .chat-bottom {
@@ -5332,7 +5354,7 @@ class ChatAssistantCard extends HTMLElement {
                 <span><ha-icon class="ca-i" icon="mdi:chat-outline"></ha-icon> Konferenz-Chat & Bilder</span>
                 <button id="btnCloseChat" style="background: none; color: white; padding: 4px;" title="Chat schließen" aria-label="Chat schließen"><ha-icon icon="mdi:close"></ha-icon></button>
               </div>
-              <div class="chat-list" id="chatList"></div>
+              <div class="chat-list" id="chatList" role="log" aria-live="polite" aria-label="Chatverlauf"></div>
               <div class="chat-bottom">
                 <input type="file" id="fileInput" accept="image/*" style="display: none;" />
                 <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto aufnehmen / senden" aria-label="Foto aufnehmen / senden"><ha-icon icon="mdi:camera"></ha-icon></button>
@@ -5379,7 +5401,7 @@ class ChatAssistantCard extends HTMLElement {
                 <span><ha-icon class="ca-i" icon="mdi:chat-outline"></ha-icon> Chat & Bilder</span>
                 <button id="btnCloseChat" style="background: none; color: white; padding: 4px;" title="Chat schließen" aria-label="Chat schließen"><ha-icon icon="mdi:close"></ha-icon></button>
               </div>
-              <div class="chat-list" id="chatList"></div>
+              <div class="chat-list" id="chatList" role="log" aria-live="polite" aria-label="Chatverlauf"></div>
               <div class="chat-bottom">
                 <input type="file" id="fileInput" accept="image/*" style="display: none;" />
                 <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto aufnehmen / senden" aria-label="Foto aufnehmen / senden"><ha-icon icon="mdi:camera"></ha-icon></button>
