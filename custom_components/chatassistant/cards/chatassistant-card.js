@@ -2415,8 +2415,12 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'ai_summary_ready':
-        if (event.summary && this._callHistory && this._callHistory.length > 0) {
-          const targetCall = this._callHistory.find(h => !h.summary && (h.peerName === event.caller || (event.caller && event.caller.includes(h.peerName)) || (h.peerName && h.peerName.includes(event.caller)))) || this._callHistory[0];
+        if (event.summary && event.for_call !== false && this._callHistory && this._callHistory.length > 0) {
+          // Newest call of the last 15 minutes without a summary, the same
+          // peer preferred; never overwrite the summary of another call
+          const recent = this._callHistory.filter((h) => !h.summary && Date.now() - (h.timestamp || 0) < 15 * 60 * 1000);
+          const caller = String(event.caller || '');
+          const targetCall = recent.find((h) => h.peerName && (h.peerName === caller || caller.includes(h.peerName) || h.peerName.includes(caller))) || recent[0];
           if (targetCall) {
             targetCall.summary = event.summary;
             safeSetStorage('chatassistant_call_history', JSON.stringify(this._callHistory));

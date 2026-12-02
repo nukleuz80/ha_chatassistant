@@ -673,7 +673,10 @@ class SessionManager:
             _LOGGER.warning("Could not send Signal snapshot: %s", err)
 
     async def async_generate_call_summary(
-        self, transcript: str, caller_name: str = "Besucher"
+        self,
+        transcript: str,
+        caller_name: str = "Besucher",
+        station_ids: set[str] | None = None,
     ) -> str | None:
         """Generate an AI summary of a conversation using Home Assistant conversation agent."""
         if not self.ai_summary_enabled or not transcript.strip():
@@ -725,16 +728,30 @@ class SessionManager:
                     },
                 )
 
-                # Broadcast to all local stations via WebSocket so cards update immediately
-                payload = {
-                    "event_type": "ai_summary_ready",
-                    "summary": summary,
-                    "caller": caller_name,
-                    "timestamp": time.time(),
-                }
+                # Only the stations that took part get it for their call history;
+                # one from the service action reaches every card, not filed under a call
                 for station in self._stations.values():
-                    if not station.is_remote:
-                        self.send_to_station(station.station_id, payload)
+                    if station.is_remote:
+                        continue
+                    sid = station.station_id
+                    if station_ids is not None and sid not in station_ids:
+                        continue
+                    others = [
+                        other.name
+                        for pid in (station_ids or ())
+                        if pid != sid
+                        and (other := self.get_station(pid)) is not None
+                    ]
+                    self.send_to_station(
+                        station.station_id,
+                        {
+                            "event_type": "ai_summary_ready",
+                            "summary": summary,
+                            "caller": ", ".join(others) or caller_name,
+                            "timestamp": time.time(),
+                            "for_call": station_ids is not None,
+                        },
+                    )
 
                 # Forward summary to enabled messenger bridges
                 summary_msg = f"✨ *KI-Zusammenfassung ({caller_name})*:\n{summary}"
@@ -1702,7 +1719,9 @@ class SessionManager:
                 f"{entry['sender']}: {entry['text']}" for entry in entries
             )
             self.hass.async_create_task(
-                self.async_generate_call_summary(full_transcript, peer_name)
+                self.async_generate_call_summary(
+                    full_transcript, peer_name, set(station_ids)
+                )
             )
         if self.save_transcripts:
             self.hass.async_create_task(
