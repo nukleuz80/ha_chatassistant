@@ -38,6 +38,9 @@ async function caCopy(root, text, what = 'Text') {
 }
 
 // Why a call did not happen, in words instead of signaling codes
+// Same as CALL_RING_TIMEOUT in Home Assistant (const.py)
+const CA_ROOM_RING_TIMEOUT_MS = 45000;
+
 function caRejectText(reason) {
   const texts = {
     declined: 'Anruf abgelehnt.',
@@ -2489,6 +2492,18 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
+  // Room calls have no Home Assistant ring timer: stop ringing after the
+  // same 45 s on both sides (v2.11.33)
+  _armRoomRingGuard(state) {
+    clearTimeout(this._roomRingGuard);
+    this._roomRingGuard = setTimeout(() => {
+      if (!this._call || !this._call.is_room || this._call.state !== state) return;
+      if (state === 'calling') caToast(this.shadowRoot, caRejectText('no_answer'), 'info');
+      else this._audioSynth.stop();
+      this._terminateCall();
+    }, CA_ROOM_RING_TIMEOUT_MS);
+  }
+
   async _startCall(targetId, targetName, callMode) {
     if (this._call) return;
     const isRoom = targetId === 'room_partner';
@@ -2499,6 +2514,7 @@ class ChatAssistantCard extends HTMLElement {
       state: 'calling',
       is_room: isRoom,
     };
+    if (isRoom) this._armRoomRingGuard('calling');
     this._updateView();
 
     try {
@@ -2547,6 +2563,7 @@ class ChatAssistantCard extends HTMLElement {
       state: 'ringing',
       is_room: !!event.is_room,
     };
+    if (event.is_room) this._armRoomRingGuard('ringing');
     this._updateView();
   }
 
@@ -2684,6 +2701,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _terminateCall(endedByPeer = false) {
+    clearTimeout(this._roomRingGuard);
     if (this._isConference) {
       this._leaveConference();
       return;
