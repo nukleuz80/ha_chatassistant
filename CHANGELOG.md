@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.26] - 2026-12-02
+
+### 🐛 Bug fixes
+* **AI summary on the right entry:** if a house conference with the hallway ended shortly after a call with the hallway, the call's summary could land on the conference entry – and vice versa. Home Assistant now marks conference summaries too, and the card only files them under matching entries.
+
+---
+
 ## [2.11.25] - 2026-12-02
 
 ### 🐛 Bug fixes

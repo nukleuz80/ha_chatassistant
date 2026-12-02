@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.26] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **KI-Zusammenfassung am richtigen Eintrag:** Endete kurz nach einem Anruf mit dem Flur eine Hauskonferenz, an der der Flur teilnahm, konnte die Zusammenfassung des Anrufs am Konferenzeintrag landen – und umgekehrt. Home Assistant kennzeichnet jetzt auch Zusammenfassungen von Konferenzen, und die Karte ordnet sie nur passenden Einträgen zu.
+
+---
+
 ## [2.11.25] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen
