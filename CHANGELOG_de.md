@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.45] - 2026-12-02
+
+### 🔍 Diagnose
+* **Empfangsdaten direkt in der Kachel:** Jede Konferenz-Kachel zeigt nach 7 Sekunden, was ankommt (Verbindung, Spuren, empfangene Bytes und Bilder, Codec, Bildgröße) und aktualisiert das dreimal. Das funktioniert auch für Benutzer ohne Admin-Rechte, die nicht ins HA-Protokoll schreiben dürfen.
+
+---
+
 ## [2.11.44] - 2026-12-02
 
 ### 🐛 Fehlerbehebung

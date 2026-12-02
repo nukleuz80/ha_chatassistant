@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.45] - 2026-12-02
+
+### 🔍 Diagnostics
+* **Receive data right in the tile:** Every conference tile shows after 7 seconds what arrives (connection, tracks, received bytes and frames, codec, picture size) and refreshes it three times. This also works for non-admin users, who may not write to the HA log.
+
+---
+
 ## [2.11.44] - 2026-12-02
 
 ### 🐛 Bug fixes

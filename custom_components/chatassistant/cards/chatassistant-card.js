@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.11.44
+ * Version: 2.11.45
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -3204,6 +3204,7 @@ class ChatAssistantCard extends HTMLElement {
       tpl.innerHTML = this._confTileHtml(pid, info).trim();
       grid.appendChild(tpl.content.firstElementChild);
     });
+    this._remoteStreams.forEach((info, pid) => this._scheduleVideoCheck(pid));
     grid.className = `conference-grid count-${Math.min(this._remoteStreams.size + 1, 6)}`;
     const count = this.shadowRoot.getElementById('confCount');
     if (count) count.textContent = String(this._remoteStreams.size + 1);
@@ -3303,18 +3304,15 @@ class ChatAssistantCard extends HTMLElement {
       console.warn('[ChatAssistant] Video check failed:', err)), delay);
   }
 
-  async _checkRemoteVideo(peerId) {
+  async _checkRemoteVideo(peerId, round = 0) {
     if (!this._isConference || !this._remoteStreams.has(peerId)) return;
     const videoEl = this.shadowRoot.getElementById(`video-${peerId}`);
-    if (!videoEl || videoEl.videoWidth > 0) {
-      const old = videoEl && videoEl.parentElement.querySelector('.conf-diag');
-      if (old) old.remove();
-      return;
-    }
+    if (!videoEl) return;
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.11.44',
+      version: '2.11.45',
+      videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
       hasStream: !!info.stream,
@@ -3350,19 +3348,33 @@ class ChatAssistantCard extends HTMLElement {
         diag.statsError = String(e);
       }
     }
+    // Shown in the tile itself: the log write needs an admin user
     const tile = videoEl.parentElement;
-    if (tile && !tile.querySelector('.conf-diag')) {
-      const el = document.createElement('div');
-      el.className = 'conf-diag';
-      el.textContent = diag.inVideo && diag.inVideo.bytes > 0
-        ? 'Bild kommt an, wird aber nicht angezeigt'
-        : 'Kein Bild von dieser Station empfangen';
-      tile.appendChild(el);
+    if (tile) {
+      let el = tile.querySelector('.conf-diag');
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'conf-diag';
+        tile.appendChild(el);
+      }
+      const iv = diag.inVideo || {};
+      const head = videoEl.videoWidth > 0
+        ? `Bild ${diag.videoSize} wird geliefert`
+        : (iv.bytes > 0 ? 'Bild kommt an, wird aber nicht angezeigt' : 'Kein Bild von dieser Station empfangen');
+      el.textContent = `${head}\nv${diag.version} · ${diag.conn}/${diag.ice} · Stream ${diag.hasStream ? 'ja' : 'nein'}`
+        + ` · Spuren ${diag.tracks.join(', ') || '–'} · Video ein: ${iv.bytes || 0} B, ${iv.decoded || 0} Bilder`
+        + ` ${iv.codec || ''} ${iv.w ? `${iv.w}x${iv.h}` : ''} · aus: ${diag.outVideoBytes || 0} B`
+        + ` · ${diag.paused ? 'pausiert' : 'läuft'} rs${diag.readyState} · ${diag.transceivers.join(', ')}`;
     }
-    console.warn('[ChatAssistant] Remote video black:', diag);
+    // Look again: the numbers show whether data keeps coming
+    if (round < 3) {
+      setTimeout(() => this._checkRemoteVideo(peerId, round + 1).catch(() => {}), 7000);
+    }
+    if (round > 0) return;
+    console.warn('[ChatAssistant] Remote video check:', diag);
     if (this._hass) {
       this._hass.callService('system_log', 'write', {
-        message: `ChatAssistant: remote video black ${JSON.stringify(diag)}`,
+        message: `ChatAssistant: remote video check ${JSON.stringify(diag)}`,
         level: 'warning',
         logger: 'custom_components.chatassistant.card',
       }).catch(() => {});
@@ -4574,8 +4586,14 @@ class ChatAssistantCard extends HTMLElement {
             transform: translate(-50%, -50%);
             max-width: 85%;
             text-align: center;
-            font-size: 13px;
-            color: rgba(255, 255, 255, 0.75);
+            font-size: 11px;
+            line-height: 1.35;
+            white-space: pre-line;
+            word-break: break-word;
+            color: rgba(255, 255, 255, 0.8);
+            background: rgba(0, 0, 0, 0.45);
+            padding: 6px 8px;
+            border-radius: 8px;
             pointer-events: none;
           }
           .conf-video {
@@ -7178,7 +7196,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.11.44 geladen ',
+    '%c CHATASSISTANT %c v2.11.45 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

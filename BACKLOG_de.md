@@ -82,6 +82,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P3 – Bedienung** | **Fotos im Gesprächs-Chat vergrößern** | Bedienung | `v2.11.42` | ✅ Erledigt |
 | **P2 – Fehler** | **iPhone zeigt nur das eigene Bild** | Fehlersuche | `v2.11.43` | ✅ Erledigt |
 | **P2 – Fehler** | **Eigenes Konferenzbild als volle Kachel, Diagnose schwarzer Kacheln** | Fehlersuche | `v2.11.44` | ✅ Erledigt |
+| **P2 – Fehler** | **Empfangsdiagnose in der Konferenz-Kachel** | Fehlersuche | `v2.11.45` | ✅ Erledigt |
 | **P2 – Transkription** | **Zustimmung vor dem Mitschreiben** | Beide Seiten stimmen zu, bevor transkribiert wird (Idee aus Antigravitys Entwurf) | – | 📋 Offen |
 | **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔴 Offen |
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |
