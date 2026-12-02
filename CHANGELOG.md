@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.42] - 2026-12-02
+
+### 🎨 Usability
+* **Enlarge photos in the call chat:** tap (or Enter) opens the photo large. After a photo the chat now scrolls all the way down, even if the image loads later. Screen readers announce new chat messages.
+
+---
+
 ## [2.11.41] - 2026-12-02
 
 ### 🎨 Usability

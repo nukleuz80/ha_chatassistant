@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.42] - 2026-12-02
+
+### 🎨 Bedienung
+* **Fotos im Gesprächs-Chat vergrößern:** Antippen (oder Enter) öffnet das Foto groß. Nach einem Foto scrollt der Chat jetzt ganz nach unten, auch wenn das Bild erst später geladen ist. Screenreader lesen neue Chat-Nachrichten vor.
+
+---
+
 ## [2.11.41] - 2026-12-02
 
 ### 🎨 Bedienung
