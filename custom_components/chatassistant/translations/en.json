@@ -261,6 +261,9 @@
     },
     "self_call": {
       "message": "A station cannot call itself."
+    },
+    "not_loaded": {
+      "message": "ChatAssistant is not set up (the integration entry is disabled or not loaded)."
     }
   },
   "services": {

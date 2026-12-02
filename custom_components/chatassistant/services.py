@@ -67,6 +67,11 @@ TRANSCRIBE_SCHEMA = vol.All(
 
 
 def _manager(hass: HomeAssistant) -> SessionManager:
+    # Services live in async_setup; without a loaded entry they must refuse
+    if not hass.config_entries.async_loaded_entries(DOMAIN):
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="not_loaded"
+        )
     return hass.data[DOMAIN]["session_manager"]
 
 
@@ -135,6 +140,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     async def handle_transcribe(call: ServiceCall) -> ServiceResponse:
         """Turn a recording (file or messenger voice message) into text."""
+        _manager(hass)  # refuses while no entry is loaded
         transcriber: Transcriber = hass.data[DOMAIN]["transcriber"]
         try:
             if "file" in call.data:

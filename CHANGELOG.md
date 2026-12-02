@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.54] - 2026-12-02
+
+### 🐛 Bug fixes
+* Service actions (`chatassistant.call`, `set_dnd`, `transcribe` …) refuse with a clear message while the integration entry is disabled or not loaded, instead of handing work to a stopped instance.
+
+### 🧪 Tests
+* New real-HA test: setup (single entry), every page of the options menu, entities with translation keys, service actions and their error cases.
+
+---
+
 ## [2.11.53] - 2026-12-02
 
 ### 🐛 Bug fixes

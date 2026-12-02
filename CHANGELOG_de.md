@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.54] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* Dienste (`chatassistant.call`, `set_dnd`, `transcribe` …) lehnen mit einer klaren Meldung ab, solange der Integrationseintrag deaktiviert oder nicht geladen ist, statt Aufträge an eine stillgelegte Instanz zu geben.
+
+### 🧪 Tests
+* Neuer Test in echtem HA: Einrichtung (nur ein Eintrag), alle Seiten des Optionsmenüs, Entitäten mit Übersetzungsschlüssel, Dienste mit ihren Fehlerfällen.
+
+---
+
 ## [2.11.53] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen

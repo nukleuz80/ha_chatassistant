@@ -91,6 +91,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Design** | **Startseite im WashData-Stil, Reiter Protokolle, Download-Formate, Protokoll-Verlust beim Chatten** | Design / Transkription | `v2.11.51` | ✅ Erledigt |
 | **P1 – Fehler** | **Protokolle doppelt in der Liste, alte Titel doppelt, Aufräumen + Ablauftest** | Transkription | `v2.11.52` | ✅ Erledigt |
 | **P1 – Fehler** | **Raum-Code: gestörte Vermittlung ehrlich anzeigen; Echte-HA-Tests** | Raum / Tests | `v2.11.53` | ✅ Erledigt |
+| **P2 – Fehler** | **Dienste lehnen ab, wenn der Eintrag nicht geladen ist; Test Einrichtung/Optionen/Dienste** | Dienste / Tests | `v2.11.54` | ✅ Erledigt |
 | **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔴 Offen |
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |
 | **P3 – Messenger** | **Discord-Bot-Modul** | Eigenes Modul über einen Discord-Bot (Alternative zur Matrix-Bridge) | – | 🔴 Offen |
