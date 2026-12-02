@@ -355,6 +355,7 @@ class SignalingClient {
       );
 
       this._subscribed = true;
+      this._retryDelay = 0;
       if (!this._onReady) {
         this._connection = this._hass.connection;
         this._onReady = () => {
@@ -381,11 +382,27 @@ class SignalingClient {
       }
     } catch (err) {
       console.error('[ChatAssistant] Signaling-Fehler:', err);
+      this._scheduleRetry(err);
       throw err;
     }
   }
 
+  // Registering can fail while Home Assistant is still starting after a
+  // restart (the socket is up, the integration not yet): try again with a
+  // growing pause of up to a minute instead of staying offline
+  _scheduleRetry(err) {
+    if (this._destroyed || this._retryTimer || (err && err.code === 'invalid_station')) return;
+    this._retryDelay = Math.min((this._retryDelay || 2500) * 2, 60000);
+    this._retryTimer = setTimeout(() => {
+      this._retryTimer = null;
+      if (!this._destroyed) this.init().catch(() => {});
+    }, this._retryDelay);
+  }
+
   destroy() {
+    this._destroyed = true;
+    clearTimeout(this._retryTimer);
+    this._retryTimer = null;
     if (this._connection && this._onReady) {
       this._connection.removeEventListener('ready', this._onReady);
     }
@@ -2073,6 +2090,8 @@ class ChatAssistantCard extends HTMLElement {
       this._messengerEl = null;
     }
     this._messengerAvailable = false;
+    clearTimeout(this._messengerRetry);
+    this._messengerRetry = null;
     this._call = null;
     this._isConference = false;
   }
@@ -2137,6 +2156,13 @@ class ChatAssistantCard extends HTMLElement {
     try {
       modules = await this._hass.callWS({ type: 'chatassistant/messenger/modules' });
     } catch (err) {
+      // Not for non-admins; otherwise (Home Assistant still starting) once more
+      if (err && err.code !== 'unauthorized' && !this._messengerRetry && this._modulesReady) {
+        this._messengerRetry = setTimeout(() => {
+          this._messengerRetry = null;
+          if (this._modulesReady && !this._messengerEl) this._initMessenger();
+        }, 30000);
+      }
       return;
     }
     if (!this._modulesReady || !modules.length) return;
