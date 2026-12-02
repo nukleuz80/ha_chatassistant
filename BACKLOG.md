@@ -101,6 +101,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P3 – Messenger** | **Matrix: encrypted rooms** | E2EE with a crypto store (vodozemac/matrix-nio), device verification | – | 🔴 Open |
 | **P3 – Messenger** | **Discord bot module** | Own module through a Discord bot (alternative to the Matrix bridge) | – | 🔴 Open |
 | **P3 – Alexa** | **Echo Show support via a smart home skill** | Show the call picture on the Echo Show through the Alexa camera interface (WebRTC), ideally with talking through the Echo microphone; Amazon does not hand out the Echo's own camera. First check whether custom skills may talk back | – | ⏸️ On hold |
+| **P2 – Feature** | **Friends list: save external partners and call them again** | "⭐ Add as friend" from history or transcript, then one-tap call and chat from the start page; several Nabu Casa partners, permanent room friends via friend request (details section 12) | – | 📋 Planned |
 
 ---
 
@@ -235,3 +236,18 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
     * Automated relay fallback for symmetric NAT, restrictive enterprise firewalls, or carrier-grade NAT (CGNAT) where direct P2P STUN traversal is blocked.
   * **Asymmetric Signaling Handshake:**
     * Persistent WebSocket / HTTP long-polling bridge for topologies where only one side is publicly reachable and the other resides strictly behind private NAT without Funnel.
+
+### 12. Friends list for external partners (P2)
+* **Goal:** Anyone you have already talked to externally (Nabu Casa partner or room code) can be saved as a friend and called again with one tap, without exchanging URL, secret or room code again.
+* **Adding:**
+  * In history and the Transcripts tab, external calls get an "⭐ Add as friend" button; the name is suggested (the partner's display name, e.g. "Living room (Alex)") and can be changed.
+  * Also manually: create an invite link or QR code for the other side to open.
+* **Friend request instead of one-sided:** The other side gets "Alex wants to save you as a friend – accept?". Only when both accept is a secret per friend agreed on, so nobody can call later with an old room code or a copied link.
+* **Kinds of friends:**
+  * **Nabu Casa / remote partner:** today exactly one in the options; in future any number, each with its own URL and secret. The existing partner becomes the first friend on update.
+  * **Room friend:** instead of a random room code, a permanent private room key for this pair only (over the existing broker).
+  * Messenger contacts (Telegram, WhatsApp, Signal, Matrix) stay in the Chats tab; at most a star to pin them there.
+* **Display:** "Friends" section on the start page in WashData style: avatar/emoji, name, online/away (remote: short ping, room: presence at the broker), last talked; buttons call, video, chat. Incoming calls show the saved friend name, the Echo announcement uses it too.
+* **Storage & rights:** Household-wide in `.storage/chatassistant.friends` (Store), all stations see the same list. Anyone may add; renaming, removing and blocking only for administrators (option "Everyone may manage"). Blocked friends are refused by the server.
+* **Stages:** (1) several remote partners + friends list + adding from history, (2) room friends with friend request and permanent key, (3) invite link/QR.
+* **Open questions:** household-wide or per-user list? Should friends be invitable to the house conference?

@@ -101,6 +101,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |
 | **P3 – Messenger** | **Discord-Bot-Modul** | Eigenes Modul über einen Discord-Bot (Alternative zur Matrix-Bridge) | – | 🔴 Offen |
 | **P3 – Alexa** | **Echo-Show-Unterstützung per Smart-Home-Skill** | Anrufbild über die Alexa-Kamera-Schnittstelle (WebRTC) auf den Echo Show, möglichst mit Sprechen über das Echo-Mikrofon; die Echo-Kamera selbst gibt Amazon nicht heraus. Vorher prüfen, ob eigene Skills Sprechen dürfen | – | ⏸️ Zurückgestellt |
+| **P2 – Funktion** | **Freundesliste: externe Gesprächspartner speichern und wieder anrufen** | Aus Verlauf oder Protokoll „⭐ Als Freund hinzufügen“, danach Ein-Tipp-Anruf und Chat von der Startseite; mehrere Nabu-Casa-Partner, feste Raum-Freunde per Freundschaftsanfrage (Details Abschnitt 12) | – | 📋 Geplant |
 
 ---
 
@@ -267,3 +268,18 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
     * Automatischer Relay-Fallback für restriktive Firmennetzwerke oder Mobilfunk mit Symmetric NAT / CGNAT, falls direktes P2P-Hole-Punching über STUN scheitert.
   * **Asymmetrischer Handshake (One-Way Reachable):**
     * Unterstützung für Konstellationen, bei denen nur eine Instanz öffentlich erreichbar ist (z. B. Instanz A auf Nabu Casa, Instanz B rein privat hinter CGNAT ohne Funnel): Instanz B pollt oder hält eine persistente WebSocket-Verbindung zu Instanz A aufrecht.
+
+### 12. Freundesliste für externe Gesprächspartner (P2)
+* **Ziel:** Wer schon einmal extern gesprochen hat (Nabu-Casa-Partner oder Raum-Code), lässt sich als Freund speichern und danach mit einem Tipp wieder anrufen, ohne URL, Geheimnis oder Raum-Code neu auszutauschen.
+* **Hinzufügen:**
+  * Im Verlauf und im Reiter Protokolle bei externen Gesprächen der Knopf „⭐ Als Freund hinzufügen“; Name wird vorgeschlagen (der Anzeigename des Partners, z. B. „Wohnzimmer (Alex)“) und ist änderbar.
+  * Zusätzlich manuell: Einladungslink oder QR-Code erzeugen, den der andere öffnet.
+* **Freundschaftsanfrage statt einseitig:** Der andere bekommt „Alex möchte dich als Freund speichern – annehmen?“. Erst wenn beide annehmen, wird ein eigenes Geheimnis pro Freund vereinbart. So kann niemand mit einem alten Raum-Code oder einem kopierten Link später einfach anrufen.
+* **Arten von Freunden:**
+  * **Nabu-Casa-/Remote-Partner:** heute genau einer in den Optionen; künftig beliebig viele, jeder mit eigener URL und eigenem Geheimnis. Der bisherige Partner wird beim Update automatisch der erste Freund.
+  * **Raum-Freund:** statt zufälligem Raum-Code ein dauerhafter, privater Raumschlüssel nur für dieses Paar (über den bestehenden Vermittler).
+  * Messenger-Kontakte (Telegram, WhatsApp, Signal, Matrix) bleiben im Reiter Chats; dort höchstens ein Stern zum Anheften.
+* **Anzeige:** Bereich „Freunde“ auf der Startseite im WashData-Stil: Avatar/Emoji, Name, online/abwesend (Remote: kurzer Ping, Raum: Anwesenheit am Vermittler), zuletzt gesprochen; Knöpfe Anruf, Video, Chat. Eingehender Anruf zeigt den gespeicherten Freundesnamen, Echo-Ansage nutzt ihn ebenfalls.
+* **Speicher & Rechte:** Haushaltsweit in `.storage/chatassistant.friends` (Store), alle Stationen sehen dieselbe Liste. Hinzufügen darf jeder; Umbenennen, Entfernen und Blockieren nur Administratoren (Option „Jeder darf verwalten“). Blockierte Freunde werden am Server abgewiesen.
+* **Etappen:** (1) mehrere Remote-Partner + Freundesliste + Hinzufügen aus dem Verlauf, (2) Raum-Freunde mit Freundschaftsanfrage und dauerhaftem Schlüssel, (3) Einladungslink/QR.
+* **Offene Fragen an Jan:** Liste haushaltsweit oder pro Benutzer? Sollen Freunde auch in die Hauskonferenz eingeladen werden können?
