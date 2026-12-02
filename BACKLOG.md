@@ -38,6 +38,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P0 – Bug** | **v2.9.3 does not load · call chat never arrives** | Rebuilt on 2.9.2, chat fields may be empty, "Not delivered" | `v2.9.4` | ✅ Done |
 | **P2 – Design** | **Consistent design & usability** | mdi icons, button system, theme colours, toasts & dialogs instead of pop-ups | `v2.10.0` | ✅ Done |
 | **P1 – Transcription** | **Call transcripts** | Transcript as text file, history button with download, conference text no longer lost | `v2.11.0` | ✅ Done |
+| **P1 – Security** | **Check partner chat, confirm clearing, consistent notices** | Bug hunt after 2.11.0 | `v2.11.1` | ✅ Done |
 | **P2 – Transcription** | **Consent before transcribing** | Both sides agree before the call is transcribed (idea from Antigravity's draft) | – | 📋 Open |
 | **P2 – Transcription** | **Test transcription on real devices** | Captions in the Android/iOS app, Firefox and on the wall tablet in a real call (echo, volume, latency) | – | 🔴 Open |
 | **P3 – Messenger** | **Matrix: encrypted rooms** | E2EE with a crypto store (vodozemac/matrix-nio), device verification | – | 🔴 Open |

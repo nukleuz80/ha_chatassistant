@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.11.0
+ * Version: 2.11.1
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -131,6 +131,7 @@ function caToast(root, message, kind = 'info', timeout = 4500) {
   box.appendChild(toast);
   while (box.children.length > 3) box.firstElementChild.remove();
   if (timeout) setTimeout(close, timeout);
+  return toast;
 }
 
 /**
@@ -5846,17 +5847,18 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _hideToast() {
-    const el = this.shadowRoot.querySelector('.toast');
-    el.classList.remove('show');
+    // Only the progress notice ("Wird gesendet …") goes away early
+    if (this._infoToast) this._infoToast.remove();
+    this._infoToast = null;
   }
 
   _toast(text, info = false) {
-    const el = this.shadowRoot.querySelector('.toast');
-    el.textContent = text;
-    el.classList.toggle('info', !!info);
-    el.classList.add('show');
-    clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(() => el.classList.remove('show'), 4000);
+    // Same notices as the rest of the card (stack, close button, screen reader)
+    const toast = caToast(this.shadowRoot, text, info ? 'info' : 'error', 4000);
+    if (info) {
+      if (this._infoToast) this._infoToast.remove();
+      this._infoToast = toast;
+    }
   }
 
   _autoGrow(el) {
@@ -5990,11 +5992,8 @@ class ChatAssistantMessenger extends HTMLElement {
         .send:disabled { opacity: .5; }
         .empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--secondary-text-color); padding: 20px; text-align: center; }
         .hint { padding: 24px 16px; text-align: center; color: var(--secondary-text-color); font-size: var(--ca-fs-sm); }
-        .toast { position: absolute; left: 50%; bottom: 70px; transform: translateX(-50%); padding: 8px 14px; border-radius: var(--ca-r-sm);
-          background: var(--error-color, #db4437); color: #fff; font-size: var(--ca-fs-sm); opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 90%; }
-        .toast.show { opacity: 1; }
+        div.ca-toasts { bottom: 88px; } /* above the message field */
         .msgs[data-loading]::before { content: '…'; align-self: center; color: var(--secondary-text-color); }
-        .toast.info { background: var(--primary-color); color: var(--text-primary-color, #fff); }
         .chat-pane { position: relative; }
         .chat-head .head-main { flex: 1; min-width: 0; }
         .search-bar { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.25));
@@ -6087,7 +6086,6 @@ class ChatAssistantMessenger extends HTMLElement {
             <button class="send" type="button" aria-label="Senden"><ha-icon icon="mdi:send"></ha-icon></button>
           </form>
         </section>
-        <div class="toast"></div>
       </div>
     `;
     const root = this.shadowRoot;
@@ -6463,7 +6461,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.11.0 geladen ',
+    '%c CHATASSISTANT %c v2.11.1 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

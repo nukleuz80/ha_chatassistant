@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.1] - 2026-12-02
+
+### 🐛 Fixes
+* **Chat from the partner Home Assistant is checked.** Text and pictures were passed on to every station unchecked. Now only text up to 4000 characters and pictures (JPEG/PNG/WebP) up to 5 MB. The partner's chat lines now also appear in the call transcript, like your own.
+* **"Clear history" asks first.** A mistap used to delete the whole call history with snapshots and summaries.
+* **Consistent notices in the messenger too:** same look as the rest of the card, with a close button, above the message field.
+* A custom card title with special characters is shown correctly.
+
+---
+
 ## [2.11.0] - 2026-12-02
 
 ### 📝 Call transcripts
