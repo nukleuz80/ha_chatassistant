@@ -2549,6 +2549,8 @@ class ChatAssistantCard extends HTMLElement {
     const acceptedMode = withVideo ? 'video' : 'audio';
     this._call.mode = acceptedMode;
     this._call.state = 'connected';
+    // The answering side also needs the start time, or its history shows 0 s
+    this._callStartTime = Date.now();
     this._updateView();
 
     try {
@@ -4697,7 +4699,7 @@ class ChatAssistantCard extends HTMLElement {
               <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
                 <span class="history-badge ${this._activeSnapshotModal.status}">
                   ${this._activeSnapshotModal.status === 'missed' ? 'Verpasst' : this._activeSnapshotModal.status === 'no_answer' ? 'Nicht erreicht' : (this._activeSnapshotModal.status === 'rejected' ? 'Abgelehnt' : (this._activeSnapshotModal.status === 'quick_reply' ? 'Schnellantwort' : 'Angenommen'))}
-                  ${this._activeSnapshotModal.duration > 0 ? ` (${this._activeSnapshotModal.duration}s)` : ''}
+                  ${this._activeSnapshotModal.duration > 0 ? ` (${caDuration(this._activeSnapshotModal.duration)})` : ''}
                 </span>
                 <div style="display: flex; gap: 8px;">
                   <a href="${this._snapshotSrc(this._activeSnapshotModal)}" download="visitor_${Number(this._activeSnapshotModal.timestamp) || 0}.jpg" class="chip-btn" style="text-decoration: none; display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px;">
