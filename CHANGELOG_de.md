@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.19.1] - 2026-12-02
+
+### 🎨 Farben aus dem Theme
+* Die Akzentfarben der Karte (Grün für online, Rot, Blau, Lila für Ruhemodus, Gelb/Orange für Hinweise) kommen jetzt aus dem Home-Assistant-Theme (`--green-color`, `--red-color`, `--blue-color`, `--purple-color`, `--amber-color`, `--orange-color`, `--light-blue-color`, `--disabled-text-color`) – mit den bisherigen Farben als Rückfall.
+* Der Rand des Online-Punkts folgt dem Kartenhintergrund, der Hover-Ton des Hauptknopfs der Primärfarbe.
+* Bewusst fest bleiben: dunkle Videoflächen mit ihren Untertiteln, Markenfarben der Messenger und der weiße Hintergrund des QR-Codes (sonst nicht scanbar).
+
+---
+
 ## [2.19.0] - 2026-12-02
 
 ### ✨ Discord-Modul über einen eigenen Bot

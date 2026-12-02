@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.19.0
+ * Version: 2.19.1
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -4029,7 +4029,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.19.0',
+      version: '2.19.1',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -4560,8 +4560,14 @@ class ChatAssistantCard extends HTMLElement {
             --ca-primary: var(--primary-color, #3b82f6);
             --ca-text: var(--primary-text-color, #ffffff);
             --ca-subtext: var(--secondary-text-color, #9ca3af);
-            --ca-green: #10b981;
-            --ca-red: #ef4444;
+            --ca-green: var(--green-color, #10b981);
+            --ca-red: var(--red-color, #ef4444);
+            --ca-blue: var(--blue-color, #60a5fa);
+            --ca-purple: var(--purple-color, #a855f7);
+            --ca-amber: var(--amber-color, #d97706);
+            --ca-orange: var(--orange-color, #fb923c);
+            --ca-sky: var(--light-blue-color, #38bdf8);
+            --ca-muted: var(--disabled-text-color, #6b7280);
             --ca-radius: 20px;
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
           }
@@ -4624,12 +4630,12 @@ class ChatAssistantCard extends HTMLElement {
           }
           .ca-tile-icon.online {
             background: rgba(59, 130, 246, 0.2);
-            color: #60a5fa;
+            color: var(--ca-blue);
             border: 1.5px solid rgba(59, 130, 246, 0.35);
           }
           .ca-tile-icon.dnd {
             background: rgba(192, 132, 252, 0.2);
-            color: #c084fc;
+            color: var(--ca-purple);
             border: 1.5px solid rgba(192, 132, 252, 0.35);
           }
           .ca-status-dot {
@@ -4640,7 +4646,7 @@ class ChatAssistantCard extends HTMLElement {
             height: 10px;
             background: var(--ca-green);
             border-radius: 50%;
-            border: 2px solid #18191a;
+            border: 2px solid var(--ca-bg);
           }
           .ca-tile-info {
             display: flex;
@@ -4705,12 +4711,13 @@ class ChatAssistantCard extends HTMLElement {
             color: var(--ca-on-accent);
           }
           .ca-tile-btn.primary:hover {
-            background: #2563eb;
+            background: var(--ca-primary);
+            filter: brightness(0.88);
           }
           .ca-tile-btn.active {
             background: rgba(192, 132, 252, 0.3);
             border-color: rgba(192, 132, 252, 0.5);
-            color: #a855f7;
+            color: var(--ca-purple);
           }
 
           .header {
@@ -4820,12 +4827,12 @@ class ChatAssistantCard extends HTMLElement {
 
           .indicator.busy { background: var(--ca-amber); }
           .indicator.dnd { background: var(--ca-red); }
-          .indicator.offline { background: #6b7280; }
+          .indicator.offline { background: var(--ca-muted); }
 
           .remote-pill {
             font-size: 0.65rem;
             background: rgba(59, 130, 246, 0.2);
-            color: #60a5fa;
+            color: var(--ca-blue);
             border: 1px solid rgba(59, 130, 246, 0.4);
             padding: 2px 6px;
             border-radius: var(--ca-r-sm);
@@ -4834,19 +4841,19 @@ class ChatAssistantCard extends HTMLElement {
 
           .remote-pill.cloudflare {
             background: rgba(249, 115, 22, 0.2);
-            color: #fb923c;
+            color: var(--ca-orange);
             border-color: rgba(249, 115, 22, 0.4);
           }
 
           .remote-pill.tailscale {
             background: rgba(16, 185, 129, 0.2);
-            color: #34d399;
+            color: var(--ca-green);
             border-color: rgba(16, 185, 129, 0.4);
           }
 
           .remote-pill.custom {
             background: rgba(168, 85, 247, 0.2);
-            color: #c084fc;
+            color: var(--ca-purple);
             border-color: rgba(168, 85, 247, 0.4);
           }
 
@@ -4952,8 +4959,8 @@ class ChatAssistantCard extends HTMLElement {
 
           .dnd-active {
             background: rgba(168, 85, 247, 0.28) !important;
-            border-color: #a855f7 !important;
-            color: #a855f7 !important;
+            border-color: var(--ca-purple) !important;
+            color: var(--ca-purple) !important;
             font-weight: 700;
           }
           .dsp-row {
@@ -5042,7 +5049,7 @@ class ChatAssistantCard extends HTMLElement {
             align-items: center;
             gap: 3px;
             font-weight: 600;
-            color: #a855f7;
+            color: var(--ca-purple);
             font-size: var(--ca-fs-xs);
           }
 
@@ -5095,8 +5102,8 @@ class ChatAssistantCard extends HTMLElement {
             background: var(--ca-surface-2);
             flex-shrink: 0;
           }
-          .history-icon-circle.video { background: rgba(59, 130, 246, 0.18); color: #60a5fa; }
-          .history-icon-circle.audio { background: rgba(16, 185, 129, 0.18); color: #34d399; }
+          .history-icon-circle.video { background: rgba(59, 130, 246, 0.18); color: var(--ca-blue); }
+          .history-icon-circle.audio { background: rgba(16, 185, 129, 0.18); color: var(--ca-green); }
 
           .history-badge {
             font-size: var(--ca-fs-xs);
@@ -5104,18 +5111,18 @@ class ChatAssistantCard extends HTMLElement {
             border-radius: var(--ca-r-sm);
             font-weight: 600;
           }
-          .history-badge.connected { background: rgba(16, 185, 129, 0.18); color: #34d399; }
+          .history-badge.connected { background: rgba(16, 185, 129, 0.18); color: var(--ca-green); }
           .history-badge.missed { background: rgba(239, 68, 68, 0.18); color: var(--ca-red); }
-          .history-badge.rejected { background: rgba(245, 158, 11, 0.18); color: #d97706; }
+          .history-badge.rejected { background: rgba(245, 158, 11, 0.18); color: var(--ca-amber); }
           .history-badge.no_answer { background: var(--ca-surface-2); color: var(--ca-subtext); }
           .room-pill {
             display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
             padding: 2px 8px; border-radius: 999px; font-size: 0.68rem; font-weight: 600;
-            background: rgba(168, 85, 247, 0.12); color: #9333ea;
+            background: rgba(168, 85, 247, 0.12); color: var(--ca-purple);
             border: 1px solid rgba(168, 85, 247, 0.3);
           }
-          .room-pill.green { background: rgba(16, 185, 129, 0.14); color: #059669; border-color: rgba(16, 185, 129, 0.35); }
-          .history-badge.quick_reply { background: rgba(59, 130, 246, 0.18); color: #60a5fa; }
+          .room-pill.green { background: rgba(16, 185, 129, 0.14); color: var(--ca-green); border-color: rgba(16, 185, 129, 0.35); }
+          .history-badge.quick_reply { background: rgba(59, 130, 246, 0.18); color: var(--ca-blue); }
 
 
           button {
@@ -5418,7 +5425,7 @@ class ChatAssistantCard extends HTMLElement {
           }
           .ca-badge-telegram {
             background: rgba(14, 165, 233, 0.22);
-            color: #38bdf8;
+            color: var(--ca-sky);
             border: 1px solid rgba(14, 165, 233, 0.35);
           }
           .ca-badge-whatsapp {
@@ -5428,12 +5435,12 @@ class ChatAssistantCard extends HTMLElement {
           }
           .ca-badge-signal {
             background: rgba(58, 118, 240, 0.22);
-            color: #60a5fa;
+            color: var(--ca-blue);
             border: 1px solid rgba(58, 118, 240, 0.35);
           }
           .ca-badge-system {
             background: rgba(234, 179, 8, 0.22);
-            color: #ca8a04;
+            color: var(--ca-amber);
             border: 1px solid rgba(234, 179, 8, 0.35);
           }
           .chat-img { width: 100%; border-radius: var(--ca-r-sm); margin-top: 4px; cursor: zoom-in; display: block; }
@@ -5896,7 +5903,7 @@ class ChatAssistantCard extends HTMLElement {
             </div>
             <div class="header-actions">
               ${this._isTileExpanded ? `
-                <button id="btnCollapseTile" class="chip-btn" style="font-size: 0.75rem; background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.4); color: #f87171;" title="Zur Kachelansicht minimieren">
+                <button id="btnCollapseTile" class="chip-btn" style="font-size: 0.75rem; background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.4); color: var(--ca-red);" title="Zur Kachelansicht minimieren">
                   <ha-icon icon="mdi:close"></ha-icon> Schließen
                 </button>
               ` : ''}
@@ -6616,7 +6623,7 @@ class ChatAssistantCard extends HTMLElement {
               </div>
               <div class="ca-tile-subtitle">
                 ${this._isDnd ? `
-                  <span style="color: #c084fc;"><ha-icon class="ca-i" icon="mdi:bell-sleep"></ha-icon> Ruhemodus</span>
+                  <span style="color: var(--ca-purple);"><ha-icon class="ca-i" icon="mdi:bell-sleep"></ha-icon> Ruhemodus</span>
                 ` : `
                   <span>${onlineLabel}</span>
                 `}
@@ -6812,7 +6819,7 @@ class ChatAssistantCard extends HTMLElement {
                   <a href="${this._snapshotSrc(this._activeSnapshotModal)}" download="visitor_${Number(this._activeSnapshotModal.timestamp) || 0}.jpg" class="chip-btn" style="text-decoration: none; display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px;">
                     ⬇️ Speichern
                   </a>
-                  <button id="btnDeleteSnapshotModal" class="chip-btn" style="background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.4); color: #f87171; padding: 6px 12px;">
+                  <button id="btnDeleteSnapshotModal" class="chip-btn" style="background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.4); color: var(--ca-red); padding: 6px 12px;">
                     <ha-icon icon="mdi:delete-outline"></ha-icon> Löschen
                   </button>
                 </div>
@@ -8884,7 +8891,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.19.0 geladen ',
+    '%c CHATASSISTANT %c v2.19.1 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.19.1] - 2026-12-02
+
+### 🎨 Colours from the theme
+* The card's accent colours (green for online, red, blue, purple for do-not-disturb, amber/orange for hints) now come from the Home Assistant theme (`--green-color`, `--red-color`, `--blue-color`, `--purple-color`, `--amber-color`, `--orange-color`, `--light-blue-color`, `--disabled-text-color`) – with the previous colours as fallback.
+* The border of the online dot follows the card background, the hover tone of the main button the primary colour.
+* Deliberately fixed: dark video areas with their captions, messenger brand colours and the white background of the QR code (otherwise not scannable).
+
+---
+
 ## [2.19.0] - 2026-12-02
 
 ### ✨ Discord module through a bot of your own
