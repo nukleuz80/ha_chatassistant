@@ -3856,6 +3856,44 @@ class ChatAssistantCard extends HTMLElement {
             z-index: 5;
           }
 
+          .call-peer {
+            position: absolute;
+            top: 12px;
+            right: 12px;
+            max-width: 45%;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(0, 0, 0, 0.65);
+            backdrop-filter: blur(10px);
+            padding: 5px 12px;
+            border-radius: var(--ca-r-lg);
+            font-size: var(--ca-fs-xs);
+            color: #fff;
+            z-index: 6;
+          }
+          .call-peer-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+          .call-clock { font-variant-numeric: tabular-nums; opacity: 0.85; }
+          .audio-avatar {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+          }
+          .audio-avatar-circle {
+            width: 112px;
+            height: 112px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #fff;
+            font-size: 2.4rem;
+            font-weight: 600;
+            box-shadow: 0 0 0 10px rgba(255, 255, 255, 0.06), 0 0 0 22px rgba(255, 255, 255, 0.03);
+          }
           .e2ee-tag {
             position: absolute;
             top: 12px;
@@ -5044,6 +5082,10 @@ class ChatAssistantCard extends HTMLElement {
         container.innerHTML = `
           <div class="stage">
             <div class="e2ee-tag"><ha-icon class="ca-i" icon="mdi:lock"></ha-icon> DTLS-SRTP E2EE ${this._call.is_room ? '(Raum-P2P)' : '(Lokal)'}</div>
+            <div class="call-peer"><span class="call-peer-name">${this._escape(this._call.peerName || '')}</span><span class="call-clock" id="callClock">${this._callClockText()}</span></div>
+            ${this._call.mode !== 'video' ? `
+              <div class="audio-avatar"><div class="audio-avatar-circle" style="background: ${caMsgAvatarColor(this._call.peerName || '')};">${this._escape(caMsgInitials(this._call.peerName))}</div></div>
+            ` : ''}
             ${this._mediaNoticeHtml()}
             <div class="door-toast" id="doorToast" style="display: none;"><ha-icon class="ca-i" icon="mdi:lock-open-variant"></ha-icon> Haustür entriegelt! ✓</div>
             <div class="door-toast" id="snapToast" style="display: none; background: rgba(30, 64, 175, 0.9);"><ha-icon class="ca-i" icon="mdi:camera-iris"></ha-icon> Schnappschuss archiviert! ✓</div>
@@ -5083,6 +5125,7 @@ class ChatAssistantCard extends HTMLElement {
             </div>
           </div>
         `;
+        this._startCallClock();
       }
 
       this._bindMediaElements();
@@ -5161,6 +5204,31 @@ class ChatAssistantCard extends HTMLElement {
         };
       }
     }
+  }
+
+  /** Running time of the current call as "m:ss" (v2.11.22). */
+  _callClockText() {
+    if (!this._call) return '0:00';
+    if (!this._call.connectedAt) this._call.connectedAt = Date.now();
+    const t = Math.max(0, Math.floor((Date.now() - this._call.connectedAt) / 1000));
+    const h = Math.floor(t / 3600);
+    const m = Math.floor((t % 3600) / 60);
+    const sec = String(t % 60).padStart(2, '0');
+    return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+  }
+
+  /** Tick the call clock once a second; stops itself when the call view is gone. */
+  _startCallClock() {
+    if (this._callClockTimer) return;
+    this._callClockTimer = setInterval(() => {
+      const el = this.shadowRoot && this.shadowRoot.getElementById('callClock');
+      if (!el || !this._call || this._call.state !== 'connected') {
+        clearInterval(this._callClockTimer);
+        this._callClockTimer = null;
+        return;
+      }
+      el.textContent = this._callClockText();
+    }, 1000);
   }
 
   /** Dot colour and status line of a station in the list (v2.11.18). */
