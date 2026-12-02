@@ -5766,7 +5766,7 @@ class ChatAssistantMessenger extends HTMLElement {
         this._mediaUrls.delete(path);
         const note = document.createElement('div');
         note.className = 'media';
-        note.textContent = `${button.dataset.label || '📎'} nicht verfügbar (zu groß oder nur am Handy)`;
+        note.textContent = `${button.dataset.label || 'Anhang'} nicht verfügbar (zu groß oder nur am Handy)`;
         el.replaceWith(note);
       };
       el.src = url;
@@ -6372,16 +6372,17 @@ class ChatAssistantMessenger extends HTMLElement {
     if (m.media === 'photo' || m.media === 'sticker') {
       return `<img class="photo" alt="Foto" loading="lazy" data-media="${path}">`;
     }
-    const label = CA_MSG_MEDIA_LABELS[m.media] || '📎 Anhang';
+    // Inside the bubble the MDI icons speak; the emoji stay for text previews
+    const label = (CA_MSG_MEDIA_LABELS[m.media] || '📎 Anhang').replace(/^\S+\s/, '');
     if (m.media === 'voice' || m.media === 'audio' || m.media === 'video') {
       const name = m.media === 'audio' && m.file && m.file.name ? ` · ${caEscape(m.file.name)}` : '';
       return `<button type="button" class="play" data-media="${path}" data-kind="${m.media === 'video' ? 'video' : 'audio'}" data-label="${caEscape(label)}"><ha-icon icon="mdi:play"></ha-icon> ${caEscape(label)}${name}</button>`
         + `<div class="tr-slot">${this._transcriptInner(m)}</div>`;
     }
     const file = m.file || {};
-    const name = file.name || label.replace(/^📎 /, '');
+    const name = file.name || label;
     const size = caMsgSize(file.size);
-    return `<a class="file" href="#" data-media="${path}" data-name="${caEscape(file.name || 'datei')}"><ha-icon class="ca-i" icon="mdi:paperclip"></ha-icon> <span>${caEscape(name)}</span>${size ? ` <small>${caEscape(size)}</small>` : ''} <small>⬇</small></a>`;
+    return `<a class="file" href="#" data-media="${path}" data-name="${caEscape(file.name || 'datei')}"><ha-icon class="ca-i" icon="mdi:paperclip"></ha-icon> <span>${caEscape(name)}</span>${size ? ` <small>${caEscape(size)}</small>` : ''} <ha-icon class="ca-i" icon="mdi:download"></ha-icon></a>`;
   }
 
   _renderMessages(scrollToEnd) {
