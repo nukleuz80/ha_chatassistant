@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.55] - 2026-12-02
+
+### 🐛 Bug fixes
+* **Room-code calls work again.** The public PeerJS server now only relays messages in its own format (up to about 17 KB) and drops everything else. The card wraps every room signal (presence, call, chat, transcription, hang-up) in valid messages and splits big content such as pictures into pieces. Both sides need v2.11.55.
+
+### 🧪 Tests
+* Checked against the real relay: two room clients with presence, call, 150 KB picture, hang-up; plus a real WebRTC call in Chromium (ICE connected).
+
+---
+
 ## [2.11.54] - 2026-12-02
 
 ### 🐛 Bug fixes

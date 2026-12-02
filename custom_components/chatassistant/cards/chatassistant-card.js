@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.11.54
+ * Version: 2.11.55
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -615,6 +615,8 @@ class SignalingClient {
 // 2b. RoomSignalingClient (Anonymous P2P Broker via WSS)
 // ==========================================
 class RoomSignalingClient {
+  static CHUNK = 12000;
+
   constructor(roomId, myName, onEvent) {
     this._roomId = (roomId || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
     this._myName = myName || 'Gast';
@@ -676,10 +678,14 @@ class RoomSignalingClient {
       };
 
       this._ws.onmessage = (event) => {
+        let msg;
         try {
-          const msg = JSON.parse(event.data);
-          this._handleMessage(msg);
-        } catch (e) {}
+          msg = JSON.parse(event.data);
+        } catch (e) {
+          return;
+        }
+        const inner = this._unwrap(msg);
+        if (inner) this._handleMessage(inner);
       };
 
       this._ws.onerror = (err) => {
@@ -804,16 +810,64 @@ class RoomSignalingClient {
     }
   }
 
+  // Since late 2026 the public PeerJS server only relays messages shaped like
+  // its own (OFFER/ANSWER/CANDIDATE with known fields, ~17 KB at most) and
+  // drops the rest. Every room signal therefore travels as a CANDIDATE with
+  // an extra "ca" field; big ones (pictures) go in pieces (v2.11.55).
+  _wire(ca) {
+    return JSON.stringify({
+      type: 'CANDIDATE',
+      dst: this._partnerPeerId,
+      payload: { candidate: { candidate: '' }, type: 'data', connectionId: 'ca', ca },
+    });
+  }
+
   sendSignal(type, payload = {}) {
     if (!this._ws || this._ws.readyState !== WebSocket.OPEN) return;
     this._sentSinceOpen = true;
-    const msg = {
-      type,
-      src: this._myPeerId,
-      dst: this._partnerPeerId,
-      payload,
-    };
-    this._ws.send(JSON.stringify(msg));
+    const body = JSON.stringify({ t: type, p: payload });
+    if (body.length <= RoomSignalingClient.CHUNK) {
+      this._ws.send(this._wire({ t: type, p: payload }));
+      return;
+    }
+    const id = Math.random().toString(36).slice(2, 10);
+    const n = Math.ceil(body.length / RoomSignalingClient.CHUNK);
+    for (let i = 0; i < n; i++) {
+      const d = body.slice(i * RoomSignalingClient.CHUNK, (i + 1) * RoomSignalingClient.CHUNK);
+      this._ws.send(this._wire({ t: '_PART', id, i, n, d }));
+    }
+  }
+
+  /** Turn a relayed message back into {type, src, payload}; null while incomplete. */
+  _unwrap(msg) {
+    const ca = msg && msg.type === 'CANDIDATE' && msg.payload && msg.payload.ca;
+    if (!ca || typeof ca !== 'object') return msg; // server notices (OPEN, ID-TAKEN, EXPIRE)
+    if (ca.t !== '_PART') return { type: ca.t, src: msg.src, payload: ca.p || {} };
+    const n = Number(ca.n);
+    const i = Number(ca.i);
+    if (!(n > 1 && n <= 400 && i >= 0 && i < n) || typeof ca.d !== 'string') return null;
+    this._parts = this._parts || new Map();
+    const key = `${msg.src}|${ca.id}`;
+    let entry = this._parts.get(key);
+    if (!entry) {
+      entry = { pieces: new Array(n), got: 0, at: Date.now() };
+      this._parts.set(key, entry);
+      for (const [k, v] of this._parts) {
+        if (Date.now() - v.at > 60000) this._parts.delete(k); // lost pieces
+      }
+    }
+    if (entry.pieces[i] === undefined) {
+      entry.pieces[i] = ca.d;
+      entry.got += 1;
+    }
+    if (entry.got < n) return null;
+    this._parts.delete(key);
+    try {
+      const whole = JSON.parse(entry.pieces.join(''));
+      return { type: whole.t, src: msg.src, payload: whole.p || {} };
+    } catch (e) {
+      return null;
+    }
   }
 
   switchRole() {
@@ -832,7 +886,7 @@ class RoomSignalingClient {
       // Tell the partner right away instead of letting it wait for a timeout
       if (socket.readyState === WebSocket.OPEN) {
         try {
-          socket.send(JSON.stringify({ type: 'LEAVE', src: this._myPeerId, dst: this._partnerPeerId }));
+          socket.send(this._wire({ t: 'LEAVE', p: {} }));
         } catch (e) {
           console.debug('[ChatAssistant] Room leave failed:', e);
         }
@@ -3735,7 +3789,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.11.54',
+      version: '2.11.55',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -8117,7 +8171,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.11.54 geladen ',
+    '%c CHATASSISTANT %c v2.11.55 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

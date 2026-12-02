@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.55] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **Raum-Code-Anrufe gehen wieder.** Der öffentliche PeerJS-Server leitet seit Kurzem nur noch Nachrichten in seinem eigenen Format weiter (bis etwa 17 KB) und verwirft alles andere. Die Karte verpackt jetzt alle Raum-Signale (Anwesenheit, Anruf, Chat, Mitschrift, Auflegen) in gültige Nachrichten und teilt große Inhalte wie Bilder in Stücke. Beide Seiten brauchen v2.11.55.
+
+### 🧪 Tests
+* Gegen den echten Vermittler geprüft: zwei Raum-Clients mit Anwesenheit, Anruf, 150-KB-Bild, Auflegen; dazu ein echter WebRTC-Anruf in Chromium (ICE verbunden).
+
+---
+
 ## [2.11.54] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen
