@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.18.1] - 2026-12-02
+
+### 🐛 Feedback on conference invites
+* Whoever invites a friend into the conference now learns how it went: "declined", "did not answer" (after 90 seconds) or right away "no device of your friend is free" instead of the misleading "not reachable".
+* When a device at the friend declines, all of its devices stop ringing; joining later is no longer possible.
+* Open invites lapse when the conference ends; their timers run in Home Assistant's event loop and are cleaned up on unload.
+
+### 🧪 Tests
+* Two new tests in real HA: declined, no answer (time jump), busy, declining on the guest side.
+
+---
+
 ## [2.18.0] - 2026-12-02
 
 ### ✨ Chat and subtitles for guests in the house conference

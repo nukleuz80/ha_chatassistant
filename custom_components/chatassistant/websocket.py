@@ -810,6 +810,7 @@ _FRIEND_ERRORS = {
     "already_in_conference": "Dieser Freund ist schon in der Konferenz.",
     "expired": "Die Einladung ist abgelaufen oder die Konferenz schon vorbei.",
     "busy": "Dieses Gerät ist gerade in einem Gespräch.",
+    "friend_busy": "Bei deinem Freund ist gerade kein Gerät frei.",
 }
 
 
@@ -1019,6 +1020,27 @@ async def ws_conference_join_friend(
     connection.send_result(msg["id"], result)
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/conference/decline_friend",
+        vol.Required("station_id"): cv.string,
+        vol.Required("friend_id"): str,
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_conference_decline_friend(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Decline a friend's conference invite (v2.18.1)."""
+    manager = _get_manager(hass)
+    friend = manager.friend_for_user(msg["friend_id"], connection.user.id)
+    if friend is None:
+        connection.send_error(msg["id"], "not_found", "Freund nicht gefunden")
+        return
+    connection.send_result(msg["id"], {"declined": manager.fconf.decline(msg["station_id"], friend)})
+
+
 def async_setup_websocket(hass: HomeAssistant) -> None:
     """Register all ChatAssistant WebSocket commands."""
     commands = [
@@ -1052,6 +1074,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_friends_add_room,
         ws_conference_invite_friend,
         ws_conference_join_friend,
+        ws_conference_decline_friend,
         ws_friends_update,
         ws_friends_remove,
     ]

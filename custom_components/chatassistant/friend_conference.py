@@ -19,6 +19,9 @@ import re
 import time
 from typing import TYPE_CHECKING, Any
 
+from homeassistant.core import callback
+from homeassistant.helpers.event import async_call_later
+
 from .const import STATUS_CONFERENCE, STATUS_IDLE
 from .friends import Friend, clean_name
 
@@ -66,8 +69,9 @@ class FriendConference:
         self.m = manager
         # host side: conference id -> virtual id -> guest
         self.guests: dict[str, dict[str, Guest]] = {}
-        # host side: friend id -> (conference id, expires)
-        self.pending: dict[str, tuple[str, float]] = {}
+        # host side: friend id -> (conference id, expires, inviting station)
+        self.pending: dict[str, tuple[str, float, str]] = {}
+        self._expiry_unsub: dict[str, Any] = {}
         # guest side: friend id -> expires (invite received)
         self.invited: dict[str, float] = {}
         # guest side: local station -> (friend id, host name)
@@ -155,13 +159,42 @@ class FriendConference:
             15,
             queueable=False,
         )
+        if res and res.get("status") == "busy":
+            return "friend_busy"
         if not res or res.get("status") != "ok":
             return "unreachable"
-        self.pending[friend.friend_id] = (conf, time.time() + INVITE_TIMEOUT)
+        self._clear_pending(friend.friend_id)
+        self.pending[friend.friend_id] = (conf, time.time() + INVITE_TIMEOUT, station_id)
+        # Without an answer the inviting device hears about it (v2.18.1)
+        @callback
+        def _expired(_now: Any) -> None:
+            self._invite_answered(friend, "no_answer")
+
+        # @callback: runs in the event loop, not in a worker thread
+        self._expiry_unsub[friend.friend_id] = async_call_later(self.m.hass, INVITE_TIMEOUT, _expired)
         return None
 
+    def _clear_pending(self, friend_id: str) -> tuple[str, float, str] | None:
+        unsub = self._expiry_unsub.pop(friend_id, None)
+        if unsub:
+            unsub()
+        return self.pending.pop(friend_id, None)
+
+    @callback
+    def _invite_answered(self, friend: Friend, outcome: str) -> None:
+        """Tell the inviting device that the friend declined or did not answer."""
+        if outcome == "no_answer":
+            self._expiry_unsub.pop(friend.friend_id, None)
+        entry = self._clear_pending(friend.friend_id)
+        if not entry:
+            return
+        self.m.send_to_station(
+            entry[2],
+            {"event_type": "conference_invite_answered", "friend_name": friend.name, "outcome": outcome},
+        )
+
     def _host_join(self, friend: Friend, data: dict[str, Any]) -> dict[str, Any]:
-        conf, expires = self.pending.pop(friend.friend_id, ("", 0.0))
+        conf, expires, _ = self._clear_pending(friend.friend_id) or ("", 0.0, "")
         remote_station = data.get("from")
         if expires < time.time() or not conf or not self.m._conferences.get(conf):  # noqa: SLF001
             return {"status": "expired"}
@@ -221,6 +254,10 @@ class FriendConference:
 
     def host_participant_left(self, conference_id: str, station_id: str, ended: bool) -> None:
         """A local device left: tell the guests; when the conference ends, send them home."""
+        if ended:
+            for fid, entry in list(self.pending.items()):
+                if entry[0] == conference_id:
+                    self._clear_pending(fid)
         guests = self.guests.get(conference_id, {})
         friends_told: set[str] = set()
         for guest in list(guests.values()):
@@ -263,6 +300,19 @@ class FriendConference:
                 },
             )
         return {"status": "ok"}
+
+    def decline(self, station_id: str, friend: Friend) -> bool:
+        """A local device declines: the invite closes here and the friend hears it (v2.18.1)."""
+        if self.invited.pop(friend.friend_id, 0.0) < time.time():
+            return False
+        for s in self.m._stations.values():  # noqa: SLF001
+            if not s.is_remote and s.station_id != station_id:
+                self.m.send_to_station(
+                    s.station_id,
+                    {"event_type": "conference_invite_closed", "friend_id": friend.friend_id},
+                )
+        self._post(friend, "conf_decline", {})
+        return True
 
     async def async_join(self, station_id: str, friend: Friend) -> dict[str, Any]:
         """A local device accepts the invite of a friend; returns peers or error."""
@@ -510,6 +560,9 @@ class FriendConference:
             return self._guest_invited(friend, data)
         if action == "conf_join":
             return self._host_join(friend, data)
+        if action == "conf_decline":
+            self._invite_answered(friend, "declined")
+            return {"status": "ok"}
         if action == "conf_signal":
             return self._relay_in(friend, data)
         if action in ("conf_chat", "conf_tx"):
@@ -547,9 +600,14 @@ class FriendConference:
             return {"status": "ok"}
         return {"error": "unsupported_action", "action": action}
 
+    def async_unload(self) -> None:
+        """Cancel invite timers."""
+        for fid in list(self._expiry_unsub):
+            self._clear_pending(fid)
+
     def forget_friend(self, friend: Friend) -> None:
         """A removed friend leaves every conference."""
-        self.pending.pop(friend.friend_id, None)
+        self._clear_pending(friend.friend_id)
         self.invited.pop(friend.friend_id, None)
         for conf in list(self.guests):
             for vid, guest in list(self.guests.get(conf, {}).items()):

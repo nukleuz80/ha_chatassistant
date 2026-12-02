@@ -3063,6 +3063,7 @@ class SessionManager:
         if self._asymmetric_poll_task and not self._asymmetric_poll_task.done():
             self._asymmetric_poll_task.cancel()
         self._asymmetric_poll_task = None
+        self.fconf.async_unload()
 
         for unsub in (*self._telegram_unsub, *self._whatsapp_unsub, *self._signal_unsub):
             unsub()

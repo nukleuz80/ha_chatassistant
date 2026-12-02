@@ -239,3 +239,62 @@ async def test_guest_side(
     assert g.of("conference_ended")
     manager = hass.data[DOMAIN]["session_manager"]
     assert manager.get_station("st_g").status == "idle" and not manager.fconf.guest_of
+
+
+async def test_invite_feedback(
+    hass: HomeAssistant, hass_ws_client: Any, hass_client_no_auth: Any, aioclient_mock: Any
+) -> None:
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+    from pytest_homeassistant_custom_component.common import async_fire_time_changed
+
+    d_url = "https://home-d.example"
+    aioclient_mock.post(f"{B_URL}{URL}", json={"status": "ok"})
+    aioclient_mock.post(f"{d_url}{URL}", json={"status": "busy"})
+    await _setup(hass)
+    fb = _friend(hass, "Tom", B_URL, "b" * 43)
+    fd = _friend(hass, "Dora", d_url, "d" * 43)
+    a = await _card(hass_ws_client, "st_a", "iPhone")
+    http = await hass_client_no_auth()
+    assert (await a.cmd("chatassistant/conference_join", station_id="st_a"))["success"]
+
+    busy = await a.cmd("chatassistant/conference/invite_friend", station_id="st_a", friend_id=fd.friend_id)
+    assert busy["error"]["code"] == "friend_busy"
+
+    # declined
+    assert (await a.cmd("chatassistant/conference/invite_friend", station_id="st_a", friend_id=fb.friend_id))["success"]
+    await http.post(URL, json={"action": "conf_decline"}, headers={KEY: "b" * 43})
+    await a.drain()
+    assert a.of("conference_invite_answered")[-1]["outcome"] == "declined"
+    late = await http.post(URL, json={"action": "conf_join", "from": "b1"}, headers={KEY: "b" * 43})
+    assert (await late.json())["status"] == "expired"
+
+    # no answer within 90 s
+    assert (await a.cmd("chatassistant/conference/invite_friend", station_id="st_a", friend_id=fb.friend_id))["success"]
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=95))
+    await hass.async_block_till_done()
+    await a.drain()
+    answered = a.of("conference_invite_answered")
+    assert len(answered) == 2 and answered[-1]["outcome"] == "no_answer"
+    assert not hass.data[DOMAIN]["session_manager"].fconf.pending
+
+
+async def test_guest_declines(hass: HomeAssistant, hass_ws_client: Any, hass_client_no_auth: Any, aioclient_mock: Any) -> None:
+    aioclient_mock.post(f"{H_URL}{URL}", json={"status": "ok"})
+    await _setup(hass)
+    fh = _friend(hass, "Familie Berg", H_URL, "h" * 43)
+    g = await _card(hass_ws_client, "st_g", "iPhone")
+    o = await _card(hass_ws_client, "st_o", "Tablet")
+    http = await hass_client_no_auth()
+    await http.post(URL, json={"action": "conf_invite", "inviter_name": "Küche"}, headers={KEY: "h" * 43})
+    aioclient_mock.mock_calls.clear()
+    res = await g.cmd("chatassistant/conference/decline_friend", station_id="st_g", friend_id=fh.friend_id)
+    assert res["result"]["declined"]
+    await hass.async_block_till_done()
+    assert _sent(aioclient_mock, "conf_decline", H_URL)
+    await o.drain()
+    assert o.of("conference_invite_closed")
+    # joining after declining is no longer possible
+    late = await g.cmd("chatassistant/conference/join_friend", station_id="st_g", friend_id=fh.friend_id)
+    assert late["error"]["code"] == "expired"

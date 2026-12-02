@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.18.1] - 2026-12-02
+
+### 🐛 Rückmeldung bei Konferenz-Einladungen
+* Wer einen Freund in die Konferenz einlädt, erfährt jetzt, wie es ausging: „hat abgelehnt“, „hat nicht geantwortet“ (nach 90 Sekunden) oder sofort „bei deinem Freund ist gerade kein Gerät frei“ statt der irreführenden Meldung „nicht erreichbar“.
+* Lehnt ein Gerät beim Freund ab, hört es auf allen seinen Geräten auf zu klingeln; ein späterer Beitritt ist dann nicht mehr möglich.
+* Offene Einladungen verfallen, wenn die Konferenz endet; ihre Zeitgeber laufen in der Ereignisschleife von Home Assistant und werden beim Entladen aufgeräumt.
+
+### 🧪 Tests
+* Zwei neue Tests in echtem HA: Ablehnen, keine Antwort (Zeitsprung), besetzt, Ablehnen auf Gast-Seite.
+
+---
+
 ## [2.18.0] - 2026-12-02
 
 ### ✨ Chat und Untertitel für Gäste in der Hauskonferenz
