@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.39] - 2026-12-02
+
+### 🐛 Bug fixes
+* **House conference: chat closed whenever someone came or went:** when someone joined or left the conference, the card rebuilt the whole view (several times per participant, once each for audio and video) – the chat closed, drafts were lost and every video restarted. Now only the affected tiles are added or removed; counter and grid adjust.
+
+---
+
 ## [2.11.38] - 2026-12-02
 
 ### 🐛 Bug fixes

@@ -76,6 +76,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Bug** | **Mute button showed "mic on" after a re-render** | Bug hunt | `v2.11.36` | ✅ Done |
 | **P2 – Bug** | **Call view no longer rebuilt on every station change** | Bug hunt | `v2.11.37` | ✅ Done |
 | **P3 – Bug** | **Snapshot and late summary no longer rebuild the call** | Bug hunt | `v2.11.38` | ✅ Done |
+| **P2 – Bug** | **Conference tiles updated in place instead of a rebuild** | Bug hunt | `v2.11.39` | ✅ Done |
 | **P2 – Transcription** | **Consent before transcribing** | Both sides agree before the call is transcribed (idea from Antigravity's draft) | – | 📋 Open |
 | **P2 – Transcription** | **Test transcription on real devices** | Captions in the Android/iOS app, Firefox and on the wall tablet in a real call (echo, volume, latency) | – | 🔴 Open |
 | **P3 – Messenger** | **Matrix: encrypted rooms** | E2EE with a crypto store (vodozemac/matrix-nio), device verification | – | 🔴 Open |

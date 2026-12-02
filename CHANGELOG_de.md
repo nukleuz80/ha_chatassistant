@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.39] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **Hauskonferenz: Chat klappte bei jedem Kommen und Gehen zu:** Trat jemand der Konferenz bei oder verließ sie, baute die Karte die ganze Ansicht neu auf (pro Teilnehmer sogar mehrmals, für Ton und Bild einzeln) – der Chat schloss sich, Entwürfe gingen verloren und alle Videos liefen neu an. Jetzt werden nur die betroffenen Kacheln ergänzt oder entfernt, Zähler und Raster passen sich an.
+
+---
+
 ## [2.11.38] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen
