@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.40] - 2026-12-02
+
+### 🐛 Bug fixes
+* **A short connection drop closed the call chat:** when the card reconnected to Home Assistant or to the room during a call (Wi-Fi switch, short drop), it rebuilt the call view. The call itself kept running, but the chat and draft were gone. The view now stays as it is.
+
+---
+
 ## [2.11.39] - 2026-12-02
 
 ### 🐛 Bug fixes

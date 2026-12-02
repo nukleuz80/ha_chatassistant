@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.40] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **Kurzer Verbindungsaussetzer klappte den Gesprächs-Chat zu:** Verband sich die Karte während eines Gesprächs neu mit Home Assistant oder mit dem Raum (WLAN-Wechsel, kurzer Aussetzer), baute sie die Gesprächsansicht neu auf. Das Gespräch selbst lief weiter, aber Chat und Entwurf waren weg. Jetzt bleibt die Ansicht stehen.
+
+---
+
 ## [2.11.39] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen
