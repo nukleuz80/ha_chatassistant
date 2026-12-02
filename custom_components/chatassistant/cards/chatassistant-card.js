@@ -3453,6 +3453,8 @@ class ChatAssistantCard extends HTMLElement {
 
           .station-card {
             display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
             justify-content: space-between;
             align-items: center;
             background: var(--ca-surface-1);
@@ -3465,6 +3467,19 @@ class ChatAssistantCard extends HTMLElement {
             display: flex;
             align-items: center;
             gap: 12px;
+            min-width: 0;
+          }
+
+          .station-card .btn-row { margin-left: auto; }
+
+          .conf-banner { flex-wrap: wrap; }
+          .conf-banner > button { margin-left: auto; white-space: nowrap; }
+
+          /* Narrow cards: call buttons get their own full-width row (v2.11.29) */
+          @container (max-width: 400px) {
+            .station-card .btn-row { width: 100%; margin-left: 0; }
+            .station-card .btn-row > button { flex: 1; justify-content: center; }
+            .conf-banner > button { width: 100%; justify-content: center; }
           }
 
           .indicator {
