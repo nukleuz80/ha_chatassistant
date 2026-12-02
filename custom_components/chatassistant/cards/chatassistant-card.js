@@ -94,6 +94,7 @@ function caImageToJpeg(file, maxSide = 1280) {
 // on every device and are suppressed in some kiosk browsers / the Companion app.
 const CA_TOKENS_CSS = `
   --ca-r-sm: 8px;
+  accent-color: var(--primary-color, #3b82f6);
   --ca-r-md: 12px;
   --ca-r-lg: 18px;
   --ca-r-full: 999px;
