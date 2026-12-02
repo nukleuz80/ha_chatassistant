@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.10] - 2026-12-02
+
+### 🌍 Bedienung
+* **Dienste übersetzt:** Namen und Beschreibungen der fünf Aktionen (Anruf starten, Bitte nicht stören, Nachricht in den Gesprächs-Chat, KI-Zusammenfassung, Abschreiben) kommen jetzt aus den Übersetzungen. Wer Home Assistant auf Englisch nutzt, sieht sie nicht mehr auf Deutsch.
+* **Zu lange Nachrichten:** Die Karte meldet „Die Nachricht ist zu lang: 4200 von höchstens 4096 Zeichen“, statt eine technische Fehlermeldung zu zeigen; der Text bleibt im Feld stehen. Eine Bildunterschrift über 1024 Zeichen wurde bisher ohne Hinweis abgeschnitten, jetzt kommt vorher die Meldung.
+
+---
+
 ## [2.11.9] - 2026-12-02
 
 ### 🎨 Design & Bedienung

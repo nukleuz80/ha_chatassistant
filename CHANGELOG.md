@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.10] - 2026-12-02
+
+### 🌍 Usability
+* **Services translated:** names and descriptions of the five actions (start call, do not disturb, message to the call chat, AI summary, transcribe) now come from the translations. Home Assistant in English no longer shows them in German.
+* **Over-long messages:** the card says the message is too long (for example 4200 of at most 4096 characters) instead of showing a technical error, and the text stays in the field. A caption over 1024 characters used to be cut without notice; now the card warns first.
+
+---
+
 ## [2.11.9] - 2026-12-02
 
 ### 🎨 Design & usability

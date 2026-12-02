@@ -47,6 +47,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Sicherheit** | **Sichere Raum-Codes, nur Raumpartner, Kopieren ohne HTTPS** | Fehlersuche | `v2.11.7` | ✅ Erledigt |
 | **P1 – Datenschutz** | **KI-Zusammenfassung nur an Beteiligte** | Fehlersuche | `v2.11.8` | ✅ Erledigt |
 | **P3 – Design** | **MDI statt Emoji, Verbindung prüfen als Hinweis** | Fehlersuche | `v2.11.9` | ✅ Erledigt |
+| **P2 – Bedienung** | **Dienste übersetzt, Meldung bei zu langen Nachrichten** | Fehlersuche | `v2.11.10` | ✅ Erledigt |
 | **P2 – Transkription** | **Zustimmung vor dem Mitschreiben** | Beide Seiten stimmen zu, bevor transkribiert wird (Idee aus Antigravitys Entwurf) | – | 📋 Offen |
 | **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔴 Offen |
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |
