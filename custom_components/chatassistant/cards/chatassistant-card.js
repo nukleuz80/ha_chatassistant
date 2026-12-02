@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.11.5
+ * Version: 2.11.6
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -1064,7 +1064,7 @@ class ConsentDialog {
           </button>
         </div>
 
-        <div class="quick-replies-container" style="margin-top: 18px; border-top: 1px dashed rgba(255,255,255,0.15); padding-top: 12px;">
+        <div class="quick-replies-container" style="margin-top: 18px; border-top: 1px dashed var(--divider-color, rgba(127,127,127,0.3)); padding-top: 12px;">
           <div style="font-size: 0.75rem; color: var(--ca-subtext); margin-bottom: 6px;">
             ⚡ Schnellantwort an Besucher senden:
           </div>
@@ -6494,7 +6494,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.11.5 geladen ',
+    '%c CHATASSISTANT %c v2.11.6 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

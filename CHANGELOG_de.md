@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.6] - 2026-12-02
+
+### 🎨 Bedienung
+* **Klare Worte statt Fachjargon:** „Freunde per Raum-Code“ statt „Anonymer Raum-Code & Magic Invite“, „Im ganzen Haus“ statt „WebRTC Mesh“, „Mikrofon & Ton testen“ statt „Audio-DSP & Mikrofon-Test“.
+* Die kleinen Hinweis-Pillen („Keine URL nötig“, Raum-Code) waren ungestaltet und erschienen als großer Fließtext. Jetzt sind sie einheitlich gestaltet, hell wie dunkel.
+* Die Trennlinie über den Schnellantworten ist auch im hellen Theme sichtbar.
+
+---
+
 ## [2.11.5] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen

@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.6] - 2026-12-02
+
+### 🎨 Usability
+* **Plain words instead of jargon:** "Friends via room code" instead of "Anonymous room code & magic invite", "Whole house" instead of "WebRTC mesh", "Test microphone & sound" instead of "Audio DSP & microphone test" (card texts are German).
+* The small hint pills ("no URL needed", room code) were unstyled and showed as large plain text. They now look consistent in light and dark themes.
+* The divider above the quick replies is visible in the light theme too.
+
+---
+
 ## [2.11.5] - 2026-12-02
 
 ### 🐛 Fixes
