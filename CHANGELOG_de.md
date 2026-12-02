@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.24] - 2026-12-02
+
+### 🎨 Bedienung
+* **Freundlichere Texte beim Anrufen:** Statt „Rufe an: Flur... – Warte auf Bestätigung des Gesprächspartners...“ steht dort „Anruf an Flur … – Es klingelt – warte, bis jemand abnimmt.“ Die Chatfelder im Gespräch heißen kurz „Nachricht …“.
+
+---
+
 ## [2.11.23] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen

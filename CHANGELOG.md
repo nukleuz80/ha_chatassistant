@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.24] - 2026-12-02
+
+### 🎨 Usability
+* **Friendlier texts while calling:** the outgoing call screen now reads (in German) "call to Flur … – it's ringing, wait until someone answers" instead of the stiff old wording. The chat fields in a call are simply labelled "Nachricht …" (message).
+
+---
+
 ## [2.11.23] - 2026-12-02
 
 ### 🐛 Bug fixes

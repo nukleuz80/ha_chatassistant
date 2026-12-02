@@ -61,6 +61,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P3 – Bedienung** | **Raum-Code-Dialog: Seiten statt Rollen, gleiche Feldhöhe** | Fehlersuche | `v2.11.21` | ✅ Erledigt |
 | **P2 – Design** | **Gesprächsansicht: Name, Uhr, Avatar bei Sprachanruf** | Fehlersuche | `v2.11.22` | ✅ Erledigt |
 | **P2 – Fehler** | **Dauer angenommener Anrufe im Verlauf** | Fehlersuche | `v2.11.23` | ✅ Erledigt |
+| **P3 – Bedienung** | **Freundlichere Texte beim Anrufen** | Fehlersuche | `v2.11.24` | ✅ Erledigt |
 | **P2 – Transkription** | **Zustimmung vor dem Mitschreiben** | Beide Seiten stimmen zu, bevor transkribiert wird (Idee aus Antigravitys Entwurf) | – | 📋 Offen |
 | **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔴 Offen |
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |
