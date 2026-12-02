@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.27] - 2026-12-02
+
+### 🐛 Bug fixes
+* **Call chat on narrow screens:** on phones the send button stuck out of the chat panel and was only half visible. The panel now adapts to the width.
+* **Enter during a keyboard suggestion:** on phone keyboards with suggestions, Enter sent the message before the word was taken over. The card now waits until input is finished – in the dialogs too.
+
+### 🎨 Usability
+* Bigger buttons in the call chat (close, photo, send: 40 × 40 px), visible focus in the input, keyboard shows "Send".
+* On iPhone the page no longer zooms in when typing in chat and messenger fields.
+* An empty chat shows a short hint instead of a blank area.
+
+---
+
 ## [2.11.26] - 2026-12-02
 
 ### 🐛 Bug fixes

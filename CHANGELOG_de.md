@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.27] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **Chat im Gespräch auf schmalen Bildschirmen:** Der Senden-Knopf ragte auf dem Handy aus dem Chatfeld und war nur halb zu sehen. Das Feld passt sich jetzt der Breite an.
+* **Enter mitten im Wortvorschlag:** Auf Handytastaturen mit Wortvorschlägen schickte Enter die Nachricht schon ab, bevor das Wort fertig übernommen war. Jetzt wartet die Karte, bis die Eingabe abgeschlossen ist – auch in den Dialogen.
+
+### 🎨 Bedienung
+* Größere Knöpfe im Anruf-Chat (Schließen, Foto, Senden: 40 × 40 px), sichtbarer Fokus im Eingabefeld, Tastatur zeigt „Senden“.
+* Auf dem iPhone zoomt die Seite beim Tippen in Chat- und Messenger-Feldern nicht mehr hinein.
+* Leerer Chat zeigt einen kurzen Hinweis statt einer leeren Fläche.
+
+---
+
 ## [2.11.26] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen
