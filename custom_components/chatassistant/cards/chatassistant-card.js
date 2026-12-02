@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.11.3
+ * Version: 2.11.4
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -10,6 +10,19 @@ const CA_ICON_URL = '/chatassistant_card/icon.svg';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+// Why a call did not happen, in words instead of signaling codes
+function caRejectText(reason) {
+  const texts = {
+    declined: 'Anruf abgelehnt.',
+    busy: 'Besetzt – die Station telefoniert gerade.',
+    all_declined: 'Alle Stationen haben abgelehnt.',
+    no_answer: 'Niemand hat abgenommen.',
+  };
+  if (texts[reason]) return texts[reason];
+  if (reason.startsWith('Schnellantwort: ')) return reason.replace(': ', ':\n');
+  return reason ? `Anruf abgelehnt (${reason.slice(0, 80)}).` : 'Anruf abgelehnt.';
+}
+
 function caEscape(value) {
   return String(value ?? '').replace(/[&<>"']/g, (c) => CA_ESCAPE_MAP[c]);
 }
@@ -2520,17 +2533,18 @@ class ChatAssistantCard extends HTMLElement {
 
   _handleCallRejected(event) {
     this._audioSynth.playBusyTone();
+    const reason = typeof event.reason === 'string' ? event.reason : '';
     if (this._call) {
       this._addCallHistory(
         this._call.peerName,
         this._call.mode,
-        'rejected',
+        reason === 'no_answer' ? 'no_answer' : 'rejected',
         0,
         this._currentCallSnapshotUrl,
         this._currentCallSnapshot
       );
     }
-    caToast(this.shadowRoot, `Anruf abgelehnt (${event.reason || 'Besetzt'}).`, 'error');
+    caToast(this.shadowRoot, caRejectText(reason), reason === 'no_answer' ? 'info' : 'error');
     this._terminateCall();
   }
 
@@ -6467,7 +6481,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.11.3 geladen ',
+    '%c CHATASSISTANT %c v2.11.4 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

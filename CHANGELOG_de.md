@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.4] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **Anruf vom Partner klingelt nicht mehr endlos.** Ging das Auflegen des Partner-Home-Assistant unterwegs verloren, klingelten die eigenen Stationen ohne Ende und waren für andere Anrufe besetzt. Nach einer Minute hört es jetzt auf, und der Partner erfährt „niemand hat abgenommen“.
+* **Verständliche Hinweise statt Codes:** „Niemand hat abgenommen.“, „Besetzt – die Station telefoniert gerade.“ oder „Alle Stationen haben abgelehnt.“ statt „Anruf abgelehnt (no_answer)“. Ein Anruf ohne Antwort steht im Verlauf als „Nicht erreicht“.
+
+---
+
 ## [2.11.3] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen

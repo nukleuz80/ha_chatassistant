@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.4] - 2026-12-02
+
+### 🐛 Fixes
+* **A call from the partner no longer rings forever.** When the partner Home Assistant's hangup got lost on the way, your stations kept ringing and stayed busy for other calls. After a minute it now stops, and the partner learns "nobody answered".
+* **Clear notices instead of codes:** "Nobody answered.", "Busy – the station is on a call." or "All stations declined." instead of "Call declined (no_answer)". An unanswered call shows as "Not reached" in the history.
+
+---
+
 ## [2.11.3] - 2026-12-02
 
 ### 🐛 Fixes
