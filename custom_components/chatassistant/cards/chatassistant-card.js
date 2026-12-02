@@ -2494,7 +2494,7 @@ class ChatAssistantCard extends HTMLElement {
           if (targetCall) {
             targetCall.summary = event.summary;
             this._persistHistory();
-            this._updateView();
+            if (!this._call) this._updateView();
           }
         }
         break;
@@ -3075,7 +3075,8 @@ class ChatAssistantCard extends HTMLElement {
               found.snapshotUrl = res.url;
               found.snapshotData = null; // the server copy replaces the inline one
               this._persistHistory();
-              this._updateView();
+              // Taken mid-call: the history is redrawn after hanging up (v2.11.38)
+              if (!this._call) this._updateView();
             }
           }
         }
