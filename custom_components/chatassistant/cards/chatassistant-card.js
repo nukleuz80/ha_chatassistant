@@ -2775,8 +2775,8 @@ class ChatAssistantCard extends HTMLElement {
   _updateConferenceBanner() {
     const bannerSub = this.shadowRoot.getElementById('confBannerSub');
     if (bannerSub) {
-      bannerSub.innerText = this._activeConferenceParticipants > 0
-        ? `🟢 ${this._activeConferenceParticipants} Station(en) im Gespräch`
+      bannerSub.innerHTML = this._activeConferenceParticipants > 0
+        ? `<ha-icon class="ca-i" icon="mdi:circle" style="color: var(--ca-green);"></ha-icon> ${this._activeConferenceParticipants} ${this._activeConferenceParticipants === 1 ? 'Station' : 'Stationen'} im Gespräch`
         : 'Alle Tablets & Stationen gleichzeitig verbinden';
     }
     const bannerBtn = this.shadowRoot.getElementById('btnJoinHauskonferenz');
@@ -4229,7 +4229,7 @@ class ChatAssistantCard extends HTMLElement {
                       <span class="role-pill">Rolle ${this._roomClient ? this._roomClient._role : (safeGetStorage(`ca_role_${this._roomId}`, '1'))}</span>
                     </div>
                     <div style="font-size: 0.75rem; color: var(--ca-subtext);">
-                      ${this._roomPartnerOnline ? '✅ Partner im Raum online & bereit' : '⏳ Wartet auf Partner... (Rolle prüfen)'}
+                      ${this._roomPartnerOnline ? '<ha-icon class="ca-i" icon="mdi:check-circle" style="color: var(--ca-green);"></ha-icon> Partner ist im Raum und bereit' : '<ha-icon class="ca-i" icon="mdi:timer-sand"></ha-icon> Wartet auf den Partner … (Rolle prüfen)'}
                     </div>
                   </div>
                 </div>
@@ -4268,7 +4268,7 @@ class ChatAssistantCard extends HTMLElement {
                     <span class="room-pill green">Im ganzen Haus</span>
                   </div>
                   <div id="confBannerSub" style="font-size: 0.75rem; color: var(--ca-subtext);">
-                    ${this._activeConferenceParticipants > 0 ? `🟢 ${this._activeConferenceParticipants} Station(en) im Gespräch` : 'Alle Tablets & Stationen gleichzeitig verbinden'}
+                    ${this._activeConferenceParticipants > 0 ? `<ha-icon class="ca-i" icon="mdi:circle" style="color: var(--ca-green);"></ha-icon> ${this._activeConferenceParticipants} ${this._activeConferenceParticipants === 1 ? 'Station' : 'Stationen'} im Gespräch` : 'Alle Tablets & Stationen gleichzeitig verbinden'}
                   </div>
                 </div>
               </div>
@@ -4682,25 +4682,23 @@ class ChatAssistantCard extends HTMLElement {
       const pingBtn = this.shadowRoot.getElementById('btnPingRemote');
       if (pingBtn && remoteStations.length > 0) {
         pingBtn.onclick = async () => {
+          // The button keeps its label and icon; the result is a notice
+          const partner = remoteStations[0].name;
           pingBtn.disabled = true;
-          pingBtn.innerText = 'Prüfe Verbindung...';
           try {
             const res = await this._hass.connection.sendMessagePromise({
               type: 'chatassistant/ping_remote',
             });
             if (res && res.success) {
-              pingBtn.innerText = '✅ Partner online und erreichbar!';
+              caToast(this.shadowRoot, `${partner} ist online und erreichbar.`, 'success');
             } else {
-              pingBtn.innerText = '⚠️ Partner nicht erreichbar';
+              caToast(this.shadowRoot, `${partner} ist gerade nicht erreichbar.`, 'error');
             }
           } catch (e) {
-            pingBtn.innerText = '❌ Fehler beim Prüfen';
+            caToast(this.shadowRoot, 'Die Verbindung konnte nicht geprüft werden.', 'error');
           }
-          setTimeout(() => {
-            pingBtn.disabled = false;
-            pingBtn.innerText = `🔄 Verbindung zu ${this._escape(remoteStations[0].name)} prüfen`;
-            this._updateView();
-          }, 3000);
+          pingBtn.disabled = false;
+          this._updateView();
         };
       }
 
