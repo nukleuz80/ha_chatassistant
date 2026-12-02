@@ -2573,7 +2573,9 @@ class ChatAssistantCard extends HTMLElement {
       this._addCallHistory(
         this._call.peerName || 'Station',
         this._call.mode,
-        this._call.state === 'connected' ? 'connected' : 'missed',
+        // Unanswered: missed when it rang here, "not reached" when we called
+        this._call.state === 'connected' ? 'connected'
+          : (this._call.state === 'calling' ? 'no_answer' : 'missed'),
         duration,
         this._currentCallSnapshotUrl,
         this._currentCallSnapshot
@@ -3607,6 +3609,7 @@ class ChatAssistantCard extends HTMLElement {
           .history-badge.connected { background: rgba(16, 185, 129, 0.18); color: #34d399; }
           .history-badge.missed { background: rgba(239, 68, 68, 0.18); color: var(--ca-red); }
           .history-badge.rejected { background: rgba(245, 158, 11, 0.18); color: #d97706; }
+          .history-badge.no_answer { background: var(--ca-surface-2); color: var(--ca-subtext); }
           .history-badge.quick_reply { background: rgba(59, 130, 246, 0.18); color: #60a5fa; }
 
           .btn-row {
@@ -4320,6 +4323,7 @@ class ChatAssistantCard extends HTMLElement {
               let statusLabel = 'Angenommen';
               if (h.status === 'missed') statusLabel = 'Verpasst';
               else if (h.status === 'rejected') statusLabel = 'Abgelehnt';
+              else if (h.status === 'no_answer') statusLabel = 'Nicht erreicht';
               else if (h.status === 'quick_reply') statusLabel = 'Schnellantwort';
 
               const hasSnap = Boolean(h.snapshotUrl || h.snapshotData);
@@ -4506,7 +4510,7 @@ class ChatAssistantCard extends HTMLElement {
 
               <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px;">
                 <span class="history-badge ${this._activeSnapshotModal.status}">
-                  ${this._activeSnapshotModal.status === 'missed' ? 'Verpasst' : (this._activeSnapshotModal.status === 'rejected' ? 'Abgelehnt' : (this._activeSnapshotModal.status === 'quick_reply' ? 'Schnellantwort' : 'Angenommen'))}
+                  ${this._activeSnapshotModal.status === 'missed' ? 'Verpasst' : this._activeSnapshotModal.status === 'no_answer' ? 'Nicht erreicht' : (this._activeSnapshotModal.status === 'rejected' ? 'Abgelehnt' : (this._activeSnapshotModal.status === 'quick_reply' ? 'Schnellantwort' : 'Angenommen'))}
                   ${this._activeSnapshotModal.duration > 0 ? ` (${this._activeSnapshotModal.duration}s)` : ''}
                 </span>
                 <div style="display: flex; gap: 8px;">
