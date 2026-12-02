@@ -3719,6 +3719,14 @@ class ChatAssistantCard extends HTMLElement {
             font-size: var(--ca-fs-xs);
             border-radius: var(--ca-r-sm);
             justify-content: center;
+            white-space: nowrap;
+            min-width: 0;
+          }
+
+          /* Narrow cards: tabs drop their icons so labels stay on one line */
+          @container (max-width: 400px) {
+            .tab-btn { padding: 7px 6px; }
+            .tab-btn > ha-icon { display: none !important; }
           }
 
           .tab-btn.active {
@@ -3727,6 +3735,14 @@ class ChatAssistantCard extends HTMLElement {
             font-weight: 700;
             box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
           }
+
+          /* History entry: name keeps its room, status/buttons wrap below (v2.11.30) */
+          .hist-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+          .hist-main { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 170px; }
+          .hist-text { min-width: 0; flex: 1; }
+          .hist-name { font-weight: 600; font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+          .hist-when { font-size: 0.74rem; color: var(--ca-subtext); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+          .hist-meta { display: flex; align-items: center; gap: 8px; margin-left: auto; flex-shrink: 0; }
 
           .history-item {
             display: flex;
@@ -4623,8 +4639,8 @@ class ChatAssistantCard extends HTMLElement {
 
               return `
                 <div class="history-item" data-id="${this._escape(h.id)}" style="flex-direction: column; align-items: stretch; gap: 6px;">
-                  <div style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
-                    <div style="display: flex; align-items: center; gap: 10px; min-width: 0;">
+                  <div class="hist-row">
+                    <div class="hist-main">
                       ${hasSnap ? `
                         <div class="history-thumb-wrap" data-snap-id="${this._escape(h.id)}" title="Klicken für Großansicht">
                           ${snapSrc ? `<img src="${snapSrc}" class="history-thumb" alt="Schnappschuss" />` : ''}
@@ -4635,16 +4651,16 @@ class ChatAssistantCard extends HTMLElement {
                           <ha-icon icon="${h.conference ? 'mdi:account-group' : (h.mode === 'video' ? 'mdi:video' : 'mdi:microphone')}"></ha-icon>
                         </div>
                       `}
-                      <div style="min-width: 0;">
-                        <div style="font-weight: 600; font-size: 0.88rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">
+                      <div class="hist-text">
+                        <div class="hist-name">
                           ${this._escape(h.peerName)}
                         </div>
-                        <div style="font-size: 0.74rem; color: var(--ca-subtext); margin-top: 2px;">
+                        <div class="hist-when">
                           ${dayStr} um ${dateStr} ${h.duration > 0 ? `• ${caDuration(h.duration)}` : ''}
                         </div>
                       </div>
                     </div>
-                    <div style="display: flex; align-items: center; gap: 8px;">
+                    <div class="hist-meta">
                       <span class="history-badge ${h.status}">
                         ${statusLabel}
                       </span>
