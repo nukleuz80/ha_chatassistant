@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.16] - 2026-12-02
+
+### 🔒 Sicherheit
+* **Keine fremden Nachrichten im Gespräch:** Jede Station konnte Chatnachrichten an jedes Tablet schicken, und das Tablet zeigte sie unter dem Namen seines aktuellen Gesprächspartners. Eine dritte Station hätte so Nachrichten „von der Küche“ in ein laufendes Gespräch einschleusen können. Jetzt stellt Home Assistant Chatnachrichten nur zwischen den beiden Seiten eines Gesprächs zu, beim Rundruf an die Station, die angenommen hat. Hauskonferenzen sind unverändert.
+
+---
+
 ## [2.11.15] - 2026-12-02
 
 ### 🐛 Fehlerbehebung

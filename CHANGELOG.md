@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.16] - 2026-12-02
+
+### 🔒 Security
+* **No outside messages in a call:** any station could send chat messages to any tablet, and the tablet showed them under the name of its current call partner. A third station could thus slip messages "from the kitchen" into a running call. Home Assistant now delivers chat messages only between the two sides of a call, for a call to all stations to the one that answered. House conferences are unchanged.
+
+---
+
 ## [2.11.15] - 2026-12-02
 
 ### 🐛 Bug fixes
