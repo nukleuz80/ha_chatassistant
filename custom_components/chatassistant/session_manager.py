@@ -1165,6 +1165,10 @@ class SessionManager:
             self._start_ring_timer(caller_id, session_id)
             return True, session_id
 
+        if callee_id == caller_id:
+            # A station would ring itself and stay "busy" until the timeout
+            return False, "Eine Station kann sich nicht selbst anrufen."
+
         callee = self.get_station(callee_id)
 
         if not callee:

@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.3] - 2026-12-02
+
+### 🐛 Fixes
+* **Transcripts only from the call.** Chat or subtitle lines outside a call were collected and later showed up in the next call's transcript. A ring-all call nobody answers now drops its lines.
+* **Reserved station ids blocked.** A station could register as "all" or as the partner Home Assistant and disturb ring-all or the partner link. Station id, name and conference name are now limited in length.
+* A station can no longer call itself; it used to stay "busy" until the timeout.
+* Messages that automations send to the cards by event are limited to plain text.
+
+---
+
 ## [2.11.2] - 2026-12-02
 
 ### 🐛 Fixes

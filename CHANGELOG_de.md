@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.3] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **Protokoll nur aus dem Gespräch.** Chat- oder Untertitelzeilen außerhalb eines Gesprächs wurden gesammelt und tauchten später im Protokoll des nächsten Gesprächs auf. Ein Rundruf, den niemand annimmt, verwirft seine Zeilen jetzt.
+* **Reservierte Stationsnamen gesperrt.** Eine Station konnte sich mit der ID „all“ oder der des Partner-Home-Assistant anmelden und damit Rundruf oder Partnerverbindung stören. Stations-ID, Name und Konferenzname sind jetzt in der Länge begrenzt.
+* Eine Station kann sich nicht mehr selbst anrufen; sie blieb sonst bis zum Zeitlimit „besetzt“.
+* Nachrichten, die Automationen per Event an die Karten schicken, werden auf reinen Text begrenzt.
+
+---
+
 ## [2.11.2] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen

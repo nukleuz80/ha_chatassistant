@@ -40,6 +40,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Transkription** | **Gesprächsprotokolle** | Protokoll als Textdatei, Verlauf-Knopf mit Download, Konferenz-Text nicht mehr verloren | `v2.11.0` | ✅ Erledigt |
 | **P1 – Sicherheit** | **Partner-Chat prüfen, Rückfrage beim Leeren, einheitliche Hinweise** | Fehlersuche nach 2.11.0 | `v2.11.1` | ✅ Erledigt |
 | **P2 – Verlauf** | **„Nicht erreicht“, Rundruf-Name, Löschrecht** | Fehlersuche | `v2.11.2` | ✅ Erledigt |
+| **P1 – Sicherheit** | **Protokoll nur im Gespräch, reservierte Stations-IDs, kein Selbstanruf** | Fehlersuche | `v2.11.3` | ✅ Erledigt |
 | **P2 – Transkription** | **Zustimmung vor dem Mitschreiben** | Beide Seiten stimmen zu, bevor transkribiert wird (Idee aus Antigravitys Entwurf) | – | 📋 Offen |
 | **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔴 Offen |
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |
