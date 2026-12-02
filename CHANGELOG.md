@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.15.0] - 2026-12-02
+
+### ✨ Room friends (stage 2 of the friends list)
+* Room partners (room code, for friends without their own Home Assistant) can be saved as a friend with **☆**, just for me or shared.
+* Saved rooms appear under Friends: **🔗 Connect** switches to the room, then a call is one tap away. The active room shows presence as before.
+* The room code lives in Home Assistant's protected storage, no longer only in the browser; personal room friends are visible only to their owner, on all their devices. Changes appear on all devices right away.
+
+### 🧪 Tests
+* New test in real HA: saving a room friend, too short code refused, same room replaces, other users do not see personal room friends but do see shared ones, removing sends nothing outside.
+
+---
+
 ## [2.14.0] - 2026-12-02
 
 ### ✨ Friends (stage 1 of the friends list)

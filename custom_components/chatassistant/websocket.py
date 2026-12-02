@@ -23,6 +23,7 @@ from .const import (
     REMOTE_STATION_PREFIX,
     SNAPSHOT_MAX_BYTES,
 )
+from .friends import ROOM_ID_RE
 from .session_manager import SessionManager
 from .snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_url
 from .stt_bridge import STTBridge
@@ -890,6 +891,30 @@ async def ws_friends_accept(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "chatassistant/friends/add_room",
+        vol.Required("room_id"): vol.All(str, vol.Lower, vol.Match(ROOM_ID_RE)),
+        vol.Required("name"): vol.All(str, vol.Length(min=1, max=60)),
+        vol.Optional("shared", default=False): cv.boolean,
+    }
+)
+@callback
+def ws_friends_add_room(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Save a room partner as a friend (v2.15.0)."""
+    manager = _get_manager(hass)
+    try:
+        friend = manager.add_room_friend(
+            msg["name"], msg["room_id"], None if msg["shared"] else connection.user.id
+        )
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], str(err), _FRIEND_ERRORS.get(str(err), str(err)))
+        return
+    connection.send_result(msg["id"], {"friend": friend.public()})
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "chatassistant/friends/update",
         vol.Required("friend_id"): str,
         vol.Optional("name"): vol.All(str, vol.Length(min=1, max=60)),
@@ -966,6 +991,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_friends_list,
         ws_friends_invite,
         ws_friends_accept,
+        ws_friends_add_room,
         ws_friends_update,
         ws_friends_remove,
     ]

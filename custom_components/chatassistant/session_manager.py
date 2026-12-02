@@ -2433,7 +2433,7 @@ class SessionManager:
 
     def sync_friend_stations(self) -> None:
         """Mirror the saved friends into the station list."""
-        wanted = {f.station_id: f for f in self.friends.friends.values()}
+        wanted = {f.station_id: f for f in self.friends.friends.values() if f.kind == "ha"}
         for station_id in [
             sid for sid in self._stations if sid.startswith(FRIEND_STATION_PREFIX)
         ]:
@@ -2462,7 +2462,9 @@ class SessionManager:
     async def _async_ping_friends(self, _now: Any = None) -> None:
         """Ask every friend at once whether it is reachable."""
         friends = [
-            f for f in self.friends.friends.values() if f.friend_id not in self._refused_friends
+            f
+            for f in self.friends.friends.values()
+            if f.kind == "ha" and f.friend_id not in self._refused_friends
         ]
         if not friends:
             return
@@ -2592,11 +2594,29 @@ class SessionManager:
         """Rename a friend or move it to the shared contacts."""
         self.friends.update(friend, name=name, shared=shared)
         self.sync_friend_stations()
+        self.notify_friends_changed()
+
+    def add_room_friend(self, name: str, room_id: str, owner: str | None) -> Friend:
+        """Save a room partner (v2.15.0)."""
+        try:
+            friend = self.friends.add_room(name, room_id, owner)
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
+        self.notify_friends_changed()
+        return friend
+
+    def notify_friends_changed(self) -> None:
+        """Cards reload their friends list (room friends are not stations)."""
+        for station in self._stations.values():
+            if not station.is_remote:
+                self.send_to_station(station.station_id, {"event_type": "friends_changed"})
 
     async def async_remove_friend(self, friend: Friend) -> None:
         """Forget a friend here and tell the other side, so it stops calling."""
         url, secret = friend.url, friend.secret
         self._forget_friend(friend)
+        if friend.kind != "ha":
+            return
         await self._async_post_remote(
             url, secret, "friend_removed", {"sender_id": "system"}, 10,
             queueable=False, quiet=True,
@@ -2616,6 +2636,7 @@ class SessionManager:
         self._refused_friends.discard(friend.friend_id)
         self.friends.remove(friend)
         self.sync_friend_stations()
+        self.notify_friends_changed()
 
     async def async_handle_remote_signal(
         self, data: dict[str, Any], friend: Friend | None = None

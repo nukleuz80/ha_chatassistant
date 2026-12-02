@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.15.0] - 2026-12-02
+
+### ✨ Raum-Freunde (Etappe 2 der Freundesliste)
+* Raum-Partner (Raum-Code, für Freunde ohne eigenes Home Assistant) lassen sich mit **☆** als Freund speichern, nur für mich oder gemeinsam.
+* Gespeicherte Räume stehen bei den Freunden: **🔗 Verbinden** wechselt in den Raum, dann Anruf mit einem Tipp. Der aktive Raum zeigt Anwesenheit wie bisher.
+* Der Raum-Code liegt im geschützten Speicher von Home Assistant, nicht mehr nur im Browser; eigene Raum-Freunde sieht nur ihr Besitzer, auf allen seinen Geräten. Änderungen erscheinen sofort auf allen Geräten.
+
+### 🧪 Tests
+* Neuer Test in echtem HA: Raum-Freund speichern, zu kurzer Code abgelehnt, gleicher Raum ersetzt, fremde Benutzer sehen eigene Raum-Freunde nicht, gemeinsame schon, Entfernen ohne Nachricht nach außen.
+
+---
+
 ## [2.14.0] - 2026-12-02
 
 ### ✨ Freunde (Etappe 1 der Freundesliste)

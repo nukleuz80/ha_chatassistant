@@ -1,6 +1,10 @@
 """Friends: other Home Assistant instances saved for calling again (v2.14.0).
 
-A friend is created through a one-time invite code. The inviting side makes
+A friend is either another Home Assistant ("ha", created through a one-time
+invite code) or a room partner ("room", v2.15.0): a saved room code for the
+public broker, for friends without their own Home Assistant.
+
+A Home Assistant friend is created through a one-time invite code. The inviting side makes
 the code; the other side redeems it, and the inviting side answers with a
 secret that belongs to this friendship alone. Every friend belongs to one
 Home Assistant user (personal) or to the whole household (shared).
@@ -29,6 +33,7 @@ MAX_FRIENDS = 100
 MAX_PENDING_INVITES = 20
 NAME_MAX = 60
 URL_MAX = 300
+ROOM_ID_RE = r"^[a-z0-9_-]{10,64}$"
 
 
 def clean_name(value: Any, fallback: str = "Freund") -> str:
@@ -91,6 +96,8 @@ class Friend:
     owner: str | None = None  # Home Assistant user id; None = shared
     created: float = field(default_factory=time.time)
     last_talked: float | None = None
+    kind: str = "ha"
+    room_id: str | None = None
 
     @property
     def station_id(self) -> str:
@@ -107,6 +114,8 @@ class Friend:
             "shared": self.owner is None,
             "created": self.created,
             "last_talked": self.last_talked,
+            "kind": self.kind,
+            "room_id": self.room_id,
         }
 
 
@@ -167,14 +176,14 @@ class FriendStore:
         """Friend whose secret matches; compares in constant time."""
         found = None
         for friend in self.friends.values():
-            if secrets.compare_digest(provided.encode("utf-8"), friend.secret.encode("utf-8")):
+            if friend.kind == "ha" and secrets.compare_digest(provided.encode("utf-8"), friend.secret.encode("utf-8")):
                 found = friend
         return found
 
     def by_url(self, url: str) -> Friend | None:
         """Friend at a base URL."""
         for friend in self.friends.values():
-            if friend.url == url:
+            if friend.kind == "ha" and friend.url == url:
                 return friend
         return None
 
@@ -208,7 +217,7 @@ class FriendStore:
     def add(self, name: str, url: str, secret: str, owner: str | None) -> Friend:
         """Save a friend; the same URL for the same owner is replaced."""
         for old in list(self.friends.values()):
-            if old.url == url and old.owner == owner:
+            if old.kind == "ha" and old.url == url and old.owner == owner:
                 del self.friends[old.friend_id]
         if len(self.friends) >= MAX_FRIENDS:
             raise ValueError("too_many_friends")
@@ -216,6 +225,24 @@ class FriendStore:
         while friend_id in self.friends:
             friend_id = secrets.token_hex(4)
         friend = Friend(friend_id=friend_id, name=clean_name(name), url=url, secret=secret, owner=owner)
+        self.friends[friend_id] = friend
+        self._save()
+        return friend
+
+    def add_room(self, name: str, room_id: str, owner: str | None) -> Friend:
+        """Save a room partner; the same room for the same owner is replaced."""
+        for old in list(self.friends.values()):
+            if old.kind == "room" and old.room_id == room_id and old.owner == owner:
+                del self.friends[old.friend_id]
+        if len(self.friends) >= MAX_FRIENDS:
+            raise ValueError("too_many_friends")
+        friend_id = secrets.token_hex(4)
+        while friend_id in self.friends:
+            friend_id = secrets.token_hex(4)
+        friend = Friend(
+            friend_id=friend_id, name=clean_name(name), url="", secret="",
+            owner=owner, kind="room", room_id=room_id,
+        )
         self.friends[friend_id] = friend
         self._save()
         return friend

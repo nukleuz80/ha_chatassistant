@@ -155,3 +155,37 @@ async def test_accept_invite_and_call(
     resp = await http.post("/api/chatassistant/remote_signal", json={"action": "friend_removed"}, headers={KEY: remote_secret})
     assert resp.status == 200
     assert (await a.cmd("chatassistant/friends/list"))["result"]["friends"] == []
+
+
+async def test_room_friends(
+    hass: HomeAssistant, hass_ws_client: Any, hass_read_only_access_token: str, aioclient_mock: Any
+) -> None:
+    await _setup(hass)
+    a = await _card(hass_ws_client, "st_a", "iPhone")
+    b = await _other_user_card(hass, hass_ws_client, hass_read_only_access_token, "st_b")
+
+    short = await a.cmd("chatassistant/friends/add_room", room_id="kurz", name="Kumpel")
+    assert not short["success"]
+    res = await a.cmd("chatassistant/friends/add_room", room_id="CA-abcd-efgh-jkmn", name="Kumpel")
+    assert res["success"], res
+    friend = res["result"]["friend"]
+    assert friend["kind"] == "room" and friend["room_id"] == "ca-abcd-efgh-jkmn" and not friend["shared"]
+    await a.drain()
+    await b.drain()
+    assert a.of("friends_changed")
+    # room friends are no stations, and the code stays with its owner
+    assert all(not s.get("friend_id") for s in a.of("stations_updated")[-1]["stations"])
+    assert (await b.cmd("chatassistant/friends/list"))["result"]["friends"] == []
+    # saving the same room again replaces it
+    again = await a.cmd("chatassistant/friends/add_room", room_id="ca-abcd-efgh-jkmn", name="Max")
+    lst = (await a.cmd("chatassistant/friends/list"))["result"]["friends"]
+    assert [f["name"] for f in lst] == ["Max"], lst
+
+    shared = await b.cmd("chatassistant/friends/add_room", room_id="ca-zzzz-yyyy-xxxx", name="Oma", shared=True)
+    assert shared["success"]
+    assert {f["name"] for f in (await a.cmd("chatassistant/friends/list"))["result"]["friends"]} == {"Max", "Oma"}
+
+    aioclient_mock.mock_calls.clear()
+    assert (await a.cmd("chatassistant/friends/remove", friend_id=again["result"]["friend"]["friend_id"]))["success"]
+    assert not aioclient_mock.mock_calls
+    assert [f["name"] for f in (await a.cmd("chatassistant/friends/list"))["result"]["friends"]] == ["Oma"]

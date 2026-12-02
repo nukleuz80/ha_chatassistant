@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.14.0
+ * Version: 2.15.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -2778,8 +2778,13 @@ class ChatAssistantCard extends HTMLElement {
           this._ensureUniqueName();
         }
         this._loadTranscripts();
+        this._loadFriends();
         // Also sent after a reconnect, possibly mid-call: keep the call view (v2.11.40)
         if (!this._call) this._updateView();
+        break;
+
+      case 'friends_changed':
+        this._loadFriends();
         break;
 
       case 'friend_added':
@@ -3939,7 +3944,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.14.0',
+      version: '2.15.0',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -5869,7 +5874,8 @@ class ChatAssistantCard extends HTMLElement {
     const n = this._activeConferenceParticipants || 0;
     const plain = this._stations.filter((s) => !s.friend_id);
     const friends = this._stations.filter((s) => s.friend_id);
-    const roomPartner = this._roomId ? `
+    const roomSaved = this._roomFriends().some((f) => f.room_id === this._roomId);
+    const roomPartner = this._roomId && !roomSaved ? `
       <div class="ca-row room">
         <div class="indicator ${this._roomPartnerOnline ? '' : (this._roomRelayBroken ? 'busy' : 'offline')}"></div>
         <div class="ca-row-main">
@@ -5879,6 +5885,7 @@ class ChatAssistantCard extends HTMLElement {
         <div class="ca-row-actions">
           <button class="ca-icon-btn" id="btnCallRoomAudio" title="Sprachanruf" aria-label="Sprachanruf an ${this._escape(this._roomName || 'Kumpel')}"><ha-icon icon="mdi:phone"></ha-icon></button>
           <button class="ca-icon-btn primary" id="btnCallRoomVideo" title="Videoanruf" aria-label="Videoanruf an ${this._escape(this._roomName || 'Kumpel')}"><ha-icon icon="mdi:video"></ha-icon></button>
+          <button class="ca-icon-btn" id="btnSaveRoomFriend" title="Als Freund speichern" aria-label="${this._escape(this._roomName || 'Kumpel')} als Freund speichern"><ha-icon icon="mdi:star-outline"></ha-icon></button>
         </div>
       </div>` : '';
     return `
@@ -5900,10 +5907,10 @@ class ChatAssistantCard extends HTMLElement {
         ` : ''}
       </div>
       ${this._lastTranscriptHtml()}
-      <div class="ca-section-title"><span>Stationen</span><span>${plain.length + (this._roomId ? 1 : 0)}</span></div>
+      <div class="ca-section-title"><span>Stationen</span><span>${plain.length + (roomPartner ? 1 : 0)}</span></div>
       <div class="ca-list">
         ${roomPartner}
-        ${plain.length === 0 && !this._roomId ? `
+        ${plain.length === 0 && !roomPartner ? `
           <div class="ca-empty"><ha-icon icon="mdi:tablet-cellphone"></ha-icon>
             <div>Noch keine weitere Station online.</div>
             <small>Öffne das Dashboard auf einem zweiten Gerät; es erscheint dann hier.</small></div>
@@ -5928,8 +5935,93 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   // Friends: other Home Assistants saved by invite code (v2.14.0)
+  _roomFriends() {
+    return (this._friendList || []).filter((f) => f.kind === 'room');
+  }
+
+  async _loadFriends() {
+    try {
+      const res = await this._hass.callWS({ type: 'chatassistant/friends/list' });
+      this._friendList = res.friends || [];
+    } catch (err) {
+      this._friendList = [];
+    }
+    if (!this._call && this._currentTab === 'stations') this._updateView();
+  }
+
+  _roomFriendHtml(f) {
+    const active = this._roomId === f.room_id;
+    const name = this._escape(f.name);
+    let cls = 'offline';
+    let text = 'Tippe auf „Verbinden“';
+    if (active) {
+      cls = this._roomPartnerOnline ? '' : (this._roomRelayBroken ? 'busy' : 'offline');
+      text = this._roomPartnerOnline ? 'Im Raum und bereit' : (this._roomRelayBroken ? 'Vermittlung gestört' : 'Wartet auf den Partner …');
+    }
+    const actions = active ? `
+      <button class="ca-icon-btn" data-room-call="audio" data-name="${name}" title="Sprachanruf" aria-label="Sprachanruf an ${name}"><ha-icon icon="mdi:phone"></ha-icon></button>
+      <button class="ca-icon-btn primary" data-room-call="video" data-name="${name}" title="Videoanruf" aria-label="Videoanruf an ${name}"><ha-icon icon="mdi:video"></ha-icon></button>`
+      : `<button class="ca-icon-btn" data-room-connect="${this._escape(f.friend_id)}" title="Verbinden" aria-label="Mit ${name} verbinden"><ha-icon icon="mdi:link-variant"></ha-icon></button>`;
+    return `
+      <div class="ca-row room">
+        <div class="indicator ${cls}"></div>
+        <div class="ca-row-main">
+          <div class="ca-row-name">${name} <span class="room-pill"><ha-icon class="ca-i" icon="mdi:key-variant"></ha-icon> Raum${f.shared ? ' · gemeinsam' : ''}</span></div>
+          <div class="ca-row-sub">${text}</div>
+        </div>
+        <div class="ca-row-actions">
+          ${actions}
+          <button class="ca-icon-btn" data-friend-menu="${this._escape(f.friend_id)}" title="Mehr" aria-label="Mehr zu ${name}"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
+        </div>
+      </div>`;
+  }
+
+  _connectRoomFriend(friendId) {
+    const f = this._roomFriends().find((x) => x.friend_id === friendId);
+    if (!f || this._call) return;
+    this._roomId = f.room_id;
+    this._roomName = f.name;
+    safeSetStorage('chatassistant_room_id', this._roomId);
+    safeSetStorage('chatassistant_room_name', this._roomName);
+    this._roomPartnerOnline = false;
+    this._roomRelayBroken = false;
+    this._initRoomClient();
+    this._updateView();
+  }
+
+  async _saveRoomFriend() {
+    const root = this.shadowRoot;
+    const name = await caDialog(root, {
+      title: 'Als Freund speichern',
+      message: 'Unter diesem Namen steht der Raum-Partner bei deinen Freunden. Später reicht ein Tipp zum Verbinden.',
+      confirmText: 'Weiter',
+      input: { value: this._roomPartnerName || this._roomName || '' },
+    });
+    if (!name) return;
+    const scope = await caDialog(root, {
+      title: 'Für wen?',
+      message: 'Eigene Freunde siehst nur du, auf allen deinen Geräten. Gemeinsame Kontakte sehen alle im Haus.',
+      confirmText: 'Speichern',
+      options: [
+        { value: 'me', label: 'Nur für mich' },
+        { value: 'shared', label: 'Gemeinsame Kontakte' },
+      ],
+    });
+    if (!scope) return;
+    try {
+      await this._hass.callWS({ type: 'chatassistant/friends/add_room', room_id: this._roomId, name, shared: scope === 'shared' });
+      this._roomName = name;
+      safeSetStorage('chatassistant_room_name', name);
+      caToast(root, `${name} ist jetzt dein Freund.`, 'success');
+      await this._loadFriends();
+    } catch (err) {
+      caToast(root, (err && err.message) || 'Das hat nicht geklappt.', 'error', 7000);
+    }
+  }
+
   _friendsHtml(friends) {
-    const rows = friends.map((s) => {
+    const roomRows = this._roomFriends().map((f) => this._roomFriendHtml(f)).join('');
+    const rows = roomRows + friends.map((s) => {
       const st = this._stationState(s);
       const off = s.status !== 'idle' || !s.online;
       const name = this._escape(s.name);
@@ -6007,7 +6099,8 @@ class ChatAssistantCard extends HTMLElement {
 
   async _friendMenu(friendId) {
     const root = this.shadowRoot;
-    const st = this._stations.find((s) => s.friend_id === friendId);
+    const room = this._roomFriends().find((f) => f.friend_id === friendId);
+    const st = this._stations.find((s) => s.friend_id === friendId) || (room && { name: room.name, device_name: room.name, shared: room.shared });
     if (!st) return;
     const options = [{ value: 'rename', label: 'Umbenennen' }];
     if (!st.shared) options.push({ value: 'share', label: 'In gemeinsame Kontakte verschieben' });
@@ -6023,7 +6116,10 @@ class ChatAssistantCard extends HTMLElement {
           await this._hass.callWS({ type: 'chatassistant/friends/update', friend_id: friendId, shared: true });
         }
       } else if (act === 'remove') {
-        if (await caDialog(root, { title: 'Freund entfernen?', message: `${st.name} wird hier und beim anderen Home Assistant gelöscht. Für neue Anrufe braucht ihr wieder einen Einladungscode.`, confirmText: 'Entfernen', danger: true })) {
+        const msg = room
+          ? `${st.name} wird aus deinen Freunden gelöscht. Der Raum-Code bleibt auf diesem Gerät, bis du den Raum verlässt.`
+          : `${st.name} wird hier und beim anderen Home Assistant gelöscht. Für neue Anrufe braucht ihr wieder einen Einladungscode.`;
+        if (await caDialog(root, { title: 'Freund entfernen?', message: msg, confirmText: 'Entfernen', danger: true })) {
           await this._hass.callWS({ type: 'chatassistant/friends/remove', friend_id: friendId });
         }
       }
@@ -6656,6 +6752,14 @@ class ChatAssistantCard extends HTMLElement {
       });
       const addFriend = this.shadowRoot.getElementById('btnAddFriend');
       if (addFriend) addFriend.onclick = () => this._addFriend();
+      const saveRoomFriend = this.shadowRoot.getElementById('btnSaveRoomFriend');
+      if (saveRoomFriend) saveRoomFriend.onclick = () => this._saveRoomFriend();
+      container.querySelectorAll('[data-room-connect]').forEach((btn) => {
+        btn.onclick = () => this._connectRoomFriend(btn.dataset.roomConnect);
+      });
+      container.querySelectorAll('[data-room-call]').forEach((btn) => {
+        btn.onclick = () => this._startCall('room_partner', this._roomName || btn.dataset.name, btn.dataset.roomCall);
+      });
       container.querySelectorAll('[data-friend-menu]').forEach((btn) => {
         btn.onclick = () => this._friendMenu(btn.dataset.friendMenu);
       });
@@ -8625,7 +8729,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.14.0 geladen ',
+    '%c CHATASSISTANT %c v2.15.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );
