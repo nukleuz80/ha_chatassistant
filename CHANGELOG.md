@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.14] - 2026-12-02
+
+### 🐛 Bug fixes
+* **Wall tablet stayed offline after a restart:** when the card connected while Home Assistant was still starting, the station's registration failed and was never tried again. The station could not be reached until the page was reloaded. It now tries again, with a growing pause of up to a minute.
+* The same applied to the Chats tab: it now appears even if the first request came too early.
+
+---
+
 ## [2.11.13] - 2026-12-02
 
 ### 🐛 Bug fixes

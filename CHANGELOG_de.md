@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.14] - 2026-12-02
+
+### 🐛 Fehlerbehebung
+* **Wandtablet blieb nach einem Neustart offline:** Verband sich die Karte, während Home Assistant noch startete, schlug die Anmeldung der Station fehl, und es gab keinen zweiten Versuch. Die Station war bis zum Neuladen der Seite nicht erreichbar. Jetzt versucht sie es erneut, mit wachsender Pause bis zu einer Minute.
+* Dasselbe galt für den Reiter „Chats“: Er erscheint jetzt auch dann, wenn der erste Abruf zu früh kam.
+
+---
+
 ## [2.11.13] - 2026-12-02
 
 ### 🐛 Fehlerbehebung
