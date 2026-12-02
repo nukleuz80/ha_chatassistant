@@ -155,6 +155,16 @@ CALL_TRANSCRIPTION_MODES = [
 TRANSCRIPT_STORE_KEY = "chatassistant.transcripts"
 TRANSCRIPT_STORE_VERSION = 1
 CONF_SAVE_TRANSCRIPTS = "save_transcripts"
+
+# User names next to device names, Echo announcements (v2.13.0)
+CONF_SHOW_USER_NAME = "show_user_name"
+CONF_ANNOUNCE_ECHOS = "announce_echos"
+CONF_ANNOUNCE_TEXT = "announce_text"
+CONF_ANNOUNCE_CONFERENCE_TEXT = "announce_conference_text"
+CONF_ANNOUNCE_QUIET_FROM = "announce_quiet_from"
+CONF_ANNOUNCE_QUIET_TO = "announce_quiet_to"
+DEFAULT_ANNOUNCE_TEXT = "{art} von {anrufer} für {ziel}"
+DEFAULT_ANNOUNCE_CONFERENCE_TEXT = "{anrufer} startet eine Hauskonferenz"
 TRANSCRIPT_DIR = ("chatassistant", "transcripts")
 TRANSCRIPT_FILENAME_RE = r"^call_\d+_[0-9a-f]{16}\.txt$"
 TRANSCRIPT_MAX_FILES = 200

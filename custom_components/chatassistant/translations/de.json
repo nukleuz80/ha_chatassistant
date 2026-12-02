@@ -17,6 +17,7 @@
         "description": "Was möchtest du einrichten? Jeder Messenger ist ein eigenes Modul und lässt sich einzeln ein- und ausschalten.",
         "menu_options": {
           "remote": "📞 Anrufe, Fernzugriff & Benachrichtigungen",
+          "announce": "📢 Ansagen auf Echo & Benutzernamen",
           "transcription": "📝 Transkription (Untertitel & Sprachnachrichten)",
           "telegram": "✈️ Messenger: Telegram (eigenes Konto)",
           "whatsapp": "🟢 Messenger: WhatsApp (gekoppeltes Gerät)",
@@ -169,6 +170,26 @@
         "data_description": {
           "matrix_homeserver": "z. B. matrix.org – kann leer bleiben, wenn du eine volle Matrix-ID wie @name:matrix.org einträgst",
           "matrix_password": "Leer lassen, um die bestehende Anmeldung zu behalten."
+        }
+      },
+      "announce": {
+        "title": "Ansagen & Namen",
+        "description": "Bei einem Anruf kann ChatAssistant auf ausgewählten Echo-Geräten ansagen, wer anruft (über die Integration Alexa Media Player).\n\nPlatzhalter im Text: **{anrufer}** (z. B. „Windows-PC (Jan)“), **{ziel}** (angerufenes Gerät oder „alle“), **{art}** („Anruf“ oder „Videoanruf“).",
+        "data": {
+          "show_user_name": "Benutzernamen neben dem Gerätenamen zeigen",
+          "announce_echos": "Echo-Geräte für Ansagen",
+          "announce_text": "Text bei Anrufen",
+          "announce_conference_text": "Text bei Hauskonferenz",
+          "announce_quiet_from": "Ruhezeit von",
+          "announce_quiet_to": "Ruhezeit bis"
+        },
+        "data_description": {
+          "show_user_name": "Zeigt z. B. „Windows-PC (Jan)“: in der Stationsliste, beim Anruf, im Chat und in Protokollen. Der Name kommt vom angemeldeten Home-Assistant-Benutzer.",
+          "announce_echos": "Leer = keine Ansagen. Angesagt wird, solange es klingelt; wer vorher abnimmt oder ablehnt, unterbricht nichts.",
+          "announce_text": "Standard: {art} von {anrufer} für {ziel}",
+          "announce_conference_text": "Wird gesagt, wenn jemand als Erster die Hauskonferenz startet.",
+          "announce_quiet_from": "In diesem Zeitraum wird nicht angesagt. Leer = keine Ruhezeit.",
+          "announce_quiet_to": "Darf über Mitternacht gehen, z. B. 22:00 bis 07:00."
         }
       }
     },

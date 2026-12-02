@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.13.0] - 2026-12-02
+
+### ✨ Benutzernamen und Ansagen auf Echo-Geräten
+* **Benutzername neben dem Gerätenamen**, z. B. „Windows-PC (Jan)“: in der Stationsliste, beim eingehenden Anruf, in Konferenz und Chat, in Protokollen und beim Raum-Partner. Der Name kommt vom angemeldeten Home-Assistant-Benutzer (vom Server, nicht fälschbar). Heißen Gerät und Benutzer gleich, steht er nur einmal da.
+* **Ansage auf Echo-Geräten** bei Anrufen, Rundumruf, Anrufen vom Nabu-Casa-Partner und beim Start der Hauskonferenz, über Alexa Media Player.
+* Neuer Optionsdialog **„📢 Ansagen auf Echo & Benutzernamen“**: Echo-Geräte auswählen, eigene Texte mit den Platzhaltern {anrufer}, {ziel} und {art}, Ruhezeit (auch über Mitternacht), Benutzernamen ein/aus.
+* Wird vor der Ansage schon abgenommen oder abgelehnt, bleibt der Echo still.
+
+### 🧪 Tests
+* Neue Tests in echtem HA: Namen mit Benutzer, Ansage über gerätebezogenen und allgemeinen Alexa-Dienst, Konferenz-Ansage nur einmal, Ruhezeit, Optionsdialog.
+
+---
+
 ## [2.12.0] - 2026-12-02
 
 ### ✨ Videos und Sprachnachrichten im Anruf-Chat

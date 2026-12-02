@@ -18,9 +18,18 @@ from homeassistant.helpers.selector import (
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
+    TimeSelector,
 )
 
 from .const import (
+    CONF_ANNOUNCE_CONFERENCE_TEXT,
+    CONF_ANNOUNCE_ECHOS,
+    CONF_ANNOUNCE_QUIET_FROM,
+    CONF_ANNOUNCE_QUIET_TO,
+    CONF_ANNOUNCE_TEXT,
+    CONF_SHOW_USER_NAME,
+    DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
+    DEFAULT_ANNOUNCE_TEXT,
     CALL_TRANSCRIPTION_AUTO,
     CALL_TRANSCRIPTION_MODES,
     CONF_CALL_TRANSCRIPTION,
@@ -200,6 +209,7 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
         return self.async_show_menu(
             step_id="init", menu_options=[
                 "remote",
+                "announce",
                 "transcription",
                 "telegram",
                 "whatsapp",
@@ -207,6 +217,61 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 "matrix",
             ]
         )
+
+    async def async_step_announce(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """User names next to device names and Echo announcements (v2.13.0)."""
+        current = {**self.config_entry.data, **self.config_entry.options}
+        if user_input is not None:
+            return self._save(
+                {
+                    CONF_SHOW_USER_NAME: user_input[CONF_SHOW_USER_NAME],
+                    CONF_ANNOUNCE_ECHOS: list(user_input.get(CONF_ANNOUNCE_ECHOS) or []),
+                    CONF_ANNOUNCE_TEXT: str(user_input.get(CONF_ANNOUNCE_TEXT) or "").strip()
+                    or DEFAULT_ANNOUNCE_TEXT,
+                    CONF_ANNOUNCE_CONFERENCE_TEXT: str(
+                        user_input.get(CONF_ANNOUNCE_CONFERENCE_TEXT) or ""
+                    ).strip()
+                    or DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
+                    CONF_ANNOUNCE_QUIET_FROM: user_input.get(CONF_ANNOUNCE_QUIET_FROM) or "",
+                    CONF_ANNOUNCE_QUIET_TO: user_input.get(CONF_ANNOUNCE_QUIET_TO) or "",
+                }
+            )
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_SHOW_USER_NAME,
+                    default=current.get(CONF_SHOW_USER_NAME, True),
+                ): bool,
+                vol.Optional(
+                    CONF_ANNOUNCE_ECHOS,
+                    default=list(current.get(CONF_ANNOUNCE_ECHOS) or []),
+                ): EntitySelector(
+                    EntitySelectorConfig(
+                        domain="media_player", integration="alexa_media", multiple=True
+                    )
+                ),
+                vol.Optional(
+                    CONF_ANNOUNCE_TEXT,
+                    default=current.get(CONF_ANNOUNCE_TEXT) or DEFAULT_ANNOUNCE_TEXT,
+                ): str,
+                vol.Optional(
+                    CONF_ANNOUNCE_CONFERENCE_TEXT,
+                    default=current.get(CONF_ANNOUNCE_CONFERENCE_TEXT)
+                    or DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
+                ): str,
+                vol.Optional(
+                    CONF_ANNOUNCE_QUIET_FROM,
+                    description={"suggested_value": current.get(CONF_ANNOUNCE_QUIET_FROM) or None},
+                ): TimeSelector(),
+                vol.Optional(
+                    CONF_ANNOUNCE_QUIET_TO,
+                    description={"suggested_value": current.get(CONF_ANNOUNCE_QUIET_TO) or None},
+                ): TimeSelector(),
+            }
+        )
+        return self.async_show_form(step_id="announce", data_schema=schema)
 
     async def async_step_transcription(
         self, user_input: dict[str, Any] | None = None

@@ -17,6 +17,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
 
+from .announce import async_announce, in_quiet_time, render_text
 from .call_media import (
     CALL_MEDIA_KINDS,
     CALL_MEDIA_REMOTE_MAX_BYTES,
@@ -36,7 +37,15 @@ from .const import (
     CONF_CF_CLIENT_SECRET,
     CONF_CONVERSATION_AGENT,
     CONF_MY_NABU_URL,
+    CONF_ANNOUNCE_CONFERENCE_TEXT,
+    CONF_ANNOUNCE_ECHOS,
+    CONF_ANNOUNCE_QUIET_FROM,
+    CONF_ANNOUNCE_QUIET_TO,
+    CONF_ANNOUNCE_TEXT,
     CONF_NOTIFY_SERVICE,
+    CONF_SHOW_USER_NAME,
+    DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
+    DEFAULT_ANNOUNCE_TEXT,
     CONF_REMOTE_ENABLED,
     CONF_REMOTE_NAME,
     CONF_REMOTE_PROVIDER,
@@ -132,6 +141,12 @@ class SessionManager:
         self.room_id: str = ""
         self.room_name: str = "Kumpel (Raum)"
         self.notify_service: str = ""
+        self.show_user_name: bool = True
+        self.announce_echos: list[str] = []
+        self.announce_text: str = DEFAULT_ANNOUNCE_TEXT
+        self.announce_conference_text: str = DEFAULT_ANNOUNCE_CONFERENCE_TEXT
+        self.announce_quiet_from: str | None = None
+        self.announce_quiet_to: str | None = None
         self.cf_client_id: str = ""
         self.cf_client_secret: str = ""
         self.turn_server: str = ""
@@ -194,6 +209,17 @@ class SessionManager:
         self.room_id = (options.get(CONF_ROOM_ID) or "").strip().lower()
         self.room_name = options.get(CONF_ROOM_NAME, "Kumpel (Raum)")
         self.notify_service = (options.get(CONF_NOTIFY_SERVICE) or "").strip()
+        self.show_user_name = bool(options.get(CONF_SHOW_USER_NAME, True))
+        for known in self._stations.values():
+            known.show_user = self.show_user_name
+        echos = options.get(CONF_ANNOUNCE_ECHOS) or []
+        self.announce_echos = [echos] if isinstance(echos, str) else list(echos)
+        self.announce_text = str(options.get(CONF_ANNOUNCE_TEXT) or DEFAULT_ANNOUNCE_TEXT).strip()
+        self.announce_conference_text = str(
+            options.get(CONF_ANNOUNCE_CONFERENCE_TEXT) or DEFAULT_ANNOUNCE_CONFERENCE_TEXT
+        ).strip()
+        self.announce_quiet_from = options.get(CONF_ANNOUNCE_QUIET_FROM) or None
+        self.announce_quiet_to = options.get(CONF_ANNOUNCE_QUIET_TO) or None
         self.cf_client_id = (options.get(CONF_CF_CLIENT_ID) or "").strip()
         self.cf_client_secret = (options.get(CONF_CF_CLIENT_SECRET) or "").strip()
         self.turn_server = (options.get(CONF_TURN_SERVER) or "").strip()
@@ -282,6 +308,38 @@ class SessionManager:
         _LOGGER.debug("Station %s renamed to %s", station_id, name)
         return True
 
+    def announce_call(
+        self,
+        caller_name: str,
+        target_name: str,
+        call_mode: str,
+        session_id: str | None = None,
+        conference: bool = False,
+    ) -> None:
+        """Say the call on the chosen Echo devices (v2.13.0)."""
+        if not self.announce_echos or in_quiet_time(
+            self.announce_quiet_from, self.announce_quiet_to
+        ):
+            return
+        template = self.announce_conference_text if conference else self.announce_text
+        message = render_text(
+            template,
+            {
+                "anrufer": caller_name,
+                "ziel": target_name,
+                "art": "Videoanruf" if call_mode == MODE_VIDEO else "Anruf",
+            },
+        )
+
+        async def _run() -> None:
+            # Answered or declined in the meantime: stay quiet
+            session = self._sessions.get(session_id) if session_id else None
+            if session_id is not None and (session is None or session.state != STATUS_RINGING):
+                return
+            await async_announce(self.hass, self.announce_echos, message)
+
+        self.hass.async_create_task(_run())
+
     async def async_send_push_notification(
         self, caller_name: str, callee_id: str, session_id: str, call_mode: str
     ) -> None:
@@ -291,7 +349,7 @@ class SessionManager:
         parts = self.notify_service.split(".", 1)
         domain = parts[0]
         service = parts[1] if len(parts) > 1 else "notify"
-        target_label = "Rundumruf" if callee_id == "all" else (self._stations[callee_id].name if callee_id in self._stations else callee_id)
+        target_label = "Rundumruf" if callee_id == "all" else (self._stations[callee_id].label if callee_id in self._stations else callee_id)
         try:
             await self.hass.services.async_call(
                 domain,
@@ -801,7 +859,7 @@ class SessionManager:
                     if station_ids is not None and sid not in station_ids:
                         continue
                     others = [
-                        other.name
+                        other.label
                         for pid in (station_ids or ())
                         if pid != sid
                         and (other := self.get_station(pid)) is not None
@@ -873,6 +931,7 @@ class SessionManager:
         name: str,
         connection: websocket_api.ActiveConnection,
         dnd: bool = False,
+        user_name: str | None = None,
     ) -> StationInfo:
         """Register a new station or reconnect an existing one."""
         old = self._stations.get(station_id)
@@ -891,6 +950,8 @@ class SessionManager:
             is_remote=False,
             dnd=dnd,
             status=STATUS_DND if dnd else STATUS_IDLE,
+            user_name=(user_name or "").strip()[:64] or None,
+            show_user=self.show_user_name,
         )
         self._stations[station_id] = station
         _LOGGER.debug("Station registered: %s (%s)", name, station_id)
@@ -935,9 +996,11 @@ class SessionManager:
 
         if conference_id not in self._conferences:
             self._conferences[conference_id] = set()
+        if not self._conferences[conference_id]:
+            self.announce_call(station.label, "alle", MODE_VIDEO, conference=True)
 
         existing_peers = [
-            {"peer_id": peer_id, "peer_name": s.name}
+            {"peer_id": peer_id, "peer_name": s.label}
             for peer_id in self._conferences[conference_id]
             if (s := self.get_station(peer_id)) and s.status == STATUS_CONFERENCE
         ]
@@ -951,7 +1014,7 @@ class SessionManager:
                 {
                     "event_type": "conference_peer_joined",
                     "peer_id": station_id,
-                    "peer_name": station.name,
+                    "peer_name": station.label,
                     "conference_id": conference_id,
                 },
             )
@@ -960,7 +1023,7 @@ class SessionManager:
         self.broadcast_station_list()
         _LOGGER.info(
             "Station %s joined conference '%s' (%d participants)",
-            station.name,
+            station.label,
             conference_id,
             len(self._conferences[conference_id]),
         )
@@ -1018,7 +1081,7 @@ class SessionManager:
 
         self.broadcast_conference_state(conference_id)
         self.broadcast_station_list()
-        _LOGGER.info("Station %s left conference '%s'", station.name, conference_id)
+        _LOGGER.info("Station %s left conference '%s'", station.label, conference_id)
 
     def broadcast_conference_state(self, conference_id: str) -> None:
         """Notify all registered local stations about conference activity."""
@@ -1271,7 +1334,7 @@ class SessionManager:
                         "event_type": "incoming_call",
                         "session_id": session_id,
                         "caller_id": caller_id,
-                        "caller_name": f"{caller.name if caller else caller_id} (Rundumruf)",
+                        "caller_name": f"{caller.label if caller else caller_id} (Rundumruf)",
                         "call_mode": call_mode,
                         "sdp": sdp,
                         "is_broadcast": True,
@@ -1283,16 +1346,19 @@ class SessionManager:
                 {
                     "action": "broadcast_incoming_call",
                     "caller_id": caller_id,
-                    "caller_name": caller.name if caller else caller_id,
+                    "caller_name": caller.label if caller else caller_id,
                     "call_mode": call_mode,
                 },
             )
             if self.notify_service:
                 self.hass.async_create_task(
                     self.async_send_push_notification(
-                        caller.name if caller else caller_id, "all", session_id, call_mode
+                        caller.label if caller else caller_id, "all", session_id, call_mode
                     )
                 )
+            self.announce_call(
+                caller.label if caller else caller_id, "alle", call_mode, session_id
+            )
             self.broadcast_station_list()
             self._start_ring_timer(caller_id, session_id)
             return True, session_id
@@ -1325,7 +1391,7 @@ class SessionManager:
                     "event_type": "incoming_call",
                     "session_id": f"conf_{caller_id}_{callee_id}",
                     "caller_id": caller_id,
-                    "caller_name": caller.name if caller else caller_id,
+                    "caller_name": caller.label if caller else caller_id,
                     "call_mode": call_mode,
                     "sdp": sdp,
                     "is_conference": True,
@@ -1359,9 +1425,9 @@ class SessionManager:
             {
                 "action": "incoming_call",
                 "caller_id": caller_id,
-                "caller_name": caller.name if caller else caller_id,
+                "caller_name": caller.label if caller else caller_id,
                 "callee_id": callee_id,
-                "callee_name": callee.name,
+                "callee_name": callee.label,
                 "call_mode": call_mode,
                 "is_remote": callee.is_remote,
             },
@@ -1369,8 +1435,12 @@ class SessionManager:
         if self.notify_service:
             self.hass.async_create_task(
                 self.async_send_push_notification(
-                    caller.name if caller else caller_id, callee_id, session_id, call_mode
+                    caller.label if caller else caller_id, callee_id, session_id, call_mode
                 )
+            )
+        if not callee.is_remote:
+            self.announce_call(
+                caller.label if caller else caller_id, callee.label, call_mode, session_id
             )
 
         if callee.is_remote:
@@ -1381,7 +1451,7 @@ class SessionManager:
                     {
                         "session_id": session_id,
                         "caller_id": caller_id,
-                        "caller_name": caller.name if caller else caller_id,
+                        "caller_name": caller.label if caller else caller_id,
                         "call_mode": call_mode,
                         "sdp": sdp,
                     },
@@ -1396,7 +1466,7 @@ class SessionManager:
                     "event_type": "incoming_call",
                     "session_id": session_id,
                     "caller_id": caller_id,
-                    "caller_name": caller.name if caller else caller_id,
+                    "caller_name": caller.label if caller else caller_id,
                     "call_mode": call_mode,
                     "sdp": sdp,
                 },
@@ -1481,7 +1551,7 @@ class SessionManager:
                             "event_type": "call_claimed_by_peer",
                             "caller_id": caller_id,
                             "claimed_by": callee_id,
-                            "claimed_by_name": callee.name if callee else callee_id,
+                            "claimed_by_name": callee.label if callee else callee_id,
                         },
                     )
 
@@ -1508,7 +1578,7 @@ class SessionManager:
                     "call_answer",
                     {
                         "callee_id": callee_id,
-                        "callee_name": callee.name if callee else callee_id,
+                        "callee_name": callee.label if callee else callee_id,
                         "accepted_mode": accepted_mode,
                         "sdp": sdp,
                     },
@@ -1620,9 +1690,9 @@ class SessionManager:
         self._finish_transcript(
             self._get_pair_key(caller_id, callee_id),
             {caller_id, callee_id},
-            caller.name if caller else caller_id,
-            f"Gespräch {caller.name if caller else caller_id} ↔ "
-            f"{callee.name if callee else callee_id}",
+            caller.label if caller else caller_id,
+            f"Gespräch {caller.label if caller else caller_id} ↔ "
+            f"{callee.label if callee else callee_id}",
         )
 
         self.broadcast_station_list()
@@ -1791,9 +1861,9 @@ class SessionManager:
         self._finish_transcript(
             self._get_pair_key(client_id, peer_id),
             {client_id, peer_id},
-            peer.name if peer else peer_id,
-            f"Gespräch {me.name if me else client_id} ↔ "
-            f"{peer.name if peer else peer_id}",
+            peer.label if peer else peer_id,
+            f"Gespräch {me.label if me else client_id} ↔ "
+            f"{peer.label if peer else peer_id}",
         )
 
         self.broadcast_station_list()
@@ -1930,7 +2000,7 @@ class SessionManager:
             _LOGGER.warning("Could not save call transcript: %s", err)
             return
         names = {
-            sid: (st.name if (st := self.get_station(sid)) else sid)
+            sid: (st.label if (st := self.get_station(sid)) else sid)
             for sid in station_ids
         }
         await self.transcript_index.async_add(
@@ -2039,7 +2109,7 @@ class SessionManager:
                         {
                             "event_type": "chat_message",
                             "sender_id": sender_id,
-                            "sender_name": sender_station.name,
+                            "sender_name": sender_station.label,
                             "text": text,
                             "image": image,
                             "media": media,
@@ -2089,7 +2159,7 @@ class SessionManager:
                 )
 
         station = self.get_station(sender_id)
-        sender_name = station.name if station else sender_id
+        sender_name = station.label if station else sender_id
         if media and not text:
             # The protocol notes that something was sent (v2.12.0)
             text_for_log = _MEDIA_LOG_LABEL.get(media.get("kind", ""), "📎 Datei")
@@ -2146,7 +2216,7 @@ class SessionManager:
         event = {
             "event_type": "transcript_consent",
             "sender_id": sender_id,
-            "sender_name": station.name,
+            "sender_name": station.label,
             "action": action,
             "is_conference": bool(station.conference_id),
         }
@@ -2161,7 +2231,7 @@ class SessionManager:
                 self.hass.async_create_task(
                     self.async_send_to_remote(
                         "transcript_consent",
-                        {"consent": action, "sender_name": station.name},
+                        {"consent": action, "sender_name": station.label},
                         target_url=peer.remote_url,
                     )
                 )
@@ -2203,7 +2273,7 @@ class SessionManager:
     ) -> None:
         """Forward speech transcription subtitles to peer (local or remote)."""
         station = self.get_station(sender_id)
-        sender_name = station.name if station else sender_id
+        sender_name = station.label if station else sender_id
 
         if text and is_final and self._in_call(sender_id):
             pair_key = self._transcript_key(sender_id, target_id)
@@ -2380,6 +2450,8 @@ class SessionManager:
                 },
             )
 
+            self.announce_call(caller_name, "alle", call_mode)
+
             # Push to the ringing local stations
             for station in targets:
                 self.send_to_station(
@@ -2515,7 +2587,7 @@ class SessionManager:
                             [],
                         ).append(
                             {
-                                "sender": remote.name if remote else self.remote_name,
+                                "sender": remote.label if remote else self.remote_name,
                                 "text": text.strip(),
                                 "time": time.time(),
                             }
@@ -2539,7 +2611,7 @@ class SessionManager:
                 return {"error": "bad_request"}
             remote = self.get_station(REMOTE_PARTNER_ID)
             sender_name = str(data.get("sender_name") or "")[:80] or (
-                remote.name if remote else self.remote_name
+                remote.label if remote else self.remote_name
             )
             for station in self._stations.values():
                 if not station.is_remote and station.current_peer_id == REMOTE_PARTNER_ID:
@@ -2570,7 +2642,7 @@ class SessionManager:
                             [],
                         ).append(
                             {
-                                "sender": remote.name if remote else self.remote_name,
+                                "sender": remote.label if remote else self.remote_name,
                                 "text": text.strip(),
                                 "time": time.time(),
                             }

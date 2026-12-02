@@ -72,6 +72,8 @@ def _install_stubs() -> None:
     mod("homeassistant.helpers.event", async_call_later=lambda *a, **k: (lambda: None))
     mod("homeassistant.helpers.storage", Store=_Store)
     mod("homeassistant.const")
+    mod("homeassistant.util")
+    mod("homeassistant.util.dt", now=lambda: __import__("datetime").datetime.now())
     # The package itself without its __init__ (that needs a real Home Assistant)
     mod("chatassistant", __path__=[str(ROOT / "chatassistant")])
 

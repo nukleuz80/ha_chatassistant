@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.13.0] - 2026-12-02
+
+### ✨ User names and announcements on Echo devices
+* **User name next to the device name**, e.g. "Windows-PC (Jan)": in the station list, on incoming calls, in conference and chat, in transcripts and for the room partner. The name is the logged-in Home Assistant user (taken on the server, cannot be faked). If device and user have the same name it shows once.
+* **Announcement on Echo devices** for calls, ring-all, calls from the Nabu Casa partner and when the house conference starts, through Alexa Media Player.
+* New options dialog **"📢 Echo announcements & user names"**: pick Echo devices, your own texts with the placeholders {anrufer}, {ziel} and {art}, quiet time (also past midnight), user names on/off.
+* Answered or declined before the announcement: the Echo stays quiet.
+
+### 🧪 Tests
+* New real-HA tests: names with user, announcement through the per-device and the generic Alexa service, conference announced once, quiet time, options dialog.
+
+---
+
 ## [2.12.0] - 2026-12-02
 
 ### ✨ Videos and voice messages in the call chat

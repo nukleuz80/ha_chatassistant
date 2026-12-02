@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.12.0
+ * Version: 2.13.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -447,6 +447,7 @@ class SignalingClient {
         room_id: reg.room_id,
         room_name: reg.room_name,
         stations: reg.stations,
+        my_label: reg.my_label,
       });
 
       // No automatic resubscribe: after a reconnect the station must
@@ -2535,9 +2536,10 @@ class ChatAssistantCard extends HTMLElement {
   // name; of two new stations only the one with the larger id gives way
   _ensureUniqueName() {
     if (!this._stationNameAuto || this._isRenaming) return;
-    const taken = new Set((this._stations || []).map((st) => (st.name || '').toLowerCase()));
+    const devName = (st) => (st.device_name || st.name || '').toLowerCase();
+    const taken = new Set((this._stations || []).map(devName));
     const clash = (this._stations || []).some((st) =>
-      (st.name || '').toLowerCase() === this._stationName.toLowerCase() && st.station_id < this._stationId);
+      devName(st) === this._stationName.toLowerCase() && st.station_id < this._stationId);
     if (!clash) return;
     const base = this._stationName.replace(/ \d+$/, '');
     let n = 2;
@@ -2728,6 +2730,8 @@ class ChatAssistantCard extends HTMLElement {
   _onSignalingEvent(event) {
     switch (event.event_type) {
       case 'init_info':
+        // Device name with the Home Assistant user, e.g. "Windows-PC (Jan)" (v2.13.0)
+        this._myLabel = event.my_label || '';
         this._myNabuUrl = event.my_nabu_url || '';
         this._remoteEnabled = !!event.remote_enabled;
         this._remoteName = event.remote_name || '';
@@ -2747,6 +2751,8 @@ class ChatAssistantCard extends HTMLElement {
           this._initRoomClient();
         }
         if (event.stations) {
+          const mine = event.stations.find((s) => s.station_id === this._stationId);
+          if (mine && mine.name) this._myLabel = mine.name;
           this._stations = event.stations.filter((s) => s.station_id !== this._stationId);
           this._ensureUniqueName();
         }
@@ -2756,6 +2762,8 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'stations_updated':
+        const mine = (event.stations || []).find((s) => s.station_id === this._stationId);
+        if (mine && mine.name) this._myLabel = mine.name;
         this._stations = (event.stations || []).filter((s) => s.station_id !== this._stationId);
         this._ensureUniqueName();
         // The call views do not show the station list; rebuilding them would
@@ -2940,7 +2948,7 @@ class ChatAssistantCard extends HTMLElement {
         this._roomClient.sendSignal('OFFER', {
           sdp: offer,
           call_mode: callMode,
-          caller_name: this._stationName,
+          caller_name: this._myLabel || this._stationName,
         });
       } else {
         await this._signaling.sendOffer(targetId, callMode, offer);
@@ -3161,7 +3169,7 @@ class ChatAssistantCard extends HTMLElement {
   // Protokolle with preview and download like every other call (v2.11.56)
   _saveRoomTranscript(partnerName) {
     if (!this._transcription || !this._hass) return;
-    const me = this._stationName || 'Ich';
+    const me = this._myLabel || this._stationName || 'Ich';
     const lines = this._transcription.log.map((l) => ({
       sender: l.sender === 'Ich' ? me : l.sender,
       text: l.text,
@@ -3905,7 +3913,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.12.0',
+      version: '2.13.0',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -4042,7 +4050,7 @@ class ChatAssistantCard extends HTMLElement {
 
   async _sendTxConsent(action) {
     if (this._call && this._call.is_room && this._roomClient) {
-      this._roomClient.sendSignal('TX_CONSENT', { action, senderName: this._stationName });
+      this._roomClient.sendSignal('TX_CONSENT', { action, senderName: this._myLabel || this._stationName });
       return 1;
     }
     if (!this._signaling) return 0;
@@ -8433,7 +8441,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.12.0 geladen ',
+    '%c CHATASSISTANT %c v2.13.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

@@ -120,8 +120,13 @@ async def ws_register_station(
         connection.send_error(msg["id"], "invalid_station", "Reserved station id")
         return
 
+    user = connection.user
     manager.register_station(
-        station_id, name, connection, dnd=msg["dnd"]
+        station_id,
+        name,
+        connection,
+        dnd=msg["dnd"],
+        user_name=user.name if user is not None else None,
     )
 
     @callback
@@ -135,6 +140,7 @@ async def ws_register_station(
         {
             "success": True,
             "station_id": station_id,
+            "my_label": manager.get_station(station_id).label,
             "stations": manager.list_stations(),
             "my_nabu_url": manager.get_my_nabu_url(),
             "remote_enabled": manager.remote_enabled,

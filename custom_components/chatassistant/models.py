@@ -26,12 +26,25 @@ class StationInfo:
     remote_provider: str | None = None
     dnd: bool = False
     conference_id: str | None = None
+    # Home Assistant user behind the connection, shown next to the device (v2.13.0)
+    user_name: str | None = None
+    show_user: bool = True
+
+    @property
+    def label(self) -> str:
+        """Device name with the user, e.g. "Windows-PC (Jan)"."""
+        user = (self.user_name or "").strip()
+        if not self.show_user or not user or user.lower() in self.name.lower():
+            return self.name
+        return f"{self.name} ({user})"
 
     def to_dict(self) -> dict[str, Any]:
         """Convert to JSON-serializable dictionary."""
         return {
             "station_id": self.station_id,
-            "name": self.name,
+            "name": self.label,
+            "device_name": self.name,
+            "user_name": self.user_name if self.show_user else None,
             "status": self.status,
             "current_peer_id": self.current_peer_id,
             "last_seen": self.last_seen or time.time(),
