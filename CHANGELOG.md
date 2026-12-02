@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.30] - 2026-12-02
+
+### 🐛 Bug fixes
+* **History on phones:** when an entry had a transcript, the "Protokoll" button squeezed the name down to one letter and time and status overlapped. Name and time now keep their room; status and buttons move to their own line when needed.
+* **Tabs on one line:** in narrow cards "Stationen (2)" wrapped onto two lines. Below 400 px card width the tabs drop their icons and stay on one line.
+
+---
+
 ## [2.11.29] - 2026-12-02
 
 ### 🐛 Bug fixes

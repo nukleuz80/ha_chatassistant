@@ -67,6 +67,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Fehler** | **Anruf-Chat: Überlauf am Handy, Enter bei Wortvorschlag, größere Knöpfe** | Fehlersuche | `v2.11.27` | ✅ Erledigt |
 | **P3 – Fehler** | **Kopfzeile auf dem Handy, einheitlicher Stationsname** | Fehlersuche | `v2.11.28` | ✅ Erledigt |
 | **P2 – Fehler** | **Stationsliste und Hauskonferenz auf dem Handy abgeschnitten** | Fehlersuche | `v2.11.29` | ✅ Erledigt |
+| **P2 – Fehler** | **Verlauf und Reiter auf dem Handy** | Fehlersuche | `v2.11.30` | ✅ Erledigt |
 | **P2 – Transkription** | **Zustimmung vor dem Mitschreiben** | Beide Seiten stimmen zu, bevor transkribiert wird (Idee aus Antigravitys Entwurf) | – | 📋 Offen |
 | **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔴 Offen |
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |

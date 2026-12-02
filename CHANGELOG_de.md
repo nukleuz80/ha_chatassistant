@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.30] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **Verlauf auf dem Handy:** Hatte ein Eintrag ein Gesprächsprotokoll, drückte der Knopf „Protokoll“ den Namen auf einen Buchstaben zusammen, und Uhrzeit und Status überlappten sich. Name und Zeit behalten jetzt ihren Platz; Status und Knöpfe rutschen bei Bedarf in eine eigene Zeile.
+* **Reiter in einer Zeile:** In schmalen Karten brach „Stationen (2)“ auf zwei Zeilen um. Unter 400 px Kartenbreite verzichten die Reiter auf ihre Symbole und bleiben einzeilig.
+
+---
+
 ## [2.11.29] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen
