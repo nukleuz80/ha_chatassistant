@@ -1993,6 +1993,7 @@ class ChatAssistantCard extends HTMLElement {
     this._isMuted = false;
     this._isVideoDisabled = false;
     this._isChatOpen = false;
+    this._chatUnread = 0;
 
     this._myNabuUrl = '';
     this._remoteEnabled = false;
@@ -2321,6 +2322,7 @@ class ChatAssistantCard extends HTMLElement {
           event.platform || 'intercom'
         );
         this._updateChatList();
+        this._noteIncomingChat();
         break;
 
       case 'transcription':
@@ -2465,6 +2467,7 @@ class ChatAssistantCard extends HTMLElement {
           msgPlatform
         );
         this._updateChatList();
+        this._noteIncomingChat();
         break;
 
       case 'transcription':
@@ -2751,6 +2754,7 @@ class ChatAssistantCard extends HTMLElement {
     this._isMuted = false;
     this._isVideoDisabled = false;
     this._isChatOpen = false;
+    this._chatUnread = 0;
     this._updateView();
   }
 
@@ -2882,6 +2886,7 @@ class ChatAssistantCard extends HTMLElement {
     this._isMuted = false;
     this._isVideoDisabled = false;
     this._isChatOpen = false;
+    this._chatUnread = 0;
     this._updateView();
   }
 
@@ -3269,7 +3274,9 @@ class ChatAssistantCard extends HTMLElement {
     tpl.innerHTML = html;
     const fresh = tpl.content.firstElementChild;
     for (const attr of ['class', 'title', 'aria-label', 'aria-pressed']) {
-      btn.setAttribute(attr, fresh.getAttribute(attr));
+      const value = fresh.getAttribute(attr);
+      if (value === null) btn.removeAttribute(attr);
+      else btn.setAttribute(attr, value);
     }
     btn.innerHTML = fresh.innerHTML;
   }
@@ -3287,8 +3294,26 @@ class ChatAssistantCard extends HTMLElement {
     this._swapCallButton('btnCamera', this._cameraBtnHtml());
   }
 
+  // Chat button with a badge for messages that arrived while the chat was
+  // closed – otherwise they go unnoticed during a call (v2.11.41)
+  _chatBtnHtml() {
+    const n = this._chatUnread || 0;
+    const label = n ? `Chat & Bilder – ${n} neue Nachricht${n > 1 ? 'en' : ''}` : 'Chat & Bilder';
+    return `<button class="circle-btn chat-btn" id="btnChatToggle" title="${label}" aria-label="${label}"><ha-icon icon="mdi:chat-outline"></ha-icon>${n ? `<span class="chat-badge" aria-hidden="true">${n > 9 ? '9+' : n}</span>` : ''}</button>`;
+  }
+
+  _noteIncomingChat() {
+    if (!this._call || this._isChatOpen) return;
+    this._chatUnread = (this._chatUnread || 0) + 1;
+    this._swapCallButton('btnChatToggle', this._chatBtnHtml());
+  }
+
   _toggleChat() {
     this._isChatOpen = !this._isChatOpen;
+    if (this._isChatOpen && this._chatUnread) {
+      this._chatUnread = 0;
+      this._swapCallButton('btnChatToggle', this._chatBtnHtml());
+    }
     const drawer = this.shadowRoot.getElementById('chatDrawer');
     if (drawer) drawer.classList.toggle('open', this._isChatOpen);
   }
@@ -4164,6 +4189,24 @@ class ChatAssistantCard extends HTMLElement {
           }
 
           .circle-btn.off { background: var(--ca-amber); color: black; }
+          .circle-btn.chat-btn { position: relative; }
+          .chat-badge {
+            position: absolute;
+            top: -3px;
+            right: -3px;
+            min-width: 18px;
+            height: 18px;
+            padding: 0 5px;
+            box-sizing: border-box;
+            border-radius: 9px;
+            background: var(--ca-red);
+            color: white;
+            font-size: 11px;
+            font-weight: 700;
+            line-height: 18px;
+            text-align: center;
+            box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.6);
+          }
           .circle-btn.hangup { background: var(--ca-red); }
 
           .chat-drawer {
@@ -5280,11 +5323,11 @@ class ChatAssistantCard extends HTMLElement {
               ${this._config.door_entity ? `
                 <button class="circle-btn door-btn" id="btnDoorUnlock" title="Haustür öffnen" aria-label="Haustür öffnen"><ha-icon icon="mdi:lock-open-variant-outline"></ha-icon></button>
               ` : ''}
-              <button class="circle-btn" id="btnChatToggle" title="Chat & Bilder" aria-label="Chat & Bilder"><ha-icon icon="mdi:chat-outline"></ha-icon></button>
+              ${this._chatBtnHtml()}
               <button class="circle-btn hangup" id="btnHangup" title="Konferenz verlassen" aria-label="Konferenz verlassen"><ha-icon icon="mdi:phone-hangup"></ha-icon></button>
             </div>
 
-            <div class="chat-drawer" id="chatDrawer">
+            <div class="chat-drawer ${this._isChatOpen ? 'open' : ''}" id="chatDrawer">
               <div class="chat-top">
                 <span><ha-icon class="ca-i" icon="mdi:chat-outline"></ha-icon> Konferenz-Chat & Bilder</span>
                 <button id="btnCloseChat" style="background: none; color: white; padding: 4px;" title="Chat schließen" aria-label="Chat schließen"><ha-icon icon="mdi:close"></ha-icon></button>
@@ -5327,11 +5370,11 @@ class ChatAssistantCard extends HTMLElement {
               ${this._config.door_entity ? `
                 <button class="circle-btn door-btn" id="btnDoorUnlock" title="Haustür öffnen" aria-label="Haustür öffnen"><ha-icon icon="mdi:lock-open-variant-outline"></ha-icon></button>
               ` : ''}
-              <button class="circle-btn" id="btnChatToggle" title="Chat & Bilder" aria-label="Chat & Bilder"><ha-icon icon="mdi:chat-outline"></ha-icon></button>
+              ${this._chatBtnHtml()}
               <button class="circle-btn hangup" id="btnHangup" title="Auflegen" aria-label="Auflegen"><ha-icon icon="mdi:phone-hangup"></ha-icon></button>
             </div>
 
-            <div class="chat-drawer" id="chatDrawer">
+            <div class="chat-drawer ${this._isChatOpen ? 'open' : ''}" id="chatDrawer">
               <div class="chat-top">
                 <span><ha-icon class="ca-i" icon="mdi:chat-outline"></ha-icon> Chat & Bilder</span>
                 <button id="btnCloseChat" style="background: none; color: white; padding: 4px;" title="Chat schließen" aria-label="Chat schließen"><ha-icon icon="mdi:close"></ha-icon></button>
