@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.11.50-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.11.51-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -88,7 +88,7 @@ Mit Version 2.0 unterstützt ChatAssistant vollwertige Gruppen-Videokonferenzen 
 ```
 
 ### So funktioniert die Hauskonferenz:
-1. **Beitreten:** Klicke in der ChatAssistant-Karte im Reiter **Stationen** auf das Banner **`👥 Hauskonferenz beitreten`**.
+1. **Beitreten:** Klicke in der ChatAssistant-Karte im Reiter **Start** auf die Kachel **`👥 Hauskonferenz`**.
 2. **Kamera & Mikrofon freigeben:** Bestätige im Zustimmungsdialog, ob du mit Video oder nur mit Audio beitreten möchtest.
 3. **Multi-Video-Grid:** Sobald weitere Stationen beitreten, teilt sich das Videobild vollautomatisch auf:
    * **1 Teilnehmer:** Großes Einzelbild
@@ -203,6 +203,7 @@ ChatAssistant nutzt die **Spracherkennung von Home Assistant** – dieselbe wie 
 * **Nur mit Zustimmung (seit v2.11.48):** Im Gespräch wird nichts von selbst mitgeschrieben. Der Knopf **„Mitschreiben“** (CC) fragt die Gegenseite; erst wer zustimmt, dessen Stimme wird transkribiert. Jeder kann es jederzeit beenden.
 * **Live-Untertitel im Anruf:** Die Karte erkennt, wann du sprichst, und schickt jeden Satz über die bestehende Home-Assistant-Verbindung zur Spracherkennung. Eine graue Live-Zeile zeigt, dass gerade gesprochen wird; danach erscheint der fertige Satz. Stummgeschaltet wird nichts übertragen.
 * **Sprachnachrichten:** Unter jeder Sprachnachricht in Telegram, WhatsApp, Signal und Matrix steht der Text. Eingehende werden automatisch abgeschrieben, sonst genügt ein Tipp auf *📝 Text*. Auch mehrminütige Nachrichten werden vollständig abgeschrieben.
+* **Reiter „Protokolle“ (seit v2.11.51):** Alle Gesprächsprotokolle liegen in Home Assistant und sind auf jedem Gerät abrufbar, an dem man teilgenommen hat (Administratoren sehen alle). Jede Karte zeigt Teilnehmer, Zeit, Dauer und die ersten Sätze als Vorschau; das neueste steht als „Letztes Protokoll“ auf der Startseite. Download als Text, Markdown oder Untertitel (.vtt), Suche ab fünf Protokollen.
 * **Verlauf, Download und KI-Assistent (seit v2.11.50):** Beim Mitschreiben zeigt der Knopf **„Verlauf“** oben im Gespräch alles bisher Mitgeschriebene aller Teilnehmer. Wer eine Konferenz früher verlässt, bekommt den Teil bis dahin in seinen Anrufverlauf; am Ende bekommt jeder das ganze Protokoll. Jedes Protokoll lässt sich als Text herunterladen und an einen installierten KI-Assistenten (Google AI, OpenAI, Anthropic …) geben: Zusammenfassung, Aufgaben & Termine, Protokoll mit Beschlüssen, Übersetzung ins Englische oder eine eigene Frage. Auch das Ergebnis lässt sich herunterladen.
 
 **Einrichten:** *Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Transkription*
@@ -257,7 +258,7 @@ Wurde ein Anruf verpasst oder hat ein Besucher eine Nachricht hinterlassen, fass
   * **Cloud:** OpenAI (GPT-4o), Google Generative AI (Gemini), Anthropic (Claude), OpenRouter.
 * **Sensoren & Verlauf:**
   * Die Zusammenfassung wird in `sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung` gespeichert (mit den Attributen `caller`, `timestamp`, `transcript` und `agent_used`).
-  * Im Tab **`📜 Verlauf`** erscheint für jeden Anruf eine edle lila Pro-Card-Callout-Box (`✨ KI-Zusammenfassung`).
+  * Im Reiter **`Anrufe`** erscheint für jeden Anruf eine edle lila Pro-Card-Callout-Box (`✨ KI-Zusammenfassung`).
   * Die Zusammenfassung wird bei Bedarf automatisch per Push / Telegram an dein Smartphone gesendet.
 
 ---
@@ -278,7 +279,7 @@ Verknüpfe jedes smarte Schloss, jedes Relais oder jeden Summer:
 * Die Bilder werden lokal unter `/config/chatassistant/snapshots/` abgelegt (keine Fremdserver) und nur an angemeldete Nutzer ausgeliefert (`/api/chatassistant/snapshot/…`, signierte Links). Seit v2.2.0 liegen sie nicht mehr im öffentlichen `www`-Ordner; ältere Fotos werden beim Start automatisch verschoben.
 * Für den Foto-Versand an Telegram muss der Ordner erlaubt sein: `homeassistant: allowlist_external_dirs: [/config/chatassistant]` in der `configuration.yaml`.
 * Ein automatisches Rollen-Pruning beschränkt den Speicherplatz auf maximal 50 Schnappschüsse.
-* Im Reiter **`📜 Verlauf`** lassen sich Bilder per Klick in einem Lightbox-Modal mit Vollbild-Zoom öffnen, als JPEG herunterladen (`⬇️ Speichern`) oder sofort DSGVO-konform löschen (`🗑️ Löschen`).
+* Im Reiter **`Anrufe`** lassen sich Bilder per Klick in einem Lightbox-Modal mit Vollbild-Zoom öffnen, als JPEG herunterladen (`⬇️ Speichern`) oder sofort DSGVO-konform löschen (`🗑️ Löschen`).
 
 ### 3. Hardware-Audio-DSP & 4-Sekunden-Echoprobe
 Über das Einstellungs-Zahnrad (`⚙️`) der Karte kannst du die WebRTC-Audioverarbeitung an die Akustik deiner Wandtablets anpassen:
@@ -311,7 +312,7 @@ door_entity: lock.haustuer_schloss
 ```
 
 ### 2. Vollständige Intercom-Konsole (`layout: detail`):
-Standard-Ansicht für Steuerungsseiten mit Stationen-Liste, Konferenz-Banner und Tabs für Verlauf und Einstellungen:
+Standard-Ansicht für Steuerungsseiten. Seit v2.11.51 im Stil von WashData mit den Reitern **Start** (Hauskonferenz, Rundruf, letztes Protokoll, Stationen), **Protokolle**, **Anrufe**, **Chats** und **⚙ Einstellungen** (Gerätename, Nicht stören, Mikrofon & Ton, Raum-Code, Remote):
 
 ```yaml
 type: custom:chatassistant-card

@@ -57,7 +57,13 @@ CONF_SIGNAL_SEND_SNAPSHOT = "signal_send_snapshot"
 CONF_AI_SUMMARY_ENABLED = "ai_summary_enabled"
 CONF_CONVERSATION_AGENT = "conversation_agent"
 CONF_AI_PROMPT = "ai_prompt"
-DEFAULT_AI_PROMPT = "Fasse die folgende Nachricht/das Gespräch des Besuchers an der Haustür-Gegensprechanlage prägnant in 1-2 Sätzen zusammen:\n\n{transcript}"
+DEFAULT_AI_PROMPT = (
+    "Fasse das folgende Gespräch prägnant in 1-3 Sätzen auf Deutsch zusammen. "
+    "Ist es die Nachricht eines Besuchers an der Haustür, nenne sein Anliegen."
+    "\n\n{transcript}"
+)
+# Default up to v2.11.50, written only for door visitors; treated as the default
+LEGACY_AI_PROMPT = "Fasse die folgende Nachricht/das Gespräch des Besuchers an der Haustür-Gegensprechanlage prägnant in 1-2 Sätzen zusammen:\n\n{transcript}"
 
 DEFAULT_REMOTE_NAME = "Kumpel (Remote)"
 HEADER_AUTH_KEY = "X-ChatAssistant-Key"

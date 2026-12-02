@@ -556,6 +556,26 @@ async def ws_transcript_get(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "chatassistant/transcript/list",
+        vol.Required("station_id"): cv.string,
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_transcript_list(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """List the saved transcripts of conversations this station took part in."""
+    items = await _get_manager(hass).transcript_index.async_list(
+        msg["station_id"], connection.user.is_admin
+    )
+    connection.send_result(msg["id"], {"transcripts": items})
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "chatassistant/transcript/current",
         vol.Required("station_id"): cv.string,
     }
@@ -637,6 +657,7 @@ async def ws_transcript_delete(
         connection.send_error(msg["id"], "invalid_filename", "Invalid file name")
         return
     success = await hass.async_add_executor_job(delete_transcript, hass, filename)
+    await _get_manager(hass).transcript_index.async_remove(filename)
     connection.send_result(msg["id"], {"success": success})
 
 
@@ -726,6 +747,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_delete_snapshot,
         ws_transcript_get,
         ws_transcript_current,
+        ws_transcript_list,
         ws_transcript_process,
         ws_transcript_delete,
         ws_conference_join,

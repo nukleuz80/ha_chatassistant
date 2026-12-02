@@ -54,6 +54,7 @@ from .const import (
     CONF_WHATSAPP_RECIPIENT,
     CONF_WHATSAPP_SEND_SNAPSHOT,
     DEFAULT_AI_PROMPT,
+    LEGACY_AI_PROMPT,
     DEFAULT_REMOTE_NAME,
     DEFAULT_REMOTE_PROVIDER,
     DOMAIN,
@@ -70,6 +71,7 @@ from .const import (
     TURN_CREDENTIAL_TTL,
     STATUS_RINGING,
 )
+from .transcript_index import PREVIEW_LINES, TranscriptIndex
 from .transcripts import format_transcript, save_transcript
 from .models import CallSession, StationInfo
 
@@ -164,6 +166,8 @@ class SessionManager:
         self.ai_prompt: str = DEFAULT_AI_PROMPT
         self.last_call_summary: dict[str, Any] = {}
         self._session_transcripts: dict[str, list[dict[str, Any]]] = {}
+        self.transcript_index = TranscriptIndex(hass)
+        self._warned_builtin_agent = False
         self.save_transcripts: bool = True
         # Everyone who took part in a conference, to hand them its transcript
         self._conference_members: dict[str, set[str]] = {}
@@ -213,6 +217,8 @@ class SessionManager:
         self.save_transcripts = options.get(CONF_SAVE_TRANSCRIPTS, True)
         self.conversation_agent = str(options.get(CONF_CONVERSATION_AGENT) or "conversation.home_assistant").strip()
         self.ai_prompt = str(options.get(CONF_AI_PROMPT) or DEFAULT_AI_PROMPT).strip()
+        if self.ai_prompt == LEGACY_AI_PROMPT.strip():
+            self.ai_prompt = DEFAULT_AI_PROMPT
 
         self.sync_remote_station()
         if self.remote_enabled and self.remote_url and self.shared_secret:
@@ -725,9 +731,21 @@ class SessionManager:
             if "{transcript}" in self.ai_prompt
             else f"{self.ai_prompt}\n\n{transcript}"
         )
-        service_data: dict[str, Any] = {"text": prompt}
-        if self.conversation_agent:
-            service_data["agent_id"] = self.conversation_agent
+        if self.conversation_agent in ("", "homeassistant", "conversation.home_assistant"):
+            # The built-in agent only knows device commands and answers
+            # "Kein Bereich mit dem Namen …"; better no summary than that
+            if not self._warned_builtin_agent:
+                self._warned_builtin_agent = True
+                _LOGGER.warning(
+                    "AI call summaries need an AI conversation agent; the built-in "
+                    "Home Assistant agent is selected. Choose one under ChatAssistant "
+                    "→ Configure → AI"
+                )
+            return None
+        service_data: dict[str, Any] = {
+            "text": prompt,
+            "agent_id": self.conversation_agent,
+        }
 
         try:
             res = await self.hass.services.async_call(
@@ -975,7 +993,7 @@ class SessionManager:
                             entries,
                             {station_id},
                             "Hauskonferenz",
-                            f"Hauskonferenz {conference_id} (bis zum Verlassen)",
+                            f"{self._conference_title(conference_id)} (bis zum Verlassen)",
                             is_conference=True,
                             partial=True,
                         )
@@ -988,7 +1006,7 @@ class SessionManager:
                     f"conf:{conference_id}",
                     members | {station_id},
                     "Hauskonferenz",
-                    f"Hauskonferenz {conference_id}",
+                    self._conference_title(conference_id),
                 )
 
         self.broadcast_conference_state(conference_id)
@@ -1744,6 +1762,13 @@ class SessionManager:
         station = self.get_station(sender_id)
         return bool(station and (station.conference_id or station.current_peer_id))
 
+    @staticmethod
+    def _conference_title(conference_id: str) -> str:
+        """Readable name of a conference for transcript titles."""
+        if conference_id.lower() == "hauskonferenz":
+            return "Hauskonferenz"
+        return f"Konferenz {conference_id}"
+
     def current_transcript(self, station_id: str) -> list[dict[str, Any]] | None:
         """Return the lines of the call a station is in so far, or None."""
         station = self.get_station(station_id)
@@ -1867,6 +1892,23 @@ class SessionManager:
             sid: (st.name if (st := self.get_station(sid)) else sid)
             for sid in station_ids
         }
+        await self.transcript_index.async_add(
+            {
+                "filename": filename,
+                "title": title,
+                "started": entries[0].get("time") or time.time(),
+                "ended": time.time(),
+                "lines": len(entries),
+                "names": sorted({str(e.get("sender", "")) for e in entries} - {""}),
+                "station_ids": sorted(station_ids),
+                "conference": is_conference,
+                "partial": partial,
+                "preview": [
+                    f"{e.get('sender', '?')}: {e.get('text', '')}"
+                    for e in entries[:PREVIEW_LINES]
+                ],
+            }
+        )
         for sid in station_ids:
             station = self.get_station(sid)
             if station is None or station.is_remote:
@@ -2016,7 +2058,12 @@ class SessionManager:
             if pair_key not in self._session_transcripts:
                 self._session_transcripts[pair_key] = []
             self._session_transcripts[pair_key].append(
-                {"sender": sender_name, "text": text.strip(), "time": timestamp}
+                {
+                    "sender": sender_name,
+                    "text": text.strip(),
+                    # The card sends milliseconds; transcripts use seconds
+                    "time": timestamp / 1000 if timestamp > 1e11 else timestamp,
+                }
             )
 
         if text:

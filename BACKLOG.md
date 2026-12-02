@@ -88,6 +88,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Transcription** | **Consent before transcribing** | "Mitschreiben" button, each voice only with consent | `v2.11.48` | ✅ Done |
 | **P2 – Bug** | **Transcribing on the iPhone, Telegram visitor photo** | Debugging | `v2.11.49` | ✅ Done |
 | **P2 – Feature** | **Call history, partial transcript on leaving, AI processing** | Transcription | `v2.11.50` | ✅ Done |
+| **P1 – Design** | **WashData-style start page, transcripts tab, download formats, transcript lost when chatting** | Design / Transcription | `v2.11.51` | ✅ Done |
 | **P2 – Transcription** | **Test transcription on real devices** | Captions in the Android/iOS app, Firefox and on the wall tablet in a real call (echo, volume, latency) | – | 🔴 Open |
 | **P3 – Messenger** | **Matrix: encrypted rooms** | E2EE with a crypto store (vodozemac/matrix-nio), device verification | – | 🔴 Open |
 | **P3 – Messenger** | **Discord bot module** | Own module through a Discord bot (alternative to the Matrix bridge) | – | 🔴 Open |

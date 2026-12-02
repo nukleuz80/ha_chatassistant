@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.51] - 2026-12-02
+
+### 🎨 Design
+* **New start page in the style of WashData:** Tabs **Start · Protokolle · Anrufe · Chats · ⚙** instead of one long page full of buttons. Start only shows the *Hauskonferenz* and *Rundruf* tiles, the latest transcript and the stations with one round button each for voice and video. Room code, remote check, cloud address, device name, do not disturb and microphone & sound moved to the ⚙ settings tab.
+* While transcribing, a red dot **"Mitschrift"** at the top right shows everyone that the call is being transcribed; a tap opens the history.
+
+### ✨ New
+* **"Protokolle" tab:** All transcripts are kept in Home Assistant (new index `.storage/chatassistant.call_transcripts`, command `chatassistant/transcript/list`) and can be opened on every device that took part; administrators see all and can delete. Preview of the first sentences, duration, search. Older transcript files are picked up on first start.
+* **Download in three formats:** text, Markdown or subtitles (WebVTT with speakers).
+
+### 🐛 Bug fixes
+* **Transcript lost when chatting during a call:** chat messages entered the transcript with a millisecond timestamp; formatting failed on save ("year out of range") and no file was written.
+* **Nonsense AI summaries:** with the built-in Home Assistant agent the result read like "Kein Bereich mit dem Namen …". Without an AI agent no summary is made now (one warning in the log). The default prompt was written for door visitors only and now fits every conversation.
+* Conference transcripts are titled "Hauskonferenz" instead of "Hauskonferenz hauskonferenz".
+
+---
+
 ## [2.11.50] - 2026-12-02
 
 ### ✨ New

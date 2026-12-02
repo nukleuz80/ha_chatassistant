@@ -5,7 +5,7 @@
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
 **Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.11.50-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.11.51-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
@@ -88,7 +88,7 @@ With version 2.0, ChatAssistant supports group video conferences between multipl
 ```
 
 ### How to use Home Conference:
-1. **Join:** Click the **`👥 Join Home Conference`** banner in the **Stations** tab of the ChatAssistant card.
+1. **Join:** Tap the **`👥 Hauskonferenz`** tile in the **Start** tab of the ChatAssistant card.
 2. **Authorize Camera & Mic:** Confirm in the consent dialog whether you want to join with video or audio only.
 3. **Multi-Video Grid:** As more stations join, the video canvas dynamically reorganizes:
    * **1 participant:** Full-size single view
@@ -203,6 +203,7 @@ ChatAssistant uses **Home Assistant speech-to-text** – the same as Assist. Tha
 * **Only with consent (since v2.11.48):** Nothing is transcribed in a call by itself. The **"Mitschreiben" (transcribe)** button (CC) asks the other side; only the voice of whoever agrees is transcribed. Anyone can end it at any time.
 * **Live captions in calls:** the card detects when you speak and sends each sentence over the existing Home Assistant connection to speech-to-text. A grey live line shows that someone is talking; then the finished sentence appears. Nothing is sent while muted.
 * **Voice messages:** each voice message in Telegram, WhatsApp, Signal and Matrix shows its text. Incoming ones are transcribed automatically, otherwise tap *📝 Text*. Messages of several minutes are transcribed completely.
+* **"Protokolle" tab (since v2.11.51):** All call transcripts are kept in Home Assistant and can be opened on every device that took part (administrators see all). Each card shows participants, time, duration and the first sentences as a preview; the newest one is shown as "Letztes Protokoll" on the start page. Download as text, Markdown or subtitles (.vtt), search from five transcripts on.
 * **History, download and AI assistant (since v2.11.50):** While transcribing, the **Verlauf** (history) button at the top of the call shows everything written so far, from every participant. Anyone who leaves a conference early gets the part up to then in their call history; at the end everyone gets the whole transcript. Each transcript can be downloaded as text and handed to an installed conversation agent (Google AI, OpenAI, Anthropic, …): summary, tasks & dates, minutes with decisions, English translation or a question of your own. The result can be downloaded as well.
 
 **Setup:** *Settings → Devices & services → ChatAssistant → Configure → Transcription*
@@ -257,7 +258,7 @@ If a call is missed or a visitor leaves a voice message, ChatAssistant automatic
   * **Cloud:** OpenAI (GPT-4o), Google Generative AI (Gemini), Anthropic (Claude), OpenRouter.
 * **Sensors & Call History:**
   * Summaries are stored in `sensor.chatassistant_hub_last_ai_call_summary` (with the attributes `caller`, `timestamp`, `transcript` and `agent_used`).
-  * A purple Pro Card callout box (`✨ AI Summary`) appears directly in the **`📜 History`** tab.
+  * A purple Pro Card callout box (`✨ AI Summary`) appears directly in the **`Anrufe`** (calls) tab.
   * Summaries can be automatically forwarded to your smartphone via mobile push or Telegram.
 
 ---
@@ -278,7 +279,7 @@ Connect any smart lock, relay, or buzzer:
 * Images are saved locally under `/config/chatassistant/snapshots/` (no third-party cloud storage) and are only served to logged-in users (`/api/chatassistant/snapshot/…`, signed links). Since v2.2.0 they no longer live in the public `www` folder; older photos are moved automatically on start-up.
 * To send photos to Telegram, allow the folder: `homeassistant: allowlist_external_dirs: [/config/chatassistant]` in `configuration.yaml`.
 * Automatic rolling pruning retains a maximum of 50 snapshots to conserve storage space.
-* In the **`📜 History`** tab, click any thumbnail to open the Lightbox modal with full zoom, download (`⬇️ Save`), or immediate GDPR deletion (`🗑️ Delete`).
+* In the **`Anrufe`** (calls) tab, click any thumbnail to open the Lightbox modal with full zoom, download (`⬇️ Save`), or immediate GDPR deletion (`🗑️ Delete`).
 
 ### 3. Hardware Audio DSP & 4-Second Loopback Test
 Click the settings gear (`⚙️`) to tune WebRTC audio processing to your wall tablet acoustics:
@@ -311,7 +312,7 @@ door_entity: lock.front_door
 ```
 
 ### 2. Full Intercom Console (`layout: detail`):
-Standard view for dedicated intercom screens with station list, conference banner, history, and settings tabs:
+Standard view for dedicated intercom screens. Since v2.11.51 in the style of WashData with the tabs **Start** (house conference, ring-all, latest transcript, stations), **Protokolle** (transcripts), **Anrufe** (calls), **Chats** and **⚙ Settings** (device name, do not disturb, microphone & sound, room code, remote):
 
 ```yaml
 type: custom:chatassistant-card

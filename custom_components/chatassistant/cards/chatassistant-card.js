@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.11.50
+ * Version: 2.11.51
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -168,11 +168,18 @@ const CA_UI_CSS = `
   .ca-dialog.ca-tx-dialog { width: min(100%, 640px); max-height: 92vh; overflow: auto; }
   .ca-tx-dialog .ca-tx-text { max-height: 38vh; }
   .ca-tx-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-  .ca-dialog .ca-tx-tools select { flex: 1 1 150px; width: auto; }
+  .ca-dialog .ca-tx-tools select { flex: 1 1 150px; width: auto; min-height: 40px; }
   .ca-tx-tools button, .ca-dialog .ca-dialog-actions button[hidden] { min-height: 40px; padding: 0 14px;
     border-radius: var(--ca-r-full); font-weight: 600; font-size: var(--ca-fs-sm);
     display: inline-flex; align-items: center; gap: 6px; }
   .ca-dialog [hidden] { display: none !important; }
+  .ca-dialog .ca-dialog-actions { flex-wrap: wrap; align-items: center; }
+  .ca-dialog .ca-tx-foot { justify-content: space-between; border-top: 1px solid var(--ca-border); padding-top: 12px; }
+  .ca-tx-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .ca-dialog .ca-tx-x { background: none; color: var(--ca-subtext, var(--secondary-text-color)); width: 40px; min-height: 40px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+  .ca-tx-dl-group { display: inline-flex; gap: 8px; margin-left: auto; align-items: center; }
+  .ca-dialog .ca-tx-dl-group select.ca-tx-format { width: auto; min-height: 40px; padding: 0 10px; }
+  .ca-tx-label { font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ca-subtext, var(--secondary-text-color)); margin-bottom: -4px; }
   .ca-tx-tools button:disabled { opacity: 0.6; cursor: wait; }
   .ca-tx-result { display: flex; flex-direction: column; gap: 6px; }
   .ca-tx-result .ca-dialog-pre { max-height: 32vh; }
@@ -576,6 +583,13 @@ class SignalingClient {
       type: 'chatassistant/transcript_consent',
       station_id: this._stationId,
       action,
+    });
+  }
+
+  async listTranscripts() {
+    return this._hass.connection.sendMessagePromise({
+      type: 'chatassistant/transcript/list',
+      station_id: this._stationId,
     });
   }
 
@@ -2570,6 +2584,7 @@ class ChatAssistantCard extends HTMLElement {
           this._stations = event.stations.filter((s) => s.station_id !== this._stationId);
           this._ensureUniqueName();
         }
+        this._loadTranscripts();
         // Also sent after a reconnect, possibly mid-call: keep the call view (v2.11.40)
         if (!this._call) this._updateView();
         break;
@@ -2696,6 +2711,7 @@ class ChatAssistantCard extends HTMLElement {
 
       case 'call_transcript':
         this._attachTranscript(event);
+        this._loadTranscripts();
         break;
 
       case 'ai_summary_ready':
@@ -3120,16 +3136,11 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _updateConferenceBanner() {
+    const n = this._activeConferenceParticipants || 0;
     const bannerSub = this.shadowRoot.getElementById('confBannerSub');
-    if (bannerSub) {
-      bannerSub.innerHTML = this._activeConferenceParticipants > 0
-        ? `<ha-icon class="ca-i" icon="mdi:circle" style="color: var(--ca-green);"></ha-icon> ${this._activeConferenceParticipants} ${this._activeConferenceParticipants === 1 ? 'Station' : 'Stationen'} im Gespräch`
-        : 'Alle Tablets & Stationen gleichzeitig verbinden';
-    }
+    if (bannerSub) bannerSub.textContent = n > 0 ? `${n} im Gespräch · beitreten` : 'Alle Stationen zusammen';
     const bannerBtn = this.shadowRoot.getElementById('btnJoinHauskonferenz');
-    if (bannerBtn) {
-      bannerBtn.innerHTML = this._activeConferenceParticipants > 0 ? '<ha-icon icon="mdi:account-multiple-plus"></ha-icon> Beitreten' : '<ha-icon icon="mdi:microphone"></ha-icon> Starten';
-    }
+    if (bannerBtn) bannerBtn.classList.toggle('live', n > 0);
   }
 
   _attachTranscript(event) {
@@ -3265,9 +3276,10 @@ class ChatAssistantCard extends HTMLElement {
     const back = document.createElement('div');
     back.className = 'ca-dialog-backdrop ca-tx-backdrop';
     back.innerHTML = `<div class="ca-dialog ca-tx-dialog" role="dialog" aria-modal="true" aria-label="${caEscape(title)}">
-      <h3>${caEscape(title)}</h3>
-      ${live ? '<p>Wird laufend ergänzt. Das vollständige Protokoll landet nach dem Gespräch im Anrufverlauf.</p>' : ''}
+      <div class="ca-tx-top"><h3>${caEscape(title)}</h3><button type="button" class="ca-tx-x" data-act="close" title="Schließen" aria-label="Schließen"><ha-icon icon="mdi:close"></ha-icon></button></div>
+      ${live ? '<p>Wird laufend ergänzt. Das vollständige Protokoll steht nach dem Gespräch unter „Protokolle“.</p>' : ''}
       <pre class="ca-dialog-pre ca-tx-text" tabindex="0"></pre>
+      <div class="ca-tx-label">KI-Assistent</div>
       <div class="ca-tx-tools">
         <select class="ca-tx-action" aria-label="Was soll der KI-Assistent tun?">
           <option value="summary">Zusammenfassen</option>
@@ -3284,10 +3296,16 @@ class ChatAssistantCard extends HTMLElement {
         <p class="ca-tx-result-head"></p>
         <pre class="ca-dialog-pre" tabindex="0"></pre>
       </div>
-      <div class="ca-dialog-actions">
-        <button type="button" class="ca-btn-text" data-act="close">Schließen</button>
+      <div class="ca-dialog-actions ca-tx-foot">
         <button type="button" class="ca-btn-text" data-act="dl-result" hidden>Ergebnis laden</button>
+        <span class="ca-tx-dl-group">
+        <select class="ca-tx-format" aria-label="Dateiformat">
+          <option value="txt">Text (.txt)</option>
+          <option value="md">Markdown (.md)</option>
+          <option value="vtt">Untertitel (.vtt)</option>
+        </select>
         <button type="button" class="ca-btn-filled" data-act="dl"><ha-icon icon="mdi:download"></ha-icon> Herunterladen</button>
+        </span>
       </div></div>`;
     const q = (sel) => back.querySelector(sel);
     const textEl = q('.ca-tx-text');
@@ -3363,13 +3381,20 @@ class ChatAssistantCard extends HTMLElement {
       const act = ev.target.closest('[data-act]');
       if (!act) return;
       if (act.dataset.act === 'close') close();
-      else if (act.dataset.act === 'dl') this._downloadText(current, `${base}.txt`);
+      else if (act.dataset.act === 'dl') {
+        const fmt = q('.ca-tx-format').value;
+        safeSetStorage('chatassistant_tx_format', fmt);
+        this._downloadText(this._transcriptExport(current, fmt, title), `${base}.${fmt}`);
+      }
       else if (act.dataset.act === 'dl-result') this._downloadText(result, `${base}_${actionSel.value}.txt`);
     });
     back.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') close();
       if (ev.key === 'Enter' && ev.target === promptEl && !ev.isComposing) aiBtn.click();
     });
+    const fmtSel = q('.ca-tx-format');
+    const lastFmt = safeGetStorage('chatassistant_tx_format', 'txt');
+    if (['txt', 'md', 'vtt'].includes(lastFmt)) fmtSel.value = lastFmt;
     root.appendChild(back);
     q('[data-act="dl"]').focus();
     // Several conversation agents installed: let the user pick one
@@ -3687,7 +3712,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.11.50',
+      version: '2.11.51',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -3952,7 +3977,7 @@ class ChatAssistantCard extends HTMLElement {
         logBtn.id = 'btnTxLog';
         logBtn.className = 'tx-log-btn';
         logBtn.title = 'Bisher Mitgeschriebenes ansehen, herunterladen oder vom KI-Assistenten auswerten lassen';
-        logBtn.innerHTML = '<ha-icon icon="mdi:text-box-outline"></ha-icon> Verlauf';
+        logBtn.innerHTML = '<span class="tx-rec-dot"></span> Mitschrift';
         logBtn.onclick = () => this._openLiveTranscript();
         stage.appendChild(logBtn);
       }
@@ -4273,6 +4298,7 @@ class ChatAssistantCard extends HTMLElement {
           }
 
           .logo-wrap {
+            min-width: 0;
             display: flex;
             align-items: center;
             gap: 10px;
@@ -5209,9 +5235,8 @@ class ChatAssistantCard extends HTMLElement {
           }
           .tx-log-btn {
             position: absolute;
-            top: 12px;
-            left: 50%;
-            transform: translateX(-50%);
+            top: 52px;
+            right: 12px;
             z-index: 8;
             display: inline-flex;
             align-items: center;
@@ -5227,6 +5252,8 @@ class ChatAssistantCard extends HTMLElement {
             cursor: pointer;
           }
           .tx-log-btn ha-icon { --mdc-icon-size: 16px; }
+          .tx-rec-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ca-red); animation: tx-rec 1.6s ease-in-out infinite; }
+          @keyframes tx-rec { 50% { opacity: 0.35; } }
 
           .tx-consent {
             position: absolute;
@@ -5326,6 +5353,202 @@ class ChatAssistantCard extends HTMLElement {
             70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
             100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
           }
+
+          /* ---------- Home layout v2.11.51 (WashData-style tabs) ---------- */
+          .dnd-label { display: none; }
+          .ca-tabs {
+            display: flex;
+            gap: 2px;
+            margin: 0 -18px 14px;
+            padding: 0 14px;
+            border-bottom: 1px solid var(--ca-border);
+            overflow-x: auto;
+            scrollbar-width: none;
+          }
+          .ca-tabs::-webkit-scrollbar { display: none; }
+          .ca-tab {
+            flex: 0 0 auto;
+            background: none;
+            border-radius: 0;
+            min-height: 42px;
+            padding: 0 12px;
+            color: var(--ca-subtext);
+            font-size: 0.74rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            border-bottom: 2px solid transparent;
+            white-space: nowrap;
+          }
+          .ca-tab ha-icon { --mdc-icon-size: 18px; }
+          .ca-tab:hover:not(:disabled) { color: var(--ca-text); filter: none; }
+          .ca-tab.active { color: var(--ca-primary); border-bottom-color: var(--ca-primary); }
+          .ca-tab-icon { margin-left: auto; padding: 0 10px; }
+          @container (max-width: 430px) {
+            .ca-tab:not(.ca-tab-icon) > ha-icon { display: none !important; }
+            .ca-tab { padding: 0 9px; letter-spacing: 0.03em; }
+          }
+          .ca-pane { display: flex; flex-direction: column; gap: 10px; }
+          .ca-section-title {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin: 8px 2px -2px;
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 0.09em;
+            text-transform: uppercase;
+            color: var(--ca-subtext);
+          }
+          .ca-link {
+            background: none;
+            min-height: 28px;
+            padding: 0 4px;
+            color: var(--ca-primary);
+            font-size: 0.72rem;
+            letter-spacing: 0.04em;
+            text-transform: none;
+          }
+          .ca-quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+          @container (max-width: 380px) {
+            .card-box .ca-quick-tile { grid-template-columns: 1fr; padding: 10px 12px; }
+            .card-box .ca-quick-icon { display: none; }
+            #cardTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+            .header { flex-wrap: nowrap; }
+            .logo-wrap { font-size: var(--ca-fs-md); }
+            .header-actions { flex-wrap: nowrap; }
+            .station-badge { max-width: 140px; overflow: hidden; text-overflow: ellipsis; }
+          }
+          .ca-quick-tile {
+            display: grid;
+            grid-template-columns: 40px 1fr;
+            grid-template-rows: auto auto;
+            column-gap: 10px;
+            align-items: center;
+            justify-content: stretch;
+            text-align: left;
+            padding: 12px;
+            min-height: 64px;
+            border-radius: var(--ca-r-md);
+            background: var(--ca-surface-1);
+            border: 1px solid var(--ca-border);
+            color: var(--ca-text);
+          }
+          .ca-quick-icon {
+            grid-row: span 2;
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: color-mix(in srgb, var(--ca-primary) 18%, transparent);
+            color: var(--ca-primary);
+          }
+          .ca-quick-tile.conf .ca-quick-icon { background: color-mix(in srgb, var(--ca-green) 18%, transparent); color: var(--ca-green); }
+          .ca-quick-tile.live { border-color: var(--ca-green); animation: pulse-green-border 2s infinite; }
+          .ca-quick-title { font-size: 0.88rem; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+          .ca-quick-sub { font-size: 0.72rem; font-weight: 500; line-height: 1.3; color: var(--ca-subtext); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+          .ca-list { display: flex; flex-direction: column; gap: 8px; }
+          .ca-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 8px 8px 8px 14px;
+            border-radius: var(--ca-r-md);
+            background: var(--ca-surface-1);
+            border: 1px solid var(--ca-border);
+          }
+          .ca-row.room { border-color: rgba(168, 85, 247, 0.4); }
+          .ca-row-main { flex: 1; min-width: 0; }
+          .ca-row-name { font-weight: 600; font-size: 0.92rem; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+          .ca-row-sub { font-size: 0.74rem; color: var(--ca-subtext); margin-top: 1px; }
+          .ca-row-actions { display: flex; gap: 6px; flex-shrink: 0; }
+          .ca-icon-btn {
+            width: 42px;
+            height: 42px;
+            min-height: 42px;
+            padding: 0;
+            border-radius: 50%;
+            background: var(--ca-surface-2);
+            color: var(--ca-text);
+          }
+          .ca-icon-btn.primary { background: var(--ca-primary); color: var(--ca-on-accent); }
+          .ca-icon-btn.ghost { background: none; color: var(--ca-subtext); width: 36px; height: 36px; min-height: 36px; }
+          .ca-icon-btn.ghost:hover:not(:disabled) { background: var(--ca-surface-2); color: var(--ca-text); }
+          .ca-empty {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            padding: 28px 12px;
+            text-align: center;
+            color: var(--ca-subtext);
+            font-size: 0.85rem;
+          }
+          .ca-empty ha-icon { --mdc-icon-size: 32px; opacity: 0.6; }
+          .ca-empty small { font-size: 0.74rem; opacity: 0.8; }
+          .ca-note {
+            display: flex;
+            gap: 10px;
+            align-items: flex-start;
+            padding: 10px 12px;
+            border-radius: var(--ca-r-md);
+            background: var(--ca-surface-1);
+            font-size: 0.78rem;
+            line-height: 1.4;
+            color: var(--ca-subtext);
+          }
+          .ca-note ha-icon { --mdc-icon-size: 18px; flex-shrink: 0; color: var(--ca-primary); }
+          .ca-note.warn { background: color-mix(in srgb, var(--ca-amber) 14%, transparent); color: var(--ca-text); }
+          .ca-note.warn ha-icon { color: var(--ca-amber); }
+          .ca-tx-item {
+            padding: 10px 8px 10px 12px;
+            border-radius: var(--ca-r-md);
+            background: var(--ca-surface-1);
+            border: 1px solid var(--ca-border);
+            border-left: 3px solid var(--ca-primary);
+            cursor: pointer;
+          }
+          .ca-tx-item:hover { background: var(--ca-surface-2); }
+          .ca-tx-item:focus-visible { outline: none; box-shadow: var(--ca-focus); }
+          .ca-tx-head { display: flex; align-items: center; gap: 10px; }
+          .ca-tx-icon { color: var(--ca-primary); display: inline-flex; }
+          .ca-tx-titles { flex: 1; min-width: 0; }
+          .ca-tx-title { font-weight: 600; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+          .ca-tx-meta { font-size: 0.72rem; color: var(--ca-subtext); margin-top: 1px; }
+          .ca-tx-preview {
+            margin: 6px 4px 0 30px;
+            font-size: 0.78rem;
+            line-height: 1.4;
+            color: var(--ca-subtext);
+            display: flex;
+            flex-direction: column;
+            gap: 2px;
+          }
+          .ca-tx-preview > div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+          .ca-tx-preview b { color: var(--ca-text); font-weight: 600; }
+          .ca-tag { font-size: 0.66rem; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: var(--ca-surface-3); color: var(--ca-subtext); vertical-align: middle; }
+          .ca-search {
+            width: 100%;
+            box-sizing: border-box;
+            min-height: 40px;
+            padding: 0 14px;
+            border-radius: var(--ca-r-full);
+            border: 1px solid var(--ca-border);
+            background: var(--ca-surface-1);
+            color: var(--ca-text);
+            font: inherit;
+            font-size: 0.85rem;
+          }
+          .ca-search:focus { outline: none; box-shadow: var(--ca-focus); }
+          .ca-set-group { border-radius: var(--ca-r-md); background: var(--ca-surface-1); border: 1px solid var(--ca-border); overflow: hidden; }
+          .ca-set-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; min-height: 44px; }
+          .ca-set-row + .ca-set-row { border-top: 1px solid var(--ca-border); }
+          .ca-set-row > ha-icon { color: var(--ca-subtext); --mdc-icon-size: 20px; flex-shrink: 0; }
+          .ca-set-text { flex: 1; min-width: 0; font-size: 0.88rem; font-weight: 600; }
+          .ca-set-text small { display: block; font-weight: 400; font-size: 0.74rem; color: var(--ca-subtext); margin-top: 1px; overflow-wrap: anywhere; }
+          .ca-set-text small.mono { font-family: monospace; }
         </style>
 
         <div class="card-box">
@@ -5359,6 +5582,398 @@ class ChatAssistantCard extends HTMLElement {
     }
 
     this._updateView();
+  }
+
+
+  // ---------- Home (v2.11.51): WashData-like tabs, few buttons ----------
+  _homeTabs() {
+    const txCount = (this._transcripts || []).length;
+    const tabs = [
+      { id: 'stations', el: 'tabStations', icon: 'mdi:phone-outline', label: 'Start' },
+      { id: 'transcripts', el: 'tabTranscripts', icon: 'mdi:text-box-multiple-outline', label: `Protokolle${txCount ? ` (${txCount})` : ''}` },
+      { id: 'history', el: 'tabHistory', icon: 'mdi:history', label: 'Anrufe' },
+    ];
+    if (this._messengerAvailable) tabs.push({ id: 'chats', el: 'tabChats', icon: 'mdi:chat-outline', label: this._chatsTabLabel() });
+    return `<div class="ca-tabs" role="tablist">
+      ${tabs.map((t) => `<button class="ca-tab ${this._currentTab === t.id ? 'active' : ''}" id="${t.el}" role="tab" aria-selected="${this._currentTab === t.id}"><ha-icon icon="${t.icon}"></ha-icon><span class="tab-label">${caEscape(t.label)}</span></button>`).join('')}
+      <button class="ca-tab ca-tab-icon ${this._currentTab === 'settings' ? 'active' : ''}" id="tabSettings" role="tab" aria-selected="${this._currentTab === 'settings'}" title="Einstellungen" aria-label="Einstellungen"><ha-icon icon="mdi:cog-outline"></ha-icon></button>
+    </div>`;
+  }
+
+  _homeHtml(localStations, remoteStations) {
+    const tab = this._currentTab;
+    let body;
+    if (tab === 'chats' && this._messengerAvailable) body = '<div id="caMessengerSlot"></div>';
+    else if (tab === 'transcripts') body = this._transcriptsTabHtml();
+    else if (tab === 'history') body = this._historyTabHtml();
+    else if (tab === 'settings') body = this._settingsTabHtml(remoteStations);
+    else body = this._startTabHtml(localStations);
+    return `${this._homeTabs()}<div class="ca-pane" role="tabpanel">${body}</div>`;
+  }
+
+  _startTabHtml(localStations) {
+    const n = this._activeConferenceParticipants || 0;
+    const roomPartner = this._roomId ? `
+      <div class="ca-row room">
+        <div class="indicator ${this._roomPartnerOnline ? '' : 'offline'}"></div>
+        <div class="ca-row-main">
+          <div class="ca-row-name">${this._escape(this._roomName || 'Kumpel (Raum)')} <span class="room-pill"><ha-icon class="ca-i" icon="mdi:key-variant"></ha-icon> Raum</span></div>
+          <div class="ca-row-sub">${this._roomPartnerOnline ? 'Im Raum und bereit' : 'Wartet auf den Partner …'}</div>
+        </div>
+        <div class="ca-row-actions">
+          <button class="ca-icon-btn" id="btnCallRoomAudio" title="Sprachanruf" aria-label="Sprachanruf an ${this._escape(this._roomName || 'Kumpel')}"><ha-icon icon="mdi:phone"></ha-icon></button>
+          <button class="ca-icon-btn primary" id="btnCallRoomVideo" title="Videoanruf" aria-label="Videoanruf an ${this._escape(this._roomName || 'Kumpel')}"><ha-icon icon="mdi:video"></ha-icon></button>
+        </div>
+      </div>` : '';
+    return `
+      ${window.isSecureContext === false ? `
+        <div class="ca-note warn"><ha-icon icon="mdi:lock-alert-outline"></ha-icon><span>Ohne HTTPS geöffnet: Der Browser sperrt Mikrofon und Kamera. Hier geht nur Zuhören und Zusehen.</span></div>
+      ` : ''}
+      <div class="ca-quick">
+        <button class="ca-quick-tile conf ${n > 0 ? 'live' : ''}" id="btnJoinHauskonferenz">
+          <span class="ca-quick-icon"><ha-icon icon="mdi:account-group"></ha-icon></span>
+          <span class="ca-quick-title">Hauskonferenz</span>
+          <span class="ca-quick-sub" id="confBannerSub">${n > 0 ? `${n} im Gespräch · beitreten` : 'Alle Stationen zusammen'}</span>
+        </button>
+        ${localStations.length >= 2 ? `
+          <button class="ca-quick-tile ring" id="btnBroadcastCall">
+            <span class="ca-quick-icon"><ha-icon icon="mdi:bullhorn-outline"></ha-icon></span>
+            <span class="ca-quick-title">Rundruf</span>
+            <span class="ca-quick-sub">Alle anrufen, wer zuerst abnimmt, spricht</span>
+          </button>
+        ` : ''}
+      </div>
+      ${this._lastTranscriptHtml()}
+      <div class="ca-section-title"><span>Stationen</span><span>${this._stations.length + (this._roomId ? 1 : 0)}</span></div>
+      <div class="ca-list">
+        ${roomPartner}
+        ${this._stations.length === 0 && !this._roomId ? `
+          <div class="ca-empty"><ha-icon icon="mdi:tablet-cellphone"></ha-icon>
+            <div>Noch keine weitere Station online.</div>
+            <small>Öffne das Dashboard auf einem zweiten Gerät; es erscheint dann hier.</small></div>
+        ` : this._stations.map((s) => {
+          const st = this._stationState(s);
+          const busy = s.status !== 'idle';
+          return `
+          <div class="ca-row">
+            <div class="indicator ${st.cls}"></div>
+            <div class="ca-row-main">
+              <div class="ca-row-name">${this._escape(s.name)}${s.is_remote ? ' <span class="remote-pill"><ha-icon class="ca-i" icon="mdi:web"></ha-icon> Remote</span>' : ''}</div>
+              <div class="ca-row-sub">${st.text}</div>
+            </div>
+            <div class="ca-row-actions">
+              <button class="ca-icon-btn" data-audio="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" ${busy ? 'disabled' : ''} title="Sprachanruf" aria-label="Sprachanruf an ${this._escape(s.name)}"><ha-icon icon="mdi:phone"></ha-icon></button>
+              <button class="ca-icon-btn primary" data-video="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" ${busy ? 'disabled' : ''} title="Videoanruf" aria-label="Videoanruf an ${this._escape(s.name)}"><ha-icon icon="mdi:video"></ha-icon></button>
+            </div>
+          </div>`;
+        }).join('')}
+      </div>`;
+  }
+
+  _txTitle(item) {
+    return String((item && item.title) || 'Gespräch').replace(/^Gespräch\s+/, '');
+  }
+
+  _txWhen(item) {
+    const t = Number(item && item.started) || 0;
+    if (!t) return '';
+    const d = new Date(t > 1e12 ? t : t * 1000);
+    return `${caMsgDayLabel(d)}, ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  }
+
+  _txDuration(item) {
+    const a = Number(item && item.started) || 0;
+    const b = Number(item && item.ended) || 0;
+    return a && b > a ? caDuration(Math.round(b - a)) : '';
+  }
+
+  _txItemHtml(item, compact = false) {
+    const meta = [this._txWhen(item), this._txDuration(item), `${item.lines || 0} ${item.lines === 1 ? 'Zeile' : 'Zeilen'}`].filter(Boolean).join(' · ');
+    const preview = (item.preview || []).slice(0, compact ? 2 : 3);
+    return `
+      <div class="ca-tx-item" data-file="${this._escape(item.filename)}" role="button" tabindex="0" aria-label="Protokoll ${this._escape(this._txTitle(item))} öffnen">
+        <div class="ca-tx-head">
+          <span class="ca-tx-icon"><ha-icon icon="${item.conference ? 'mdi:account-group' : 'mdi:text-box-outline'}"></ha-icon></span>
+          <div class="ca-tx-titles">
+            <div class="ca-tx-title">${this._escape(this._txTitle(item))}</div>
+            <div class="ca-tx-meta">${item.partial ? '<span class="ca-tag">Teil</span> ' : ''}${this._escape(meta)}</div>
+          </div>
+          <button class="ca-icon-btn ghost ca-tx-dl" data-file="${this._escape(item.filename)}" title="Herunterladen" aria-label="Protokoll herunterladen"><ha-icon icon="mdi:download"></ha-icon></button>
+          ${!compact && this._hass && this._hass.user && this._hass.user.is_admin ? `<button class="ca-icon-btn ghost ca-tx-del" data-file="${this._escape(item.filename)}" title="Löschen" aria-label="Protokoll löschen"><ha-icon icon="mdi:delete-outline"></ha-icon></button>` : ''}
+        </div>
+        ${preview.length ? `<div class="ca-tx-preview">${preview.map((line) => {
+          const i = line.indexOf(': ');
+          return i > 0 ? `<div><b>${this._escape(line.slice(0, i))}:</b> ${this._escape(line.slice(i + 2))}</div>` : `<div>${this._escape(line)}</div>`;
+        }).join('')}</div>` : ''}
+      </div>`;
+  }
+
+  _lastTranscriptHtml() {
+    const last = (this._transcripts || [])[0];
+    if (!last) return '';
+    return `<div class="ca-section-title"><span>Letztes Protokoll</span><button class="ca-link" id="btnAllTranscripts">Alle anzeigen</button></div>${this._txItemHtml(last, true)}`;
+  }
+
+  _transcriptsTabHtml() {
+    const all = this._transcripts || [];
+    const q = (this._txFilter || '').trim().toLowerCase();
+    const list = q ? all.filter((t) => [t.title, ...(t.names || []), ...(t.preview || [])].join(' ').toLowerCase().includes(q)) : all;
+    return `
+      <div class="ca-note"><ha-icon icon="mdi:closed-caption-outline"></ha-icon><span>Im Gespräch auf <b>CC</b> tippen: Nach Zustimmung aller wird mitgeschrieben. Jedes Protokoll lässt sich hier ansehen, herunterladen (Text, Markdown, Untertitel) und vom KI-Assistenten auswerten.</span></div>
+      ${all.length > 4 ? `<input type="search" class="ca-search" id="txSearch" placeholder="Protokolle durchsuchen …" aria-label="Protokolle durchsuchen" value="${this._escape(this._txFilter || '')}" />` : ''}
+      <div class="ca-list">
+        ${this._transcriptsLoaded === false ? '<div class="ca-empty"><ha-icon icon="mdi:timer-sand"></ha-icon><div>Lädt …</div></div>' : ''}
+        ${list.length ? list.map((t) => this._txItemHtml(t)).join('') : (this._transcriptsLoaded !== false ? `<div class="ca-empty"><ha-icon icon="mdi:text-box-outline"></ha-icon><div>${q ? 'Nichts gefunden.' : 'Noch keine Protokolle.'}</div></div>` : '')}
+      </div>`;
+  }
+
+  _historyTabHtml() {
+    const count = (this._callHistory || []).length;
+    return `
+      <div class="ca-section-title"><span>Anrufe auf diesem Gerät</span>${count ? '<button class="ca-link" id="btnClearHistory">Leeren</button>' : ''}</div>
+      <div class="station-list">
+            ${(this._callHistory || []).length === 0 ? `
+              <div class="ca-empty"><ha-icon icon="mdi:phone-clock"></ha-icon><div>Noch keine Anrufe.</div></div>
+            ` : (this._callHistory || []).map((h) => {
+              const d = new Date(h.timestamp);
+              const dateStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+              const dayStr = caMsgDayLabel(d);
+              let statusLabel = 'Angenommen';
+              if (h.status === 'missed') statusLabel = 'Verpasst';
+              else if (h.status === 'rejected') statusLabel = 'Abgelehnt';
+              else if (h.status === 'no_answer') statusLabel = 'Nicht erreicht';
+              else if (h.status === 'quick_reply') statusLabel = 'Schnellantwort';
+
+              const hasSnap = Boolean(h.snapshotUrl || h.snapshotData);
+              const snapSrc = this._snapshotSrc(h);
+
+              return `
+                <div class="history-item" data-id="${this._escape(h.id)}" style="flex-direction: column; align-items: stretch; gap: 6px;">
+                  <div class="hist-row">
+                    <div class="hist-main">
+                      ${hasSnap ? `
+                        <div class="history-thumb-wrap" data-snap-id="${this._escape(h.id)}" title="Klicken für Großansicht">
+                          ${snapSrc ? `<img src="${snapSrc}" class="history-thumb" alt="Schnappschuss" />` : ''}
+                          <div class="thumb-badge"><ha-icon class="ca-i" icon="mdi:magnify"></ha-icon></div>
+                        </div>
+                      ` : `
+                        <div class="history-icon-circle ${h.mode}">
+                          <ha-icon icon="${h.conference ? 'mdi:account-group' : (h.mode === 'video' ? 'mdi:video' : 'mdi:microphone')}"></ha-icon>
+                        </div>
+                      `}
+                      <div class="hist-text">
+                        <div class="hist-name">
+                          ${this._escape(h.peerName)}
+                        </div>
+                        <div class="hist-when">
+                          ${dayStr} um ${dateStr} ${h.duration > 0 ? `• ${caDuration(h.duration)}` : ''}
+                        </div>
+                      </div>
+                    </div>
+                    <div class="hist-meta">
+                      <span class="history-badge ${h.status}">
+                        ${statusLabel}
+                      </span>
+                      ${h.transcriptFile ? `
+                        <button class="chip-btn btn-transcript" data-id="${this._escape(h.id)}" title="Gesprächsprotokoll öffnen">
+                          <ha-icon icon="mdi:text-box-outline"></ha-icon> Protokoll${h.transcriptPartial ? ' (Teil)' : ''}
+                        </button>
+                      ` : ''}
+                      ${hasSnap ? `
+                        <button class="btn-snap-view" data-snap-id="${this._escape(h.id)}" title="Großansicht öffnen" style="background: none; border: none; cursor: pointer; font-size: 0.95rem; padding: 3px 6px; color: var(--ca-subtext);" aria-label="Großansicht öffnen">
+                          <ha-icon icon="mdi:image-outline"></ha-icon>
+                        </button>
+                      ` : ''}
+                    </div>
+                  </div>
+                  ${h.summary ? `
+                    <div class="ca-summary-box">
+                      <div class="ca-summary-header">
+                        <span class="ca-summary-badge"><ha-icon class="ca-i" icon="mdi:creation"></ha-icon> KI-Zusammenfassung</span>
+                      </div>
+                      <div class="ca-summary-text">${this._escape(h.summary)}</div>
+                    </div>
+                  ` : ''}
+                </div>
+              `;
+            }).join('')}
+      </div>`;
+  }
+
+  _settingsTabHtml(remoteStations) {
+    const remote = remoteStations[0];
+    return `
+      <div class="ca-section-title"><span>Dieses Gerät</span></div>
+      <div class="ca-set-group">
+        <div class="ca-set-row">
+          <ha-icon icon="mdi:map-marker-outline"></ha-icon>
+          <div class="ca-set-text"><div>Name</div><small>${this._escape(this._stationName)}</small></div>
+          <button class="chip-btn" id="btnRenameSettings">Ändern</button>
+        </div>
+        <div class="ca-set-row">
+          <ha-icon icon="${this._isDnd ? 'mdi:bell-sleep' : 'mdi:bell-ring-outline'}"></ha-icon>
+          <div class="ca-set-text"><div>Nicht stören</div><small>${this._isDnd ? 'An – Anrufe klingeln hier nicht' : 'Aus'}</small></div>
+          <button class="chip-btn ${this._isDnd ? 'dnd-active' : ''}" id="btnDndSettings" aria-pressed="${this._isDnd}">${this._isDnd ? 'Ausschalten' : 'Einschalten'}</button>
+        </div>
+        <div class="ca-set-row">
+          <ha-icon icon="mdi:tune-vertical"></ha-icon>
+          <div class="ca-set-text"><div>Mikrofon & Ton</div><small>Echo- und Rauschunterdrückung, Mikrofontest</small></div>
+          <button class="chip-btn" id="btnOpenAudioModal">Öffnen</button>
+        </div>
+      </div>
+      <div class="ca-section-title"><span>Freunde & Remote</span></div>
+      <div class="ca-set-group">
+        <div class="ca-set-row">
+          <ha-icon icon="mdi:shield-key-outline"></ha-icon>
+          <div class="ca-set-text"><div>Raum-Code</div><small>${this._roomId ? `${this._escape(this._roomName || 'Kumpel')} · ${this._roomPartnerOnline ? 'verbunden' : 'wartet'}` : 'Anonym mit Freunden verbinden, ohne URL oder IP'}</small></div>
+          <button class="chip-btn" id="btnOpenRoomModal">${this._roomId ? 'Verwalten' : 'Einrichten'}</button>
+        </div>
+        ${remote ? `
+          <div class="ca-set-row">
+            <ha-icon icon="mdi:web"></ha-icon>
+            <div class="ca-set-text"><div>${this._escape(remote.name)}</div><small>${this._escape(this._stationState(remote).text)}</small></div>
+            <button class="chip-btn" id="btnPingRemote">Prüfen</button>
+          </div>
+        ` : `
+          <div class="ca-set-row">
+            <ha-icon icon="mdi:web"></ha-icon>
+            <div class="ca-set-text"><div>Kumpel über Home Assistant</div><small>Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren</small></div>
+          </div>
+        `}
+        ${this._myNabuUrl ? `
+          <div class="ca-set-row">
+            <ha-icon icon="mdi:link-variant"></ha-icon>
+            <div class="ca-set-text"><div>Deine Cloud-Adresse</div><small class="mono">${this._escape(this._myNabuUrl)}</small></div>
+            <button class="chip-btn" id="btnCopyUrl">Kopieren</button>
+          </div>
+        ` : ''}
+      </div>`;
+  }
+
+  async _loadTranscripts() {
+    if (!this._signaling || this._txLoading) return;
+    this._txLoading = true;
+    try {
+      const res = await this._signaling.listTranscripts();
+      this._transcripts = (res && res.transcripts) || [];
+    } catch (err) {
+      // Older backend: what this device's call history knows
+      this._transcripts = (this._callHistory || []).filter((h) => h.transcriptFile).map((h) => ({
+        filename: h.transcriptFile, title: h.peerName, started: (h.timestamp || 0) / 1000,
+        lines: h.transcriptLines || 0, partial: Boolean(h.transcriptPartial), conference: Boolean(h.conference), preview: [],
+      }));
+    } finally {
+      this._txLoading = false;
+      this._transcriptsLoaded = true;
+    }
+    if (!this._call) this._updateView();
+  }
+
+  async _fetchTranscriptText(filename) {
+    const res = await this._hass.callWS({ type: 'chatassistant/transcript/get', filename });
+    return (res && res.text) || '';
+  }
+
+  _openTranscriptItem(item) {
+    if (!item) return;
+    this._openTranscript({
+      transcriptFile: item.filename,
+      peerName: this._txTitle(item),
+      timestamp: (Number(item.started) || 0) * 1000 || Date.now(),
+      transcriptPartial: Boolean(item.partial),
+    });
+  }
+
+  async _downloadTranscriptItem(item) {
+    try {
+      const text = await this._fetchTranscriptText(item.filename);
+      this._downloadText(text, `Gespraech_${this._fileStamp((Number(item.started) || 0) * 1000)}.txt`);
+    } catch (err) {
+      caToast(this.shadowRoot, 'Protokoll konnte nicht geladen werden.', 'error');
+    }
+  }
+
+  async _deleteTranscriptItem(item) {
+    const ok = await caDialog(this.shadowRoot, {
+      title: 'Protokoll löschen?',
+      message: `„${this._txTitle(item)}“ wird für alle Geräte endgültig gelöscht.`,
+      confirmText: 'Löschen',
+      danger: true,
+    });
+    if (!ok) return;
+    try {
+      await this._hass.callWS({ type: 'chatassistant/transcript/delete', filename: item.filename });
+      this._transcripts = (this._transcripts || []).filter((t) => t.filename !== item.filename);
+      this._updateView();
+    } catch (err) {
+      caToast(this.shadowRoot, 'Löschen ging nicht (nur für Administratoren).', 'error');
+    }
+  }
+
+  _bindHome(container) {
+    const go = (tab) => {
+      this._currentTab = tab;
+      if (tab === 'transcripts') this._loadTranscripts();
+      this._updateView();
+    };
+    [['tabStations', 'stations'], ['tabTranscripts', 'transcripts'], ['tabHistory', 'history'], ['tabChats', 'chats'], ['tabSettings', 'settings']]
+      .forEach(([id, tab]) => {
+        const el = this.shadowRoot.getElementById(id);
+        if (el) el.onclick = () => go(tab);
+      });
+    const all = this.shadowRoot.getElementById('btnAllTranscripts');
+    if (all) all.onclick = () => go('transcripts');
+    const find = (file) => (this._transcripts || []).find((t) => t.filename === file);
+    container.querySelectorAll('.ca-tx-item').forEach((el) => {
+      const open = () => this._openTranscriptItem(find(el.dataset.file));
+      el.onclick = open;
+      el.onkeydown = (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === el) { ev.preventDefault(); open(); } };
+    });
+    container.querySelectorAll('.ca-tx-dl').forEach((btn) => {
+      btn.onclick = (ev) => { ev.stopPropagation(); const it = find(btn.dataset.file); if (it) this._downloadTranscriptItem(it); };
+    });
+    container.querySelectorAll('.ca-tx-del').forEach((btn) => {
+      btn.onclick = (ev) => { ev.stopPropagation(); const it = find(btn.dataset.file); if (it) this._deleteTranscriptItem(it); };
+    });
+    const search = this.shadowRoot.getElementById('txSearch');
+    if (search) {
+      search.oninput = () => {
+        this._txFilter = search.value;
+        const pos = search.selectionStart;
+        this._updateView();
+        const again = this.shadowRoot.getElementById('txSearch');
+        if (again) { again.focus(); again.setSelectionRange(pos, pos); }
+      };
+    }
+    const rename = this.shadowRoot.getElementById('btnRenameSettings');
+    if (rename) rename.onclick = () => this._startRename();
+    const dnd = this.shadowRoot.getElementById('btnDndSettings');
+    if (dnd) dnd.onclick = () => this._toggleDnd();
+  }
+
+  // Transcript as a file: plain text, Markdown or WebVTT subtitles
+  _transcriptExport(text, fmt, title) {
+    const rows = String(text || '').split('\n');
+    const parsed = rows.map((r) => r.match(/^\[(\d\d:\d\d:\d\d|--:--:--)\] ([^:]+): (.*)$/)).filter(Boolean)
+      .map((m) => ({ clock: m[1], who: m[2], text: m[3] }));
+    if (fmt === 'md') {
+      return `# ${rows[0] || title}\n\n${parsed.map((p) => `**${p.who}** _(${p.clock})_: ${p.text}`).join('\n\n')}\n`;
+    }
+    if (fmt === 'vtt') {
+      const secs = (c) => { const [h, m, s2] = c.split(':').map(Number); return h * 3600 + m * 60 + s2; };
+      const fmtT = (v) => { const h = Math.floor(v / 3600); const m = Math.floor((v % 3600) / 60); const s2 = v % 60; return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s2).padStart(2, '0')}.000`; };
+      const timed = parsed.filter((p) => p.clock !== '--:--:--');
+      if (!timed.length) return 'WEBVTT\n';
+      const t0 = secs(timed[0].clock);
+      const cues = timed.map((p, i) => {
+        let a = secs(p.clock) - t0; if (a < 0) a += 86400;
+        let b = i + 1 < timed.length ? secs(timed[i + 1].clock) - t0 : a + 4; if (b < 0) b += 86400;
+        if (b <= a) b = a + 2;
+        return `${i + 1}\n${fmtT(a)} --> ${fmtT(Math.min(b, a + 10))}\n<v ${p.who}>${p.text}`;
+      });
+      return `WEBVTT\n\n${cues.join('\n\n')}\n`;
+    }
+    return text;
   }
 
   _updateView() {
@@ -5454,253 +6069,7 @@ class ChatAssistantCard extends HTMLElement {
       const remoteStations = this._stations.filter((s) => s.is_remote);
 
       container.innerHTML = `
-        <div class="tabs-row">
-          <button class="tab-btn ${this._currentTab === 'stations' ? 'active' : ''}" id="tabStations">
-            <ha-icon icon="mdi:phone"></ha-icon> Stationen (${this._stations.length})
-          </button>
-          <button class="tab-btn ${this._currentTab === 'history' ? 'active' : ''}" id="tabHistory">
-            <ha-icon icon="mdi:history"></ha-icon> Verlauf (${(this._callHistory || []).length})
-          </button>
-          ${this._messengerAvailable ? `
-            <button class="tab-btn ${this._currentTab === 'chats' ? 'active' : ''}" id="tabChats"><ha-icon icon="mdi:chat-outline"></ha-icon> <span class="tab-label">${caEscape(this._chatsTabLabel())}</span></button>
-          ` : ''}
-        </div>
-
-        ${this._currentTab === 'chats' && this._messengerAvailable ? '<div id="caMessengerSlot"></div>' : this._currentTab === 'stations' || (this._currentTab === 'chats') ? `
-          <div class="station-list">
-            <div style="display: flex; justify-content: flex-end; margin-bottom: 4px;">
-              <button id="btnOpenAudioModal" style="background: none; border: none; color: var(--ca-primary); font-size: 0.75rem; font-weight: 600; cursor: pointer; padding: 0 4px; min-height: 40px; display: inline-flex; align-items: center; gap: 4px; --mdc-icon-size: 18px;">
-                <ha-icon icon="mdi:tune-vertical"></ha-icon> Mikrofon & Ton testen
-              </button>
-            </div>
-            ${window.isSecureContext === false ? `
-              <div style="font-size: 0.75rem; color: #fbbf24; margin-bottom: 8px; line-height: 1.35;">
-                ⚠️ Ohne HTTPS geöffnet: Der Browser sperrt Mikrofon und Kamera. Gespräche gehen hier nur zum Zuhören und Zusehen – für Sprechen Home Assistant über HTTPS oder die Companion-App öffnen.
-              </div>
-            ` : ''}
-            ${this._roomId ? `
-              <div style="font-size: 0.82rem; color: var(--ca-subtext); margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center;">
-                <span>Anonymer P2P-Raum:</span>
-                <button id="btnOpenRoomModal" style="background: none; border: none; color: #c084fc; font-size: 0.75rem; cursor: pointer; padding: 0;"><ha-icon icon="mdi:cog-outline"></ha-icon> Raum-Optionen</button>
-              </div>
-              <div class="station-card" style="border: 1px solid rgba(168, 85, 247, 0.4); background: rgba(168, 85, 247, 0.08); margin-bottom: 12px;">
-                <div class="station-left">
-                  <div class="indicator ${this._roomPartnerOnline ? '' : 'offline'}"></div>
-                  <div>
-                    <div style="font-weight: 600; display: flex; align-items: center; gap: 6px;">
-                      ${this._escape(this._roomName || 'Kumpel (Raum)')}
-                      <span class="room-pill"><ha-icon class="ca-i" icon="mdi:key-variant"></ha-icon> ${this._escape(this._roomId)}</span>
-                      <span class="role-pill">Seite ${this._roomClient ? this._roomClient._role : (safeGetStorage(`ca_role_${this._roomId}`, '1'))}</span>
-                    </div>
-                    <div style="font-size: 0.75rem; color: var(--ca-subtext);">
-                      ${this._roomPartnerOnline ? '<ha-icon class="ca-i" icon="mdi:check-circle" style="color: var(--ca-green);"></ha-icon> Partner ist im Raum und bereit' : '<ha-icon class="ca-i" icon="mdi:timer-sand"></ha-icon> Wartet auf den Partner … (Seite prüfen)'}
-                    </div>
-                  </div>
-                </div>
-                <div class="btn-row">
-                  <button class="btn-audio" id="btnCallRoomAudio">
-                    <ha-icon icon="mdi:microphone"></ha-icon> Audio
-                  </button>
-                  <button class="btn-video" id="btnCallRoomVideo">
-                    <ha-icon icon="mdi:video"></ha-icon> Video
-                  </button>
-                </div>
-              </div>
-            ` : `
-              <div class="remote-banner" style="border: 1px dashed rgba(168, 85, 247, 0.45); background: rgba(168, 85, 247, 0.06); margin-bottom: 12px;">
-                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px;">
-                  <div style="font-size: 0.82rem; font-weight: 600; color: #c084fc;">
-                    <ha-icon class="ca-i" icon="mdi:shield-key-outline"></ha-icon> Freunde per Raum-Code
-                  </div>
-                  <span class="room-pill">Keine URL nötig</span>
-                </div>
-                <div style="font-size: 0.75rem; color: var(--ca-subtext); margin-bottom: 10px; line-height: 1.35;">
-                  Verbinde dich diskret und ohne Weitergabe deiner Nabu Casa URL oder IP-Adresse mit Freunden.
-                </div>
-                <button id="btnOpenRoomModal" class="btn-video" style="width: 100%; justify-content: center; background: linear-gradient(135deg, #9333ea, #6366f1);">
-                  <ha-icon icon="mdi:key-variant"></ha-icon> Raum-Code beitreten oder erstellen
-                </button>
-              </div>
-            `}
-
-            <div class="conf-banner" id="bannerHauskonferenz">
-              <div style="display: flex; align-items: center; gap: 10px;">
-                <div class="conf-banner-icon"><ha-icon class="ca-i" icon="mdi:account-group"></ha-icon></div>
-                <div>
-                  <div style="font-weight: 600; font-size: 0.88rem; display: flex; align-items: center; gap: 6px;">
-                    Hauskonferenz
-                    <span class="room-pill green">Im ganzen Haus</span>
-                  </div>
-                  <div id="confBannerSub" style="font-size: 0.75rem; color: var(--ca-subtext);">
-                    ${this._activeConferenceParticipants > 0 ? `<ha-icon class="ca-i" icon="mdi:circle" style="color: var(--ca-green);"></ha-icon> ${this._activeConferenceParticipants} ${this._activeConferenceParticipants === 1 ? 'Station' : 'Stationen'} im Gespräch` : 'Alle Tablets & Stationen gleichzeitig verbinden'}
-                  </div>
-                </div>
-              </div>
-              <button class="btn-video ${this._activeConferenceParticipants > 0 ? 'pulse-green' : ''}" id="btnJoinHauskonferenz" style="background: linear-gradient(135deg, #10b981, #059669); padding: 7px 14px; font-weight: 600;">
-                ${this._activeConferenceParticipants > 0 ? '<ha-icon icon="mdi:account-multiple-plus"></ha-icon> Beitreten' : '<ha-icon icon="mdi:microphone"></ha-icon> Starten'}
-              </button>
-            </div>
-
-            ${localStations.length >= 2 ? `
-              <div style="margin-bottom: 6px;">
-                <button id="btnBroadcastCall" class="btn-video" style="width: 100%; justify-content: center; background: linear-gradient(135deg, #3b82f6, #8b5cf6);">
-                  <ha-icon icon="mdi:bullhorn-outline"></ha-icon> Alle Stationen anrufen (Rundumruf)
-                </button>
-              </div>
-            ` : ''}
-
-            <div style="font-size: 0.82rem; color: var(--ca-subtext); margin-bottom: 6px;">
-              Verfügbare Stationen (${this._stations.length}):
-            </div>
-            ${this._stations.length === 0 ? `
-              <div style="text-align: center; color: var(--ca-subtext); padding: 30px 10px;">
-                Keine weiteren ChatAssistant-Stationen online.<br>
-                <span style="font-size: 0.75rem; opacity: 0.75;">Öffne das Dashboard auf einem weiteren Gerät oder verbinde einen Remote-Partner.</span>
-              </div>
-            ` : this._stations.map((s) => `
-              <div class="station-card">
-                <div class="station-left">
-                  <div class="indicator ${this._stationState(s).cls}"></div>
-                  <div>
-                    <div style="font-weight: 600; display: flex; align-items: center; gap: 6px;">
-                      ${this._escape(s.name)}
-                      ${s.dnd || s.status === 'dnd' ? `<span class="dnd-badge"><ha-icon class="ca-i" icon="mdi:bell-sleep"></ha-icon> Ruhemodus</span>` : ''}
-                      ${s.is_remote ? (() => {
-                        const prov = s.remote_provider || this._remoteProvider || 'nabu_casa';
-                        if (prov === 'cloudflare') return '<span class="remote-pill cloudflare"><ha-icon class="ca-i" icon="mdi:cloud-outline"></ha-icon> Cloudflare</span>';
-                        if (prov === 'tailscale') return '<span class="remote-pill tailscale"><ha-icon class="ca-i" icon="mdi:shield-lock-outline"></ha-icon> Tailscale</span>';
-                        if (prov === 'custom') return '<span class="remote-pill custom"><ha-icon class="ca-i" icon="mdi:link-variant"></ha-icon> Remote</span>';
-                        return '<span class="remote-pill"><ha-icon class="ca-i" icon="mdi:web"></ha-icon> Nabu Casa</span>';
-                      })() : ''}
-                    </div>
-                    <div style="font-size: 0.75rem; color: var(--ca-subtext);">
-                      ${this._stationState(s).text}
-                    </div>
-                  </div>
-                </div>
-                <div class="btn-row">
-                  <button class="btn-audio" data-audio="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" ${s.status !== 'idle' ? 'disabled' : ''}>
-                    <ha-icon icon="mdi:microphone"></ha-icon> Audio
-                  </button>
-                  <button class="btn-video" data-video="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" ${s.status !== 'idle' ? 'disabled' : ''}>
-                    <ha-icon icon="mdi:video"></ha-icon> Video
-                  </button>
-                </div>
-              </div>
-            `).join('')}
-
-            ${remoteStations.length > 0 ? `
-              <div style="margin-top: 10px; display: flex; gap: 8px;">
-                <button id="btnPingRemote" class="btn-audio" style="font-size: 0.78rem; padding: 7px 12px; width: 100%; justify-content: center;">
-                  <ha-icon icon="mdi:refresh"></ha-icon> Verbindung zu ${this._escape(remoteStations[0].name)} prüfen
-                </button>
-              </div>
-            ` : `
-              <div class="remote-banner">
-                <div style="font-size: 0.82rem; font-weight: 600; margin-bottom: 4px;">
-                  <ha-icon class="ca-i" icon="mdi:web"></ha-icon> Mit Kumpel verbinden (Remote über Nabu Casa Cloud)
-                </div>
-                <div style="font-size: 0.75rem; color: var(--ca-subtext); margin-bottom: 8px;">
-                  Ermöglicht weltweite, Ende-zu-Ende verschlüsselte Video- und Sprachanrufe über das Internet zwischen zwei Home Assistant Instanzen.
-                </div>
-                <div style="font-size: 0.75rem; color: var(--ca-primary); font-weight: 600;">
-                  <ha-icon class="ca-i" icon="mdi:cog-outline"></ha-icon> In Home Assistant: Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren
-                </div>
-              </div>
-            `}
-
-            ${this._myNabuUrl ? `
-              <div class="nabu-info-bar">
-                <div style="font-size: 0.74rem; color: var(--ca-subtext); margin-bottom: 3px;">
-                  Deine Nabu Casa Cloud-Adresse:
-                </div>
-                <div style="font-size: 0.78rem; font-family: monospace; background: var(--ca-surface-2); padding: 5px 8px; border-radius: 6px; word-break: break-all; display: flex; justify-content: space-between; align-items: center;">
-                  <span>${this._escape(this._myNabuUrl)}</span>
-                  <button id="btnCopyUrl" style="background: none; border: none; color: var(--ca-primary); font-size: 0.75rem; padding: 2px 6px; cursor: pointer;">Kopieren</button>
-                </div>
-              </div>
-            ` : ''}
-          </div>
-        ` : `
-          <div class="station-list">
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px;">
-              <span style="font-size: 0.82rem; color: var(--ca-subtext);">Anrufliste (${(this._callHistory || []).length}):</span>
-              ${(this._callHistory || []).length > 0 ? `
-                <button id="btnClearHistory" style="background: none; border: none; color: var(--ca-subtext); font-size: 0.75rem; cursor: pointer; padding: 2px 6px;">
-                  <ha-icon icon="mdi:delete-outline"></ha-icon> Verlauf leeren
-                </button>
-              ` : ''}
-            </div>
-
-            ${(this._callHistory || []).length === 0 ? `
-              <div style="text-align: center; color: var(--ca-subtext); padding: 36px 10px;">
-                Noch keine Anrufe in der Historie verzeichnet.
-              </div>
-            ` : (this._callHistory || []).map((h) => {
-              const d = new Date(h.timestamp);
-              const dateStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-              const dayStr = caMsgDayLabel(d);
-              let statusLabel = 'Angenommen';
-              if (h.status === 'missed') statusLabel = 'Verpasst';
-              else if (h.status === 'rejected') statusLabel = 'Abgelehnt';
-              else if (h.status === 'no_answer') statusLabel = 'Nicht erreicht';
-              else if (h.status === 'quick_reply') statusLabel = 'Schnellantwort';
-
-              const hasSnap = Boolean(h.snapshotUrl || h.snapshotData);
-              const snapSrc = this._snapshotSrc(h);
-
-              return `
-                <div class="history-item" data-id="${this._escape(h.id)}" style="flex-direction: column; align-items: stretch; gap: 6px;">
-                  <div class="hist-row">
-                    <div class="hist-main">
-                      ${hasSnap ? `
-                        <div class="history-thumb-wrap" data-snap-id="${this._escape(h.id)}" title="Klicken für Großansicht">
-                          ${snapSrc ? `<img src="${snapSrc}" class="history-thumb" alt="Schnappschuss" />` : ''}
-                          <div class="thumb-badge"><ha-icon class="ca-i" icon="mdi:magnify"></ha-icon></div>
-                        </div>
-                      ` : `
-                        <div class="history-icon-circle ${h.mode}">
-                          <ha-icon icon="${h.conference ? 'mdi:account-group' : (h.mode === 'video' ? 'mdi:video' : 'mdi:microphone')}"></ha-icon>
-                        </div>
-                      `}
-                      <div class="hist-text">
-                        <div class="hist-name">
-                          ${this._escape(h.peerName)}
-                        </div>
-                        <div class="hist-when">
-                          ${dayStr} um ${dateStr} ${h.duration > 0 ? `• ${caDuration(h.duration)}` : ''}
-                        </div>
-                      </div>
-                    </div>
-                    <div class="hist-meta">
-                      <span class="history-badge ${h.status}">
-                        ${statusLabel}
-                      </span>
-                      ${h.transcriptFile ? `
-                        <button class="chip-btn btn-transcript" data-id="${this._escape(h.id)}" title="Gesprächsprotokoll öffnen">
-                          <ha-icon icon="mdi:text-box-outline"></ha-icon> Protokoll${h.transcriptPartial ? ' (Teil)' : ''}
-                        </button>
-                      ` : ''}
-                      ${hasSnap ? `
-                        <button class="btn-snap-view" data-snap-id="${this._escape(h.id)}" title="Großansicht öffnen" style="background: none; border: none; cursor: pointer; font-size: 0.95rem; padding: 3px 6px; color: var(--ca-subtext);" aria-label="Großansicht öffnen">
-                          <ha-icon icon="mdi:image-outline"></ha-icon>
-                        </button>
-                      ` : ''}
-                    </div>
-                  </div>
-                  ${h.summary ? `
-                    <div class="ca-summary-box">
-                      <div class="ca-summary-header">
-                        <span class="ca-summary-badge"><ha-icon class="ca-i" icon="mdi:creation"></ha-icon> KI-Zusammenfassung</span>
-                      </div>
-                      <div class="ca-summary-text">${this._escape(h.summary)}</div>
-                    </div>
-                  ` : ''}
-                </div>
-              `;
-            }).join('')}
-          </div>
-        `}
+        ${this._homeHtml(localStations, remoteStations)}
 
         ${this._isRoomModalOpen ? `
           <div class="modal-backdrop" id="roomModalBackdrop">
@@ -5851,28 +6220,7 @@ class ChatAssistantCard extends HTMLElement {
         if (this._messengerFocus) this._messengerFocus.focus();
       }
       this._messengerFocus = null;
-      const tChats = this.shadowRoot.getElementById('tabChats');
-      if (tChats) {
-        tChats.onclick = () => {
-          this._currentTab = 'chats';
-          this._updateView();
-        };
-      }
-
-      const tStations = this.shadowRoot.getElementById('tabStations');
-      if (tStations) {
-        tStations.onclick = () => {
-          this._currentTab = 'stations';
-          this._updateView();
-        };
-      }
-      const tHistory = this.shadowRoot.getElementById('tabHistory');
-      if (tHistory) {
-        tHistory.onclick = () => {
-          this._currentTab = 'history';
-          this._updateView();
-        };
-      }
+      this._bindHome(container);
 
       const btnBc = this.shadowRoot.getElementById('btnBroadcastCall');
       if (btnBc) {
@@ -7864,7 +8212,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.11.50 geladen ',
+    '%c CHATASSISTANT %c v2.11.51 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

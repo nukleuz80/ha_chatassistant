@@ -4,6 +4,23 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.51] - 2026-12-02
+
+### 🎨 Design
+* **Startseite neu im WashData-Stil:** Reiter **Start · Protokolle · Anrufe · Chats · ⚙** statt einer langen Seite voller Knöpfe. Start zeigt nur noch die Kacheln *Hauskonferenz* und *Rundruf*, das letzte Protokoll und die Stationen mit je einem runden Knopf für Sprache und Video. Raum-Code, Remote-Prüfung, Cloud-Adresse, Gerätename, Nicht stören und Mikrofon & Ton liegen jetzt im Reiter ⚙ Einstellungen.
+* Während des Mitschreibens zeigt ein roter Punkt **„Mitschrift“** oben rechts allen, dass mitgeschrieben wird; ein Tipp öffnet den Verlauf.
+
+### ✨ Neu
+* **Reiter „Protokolle“:** Alle Protokolle liegen in Home Assistant (neuer Index `.storage/chatassistant.call_transcripts`, Befehl `chatassistant/transcript/list`) und sind auf jedem Gerät abrufbar, an dem man teilgenommen hat; Administratoren sehen alle und können löschen. Vorschau der ersten Sätze, Dauer, Suche. Ältere Protokolldateien werden beim ersten Start übernommen.
+* **Download in drei Formaten:** Text, Markdown oder Untertitel (WebVTT mit Sprechern).
+
+### 🐛 Fehlerbehebung
+* **Protokoll ging verloren, wenn im Gespräch gechattet wurde:** Chatnachrichten kamen mit Millisekunden-Zeitstempel ins Protokoll; beim Speichern brach die Formatierung ab („year out of range“) und es entstand gar keine Datei.
+* **Unsinnige KI-Zusammenfassungen:** Mit dem eingebauten Home-Assistant-Agenten entstand Text wie „Kein Bereich mit dem Namen …“. Ohne KI-Assistenten wird jetzt keine Zusammenfassung erzeugt (einmalige Warnung im Log). Der Standard-Auftrag war nur für Haustür-Besucher formuliert und passt jetzt für jedes Gespräch.
+* Konferenzprotokolle heißen „Hauskonferenz“ statt „Hauskonferenz hauskonferenz“.
+
+---
+
 ## [2.11.50] - 2026-12-02
 
 ### ✨ Neu
