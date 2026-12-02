@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.38] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **Schnappschuss im Gespräch klappte den Chat zu:** Ein Schnappschuss während des Gesprächs – oder eine KI-Zusammenfassung des vorigen Gesprächs, die erst jetzt fertig wurde – baute ebenfalls die ganze Gesprächsansicht neu auf. Beides wird jetzt still im Verlauf gespeichert und nach dem Auflegen angezeigt.
+
+---
+
 ## [2.11.37] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen

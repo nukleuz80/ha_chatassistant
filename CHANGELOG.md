@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.38] - 2026-12-02
+
+### 🐛 Bug fixes
+* **A snapshot during a call closed the chat:** taking a snapshot during a call – or an AI summary of the previous call that only finished now – also rebuilt the whole call view. Both are now saved quietly in the history and shown after hanging up.
+
+---
+
 ## [2.11.37] - 2026-12-02
 
 ### 🐛 Bug fixes
