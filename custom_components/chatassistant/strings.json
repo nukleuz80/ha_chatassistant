@@ -213,12 +213,16 @@
           "call_log_enabled": "Keep a call log",
           "call_log_days": "Keep entries for",
           "call_log_visibility": "Who sees which calls",
+          "message_stats_enabled": "Count messenger messages",
+          "stats_sensors": "Statistics sensors",
           "call_log_clear": "Delete all saved entries now"
         },
         "data_description": {
           "call_log_enabled": "Off: nothing is saved and the Statistics tab disappears on all devices.",
           "call_log_days": "Older entries are deleted automatically. 0 = keep forever.",
           "call_log_visibility": "Administrators always see all calls.",
+          "message_stats_enabled": "Counts received and sent messages per chat and day from now on (Telegram, WhatsApp, Signal, Matrix, Discord). Only numbers and chat names are stored, never text. Shown to administrators in the statistics tab.",
+          "stats_sensors": "Adds sensors to the hub device: talk time today and this month, missed calls today and, with the counter, messages today. For dashboards and automations.",
           "call_log_clear": "Deletes the whole call log once when saving. Cannot be undone."
         }
       }
@@ -263,6 +267,21 @@
       },
       "last_call_summary": {
         "name": "Last AI call summary"
+      },
+      "talk_time_today": {
+        "name": "Talk time today"
+      },
+      "talk_time_month": {
+        "name": "Talk time this month"
+      },
+      "missed_calls_today": {
+        "name": "Missed calls today"
+      },
+      "calls_today": {
+        "name": "Calls today"
+      },
+      "messages_today": {
+        "name": "Messages today"
       }
     },
     "binary_sensor": {

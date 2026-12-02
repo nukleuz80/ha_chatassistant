@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.23.0] - 2026-12-03
+
+### 💬 Messenger counter and statistics sensors
+* New under *Configure → Call log & statistics*: **count messenger messages** (default off). From switch-on, received and sent messages are counted per chat and day for Telegram, WhatsApp, Signal, Matrix and Discord. Only numbers and chat names are stored, no text.
+* The **Statistik** tab then shows administrators a "Nachrichten" section: count compared with the previous period, received/sent, the most active chats and the share per messenger. With only the counter on and the call log off, the tab shows just the messages.
+* New: **statistics sensors** (default off) on the hub device: talk time today, talk time this month, calls today, missed calls today (with the caller as attribute) and, with the counter, messages today. They go back to 0 at midnight and suit dashboards and automations. Switching them off removes them.
+* "Delete all entries" deletes the message counts too.
+
+---
+
 ## [2.22.0] - 2026-12-02
 
 ### 📊 Call log in Home Assistant and "Statistik" tab

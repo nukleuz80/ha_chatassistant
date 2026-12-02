@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.23.0] - 2026-12-03
+
+### 💬 Messenger-Zähler und Statistik-Sensoren
+* Neu unter *Konfigurieren → Anrufbuch & Statistik*: **Messenger-Nachrichten zählen** (Standard aus). Ab dem Einschalten werden empfangene und gesendete Nachrichten pro Chat und Tag gezählt, für Telegram, WhatsApp, Signal, Matrix und Discord. Gespeichert werden nur Zahlen und Chatnamen, keine Texte.
+* Der Reiter **Statistik** zeigt Administratoren dann den Abschnitt „Nachrichten“: Anzahl mit Vergleich zum Vorzeitraum, Empfangen/Gesendet, die aktivsten Chats und die Verteilung auf die Messenger. Ist nur der Zähler an und das Anrufbuch aus, zeigt der Reiter nur die Nachrichten.
+* Neu: **Statistik-Sensoren** (Standard aus) am Hub-Gerät: Gesprächszeit heute, Gesprächszeit diesen Monat, Anrufe heute, Verpasste Anrufe heute (mit Anrufer als Attribut) und mit Zähler Nachrichten heute. Sie springen um Mitternacht auf 0 und eignen sich für Dashboards und Automationen. Ausschalten entfernt sie wieder.
+* „Alle Einträge löschen“ löscht auch die Nachrichtenzahlen.
+
+---
+
 ## [2.22.0] - 2026-12-02
 
 ### 📊 Anrufbuch in Home Assistant und Reiter „Statistik“

@@ -655,8 +655,20 @@ async def ws_call_log_list(
             "retention_days": log.retention_days,
             "everything": connection.user.is_admin or log.visibility == "all",
             "records": records,
+            "messages": _message_stats(hass, connection.user.is_admin),
         },
     )
+
+
+def _message_stats(hass: HomeAssistant, is_admin: bool) -> dict[str, Any]:
+    """Messenger counter for the statistics tab (v2.23.0).
+
+    The messenger itself is for administrators only, so are its numbers.
+    """
+    hub = hass.data.get(DOMAIN, {}).get("messenger_hub")
+    if hub is None or not hub.stats.enabled or not is_admin:
+        return {"enabled": False, "days": {}}
+    return {"enabled": True, "days": hub.stats.days()}
 
 
 _EXTERNAL_CALL = vol.Schema(

@@ -23,6 +23,7 @@ from ..const import (
     DEFAULT_WAHA_SESSION,
     SIGNAL_MESSENGER_EVENT,
 )
+from ..message_stats import MessageStats
 from .base import STATUS_ERROR, MessengerError, MessengerModule
 
 _LOGGER = logging.getLogger(__name__)
@@ -35,10 +36,12 @@ class MessengerHub:
         """Initialize the hub."""
         self.hass = hass
         self.modules: dict[str, MessengerModule] = {}
+        self.stats = MessageStats(hass)
 
     @callback
     def emit(self, event: dict[str, Any]) -> None:
         """Forward a module event to subscribed cards."""
+        self.stats.observe(event)
         async_dispatcher_send(self.hass, SIGNAL_MESSENGER_EVENT, event)
 
     def get(self, key: str) -> MessengerModule:

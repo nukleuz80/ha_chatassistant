@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.22.0
+ * Version: 2.23.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -4042,7 +4042,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.22.0',
+      version: '2.23.0',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -5941,6 +5941,9 @@ class ChatAssistantCard extends HTMLElement {
           .st-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 0.8rem; padding: 5px 10px; border-radius: 999px; background: var(--ca-surface-1); border: 1px solid var(--ca-border); }
           .st-chip ha-icon { --mdc-icon-size: 16px; color: var(--ca-subtext); }
           .st-foot { font-size: 0.72rem; color: var(--ca-subtext); text-align: center; margin-top: 14px; }
+          .st-foot.st-left { text-align: left; margin-top: 0; }
+          .st-gap { margin-top: 8px; }
+          .st-rank ha-icon { --mdc-icon-size: 18px; }
           .history-badge.claimed { background: var(--ca-surface-1); color: var(--ca-subtext); }
         </style>
 
@@ -6489,7 +6492,7 @@ class ChatAssistantCard extends HTMLElement {
           <div class="ca-set-text"><div>Mikrofon & Ton</div><small>Echo- und Rauschunterdrückung, Mikrofontest</small></div>
           <button class="chip-btn" id="btnOpenAudioModal">Öffnen</button>
         </div>
-        ${this._callLog && this._callLog.enabled ? `
+        ${this._statsBackendOn() ? `
           <div class="ca-set-row">
             <ha-icon icon="mdi:chart-bar"></ha-icon>
             <div class="ca-set-text"><div>Reiter „Statistik“</div><small>${this._showStatsTab ? 'Wird auf diesem Gerät angezeigt' : 'Auf diesem Gerät ausgeblendet'}</small></div>
@@ -6526,8 +6529,13 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   // ---------- Call log & statistics (v2.22.0) ----------
+  // Call log or messenger counter switched on in the integration options
+  _statsBackendOn() {
+    return Boolean(this._callLog && (this._callLog.enabled || (this._callLog.messages && this._callLog.messages.enabled)));
+  }
+
   _statsAvailable() {
-    return Boolean(this._callLog && this._callLog.enabled && this._showStatsTab);
+    return this._statsBackendOn() && this._showStatsTab;
   }
 
   _callLogMe() {
@@ -6605,8 +6613,11 @@ class ChatAssistantCard extends HTMLElement {
 
   _statsTabHtml() {
     const me = this._callLogMe();
+    const callsOn = Boolean(this._callLog.enabled);
+    if (!callsOn) me.everything = false;
     const scope = me.everything ? this._statsScope : 'me';
-    const st = caCallStats(this._callLog.records || [], me, this._statsPeriod, scope);
+    const st = caCallStats(callsOn ? (this._callLog.records || []) : [], me, this._statsPeriod, scope);
+    const messages = this._statsMessagesHtml();
     const callable = (id) => this._stations.some((s) => s.station_id === id && s.status !== 'offline');
     const periodBtns = CA_STATS_PERIODS.map((p) => `<button class="st-seg ${p.id === st.period.id ? 'on' : ''}" data-period="${p.id}" aria-pressed="${p.id === st.period.id}">${p.label}</button>`).join('');
     const scopeBtns = me.everything ? `<div class="st-segs st-scope">
@@ -6614,8 +6625,9 @@ class ChatAssistantCard extends HTMLElement {
         <button class="st-seg ${scope === 'house' ? 'on' : ''}" data-scope="house" aria-pressed="${scope === 'house'}">Haushalt</button>
       </div>` : '';
     const head = `<div class="st-toolbar"><div class="st-segs" role="group" aria-label="Zeitraum">${periodBtns}</div>${scopeBtns}</div>`;
+    if (!callsOn) return `${head}${messages || '<div class="ca-empty"><ha-icon icon="mdi:message-text-outline"></ha-icon><div>Noch keine Nachrichten gezählt.</div></div>'}`;
     if (st.empty) {
-      return `${head}<div class="ca-empty"><ha-icon icon="mdi:chart-bar"></ha-icon><div>Im gewählten Zeitraum gab es keine Anrufe.</div></div>${this._statsQuietHtml(st, callable)}`;
+      return `${head}<div class="ca-empty"><ha-icon icon="mdi:chart-bar"></ha-icon><div>Im gewählten Zeitraum gab es keine Anrufe.</div></div>${this._statsQuietHtml(st, callable)}${messages}`;
     }
     const delta = st.delta == null ? '' : `<span class="st-delta ${st.delta >= 0 ? 'up' : 'down'}">${st.delta >= 0 ? '+' : ''}${st.delta} %</span>`;
     const kpi = (icon, label, value, sub = '') => `<div class="st-kpi"><ha-icon icon="${icon}"></ha-icon><div class="st-kpi-val">${value}</div><div class="st-kpi-label">${label}${sub}</div></div>`;
@@ -6659,8 +6671,36 @@ class ChatAssistantCard extends HTMLElement {
     if (st.biggest) records.push(['mdi:account-group', 'Größte Konferenz', `${st.biggest.record.participants.length} Teilnehmer`, new Date(st.biggest.timestamp).toLocaleDateString('de-DE')]);
     const recordsHtml = records.length ? `<div class="ca-section-title"><span>Rekorde</span></div><div class="ca-set-group">${records.map(([icon, title, text, when]) => `
         <div class="ca-set-row"><ha-icon icon="${icon}"></ha-icon><div class="ca-set-text"><div>${title}</div><small>${text}${when ? ` · ${when}` : ''}</small></div></div>`).join('')}</div>` : '';
-    return `${head}${kpis}${this._statsQuietHtml(st, callable)}${partners}${chart}${heat}${kinds}${devices}${recordsHtml}
+    return `${head}${kpis}${this._statsQuietHtml(st, callable)}${partners}${chart}${heat}${kinds}${devices}${messages}${recordsHtml}
       <div class="st-foot">Gespeichert in Home Assistant${this._callLog.retention_days ? ` für ${this._callLog.retention_days} Tage` : ''}.</div>`;
+  }
+
+  // Messenger counter, administrators only (v2.23.0)
+  _statsMessagesHtml() {
+    const info = this._callLog && this._callLog.messages;
+    if (!info || !info.enabled) return '';
+    const ms = caMsgStats(info.days, this._statsPeriod);
+    const title = '<div class="ca-section-title"><span>Nachrichten (alle Messenger)</span></div>';
+    if (ms.empty) return `${title}<div class="st-foot st-left">Im gewählten Zeitraum wurden keine Nachrichten gezählt. Gezählt wird ab dem Einschalten.</div>`;
+    const delta = ms.delta == null ? '' : ` <span class="st-delta ${ms.delta >= 0 ? 'up' : 'down'}">${ms.delta >= 0 ? '+' : ''}${ms.delta} %</span>`;
+    const fmt = (n) => Number(n).toLocaleString('de-DE');
+    const max = ms.chats.length ? ms.chats[0].total : 1;
+    const label = (m) => (CA_MESSENGER_MODULES[m] && CA_MESSENGER_MODULES[m].label) || m;
+    return `${title}
+      <div class="st-kpis">
+        <div class="st-kpi"><ha-icon icon="mdi:message-text-outline"></ha-icon><div class="st-kpi-val">${fmt(ms.total)}</div><div class="st-kpi-label">Nachrichten${delta}</div></div>
+        <div class="st-kpi"><ha-icon icon="mdi:swap-vertical"></ha-icon><div class="st-kpi-val">${fmt(ms.received)} / ${fmt(ms.sent)}</div><div class="st-kpi-label">Empfangen / gesendet</div></div>
+      </div>
+      <div class="st-list">${ms.chats.slice(0, 6).map((c) => `
+        <div class="st-prow">
+          <div class="st-rank"><ha-icon icon="${CA_MESSENGER_TAB_ICONS[c.module] || 'mdi:message-outline'}" title="${this._escape(label(c.module))}"></ha-icon></div>
+          <div class="st-pmain">
+            <div class="st-pname">${this._escape(c.name)}</div>
+            <div class="st-bar"><span style="width:${Math.max(3, Math.round((c.total / max) * 100))}%"></span></div>
+            <div class="st-psub">${fmt(c.in)} empfangen · ${fmt(c.out)} gesendet</div>
+          </div>
+        </div>`).join('')}</div>
+      ${Object.keys(ms.modules).length > 1 ? `<div class="st-chips st-gap">${Object.entries(ms.modules).sort((a, b) => b[1] - a[1]).map(([m, n]) => `<span class="st-chip"><ha-icon icon="${CA_MESSENGER_TAB_ICONS[m] || 'mdi:message-outline'}"></ha-icon>${this._escape(label(m))} <b>${fmt(n)}</b></span>`).join('')}</div>` : ''}`;
   }
 
   _statsQuietHtml(st, callable) {
@@ -7778,6 +7818,45 @@ function caCallView(record, me) {
 
 function caDayKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+// Messenger counter (v2.23.0): {"2026-12-03": {"telegram|1": {module, chat, name, in, out}}}
+function caMsgStats(days, periodId, nowMs = Date.now()) {
+  const period = CA_STATS_PERIODS.find((p) => p.id === periodId) || CA_STATS_PERIODS[1];
+  const keyAgo = (n) => caDayKey(new Date(nowMs - n * 86400e3));
+  const from = period.days ? keyAgo(period.days - 1) : '';
+  const prevFrom = period.days ? keyAgo(2 * period.days - 1) : '';
+  const chats = new Map();
+  const modules = {};
+  let received = 0;
+  let sent = 0;
+  let prevTotal = 0;
+  Object.entries(days || {}).forEach(([day, items]) => {
+    const current = day >= from;
+    const previous = period.days && !current && day >= prevFrom;
+    Object.entries(items || {}).forEach(([key, it]) => {
+      const n = (Number(it.in) || 0) + (Number(it.out) || 0);
+      if (previous) prevTotal += n;
+      if (!current) return;
+      received += Number(it.in) || 0;
+      sent += Number(it.out) || 0;
+      modules[it.module] = (modules[it.module] || 0) + n;
+      const c = chats.get(key) || { key, module: it.module, name: it.name || it.chat, in: 0, out: 0, total: 0, last: '' };
+      c.in += Number(it.in) || 0;
+      c.out += Number(it.out) || 0;
+      c.total += n;
+      if (day >= c.last) { c.last = day; c.name = it.name || c.name; }
+      chats.set(key, c);
+    });
+  });
+  const total = received + sent;
+  return {
+    period, received, sent, total, prevTotal,
+    delta: period.days && prevTotal ? Math.round(((total - prevTotal) / prevTotal) * 100) : null,
+    chats: [...chats.values()].sort((a, b) => b.total - a.total),
+    modules,
+    empty: total === 0,
+  };
 }
 
 // Everything the statistics tab shows, from the records of one period
@@ -9706,7 +9785,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.22.0 geladen ',
+    '%c CHATASSISTANT %c v2.23.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

@@ -16,7 +16,13 @@ from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
 from . import websocket, websocket_messenger, websocket_stt
-from .const import CARD_URL_BASE, DOMAIN
+from .const import (
+    CARD_URL_BASE,
+    CONF_CALL_LOG_DAYS,
+    CONF_MESSAGE_STATS_ENABLED,
+    DEFAULT_CALL_LOG_DAYS,
+    DOMAIN,
+)
 from .messenger import MessengerHub
 from .services import async_setup_services
 from .session_manager import SessionManager
@@ -97,6 +103,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     options = {**entry.data, **entry.options}
     manager.update_config(options)
     await manager.call_log.async_load()
+    hub: MessengerHub = hass.data[DOMAIN]["messenger_hub"]
+    hub.stats.configure(
+        bool(options.get(CONF_MESSAGE_STATS_ENABLED, False)),
+        int(options.get(CONF_CALL_LOG_DAYS, DEFAULT_CALL_LOG_DAYS)),
+    )
+    await hub.stats.async_load()
     await manager.async_setup_friends()
     transcriber: Transcriber = hass.data[DOMAIN]["transcriber"]
     transcriber.update_options(options)
@@ -110,6 +122,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     entry.async_on_unload(
         async_track_time_interval(hass, manager.call_log.prune_now, timedelta(hours=6))
+    )
+    entry.async_on_unload(
+        async_track_time_interval(hass, hub.stats.prune_now, timedelta(hours=6))
     )
 
     return True

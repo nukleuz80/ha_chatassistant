@@ -1,18 +1,45 @@
 """Sensor platform for ChatAssistant."""
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
-from homeassistant.components.sensor import SensorEntity, SensorStateClass
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorStateClass,
+)
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import UnitOfTime
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_time_change
 from homeassistant.loader import async_get_loaded_integration
+from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN, SIGNAL_STATION_UPDATED, SIGNAL_SUMMARY_UPDATED, STATUS_CONNECTED
+from .const import (
+    CONF_MESSAGE_STATS_ENABLED,
+    CONF_STATS_SENSORS,
+    DOMAIN,
+    SIGNAL_CALL_LOG_UPDATED,
+    SIGNAL_MESSAGE_STATS_UPDATED,
+    SIGNAL_STATION_UPDATED,
+    SIGNAL_SUMMARY_UPDATED,
+    STATUS_CONNECTED,
+)
+from .messenger import MessengerHub
 from .session_manager import SessionManager
+
+STATS_KEYS = (
+    "talk_time_today",
+    "talk_time_month",
+    "calls_today",
+    "missed_calls_today",
+    "messages_today",
+)
 
 
 async def async_setup_entry(
@@ -28,6 +55,27 @@ async def async_setup_entry(
         ChatAssistantActiveCallsSensor(manager, entry.entry_id),
         ChatAssistantLastCallSummarySensor(manager, entry.entry_id),
     ]
+
+    options = {**entry.data, **entry.options}
+    wanted: set[str] = set()
+    if options.get(CONF_STATS_SENSORS, False):
+        hub: MessengerHub = hass.data[DOMAIN]["messenger_hub"]
+        wanted = set(STATS_KEYS[:4])
+        if options.get(CONF_MESSAGE_STATS_ENABLED, False):
+            wanted.add("messages_today")
+        entities += [
+            ChatAssistantStatsSensor(manager, hub, entry.entry_id, key)
+            for key in STATS_KEYS
+            if key in wanted
+        ]
+    # Switched off: take the statistics sensors out of the registry as well
+    registry = er.async_get(hass)
+    for key in STATS_KEYS:
+        if key in wanted:
+            continue
+        entity_id = registry.async_get_entity_id("sensor", DOMAIN, f"{entry.entry_id}_{key}")
+        if entity_id:
+            registry.async_remove(entity_id)
 
     async_add_entities(entities)
 
@@ -158,3 +206,94 @@ class ChatAssistantLastCallSummarySensor(ChatAssistantBaseSensor):
             "transcript": info.get("transcript", ""),
             "agent_used": info.get("agent_used", ""),
         }
+
+
+def _start_of_month(now: datetime) -> datetime:
+    return dt_util.start_of_local_day(now).replace(day=1)
+
+
+class ChatAssistantStatsSensor(ChatAssistantBaseSensor):
+    """Call log and message counter figures for dashboards (v2.23.0)."""
+
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+
+    def __init__(
+        self, manager: SessionManager, hub: MessengerHub, entry_id: str, key: str
+    ) -> None:
+        super().__init__(manager, entry_id)
+        self._hub = hub
+        self._key = key
+        self._attr_translation_key = key
+        self._attr_unique_id = f"{entry_id}_{key}"
+        if key.startswith("talk_time"):
+            self._attr_device_class = SensorDeviceClass.DURATION
+            self._attr_native_unit_of_measurement = UnitOfTime.MINUTES
+            self._attr_suggested_display_precision = 0
+        self._attr_icon = {
+            "talk_time_today": "mdi:timer-outline",
+            "talk_time_month": "mdi:calendar-month-outline",
+            "calls_today": "mdi:phone-check-outline",
+            "missed_calls_today": "mdi:phone-missed-outline",
+            "messages_today": "mdi:message-text-outline",
+        }[key]
+
+    async def async_added_to_hass(self) -> None:
+        """Follow the call log, the counter and midnight."""
+        signal = (
+            SIGNAL_MESSAGE_STATS_UPDATED if self._key == "messages_today" else SIGNAL_CALL_LOG_UPDATED
+        )
+        self.async_on_remove(async_dispatcher_connect(self.hass, signal, self._handle_update))
+        self.async_on_remove(
+            async_track_time_change(self.hass, self._midnight, hour=0, minute=0, second=1)
+        )
+
+    @callback
+    def _midnight(self, _now: datetime) -> None:
+        self.async_write_ha_state()
+
+    def _records(self, since: float) -> list[dict[str, Any]]:
+        return [
+            r
+            for r in self._manager.call_log.records(None, None, True)
+            if (r.get("ended") or r.get("started") or 0) >= since
+        ]
+
+    @property
+    def native_value(self) -> float | int:
+        """Return the figure for today or this month."""
+        now = dt_util.now()
+        if self._key == "messages_today":
+            totals = self._hub.stats.totals(now.date().isoformat())
+            return totals["in"] + totals["out"]
+        start = _start_of_month(now) if self._key == "talk_time_month" else dt_util.start_of_local_day(now)
+        records = self._records(start.timestamp())
+        answered = [r for r in records if r.get("status") == "answered"]
+        if self._key.startswith("talk_time"):
+            return round(sum(int(r.get("talk_s") or 0) for r in answered) / 60, 1)
+        if self._key == "calls_today":
+            return len(answered)
+        return sum(1 for r in records if r.get("status") == "missed")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """A few details for cards and automations."""
+        now = dt_util.now()
+        if self._key == "messages_today":
+            totals = self._hub.stats.totals(now.date().isoformat())
+            return {"received": totals["in"], "sent": totals["out"]}
+        start = _start_of_month(now) if self._key == "talk_time_month" else dt_util.start_of_local_day(now)
+        records = self._records(start.timestamp())
+        if self._key == "missed_calls_today":
+            missed = [r for r in records if r.get("status") == "missed"]
+            last = missed[0] if missed else None
+            return {"last_caller": _caller_name(last) if last else None}
+        answered = [r for r in records if r.get("status") == "answered"]
+        return {"calls": len(answered)} if self._key.startswith("talk_time") else {}
+
+
+def _caller_name(record: dict[str, Any]) -> str | None:
+    caller = record.get("caller")
+    for part in record.get("participants") or []:
+        if part.get("id") == caller:
+            return part.get("name")
+    return caller

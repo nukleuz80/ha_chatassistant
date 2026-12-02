@@ -184,3 +184,9 @@ CONF_CALL_LOG_VISIBILITY = "call_log_visibility"
 CONF_CALL_LOG_CLEAR = "call_log_clear"
 DEFAULT_CALL_LOG_DAYS = 365
 CALL_LOG_VISIBILITIES = ["own", "all"]
+
+# Statistics stage 3 (v2.23.0): messenger counter and sensors
+MESSAGE_STATS_STORE_KEY = f"{DOMAIN}.message_stats"
+SIGNAL_MESSAGE_STATS_UPDATED = f"{DOMAIN}_message_stats_updated"
+CONF_MESSAGE_STATS_ENABLED = "message_stats_enabled"
+CONF_STATS_SENSORS = "stats_sensors"

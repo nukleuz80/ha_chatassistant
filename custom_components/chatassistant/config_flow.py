@@ -46,6 +46,7 @@ from .const import (
     CONF_CONVERSATION_AGENT,
     CONF_MATRIX_HOMESERVER,
     CONF_MATRIX_USER,
+    CONF_MESSAGE_STATS_ENABLED,
     CONF_MSG_DISCORD_ENABLED,
     CONF_MSG_MATRIX_ENABLED,
     CONF_MSG_SIGNAL_ENABLED,
@@ -68,6 +69,7 @@ from .const import (
     CONF_SIGNAL_RECIPIENT,
     CONF_SIGNAL_SEND_SNAPSHOT,
     CONF_SIGNAL_URL,
+    CONF_STATS_SENSORS,
     CONF_STT_ENGINE,
     CONF_STT_LANGUAGE,
     CONF_TELEGRAM_CHAT_ID,
@@ -366,11 +368,16 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 manager = self.hass.data.get(DOMAIN, {}).get("session_manager")
                 if manager is not None:
                     await manager.call_log.async_clear()
+                hub = self.hass.data.get(DOMAIN, {}).get("messenger_hub")
+                if hub is not None:
+                    await hub.stats.async_clear()
             return self._save(
                 {
                     CONF_CALL_LOG_ENABLED: user_input[CONF_CALL_LOG_ENABLED],
                     CONF_CALL_LOG_DAYS: int(user_input[CONF_CALL_LOG_DAYS]),
                     CONF_CALL_LOG_VISIBILITY: user_input[CONF_CALL_LOG_VISIBILITY],
+                    CONF_MESSAGE_STATS_ENABLED: user_input.get(CONF_MESSAGE_STATS_ENABLED, False),
+                    CONF_STATS_SENSORS: user_input.get(CONF_STATS_SENSORS, False),
                 }
             )
         schema = vol.Schema(
@@ -398,6 +405,14 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                         mode=SelectSelectorMode.LIST,
                     )
                 ),
+                vol.Required(
+                    CONF_MESSAGE_STATS_ENABLED,
+                    default=current.get(CONF_MESSAGE_STATS_ENABLED, False),
+                ): bool,
+                vol.Required(
+                    CONF_STATS_SENSORS,
+                    default=current.get(CONF_STATS_SENSORS, False),
+                ): bool,
                 vol.Optional(CONF_CALL_LOG_CLEAR, default=False): bool,
             }
         )

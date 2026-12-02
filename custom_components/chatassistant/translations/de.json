@@ -213,12 +213,16 @@
           "call_log_enabled": "Anrufbuch führen",
           "call_log_days": "Einträge aufbewahren",
           "call_log_visibility": "Wer sieht welche Anrufe",
+          "message_stats_enabled": "Messenger-Nachrichten zählen",
+          "stats_sensors": "Statistik-Sensoren",
           "call_log_clear": "Alle gespeicherten Einträge jetzt löschen"
         },
         "data_description": {
           "call_log_enabled": "Aus: Es wird nichts gespeichert, der Reiter Statistik verschwindet auf allen Geräten.",
           "call_log_days": "Ältere Einträge werden automatisch gelöscht. 0 = unbegrenzt.",
           "call_log_visibility": "Administratoren sehen immer alle Anrufe.",
+          "message_stats_enabled": "Zählt ab jetzt empfangene und gesendete Nachrichten pro Chat und Tag (Telegram, WhatsApp, Signal, Matrix, Discord). Gespeichert werden nur Zahlen und Chatnamen, nie Texte. Sichtbar für Administratoren im Reiter Statistik.",
+          "stats_sensors": "Legt am Hub-Gerät Sensoren an: Gesprächszeit heute und im Monat, verpasste Anrufe heute und mit dem Zähler die Nachrichten heute. Für Dashboards und Automationen.",
           "call_log_clear": "Löscht beim Speichern einmalig das ganze Anrufbuch. Lässt sich nicht rückgängig machen."
         }
       }
@@ -263,6 +267,21 @@
       },
       "last_call_summary": {
         "name": "Letzte KI-Gesprächszusammenfassung"
+      },
+      "talk_time_today": {
+        "name": "Gesprächszeit heute"
+      },
+      "talk_time_month": {
+        "name": "Gesprächszeit diesen Monat"
+      },
+      "missed_calls_today": {
+        "name": "Verpasste Anrufe heute"
+      },
+      "calls_today": {
+        "name": "Anrufe heute"
+      },
+      "messages_today": {
+        "name": "Nachrichten heute"
       }
     },
     "binary_sensor": {
