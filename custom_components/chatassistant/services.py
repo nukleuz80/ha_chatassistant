@@ -89,6 +89,18 @@ def async_setup_services(hass: HomeAssistant) -> None:
         caller_id = call.data["caller_id"]
         target_id = call.data["target_id"]
         _local_station(manager, caller_id)
+        caller = manager.get_station(caller_id)
+        if caller is not None and (caller.current_peer_id or caller.conference_id):
+            # The dashboard would silently ignore the dial request
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="station_busy",
+                translation_placeholders={"station_id": caller_id},
+            )
+        if target_id == caller_id:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="self_call"
+            )
         if target_id != "all" and manager.get_station(target_id) is None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN,

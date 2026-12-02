@@ -255,6 +255,12 @@
     },
     "message_incomplete": {
       "message": "A voice message needs module, chat_id and message_id."
+    },
+    "station_busy": {
+      "message": "Station {station_id} is already on a call."
+    },
+    "self_call": {
+      "message": "A station cannot call itself."
     }
   }
 }

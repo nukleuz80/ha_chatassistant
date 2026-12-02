@@ -42,6 +42,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – History** | **"Not reached", ring-all name, delete permission** | Bug hunt | `v2.11.2` | ✅ Done |
 | **P1 – Security** | **Transcript only in calls, reserved station ids, no self-call** | Bug hunt | `v2.11.3` | ✅ Done |
 | **P2 – Calls** | **Timeout for partner calls, readable decline reasons** | Bug hunt | `v2.11.4` | ✅ Done |
+| **P2 – Messenger** | **Chat list despite a broken module, action errors for busy/self-call** | Bug hunt | `v2.11.5` | ✅ Done |
 | **P2 – Transcription** | **Consent before transcribing** | Both sides agree before the call is transcribed (idea from Antigravity's draft) | – | 📋 Open |
 | **P2 – Transcription** | **Test transcription on real devices** | Captions in the Android/iOS app, Firefox and on the wall tablet in a real call (echo, volume, latency) | – | 🔴 Open |
 | **P3 – Messenger** | **Matrix: encrypted rooms** | E2EE with a crypto store (vodozemac/matrix-nio), device verification | – | 🔴 Open |

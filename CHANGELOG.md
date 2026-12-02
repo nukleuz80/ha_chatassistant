@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.5] - 2026-12-02
+
+### 🐛 Fixes
+* **The Chats tab no longer stays empty when one messenger fails.** An unexpected error in one module (e.g. Telegram without network) used to hide WhatsApp and Signal too. The other chats now show, and the error line names the messenger.
+* **The `chatassistant.call` action says why it does not dial:** "Station … is already on a call." or "A station cannot call itself." instead of silently doing nothing.
+
+---
+
 ## [2.11.4] - 2026-12-02
 
 ### 🐛 Fixes

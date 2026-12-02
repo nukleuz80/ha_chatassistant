@@ -255,6 +255,12 @@
     },
     "message_incomplete": {
       "message": "Für eine Sprachnachricht braucht es module, chat_id und message_id."
+    },
+    "station_busy": {
+      "message": "Station {station_id} telefoniert gerade."
+    },
+    "self_call": {
+      "message": "Eine Station kann sich nicht selbst anrufen."
     }
   }
 }

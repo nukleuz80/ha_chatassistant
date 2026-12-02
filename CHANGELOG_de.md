@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.5] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **Reiter „Chats“ bleibt nicht mehr leer, wenn ein Messenger hakt.** Ein unerwarteter Fehler in einem Modul (z. B. Telegram ohne Netz) versteckte bisher auch WhatsApp und Signal. Jetzt erscheinen die anderen Chats, und die Fehlerzeile nennt den Messenger mit Namen.
+* **Dienst `chatassistant.call` sagt, warum er nicht wählt:** „Station … telefoniert gerade.“ oder „Eine Station kann sich nicht selbst anrufen.“ statt still nichts zu tun.
+
+---
+
 ## [2.11.4] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen
