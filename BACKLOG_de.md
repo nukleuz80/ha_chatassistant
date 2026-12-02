@@ -100,7 +100,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Funktion** | **Eigener Reiter je Messenger (Telegram, WhatsApp, Signal, Matrix) statt „Chats“** | Karte | `v2.13.3` | ✅ Erledigt |
 | **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔴 Offen |
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |
-| **P3 – Messenger** | **Discord-Bot-Modul** | Eigenes Modul über einen Discord-Bot (Alternative zur Matrix-Bridge) | – | 🔴 Offen |
+| **P3 – Messenger** | **Discord-Bot-Modul** | Eigenes Modul über einen Discord-Bot (Alternative zur Matrix-Bridge) | – | ✅ Erledigt `v2.19.0` |
 | **P3 – Alexa** | **Echo-Show-Unterstützung per Smart-Home-Skill** | Anrufbild über die Alexa-Kamera-Schnittstelle (WebRTC) auf den Echo Show, möglichst mit Sprechen über das Echo-Mikrofon; die Echo-Kamera selbst gibt Amazon nicht heraus. Vorher prüfen, ob eigene Skills Sprechen dürfen | – | ⏸️ Zurückgestellt |
 | **P2 – Funktion** | **Freundesliste: externe Gesprächspartner speichern und wieder anrufen** | Etappe 1 (Freunde per Einladungscode, persönlich/gemeinsam, beliebig viele Remote-Partner), Etappe 2 (Raum-Freunde), Etappe 3 (Freunde in der Hauskonferenz), Etappe 4 (QR-Code), Chat/Untertitel für Gäste und Rückmeldung zur Einladung erledigt (Details Abschnitt 12) | `v2.18.1` | ✅ Erledigt |
 

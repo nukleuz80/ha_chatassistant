@@ -22,7 +22,8 @@
           "telegram": "✈️ Messenger: Telegram (your own account)",
           "whatsapp": "🟢 Messenger: WhatsApp (linked device)",
           "signal": "💬 Messenger: Signal (new number or linked device)",
-          "matrix": "🟩 Messenger: Matrix (any homeserver, also bridges)"
+          "matrix": "🟩 Messenger: Matrix (any homeserver, also bridges)",
+          "discord": "🎮 Messenger: Discord (your own bot)"
         }
       },
       "remote": {
@@ -191,6 +192,18 @@
           "announce_quiet_from": "No announcements in this window. Empty = no quiet time.",
           "announce_quiet_to": "May run past midnight, e.g. 22:00 to 07:00."
         }
+      },
+      "discord": {
+        "title": "Discord module",
+        "description": "Discord through a bot of your own. Create an application in the Discord Developer Portal (discord.com/developers), add a bot, switch on **Message Content Intent** under Bot → Privileged Gateway Intents, copy the token and invite the bot to your server (OAuth2 → URL Generator: scope bot, permissions View Channels, Send Messages, Read Message History, Attach Files).\n\nThe bot sees the text channels of its servers and direct messages to it. The token is stored in Home Assistant's private storage.\n\nCurrent bot: {bot}",
+        "data": {
+          "messenger_discord_enabled": "Discord module enabled",
+          "discord_token": "Bot token",
+          "discord_forget": "Forget the bot token"
+        },
+        "data_description": {
+          "discord_token": "Leave empty to keep the current bot."
+        }
       }
     },
     "error": {
@@ -217,7 +230,10 @@
       "matrix_no_server": "Enter the homeserver or a full Matrix ID (@name:server).",
       "matrix_missing_login": "Enter user name and password, or an access token.",
       "matrix_invalid_login": "The server rejected the login.",
-      "matrix_cannot_connect": "The Matrix server cannot be reached."
+      "matrix_cannot_connect": "The Matrix server cannot be reached.",
+      "discord_missing_token": "Enter the bot token.",
+      "discord_invalid_token": "Discord rejected the token (is it a bot token?).",
+      "discord_cannot_connect": "Discord cannot be reached."
     }
   },
   "entity": {
@@ -362,7 +378,7 @@
         },
         "module": {
           "name": "Messenger",
-          "description": "Module of the voice message (telegram, whatsapp, signal, matrix)."
+          "description": "Module of the voice message (telegram, whatsapp, signal, matrix, discord)."
         },
         "chat_id": {
           "name": "Chat ID",

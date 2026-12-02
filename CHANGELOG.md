@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.19.0] - 2026-12-02
+
+### ✨ Discord module through a bot of your own
+* New **Discord** tab: text channels of the servers the bot is on and direct messages to it – with history, live messages, replies, photos, files and search.
+* No extra library: Gateway websocket with heartbeat and resume after a dropped connection, REST for history and sending, waiting on Discord rate limits.
+* Set up under **Configure → 🎮 Messenger: Discord**; the token is checked when saving and kept in private storage.
+* Safe: no `@everyone` or role pings from Home Assistant, attachments only from Discord's CDN, channel ids are checked. A rejected token shows "not logged in" instead of reconnecting forever.
+* Long texts are split into 2000-character parts; files up to 10 MB.
+
+### 🧪 Tests
+* New tests in real HA against a fake Discord (gateway and REST): login, chat list, live message, sending, splitting, search, CDN guard, wrong token, options step.
+
+---
+
 ## [2.18.1] - 2026-12-02
 
 ### 🐛 Feedback on conference invites

@@ -1,0 +1,738 @@
+"""Discord through a bot of your own (v2.19.0).
+
+Works without extra libraries: the Gateway websocket delivers new messages,
+the REST API reads history, sends text and files and opens direct messages.
+The bot sees the text channels of the servers it was invited to and direct
+messages to it. Discord has no read state for bots, so unread counts are kept
+here; search scans the recent messages because bots cannot use Discord search.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import random
+import re
+from collections import OrderedDict
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from typing import TYPE_CHECKING, Any
+from urllib.parse import urlparse
+
+import aiohttp
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.storage import Store
+
+from ..const import (
+    DISCORD_SESSION_STORE_KEY,
+    DISCORD_SESSION_STORE_VERSION,
+    MESSENGER_MEDIA_MAX_BYTES,
+)
+from .base import (
+    STATUS_CONNECTED,
+    STATUS_ERROR,
+    STATUS_STARTING,
+    STATUS_STOPPED,
+    STATUS_UNAUTHORIZED,
+    MessengerError,
+    MessengerModule,
+    OutgoingMedia,
+    text_matches,
+)
+
+if TYPE_CHECKING:
+    from . import MessengerHub
+
+_LOGGER = logging.getLogger(__name__)
+
+KEY = "discord"
+API = "https://discord.com/api/v10"
+# Guilds, guild messages, direct messages, message content
+INTENTS = 1 | 512 | 4096 | 32768
+DISCORD_EPOCH = 1420070400000
+MAX_TEXT = 2000
+UPLOAD_MAX = 10 * 1024 * 1024
+SEARCH_SCAN = 1000
+MESSAGE_CACHE = 2000
+CDN_HOSTS = ("cdn.discordapp.com", "media.discordapp.net")
+SNOWFLAKE_RE = re.compile(r"^\d{15,22}$")
+TEXT_CHANNEL_TYPES = (0, 5)  # text, announcement
+DM_TYPES = (1, 3)  # direct message, group DM
+FLAG_VOICE_MESSAGE = 1 << 13
+# Close codes after which reconnecting cannot help
+FATAL_CLOSE = {4004: "token_invalid", 4010: "shard", 4011: "shard", 4012: "version", 4013: "intents", 4014: "intents_disallowed"}
+_MEDIA_LABELS = {"photo": "📷", "voice": "🎤", "video": "🎬", "audio": "🎵", "document": "📎", "sticker": "🙂"}
+
+
+class DiscordApiError(MessengerError):
+    """An error answer of the Discord API."""
+
+    def __init__(self, status: int, code: int, message: str) -> None:
+        """Keep the HTTP status and the Discord error code."""
+        super().__init__(message)
+        self.status = status
+        self.code = code
+
+
+def snowflake_time(snowflake: Any) -> int:
+    """Milliseconds since 1970 encoded in a Discord id."""
+    try:
+        return (int(snowflake) >> 22) + DISCORD_EPOCH
+    except (TypeError, ValueError):
+        return 0
+
+
+def _iso_ms(ms: int) -> str | None:
+    if not ms:
+        return None
+    return datetime.fromtimestamp(ms / 1000, UTC).isoformat()
+
+
+def split_text(text: str, size: int = MAX_TEXT) -> list[str]:
+    """Split a long text at line breaks or spaces into Discord-sized parts."""
+    parts: list[str] = []
+    rest = text
+    while len(rest) > size:
+        cut = rest.rfind("\n", 0, size)
+        if cut < size // 2:
+            cut = rest.rfind(" ", 0, size)
+        if cut < size // 2:
+            cut = size
+        parts.append(rest[:cut].rstrip())
+        rest = rest[cut:].lstrip()
+    if rest or not parts:
+        parts.append(rest)
+    return parts
+
+
+def _media_kind(message: dict[str, Any]) -> str | None:
+    attachments = message.get("attachments") or []
+    if attachments and isinstance(attachments[0], dict):
+        mime = str(attachments[0].get("content_type") or "")
+        if mime.startswith("image/"):
+            return "photo"
+        if mime.startswith("video/"):
+            return "video"
+        if mime.startswith("audio/"):
+            return "voice" if int(message.get("flags") or 0) & FLAG_VOICE_MESSAGE else "audio"
+        return "document"
+    if message.get("sticker_items"):
+        return "sticker"
+    return None
+
+
+def _display_name(message: dict[str, Any]) -> str:
+    member = message.get("member") if isinstance(message.get("member"), dict) else {}
+    author = message.get("author") if isinstance(message.get("author"), dict) else {}
+    return str(member.get("nick") or author.get("global_name") or author.get("username") or "?")
+
+
+def _text_of(message: dict[str, Any]) -> str:
+    text = str(message.get("content") or "")
+    if text:
+        return text
+    for embed in message.get("embeds") or []:
+        if isinstance(embed, dict) and (embed.get("title") or embed.get("description")):
+            return " – ".join(str(embed[k]) for k in ("title", "description") if embed.get(k))
+    stickers = message.get("sticker_items") or []
+    if stickers and isinstance(stickers[0], dict):
+        return str(stickers[0].get("name") or "")
+    return ""
+
+
+def _store(hass: HomeAssistant) -> Store[dict[str, Any]]:
+    return Store(hass, DISCORD_SESSION_STORE_VERSION, DISCORD_SESSION_STORE_KEY, private=True)
+
+
+async def async_load_session(hass: HomeAssistant) -> dict[str, Any] | None:
+    """Return the stored bot login or None."""
+    data = await _store(hass).async_load()
+    if isinstance(data, dict) and data.get("token"):
+        return data
+    return None
+
+
+async def async_save_session(hass: HomeAssistant, session: dict[str, Any]) -> None:
+    """Store the bot token outside the config entry."""
+    await _store(hass).async_save(session)
+
+
+async def async_remove_session(hass: HomeAssistant) -> None:
+    """Forget the bot token (bots cannot log out; reset it in the portal)."""
+    await _store(hass).async_remove()
+
+
+class DiscordClient:
+    """Small REST client with bot authentication and rate-limit retry."""
+
+    def __init__(self, hass: HomeAssistant, token: str) -> None:
+        """Initialize the client."""
+        self.hass = hass
+        self.token = token
+
+    async def request(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json_body: Any = None,
+        data: aiohttp.FormData | None = None,
+        timeout: float = 30,
+    ) -> Any:
+        """Call the API and return JSON (None for 204)."""
+        headers = {"Authorization": f"Bot {self.token}"}
+        session = async_get_clientsession(self.hass)
+        for attempt in range(2):
+            try:
+                async with session.request(
+                    method,
+                    f"{API}{path}",
+                    headers=headers,
+                    params=params,
+                    json=json_body,
+                    data=data,
+                    timeout=aiohttp.ClientTimeout(total=timeout),
+                ) as resp:
+                    if resp.status == 429 and attempt == 0:
+                        try:
+                            wait = float((await resp.json(content_type=None)).get("retry_after", 1))
+                        except (ValueError, AttributeError):
+                            wait = 1.0
+                        await asyncio.sleep(min(max(wait, 0.1), 10))
+                        continue
+                    if resp.status >= 400:
+                        try:
+                            err = await resp.json(content_type=None)
+                        except ValueError:
+                            err = {}
+                        err = err if isinstance(err, dict) else {}
+                        raise DiscordApiError(
+                            resp.status,
+                            int(err.get("code") or 0),
+                            str(err.get("message") or f"HTTP {resp.status}"),
+                        )
+                    if resp.status == 204:
+                        return None
+                    return await resp.json(content_type=None)
+            except (aiohttp.ClientError, TimeoutError) as err:
+                raise MessengerError(f"Discord not reachable: {err or type(err).__name__}") from err
+        raise DiscordApiError(429, 0, "Rate limited")
+
+
+async def async_check_token(hass: HomeAssistant, token: str) -> dict[str, Any]:
+    """Check a bot token; return the session to store."""
+    me = await DiscordClient(hass, token).request("GET", "/users/@me", timeout=15)
+    if not isinstance(me, dict) or not me.get("bot"):
+        raise DiscordApiError(401, 0, "Not a bot token")
+    return {"token": token, "bot_id": str(me.get("id") or ""), "bot_name": str(me.get("username") or "")}
+
+
+@dataclass
+class _Channel:
+    """A text channel or a direct message the bot can see."""
+
+    name: str
+    kind: str  # group or user
+    guild: str = ""
+    last_id: int = 0
+    unread: int = 0
+    last: dict[str, Any] | None = None
+    recipients: list[str] = field(default_factory=list)
+
+
+class DiscordModule(MessengerModule):
+    """A Discord bot shown like a chat app."""
+
+    key = KEY
+    name = "Discord"
+
+    def __init__(self, hass: HomeAssistant, hub: MessengerHub, session: dict[str, Any]) -> None:
+        """Initialize the module."""
+        super().__init__()
+        self.hass = hass
+        self._hub = hub
+        self._client = DiscordClient(hass, str(session["token"]))
+        self.bot_id = str(session.get("bot_id") or "")
+        self._channels: dict[str, _Channel] = {}
+        self._guilds: dict[str, str] = {}
+        self._messages: OrderedDict[str, dict[str, Any]] = OrderedDict()
+        self._task: asyncio.Task[None] | None = None
+        self._stopping = False
+        self._seq: int | None = None
+        self._session_id: str | None = None
+        self._resume_url: str | None = None
+        self._acked = True
+
+    @property
+    def can_new_chat(self) -> bool:
+        """Direct messages can be opened with a user id."""
+        return True
+
+    # ------------------------------------------------------------- gateway
+
+    async def async_start(self) -> None:
+        """Start the gateway loop; it connects and keeps reconnecting."""
+        self.status = STATUS_STARTING
+        self._stopping = False
+        self._task = self.hass.async_create_background_task(self._run(), name="chatassistant_discord_gateway")
+
+    async def async_stop(self) -> None:
+        """Close the gateway connection."""
+        self._stopping = True
+        self.status = STATUS_STOPPED
+        if self._task is not None:
+            self._task.cancel()
+            try:
+                await self._task
+            except asyncio.CancelledError:
+                pass
+            self._task = None
+
+    def _set_status(self, status: str, error: str | None = None) -> None:
+        if status == self.status and error == self.error:
+            return
+        self.status = status
+        self.error = error
+        self._hub.emit({"type": "status", **self.as_dict()})
+
+    async def _run(self) -> None:
+        backoff = 2
+        while not self._stopping:
+            try:
+                url = self._resume_url
+                if not url:
+                    info = await self._client.request("GET", "/gateway/bot", timeout=15)
+                    url = str((info or {}).get("url") or "wss://gateway.discord.gg")
+                session = async_get_clientsession(self.hass)
+                async with session.ws_connect(
+                    f"{url}/?v=10&encoding=json", max_msg_size=32 * 1024 * 1024, timeout=aiohttp.ClientWSTimeout(ws_close=10)
+                ) as ws:
+                    fatal = await self._session(ws)
+                if fatal:
+                    self._set_status(STATUS_UNAUTHORIZED if fatal == "token_invalid" else STATUS_ERROR, fatal)
+                    return
+                backoff = 2
+            except asyncio.CancelledError:
+                raise
+            except DiscordApiError as err:
+                if err.status == 401:
+                    self._set_status(STATUS_UNAUTHORIZED, "token_invalid")
+                    return
+                self._set_status(STATUS_ERROR, str(err))
+            except (MessengerError, aiohttp.ClientError, TimeoutError, ValueError) as err:
+                _LOGGER.debug("Discord gateway failed: %s", err)
+                if self.status == STATUS_CONNECTED:
+                    self._set_status(STATUS_STARTING)
+            if self._stopping:
+                break
+            await asyncio.sleep(backoff + random.random())
+            backoff = min(backoff * 2, 60)
+
+    async def _session(self, ws: Any) -> str | None:
+        """One gateway connection; returns a fatal error code or None to reconnect."""
+        heartbeat: asyncio.Task[None] | None = None
+        try:
+            async for msg in ws:
+                if msg.type != aiohttp.WSMsgType.TEXT:
+                    if msg.type in (aiohttp.WSMsgType.ERROR, aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.CLOSE):
+                        break
+                    continue
+                try:
+                    payload = json.loads(msg.data)
+                except ValueError:
+                    continue
+                op = payload.get("op")
+                if payload.get("s") is not None:
+                    self._seq = payload["s"]
+                if op == 10:
+                    interval = float((payload.get("d") or {}).get("heartbeat_interval", 41250)) / 1000
+                    self._acked = True
+                    heartbeat = self.hass.async_create_background_task(
+                        self._heartbeat(ws, interval), name="chatassistant_discord_heartbeat"
+                    )
+                    await ws.send_json(self._hello_answer())
+                elif op == 11:
+                    self._acked = True
+                elif op == 1:
+                    await ws.send_json({"op": 1, "d": self._seq})
+                elif op == 7:
+                    break  # Discord asks for a reconnect; resume
+                elif op == 9:
+                    if not payload.get("d"):
+                        self._session_id = None
+                        self._resume_url = None
+                        self._seq = None
+                    await asyncio.sleep(1 + random.random() * 4)
+                    break
+                elif op == 0:
+                    self._dispatch(str(payload.get("t") or ""), payload.get("d") or {})
+        finally:
+            if heartbeat is not None:
+                heartbeat.cancel()
+        code = getattr(ws, "close_code", None)
+        if code in FATAL_CLOSE:
+            return FATAL_CLOSE[code]
+        if code in (4007, 4009):  # bad sequence or session timed out
+            self._session_id = None
+            self._resume_url = None
+        return None
+
+    def _hello_answer(self) -> dict[str, Any]:
+        if self._session_id and self._seq is not None:
+            return {"op": 6, "d": {"token": self._client.token, "session_id": self._session_id, "seq": self._seq}}
+        return {
+            "op": 2,
+            "d": {
+                "token": self._client.token,
+                "intents": INTENTS,
+                "properties": {"os": "linux", "browser": "ChatAssistant", "device": "ChatAssistant"},
+            },
+        }
+
+    async def _heartbeat(self, ws: Any, interval: float) -> None:
+        await asyncio.sleep(interval * random.random())
+        while not ws.closed:
+            if not self._acked:
+                # No answer to the last beat: the connection is dead, resume
+                await ws.close(code=4000)
+                return
+            self._acked = False
+            await ws.send_json({"op": 1, "d": self._seq})
+            await asyncio.sleep(interval)
+
+    # ------------------------------------------------------------ dispatch
+
+    def _dispatch(self, kind: str, data: dict[str, Any]) -> None:
+        if kind == "READY":
+            self._session_id = data.get("session_id")
+            resume = data.get("resume_gateway_url")
+            self._resume_url = str(resume).rstrip("/") if resume else None
+            user = data.get("user") or {}
+            self.bot_id = str(user.get("id") or self.bot_id)
+            for channel in data.get("private_channels") or []:
+                self._add_channel(channel)
+            self._set_status(STATUS_CONNECTED)
+        elif kind == "RESUMED":
+            self._set_status(STATUS_CONNECTED)
+        elif kind == "GUILD_CREATE":
+            gid = str(data.get("id") or "")
+            self._guilds[gid] = str(data.get("name") or "Server")
+            for channel in data.get("channels") or []:
+                self._add_channel({**channel, "guild_id": gid})
+            self._chats_changed()
+        elif kind == "GUILD_DELETE":
+            gid = str(data.get("id") or "")
+            self._guilds.pop(gid, None)
+            for cid in [c for c, ch in self._channels.items() if ch.guild == gid]:
+                self._channels.pop(cid, None)
+            self._chats_changed()
+        elif kind in ("CHANNEL_CREATE", "CHANNEL_UPDATE"):
+            self._add_channel(data)
+        elif kind == "CHANNEL_DELETE":
+            self._channels.pop(str(data.get("id") or ""), None)
+        elif kind == "MESSAGE_CREATE":
+            self._on_message(data)
+
+    def _chats_changed(self) -> None:
+        """A server came or went: the card reloads its chat list."""
+        if self.status == STATUS_CONNECTED:
+            self._hub.emit({"type": "status", **self.as_dict()})
+
+    def _add_channel(self, channel: dict[str, Any]) -> _Channel | None:
+        cid = str(channel.get("id") or "")
+        ctype = channel.get("type")
+        if not cid:
+            return None
+        existing = self._channels.get(cid)
+        if ctype in TEXT_CHANNEL_TYPES:
+            gid = str(channel.get("guild_id") or (existing.guild if existing else ""))
+            name = f"#{channel.get('name') or 'kanal'}"
+            entry = existing or _Channel(name=name, kind="group", guild=gid)
+            entry.name, entry.guild = name, gid
+        elif ctype in DM_TYPES:
+            people = [
+                str(r.get("global_name") or r.get("username") or "?")
+                for r in channel.get("recipients") or []
+                if isinstance(r, dict)
+            ]
+            name = str(channel.get("name") or ", ".join(people) or "Direktnachricht")
+            entry = existing or _Channel(name=name, kind="user" if ctype == 1 else "group")
+            entry.name = name
+            entry.recipients = people
+        else:
+            return None
+        last = channel.get("last_message_id")
+        if last and SNOWFLAKE_RE.match(str(last)):
+            entry.last_id = max(entry.last_id, int(last))
+        self._channels[cid] = entry
+        return entry
+
+    def _on_message(self, data: dict[str, Any]) -> None:
+        cid = str(data.get("channel_id") or "")
+        channel = self._channels.get(cid)
+        if channel is None:
+            if data.get("guild_id"):
+                return  # thread or a channel we do not show
+            author = data.get("author") or {}
+            channel = _Channel(name=_display_name(data), kind="user", recipients=[str(author.get("username") or "")])
+            self._channels[cid] = channel
+        self._remember(data)
+        message = self._message_dict(data, cid)
+        channel.last_id = max(channel.last_id, int(message["sort"]))
+        channel.last = data
+        if not message["out"]:
+            channel.unread += 1
+        self._hub.emit({"type": "message", "module": KEY, "chat": self._chat_dict(cid, channel), "message": message})
+
+    def _remember(self, message: dict[str, Any]) -> None:
+        mid = str(message.get("id") or "")
+        if not mid:
+            return
+        self._messages[mid] = message
+        self._messages.move_to_end(mid)
+        while len(self._messages) > MESSAGE_CACHE:
+            self._messages.popitem(last=False)
+
+    # ------------------------------------------------------------- dicts
+
+    def _preview(self, message: dict[str, Any] | None) -> str:
+        if not message:
+            return ""
+        kind = _media_kind(message)
+        text = _text_of(message)
+        if kind:
+            return f"{_MEDIA_LABELS.get(kind, '📎')} {text}".strip()
+        return text
+
+    def _chat_dict(self, cid: str, channel: _Channel) -> dict[str, Any]:
+        guild = self._guilds.get(channel.guild, "")
+        last = channel.last
+        return {
+            "module": KEY,
+            "id": cid,
+            "name": f"{channel.name} · {guild}" if guild else channel.name,
+            "unread": channel.unread,
+            "last_text": self._preview(last),
+            "last_out": bool(last and str((last.get("author") or {}).get("id")) == self.bot_id),
+            "last_ts": _iso_ms(snowflake_time(channel.last_id)) if channel.last_id else None,
+            "kind": channel.kind,
+            "pinned": False,
+            "muted": False,
+        }
+
+    def _message_dict(self, message: dict[str, Any], cid: str) -> dict[str, Any]:
+        mid = str(message.get("id") or "0")
+        author = message.get("author") or {}
+        out = str(author.get("id") or "") == self.bot_id
+        kind = _media_kind(message)
+        file_info = None
+        if kind not in (None, "photo", "sticker"):
+            att = (message.get("attachments") or [{}])[0]
+            file_info = {
+                "name": str(att.get("filename") or ""),
+                "size": int(att.get("size") or 0),
+                "mime": str(att.get("content_type") or ""),
+            }
+        reply = None
+        ref = message.get("referenced_message")
+        if isinstance(ref, dict):
+            reply = {"id": str(ref.get("id") or ""), "text": self._preview(ref), "sender": _display_name(ref)}
+        sort = int(mid) if mid.isdigit() else 0
+        if kind == "sticker":
+            text = f"🙂 {_text_of(message)}".strip()
+        elif kind:
+            text = str(message.get("content") or "")
+        else:
+            text = _text_of(message)
+        return {
+            "module": KEY,
+            "chat_id": cid,
+            "id": mid,
+            "text": text,
+            "ts": _iso_ms(snowflake_time(mid)),
+            "out": out,
+            "sender": "" if out else _display_name(message),
+            "media": kind if kind != "sticker" else None,
+            "read": False,
+            "sort": sort,
+            "cursor": mid,
+            "anchor": str(sort + 1),
+            "reply": reply,
+            "file": file_info,
+        }
+
+    # --------------------------------------------------------- interface
+
+    def _require_connected(self) -> None:
+        if self.status != STATUS_CONNECTED:
+            raise MessengerError("Discord is not connected")
+
+    def _require_channel(self, chat_id: str) -> _Channel:
+        channel = self._channels.get(chat_id)
+        if channel is None or not SNOWFLAKE_RE.match(chat_id):
+            raise MessengerError("Unknown Discord channel")
+        return channel
+
+    async def async_list_chats(self, limit: int) -> list[dict[str, Any]]:
+        """Channels and direct messages, most recent activity first."""
+        self._require_connected()
+        ordered = sorted(self._channels.items(), key=lambda item: item[1].last_id, reverse=True)
+        return [self._chat_dict(cid, ch) for cid, ch in ordered[:limit]]
+
+    async def async_get_messages(self, chat_id: str, limit: int, before: int | str | None) -> list[dict[str, Any]]:
+        """History of a channel, oldest first."""
+        self._require_connected()
+        channel = self._require_channel(chat_id)
+        params: dict[str, Any] = {"limit": max(1, min(int(limit), 100))}
+        if before is not None and SNOWFLAKE_RE.match(str(before)):
+            params["before"] = str(before)
+        try:
+            data = await self._client.request("GET", f"/channels/{chat_id}/messages", params=params)
+        except DiscordApiError as err:
+            if err.status == 403:
+                raise MessengerError("Der Bot darf diesen Kanal nicht lesen (Berechtigung „Nachrichtenverlauf lesen“).") from err
+            raise
+        messages = [m for m in (data or []) if isinstance(m, dict)]
+        for message in messages:
+            self._remember(message)
+        if messages and before is None and channel.last is None:
+            channel.last = messages[0]
+        return [self._message_dict(m, chat_id) for m in reversed(messages)]
+
+    async def _post(self, chat_id: str, body: dict[str, Any], form: aiohttp.FormData | None = None) -> dict[str, Any]:
+        try:
+            if form is not None:
+                result = await self._client.request("POST", f"/channels/{chat_id}/messages", data=form, timeout=120)
+            else:
+                result = await self._client.request("POST", f"/channels/{chat_id}/messages", json_body=body)
+        except DiscordApiError as err:
+            if err.status == 403 or err.code in (50001, 50013, 50007):
+                raise MessengerError("Der Bot darf hier nicht schreiben (Berechtigung fehlt oder Direktnachrichten gesperrt).") from err
+            raise
+        self._remember(result)
+        channel = self._channels.get(chat_id)
+        if channel is not None:
+            channel.last = result
+            channel.last_id = max(channel.last_id, int(result.get("id") or 0))
+        return self._message_dict(result, chat_id)
+
+    @staticmethod
+    def _base_body(reply_to: str | None) -> dict[str, Any]:
+        # Never ping @everyone or roles from Home Assistant by accident
+        body: dict[str, Any] = {"allowed_mentions": {"parse": ["users"], "replied_user": True}}
+        if reply_to and SNOWFLAKE_RE.match(str(reply_to)):
+            body["message_reference"] = {"message_id": str(reply_to), "fail_if_not_exists": False}
+        return body
+
+    async def async_send_text(self, chat_id: str, text: str, reply_to: str | None = None) -> dict[str, Any]:
+        """Send a text; longer texts are split into several messages."""
+        self._require_connected()
+        self._require_channel(chat_id)
+        result: dict[str, Any] = {}
+        for index, part in enumerate(split_text(text)):
+            body = self._base_body(reply_to if index == 0 else None)
+            body["content"] = part
+            result = await self._post(chat_id, body)
+        return result
+
+    async def async_send_media(
+        self, chat_id: str, media: OutgoingMedia, caption: str, reply_to: str | None = None
+    ) -> dict[str, Any]:
+        """Upload a photo, video, voice message or file."""
+        self._require_connected()
+        self._require_channel(chat_id)
+        if len(media.data) > UPLOAD_MAX:
+            raise MessengerError("Die Datei ist zu groß für Discord (höchstens 10 MB).")
+        body = self._base_body(reply_to)
+        body["content"] = caption[:MAX_TEXT]
+        filename = media.filename or ("Sprachnachricht.ogg" if media.kind == "voice" else "datei")
+        body["attachments"] = [{"id": 0, "filename": filename}]
+        form = aiohttp.FormData()
+        form.add_field("payload_json", json.dumps(body), content_type="application/json")
+        form.add_field("files[0]", media.data, filename=filename, content_type=media.mime or "application/octet-stream")
+        return await self._post(chat_id, body, form)
+
+    async def async_search(self, chat_id: str, query: str, limit: int) -> list[dict[str, Any]]:
+        """Scan the last messages of the channel (bots cannot use Discord search)."""
+        self._require_connected()
+        self._require_channel(chat_id)
+        found: list[dict[str, Any]] = []
+        before: str | None = None
+        scanned = 0
+        while scanned < SEARCH_SCAN and len(found) < limit:
+            params: dict[str, Any] = {"limit": 100}
+            if before:
+                params["before"] = before
+            chunk = await self._client.request("GET", f"/channels/{chat_id}/messages", params=params, timeout=60)
+            chunk = [m for m in (chunk or []) if isinstance(m, dict)]
+            if not chunk:
+                break
+            scanned += len(chunk)
+            for message in chunk:
+                if text_matches(_text_of(message), query):
+                    self._remember(message)
+                    found.append(self._message_dict(message, chat_id))
+            before = str(chunk[-1].get("id") or "")
+            if len(chunk) < 100:
+                break
+        found.sort(key=lambda m: m["sort"], reverse=True)
+        return found[:limit]
+
+    async def async_mark_read(self, chat_id: str) -> None:
+        """Discord keeps no read state for bots: reset the counter here."""
+        channel = self._channels.get(chat_id)
+        if channel is not None and channel.unread:
+            channel.unread = 0
+            self._hub.emit({"type": "read", "module": KEY, "chat_id": chat_id})
+
+    async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
+        """Download the first attachment of a message from the Discord CDN."""
+        self._require_connected()
+        self._require_channel(chat_id)
+        if not SNOWFLAKE_RE.match(str(message_id)):
+            raise MessengerError("No attachment")
+        message = self._messages.get(str(message_id))
+        if message is None:
+            message = await self._client.request("GET", f"/channels/{chat_id}/messages/{message_id}")
+            self._remember(message)
+        attachments = (message or {}).get("attachments") or []
+        if not attachments:
+            raise MessengerError("No attachment")
+        url = str(attachments[0].get("url") or "")
+        parsed = urlparse(url)
+        # Only Discord's own CDN: never fetch an address someone put in a message
+        if parsed.scheme != "https" or parsed.hostname not in CDN_HOSTS:
+            raise MessengerError("No attachment")
+        session = async_get_clientsession(self.hass)
+        try:
+            async with session.get(url, timeout=aiohttp.ClientTimeout(total=60)) as resp:
+                if resp.status >= 400:
+                    raise MessengerError(f"Download failed: HTTP {resp.status}")
+                if (resp.content_length or 0) > MESSENGER_MEDIA_MAX_BYTES:
+                    raise MessengerError("File too large")
+                body = await resp.content.read(MESSENGER_MEDIA_MAX_BYTES + 1)
+                if len(body) > MESSENGER_MEDIA_MAX_BYTES:
+                    raise MessengerError("File too large")
+                mime = str(attachments[0].get("content_type") or resp.content_type or "application/octet-stream")
+                return body, mime.split(";")[0].strip()
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise MessengerError(f"Download failed: {err or type(err).__name__}") from err
+
+    async def async_open_chat(self, address: str) -> dict[str, Any]:
+        """Open a direct message with a Discord user id."""
+        self._require_connected()
+        user_id = address.strip()
+        if not SNOWFLAKE_RE.match(user_id):
+            raise MessengerError("Bitte die Benutzer-ID eingeben (eine lange Zahl).")
+        channel = await self._client.request("POST", "/users/@me/channels", json_body={"recipient_id": user_id})
+        entry = self._add_channel(channel or {})
+        if entry is None:
+            raise MessengerError("Direktnachricht konnte nicht geöffnet werden.")
+        cid = str(channel["id"])
+        return self._chat_dict(cid, entry)
+
+    async def async_logout(self) -> None:
+        """Forget the bot token here."""
+        await async_remove_session(self.hass)

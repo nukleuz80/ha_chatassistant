@@ -22,7 +22,8 @@
           "telegram": "✈️ Messenger: Telegram (eigenes Konto)",
           "whatsapp": "🟢 Messenger: WhatsApp (gekoppeltes Gerät)",
           "signal": "💬 Messenger: Signal (neue Nummer oder gekoppeltes Gerät)",
-          "matrix": "🟩 Messenger: Matrix (beliebiger Homeserver, auch Bridges)"
+          "matrix": "🟩 Messenger: Matrix (beliebiger Homeserver, auch Bridges)",
+          "discord": "🎮 Messenger: Discord (eigener Bot)"
         }
       },
       "remote": {
@@ -191,6 +192,18 @@
           "announce_quiet_from": "In diesem Zeitraum wird nicht angesagt. Leer = keine Ruhezeit.",
           "announce_quiet_to": "Darf über Mitternacht gehen, z. B. 22:00 bis 07:00."
         }
+      },
+      "discord": {
+        "title": "Discord-Modul",
+        "description": "Discord über einen eigenen Bot. Lege im Discord Developer Portal (discord.com/developers) eine Anwendung an, füge einen Bot hinzu, schalte unter Bot → Privileged Gateway Intents den **Message Content Intent** ein, kopiere das Token und lade den Bot auf deinen Server ein (OAuth2 → URL Generator: Scope bot, Rechte Kanäle ansehen, Nachrichten senden, Nachrichtenverlauf lesen, Dateien anhängen).\n\nDer Bot sieht die Textkanäle seiner Server und Direktnachrichten an ihn. Das Token liegt im geschützten Speicher von Home Assistant.\n\nAktueller Bot: {bot}",
+        "data": {
+          "messenger_discord_enabled": "Discord-Modul aktiv",
+          "discord_token": "Bot-Token",
+          "discord_forget": "Bot-Token vergessen"
+        },
+        "data_description": {
+          "discord_token": "Leer lassen, um den aktuellen Bot zu behalten."
+        }
       }
     },
     "error": {
@@ -217,7 +230,10 @@
       "matrix_no_server": "Homeserver oder volle Matrix-ID (@name:server) eintragen.",
       "matrix_missing_login": "Benutzername und Passwort oder ein Zugangstoken eintragen.",
       "matrix_invalid_login": "Der Server hat die Anmeldung abgelehnt.",
-      "matrix_cannot_connect": "Der Matrix-Server ist nicht erreichbar."
+      "matrix_cannot_connect": "Der Matrix-Server ist nicht erreichbar.",
+      "discord_missing_token": "Bitte das Bot-Token eingeben.",
+      "discord_invalid_token": "Discord hat das Token abgelehnt (ist es ein Bot-Token?).",
+      "discord_cannot_connect": "Discord ist nicht erreichbar."
     }
   },
   "entity": {
@@ -362,7 +378,7 @@
         },
         "module": {
           "name": "Messenger",
-          "description": "Modul der Sprachnachricht (telegram, whatsapp, signal, matrix)."
+          "description": "Modul der Sprachnachricht (telegram, whatsapp, signal, matrix, discord)."
         },
         "chat_id": {
           "name": "Chat-ID",

@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.18.1
+ * Version: 2.19.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -4029,7 +4029,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.18.1',
+      version: '2.19.0',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -7415,6 +7415,7 @@ const CA_MESSENGER_MODULES = {
   whatsapp: { label: 'WhatsApp', icon: '🟢', color: '#25d366' },
   signal: { label: 'Signal', icon: '💬', color: '#3a76f0' },
   matrix: { label: 'Matrix', icon: '🟩', color: '#0dbd8b' },
+  discord: { label: 'Discord', icon: '🎮', color: '#5865f2' },
 };
 
 const CA_MESSENGER_TAB_ICONS = {
@@ -7422,6 +7423,7 @@ const CA_MESSENGER_TAB_ICONS = {
   whatsapp: 'mdi:whatsapp',
   signal: 'mdi:message-lock-outline',
   matrix: 'mdi:matrix',
+  discord: 'mdi:discord',
 };
 
 const CA_MESSENGER_PAIR_HINT = {
@@ -8190,7 +8192,7 @@ class ChatAssistantMessenger extends HTMLElement {
     if (!search.results) { box.innerHTML = '<div class="hint">Suche läuft …</div>'; return; }
     if (search.error) { box.innerHTML = `<div class="hint">Suche fehlgeschlagen: ${caEscape(search.error)}</div>`; return; }
     if (!search.results.length) { box.innerHTML = `<div class="hint">Nichts gefunden für „${caEscape(search.query)}“.</div>`; return; }
-    const note = this._open && this._open.module === 'whatsapp' ? '<div class="hint small">WhatsApp: durchsucht die letzten 1000 Nachrichten.</div>' : (this._open && this._open.module === 'signal' ? '<div class="hint small">Signal: durchsucht den hier gespeicherten Verlauf.</div>' : (this._open && this._open.module === 'matrix' ? '<div class="hint small">Matrix: Suche auf dem Server; verschlüsselte Räume lassen sich nicht durchsuchen.</div>' : ''));
+    const note = this._open && this._open.module === 'whatsapp' ? '<div class="hint small">WhatsApp: durchsucht die letzten 1000 Nachrichten.</div>' : (this._open && this._open.module === 'signal' ? '<div class="hint small">Signal: durchsucht den hier gespeicherten Verlauf.</div>' : (this._open && this._open.module === 'matrix' ? '<div class="hint small">Matrix: Suche auf dem Server; verschlüsselte Räume lassen sich nicht durchsuchen.</div>' : (this._open && this._open.module === 'discord' ? '<div class="hint small">Discord: durchsucht die letzten 1000 Nachrichten des Kanals.</div>' : '')));
     box.innerHTML = `<div class="hits-count">${search.results.length} Treffer</div>` + search.results.map((m, i) => `
       <div class="hit" data-idx="${i}" role="button" tabindex="0">
         <div class="row"><span class="name">${caEscape(m.out ? 'Du' : (m.sender || this._open.name || ''))}</span><span class="time">${caEscape(caMsgTime(m.ts, true))}</span></div>
@@ -8643,11 +8645,12 @@ class ChatAssistantMessenger extends HTMLElement {
       if (!module) return;
     }
     const isMatrix = module.key === 'matrix';
+    const isDiscord = module.key === 'discord';
     const address = await caDialog(this.shadowRoot, {
       title: `Neuer ${module.name || module.key}-Chat`,
-      message: isMatrix ? 'Matrix-ID, z. B. @name:matrix.org' : 'Telefonnummer mit Ländervorwahl',
+      message: isMatrix ? 'Matrix-ID, z. B. @name:matrix.org' : (isDiscord ? 'Benutzer-ID (Discord: Entwicklermodus an, Rechtsklick auf die Person → „ID kopieren“). Die Person muss einen Server mit dem Bot teilen.' : 'Telefonnummer mit Ländervorwahl'),
       confirmText: 'Chat starten',
-      input: { type: isMatrix ? 'text' : 'tel', value: isMatrix ? '@' : '+49' },
+      input: { type: isMatrix ? 'text' : (isDiscord ? 'text' : 'tel'), value: isMatrix ? '@' : (isDiscord ? '' : '+49') },
     });
     if (!address || address.trim().length < 4) return;
     try {
@@ -8881,7 +8884,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.18.1 geladen ',
+    '%c CHATASSISTANT %c v2.19.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

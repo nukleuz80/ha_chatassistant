@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.18.1-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.19.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -162,7 +162,7 @@ Auf der Startseite der Karte gibt es den Bereich **Freunde**. Ein Freund ist ein
 
 ## 💬 Messenger-Module: Chats wie in der App (seit v2.3.0)
 
-Jeder Messenger hat in der Karte einen **eigenen Reiter mit seinem Namen** (**Telegram**, **WhatsApp**, **Signal**, **Matrix**; seit v2.13.3, vorher gemeinsam „Chats“). Dort nutzt du deine Messenger wie am Handy oder im Browser: Chatliste mit Ungelesen-Zählern, Gesprächsverlauf, Fotos, Lesehaken und Eingabefeld. Auf breiten Bildschirmen (Tablet, Wanddisplay) stehen Chatliste und Gespräch nebeneinander wie bei Telegram Desktop. Jeder Messenger ist ein **eigenes Modul** und lässt sich einzeln ein- und ausschalten.
+Jeder Messenger hat in der Karte einen **eigenen Reiter mit seinem Namen** (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, **Discord**; seit v2.13.3, vorher gemeinsam „Chats“). Dort nutzt du deine Messenger wie am Handy oder im Browser: Chatliste mit Ungelesen-Zählern, Gesprächsverlauf, Fotos, Lesehaken und Eingabefeld. Auf breiten Bildschirmen (Tablet, Wanddisplay) stehen Chatliste und Gespräch nebeneinander wie bei Telegram Desktop. Jeder Messenger ist ein **eigenes Modul** und lässt sich einzeln ein- und ausschalten.
 
 | Modul | Anbindung | Status |
 | :--- | :--- | :--- |
@@ -170,6 +170,7 @@ Jeder Messenger hat in der Karte einen **eigenen Reiter mit seinem Namen** (**Te
 | 🟢 **WhatsApp** | Gekoppeltes Gerät wie WhatsApp Web, über die lokale App WAHA (GOWS-Engine, ohne Browser) | ✅ seit v2.4.0 |
 | 💬 **Signal** | **Neue Nummer** direkt in Home Assistant registrieren oder mit dem Handy koppeln – über die lokale Signal-App (signal-cli) | ✅ seit v2.5.0 |
 | 🟩 **Matrix** | Dein Konto auf jedem Homeserver (matrix.org oder eigener) – auch Bridges zu Discord, Slack, IRC … | ✅ seit v2.8.0 |
+| 🎮 **Discord** | Ein eigener Bot: Textkanäle deiner Server und Direktnachrichten an den Bot | ✅ seit v2.19.0 |
 
 ### Telegram einrichten
 1. Auf [my.telegram.org](https://my.telegram.org) anmelden → **API development tools** → App anlegen (Name beliebig). Du bekommst **API-ID** und **API-Hash**.
@@ -206,6 +207,16 @@ Matrix ist ein offenes, dezentrales Chat-Netz. Du brauchst ein Konto auf einem H
 4. Einladungen stehen oben in der Chatliste; **Öffnen nimmt sie an**. Der ✏️-Knopf startet einen Direktchat mit einer Matrix-ID.
 
 > 🔒 **Verschlüsselte Räume:** Ende-zu-Ende-verschlüsselte Räume kann ChatAssistant (noch) nicht lesen. Sie erscheinen mit Schloss; Nachrichten darin zeigen „Verschlüsselte Nachricht“, und Senden ist gesperrt, damit nie unverschlüsselt in einen verschlüsselten Raum geschrieben wird. Neue Chats aus ChatAssistant sind unverschlüsselt. Element verschlüsselt neue Direktchats standardmäßig – für Chats mit ChatAssistant den Chat daher von hier aus starten.
+
+### Discord einrichten (seit v2.19.0)
+Discord läuft über einen **eigenen Bot** – ohne Bridge und ohne Zusatz-App. Der Bot schreibt unter seinem eigenen Namen, nicht unter deinem Konto (Discord verbietet das Steuern von Benutzerkonten).
+
+1. Im [Discord Developer Portal](https://discord.com/developers/applications) eine **Anwendung** anlegen → **Bot** → **Reset Token** und das Token kopieren.
+2. Unter **Bot → Privileged Gateway Intents** den **Message Content Intent** einschalten, sonst kommen Nachrichten ohne Text an.
+3. **OAuth2 → URL Generator:** Scope `bot`, Rechte *Kanäle ansehen*, *Nachrichten senden*, *Nachrichtenverlauf lesen*, *Dateien anhängen*. Mit dem erzeugten Link den Bot auf deinen Server einladen.
+4. **ChatAssistant → Konfigurieren → 🎮 Messenger: Discord:** Modul einschalten und das Token eintragen. Es wird beim Speichern geprüft und liegt im privaten Speicher (`.storage/chatassistant.discord_session`).
+
+Der Reiter **Discord** zeigt alle Textkanäle als „#kanal · Server“ und Direktnachrichten an den Bot. Der ✏️-Knopf öffnet eine Direktnachricht mit einer **Benutzer-ID** (Discord: *Einstellungen → Erweitert → Entwicklermodus*, dann Rechtsklick auf die Person → *ID kopieren*); die Person muss einen Server mit dem Bot teilen. Texte über 2000 Zeichen werden aufgeteilt, Dateien bis 10 MB gesendet. Aus Home Assistant heraus wird nie `@everyone` oder eine Rolle angepingt. Discord führt für Bots keinen Lesestatus: Ungelesen-Zähler gelten nur hier, Lesehaken gibt es nicht. Die Suche durchsucht die letzten 1000 Nachrichten des Kanals.
 
 ### Im Chat: Fotos, Sprachnachrichten, Antworten, Suche (seit v2.6.0)
 Gilt für alle Messenger (bei Matrix nur in unverschlüsselten Räumen):

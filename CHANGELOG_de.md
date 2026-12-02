@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.19.0] - 2026-12-02
+
+### ✨ Discord-Modul über einen eigenen Bot
+* Neuer Reiter **Discord**: Textkanäle der Server, auf denen der Bot ist, und Direktnachrichten an ihn – mit Verlauf, Live-Nachrichten, Antworten, Fotos, Dateien und Suche.
+* Ohne Zusatz-Bibliothek: Gateway-Websocket mit Herzschlag und Wiederaufnahme nach Verbindungsabbruch, REST für Verlauf und Senden, Wartezeit bei Discord-Ratenlimit.
+* Einrichtung unter **Konfigurieren → 🎮 Messenger: Discord**; das Token wird beim Speichern geprüft und liegt im privaten Speicher.
+* Sicher: kein `@everyone`- oder Rollen-Ping aus Home Assistant, Anhänge nur vom Discord-CDN, Kanal-IDs werden geprüft. Ein abgelehntes Token zeigt „nicht angemeldet“ statt endlos neu zu verbinden.
+* Lange Texte werden in Stücke à 2000 Zeichen geteilt; Dateien bis 10 MB.
+
+### 🧪 Tests
+* Neue Tests in echtem HA gegen ein nachgebautes Discord (Gateway und REST): Anmeldung, Chatliste, Live-Nachricht, Senden, Aufteilen, Suche, CDN-Schutz, falsches Token, Einstellungsschritt.
+
+---
+
 ## [2.18.1] - 2026-12-02
 
 ### 🐛 Rückmeldung bei Konferenz-Einladungen

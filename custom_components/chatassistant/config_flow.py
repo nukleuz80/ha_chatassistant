@@ -45,6 +45,7 @@ from .const import (
     CONF_CONVERSATION_AGENT,
     CONF_MATRIX_HOMESERVER,
     CONF_MATRIX_USER,
+    CONF_MSG_DISCORD_ENABLED,
     CONF_MSG_MATRIX_ENABLED,
     CONF_MSG_SIGNAL_ENABLED,
     CONF_MSG_TELEGRAM_ENABLED,
@@ -92,6 +93,13 @@ from .const import (
     REMOTE_PROVIDER_TAILSCALE,
 )
 from .messenger.base import MessengerError
+from .messenger.discord import (
+    DiscordApiError,
+    async_check_token as async_discord_check,
+    async_load_session as async_load_discord_session,
+    async_remove_session as async_remove_discord_session,
+    async_save_session as async_save_discord_session,
+)
 from .messenger.matrix import (
     MatrixApiError,
     async_load_session as async_load_matrix_session,
@@ -215,6 +223,7 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 "whatsapp",
                 "signal",
                 "matrix",
+                "discord",
             ]
         )
 
@@ -532,6 +541,60 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
         )
         return self.async_show_form(
             step_id="matrix", data_schema=schema, errors=errors
+        )
+
+    async def async_step_discord(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Discord module: a bot of your own (v2.19.0)."""
+        errors: dict[str, str] = {}
+        current = {**self.config_entry.data, **self.config_entry.options}
+        session = await async_load_discord_session(self.hass)
+
+        if user_input is not None:
+            enabled = bool(user_input[CONF_MSG_DISCORD_ENABLED])
+            token = str(user_input.get("discord_token") or "").strip()
+            if user_input.get("discord_forget"):
+                await async_remove_discord_session(self.hass)
+                return self._save({CONF_MSG_DISCORD_ENABLED: False})
+            if not enabled:
+                return self._save({CONF_MSG_DISCORD_ENABLED: False})
+            if session and not token:
+                return self._save({CONF_MSG_DISCORD_ENABLED: True})
+            if not token:
+                errors["base"] = "discord_missing_token"
+            else:
+                try:
+                    new_session = await async_discord_check(self.hass, token)
+                except DiscordApiError as err:
+                    errors["base"] = (
+                        "discord_invalid_token"
+                        if err.status in (401, 403)
+                        else "discord_cannot_connect"
+                    )
+                except MessengerError:
+                    errors["base"] = "discord_cannot_connect"
+                else:
+                    await async_save_discord_session(self.hass, new_session)
+                    return self._save({CONF_MSG_DISCORD_ENABLED: True})
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_MSG_DISCORD_ENABLED,
+                    default=current.get(CONF_MSG_DISCORD_ENABLED, False),
+                ): bool,
+                vol.Optional("discord_token", default=""): _PASSWORD_SELECTOR,
+                vol.Optional("discord_forget", default=False): bool,
+            }
+        )
+        return self.async_show_form(
+            step_id="discord",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={
+                "bot": (session or {}).get("bot_name") or "–",
+            },
         )
 
     async def async_step_signal(
