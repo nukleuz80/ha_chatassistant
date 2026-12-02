@@ -1161,10 +1161,10 @@ class ConsentDialog {
       <div class="call-modal">
         <div class="pulse-ring"><ha-icon icon="mdi:phone-outgoing"></ha-icon></div>
         <div class="call-modal-title">
-          Rufe an: ${peerName}...
+          Anruf an ${peerName} …
         </div>
         <div class="call-modal-caller">
-          Warte auf Bestätigung des Gesprächspartners...
+          Es klingelt – warte, bis jemand abnimmt.
         </div>
         <div style="margin-top: 20px;">
           <button id="btnCancelCall" class="btn-danger">
@@ -5074,7 +5074,7 @@ class ChatAssistantCard extends HTMLElement {
               <div class="chat-bottom">
                 <input type="file" id="fileInput" accept="image/*" style="display: none;" />
                 <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto aufnehmen / senden" aria-label="Foto aufnehmen / senden"><ha-icon icon="mdi:camera"></ha-icon></button>
-                <input type="text" id="chatInput" placeholder="Nachricht an alle schreiben..." />
+                <input type="text" id="chatInput" placeholder="Nachricht an alle …" />
                 <button id="btnSend" class="btn-video" style="padding: 7px 11px;" title="Senden" aria-label="Senden"><ha-icon icon="mdi:send"></ha-icon></button>
               </div>
             </div>
@@ -5121,7 +5121,7 @@ class ChatAssistantCard extends HTMLElement {
               <div class="chat-bottom">
                 <input type="file" id="fileInput" accept="image/*" style="display: none;" />
                 <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto aufnehmen / senden" aria-label="Foto aufnehmen / senden"><ha-icon icon="mdi:camera"></ha-icon></button>
-                <input type="text" id="chatInput" placeholder="Nachricht schreiben..." />
+                <input type="text" id="chatInput" placeholder="Nachricht …" />
                 <button id="btnSend" class="btn-video" style="padding: 7px 11px;" title="Senden" aria-label="Senden"><ha-icon icon="mdi:send"></ha-icon></button>
               </div>
             </div>
