@@ -4466,7 +4466,7 @@ class ChatAssistantCard extends HTMLElement {
             ` : (this._callHistory || []).map((h) => {
               const d = new Date(h.timestamp);
               const dateStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-              const dayStr = d.toLocaleDateString([], { day: '2-digit', month: '2-digit' });
+              const dayStr = caMsgDayLabel(d);
               let statusLabel = 'Angenommen';
               if (h.status === 'missed') statusLabel = 'Verpasst';
               else if (h.status === 'rejected') statusLabel = 'Abgelehnt';
@@ -4495,7 +4495,7 @@ class ChatAssistantCard extends HTMLElement {
                           ${this._escape(h.peerName)}
                         </div>
                         <div style="font-size: 0.74rem; color: var(--ca-subtext); margin-top: 2px;">
-                          ${dayStr} um ${dateStr} ${h.duration > 0 ? `• ${h.duration}s` : ''}
+                          ${dayStr} um ${dateStr} ${h.duration > 0 ? `• ${caDuration(h.duration)}` : ''}
                         </div>
                       </div>
                     </div>
@@ -5229,6 +5229,17 @@ function caMsgDayLabel(date) {
   if (diff === 0) return 'Heute';
   if (diff === 1) return 'Gestern';
   return date.toLocaleDateString('de-DE', { weekday: diff < 7 ? 'long' : undefined, day: '2-digit', month: '2-digit', year: diff > 300 ? 'numeric' : undefined });
+}
+
+/** Call length for the history: "42 s", "3:05 Min.", "1:02:09 Std." (v2.11.19). */
+function caDuration(seconds) {
+  const t = Math.max(0, Math.round(Number(seconds) || 0));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const s = String(t % 60).padStart(2, '0');
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${s} Std.`;
+  if (m > 0) return `${m}:${s} Min.`;
+  return `${t} s`;
 }
 
 function caMsgTime(iso, withDate) {
