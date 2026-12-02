@@ -5203,6 +5203,9 @@ function caMsgHighlight(text, query) {
 const CA_MSG_MEDIA_LABELS = { photo: '📷 Foto', sticker: '🙂 Sticker', voice: '🎤 Sprachnachricht', video: '🎬 Video', audio: '🎵 Audio', document: '📎 Datei', other: '📎 Anhang' };
 const CA_MSG_UPLOAD_MAX = 15 * 1024 * 1024;
 const CA_MSG_REC_MAX_MS = 5 * 60 * 1000;
+// Same limits as the server (websocket_messenger MAX_TEXT, views _MAX_CAPTION)
+const CA_MSG_TEXT_MAX = 4096;
+const CA_MSG_CAPTION_MAX = 1024;
 
 function caMsgInitials(name) {
   const parts = String(name || '?').trim().split(/\s+/).filter(Boolean);
@@ -5543,6 +5546,13 @@ class ChatAssistantMessenger extends HTMLElement {
     const input = this.shadowRoot.querySelector('textarea');
     const text = (input.value || '').trim();
     if (!chat || this._sending) return;
+    const max = this._attach ? CA_MSG_CAPTION_MAX : CA_MSG_TEXT_MAX;
+    if (text.length > max) {
+      this._toast(this._attach
+        ? `Die Bildunterschrift ist zu lang: ${text.length} von höchstens ${max} Zeichen.`
+        : `Die Nachricht ist zu lang: ${text.length} von höchstens ${max} Zeichen. Teile sie bitte auf.`);
+      return;
+    }
     if (this._attach) {
       const file = this._attach;
       const ok = await this._upload(file, { caption: text });
