@@ -1117,12 +1117,12 @@ class ConsentDialog {
   static renderIncomingCall(callerName, callMode) {
     const isVideo = callMode === 'video';
     return `
-      <div class="call-modal">
-        <div class="pulse-ring ring-active"><ha-icon icon="mdi:bell-ring"></ha-icon></div>
-        <div class="call-modal-title">
+      <div class="call-modal" role="alertdialog" aria-labelledby="callModalTitle" aria-describedby="callModalCaller">
+        <div class="pulse-ring ring-active" aria-hidden="true"><ha-icon icon="mdi:bell-ring"></ha-icon></div>
+        <div class="call-modal-title" id="callModalTitle">
           Eingehender ${isVideo ? 'Videoanruf' : 'Sprachanruf'}!
         </div>
-        <div class="call-modal-caller">
+        <div class="call-modal-caller" id="callModalCaller">
           von <strong>${callerName}</strong>
         </div>
         <div class="consent-buttons">
@@ -5189,6 +5189,13 @@ class ChatAssistantCard extends HTMLElement {
       if (aBtn) aBtn.onclick = () => this._acceptCall(false);
       const rBtn = this.shadowRoot.getElementById('btnReject');
       if (rBtn) rBtn.onclick = () => this._rejectCall();
+      // Keyboard and screen reader users land on "answer" – unless they are
+      // busy typing somewhere else on the dashboard (v2.11.35)
+      const answer = vBtn || aBtn;
+      const active = document.activeElement;
+      if (answer && (!active || active === document.body || active === this)) {
+        try { answer.focus({ preventScroll: true }); } catch (e) { /* old browsers */ }
+      }
 
       container.querySelectorAll('.chip-btn').forEach((btn) => {
         btn.onclick = () => {
