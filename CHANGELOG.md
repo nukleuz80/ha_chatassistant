@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.34] - 2026-12-02
+
+### 🐛 Bug fixes
+* **Room call to someone who already left:** if the friend left the room while it was still ringing (tab closed, room left), it kept ringing until the time limit. The call now ends at once with "Kumpel ist nicht mehr im Raum." Ongoing calls are not affected.
+
+---
+
 ## [2.11.33] - 2026-12-02
 
 ### 🐛 Bug fixes

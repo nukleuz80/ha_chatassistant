@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.34] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **Raum-Anruf an jemanden, der schon weg ist:** Verließ der Kumpel den Raum, während es noch klingelte (Tab geschlossen, Raum verlassen), klingelte es trotzdem bis zum Zeitlimit weiter. Jetzt endet der Anruf sofort mit „Kumpel ist nicht mehr im Raum.“ Laufende Gespräche bleiben davon unberührt.
+
+---
+
 ## [2.11.33] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen
