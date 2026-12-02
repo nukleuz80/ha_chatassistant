@@ -3415,7 +3415,8 @@ class ChatAssistantCard extends HTMLElement {
             background: var(--ca-green);
           }
 
-          .indicator.busy { background: var(--ca-red); }
+          .indicator.busy { background: var(--ca-amber); }
+          .indicator.dnd { background: var(--ca-red); }
           .indicator.offline { background: #6b7280; }
 
           .remote-pill {
@@ -4295,7 +4296,7 @@ class ChatAssistantCard extends HTMLElement {
         ${this._currentTab === 'chats' && this._messengerAvailable ? '<div id="caMessengerSlot"></div>' : this._currentTab === 'stations' || (this._currentTab === 'chats') ? `
           <div class="station-list">
             <div style="display: flex; justify-content: flex-end; margin-bottom: 4px;">
-              <button id="btnOpenAudioModal" style="background: none; border: none; color: var(--ca-primary); font-size: 0.75rem; cursor: pointer; padding: 0;">
+              <button id="btnOpenAudioModal" style="background: none; border: none; color: var(--ca-primary); font-size: 0.75rem; font-weight: 600; cursor: pointer; padding: 0 4px; min-height: 40px; display: inline-flex; align-items: center; gap: 4px; --mdc-icon-size: 18px;">
                 <ha-icon icon="mdi:tune-vertical"></ha-icon> Mikrofon & Ton testen
               </button>
             </div>
@@ -4386,7 +4387,7 @@ class ChatAssistantCard extends HTMLElement {
             ` : this._stations.map((s) => `
               <div class="station-card">
                 <div class="station-left">
-                  <div class="indicator ${s.status !== 'idle' ? 'busy' : (s.last_seen > 0 ? '' : 'offline')}"></div>
+                  <div class="indicator ${this._stationState(s).cls}"></div>
                   <div>
                     <div style="font-weight: 600; display: flex; align-items: center; gap: 6px;">
                       ${this._escape(s.name)}
@@ -4400,7 +4401,7 @@ class ChatAssistantCard extends HTMLElement {
                       })() : ''}
                     </div>
                     <div style="font-size: 0.75rem; color: var(--ca-subtext);">
-                      ${(s.dnd || s.status === 'dnd') ? 'Bitte nicht stören aktiv' : (s.status === 'idle' ? (s.last_seen > 0 ? (s.is_remote ? 'Remote Online' : 'Bereit') : 'Nicht erreichbar') : 'Im Gespräch')}
+                      ${this._stationState(s).text}
                     </div>
                   </div>
                 </div>
@@ -5157,6 +5158,16 @@ class ChatAssistantCard extends HTMLElement {
         };
       }
     }
+  }
+
+  /** Dot colour and status line of a station in the list (v2.11.18). */
+  _stationState(s) {
+    if (s.dnd || s.status === 'dnd') return { cls: 'dnd', text: 'Bitte nicht stören aktiv' };
+    if (s.status === 'ringing') return { cls: 'busy', text: 'Klingelt gerade' };
+    if (s.status === 'conference') return { cls: 'busy', text: 'In der Hauskonferenz' };
+    if (s.status && s.status !== 'idle') return { cls: 'busy', text: 'Im Gespräch' };
+    if (!(s.last_seen > 0)) return { cls: 'offline', text: 'Nicht erreichbar' };
+    return { cls: '', text: s.is_remote ? 'Remote Online' : 'Bereit' };
   }
 
   _escape(text) {
