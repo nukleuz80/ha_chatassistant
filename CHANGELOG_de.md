@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.9] - 2026-12-02
+
+### 🎨 Design & Bedienung
+* **Einheitliche Symbole:** Sprachnachrichten, Videos und Dateien im Messenger, der Raumstatus und die Hauskonferenz-Zeile nutzen jetzt MDI-Symbole statt Emojis (🎤 ✅ ⏳ 🟢 ⬇).
+* **„Verbindung prüfen“** zeigt das Ergebnis als Hinweis. Der Knopf behält Symbol und Text; vorher wurde er überschrieben, und ein Partnername mit „&“ erschien als „&amp;amp;“.
+* „1 Station im Gespräch“ statt „1 Station(en)“.
+
+---
+
 ## [2.11.8] - 2026-12-02
 
 ### 🔒 Datenschutz

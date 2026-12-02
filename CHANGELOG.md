@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.9] - 2026-12-02
+
+### 🎨 Design & usability
+* **Consistent icons:** voice messages, videos and files in the messenger, the room status and the house conference line now use MDI icons instead of emoji (🎤 ✅ ⏳ 🟢 ⬇).
+* **"Check connection"** shows the result as a notice. The button keeps its icon and text; it used to be overwritten, and a partner name with "&" showed as "&amp;amp;".
+* "1 station in the call" instead of "1 station(s)" (card texts are German).
+
+---
+
 ## [2.11.8] - 2026-12-02
 
 ### 🔒 Privacy
