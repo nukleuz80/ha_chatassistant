@@ -2501,6 +2501,8 @@ class ChatAssistantCard extends HTMLElement {
     if (event.callee_id && this._call.peerId === 'all') {
       // Ring-all call: talk to the station that picked up from now on
       this._call.peerId = event.callee_id;
+      const picked = (this._stations || []).find((st) => st.station_id === event.callee_id);
+      if (picked && picked.name) this._call.peerName = picked.name;
     }
     try {
       await this._webrtc.handleAnswer(event.sdp);

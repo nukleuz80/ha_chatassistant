@@ -1619,6 +1619,13 @@ class SessionManager:
         station = self.get_station(sender_id)
         if station and station.conference_id:
             return f"conf:{station.conference_id}"
+        if (
+            target_id == "all"
+            and station
+            and station.current_peer_id not in (None, "all")
+        ):
+            # Ring-all call that someone picked up: file it under that pair
+            target_id = station.current_peer_id
         return self._get_pair_key(sender_id, target_id)
 
     @callback

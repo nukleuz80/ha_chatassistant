@@ -488,6 +488,7 @@ async def ws_transcript_get(
         vol.Required("filename"): cv.string,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_transcript_delete(
     hass: HomeAssistant,
