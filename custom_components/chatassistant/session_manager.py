@@ -1542,6 +1542,7 @@ class SessionManager:
         peer_id = station.current_peer_id
         if peer_id == "all":
             # Unanswered ring-all call: release every station still ringing
+            self._session_transcripts.pop(self._get_pair_key(client_id, "all"), None)
             station.status = STATUS_IDLE
             station.current_peer_id = None
             for other in self._stations.values():
@@ -1613,6 +1614,11 @@ class SessionManager:
         )
 
         self.broadcast_station_list()
+
+    def _in_call(self, sender_id: str) -> bool:
+        """Only lines spoken or typed during a call or conference are kept."""
+        station = self.get_station(sender_id)
+        return bool(station and (station.conference_id or station.current_peer_id))
 
     def _transcript_key(self, sender_id: str, target_id: str) -> str:
         """Where a line of a call belongs: the pair, or the whole conference."""
@@ -1792,9 +1798,9 @@ class SessionManager:
                     },
                 )
 
-        if text:
-            station = self.get_station(sender_id)
-            sender_name = station.name if station else sender_id
+        station = self.get_station(sender_id)
+        sender_name = station.name if station else sender_id
+        if text and self._in_call(sender_id):
             pair_key = self._transcript_key(sender_id, target_id)
             if pair_key not in self._session_transcripts:
                 self._session_transcripts[pair_key] = []
@@ -1802,6 +1808,7 @@ class SessionManager:
                 {"sender": sender_name, "text": text.strip(), "time": timestamp}
             )
 
+        if text:
             if self.telegram_enabled:
                 self.hass.async_create_task(
                     self.async_send_telegram_message(text, sender_name)
@@ -1822,7 +1829,7 @@ class SessionManager:
         station = self.get_station(sender_id)
         sender_name = station.name if station else sender_id
 
-        if text and is_final:
+        if text and is_final and self._in_call(sender_id):
             pair_key = self._transcript_key(sender_id, target_id)
             if pair_key not in self._session_transcripts:
                 self._session_transcripts[pair_key] = []
