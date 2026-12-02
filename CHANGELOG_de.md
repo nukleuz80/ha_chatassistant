@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.53] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **Raum-Code zeigte „verbunden“, obwohl nichts ankam:** Der öffentliche Vermittler 0.peerjs.com trennt zurzeit jeden, der eine Nachricht an den Partner schickt. Die Karte erkennt das jetzt nach zwei Versuchen und zeigt „Vermittlung gestört“ (Startseite und Einstellungen) mit einem Hinweis, statt still alle 10 Sekunden neu zu verbinden. Sobald der Partner wieder erreichbar ist, verschwindet die Meldung.
+
+### 🧪 Tests
+* Echte-HA-Tests unter `tests/ha`: Mitschreiben über Websockets, Rechte, echte Sprache durch das Stream-Protokoll (Vosk), WhatsApp (WAHA) und Signal gegen nachgebaute Gateways.
+
+---
+
 ## [2.11.52] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen

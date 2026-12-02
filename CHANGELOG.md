@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.53] - 2026-12-02
+
+### 🐛 Bug fixes
+* **Room code showed "connected" although nothing arrived:** the public broker 0.peerjs.com currently drops anyone who sends a message to the partner. The card now detects this after two attempts and shows "Vermittlung gestört" (start page and settings) with a notice instead of silently reconnecting every 10 seconds. The notice clears as soon as the partner is reachable again.
+
+### 🧪 Tests
+* Real Home Assistant tests in `tests/ha`: transcription over websockets, permissions, real speech through the streaming protocol (Vosk), WhatsApp (WAHA) and Signal against fake gateways.
+
+---
+
 ## [2.11.52] - 2026-12-02
 
 ### 🐛 Bug fixes

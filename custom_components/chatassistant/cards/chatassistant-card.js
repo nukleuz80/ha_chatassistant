@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.11.52
+ * Version: 2.11.53
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -633,6 +633,8 @@ class RoomSignalingClient {
 
     this._idTaken = false;
     this._partnerSeenAt = null;
+    this._sentSinceOpen = false;
+    this._openedAt = 0;
     this._role = safeGetStorage(`ca_role_${this._roomId}`, null);
     if (!this._role) {
       this._role = '1';
@@ -649,6 +651,7 @@ class RoomSignalingClient {
       this._ws = new WebSocket(wsUrl);
 
       this._ws.onopen = () => {
+        this._openedAt = Date.now();
         console.log(`[ChatAssistant Room] Verbunden mit Raum '${this._roomId}' als '${this._myPeerId}'`);
         this._heartbeatInterval = setInterval(() => {
           if (this._ws && this._ws.readyState === WebSocket.OPEN) {
@@ -687,6 +690,14 @@ class RoomSignalingClient {
       this._ws.onclose = () => {
         if (this._ws !== socket) return; // replaced or closed on purpose
         if (this._idTaken) return; // reconnecting would be refused again
+        // The public broker drops the sender instead of relaying (seen
+        // 02.12.2026): report it rather than looking connected (v2.11.53)
+        if (this._sentSinceOpen && this._openedAt && Date.now() - this._openedAt < 20000) {
+          this._quickCloses = (this._quickCloses || 0) + 1;
+          if (this._quickCloses === 2) {
+            this._onEvent({ event_type: 'room_error', roomId: this._roomId, reason: 'relay_broken' });
+          }
+        }
         if (this._heartbeatInterval) clearInterval(this._heartbeatInterval);
         this._heartbeatInterval = null;
         if (this._reconnectTimer) clearTimeout(this._reconnectTimer);
@@ -718,7 +729,10 @@ class RoomSignalingClient {
       }
       return;
     }
-    if (msg.src && msg.src === this._partnerPeerId) this._partnerSeenAt = Date.now();
+    if (msg.src && msg.src === this._partnerPeerId) {
+      this._partnerSeenAt = Date.now();
+      this._quickCloses = 0;
+    }
 
     if (msg.type === 'PING') {
       this.sendSignal('PONG', { senderName: this._myName });
@@ -792,6 +806,7 @@ class RoomSignalingClient {
 
   sendSignal(type, payload = {}) {
     if (!this._ws || this._ws.readyState !== WebSocket.OPEN) return;
+    this._sentSinceOpen = true;
     const msg = {
       type,
       src: this._myPeerId,
@@ -2156,6 +2171,7 @@ class ChatAssistantCard extends HTMLElement {
     this._roomName = safeGetStorage('chatassistant_room_name', 'Kumpel (Raum)');
     this._roomClient = null;
     this._roomPartnerOnline = false;
+    this._roomRelayBroken = false;
     this._isRoomModalOpen = false;
 
     this._isDnd = safeGetStorage(`chatassistant_dnd_${this._stationId}`, 'false') === 'true';
@@ -2488,7 +2504,9 @@ class ChatAssistantCard extends HTMLElement {
           || (event.partnerName && event.partnerName !== this._roomPartnerName);
         this._roomPartnerOnline = true;
         if (event.partnerName) this._roomPartnerName = event.partnerName;
-        if (changed && !this._call) this._updateView();
+        const wasBroken = this._roomRelayBroken;
+        this._roomRelayBroken = false;
+        if ((changed || wasBroken) && !this._call) this._updateView();
         break;
       }
 
@@ -2507,6 +2525,11 @@ class ChatAssistantCard extends HTMLElement {
       case 'room_error':
         if (event.reason === 'id_taken') {
           caToast(this.shadowRoot, 'Diese Seite ist im Raum schon belegt (anderer Tab oder anderes Gerät). Schließe den anderen oder tausche in den Raum-Optionen die Seite.', 'error', 9000);
+        } else if (event.reason === 'relay_broken' && !this._roomRelayBroken) {
+          this._roomRelayBroken = true;
+          this._roomPartnerOnline = false;
+          caToast(this.shadowRoot, 'Die Raum-Vermittlung (0.peerjs.com) leitet gerade keine Nachrichten weiter. Anrufe über den Raum-Code sind im Moment nicht möglich.', 'error', 9000);
+          if (!this._call) this._updateView();
         }
         break;
 
@@ -3712,7 +3735,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.11.52',
+      version: '2.11.53',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -5497,10 +5520,10 @@ class ChatAssistantCard extends HTMLElement {
     const n = this._activeConferenceParticipants || 0;
     const roomPartner = this._roomId ? `
       <div class="ca-row room">
-        <div class="indicator ${this._roomPartnerOnline ? '' : 'offline'}"></div>
+        <div class="indicator ${this._roomPartnerOnline ? '' : (this._roomRelayBroken ? 'busy' : 'offline')}"></div>
         <div class="ca-row-main">
           <div class="ca-row-name">${this._escape(this._roomName || 'Kumpel (Raum)')} <span class="room-pill"><ha-icon class="ca-i" icon="mdi:key-variant"></ha-icon> Raum</span></div>
-          <div class="ca-row-sub">${this._roomPartnerOnline ? 'Im Raum und bereit' : 'Wartet auf den Partner …'}</div>
+          <div class="ca-row-sub">${this._roomPartnerOnline ? 'Im Raum und bereit' : (this._roomRelayBroken ? 'Vermittlung gestört' : 'Wartet auf den Partner …')}</div>
         </div>
         <div class="ca-row-actions">
           <button class="ca-icon-btn" id="btnCallRoomAudio" title="Sprachanruf" aria-label="Sprachanruf an ${this._escape(this._roomName || 'Kumpel')}"><ha-icon icon="mdi:phone"></ha-icon></button>
@@ -5707,7 +5730,7 @@ class ChatAssistantCard extends HTMLElement {
       <div class="ca-set-group">
         <div class="ca-set-row">
           <ha-icon icon="mdi:shield-key-outline"></ha-icon>
-          <div class="ca-set-text"><div>Raum-Code</div><small>${this._roomId ? `${this._escape(this._roomName || 'Kumpel')} · ${this._roomPartnerOnline ? 'verbunden' : 'wartet'}` : 'Anonym mit Freunden verbinden, ohne URL oder IP'}</small></div>
+          <div class="ca-set-text"><div>Raum-Code</div><small>${this._roomId ? `${this._escape(this._roomName || 'Kumpel')} · ${this._roomPartnerOnline ? 'verbunden' : (this._roomRelayBroken ? 'Vermittlung gestört' : 'wartet')}` : 'Anonym mit Freunden verbinden, ohne URL oder IP'}</small></div>
           <button class="chip-btn" id="btnOpenRoomModal">${this._roomId ? 'Verwalten' : 'Einrichten'}</button>
         </div>
         ${remote ? `
@@ -8094,7 +8117,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.11.52 geladen ',
+    '%c CHATASSISTANT %c v2.11.53 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );
