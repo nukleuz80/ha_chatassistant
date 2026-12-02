@@ -2261,7 +2261,7 @@ class ChatAssistantCard extends HTMLElement {
   _onRoomSignalingEvent(event) {
     switch (event.event_type) {
       case 'room_connected':
-        this._updateView();
+        if (!this._call) this._updateView();
         break;
 
       case 'room_partner_online': {
@@ -2360,7 +2360,8 @@ class ChatAssistantCard extends HTMLElement {
         if (event.stations) {
           this._stations = event.stations.filter((s) => s.station_id !== this._stationId);
         }
-        this._updateView();
+        // Also sent after a reconnect, possibly mid-call: keep the call view (v2.11.40)
+        if (!this._call) this._updateView();
         break;
 
       case 'stations_updated':
