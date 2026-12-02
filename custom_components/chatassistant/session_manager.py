@@ -81,6 +81,7 @@ from .const import (
     MODE_VIDEO,
     REMOTE_STATION_PREFIX,
     SNAPSHOT_MAX_BYTES,
+    SIGNAL_FRIENDS_UPDATED,
     SIGNAL_STATION_UPDATED,
     SIGNAL_SUMMARY_UPDATED,
     STATUS_CONNECTED,
@@ -2489,6 +2490,8 @@ class SessionManager:
                 station.remote_url = friend.url
                 station.user_id = friend.owner
         self.broadcast_station_list()
+        # Online sensors per friend come and go with the friends (v2.20.0)
+        async_dispatcher_send(self.hass, SIGNAL_FRIENDS_UPDATED)
 
     async def _async_ping_friends(self, _now: Any = None) -> None:
         """Ask every friend at once whether it is reachable."""

@@ -99,7 +99,8 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Bug** | **Own name badge shows the user name (e.g. "iPhone (Alex)")** | Card | `v2.13.2` | ✅ Done |
 | **P2 – Feature** | **Own tab per messenger (Telegram, WhatsApp, Signal, Matrix) instead of "Chats"** | Card | `v2.13.3` | ✅ Done |
 | **P2 – Transcription** | **Test transcription on real devices** | Captions in the Android/iOS app, Firefox and on the wall tablet in a real call (echo, volume, latency) | – | 🔴 Open |
-| **P3 – Messenger** | **Matrix: encrypted rooms** | E2EE with a crypto store (vodozemac/matrix-nio), device verification | – | 🔴 Open |
+| **P3 – Feature** | **Online sensor per friend** | Connectivity sensor per friend for automations and dashboards (personal ones start disabled) | – | ✅ Done `v2.20.0` |
+| **P3 – Messenger** | **Matrix: encrypted rooms** | E2EE with a crypto store (vodozemac/matrix-nio), device verification | – | ⏸ Deferred (12/2, on request) |
 | **P3 – Messenger** | **Discord bot module** | Own module through a Discord bot (alternative to the Matrix bridge) | – | ✅ Done `v2.19.0` |
 | **P3 – Alexa** | **Echo Show support via a smart home skill** | Show the call picture on the Echo Show through the Alexa camera interface (WebRTC), ideally with talking through the Echo microphone; Amazon does not hand out the Echo's own camera. First check whether custom skills may talk back | – | ⏸️ On hold |
 | **P2 – Feature** | **Friends list: save external partners and call them again** | Stage 1 (friends by invite code, personal/shared, any number of remote partners), stage 2 (room friends), stage 3 (friends in the house conference), stage 4 (QR code), chat/subtitles for guests and invite feedback done (details section 12) | `v2.18.1` | ✅ Done |

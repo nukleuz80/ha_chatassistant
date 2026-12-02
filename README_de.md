@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.19.1-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.20.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -397,6 +397,7 @@ Die Entitäts-IDs richten sich nach der Sprache, die Home Assistant bei der Einr
 | `sensor.chatassistant_hub_aktive_gesprache` | Sensor | Anzahl aktuell laufender Gespräche im Haus. |
 | `sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung` | Sensor | Text der letzten KI-Gesprächszusammenfassung (Attribute: `caller`, `transcript`, `agent_used`, `timestamp`). |
 | `binary_sensor.chatassistant_hub_anruf_klingelt` | Binary Sensor | Schaltet auf `on`, wenn aktuell ein Anruf im Haus eingeht (ideal für Automations-Gongs). |
+| `binary_sensor.chatassistant_hub_<name>_online` | Binary Sensor (Verbindung) | Seit v2.20.0 einer pro Freund mit eigenem Home Assistant: `on`, wenn er bei der letzten Prüfung (alle 5 Minuten) erreichbar war. Attribute `last_seen`, `last_talked`, `in_call`, `shared`. Sensoren persönlicher Freunde sind anfangs deaktiviert, weil Entitäten für alle Benutzer sichtbar sind; einschalten unter Einstellungen → Entitäten. Umbenennen ändert den Namen, die Entitäts-ID bleibt; Entfernen des Freundes entfernt den Sensor. Raum-Freunde haben keinen Online-Status. |
 
 ### Dienste (Services)
 

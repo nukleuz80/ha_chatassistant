@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.20.0] - 2026-12-02
+
+### ✨ Online sensor per friend
+* Every friend with their own Home Assistant gets a connectivity sensor "<name> online" – for automations like "tell me when grandma is reachable again" or for the dashboard.
+* Attributes: last reachable, last talked, in a call right now, shared/personal. Address and secret are not in the attributes.
+* Personal friends: the sensor starts disabled because entities are visible to all users.
+* Sensors come and go with the friends, also when a friend was removed while Home Assistant was off. Renaming keeps the entity id.
+* `strings.json` (English source) had German sensor names; fixed.
+
+### 🧪 Tests
+* New test in real HA: shared/personal/room friend, a check turns the sensor `on`, renaming, removing.
+
+---
+
 ## [2.19.1] - 2026-12-02
 
 ### 🎨 Colours from the theme

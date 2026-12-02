@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.20.0] - 2026-12-02
+
+### ✨ Online-Sensor pro Freund
+* Jeder Freund mit eigenem Home Assistant bekommt einen Verbindungs-Sensor „<Name> online“ – für Automationen wie „Sag Bescheid, wenn Oma wieder erreichbar ist“ oder fürs Dashboard.
+* Attribute: zuletzt erreichbar, zuletzt gesprochen, gerade im Gespräch, gemeinsam/persönlich. Adresse und Geheimnis stehen nicht in den Attributen.
+* Persönliche Freunde: Sensor anfangs deaktiviert, weil Entitäten für alle Benutzer sichtbar sind.
+* Sensoren kommen und gehen mit den Freunden, auch wenn ein Freund entfernt wurde, während Home Assistant aus war. Umbenennen behält die Entitäts-ID.
+* `strings.json` (englische Quelle) hatte deutsche Sensornamen; korrigiert.
+
+### 🧪 Tests
+* Neuer Test in echtem HA: gemeinsamer/persönlicher/Raum-Freund, Prüfung macht den Sensor `on`, Umbenennen, Entfernen.
+
+---
+
 ## [2.19.1] - 2026-12-02
 
 ### 🎨 Farben aus dem Theme

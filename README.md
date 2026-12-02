@@ -5,7 +5,7 @@
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
 **Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.19.1-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.20.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
@@ -397,6 +397,7 @@ Entity IDs follow the language Home Assistant had when the integration was set u
 | `sensor.chatassistant_hub_active_calls` | Sensor | Count of currently active calls in the home. |
 | `sensor.chatassistant_hub_last_ai_call_summary` | Sensor | Text of the most recent AI summary (attributes: `caller`, `transcript`, `agent_used`, `timestamp`). |
 | `binary_sensor.chatassistant_hub_call_ringing` | Binary Sensor | Turns `on` while an incoming call is ringing (ideal for automation chimes). |
+| `binary_sensor.chatassistant_hub_<name>_online` | Binary Sensor (connectivity) | Since v2.20.0 one per friend with their own Home Assistant: `on` when it answered the last check (every 5 minutes). Attributes `last_seen`, `last_talked`, `in_call`, `shared`. Sensors of personal friends start disabled because entities are visible to all users; enable them under Settings → Entities. Renaming changes the name, the entity id stays; removing the friend removes the sensor. Room friends have no online state. |
 
 ### Services
 

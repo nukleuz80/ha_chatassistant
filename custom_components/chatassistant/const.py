@@ -19,6 +19,7 @@ MODE_AUDIO = "audio"
 
 # Events & Signals
 SIGNAL_STATION_UPDATED = f"{DOMAIN}_station_updated"
+SIGNAL_FRIENDS_UPDATED = f"{DOMAIN}_friends_updated"
 SIGNAL_CALL_STATE = f"{DOMAIN}_call_state"
 SIGNAL_SUMMARY_UPDATED = f"{DOMAIN}_summary_updated"
 

@@ -239,18 +239,21 @@
   "entity": {
     "sensor": {
       "online_stations": {
-        "name": "Verbundene Stationen"
+        "name": "Online stations"
       },
       "active_calls": {
-        "name": "Aktive Gespräche"
+        "name": "Active calls"
       },
       "last_call_summary": {
-        "name": "Letzte KI-Gesprächszusammenfassung"
+        "name": "Last AI call summary"
       }
     },
     "binary_sensor": {
       "ringing": {
-        "name": "Klingelsignal"
+        "name": "Call ringing"
+      },
+      "friend_online": {
+        "name": "{name} online"
       }
     }
   },

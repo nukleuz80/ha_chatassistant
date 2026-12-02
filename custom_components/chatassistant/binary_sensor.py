@@ -1,17 +1,29 @@
 """Binary sensor platform for ChatAssistant."""
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
-from homeassistant.components.binary_sensor import BinarySensorEntity
+from homeassistant.components.binary_sensor import (
+    BinarySensorDeviceClass,
+    BinarySensorEntity,
+)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.loader import async_get_loaded_integration
 
-from .const import DOMAIN, SIGNAL_STATION_UPDATED, STATUS_RINGING
+from .const import (
+    DOMAIN,
+    SIGNAL_FRIENDS_UPDATED,
+    SIGNAL_STATION_UPDATED,
+    STATUS_IDLE,
+    STATUS_RINGING,
+)
+from .friends import Friend
 from .session_manager import SessionManager
 
 
@@ -23,6 +35,52 @@ async def async_setup_entry(
     """Set up ChatAssistant binary sensors from a config entry."""
     manager: SessionManager = hass.data[DOMAIN]["session_manager"]
     async_add_entities([ChatAssistantRingingBinarySensor(manager, entry.entry_id)])
+
+    # One "online" sensor per friend with its own Home Assistant (v2.20.0)
+    prefix = f"{entry.entry_id}_friend_"
+    known: dict[str, FriendOnlineBinarySensor] = {}
+
+    async def _rename(old: FriendOnlineBinarySensor, friend: Friend) -> None:
+        # The translated name is fixed once added: add it again, the
+        # registry keeps its entity id and settings
+        await old.async_remove()
+        new = FriendOnlineBinarySensor(manager, entry.entry_id, friend)
+        known[friend.friend_id] = new
+        async_add_entities([new])
+
+    @callback
+    def _sync_friends() -> None:
+        friends = {
+            f.friend_id: f for f in manager.friends.friends.values() if f.kind == "ha"
+        }
+        new: list[FriendOnlineBinarySensor] = []
+        for friend_id, friend in friends.items():
+            current = known.get(friend_id)
+            if current is None:
+                current = FriendOnlineBinarySensor(manager, entry.entry_id, friend)
+                known[friend_id] = current
+                new.append(current)
+            elif current.friend_name != friend.name and current.hass is not None:
+                current.friend_name = friend.name
+                entry.async_create_background_task(
+                    hass, _rename(current, friend), "chatassistant_friend_sensor_rename"
+                )
+        if new:
+            async_add_entities(new)
+        registry = er.async_get(hass)
+        for reg_entry in er.async_entries_for_config_entry(registry, entry.entry_id):
+            if not reg_entry.unique_id.startswith(prefix):
+                continue
+            friend_id = reg_entry.unique_id.removeprefix(prefix)
+            if friend_id not in friends:
+                # Friend removed (also while Home Assistant was off)
+                known.pop(friend_id, None)
+                registry.async_remove(reg_entry.entity_id)
+
+    _sync_friends()
+    entry.async_on_unload(
+        async_dispatcher_connect(hass, SIGNAL_FRIENDS_UPDATED, _sync_friends)
+    )
 
 
 class ChatAssistantRingingBinarySensor(BinarySensorEntity):
@@ -79,3 +137,66 @@ class ChatAssistantRingingBinarySensor(BinarySensorEntity):
     def _handle_update(self) -> None:
         """Handle state update from SessionManager."""
         self.async_write_ha_state()
+
+
+def _iso(stamp: float | None) -> str | None:
+    if not stamp:
+        return None
+    return datetime.fromtimestamp(stamp, UTC).isoformat()
+
+
+class FriendOnlineBinarySensor(BinarySensorEntity):
+    """Whether a friend's Home Assistant is reachable (checked every 5 minutes).
+
+    Personal friends start disabled: entities are visible to every user,
+    their owner can switch the sensor on.
+    """
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "friend_online"
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+    _attr_should_poll = False
+
+    def __init__(self, manager: SessionManager, entry_id: str, friend: Friend) -> None:
+        self._manager = manager
+        self._entry_id = entry_id
+        self.friend_id = friend.friend_id
+        self._station_id = friend.station_id
+        self._attr_unique_id = f"{entry_id}_friend_{friend.friend_id}"
+        self.friend_name = friend.name
+        self._attr_translation_placeholders = {"name": friend.name}
+        self._attr_entity_registry_enabled_default = friend.owner is None
+
+    @property
+    def device_info(self) -> DeviceInfo:
+        """Belongs to the hub device."""
+        return DeviceInfo(identifiers={(DOMAIN, self._entry_id)})
+
+    @property
+    def is_on(self) -> bool:
+        """True while the friend answered the last check."""
+        station = self._manager.get_station(self._station_id)
+        return bool(station and station.online)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """When it was last reachable and whether a call with it is running."""
+        station = self._manager.get_station(self._station_id)
+        friend = self._manager.friends.friends.get(self.friend_id)
+        return {
+            "last_seen": _iso(station.last_seen if station else None),
+            "last_talked": _iso(friend.last_talked if friend else None),
+            "in_call": bool(station and station.status != STATUS_IDLE),
+            "shared": bool(friend and friend.owner is None),
+        }
+
+    async def async_added_to_hass(self) -> None:
+        """Follow station and friend changes."""
+        self.async_on_remove(
+            async_dispatcher_connect(self.hass, SIGNAL_STATION_UPDATED, self._handle_update)
+        )
+
+    @callback
+    def _handle_update(self) -> None:
+        if self.friend_id in self._manager.friends.friends:
+            self.async_write_ha_state()  # removed friends: the platform removes it

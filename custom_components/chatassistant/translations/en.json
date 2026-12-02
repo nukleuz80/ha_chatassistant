@@ -251,6 +251,9 @@
     "binary_sensor": {
       "ringing": {
         "name": "Call ringing"
+      },
+      "friend_online": {
+        "name": "{name} online"
       }
     }
   },
