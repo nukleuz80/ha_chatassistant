@@ -374,6 +374,27 @@ async def ws_chat_message(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "chatassistant/transcript_consent",
+        vol.Required("station_id"): cv.string,
+        vol.Required("action"): vol.In(["request", "accept", "decline", "stop"]),
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_transcript_consent(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Ask the call partners before anything is transcribed, or answer."""
+    delivered = _get_manager(hass).forward_transcript_consent(
+        msg["station_id"], msg["action"]
+    )
+    connection.send_result(msg["id"], {"delivered": delivered})
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "chatassistant/transcription",
         vol.Required("sender_id"): str,
         vol.Required("target_id"): str,
@@ -634,6 +655,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_ice_candidate,
         ws_chat_message,
         ws_transcription,
+        ws_transcript_consent,
         ws_ping_remote,
         ws_save_snapshot,
         ws_delete_snapshot,

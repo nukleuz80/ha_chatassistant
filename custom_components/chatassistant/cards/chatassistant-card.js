@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.11.47
+ * Version: 2.11.48
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -560,6 +560,14 @@ class SignalingClient {
     });
   }
 
+  async sendTranscriptConsent(action) {
+    return this._hass.connection.sendMessagePromise({
+      type: 'chatassistant/transcript_consent',
+      station_id: this._stationId,
+      action,
+    });
+  }
+
   async sendTranscription(targetId, text, isFinal = true) {
     return this._hass.connection.sendMessagePromise({
       type: 'chatassistant/transcription',
@@ -732,6 +740,13 @@ class RoomSignalingClient {
         text: msg.payload && msg.payload.text,
         image: msg.payload && msg.payload.image,
         timestamp: (msg.payload && msg.payload.timestamp) || Date.now(),
+      });
+    } else if (msg.type === 'TX_CONSENT') {
+      this._onEvent({
+        event_type: 'transcript_consent',
+        sender_id: 'room_partner',
+        sender_name: (msg.payload && msg.payload.senderName) || 'Kumpel',
+        action: msg.payload && msg.payload.action,
       });
     } else if (msg.type === 'TRANSCRIPTION') {
       this._onEvent({
@@ -2460,6 +2475,10 @@ class ChatAssistantCard extends HTMLElement {
         this._noteIncomingChat();
         break;
 
+      case 'transcript_consent':
+        this._onTranscriptConsent(event);
+        break;
+
       case 'transcription':
         if (this._transcription) {
           this._transcription.addSubtitle(
@@ -2607,6 +2626,10 @@ class ChatAssistantCard extends HTMLElement {
         this._noteIncomingChat();
         break;
 
+      case 'transcript_consent':
+        this._onTranscriptConsent(event);
+        break;
+
       case 'transcription':
         if (this._transcription) {
           this._transcription.addSubtitle(
@@ -2745,7 +2768,7 @@ class ChatAssistantCard extends HTMLElement {
         await this._signaling.sendAnswer(this._call.peerId, acceptedMode, answer);
       }
 
-      this._startTranscription();
+      this._resetTranscriptConsent();
       this._bindMediaElements();
     } catch (err) {
       console.error('[ChatAssistant] Accept error:', err);
@@ -2783,7 +2806,7 @@ class ChatAssistantCard extends HTMLElement {
       this._call.state = 'connected';
       this._call.mode = event.accepted_mode;
       this._updateView();
-      this._startTranscription();
+      this._resetTranscriptConsent();
       this._bindMediaElements();
     } catch (err) {
       // Without a working answer the call would hang in "calling" forever
@@ -2925,7 +2948,7 @@ class ChatAssistantCard extends HTMLElement {
       };
       await this._webrtc.acquireLocalStream('video', dspConfig);
       this._refreshMediaNotice();
-      this._startTranscription();
+      this._resetTranscriptConsent();
       this._bindMediaElements();
 
       if (this._signaling) {
@@ -3427,7 +3450,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.11.47',
+      version: '2.11.48',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -3533,6 +3556,177 @@ class ChatAssistantCard extends HTMLElement {
 
   // Mute/camera buttons always drawn from the real state, so a re-render
   // (chat opened, station list update) cannot show a muted mic as on (v2.11.36)
+  // ---- Transcription only with consent (v2.11.48) -----------------------
+  // Nothing is transcribed by itself any more. "Mitschreiben" asks the
+  // others; every station transcribes only its own voice, and only after
+  // its user agreed (the asking side by pressing, the others by accepting).
+  // States: off | requested (waiting) | asked (prompt shown) | on
+  _resetTranscriptConsent() {
+    this._txState = 'off';
+    this._txAskers = new Set();
+    if (this._transcription) this._transcription.stop();
+    this._renderTxUi();
+  }
+
+  _txAvailable() {
+    return (this._config.transcription || 'auto') !== 'off';
+  }
+
+  _txBtnHtml() {
+    if (!this._txAvailable()) return '';
+    const st = this._txState || 'off';
+    const label = st === 'on' ? 'Mitschreiben beenden'
+      : st === 'requested' ? 'Anfrage zum Mitschreiben zurückziehen'
+        : 'Mitschreiben (Untertitel) – fragt die anderen um Zustimmung';
+    const icon = st === 'on' ? 'closed-caption' : st === 'requested' ? 'timer-sand' : 'closed-caption-outline';
+    return `<button class="circle-btn ${st === 'on' ? 'tx-on' : ''}" id="btnTranscribe" title="${label}" aria-label="${label}" aria-pressed="${st === 'on'}"><ha-icon icon="mdi:${icon}"></ha-icon></button>`;
+  }
+
+  async _sendTxConsent(action) {
+    if (this._call && this._call.is_room && this._roomClient) {
+      this._roomClient.sendSignal('TX_CONSENT', { action, senderName: this._stationName });
+      return 1;
+    }
+    if (!this._signaling) return 0;
+    try {
+      const res = await this._signaling.sendTranscriptConsent(action);
+      return (res && res.delivered) || 0;
+    } catch (err) {
+      console.warn('[ChatAssistant] Consent message failed:', err);
+      return 0;
+    }
+  }
+
+  _startOwnTranscription() {
+    if (this._txState === 'on') return;
+    this._txState = 'on';
+    this._startTranscription();
+    this._renderTxUi();
+  }
+
+  async _onTxButton() {
+    const st = this._txState || 'off';
+    if (st === 'on' || st === 'requested') {
+      this._txState = 'off';
+      if (this._transcription) this._transcription.stop();
+      this._renderTxUi();
+      this._updateSubtitles();
+      await this._sendTxConsent('stop');
+      return;
+    }
+    if (st === 'asked') {
+      this._answerTxRequest(true);
+      return;
+    }
+    this._txState = 'requested';
+    this._renderTxUi();
+    const delivered = await this._sendTxConsent('request');
+    if (!delivered) {
+      this._txState = 'off';
+      this._renderTxUi();
+      caToast(this.shadowRoot, 'Die Gegenseite kann dem Mitschreiben nicht zustimmen (z. B. Kumpel über Nabu Casa). Es wird nichts transkribiert.', 'info');
+      return;
+    }
+    caToast(this.shadowRoot, 'Anfrage gesendet – mitgeschrieben wird erst nach Zustimmung.', 'info');
+  }
+
+  _answerTxRequest(accept) {
+    this._txAskers = new Set();
+    if (accept) {
+      this._startOwnTranscription();
+      this._sendTxConsent('accept');
+    } else {
+      this._txState = 'off';
+      this._renderTxUi();
+      this._sendTxConsent('decline');
+    }
+  }
+
+  _onTranscriptConsent(event) {
+    if (!this._call) return;
+    const who = event.sender_name || 'Gegenseite';
+    switch (event.action) {
+      case 'request':
+        if (this._txState === 'on') {
+          // Already agreed in this call: just say yes again
+          this._sendTxConsent('accept');
+          return;
+        }
+        if (this._txState === 'requested') {
+          // Both asked at the same time: that is consent from both sides
+          this._answerTxRequest(true);
+          return;
+        }
+        if (!this._txAskers) this._txAskers = new Set();
+        this._txAskers.add(who);
+        this._txState = 'asked';
+        this._renderTxUi();
+        break;
+      case 'accept':
+        if (this._txState === 'requested' || this._txState === 'asked') {
+          this._startOwnTranscription();
+        }
+        caToast(this.shadowRoot, `${who} ist einverstanden – es wird mitgeschrieben.`, 'success');
+        break;
+      case 'decline':
+        if (this._txState === 'requested') {
+          // In a conference the others may still agree: keep waiting there
+          if (!this._isConference) {
+            this._txState = 'off';
+            this._renderTxUi();
+          }
+        }
+        caToast(this.shadowRoot, `${who} möchte nicht, dass mitgeschrieben wird.`, 'info');
+        break;
+      case 'stop':
+        if (this._txAskers) this._txAskers.delete(who);
+        if (this._txState !== 'off') {
+          this._txState = 'off';
+          if (this._transcription) this._transcription.stop();
+          this._renderTxUi();
+          this._updateSubtitles();
+        }
+        caToast(this.shadowRoot, `${who} hat das Mitschreiben beendet.`, 'info');
+        break;
+      default:
+        break;
+    }
+  }
+
+  // Button and consent prompt, updated in place (no view rebuild)
+  _renderTxUi() {
+    if (!this.shadowRoot) return;
+    const btn = this.shadowRoot.getElementById('btnTranscribe');
+    if (btn) {
+      this._swapCallButton('btnTranscribe', this._txBtnHtml());
+      btn.classList.toggle('tx-on', this._txState === 'on');
+    }
+    const stage = this.shadowRoot.querySelector('.stage');
+    let prompt = this.shadowRoot.getElementById('txConsent');
+    if (this._txState !== 'asked') {
+      if (prompt) prompt.remove();
+      return;
+    }
+    if (!stage) return;
+    const names = Array.from(this._txAskers || []).join(', ') || 'Die Gegenseite';
+    if (!prompt) {
+      prompt = document.createElement('div');
+      prompt.id = 'txConsent';
+      prompt.className = 'tx-consent';
+      prompt.setAttribute('role', 'alertdialog');
+      stage.appendChild(prompt);
+    }
+    prompt.innerHTML = `
+      <div class="tx-consent-text"><ha-icon class="ca-i" icon="mdi:closed-caption-outline"></ha-icon>
+        <span><b>${this._escape(names)}</b> möchte das Gespräch mitschreiben (Untertitel und Gesprächsprotokoll). Deine Stimme wird nur mit deiner Zustimmung transkribiert.</span></div>
+      <div class="tx-consent-actions">
+        <button class="tx-no" id="btnTxNo">Ablehnen</button>
+        <button class="tx-yes" id="btnTxYes">Zustimmen</button>
+      </div>`;
+    prompt.querySelector('#btnTxYes').onclick = () => this._answerTxRequest(true);
+    prompt.querySelector('#btnTxNo').onclick = () => this._answerTxRequest(false);
+  }
+
   _muteBtnHtml() {
     const label = this._isMuted ? 'Mikrofon ist stumm – einschalten' : 'Mikrofon stummschalten';
     return `<button class="circle-btn ${this._isMuted ? 'off' : ''}" id="btnMute" title="${label}" aria-label="${label}" aria-pressed="${this._isMuted}"><ha-icon icon="mdi:${this._isMuted ? 'microphone-off' : 'microphone'}"></ha-icon></button>`;
@@ -4752,6 +4946,45 @@ class ChatAssistantCard extends HTMLElement {
             object-fit: cover;
             background: #14171c;
           }
+          .circle-btn.tx-on {
+            background: var(--primary-color);
+            color: var(--text-primary-color, #fff);
+          }
+          .tx-consent {
+            position: absolute;
+            left: 50%;
+            top: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 20;
+            width: min(92%, 420px);
+            box-sizing: border-box;
+            background: rgba(20, 22, 28, 0.94);
+            color: #fff;
+            border: 1px solid rgba(255, 255, 255, 0.18);
+            border-radius: 16px;
+            padding: 14px 16px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+            font-size: 0.9rem;
+            line-height: 1.4;
+          }
+          .tx-consent-text { display: flex; gap: 10px; align-items: flex-start; }
+          .tx-consent-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 10px;
+            margin-top: 12px;
+          }
+          .tx-consent-actions button {
+            min-height: 44px;
+            padding: 0 18px;
+            border-radius: 22px;
+            border: none;
+            font: inherit;
+            font-weight: 600;
+            cursor: pointer;
+          }
+          .tx-no { background: rgba(255, 255, 255, 0.12); color: #fff; }
+          .tx-yes { background: var(--primary-color); color: var(--text-primary-color, #fff); }
           .ca-unmute {
             position: absolute;
             top: 50%;
@@ -5680,6 +5913,7 @@ class ChatAssistantCard extends HTMLElement {
             <div class="action-bar">
               ${this._muteBtnHtml()}
               ${this._cameraBtnHtml()}
+              ${this._txBtnHtml()}
               <button class="circle-btn" id="btnSnapshot" title="Schnappschuss aufnehmen & archivieren" aria-label="Schnappschuss aufnehmen & archivieren"><ha-icon icon="mdi:camera-iris"></ha-icon></button>
               ${this._config.door_entity ? `
                 <button class="circle-btn door-btn" id="btnDoorUnlock" title="Haustür öffnen" aria-label="Haustür öffnen"><ha-icon icon="mdi:lock-open-variant-outline"></ha-icon></button>
@@ -5724,6 +5958,7 @@ class ChatAssistantCard extends HTMLElement {
 
             <div class="action-bar">
               ${this._muteBtnHtml()}
+              ${this._txBtnHtml()}
               ${this._call.mode === 'video' ? `
                 ${this._cameraBtnHtml()}
                 <button class="circle-btn" id="btnSnapshot" title="Schnappschuss aufnehmen & archivieren" aria-label="Schnappschuss aufnehmen & archivieren"><ha-icon icon="mdi:camera-iris"></ha-icon></button>
@@ -5757,6 +5992,9 @@ class ChatAssistantCard extends HTMLElement {
       this._updateSubtitles();
       this._updateChatList();
 
+      const txBtn = this.shadowRoot.getElementById('btnTranscribe');
+      if (txBtn) txBtn.onclick = () => this._onTxButton();
+      this._renderTxUi();
       const muteBtn = this.shadowRoot.getElementById('btnMute');
       if (muteBtn) muteBtn.onclick = () => this._toggleMute();
       const camBtn = this.shadowRoot.getElementById('btnCamera');
@@ -7348,7 +7586,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.11.47 geladen ',
+    '%c CHATASSISTANT %c v2.11.48 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.48] - 2026-12-02
+
+### 🔒 Privacy
+* **Transcription only with consent:** Subtitles and the call log no longer start by themselves. New **"Mitschreiben" (transcribe)** button (CC) in 1:1 calls, conferences and rooms: it asks the others, who see *Zustimmen* / *Ablehnen* (agree / decline). Each station transcribes only its own voice, and only after its user agreed. Pressing again ends it for everyone. Buddy calls over Nabu Casa, which cannot answer yet, are not transcribed. New command `chatassistant/transcript_consent`.
+
+---
+
 ## [2.11.47] - 2026-12-02
 
 ### 🎨 Usability

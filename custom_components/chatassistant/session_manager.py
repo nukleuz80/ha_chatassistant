@@ -1943,6 +1943,41 @@ class SessionManager:
                     self.async_send_signal_message(text, sender_name)
                 )
 
+    def forward_transcript_consent(self, sender_id: str, action: str) -> int:
+        """Pass a transcription consent step to the other side(s) of the call.
+
+        Returns how many local stations received it; peers on a paired
+        remote Home Assistant cannot answer yet and are not counted.
+        """
+        station = self.get_station(sender_id)
+        if station is None:
+            return 0
+        if station.conference_id:
+            targets = [
+                peer_id
+                for peer_id in self._conferences.get(station.conference_id, set())
+                if peer_id != sender_id
+            ]
+        elif station.current_peer_id:
+            targets = [station.current_peer_id]
+        else:
+            return 0
+        event = {
+            "event_type": "transcript_consent",
+            "sender_id": sender_id,
+            "sender_name": station.name,
+            "action": action,
+            "is_conference": bool(station.conference_id),
+        }
+        delivered = 0
+        for peer_id in targets:
+            peer = self.get_station(peer_id)
+            if peer is None or peer.is_remote:
+                continue
+            if self.send_to_station(peer_id, event):
+                delivered += 1
+        return delivered
+
     def forward_transcription(
         self, sender_id: str, target_id: str, text: str, is_final: bool
     ) -> None:

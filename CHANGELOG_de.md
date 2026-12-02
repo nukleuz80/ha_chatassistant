@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.48] - 2026-12-02
+
+### 🔒 Datenschutz
+* **Mitschreiben nur mit Zustimmung:** Untertitel und Gesprächsprotokoll starten nicht mehr von selbst. Neuer Knopf **„Mitschreiben“** (CC) in Einzelgespräch, Konferenz und Raum: Er fragt die anderen, die ein Fenster mit *Zustimmen* / *Ablehnen* sehen. Jede Station schreibt nur die eigene Stimme mit, und erst nachdem ihr Nutzer zugestimmt hat. Ein erneuter Druck beendet es für alle. Bei Kumpel-Anrufen über Nabu Casa, die noch nicht antworten können, wird nichts transkribiert. Neuer Befehl `chatassistant/transcript_consent`.
+
+---
+
 ## [2.11.47] - 2026-12-02
 
 ### 🎨 Bedienung

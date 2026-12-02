@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.11.47-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.11.48-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -200,6 +200,7 @@ Gilt für alle Messenger (bei Matrix nur in unverschlüsselten Räumen):
 ## 🎙️ Transkription: Live-Untertitel & Sprachnachrichten (seit v2.9.0)
 ChatAssistant nutzt die **Spracherkennung von Home Assistant** – dieselbe wie Assist. Das kann Home Assistant Cloud sein, ein lokales Whisper oder jede andere STT-Integration.
 
+* **Nur mit Zustimmung (seit v2.11.48):** Im Gespräch wird nichts von selbst mitgeschrieben. Der Knopf **„Mitschreiben“** (CC) fragt die Gegenseite; erst wer zustimmt, dessen Stimme wird transkribiert. Jeder kann es jederzeit beenden.
 * **Live-Untertitel im Anruf:** Die Karte erkennt, wann du sprichst, und schickt jeden Satz über die bestehende Home-Assistant-Verbindung zur Spracherkennung. Eine graue Live-Zeile zeigt, dass gerade gesprochen wird; danach erscheint der fertige Satz. Stummgeschaltet wird nichts übertragen.
 * **Sprachnachrichten:** Unter jeder Sprachnachricht in Telegram, WhatsApp, Signal und Matrix steht der Text. Eingehende werden automatisch abgeschrieben, sonst genügt ein Tipp auf *📝 Text*. Auch mehrminütige Nachrichten werden vollständig abgeschrieben.
 
