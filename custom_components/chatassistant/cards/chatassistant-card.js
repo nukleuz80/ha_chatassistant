@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.11.49
+ * Version: 2.11.50
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -165,6 +165,17 @@ const CA_UI_CSS = `
   .ca-dialog .ca-btn-text { background: none; color: var(--ca-primary); }
   .ca-dialog .ca-btn-filled { background: var(--ca-primary); color: var(--ca-on-accent); }
   .ca-dialog .ca-btn-filled.danger { background: var(--ca-red); }
+  .ca-dialog.ca-tx-dialog { width: min(100%, 640px); max-height: 92vh; overflow: auto; }
+  .ca-tx-dialog .ca-tx-text { max-height: 38vh; }
+  .ca-tx-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .ca-dialog .ca-tx-tools select { flex: 1 1 150px; width: auto; }
+  .ca-tx-tools button, .ca-dialog .ca-dialog-actions button[hidden] { min-height: 40px; padding: 0 14px;
+    border-radius: var(--ca-r-full); font-weight: 600; font-size: var(--ca-fs-sm);
+    display: inline-flex; align-items: center; gap: 6px; }
+  .ca-dialog [hidden] { display: none !important; }
+  .ca-tx-tools button:disabled { opacity: 0.6; cursor: wait; }
+  .ca-tx-result { display: flex; flex-direction: column; gap: 6px; }
+  .ca-tx-result .ca-dialog-pre { max-height: 32vh; }
 `;
 
 function caUiStyle(root) {
@@ -565,6 +576,13 @@ class SignalingClient {
       type: 'chatassistant/transcript_consent',
       station_id: this._stationId,
       action,
+    });
+  }
+
+  async currentTranscript() {
+    return this._hass.connection.sendMessagePromise({
+      type: 'chatassistant/transcript/current',
+      station_id: this._stationId,
     });
   }
 
@@ -1495,6 +1513,7 @@ class TranscriptionEngine {
     this._onChange = onChange || (() => {});
     this._getHass = getHass || (() => null);
     this._lines = [];
+    this._log = []; // every finished line of the call, for the history (v2.11.50)
     this.mode = 'off'; // active way: 'ha' | 'browser' | 'off'
     this.status = 'idle'; // idle | listening | speaking | muted | error | unavailable
     this.statusText = '';
@@ -1902,6 +1921,8 @@ class TranscriptionEngine {
   }
 
   _commit(sender, text) {
+    this._log.push({ sender, text, time: Date.now() / 1000 });
+    if (this._log.length > 2000) this._log.shift();
     const line = this._lines.find((l) => l.sender === sender && !l.final);
     if (line) {
       line.text = text;
@@ -1919,6 +1940,14 @@ class TranscriptionEngine {
       else this._lines.splice(firstLive, 0, entry);
     }
     this._trim();
+  }
+
+  clearLog() {
+    this._log = [];
+  }
+
+  get log() {
+    return this._log.slice();
   }
 
   _trim() {
@@ -3106,6 +3135,18 @@ class ChatAssistantCard extends HTMLElement {
   _attachTranscript(event) {
     if (!event || !event.filename) return;
     const history = this._callHistory || [];
+    if (event.is_conference && !event.partial) {
+      // Left early, got the part so far: now the whole conference (v2.11.50)
+      const early = history.find((h) => h.conference && h.transcriptPartial && Date.now() - h.timestamp < 24 * 3600 * 1000);
+      if (early) {
+        early.transcriptFile = event.filename;
+        early.transcriptLines = event.lines || 0;
+        early.transcriptPartial = false;
+        this._persistHistory();
+        if (!this._call) this._updateView();
+        return;
+      }
+    }
     // The file arrives right after the call: newest entry without a transcript,
     // preferably the same partner, from the last few minutes
     const recent = history.filter((h) => !h.transcriptFile && Date.now() - h.timestamp < 10 * 60 * 1000);
@@ -3119,6 +3160,7 @@ class ChatAssistantCard extends HTMLElement {
     if (target) {
       target.transcriptFile = event.filename;
       target.transcriptLines = event.lines || 0;
+      target.transcriptPartial = Boolean(event.partial);
     } else {
       // No matching entry (e.g. conference): add one so the transcript is reachable
       const item = {
@@ -3130,6 +3172,8 @@ class ChatAssistantCard extends HTMLElement {
         duration: 0,
         transcriptFile: event.filename,
         transcriptLines: event.lines || 0,
+        transcriptPartial: Boolean(event.partial),
+        conference: Boolean(event.is_conference),
       };
       this._callHistory = [item, ...history].slice(0, 50);
     }
@@ -3155,26 +3199,195 @@ class ChatAssistantCard extends HTMLElement {
       }
       return;
     }
-    const download = await caDialog(this.shadowRoot, {
-      title: `Protokoll – ${item.peerName || 'Gespräch'}`,
-      pre: text || '',
-      confirmText: 'Herunterladen',
-      cancelText: 'Schließen',
+    this._showTranscriptDialog({
+      title: `Protokoll – ${item.peerName || 'Gespräch'}${item.transcriptPartial ? ' (bis zum Verlassen)' : ''}`,
+      text: text || '',
+      filename: item.transcriptFile,
+      timestamp: item.timestamp,
     });
-    if (!download) return;
+  }
+
+  _downloadText(text, name) {
     try {
       const blob = new Blob([text || ''], { type: 'text/plain;charset=utf-8' });
       const a = document.createElement('a');
-      const d = new Date(item.timestamp || Date.now());
-      const stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
       a.href = URL.createObjectURL(blob);
-      a.download = `Gespraech_${stamp}.txt`;
+      a.download = name;
       document.body.appendChild(a);
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 2000);
     } catch (err) {
       caToast(this.shadowRoot, 'Herunterladen ist in diesem Browser nicht möglich.', 'error');
+    }
+  }
+
+  _fileStamp(ts) {
+    const d = new Date(ts || Date.now());
+    const p2 = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}_${p2(d.getHours())}${p2(d.getMinutes())}`;
+  }
+
+  // Lines so far: from Home Assistant (everyone in the call), in room calls
+  // from what this card has seen itself
+  async _liveTranscriptText() {
+    let entries = null;
+    if (this._signaling && !(this._call && this._call.is_room)) {
+      try {
+        const res = await this._signaling.currentTranscript();
+        if (res && res.active) entries = res.entries || [];
+      } catch (err) {
+        entries = null;
+      }
+    }
+    if (!entries) entries = this._transcription ? this._transcription.log : [];
+    const clock = (t) => {
+      const n = Number(t);
+      if (!n) return '--:--:--';
+      return new Date(n > 1e12 ? n : n * 1000).toLocaleTimeString('de-DE');
+    };
+    return entries.map((e) => `[${clock(e.time)}] ${e.sender}: ${e.text}`).join('\n');
+  }
+
+  _openLiveTranscript() {
+    const who = this._isConference ? 'Hauskonferenz' : ((this._call && this._call.peerName) || 'Gespräch');
+    this._showTranscriptDialog({ title: `Verlauf – ${who}`, live: true, timestamp: Date.now() });
+  }
+
+  // Transcript viewer: read, download, let a conversation agent work on it
+  // (summary, tasks, minutes, translation or an own question; v2.11.50)
+  async _showTranscriptDialog({ title, text = '', filename = null, timestamp = Date.now(), live = false }) {
+    const root = this.shadowRoot;
+    if (!root) return;
+    caUiStyle(root);
+    const prev = root.querySelector('.ca-tx-backdrop');
+    if (prev && prev._close) prev._close();
+    const back = document.createElement('div');
+    back.className = 'ca-dialog-backdrop ca-tx-backdrop';
+    back.innerHTML = `<div class="ca-dialog ca-tx-dialog" role="dialog" aria-modal="true" aria-label="${caEscape(title)}">
+      <h3>${caEscape(title)}</h3>
+      ${live ? '<p>Wird laufend ergänzt. Das vollständige Protokoll landet nach dem Gespräch im Anrufverlauf.</p>' : ''}
+      <pre class="ca-dialog-pre ca-tx-text" tabindex="0"></pre>
+      <div class="ca-tx-tools">
+        <select class="ca-tx-action" aria-label="Was soll der KI-Assistent tun?">
+          <option value="summary">Zusammenfassen</option>
+          <option value="tasks">Aufgaben &amp; Termine</option>
+          <option value="minutes">Protokoll mit Beschlüssen</option>
+          <option value="translate">Ins Englische übersetzen</option>
+          <option value="custom">Eigene Frage …</option>
+        </select>
+        <select class="ca-tx-agent" aria-label="KI-Assistent" hidden></select>
+        <button type="button" class="ca-btn-filled" data-act="ai"><ha-icon icon="mdi:creation"></ha-icon> Auswerten</button>
+      </div>
+      <input type="text" class="ca-tx-prompt" placeholder="Frage oder Anweisung an den KI-Assistenten" hidden />
+      <div class="ca-tx-result" hidden>
+        <p class="ca-tx-result-head"></p>
+        <pre class="ca-dialog-pre" tabindex="0"></pre>
+      </div>
+      <div class="ca-dialog-actions">
+        <button type="button" class="ca-btn-text" data-act="close">Schließen</button>
+        <button type="button" class="ca-btn-text" data-act="dl-result" hidden>Ergebnis laden</button>
+        <button type="button" class="ca-btn-filled" data-act="dl"><ha-icon icon="mdi:download"></ha-icon> Herunterladen</button>
+      </div></div>`;
+    const q = (sel) => back.querySelector(sel);
+    const textEl = q('.ca-tx-text');
+    const actionSel = q('.ca-tx-action');
+    const agentSel = q('.ca-tx-agent');
+    const promptEl = q('.ca-tx-prompt');
+    const aiBtn = q('[data-act="ai"]');
+    const resultBox = q('.ca-tx-result');
+    const resultHead = q('.ca-tx-result-head');
+    const resultPre = q('.ca-tx-result pre');
+    const dlResult = q('[data-act="dl-result"]');
+    let current = text;
+    let result = '';
+    let timer = null;
+    const base = `Gespraech_${this._fileStamp(timestamp)}`;
+    const show = (value) => {
+      current = value;
+      const atBottom = textEl.scrollHeight - textEl.scrollTop - textEl.clientHeight < 24;
+      textEl.textContent = value || (live ? 'Noch nichts mitgeschrieben – sobald jemand spricht, erscheint es hier.' : '(leer)');
+      if (live && atBottom) textEl.scrollTop = textEl.scrollHeight;
+    };
+    const close = () => {
+      clearInterval(timer);
+      back.remove();
+    };
+    back._close = close;
+    show(text);
+    if (live) {
+      show(await this._liveTranscriptText());
+      timer = setInterval(async () => {
+        if (!back.isConnected) { clearInterval(timer); return; }
+        show(await this._liveTranscriptText());
+      }, 3000);
+    }
+    actionSel.onchange = () => {
+      promptEl.hidden = actionSel.value !== 'custom';
+      if (!promptEl.hidden) promptEl.focus();
+    };
+    aiBtn.onclick = async () => {
+      const action = actionSel.value;
+      const prompt = promptEl.value.trim();
+      if (action === 'custom' && !prompt) {
+        promptEl.focus();
+        return;
+      }
+      if (!current.trim()) {
+        caToast(root, 'Es gibt noch nichts auszuwerten.', 'info');
+        return;
+      }
+      aiBtn.disabled = true;
+      resultBox.hidden = false;
+      dlResult.hidden = true;
+      resultHead.textContent = `${actionSel.selectedOptions[0].textContent} – der Assistent arbeitet …`;
+      resultPre.textContent = '';
+      const msg = { type: 'chatassistant/transcript/process', action, prompt, agent_id: agentSel.value || '' };
+      if (filename && !live) msg.filename = filename;
+      else msg.text = current;
+      try {
+        const res = await this._hass.callWS(msg);
+        result = (res && res.text) || '';
+        resultHead.textContent = `${actionSel.selectedOptions[0].textContent}${agentSel.hidden ? '' : ` · ${agentSel.selectedOptions[0].textContent}`}`;
+        resultPre.textContent = result;
+        dlResult.hidden = !result;
+      } catch (err) {
+        resultHead.textContent = 'Der KI-Assistent konnte das nicht erledigen.';
+        resultPre.textContent = (err && err.message) || String(err);
+      } finally {
+        aiBtn.disabled = false;
+      }
+    };
+    back.addEventListener('click', (ev) => {
+      if (ev.target === back) { close(); return; }
+      const act = ev.target.closest('[data-act]');
+      if (!act) return;
+      if (act.dataset.act === 'close') close();
+      else if (act.dataset.act === 'dl') this._downloadText(current, `${base}.txt`);
+      else if (act.dataset.act === 'dl-result') this._downloadText(result, `${base}_${actionSel.value}.txt`);
+    });
+    back.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') close();
+      if (ev.key === 'Enter' && ev.target === promptEl && !ev.isComposing) aiBtn.click();
+    });
+    root.appendChild(back);
+    q('[data-act="dl"]').focus();
+    // Several conversation agents installed: let the user pick one
+    if (this._hass) {
+      try {
+        const res = await this._hass.callWS({ type: 'conversation/agent/list' });
+        // The built-in Home Assistant agent only knows device commands
+        const agents = ((res && res.agents) || []).filter((a) => !['homeassistant', 'conversation.home_assistant'].includes(a.id));
+        if (agents.length) {
+          agentSel.innerHTML = agents.map((a) => `<option value="${caEscape(a.id)}">${caEscape(a.name || a.id)}</option>`).join('');
+          const last = safeGetStorage('chatassistant_tx_agent', '');
+          if (agents.some((a) => a.id === last)) agentSel.value = last;
+          agentSel.hidden = agents.length < 2;
+          agentSel.onchange = () => safeSetStorage('chatassistant_tx_agent', agentSel.value);
+        }
+      } catch (err) {
+        agentSel.hidden = true;
+      }
     }
   }
 
@@ -3474,7 +3687,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.11.49',
+      version: '2.11.50',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -3588,7 +3801,10 @@ class ChatAssistantCard extends HTMLElement {
   _resetTranscriptConsent() {
     this._txState = 'off';
     this._txAskers = new Set();
-    if (this._transcription) this._transcription.stop();
+    if (this._transcription) {
+      this._transcription.stop();
+      this._transcription.clearLog();
+    }
     this._renderTxUi();
   }
 
@@ -3728,6 +3944,21 @@ class ChatAssistantCard extends HTMLElement {
       btn.classList.toggle('tx-on', this._txState === 'on');
     }
     const stage = this.shadowRoot.querySelector('.stage');
+    // While writing along: the whole history so far, one tap away (v2.11.50)
+    let logBtn = this.shadowRoot.getElementById('btnTxLog');
+    if (this._txState === 'on' && stage) {
+      if (!logBtn) {
+        logBtn = document.createElement('button');
+        logBtn.id = 'btnTxLog';
+        logBtn.className = 'tx-log-btn';
+        logBtn.title = 'Bisher Mitgeschriebenes ansehen, herunterladen oder vom KI-Assistenten auswerten lassen';
+        logBtn.innerHTML = '<ha-icon icon="mdi:text-box-outline"></ha-icon> Verlauf';
+        logBtn.onclick = () => this._openLiveTranscript();
+        stage.appendChild(logBtn);
+      }
+    } else if (logBtn) {
+      logBtn.remove();
+    }
     let prompt = this.shadowRoot.getElementById('txConsent');
     if (this._txState !== 'asked') {
       if (prompt) prompt.remove();
@@ -4976,6 +5207,27 @@ class ChatAssistantCard extends HTMLElement {
             background: var(--primary-color);
             color: var(--text-primary-color, #fff);
           }
+          .tx-log-btn {
+            position: absolute;
+            top: 12px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 8;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            min-height: 32px;
+            padding: 0 12px;
+            border-radius: var(--ca-r-full, 999px);
+            border: 1px solid rgba(255, 255, 255, 0.25);
+            background: rgba(0, 0, 0, 0.65);
+            color: #fff;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+          }
+          .tx-log-btn ha-icon { --mdc-icon-size: 16px; }
+
           .tx-consent {
             position: absolute;
             left: 50%;
@@ -5426,7 +5678,7 @@ class ChatAssistantCard extends HTMLElement {
                       </span>
                       ${h.transcriptFile ? `
                         <button class="chip-btn btn-transcript" data-id="${this._escape(h.id)}" title="Gesprächsprotokoll öffnen">
-                          <ha-icon icon="mdi:text-box-outline"></ha-icon> Protokoll
+                          <ha-icon icon="mdi:text-box-outline"></ha-icon> Protokoll${h.transcriptPartial ? ' (Teil)' : ''}
                         </button>
                       ` : ''}
                       ${hasSnap ? `
@@ -7612,7 +7864,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.11.49 geladen ',
+    '%c CHATASSISTANT %c v2.11.50 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

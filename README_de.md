@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.11.49-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.11.50-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -203,6 +203,7 @@ ChatAssistant nutzt die **Spracherkennung von Home Assistant** – dieselbe wie 
 * **Nur mit Zustimmung (seit v2.11.48):** Im Gespräch wird nichts von selbst mitgeschrieben. Der Knopf **„Mitschreiben“** (CC) fragt die Gegenseite; erst wer zustimmt, dessen Stimme wird transkribiert. Jeder kann es jederzeit beenden.
 * **Live-Untertitel im Anruf:** Die Karte erkennt, wann du sprichst, und schickt jeden Satz über die bestehende Home-Assistant-Verbindung zur Spracherkennung. Eine graue Live-Zeile zeigt, dass gerade gesprochen wird; danach erscheint der fertige Satz. Stummgeschaltet wird nichts übertragen.
 * **Sprachnachrichten:** Unter jeder Sprachnachricht in Telegram, WhatsApp, Signal und Matrix steht der Text. Eingehende werden automatisch abgeschrieben, sonst genügt ein Tipp auf *📝 Text*. Auch mehrminütige Nachrichten werden vollständig abgeschrieben.
+* **Verlauf, Download und KI-Assistent (seit v2.11.50):** Beim Mitschreiben zeigt der Knopf **„Verlauf“** oben im Gespräch alles bisher Mitgeschriebene aller Teilnehmer. Wer eine Konferenz früher verlässt, bekommt den Teil bis dahin in seinen Anrufverlauf; am Ende bekommt jeder das ganze Protokoll. Jedes Protokoll lässt sich als Text herunterladen und an einen installierten KI-Assistenten (Google AI, OpenAI, Anthropic …) geben: Zusammenfassung, Aufgaben & Termine, Protokoll mit Beschlüssen, Übersetzung ins Englische oder eine eigene Frage. Auch das Ergebnis lässt sich herunterladen.
 
 **Einrichten:** *Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Transkription*
 * **Untertitel im Anruf:** *Automatisch* (Home Assistant, sonst Browser), *Home Assistant*, *Browser* oder *Aus*.

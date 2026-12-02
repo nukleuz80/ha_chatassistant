@@ -12,6 +12,7 @@ import voluptuous as vol
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 
 from .const import (
@@ -555,6 +556,70 @@ async def ws_transcript_get(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "chatassistant/transcript/current",
+        vol.Required("station_id"): cv.string,
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_transcript_current(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return what has been written down so far in the station's call."""
+    entries = _get_manager(hass).current_transcript(msg["station_id"])
+    connection.send_result(
+        msg["id"], {"active": entries is not None, "entries": entries or []}
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/transcript/process",
+        vol.Exclusive("filename", "source"): cv.string,
+        vol.Exclusive("text", "source"): vol.All(str, vol.Length(max=200000)),
+        vol.Required("action"): vol.In(["summary", "tasks", "minutes", "translate", "custom"]),
+        vol.Optional("prompt", default=""): vol.All(str, vol.Length(max=2000)),
+        vol.Optional("agent_id", default=""): str,
+    }
+)
+@websocket_api.async_response
+async def ws_transcript_process(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Let a conversation agent summarise, translate or answer about a transcript."""
+    text = msg.get("text")
+    if "filename" in msg:
+        filename = msg["filename"]
+        if transcript_path(hass, filename) is None:
+            connection.send_error(msg["id"], "invalid_filename", "Invalid file name")
+            return
+        try:
+            text = await hass.async_add_executor_job(read_transcript, hass, filename)
+        except (OSError, UnicodeDecodeError) as err:
+            _LOGGER.warning("Could not read transcript %s: %s", filename, err)
+            text = None
+        if text is None:
+            connection.send_error(msg["id"], "not_found", "Transcript not found")
+            return
+    if not text:
+        connection.send_error(msg["id"], "no_text", "No transcript given")
+        return
+    try:
+        answer = await _get_manager(hass).async_process_transcript(
+            text, msg["action"], msg["prompt"], msg["agent_id"]
+        )
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "ai_failed", str(err))
+        return
+    connection.send_result(msg["id"], {"text": answer})
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "chatassistant/transcript/delete",
         vol.Required("filename"): cv.string,
     }
@@ -660,6 +725,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_save_snapshot,
         ws_delete_snapshot,
         ws_transcript_get,
+        ws_transcript_current,
+        ws_transcript_process,
         ws_transcript_delete,
         ws_conference_join,
         ws_conference_leave,

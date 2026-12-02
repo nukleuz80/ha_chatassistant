@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.50] - 2026-12-02
+
+### ✨ Neu
+* **Verlauf beim Mitschreiben:** Neuer Knopf **„Verlauf“** oben im Gespräch, solange mitgeschrieben wird. Er zeigt alles bisher Mitgeschriebene aller Teilnehmer mit Uhrzeit und aktualisiert sich laufend (neuer Befehl `chatassistant/transcript/current`).
+* **Protokoll beim Verlassen:** Wer eine laufende Konferenz verlässt, bekommt sofort den Teil bis dahin als Protokoll („Protokoll (Teil)“). Die anderen schreiben weiter; wenn der Letzte geht, ersetzt das vollständige Protokoll den Teil.
+* **KI-Assistent fürs Protokoll:** Im Protokoll-Fenster lässt sich das Gespräch an einen installierten KI-Assistenten geben: Zusammenfassen, Aufgaben & Termine, Protokoll mit Beschlüssen, Ins Englische übersetzen oder eine eigene Frage. Mit mehreren Assistenten gibt es eine Auswahl; der eingebaute Home-Assistant-Agent wird ausgelassen, weil er keine Texte auswerten kann. Ergebnis und Protokoll lassen sich herunterladen (neuer Befehl `chatassistant/transcript/process`).
+
+---
+
 ## [2.11.49] - 2026-12-02
 
 ### 🐛 Fehlerbehebung

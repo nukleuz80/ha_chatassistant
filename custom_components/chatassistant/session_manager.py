@@ -12,6 +12,7 @@ from typing import Any
 
 from homeassistant.components import websocket_api
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
@@ -76,6 +77,19 @@ _LOGGER = logging.getLogger(__name__)
 
 # Characters of a transcript sent to the conversation agent and kept on the sensor
 SUMMARY_TRANSCRIPT_MAX = 20000
+# What the card's "KI-Assistent" menu asks a conversation agent to do
+TRANSCRIPT_ACTIONS: dict[str, str] = {
+    "summary": "Fasse das folgende Gespräch kurz und verständlich auf Deutsch zusammen.",
+    "tasks": (
+        "Liste alle Aufgaben, Termine und Absprachen aus dem folgenden Gespräch "
+        "als Stichpunkte auf, jeweils mit wer und bis wann, sofern genannt."
+    ),
+    "minutes": (
+        "Erstelle aus dem folgenden Gespräch ein Protokoll mit den Abschnitten "
+        "Teilnehmer, Themen, Beschlüsse und offene Punkte."
+    ),
+    "translate": "Übersetze das folgende Gespräch vollständig ins Englische.",
+}
 REMOTE_PARTNER_ID = f"{REMOTE_STATION_PREFIX}partner"
 
 
@@ -951,6 +965,22 @@ class SessionManager:
                     },
                 )
 
+            if remaining_count and self.save_transcripts:
+                # Whoever leaves early gets what was said so far; the others
+                # keep going and everyone gets the whole one at the end
+                entries = list(self._session_transcripts.get(f"conf:{conference_id}", []))
+                if entries:
+                    self.hass.async_create_task(
+                        self._async_save_transcript(
+                            entries,
+                            {station_id},
+                            "Hauskonferenz",
+                            f"Hauskonferenz {conference_id} (bis zum Verlassen)",
+                            is_conference=True,
+                            partial=True,
+                        )
+                    )
+
             if remaining_count == 0:
                 del self._conferences[conference_id]
                 members = self._conference_members.pop(conference_id, set())
@@ -1714,6 +1744,58 @@ class SessionManager:
         station = self.get_station(sender_id)
         return bool(station and (station.conference_id or station.current_peer_id))
 
+    def current_transcript(self, station_id: str) -> list[dict[str, Any]] | None:
+        """Return the lines of the call a station is in so far, or None."""
+        station = self.get_station(station_id)
+        if station is None or not self._in_call(station_id):
+            return None
+        key = self._transcript_key(station_id, station.current_peer_id or "all")
+        return [dict(entry) for entry in self._session_transcripts.get(key, [])]
+
+    async def async_process_transcript(
+        self, transcript: str, action: str, prompt: str = "", agent_id: str = ""
+    ) -> str:
+        """Let a conversation agent work on a transcript and return its answer."""
+        if not transcript.strip():
+            raise HomeAssistantError("Das Protokoll ist leer.")
+        if len(transcript) > SUMMARY_TRANSCRIPT_MAX:
+            half = SUMMARY_TRANSCRIPT_MAX // 2
+            transcript = f"{transcript[:half]}\n…\n{transcript[-half:]}"
+        if action == "custom":
+            task = prompt.strip()
+            if not task:
+                raise HomeAssistantError("Bitte eine Frage oder Anweisung eingeben.")
+        else:
+            task = TRANSCRIPT_ACTIONS[action]
+        service_data: dict[str, Any] = {
+            "text": (
+                f"{task}\n\nAntworte nur mit dem Ergebnis, ohne Rückfragen."
+                f"\n\nGesprächsprotokoll:\n{transcript}"
+            )
+        }
+        agent = agent_id.strip() or self.conversation_agent
+        if agent in ("", "homeassistant", "conversation.home_assistant"):
+            raise HomeAssistantError(
+                "Der eingebaute Home-Assistant-Assistent kann keine Texte auswerten. "
+                "Bitte einen KI-Assistenten (z. B. Google AI, OpenAI, Anthropic) "
+                "installieren oder auswählen."
+            )
+        service_data["agent_id"] = agent
+        res = await self.hass.services.async_call(
+            "conversation",
+            "process",
+            service_data,
+            blocking=True,
+            return_response=True,
+        )
+        response = res.get("response", {}) if isinstance(res, dict) else {}
+        answer = str(response.get("speech", {}).get("plain", {}).get("speech", ""))
+        if response.get("response_type") == "error" or not answer.strip():
+            raise HomeAssistantError(
+                answer.strip() or "Der KI-Assistent hat keine Antwort geliefert."
+            )
+        return answer.strip()
+
     def _transcript_key(self, sender_id: str, target_id: str) -> str:
         """Where a line of a call belongs: the pair, or the whole conference."""
         station = self.get_station(sender_id)
@@ -1770,6 +1852,7 @@ class SessionManager:
         peer_name: str,
         title: str,
         is_conference: bool = False,
+        partial: bool = False,
     ) -> None:
         """Write the transcript file and tell the stations where it is."""
         text = format_transcript(title, entries)
@@ -1797,6 +1880,7 @@ class SessionManager:
                     "peer_name": ", ".join(sorted(others)) or peer_name,
                     "lines": len(entries),
                     "is_conference": is_conference,
+                    "partial": partial,
                 },
             )
         self.hass.bus.async_fire(

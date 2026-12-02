@@ -5,7 +5,7 @@
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
 **Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.11.49-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.11.50-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
@@ -203,6 +203,7 @@ ChatAssistant uses **Home Assistant speech-to-text** – the same as Assist. Tha
 * **Only with consent (since v2.11.48):** Nothing is transcribed in a call by itself. The **"Mitschreiben" (transcribe)** button (CC) asks the other side; only the voice of whoever agrees is transcribed. Anyone can end it at any time.
 * **Live captions in calls:** the card detects when you speak and sends each sentence over the existing Home Assistant connection to speech-to-text. A grey live line shows that someone is talking; then the finished sentence appears. Nothing is sent while muted.
 * **Voice messages:** each voice message in Telegram, WhatsApp, Signal and Matrix shows its text. Incoming ones are transcribed automatically, otherwise tap *📝 Text*. Messages of several minutes are transcribed completely.
+* **History, download and AI assistant (since v2.11.50):** While transcribing, the **Verlauf** (history) button at the top of the call shows everything written so far, from every participant. Anyone who leaves a conference early gets the part up to then in their call history; at the end everyone gets the whole transcript. Each transcript can be downloaded as text and handed to an installed conversation agent (Google AI, OpenAI, Anthropic, …): summary, tasks & dates, minutes with decisions, English translation or a question of your own. The result can be downloaded as well.
 
 **Setup:** *Settings → Devices & services → ChatAssistant → Configure → Transcription*
 * **Call captions:** *Automatic* (Home Assistant, otherwise the browser), *Home Assistant*, *Browser* or *Off*.

@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.50] - 2026-12-02
+
+### ✨ New
+* **History while transcribing:** New **"Verlauf"** (history) button at the top of the call while transcribing. It shows everything written so far from every participant, with times, and keeps updating (new command `chatassistant/transcript/current`).
+* **Transcript when leaving:** Whoever leaves a running conference immediately gets the part up to then ("Protokoll (Teil)"). The others keep going; when the last one leaves, the whole transcript replaces the part.
+* **AI assistant for transcripts:** The transcript window can hand the conversation to an installed conversation agent: summary, tasks & dates, minutes with decisions, English translation or a question of your own. With several agents there is a picker; the built-in Home Assistant agent is left out because it cannot work on text. Result and transcript can be downloaded (new command `chatassistant/transcript/process`).
+
+---
+
 ## [2.11.49] - 2026-12-02
 
 ### 🐛 Bug fixes
