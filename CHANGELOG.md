@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.12] - 2026-12-02
+
+### 🔒 Privacy
+* **No call text in the database any more:** the `chatassistant_ai_summary_ready` event carried the full transcript, and the recorder stores events permanently. The event now has only `summary`, `caller` and `timestamp`. The transcript is still in the `transcript` attribute of the summary sensor, which is not recorded.
+  * **Migration:** automations that read `trigger.event.data.transcript` use `state_attr('sensor.chatassistant_hub_last_ai_call_summary', 'transcript')` instead.
+* Very long calls reach the language model shortened (start and end, at most 20,000 characters).
+
+### 📖 Docs
+* The README lists the real entity IDs (for example `sensor.chatassistant_hub_last_ai_call_summary`, in German `…_hub_letzte_ki_gesprachszusammenfassung`) and no longer invents attributes.
+
+---
+
 ## [2.11.11] - 2026-12-02
 
 ### 🎨 Light themes

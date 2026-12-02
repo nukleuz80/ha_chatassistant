@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.12] - 2026-12-02
+
+### 🔒 Datenschutz
+* **Kein Gesprächstext mehr in der Datenbank:** Das Ereignis `chatassistant_ai_summary_ready` enthielt das komplette Transkript, und der Recorder speichert Ereignisse dauerhaft. Das Ereignis bringt jetzt nur noch `summary`, `caller` und `timestamp`. Das Transkript steht weiter im Attribut `transcript` des Zusammenfassungs-Sensors, das nicht gespeichert wird.
+  * **Umstellung:** Automationen, die `trigger.event.data.transcript` gelesen haben, nehmen stattdessen `state_attr('sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung', 'transcript')`.
+* Sehr lange Gespräche gehen gekürzt an das Sprachmodell (Anfang und Ende, höchstens 20.000 Zeichen).
+
+### 📖 Doku
+* Die README nennt die echten Entitäts-IDs (z. B. `sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung`, auf Englisch `…_hub_last_ai_call_summary`) und keine erfundenen Attribute mehr.
+
+---
+
 ## [2.11.11] - 2026-12-02
 
 ### 🎨 Helles Design
