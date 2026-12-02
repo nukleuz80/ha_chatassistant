@@ -173,3 +173,14 @@ DEFAULT_ANNOUNCE_CONFERENCE_TEXT = "{anrufer} startet eine Hauskonferenz"
 TRANSCRIPT_DIR = ("chatassistant", "transcripts")
 TRANSCRIPT_FILENAME_RE = r"^call_\d+_[0-9a-f]{16}\.txt$"
 TRANSCRIPT_MAX_FILES = 200
+
+# Call log and statistics (v2.22.0)
+CALL_LOG_STORE_KEY = f"{DOMAIN}.call_log"
+CALL_LOG_MAX_RECORDS = 10000
+SIGNAL_CALL_LOG_UPDATED = f"{DOMAIN}_call_log_updated"
+CONF_CALL_LOG_ENABLED = "call_log_enabled"
+CONF_CALL_LOG_DAYS = "call_log_days"
+CONF_CALL_LOG_VISIBILITY = "call_log_visibility"
+CONF_CALL_LOG_CLEAR = "call_log_clear"
+DEFAULT_CALL_LOG_DAYS = 365
+CALL_LOG_VISIBILITIES = ["own", "all"]

@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.21.0
+ * Version: 2.22.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -2362,6 +2362,11 @@ class ChatAssistantCard extends HTMLElement {
       this._callHistory = [];
     }
     this._callStartTime = 0;
+    // Call log in Home Assistant and statistics (v2.22.0)
+    this._callLog = null;
+    this._statsPeriod = safeGetStorage('chatassistant_stats_period', 'month');
+    this._statsScope = 'me';
+    this._showStatsTab = safeGetStorage('chatassistant_stats_tab', '1') !== '0';
 
     this._roomId = safeGetStorage('chatassistant_room_id', '');
     this._roomName = safeGetStorage('chatassistant_room_name', 'Kumpel (Raum)');
@@ -2833,6 +2838,7 @@ class ChatAssistantCard extends HTMLElement {
           this._ensureUniqueName();
         }
         this._loadTranscripts();
+        this._loadCallLog();
         this._loadFriends();
         // Also sent after a reconnect, possibly mid-call: keep the call view (v2.11.40)
         if (!this._call) this._updateView();
@@ -3777,6 +3783,13 @@ class ChatAssistantCard extends HTMLElement {
     this._persistHistory();
     this._currentCallSnapshot = null;
     this._currentCallSnapshotUrl = null;
+    // Room calls never pass Home Assistant: report them to the call log
+    if (this._call && this._call.is_room && this._callLog && this._callLog.enabled && status !== 'quick_reply') {
+      this._hass.callWS({ type: 'chatassistant/call_log/add', station_id: this._stationId, source: 'room',
+        items: [{ timestamp: item.timestamp - (item.duration || 0) * 1000, peerName: item.peerName, mode: item.mode, status: item.status, duration: item.duration }] }).catch(() => {});
+    }
+    clearTimeout(this._callLogTimer);
+    this._callLogTimer = setTimeout(() => this._loadCallLog(), 1500);
   }
 
   async _clearCallHistory() {
@@ -4029,7 +4042,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.21.0',
+      version: '2.22.0',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -5893,6 +5906,42 @@ class ChatAssistantCard extends HTMLElement {
           .ca-set-text { flex: 1; min-width: 0; font-size: 0.88rem; font-weight: 600; }
           .ca-set-text small { display: block; font-weight: 400; font-size: 0.74rem; color: var(--ca-subtext); margin-top: 1px; overflow-wrap: anywhere; }
           .ca-set-text small.mono { font-family: monospace; }
+          /* Statistics tab (v2.22.0) */
+          .st-toolbar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; margin-bottom: 12px; }
+          .st-segs { display: inline-flex; background: var(--ca-surface-1); border: 1px solid var(--ca-border); border-radius: 999px; padding: 2px; }
+          .st-seg { border: none; background: none; color: var(--ca-subtext); font: inherit; font-size: 0.8rem; font-weight: 600; padding: 6px 12px; min-height: 32px; border-radius: 999px; cursor: pointer; }
+          .st-seg.on { background: var(--ca-primary); color: var(--text-primary-color, #fff); }
+          .st-seg:focus-visible, .st-call:focus-visible { outline: 2px solid var(--ca-primary); outline-offset: 2px; }
+          .st-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 4px; }
+          .st-kpi { background: var(--ca-surface-1); border: 1px solid var(--ca-border); border-radius: var(--ca-r-md); padding: 10px 12px; min-width: 0; }
+          .st-kpi ha-icon { --mdc-icon-size: 18px; color: var(--ca-primary); }
+          .st-kpi-val { font-size: 1.25rem; font-weight: 700; margin-top: 2px; }
+          .st-kpi-label { font-size: 0.74rem; color: var(--ca-subtext); }
+          .st-delta { font-weight: 700; }
+          .st-delta.up { color: var(--ca-green); }
+          .st-delta.down { color: var(--ca-red); }
+          .st-list { display: flex; flex-direction: column; gap: 6px; }
+          .st-prow { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--ca-surface-1); border: 1px solid var(--ca-border); border-radius: var(--ca-r-md); }
+          .st-rank { width: 22px; text-align: center; font-weight: 700; color: var(--ca-subtext); flex-shrink: 0; }
+          .st-pmain { flex: 1; min-width: 0; }
+          .st-pname { font-weight: 600; font-size: 0.88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+          .st-bar { height: 6px; border-radius: 3px; background: var(--ca-border); margin: 4px 0 3px; overflow: hidden; }
+          .st-bar span { display: block; height: 100%; border-radius: 3px; background: var(--ca-primary); }
+          .st-psub { font-size: 0.74rem; color: var(--ca-subtext); }
+          .st-call { width: 40px; height: 40px; border-radius: 50%; border: none; background: color-mix(in srgb, var(--ca-green) 18%, transparent); color: var(--ca-green); cursor: pointer; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; }
+          .st-chart { display: flex; align-items: flex-end; gap: 3px; height: 120px; padding: 8px 4px 0; background: var(--ca-surface-1); border: 1px solid var(--ca-border); border-radius: var(--ca-r-md); }
+          .st-col { flex: 1; min-width: 0; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
+          .st-colbar { width: 100%; max-width: 22px; background: var(--ca-primary); border-radius: 3px 3px 0 0; }
+          .st-collabel { font-size: 0.62rem; color: var(--ca-subtext); height: 16px; line-height: 16px; overflow: hidden; }
+          .st-heat { display: grid; grid-template-columns: 24px repeat(24, minmax(0, 1fr)); gap: 2px; align-items: center; }
+          .st-hlabel { font-size: 0.66rem; color: var(--ca-subtext); }
+          .st-hcell { aspect-ratio: 1; border-radius: 2px; background: var(--ca-primary); }
+          .st-hhour { font-size: 0.62rem; color: var(--ca-subtext); }
+          .st-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+          .st-chip { display: inline-flex; align-items: center; gap: 5px; font-size: 0.8rem; padding: 5px 10px; border-radius: 999px; background: var(--ca-surface-1); border: 1px solid var(--ca-border); }
+          .st-chip ha-icon { --mdc-icon-size: 16px; color: var(--ca-subtext); }
+          .st-foot { font-size: 0.72rem; color: var(--ca-subtext); text-align: center; margin-top: 14px; }
+          .history-badge.claimed { background: var(--ca-surface-1); color: var(--ca-subtext); }
         </style>
 
         <div class="card-box">
@@ -5937,6 +5986,7 @@ class ChatAssistantCard extends HTMLElement {
       { id: 'transcripts', el: 'tabTranscripts', icon: 'mdi:text-box-multiple-outline', label: `Protokolle${txCount ? ` (${txCount})` : ''}` },
       { id: 'history', el: 'tabHistory', icon: 'mdi:history', label: 'Anrufe' },
     ];
+    if (this._statsAvailable()) tabs.push({ id: 'stats', el: 'tabStats', icon: 'mdi:chart-bar', label: 'Statistik' });
     if (this._messengerAvailable) {
       for (const t of this._messengerTabs || []) {
         tabs.push({ id: `chat:${t.key}`, el: this._chatTabEl(t.key), icon: CA_MESSENGER_TAB_ICONS[t.key] || 'mdi:chat-outline', label: this._chatsTabLabel(t) });
@@ -5957,6 +6007,7 @@ class ChatAssistantCard extends HTMLElement {
     }
     else if (tab === 'transcripts') body = this._transcriptsTabHtml();
     else if (tab === 'history') body = this._historyTabHtml();
+    else if (tab === 'stats' && this._statsAvailable()) body = this._statsTabHtml();
     else if (tab === 'settings') body = this._settingsTabHtml(remoteStations);
     else body = this._startTabHtml(localStations);
     return `${this._homeTabs()}<div class="ca-pane" role="tabpanel">${body}</div>`;
@@ -6342,13 +6393,16 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _historyTabHtml() {
-    const count = (this._callHistory || []).length;
+    const server = Boolean(this._callLog && this._callLog.enabled);
+    const list = this._historyItems().slice(0, 200);
+    const count = list.length;
+    const title = server ? (this._callLog.everything ? 'Anrufe im Haushalt' : 'Deine Anrufe auf allen Geräten') : 'Anrufe auf diesem Gerät';
     return `
-      <div class="ca-section-title"><span>Anrufe auf diesem Gerät</span>${count ? '<button class="ca-link" id="btnClearHistory">Leeren</button>' : ''}</div>
+      <div class="ca-section-title"><span>${title}</span>${count && !server ? '<button class="ca-link" id="btnClearHistory">Leeren</button>' : ''}</div>
       <div class="station-list">
-            ${(this._callHistory || []).length === 0 ? `
+            ${count === 0 ? `
               <div class="ca-empty"><ha-icon icon="mdi:phone-clock"></ha-icon><div>Noch keine Anrufe.</div></div>
-            ` : (this._callHistory || []).map((h) => {
+            ` : list.map((h) => {
               const d = new Date(h.timestamp);
               const dateStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
               const dayStr = caMsgDayLabel(d);
@@ -6357,6 +6411,7 @@ class ChatAssistantCard extends HTMLElement {
               else if (h.status === 'rejected') statusLabel = 'Abgelehnt';
               else if (h.status === 'no_answer') statusLabel = 'Nicht erreicht';
               else if (h.status === 'quick_reply') statusLabel = 'Schnellantwort';
+              else if (h.status === 'claimed') statusLabel = 'Anderswo angenommen';
 
               const hasSnap = Boolean(h.snapshotUrl || h.snapshotData);
               const snapSrc = this._snapshotSrc(h);
@@ -6434,6 +6489,12 @@ class ChatAssistantCard extends HTMLElement {
           <div class="ca-set-text"><div>Mikrofon & Ton</div><small>Echo- und Rauschunterdrückung, Mikrofontest</small></div>
           <button class="chip-btn" id="btnOpenAudioModal">Öffnen</button>
         </div>
+        ${this._callLog && this._callLog.enabled ? `
+          <div class="ca-set-row">
+            <ha-icon icon="mdi:chart-bar"></ha-icon>
+            <div class="ca-set-text"><div>Reiter „Statistik“</div><small>${this._showStatsTab ? 'Wird auf diesem Gerät angezeigt' : 'Auf diesem Gerät ausgeblendet'}</small></div>
+            <button class="chip-btn" id="btnStatsTab" aria-pressed="${this._showStatsTab}">${this._showStatsTab ? 'Ausblenden' : 'Anzeigen'}</button>
+          </div>` : ''}
       </div>
       <div class="ca-section-title"><span>Freunde & Remote</span></div>
       <div class="ca-set-group">
@@ -6462,6 +6523,171 @@ class ChatAssistantCard extends HTMLElement {
           </div>
         ` : ''}
       </div>`;
+  }
+
+  // ---------- Call log & statistics (v2.22.0) ----------
+  _statsAvailable() {
+    return Boolean(this._callLog && this._callLog.enabled && this._showStatsTab);
+  }
+
+  _callLogMe() {
+    return {
+      stationId: this._stationId,
+      userId: this._hass && this._hass.user ? this._hass.user.id : null,
+      everything: Boolean(this._callLog && this._callLog.everything),
+    };
+  }
+
+  async _loadCallLog() {
+    if (!this._hass || this._callLogLoading) return;
+    this._callLogLoading = true;
+    try {
+      const res = await this._hass.callWS({ type: 'chatassistant/call_log/list', station_id: this._stationId, limit: 10000 });
+      this._callLog = res || { enabled: false, records: [] };
+      if (this._callLog.enabled) await this._importCallHistoryOnce();
+    } catch (err) {
+      // Older backend or the station is not registered yet
+      if (!this._callLog) this._callLog = { enabled: false, records: [] };
+    } finally {
+      this._callLogLoading = false;
+    }
+    if (this._currentTab === 'stats' && !this._statsAvailable()) this._currentTab = 'stations';
+    if (!this._call && ['history', 'stats', 'stations'].includes(this._currentTab)) this._updateView();
+  }
+
+  // The calls this browser remembered before v2.22.0 go to Home Assistant once
+  async _importCallHistoryOnce() {
+    const flag = `chatassistant_call_log_imported_${this._stationId}`;
+    if (safeGetStorage(flag, '') === '1') return;
+    const items = (this._callHistory || [])
+      .filter((h) => h.status !== 'quick_reply' && h.timestamp)
+      .map((h) => ({
+        // Local entries carry the end of the call
+        timestamp: h.timestamp - (h.duration || 0) * 1000,
+        peerName: h.peerName,
+        mode: h.mode,
+        status: h.status,
+        duration: h.duration || 0,
+      }));
+    try {
+      if (items.length) {
+        const res = await this._hass.callWS({ type: 'chatassistant/call_log/add', station_id: this._stationId, items: items.slice(0, 200) });
+        if (res && res.added) {
+          const again = await this._hass.callWS({ type: 'chatassistant/call_log/list', station_id: this._stationId, limit: 10000 });
+          if (again) this._callLog = again;
+        }
+      }
+      safeSetStorage(flag, '1');
+    } catch (err) {
+      // Try again on the next load
+    }
+  }
+
+  // Call list: the call log from Home Assistant, completed with what only
+  // this device has (snapshots, transcript links, AI summaries)
+  _historyItems() {
+    if (!this._callLog || !this._callLog.enabled) return this._callHistory || [];
+    const me = this._callLogMe();
+    const local = [...(this._callHistory || [])];
+    const items = (this._callLog.records || []).map((r) => {
+      const v = caCallView(r, me);
+      const end = (r.ended || r.started) * 1000;
+      const idx = local.findIndex((h) => Math.abs((h.timestamp || 0) - end) < 15000);
+      if (idx >= 0) {
+        const h = local.splice(idx, 1)[0];
+        return { ...v, id: h.id, snapshotUrl: h.snapshotUrl, snapshotData: h.snapshotData, transcriptFile: h.transcriptFile, transcriptPartial: h.transcriptPartial, summary: h.summary };
+      }
+      return v;
+    });
+    const rest = local.filter((h) => h.status === 'quick_reply');
+    return [...items, ...rest].sort((a, b) => b.timestamp - a.timestamp);
+  }
+
+  _statsTabHtml() {
+    const me = this._callLogMe();
+    const scope = me.everything ? this._statsScope : 'me';
+    const st = caCallStats(this._callLog.records || [], me, this._statsPeriod, scope);
+    const callable = (id) => this._stations.some((s) => s.station_id === id && s.status !== 'offline');
+    const periodBtns = CA_STATS_PERIODS.map((p) => `<button class="st-seg ${p.id === st.period.id ? 'on' : ''}" data-period="${p.id}" aria-pressed="${p.id === st.period.id}">${p.label}</button>`).join('');
+    const scopeBtns = me.everything ? `<div class="st-segs st-scope">
+        <button class="st-seg ${scope === 'me' ? 'on' : ''}" data-scope="me" aria-pressed="${scope === 'me'}">Ich</button>
+        <button class="st-seg ${scope === 'house' ? 'on' : ''}" data-scope="house" aria-pressed="${scope === 'house'}">Haushalt</button>
+      </div>` : '';
+    const head = `<div class="st-toolbar"><div class="st-segs" role="group" aria-label="Zeitraum">${periodBtns}</div>${scopeBtns}</div>`;
+    if (st.empty) {
+      return `${head}<div class="ca-empty"><ha-icon icon="mdi:chart-bar"></ha-icon><div>Im gewählten Zeitraum gab es keine Anrufe.</div></div>${this._statsQuietHtml(st, callable)}`;
+    }
+    const delta = st.delta == null ? '' : `<span class="st-delta ${st.delta >= 0 ? 'up' : 'down'}">${st.delta >= 0 ? '+' : ''}${st.delta} %</span>`;
+    const kpi = (icon, label, value, sub = '') => `<div class="st-kpi"><ha-icon icon="${icon}"></ha-icon><div class="st-kpi-val">${value}</div><div class="st-kpi-label">${label}${sub}</div></div>`;
+    const kpis = `<div class="st-kpis">
+        ${kpi('mdi:timer-outline', 'Gesprächszeit', caTalk(st.total), delta ? ` ${delta}` : '')}
+        ${kpi('mdi:phone-check-outline', 'Gespräche', st.calls, st.calls ? ` · Ø ${caTalk(st.avg)}` : '')}
+        ${kpi('mdi:phone-missed-outline', 'Verpasst', st.missed, st.rate != null ? ` · ${st.rate} % angenommen` : '')}
+        ${kpi('mdi:bell-ring-outline', 'Ø bis zur Annahme', st.ring ? `${Math.round(st.ring)} s` : '–')}
+      </div>`;
+    const maxP = st.partners.length ? st.partners[0].seconds : 1;
+    const partners = st.partners.length ? `<div class="ca-section-title"><span>Mit wem du sprichst</span></div>
+      <div class="st-list">${st.partners.slice(0, 8).map((p, i) => `
+        <div class="st-prow">
+          <div class="st-rank">${i + 1}</div>
+          <div class="st-pmain">
+            <div class="st-pname">${this._escape(p.name)}</div>
+            <div class="st-bar"><span style="width:${Math.max(3, Math.round((p.seconds / maxP) * 100))}%"></span></div>
+            <div class="st-psub">${caTalk(p.seconds)} · ${p.calls} ${p.calls === 1 ? 'Gespräch' : 'Gespräche'}${p.missed ? ` · ${p.missed} verpasst` : ''}</div>
+          </div>
+          ${callable(p.id) ? `<button class="st-call" data-call="${this._escape(p.id)}" data-name="${this._escape(p.name)}" title="${this._escape(p.name)} anrufen" aria-label="${this._escape(p.name)} anrufen"><ha-icon icon="mdi:phone"></ha-icon></button>` : ''}
+        </div>`).join('')}</div>` : '';
+    const maxB = Math.max(1, ...st.buckets.map((b) => b.seconds));
+    const chart = `<div class="ca-section-title"><span>Gesprächszeit ${st.period.days && st.period.days <= 60 ? 'pro Tag' : 'pro Monat'}</span></div>
+      <div class="st-chart" role="img" aria-label="Gesprächszeit im Verlauf">${st.buckets.map((b) => `
+        <div class="st-col" title="${this._escape(b.title || b.key)}: ${caTalk(b.seconds)}"><div class="st-colbar" style="height:${b.seconds ? Math.max(4, Math.round((b.seconds / maxB) * 100)) : 0}%"></div><div class="st-collabel">${this._escape(b.label)}</div></div>`).join('')}
+      </div>`;
+    const maxH = Math.max(1, ...st.heat.flat());
+    const dayNames = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+    const heat = `<div class="ca-section-title"><span>Wann telefoniert wird</span></div>
+      <div class="st-heat" role="img" aria-label="Gesprächszeit nach Wochentag und Uhrzeit">
+        ${st.heat.map((row, d) => `<div class="st-hlabel">${dayNames[d]}</div>${row.map((sec, h) => `<div class="st-hcell" style="opacity:${sec ? 0.25 + 0.75 * (sec / maxH) : 0.07}" title="${dayNames[d]} ${h}–${h + 1} Uhr: ${caTalk(sec)}"></div>`).join('')}`).join('')}
+        <div></div>${[0, 6, 12, 18].map((h) => `<div class="st-hhour" style="grid-column: span 6">${h} Uhr</div>`).join('')}
+      </div>`;
+    const kindLabels = { video: ['mdi:video', 'Video'], audio: ['mdi:phone', 'Audio'], conference: ['mdi:account-group', 'Konferenz'], broadcast: ['mdi:bullhorn-outline', 'Rundumruf'], remote: ['mdi:web', 'Freunde & Remote'] };
+    const kindTotal = Object.values(st.kinds).reduce((a, b) => a + b, 0) || 1;
+    const kinds = `<div class="ca-section-title"><span>Anrufarten</span></div><div class="st-chips">${Object.entries(st.kinds).filter(([, n]) => n).map(([k, n]) => `<span class="st-chip"><ha-icon icon="${kindLabels[k][0]}"></ha-icon>${kindLabels[k][1]} <b>${Math.round((n / kindTotal) * 100)} %</b></span>`).join('')}</div>`;
+    const devices = st.stations.length > 1 ? `<div class="ca-section-title"><span>Geräte</span></div><div class="st-chips">${st.stations.map((s) => `<span class="st-chip"><ha-icon icon="mdi:tablet"></ha-icon>${this._escape(s.name)} <b>${caTalk(s.seconds)}</b></span>`).join('')}</div>` : '';
+    const records = [];
+    if (st.longest) records.push(['mdi:trophy-outline', 'Längstes Gespräch', `${caTalk(st.longest.duration)} mit ${this._escape(st.longest.peerName)}`, new Date(st.longest.timestamp).toLocaleDateString('de-DE')]);
+    if (st.streak > 1) records.push(['mdi:fire', 'Längste Serie', `${st.streak} Tage am Stück telefoniert`, '']);
+    if (st.biggest) records.push(['mdi:account-group', 'Größte Konferenz', `${st.biggest.record.participants.length} Teilnehmer`, new Date(st.biggest.timestamp).toLocaleDateString('de-DE')]);
+    const recordsHtml = records.length ? `<div class="ca-section-title"><span>Rekorde</span></div><div class="ca-set-group">${records.map(([icon, title, text, when]) => `
+        <div class="ca-set-row"><ha-icon icon="${icon}"></ha-icon><div class="ca-set-text"><div>${title}</div><small>${text}${when ? ` · ${when}` : ''}</small></div></div>`).join('')}</div>` : '';
+    return `${head}${kpis}${this._statsQuietHtml(st, callable)}${partners}${chart}${heat}${kinds}${devices}${recordsHtml}
+      <div class="st-foot">Gespeichert in Home Assistant${this._callLog.retention_days ? ` für ${this._callLog.retention_days} Tage` : ''}.</div>`;
+  }
+
+  _statsQuietHtml(st, callable) {
+    if (!st.quiet.length) return '';
+    const days = (ts) => Math.floor((Date.now() - ts) / 86400e3);
+    return `<div class="ca-section-title"><span>Lange nicht gesprochen</span></div><div class="ca-set-group">${st.quiet.slice(0, 5).map((p) => `
+      <div class="ca-set-row">
+        <ha-icon icon="mdi:account-clock-outline"></ha-icon>
+        <div class="ca-set-text"><div>${this._escape(p.name)}</div><small>Zuletzt vor ${days(p.last)} Tagen</small></div>
+        ${callable(p.id) ? `<button class="chip-btn" data-call="${this._escape(p.id)}" data-name="${this._escape(p.name)}"><ha-icon class="ca-i" icon="mdi:phone"></ha-icon> Anrufen</button>` : ''}
+      </div>`).join('')}</div>`;
+  }
+
+  _bindStats(container) {
+    container.querySelectorAll('[data-period]').forEach((btn) => {
+      btn.onclick = () => {
+        this._statsPeriod = btn.dataset.period;
+        safeSetStorage('chatassistant_stats_period', this._statsPeriod);
+        this._updateView();
+      };
+    });
+    container.querySelectorAll('[data-scope]').forEach((btn) => {
+      btn.onclick = () => { this._statsScope = btn.dataset.scope; this._updateView(); };
+    });
+    container.querySelectorAll('[data-call]').forEach((btn) => {
+      btn.onclick = () => this._startCall(btn.dataset.call, btn.dataset.name, 'video');
+    });
   }
 
   async _loadTranscripts() {
@@ -6525,12 +6751,14 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _bindHome(container) {
+    if (this._currentTab === 'stats') this._bindStats(container);
     const go = (tab) => {
       this._currentTab = tab;
       if (tab === 'transcripts') this._loadTranscripts();
+      if (tab === 'history' || tab === 'stats') this._loadCallLog();
       this._updateView();
     };
-    [['tabStations', 'stations'], ['tabTranscripts', 'transcripts'], ['tabHistory', 'history'], ['tabSettings', 'settings'],
+    [['tabStations', 'stations'], ['tabTranscripts', 'transcripts'], ['tabHistory', 'history'], ['tabStats', 'stats'], ['tabSettings', 'settings'],
       ...(this._messengerTabs || []).map((t) => [this._chatTabEl(t.key), `chat:${t.key}`])]
       .forEach(([id, tab]) => {
         const el = this.shadowRoot.getElementById(id);
@@ -6564,6 +6792,14 @@ class ChatAssistantCard extends HTMLElement {
     if (rename) rename.onclick = () => this._startRename();
     const dnd = this.shadowRoot.getElementById('btnDndSettings');
     if (dnd) dnd.onclick = () => this._toggleDnd();
+    const statsTab = this.shadowRoot.getElementById('btnStatsTab');
+    if (statsTab) {
+      statsTab.onclick = () => {
+        this._showStatsTab = !this._showStatsTab;
+        safeSetStorage('chatassistant_stats_tab', this._showStatsTab ? '1' : '0');
+        this._updateView();
+      };
+    }
   }
 
   // Transcript as a file: plain text, Markdown or WebVTT subtitles
@@ -7456,6 +7692,219 @@ function caDuration(seconds) {
   if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${s} Std.`;
   if (m > 0) return `${m}:${s} Min.`;
   return `${t} s`;
+}
+
+// ---------- Call log and statistics (v2.22.0) ----------
+const CA_STATS_PERIODS = [
+  { id: 'week', label: 'Woche', days: 7 },
+  { id: 'month', label: 'Monat', days: 30 },
+  { id: 'year', label: 'Jahr', days: 365 },
+  { id: 'all', label: 'Gesamt', days: 0 },
+];
+const CA_STATS_QUIET_DAYS = 14;
+
+// Short talk time: "4 h 12 min", "12 min", "45 s"
+function caTalk(seconds) {
+  const t = Math.max(0, Math.round(Number(seconds) || 0));
+  const h = Math.floor(t / 3600);
+  const m = Math.round((t % 3600) / 60);
+  if (h > 0) return m ? `${h} h ${m} min` : `${h} h`;
+  if (t >= 60) return `${Math.round(t / 60)} min`;
+  return `${t} s`;
+}
+
+function caOverlap(a0, a1, b0, b1) {
+  return Math.max(0, Math.min(a1, b1) - Math.max(a0, b0));
+}
+
+// One stored record seen from this user: partners, own talk time, status
+function caCallView(record, me) {
+  const parts = record.participants || [];
+  const mine = parts.filter((p) => !p.remote && (p.id === me.stationId || (me.userId && p.user_id === me.userId)));
+  const others = parts.filter((p) => !mine.includes(p));
+  const ended = record.ended || record.started;
+  const answered = record.answered;
+  const own = mine.length ? mine : (me.everything ? parts.filter((p) => !p.remote) : []);
+  const ownIds = new Set(own.map((p) => p.id));
+  const outgoing = ownIds.has(record.caller);
+  const took = own.some((p) => p.answered);
+  const window = (p) => [Math.max(p.joined || record.started, answered || ended), p.left || ended];
+  let talk = 0;
+  if (answered != null && took) {
+    const [a0, a1] = window(own.find((p) => p.answered));
+    talk = Math.max(0, a1 - a0);
+  }
+  // Partner credit: time spent together with each other participant
+  const partners = [];
+  const counterpart = mine.length ? others : parts.filter((p) => p.id !== (own[0] || {}).id);
+  for (const p of counterpart) {
+    let together = 0;
+    if (answered != null && took && p.answered) {
+      const [a0, a1] = window(own.find((x) => x.answered));
+      const [b0, b1] = window(p);
+      together = caOverlap(a0, a1, b0, b1);
+    }
+    if (together > 0 || record.caller === p.id || !p.remote || record.kind !== 'conference') {
+      partners.push({ key: p.friend_id ? `f:${p.friend_id}` : (p.id.startsWith('ext:') ? `n:${p.name}` : p.id), id: p.id, name: p.name, seconds: together, remote: Boolean(p.remote) });
+    }
+  }
+  let status;
+  if (answered != null && took) status = 'connected';
+  else if (answered != null) status = 'claimed';
+  else if (outgoing) status = 'no_answer';
+  else if (record.status === 'declined') status = 'rejected';
+  else status = 'missed';
+  let peerName;
+  if (record.kind === 'conference') peerName = `Hauskonferenz: ${counterpart.map((p) => p.name).join(', ')}`;
+  else if (record.kind === 'broadcast' && outgoing && answered == null) peerName = 'Rundumruf';
+  else peerName = counterpart.filter((p) => record.kind !== 'broadcast' || p.answered || p.id === record.caller).map((p) => p.name).join(', ') || 'Unbekannt';
+  if (!mine.length && me.everything) peerName = parts.map((p) => p.name).join(' ↔ ');
+  return {
+    id: record.id,
+    record,
+    timestamp: record.started * 1000,
+    peerName,
+    mode: record.kind === 'conference' ? 'video' : (record.mode || 'audio'),
+    conference: record.kind === 'conference',
+    status,
+    duration: Math.round(talk),
+    outgoing,
+    ring: record.ring_s || 0,
+    partners,
+    stations: own.map((p) => ({ id: p.id, name: p.name, seconds: p.answered ? Math.max(0, window(p)[1] - window(p)[0]) : 0 })),
+    mine: mine.length > 0,
+  };
+}
+
+function caDayKey(date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+// Everything the statistics tab shows, from the records of one period
+function caCallStats(records, me, periodId, scope, nowMs = Date.now()) {
+  const period = CA_STATS_PERIODS.find((p) => p.id === periodId) || CA_STATS_PERIODS[1];
+  const all = records.map((r) => caCallView(r, me)).filter((v) => scope === 'house' || v.mine);
+  const from = period.days ? nowMs - period.days * 86400e3 : 0;
+  const prevFrom = period.days ? from - period.days * 86400e3 : 0;
+  const inPeriod = all.filter((v) => v.timestamp >= from);
+  const prev = period.days ? all.filter((v) => v.timestamp >= prevFrom && v.timestamp < from) : [];
+  const sum = (list) => list.reduce((s, v) => s + v.duration, 0);
+  const answered = inPeriod.filter((v) => v.status === 'connected');
+  const incoming = inPeriod.filter((v) => !v.outgoing && v.status !== 'claimed');
+  const incomingTaken = incoming.filter((v) => v.status === 'connected');
+  const missed = incoming.filter((v) => v.status === 'missed' || v.status === 'rejected');
+
+  const partnerMap = new Map();
+  for (const v of inPeriod) {
+    for (const p of v.partners) {
+      const e = partnerMap.get(p.key) || { key: p.key, id: p.id, name: p.name, seconds: 0, calls: 0, missed: 0, remote: p.remote, last: 0 };
+      e.name = p.name;
+      e.id = p.id;
+      e.seconds += p.seconds;
+      if (p.seconds > 0) e.calls += 1;
+      if (!v.outgoing && (v.status === 'missed' || v.status === 'rejected')) e.missed += 1;
+      e.last = Math.max(e.last, v.timestamp);
+      partnerMap.set(p.key, e);
+    }
+  }
+  const partners = [...partnerMap.values()].filter((p) => p.calls > 0).sort((a, b) => b.seconds - a.seconds);
+
+  // Talk time per day (week/month) or per month (year/all)
+  const buckets = [];
+  const byMonth = !period.days || period.days > 60;
+  const nowDate = new Date(nowMs);
+  if (!byMonth) {
+    for (let i = period.days - 1; i >= 0; i -= 1) {
+      const d = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - i);
+      buckets.push({ key: caDayKey(d), label: period.days <= 7 ? d.toLocaleDateString('de-DE', { weekday: 'short' }) : String(d.getDate()), seconds: 0 });
+    }
+  } else {
+    const first = inPeriod.length ? new Date(Math.min(...inPeriod.map((v) => v.timestamp))) : nowDate;
+    const months = period.days ? 12 : Math.min(36, (nowDate.getFullYear() - first.getFullYear()) * 12 + nowDate.getMonth() - first.getMonth() + 1);
+    for (let i = Math.max(1, months) - 1; i >= 0; i -= 1) {
+      const d = new Date(nowDate.getFullYear(), nowDate.getMonth() - i, 1);
+      buckets.push({ key: `${d.getFullYear()}-${d.getMonth()}`, label: d.toLocaleDateString('de-DE', { month: 'narrow' }), seconds: 0, title: d.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' }) });
+    }
+  }
+  const bucketOf = new Map(buckets.map((b) => [b.key, b]));
+  const heat = Array.from({ length: 7 }, () => new Array(24).fill(0));
+  for (const v of answered) {
+    const d = new Date(v.timestamp);
+    const b = bucketOf.get(byMonth ? `${d.getFullYear()}-${d.getMonth()}` : caDayKey(d));
+    if (b) b.seconds += v.duration;
+    heat[(d.getDay() + 6) % 7][d.getHours()] += v.duration;
+  }
+
+  const kinds = { video: 0, audio: 0, conference: 0, broadcast: 0, remote: 0 };
+  for (const v of answered) {
+    if (v.record.kind === 'conference') kinds.conference += 1;
+    else if (v.record.kind === 'broadcast') kinds.broadcast += 1;
+    else if (v.partners.some((p) => p.remote)) kinds.remote += 1;
+    else if (v.mode === 'video') kinds.video += 1;
+    else kinds.audio += 1;
+  }
+
+  const stationMap = new Map();
+  for (const v of answered) {
+    for (const s of v.stations) {
+      const e = stationMap.get(s.id) || { id: s.id, name: s.name, seconds: 0, calls: 0 };
+      e.name = s.name;
+      e.seconds += s.seconds;
+      e.calls += 1;
+      stationMap.set(s.id, e);
+    }
+  }
+
+  // Records: longest call, biggest conference, longest run of days with a call
+  const longest = answered.reduce((best, v) => (!best || v.duration > best.duration ? v : best), null);
+  const biggest = inPeriod.filter((v) => v.conference).reduce((best, v) => (!best || v.record.participants.length > best.record.participants.length ? v : best), null);
+  const days = [...new Set(answered.map((v) => caDayKey(new Date(v.timestamp))))].sort();
+  let streak = 0;
+  let run = 0;
+  let last = null;
+  for (const key of days) {
+    const d = new Date(`${key}T12:00:00`);
+    run = last && Math.round((d - last) / 86400e3) === 1 ? run + 1 : 1;
+    streak = Math.max(streak, run);
+    last = d;
+  }
+
+  // Not talked to for a while: across the whole log, not just this period
+  const lastContact = new Map();
+  for (const v of all) {
+    for (const p of v.partners) {
+      if (p.seconds <= 0) continue;
+      const e = lastContact.get(p.key);
+      if (!e || v.timestamp > e.last) lastContact.set(p.key, { key: p.key, id: p.id, name: p.name, last: v.timestamp, remote: p.remote });
+    }
+  }
+  const quiet = [...lastContact.values()]
+    .filter((p) => nowMs - p.last > CA_STATS_QUIET_DAYS * 86400e3)
+    .sort((a, b) => a.last - b.last);
+
+  const total = sum(answered);
+  const prevTotal = sum(prev.filter((v) => v.status === 'connected'));
+  return {
+    period,
+    total,
+    prevTotal,
+    delta: period.days && prevTotal > 0 ? Math.round(((total - prevTotal) / prevTotal) * 100) : null,
+    calls: answered.length,
+    avg: answered.length ? total / answered.length : 0,
+    missed: missed.length,
+    rate: incoming.length ? Math.round((incomingTaken.length / incoming.length) * 100) : null,
+    ring: incomingTaken.length ? incomingTaken.reduce((s, v) => s + v.ring, 0) / incomingTaken.length : 0,
+    partners,
+    buckets,
+    heat,
+    kinds,
+    stations: [...stationMap.values()].sort((a, b) => b.seconds - a.seconds),
+    longest,
+    biggest: biggest && biggest.record.participants.length > 2 ? biggest : null,
+    streak,
+    quiet,
+    empty: inPeriod.length === 0,
+  };
 }
 
 function caMsgTime(iso, withDate) {
@@ -9257,7 +9706,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.21.0 geladen ',
+    '%c CHATASSISTANT %c v2.22.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

@@ -23,7 +23,8 @@
           "whatsapp": "🟢 Messenger: WhatsApp (linked device)",
           "signal": "💬 Messenger: Signal (new number or linked device)",
           "matrix": "🟩 Messenger: Matrix (any homeserver, also bridges)",
-          "discord": "🎮 Messenger: Discord (your own bot)"
+          "discord": "🎮 Messenger: Discord (your own bot)",
+          "statistics": "Call log & statistics"
         }
       },
       "remote": {
@@ -204,6 +205,22 @@
         "data_description": {
           "discord_token": "Leave empty to keep the current bot."
         }
+      },
+      "statistics": {
+        "title": "Call log & statistics",
+        "description": "Home Assistant writes down every call (who, when, how long, answered or missed). The call list then looks the same on every device, and the card shows a **Statistics** tab. Everything stays local in Home Assistant.",
+        "data": {
+          "call_log_enabled": "Keep a call log",
+          "call_log_days": "Keep entries for",
+          "call_log_visibility": "Who sees which calls",
+          "call_log_clear": "Delete all saved entries now"
+        },
+        "data_description": {
+          "call_log_enabled": "Off: nothing is saved and the Statistics tab disappears on all devices.",
+          "call_log_days": "Older entries are deleted automatically. 0 = keep forever.",
+          "call_log_visibility": "Administrators always see all calls.",
+          "call_log_clear": "Deletes the whole call log once when saving. Cannot be undone."
+        }
       }
     },
     "error": {
@@ -280,6 +297,12 @@
         "ha": "Home Assistant speech-to-text",
         "browser": "Browser speech recognition",
         "off": "Off"
+      }
+    },
+    "call_log_visibility": {
+      "options": {
+        "own": "Everyone sees only their own calls",
+        "all": "Everyone sees all calls of the household"
       }
     }
   },

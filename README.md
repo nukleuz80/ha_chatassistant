@@ -5,7 +5,7 @@
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
 **Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.21.0-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.22.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
@@ -248,6 +248,7 @@ ChatAssistant uses **Home Assistant speech-to-text** – the same as Assist. Tha
 * **Live captions in calls:** the card detects when you speak and sends each sentence over the existing Home Assistant connection to speech-to-text. A grey live line shows that someone is talking; then the finished sentence appears. Nothing is sent while muted.
 * **Voice messages:** each voice message in Telegram, WhatsApp, Signal and Matrix shows its text. Incoming ones are transcribed automatically, otherwise tap *📝 Text*. Messages of several minutes are transcribed completely.
 * **"Protokolle" tab (since v2.11.51):** All call transcripts are kept in Home Assistant and can be opened on every device that took part (administrators see all). Each card shows participants, time, duration and the first sentences as a preview; the newest one is shown as "Letztes Protokoll" on the start page. Download as text, Markdown or subtitles (.vtt), search from five transcripts on.
+* **Call log & "Statistik" tab (since v2.22.0):** Home Assistant writes down every call (who, when, ringing and talk time, answered, missed or declined), including conferences, ring-all calls, friends and room calls. The "Anrufe" tab is therefore the same on every device; the history a browser already had is taken over once. The "Statistik" tab shows talk time compared with the previous period, calls, missed calls, answer rate, a ranking "who you talk to" (with a call button), talk time per day/month, weekday × hour, call types, devices, records and "not talked for a while" (over 14 days). Set it up under *Configure → Call log & statistics*: on/off, retention (default 365 days, 0 = forever), visibility (own calls only or all; administrators always see everything, with a "me / household" switch), delete everything. Each device can hide the tab in the card settings.
 * **History, download and AI assistant (since v2.11.50):** While transcribing, the **Verlauf** (history) button at the top of the call shows everything written so far, from every participant. Anyone who leaves a conference early gets the part up to then in their call history; at the end everyone gets the whole transcript. Each transcript can be downloaded as text and handed to an installed conversation agent (Google AI, OpenAI, Anthropic, …): summary, tasks & dates, minutes with decisions, English translation or a question of your own. The result can be downloaded as well.
 
 **Setup:** *Settings → Devices & services → ChatAssistant → Configure → Transcription*

@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.22.0] - 2026-12-02
+
+### 📊 Anrufbuch in Home Assistant und Reiter „Statistik“
+* Home Assistant schreibt jetzt jeden Anruf mit: wer mit wem, wann, wie lange es klingelte und wie lange gesprochen wurde, angenommen, verpasst oder abgelehnt. Das gilt auch für Hauskonferenzen, Rundumrufe, Anrufe von Freunden und dem Remote-Partner sowie Raum-Anrufe.
+* Der Reiter **Anrufe** zeigt diese Liste auf allen Geräten gleich. Schnappschüsse, Protokolle und KI-Zusammenfassungen des Geräts bleiben dran. Was ein Browser schon an Anrufen kannte, wird einmalig übernommen.
+* Neuer Reiter **Statistik**: Gesprächszeit (mit Vergleich zum Vorzeitraum), Gespräche und Ø-Dauer, Verpasste und Annahmequote, Ø Zeit bis zur Annahme, Rangliste „Mit wem du sprichst“ mit Anruf-Knopf, Gesprächszeit pro Tag oder Monat, „Wann telefoniert wird“ (Wochentag × Uhrzeit), Anrufarten, Geräte, Rekorde (längstes Gespräch, längste Serie, größte Konferenz) und **„Lange nicht gesprochen“** mit Ein-Tipp-Anruf. Zeitraum Woche, Monat, Jahr oder Gesamt.
+* Neue Einstellung *Konfigurieren → Anrufbuch & Statistik*: Anrufbuch an/aus (Standard an), Aufbewahrung (Standard 365 Tage), Sichtbarkeit (Standard: jeder sieht nur seine eigenen Anrufe, Administratoren alles mit Umschalter „Ich / Haushalt“) und „Alle Einträge löschen“. Ausgeschaltet wird nichts gespeichert, und der Reiter verschwindet.
+* Pro Gerät lässt sich der Reiter in den Karteneinstellungen ausblenden (z. B. am Wandtablet).
+
+---
+
 ## [2.21.0] - 2026-12-02
 
 ### ✨ Medien, Dokumente und Links eines Chats

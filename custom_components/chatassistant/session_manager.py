@@ -18,6 +18,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
 
 from .announce import async_announce, in_quiet_time, render_text
+from .call_log import CallLog
 from .call_media import (
     CALL_MEDIA_KINDS,
     CALL_MEDIA_REMOTE_MAX_BYTES,
@@ -34,6 +35,9 @@ from .const import (
     CONF_ANNOUNCE_QUIET_TO,
     CONF_ANNOUNCE_TEXT,
     CONF_ASYMMETRIC_REVERSE,
+    CONF_CALL_LOG_DAYS,
+    CONF_CALL_LOG_ENABLED,
+    CONF_CALL_LOG_VISIBILITY,
     CONF_CF_CLIENT_ID,
     CONF_CF_CLIENT_SECRET,
     CONF_CONVERSATION_AGENT,
@@ -66,6 +70,7 @@ from .const import (
     DEFAULT_AI_PROMPT,
     DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
     DEFAULT_ANNOUNCE_TEXT,
+    DEFAULT_CALL_LOG_DAYS,
     DEFAULT_REMOTE_NAME,
     DEFAULT_REMOTE_PROVIDER,
     DOMAIN,
@@ -199,6 +204,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.last_call_summary: dict[str, Any] = {}
         self._session_transcripts: dict[str, list[dict[str, Any]]] = {}
         self.transcript_index = TranscriptIndex(hass)
+        self.call_log = CallLog(hass)
         self._warned_builtin_agent = False
         self.save_transcripts: bool = True
         # Everyone who took part in a conference, to hand them its transcript
@@ -258,6 +264,11 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
 
         self.ai_summary_enabled = options.get(CONF_AI_SUMMARY_ENABLED, True)
         self.save_transcripts = options.get(CONF_SAVE_TRANSCRIPTS, True)
+        self.call_log.configure(
+            bool(options.get(CONF_CALL_LOG_ENABLED, True)),
+            int(options.get(CONF_CALL_LOG_DAYS, DEFAULT_CALL_LOG_DAYS) or 0),
+            str(options.get(CONF_CALL_LOG_VISIBILITY) or "own"),
+        )
         self.conversation_agent = str(options.get(CONF_CONVERSATION_AGENT) or "conversation.home_assistant").strip()
         self.ai_prompt = str(options.get(CONF_AI_PROMPT) or DEFAULT_AI_PROMPT).strip()
         if self.ai_prompt == LEGACY_AI_PROMPT.strip():
@@ -768,6 +779,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
 
     def broadcast_station_list(self) -> None:
         """Broadcast updated station directory and notify HA entity platform."""
+        # Every call state change ends here: the call log follows it (v2.22.0)
+        self.call_log.observe(self._stations, self._sessions.values())
         by_user: dict[str | None, list[dict[str, Any]]] = {}
         for station in self._stations.values():
             if not station.is_remote and station.subscription_id is not None and station.connection:
@@ -1280,6 +1293,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             return
         callee = self.get_station(callee_id)
         caller = self.get_station(caller_id)
+        self.call_log.note_declined(callee_id, reason)
         if caller and caller.current_peer_id == callee_id:
             self._cancel_ring_timer(caller_id)
 
@@ -2225,6 +2239,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             reason = data.get("reason", "declined")
             for station in self._stations.values():
                 if not station.is_remote and station.current_peer_id == rid:
+                    self.call_log.note_declined(station.station_id, reason)
                     station.status = STATUS_IDLE
                     station.current_peer_id = None
                     self.send_to_station(

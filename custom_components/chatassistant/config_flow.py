@@ -12,6 +12,9 @@ from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.selector import (
     EntitySelector,
     EntitySelectorConfig,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -22,24 +25,22 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    CALL_LOG_VISIBILITIES,
+    CALL_TRANSCRIPTION_AUTO,
+    CALL_TRANSCRIPTION_MODES,
+    CONF_AI_PROMPT,
+    CONF_AI_SUMMARY_ENABLED,
     CONF_ANNOUNCE_CONFERENCE_TEXT,
     CONF_ANNOUNCE_ECHOS,
     CONF_ANNOUNCE_QUIET_FROM,
     CONF_ANNOUNCE_QUIET_TO,
     CONF_ANNOUNCE_TEXT,
-    CONF_SHOW_USER_NAME,
-    DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
-    DEFAULT_ANNOUNCE_TEXT,
-    CALL_TRANSCRIPTION_AUTO,
-    CALL_TRANSCRIPTION_MODES,
-    CONF_CALL_TRANSCRIPTION,
-    CONF_STT_ENGINE,
-    CONF_STT_LANGUAGE,
-    CONF_VOICE_AUTO_TRANSCRIBE,
-    CONF_SAVE_TRANSCRIPTS,
-    CONF_AI_PROMPT,
-    CONF_AI_SUMMARY_ENABLED,
     CONF_ASYMMETRIC_REVERSE,
+    CONF_CALL_LOG_CLEAR,
+    CONF_CALL_LOG_DAYS,
+    CONF_CALL_LOG_ENABLED,
+    CONF_CALL_LOG_VISIBILITY,
+    CONF_CALL_TRANSCRIPTION,
     CONF_CF_CLIENT_ID,
     CONF_CF_CLIENT_SECRET,
     CONF_CONVERSATION_AGENT,
@@ -58,13 +59,17 @@ from .const import (
     CONF_REMOTE_URL,
     CONF_ROOM_ID,
     CONF_ROOM_NAME,
+    CONF_SAVE_TRANSCRIPTS,
     CONF_SHARED_SECRET,
+    CONF_SHOW_USER_NAME,
     CONF_SIGNAL_ENABLED,
     CONF_SIGNAL_NOTIFY_SERVICE,
     CONF_SIGNAL_NUMBER,
     CONF_SIGNAL_RECIPIENT,
     CONF_SIGNAL_SEND_SNAPSHOT,
     CONF_SIGNAL_URL,
+    CONF_STT_ENGINE,
+    CONF_STT_LANGUAGE,
     CONF_TELEGRAM_CHAT_ID,
     CONF_TELEGRAM_ENABLED,
     CONF_TELEGRAM_SEND_SNAPSHOT,
@@ -75,6 +80,7 @@ from .const import (
     CONF_TURN_SECRET,
     CONF_TURN_SERVER,
     CONF_TURN_USERNAME,
+    CONF_VOICE_AUTO_TRANSCRIBE,
     CONF_WAHA_API_KEY,
     CONF_WAHA_URL,
     CONF_WHATSAPP_ENABLED,
@@ -82,6 +88,9 @@ from .const import (
     CONF_WHATSAPP_RECIPIENT,
     CONF_WHATSAPP_SEND_SNAPSHOT,
     DEFAULT_AI_PROMPT,
+    DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
+    DEFAULT_ANNOUNCE_TEXT,
+    DEFAULT_CALL_LOG_DAYS,
     DEFAULT_REMOTE_NAME,
     DEFAULT_SIGNAL_URL,
     DEFAULT_WAHA_SESSION,
@@ -119,7 +128,6 @@ from .messenger.telegram_user import (
     async_save_session,
 )
 from .messenger.whatsapp_waha import WahaClient, async_test_connection
-
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -219,6 +227,7 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 "remote",
                 "announce",
                 "transcription",
+                "statistics",
                 "telegram",
                 "whatsapp",
                 "signal",
@@ -346,6 +355,53 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 "status": "✅" if info["available"] else "⚠️",
             },
         )
+
+    async def async_step_statistics(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Call log in Home Assistant and the statistics tab (v2.22.0)."""
+        current = {**self.config_entry.data, **self.config_entry.options}
+        if user_input is not None:
+            if user_input.get(CONF_CALL_LOG_CLEAR):
+                manager = self.hass.data.get(DOMAIN, {}).get("session_manager")
+                if manager is not None:
+                    await manager.call_log.async_clear()
+            return self._save(
+                {
+                    CONF_CALL_LOG_ENABLED: user_input[CONF_CALL_LOG_ENABLED],
+                    CONF_CALL_LOG_DAYS: int(user_input[CONF_CALL_LOG_DAYS]),
+                    CONF_CALL_LOG_VISIBILITY: user_input[CONF_CALL_LOG_VISIBILITY],
+                }
+            )
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_CALL_LOG_ENABLED,
+                    default=current.get(CONF_CALL_LOG_ENABLED, True),
+                ): bool,
+                vol.Required(
+                    CONF_CALL_LOG_DAYS,
+                    default=int(current.get(CONF_CALL_LOG_DAYS, DEFAULT_CALL_LOG_DAYS)),
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=0, max=3650, step=1, mode=NumberSelectorMode.BOX,
+                        unit_of_measurement="d",
+                    )
+                ),
+                vol.Required(
+                    CONF_CALL_LOG_VISIBILITY,
+                    default=current.get(CONF_CALL_LOG_VISIBILITY, "own"),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=CALL_LOG_VISIBILITIES,
+                        translation_key="call_log_visibility",
+                        mode=SelectSelectorMode.LIST,
+                    )
+                ),
+                vol.Optional(CONF_CALL_LOG_CLEAR, default=False): bool,
+            }
+        )
+        return self.async_show_form(step_id="statistics", data_schema=schema)
 
     async def async_step_telegram(
         self, user_input: dict[str, Any] | None = None

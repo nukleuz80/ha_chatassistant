@@ -1,6 +1,7 @@
 """ChatAssistant Custom Component."""
 from __future__ import annotations
 
+from datetime import timedelta
 import logging
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
@@ -94,6 +96,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     manager: SessionManager = hass.data[DOMAIN]["session_manager"]
     options = {**entry.data, **entry.options}
     manager.update_config(options)
+    await manager.call_log.async_load()
     await manager.async_setup_friends()
     transcriber: Transcriber = hass.data[DOMAIN]["transcriber"]
     transcriber.update_options(options)
@@ -105,6 +108,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Listen for options updates
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
+    entry.async_on_unload(
+        async_track_time_interval(hass, manager.call_log.prune_now, timedelta(hours=6))
+    )
 
     return True
 

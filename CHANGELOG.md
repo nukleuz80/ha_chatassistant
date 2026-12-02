@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.22.0] - 2026-12-02
+
+### 📊 Call log in Home Assistant and "Statistik" tab
+* Home Assistant now writes down every call: who with whom, when, how long it rang and how long people talked, answered, missed or declined. This includes house conferences, ring-all calls, calls from friends and the remote partner, and room calls.
+* The **Anrufe** tab shows this list on every device alike. Snapshots, transcripts and AI summaries of the device stay attached. Calls a browser already knew are taken over once.
+* New **Statistik** tab: talk time (compared with the previous period), calls and average length, missed calls and answer rate, average time to answer, ranking "who you talk to" with a call button, talk time per day or month, "when you call" (weekday × hour), call types, devices, records (longest call, longest streak, biggest conference) and **"not talked for a while"** with one-tap call. Period week, month, year or all.
+* New setting *Configure → Call log & statistics*: call log on/off (default on), retention (default 365 days), visibility (default: everyone sees only their own calls, administrators everything with a "me / household" switch) and "delete all entries". When off, nothing is saved and the tab disappears.
+* Each device can hide the tab in the card settings (e.g. on a wall tablet).
+
+---
+
 ## [2.21.0] - 2026-12-02
 
 ### ✨ Media, documents and links of a chat

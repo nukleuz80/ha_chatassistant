@@ -23,7 +23,8 @@
           "whatsapp": "🟢 Messenger: WhatsApp (gekoppeltes Gerät)",
           "signal": "💬 Messenger: Signal (neue Nummer oder gekoppeltes Gerät)",
           "matrix": "🟩 Messenger: Matrix (beliebiger Homeserver, auch Bridges)",
-          "discord": "🎮 Messenger: Discord (eigener Bot)"
+          "discord": "🎮 Messenger: Discord (eigener Bot)",
+          "statistics": "Anrufbuch & Statistik"
         }
       },
       "remote": {
@@ -204,6 +205,22 @@
         "data_description": {
           "discord_token": "Leer lassen, um den aktuellen Bot zu behalten."
         }
+      },
+      "statistics": {
+        "title": "Anrufbuch & Statistik",
+        "description": "Home Assistant schreibt jeden Anruf mit (wer, wann, wie lange, angenommen oder verpasst). Die Anrufliste ist dann auf allen Geräten gleich, und die Karte zeigt einen Reiter **Statistik**. Alles bleibt lokal in Home Assistant.",
+        "data": {
+          "call_log_enabled": "Anrufbuch führen",
+          "call_log_days": "Einträge aufbewahren",
+          "call_log_visibility": "Wer sieht welche Anrufe",
+          "call_log_clear": "Alle gespeicherten Einträge jetzt löschen"
+        },
+        "data_description": {
+          "call_log_enabled": "Aus: Es wird nichts gespeichert, der Reiter Statistik verschwindet auf allen Geräten.",
+          "call_log_days": "Ältere Einträge werden automatisch gelöscht. 0 = unbegrenzt.",
+          "call_log_visibility": "Administratoren sehen immer alle Anrufe.",
+          "call_log_clear": "Löscht beim Speichern einmalig das ganze Anrufbuch. Lässt sich nicht rückgängig machen."
+        }
       }
     },
     "error": {
@@ -280,6 +297,12 @@
         "ha": "Spracherkennung von Home Assistant",
         "browser": "Spracherkennung des Browsers",
         "off": "Aus"
+      }
+    },
+    "call_log_visibility": {
+      "options": {
+        "own": "Jeder sieht nur die eigenen Anrufe",
+        "all": "Alle sehen alle Anrufe im Haushalt"
       }
     }
   },

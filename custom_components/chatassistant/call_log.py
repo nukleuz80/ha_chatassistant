@@ -1,0 +1,418 @@
+"""Call log kept in Home Assistant (v2.22.0).
+
+Every call, conference and ring-all call is written down once: who took part,
+when it rang, when it was answered and how long it lasted. The log follows the
+station states (ringing → connected/conference → idle) that the session
+manager announces with every station list broadcast, so it does not depend on
+the many signalling paths (local, partner, friend, polling) a call can take.
+
+The data stays in .storage/chatassistant.call_log; it can be switched off and
+is pruned after the configured number of days.
+"""
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass
+import logging
+import time
+from typing import TYPE_CHECKING, Any
+import uuid
+
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.storage import Store
+
+from .const import (
+    CALL_LOG_MAX_RECORDS,
+    CALL_LOG_STORE_KEY,
+    SIGNAL_CALL_LOG_UPDATED,
+    STATUS_CONFERENCE,
+    STATUS_CONNECTED,
+    STATUS_RINGING,
+)
+
+if TYPE_CHECKING:
+    from .models import CallSession, StationInfo
+
+_LOGGER = logging.getLogger(__name__)
+
+STORE_VERSION = 1
+ACTIVE_STATES = (STATUS_RINGING, STATUS_CONNECTED, STATUS_CONFERENCE)
+IMPORT_STATUS = {
+    "connected": "answered",
+    "missed": "missed",
+    "rejected": "declined",
+    "no_answer": "missed",
+}
+
+
+@dataclass
+class _Leg:
+    """One local station taking part in an open record."""
+
+    record_id: str
+    peer: str
+
+
+def _participant(station: StationInfo | None, station_id: str, now: float) -> dict[str, Any]:
+    return {
+        "id": station_id,
+        "name": station.label if station else station_id,
+        "user_id": station.user_id if station else None,
+        "friend_id": station.friend_id if station else None,
+        "remote": bool(station.is_remote) if station else False,
+        "joined": now,
+        "left": None,
+        "answered": False,
+    }
+
+
+class CallLog:
+    """Stored call records, newest first, plus the calls still running."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Prepare the store; async_load() reads it."""
+        self._hass = hass
+        self._store: Store[dict[str, Any]] = Store(
+            hass, STORE_VERSION, CALL_LOG_STORE_KEY, private=True
+        )
+        self.enabled = True
+        self.retention_days = 365
+        self.visibility = "own"
+        self._records: list[dict[str, Any]] = []
+        self._open: dict[str, dict[str, Any]] = {}
+        self._legs: dict[str, _Leg] = {}
+        self._loaded = False
+
+    # ------------------------------------------------------------------ setup
+    async def async_load(self) -> None:
+        """Read the stored records once."""
+        if self._loaded:
+            return
+        data = await self._store.async_load()
+        loaded = list((data or {}).get("records", []))
+        # Records finished before the load completed come first (newest)
+        self._records = self._records + loaded
+        self._loaded = True
+        if self.prune():
+            self._save()
+
+    def configure(self, enabled: bool, retention_days: int, visibility: str) -> None:
+        """Apply the options; switching off forgets running calls."""
+        self.enabled = enabled
+        self.retention_days = max(0, int(retention_days))
+        self.visibility = visibility if visibility in ("own", "all") else "own"
+        if not enabled:
+            self._open.clear()
+            self._legs.clear()
+        elif self._loaded and self.prune():
+            self._save()
+
+    def _save(self) -> None:
+        self._store.async_delay_save(lambda: {"records": self._records}, 2)
+        async_dispatcher_send(self._hass, SIGNAL_CALL_LOG_UPDATED)
+
+    def prune(self, now: float | None = None) -> bool:
+        """Drop records older than the retention; True when something went."""
+        before = len(self._records)
+        if self.retention_days:
+            limit = (now or time.time()) - self.retention_days * 86400
+            self._records = [r for r in self._records if r.get("started", 0) >= limit]
+        del self._records[CALL_LOG_MAX_RECORDS:]
+        return len(self._records) != before
+
+    @callback
+    def prune_now(self, _now: Any = None) -> None:
+        """Periodic clean-up of records past the retention."""
+        if self._loaded and self.prune():
+            self._save()
+
+    async def async_clear(self) -> int:
+        """Delete every stored record."""
+        count = len(self._records)
+        self._records = []
+        self._save()
+        return count
+
+    # -------------------------------------------------------------- tracking
+    @callback
+    def observe(
+        self,
+        stations: dict[str, StationInfo],
+        sessions: Iterable[CallSession],
+        now: float | None = None,
+    ) -> None:
+        """Compare the station states with the open records and update them."""
+        if not self.enabled:
+            return
+        now = now or time.time()
+        sessions = list(sessions)
+        ids = [sid for sid, st in stations.items() if not st.is_remote]
+        ids += [sid for sid in self._legs if sid not in stations]
+        for sid in ids:
+            station = stations.get(sid)
+            peer = self._peer_of(station)
+            leg = self._legs.get(sid)
+            if peer is None:
+                if leg:
+                    self._close_leg(sid, now)
+                continue
+            if leg and leg.peer != peer:
+                if leg.peer == "all" and not peer.startswith("conf:"):
+                    # Ring-all call picked up: the caller now talks to one station
+                    leg.peer = peer
+                else:
+                    self._close_leg(sid, now)
+                    leg = None
+            if leg is None:
+                leg = self._open_leg(sid, station, peer, stations, sessions, now)
+            record = self._open.get(leg.record_id)
+            if record is None:
+                continue
+            if station and station.status in (STATUS_CONNECTED, STATUS_CONFERENCE):
+                self._mark_answered(record, sid, now)
+                if not peer.startswith("conf:") and peer in stations and stations[peer].is_remote:
+                    self._mark_answered(record, peer, now)
+
+    @staticmethod
+    def _peer_of(station: StationInfo | None) -> str | None:
+        if station is None or station.status not in ACTIVE_STATES:
+            return None
+        if station.status == STATUS_CONFERENCE:
+            return f"conf:{station.conference_id}" if station.conference_id else None
+        return station.current_peer_id or None
+
+    def _open_leg(
+        self,
+        sid: str,
+        station: StationInfo | None,
+        peer: str,
+        stations: dict[str, StationInfo],
+        sessions: list[CallSession],
+        now: float,
+        follow: bool = True,
+    ) -> _Leg:
+        record: dict[str, Any] | None = None
+        if peer.startswith("conf:"):
+            record = next(
+                (r for r in self._open.values() if r.get("conference_key") == peer), None
+            )
+        else:
+            other = self._legs.get(peer)
+            peer_station = stations.get(peer)
+            if (
+                other is None
+                and follow
+                and peer_station is not None
+                and not peer_station.is_remote
+                and self._peer_of(peer_station) in (sid, "all")
+            ):
+                # The other side is not tracked yet (loop order): open it first
+                other = self._open_leg(
+                    peer, peer_station, self._peer_of(peer_station) or "",
+                    stations, sessions, now, follow=False,
+                )
+            if other and other.record_id in self._open and other.peer in (sid, "all"):
+                record = self._open[other.record_id]
+        if record is None:
+            record = self._new_record(sid, peer, stations, sessions, now)
+        leg = _Leg(record["id"], peer)
+        self._legs[sid] = leg
+        part = self._part(record, sid)
+        if part is None:
+            record["participants"].append(_participant(station, sid, now))
+        else:
+            part["left"] = None
+        return leg
+
+    def _new_record(
+        self,
+        sid: str,
+        peer: str,
+        stations: dict[str, StationInfo],
+        sessions: list[CallSession],
+        now: float,
+    ) -> dict[str, Any]:
+        record: dict[str, Any] = {
+            "id": uuid.uuid4().hex[:12],
+            "kind": "call",
+            "started": now,
+            "answered": None,
+            "ended": None,
+            "mode": None,
+            "caller": None,
+            "status": None,
+            "reason": None,
+            "participants": [],
+            "source": "live",
+        }
+        if peer.startswith("conf:"):
+            record["kind"] = "conference"
+            record["conference_key"] = peer
+            record["mode"] = "video"
+        else:
+            # Declined calls may leave their session behind: match the pair exactly
+            matching = [
+                s
+                for s in sessions
+                if {s.caller_id, s.callee_id} == {sid, peer}
+                or (s.callee_id == "all" and s.caller_id in (sid, peer))
+            ]
+            session = max(matching, key=lambda s: s.created_at or 0, default=None)
+            if session:
+                record["caller"] = session.caller_id
+                record["mode"] = session.call_mode
+                if session.callee_id == "all":
+                    record["kind"] = "broadcast"
+                record["started"] = min(now, session.created_at or now)
+            elif peer in stations and stations[peer].is_remote:
+                # A partner or friend calls in: no local session exists
+                record["caller"] = peer
+            if peer != "all" and peer in stations and stations[peer].is_remote:
+                record["participants"].append(_participant(stations[peer], peer, now))
+        self._open[record["id"]] = record
+        return record
+
+    @staticmethod
+    def _part(record: dict[str, Any], sid: str) -> dict[str, Any] | None:
+        return next((p for p in record["participants"] if p["id"] == sid), None)
+
+    def _mark_answered(self, record: dict[str, Any], sid: str, now: float) -> None:
+        part = self._part(record, sid)
+        if part is not None and not part["answered"]:
+            part["answered"] = True
+            part["joined"] = now if record["kind"] != "conference" else part["joined"]
+        if record["answered"] is None and (
+            record["kind"] == "conference"
+            or sum(1 for p in record["participants"] if p["answered"]) >= 2
+        ):
+            record["answered"] = now
+
+    def note_declined(self, station_id: str, reason: str = "declined") -> None:
+        """A station declined the call it rings for (or the partner did)."""
+        leg = self._legs.get(station_id)
+        if leg and (record := self._open.get(leg.record_id)):
+            record["reason"] = reason
+
+    def _close_leg(self, sid: str, now: float) -> None:
+        leg = self._legs.pop(sid, None)
+        if leg is None:
+            return
+        record = self._open.get(leg.record_id)
+        if record is None:
+            return
+        if part := self._part(record, sid):
+            part["left"] = now
+        if any(other.record_id == record["id"] for other in self._legs.values()):
+            return
+        self._finish(record, now)
+
+    def _finish(self, record: dict[str, Any], now: float) -> None:
+        self._open.pop(record["id"], None)
+        record.pop("conference_key", None)
+        record["ended"] = now
+        for part in record["participants"]:
+            if part["left"] is None:
+                part["left"] = now
+        if record["answered"] is not None:
+            record["status"] = "answered"
+        elif record["reason"] in ("declined", "busy", "all_declined"):
+            record["status"] = "declined"
+        else:
+            record["status"] = "missed"
+        record["ring_s"] = round((record["answered"] or now) - record["started"], 1)
+        record["talk_s"] = (
+            round(now - record["answered"], 1) if record["answered"] is not None else 0
+        )
+        if record["kind"] == "conference" and len(record["participants"]) < 2:
+            # Alone in the conference room: nothing to remember
+            return
+        self._records.insert(0, record)
+        self.prune(now)
+        self._save()
+
+    # -------------------------------------------------------------- reading
+    def records(
+        self,
+        station_id: str | None,
+        user_id: str | None,
+        is_admin: bool,
+        since: float | None = None,
+        limit: int = 1000,
+    ) -> list[dict[str, Any]]:
+        """Records this user may see, newest first."""
+        everything = is_admin or self.visibility == "all"
+        out: list[dict[str, Any]] = []
+        for record in self._records:
+            if since and record.get("started", 0) < since:
+                break
+            if everything or any(
+                not p.get("remote")
+                and ((station_id and p["id"] == station_id) or (user_id and p.get("user_id") == user_id))
+                for p in record["participants"]
+            ):
+                out.append(record)
+                if len(out) >= limit:
+                    break
+        return out
+
+    # ------------------------------------------------------------- browser
+    def add_external(
+        self,
+        station: StationInfo,
+        items: list[dict[str, Any]],
+        source: str,
+    ) -> int:
+        """Take over calls the browser knows (old history, room calls)."""
+        known = {
+            (round(r.get("started", 0)), p["id"])
+            for r in self._records
+            for p in r["participants"]
+        }
+        added = 0
+        for item in items:
+            started = float(item["timestamp"]) / 1000
+            key = (round(started), station.station_id)
+            if key in known or any(abs(k[0] - started) < 3 and k[1] == station.station_id for k in known):
+                continue
+            status = IMPORT_STATUS.get(item.get("status", ""), "answered")
+            duration = max(0.0, float(item.get("duration") or 0))
+            me = _participant(station, station.station_id, started)
+            me["answered"] = status == "answered"
+            me["left"] = started + duration
+            peer_name = str(item.get("peerName") or "Unbekannt")[:120]
+            peer = {
+                "id": f"ext:{peer_name}",
+                "name": peer_name,
+                "user_id": None,
+                "friend_id": None,
+                "remote": True,
+                "joined": started,
+                "left": started + duration,
+                "answered": status == "answered",
+            }
+            outgoing = item.get("status") == "no_answer"
+            self._records.append(
+                {
+                    "id": uuid.uuid4().hex[:12],
+                    "kind": "conference" if peer_name.startswith("Hauskonferenz") else "call",
+                    "started": started,
+                    "answered": started if status == "answered" else None,
+                    "ended": started + duration,
+                    "mode": item.get("mode") if item.get("mode") in ("video", "audio") else None,
+                    "caller": station.station_id if outgoing else peer["id"],
+                    "status": status,
+                    "reason": "declined" if status == "declined" else None,
+                    "participants": [me, peer],
+                    "source": source,
+                    "ring_s": 0,
+                    "talk_s": round(duration, 1) if status == "answered" else 0,
+                }
+            )
+            known.add(key)
+            added += 1
+        if added:
+            self._records.sort(key=lambda r: r.get("started", 0), reverse=True)
+            self.prune()
+            self._save()
+        return added

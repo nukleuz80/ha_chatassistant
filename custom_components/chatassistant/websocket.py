@@ -625,6 +625,94 @@ async def ws_transcript_get(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "chatassistant/call_log/list",
+        vol.Required("station_id"): cv.string,
+        vol.Optional("since"): vol.Coerce(float),
+        vol.Optional("limit", default=1000): vol.All(int, vol.Range(min=1, max=10000)),
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_call_log_list(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Calls of this user (all of them for administrators), newest first (v2.22.0)."""
+    log = _get_manager(hass).call_log
+    records = log.records(
+        msg["station_id"],
+        connection.user.id,
+        connection.user.is_admin,
+        msg.get("since"),
+        msg["limit"],
+    ) if log.enabled else []
+    connection.send_result(
+        msg["id"],
+        {
+            "enabled": log.enabled,
+            "visibility": log.visibility,
+            "retention_days": log.retention_days,
+            "everything": connection.user.is_admin or log.visibility == "all",
+            "records": records,
+        },
+    )
+
+
+_EXTERNAL_CALL = vol.Schema(
+    {
+        vol.Required("timestamp"): vol.Coerce(float),
+        vol.Optional("peerName"): vol.Any(None, vol.All(str, vol.Length(max=200))),
+        vol.Optional("mode"): vol.Any(None, str),
+        vol.Optional("status"): vol.Any(None, str),
+        vol.Optional("duration"): vol.Any(None, vol.Coerce(float)),
+    },
+    extra=vol.REMOVE_EXTRA,
+)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/call_log/add",
+        vol.Required("station_id"): cv.string,
+        vol.Required("items"): vol.All([_EXTERNAL_CALL], vol.Length(max=200)),
+        vol.Optional("source", default="browser"): vol.In(["browser", "room"]),
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_call_log_add(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Take over calls only the browser knows: old history, room calls."""
+    manager = _get_manager(hass)
+    station = manager.get_station(msg["station_id"])
+    if not manager.call_log.enabled or station is None:
+        connection.send_result(msg["id"], {"added": 0, "enabled": manager.call_log.enabled})
+        return
+    added = manager.call_log.add_external(station, msg["items"], msg["source"])
+    connection.send_result(msg["id"], {"added": added, "enabled": True})
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "chatassistant/call_log/clear"}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_call_log_clear(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Delete the whole call log (administrators only)."""
+    removed = await _get_manager(hass).call_log.async_clear()
+    connection.send_result(msg["id"], {"removed": removed})
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "chatassistant/transcript/list",
         vol.Required("station_id"): cv.string,
     }
@@ -1063,6 +1151,9 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_transcript_get,
         ws_transcript_current,
         ws_transcript_list,
+        ws_call_log_list,
+        ws_call_log_add,
+        ws_call_log_clear,
         ws_transcript_process,
         ws_transcript_delete,
         ws_conference_join,
