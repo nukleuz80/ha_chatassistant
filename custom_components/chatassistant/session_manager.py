@@ -73,6 +73,9 @@ from .transcripts import format_transcript, save_transcript
 from .models import CallSession, StationInfo
 
 _LOGGER = logging.getLogger(__name__)
+
+# Characters of a transcript sent to the conversation agent and kept on the sensor
+SUMMARY_TRANSCRIPT_MAX = 20000
 REMOTE_PARTNER_ID = f"{REMOTE_STATION_PREFIX}partner"
 
 
@@ -681,6 +684,10 @@ class SessionManager:
         """Generate an AI summary of a conversation using Home Assistant conversation agent."""
         if not self.ai_summary_enabled or not transcript.strip():
             return None
+        if len(transcript) > SUMMARY_TRANSCRIPT_MAX:
+            # Very long calls: keep the start and the end for the language model
+            half = SUMMARY_TRANSCRIPT_MAX // 2
+            transcript = f"{transcript[:half]}\n…\n{transcript[-half:]}"
 
         prompt = (
             self.ai_prompt.replace("{transcript}", transcript)
@@ -717,13 +724,14 @@ class SessionManager:
                 }
                 async_dispatcher_send(self.hass, SIGNAL_SUMMARY_UPDATED)
 
-                # Fire bus event for automations
+                # Fire bus event for automations. The recorder stores events, so
+                # the transcript stays out; it is in the sensor's unrecorded
+                # attribute "transcript"
                 self.hass.bus.async_fire(
                     f"{DOMAIN}_ai_summary_ready",
                     {
                         "summary": summary,
                         "caller": caller_name,
-                        "transcript": transcript,
                         "timestamp": time.time(),
                     },
                 )

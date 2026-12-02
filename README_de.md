@@ -47,7 +47,7 @@
   * Schutz vor unerwünschter Überwachung. Kamera und Mikrofon werden erst nach Klick auf `[Mit Video annehmen]` oder `[Nur Audio annehmen]` aktiviert.
 * **✨ KI-Gesprächszusammenfassung via Assist & LLM (v1.8):**
   * Automatische 1–2-Satz-Zusammenfassung von verpassten Anrufen oder Voicemails über lokale oder Cloud-LLMs (Home Assistant Assist, OpenAI, Gemini, Claude, Ollama).
-  * Eigener Sensor `sensor.chatassistant_last_call_summary` und edle Pro-Card-Callout-Box im Verlauf.
+  * Eigener Sensor `sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung` und edle Pro-Card-Callout-Box im Verlauf.
 * **✈️ Universelle Messenger-Bridges (Telegram, WhatsApp, Signal v1.6 & v1.7):**
   * Automatischer Foto-Versand von Besucher-Schnappschüssen an Messenger bei Türklingel-Events.
   * Interaktive Telegram-Aktionsbuttons: `[📦 Paket ablegen]`, `[⏳ Gleich da]`, `[🔓 Haustür öffnen]`.
@@ -254,7 +254,7 @@ Wurde ein Anruf verpasst oder hat ein Besucher eine Nachricht hinterlassen, fass
   * **Lokal:** Home Assistant Assist, Ollama (Llama 3, Mistral), LocalAI.
   * **Cloud:** OpenAI (GPT-4o), Google Generative AI (Gemini), Anthropic (Claude), OpenRouter.
 * **Sensoren & Verlauf:**
-  * Die Zusammenfassung wird in `sensor.chatassistant_last_call_summary` gespeichert (inklusive Attributen für Anrufer, Dauer, Zeitstempel und Transkript).
+  * Die Zusammenfassung wird in `sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung` gespeichert (mit den Attributen `caller`, `timestamp`, `transcript` und `agent_used`).
   * Im Tab **`📜 Verlauf`** erscheint für jeden Anruf eine edle lila Pro-Card-Callout-Box (`✨ KI-Zusammenfassung`).
   * Die Zusammenfassung wird bei Bedarf automatisch per Push / Telegram an dein Smartphone gesendet.
 
@@ -341,12 +341,14 @@ cards:
 
 ### Entitäten
 
+Die Entitäts-IDs richten sich nach der Sprache, die Home Assistant bei der Einrichtung hatte; auf Englisch heißt es zum Beispiel `sensor.chatassistant_hub_last_ai_call_summary`.
+
 | Entität | Typ | Beschreibung |
 | :--- | :--- | :--- |
-| `sensor.chatassistant_online_stations` | Sensor | Anzahl online verfügbarer Stationen (Attribute enthalten Stationsliste). |
-| `sensor.chatassistant_active_calls` | Sensor | Anzahl aktuell laufender Gespräche im Haus. |
-| `sensor.chatassistant_last_call_summary` | Sensor | Text der letzten KI-Gesprächszusammenfassung (Attribute: `caller`, `transcript`, `agent_used`, `timestamp`). |
-| `binary_sensor.chatassistant_ringing` | Binary Sensor | Schaltet auf `on`, wenn aktuell ein Anruf im Haus eingeht (ideal für Automations-Gongs). |
+| `sensor.chatassistant_hub_online_stationen` | Sensor | Anzahl online verfügbarer Stationen (Attribute enthalten Stationsliste). |
+| `sensor.chatassistant_hub_aktive_gesprache` | Sensor | Anzahl aktuell laufender Gespräche im Haus. |
+| `sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung` | Sensor | Text der letzten KI-Gesprächszusammenfassung (Attribute: `caller`, `transcript`, `agent_used`, `timestamp`). |
+| `binary_sensor.chatassistant_hub_anruf_klingelt` | Binary Sensor | Schaltet auf `on`, wenn aktuell ein Anruf im Haus eingeht (ideal für Automations-Gongs). |
 
 ### Dienste (Services)
 
@@ -402,7 +404,7 @@ data:
 
 * **`chatassistant_call_event`:** Wird bei Anrufstart, Rufannahme und Rufende ausgelöst (liefert `event: 'incoming_call'`, `caller_id`, `target_id`). Perfekt für `browser_mod` Popups.
 * **`chatassistant_door_unlock_requested`:** Wird ausgelöst, wenn jemand den Türöffner in Telegram (`/ca_door`) betätigt (liefert `chat_id` und `user_id` zur Autorisierungsprüfung).
-* **`chatassistant_ai_summary_ready`:** Wird gefeuert, sobald eine neue KI-Zusammenfassung fertig generiert wurde.
+* **`chatassistant_ai_summary_ready`:** Wird ausgelöst, wenn eine neue KI-Gesprächszusammenfassung erstellt wurde, mit `summary`, `caller` und `timestamp`. Das Transkript steht nicht im Ereignis, weil der Recorder Ereignisse in der Datenbank speichert; du findest es im Attribut `transcript` von `sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung`, das nicht gespeichert wird (seit v2.11.12).
 
 ---
 

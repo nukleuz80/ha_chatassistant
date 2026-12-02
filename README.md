@@ -47,7 +47,7 @@
   * Privacy-first design: Camera and microphone are only activated after clicking `[Accept with Video]` or `[Accept Audio Only]`.
 * **✨ AI Call Summary via Assist & LLMs (v1.8):**
   * Automatic 1–2 sentence summary of missed calls or voicemail messages using local or cloud LLMs (Home Assistant Assist, OpenAI, Gemini, Claude, Ollama).
-  * Dedicated sensor `sensor.chatassistant_last_call_summary` and Pro Card callout boxes in the call log.
+  * Dedicated sensor `sensor.chatassistant_hub_last_ai_call_summary` and Pro Card callout boxes in the call log.
 * **✈️ Universal Messenger Bridges (Telegram, WhatsApp, Signal v1.6 & v1.7):**
   * Automatic dispatch of visitor snapshot photos to messengers during doorbell ring events.
   * Interactive Telegram inline action buttons: `[📦 Leave package]`, `[⏳ Coming soon]`, `[🔓 Open door]`.
@@ -254,7 +254,7 @@ If a call is missed or a visitor leaves a voice message, ChatAssistant automatic
   * **Local:** Home Assistant Assist, Ollama (Llama 3, Mistral), LocalAI.
   * **Cloud:** OpenAI (GPT-4o), Google Generative AI (Gemini), Anthropic (Claude), OpenRouter.
 * **Sensors & Call History:**
-  * Summaries are stored in `sensor.chatassistant_last_call_summary` (with attributes for caller, duration, timestamp, and transcript).
+  * Summaries are stored in `sensor.chatassistant_hub_last_ai_call_summary` (with the attributes `caller`, `timestamp`, `transcript` and `agent_used`).
   * A purple Pro Card callout box (`✨ AI Summary`) appears directly in the **`📜 History`** tab.
   * Summaries can be automatically forwarded to your smartphone via mobile push or Telegram.
 
@@ -341,12 +341,14 @@ cards:
 
 ### Entities
 
+Entity IDs follow the language Home Assistant had when the integration was set up; with German they are for example `sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung`.
+
 | Entity | Type | Description |
 | :--- | :--- | :--- |
-| `sensor.chatassistant_online_stations` | Sensor | Count of available online stations (attributes list all stations). |
-| `sensor.chatassistant_active_calls` | Sensor | Count of currently active calls in the home. |
-| `sensor.chatassistant_last_call_summary` | Sensor | Text of the most recent AI summary (attributes: `caller`, `transcript`, `agent_used`, `timestamp`). |
-| `binary_sensor.chatassistant_ringing` | Binary Sensor | Turns `on` while an incoming call is ringing (ideal for automation chimes). |
+| `sensor.chatassistant_hub_online_stations` | Sensor | Count of available online stations (attributes list all stations). |
+| `sensor.chatassistant_hub_active_calls` | Sensor | Count of currently active calls in the home. |
+| `sensor.chatassistant_hub_last_ai_call_summary` | Sensor | Text of the most recent AI summary (attributes: `caller`, `transcript`, `agent_used`, `timestamp`). |
+| `binary_sensor.chatassistant_hub_call_ringing` | Binary Sensor | Turns `on` while an incoming call is ringing (ideal for automation chimes). |
 
 ### Services
 
@@ -402,7 +404,7 @@ data:
 
 * **`chatassistant_call_event`:** Fired on call start, answer, and termination (includes `event: 'incoming_call'`, `caller_id`, `target_id`). Perfect for `browser_mod` popups.
 * **`chatassistant_door_unlock_requested`:** Fired when the door unlock action is triggered via Telegram (`/ca_door`), including `chat_id` and `user_id` for authorization checks.
-* **`chatassistant_ai_summary_ready`:** Fired when a new AI conversation summary has been generated.
+* **`chatassistant_ai_summary_ready`:** Fired when a new AI conversation summary has been generated, with `summary`, `caller` and `timestamp`. The transcript is not part of the event, because the recorder stores events in the database; read it from the `transcript` attribute of `sensor.chatassistant_hub_last_ai_call_summary`, which is not recorded (since v2.11.12).
 
 ---
 
