@@ -24,7 +24,8 @@
           "signal": "💬 Messenger: Signal (new number or linked device)",
           "matrix": "🟩 Messenger: Matrix (any homeserver, also bridges)",
           "discord": "🎮 Messenger: Discord (your own bot)",
-          "statistics": "Call log & statistics"
+          "statistics": "Call log & statistics",
+          "push": "📱 Push to phones (with reply buttons)"
         }
       },
       "remote": {
@@ -225,6 +226,22 @@
           "stats_sensors": "Adds sensors to the hub device: talk time today and this month, missed calls today and, with the counter, messages today. For dashboards and automations.",
           "call_log_clear": "Deletes the whole call log once when saving. Cannot be undone."
         }
+      },
+      "push": {
+        "title": "Push to phones",
+        "description": "When a call comes in, the phone gets a push from the Home Assistant app. Tapping it opens ChatAssistant. The buttons send the caller a short reply and decline, e.g. \"Bin einkaufen\". If a call stays unanswered, the push turns into \"missed call\" with **call back**.\n\nAndroid shows at most three buttons: the first reply, **reply …** (own text) and **decline**. On an iPhone, long-press to see all of them.",
+        "data": {
+          "push_targets": "Phones",
+          "push_own_user_only": "Only the phones of the person called",
+          "push_events": "Push on",
+          "push_replies": "Reply buttons (one per line)"
+        },
+        "data_description": {
+          "push_targets": "Devices with the Home Assistant app. None chosen = no push.",
+          "push_own_user_only": "When Jan's station rings, the push only goes to Jan's phone. Stations without a logged-in user (e.g. a wall tablet) and ring-all calls send to every chosen phone.",
+          "push_events": "\"Missed call\" needs the call log (options → call log & statistics).",
+          "push_replies": "Up to 10 replies, 60 characters each. The caller sees them as \"⚡ Schnellantwort: …\"."
+        }
       }
     },
     "error": {
@@ -322,6 +339,12 @@
       "options": {
         "own": "Everyone sees only their own calls",
         "all": "Everyone sees all calls of the household"
+      }
+    },
+    "push_events": {
+      "options": {
+        "incoming": "Incoming call",
+        "missed": "Missed call"
       }
     }
   },

@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.25.0] - 2026-12-03
+
+### 📱 Push to phones with reply buttons
+* New options step **📱 Push to phones**: pick phones with the Home Assistant app and set the reply buttons (default: "Geht gerade nicht", "Bin einkaufen", "Bin unterwegs", "Rufe gleich zurück").
+* A call sends a push; tapping it opens ChatAssistant. A reply button sends the caller "⚡ Schnellantwort: …" into the chat and declines, **reply …** takes your own text, **decline** declines without text. The card then stops ringing and shows "answered on the phone".
+* By default the push only goes to the phone of the person called. Stations without a logged-in user and ring-all calls go to every chosen phone. Partner and friend calls trigger the push too.
+* When the call is answered, the push disappears. An unanswered call turns it into **"Verpasster Anruf von …"** with **call back**; the button opens ChatAssistant and asks "call … back?" with voice or video (needs the call log).
+* Setups that had a `notify.mobile_app_…` service get the new pushes on that phone automatically.
+* Fix: quick replies now count as "declined" in the call log instead of "missed".
+
+---
+
 ## [2.24.0] - 2026-12-03
 
 ### ⏰ Scheduled messages

@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.24.0
+ * Version: 2.25.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -2457,9 +2457,15 @@ class ChatAssistantCard extends HTMLElement {
     if (!this._modulesReady && this._hass && this._hass.connection) {
       this._initModules();
     }
+    // The app may open ?ca_call= while this view is already shown (v2.25.0)
+    if (!this._onLocationChanged) {
+      this._onLocationChanged = () => { if (this._stations && this._stations.length) this._handleCallbackLink(); };
+    }
+    window.addEventListener('location-changed', this._onLocationChanged);
   }
 
   disconnectedCallback() {
+    if (this._onLocationChanged) window.removeEventListener('location-changed', this._onLocationChanged);
     // Card removed (view change, dashboard edit): release camera, sockets,
     // ringtone and the backend subscription.
     if (!this._modulesReady) return;
@@ -2842,6 +2848,7 @@ class ChatAssistantCard extends HTMLElement {
         this._loadFriends();
         // Also sent after a reconnect, possibly mid-call: keep the call view (v2.11.40)
         if (!this._call) this._updateView();
+        this._handleCallbackLink();
         break;
 
       case 'conference_invite':
@@ -2934,7 +2941,14 @@ class ChatAssistantCard extends HTMLElement {
         this._call = null;
         this._pendingOffer = null;
         this._updateView();
-        caToast(this.shadowRoot, `Anruf wurde von ${event.claimed_by_name || 'einer anderen Station'} entgegengenommen.`);
+        if (event.claimed_by === 'push') {
+          // Answered on the phone (v2.25.0)
+          caToast(this.shadowRoot, event.text
+            ? `Am Handy beantwortet:\n„${event.text}“`
+            : 'Am Handy abgelehnt.');
+        } else {
+          caToast(this.shadowRoot, `Anruf wurde von ${event.claimed_by_name || 'einer anderen Station'} entgegengenommen.`);
+        }
         break;
 
       case 'ice_candidate':
@@ -3037,6 +3051,61 @@ class ChatAssistantCard extends HTMLElement {
       else this._audioSynth.stop();
       this._terminateCall();
     }, CA_ROOM_RING_TIMEOUT_MS);
+  }
+
+  /** "Zurückrufen" in the missed-call push opens ?ca_call=<station> (v2.25.0). */
+  _handleCallbackLink() {
+    let params;
+    try {
+      params = new URLSearchParams(window.location.search);
+    } catch (_err) {
+      return;
+    }
+    const target = params.get('ca_call');
+    if (!target || window.__caCallbackLink === target) return;
+    // Several cards on one page: only one offers the call back
+    window.__caCallbackLink = target;
+    setTimeout(() => { if (window.__caCallbackLink === target) window.__caCallbackLink = null; }, 3000);
+    params.delete('ca_call');
+    const rest = params.toString();
+    try {
+      window.history.replaceState(window.history.state, '', window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash);
+    } catch (_err) { /* keep the link, harmless */ }
+    if (this._call || this._isConference) return;
+    const station = (this._stations || []).find((st) => st.station_id === target);
+    if (!station) {
+      caToast(this.shadowRoot, 'Zurückrufen geht gerade nicht: die Station ist nicht erreichbar.', 'error');
+      return;
+    }
+    // Camera and microphone need a tap in most browsers: ask instead of dialing
+    const old = this.shadowRoot.querySelector('.ca-callback');
+    if (old) old.remove();
+    const bar = document.createElement('div');
+    bar.className = 'ca-callback';
+    bar.innerHTML = `
+      <span class="ca-callback-text">${caEscape(station.name || target)} zurückrufen?</span>
+      <button class="ca-callback-btn" data-mode="audio" title="Sprachanruf"><ha-icon icon="mdi:phone"></ha-icon></button>
+      <button class="ca-callback-btn" data-mode="video" title="Videoanruf"><ha-icon icon="mdi:video"></ha-icon></button>
+      <button class="ca-callback-close" title="Schließen"><ha-icon icon="mdi:close"></ha-icon></button>`;
+    bar.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('button');
+      if (!btn) return;
+      bar.remove();
+      if (btn.dataset.mode) this._startCall(station.station_id, station.name || target, btn.dataset.mode);
+    });
+    const style = document.createElement('style');
+    style.textContent = `
+      .ca-callback { position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%);
+        z-index: 20; display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px); box-sizing: border-box;
+        padding: 8px 8px 8px 16px; border-radius: 28px; background: var(--card-background-color, #fff);
+        color: var(--primary-text-color); box-shadow: 0 4px 18px rgba(0,0,0,.25); }
+      .ca-callback-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+      .ca-callback button { width: 44px; height: 44px; flex: none; border: none; border-radius: 50%; cursor: pointer;
+        display: flex; align-items: center; justify-content: center; }
+      .ca-callback-btn { background: var(--success-color, #43a047); color: #fff; }
+      .ca-callback-close { background: transparent; color: var(--secondary-text-color); }`;
+    bar.appendChild(style);
+    this.shadowRoot.appendChild(bar);
   }
 
   async _startCall(targetId, targetName, callMode) {
@@ -4042,7 +4111,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.24.0',
+      version: '2.25.0',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -9952,7 +10021,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.24.0 geladen ',
+    '%c CHATASSISTANT %c v2.25.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

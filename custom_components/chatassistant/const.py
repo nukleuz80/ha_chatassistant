@@ -193,3 +193,18 @@ CONF_STATS_SENSORS = "stats_sensors"
 
 # Scheduled messenger messages (v2.24.0)
 SCHEDULED_STORE_KEY = f"{DOMAIN}.scheduled"
+
+# Push notifications with reply buttons (v2.25.0)
+CARD_DASHBOARD_PATH = "/chatassistant/home"
+CONF_PUSH_TARGETS = "push_targets"
+CONF_PUSH_OWN_USER_ONLY = "push_own_user_only"
+CONF_PUSH_EVENTS = "push_events"
+CONF_PUSH_REPLIES = "push_replies"
+PUSH_EVENT_INCOMING = "incoming"
+PUSH_EVENT_MISSED = "missed"
+DEFAULT_PUSH_REPLIES = (
+    "Geht gerade nicht",
+    "Bin einkaufen",
+    "Bin unterwegs",
+    "Rufe gleich zurück",
+)

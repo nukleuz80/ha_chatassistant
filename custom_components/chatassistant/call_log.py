@@ -11,7 +11,7 @@ is pruned after the configured number of days.
 """
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 import logging
 import time
@@ -83,6 +83,8 @@ class CallLog:
         self._open: dict[str, dict[str, Any]] = {}
         self._legs: dict[str, _Leg] = {}
         self._loaded = False
+        # Told about every finished call, e.g. for the missed-call push (v2.25.0)
+        self.on_finished: Callable[[dict[str, Any]], None] | None = None
 
     # ------------------------------------------------------------------ setup
     async def async_load(self) -> None:
@@ -316,7 +318,9 @@ class CallLog:
                 part["left"] = now
         if record["answered"] is not None:
             record["status"] = "answered"
-        elif record["reason"] in ("declined", "busy", "all_declined"):
+        elif record["reason"] in ("declined", "busy", "all_declined") or str(
+            record["reason"] or ""
+        ).startswith("Schnellantwort"):
             record["status"] = "declined"
         else:
             record["status"] = "missed"
@@ -330,6 +334,8 @@ class CallLog:
         self._records.insert(0, record)
         self.prune(now)
         self._save()
+        if self.on_finished is not None:
+            self.on_finished(record)
 
     # -------------------------------------------------------------- reading
     def records(

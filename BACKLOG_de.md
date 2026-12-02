@@ -105,6 +105,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Funktion** | **Anrufbuch in Home Assistant und Reiter „Statistik“ (Rangliste, Verlauf, Wochenraster, Rekorde, „Lange nicht gesprochen“)** | Anrufe | – | ✅ Erledigt `v2.22.0` |
 | **P3 – Funktion** | **Statistik Etappe 3: Messenger-Zähler (optional) und Sensoren „Gesprächszeit heute/Monat“, „Verpasste Anrufe heute“** | Nachrichten pro Chat ab Einschalten zählen; Sensoren für Dashboard/Automationen | – | ✅ Erledigt `v2.23.0` |
 | **P2 – Messenger** | **Geplante Nachrichten (Uhrzeit wählen, Schnellauswahl, Liste pro Chat, jetzt senden/löschen, alle Module)** | Messenger | – | ✅ Erledigt `v2.24.0` |
+| **P1 – Anrufe** | **Push aufs Handy mit Antwort-Knöpfen (Geht gerade nicht/Bin einkaufen/unterwegs, eigener Text, Ablehnen), verpasster Anruf mit Zurückrufen** | Anrufe | – | ✅ Erledigt `v2.25.0` |
 | **P3 – Messenger** | **Nachrichtenarchiv in eigener SQLite-Datenbank (unbegrenzter Verlauf, Suche, WhatsApp-Export-Import)** | Vorschlag vom 03.12., noch nicht entschieden | – | 🔴 Offen |
 | **P3 – Messenger** | **Discord-Bot-Modul** | Eigenes Modul über einen Discord-Bot (Alternative zur Matrix-Bridge) | – | ✅ Erledigt `v2.19.0` |
 | **P3 – Alexa** | **Echo-Show-Unterstützung per Smart-Home-Skill** | Anrufbild über die Alexa-Kamera-Schnittstelle (WebRTC) auf den Echo Show, möglichst mit Sprechen über das Echo-Mikrofon; die Echo-Kamera selbst gibt Amazon nicht heraus. Vorher prüfen, ob eigene Skills Sprechen dürfen | – | ⏸️ Zurückgestellt |

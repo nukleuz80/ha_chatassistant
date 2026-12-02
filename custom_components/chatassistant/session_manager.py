@@ -43,6 +43,10 @@ from .const import (
     CONF_CONVERSATION_AGENT,
     CONF_MY_NABU_URL,
     CONF_NOTIFY_SERVICE,
+    CONF_PUSH_EVENTS,
+    CONF_PUSH_OWN_USER_ONLY,
+    CONF_PUSH_REPLIES,
+    CONF_PUSH_TARGETS,
     CONF_REMOTE_ENABLED,
     CONF_REMOTE_NAME,
     CONF_REMOTE_PROVIDER,
@@ -71,6 +75,7 @@ from .const import (
     DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
     DEFAULT_ANNOUNCE_TEXT,
     DEFAULT_CALL_LOG_DAYS,
+    DEFAULT_PUSH_REPLIES,
     DEFAULT_REMOTE_NAME,
     DEFAULT_REMOTE_PROVIDER,
     DOMAIN,
@@ -80,6 +85,8 @@ from .const import (
     POLL_PARTNER_WINDOW,
     POLL_QUEUE_MAX,
     POLL_QUEUE_TTL,
+    PUSH_EVENT_INCOMING,
+    PUSH_EVENT_MISSED,
     REMOTE_STATION_PREFIX,
     SIGNAL_STATION_UPDATED,
     SIGNAL_SUMMARY_UPDATED,
@@ -96,6 +103,7 @@ from .friend_manager import FriendsMixin
 from .friends import FRIEND_STATION_PREFIX, Friend, FriendStore
 from .models import CallSession, StationInfo
 from .notify_channels import NotifyChannelsMixin
+from .push import PushNotifier
 from .transcript_index import PREVIEW_LINES, TranscriptIndex
 from .transcripts import format_transcript, save_transcript
 
@@ -205,6 +213,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self._session_transcripts: dict[str, list[dict[str, Any]]] = {}
         self.transcript_index = TranscriptIndex(hass)
         self.call_log = CallLog(hass)
+        # Pushes with reply buttons (v2.25.0); missed calls come from the log
+        self.push = PushNotifier(hass, self)
+        self.call_log.on_finished = self.push.call_finished
         self._warned_builtin_agent = False
         self.save_transcripts: bool = True
         # Everyone who took part in a conference, to hand them its transcript
@@ -225,6 +236,20 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.room_id = (options.get(CONF_ROOM_ID) or "").strip().lower()
         self.room_name = options.get(CONF_ROOM_NAME, "Kumpel (Raum)")
         self.notify_service = (options.get(CONF_NOTIFY_SERVICE) or "").strip()
+        push_targets = options.get(CONF_PUSH_TARGETS)
+        if push_targets is None and self.notify_service.startswith("notify.mobile_app_"):
+            # Older setups named one phone as notify service: keep it, now with buttons
+            push_targets = [self.notify_service]
+        replies = options.get(CONF_PUSH_REPLIES)
+        self.push.configure(
+            list(push_targets or []),
+            bool(options.get(CONF_PUSH_OWN_USER_ONLY, True)),
+            # An empty choice means "no push events", not the default
+            [PUSH_EVENT_INCOMING, PUSH_EVENT_MISSED]
+            if options.get(CONF_PUSH_EVENTS) is None
+            else list(options[CONF_PUSH_EVENTS]),
+            list(DEFAULT_PUSH_REPLIES) if replies is None else str(replies).splitlines(),
+        )
         self.show_user_name = bool(options.get(CONF_SHOW_USER_NAME, True))
         for known in self._stations.values():
             known.show_user = self.show_user_name
@@ -781,6 +806,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         """Broadcast updated station directory and notify HA entity platform."""
         # Every call state change ends here: the call log follows it (v2.22.0)
         self.call_log.observe(self._stations, self._sessions.values())
+        self.push.observe()
         by_user: dict[str | None, list[dict[str, Any]]] = {}
         for station in self._stations.values():
             if not station.is_remote and station.subscription_id is not None and station.connection:
@@ -1034,7 +1060,11 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     "call_mode": call_mode,
                 },
             )
-            if self.notify_service:
+            if self.push.enabled:
+                self.push.incoming_call(
+                    caller_id, caller.label if caller else caller_id, "Rundumruf", call_mode
+                )
+            elif self.notify_service:
                 self.hass.async_create_task(
                     self.async_send_push_notification(
                         caller.label if caller else caller_id, "all", session_id, call_mode
@@ -1116,7 +1146,16 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 "is_remote": callee.is_remote,
             },
         )
-        if self.notify_service:
+        if self.push.enabled:
+            if not callee.is_remote:
+                self.push.incoming_call(
+                    caller_id,
+                    caller.label if caller else caller_id,
+                    callee.label,
+                    call_mode,
+                    {callee_id},
+                )
+        elif self.notify_service:
             self.hass.async_create_task(
                 self.async_send_push_notification(
                     caller.label if caller else caller_id, callee_id, session_id, call_mode
@@ -2205,6 +2244,13 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     },
                 )
 
+            self.push.incoming_call(
+                rid,
+                caller_name,
+                "Freund" if friend is not None else "Partner",
+                call_mode,
+                {station.station_id for station in targets},
+            )
             self.broadcast_station_list()
             self._start_remote_ring_timer(rid)
             return {"status": "ringing", "session_id": session_id}
@@ -2464,6 +2510,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         if self._asymmetric_poll_task and not self._asymmetric_poll_task.done():
             self._asymmetric_poll_task.cancel()
         self._asymmetric_poll_task = None
+        self.push.async_stop()
         self.fconf.async_unload()
 
         for unsub in (*self._telegram_unsub, *self._whatsapp_unsub, *self._signal_unsub):

@@ -5,7 +5,7 @@
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
 **Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.24.0-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.25.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
@@ -62,6 +62,7 @@
   * 1-click DND toggle button, visual status badge, and automatic exclusion from broadcast calls.
 * **📱 Mobile Companion Push Wakeup (v1.4):**
   * Actionable push notifications on smartphones during incoming calls with quick actions and auto-dismissal upon call answer.
+  * **Reply buttons since v2.25.0:** under *Configure → 📱 Push to phones* pick the phones (Home Assistant app) and the replies, e.g. "Geht gerade nicht", "Bin einkaufen", "Bin unterwegs". Tapping the push opens ChatAssistant. A reply button sends the caller "⚡ Schnellantwort: …" and declines; **reply …** takes your own text. By default only the phone of the person called rings (wall tablets and ring-all calls: every chosen phone). Works for partner and friend calls too. An unanswered call turns into "missed call" with **call back**. Android shows at most three buttons (first reply, own text, decline).
 * **🎛️ Audio DSP & Loopback Microphone Test (v1.4):**
   * Configurable Acoustic Echo Cancellation (AEC), Noise Suppression (NS), and Auto Gain Control (AGC) with an integrated 4-second loopback voice test.
 * **🎨 WashData & Bubble Card Pro Layouts (v1.6):**

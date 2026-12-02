@@ -24,7 +24,8 @@
           "signal": "💬 Messenger: Signal (neue Nummer oder gekoppeltes Gerät)",
           "matrix": "🟩 Messenger: Matrix (beliebiger Homeserver, auch Bridges)",
           "discord": "🎮 Messenger: Discord (eigener Bot)",
-          "statistics": "Anrufbuch & Statistik"
+          "statistics": "Anrufbuch & Statistik",
+          "push": "📱 Push aufs Handy (mit Antwort-Knöpfen)"
         }
       },
       "remote": {
@@ -225,6 +226,22 @@
           "stats_sensors": "Legt am Hub-Gerät Sensoren an: Gesprächszeit heute und im Monat, verpasste Anrufe heute und mit dem Zähler die Nachrichten heute. Für Dashboards und Automationen.",
           "call_log_clear": "Löscht beim Speichern einmalig das ganze Anrufbuch. Lässt sich nicht rückgängig machen."
         }
+      },
+      "push": {
+        "title": "Push aufs Handy",
+        "description": "Bei einem Anruf bekommt das Handy eine Push der Home-Assistant-App. Ein Tipp öffnet ChatAssistant. Die Knöpfe schicken dem Anrufer eine kurze Antwort und lehnen ab, z. B. „Bin einkaufen“. Bleibt ein Anruf unbeantwortet, wird daraus „Verpasster Anruf“ mit **Zurückrufen**.\n\nAndroid zeigt höchstens drei Knöpfe: die erste Antwort, **Antworten …** (eigener Text) und **Ablehnen**. Auf dem iPhone lange drücken, dann erscheinen alle.",
+        "data": {
+          "push_targets": "Handys",
+          "push_own_user_only": "Nur die Handys der angerufenen Person",
+          "push_events": "Push bei",
+          "push_replies": "Antwort-Knöpfe (eine pro Zeile)"
+        },
+        "data_description": {
+          "push_targets": "Geräte mit der Home-Assistant-App. Keins gewählt = keine Push.",
+          "push_own_user_only": "Klingelt die Station von Jan, kommt die Push nur auf Jans Handy. Stationen ohne angemeldeten Benutzer (z. B. Wandtablet) und Rundumrufe schicken an alle gewählten Handys.",
+          "push_events": "„Verpasster Anruf“ braucht das Anrufbuch (Optionen → Anrufbuch & Statistik).",
+          "push_replies": "Bis zu 10 Antworten, je höchstens 60 Zeichen. Der Anrufer sieht sie als „⚡ Schnellantwort: …“."
+        }
       }
     },
     "error": {
@@ -322,6 +339,12 @@
       "options": {
         "own": "Jeder sieht nur die eigenen Anrufe",
         "all": "Alle sehen alle Anrufe im Haushalt"
+      }
+    },
+    "push_events": {
+      "options": {
+        "incoming": "Eingehendem Anruf",
+        "missed": "Verpasstem Anruf"
       }
     }
   },

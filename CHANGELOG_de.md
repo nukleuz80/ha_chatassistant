@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.25.0] - 2026-12-03
+
+### 📱 Push aufs Handy mit Antwort-Knöpfen
+* Neuer Optionsschritt **📱 Push aufs Handy**: Handys mit der Home-Assistant-App auswählen, Antwort-Knöpfe festlegen (Vorgabe: „Geht gerade nicht“, „Bin einkaufen“, „Bin unterwegs“, „Rufe gleich zurück“).
+* Bei einem Anruf kommt eine Push; ein Tipp öffnet ChatAssistant. Ein Antwort-Knopf schickt dem Anrufer „⚡ Schnellantwort: …“ in den Chat und lehnt ab, **Antworten …** nimmt eigenen Text, **Ablehnen** lehnt ohne Text ab. Die Karte hört dann auf zu klingeln und zeigt „Am Handy beantwortet“.
+* Standardmäßig geht die Push nur an das Handy der angerufenen Person. Stationen ohne angemeldeten Benutzer und Rundumrufe gehen an alle gewählten Handys. Auch Anrufe von Partner und Freunden lösen die Push aus.
+* Wird abgenommen, verschwindet die Push. Bleibt ein Anruf unbeantwortet, wird sie zu **„Verpasster Anruf von …“** mit **Zurückrufen**; der Knopf öffnet ChatAssistant und fragt „… zurückrufen?“ mit Sprach- oder Videoanruf (braucht das Anrufbuch).
+* Wer bisher einen `notify.mobile_app_…`-Dienst eingetragen hatte, bekommt die neuen Pushes automatisch auf dieses Handy.
+* Fix: Schnellantworten zählen im Anrufbuch jetzt als „abgelehnt“ statt „verpasst“.
+
+---
+
 ## [2.24.0] - 2026-12-03
 
 ### ⏰ Geplante Nachrichten

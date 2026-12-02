@@ -1,0 +1,334 @@
+"""Push notifications to the Home Assistant companion app (v2.25.0).
+
+An incoming call (local, ring-all, remote partner, friend) sends a push to the
+chosen phones, by default only to the phones of the user whose station rings.
+The push opens ChatAssistant and carries buttons: quick replies such as "Bin
+einkaufen", a free text answer and "Ablehnen". A reply goes to the caller as
+chat message and declines the call, like the quick reply on the card. When
+the call ends unanswered, the push turns into "Verpasster Anruf" with a
+"Zurückrufen" button that opens ChatAssistant and calls back.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import logging
+import time
+from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
+
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.util import slugify
+
+from .const import (
+    CARD_DASHBOARD_PATH,
+    DEFAULT_PUSH_REPLIES,
+    PUSH_EVENT_INCOMING,
+    PUSH_EVENT_MISSED,
+    STATUS_RINGING,
+)
+
+if TYPE_CHECKING:
+    from .session_manager import SessionManager
+
+_LOGGER = logging.getLogger(__name__)
+
+ACTION_EVENT = "mobile_app_notification_action"
+PREFIX = "CA_"
+QUICK_REPLY = "⚡ Schnellantwort: "
+MAX_REPLIES_IOS = 6
+MAX_TEXT = 300
+
+
+@dataclass
+class PhoneTarget:
+    """One companion app that can receive pushes."""
+
+    service: str  # e.g. mobile_app_iphonejb
+    name: str
+    user_id: str | None
+    android: bool
+
+
+@dataclass
+class _Active:
+    caller_id: str
+    token: str
+    targets: list[PhoneTarget]
+    stations: set[str] = field(default_factory=set)
+
+
+def phone_targets(hass: HomeAssistant) -> list[PhoneTarget]:
+    """Every companion app with a notify service."""
+    out: list[PhoneTarget] = []
+    for entry in hass.config_entries.async_entries("mobile_app"):
+        name = str(entry.data.get("device_name") or entry.title or "")
+        service = f"mobile_app_{slugify(name)}"
+        if not name or not hass.services.has_service("notify", service):
+            continue
+        out.append(
+            PhoneTarget(
+                service=service,
+                name=name,
+                user_id=entry.data.get("user_id"),
+                android=str(entry.data.get("os_name") or "").lower() == "android",
+            )
+        )
+    return out
+
+
+class PushNotifier:
+    """Sends, updates and answers the call pushes."""
+
+    def __init__(self, hass: HomeAssistant, manager: SessionManager) -> None:
+        """Nothing is sent until configure() names targets."""
+        self._hass = hass
+        self._manager = manager
+        self.targets: list[str] = []
+        self.own_user_only = True
+        self.events: list[str] = [PUSH_EVENT_INCOMING, PUSH_EVENT_MISSED]
+        self.replies: list[str] = list(DEFAULT_PUSH_REPLIES)
+        self._active: dict[str, _Active] = {}
+        self._unsub: Any = None
+
+    def configure(
+        self,
+        targets: list[str],
+        own_user_only: bool,
+        events: list[str],
+        replies: list[str],
+    ) -> None:
+        """Apply the options and listen for button presses."""
+        self.targets = [t.removeprefix("notify.") for t in targets if t]
+        self.own_user_only = own_user_only
+        self.events = list(events)
+        self.replies = [r.strip()[:60] for r in replies if r and r.strip()][:10]
+        if self.targets and self._unsub is None:
+            self._unsub = self._hass.bus.async_listen(ACTION_EVENT, self._async_on_action)
+        elif not self.targets and self._unsub is not None:
+            self._unsub()
+            self._unsub = None
+
+    @callback
+    def async_stop(self) -> None:
+        """Stop listening (entry unload)."""
+        if self._unsub is not None:
+            self._unsub()
+            self._unsub = None
+
+    @property
+    def enabled(self) -> bool:
+        """True when at least one phone is chosen."""
+        return bool(self.targets)
+
+    # -------------------------------------------------------------- targets
+    def _phones_for(self, station_ids: set[str]) -> list[PhoneTarget]:
+        chosen = [t for t in phone_targets(self._hass) if t.service in self.targets]
+        if not self.own_user_only:
+            return chosen
+        users = {
+            s.user_id
+            for sid in station_ids
+            if (s := self._manager.get_station(sid)) is not None and s.user_id
+        }
+        own = [t for t in chosen if t.user_id in users]
+        # Station without a known user (e.g. a wall tablet): every chosen phone
+        return own or chosen
+
+    # ------------------------------------------------------------- incoming
+    def _ringing(self, caller_id: str) -> list[str]:
+        return [
+            s.station_id
+            for s in self._manager._stations.values()
+            if not s.is_remote and s.current_peer_id == caller_id and s.status == STATUS_RINGING
+        ]
+
+    @callback
+    def incoming_call(
+        self,
+        caller_id: str,
+        caller_name: str,
+        where: str,
+        call_mode: str,
+        stations: set[str] | None = None,
+    ) -> None:
+        """A call starts ringing: push to the phones of the called user(s)."""
+        if not self.enabled or PUSH_EVENT_INCOMING not in self.events:
+            return
+        stations = stations or set(self._ringing(caller_id))
+        phones = self._phones_for(stations)
+        if not phones:
+            return
+        token = str(int(time.time()))
+        self._active[caller_id] = _Active(caller_id, token, phones, stations)
+        icon = "📹" if call_mode == "video" else "📞"
+        for phone in phones:
+            self._send(
+                phone,
+                title=f"{icon} {caller_name} ruft an",
+                message=f"{where} · tippen zum Öffnen",
+                tag=f"call_{caller_id}",
+                actions=self._call_actions(caller_id, token, caller_name, phone.android),
+                urgent=True,
+            )
+
+    def _call_actions(
+        self, caller_id: str, token: str, caller_name: str, android: bool
+    ) -> list[dict[str, Any]]:
+        key = f"{caller_id}|{token}"
+        replies = [
+            {"action": f"{PREFIX}R|{key}|{i}", "title": text}
+            for i, text in enumerate(self.replies)
+        ]
+        text_input = {
+            "action": f"{PREFIX}T|{key}",
+            "title": "✏️ Antworten …",
+            "behavior": "textInput",
+            "textInputButtonTitle": "Senden",
+            "textInputPlaceholder": f"Nachricht an {caller_name}",
+        }
+        reject = {"action": f"{PREFIX}X|{key}", "title": "🚫 Ablehnen", "destructive": True}
+        if android:
+            # Android shows three buttons: the first quick reply, own text, decline
+            return [*replies[:1], text_input, reject]
+        return [*replies[:MAX_REPLIES_IOS], text_input, reject]
+
+    # --------------------------------------------------------------- follow
+    @callback
+    def observe(self) -> None:
+        """Called with every station list broadcast: clear answered pushes."""
+        for caller_id in list(self._active):
+            if self._ringing(caller_id):
+                continue
+            active = self._active.pop(caller_id)
+            for phone in active.targets:
+                self._clear(phone, f"call_{caller_id}")
+
+    @callback
+    def call_finished(self, record: dict[str, Any]) -> None:
+        """From the call log: an unanswered call becomes "Verpasster Anruf"."""
+        if (
+            not self.enabled
+            or PUSH_EVENT_MISSED not in self.events
+            or record.get("status") != "missed"
+            or record.get("kind") == "conference"
+        ):
+            return
+        caller_id = record.get("caller")
+        parts = record.get("participants") or []
+        callees = {
+            p["id"] for p in parts if p.get("id") != caller_id and not p.get("remote")
+        }
+        if not caller_id or not callees:
+            return
+        self._active.pop(caller_id, None)
+        caller = next((p for p in parts if p.get("id") == caller_id), None)
+        station = self._manager.get_station(caller_id)
+        name = (caller or {}).get("name") or (station.label if station else caller_id)
+        when = time.strftime("%H:%M", time.localtime(record.get("started") or time.time()))
+        back = f"{CARD_DASHBOARD_PATH}?ca_call={quote(caller_id)}"
+        for phone in self._phones_for(callees):
+            self._send(
+                phone,
+                title=f"Verpasster Anruf von {name}",
+                message=f"um {when} Uhr · tippen zum Öffnen",
+                tag=f"call_{caller_id}",
+                actions=[{"action": "URI", "title": "📞 Zurückrufen", "uri": back}],
+                urgent=False,
+            )
+
+    # --------------------------------------------------------------- replies
+    async def _async_on_action(self, event: Event) -> None:
+        action = str(event.data.get("action") or "")
+        if not action.startswith(PREFIX):
+            return
+        kind, caller_id, token, *rest = (action[len(PREFIX):].split("|") + ["", "", ""])[:4]
+        active = self._active.get(caller_id)
+        if active is None or active.token != token:
+            # Old push of a call that is over: nothing to answer any more
+            return
+        text: str | None
+        if kind == "R":
+            try:
+                text = self.replies[int(rest[0])]
+            except (ValueError, IndexError):
+                return
+        elif kind == "T":
+            text = str(event.data.get("reply_text") or "").strip()[:MAX_TEXT] or None
+            if text is None:
+                return
+        elif kind == "X":
+            text = None
+        else:
+            return
+        self.answer(caller_id, text)
+
+    @callback
+    def answer(self, caller_id: str, text: str | None) -> bool:
+        """Decline a ringing call from the phone, with a reply or without."""
+        manager = self._manager
+        ringing = self._ringing(caller_id)
+        if not ringing:
+            return False
+        reason = f"Schnellantwort: {text}" if text else "declined"
+        if text:
+            manager.forward_chat_message(
+                sender_id=ringing[0],
+                target_id=caller_id,
+                text=f"{QUICK_REPLY}{text}",
+                image=None,
+                timestamp=time.time() * 1000,
+            )
+        for station_id in ringing:
+            # The card there stops ringing without hanging up
+            manager.send_to_station(
+                station_id,
+                {
+                    "event_type": "call_claimed_by_peer",
+                    "claimed_by": "push",
+                    "claimed_by_name": "dem Handy",
+                    "reason": "push_reply",
+                    "text": text or "",
+                },
+            )
+            manager.reject_call(station_id, caller_id, reason)
+        return True
+
+    # ----------------------------------------------------------------- send
+    def _send(
+        self,
+        phone: PhoneTarget,
+        *,
+        title: str,
+        message: str,
+        tag: str,
+        actions: list[dict[str, Any]],
+        urgent: bool,
+    ) -> None:
+        data: dict[str, Any] = {
+            "tag": f"chatassistant_{tag}",
+            "group": "chatassistant",
+            "url": CARD_DASHBOARD_PATH,
+            "clickAction": CARD_DASHBOARD_PATH,
+            "actions": actions,
+        }
+        if urgent:
+            data["push"] = {"interruption-level": "time-sensitive"}
+            data["ttl"] = 0
+            data["priority"] = "high"
+            data["channel"] = "ChatAssistant Anrufe"
+        self._call_notify(phone.service, {"title": title, "message": message, "data": data})
+
+    def _clear(self, phone: PhoneTarget, tag: str) -> None:
+        self._call_notify(
+            phone.service,
+            {"message": "clear_notification", "data": {"tag": f"chatassistant_{tag}"}},
+        )
+
+    def _call_notify(self, service: str, data: dict[str, Any]) -> None:
+        async def _run() -> None:
+            try:
+                await self._hass.services.async_call("notify", service, data, blocking=True)
+            except Exception as err:  # noqa: BLE001 - any notify service may fail
+                _LOGGER.warning("Push via notify.%s failed: %s", service, err)
+
+        self._hass.async_create_task(_run(), eager_start=True)

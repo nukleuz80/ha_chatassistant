@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.24.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.25.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -62,6 +62,7 @@
   * 1-Klick DND-Schalter, optisches Ruhemodus-Badge und automatischer Ausschluss aus Rundumrufen.
 * **📱 Mobile Companion Push-Aufweckung (v1.4):**
   * Actionable Push-Notifications auf Smartphones bei eingehenden Anrufen mit Schnellaktionen und automatischem Dismissal bei Rufannahme.
+  * **Seit v2.25.0 mit Antwort-Knöpfen:** Unter *Konfigurieren → 📱 Push aufs Handy* wählst du die Handys (Home-Assistant-App) und die Antworten, z. B. „Geht gerade nicht“, „Bin einkaufen“, „Bin unterwegs“. Ein Tipp auf die Push öffnet ChatAssistant. Ein Antwort-Knopf schickt dem Anrufer „⚡ Schnellantwort: …“ und lehnt ab; **Antworten …** nimmt eigenen Text an. Standardmäßig klingelt nur das Handy der angerufenen Person (Wandtablets und Rundumrufe: alle gewählten Handys). Gilt auch für Anrufe von Partner und Freunden. Bleibt ein Anruf unbeantwortet, wird daraus „Verpasster Anruf“ mit **Zurückrufen**. Android zeigt höchstens drei Knöpfe (erste Antwort, eigener Text, Ablehnen).
 * **🎛️ Audio-DSP & Loopback-Mikrofontest (v1.4):**
   * Einstellbare Echounterdrückung (AEC), Rauschfilter (NS) und Auto-Gain (AGC) inklusive integriertem 4-Sekunden-Sprachtest.
 * **🎨 WashData & Bubble Card Pro Layouts (v1.6):**

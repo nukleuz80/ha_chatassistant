@@ -54,6 +54,10 @@ from .const import (
     CONF_MSG_WHATSAPP_ENABLED,
     CONF_MY_NABU_URL,
     CONF_NOTIFY_SERVICE,
+    CONF_PUSH_EVENTS,
+    CONF_PUSH_OWN_USER_ONLY,
+    CONF_PUSH_REPLIES,
+    CONF_PUSH_TARGETS,
     CONF_REMOTE_ENABLED,
     CONF_REMOTE_NAME,
     CONF_REMOTE_PROVIDER,
@@ -93,11 +97,14 @@ from .const import (
     DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
     DEFAULT_ANNOUNCE_TEXT,
     DEFAULT_CALL_LOG_DAYS,
+    DEFAULT_PUSH_REPLIES,
     DEFAULT_REMOTE_NAME,
     DEFAULT_SIGNAL_URL,
     DEFAULT_WAHA_SESSION,
     DEFAULT_WAHA_URL,
     DOMAIN,
+    PUSH_EVENT_INCOMING,
+    PUSH_EVENT_MISSED,
     REMOTE_PROVIDER_CLOUDFLARE,
     REMOTE_PROVIDER_CUSTOM,
     REMOTE_PROVIDER_NABU,
@@ -130,6 +137,7 @@ from .messenger.telegram_user import (
     async_save_session,
 )
 from .messenger.whatsapp_waha import WahaClient, async_test_connection
+from .push import phone_targets
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -228,6 +236,7 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
             step_id="init", menu_options=[
                 "remote",
                 "announce",
+                "push",
                 "transcription",
                 "statistics",
                 "telegram",
@@ -292,6 +301,67 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
             }
         )
         return self.async_show_form(step_id="announce", data_schema=schema)
+
+    async def async_step_push(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Pushes to the companion app with reply buttons (v2.25.0)."""
+        current = {**self.config_entry.data, **self.config_entry.options}
+        if user_input is not None:
+            replies = [
+                line.strip()[:60]
+                for line in str(user_input.get(CONF_PUSH_REPLIES) or "").splitlines()
+                if line.strip()
+            ][:10]
+            return self._save(
+                {
+                    CONF_PUSH_TARGETS: list(user_input.get(CONF_PUSH_TARGETS) or []),
+                    CONF_PUSH_OWN_USER_ONLY: bool(user_input.get(CONF_PUSH_OWN_USER_ONLY)),
+                    CONF_PUSH_EVENTS: list(user_input.get(CONF_PUSH_EVENTS) or []),
+                    CONF_PUSH_REPLIES: "\n".join(replies),
+                }
+            )
+        phones = phone_targets(self.hass)
+        targets = current.get(CONF_PUSH_TARGETS)
+        if targets is None:
+            legacy = str(current.get(CONF_NOTIFY_SERVICE) or "").removeprefix("notify.")
+            targets = [legacy] if legacy.startswith("mobile_app_") else []
+        replies = current.get(CONF_PUSH_REPLIES)
+        if replies is None:
+            replies = "\n".join(DEFAULT_PUSH_REPLIES)
+        schema = vol.Schema(
+            {
+                vol.Optional(CONF_PUSH_TARGETS, default=list(targets)): SelectSelector(
+                    SelectSelectorConfig(
+                        options=[{"value": p.service, "label": p.name} for p in phones],
+                        multiple=True,
+                        mode=SelectSelectorMode.LIST,
+                        custom_value=True,
+                    )
+                ),
+                vol.Optional(
+                    CONF_PUSH_OWN_USER_ONLY,
+                    default=current.get(CONF_PUSH_OWN_USER_ONLY, True),
+                ): bool,
+                vol.Optional(
+                    CONF_PUSH_EVENTS,
+                    default=list(
+                        current.get(CONF_PUSH_EVENTS) or [PUSH_EVENT_INCOMING, PUSH_EVENT_MISSED]
+                    ),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=[PUSH_EVENT_INCOMING, PUSH_EVENT_MISSED],
+                        multiple=True,
+                        mode=SelectSelectorMode.LIST,
+                        translation_key="push_events",
+                    )
+                ),
+                vol.Optional(CONF_PUSH_REPLIES, default=replies): TextSelector(
+                    TextSelectorConfig(multiline=True)
+                ),
+            }
+        )
+        return self.async_show_form(step_id="push", data_schema=schema)
 
     async def async_step_transcription(
         self, user_input: dict[str, Any] | None = None
