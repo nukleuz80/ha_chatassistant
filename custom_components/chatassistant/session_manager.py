@@ -1850,8 +1850,28 @@ class SessionManager:
                         },
                     )
         else:
+            if target_id == "all" and sender_station is not None:
+                # Ring-all: the caller's card may still address everyone
+                target_id = sender_station.current_peer_id or target_id
             target = self.get_station(target_id)
-            if target and target.is_remote:
+            # Only between the two sides of a call: the card files a message
+            # under its call partner's name, so a third station must not get
+            # one in
+            if (
+                sender_station is None
+                or target is None
+                or (
+                    sender_station.current_peer_id != target_id
+                    and target.current_peer_id != sender_id
+                )
+            ):
+                _LOGGER.debug(
+                    "Chat message from %s to %s dropped: not in a call together",
+                    sender_id,
+                    target_id,
+                )
+                return
+            if target.is_remote:
                 self.hass.async_create_task(
                     self.async_send_to_remote(
                         "chat_message",
