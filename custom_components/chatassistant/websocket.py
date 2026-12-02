@@ -14,7 +14,13 @@ from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import config_validation as cv
 
-from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO, SNAPSHOT_MAX_BYTES
+from .const import (
+    DOMAIN,
+    MODE_AUDIO,
+    MODE_VIDEO,
+    REMOTE_STATION_PREFIX,
+    SNAPSHOT_MAX_BYTES,
+)
 from .session_manager import SessionManager
 from .snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_url
 from .stt_bridge import STTBridge
@@ -87,8 +93,8 @@ async def ws_set_dnd(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "chatassistant/register",
-        vol.Required("station_id"): str,
-        vol.Required("name"): str,
+        vol.Required("station_id"): vol.All(str, vol.Length(min=1, max=64)),
+        vol.Required("name"): vol.All(str, vol.Length(max=200)),
         vol.Optional("dnd", default=False): cv.boolean,
     }
 )
@@ -101,7 +107,16 @@ async def ws_register_station(
     """Register a client station with ChatAssistant."""
     manager = _get_manager(hass)
     station_id = msg["station_id"]
-    name = msg["name"]
+    name = msg["name"].strip()[:64] or station_id
+    existing = manager.get_station(station_id)
+    if (
+        station_id == "all"
+        or station_id.startswith(REMOTE_STATION_PREFIX)
+        or (existing is not None and existing.is_remote)
+    ):
+        # Reserved for ring-all and the paired remote Home Assistant
+        connection.send_error(msg["id"], "invalid_station", "Reserved station id")
+        return
 
     manager.register_station(
         station_id, name, connection, dnd=msg["dnd"]
@@ -508,7 +523,9 @@ async def ws_transcript_delete(
     {
         vol.Required("type"): "chatassistant/conference_join",
         vol.Required("station_id"): cv.string,
-        vol.Optional("conference_id", default="hauskonferenz"): cv.string,
+        vol.Optional("conference_id", default="hauskonferenz"): vol.All(
+            cv.string, vol.Length(min=1, max=64)
+        ),
     }
 )
 @websocket_api.async_response
