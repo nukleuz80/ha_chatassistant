@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.43] - 2026-12-02
+
+### 🐛 Fehlerbehebung
+* **iPhone zeigt das Bild der Gegenseite:** Auf iOS (Safari und Companion-App) blieb das Video der anderen Station schwarz, weil iOS Videos mit Ton nicht von selbst startet; zu sehen war nur das eigene Bild. Das Video startet jetzt stumm, ein Knopf „Tippen für Ton“ schaltet den Ton zu. Spuren ohne Stream-Kennung werden nicht mehr verworfen.
+
+---
+
 ## [2.11.42] - 2026-12-02
 
 ### 🎨 Bedienung

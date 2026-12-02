@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.11.42
+ * Version: 2.11.43
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -943,10 +943,15 @@ class WebRTCManager {
     this._peers.set(peerId, peerInfo);
 
     pc.ontrack = (event) => {
-      if (event.streams && event.streams[0]) {
-        peerInfo.stream = event.streams[0];
-        this._onRemoteStream(peerId, event.streams[0], peerInfo.peerName);
+      // Without a stream id (some Safari/iOS offers) build our own stream
+      // instead of dropping the track: the picture stayed missing (v2.11.43)
+      let stream = event.streams && event.streams[0];
+      if (!stream) {
+        stream = peerInfo.stream || new MediaStream();
+        if (!stream.getTracks().includes(event.track)) stream.addTrack(event.track);
       }
+      peerInfo.stream = stream;
+      this._onRemoteStream(peerId, stream, peerInfo.peerName);
     };
 
     pc.onicecandidate = (event) => {
@@ -3237,6 +3242,7 @@ class ChatAssistantCard extends HTMLElement {
         if (videoEl && info.stream && videoEl.srcObject !== info.stream) {
           videoEl.srcObject = info.stream;
         }
+        if (videoEl && info.stream) this._ensurePlaying(videoEl);
       });
       return;
     }
@@ -3245,7 +3251,8 @@ class ChatAssistantCard extends HTMLElement {
     const localVideo = this.shadowRoot.getElementById('localVideo');
 
     if (remoteVideo && this._remoteStream) {
-      remoteVideo.srcObject = this._remoteStream;
+      if (remoteVideo.srcObject !== this._remoteStream) remoteVideo.srcObject = this._remoteStream;
+      this._ensurePlaying(remoteVideo);
       if (this._call && this._call.mode === 'video' && !this._currentCallSnapshot) {
         remoteVideo.onplaying = () => {
           setTimeout(() => {
@@ -3259,6 +3266,48 @@ class ChatAssistantCard extends HTMLElement {
     if (localVideo && this._webrtc && this._webrtc._localStream) {
       localVideo.srcObject = this._webrtc._localStream;
     }
+  }
+
+  // iOS (Safari and the Companion app) refuses autoplay with sound:
+  // the remote video then stays on its first black frame while the own,
+  // muted picture runs. Start it muted and offer a tap for the sound (v2.11.43)
+  _ensurePlaying(videoEl) {
+    if (!videoEl || !videoEl.paused || videoEl._caPlayPending) return;
+    videoEl._caPlayPending = true;
+    const done = () => { videoEl._caPlayPending = false; };
+    const p = videoEl.play();
+    if (!p || typeof p.then !== 'function') { done(); return; }
+    p.then(done).catch((err) => {
+      if (!err || err.name !== 'NotAllowedError') { done(); return; }
+      videoEl.muted = true;
+      videoEl.play().then(() => {
+        done();
+        this._showUnmuteHint(videoEl);
+      }).catch((err2) => {
+        done();
+        console.warn('[ChatAssistant] Remote video blocked:', err2);
+        this._showUnmuteHint(videoEl);
+      });
+    });
+  }
+
+  _showUnmuteHint(videoEl) {
+    const tile = videoEl.parentElement;
+    if (!tile || tile.querySelector('.ca-unmute')) return;
+    const btn = document.createElement('button');
+    btn.className = 'ca-unmute';
+    btn.type = 'button';
+    btn.innerHTML = '<ha-icon icon="mdi:volume-high"></ha-icon> Tippen für Ton';
+    btn.onclick = (ev) => {
+      ev.stopPropagation();
+      // One tap is a user gesture: unmute every remote video at once
+      this.shadowRoot.querySelectorAll('video:not(#localVideo)').forEach((v) => {
+        v.muted = false;
+        v.play().catch(() => {});
+      });
+      this.shadowRoot.querySelectorAll('.ca-unmute').forEach((b) => b.remove());
+    };
+    tile.appendChild(btn);
   }
 
   _startTranscription() {
@@ -4432,6 +4481,24 @@ class ChatAssistantCard extends HTMLElement {
             height: 100%;
             object-fit: cover;
             background: #14171c;
+          }
+          .ca-unmute {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            z-index: 5;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            min-height: 44px;
+            padding: 8px 16px;
+            border: none;
+            border-radius: 22px;
+            background: rgba(0, 0, 0, 0.7);
+            color: #fff;
+            font: inherit;
+            cursor: pointer;
           }
           .conf-tile-badge {
             position: absolute;
@@ -7009,7 +7076,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.11.42 geladen ',
+    '%c CHATASSISTANT %c v2.11.43 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

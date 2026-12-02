@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.43] - 2026-12-02
+
+### 🐛 Bug fixes
+* **iPhone shows the other side's picture:** On iOS (Safari and the Companion app) the other station's video stayed black because iOS does not start videos with sound on its own; only the own picture was visible. The video now starts muted and a "Tap for sound" button turns the sound on. Tracks without a stream id are no longer dropped.
+
+---
+
 ## [2.11.42] - 2026-12-02
 
 ### 🎨 Usability
