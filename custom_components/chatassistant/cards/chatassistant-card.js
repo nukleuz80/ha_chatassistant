@@ -592,6 +592,10 @@ class RoomSignalingClient {
       this._onEvent({ event_type: 'room_error', roomId: this._roomId, reason: 'id_taken' });
       return;
     }
+    // The relay stamps the real sender into src: only the room partner may
+    // ring, hang up or chat here (server notices like OPEN carry no src)
+    const SIGNALS = ['PING', 'PONG', 'OFFER', 'ANSWER', 'CANDIDATE', 'BYE', 'REJECT', 'CHAT', 'TRANSCRIPTION', 'EXPIRE', 'LEAVE'];
+    if (SIGNALS.includes(msg.type) && msg.src !== this._partnerPeerId) return;
     if (msg.type === 'EXPIRE' || msg.type === 'LEAVE') {
       // EXPIRE: the server could not deliver to the partner; LEAVE: it left
       if (this._partnerSeenAt !== 0 || msg.type === 'LEAVE') {
