@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.13.3] - 2026-12-02
+
+### ✨ Reiter je Messenger
+* Statt eines gemeinsamen Reiters „Chats“ hat jeder Messenger seinen eigenen Reiter mit seinem Namen: **Telegram**, **WhatsApp**, **Signal**, **Matrix**. Jeder zeigt nur seine Chats und seine eigene Zahl ungelesener Nachrichten; „Neuer Chat“ startet direkt im passenden Messenger.
+
+---
+
 ## [2.13.2] - 2026-12-02
 
 ### 🐛 Fehlerbehebung

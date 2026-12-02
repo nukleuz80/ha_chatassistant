@@ -5,7 +5,7 @@
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
 **Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.13.2-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.13.3-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
@@ -142,7 +142,7 @@ With version 2.0, ChatAssistant supports group video conferences between multipl
 
 ## 💬 Messenger modules: chats like in the app (since v2.3.0)
 
-The card's **`💬 Chats`** tab lets you use your messengers like on your phone or in the browser: chat list with unread counters, conversation history, photos, read receipts and an input field. On wide screens (tablet, wall display) the chat list and conversation sit side by side like Telegram Desktop. Every messenger is a **module of its own** and can be switched on and off separately.
+Every messenger has **its own tab named after it** in the card (**Telegram**, **WhatsApp**, **Signal**, **Matrix**; since v2.13.3, before a shared "Chats" tab). It lets you use your messengers like on your phone or in the browser: chat list with unread counters, conversation history, photos, read receipts and an input field. On wide screens (tablet, wall display) the chat list and conversation sit side by side like Telegram Desktop. Every messenger is a **module of its own** and can be switched on and off separately.
 
 | Module | Connection | Status |
 | :--- | :--- | :--- |
@@ -156,7 +156,7 @@ The card's **`💬 Chats`** tab lets you use your messengers like on your phone 
 2. In Home Assistant: **Settings → Devices & services → ChatAssistant → Configure → ✈️ Messenger: Telegram**.
 3. Switch the module on and enter API ID, API hash and phone number (with `+49…`).
 4. Telegram sends a **login code** to your app – enter it. If your account has a cloud password, the dialog asks for it.
-5. Done: the **💬 Chats** tab appears in the card. In Telegram under *Settings → Devices* the session shows up as "Home Assistant" and can be ended there at any time.
+5. Done: the **Telegram** tab appears in the card. In Telegram under *Settings → Devices* the session shows up as "Home Assistant" and can be ended there at any time.
 
 ### Setting up WhatsApp
 > ⚠️ WAHA uses the unofficial WhatsApp Web protocol. This is against WhatsApp's terms of service; bans are rare but possible. A second number is the safest choice.
@@ -164,7 +164,7 @@ The card's **`💬 Chats`** tab lets you use your messengers like on your phone 
 1. **Install the app:** copy this repo's `addon/waha` folder to `/addons/waha` (e.g. in the terminal add-on: `cp -r /config/ha_chatassistant_repo/addon/waha /addons/`). Then *Settings → Apps → App store → ⋮ → Check for updates* and install "WAHA WhatsApp (ChatAssistant)" under *Local apps*.
 2. Set a random `api_key` (at least 16 characters) in the app options and start the app. Port 3000 stays closed; ChatAssistant talks to the app internally.
 3. **ChatAssistant → Configure → 🟢 Messenger: WhatsApp:** switch the module on and enter the address `http://local-waha:3000` and the same API key.
-4. A QR code appears in the **💬 Chats** tab. On your phone: *WhatsApp → Settings → Linked devices → Link a device* and scan it.
+4. A QR code appears in the **WhatsApp** tab. On your phone: *WhatsApp → Settings → Linked devices → Link a device* and scan it.
 
 ### Setting up Signal
 Signal tolerates the open-source client signal-cli; it is widely used (also by Home Assistant's own Signal integration).
@@ -172,7 +172,7 @@ Signal tolerates the open-source client signal-cli; it is widely used (also by H
 1. **Install the app:** copy `addon/signal` to `/addons/signal` (terminal add-on: `cp -r /config/ha_chatassistant_repo/addon/signal /addons/`), then *Check for updates* and install "Signal (ChatAssistant)" under *Local apps* and start it (no options needed).
 2. **ChatAssistant → Configure → 💬 Messenger: Signal:** switch the module on, address `http://local-signal:8080`, then choose an action:
    * **Register new number (SMS or call):** enter the number (`+49…`), solve the captcha on [signalcaptchas.org](https://signalcaptchas.org/registration/generate.html), copy the `signalcaptcha://…` link from "Open Signal" and paste it, then enter the code. Set a profile name and – recommended – a Signal PIN. The number becomes a Signal account of Home Assistant; no phone app needed.
-   * **Link to phone:** the **💬 Chats** tab shows a QR code. On the phone: *Signal → Settings → Linked devices → ➕*.
+   * **Link to phone:** the **Signal** tab shows a QR code. On the phone: *Signal → Settings → Linked devices → ➕*.
 3. New chats: the ✏️ button in the chat list starts a chat with any phone number that uses Signal.
 
 Signal keeps no history on its servers: chats start when the module is connected and are stored locally in `.storage/chatassistant.signal_history` (500 messages per chat). Disappearing messages are removed here as well; view-once media stays on the phone.
@@ -324,7 +324,7 @@ door_entity: lock.front_door
 ```
 
 ### 2. Full Intercom Console (`layout: detail`):
-Standard view for dedicated intercom screens. Since v2.11.51 in the style of WashData with the tabs **Start** (house conference, ring-all, latest transcript, stations), **Protokolle** (transcripts), **Anrufe** (calls), **Chats** and **⚙ Settings** (device name, do not disturb, microphone & sound, room code, remote):
+Standard view for dedicated intercom screens. Since v2.11.51 in the style of WashData with the tabs **Start** (house conference, ring-all, latest transcript, stations), **Protokolle** (transcripts), **Anrufe** (calls), one tab per messenger (**Telegram**, **WhatsApp** …) and **⚙ Settings** (device name, do not disturb, microphone & sound, room code, remote):
 
 ```yaml
 type: custom:chatassistant-card

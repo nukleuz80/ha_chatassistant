@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.13.2
+ * Version: 2.13.3
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -2506,20 +2506,33 @@ class ChatAssistantCard extends HTMLElement {
     }
     if (!this._modulesReady || !modules.length) return;
     this._messengerAvailable = true;
-    this._messengerUnread = 0;
+    // One tab per messenger, named after it: "Telegram", "WhatsApp" … (v2.13.3)
+    const order = Object.keys(CA_MESSENGER_MODULES);
+    const rank = (key) => (order.includes(key) ? order.indexOf(key) : order.length);
+    this._messengerTabs = modules
+      .map((m) => ({ key: m.key, name: m.name || (CA_MESSENGER_MODULES[m.key] || {}).label || m.key }))
+      .sort((a, b) => rank(a.key) - rank(b.key));
+    this._messengerUnread = {};
     this._messengerEl = document.createElement('chatassistant-messenger');
-    this._messengerEl.onUnreadChange = (count) => {
-      this._messengerUnread = count;
-      const tab = this.shadowRoot.getElementById('tabChats');
-      const label = tab && tab.querySelector('.tab-label');
-      if (label) label.textContent = this._chatsTabLabel();
+    this._messengerEl.onUnreadChange = (total, byModule) => {
+      this._messengerUnread = byModule || {};
+      for (const t of this._messengerTabs) {
+        const tab = this.shadowRoot.getElementById(this._chatTabEl(t.key));
+        const label = tab && tab.querySelector('.tab-label');
+        if (label) label.textContent = this._chatsTabLabel(t);
+      }
     };
     this._messengerEl.hass = this._hass;
     this._updateView();
   }
 
-  _chatsTabLabel() {
-    return `Chats${this._messengerUnread ? ` (${this._messengerUnread})` : ''}`;
+  _chatsTabLabel(tab) {
+    const unread = (this._messengerUnread || {})[tab.key] || 0;
+    return `${tab.name}${unread ? ` (${unread})` : ''}`;
+  }
+
+  _chatTabEl(key) {
+    return `tabChat_${String(key).replace(/[^a-z0-9_]/gi, '')}`;
   }
 
   _toggleDnd() {
@@ -3922,7 +3935,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.13.2',
+      version: '2.13.3',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -5823,7 +5836,11 @@ class ChatAssistantCard extends HTMLElement {
       { id: 'transcripts', el: 'tabTranscripts', icon: 'mdi:text-box-multiple-outline', label: `Protokolle${txCount ? ` (${txCount})` : ''}` },
       { id: 'history', el: 'tabHistory', icon: 'mdi:history', label: 'Anrufe' },
     ];
-    if (this._messengerAvailable) tabs.push({ id: 'chats', el: 'tabChats', icon: 'mdi:chat-outline', label: this._chatsTabLabel() });
+    if (this._messengerAvailable) {
+      for (const t of this._messengerTabs || []) {
+        tabs.push({ id: `chat:${t.key}`, el: this._chatTabEl(t.key), icon: CA_MESSENGER_TAB_ICONS[t.key] || 'mdi:chat-outline', label: this._chatsTabLabel(t) });
+      }
+    }
     return `<div class="ca-tabs" role="tablist">
       ${tabs.map((t) => `<button class="ca-tab ${this._currentTab === t.id ? 'active' : ''}" id="${t.el}" role="tab" aria-selected="${this._currentTab === t.id}"><ha-icon icon="${t.icon}"></ha-icon><span class="tab-label">${caEscape(t.label)}</span></button>`).join('')}
       <button class="ca-tab ca-tab-icon ${this._currentTab === 'settings' ? 'active' : ''}" id="tabSettings" role="tab" aria-selected="${this._currentTab === 'settings'}" title="Einstellungen" aria-label="Einstellungen"><ha-icon icon="mdi:cog-outline"></ha-icon></button>
@@ -5833,7 +5850,10 @@ class ChatAssistantCard extends HTMLElement {
   _homeHtml(localStations, remoteStations) {
     const tab = this._currentTab;
     let body;
-    if (tab === 'chats' && this._messengerAvailable) body = '<div id="caMessengerSlot"></div>';
+    if (tab.startsWith('chat:') && this._messengerAvailable) {
+      if (this._messengerEl) this._messengerEl.module = tab.slice(5);
+      body = '<div id="caMessengerSlot"></div>';
+    }
     else if (tab === 'transcripts') body = this._transcriptsTabHtml();
     else if (tab === 'history') body = this._historyTabHtml();
     else if (tab === 'settings') body = this._settingsTabHtml(remoteStations);
@@ -6146,7 +6166,8 @@ class ChatAssistantCard extends HTMLElement {
       if (tab === 'transcripts') this._loadTranscripts();
       this._updateView();
     };
-    [['tabStations', 'stations'], ['tabTranscripts', 'transcripts'], ['tabHistory', 'history'], ['tabChats', 'chats'], ['tabSettings', 'settings']]
+    [['tabStations', 'stations'], ['tabTranscripts', 'transcripts'], ['tabHistory', 'history'], ['tabSettings', 'settings'],
+      ...(this._messengerTabs || []).map((t) => [this._chatTabEl(t.key), `chat:${t.key}`])]
       .forEach(([id, tab]) => {
         const el = this.shadowRoot.getElementById(id);
         if (el) el.onclick = () => go(tab);
@@ -6451,6 +6472,12 @@ class ChatAssistantCard extends HTMLElement {
       }
       this._messengerFocus = null;
       this._bindHome(container);
+      // Keep the active tab visible in the scrolling tab row, without moving the page
+      const activeTab = this.shadowRoot.querySelector('.ca-tab.active');
+      const tabRow = activeTab && activeTab.parentElement;
+      if (tabRow && (activeTab.offsetLeft < tabRow.scrollLeft || activeTab.offsetLeft + activeTab.offsetWidth > tabRow.scrollLeft + tabRow.clientWidth)) {
+        tabRow.scrollLeft = activeTab.offsetLeft - (tabRow.clientWidth - activeTab.offsetWidth) / 2;
+      }
 
       const btnBc = this.shadowRoot.getElementById('btnBroadcastCall');
       if (btnBc) {
@@ -7016,6 +7043,13 @@ const CA_MESSENGER_MODULES = {
   matrix: { label: 'Matrix', icon: '🟩', color: '#0dbd8b' },
 };
 
+const CA_MESSENGER_TAB_ICONS = {
+  telegram: 'mdi:send-outline',
+  whatsapp: 'mdi:whatsapp',
+  signal: 'mdi:message-lock-outline',
+  matrix: 'mdi:matrix',
+};
+
 const CA_MESSENGER_PAIR_HINT = {
   signal: 'Am Handy: Signal → Einstellungen → Gekoppelte Geräte → ➕, dann diesen Code scannen.',
 };
@@ -7135,6 +7169,7 @@ class ChatAssistantMessenger extends HTMLElement {
     super();
     this.attachShadow({ mode: 'open' });
     this._modules = [];
+    this._only = '';
     this._chats = [];
     this._errors = {};
     this._open = null;
@@ -7167,6 +7202,19 @@ class ChatAssistantMessenger extends HTMLElement {
     };
     this._renderShell();
     caUiStyle(this.shadowRoot);
+  }
+
+  // Show only one messenger; the card has a tab for each (v2.13.3)
+  set module(key) {
+    const only = key || '';
+    if (only === this._only) return;
+    this._only = only;
+    if (this._open && this._only && this._open.module !== this._only) this._closeChat();
+    else if (this._started) this._renderList();
+  }
+
+  _shownModules() {
+    return this._only ? this._modules.filter((m) => m.key === this._only) : this._modules;
   }
 
   set hass(hass) {
@@ -7241,8 +7289,14 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _emitUnread() {
-    const total = this._chats.reduce((sum, c) => sum + (c.muted ? 0 : (c.unread || 0)), 0);
-    if (typeof this.onUnreadChange === 'function') this.onUnreadChange(total);
+    const byModule = {};
+    let total = 0;
+    for (const c of this._chats) {
+      const n = c.muted ? 0 : (c.unread || 0);
+      byModule[c.module] = (byModule[c.module] || 0) + n;
+      total += n;
+    }
+    if (typeof this.onUnreadChange === 'function') this.onUnreadChange(total, byModule);
   }
 
   _chatKey(module, id) {
@@ -7879,10 +7933,11 @@ class ChatAssistantMessenger extends HTMLElement {
   _statusHtml() {
     const lines = [];
     if (this._notice) lines.push(caEscape(this._notice));
-    if (!this._modules.length && !this._notice) {
+    const modules = this._shownModules();
+    if (!modules.length && !this._notice) {
       lines.push('Kein Messenger aktiv. Einschalten unter Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren.');
     }
-    for (const m of this._modules) {
+    for (const m of modules) {
       const name = caEscape(m.name || m.key);
       if (m.status === 'starting') lines.push(`${name} verbindet …`);
       else if (m.status === 'unauthorized' && m.error === 'not_registered') lines.push(`${name}: Die Nummer ist noch nicht registriert – bitte in den ChatAssistant-Optionen registrieren oder koppeln.`);
@@ -7898,9 +7953,10 @@ class ChatAssistantMessenger extends HTMLElement {
         lines.push(`Chats konnten nicht geladen werden (${caEscape(err)}).`);
         continue;
       }
+      if (this._only && key !== this._only) continue;
       const mod = this._modules.find((m) => m.key === key);
       const label = caEscape((mod && mod.name) || key);
-      lines.push(`${label}: Chats konnten gerade nicht geladen werden (${caEscape(err)}).${this._modules.length > 1 ? ' Die anderen Messenger sind unten zu sehen.' : ''}`);
+      lines.push(`${label}: Chats konnten gerade nicht geladen werden (${caEscape(err)}).${modules.length > 1 ? ' Die anderen Messenger sind unten zu sehen.' : ''}`);
     }
     return lines.map((l) => `<div>${l}</div>`).join('');
   }
@@ -8198,7 +8254,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   async _newChat() {
-    const modules = this._modules.filter((m) => m.new_chat && m.status === 'connected');
+    const modules = this._shownModules().filter((m) => m.new_chat && m.status === 'connected');
     if (!modules.length) return;
     let module = modules[0];
     if (modules.length > 1) {
@@ -8233,15 +8289,16 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _renderList() {
     const root = this.shadowRoot;
-    root.querySelector('.new-chat').hidden = !this._modules.some((m) => m.new_chat && m.status === 'connected');
+    root.querySelector('.new-chat').hidden = !this._shownModules().some((m) => m.new_chat && m.status === 'connected');
     this._syncQr();
     root.querySelector('.status').innerHTML = this._statusHtml();
     const list = root.querySelector('.chat-list');
+    const mine = this._only ? this._chats.filter((c) => c.module === this._only) : this._chats;
     const chats = this._filter
-      ? this._chats.filter((c) => (c.name || '').toLowerCase().includes(this._filter))
-      : this._chats;
+      ? mine.filter((c) => (c.name || '').toLowerCase().includes(this._filter))
+      : mine;
     if (!chats.length) {
-      list.innerHTML = this._modules.some((m) => m.status === 'connected')
+      list.innerHTML = this._shownModules().some((m) => m.status === 'connected')
         ? `<div class="hint">${this._filter ? 'Kein Chat gefunden.' : 'Noch keine Chats.'}</div>`
         : '';
       return;
@@ -8450,7 +8507,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.13.2 geladen ',
+    '%c CHATASSISTANT %c v2.13.3 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

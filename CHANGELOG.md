@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.13.3] - 2026-12-02
+
+### ✨ One tab per messenger
+* Instead of one shared "Chats" tab, every messenger has its own tab named after it: **Telegram**, **WhatsApp**, **Signal**, **Matrix**. Each shows only its chats and its own unread count; "New chat" starts directly in that messenger.
+
+---
+
 ## [2.13.2] - 2026-12-02
 
 ### 🐛 Fixes

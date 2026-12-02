@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.13.2-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.13.3-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -142,7 +142,7 @@ Mit Version 2.0 unterstützt ChatAssistant vollwertige Gruppen-Videokonferenzen 
 
 ## 💬 Messenger-Module: Chats wie in der App (seit v2.3.0)
 
-Im Reiter **`💬 Chats`** der Karte nutzt du deine Messenger wie am Handy oder im Browser: Chatliste mit Ungelesen-Zählern, Gesprächsverlauf, Fotos, Lesehaken und Eingabefeld. Auf breiten Bildschirmen (Tablet, Wanddisplay) stehen Chatliste und Gespräch nebeneinander wie bei Telegram Desktop. Jeder Messenger ist ein **eigenes Modul** und lässt sich einzeln ein- und ausschalten.
+Jeder Messenger hat in der Karte einen **eigenen Reiter mit seinem Namen** (**Telegram**, **WhatsApp**, **Signal**, **Matrix**; seit v2.13.3, vorher gemeinsam „Chats“). Dort nutzt du deine Messenger wie am Handy oder im Browser: Chatliste mit Ungelesen-Zählern, Gesprächsverlauf, Fotos, Lesehaken und Eingabefeld. Auf breiten Bildschirmen (Tablet, Wanddisplay) stehen Chatliste und Gespräch nebeneinander wie bei Telegram Desktop. Jeder Messenger ist ein **eigenes Modul** und lässt sich einzeln ein- und ausschalten.
 
 | Modul | Anbindung | Status |
 | :--- | :--- | :--- |
@@ -156,7 +156,7 @@ Im Reiter **`💬 Chats`** der Karte nutzt du deine Messenger wie am Handy oder 
 2. In Home Assistant: **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → ✈️ Messenger: Telegram**.
 3. Modul einschalten, API-ID, API-Hash und Telefonnummer (mit `+49…`) eintragen.
 4. Telegram schickt dir einen **Login-Code** in die App – eintragen. Ist dein Konto mit einem Cloud-Passwort geschützt, fragt der Dialog danach.
-5. Fertig: Der Reiter **💬 Chats** erscheint in der Karte. In Telegram unter *Einstellungen → Geräte* siehst du die Sitzung als „Home Assistant“ und kannst sie dort jederzeit beenden.
+5. Fertig: Der Reiter **Telegram** erscheint in der Karte. In Telegram unter *Einstellungen → Geräte* siehst du die Sitzung als „Home Assistant“ und kannst sie dort jederzeit beenden.
 
 ### WhatsApp einrichten
 > ⚠️ WAHA nutzt das inoffizielle WhatsApp-Web-Protokoll. Das verstößt gegen die Nutzungsbedingungen von WhatsApp; eine Sperre ist selten, aber möglich. Am sichersten mit einer Zweitnummer.
@@ -164,7 +164,7 @@ Im Reiter **`💬 Chats`** der Karte nutzt du deine Messenger wie am Handy oder 
 1. **App installieren:** Den Ordner `addon/waha` dieses Repos nach `/addons/waha` kopieren (z. B. im Terminal-Add-on: `cp -r /config/ha_chatassistant_repo/addon/waha /addons/`). Dann *Einstellungen → Apps → App-Store → ⋮ → Nach Updates suchen* und unter *Lokale Apps* „WAHA WhatsApp (ChatAssistant)“ installieren.
 2. In den App-Optionen einen zufälligen `api_key` (mindestens 16 Zeichen) setzen und die App starten. Port 3000 bleibt geschlossen; ChatAssistant spricht die App intern an.
 3. **ChatAssistant → Konfigurieren → 🟢 Messenger: WhatsApp:** Modul einschalten, Adresse `http://local-waha:3000` und denselben API-Key eintragen.
-4. Im Reiter **💬 Chats** erscheint ein QR-Code. Am Handy: *WhatsApp → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen* und scannen.
+4. Im Reiter **WhatsApp** erscheint ein QR-Code. Am Handy: *WhatsApp → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen* und scannen.
 
 ### Signal einrichten
 Signal duldet den Open-Source-Client signal-cli; er ist weit verbreitet (auch die Signal-Integration von Home Assistant nutzt ihn).
@@ -172,7 +172,7 @@ Signal duldet den Open-Source-Client signal-cli; er ist weit verbreitet (auch di
 1. **App installieren:** `addon/signal` nach `/addons/signal` kopieren (Terminal-Add-on: `cp -r /config/ha_chatassistant_repo/addon/signal /addons/`), dann *Nach Updates suchen*, unter *Lokale Apps* „Signal (ChatAssistant)“ installieren und starten (keine Optionen nötig).
 2. **ChatAssistant → Konfigurieren → 💬 Messenger: Signal:** Modul einschalten, Adresse `http://local-signal:8080`, dann eine Aktion wählen:
    * **Neue Nummer registrieren (SMS oder Anruf):** Nummer (`+49…`) eintragen, Captcha auf [signalcaptchas.org](https://signalcaptchas.org/registration/generate.html) lösen, den `signalcaptcha://…`-Link von „Open Signal“ kopieren und einfügen, dann den Code eingeben. Profilname und – empfohlen – eine Signal-PIN setzen. Die Nummer wird ein eigenes Signal-Konto von Home Assistant; keine Handy-App nötig.
-   * **Mit Handy koppeln:** Der Reiter **💬 Chats** zeigt einen QR-Code. Am Handy: *Signal → Einstellungen → Gekoppelte Geräte → ➕*.
+   * **Mit Handy koppeln:** Der Reiter **Signal** zeigt einen QR-Code. Am Handy: *Signal → Einstellungen → Gekoppelte Geräte → ➕*.
 3. Neue Chats: Der ✏️-Knopf in der Chatliste startet einen Chat mit jeder Nummer, die Signal nutzt.
 
 Signal speichert keinen Verlauf auf dem Server: Die Chats beginnen mit der Verbindung und liegen lokal in `.storage/chatassistant.signal_history` (500 Nachrichten pro Chat). Selbstlöschende Nachrichten werden auch hier gelöscht; Einmal-Ansicht-Medien bleiben auf dem Handy.
@@ -324,7 +324,7 @@ door_entity: lock.haustuer_schloss
 ```
 
 ### 2. Vollständige Intercom-Konsole (`layout: detail`):
-Standard-Ansicht für Steuerungsseiten. Seit v2.11.51 im Stil von WashData mit den Reitern **Start** (Hauskonferenz, Rundruf, letztes Protokoll, Stationen), **Protokolle**, **Anrufe**, **Chats** und **⚙ Einstellungen** (Gerätename, Nicht stören, Mikrofon & Ton, Raum-Code, Remote):
+Standard-Ansicht für Steuerungsseiten. Seit v2.11.51 im Stil von WashData mit den Reitern **Start** (Hauskonferenz, Rundruf, letztes Protokoll, Stationen), **Protokolle**, **Anrufe**, je ein Reiter pro Messenger (**Telegram**, **WhatsApp** …) und **⚙ Einstellungen** (Gerätename, Nicht stören, Mikrofon & Ton, Raum-Code, Remote):
 
 ```yaml
 type: custom:chatassistant-card

@@ -97,6 +97,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1 – Feature** | **Videos and voice messages in the call chat (conference, intercom, Nabu Casa, room)** | Call chat | `v2.12.0` | ✅ Done |
 | **P1 – Feature** | **User names next to device names, call announcement on Echo devices with own text and quiet time** | Calls | `v2.13.0` | ✅ Done |
 | **P2 – Bug** | **Own name badge shows the user name (e.g. "iPhone (Alex)")** | Card | `v2.13.2` | ✅ Done |
+| **P2 – Feature** | **Own tab per messenger (Telegram, WhatsApp, Signal, Matrix) instead of "Chats"** | Card | `v2.13.3` | ✅ Done |
 | **P2 – Transcription** | **Test transcription on real devices** | Captions in the Android/iOS app, Firefox and on the wall tablet in a real call (echo, volume, latency) | – | 🔴 Open |
 | **P3 – Messenger** | **Matrix: encrypted rooms** | E2EE with a crypto store (vodozemac/matrix-nio), device verification | – | 🔴 Open |
 | **P3 – Messenger** | **Discord bot module** | Own module through a Discord bot (alternative to the Matrix bridge) | – | 🔴 Open |

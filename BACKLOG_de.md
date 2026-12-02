@@ -97,6 +97,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Funktion** | **Videos und Sprachnachrichten im Anruf-Chat (Konferenz, Gegensprechen, Nabu Casa, Raum)** | Anruf-Chat | `v2.12.0` | ✅ Erledigt |
 | **P1 – Funktion** | **Benutzernamen neben Gerätenamen, Anruf-Ansage auf Echo-Geräten mit eigenem Text und Ruhezeit** | Anrufe | `v2.13.0` | ✅ Erledigt |
 | **P2 – Fehler** | **Eigenes Namensschild zeigt den Benutzernamen (z. B. „iPhone (Alex)“)** | Karte | `v2.13.2` | ✅ Erledigt |
+| **P2 – Funktion** | **Eigener Reiter je Messenger (Telegram, WhatsApp, Signal, Matrix) statt „Chats“** | Karte | `v2.13.3` | ✅ Erledigt |
 | **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔴 Offen |
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |
 | **P3 – Messenger** | **Discord-Bot-Modul** | Eigenes Modul über einen Discord-Bot (Alternative zur Matrix-Bridge) | – | 🔴 Offen |
