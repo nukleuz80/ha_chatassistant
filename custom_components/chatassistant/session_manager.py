@@ -467,14 +467,20 @@ class SessionManager:
                 "file": filepath,
                 "caption": caption,
                 "parse_mode": "markdown",
+                # One string per row, buttons "Text:/data" separated by commas;
+                # a list of strings per row is read as (text, data) pairs and
+                # failed with "too many values to unpack" (v2.11.49)
                 "inline_keyboard": [
-                    ["📦 Paket ablegen:/ca_package", "⏳ Gleich da:/ca_moment"],
-                    ["🔓 Haustür öffnen:/ca_door", "🚫 Beenden:/ca_end"],
+                    "📦 Paket ablegen:/ca_package, ⏳ Gleich da:/ca_moment",
+                    "🔓 Haustür öffnen:/ca_door, 🚫 Beenden:/ca_end",
                 ],
             }
             if target:
                 service_data["chat_id"] = target
-            await self.hass.services.async_call("telegram_bot", "send_photo", service_data)
+            # blocking: an error lands in the except below instead of the core log
+            await self.hass.services.async_call(
+                "telegram_bot", "send_photo", service_data, blocking=True
+            )
             _LOGGER.info("Visitor snapshot sent to Telegram (%s)", filepath)
         except Exception as err:
             _LOGGER.warning("Could not send Telegram snapshot: %s", err)

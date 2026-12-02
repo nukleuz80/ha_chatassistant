@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.49] - 2026-12-02
+
+### 🐛 Fehlerbehebung
+* **Mitschreiben auf dem iPhone:** iOS lässt die Tonaufnahme für die Untertitel nur laufen, wenn sie direkt beim Antippen startet. Die Karte fragte vorher das Backend und verlor so den Tipp; die Aufnahme blieb angehalten. Jetzt startet sie beim Antippen von „Mitschreiben“ bzw. „Zustimmen“; ist sie trotzdem blockiert, übernimmt die Spracherkennung des Browsers.
+* **Besucherfoto an Telegram:** Die Knöpfe unter dem Foto hatten ein Format, das Home Assistant ablehnt („too many values to unpack“); das Foto kam gar nicht an. Fehler beim Senden landen jetzt als Warnung im ChatAssistant-Log.
+
+---
+
 ## [2.11.48] - 2026-12-02
 
 ### 🔒 Datenschutz

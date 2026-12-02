@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.49] - 2026-12-02
+
+### 🐛 Bug fixes
+* **Transcribing on the iPhone:** iOS only runs the audio capture for subtitles when it starts right in the tap. The card asked the backend first and lost the tap; capture stayed suspended. It now starts when tapping "Mitschreiben" or "Zustimmen"; if it is still blocked, the browser's speech recognition takes over.
+* **Visitor photo to Telegram:** The buttons under the photo used a format Home Assistant rejects ("too many values to unpack"); the photo never arrived. Send errors now show as a warning in the ChatAssistant log.
+
+---
+
 ## [2.11.48] - 2026-12-02
 
 ### 🔒 Privacy

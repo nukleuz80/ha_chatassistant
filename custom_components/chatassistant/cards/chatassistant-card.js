@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.11.48
+ * Version: 2.11.49
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -1541,6 +1541,20 @@ class TranscriptionEngine {
     return lang.includes('-') ? lang : `${lang}-${lang.toUpperCase()}`;
   }
 
+  // iOS only runs an AudioContext created or resumed inside a tap. start()
+  // waits for the backend first, so the tap handler calls this beforehand
+  // (v2.11.49)
+  prime() {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    try {
+      if (!this._primedCtx || this._primedCtx.state === 'closed') this._primedCtx = new Ctx();
+      if (this._primedCtx.state === 'suspended') this._primedCtx.resume().catch(() => {});
+    } catch (err) {
+      this._primedCtx = null;
+    }
+  }
+
   async start(stream, muted = false) {
     this.stop();
     this._running = true;
@@ -1626,12 +1640,22 @@ class TranscriptionEngine {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     let ctx;
     try {
-      ctx = new Ctx();
+      ctx = (this._primedCtx && this._primedCtx.state !== 'closed') ? this._primedCtx : new Ctx();
+      this._primedCtx = null;
     } catch (err) {
       this._fallbackToBrowser('audio');
       return;
     }
     this._ctx = ctx;
+    if (ctx.state === 'suspended') {
+      try { await ctx.resume(); } catch (err) { /* checked below */ }
+    }
+    if (ctx.state !== 'running') {
+      // Audio blocked (no tap): rather browser recognition than silence
+      console.warn('[ChatAssistant] AudioContext state', ctx.state, '– using browser recognition');
+      this._fallbackToBrowser('audio_suspended');
+      return;
+    }
     const source = ctx.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
     this._resampler = new CaResampler(ctx.sampleRate);
     this._vad = new CaVad({ maxFrames: Math.min(750, ((this._info && this._info.max_seconds) || 30) * 50 - 50) });
@@ -3450,7 +3474,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.11.48',
+      version: '2.11.49',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -3606,6 +3630,7 @@ class ChatAssistantCard extends HTMLElement {
 
   async _onTxButton() {
     const st = this._txState || 'off';
+    if ((st === 'off' || st === 'asked') && this._transcription) this._transcription.prime();
     if (st === 'on' || st === 'requested') {
       this._txState = 'off';
       if (this._transcription) this._transcription.stop();
@@ -3633,6 +3658,7 @@ class ChatAssistantCard extends HTMLElement {
   _answerTxRequest(accept) {
     this._txAskers = new Set();
     if (accept) {
+      if (this._transcription) this._transcription.prime();
       this._startOwnTranscription();
       this._sendTxConsent('accept');
     } else {
@@ -7586,7 +7612,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.11.48 geladen ',
+    '%c CHATASSISTANT %c v2.11.49 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

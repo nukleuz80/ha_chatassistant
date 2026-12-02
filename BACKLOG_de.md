@@ -86,6 +86,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Fehler** | **iPhone zeichnet Konferenzvideo nicht (Template)** | Fehlersuche | `v2.11.46` | ✅ Erledigt |
 | **P2 – Bedienung** | **Eindeutige Gerätenamen, Umbenennen auf der Karte** | Bedienung | `v2.11.47` | ✅ Erledigt |
 | **P2 – Transkription** | **Zustimmung vor dem Mitschreiben** | Knopf „Mitschreiben“, jede Stimme nur mit Zustimmung | `v2.11.48` | ✅ Erledigt |
+| **P2 – Fehler** | **Mitschreiben auf dem iPhone, Telegram-Besucherfoto** | Fehlersuche | `v2.11.49` | ✅ Erledigt |
 | **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔴 Offen |
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |
 | **P3 – Messenger** | **Discord-Bot-Modul** | Eigenes Modul über einen Discord-Bot (Alternative zur Matrix-Bridge) | – | 🔴 Offen |
