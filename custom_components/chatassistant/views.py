@@ -182,7 +182,12 @@ class ChatAssistantSnapshotView(HomeAssistantView):
         if not exists:
             return web.Response(status=404)
         return web.FileResponse(
-            path, headers={"Cache-Control": "private, max-age=3600"}
+            path,
+            headers={
+                "Cache-Control": "private, max-age=3600",
+                "Content-Type": "image/jpeg",
+                "X-Content-Type-Options": "nosniff",
+            },
         )
 
 

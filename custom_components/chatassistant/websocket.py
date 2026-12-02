@@ -316,9 +316,17 @@ async def ws_call_end(
         vol.Required("type"): "chatassistant/chat_message",
         vol.Required("sender_id"): str,
         vol.Required("target_id"): str,
-        # The card sends the unused field as null (text only or photo only)
-        vol.Optional("text"): vol.Any(None, str),
-        vol.Optional("image"): vol.Any(None, str),
+        # The card sends the unused field as null (text only or photo only);
+        # same limits as for the remote partner
+        vol.Optional("text"): vol.Any(None, vol.All(str, vol.Length(max=4000))),
+        vol.Optional("image"): vol.Any(
+            None,
+            vol.All(
+                str,
+                vol.Match(r"^data:image/(jpeg|png|webp);base64,"),
+                vol.Length(max=SNAPSHOT_MAX_BYTES * 4 // 3 + 64),
+            ),
+        ),
         vol.Required("timestamp"): vol.Coerce(float),
     }
 )
@@ -427,6 +435,10 @@ async def ws_save_snapshot(
         image_data = base64.b64decode(image_str, validate=True)
     except (binascii.Error, ValueError):
         connection.send_error(msg["id"], "invalid_image", "Invalid base64 image")
+        return
+    if not image_data.startswith(b"\xff\xd8\xff"):
+        # Stored and served as .jpg: only accept what really is a JPEG
+        connection.send_error(msg["id"], "invalid_image", "Not a JPEG image")
         return
 
     filename, filepath = await hass.async_add_executor_job(
