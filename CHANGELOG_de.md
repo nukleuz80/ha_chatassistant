@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.20.1] - 2026-12-02
+
+### 🧹 Code aufgeräumt
+* `session_manager.py` (über 3000 Zeilen) aufgeteilt: Benachrichtigungen über Telegram/WhatsApp/Signal liegen jetzt in `notify_channels.py`, die Freunde-Verwaltung in `friend_manager.py`. Verhalten unverändert, alle Tests in echtem HA laufen weiter.
+* `ruff.toml` mit der Import-Reihenfolge von Home Assistant.
+
+---
+
 ## [2.20.0] - 2026-12-02
 
 ### ✨ Online-Sensor pro Freund

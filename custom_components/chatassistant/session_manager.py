@@ -4,22 +4,18 @@ from __future__ import annotations
 import asyncio
 import base64
 from collections.abc import Callable
-from datetime import timedelta
 import hashlib
 import hmac
 import logging
-import secrets
 import time
 from typing import Any
 
-import aiohttp
-
 from homeassistant.components import websocket_api
-from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.helpers.event import async_call_later
 
 from .announce import async_announce, in_quiet_time, render_text
 from .call_media import (
@@ -30,33 +26,28 @@ from .call_media import (
 )
 from .const import (
     CALL_RING_TIMEOUT,
-    POLL_PARTNER_WINDOW,
-    POLL_QUEUE_MAX,
-    POLL_QUEUE_TTL,
     CONF_AI_PROMPT,
     CONF_AI_SUMMARY_ENABLED,
-    CONF_SAVE_TRANSCRIPTS,
-    CONF_ASYMMETRIC_REVERSE,
-    CONF_CF_CLIENT_ID,
-    CONF_CF_CLIENT_SECRET,
-    CONF_CONVERSATION_AGENT,
-    CONF_MY_NABU_URL,
     CONF_ANNOUNCE_CONFERENCE_TEXT,
     CONF_ANNOUNCE_ECHOS,
     CONF_ANNOUNCE_QUIET_FROM,
     CONF_ANNOUNCE_QUIET_TO,
     CONF_ANNOUNCE_TEXT,
+    CONF_ASYMMETRIC_REVERSE,
+    CONF_CF_CLIENT_ID,
+    CONF_CF_CLIENT_SECRET,
+    CONF_CONVERSATION_AGENT,
+    CONF_MY_NABU_URL,
     CONF_NOTIFY_SERVICE,
-    CONF_SHOW_USER_NAME,
-    DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
-    DEFAULT_ANNOUNCE_TEXT,
     CONF_REMOTE_ENABLED,
     CONF_REMOTE_NAME,
     CONF_REMOTE_PROVIDER,
     CONF_REMOTE_URL,
     CONF_ROOM_ID,
     CONF_ROOM_NAME,
+    CONF_SAVE_TRANSCRIPTS,
     CONF_SHARED_SECRET,
+    CONF_SHOW_USER_NAME,
     CONF_SIGNAL_ENABLED,
     CONF_SIGNAL_NOTIFY_SERVICE,
     CONF_SIGNAL_RECIPIENT,
@@ -73,38 +64,35 @@ from .const import (
     CONF_WHATSAPP_RECIPIENT,
     CONF_WHATSAPP_SEND_SNAPSHOT,
     DEFAULT_AI_PROMPT,
-    LEGACY_AI_PROMPT,
+    DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
+    DEFAULT_ANNOUNCE_TEXT,
     DEFAULT_REMOTE_NAME,
     DEFAULT_REMOTE_PROVIDER,
     DOMAIN,
     HEADER_AUTH_KEY,
+    LEGACY_AI_PROMPT,
     MODE_VIDEO,
+    POLL_PARTNER_WINDOW,
+    POLL_QUEUE_MAX,
+    POLL_QUEUE_TTL,
     REMOTE_STATION_PREFIX,
-    SNAPSHOT_MAX_BYTES,
-    SIGNAL_FRIENDS_UPDATED,
     SIGNAL_STATION_UPDATED,
     SIGNAL_SUMMARY_UPDATED,
-    STATUS_CONNECTED,
+    SNAPSHOT_MAX_BYTES,
     STATUS_CONFERENCE,
+    STATUS_CONNECTED,
     STATUS_DND,
     STATUS_IDLE,
-    TURN_CREDENTIAL_TTL,
     STATUS_RINGING,
+    TURN_CREDENTIAL_TTL,
 )
+from .friend_conference import GUEST_CONF_PREFIX, FriendConference, is_virtual
+from .friend_manager import FriendsMixin
+from .friends import FRIEND_STATION_PREFIX, Friend, FriendStore
+from .models import CallSession, StationInfo
+from .notify_channels import NotifyChannelsMixin
 from .transcript_index import PREVIEW_LINES, TranscriptIndex
 from .transcripts import format_transcript, save_transcript
-from .friend_conference import GUEST_CONF_PREFIX, FriendConference, is_virtual
-from .friends import (
-    FRIEND_STATION_PREFIX,
-    INVITE_TTL,
-    Friend,
-    FriendStore,
-    clean_name,
-    clean_url,
-    decode_invite,
-    encode_invite,
-)
-from .models import CallSession, StationInfo
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -137,7 +125,7 @@ def turn_rest_credentials(
     digest = hmac.new(secret.encode(), username.encode(), hashlib.sha1).digest()
     return {"username": username, "credential": base64.b64encode(digest).decode()}
 
-class SessionManager:
+class SessionManager(NotifyChannelsMixin, FriendsMixin):
     """Coordinates stations, call lifecycles, and signaling dispatch."""
 
     def __init__(self, hass: HomeAssistant) -> None:
@@ -414,389 +402,6 @@ class SessionManager:
             )
         except Exception as err:  # noqa: BLE001 - any notify service may fail
             _LOGGER.debug("Could not clear the call notification: %s", err)
-
-    def _setup_telegram_listeners(self) -> None:
-        """Manage Home Assistant event subscriptions for incoming Telegram events."""
-        for unsub in self._telegram_unsub:
-            try:
-                unsub()
-            except ValueError:
-                # Listener was already removed
-                pass
-        self._telegram_unsub.clear()
-
-        if self.telegram_enabled:
-            self._telegram_unsub.append(
-                self.hass.bus.async_listen("telegram_text", self._async_handle_telegram_text)
-            )
-            self._telegram_unsub.append(
-                self.hass.bus.async_listen("telegram_callback", self._async_handle_telegram_callback)
-            )
-            _LOGGER.info(
-                "ChatAssistant Telegram bridge activated (chat_id: %s)",
-                self.telegram_chat_id or "all",
-            )
-
-    async def _async_handle_telegram_text(self, event: Event) -> None:
-        """Relay incoming text from Telegram to active ChatAssistant stations."""
-        if not self.telegram_enabled:
-            return
-        chat_id = str(event.data.get("chat_id", ""))
-        if self.telegram_chat_id and chat_id != self.telegram_chat_id:
-            return
-
-        text = event.data.get("text", "")
-        from_name = event.data.get("from_first") or "Telegram"
-        if not text:
-            return
-
-        _LOGGER.debug("Telegram text received from %s", from_name)
-        payload = {
-            "event_type": "chat_message",
-            "sender_id": "telegram",
-            "sender_name": f"✈️ {from_name}",
-            "text": text,
-            "image": None,
-            "timestamp": time.time(),
-            "is_telegram": True,
-            "platform": "telegram",
-        }
-        for station in self._stations.values():
-            if not station.is_remote:
-                self.send_to_station(station.station_id, payload)
-
-    async def _async_handle_telegram_callback(self, event: Event) -> None:
-        """Handle interactive inline keyboard button press from Telegram."""
-        if not self.telegram_enabled:
-            return
-        chat_id = str(event.data.get("chat_id", ""))
-        if self.telegram_chat_id and chat_id != self.telegram_chat_id:
-            return
-
-        data = event.data.get("data", "")
-        query_id = event.data.get("id")
-
-        if query_id:
-            try:
-                await self.hass.services.async_call(
-                    "telegram_bot",
-                    "answer_callback_query",
-                    {"callback_query_id": query_id, "message": "Aktion ausgeführt ✓"},
-                )
-            except Exception as err:
-                _LOGGER.debug("Callback query answer error: %s", err)
-
-        if data == "/ca_package":
-            reply_msg = "⚡ Schnellantwort via Telegram: Bitte Paket vor der Tür abstellen."
-            for station in self._stations.values():
-                if not station.is_remote:
-                    self.send_to_station(
-                        station.station_id,
-                        {
-                            "event_type": "chat_message",
-                            "sender_id": "telegram",
-                            "sender_name": "✈️ Telegram (Aktion)",
-                            "text": reply_msg,
-                            "timestamp": time.time(),
-                        },
-                    )
-        elif data == "/ca_moment":
-            reply_msg = "⚡ Schnellantwort via Telegram: Einen Moment bitte, ich komme gleich."
-            for station in self._stations.values():
-                if not station.is_remote:
-                    self.send_to_station(
-                        station.station_id,
-                        {
-                            "event_type": "chat_message",
-                            "sender_id": "telegram",
-                            "sender_name": "✈️ Telegram (Aktion)",
-                            "text": reply_msg,
-                            "timestamp": time.time(),
-                        },
-                    )
-        elif data == "/ca_door":
-            if not self.telegram_chat_id:
-                _LOGGER.warning(
-                    "Ignoring Telegram door unlock request: no telegram_chat_id "
-                    "configured, so the sender cannot be verified"
-                )
-                return
-            self.hass.bus.async_fire(
-                "chatassistant_door_unlock_requested",
-                {
-                    "source": "telegram",
-                    "chat_id": chat_id,
-                    "user_id": event.data.get("user_id"),
-                },
-            )
-        elif data == "/ca_end":
-            for session in list(self._sessions.values()):
-                self.end_call(session.caller_id, reason="telegram")
-
-    async def async_send_telegram_message(self, text: str, sender_name: str = "") -> None:
-        """Send an outgoing chat message from ChatAssistant to Telegram."""
-        if not self.telegram_enabled:
-            return
-        try:
-            target = (
-                [int(self.telegram_chat_id)]
-                if self.telegram_chat_id.lstrip("-").isdigit()
-                else (self.telegram_chat_id or None)
-            )
-            msg_text = f"💬 *{sender_name}*: {text}" if sender_name else text
-            service_data: dict[str, Any] = {
-                "message": msg_text,
-                "parse_mode": "markdown",
-            }
-            if target:
-                # 'target' is gone from telegram_bot in HA 2026.12, 'chat_id' works
-                # since 2025 (v2.6.1)
-                service_data["chat_id"] = target
-            await self.hass.services.async_call("telegram_bot", "send_message", service_data)
-        except Exception as err:
-            _LOGGER.warning("Could not send Telegram message: %s", err)
-
-    async def async_send_telegram_snapshot(
-        self, filepath: str, peer_name: str = "Besucher"
-    ) -> None:
-        """Send visitor photo to Telegram with interactive action buttons."""
-        if not self.telegram_enabled or not self.telegram_send_snapshot:
-            return
-        try:
-            target = (
-                [int(self.telegram_chat_id)]
-                if self.telegram_chat_id.lstrip("-").isdigit()
-                else (self.telegram_chat_id or None)
-            )
-            time_str = time.strftime("%H:%M:%S")
-            caption = f"🔔 *Besucher an Station {peer_name}* ({time_str} Uhr)"
-            service_data: dict[str, Any] = {
-                "file": filepath,
-                "caption": caption,
-                "parse_mode": "markdown",
-                # One string per row, buttons "Text:/data" separated by commas;
-                # a list of strings per row is read as (text, data) pairs and
-                # failed with "too many values to unpack" (v2.11.49)
-                "inline_keyboard": [
-                    "📦 Paket ablegen:/ca_package, ⏳ Gleich da:/ca_moment",
-                    "🔓 Haustür öffnen:/ca_door, 🚫 Beenden:/ca_end",
-                ],
-            }
-            if target:
-                service_data["chat_id"] = target
-            # blocking: an error lands in the except below instead of the core log
-            await self.hass.services.async_call(
-                "telegram_bot", "send_photo", service_data, blocking=True
-            )
-            _LOGGER.info("Visitor snapshot sent to Telegram (%s)", filepath)
-        except Exception as err:
-            _LOGGER.warning("Could not send Telegram snapshot: %s", err)
-
-    def _setup_whatsapp_listeners(self) -> None:
-        """Manage Home Assistant event subscriptions for incoming WhatsApp events."""
-        for unsub in self._whatsapp_unsub:
-            try:
-                unsub()
-            except ValueError:
-                # Listener was already removed
-                pass
-        self._whatsapp_unsub.clear()
-
-        if self.whatsapp_enabled:
-            self._whatsapp_unsub.append(
-                self.hass.bus.async_listen("whatsapp_text", self._async_handle_whatsapp_text)
-            )
-            _LOGGER.info(
-                "ChatAssistant WhatsApp bridge activated (service: %s, target: %s)",
-                self.whatsapp_notify_service,
-                self.whatsapp_recipient or "all",
-            )
-
-    async def _async_handle_whatsapp_text(self, event: Event) -> None:
-        """Relay incoming text from WhatsApp to active ChatAssistant stations."""
-        if not self.whatsapp_enabled:
-            return
-        sender = event.data.get("sender") or event.data.get("from") or event.data.get("phone") or "WhatsApp"
-        if self.whatsapp_recipient and str(sender).replace("+", "").replace(" ", "") != self.whatsapp_recipient.replace("+", "").replace(" ", ""):
-            _LOGGER.debug("WhatsApp message from non-configured sender ignored: %s", sender)
-            return
-
-        text = event.data.get("text") or event.data.get("message") or event.data.get("body", "")
-        if not text:
-            return
-
-        self.broadcast_chat_message(text=text, sender_name=str(sender), platform="whatsapp")
-
-    def _setup_signal_listeners(self) -> None:
-        """Manage Home Assistant event subscriptions for incoming Signal events."""
-        for unsub in self._signal_unsub:
-            try:
-                unsub()
-            except ValueError:
-                # Listener was already removed
-                pass
-        self._signal_unsub.clear()
-
-        if self.signal_enabled:
-            self._signal_unsub.append(
-                self.hass.bus.async_listen("signal_text", self._async_handle_signal_text)
-            )
-            _LOGGER.info(
-                "ChatAssistant Signal bridge activated (service: %s, target: %s)",
-                self.signal_notify_service,
-                self.signal_recipient or "all",
-            )
-
-    async def _async_handle_signal_text(self, event: Event) -> None:
-        """Relay incoming text from Signal to active ChatAssistant stations."""
-        if not self.signal_enabled:
-            return
-        sender = event.data.get("sender") or event.data.get("sender_number") or "Signal"
-        if self.signal_recipient and str(sender).replace("+", "").replace(" ", "") != self.signal_recipient.replace("+", "").replace(" ", ""):
-            _LOGGER.debug("Signal message from non-configured sender ignored: %s", sender)
-            return
-
-        text = event.data.get("text") or event.data.get("message", "")
-        if not text:
-            return
-
-        self.broadcast_chat_message(text=text, sender_name=str(sender), platform="signal")
-
-    def _setup_generic_listener(self) -> None:
-        """Listen for generic chatassistant_incoming_message events."""
-        if self._generic_msg_unsub:
-            try:
-                self._generic_msg_unsub()
-            except ValueError:
-                # Listener was already removed
-                pass
-            self._generic_msg_unsub = None
-
-        self._generic_msg_unsub = self.hass.bus.async_listen(
-            "chatassistant_incoming_message", self._async_handle_generic_incoming
-        )
-
-    async def _async_handle_generic_incoming(self, event: Event) -> None:
-        """Handle incoming broadcast message event from automation or webhook."""
-        text = event.data.get("text") or event.data.get("message")
-        if not text:
-            return
-        # Fired by automations or webhooks: keep it to plain, bounded strings
-        text = str(text)[:4000]
-        platform = str(event.data.get("platform", "system")).lower()[:32]
-        sender = str(event.data.get("sender") or platform.capitalize())[:64]
-        self.broadcast_chat_message(text=text, sender_name=sender, platform=platform)
-
-    def broadcast_chat_message(
-        self, text: str, sender_name: str = "System", platform: str = "system"
-    ) -> None:
-        """Broadcast a chat message with platform badge to all active local stations."""
-        icon = (
-            "🟢 " if platform == "whatsapp"
-            else ("🔵 " if platform == "signal"
-            else ("✈️ " if platform == "telegram"
-            else "⚡ "))
-        )
-        payload = {
-            "event_type": "chat_message",
-            "sender_id": platform,
-            "sender_name": f"{icon}{sender_name}",
-            "text": text,
-            "image": None,
-            "timestamp": time.time(),
-            "platform": platform,
-            "is_telegram": platform == "telegram",
-            "is_whatsapp": platform == "whatsapp",
-            "is_signal": platform == "signal",
-        }
-        for station in self._stations.values():
-            if not station.is_remote:
-                self.send_to_station(station.station_id, payload)
-
-    async def async_send_whatsapp_message(self, text: str, sender_name: str = "") -> None:
-        """Send an outgoing chat message to WhatsApp."""
-        if not self.whatsapp_enabled or not self.whatsapp_notify_service:
-            return
-        try:
-            parts = self.whatsapp_notify_service.strip().split(".", 1)
-            domain = parts[0] if len(parts) > 1 else "notify"
-            service = parts[1] if len(parts) > 1 else parts[0]
-            msg_text = f"💬 *{sender_name}*: {text}" if sender_name else text
-            service_data: dict[str, Any] = {"message": msg_text}
-            if self.whatsapp_recipient:
-                service_data["target"] = self.whatsapp_recipient
-            await self.hass.services.async_call(domain, service, service_data)
-            _LOGGER.info("Outgoing message dispatched to WhatsApp via %s", self.whatsapp_notify_service)
-        except Exception as err:
-            _LOGGER.warning("Could not send WhatsApp message: %s", err)
-
-    async def async_send_whatsapp_snapshot(
-        self, filepath: str, peer_name: str = "Besucher"
-    ) -> None:
-        """Send visitor photo to WhatsApp."""
-        if not self.whatsapp_enabled or not self.whatsapp_send_snapshot or not self.whatsapp_notify_service:
-            return
-        try:
-            parts = self.whatsapp_notify_service.strip().split(".", 1)
-            domain = parts[0] if len(parts) > 1 else "notify"
-            service = parts[1] if len(parts) > 1 else parts[0]
-            time_str = time.strftime("%H:%M:%S")
-            caption = f"🔔 Besucher an Station {peer_name} ({time_str} Uhr)"
-            service_data: dict[str, Any] = {
-                "message": caption,
-                "data": {
-                    "image": filepath,
-                    "photo": [{"file": filepath}],
-                },
-            }
-            if self.whatsapp_recipient:
-                service_data["target"] = self.whatsapp_recipient
-            await self.hass.services.async_call(domain, service, service_data)
-            _LOGGER.info("Visitor snapshot dispatched to WhatsApp (%s)", filepath)
-        except Exception as err:
-            _LOGGER.warning("Could not send WhatsApp snapshot: %s", err)
-
-    async def async_send_signal_message(self, text: str, sender_name: str = "") -> None:
-        """Send an outgoing chat message to Signal."""
-        if not self.signal_enabled or not self.signal_notify_service:
-            return
-        try:
-            parts = self.signal_notify_service.strip().split(".", 1)
-            domain = parts[0] if len(parts) > 1 else "notify"
-            service = parts[1] if len(parts) > 1 else parts[0]
-            msg_text = f"💬 {sender_name}: {text}" if sender_name else text
-            service_data: dict[str, Any] = {"message": msg_text}
-            if self.signal_recipient:
-                service_data["target"] = [self.signal_recipient]
-            await self.hass.services.async_call(domain, service, service_data)
-            _LOGGER.info("Outgoing message dispatched to Signal via %s", self.signal_notify_service)
-        except Exception as err:
-            _LOGGER.warning("Could not send Signal message: %s", err)
-
-    async def async_send_signal_snapshot(
-        self, filepath: str, peer_name: str = "Besucher"
-    ) -> None:
-        """Send visitor photo to Signal."""
-        if not self.signal_enabled or not self.signal_send_snapshot or not self.signal_notify_service:
-            return
-        try:
-            parts = self.signal_notify_service.strip().split(".", 1)
-            domain = parts[0] if len(parts) > 1 else "notify"
-            service = parts[1] if len(parts) > 1 else parts[0]
-            time_str = time.strftime("%H:%M:%S")
-            caption = f"🔔 Besucher an Station {peer_name} ({time_str} Uhr)"
-            service_data: dict[str, Any] = {
-                "message": caption,
-                "data": {
-                    "file": filepath,
-                },
-            }
-            if self.signal_recipient:
-                service_data["target"] = [self.signal_recipient]
-            await self.hass.services.async_call(domain, service, service_data)
-            _LOGGER.info("Visitor snapshot dispatched to Signal (%s)", filepath)
-        except Exception as err:
-            _LOGGER.warning("Could not send Signal snapshot: %s", err)
 
     async def async_generate_call_summary(
         self,
@@ -2448,228 +2053,6 @@ class SessionManager:
             "name": str(media.get("name") or "")[:100],
             "duration": float(duration) if isinstance(duration, (int, float)) else None,
         }
-
-    # ---------- Friends (v2.14.0) ----------
-
-    async def async_setup_friends(self) -> None:
-        """Load the friends once, list them and check now and then who is online."""
-        if not self._friends_loaded:
-            await self.friends.async_load()
-            self._friends_loaded = True
-        self.sync_friend_stations()
-        if self._friend_ping_unsub is None:
-            self._friend_ping_unsub = async_track_time_interval(
-                self.hass, self._async_ping_friends, timedelta(minutes=5)
-            )
-        self.hass.async_create_task(self._async_ping_friends())
-
-    def sync_friend_stations(self) -> None:
-        """Mirror the saved friends into the station list."""
-        wanted = {f.station_id: f for f in self.friends.friends.values() if f.kind == "ha"}
-        for station_id in [
-            sid for sid in self._stations if sid.startswith(FRIEND_STATION_PREFIX)
-        ]:
-            if station_id not in wanted:
-                self._stations.pop(station_id, None)
-        for station_id, friend in wanted.items():
-            station = self._stations.get(station_id)
-            if station is None:
-                self._stations[station_id] = StationInfo(
-                    station_id=station_id,
-                    name=friend.name,
-                    is_remote=True,
-                    remote_url=friend.url,
-                    remote_provider="friend",
-                    status=STATUS_IDLE,
-                    friend_id=friend.friend_id,
-                    user_id=friend.owner,
-                    online=False,
-                )
-            else:
-                station.name = friend.name
-                station.remote_url = friend.url
-                station.user_id = friend.owner
-        self.broadcast_station_list()
-        # Online sensors per friend come and go with the friends (v2.20.0)
-        async_dispatcher_send(self.hass, SIGNAL_FRIENDS_UPDATED)
-
-    async def _async_ping_friends(self, _now: Any = None) -> None:
-        """Ask every friend at once whether it is reachable."""
-        friends = [
-            f
-            for f in self.friends.friends.values()
-            if f.kind == "ha" and f.friend_id not in self._refused_friends
-        ]
-        if not friends:
-            return
-        results = await asyncio.gather(
-            *(
-                self._async_post_remote(
-                    f.url, f.secret, "ping", {"sender_id": "system"}, 8,
-                    queueable=False, quiet=True,
-                )
-                for f in friends
-            )
-        )
-        changed = False
-        for friend, res in zip(friends, results, strict=True):
-            if res and res.get("status") == "unauthorized":
-                # The other side no longer knows us: stop knocking, or its
-                # IP ban would count every ping as a wrong login
-                self._refused_friends.add(friend.friend_id)
-            station = self._stations.get(friend.station_id)
-            if station is None:
-                continue
-            online = bool(res and res.get("status") == "ok")
-            if online:
-                station.last_seen = time.time()
-            if station.online != online:
-                station.online = online
-                changed = True
-        if changed:
-            self.broadcast_station_list()
-
-    def create_friend_invite(self, user_id: str | None, shared: bool, my_name: str) -> dict[str, Any]:
-        """One-time invite code, valid for INVITE_TTL."""
-        url = clean_url(self.get_my_nabu_url())
-        if not url:
-            raise HomeAssistantError("no_external_url")
-        token = self.friends.create_invite(None if shared else user_id)
-        code = encode_invite(url, token, clean_name(my_name, "Home Assistant"))
-        return {"code": code, "expires": time.time() + INVITE_TTL}
-
-    async def async_accept_friend_invite(
-        self,
-        code: str,
-        user_id: str | None,
-        shared: bool,
-        my_name: str,
-        name: str | None = None,
-    ) -> Friend:
-        """Redeem an invite at the other Home Assistant and save the friend."""
-        invite = decode_invite(code)
-        if invite is None:
-            raise HomeAssistantError("invalid_code")
-        my_url = clean_url(self.get_my_nabu_url())
-        if not my_url:
-            raise HomeAssistantError("no_external_url")
-        if my_url == invite["url"]:
-            raise HomeAssistantError("own_code")
-        session = async_get_clientsession(self.hass)
-        result: Any = None
-        try:
-            async with session.post(
-                f"{invite['url']}/api/chatassistant/remote_signal",
-                json={
-                    "action": "friend_request",
-                    "token": invite["token"],
-                    "url": my_url,
-                    "name": clean_name(my_name, "Home Assistant"),
-                },
-                timeout=aiohttp.ClientTimeout(total=15),
-                allow_redirects=False,
-            ) as resp:
-                if resp.status == 200:
-                    result = await resp.json()
-        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
-            _LOGGER.warning("Friend invite could not be redeemed: %s", err)
-            raise HomeAssistantError("unreachable") from err
-        secret = result.get("secret") if isinstance(result, dict) else None
-        if not isinstance(secret, str) or not 32 <= len(secret) <= 200:
-            raise HomeAssistantError("invite_refused")
-        try:
-            friend = self.friends.add(
-                name or invite["name"], invite["url"], secret, None if shared else user_id
-            )
-        except ValueError as err:
-            raise HomeAssistantError(str(err)) from err
-        self._refused_friends.discard(friend.friend_id)
-        self.sync_friend_stations()
-        self.hass.async_create_task(self._async_ping_friends())
-        return friend
-
-    def handle_friend_request(self, data: dict[str, Any]) -> dict[str, Any] | None:
-        """The other side redeems our invite: answer with the friendship secret."""
-        token = data.get("token")
-        url = clean_url(data.get("url"))
-        if not isinstance(token, str) or not url:
-            return None
-        invite = self.friends.redeem_invite(token)
-        if invite is None:
-            return None
-        secret = secrets.token_urlsafe(32)
-        try:
-            friend = self.friends.add(clean_name(data.get("name")), url, secret, invite.get("owner"))
-        except ValueError:
-            return None
-        self.sync_friend_stations()
-        station = self._stations.get(friend.station_id)
-        if station:
-            station.online = True
-            station.last_seen = time.time()
-        for local in self._stations.values():
-            if not local.is_remote and station and station.visible_to(local.user_id):
-                self.send_to_station(
-                    local.station_id, {"event_type": "friend_added", "name": friend.name}
-                )
-        self.broadcast_station_list()
-        return {"status": "ok", "secret": secret}
-
-    def friend_for_user(self, friend_id: str, user_id: str | None) -> Friend | None:
-        """A friend the user may see."""
-        friend = self.friends.friends.get(friend_id)
-        if friend is None or (friend.owner is not None and friend.owner != user_id):
-            return None
-        return friend
-
-    def update_friend(self, friend: Friend, name: str | None, shared: bool | None) -> None:
-        """Rename a friend or move it to the shared contacts."""
-        self.friends.update(friend, name=name, shared=shared)
-        self.sync_friend_stations()
-        self.notify_friends_changed()
-
-    def add_room_friend(self, name: str, room_id: str, owner: str | None) -> Friend:
-        """Save a room partner (v2.15.0)."""
-        try:
-            friend = self.friends.add_room(name, room_id, owner)
-        except ValueError as err:
-            raise HomeAssistantError(str(err)) from err
-        self.notify_friends_changed()
-        return friend
-
-    def notify_friends_changed(self) -> None:
-        """Cards reload their friends list (room friends are not stations)."""
-        for station in self._stations.values():
-            if not station.is_remote:
-                self.send_to_station(station.station_id, {"event_type": "friends_changed"})
-
-    async def async_remove_friend(self, friend: Friend) -> None:
-        """Forget a friend here and tell the other side, so it stops calling."""
-        url, secret = friend.url, friend.secret
-        self._forget_friend(friend)
-        if friend.kind != "ha":
-            return
-        await self._async_post_remote(
-            url, secret, "friend_removed", {"sender_id": "system"}, 10,
-            queueable=False, quiet=True,
-        )
-
-    def _forget_friend(self, friend: Friend) -> None:
-        """Drop a friend and end a call with it."""
-        self.fconf.forget_friend(friend)
-        for station in self._stations.values():
-            if not station.is_remote and station.current_peer_id == friend.station_id:
-                station.status = STATUS_IDLE
-                station.current_peer_id = None
-                self.send_to_station(
-                    station.station_id,
-                    {"event_type": "call_ended", "sender_id": friend.station_id, "reason": "hangup"},
-                )
-        self._cancel_ring_timer(friend.station_id)
-        self._refused_friends.discard(friend.friend_id)
-        self.friends.remove(friend)
-        self.sync_friend_stations()
-        self.notify_friends_changed()
 
     async def async_handle_remote_signal(
         self, data: dict[str, Any], friend: Friend | None = None

@@ -1,0 +1,254 @@
+"""Friends (other Home Assistants and room partners) of the session manager (v2.14.0)."""
+from __future__ import annotations
+
+import asyncio
+from datetime import timedelta
+import logging
+import secrets
+import time
+from typing import Any
+
+import aiohttp
+
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_track_time_interval
+
+from .const import SIGNAL_FRIENDS_UPDATED, STATUS_IDLE
+from .friends import (
+    FRIEND_STATION_PREFIX,
+    INVITE_TTL,
+    Friend,
+    clean_name,
+    clean_url,
+    decode_invite,
+    encode_invite,
+)
+from .models import StationInfo
+
+_LOGGER = logging.getLogger(__name__)
+
+
+class FriendsMixin:
+    """Saving, checking and forgetting friends; part of SessionManager."""
+
+    async def async_setup_friends(self) -> None:
+        """Load the friends once, list them and check now and then who is online."""
+        if not self._friends_loaded:
+            await self.friends.async_load()
+            self._friends_loaded = True
+        self.sync_friend_stations()
+        if self._friend_ping_unsub is None:
+            self._friend_ping_unsub = async_track_time_interval(
+                self.hass, self._async_ping_friends, timedelta(minutes=5)
+            )
+        self.hass.async_create_task(self._async_ping_friends())
+
+    def sync_friend_stations(self) -> None:
+        """Mirror the saved friends into the station list."""
+        wanted = {f.station_id: f for f in self.friends.friends.values() if f.kind == "ha"}
+        for station_id in [
+            sid for sid in self._stations if sid.startswith(FRIEND_STATION_PREFIX)
+        ]:
+            if station_id not in wanted:
+                self._stations.pop(station_id, None)
+        for station_id, friend in wanted.items():
+            station = self._stations.get(station_id)
+            if station is None:
+                self._stations[station_id] = StationInfo(
+                    station_id=station_id,
+                    name=friend.name,
+                    is_remote=True,
+                    remote_url=friend.url,
+                    remote_provider="friend",
+                    status=STATUS_IDLE,
+                    friend_id=friend.friend_id,
+                    user_id=friend.owner,
+                    online=False,
+                )
+            else:
+                station.name = friend.name
+                station.remote_url = friend.url
+                station.user_id = friend.owner
+        self.broadcast_station_list()
+        # Online sensors per friend come and go with the friends (v2.20.0)
+        async_dispatcher_send(self.hass, SIGNAL_FRIENDS_UPDATED)
+
+    async def _async_ping_friends(self, _now: Any = None) -> None:
+        """Ask every friend at once whether it is reachable."""
+        friends = [
+            f
+            for f in self.friends.friends.values()
+            if f.kind == "ha" and f.friend_id not in self._refused_friends
+        ]
+        if not friends:
+            return
+        results = await asyncio.gather(
+            *(
+                self._async_post_remote(
+                    f.url, f.secret, "ping", {"sender_id": "system"}, 8,
+                    queueable=False, quiet=True,
+                )
+                for f in friends
+            )
+        )
+        changed = False
+        for friend, res in zip(friends, results, strict=True):
+            if res and res.get("status") == "unauthorized":
+                # The other side no longer knows us: stop knocking, or its
+                # IP ban would count every ping as a wrong login
+                self._refused_friends.add(friend.friend_id)
+            station = self._stations.get(friend.station_id)
+            if station is None:
+                continue
+            online = bool(res and res.get("status") == "ok")
+            if online:
+                station.last_seen = time.time()
+            if station.online != online:
+                station.online = online
+                changed = True
+        if changed:
+            self.broadcast_station_list()
+
+    def create_friend_invite(self, user_id: str | None, shared: bool, my_name: str) -> dict[str, Any]:
+        """One-time invite code, valid for INVITE_TTL."""
+        url = clean_url(self.get_my_nabu_url())
+        if not url:
+            raise HomeAssistantError("no_external_url")
+        token = self.friends.create_invite(None if shared else user_id)
+        code = encode_invite(url, token, clean_name(my_name, "Home Assistant"))
+        return {"code": code, "expires": time.time() + INVITE_TTL}
+
+    async def async_accept_friend_invite(
+        self,
+        code: str,
+        user_id: str | None,
+        shared: bool,
+        my_name: str,
+        name: str | None = None,
+    ) -> Friend:
+        """Redeem an invite at the other Home Assistant and save the friend."""
+        invite = decode_invite(code)
+        if invite is None:
+            raise HomeAssistantError("invalid_code")
+        my_url = clean_url(self.get_my_nabu_url())
+        if not my_url:
+            raise HomeAssistantError("no_external_url")
+        if my_url == invite["url"]:
+            raise HomeAssistantError("own_code")
+        session = async_get_clientsession(self.hass)
+        result: Any = None
+        try:
+            async with session.post(
+                f"{invite['url']}/api/chatassistant/remote_signal",
+                json={
+                    "action": "friend_request",
+                    "token": invite["token"],
+                    "url": my_url,
+                    "name": clean_name(my_name, "Home Assistant"),
+                },
+                timeout=aiohttp.ClientTimeout(total=15),
+                allow_redirects=False,
+            ) as resp:
+                if resp.status == 200:
+                    result = await resp.json()
+        except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+            _LOGGER.warning("Friend invite could not be redeemed: %s", err)
+            raise HomeAssistantError("unreachable") from err
+        secret = result.get("secret") if isinstance(result, dict) else None
+        if not isinstance(secret, str) or not 32 <= len(secret) <= 200:
+            raise HomeAssistantError("invite_refused")
+        try:
+            friend = self.friends.add(
+                name or invite["name"], invite["url"], secret, None if shared else user_id
+            )
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
+        self._refused_friends.discard(friend.friend_id)
+        self.sync_friend_stations()
+        self.hass.async_create_task(self._async_ping_friends())
+        return friend
+
+    def handle_friend_request(self, data: dict[str, Any]) -> dict[str, Any] | None:
+        """The other side redeems our invite: answer with the friendship secret."""
+        token = data.get("token")
+        url = clean_url(data.get("url"))
+        if not isinstance(token, str) or not url:
+            return None
+        invite = self.friends.redeem_invite(token)
+        if invite is None:
+            return None
+        secret = secrets.token_urlsafe(32)
+        try:
+            friend = self.friends.add(clean_name(data.get("name")), url, secret, invite.get("owner"))
+        except ValueError:
+            return None
+        self.sync_friend_stations()
+        station = self._stations.get(friend.station_id)
+        if station:
+            station.online = True
+            station.last_seen = time.time()
+        for local in self._stations.values():
+            if not local.is_remote and station and station.visible_to(local.user_id):
+                self.send_to_station(
+                    local.station_id, {"event_type": "friend_added", "name": friend.name}
+                )
+        self.broadcast_station_list()
+        return {"status": "ok", "secret": secret}
+
+    def friend_for_user(self, friend_id: str, user_id: str | None) -> Friend | None:
+        """A friend the user may see."""
+        friend = self.friends.friends.get(friend_id)
+        if friend is None or (friend.owner is not None and friend.owner != user_id):
+            return None
+        return friend
+
+    def update_friend(self, friend: Friend, name: str | None, shared: bool | None) -> None:
+        """Rename a friend or move it to the shared contacts."""
+        self.friends.update(friend, name=name, shared=shared)
+        self.sync_friend_stations()
+        self.notify_friends_changed()
+
+    def add_room_friend(self, name: str, room_id: str, owner: str | None) -> Friend:
+        """Save a room partner (v2.15.0)."""
+        try:
+            friend = self.friends.add_room(name, room_id, owner)
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
+        self.notify_friends_changed()
+        return friend
+
+    def notify_friends_changed(self) -> None:
+        """Cards reload their friends list (room friends are not stations)."""
+        for station in self._stations.values():
+            if not station.is_remote:
+                self.send_to_station(station.station_id, {"event_type": "friends_changed"})
+
+    async def async_remove_friend(self, friend: Friend) -> None:
+        """Forget a friend here and tell the other side, so it stops calling."""
+        url, secret = friend.url, friend.secret
+        self._forget_friend(friend)
+        if friend.kind != "ha":
+            return
+        await self._async_post_remote(
+            url, secret, "friend_removed", {"sender_id": "system"}, 10,
+            queueable=False, quiet=True,
+        )
+
+    def _forget_friend(self, friend: Friend) -> None:
+        """Drop a friend and end a call with it."""
+        self.fconf.forget_friend(friend)
+        for station in self._stations.values():
+            if not station.is_remote and station.current_peer_id == friend.station_id:
+                station.status = STATUS_IDLE
+                station.current_peer_id = None
+                self.send_to_station(
+                    station.station_id,
+                    {"event_type": "call_ended", "sender_id": friend.station_id, "reason": "hangup"},
+                )
+        self._cancel_ring_timer(friend.station_id)
+        self._refused_friends.discard(friend.friend_id)
+        self.friends.remove(friend)
+        self.sync_friend_stations()
+        self.notify_friends_changed()

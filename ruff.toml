@@ -1,0 +1,9 @@
+# Import order as in Home Assistant core
+target-version = "py313"
+line-length = 88
+
+[lint.isort]
+force-sort-within-sections = true
+known-first-party = ["homeassistant"]
+combine-as-imports = true
+split-on-trailing-comma = false
