@@ -44,6 +44,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Anrufe** | **Zeitlimit für Partneranrufe, verständliche Ablehnungsgründe** | Fehlersuche | `v2.11.4` | ✅ Erledigt |
 | **P2 – Messenger** | **Chatliste trotz defektem Modul, Dienstfehler bei besetzt/Selbstanruf** | Fehlersuche | `v2.11.5` | ✅ Erledigt |
 | **P3 – Design** | **Klare Worte statt Jargon, Pillen gestaltet** | Fehlersuche | `v2.11.6` | ✅ Erledigt |
+| **P1 – Sicherheit** | **Sichere Raum-Codes, nur Raumpartner, Kopieren ohne HTTPS** | Fehlersuche | `v2.11.7` | ✅ Erledigt |
 | **P2 – Transkription** | **Zustimmung vor dem Mitschreiben** | Beide Seiten stimmen zu, bevor transkribiert wird (Idee aus Antigravitys Entwurf) | – | 📋 Offen |
 | **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔴 Offen |
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |

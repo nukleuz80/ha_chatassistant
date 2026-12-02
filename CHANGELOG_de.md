@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.7] - 2026-12-02
+
+### 🔒 Sicherheit
+* **Sichere Raum-Codes.** „Neu“ erzeugt jetzt einen zufälligen 12-stelligen Code aus der Krypto-Quelle des Browsers (z. B. `ca-k7mq-2xpt-9hvd`) statt 6 Zeichen aus `Math.random`. Bei selbst gewählten kurzen Codes kommt ein Hinweis, dass Fremde sie erraten könnten.
+* **Nur der Raumpartner darf klingeln.** Der Raum-Client nahm Anruf-, Auflegen- und Chat-Signale von jeder Gegenstelle am Relay an; jetzt nur noch vom Partner des Raums.
+
+### 🐛 Fehlerbehebungen
+* „Einladung kopieren“ und „Adresse kopieren“ funktionieren auch ohne HTTPS: Statt still zu scheitern, zeigt die Karte den Text zum Markieren an. Die Knöpfe behalten ihre Symbole.
+
+---
+
 ## [2.11.6] - 2026-12-02
 
 ### 🎨 Bedienung

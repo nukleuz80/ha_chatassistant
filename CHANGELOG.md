@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.7] - 2026-12-02
+
+### 🔒 Security
+* **Secure room codes.** "New" now creates a random 12-character code from the browser's crypto source (e.g. `ca-k7mq-2xpt-9hvd`) instead of 6 characters from `Math.random`. Short self-chosen codes get a hint that strangers could guess them.
+* **Only the room partner can ring.** The room client accepted call, hangup and chat signals from any peer on the relay; now only from the room's partner.
+
+### 🐛 Fixes
+* "Copy invite" and "Copy address" also work without HTTPS: instead of failing silently, the card shows the text to select. The buttons keep their icons.
+
+---
+
 ## [2.11.6] - 2026-12-02
 
 ### 🎨 Usability
