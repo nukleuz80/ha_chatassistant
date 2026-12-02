@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.18.0] - 2026-12-02
+
+### ✨ Chat and subtitles for guests in the house conference
+* Conference chat (text and photos) and subtitles now also reach friends taking part as guests, and come back from them; the host relays between guests from different homes.
+* Subtitles: only finished sentences go outside (one request per sentence, not per word).
+* Guests' sentences go into the host's conference transcript; the guest gets its own transcript "Konferenz bei …" when leaving or at the end.
+* Videos and voice messages live only on the own Home Assistant: guests see a note instead.
+
+### 🧪 Tests
+* The conference guest tests now also cover chat, subtitles, transcript and rejecting foreign senders.
+
+---
+
 ## [2.17.0] - 2026-12-02
 
 ### ✨ Invite friends into the house conference (stage 3 of the friends list)

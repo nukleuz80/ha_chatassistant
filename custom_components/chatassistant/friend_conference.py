@@ -1,4 +1,4 @@
-"""Friends as guests in the house conference (v2.17.0).
+"""Friends as guests in the house conference (v2.17.0; chat and subtitles v2.18.0).
 
 The house conference is a mesh: every device talks to every other device. A
 friend from another Home Assistant joins as a guest. Both Home Assistants
@@ -312,10 +312,100 @@ class FriendConference:
 
     def guest_left(self, station_id: str, conference_id: str) -> None:
         """A local guest device left the conference at a friend."""
-        friend_id, _ = self.guest_of.pop(station_id, ("", ""))
+        friend_id, host = self.guest_of.pop(station_id, ("", ""))
         friend = self.m.friends.friends.get(friend_id or conference_id[len(GUEST_CONF_PREFIX):])
         if friend:
             self._post(friend, "conf_leave", {"from": station_id})
+        self._finish_guest_transcript(station_id, conference_id, host or (friend.name if friend else ""))
+
+    def _finish_guest_transcript(self, station_id: str, conference_id: str, host: str) -> None:
+        """The guest gets its own protocol of the conference at the friend (v2.18.0)."""
+        self.m._finish_transcript(  # noqa: SLF001 - same integration
+            f"conf:{conference_id}", {station_id}, host or "Freund", f"Konferenz bei {host or 'Freund'}"
+        )
+
+    # ----- chat and subtitles (v2.18.0) -----
+
+    def relay_out(self, station_id: str, action: str, payload: dict[str, Any]) -> None:
+        """A local device wrote or said something: pass it to the other homes."""
+        station = self.m.get_station(station_id)
+        conf = station.conference_id if station else None
+        if not station or not conf:
+            return
+        base = {"from": station_id, "from_name": station.label, **payload}
+        if conf.startswith(GUEST_CONF_PREFIX):
+            friend_id, _ = self.guest_of.get(station_id, ("", ""))
+            friend = self.m.friends.friends.get(friend_id)
+            if friend:
+                self._post(friend, action, base)
+            return
+        for guest in self.guests.get(conf, {}).values():
+            friend = self.m.friends.friends.get(guest.friend_id)
+            if friend:
+                self._post(friend, action, {**base, "to": guest.station})
+
+    def _event_for(self, action: str, sender: str, name: str, data: dict[str, Any]) -> dict[str, Any]:
+        if action == "conf_chat":
+            return {
+                "event_type": "chat_message",
+                "sender_id": sender,
+                "sender_name": name,
+                "text": data.get("text") or "",
+                "image": data.get("image"),
+                "media": None,
+                "timestamp": data.get("timestamp") if isinstance(data.get("timestamp"), (int, float)) else time.time() * 1000,
+                "is_conference": True,
+            }
+        return {
+            "event_type": "transcription",
+            "sender_id": sender,
+            "sender_name": name,
+            "text": data.get("text") or "",
+            "is_final": True,
+            "is_conference": True,
+        }
+
+    def _record(self, conf: str | None, action: str, name: str, text: str) -> None:
+        if conf and action == "conf_tx" and text.strip():
+            self.m._session_transcripts.setdefault(f"conf:{conf}", []).append(  # noqa: SLF001
+                {"sender": name, "text": text.strip(), "time": time.time()}
+            )
+
+    def _media_in(self, action: str, friend: Friend, data: dict[str, Any]) -> dict[str, Any]:
+        sender, target = data.get("from"), data.get("to")
+        text = data.get("text") or ""
+        if not isinstance(sender, str) or not _STATION_RE.match(sender) or not isinstance(text, str):
+            return {"status": "invalid"}
+        if not text.strip() and not data.get("image"):
+            return {"status": "invalid"}
+        vid = f"{friend.station_id}{SEP}{sender}"
+        if isinstance(target, str) and self.guest_of.get(target, ("",))[0] == friend.friend_id:
+            # guest side: a line from the conference at the friend
+            name = clean_name(data.get("from_name"), friend.name)
+            station = self.m.get_station(target)
+            self.m.send_to_station(target, self._event_for(action, vid, name, data))
+            self._record(station.conference_id if station else None, action, name, text)
+            return {"status": "ok"}
+        conf = self._conf_of_guest(vid)
+        if not conf:
+            return {"status": "unknown_peer"}
+        guest = self.guests[conf][vid]
+        event = self._event_for(action, vid, guest.name, data)
+        for sid in self.m._conferences.get(conf, set()):  # noqa: SLF001
+            self.m.send_to_station(sid, event)
+        self._record(conf, action, guest.name, text)
+        for other in self.guests[conf].values():
+            if other.friend_id == friend.friend_id:
+                continue
+            other_friend = self.m.friends.friends.get(other.friend_id)
+            if other_friend:
+                payload = {k: data[k] for k in ("text", "image", "timestamp") if k in data}
+                self._post(
+                    other_friend,
+                    action,
+                    {"from": self._alias(guest), "from_name": guest.name, "to": other.station, **payload},
+                )
+        return {"status": "ok"}
 
     # ----- relay -----
 
@@ -422,6 +512,8 @@ class FriendConference:
             return self._host_join(friend, data)
         if action == "conf_signal":
             return self._relay_in(friend, data)
+        if action in ("conf_chat", "conf_tx"):
+            return self._media_in(action, friend, data)
         if action == "conf_leave":
             sender = data.get("from")
             if isinstance(sender, str):
@@ -449,6 +541,7 @@ class FriendConference:
                     if station and station.conference_id == f"{GUEST_CONF_PREFIX}{fid}":
                         station.status = STATUS_IDLE
                         station.conference_id = None
+                    self._finish_guest_transcript(sid, f"{GUEST_CONF_PREFIX}{fid}", friend.name)
                     self.m.send_to_station(sid, {"event_type": "conference_ended", "host": friend.name})
             self.m.broadcast_station_list()
             return {"status": "ok"}

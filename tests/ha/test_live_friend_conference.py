@@ -108,6 +108,32 @@ async def test_host_with_two_guests(
     passed = _sent(aioclient_mock, "conf_signal", B_URL)[0]
     assert passed["from"] == f"g-{fc.friend_id}-c1" and passed["to"] == "b1" and passed["sdp"] == SDP
 
+    # chat and subtitles (v2.18.0): local -> both guests, guest -> locals and the other guest
+    aioclient_mock.mock_calls.clear()
+    chat = await a.cmd("chatassistant/chat_message", sender_id="st_a", target_id="conf", text="Hallo zusammen", timestamp=1.0)
+    assert chat["success"], chat
+    await a.cmd("chatassistant/transcription", sender_id="st_a", target_id="conf", text="noch nicht", is_final=False)
+    await a.cmd("chatassistant/transcription", sender_id="st_a", target_id="conf", text="Fertiger Satz", is_final=True)
+    await hass.async_block_till_done()
+    assert {c["to"] for c in _sent(aioclient_mock, "conf_chat")} == {"b1", "c1"}
+    assert [c["text"] for c in _sent(aioclient_mock, "conf_tx", B_URL)] == ["Fertiger Satz"]
+    aioclient_mock.mock_calls.clear()
+    line = {"action": "conf_tx", "from": "b1", "from_name": "egal", "text": "Grüße aus B"}
+    assert (await (await http.post(URL, json=line, headers=hb)).json())["status"] == "ok"
+    msg = {"action": "conf_chat", "from": "b1", "text": "Bild kommt", "timestamp": 5}
+    assert (await (await http.post(URL, json=msg, headers=hb)).json())["status"] == "ok"
+    # a friend that is not a guest gets nothing through
+    assert (await (await http.post(URL, json={**msg, "from": "zz"}, headers=hb)).json())["status"] == "unknown_peer"
+    await hass.async_block_till_done()
+    await x.drain()
+    tx = x.of("transcription")[-1]
+    assert tx["sender_id"] == vid_b and tx["sender_name"] == "Laptop (Tom)" and tx["text"] == "Grüße aus B"
+    assert x.of("chat_message")[-1]["text"] == "Bild kommt"
+    fwd = _sent(aioclient_mock, "conf_chat", C_URL)[0]
+    assert fwd["from"] == alias_b and fwd["to"] == "c1"
+    lines = hass.data[DOMAIN]["session_manager"]._session_transcripts["conf:hauskonferenz"]
+    assert any(e["sender"] == "Laptop (Tom)" and e["text"] == "Grüße aus B" for e in lines)
+
     # the first guest leaves: locals and the other guest hear about it
     aioclient_mock.mock_calls.clear()
     await http.post(URL, json={"action": "conf_leave", "from": "b1"}, headers=hb)
@@ -182,6 +208,18 @@ async def test_guest_side(
     assert g.of("call_answered")[-1]["callee_id"] == vid_h
     assert g.of("incoming_call")[-1]["caller_id"] == vid_alias
 
+    # chat and subtitles (v2.18.0)
+    aioclient_mock.mock_calls.clear()
+    await g.cmd("chatassistant/chat_message", sender_id="st_g", target_id="conf", text="Hi", timestamp=1.0)
+    await hass.async_block_till_done()
+    sent_chat = _sent(aioclient_mock, "conf_chat", H_URL)[0]
+    assert sent_chat["from"] == "st_g" and sent_chat["text"] == "Hi" and "to" not in sent_chat
+    line = {"action": "conf_tx", "from": "h1", "from_name": "Küche", "text": "Willkommen", "to": "st_g"}
+    assert (await (await http.post(URL, json=line, headers=hh)).json())["status"] == "ok"
+    assert (await (await http.post(URL, json={**line, "to": "st_o"}, headers=hh)).json())["status"] == "unknown_peer"
+    await g.drain()
+    assert g.of("transcription")[-1]["text"] == "Willkommen"
+
     await http.post(URL, json={"action": "conf_peer_left", "peer": "h1", "to": "st_g"}, headers=hh)
     await g.drain()
     assert g.of("conference_peer_left")[-1]["peer_id"] == vid_h
@@ -190,6 +228,8 @@ async def test_guest_side(
     await g.cmd("chatassistant/conference_leave", station_id="st_g")
     await hass.async_block_till_done()
     assert _sent(aioclient_mock, "conf_leave", H_URL)[0]["from"] == "st_g"
+    # the guest's protocol was handed over, nothing is left in memory
+    assert not any(k.startswith("conf:friend:") for k in hass.data[DOMAIN]["session_manager"]._session_transcripts)
 
     # invited again; this time the host ends the conference
     await http.post(URL, json={"action": "conf_invite", "inviter_name": "Küche"}, headers=hh)

@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.18.0] - 2026-12-02
+
+### ✨ Chat und Untertitel für Gäste in der Hauskonferenz
+* Konferenz-Chat (Text und Fotos) und Untertitel gehen jetzt auch an Freunde, die als Gast dabei sind, und von ihnen zurück; zwischen Gästen aus verschiedenen Häusern leitet der Gastgeber weiter.
+* Untertitel: nur fertige Sätze gehen nach außen (eine Anfrage pro Satz, nicht pro Wort).
+* Sätze der Gäste landen im Konferenz-Protokoll des Gastgebers; der Gast bekommt beim Verlassen oder am Ende sein eigenes Protokoll „Konferenz bei …“.
+* Videos und Sprachnachrichten liegen nur auf dem eigenen Home Assistant: Gäste sehen stattdessen einen Hinweis.
+
+### 🧪 Tests
+* Die Konferenz-Gast-Tests prüfen jetzt auch Chat, Untertitel, Protokoll und die Abwehr fremder Absender.
+
+---
+
 ## [2.17.0] - 2026-12-02
 
 ### ✨ Freunde in die Hauskonferenz einladen (Etappe 3 der Freundesliste)

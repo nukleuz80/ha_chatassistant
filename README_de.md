@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.17.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.18.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -148,7 +148,7 @@ Auf der Startseite der Karte gibt es den Bereich **Freunde**. Ein Freund ist ein
 2. Den Code (`CAF1.…`) schickst du deinem Freund, z. B. per Messenger. Er gilt **24 Stunden und nur einmal**.
 3. Der Freund tippt bei sich auf **Freunde → Hinzufügen → „Einladungscode eingeben“**. Fertig: Ihr steht gegenseitig in der Liste, mit grünem Punkt, wenn der andere erreichbar ist.
 
-**Freunde in der Hauskonferenz (seit v2.17.0):** In einer laufenden Hauskonferenz lädt der Knopf **👤+** einen Freund (anderes Home Assistant) ein. Bei ihm klingelt es auf den passenden Geräten; mit „Beitreten“ ist er als Gast dabei, bis zu drei Freunde gleichzeitig, auch aus verschiedenen Häusern. Beide Home Assistants vermitteln nur den Verbindungsaufbau, Bild und Ton gehen weiter direkt zwischen den Geräten. Eigene Freunde lädt nur ihr Besitzer ein. Der Konferenz-Chat und Untertitel bleiben vorerst im eigenen Haus.
+**Freunde in der Hauskonferenz (seit v2.17.0):** In einer laufenden Hauskonferenz lädt der Knopf **👤+** einen Freund (anderes Home Assistant) ein. Bei ihm klingelt es auf den passenden Geräten; mit „Beitreten“ ist er als Gast dabei, bis zu drei Freunde gleichzeitig, auch aus verschiedenen Häusern. Beide Home Assistants vermitteln nur den Verbindungsaufbau, Bild und Ton gehen weiter direkt zwischen den Geräten. Eigene Freunde lädt nur ihr Besitzer ein. Seit v2.18.0 sehen Gäste auch den Konferenz-Chat (Text und Fotos) und die Untertitel, ihre Sätze landen im Protokoll, und jeder Gast bekommt ein eigenes Protokoll „Konferenz bei …“. Videos und Sprachnachrichten bleiben im Haus; Gäste sehen dafür einen Hinweis.
 
 **QR-Code (seit v2.16.0):** Der Einladungsdialog zeigt den Code zusätzlich als QR-Code. Auf Android (Chrome) bietet „Hinzufügen“ dann **QR-Code scannen** mit der Kamera an; auf dem iPhone liest die Kamera-App den Code als Text, den man kopiert und unter „Einladungscode eingeben“ einfügt.
 

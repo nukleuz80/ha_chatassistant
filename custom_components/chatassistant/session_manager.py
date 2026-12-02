@@ -2174,6 +2174,13 @@ class SessionManager:
         sender_station = self.get_station(sender_id)
         if sender_station and sender_station.conference_id:
             conf_id = sender_station.conference_id
+            # Guests from other homes get text and photos; uploaded videos and
+            # voice messages stay on this Home Assistant (v2.18.0)
+            note = text or ("📎 Video oder Sprachnachricht (nur im Haus abrufbar)" if media else "")
+            if note or image:
+                self.fconf.relay_out(
+                    sender_id, "conf_chat", {"text": note, "image": image, "timestamp": timestamp}
+                )
             for peer_id in self._conferences.get(conf_id, set()):
                 if peer_id != sender_id:
                     self.send_to_station(
@@ -2357,6 +2364,9 @@ class SessionManager:
 
         if station and station.conference_id:
             conf_id = station.conference_id
+            if is_final and text:
+                # Finished sentences only: each one is an HTTP request (v2.18.0)
+                self.fconf.relay_out(sender_id, "conf_tx", {"text": text})
             for peer_id in self._conferences.get(conf_id, set()):
                 if peer_id != sender_id:
                     self.send_to_station(
