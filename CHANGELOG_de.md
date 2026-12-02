@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.35] - 2026-12-02
+
+### 🎨 Bedienung
+* **Eingehender Anruf für Tastatur und Screenreader:** Das Klingelfenster ist jetzt als Warnungsdialog ausgezeichnet, sodass Screenreader „Eingehender Sprachanruf – von Flur“ sofort vorlesen. Der Fokus springt auf „Annehmen“ (Enter nimmt ab) – außer du tippst gerade woanders im Dashboard.
+
+---
+
 ## [2.11.34] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen

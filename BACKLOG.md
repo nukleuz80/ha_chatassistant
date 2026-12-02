@@ -72,6 +72,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1 – Bug** | **Call stuck after the connection broke (room code especially)** | Bug hunt | `v2.11.32` | ✅ Done |
 | **P2 – Bug** | **Room-code call rang forever** | Bug hunt | `v2.11.33` | ✅ Done |
 | **P3 – Bug** | **Room call ends when the friend leaves the room** | Bug hunt | `v2.11.34` | ✅ Done |
+| **P3 – Usability** | **Incoming call: alert dialog and focus on answer** | Accessibility | `v2.11.35` | ✅ Done |
 | **P2 – Transcription** | **Consent before transcribing** | Both sides agree before the call is transcribed (idea from Antigravity's draft) | – | 📋 Open |
 | **P2 – Transcription** | **Test transcription on real devices** | Captions in the Android/iOS app, Firefox and on the wall tablet in a real call (echo, volume, latency) | – | 🔴 Open |
 | **P3 – Messenger** | **Matrix: encrypted rooms** | E2EE with a crypto store (vodozemac/matrix-nio), device verification | – | 🔴 Open |

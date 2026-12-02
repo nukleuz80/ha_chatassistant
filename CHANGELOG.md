@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.35] - 2026-12-02
+
+### 🎨 Usability
+* **Incoming call for keyboard and screen readers:** the ringing window is now marked as an alert dialog, so screen readers announce "Eingehender Sprachanruf – von Flur" right away. Focus moves to "answer" (Enter picks up) – unless you are typing somewhere else on the dashboard.
+
+---
+
 ## [2.11.34] - 2026-12-02
 
 ### 🐛 Bug fixes
