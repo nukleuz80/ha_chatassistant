@@ -262,5 +262,97 @@
     "self_call": {
       "message": "Eine Station kann sich nicht selbst anrufen."
     }
+  },
+  "services": {
+    "call": {
+      "name": "Anruf starten",
+      "description": "Startet einen Sprach- oder Videoanruf an eine Station oder an alle Stationen.",
+      "fields": {
+        "caller_id": {
+          "name": "Anrufer-ID",
+          "description": "ID der Dashboard-Station, die den Anruf aufbaut."
+        },
+        "target_id": {
+          "name": "Ziel-ID",
+          "description": "ID der Zielstation oder 'all' für einen Rundruf."
+        },
+        "call_mode": {
+          "name": "Anrufart",
+          "description": "video oder audio."
+        }
+      }
+    },
+    "set_dnd": {
+      "name": "Bitte nicht stören umschalten",
+      "description": "Schaltet „Bitte nicht stören“ für eine Station ein oder aus.",
+      "fields": {
+        "station_id": {
+          "name": "Stations-ID",
+          "description": "Die ID der betroffenen Station."
+        },
+        "dnd": {
+          "name": "Bitte nicht stören",
+          "description": "An: die Station klingelt nicht und wird bei Rundrufen übersprungen."
+        }
+      }
+    },
+    "send_broadcast_message": {
+      "name": "Nachricht in den Gesprächs-Chat senden",
+      "description": "Zeigt eine Textnachricht aus einer Automation oder einem Messenger im Chat-Bereich aller laufenden Gespräche an.",
+      "fields": {
+        "message": {
+          "name": "Nachricht",
+          "description": "Der Inhalt der Textnachricht."
+        },
+        "sender": {
+          "name": "Absender-Name",
+          "description": "Name des Absenders (z. B. Besucher, Paketbote oder Vorname)."
+        },
+        "platform": {
+          "name": "Plattform-Typ",
+          "description": "Messenger für das Abzeichen (whatsapp, signal, telegram, system)."
+        }
+      }
+    },
+    "generate_summary": {
+      "name": "KI-Gesprächszusammenfassung generieren",
+      "description": "Erzeugt über Home Assistant Assist / LLM eine prägnante Zusammenfassung für einen Gesprächs- oder Sprachnachrichten-Text.",
+      "fields": {
+        "text": {
+          "name": "Transkript-Text",
+          "description": "Der zu analysierende Gesprächs- oder Voicemail-Inhalt."
+        },
+        "caller": {
+          "name": "Name des Anrufers / Besuchers",
+          "description": "Bezeichnung des Anrufers."
+        }
+      }
+    },
+    "transcribe": {
+      "name": "Sprachaufnahme abschreiben",
+      "description": "Wandelt eine Audio- oder Videodatei oder eine Messenger-Sprachnachricht über die Spracherkennung von Home Assistant in Text um und gibt ihn als Antwort zurück.",
+      "fields": {
+        "file": {
+          "name": "Datei",
+          "description": "Pfad zu einer Aufnahme (OGG, MP3, M4A, WAV, WebM, MP4 …) in einem freigegebenen Ordner, z. B. /media/klingel.mp3."
+        },
+        "module": {
+          "name": "Messenger",
+          "description": "Modul der Sprachnachricht (telegram, whatsapp, signal, matrix)."
+        },
+        "chat_id": {
+          "name": "Chat-ID",
+          "description": "ID des Chats mit der Sprachnachricht."
+        },
+        "message_id": {
+          "name": "Nachrichten-ID",
+          "description": "ID der Sprachnachricht."
+        },
+        "language": {
+          "name": "Sprache",
+          "description": "Sprachcode wie de-DE. Leer = Sprache aus den Einstellungen."
+        }
+      }
+    }
   }
 }

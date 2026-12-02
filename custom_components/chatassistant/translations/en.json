@@ -262,5 +262,97 @@
     "self_call": {
       "message": "A station cannot call itself."
     }
+  },
+  "services": {
+    "call": {
+      "name": "Start call",
+      "description": "Starts a voice or video call to one station or to all stations.",
+      "fields": {
+        "caller_id": {
+          "name": "Caller ID",
+          "description": "ID of the dashboard station that places the call."
+        },
+        "target_id": {
+          "name": "Target ID",
+          "description": "ID of the target station, or 'all' to call every station."
+        },
+        "call_mode": {
+          "name": "Call type",
+          "description": "video or audio."
+        }
+      }
+    },
+    "set_dnd": {
+      "name": "Toggle do not disturb",
+      "description": "Turns do not disturb on or off for a station.",
+      "fields": {
+        "station_id": {
+          "name": "Station ID",
+          "description": "ID of the station."
+        },
+        "dnd": {
+          "name": "Do not disturb",
+          "description": "On: the station does not ring and is skipped by calls to all stations."
+        }
+      }
+    },
+    "send_broadcast_message": {
+      "name": "Send message to the call chat",
+      "description": "Shows a text message from an automation or a messenger in the chat drawer of every running call.",
+      "fields": {
+        "message": {
+          "name": "Message",
+          "description": "The text of the message."
+        },
+        "sender": {
+          "name": "Sender name",
+          "description": "Name of the sender (for example visitor, courier or first name)."
+        },
+        "platform": {
+          "name": "Platform",
+          "description": "Messenger shown as badge (whatsapp, signal, telegram, system)."
+        }
+      }
+    },
+    "generate_summary": {
+      "name": "Generate AI call summary",
+      "description": "Creates a short summary of a call or voice message text through Home Assistant Assist / an LLM.",
+      "fields": {
+        "text": {
+          "name": "Transcript",
+          "description": "The call or voicemail text to summarize."
+        },
+        "caller": {
+          "name": "Caller or visitor name",
+          "description": "Name of the caller."
+        }
+      }
+    },
+    "transcribe": {
+      "name": "Transcribe recording",
+      "description": "Turns an audio or video file, or a messenger voice message, into text through Home Assistant speech-to-text and returns it as the response.",
+      "fields": {
+        "file": {
+          "name": "File",
+          "description": "Path to a recording (OGG, MP3, M4A, WAV, WebM, MP4 …) in an allowed folder, for example /media/doorbell.mp3."
+        },
+        "module": {
+          "name": "Messenger",
+          "description": "Module of the voice message (telegram, whatsapp, signal, matrix)."
+        },
+        "chat_id": {
+          "name": "Chat ID",
+          "description": "ID of the chat with the voice message."
+        },
+        "message_id": {
+          "name": "Message ID",
+          "description": "ID of the voice message."
+        },
+        "language": {
+          "name": "Language",
+          "description": "Language code such as en-US. Empty = language from the settings."
+        }
+      }
+    }
   }
 }

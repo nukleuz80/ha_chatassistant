@@ -1,24 +1,16 @@
 call:
-  name: Anruf starten
-  description: Initiiert einen Intercom-Sprach- oder Videoanruf an eine Station oder alle Stationen.
   fields:
     caller_id:
-      name: Anrufer-ID
-      description: ID der Dashboard-Station, die den Anruf aufbaut.
       required: true
       example: 'wandtablet_flur'
       selector:
         text:
     target_id:
-      name: Ziel-ID
-      description: ID der Zielstation oder 'all' für Rundumruf.
       required: true
       example: 'all'
       selector:
         text:
     call_mode:
-      name: Anrufart
-      description: video oder audio.
       default: video
       selector:
         select:
@@ -27,43 +19,29 @@ call:
             - audio
 
 set_dnd:
-  name: Bitte nicht stören (Ruhemodus) umschalten
-  description: Aktiviert oder deaktiviert den DND-Schlafmodus einer Station.
   fields:
     station_id:
-      name: Stations-ID
-      description: Die ID der betroffenen Station.
       required: true
       example: 'wandtablet_flur'
       selector:
         text:
     dnd:
-      name: DND aktivieren
-      description: True für Ruhemodus an, False für aus.
       default: true
       selector:
         boolean:
 
 send_broadcast_message:
-  name: Nachricht in Chat-Drawer senden
-  description: Überträgt eine Textnachricht von externen Automations oder Messengern direkt in den Video-Chat-Drawer aller aktiven Stationen.
   fields:
     message:
-      name: Nachricht
-      description: Der Inhalt der Textnachricht.
       required: true
       example: 'Bin gleich an der Haustür!'
       selector:
         text:
     sender:
-      name: Absender-Name
-      description: Name des Absenders (z. B. Besucher, Paketbote oder Vorname).
       example: 'Jan (WhatsApp)'
       selector:
         text:
     platform:
-      name: Plattform-Typ
-      description: Messenger-Typ für Badging (whatsapp, signal, telegram, system).
       example: 'whatsapp'
       selector:
         select:
@@ -74,37 +52,25 @@ send_broadcast_message:
             - 'system'
 
 generate_summary:
-  name: KI-Gesprächszusammenfassung generieren
-  description: Erzeugt über Home Assistant Assist / LLM eine prägnante Zusammenfassung für einen Gesprächs- oder Sprachnachrichten-Text.
   fields:
     text:
-      name: Transkript-Text
-      description: Der zu analysierende Gesprächs- oder Voicemail-Inhalt.
       required: true
       example: 'Paketbote: Guten Tag, ich habe das Paket in der Garage abgelegt.'
       selector:
         text:
           multiline: true
     caller:
-      name: Name des Anrufers / Besuchers
-      description: Bezeichnung des Anrufers.
       example: 'DHL Paketbote'
       selector:
         text:
 
 transcribe:
-  name: Sprachaufnahme abschreiben
-  description: Wandelt eine Audio- oder Videodatei oder eine Messenger-Sprachnachricht über die Spracherkennung von Home Assistant in Text um und gibt ihn als Antwort zurück.
   fields:
     file:
-      name: Datei
-      description: Pfad zu einer Aufnahme (OGG, MP3, M4A, WAV, WebM, MP4 …) in einem freigegebenen Ordner, z. B. /media/klingel.mp3.
       example: '/media/klingel.mp3'
       selector:
         text:
     module:
-      name: Messenger
-      description: Modul der Sprachnachricht (telegram, whatsapp, signal, matrix).
       example: 'telegram'
       selector:
         select:
@@ -114,18 +80,12 @@ transcribe:
             - signal
             - matrix
     chat_id:
-      name: Chat-ID
-      description: ID des Chats mit der Sprachnachricht.
       selector:
         text:
     message_id:
-      name: Nachrichten-ID
-      description: ID der Sprachnachricht.
       selector:
         text:
     language:
-      name: Sprache
-      description: Sprachcode wie de-DE. Leer = Sprache aus den Einstellungen.
       example: 'de-DE'
       selector:
         text:
