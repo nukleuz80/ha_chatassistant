@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.46] - 2026-12-02
+
+### 🐛 Fehlerbehebung
+* **iPhone zeigt das Konferenzbild der anderen:** Auf iOS kam das Video der anderen Station an und wurde decodiert, blieb aber schwarz. Die Kachel entstand über ein `<template>`, dessen Video WebKit nicht zeichnet. Kacheln entstehen jetzt direkt im Dokument, die Videos liegen absolut in der Kachel. Die Diagnosebox erscheint nur noch bei schwarzen Kacheln.
+
+---
+
 ## [2.11.45] - 2026-12-02
 
 ### 🔍 Diagnose

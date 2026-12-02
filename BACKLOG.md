@@ -83,6 +83,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Bug** | **iPhone shows only its own picture** | Debugging | `v2.11.43` | ✅ Done |
 | **P2 – Bug** | **Own conference picture as a full tile, black tile diagnostics** | Debugging | `v2.11.44` | ✅ Done |
 | **P2 – Bug** | **Receive diagnostics in the conference tile** | Debugging | `v2.11.45` | ✅ Done |
+| **P2 – Bug** | **iPhone does not paint conference video (template)** | Debugging | `v2.11.46` | ✅ Done |
 | **P2 – Transcription** | **Consent before transcribing** | Both sides agree before the call is transcribed (idea from Antigravity's draft) | – | 📋 Open |
 | **P2 – Transcription** | **Test transcription on real devices** | Captions in the Android/iOS app, Firefox and on the wall tablet in a real call (echo, volume, latency) | – | 🔴 Open |
 | **P3 – Messenger** | **Matrix: encrypted rooms** | E2EE with a crypto store (vodozemac/matrix-nio), device verification | – | 🔴 Open |

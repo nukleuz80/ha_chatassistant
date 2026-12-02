@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.11.45
+ * Version: 2.11.46
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -3200,9 +3200,9 @@ class ChatAssistantCard extends HTMLElement {
     });
     this._remoteStreams.forEach((info, pid) => {
       if (this.shadowRoot.getElementById(`tile-${pid}`)) return;
-      const tpl = document.createElement('template');
-      tpl.innerHTML = this._confTileHtml(pid, info).trim();
-      grid.appendChild(tpl.content.firstElementChild);
+      // Not through a <template>: its content lives in an inert document,
+      // and iOS WebKit decodes such a video but never paints it (v2.11.46)
+      grid.insertAdjacentHTML('beforeend', this._confTileHtml(pid, info).trim());
     });
     this._remoteStreams.forEach((info, pid) => this._scheduleVideoCheck(pid));
     grid.className = `conference-grid count-${Math.min(this._remoteStreams.size + 1, 6)}`;
@@ -3308,10 +3308,15 @@ class ChatAssistantCard extends HTMLElement {
     if (!this._isConference || !this._remoteStreams.has(peerId)) return;
     const videoEl = this.shadowRoot.getElementById(`video-${peerId}`);
     if (!videoEl) return;
+    if (videoEl.videoWidth > 0 && !videoEl.paused) {
+      const old = videoEl.parentElement.querySelector('.conf-diag');
+      if (old) old.remove();
+      return;
+    }
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.11.45',
+      version: '2.11.46',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -4572,7 +4577,8 @@ class ChatAssistantCard extends HTMLElement {
           /* The own tile is a normal grid tile, not the 1:1 call's
              corner preview (v2.11.44) */
           .conf-local-tile #localVideo {
-            position: static;
+            position: absolute;
+            inset: 0;
             width: 100%;
             height: 100%;
             border: none;
@@ -4597,6 +4603,9 @@ class ChatAssistantCard extends HTMLElement {
             pointer-events: none;
           }
           .conf-video {
+            /* Absolute: Safari does not resolve 100% height inside grid tiles */
+            position: absolute;
+            inset: 0;
             width: 100%;
             height: 100%;
             object-fit: cover;
@@ -7196,7 +7205,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.11.45 geladen ',
+    '%c CHATASSISTANT %c v2.11.46 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

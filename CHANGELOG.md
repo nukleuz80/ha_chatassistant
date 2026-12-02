@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.46] - 2026-12-02
+
+### 🐛 Bug fixes
+* **iPhone shows the other conference pictures:** On iOS the other station's video arrived and was decoded but stayed black. The tile was built through a `<template>`, whose video WebKit does not paint. Tiles are now created in the document itself and the videos sit absolutely in the tile. The diagnostics box only appears for black tiles.
+
+---
+
 ## [2.11.45] - 2026-12-02
 
 ### 🔍 Diagnostics
