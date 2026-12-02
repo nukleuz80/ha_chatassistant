@@ -62,6 +62,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Design** | **Call view: name, clock, avatar for audio calls** | Bug hunt | `v2.11.22` | ✅ Done |
 | **P2 – Bug** | **Length of answered calls in the history** | Bug hunt | `v2.11.23` | ✅ Done |
 | **P3 – Usability** | **Friendlier texts while calling** | Bug hunt | `v2.11.24` | ✅ Done |
+| **P2 – Bug** | **Conference in the history, transcript on the right entry** | Bug hunt | `v2.11.25` | ✅ Done |
 | **P2 – Transcription** | **Consent before transcribing** | Both sides agree before the call is transcribed (idea from Antigravity's draft) | – | 📋 Open |
 | **P2 – Transcription** | **Test transcription on real devices** | Captions in the Android/iOS app, Firefox and on the wall tablet in a real call (echo, volume, latency) | – | 🔴 Open |
 | **P3 – Messenger** | **Matrix: encrypted rooms** | E2EE with a crypto store (vodozemac/matrix-nio), device verification | – | 🔴 Open |

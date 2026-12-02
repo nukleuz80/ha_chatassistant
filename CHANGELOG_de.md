@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.25] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **Protokoll der Hauskonferenz am richtigen Eintrag:** Nach einer Hauskonferenz hängte die Karte das Gesprächsprotokoll an den neuesten Verlaufseintrag ohne Protokoll – das konnte ein früheres Gespräch mit einem der Teilnehmer sein. Jetzt erscheint jede Konferenz als eigener Eintrag („Hauskonferenz: Büro, Flur“, mit Dauer und Gruppensymbol), und Home Assistant kennzeichnet Konferenzprotokolle, damit sie genau dort landen.
+
+---
+
 ## [2.11.24] - 2026-12-02
 
 ### 🎨 Bedienung

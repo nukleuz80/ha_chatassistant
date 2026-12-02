@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.25] - 2026-12-02
+
+### 🐛 Bug fixes
+* **House conference transcript on the right entry:** after a house conference the card attached the transcript to the newest history entry without one – which could be an earlier call with one of the participants. Every conference now gets its own entry ("Hauskonferenz: Büro, Flur", with length and a group icon), and Home Assistant marks conference transcripts so they land exactly there.
+
+---
+
 ## [2.11.24] - 2026-12-02
 
 ### 🎨 Usability
