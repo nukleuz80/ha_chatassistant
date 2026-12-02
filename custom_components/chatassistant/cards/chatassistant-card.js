@@ -2223,10 +2223,12 @@ class ChatAssistantCard extends HTMLElement {
 
   _renderHeaderBadges() {
     const badgeEl = this.shadowRoot.getElementById('stationBadge');
-    if (badgeEl) badgeEl.innerText = `📍 ${this._stationName}`;
+    if (badgeEl) badgeEl.innerHTML = `<ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._stationName)}`;
     const dndBtn = this.shadowRoot.getElementById('btnToggleDnd');
     if (dndBtn) {
-      dndBtn.innerHTML = this._isDnd ? '<ha-icon icon="mdi:bell-sleep"></ha-icon> Nicht stören an' : '<ha-icon icon="mdi:bell-ring-outline"></ha-icon> Nicht stören aus';
+      const dndText = this._isDnd ? 'Nicht stören an' : 'Nicht stören aus';
+      dndBtn.innerHTML = `<ha-icon icon="mdi:${this._isDnd ? 'bell-sleep' : 'bell-ring-outline'}"></ha-icon><span class="dnd-label">${dndText}</span>`;
+      dndBtn.setAttribute('aria-label', dndText);
       dndBtn.className = `chip-btn ${this._isDnd ? 'dnd-active' : ''}`;
     }
     const collapseBtn = this.shadowRoot.getElementById('btnCollapseTile');
@@ -3389,9 +3391,33 @@ class ChatAssistantCard extends HTMLElement {
 
           .header {
             display: flex;
+            flex-wrap: wrap;
             justify-content: space-between;
             align-items: center;
+            gap: 8px 12px;
             margin-bottom: 16px;
+          }
+
+          .header-actions {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+            gap: 8px;
+            align-items: center;
+            margin-left: auto;
+          }
+
+          .header-actions .chip-btn,
+          .station-badge {
+            white-space: nowrap;
+          }
+
+          .dnd-label { margin-left: 6px; }
+
+          /* Narrow cards (phones, small columns): bell icon only (v2.11.28) */
+          .card-box { container-type: inline-size; }
+          @container (max-width: 400px) {
+            .dnd-label { display: none; }
           }
 
           .logo-wrap {
@@ -4265,14 +4291,14 @@ class ChatAssistantCard extends HTMLElement {
               <img src="${CA_ICON_URL}" class="header-icon" alt="ChatAssistant" />
               <span id="cardTitle">${this._escape(this._config.title || 'ChatAssistant')}</span>
             </div>
-            <div style="display: flex; gap: 8px; align-items: center;">
+            <div class="header-actions">
               ${this._isTileExpanded ? `
                 <button id="btnCollapseTile" class="chip-btn" style="font-size: 0.75rem; background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.4); color: #f87171;" title="Zur Kachelansicht minimieren">
                   <ha-icon icon="mdi:close"></ha-icon> Schließen
                 </button>
               ` : ''}
-              <button id="btnToggleDnd" class="chip-btn ${this._isDnd ? 'dnd-active' : ''}" title="Bitte nicht stören (Ruhemodus)">
-                ${this._isDnd ? '<ha-icon icon="mdi:bell-sleep"></ha-icon> Nicht stören an' : '<ha-icon icon="mdi:bell-ring-outline"></ha-icon> Nicht stören aus'}
+              <button id="btnToggleDnd" class="chip-btn ${this._isDnd ? 'dnd-active' : ''}" title="Bitte nicht stören (Ruhemodus)" aria-label="${this._isDnd ? 'Nicht stören an' : 'Nicht stören aus'}">
+                ${this._isDnd ? '<ha-icon icon="mdi:bell-sleep"></ha-icon><span class="dnd-label">Nicht stören an</span>' : '<ha-icon icon="mdi:bell-ring-outline"></ha-icon><span class="dnd-label">Nicht stören aus</span>'}
               </button>
               <div class="station-badge" id="stationBadge"><ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._stationName)}</div>
             </div>
