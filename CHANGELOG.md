@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.29] - 2026-12-02
+
+### 🐛 Bug fixes
+* **Station list on phones:** on narrow screens (e.g. 360 px) a station's video button and the house conference's "Starten/Beitreten" button were cut off at the edge. In narrow cards the call buttons now get their own full-width row.
+
+---
+
 ## [2.11.28] - 2026-12-02
 
 ### 🐛 Bug fixes

@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.29] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **Stationsliste auf dem Handy:** Auf schmalen Bildschirmen (z. B. 360 px) wurden der Video-Knopf einer Station und der Knopf „Starten/Beitreten“ der Hauskonferenz am Rand abgeschnitten. In schmalen Karten stehen die Anrufknöpfe jetzt in einer eigenen Zeile über die volle Breite.
+
+---
+
 ## [2.11.28] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen
