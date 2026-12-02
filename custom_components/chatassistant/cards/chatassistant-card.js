@@ -2275,6 +2275,12 @@ class ChatAssistantCard extends HTMLElement {
       }
 
       case 'room_partner_offline':
+        // A room call still ringing cannot be answered any more (v2.11.34)
+        if (this._call && this._call.is_room && this._call.state !== 'connected') {
+          caToast(this.shadowRoot, `${this._call.peerName || 'Dein Kumpel'} ist nicht mehr im Raum.`, 'info');
+          this._audioSynth.stop();
+          this._terminateCall(true);
+        }
         if (!this._roomPartnerOnline) break;
         this._roomPartnerOnline = false;
         if (!this._call) this._updateView();
