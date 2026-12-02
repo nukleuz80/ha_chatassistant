@@ -2365,7 +2365,10 @@ class ChatAssistantCard extends HTMLElement {
 
       case 'stations_updated':
         this._stations = (event.stations || []).filter((s) => s.station_id !== this._stationId);
-        this._updateView();
+        // The call views do not show the station list; rebuilding them would
+        // close the chat, drop a half-typed message and blank the videos.
+        // The list is redrawn when the call ends (v2.11.37)
+        if (!this._call) this._updateView();
         break;
 
       case 'incoming_call':
