@@ -11,11 +11,13 @@ import voluptuous as vol
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import DOMAIN, SIGNAL_MESSENGER_EVENT
 from .messenger import MessengerHub
 from .messenger.base import MEDIA_KINDS, MessengerError
+from .scheduled import ScheduledMessages
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -279,6 +281,94 @@ def ws_subscribe(
     connection.send_result(msg["id"])
 
 
+def _scheduled(hass: HomeAssistant) -> ScheduledMessages:
+    return hass.data[DOMAIN]["scheduled"]
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/schedule",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): str,
+        vol.Optional("chat_name", default=""): vol.All(str, vol.Length(max=200)),
+        vol.Required("text"): vol.All(str, vol.Strip, vol.Length(min=1, max=MAX_TEXT)),
+        vol.Required("due"): cv.datetime,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_schedule(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Plan a text message for later (v2.24.0)."""
+    _hub(hass).get(msg["module"])  # the module has to be switched on
+    try:
+        item = _scheduled(hass).add(
+            msg["module"], msg["chat_id"], msg["chat_name"], msg["text"], msg["due"],
+            connection.user.id,
+        )
+    except ValueError as err:
+        text = "Time is in the past" if str(err) == "past" else "Too many scheduled messages"
+        connection.send_error(msg["id"], str(err), text)
+        return
+    connection.send_result(msg["id"], {"item": item})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/scheduled",
+        vol.Optional("module"): str,
+        vol.Optional("chat_id"): str,
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_scheduled(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Pending and failed scheduled messages, soonest first."""
+    connection.send_result(
+        msg["id"], {"items": _scheduled(hass).items(msg.get("module"), msg.get("chat_id"))}
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/schedule_update",
+        vol.Required("schedule_id"): str,
+        vol.Optional("action", default="update"): vol.In(["update", "cancel", "send_now"]),
+        vol.Optional("text"): vol.All(str, vol.Strip, vol.Length(min=1, max=MAX_TEXT)),
+        vol.Optional("due"): cv.datetime,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_schedule_update(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Change, cancel or send a scheduled message now."""
+    scheduled = _scheduled(hass)
+    try:
+        if msg["action"] == "cancel":
+            if not scheduled.cancel(msg["schedule_id"]):
+                raise KeyError(msg["schedule_id"])
+            connection.send_result(msg["id"], {"item": None})
+            return
+        if msg["action"] == "send_now":
+            item = await scheduled.async_send_now(msg["schedule_id"])
+        else:
+            item = scheduled.update(msg["schedule_id"], msg.get("text"), msg.get("due"))
+    except KeyError:
+        connection.send_error(msg["id"], "not_found", "Scheduled message not found")
+        return
+    except ValueError:
+        connection.send_error(msg["id"], "past", "Time is in the past")
+        return
+    connection.send_result(msg["id"], {"item": item})
+
+
 @callback
 def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
     """Register the messenger commands."""
@@ -293,5 +383,8 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_qr,
         ws_new_chat,
         ws_subscribe,
+        ws_schedule,
+        ws_scheduled,
+        ws_schedule_update,
     ):
         websocket_api.async_register_command(hass, command)

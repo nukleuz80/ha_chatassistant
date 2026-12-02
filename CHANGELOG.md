@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.24.0] - 2026-12-03
+
+### ⏰ Scheduled messages
+* In a messenger chat a **clock** appears next to the send button as soon as there is text in the input field. It offers "In 1 Std.", "Heute 18:00", "Morgen 07:00", "Morgen 09:00" or any date and time. Shortly after midnight "Heute 07:00" is offered too.
+* Home Assistant sends the message at the chosen time through the same messenger (Telegram, WhatsApp, Signal, Matrix, Discord), even with no card open.
+* A bar above the input field shows the chat's scheduled messages. Expanded, each one can be **sent now** or **deleted**.
+* Scheduled messages survive restarts. If HA was off at the send time, the message goes out after the start when it is at most 12 hours late. Otherwise it shows as "not sent".
+* If the messenger is not connected, HA retries every minute for 10 minutes. After that it raises a notification.
+
+---
+
 ## [2.23.0] - 2026-12-03
 
 ### 💬 Messenger counter and statistics sensors

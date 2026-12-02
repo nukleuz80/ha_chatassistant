@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.23.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.24.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -225,6 +225,7 @@ Gilt für alle Messenger (bei Matrix nur in unverschlüsselten Räumen):
 * **Empfangene Medien:** Sprachnachrichten, Audio und Videos spielen direkt im Chat (▶), Dateien lassen sich herunterladen (⬇). Dateien, die ein Browser ausführen könnte, kommen nur als Download.
 * **↩ Antworten:** Am Rand einer Nachricht ↩ antippen (am PC: Doppelklick). Zitate in Nachrichten sind anklickbar und springen zur Originalnachricht.
 * **🖼️ Medien, Dokumente, Links (seit v2.21.0):** Bilder-Knopf im Chat-Kopf öffnet die Übersicht wie bei WhatsApp mit drei Reitern, nach Monaten gruppiert. Fotos/Videos im Vollbild mit Wischen, Pfeiltasten und Download; „Im Chat zeigen“ springt an die Nachricht. Telegram filtert auf dem Server, die anderen Messenger durchsuchen je Schritt bis zu 1000 Nachrichten.
+* **⏰ Geplante Nachrichten (seit v2.24.0):** Text eingeben, auf die Uhr neben dem Senden-Knopf tippen und „In 1 Std.“, „Heute 18:00“, „Morgen 07:00“ usw. wählen oder Datum und Uhrzeit frei einstellen. Home Assistant verschickt die Nachricht zur Zeit über denselben Messenger, auch wenn keine Karte offen ist. Über dem Eingabefeld zeigt eine Leiste die geplanten Nachrichten des Chats mit „Jetzt senden“ und „Löschen“. Die Planung übersteht Neustarts: war HA zur Sendezeit aus, geht die Nachricht nach dem Start raus (bis 12 Stunden zu spät), sonst steht sie als „Nicht gesendet“ da. Klappt das Senden nicht, versucht HA es 10 Minuten lang erneut und meldet sich dann per Benachrichtigung. Nur Text, für alle Messenger-Module.
 * **🔍 Suche:** Im Chat-Kopf; Treffer antippen springt an die Stelle im Verlauf, „↓ Neueste“ führt zurück. Telegram durchsucht den ganzen Verlauf auf dem Server, WhatsApp die letzten 1000 Nachrichten, Signal den lokal gespeicherten Verlauf.
 
 ### Chat während eines Anrufs: Fotos, Videos, Sprachnachrichten (seit v2.12.0)

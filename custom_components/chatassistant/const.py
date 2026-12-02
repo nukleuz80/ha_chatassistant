@@ -190,3 +190,6 @@ MESSAGE_STATS_STORE_KEY = f"{DOMAIN}.message_stats"
 SIGNAL_MESSAGE_STATS_UPDATED = f"{DOMAIN}_message_stats_updated"
 CONF_MESSAGE_STATS_ENABLED = "message_stats_enabled"
 CONF_STATS_SENSORS = "stats_sensors"
+
+# Scheduled messenger messages (v2.24.0)
+SCHEDULED_STORE_KEY = f"{DOMAIN}.scheduled"

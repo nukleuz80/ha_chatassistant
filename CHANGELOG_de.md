@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.24.0] - 2026-12-03
+
+### ⏰ Geplante Nachrichten
+* Im Messenger-Chat gibt es neben dem Senden-Knopf eine **Uhr**, sobald Text im Eingabefeld steht. Darüber wählt man „In 1 Std.“, „Heute 18:00“, „Morgen 07:00“, „Morgen 09:00“ oder ein beliebiges Datum mit Uhrzeit. Kurz nach Mitternacht steht auch „Heute 07:00“ zur Wahl.
+* Home Assistant verschickt die Nachricht zur gewählten Zeit über denselben Messenger (Telegram, WhatsApp, Signal, Matrix, Discord), auch wenn keine Karte offen ist.
+* Über dem Eingabefeld zeigt eine Leiste die geplanten Nachrichten des Chats. Aufgeklappt lässt sich jede **jetzt senden** oder **löschen**.
+* Geplante Nachrichten überstehen Neustarts. War HA zur Sendezeit aus, geht die Nachricht nach dem Start raus, wenn sie höchstens 12 Stunden zu spät ist. Sonst erscheint sie als „Nicht gesendet“.
+* Ist der Messenger gerade nicht verbunden, versucht HA es 10 Minuten lang jede Minute erneut. Danach meldet es sich mit einer Benachrichtigung.
+
+---
+
 ## [2.23.0] - 2026-12-03
 
 ### 💬 Messenger-Zähler und Statistik-Sensoren

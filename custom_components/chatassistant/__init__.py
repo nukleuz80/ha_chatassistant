@@ -24,6 +24,7 @@ from .const import (
     DOMAIN,
 )
 from .messenger import MessengerHub
+from .scheduled import ScheduledMessages
 from .services import async_setup_services
 from .session_manager import SessionManager
 from .snapshots import migrate_legacy_snapshots
@@ -49,10 +50,12 @@ def _ensure_data(hass: HomeAssistant) -> None:
     if DOMAIN in hass.data:
         return
     manager = SessionManager(hass)
+    hub = MessengerHub(hass)
     hass.data[DOMAIN] = {
         "session_manager": manager,
         "stt_bridge": STTBridge(hass),
-        "messenger_hub": MessengerHub(hass),
+        "messenger_hub": hub,
+        "scheduled": ScheduledMessages(hass, hub),
         "transcriber": Transcriber(hass),
     }
     websocket.async_setup_websocket(hass)
@@ -114,6 +117,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     transcriber.update_options(options)
     transcriber.async_start()
     await hass.data[DOMAIN]["messenger_hub"].async_start(options)
+    await hass.data[DOMAIN]["scheduled"].async_start()
 
     # Forward entry setups to platforms
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -140,6 +144,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
         hass.data[DOMAIN]["transcriber"].async_stop()
+        hass.data[DOMAIN]["scheduled"].async_stop()
         await hass.data[DOMAIN]["messenger_hub"].async_stop()
         await hass.data[DOMAIN]["session_manager"].async_unload()
     return unload_ok

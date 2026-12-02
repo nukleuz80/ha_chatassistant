@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.23.0
+ * Version: 2.24.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -4042,7 +4042,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.23.0',
+      version: '2.24.0',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -7820,6 +7820,18 @@ function caDayKey(date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
+// "Heute 18:00", "Morgen 07:00", "Fr, 5.12. 07:00"
+function caSchedLabel(ms) {
+  const d = new Date(ms);
+  const time = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const day = (x) => caDayKey(x);
+  const today = new Date();
+  const tomorrow = new Date(today.getTime() + 86400e3);
+  if (day(d) === day(today)) return `heute ${time}`;
+  if (day(d) === day(tomorrow)) return `morgen ${time}`;
+  return `${d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })} ${time}`;
+}
+
 // Messenger counter (v2.23.0): {"2026-12-03": {"telegram|1": {module, chat, name, in, out}}}
 function caMsgStats(days, periodId, nowMs = Date.now()) {
   const period = CA_STATS_PERIODS.find((p) => p.id === periodId) || CA_STATS_PERIODS[1];
@@ -8137,6 +8149,9 @@ class ChatAssistantMessenger extends HTMLElement {
     this._qrTimer = null;
     this._reply = null;
     this._attach = null;
+    this._scheduled = [];
+    this._schedOpen = false;
+    this._schedPop = false;
     this._attachUrl = null;
     this._rec = null;
     this._sending = false;
@@ -8221,6 +8236,7 @@ class ChatAssistantMessenger extends HTMLElement {
     } catch (err) {
       this._stt = { available: false };
     }
+    this._loadScheduled();
     await this._loadChats();
     if (this._open) await this._loadMessages(true);
   }
@@ -8271,6 +8287,11 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _onEvent(event) {
     if (!event || !event.type) return;
+    if (event.type === 'scheduled') {
+      this._scheduled = Array.isArray(event.items) ? event.items : [];
+      this._renderSched();
+      return;
+    }
     if (event.type === 'status') {
       const idx = this._modules.findIndex((m) => m.key === event.key);
       const mod = { key: event.key, name: event.name, status: event.status, error: event.error, new_chat: !!event.new_chat };
@@ -8382,6 +8403,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._renderHeader();
     this._renderList();
     this._renderMessages(true);
+    this._renderSched();
     await this._loadMessages(true);
     this._markRead(chat);
     const input = this.shadowRoot.querySelector('textarea');
@@ -8390,6 +8412,8 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _resetChatState() {
     this._stopRec(true);
+    this._closeSchedPop();
+    this._schedOpen = false;
     this._reply = null;
     this._setAttach(null);
     this._closeSearch();
@@ -8604,6 +8628,124 @@ class ChatAssistantMessenger extends HTMLElement {
     send.setAttribute('aria-label', mic ? 'Sprachnachricht aufnehmen' : 'Senden');
     send.disabled = this._sending;
     root.querySelector('.attach').disabled = this._sending;
+    const sched = root.querySelector('.schedule');
+    if (sched) sched.hidden = recording || !!this._attach || !(input.value || '').trim();
+    if (sched && sched.hidden && this._schedPop) this._closeSchedPop();
+  }
+
+  // ---------- Scheduled messages (v2.24.0) ----------
+  async _loadScheduled() {
+    try {
+      const res = await this._hass.callWS({ type: 'chatassistant/messenger/scheduled' });
+      this._scheduled = (res && res.items) || [];
+    } catch (err) {
+      this._scheduled = [];
+    }
+    this._renderSched();
+  }
+
+  _schedForOpen() {
+    if (!this._open) return [];
+    return this._scheduled.filter((i) => i.module === this._open.module && String(i.chat_id) === String(this._open.id));
+  }
+
+  _renderSched() {
+    const bar = this.shadowRoot.querySelector('.sched-bar');
+    if (!bar) return;
+    const items = this._schedForOpen();
+    bar.hidden = !items.length;
+    if (!items.length) { bar.innerHTML = ''; return; }
+    const failed = items.filter((i) => i.status === 'failed').length;
+    const head = `<button type="button" class="sched-head" data-act="sched-toggle" aria-expanded="${this._schedOpen}">
+        <ha-icon icon="mdi:clock-outline"></ha-icon>
+        <span>${items.length === 1 ? '1 geplante Nachricht' : `${items.length} geplante Nachrichten`}${failed ? ` · <b class="sched-fail">${failed} nicht gesendet</b>` : ` · nächste ${caSchedLabel(items[0].due * 1000)}`}</span>
+        <ha-icon icon="mdi:chevron-${this._schedOpen ? 'up' : 'down'}"></ha-icon>
+      </button>`;
+    const list = this._schedOpen ? `<div class="sched-list">${items.map((i) => `
+        <div class="sched-item ${i.status === 'failed' ? 'failed' : ''}">
+          <div class="sched-main">
+            <div class="sched-when">${i.status === 'failed' ? `Nicht gesendet${i.error === 'missed' ? ' (HA war aus)' : ''} · ` : ''}${caSchedLabel(i.due * 1000)}</div>
+            <div class="sched-text">${caEscape(i.text)}</div>
+          </div>
+          <button type="button" class="icon-btn" data-act="sched-now" data-id="${caEscape(i.id)}" title="Jetzt senden" aria-label="Jetzt senden"><ha-icon icon="mdi:send"></ha-icon></button>
+          <button type="button" class="icon-btn" data-act="sched-cancel" data-id="${caEscape(i.id)}" title="Löschen" aria-label="Geplante Nachricht löschen"><ha-icon icon="mdi:delete-outline"></ha-icon></button>
+        </div>`).join('')}</div>` : '';
+    bar.innerHTML = head + list;
+  }
+
+  _openSchedPop() {
+    const pop = this.shadowRoot.querySelector('.sched-pop');
+    const now = new Date();
+    const at = (days, h, m = 0) => { const d = new Date(now); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d; };
+    const chips = [{ label: 'In 1 Std.', d: new Date(now.getTime() + 3600e3) }];
+    // Shortly after midnight "morning" usually means today
+    if (now.getHours() < 6) chips.push({ label: 'Heute 07:00', d: at(0, 7) });
+    if (now.getHours() < 17) chips.push({ label: 'Heute 18:00', d: at(0, 18) });
+    chips.push({ label: 'Morgen 07:00', d: at(1, 7) }, { label: 'Morgen 09:00', d: at(1, 9) });
+    const local = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    pop.innerHTML = `
+      <div class="sched-pop-title">Später senden</div>
+      <div class="sched-chips">${chips.map((c) => `<button type="button" class="sched-chip" data-act="sched-chip" data-due="${local(c.d)}">${c.label}</button>`).join('')}</div>
+      <div class="sched-row">
+        <input type="datetime-local" class="sched-input" aria-label="Datum und Uhrzeit" min="${local(now)}" value="${local(chips[chips.length > 2 ? 2 : 1].d)}">
+        <button type="button" class="sched-ok" data-act="sched-confirm">Planen</button>
+        <button type="button" class="icon-btn" data-act="sched-close" aria-label="Abbrechen"><ha-icon icon="mdi:close"></ha-icon></button>
+      </div>`;
+    pop.hidden = false;
+    this._schedPop = true;
+    const input = pop.querySelector('.sched-input');
+    input.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') { ev.preventDefault(); this._confirmSched(); }
+      if (ev.key === 'Escape') this._closeSchedPop();
+    });
+  }
+
+  _closeSchedPop() {
+    const pop = this.shadowRoot.querySelector('.sched-pop');
+    if (pop) { pop.hidden = true; pop.innerHTML = ''; }
+    this._schedPop = false;
+  }
+
+  async _confirmSched() {
+    const chat = this._open;
+    const textarea = this.shadowRoot.querySelector('textarea');
+    const input = this.shadowRoot.querySelector('.sched-input');
+    const text = (textarea.value || '').trim();
+    if (!chat || !text || !input) return;
+    const due = new Date(input.value);
+    if (!input.value || Number.isNaN(due.getTime())) { this._toast('Bitte Datum und Uhrzeit wählen.'); return; }
+    if (due.getTime() < Date.now() + 30000) { this._toast('Der Zeitpunkt liegt in der Vergangenheit.'); return; }
+    if (text.length > CA_MSG_TEXT_MAX) { this._toast(`Die Nachricht ist zu lang: ${text.length} von höchstens ${CA_MSG_TEXT_MAX} Zeichen.`); return; }
+    try {
+      await this._hass.callWS({ type: 'chatassistant/messenger/schedule', module: chat.module, chat_id: String(chat.id), chat_name: chat.name || '', text, due: due.toISOString() });
+      textarea.value = '';
+      this._autoGrow(textarea);
+      this._closeSchedPop();
+      this._renderComposer();
+      this._toast(`Geplant: ${caSchedLabel(due.getTime())}`, true);
+      setTimeout(() => this._hideToast(), 2500);
+    } catch (err) {
+      this._toast(`Planen fehlgeschlagen: ${(err && err.message) || ''}`);
+    }
+  }
+
+  async _schedAction(name, el) {
+    if (name === 'sched-toggle') { this._schedOpen = !this._schedOpen; this._renderSched(); return; }
+    if (name === 'sched-close') { this._closeSchedPop(); return; }
+    if (name === 'sched-confirm') { this._confirmSched(); return; }
+    if (name === 'sched-chip') {
+      const input = this.shadowRoot.querySelector('.sched-input');
+      if (input) input.value = el.dataset.due;
+      this._confirmSched();
+      return;
+    }
+    const action = name === 'sched-now' ? 'send_now' : 'cancel';
+    try {
+      const res = await this._hass.callWS({ type: 'chatassistant/messenger/schedule_update', schedule_id: el.dataset.id, action });
+      if (action === 'send_now' && res && res.item && res.item.status === 'failed') this._toast(`Senden fehlgeschlagen: ${res.item.error || ''}`);
+    } catch (err) {
+      this._toast(`Das hat nicht geklappt: ${(err && err.message) || ''}`);
+    }
   }
 
   async _startRec() {
@@ -9296,6 +9438,26 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg a.file { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; padding: 8px 10px; border-radius: var(--ca-r-sm); background: rgba(127,127,127,.14);
           color: inherit; text-decoration: none; cursor: pointer; }
         .msg a.file small { color: var(--secondary-text-color); }
+        .sched-bar { border-top: 1px solid var(--divider-color, rgba(127,127,127,.25)); }
+        .sched-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; min-height: 40px; border: none; background: none; color: var(--primary-text-color); font: inherit; font-size: .85rem; text-align: left; cursor: pointer; }
+        .sched-head span { flex: 1; min-width: 0; }
+        .sched-head ha-icon { --mdc-icon-size: 18px; color: var(--secondary-text-color); }
+        .sched-fail { color: var(--error-color, #db4437); }
+        .sched-list { display: flex; flex-direction: column; gap: 4px; padding: 0 10px 8px; max-height: 180px; overflow-y: auto; }
+        .sched-item { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-radius: 10px; background: color-mix(in srgb, var(--primary-color) 8%, transparent); }
+        .sched-item.failed { background: color-mix(in srgb, var(--error-color, #db4437) 10%, transparent); }
+        .sched-main { flex: 1; min-width: 0; }
+        .sched-when { font-size: .74rem; color: var(--secondary-text-color); }
+        .sched-item.failed .sched-when { color: var(--error-color, #db4437); }
+        .sched-text { font-size: .86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .sched-pop { padding: 10px 12px; border-top: 1px solid var(--divider-color, rgba(127,127,127,.25)); background: var(--card-background-color, #fff); }
+        .sched-pop-title { font-size: .8rem; font-weight: 600; color: var(--secondary-text-color); margin-bottom: 8px; }
+        .sched-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+        .sched-chip { border: 1px solid var(--divider-color, rgba(127,127,127,.3)); background: none; color: var(--primary-text-color); border-radius: 999px; padding: 6px 12px; min-height: 34px; font: inherit; font-size: .82rem; cursor: pointer; }
+        .sched-chip:hover, .sched-chip:focus-visible { border-color: var(--primary-color); color: var(--primary-color); }
+        .sched-row { display: flex; align-items: center; gap: 8px; }
+        .sched-input { flex: 1; min-width: 0; min-height: 38px; padding: 4px 8px; border-radius: 10px; border: 1px solid var(--divider-color, rgba(127,127,127,.3)); background: none; color: var(--primary-text-color); font: inherit; color-scheme: light dark; }
+        .sched-ok { border: none; border-radius: 999px; padding: 8px 16px; min-height: 38px; background: var(--primary-color); color: var(--text-primary-color, #fff); font: inherit; font-weight: 600; cursor: pointer; }
         .reply-bar, .attach-bar, .rec-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--divider-color, rgba(127,127,127,.25));
           background: var(--card-background-color, #1c1c1c); }
         .bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--ca-fs-xs); border-left: 3px solid var(--primary-color); padding-left: 8px; }
@@ -9372,6 +9534,8 @@ class ChatAssistantMessenger extends HTMLElement {
           <button type="button" class="to-latest" hidden><ha-icon icon="mdi:arrow-down"></ha-icon> Neueste</button>
           <div class="reply-bar" hidden></div>
           <div class="attach-bar" hidden></div>
+          <div class="sched-bar" hidden></div>
+          <div class="sched-pop" hidden role="dialog" aria-label="Später senden"></div>
           <div class="rec-bar" hidden>
             <button type="button" class="icon-btn" data-act="rec-cancel" aria-label="Aufnahme verwerfen"><ha-icon icon="mdi:delete-outline"></ha-icon></button>
             <span class="rec-dot"></span>
@@ -9382,6 +9546,7 @@ class ChatAssistantMessenger extends HTMLElement {
             <button type="button" class="icon-btn attach" title="Foto, Video oder Datei senden" aria-label="Anhang senden"><ha-icon icon="mdi:paperclip"></ha-icon></button>
             <input type="file" class="file-input" hidden>
             <textarea rows="1" placeholder="Nachricht" aria-label="Nachricht"></textarea>
+            <button type="button" class="icon-btn schedule" title="Später senden" aria-label="Später senden" hidden><ha-icon icon="mdi:clock-outline"></ha-icon></button>
             <button class="send" type="button" aria-label="Senden"><ha-icon icon="mdi:send"></ha-icon></button>
           </form>
           <div class="gallery" hidden role="dialog" tabindex="-1" aria-label="Medien, Links und Dokumente">
@@ -9442,6 +9607,7 @@ class ChatAssistantMessenger extends HTMLElement {
       else if (name === 'cancel-attach') this._setAttach(null);
       else if (name === 'rec-cancel') this._stopRec(true);
       else if (name === 'rec-send') this._stopRec(false);
+      else if (name.startsWith('sched-')) this._schedAction(name, act);
     });
     const form = root.querySelector('.composer');
     const input = root.querySelector('textarea');
@@ -9452,6 +9618,7 @@ class ChatAssistantMessenger extends HTMLElement {
       else this._send();
     });
     root.querySelector('.attach').addEventListener('click', () => fileInput.click());
+    root.querySelector('.schedule').addEventListener('click', () => (this._schedPop ? this._closeSchedPop() : this._openSchedPop()));
     fileInput.addEventListener('change', () => {
       const file = fileInput.files && fileInput.files[0];
       fileInput.value = '';
@@ -9785,7 +9952,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.23.0 geladen ',
+    '%c CHATASSISTANT %c v2.24.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );
