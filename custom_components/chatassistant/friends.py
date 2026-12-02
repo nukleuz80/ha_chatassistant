@@ -85,6 +85,15 @@ def decode_invite(code: Any) -> dict[str, str] | None:
     return {"url": url, "token": token, "name": clean_name(data.get("n"))}
 
 
+def invite_qr(code: str) -> str | None:
+    """The invite code as a QR picture (SVG data URL) for the phone camera (v2.16.0)."""
+    try:
+        import segno  # noqa: PLC0415 - only needed for this picture
+    except ImportError:
+        return None
+    return segno.make(code, error="m").svg_data_uri(scale=6, border=2, dark="#000", light="#fff")
+
+
 @dataclass
 class Friend:
     """A saved partner instance."""

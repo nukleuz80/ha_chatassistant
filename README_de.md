@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.15.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.16.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -147,6 +147,8 @@ Auf der Startseite der Karte gibt es den Bereich **Freunde**. Ein Freund ist ein
 1. **Freunde → Hinzufügen → „Einladungscode erstellen“**. Du wählst **Nur für mich** (nur du siehst den Freund, auf allen deinen Geräten, und nur deine Geräte klingeln) oder **Gemeinsame Kontakte** (für alle im Haus).
 2. Den Code (`CAF1.…`) schickst du deinem Freund, z. B. per Messenger. Er gilt **24 Stunden und nur einmal**.
 3. Der Freund tippt bei sich auf **Freunde → Hinzufügen → „Einladungscode eingeben“**. Fertig: Ihr steht gegenseitig in der Liste, mit grünem Punkt, wenn der andere erreichbar ist.
+
+**QR-Code (seit v2.16.0):** Der Einladungsdialog zeigt den Code zusätzlich als QR-Code. Auf Android (Chrome) bietet „Hinzufügen“ dann **QR-Code scannen** mit der Kamera an; auf dem iPhone liest die Kamera-App den Code als Text, den man kopiert und unter „Einladungscode eingeben“ einfügt.
 
 **Raum-Freunde (seit v2.15.0):** Für Freunde ohne eigenes Home Assistant gibt es den Raum-Code. Steht ein Raum-Partner auf der Startseite, speichert der **☆**-Knopf ihn als Freund (nur für dich oder gemeinsam). Danach stehen alle gespeicherten Räume bei den Freunden; mit **🔗 Verbinden** wechselt das Gerät in diesen Raum, dann reicht ein Tipp zum Anrufen. Der Raum-Code liegt im geschützten Speicher von Home Assistant und ist auf allen Geräten des Besitzers verfügbar.
 

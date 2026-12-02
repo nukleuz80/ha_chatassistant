@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.16.0] - 2026-12-02
+
+### ✨ Invite by QR code (stage 4 of the friends list)
+* The invite code is also shown as a QR code (made in Home Assistant with the `segno` library, in a worker thread).
+* Where the browser supports it (Chrome on Android, secure connection), "Add friend" offers **Scan QR code**: camera on, code found, friend saved. The camera stops as soon as the dialog closes.
+* Without camera scanning (e.g. iPhone) typing/pasting stays; the iPhone camera reads the QR code as text.
+
+---
+
 ## [2.15.0] - 2026-12-02
 
 ### ✨ Room friends (stage 2 of the friends list)

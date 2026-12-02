@@ -58,6 +58,7 @@ async def test_invite_personal_friend(
     assert res["success"], res
     invite = decode_invite(res["result"]["code"])
     assert invite and invite["url"] == "https://home-a.example"
+    assert res["result"]["qr"].startswith("data:image/svg+xml")
 
     http = await hass_client_no_auth()
     url = "/api/chatassistant/remote_signal"

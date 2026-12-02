@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.16.0] - 2026-12-02
+
+### ✨ Einladung per QR-Code (Etappe 4 der Freundesliste)
+* Der Einladungscode erscheint zusätzlich als QR-Code (in Home Assistant erzeugt, Bibliothek `segno`, im Hintergrund-Thread).
+* Wo der Browser es kann (Chrome auf Android, sichere Verbindung), bietet „Freund hinzufügen“ **QR-Code scannen** an: Kamera auf, Code erkannt, Freund gespeichert. Die Kamera geht beim Schließen sofort wieder aus.
+* Ohne Kamera-Scan (z. B. iPhone) bleibt Eintippen/Einfügen; die iPhone-Kamera liest den QR-Code als Text.
+
+---
+
 ## [2.15.0] - 2026-12-02
 
 ### ✨ Raum-Freunde (Etappe 2 der Freundesliste)

@@ -2501,10 +2501,8 @@ class SessionManager:
         if not url:
             raise HomeAssistantError("no_external_url")
         token = self.friends.create_invite(None if shared else user_id)
-        return {
-            "code": encode_invite(url, token, clean_name(my_name, "Home Assistant")),
-            "expires": time.time() + INVITE_TTL,
-        }
+        code = encode_invite(url, token, clean_name(my_name, "Home Assistant"))
+        return {"code": code, "expires": time.time() + INVITE_TTL}
 
     async def async_accept_friend_invite(
         self,

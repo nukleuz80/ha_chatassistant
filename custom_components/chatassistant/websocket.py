@@ -23,7 +23,7 @@ from .const import (
     REMOTE_STATION_PREFIX,
     SNAPSHOT_MAX_BYTES,
 )
-from .friends import ROOM_ID_RE
+from .friends import ROOM_ID_RE, invite_qr
 from .session_manager import SessionManager
 from .snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_url
 from .stt_bridge import STTBridge
@@ -845,8 +845,8 @@ def ws_friends_list(
         vol.Optional("shared", default=False): cv.boolean,
     }
 )
-@callback
-def ws_friends_invite(
+@websocket_api.async_response
+async def ws_friends_invite(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Create a one-time invite code."""
@@ -858,6 +858,8 @@ def ws_friends_invite(
     except HomeAssistantError as err:
         connection.send_error(msg["id"], str(err), _FRIEND_ERRORS.get(str(err), str(err)))
         return
+    # The QR picture is drawn in the executor; it takes a few milliseconds
+    result["qr"] = await hass.async_add_executor_job(invite_qr, result["code"])
     connection.send_result(msg["id"], result)
 
 
