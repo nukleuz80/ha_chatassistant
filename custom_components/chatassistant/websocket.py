@@ -147,6 +147,29 @@ async def ws_register_station(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "chatassistant/rename",
+        vol.Required("station_id"): cv.string,
+        vol.Required("name"): vol.All(str, vol.Length(max=200)),
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_rename_station(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Rename a station without registering it again (keeps its events)."""
+    name = msg["name"].strip()[:64]
+    if not name:
+        connection.send_error(msg["id"], "invalid_name", "Name must not be empty")
+        return
+    success = _get_manager(hass).rename_station(msg["station_id"], name)
+    connection.send_result(msg["id"], {"success": success, "name": name})
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "chatassistant/subscribe_events",
         vol.Required("station_id"): str,
     }
@@ -602,6 +625,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     commands = [
         ws_register_station,
         ws_set_dnd,
+        ws_rename_station,
         ws_subscribe_events,
         ws_call_offer,
         ws_call_answer,

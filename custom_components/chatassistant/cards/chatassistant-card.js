@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.11.46
+ * Version: 2.11.47
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -246,6 +246,22 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
   });
 }
 
+// A readable default name per device instead of "Wandstation" on every
+// one of them (v2.11.47)
+function caDeviceName() {
+  const ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
+  const touchMac = /Macintosh/.test(ua) && typeof navigator !== 'undefined' && navigator.maxTouchPoints > 1;
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/iPad/.test(ua) || touchMac) return 'iPad';
+  if (/AmazonWebAppPlatform|Silk|KF[A-Z]{2,4}\b/.test(ua)) return /Echo|AEO/.test(ua) ? 'Echo Show' : 'Fire Tablet';
+  if (/Android/.test(ua)) return /Mobile/.test(ua) ? 'Android-Handy' : 'Android-Tablet';
+  if (/Windows/.test(ua)) return 'Windows-PC';
+  if (/Macintosh|Mac OS X/.test(ua)) return 'Mac';
+  if (/CrOS/.test(ua)) return 'Chromebook';
+  if (/Linux/.test(ua)) return 'Linux-PC';
+  return 'Station';
+}
+
 function safeGetStorage(key, fallback) {
   try {
     return (typeof window !== 'undefined' && window.localStorage && window.localStorage.getItem(key)) || fallback;
@@ -442,6 +458,17 @@ class SignalingClient {
     }
     this._unsubscribe = null;
     this._subscribed = false;
+  }
+
+  async rename(name) {
+    this._stationName = name;
+    if (this._hass && this._hass.connection) {
+      return this._hass.connection.sendMessagePromise({
+        type: 'chatassistant/rename',
+        station_id: this._stationId,
+        name,
+      });
+    }
   }
 
   async setDnd(enabled) {
@@ -2006,7 +2033,17 @@ class ChatAssistantCard extends HTMLElement {
     this._config = {};
     this._rendered = false;
     this._stationId = safeGetStorage('chatassistant_station_id', `station_${Math.random().toString(36).substring(2, 8)}`);
-    this._stationName = safeGetStorage('chatassistant_station_name', 'Wandstation');
+    // Own name of this device: set by hand (manual) or generated (auto).
+    // The old default "Wandstation" counts as not set (v2.11.47)
+    const storedName = safeGetStorage('chatassistant_station_name', '');
+    this._stationNameManual = safeGetStorage('chatassistant_station_name_manual', '') === '1';
+    if (!storedName || (storedName === 'Wandstation' && !this._stationNameManual)) {
+      this._stationName = caDeviceName();
+      this._stationNameAuto = true;
+    } else {
+      this._stationName = storedName;
+      this._stationNameAuto = safeGetStorage('chatassistant_station_name_auto', '') === '1';
+    }
 
     this._audioSynth = new AudioSynthesizer();
     this._signaling = null;
@@ -2064,7 +2101,6 @@ class ChatAssistantCard extends HTMLElement {
   static getStubConfig(hass) {
     return {
       title: 'ChatAssistant',
-      station_name: 'Wandstation',
       layout: 'detail',
     };
   }
@@ -2079,17 +2115,22 @@ class ChatAssistantCard extends HTMLElement {
     if (!config) throw new Error('Ungültige Konfiguration');
     this._config = {
       title: 'ChatAssistant',
-      station_name: 'Wandstation',
       layout: 'detail',
       ...config,
     };
     this._layout = this._config.layout || 'detail';
     if (this._config.station_id) this._stationId = this._config.station_id;
-    if (this._config.station_name) this._stationName = this._config.station_name;
+    // A name in the card setup applies to every device showing this
+    // dashboard: a name set by hand on the device wins over it
+    if (this._config.station_name && this._config.station_name !== 'Wandstation' && !this._stationNameManual) {
+      this._stationName = this._config.station_name;
+      this._stationNameAuto = false;
+    }
     if (this._transcription) this._transcription.configure(this._config.transcription || 'auto');
 
     safeSetStorage('chatassistant_station_id', this._stationId);
     safeSetStorage('chatassistant_station_name', this._stationName);
+    safeSetStorage('chatassistant_station_name_auto', this._stationNameAuto ? '1' : '');
 
     if (this._config.room_id) {
       this._roomId = this._config.room_id;
@@ -2251,9 +2292,77 @@ class ChatAssistantCard extends HTMLElement {
     this._updateView();
   }
 
+  // Generated names get a number when another station already uses the
+  // name; of two new stations only the one with the larger id gives way
+  _ensureUniqueName() {
+    if (!this._stationNameAuto || this._isRenaming) return;
+    const taken = new Set((this._stations || []).map((st) => (st.name || '').toLowerCase()));
+    const clash = (this._stations || []).some((st) =>
+      (st.name || '').toLowerCase() === this._stationName.toLowerCase() && st.station_id < this._stationId);
+    if (!clash) return;
+    const base = this._stationName.replace(/ \d+$/, '');
+    let n = 2;
+    while (taken.has(`${base} ${n}`.toLowerCase())) n += 1;
+    this._applyStationName(`${base} ${n}`, false);
+  }
+
+  _applyStationName(name, manual) {
+    this._stationName = name;
+    this._stationNameAuto = !manual;
+    if (manual) this._stationNameManual = true;
+    safeSetStorage('chatassistant_station_name', name);
+    safeSetStorage('chatassistant_station_name_auto', manual ? '' : '1');
+    if (manual) safeSetStorage('chatassistant_station_name_manual', '1');
+    if (this._signaling) {
+      this._signaling.rename(name).catch((err) =>
+        console.warn('[ChatAssistant] Rename failed:', err));
+    }
+    this._renderHeaderBadges();
+  }
+
+  // Tap the name chip: edit it in place
+  _startRename() {
+    const badge = this.shadowRoot.getElementById('stationBadge');
+    if (!badge || this._isRenaming) return;
+    this._isRenaming = true;
+    // A sibling, not inside the button: iOS does not focus inputs in buttons
+    const box = document.createElement('div');
+    box.className = 'station-rename';
+    badge.style.display = 'none';
+    badge.insertAdjacentElement('afterend', box);
+    box.innerHTML = `<input id="stationNameInput" class="station-name-input" maxlength="40"
+      aria-label="Name dieses Geräts" value="${this._escape(this._stationName)}">
+      <button id="stationNameSave" class="station-name-save" aria-label="Name speichern"><ha-icon icon="mdi:check"></ha-icon></button>`;
+    const input = this.shadowRoot.getElementById('stationNameInput');
+    const finish = (save) => {
+      if (!this._isRenaming) return;
+      this._isRenaming = false;
+      const name = (input.value || '').trim().slice(0, 40);
+      box.remove();
+      badge.style.display = '';
+      if (save && name && name !== this._stationName) {
+        this._applyStationName(name, true);
+      } else {
+        this._renderHeaderBadges();
+      }
+    };
+    input.onkeydown = (ev) => {
+      if (ev.key === 'Enter') finish(true);
+      else if (ev.key === 'Escape') finish(false);
+    };
+    input.onblur = () => setTimeout(() => finish(true), 150);
+    input.onclick = (ev) => ev.stopPropagation();
+    const save = box.querySelector('#stationNameSave');
+    save.onmousedown = (ev) => ev.preventDefault();
+    save.onclick = (ev) => { ev.stopPropagation(); finish(true); };
+    input.focus();
+    input.select();
+  }
+
   _renderHeaderBadges() {
     const badgeEl = this.shadowRoot.getElementById('stationBadge');
-    if (badgeEl) badgeEl.innerHTML = `<ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._stationName)}`;
+    if (badgeEl) badgeEl.setAttribute('aria-label', `Name dieses Geräts: ${this._stationName}, antippen zum Ändern`);
+    if (badgeEl) badgeEl.innerHTML = `<ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._stationName)} <ha-icon class="ca-i station-edit" icon="mdi:pencil"></ha-icon>`;
     const dndBtn = this.shadowRoot.getElementById('btnToggleDnd');
     if (dndBtn) {
       const dndText = this._isDnd ? 'Nicht stören an' : 'Nicht stören aus';
@@ -2387,6 +2496,7 @@ class ChatAssistantCard extends HTMLElement {
         }
         if (event.stations) {
           this._stations = event.stations.filter((s) => s.station_id !== this._stationId);
+          this._ensureUniqueName();
         }
         // Also sent after a reconnect, possibly mid-call: keep the call view (v2.11.40)
         if (!this._call) this._updateView();
@@ -2394,6 +2504,7 @@ class ChatAssistantCard extends HTMLElement {
 
       case 'stations_updated':
         this._stations = (event.stations || []).filter((s) => s.station_id !== this._stationId);
+        this._ensureUniqueName();
         // The call views do not show the station list; rebuilding them would
         // close the chat, drop a half-typed message and blank the videos.
         // The list is redrawn when the call ends (v2.11.37)
@@ -3316,7 +3427,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.11.46',
+      version: '2.11.47',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -3733,6 +3844,36 @@ class ChatAssistantCard extends HTMLElement {
             padding: 4px 12px;
             border-radius: var(--ca-r-lg);
             color: var(--ca-subtext);
+            border: none;
+            font-family: inherit;
+            min-height: 32px;
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            cursor: pointer;
+          }
+          .station-edit { opacity: 0.6; --mdc-icon-size: 14px; }
+          .station-rename { display: inline-flex; align-items: center; gap: 6px; }
+          .station-name-input {
+            width: 9em;
+            font: inherit;
+            color: var(--primary-text-color);
+            background: var(--card-background-color);
+            border: 1px solid var(--primary-color);
+            border-radius: 8px;
+            padding: 4px 6px;
+          }
+          .station-name-save {
+            border: none;
+            background: var(--primary-color);
+            color: var(--text-primary-color, #fff);
+            border-radius: 50%;
+            width: 32px;
+            height: 32px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
           }
 
           .station-list {
@@ -4691,7 +4832,7 @@ class ChatAssistantCard extends HTMLElement {
               <button id="btnToggleDnd" class="chip-btn ${this._isDnd ? 'dnd-active' : ''}" title="Bitte nicht stören (Ruhemodus)" aria-label="${this._isDnd ? 'Nicht stören an' : 'Nicht stören aus'}">
                 ${this._isDnd ? '<ha-icon icon="mdi:bell-sleep"></ha-icon><span class="dnd-label">Nicht stören an</span>' : '<ha-icon icon="mdi:bell-ring-outline"></ha-icon><span class="dnd-label">Nicht stören aus</span>'}
               </button>
-              <div class="station-badge" id="stationBadge"><ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._stationName)}</div>
+              <button class="station-badge" id="stationBadge" title="Name dieses Geräts ändern" aria-label="Name dieses Geräts: ${this._escape(this._stationName)}, antippen zum Ändern"><ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._stationName)} <ha-icon class="ca-i station-edit" icon="mdi:pencil"></ha-icon></button>
             </div>
           </div>
 
@@ -5403,6 +5544,8 @@ class ChatAssistantCard extends HTMLElement {
       if (btnDnd) {
         btnDnd.onclick = () => this._toggleDnd();
       }
+      const badgeBtn = this.shadowRoot.getElementById('stationBadge');
+      if (badgeBtn) badgeBtn.onclick = () => this._startRename();
 
       const btnOpenAudio = this.shadowRoot.getElementById('btnOpenAudioModal');
       if (btnOpenAudio) {
@@ -7205,7 +7348,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.11.46 geladen ',
+    '%c CHATASSISTANT %c v2.11.47 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.47] - 2026-12-02
+
+### 🎨 Usability
+* **Unique device names:** Every device used to be called "Wandstation". Now each device names itself after its kind (iPhone, iPad, Windows-PC, Mac, Android phone, Echo Show …) and gets a number when the name is taken.
+* **Change the name on the card:** Tapping the name at the top right opens an input field; the name applies to this device only and reaches all stations at once (new command `chatassistant/rename`, no re-registration).
+
+---
+
 ## [2.11.46] - 2026-12-02
 
 ### 🐛 Bug fixes

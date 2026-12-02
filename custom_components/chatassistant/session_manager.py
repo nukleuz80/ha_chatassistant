@@ -245,6 +245,16 @@ class SessionManager:
             return True
         return False
 
+    def rename_station(self, station_id: str, name: str) -> bool:
+        """Give a local station a new display name."""
+        station = self._stations.get(station_id)
+        if station is None or station.is_remote:
+            return False
+        station.name = name
+        self.broadcast_station_list()
+        _LOGGER.debug("Station %s renamed to %s", station_id, name)
+        return True
+
     async def async_send_push_notification(
         self, caller_name: str, callee_id: str, session_id: str, call_mode: str
     ) -> None:

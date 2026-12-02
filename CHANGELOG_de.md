@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.47] - 2026-12-02
+
+### 🎨 Bedienung
+* **Eindeutige Gerätenamen:** Bisher hieß jedes Gerät „Wandstation“. Jetzt benennt sich jedes Gerät selbst nach seiner Art (iPhone, iPad, Windows-PC, Mac, Android-Handy, Echo Show …) und bekommt eine Nummer, wenn der Name schon vergeben ist.
+* **Namen auf der Karte ändern:** Antippen des Namens oben rechts öffnet ein Eingabefeld; der Name gilt nur für dieses Gerät und wird sofort an alle Stationen verteilt (neuer Befehl `chatassistant/rename`, ohne Neuanmeldung).
+
+---
+
 ## [2.11.46] - 2026-12-02
 
 ### 🐛 Fehlerbehebung
