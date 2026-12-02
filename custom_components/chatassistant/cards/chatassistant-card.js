@@ -10,6 +10,33 @@ const CA_ICON_URL = '/chatassistant_card/icon.svg';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+// Room codes are the only secret of a room: ~59 random bits from the
+// browser's crypto source, without look-alike characters
+function caRoomCode() {
+  const abc = 'abcdefghjkmnpqrstuvwxyz23456789';
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  const chars = [...bytes].map((b) => abc[b % abc.length]).join('');
+  return `ca-${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8)}`;
+}
+
+// Copy text; without a secure context (plain http) show it for copying by hand
+async function caCopy(root, text, what = 'Text') {
+  try {
+    if (!navigator.clipboard || !window.isSecureContext) throw new Error('no clipboard');
+    await navigator.clipboard.writeText(text);
+    caToast(root, `${what} kopiert.`, 'success', 2500);
+  } catch (err) {
+    await caDialog(root, {
+      title: `${what} kopieren`,
+      message: 'Der Browser erlaubt hier kein automatisches Kopieren. Bitte markieren und kopieren:',
+      pre: text,
+      confirmText: 'Fertig',
+      cancelText: null,
+    });
+  }
+}
+
 // Why a call did not happen, in words instead of signaling codes
 function caRejectText(reason) {
   const texts = {
@@ -4672,9 +4699,7 @@ class ChatAssistantCard extends HTMLElement {
       const copyBtn = this.shadowRoot.getElementById('btnCopyUrl');
       if (copyBtn) {
         copyBtn.onclick = () => {
-          navigator.clipboard.writeText(this._myNabuUrl || '');
-          copyBtn.innerText = 'Kopiert!';
-          setTimeout(() => { if (copyBtn) copyBtn.innerText = 'Kopieren'; }, 2000);
+          caCopy(this.shadowRoot, this._myNabuUrl || '', 'Adresse');
         };
       }
 
@@ -4708,7 +4733,7 @@ class ChatAssistantCard extends HTMLElement {
       if (btnGenRoom) {
         btnGenRoom.onclick = () => {
           const inp = this.shadowRoot.getElementById('inputRoomId');
-          if (inp) inp.value = 'ca-' + Math.random().toString(36).substring(2, 8);
+          if (inp) inp.value = caRoomCode();
         };
       }
 
@@ -4733,9 +4758,7 @@ class ChatAssistantCard extends HTMLElement {
           const myRole = this._roomClient ? this._roomClient._role : (safeGetStorage(`ca_role_${code}`, '1'));
           const friendRole = myRole === '1' ? '2' : '1';
           const inviteText = `Hallo! Lass uns privat über Home Assistant ChatAssistant telefonieren.\nRaum-Code: ${code}\n(Ich nutze Rolle ${myRole}, bitte stelle bei dir Rolle ${friendRole} ein!)`;
-          navigator.clipboard.writeText(inviteText);
-          btnCopyInv.innerText = '✅ Kopiert!';
-          setTimeout(() => { if (btnCopyInv) btnCopyInv.innerText = '📋 Einladung kopieren'; }, 2000);
+          caCopy(this.shadowRoot, inviteText, 'Einladung');
         };
       }
 
@@ -4753,6 +4776,10 @@ class ChatAssistantCard extends HTMLElement {
           this._isRoomModalOpen = false;
           this._initRoomClient();
           this._updateView();
+          if (newRoomId && newRoomId.length < 10) {
+            // Short codes are easy to guess on the public relay
+            caToast(this.shadowRoot, 'Kurzer Raum-Code: Fremde könnten ihn erraten. Mit „Neu“ entsteht ein sicherer Code.', 'info', 7000);
+          }
         };
       }
 
