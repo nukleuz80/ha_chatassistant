@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.13] - 2026-12-02
+
+### 🐛 Fehlerbehebung
+* **Anrufverlauf ging verloren:** Endete ein Gespräch, bevor das Besucherfoto auf dem Server lag, landete das Foto zusätzlich als Kopie im Browser-Speicher, und diese Kopie wurde nie wieder entfernt. Nach einigen Dutzend Anrufen war der Speicher voll (etwa 5 MB), und neue Anrufe fehlten nach dem Neuladen ohne jeden Hinweis.
+  * Die Kopie fällt jetzt weg, sobald der Server das Foto hat.
+  * Ist der Speicher trotzdem voll, entfernt die Karte zuerst die ältesten Foto-Kopien, damit der Verlauf erhalten bleibt.
+
+---
+
 ## [2.11.12] - 2026-12-02
 
 ### 🔒 Datenschutz

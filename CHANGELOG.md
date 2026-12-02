@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.13] - 2026-12-02
+
+### 🐛 Bug fixes
+* **Call history got lost:** when a call ended before the visitor photo reached the server, the photo was also kept as a copy in browser storage, and that copy was never removed. After a few dozen calls the storage (about 5 MB) was full and new calls were missing after a reload, without any notice.
+  * The copy is now dropped as soon as the server has the photo.
+  * If the storage is full anyway, the card removes the oldest photo copies first so the history is kept.
+
+---
+
 ## [2.11.12] - 2026-12-02
 
 ### 🔒 Privacy

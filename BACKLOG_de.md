@@ -50,6 +50,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Bedienung** | **Dienste übersetzt, Meldung bei zu langen Nachrichten** | Fehlersuche | `v2.11.10` | ✅ Erledigt |
 | **P2 – Design** | **Dialoge im hellen Design lesbar (Schließen-X, Flächen)** | Fehlersuche | `v2.11.11` | ✅ Erledigt |
 | **P1 – Datenschutz** | **Kein Transkript im Bus-Ereignis (Recorder), echte Entitäts-IDs in der Doku** | Fehlersuche | `v2.11.12` | ✅ Erledigt |
+| **P1 – Fehler** | **Anrufverlauf übersteht vollen Browser-Speicher** | Fehlersuche | `v2.11.13` | ✅ Erledigt |
 | **P2 – Transkription** | **Zustimmung vor dem Mitschreiben** | Beide Seiten stimmen zu, bevor transkribiert wird (Idee aus Antigravitys Entwurf) | – | 📋 Offen |
 | **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔴 Offen |
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |
