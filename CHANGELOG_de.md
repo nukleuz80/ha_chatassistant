@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.41] - 2026-12-02
+
+### 🎨 Bedienung
+* **Neue Chat-Nachrichten im Gespräch sichtbar:** Schickte die Gegenseite während eines Gesprächs eine Nachricht oder ein Foto, während der Chat zu war, bekam man davon nichts mit. Jetzt zeigt der Chat-Knopf einen roten Zähler (bis „9+“), den Screenreader als „2 neue Nachrichten“ vorlesen; beim Öffnen verschwindet er.
+* Wurde die Gesprächsansicht doch einmal neu aufgebaut, bleibt ein offener Chat jetzt offen (vorher brauchte der Knopf danach zwei Klicks).
+
+---
+
 ## [2.11.40] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen

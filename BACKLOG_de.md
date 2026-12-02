@@ -78,6 +78,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P3 – Fehler** | **Schnappschuss und späte Zusammenfassung bauen das Gespräch nicht mehr neu auf** | Fehlersuche | `v2.11.38` | ✅ Erledigt |
 | **P2 – Fehler** | **Konferenz-Kacheln einzeln aktualisieren statt Neuaufbau** | Fehlersuche | `v2.11.39` | ✅ Erledigt |
 | **P3 – Fehler** | **Wiederverbinden im Gespräch baut die Ansicht nicht mehr neu auf** | Fehlersuche | `v2.11.40` | ✅ Erledigt |
+| **P3 – Bedienung** | **Zähler für neue Chat-Nachrichten im Gespräch** | Bedienung | `v2.11.41` | ✅ Erledigt |
 | **P2 – Transkription** | **Zustimmung vor dem Mitschreiben** | Beide Seiten stimmen zu, bevor transkribiert wird (Idee aus Antigravitys Entwurf) | – | 📋 Offen |
 | **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔴 Offen |
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |

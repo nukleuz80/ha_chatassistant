@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.41] - 2026-12-02
+
+### 🎨 Usability
+* **New chat messages visible during a call:** if the other side sent a message or photo during a call while the chat was closed, you never noticed. The chat button now shows a red counter (up to "9+"), read by screen readers as "2 neue Nachrichten"; it disappears when you open the chat.
+* If the call view is rebuilt after all, an open chat now stays open (before, the button needed two clicks afterwards).
+
+---
+
 ## [2.11.40] - 2026-12-02
 
 ### 🐛 Bug fixes
