@@ -3216,25 +3216,42 @@ class ChatAssistantCard extends HTMLElement {
     return station ? (station.name || station.station_name || '') : '';
   }
 
+  // Mute/camera buttons always drawn from the real state, so a re-render
+  // (chat opened, station list update) cannot show a muted mic as on (v2.11.36)
+  _muteBtnHtml() {
+    const label = this._isMuted ? 'Mikrofon ist stumm – einschalten' : 'Mikrofon stummschalten';
+    return `<button class="circle-btn ${this._isMuted ? 'off' : ''}" id="btnMute" title="${label}" aria-label="${label}" aria-pressed="${this._isMuted}"><ha-icon icon="mdi:${this._isMuted ? 'microphone-off' : 'microphone'}"></ha-icon></button>`;
+  }
+
+  _cameraBtnHtml() {
+    const label = this._isVideoDisabled ? 'Kamera ist aus – einschalten' : 'Kamera ausschalten';
+    return `<button class="circle-btn ${this._isVideoDisabled ? 'off' : ''}" id="btnCamera" title="${label}" aria-label="${label}" aria-pressed="${this._isVideoDisabled}"><ha-icon icon="mdi:${this._isVideoDisabled ? 'video-off' : 'video'}"></ha-icon></button>`;
+  }
+
+  // Update the live button in place (keeps its click handler and focus)
+  _swapCallButton(id, html) {
+    const btn = this.shadowRoot.getElementById(id);
+    if (!btn) return;
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    const fresh = tpl.content.firstElementChild;
+    for (const attr of ['class', 'title', 'aria-label', 'aria-pressed']) {
+      btn.setAttribute(attr, fresh.getAttribute(attr));
+    }
+    btn.innerHTML = fresh.innerHTML;
+  }
+
   _toggleMute() {
     this._isMuted = !this._isMuted;
     if (this._webrtc) this._webrtc.toggleMicrophone(this._isMuted);
     if (this._transcription) this._transcription.setMuted(this._isMuted);
-    const btn = this.shadowRoot.getElementById('btnMute');
-    if (btn) {
-      btn.innerHTML = `<ha-icon icon="mdi:${this._isMuted ? 'microphone-off' : 'microphone'}"></ha-icon>`;
-      btn.classList.toggle('off', this._isMuted);
-    }
+    this._swapCallButton('btnMute', this._muteBtnHtml());
   }
 
   _toggleVideo() {
     this._isVideoDisabled = !this._isVideoDisabled;
     if (this._webrtc) this._webrtc.toggleCamera(this._isVideoDisabled);
-    const btn = this.shadowRoot.getElementById('btnCamera');
-    if (btn) {
-      btn.innerHTML = `<ha-icon icon="mdi:${this._isVideoDisabled ? 'video-off' : 'video'}"></ha-icon>`;
-      btn.classList.toggle('off', this._isVideoDisabled);
-    }
+    this._swapCallButton('btnCamera', this._cameraBtnHtml());
   }
 
   _toggleChat() {
@@ -5229,8 +5246,8 @@ class ChatAssistantCard extends HTMLElement {
             <div class="subtitles-box" id="subtitlesContainer"></div>
 
             <div class="action-bar">
-              <button class="circle-btn" id="btnMute" title="Mikrofon stummschalten" aria-label="Mikrofon stummschalten"><ha-icon icon="mdi:microphone"></ha-icon></button>
-              <button class="circle-btn" id="btnCamera" title="Kamera ein/aus" aria-label="Kamera ein/aus"><ha-icon icon="mdi:video"></ha-icon></button>
+              ${this._muteBtnHtml()}
+              ${this._cameraBtnHtml()}
               <button class="circle-btn" id="btnSnapshot" title="Schnappschuss aufnehmen & archivieren" aria-label="Schnappschuss aufnehmen & archivieren"><ha-icon icon="mdi:camera-iris"></ha-icon></button>
               ${this._config.door_entity ? `
                 <button class="circle-btn door-btn" id="btnDoorUnlock" title="Haustür öffnen" aria-label="Haustür öffnen"><ha-icon icon="mdi:lock-open-variant-outline"></ha-icon></button>
@@ -5274,9 +5291,9 @@ class ChatAssistantCard extends HTMLElement {
             <div class="subtitles-box" id="subtitlesContainer"></div>
 
             <div class="action-bar">
-              <button class="circle-btn" id="btnMute" title="Mikrofon stummschalten" aria-label="Mikrofon stummschalten"><ha-icon icon="mdi:microphone"></ha-icon></button>
+              ${this._muteBtnHtml()}
               ${this._call.mode === 'video' ? `
-                <button class="circle-btn" id="btnCamera" title="Kamera ein/aus" aria-label="Kamera ein/aus"><ha-icon icon="mdi:video"></ha-icon></button>
+                ${this._cameraBtnHtml()}
                 <button class="circle-btn" id="btnSnapshot" title="Schnappschuss aufnehmen & archivieren" aria-label="Schnappschuss aufnehmen & archivieren"><ha-icon icon="mdi:camera-iris"></ha-icon></button>
               ` : ''}
               ${this._config.door_entity ? `
