@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.20] - 2026-12-02
+
+### 🎨 Design
+* **Checkboxes in the theme colour:** checkboxes and sliders in the card (e.g. "Microphone & sound settings") use the primary colour of the Home Assistant theme instead of the browser's blue.
+
+---
+
 ## [2.11.19] - 2026-12-02
 
 ### 🎨 Usability

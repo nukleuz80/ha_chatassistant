@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.20] - 2026-12-02
+
+### 🎨 Design
+* **Häkchen in Theme-Farbe:** Kontrollkästchen und Regler in der Karte (z. B. „Mikrofon & Ton einstellen“) nehmen die Hauptfarbe des Home-Assistant-Themes an statt des Browser-Blaus.
+
+---
+
 ## [2.11.19] - 2026-12-02
 
 ### 🎨 Bedienung
