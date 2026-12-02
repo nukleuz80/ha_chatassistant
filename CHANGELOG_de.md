@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.32] - 2026-12-02
+
+### 🐛 Fehlerbehebungen
+* **Gespräch hing nach Verbindungsabbruch:** Brach bei einem Einzelgespräch die Audio-/Videoverbindung dauerhaft ab (Tablet abgestürzt, WLAN weg, Router gewechselt), blieb die Gesprächsansicht mit stehendem Bild offen – bei Raum-Code-Gesprächen sogar für immer, weil dort kein Server mitbekommt, dass die Gegenseite weg ist. Jetzt beendet die Karte das Gespräch nach der Schonfrist für kurze WLAN-Aussetzer (gut 15 s) und meldet „Verbindung zu … abgebrochen.“
+
+---
+
 ## [2.11.31] - 2026-12-02
 
 ### 🎨 Bedienung

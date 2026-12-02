@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.32] - 2026-12-02
+
+### 🐛 Bug fixes
+* **Call stuck after the connection broke:** when the audio/video connection of a 1:1 call broke down for good (tablet crashed, Wi-Fi gone, router changed), the call view stayed open with a frozen picture – for room-code calls even forever, since no server notices the other side is gone. The card now ends the call after the grace time for short Wi-Fi hiccups (about 15 s) and says "Verbindung zu … abgebrochen."
+
+---
+
 ## [2.11.31] - 2026-12-02
 
 ### 🎨 Usability

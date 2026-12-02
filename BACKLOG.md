@@ -69,6 +69,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Bug** | **Station list and house conference cut off on phones** | Bug hunt | `v2.11.29` | ✅ Done |
 | **P2 – Bug** | **History and tabs on phones** | Bug hunt | `v2.11.30` | ✅ Done |
 | **P2 – Usability** | **Notice when the other side hangs up or drops** | Bug hunt | `v2.11.31` | ✅ Done |
+| **P1 – Bug** | **Call stuck after the connection broke (room code especially)** | Bug hunt | `v2.11.32` | ✅ Done |
 | **P2 – Transcription** | **Consent before transcribing** | Both sides agree before the call is transcribed (idea from Antigravity's draft) | – | 📋 Open |
 | **P2 – Transcription** | **Test transcription on real devices** | Captions in the Android/iOS app, Firefox and on the wall tablet in a real call (echo, volume, latency) | – | 🔴 Open |
 | **P3 – Messenger** | **Matrix: encrypted rooms** | E2EE with a crypto store (vodozemac/matrix-nio), device verification | – | 🔴 Open |
