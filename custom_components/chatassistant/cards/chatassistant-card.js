@@ -2423,7 +2423,7 @@ class ChatAssistantCard extends HTMLElement {
           const targetCall = recent.find((h) => h.peerName && (h.peerName === caller || caller.includes(h.peerName) || h.peerName.includes(caller))) || recent[0];
           if (targetCall) {
             targetCall.summary = event.summary;
-            safeSetStorage('chatassistant_call_history', JSON.stringify(this._callHistory));
+            this._persistHistory();
             this._updateView();
           }
         }
@@ -2811,7 +2811,7 @@ class ChatAssistantCard extends HTMLElement {
       };
       this._callHistory = [item, ...history].slice(0, 50);
     }
-    safeSetStorage('chatassistant_call_history', JSON.stringify(this._callHistory));
+    this._persistHistory();
     if (!this._call) this._updateView();
   }
 
@@ -2828,7 +2828,7 @@ class ChatAssistantCard extends HTMLElement {
         : 'Protokoll konnte nicht geladen werden.', 'error');
       if (gone) {
         item.transcriptFile = null;
-        safeSetStorage('chatassistant_call_history', JSON.stringify(this._callHistory));
+        this._persistHistory();
         this._updateView();
       }
       return;
@@ -2856,6 +2856,31 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
+  // Saves the call history; inline photos (base64) can outgrow the browser's
+  // storage, so on a full quota they are dropped, oldest first
+  _persistHistory() {
+    const list = this._callHistory || [];
+    const save = (items) => {
+      try {
+        window.localStorage.setItem('chatassistant_call_history', JSON.stringify(items));
+        return true;
+      } catch (e) {
+        return false;
+      }
+    };
+    if (typeof window === 'undefined' || !window.localStorage || save(list)) return;
+    const slim = list.map((h) => ({ ...h }));
+    for (let i = slim.length - 1; i >= 0; i -= 1) {
+      if (!slim[i].snapshotData) continue;
+      slim[i].snapshotData = null;
+      if (save(slim)) {
+        this._callHistory = slim;
+        return;
+      }
+    }
+    console.warn('[ChatAssistant] Call history could not be saved (browser storage full).');
+  }
+
   _addCallHistory(peerName, mode, status, duration = 0, snapUrl = null, snapData = null) {
     const callId = `call_${Date.now()}`;
     this._activeCallHistoryId = callId;
@@ -2872,7 +2897,7 @@ class ChatAssistantCard extends HTMLElement {
       snapshotData: resolvedData,
     };
     this._callHistory = [item, ...(this._callHistory || [])].slice(0, 50);
-    safeSetStorage('chatassistant_call_history', JSON.stringify(this._callHistory));
+    this._persistHistory();
     this._currentCallSnapshot = null;
     this._currentCallSnapshotUrl = null;
   }
@@ -2913,7 +2938,8 @@ class ChatAssistantCard extends HTMLElement {
             const found = this._callHistory.find((h) => h.id === this._activeCallHistoryId);
             if (found) {
               found.snapshotUrl = res.url;
-              safeSetStorage('chatassistant_call_history', JSON.stringify(this._callHistory));
+              found.snapshotData = null; // the server copy replaces the inline one
+              this._persistHistory();
               this._updateView();
             }
           }
@@ -2939,7 +2965,7 @@ class ChatAssistantCard extends HTMLElement {
     }
     item.snapshotUrl = null;
     item.snapshotData = null;
-    safeSetStorage('chatassistant_call_history', JSON.stringify(this._callHistory));
+    this._persistHistory();
     this._activeSnapshotModal = null;
     this._updateView();
   }
