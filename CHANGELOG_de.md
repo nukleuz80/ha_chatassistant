@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.21.0] - 2026-12-02
+
+### ✨ Medien, Dokumente und Links eines Chats
+* Neuer Knopf im Chat-Kopf (Bilder-Symbol) öffnet die Übersicht wie bei WhatsApp: Reiter **Medien** (Fotos und Videos als Raster), **Dokumente** (Dateien und Audio mit Größe und Datum) und **Links** (Seitentitel, Adresse, Textausschnitt), jeweils nach Monaten gruppiert.
+* Foto oder Video antippen öffnet das Vollbild: wischen oder Pfeiltasten zum Blättern, Herunterladen, „Im Chat zeigen“ springt an die Stelle im Verlauf. Auch bei Dokumenten und Links gibt es „Im Chat zeigen“.
+* Vorschaubilder werden erst geladen, wenn sie ins Bild scrollen; ältere Einträge kommen beim Scrollen nach.
+* Telegram filtert direkt auf dem Server (ganzer Verlauf). WhatsApp, Signal, Matrix und Discord durchsuchen pro Schritt bis zu 1000 Nachrichten; „Weiter suchen“ geht weiter zurück.
+
+---
+
 ## [2.20.1] - 2026-12-02
 
 ### 🧹 Code aufgeräumt

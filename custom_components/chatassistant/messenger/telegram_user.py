@@ -434,6 +434,36 @@ class TelegramUserModule(MessengerModule):
         messages = await client.get_messages(entity, limit=limit, max_id=max_id)
         return await self._dicts(entity, list(reversed(messages)), chat_id)
 
+    async def async_list_media(
+        self, chat_id: str, kind: str, limit: int, before: int | str | None
+    ) -> dict[str, Any]:
+        """Media, files or links of a chat, filtered on the Telegram server."""
+        from telethon.tl import types
+
+        filters = {
+            "media": types.InputMessagesFilterPhotoVideo,
+            "docs": types.InputMessagesFilterDocument,
+            "links": types.InputMessagesFilterUrl,
+        }
+        if kind not in filters:
+            raise MessengerError("Unknown media kind")
+        client = self._require_client()
+        entity = await self._entity(chat_id)
+        try:
+            max_id = int(before or 0)
+        except (TypeError, ValueError) as err:
+            raise MessengerError("Invalid cursor") from err
+        messages = await client.get_messages(
+            entity, limit=limit, max_id=max_id, filter=filters[kind]()
+        )
+        items = await self._dicts(entity, list(messages), chat_id)
+        full = bool(messages) and len(messages) >= limit
+        return {
+            "items": items,
+            "next": messages[-1].id if full else None,
+            "scanned": len(items),
+        }
+
     async def async_search(
         self, chat_id: str, query: str, limit: int
     ) -> list[dict[str, Any]]:

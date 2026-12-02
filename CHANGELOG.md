@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.21.0] - 2026-12-02
+
+### ✨ Media, documents and links of a chat
+* New button in the chat header (pictures icon) opens an overview like in WhatsApp: tabs **Media** (photos and videos as a grid), **Documents** (files and audio with size and date) and **Links** (page title, address, text snippet), grouped by month.
+* Tapping a photo or video opens a full-screen viewer: swipe or arrow keys to browse, download, "Show in chat" jumps to the message. Documents and links have "Show in chat" too.
+* Thumbnails load only when they scroll into view; older entries load while scrolling.
+* Telegram filters on the server (whole history). WhatsApp, Signal, Matrix and Discord scan up to 1000 messages per step; "Search further" goes further back.
+
+---
+
 ## [2.20.1] - 2026-12-02
 
 ### 🧹 Code tidied up

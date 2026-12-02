@@ -15,7 +15,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import DOMAIN, SIGNAL_MESSENGER_EVENT
 from .messenger import MessengerHub
-from .messenger.base import MessengerError
+from .messenger.base import MEDIA_KINDS, MessengerError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -181,6 +181,35 @@ async def ws_search(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "chatassistant/messenger/media",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): str,
+        vol.Required("kind"): vol.In(MEDIA_KINDS),
+        vol.Optional("limit", default=60): vol.All(int, vol.Range(min=1, max=100)),
+        vol.Optional("before"): vol.Any(
+            vol.All(int, vol.Range(min=1)), vol.All(str, vol.Length(max=200))
+        ),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_media(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Photos/videos, files or links of one chat, newest first (v2.21.0)."""
+    module = _hub(hass).get(msg["module"])
+    result = await asyncio.wait_for(
+        module.async_list_media(
+            msg["chat_id"], msg["kind"], msg["limit"], msg.get("before")
+        ),
+        60,
+    )
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "chatassistant/messenger/mark_read",
         vol.Required("module"): str,
         vol.Required("chat_id"): str,
@@ -259,6 +288,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_messages,
         ws_send,
         ws_search,
+        ws_media,
         ws_mark_read,
         ws_qr,
         ws_new_chat,

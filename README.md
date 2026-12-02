@@ -5,7 +5,7 @@
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
 **Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.20.1-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.21.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
@@ -224,6 +224,7 @@ Works for all messengers (for Matrix only in unencrypted rooms):
 * **🎤 Voice message:** with an empty input the send button becomes a microphone. Tap to record, ➤ sends, 🗑️ discards (max. 5 minutes). Home Assistant converts the recording with ffmpeg (Opus for Telegram/WhatsApp, AAC for Signal) so it shows up as a real voice message. The microphone needs HTTPS or the Companion app.
 * **Received media:** voice messages, audio and videos play right in the chat (▶), files can be downloaded (⬇). Files a browser could execute are only offered as download.
 * **↩ Reply:** tap ↩ next to a message (desktop: double-click). Quotes are clickable and jump to the original message.
+* **🖼️ Media, documents, links (since v2.21.0):** the pictures button in the chat header opens an overview like in WhatsApp with three tabs, grouped by month. Photos/videos in a full-screen viewer with swipe, arrow keys and download; "Show in chat" jumps to the message. Telegram filters on the server, the other messengers scan up to 1000 messages per step.
 * **🔍 Search:** in the chat header; tapping a hit jumps to that point in the history, "↓ Latest" goes back. Telegram searches the whole history on the server, WhatsApp the last 1000 messages, Signal the locally stored history.
 
 ### Chat during a call: photos, videos, voice messages (since v2.12.0)

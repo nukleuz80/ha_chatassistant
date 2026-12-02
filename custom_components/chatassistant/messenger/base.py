@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+import re
 from typing import Any
 
 STATUS_STARTING = "starting"
@@ -11,6 +12,27 @@ STATUS_CONNECTED = "connected"
 STATUS_UNAUTHORIZED = "unauthorized"
 STATUS_ERROR = "error"
 STATUS_STOPPED = "stopped"
+
+
+# Shared media view of a chat (v2.21.0), like "Media, links and docs" in WhatsApp
+MEDIA_KINDS = ("media", "docs", "links")
+MEDIA_PAGE = 100  # messages fetched per step while scanning a chat
+MEDIA_SCAN_MAX = 1000  # messages scanned per request at most
+_URL_RE = re.compile(r"https?://[^\s<>\"]+")
+
+
+def message_in_media_kind(message: dict[str, Any], kind: str) -> bool:
+    """Whether a message belongs to the media, docs or links view."""
+    media = message.get("media")
+    if kind == "media":
+        return media in ("photo", "video")
+    if kind == "docs":
+        return media in ("document", "audio")
+    if kind == "links":
+        if message.get("link") or message.get("links"):
+            return True
+        return bool(_URL_RE.search(str(message.get("text") or "")))
+    return False
 
 
 class MessengerError(Exception):
@@ -124,6 +146,43 @@ class MessengerModule(ABC):
     ) -> list[dict[str, Any]]:
         """Return messages of a chat containing the text, newest first."""
         raise MessengerError(f"{self.name} cannot search")
+
+    async def async_list_media(
+        self, chat_id: str, kind: str, limit: int, before: int | str | None
+    ) -> dict[str, Any]:
+        """Return photos/videos, files or links of a chat, newest first.
+
+        Generic version: pages through the history with async_get_messages and
+        keeps the matching messages. Modules with a server-side filter override
+        it. Result: {"items", "next" (pass as ``before`` for more, None when
+        the chat start is reached), "scanned"}. Whole pages are kept, so a
+        result may hold a few more items than ``limit``; a chat that ends
+        with a short page costs one extra empty request.
+        """
+        items: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        scanned = 0
+        cursor = before
+        while scanned < MEDIA_SCAN_MAX:
+            page = await self.async_get_messages(chat_id, MEDIA_PAGE, cursor)
+            # Some gateways repeat the oldest message of the previous page
+            # (WhatsApp filters by timestamp, inclusive)
+            fresh = [m for m in page if str(m.get("id")) not in seen]
+            if not fresh:
+                return {"items": items, "next": None, "scanned": scanned}
+            seen.update(str(m.get("id")) for m in fresh)
+            scanned += len(fresh)
+            items.extend(
+                m for m in reversed(fresh) if message_in_media_kind(m, kind)
+            )
+            oldest = page[0]
+            older = oldest.get("cursor", oldest.get("id"))
+            if older is None or older == cursor:
+                return {"items": items, "next": None, "scanned": scanned}
+            cursor = older
+            if len(items) >= limit:
+                break
+        return {"items": items, "next": cursor, "scanned": scanned}
 
     @abstractmethod
     async def async_mark_read(self, chat_id: str) -> None:

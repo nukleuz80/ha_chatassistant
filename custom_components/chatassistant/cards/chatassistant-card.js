@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.20.1
+ * Version: 2.21.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -4029,7 +4029,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.20.1',
+      version: '2.21.0',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -7547,6 +7547,47 @@ function caMsgAvatarColor(name) {
   return `hsl(${Math.abs(hash) % 360}, 55%, 45%)`;
 }
 
+// ---- chat media view: "Medien, Links und Dokumente" like WhatsApp (v2.21.0)
+const CA_GALLERY_TABS = [
+  { kind: 'media', label: 'Medien', empty: 'Keine Fotos oder Videos' },
+  { kind: 'docs', label: 'Dokumente', empty: 'Keine Dokumente' },
+  { kind: 'links', label: 'Links', empty: 'Keine Links' },
+];
+
+/** Month heading for the media view: "Dieser Monat", "November", "Dezember 2025". */
+function caMsgMonthLabel(iso) {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Älter';
+  const now = new Date();
+  if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) return 'Dieser Monat';
+  return d.toLocaleDateString('de-DE', { month: 'long', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+}
+
+/** All safe links of a message: preview, text entities and plain URLs, without doubles. */
+function caMsgLinksOf(m) {
+  const urls = [];
+  const add = (u) => { const url = caMsgSafeUrl(u); if (url && /^https?:/i.test(url) && !urls.includes(url)) urls.push(url); };
+  if (m && m.link) add(m.link.url);
+  (Array.isArray(m && m.links) ? m.links : []).forEach((l) => add(l && l.url));
+  String((m && m.text) || '').replace(/https?:\/\/[^\s<>"]+/g, (u) => { add(u.replace(/[.,;:!?)\]}'"»]+$/, '')); return u; });
+  return urls;
+}
+
+function caMsgHost(url) {
+  try { return new URL(url).hostname.replace(/^www\./, ''); } catch (err) { return ''; }
+}
+
+function caMsgFileIcon(m) {
+  const mime = String((m.file && m.file.mime) || '');
+  const name = String((m.file && m.file.name) || '').toLowerCase();
+  if (m.media === 'audio' || mime.startsWith('audio/')) return 'mdi:music-note';
+  if (mime === 'application/pdf' || name.endsWith('.pdf')) return 'mdi:file-pdf-box';
+  if (/zip|rar|7z|tar|gzip/.test(mime) || /\.(zip|rar|7z|gz)$/.test(name)) return 'mdi:folder-zip-outline';
+  if (/sheet|excel|csv/.test(mime) || /\.(xlsx?|csv|ods)$/.test(name)) return 'mdi:file-table-outline';
+  if (/word|document|text/.test(mime) || /\.(docx?|odt|txt|rtf)$/.test(name)) return 'mdi:file-document-outline';
+  return 'mdi:file-outline';
+}
+
 class ChatAssistantMessenger extends HTMLElement {
   constructor() {
     super();
@@ -7573,6 +7614,8 @@ class ChatAssistantMessenger extends HTMLElement {
     this._sending = false;
     this._jumped = false;
     this._search = null;
+    this._gallery = null;
+    this._galleryObserver = null;
     this._stt = { available: false };
     this._trPending = new Set();
     this._trErrors = {};
@@ -7822,6 +7865,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._reply = null;
     this._setAttach(null);
     this._closeSearch();
+    this._closeGallery();
     this._setJumped(false);
     const input = this.shadowRoot.querySelector('textarea');
     if (input) { input.value = ''; this._autoGrow(input); }
@@ -8146,6 +8190,268 @@ class ChatAssistantMessenger extends HTMLElement {
     } catch (err) {
       this._toast('Datei konnte nicht geladen werden.');
     }
+  }
+
+  // ---- media, links and documents of a chat (v2.21.0) ---------------------
+
+  _openGallery(kind = 'media') {
+    const chat = this._open;
+    if (!chat) return;
+    this._closeSearch();
+    const root = this.shadowRoot;
+    const pane = root.querySelector('.gallery');
+    pane.hidden = false;
+    root.querySelector('.g-title').textContent = chat.name || 'Chat';
+    this._galleryTab(kind);
+    pane.focus({ preventScroll: true });
+  }
+
+  _closeGallery() {
+    const root = this.shadowRoot;
+    const pane = root && root.querySelector('.gallery');
+    this._closeViewer();
+    this._gallery = null;
+    if (this._galleryObserver) { this._galleryObserver.disconnect(); this._galleryObserver = null; }
+    if (!pane) return;
+    pane.hidden = true;
+    pane.querySelector('.g-body').innerHTML = '';
+  }
+
+  _galleryTab(kind) {
+    const chat = this._open;
+    if (!chat) return;
+    this._gallery = { chat, kind, items: [], next: null, done: false, loading: false, error: '', scanned: 0 };
+    this.shadowRoot.querySelectorAll('.g-tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.kind === kind)));
+    this.shadowRoot.querySelector('.g-body').scrollTop = 0;
+    this._renderGallery();
+    this._loadGallery();
+  }
+
+  async _loadGallery() {
+    const g = this._gallery;
+    if (!g || g.loading || g.done) return;
+    g.loading = true;
+    g.error = '';
+    this._renderGallery();
+    try {
+      const req = { type: 'chatassistant/messenger/media', module: g.chat.module, chat_id: String(g.chat.id), kind: g.kind, limit: 60 };
+      if (g.next !== null && g.next !== undefined) req.before = g.next;
+      const res = await this._hass.callWS(req);
+      if (this._gallery !== g) return;
+      const known = new Set(g.items.map((m) => String(m.id)));
+      (res.items || []).forEach((m) => { if (!known.has(String(m.id))) g.items.push(m); });
+      g.next = res.next ?? null;
+      g.done = g.next === null;
+      g.scanned += Number(res.scanned) || 0;
+    } catch (err) {
+      if (this._gallery !== g) return;
+      g.error = (err && err.message) || 'Fehler';
+    }
+    g.loading = false;
+    this._renderGallery();
+  }
+
+  _renderGallery() {
+    const g = this._gallery;
+    const body = this.shadowRoot.querySelector('.g-body');
+    if (!g || !body) return;
+    const tab = CA_GALLERY_TABS.find((t) => t.kind === g.kind) || CA_GALLERY_TABS[0];
+    const groups = [];
+    g.items.forEach((m, idx) => {
+      const label = caMsgMonthLabel(m.ts);
+      if (!groups.length || groups[groups.length - 1].label !== label) groups.push({ label, rows: [] });
+      groups[groups.length - 1].rows.push({ m, idx });
+    });
+    let html = groups.map((grp) => `<div class="g-month">${caEscape(grp.label)}</div>${
+      g.kind === 'media'
+        ? `<div class="g-grid">${grp.rows.map(({ m, idx }) => this._galleryTileHtml(m, idx)).join('')}</div>`
+        : grp.rows.map(({ m, idx }) => (g.kind === 'docs' ? this._galleryDocHtml(m, idx) : this._galleryLinkHtml(m, idx))).join('')
+    }`).join('');
+    if (g.loading) html += '<div class="hint">Wird geladen …</div>';
+    else if (g.error) html += `<div class="hint">Konnte nicht geladen werden: ${caEscape(g.error)}</div><button type="button" class="g-more" data-g="more">Nochmal versuchen</button>`;
+    else if (!g.items.length && g.done) html += `<div class="hint">${caEscape(tab.empty)} in diesem Chat.</div>`;
+    else if (!g.done) {
+      const note = g.items.length ? 'Ältere laden' : `Weiter suchen (${g.scanned} Nachrichten durchsucht)`;
+      html += `<button type="button" class="g-more" data-g="more">${caEscape(note)}</button>`;
+    }
+    body.innerHTML = html;
+    this._observeGalleryThumbs(body);
+  }
+
+  _galleryTileHtml(m, idx) {
+    if (m.media === 'video') {
+      return `<button type="button" class="g-tile video" data-idx="${idx}" aria-label="Video vom ${caEscape(caMsgTime(m.ts, true))}"><ha-icon icon="mdi:play-circle-outline"></ha-icon><span class="g-badge"><ha-icon icon="mdi:video" style="--mdc-icon-size:14px"></ha-icon></span></button>`;
+    }
+    return `<button type="button" class="g-tile" data-idx="${idx}" aria-label="Foto vom ${caEscape(caMsgTime(m.ts, true))}"><img alt="" data-src="${caEscape(this._mediaPath(m))}"></button>`;
+  }
+
+  _galleryDocHtml(m, idx) {
+    const file = m.file || {};
+    const name = file.name || (m.media === 'audio' ? 'Audio' : 'Datei');
+    const meta = [caMsgSize(file.size), caMsgTime(m.ts, true), m.out ? 'Du' : (m.sender || '')].filter(Boolean).join(' · ');
+    return `<div class="g-row" data-idx="${idx}">
+        <div class="g-ico"><ha-icon icon="${caMsgFileIcon(m)}"></ha-icon></div>
+        <a class="g-main" href="#" data-g="file" data-media="${caEscape(this._mediaPath(m))}" data-name="${caEscape(file.name || 'datei')}">
+          <span class="g-name">${caEscape(name)}</span><span class="g-meta">${caEscape(meta)}</span>
+        </a>
+        <button type="button" class="icon-btn" data-g="jump" title="Im Chat zeigen" aria-label="Im Chat zeigen"><ha-icon icon="mdi:message-arrow-left-outline"></ha-icon></button>
+      </div>`;
+  }
+
+  _galleryLinkHtml(m, idx) {
+    const urls = caMsgLinksOf(m);
+    if (!urls.length) return '';
+    const url = urls[0];
+    const title = (m.link && m.link.url === url && m.link.title) || caMsgHost(url) || url;
+    const snip = String(m.text || '').replace(/\s+/g, ' ').trim();
+    const extra = urls.length > 1 ? ` (+${urls.length - 1})` : '';
+    return `<div class="g-row" data-idx="${idx}">
+        <div class="g-ico"><ha-icon icon="mdi:link-variant"></ha-icon></div>
+        <a class="g-main" href="${caEscape(url)}" target="_blank" rel="noopener noreferrer">
+          <span class="g-name">${caEscape(title)}</span>
+          <span class="g-url">${caEscape(url)}${caEscape(extra)}</span>
+          ${snip && snip !== url ? `<span class="g-snip">${caEscape(snip)}</span>` : ''}
+          <span class="g-meta">${caEscape([caMsgTime(m.ts, true), m.out ? 'Du' : (m.sender || '')].filter(Boolean).join(' · '))}</span>
+        </a>
+        <button type="button" class="icon-btn" data-g="jump" title="Im Chat zeigen" aria-label="Im Chat zeigen"><ha-icon icon="mdi:message-arrow-left-outline"></ha-icon></button>
+      </div>`;
+  }
+
+  // Thumbnails are signed and loaded only when they scroll into view
+  _observeGalleryThumbs(body) {
+    if (this._galleryObserver) this._galleryObserver.disconnect();
+    const imgs = Array.from(body.querySelectorAll('.g-tile img[data-src]'));
+    const load = (img) => {
+      img.dataset.media = img.dataset.src;
+      img.removeAttribute('data-src');
+      this._loadMedia(img);
+    };
+    if (!('IntersectionObserver' in window)) { imgs.forEach(load); return; }
+    this._galleryObserver = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (!e.isIntersecting) return;
+        this._galleryObserver.unobserve(e.target);
+        load(e.target);
+      });
+    }, { root: body, rootMargin: '200px' });
+    imgs.forEach((img) => this._galleryObserver.observe(img));
+  }
+
+  _galleryJump(idx) {
+    const g = this._gallery;
+    const m = g && g.items[idx];
+    if (!m) return;
+    this._closeGallery();
+    this._jumpTo(m);
+  }
+
+  // Full-screen viewer with swipe and arrow keys; only photos and videos
+  async _openViewer(idx) {
+    const g = this._gallery;
+    const m = g && g.items[idx];
+    if (!m) return;
+    const root = this.shadowRoot;
+    const viewer = root.querySelector('.g-viewer');
+    const stage = viewer.querySelector('.g-stage');
+    this._viewerIdx = idx;
+    viewer.hidden = false;
+    viewer.querySelector('.g-vinfo').innerHTML = `<strong>${caEscape(m.out ? 'Du' : (m.sender || g.chat.name || ''))}</strong><span>${caEscape(new Date(m.ts).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</span>`;
+    viewer.querySelector('.g-nav.prev').disabled = idx <= 0;
+    viewer.querySelector('.g-nav.next').disabled = idx >= g.items.length - 1 && g.done;
+    stage.innerHTML = '<div class="hint">…</div>';
+    viewer.focus?.();
+    try {
+      const url = await this._signedMedia(this._mediaPath(m));
+      if (this._viewerIdx !== idx || viewer.hidden) return;
+      const el = document.createElement(m.media === 'video' ? 'video' : 'img');
+      if (m.media === 'video') { el.controls = true; el.autoplay = true; el.playsInline = true; } else { el.alt = 'Foto'; }
+      el.onerror = () => { this._mediaUrls.delete(this._mediaPath(m)); stage.innerHTML = '<div class="hint">Nicht verfügbar (zu groß oder nur am Handy)</div>'; };
+      el.src = url;
+      stage.innerHTML = '';
+      stage.appendChild(el);
+      if (m.text) {
+        const cap = document.createElement('div');
+        cap.className = 'g-cap';
+        cap.textContent = m.text;
+        stage.appendChild(cap);
+      }
+    } catch (err) {
+      stage.innerHTML = '<div class="hint">Konnte nicht geladen werden.</div>';
+    }
+  }
+
+  _closeViewer() {
+    const viewer = this.shadowRoot && this.shadowRoot.querySelector('.g-viewer');
+    if (!viewer || viewer.hidden) return;
+    viewer.hidden = true;
+    viewer.querySelector('.g-stage').innerHTML = '';
+    this._viewerIdx = null;
+  }
+
+  async _viewerStep(delta) {
+    const g = this._gallery;
+    if (!g || this._viewerIdx === null || this._viewerIdx === undefined) return;
+    const next = this._viewerIdx + delta;
+    if (next < 0) return;
+    if (next >= g.items.length) {
+      if (g.done) return;
+      await this._loadGallery();
+      if (next >= g.items.length) return;
+    }
+    this._openViewer(next);
+  }
+
+  _viewerSave() {
+    const g = this._gallery;
+    const m = g && g.items[this._viewerIdx];
+    if (!m) return;
+    const ext = m.media === 'video' ? 'mp4' : 'jpg';
+    this._download({ dataset: { media: this._mediaPath(m), name: (m.file && m.file.name) || `${m.media}-${m.id}.${ext}` } });
+  }
+
+  _wireGallery() {
+    const pane = this.shadowRoot.querySelector('.gallery');
+    const body = pane.querySelector('.g-body');
+    const viewer = pane.querySelector('.g-viewer');
+    pane.addEventListener('click', (ev) => {
+      const tab = ev.target.closest('.g-tab');
+      if (tab) { if (!this._gallery || this._gallery.kind !== tab.dataset.kind) this._galleryTab(tab.dataset.kind); return; }
+      const tile = ev.target.closest('.g-tile');
+      if (tile) { this._openViewer(Number(tile.dataset.idx)); return; }
+      const act = ev.target.closest('[data-g]');
+      if (!act) return;
+      const name = act.dataset.g;
+      const row = act.closest('[data-idx]');
+      if (name === 'close') this._closeGallery();
+      else if (name === 'more') this._loadGallery();
+      else if (name === 'jump' && row) this._galleryJump(Number(row.dataset.idx));
+      else if (name === 'file') { ev.preventDefault(); this._download(act); }
+      else if (name === 'vclose') this._closeViewer();
+      else if (name === 'prev') this._viewerStep(-1);
+      else if (name === 'next') this._viewerStep(1);
+      else if (name === 'vsave') this._viewerSave();
+      else if (name === 'vjump') { const i = this._viewerIdx; this._closeViewer(); this._galleryJump(i); }
+    });
+    pane.addEventListener('keydown', (ev) => {
+      if (!viewer.hidden) {
+        if (ev.key === 'ArrowLeft') { ev.preventDefault(); this._viewerStep(-1); }
+        else if (ev.key === 'ArrowRight') { ev.preventDefault(); this._viewerStep(1); }
+        else if (ev.key === 'Escape') { ev.preventDefault(); this._closeViewer(); }
+      } else if (ev.key === 'Escape') { ev.preventDefault(); this._closeGallery(); }
+    });
+    body.addEventListener('scroll', () => {
+      const g = this._gallery;
+      if (g && !g.done && !g.loading && !g.error && g.items.length && body.scrollHeight - body.scrollTop - body.clientHeight < 200) this._loadGallery();
+    });
+    // Swipe left/right in the viewer
+    let startX = null;
+    viewer.addEventListener('pointerdown', (ev) => { startX = ev.clientX; });
+    viewer.addEventListener('pointerup', (ev) => {
+      if (startX === null) return;
+      const dx = ev.clientX - startX;
+      startX = null;
+      if (Math.abs(dx) > 50 && !ev.target.closest('video, button')) this._viewerStep(dx < 0 ? 1 : -1);
+    });
   }
 
   // ---- search and jumping -------------------------------------------------
@@ -8478,6 +8784,44 @@ class ChatAssistantMessenger extends HTMLElement {
         .to-latest { position: absolute; right: 14px; bottom: 76px; z-index: 2; padding: 8px 14px; border: none; border-radius: var(--ca-r-lg); cursor: pointer;
           background: var(--card-background-color, #2a2a2a); color: var(--primary-text-color); box-shadow: 0 2px 6px rgba(0,0,0,.3); font: inherit; font-size: var(--ca-fs-sm); }
         .to-latest.new::after { content: ' •'; color: var(--primary-color); font-weight: 700; }
+
+        .gallery { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; background: var(--card-background-color, #1c1c1c); }
+        .gallery[hidden], .g-viewer[hidden] { display: none !important; }
+        .gallery:focus, .g-viewer:focus { outline: none; }
+        .g-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.25)); }
+        .g-title { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .g-tabs { display: flex; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.25)); }
+        .g-tab { flex: 1; min-height: 44px; border: none; border-bottom: 3px solid transparent; background: none; color: var(--secondary-text-color); font: inherit; font-weight: 600; cursor: pointer; }
+        .g-tab[aria-selected="true"] { color: var(--primary-color); border-bottom-color: var(--primary-color); }
+        .g-body { flex: 1; overflow-y: auto; padding-bottom: 12px; }
+        .g-month { padding: 12px 12px 6px; font-size: var(--ca-fs-xs); font-weight: 600; color: var(--secondary-text-color); text-transform: uppercase; letter-spacing: .04em; }
+        .g-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 3px; padding: 0 3px; }
+        .g-tile { position: relative; aspect-ratio: 1; border: none; padding: 0; overflow: hidden; cursor: pointer; background: rgba(127,127,127,.15); color: var(--secondary-text-color); }
+        .g-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .g-tile .g-badge { position: absolute; left: 4px; bottom: 4px; display: flex; align-items: center; gap: 2px; padding: 1px 6px; border-radius: var(--ca-r-sm);
+          background: rgba(0,0,0,.55); color: #fff; font-size: var(--ca-fs-xs); }
+        .g-tile.video { display: flex; align-items: center; justify-content: center; --mdc-icon-size: 36px; }
+        .g-tile .media { font-size: var(--ca-fs-xs); padding: 4px; }
+        .g-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.12)); }
+        .g-row .g-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; cursor: pointer; }
+        .g-row .g-name { font-size: var(--ca-fs-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .g-row .g-meta, .g-row .g-snip { font-size: var(--ca-fs-xs); color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .g-row .g-url { font-size: var(--ca-fs-xs); color: var(--primary-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .g-ico { flex: none; width: 44px; height: 44px; border-radius: var(--ca-r-sm); display: flex; align-items: center; justify-content: center; background: rgba(127,127,127,.15); color: var(--primary-color); }
+        .g-more { display: block; margin: 12px auto; padding: 8px 16px; min-height: 40px; border: 1px solid var(--divider-color, rgba(127,127,127,.35)); border-radius: var(--ca-r-lg);
+          background: none; color: var(--primary-text-color); font: inherit; font-size: var(--ca-fs-sm); cursor: pointer; }
+        .g-viewer { position: absolute; inset: 0; z-index: 7; display: flex; flex-direction: column; background: #000; color: #fff; touch-action: pan-y; }
+        .g-viewer .icon-btn { color: #fff; }
+        .g-vbar { display: flex; align-items: center; gap: 6px; padding: 6px 8px; background: rgba(0,0,0,.6); }
+        .g-vinfo { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--ca-fs-xs); }
+        .g-vinfo strong { font-size: var(--ca-fs-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .g-stage { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+        .g-stage img, .g-stage video { max-width: 100%; max-height: 100%; object-fit: contain; }
+        .g-stage .g-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 14px; background: linear-gradient(transparent, rgba(0,0,0,.75)); font-size: var(--ca-fs-sm); }
+        .g-nav { position: absolute; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; border: none; border-radius: 50%; cursor: pointer;
+          background: rgba(0,0,0,.45); color: #fff; --mdc-icon-size: 28px; }
+        .g-nav.prev { left: 8px; } .g-nav.next { right: 8px; }
+        .g-nav[disabled] { display: none; }
       </style>
       <div class="wrap" data-mode="list">
         <section class="list-pane">
@@ -8512,6 +8856,25 @@ class ChatAssistantMessenger extends HTMLElement {
             <textarea rows="1" placeholder="Nachricht" aria-label="Nachricht"></textarea>
             <button class="send" type="button" aria-label="Senden"><ha-icon icon="mdi:send"></ha-icon></button>
           </form>
+          <div class="gallery" hidden role="dialog" tabindex="-1" aria-label="Medien, Links und Dokumente">
+            <div class="g-head">
+              <button type="button" class="icon-btn" data-g="close" aria-label="Zurück zum Chat"><ha-icon icon="mdi:arrow-left"></ha-icon></button>
+              <div class="g-title"></div>
+            </div>
+            <div class="g-tabs" role="tablist">${CA_GALLERY_TABS.map((t) => `<button type="button" role="tab" class="g-tab" data-kind="${t.kind}">${t.label}</button>`).join('')}</div>
+            <div class="g-body"></div>
+            <div class="g-viewer" hidden tabindex="-1">
+              <div class="g-vbar">
+                <button type="button" class="icon-btn" data-g="vclose" aria-label="Schließen"><ha-icon icon="mdi:close"></ha-icon></button>
+                <div class="g-vinfo"></div>
+                <button type="button" class="icon-btn" data-g="vjump" title="Im Chat zeigen" aria-label="Im Chat zeigen"><ha-icon icon="mdi:message-arrow-left-outline"></ha-icon></button>
+                <button type="button" class="icon-btn" data-g="vsave" title="Herunterladen" aria-label="Herunterladen"><ha-icon icon="mdi:download"></ha-icon></button>
+              </div>
+              <div class="g-stage"></div>
+              <button type="button" class="g-nav prev" data-g="prev" aria-label="Vorheriges"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
+              <button type="button" class="g-nav next" data-g="next" aria-label="Nächstes"><ha-icon icon="mdi:chevron-right"></ha-icon></button>
+            </div>
+          </div>
         </section>
       </div>
     `;
@@ -8529,6 +8892,7 @@ class ChatAssistantMessenger extends HTMLElement {
     root.querySelector('.chat-head').addEventListener('click', (ev) => {
       if (ev.target.closest('.back')) this._closeChat();
       else if (ev.target.closest('.search-toggle')) this._openSearch();
+      else if (ev.target.closest('.gallery-toggle')) this._openGallery('media');
     });
     const searchInput = root.querySelector('.msg-search');
     searchInput.addEventListener('keydown', (ev) => {
@@ -8541,6 +8905,7 @@ class ChatAssistantMessenger extends HTMLElement {
       if (hit && this._search && this._search.results) this._jumpTo(this._search.results[Number(hit.dataset.idx)]);
     });
     root.querySelector('.to-latest').addEventListener('click', () => this._loadMessages(true));
+    this._wireGallery();
     root.querySelector('.chat-pane').addEventListener('click', (ev) => {
       const act = ev.target.closest('[data-act]');
       if (!act) return;
@@ -8724,6 +9089,7 @@ class ChatAssistantMessenger extends HTMLElement {
         <div class="name">${caEscape(chat.name || 'Unbekannt')}</div>
         <div class="sub">${caEscape([info.label, kind].filter(Boolean).join(' · '))}</div>
       </div>
+      <button class="icon-btn gallery-toggle" title="Medien, Links und Dokumente" aria-label="Medien, Links und Dokumente"><ha-icon icon="mdi:image-multiple-outline"></ha-icon></button>
       <button class="icon-btn search-toggle" title="Im Chat suchen" aria-label="Im Chat suchen"><ha-icon icon="mdi:magnify"></ha-icon></button>`;
   }
 
@@ -8891,7 +9257,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.20.1 geladen ',
+    '%c CHATASSISTANT %c v2.21.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );
