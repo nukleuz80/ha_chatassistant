@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.13.1
+ * Version: 2.13.2
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -2600,10 +2600,17 @@ class ChatAssistantCard extends HTMLElement {
     input.select();
   }
 
+  // Own name as the others see it, e.g. "iPhone (Alex)"; until the server
+  // confirms a rename, the label still carries the old name (v2.13.2)
+  _shownName() {
+    const label = this._myLabel || '';
+    return label && label.startsWith(this._stationName) ? label : this._stationName;
+  }
+
   _renderHeaderBadges() {
     const badgeEl = this.shadowRoot.getElementById('stationBadge');
     if (badgeEl) badgeEl.setAttribute('aria-label', `Name dieses Geräts: ${this._stationName}, antippen zum Ändern`);
-    if (badgeEl) badgeEl.innerHTML = `<ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._stationName)} <ha-icon class="ca-i station-edit" icon="mdi:pencil"></ha-icon>`;
+    if (badgeEl) badgeEl.innerHTML = `<ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._shownName())} <ha-icon class="ca-i station-edit" icon="mdi:pencil"></ha-icon>`;
     const dndBtn = this.shadowRoot.getElementById('btnToggleDnd');
     if (dndBtn) {
       const dndText = this._isDnd ? 'Nicht stören an' : 'Nicht stören aus';
@@ -2753,6 +2760,7 @@ class ChatAssistantCard extends HTMLElement {
         if (event.stations) {
           const mine = event.stations.find((s) => s.station_id === this._stationId);
           if (mine && mine.name) this._myLabel = mine.name;
+          this._renderHeaderBadges();
           this._stations = event.stations.filter((s) => s.station_id !== this._stationId);
           this._ensureUniqueName();
         }
@@ -2764,6 +2772,7 @@ class ChatAssistantCard extends HTMLElement {
       case 'stations_updated':
         const mine = (event.stations || []).find((s) => s.station_id === this._stationId);
         if (mine && mine.name) this._myLabel = mine.name;
+        this._renderHeaderBadges();
         this._stations = (event.stations || []).filter((s) => s.station_id !== this._stationId);
         this._ensureUniqueName();
         // The call views do not show the station list; rebuilding them would
@@ -3913,7 +3922,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.13.1',
+      version: '2.13.2',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -5787,7 +5796,7 @@ class ChatAssistantCard extends HTMLElement {
               <button id="btnToggleDnd" class="chip-btn ${this._isDnd ? 'dnd-active' : ''}" title="Bitte nicht stören (Ruhemodus)" aria-label="${this._isDnd ? 'Nicht stören an' : 'Nicht stören aus'}">
                 ${this._isDnd ? '<ha-icon icon="mdi:bell-sleep"></ha-icon><span class="dnd-label">Nicht stören an</span>' : '<ha-icon icon="mdi:bell-ring-outline"></ha-icon><span class="dnd-label">Nicht stören aus</span>'}
               </button>
-              <button class="station-badge" id="stationBadge" title="Name dieses Geräts ändern" aria-label="Name dieses Geräts: ${this._escape(this._stationName)}, antippen zum Ändern"><ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._stationName)} <ha-icon class="ca-i station-edit" icon="mdi:pencil"></ha-icon></button>
+              <button class="station-badge" id="stationBadge" title="Name dieses Geräts ändern" aria-label="Name dieses Geräts: ${this._escape(this._stationName)}, antippen zum Ändern"><ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._shownName())} <ha-icon class="ca-i station-edit" icon="mdi:pencil"></ha-icon></button>
             </div>
           </div>
 
@@ -6750,7 +6759,7 @@ class ChatAssistantCard extends HTMLElement {
             <div class="conference-grid count-${Math.min(this._remoteStreams.size + 1, 6)}" id="conferenceGrid">
               <div class="conf-tile conf-local-tile">
                 <video class="conf-video" id="localVideo" autoplay playsinline muted></video>
-                <div class="conf-tile-badge"><ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._stationName)} (Ich)</div>
+                <div class="conf-tile-badge"><ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._shownName())} (Ich)</div>
               </div>
               ${Array.from(this._remoteStreams.entries()).map(([pid, info]) => this._confTileHtml(pid, info)).join('')}
             </div>
@@ -8441,7 +8450,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.13.1 geladen ',
+    '%c CHATASSISTANT %c v2.13.2 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

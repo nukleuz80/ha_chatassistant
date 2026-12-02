@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.13.2] - 2026-12-02
+
+### 🐛 Fixes
+* The own name badge at the top of the card and the own conference tile now also show the user name, e.g. "iPhone (Alex)", as the other devices see it. Before, only the device name was shown.
+
+---
+
 ## [2.13.1] - 2026-12-02
 
 ### 📝 Texts

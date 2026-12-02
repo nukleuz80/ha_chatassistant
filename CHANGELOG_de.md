@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.13.2] - 2026-12-02
+
+### 🐛 Fehlerbehebung
+* Das eigene Namensschild oben in der Karte und die eigene Kachel in der Konferenz zeigen jetzt auch den Benutzernamen, z. B. „iPhone (Alex)“, so wie die anderen Geräte es sehen. Bisher stand dort nur der Gerätename.
+
+---
+
 ## [2.13.1] - 2026-12-02
 
 ### 📝 Texte
