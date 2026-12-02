@@ -1733,7 +1733,13 @@ class SessionManager:
             )
         if self.save_transcripts:
             self.hass.async_create_task(
-                self._async_save_transcript(entries, station_ids, peer_name, title)
+                self._async_save_transcript(
+                    entries,
+                    station_ids,
+                    peer_name,
+                    title,
+                    is_conference=key.startswith("conf:"),
+                )
             )
 
     async def _async_save_transcript(
@@ -1742,6 +1748,7 @@ class SessionManager:
         station_ids: set[str],
         peer_name: str,
         title: str,
+        is_conference: bool = False,
     ) -> None:
         """Write the transcript file and tell the stations where it is."""
         text = format_transcript(title, entries)
@@ -1768,6 +1775,7 @@ class SessionManager:
                     "filename": filename,
                     "peer_name": ", ".join(sorted(others)) or peer_name,
                     "lines": len(entries),
+                    "is_conference": is_conference,
                 },
             )
         self.hass.bus.async_fire(

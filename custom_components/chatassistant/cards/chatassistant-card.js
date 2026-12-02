@@ -2711,6 +2711,9 @@ class ChatAssistantCard extends HTMLElement {
     this._isConference = true;
     this._conferenceId = conferenceId;
     this._remoteStreams.clear();
+    // For the history entry when leaving (v2.11.25)
+    this._confPeers = new Set();
+    this._callStartTime = Date.now();
 
     this._call = {
       peerId: `conf_${conferenceId}`,
@@ -2804,6 +2807,22 @@ class ChatAssistantCard extends HTMLElement {
     if (this._webrtc) this._webrtc.close();
     if (this._chat) this._chat.clear();
 
+    // Own history entry, so the conference transcript that follows is not
+    // filed under an earlier call (v2.11.25)
+    if (this._isConference && this._confPeers && this._confPeers.size > 0) {
+      const duration = this._callStartTime ? Math.round((Date.now() - this._callStartTime) / 1000) : 0;
+      this._addCallHistory(
+        `Hauskonferenz: ${[...this._confPeers].sort().join(', ')}`,
+        'video',
+        'connected',
+        duration
+      );
+      this._callHistory[0].conference = true;
+      this._persistHistory();
+    }
+    this._confPeers = null;
+    this._callStartTime = 0;
+
     this._isConference = false;
     this._conferenceId = 'hauskonferenz';
     this._remoteStreams.clear();
@@ -2844,8 +2863,12 @@ class ChatAssistantCard extends HTMLElement {
     // preferably the same partner, from the last few minutes
     const recent = history.filter((h) => !h.transcriptFile && Date.now() - h.timestamp < 10 * 60 * 1000);
     const names = String(event.peer_name || '').toLowerCase();
-    const target = recent.find((h) => h.peerName && names.includes(String(h.peerName).toLowerCase()))
-      || recent[0];
+    // Conference transcripts belong to the conference entry, never to an
+    // earlier call with one of its participants (v2.11.25)
+    const target = event.is_conference
+      ? recent.find((h) => h.conference)
+      : (recent.find((h) => !h.conference && h.peerName && names.includes(String(h.peerName).toLowerCase()))
+        || recent.find((h) => !h.conference));
     if (target) {
       target.transcriptFile = event.filename;
       target.transcriptLines = event.lines || 0;
@@ -3078,6 +3101,7 @@ class ChatAssistantCard extends HTMLElement {
     }
     if (this._isConference) {
       this._remoteStreams.set(peerId, { stream, peerName: peerName || peerId });
+      if (this._confPeers) this._confPeers.add(peerName || peerId);
       this._updateView();
       this._bindMediaElements();
     } else {
@@ -4530,7 +4554,7 @@ class ChatAssistantCard extends HTMLElement {
                         </div>
                       ` : `
                         <div class="history-icon-circle ${h.mode}">
-                          <ha-icon icon="${h.mode === 'video' ? 'mdi:video' : 'mdi:microphone'}"></ha-icon>
+                          <ha-icon icon="${h.conference ? 'mdi:account-group' : (h.mode === 'video' ? 'mdi:video' : 'mdi:microphone')}"></ha-icon>
                         </div>
                       `}
                       <div style="min-width: 0;">
