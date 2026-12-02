@@ -22,6 +22,8 @@ from .snapshots import migrate_legacy_snapshots
 from .stt_bridge import STTBridge
 from .transcription import Transcriber
 from .views import (
+    ChatAssistantCallMediaUploadView,
+    ChatAssistantCallMediaView,
     ChatAssistantMessengerMediaView,
     ChatAssistantMessengerUploadView,
     ChatAssistantRemoteSignalView,
@@ -52,6 +54,8 @@ def _ensure_data(hass: HomeAssistant) -> None:
     hass.http.register_view(ChatAssistantSnapshotView(hass))
     hass.http.register_view(ChatAssistantMessengerMediaView(hass))
     hass.http.register_view(ChatAssistantMessengerUploadView(hass))
+    hass.http.register_view(ChatAssistantCallMediaUploadView(hass))
+    hass.http.register_view(ChatAssistantCallMediaView(hass))
     # Fire and forget: move snapshots from the public www folder once
     hass.async_add_executor_job(migrate_legacy_snapshots, hass)
 

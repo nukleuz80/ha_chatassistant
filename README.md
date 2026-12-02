@@ -5,7 +5,7 @@
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
 **Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.11.56-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.12.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
@@ -194,6 +194,13 @@ Works for all messengers (for Matrix only in unencrypted rooms):
 * **Received media:** voice messages, audio and videos play right in the chat (▶), files can be downloaded (⬇). Files a browser could execute are only offered as download.
 * **↩ Reply:** tap ↩ next to a message (desktop: double-click). Quotes are clickable and jump to the original message.
 * **🔍 Search:** in the chat header; tapping a hit jumps to that point in the history, "↓ Latest" goes back. Telegram searches the whole history on the server, WhatsApp the last 1000 messages, Signal the locally stored history.
+
+### Chat during a call: photos, videos, voice messages (since v2.12.0)
+The chat during a call (intercom, house conference, Nabu Casa partner, room code) also takes media:
+* **📎 Paper clip:** send a photo, video or audio file. In video calls 📷 sends a photo of your own picture.
+* **🎤 Microphone:** tap, speak, tap again to send (3 minutes at most).
+* Playback right in the bubble, with a download link. Limits: 20 MB within your own Home Assistant, 8 MB to a Nabu Casa partner, 1.5 MB in a room.
+* Files are kept in `/config/chatassistant/call_media`, need a login to fetch and are deleted after 24 hours.
 
 **Privacy:** Telegram and WhatsApp chats are not stored; they are loaded live. The Telegram login lives in `.storage/chatassistant.telegram_session`, the WhatsApp pairing in the WAHA app's data (part of HA backups). Chats and photos are visible to **administrators only**. *Log out and delete the session* in the same dialog removes the login.
 

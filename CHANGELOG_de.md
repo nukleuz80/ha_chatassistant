@@ -4,6 +4,23 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.12.0] - 2026-12-02
+
+### ✨ Videos und Sprachnachrichten im Anruf-Chat
+* Im Chat während eines Anrufs (Gegensprechen, Hauskonferenz, Nabu-Casa-Partner, Raum-Code) gehen jetzt neben Text und Fotos auch **Videos, Audiodateien und Sprachnachrichten**.
+* Neuer **Mikrofon-Knopf** im Anruf-Chat: antippen, sprechen, nochmal antippen zum Senden (höchstens 3 Minuten).
+* Die **Büroklammer** öffnet die Dateiauswahl für Fotos, Videos und Audio; bei Videoanrufen schickt der Kamera-Knopf weiterhin ein Foto vom eigenen Bild.
+* Abspielen direkt in der Sprechblase, mit **Download-Link**.
+* Grenzen: im eigenen Home Assistant 20 MB, zum Nabu-Casa-Partner 8 MB, im Raum 1,5 MB (der öffentliche Vermittler lässt nicht mehr durch).
+* Dateien liegen unter `/config/chatassistant/call_media` und werden nach 24 Stunden gelöscht. Abruf nur mit Anmeldung und signierter Adresse.
+* Im Gesprächsprotokoll steht eine Zeile wie „🎤 Sprachnachricht“ oder „🎬 Video“.
+* Der Nabu-Casa-Partner braucht v2.12.0, um Medien zu empfangen.
+
+### 🧪 Tests
+* Neue Tests in echtem HA: Hochladen (Ablehnung ohne Anruf, falscher Typ, fremde Station), Weitergabe in der Konferenz, Abruf, Protokollzeile, Senden und Empfangen über den Nabu-Casa-Partner.
+
+---
+
 ## [2.11.56] - 2026-12-02
 
 ### ✨ Mitschreiben mit externen Partnern

@@ -94,6 +94,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Bug** | **Services refuse while the entry is not loaded; setup/options/services test** | Services / Tests | `v2.11.54` | ✅ Done |
 | **P1 – Bug** | **Room code: signals in PeerJS format, big content in pieces** | Room | `v2.11.55` | ✅ Done |
 | **P1 – Feature** | **Transcription with external partners: room transcripts saved, consent over Nabu Casa** | Transcription | `v2.11.56` | ✅ Done |
+| **P1 – Feature** | **Videos and voice messages in the call chat (conference, intercom, Nabu Casa, room)** | Call chat | `v2.12.0` | ✅ Done |
 | **P2 – Transcription** | **Test transcription on real devices** | Captions in the Android/iOS app, Firefox and on the wall tablet in a real call (echo, volume, latency) | – | 🔴 Open |
 | **P3 – Messenger** | **Matrix: encrypted rooms** | E2EE with a crypto store (vodozemac/matrix-nio), device verification | – | 🔴 Open |
 | **P3 – Messenger** | **Discord bot module** | Own module through a Discord bot (alternative to the Matrix bridge) | – | 🔴 Open |

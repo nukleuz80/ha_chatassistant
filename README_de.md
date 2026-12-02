@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.11.56-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.12.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -194,6 +194,13 @@ Gilt für alle Messenger (bei Matrix nur in unverschlüsselten Räumen):
 * **Empfangene Medien:** Sprachnachrichten, Audio und Videos spielen direkt im Chat (▶), Dateien lassen sich herunterladen (⬇). Dateien, die ein Browser ausführen könnte, kommen nur als Download.
 * **↩ Antworten:** Am Rand einer Nachricht ↩ antippen (am PC: Doppelklick). Zitate in Nachrichten sind anklickbar und springen zur Originalnachricht.
 * **🔍 Suche:** Im Chat-Kopf; Treffer antippen springt an die Stelle im Verlauf, „↓ Neueste“ führt zurück. Telegram durchsucht den ganzen Verlauf auf dem Server, WhatsApp die letzten 1000 Nachrichten, Signal den lokal gespeicherten Verlauf.
+
+### Chat während eines Anrufs: Fotos, Videos, Sprachnachrichten (seit v2.12.0)
+Auch im Chat während eines Anrufs (Gegensprechen, Hauskonferenz, Nabu-Casa-Partner, Raum-Code):
+* **📎 Büroklammer:** Foto, Video oder Audiodatei senden. Bei Videoanrufen schickt 📷 ein Foto vom eigenen Bild.
+* **🎤 Mikrofon:** antippen, sprechen, erneut antippen zum Senden (höchstens 3 Minuten).
+* Abspielen direkt in der Sprechblase, mit Download-Link. Grenzen: 20 MB im eigenen Home Assistant, 8 MB zum Nabu-Casa-Partner, 1,5 MB im Raum.
+* Die Dateien liegen unter `/config/chatassistant/call_media`, sind nur angemeldet abrufbar und werden nach 24 Stunden gelöscht.
 
 **Datenschutz:** Telegram- und WhatsApp-Chats werden nicht gespeichert, sondern live geladen. Die Telegram-Anmeldung liegt in `.storage/chatassistant.telegram_session`, die WhatsApp-Kopplung in den Daten der WAHA-App (Teil der HA-Backups). Chats und Fotos sind **nur für Administratoren** sichtbar. Über *Abmelden und Sitzung löschen* im selben Dialog wird die Anmeldung entfernt.
 

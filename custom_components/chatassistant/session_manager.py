@@ -17,6 +17,12 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
 
+from .call_media import (
+    CALL_MEDIA_KINDS,
+    CALL_MEDIA_REMOTE_MAX_BYTES,
+    find_media,
+    save_media,
+)
 from .const import (
     CALL_RING_TIMEOUT,
     POLL_PARTNER_WINDOW,
@@ -93,6 +99,7 @@ TRANSCRIPT_ACTIONS: dict[str, str] = {
     "translate": "Übersetze das folgende Gespräch vollständig ins Englische.",
 }
 REMOTE_PARTNER_ID = f"{REMOTE_STATION_PREFIX}partner"
+_MEDIA_LOG_LABEL = {"voice": "🎤 Sprachnachricht", "video": "🎬 Video", "audio": "🎵 Audio"}
 
 
 
@@ -1069,11 +1076,45 @@ class SessionManager:
 
         async_dispatcher_send(self.hass, SIGNAL_STATION_UPDATED)
 
+    async def _async_send_chat_remote(
+        self,
+        sender_id: str,
+        text: str | None,
+        image: str | None,
+        media: dict[str, Any] | None,
+        timestamp: float,
+        target_url: str | None,
+    ) -> None:
+        """Send a chat message to the paired Home Assistant; files go inline."""
+        payload: dict[str, Any] = {
+            "sender_id": sender_id,
+            "text": text,
+            "image": image,
+            "timestamp": timestamp,
+        }
+        if media:
+            found = await self.hass.async_add_executor_job(find_media, self.hass, media["id"])
+            if found is None or found[1].size > CALL_MEDIA_REMOTE_MAX_BYTES:
+                _LOGGER.warning("Call media too large or gone, not sent to the partner")
+                return
+            data = await self.hass.async_add_executor_job(found[0].read_bytes)
+            payload["media"] = {
+                "kind": media["kind"],
+                "mime": media["mime"],
+                "name": media.get("name") or "",
+                "duration": media.get("duration"),
+                "data": base64.b64encode(data).decode(),
+            }
+        await self.async_send_to_remote(
+            "chat_message", payload, target_url=target_url, timeout=120 if media else 12
+        )
+
     async def async_send_to_remote(
         self,
         action: str,
         payload: dict[str, Any],
         target_url: str | None = None,
+        timeout: float = 12,
     ) -> dict[str, Any] | None:
         """Deliver signaling event via HTTPS to remote endpoint (Nabu Casa, Cloudflare, Tailscale)."""
         queueable = action not in ("ping", "poll_signals")
@@ -1107,7 +1148,7 @@ class SessionManager:
         session = async_get_clientsession(self.hass)
         try:
             async with session.post(
-                endpoint, json=body, headers=headers, timeout=12
+                endpoint, json=body, headers=headers, timeout=timeout
             ) as resp:
                 if resp.status == 200:
                     return await resp.json()
@@ -1985,8 +2026,9 @@ class SessionManager:
         text: str | None,
         image: str | None,
         timestamp: float,
+        media: dict[str, Any] | None = None,
     ) -> None:
-        """Forward a chat message or photo to peer (local or remote)."""
+        """Forward a chat message, photo, video or voice message to the peer(s)."""
         sender_station = self.get_station(sender_id)
         if sender_station and sender_station.conference_id:
             conf_id = sender_station.conference_id
@@ -2000,6 +2042,7 @@ class SessionManager:
                             "sender_name": sender_station.name,
                             "text": text,
                             "image": image,
+                            "media": media,
                             "timestamp": timestamp,
                             "is_conference": True,
                         },
@@ -2028,15 +2071,8 @@ class SessionManager:
                 return
             if target.is_remote:
                 self.hass.async_create_task(
-                    self.async_send_to_remote(
-                        "chat_message",
-                        {
-                            "sender_id": sender_id,
-                            "text": text,
-                            "image": image,
-                            "timestamp": timestamp,
-                        },
-                        target_url=target.remote_url,
+                    self._async_send_chat_remote(
+                        sender_id, text, image, media, timestamp, target.remote_url
                     )
                 )
             else:
@@ -2047,12 +2083,20 @@ class SessionManager:
                         "sender_id": sender_id,
                         "text": text,
                         "image": image,
+                        "media": media,
                         "timestamp": timestamp,
                     },
                 )
 
         station = self.get_station(sender_id)
         sender_name = station.name if station else sender_id
+        if media and not text:
+            # The protocol notes that something was sent (v2.12.0)
+            text_for_log = _MEDIA_LOG_LABEL.get(media.get("kind", ""), "📎 Datei")
+            if self._in_call(sender_id):
+                self._session_transcripts.setdefault(
+                    self._transcript_key(sender_id, target_id), []
+                ).append({"sender": sender_name, "text": text_for_log, "time": time.time()})
         if text and self._in_call(sender_id):
             pair_key = self._transcript_key(sender_id, target_id)
             if pair_key not in self._session_transcripts:
@@ -2224,6 +2268,33 @@ class SessionManager:
                     "is_final": is_final,
                 },
             )
+
+    async def _async_store_remote_media(self, media: Any) -> dict[str, Any] | str | None:
+        """Save a file the partner sent inline; "bad" if it does not check out."""
+        if media is None:
+            return None
+        if not isinstance(media, dict) or media.get("kind") not in CALL_MEDIA_KINDS:
+            return "bad"
+        raw = media.get("data")
+        if not isinstance(raw, str) or len(raw) > CALL_MEDIA_REMOTE_MAX_BYTES * 4 // 3 + 8:
+            return "bad"
+        try:
+            data = base64.b64decode(raw, validate=True)
+            stored = await self.hass.async_add_executor_job(
+                save_media, self.hass, data, str(media.get("mime") or ""), media["kind"]
+            )
+        except (ValueError, OSError) as err:
+            _LOGGER.debug("Partner media refused: %s", err)
+            return "bad"
+        duration = media.get("duration")
+        return {
+            "id": stored.media_id,
+            "kind": stored.kind,
+            "mime": stored.mime,
+            "size": stored.size,
+            "name": str(media.get("name") or "")[:100],
+            "duration": float(duration) if isinstance(duration, (int, float)) else None,
+        }
 
     async def async_handle_remote_signal(self, data: dict[str, Any]) -> dict[str, Any]:
         """Process incoming signaling request received via HTTP from remote partner."""
@@ -2414,6 +2485,9 @@ class SessionManager:
         if action == "chat_message":
             text = data.get("text")
             image = data.get("image")
+            media = await self._async_store_remote_media(data.get("media"))
+            if media == "bad":
+                return {"error": "bad_request"}
             timestamp = data.get("timestamp", time.time())
             # The partner is trusted by secret, but its data still goes into
             # every card: only plain text and inline pictures of sane size
@@ -2427,7 +2501,7 @@ class SessionManager:
                 or len(image) > SNAPSHOT_MAX_BYTES * 4 // 3 + 64
             ):
                 return {"error": "bad_request"}
-            if not text and not image:
+            if not text and not image and not media:
                 return {"error": "bad_request"}
             if not isinstance(timestamp, (int, float)) or isinstance(timestamp, bool):
                 timestamp = time.time()
@@ -2453,6 +2527,7 @@ class SessionManager:
                             "sender_id": REMOTE_PARTNER_ID,
                             "text": text,
                             "image": image,
+                            "media": media,
                             "timestamp": timestamp,
                         },
                     )

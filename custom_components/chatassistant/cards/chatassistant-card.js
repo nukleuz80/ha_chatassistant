@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.11.56
+ * Version: 2.12.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -197,6 +197,45 @@ function caUiStyle(root) {
 const CA_TOAST_ICONS = { info: 'mdi:information-outline', error: 'mdi:alert-circle-outline', success: 'mdi:check-circle-outline' };
 
 /** Short, non-blocking notice at the bottom of the card. */
+// ---- call chat media (v2.12.0) ----------------------------------------
+const CA_CALL_MEDIA_TYPES = ['video/mp4', 'video/webm', 'video/quicktime', 'audio/ogg', 'audio/webm', 'audio/mp4', 'audio/x-m4a', 'audio/aac', 'audio/mpeg', 'audio/wav', 'audio/x-wav'];
+// Room: the public relay takes about 3 MB per minute; paired HA: 16 MB per request
+const CA_CALL_MEDIA_MAX = { local: 20 * 1024 * 1024, remote: 8 * 1024 * 1024, room: 1.5 * 1024 * 1024 };
+const CA_CALL_VOICE_MAX_S = 180;
+
+function caBlobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
+  });
+}
+
+function caBase64ToBlob(data, mime) {
+  const bin = atob(data);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Blob([bytes], { type: mime });
+}
+
+/** Media a room partner sent: only playable types, sane size, base64 data. */
+function caCleanRoomMedia(media) {
+  if (!media || typeof media !== 'object') return null;
+  const mime = String(media.mime || '').toLowerCase();
+  if (!CA_CALL_MEDIA_TYPES.includes(mime) || !['video', 'voice', 'audio'].includes(media.kind)) return null;
+  if (typeof media.data !== 'string' || media.data.length > CA_CALL_MEDIA_MAX.room * 1.4 || !/^[A-Za-z0-9+/=]+$/.test(media.data)) return null;
+  const duration = Number(media.duration);
+  return {
+    kind: media.kind,
+    mime,
+    name: String(media.name || '').slice(0, 100),
+    size: Math.round(media.data.length * 0.75),
+    duration: duration > 0 && duration < 36000 ? duration : null,
+    data: media.data,
+  };
+}
+
 function caToast(root, message, kind = 'info', timeout = 4500) {
   if (!root) return;
   caUiStyle(root);
@@ -567,15 +606,27 @@ class SignalingClient {
     });
   }
 
-  async sendChatMessage(targetId, text, imageBase64) {
+  async sendChatMessage(targetId, text, imageBase64, media = null) {
     return this._hass.connection.sendMessagePromise({
       type: 'chatassistant/chat_message',
       sender_id: this._stationId,
       target_id: targetId,
       text: text || null,
       image: imageBase64 || null,
+      ...(media ? { media } : {}),
       timestamp: Date.now(),
     });
+  }
+
+  /** Upload a video or voice message for the call chat; returns {id, kind, mime, size}. */
+  async uploadCallMedia(blob, voice) {
+    const form = new FormData();
+    form.append('station_id', this._stationId);
+    if (voice) form.append('voice', '1');
+    form.append('file', blob, blob.name || (voice ? 'voice' : 'video'));
+    const resp = await this._hass.fetchWithAuth('/api/chatassistant/call_media', { method: 'POST', body: form });
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    return resp.json();
   }
 
   async sendTranscriptConsent(action) {
@@ -791,6 +842,7 @@ class RoomSignalingClient {
         sender_id: 'room_partner',
         text: msg.payload && msg.payload.text,
         image: msg.payload && msg.payload.image,
+        media: caCleanRoomMedia(msg.payload && msg.payload.media),
         timestamp: (msg.payload && msg.payload.timestamp) || Date.now(),
       });
     } else if (msg.type === 'TX_CONSENT') {
@@ -2089,11 +2141,14 @@ class ChatOverlay {
     this._messages = [];
   }
 
-  addMessage(senderName, text, image, isMe, platform = 'intercom') {
+  addMessage(senderName, text, image, isMe, platform = 'intercom', media = null) {
+    this._seq = (this._seq || 0) + 1;
     const message = {
+      key: this._seq,
       senderName,
       text,
       image,
+      media,
       isMe,
       platform,
       failed: false,
@@ -2104,13 +2159,38 @@ class ChatOverlay {
   }
 
   clear() {
+    this._messages.forEach((m) => {
+      if (m.media && m.media.src && m.media.src.startsWith('blob:')) URL.revokeObjectURL(m.media.src);
+    });
     this._messages = [];
+  }
+
+  // Video / voice message bubble (v2.12.0). Only our own blob: URLs and
+  // signed call-media paths are ever used as a source.
+  _mediaHtml(m) {
+    const md = m.media;
+    const src = md.src && (md.src.startsWith('blob:') || md.src.startsWith('/api/chatassistant/call_media/')) ? md.src : '';
+    const label = md.kind === 'video' ? '🎬 Video' : (md.kind === 'voice' ? '🎤 Sprachnachricht' : '🎵 Audio');
+    const dur = md.duration ? ` · ${Math.floor(md.duration / 60)}:${String(Math.round(md.duration % 60)).padStart(2, '0')}` : '';
+    const meta = `<div class="chat-media-meta">${label}${dur}${md.size ? ` · ${caMsgSize(md.size)}` : ''}</div>`;
+    if (md.error) return `${meta}<div class="chat-media-note">Nicht mehr verfügbar</div>`;
+    if (!src) return `${meta}<div class="chat-media-note">${m.isMe ? 'Wird gesendet …' : 'Wird geladen …'}</div>`;
+    const name = md.name || (md.kind === 'video' ? 'video' : 'sprachnachricht');
+    const player = md.kind === 'video'
+      ? `<video class="chat-video" data-key="${m.key}" controls playsinline preload="metadata" src="${this._escape(src)}"></video>`
+      : `<audio class="chat-audio" data-key="${m.key}" controls preload="metadata" src="${this._escape(src)}"></audio>`;
+    return `${meta}${player}<a class="chat-dl" href="${this._escape(src)}" download="${this._escape(name)}">Herunterladen</a>`;
   }
 
   renderMessages(listElement) {
     if (!listElement) return;
+    // Re-rendering replaces the players: keep a running one going (v2.12.0)
+    const playing = new Map();
+    listElement.querySelectorAll('audio[data-key], video[data-key]').forEach((el) => {
+      if (el.currentTime > 0) playing.set(el.dataset.key, { t: el.currentTime, on: !el.paused });
+    });
     if (!this._messages.length) {
-      listElement.innerHTML = '<div class="chat-empty">Noch keine Nachrichten. Schreib etwas oder schick ein Foto.</div>';
+      listElement.innerHTML = '<div class="chat-empty">Noch keine Nachrichten. Schreib etwas oder schick ein Foto, Video oder eine Sprachnachricht.</div>';
       return;
     }
     listElement.innerHTML = this._messages.map((m) => {
@@ -2132,10 +2212,17 @@ class ChatOverlay {
           </div>
           ${m.text ? `<div class="chat-text">${this._escape(m.text)}</div>` : ''}
           ${caSafeImageSrc(m.image) ? `<img class="chat-img" src="${caSafeImageSrc(m.image)}" alt="Foto von ${this._escape(m.senderName)} – antippen zum Vergrößern" role="button" tabindex="0" />` : ''}
+          ${m.media ? this._mediaHtml(m) : ''}
           ${m.failed ? '<div class="chat-failed">Nicht zugestellt</div>' : ''}
         </div>
       `;
     }).join('');
+    playing.forEach((state, key) => {
+      const el = listElement.querySelector(`[data-key="${key}"]`);
+      if (!el) return;
+      el.currentTime = state.t;
+      if (state.on) el.play().catch(() => {});
+    });
     listElement.scrollTop = listElement.scrollHeight;
     // Photos get their height only once loaded: scroll again then (v2.11.42)
     listElement.querySelectorAll('img.chat-img').forEach((img) => {
@@ -2613,8 +2700,10 @@ class ChatAssistantCard extends HTMLElement {
           event.text,
           event.image,
           false,
-          event.platform || 'intercom'
+          event.platform || 'intercom',
+          event.media ? { ...event.media } : null
         );
+        if (event.media) this._resolveChatMedia(this._chat._messages[this._chat._messages.length - 1]);
         this._updateChatList();
         this._noteIncomingChat();
         break;
@@ -2765,8 +2854,10 @@ class ChatAssistantCard extends HTMLElement {
           event.text,
           event.image,
           false,
-          msgPlatform
+          msgPlatform,
+          event.media ? { ...event.media } : null
         );
+        if (event.media) this._resolveChatMedia(this._chat._messages[this._chat._messages.length - 1]);
         this._updateChatList();
         this._noteIncomingChat();
         break;
@@ -3814,7 +3905,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.11.56',
+      version: '2.12.0',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -4191,6 +4282,136 @@ class ChatAssistantCard extends HTMLElement {
       if (message) message.failed = true;
       this._updateChatList();
     });
+  }
+
+  // ---- videos and voice messages in the call chat (v2.12.0) --------------
+  // Room calls send the file through the relay (small), everything else
+  // uploads it to Home Assistant and only sends the id.
+  _callMediaLimit() {
+    if (this._call && this._call.is_room) return CA_CALL_MEDIA_MAX.room;
+    const peer = this._call && !this._isConference ? String(this._call.peerId || '') : '';
+    return peer.startsWith('remote_') ? CA_CALL_MEDIA_MAX.remote : CA_CALL_MEDIA_MAX.local;
+  }
+
+  async _sendChatMedia(blob, { voice = false, duration = null } = {}) {
+    if (!this._call || !blob) return;
+    const mime = String(blob.type || '').split(';')[0].toLowerCase();
+    if (!CA_CALL_MEDIA_TYPES.includes(mime)) {
+      caToast(this.shadowRoot, 'Dieses Format kann nicht gesendet werden. Videos als MP4 oder WebM, Audio als MP3, M4A, OGG oder WAV.', 'error');
+      return;
+    }
+    const limit = this._callMediaLimit();
+    if (blob.size > limit) {
+      caToast(this.shadowRoot, `Die Datei ist zu groß (${caMsgSize(blob.size)}). In diesem Gespräch gehen höchstens ${caMsgSize(limit)}.`, 'error');
+      return;
+    }
+    const kind = voice ? 'voice' : (mime.startsWith('video/') ? 'video' : 'audio');
+    const name = blob.name || (voice ? 'sprachnachricht' : kind);
+    const message = this._chat.addMessage('Ich', null, null, true, 'intercom', {
+      kind, mime, name, size: blob.size, duration, src: URL.createObjectURL(blob),
+    });
+    this._updateChatList();
+    try {
+      if (this._call.is_room && this._roomClient) {
+        const data = await caBlobToBase64(blob);
+        this._roomClient.sendSignal('CHAT', { media: { kind, mime, name, size: blob.size, duration, data }, timestamp: Date.now() });
+        return;
+      }
+      if (!this._signaling) throw new Error('offline');
+      const up = await this._signaling.uploadCallMedia(blob, voice);
+      const ref = { id: up.id, kind, name, ...(duration ? { duration } : {}) };
+      await this._signaling.sendChatMessage(this._isConference ? 'all' : this._call.peerId, null, null, ref);
+    } catch (err) {
+      console.warn('[ChatAssistant] Media message not delivered:', err);
+      message.failed = true;
+      this._updateChatList();
+    }
+  }
+
+  async _resolveChatMedia(message) {
+    const md = message && message.media;
+    if (!md) return;
+    try {
+      if (md.data) {
+        md.src = URL.createObjectURL(caBase64ToBlob(md.data, md.mime));
+        delete md.data;
+      } else if (md.id) {
+        const res = await this._hass.callWS({ type: 'auth/sign_path', path: `/api/chatassistant/call_media/${md.id}`, expires: 86400 });
+        md.src = res.path;
+      }
+    } catch (err) {
+      console.warn('[ChatAssistant] Media not available:', err);
+      md.error = true;
+    }
+    this._updateChatList();
+  }
+
+  _callVoiceBtnHtml() {
+    const rec = this._callRec;
+    const label = rec ? 'Aufnahme beenden und senden' : 'Sprachnachricht aufnehmen';
+    return `<button id="btnVoice" class="${rec ? 'rec' : ''}" style="background: none; font-size: 1.15rem; padding: 4px;" title="${label}" aria-label="${label}" aria-pressed="${!!rec}"><ha-icon icon="mdi:${rec ? 'stop-circle' : 'microphone-message'}"></ha-icon>${rec ? '<span class="rec-clock" id="recClock">0:00</span>' : ''}</button>`;
+  }
+
+  _swapVoiceBtn() {
+    const old = this.shadowRoot.getElementById('btnVoice');
+    if (!old) return;
+    old.outerHTML = this._callVoiceBtnHtml();
+    const btn = this.shadowRoot.getElementById('btnVoice');
+    if (btn) btn.onclick = () => this._toggleCallVoice();
+  }
+
+  async _toggleCallVoice() {
+    if (this._callRec) {
+      this._stopCallVoice(false);
+      return;
+    }
+    if (!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) {
+      caToast(this.shadowRoot, 'Dieser Browser kann keine Sprachnachrichten aufnehmen.', 'error');
+      return;
+    }
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (err) {
+      caToast(this.shadowRoot, 'Kein Zugriff aufs Mikrofon.', 'error');
+      return;
+    }
+    const type = ['audio/ogg;codecs=opus', 'audio/webm;codecs=opus', 'audio/mp4'].find((t) => MediaRecorder.isTypeSupported(t)) || '';
+    const recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+    const rec = { recorder, stream, chunks: [], start: Date.now(), cancel: false };
+    recorder.ondataavailable = (e) => { if (e.data && e.data.size) rec.chunks.push(e.data); };
+    recorder.onstop = () => {
+      stream.getTracks().forEach((t) => t.stop());
+      clearInterval(rec.timer);
+      if (this._callRec === rec) this._callRec = null;
+      this._swapVoiceBtn();
+      const duration = (Date.now() - rec.start) / 1000;
+      if (rec.cancel || duration < 0.8 || !rec.chunks.length) return;
+      const mime = (recorder.mimeType || type || 'audio/webm').split(';')[0];
+      this._sendChatMedia(new Blob(rec.chunks, { type: mime }), { voice: true, duration: Math.round(duration * 10) / 10 });
+    };
+    rec.timer = setInterval(() => {
+      const sec = Math.floor((Date.now() - rec.start) / 1000);
+      const clock = this.shadowRoot.getElementById('recClock');
+      if (clock) clock.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+      if (sec >= CA_CALL_VOICE_MAX_S) this._stopCallVoice(false);
+    }, 500);
+    this._callRec = rec;
+    recorder.start(1000);
+    this._swapVoiceBtn();
+  }
+
+  _stopCallVoice(cancel) {
+    const rec = this._callRec;
+    if (!rec) return;
+    rec.cancel = cancel;
+    try {
+      if (rec.recorder.state !== 'inactive') rec.recorder.stop();
+    } catch (err) {
+      rec.stream.getTracks().forEach((t) => t.stop());
+      clearInterval(rec.timer);
+      this._callRec = null;
+    }
   }
 
   _updateChatList() {
@@ -5092,6 +5313,14 @@ class ChatAssistantCard extends HTMLElement {
             border: 1px solid rgba(234, 179, 8, 0.35);
           }
           .chat-img { width: 100%; border-radius: var(--ca-r-sm); margin-top: 4px; cursor: zoom-in; display: block; }
+          .chat-video { width: 100%; max-height: 260px; border-radius: var(--ca-r-sm); margin-top: 4px; display: block; background: #000; }
+          .chat-audio { width: 100%; min-width: 200px; height: 40px; margin-top: 4px; display: block; }
+          .chat-media-meta { font-size: 0.78rem; opacity: 0.85; margin-top: 2px; }
+          .chat-media-note { font-size: 0.82rem; font-style: italic; opacity: 0.8; margin-top: 4px; }
+          .chat-dl { display: inline-block; font-size: 0.78rem; margin-top: 4px; color: inherit; opacity: 0.85; }
+          #btnVoice { display: inline-flex; align-items: center; gap: 4px; color: inherit; min-width: 36px; min-height: 36px; justify-content: center; }
+          #btnVoice.rec { color: var(--error-color, #ef4444); }
+          #btnVoice .rec-clock { font-size: 0.8rem; font-variant-numeric: tabular-nums; }
           .chat-img:focus-visible { outline: 2px solid var(--ca-primary); outline-offset: 2px; }
           .chat-failed { margin-top: 4px; font-size: var(--ca-fs-xs); color: var(--error-color, #f87171); }
 
@@ -6534,13 +6763,14 @@ class ChatAssistantCard extends HTMLElement {
 
             <div class="chat-drawer ${this._isChatOpen ? 'open' : ''}" id="chatDrawer">
               <div class="chat-top">
-                <span><ha-icon class="ca-i" icon="mdi:chat-outline"></ha-icon> Konferenz-Chat & Bilder</span>
+                <span><ha-icon class="ca-i" icon="mdi:chat-outline"></ha-icon> Konferenz-Chat & Medien</span>
                 <button id="btnCloseChat" style="background: none; color: white; padding: 4px;" title="Chat schließen" aria-label="Chat schließen"><ha-icon icon="mdi:close"></ha-icon></button>
               </div>
               <div class="chat-list" id="chatList" role="log" aria-live="polite" aria-label="Chatverlauf"></div>
               <div class="chat-bottom">
-                <input type="file" id="fileInput" accept="image/*" style="display: none;" />
-                <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto aufnehmen / senden" aria-label="Foto aufnehmen / senden"><ha-icon icon="mdi:camera"></ha-icon></button>
+                <input type="file" id="fileInput" accept="image/*,video/*,audio/*" style="display: none;" />
+                <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto, Video oder Audio senden" aria-label="Foto, Video oder Audio senden"><ha-icon icon="mdi:paperclip"></ha-icon></button>
+                ${this._callVoiceBtnHtml()}
                 <input type="text" id="chatInput" placeholder="Nachricht an alle …" aria-label="Nachricht an alle" enterkeyhint="send" autocomplete="off" />
                 <button id="btnSend" class="btn-video" style="padding: 7px 11px;" title="Senden" aria-label="Senden"><ha-icon icon="mdi:send"></ha-icon></button>
               </div>
@@ -6582,13 +6812,15 @@ class ChatAssistantCard extends HTMLElement {
 
             <div class="chat-drawer ${this._isChatOpen ? 'open' : ''}" id="chatDrawer">
               <div class="chat-top">
-                <span><ha-icon class="ca-i" icon="mdi:chat-outline"></ha-icon> Chat & Bilder</span>
+                <span><ha-icon class="ca-i" icon="mdi:chat-outline"></ha-icon> Chat & Medien</span>
                 <button id="btnCloseChat" style="background: none; color: white; padding: 4px;" title="Chat schließen" aria-label="Chat schließen"><ha-icon icon="mdi:close"></ha-icon></button>
               </div>
               <div class="chat-list" id="chatList" role="log" aria-live="polite" aria-label="Chatverlauf"></div>
               <div class="chat-bottom">
-                <input type="file" id="fileInput" accept="image/*" style="display: none;" />
-                <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto aufnehmen / senden" aria-label="Foto aufnehmen / senden"><ha-icon icon="mdi:camera"></ha-icon></button>
+                <input type="file" id="fileInput" accept="image/*,video/*,audio/*" style="display: none;" />
+                ${this._call.mode === 'video' ? '<button id="btnPhoto" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto vom eigenen Bild senden" aria-label="Foto vom eigenen Bild senden"><ha-icon icon="mdi:camera"></ha-icon></button>' : ''}
+                <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto, Video oder Audio senden" aria-label="Foto, Video oder Audio senden"><ha-icon icon="mdi:paperclip"></ha-icon></button>
+                ${this._callVoiceBtnHtml()}
                 <input type="text" id="chatInput" placeholder="Nachricht …" aria-label="Nachricht" enterkeyhint="send" autocomplete="off" />
                 <button id="btnSend" class="btn-video" style="padding: 7px 11px;" title="Senden" aria-label="Senden"><ha-icon icon="mdi:send"></ha-icon></button>
               </div>
@@ -6654,26 +6886,31 @@ class ChatAssistantCard extends HTMLElement {
         };
       }
 
-      if (snapBtn && fileInput) {
-        snapBtn.onclick = () => {
-          if (this._call.mode === 'video' && this.shadowRoot.getElementById('localVideo')) {
-            const snapshot = this._chat.captureSnapshot(this.shadowRoot.getElementById('localVideo'));
-            if (snapshot) {
-              this._sendChatMessage(null, snapshot);
-              return;
-            }
-          }
-          fileInput.click();
+      const photoBtn = this.shadowRoot.getElementById('btnPhoto');
+      if (photoBtn) {
+        photoBtn.onclick = () => {
+          const snapshot = this._chat.captureSnapshot(this.shadowRoot.getElementById('localVideo'));
+          if (snapshot) this._sendChatMessage(null, snapshot);
         };
+      }
+      const voiceBtn = this.shadowRoot.getElementById('btnVoice');
+      if (voiceBtn) voiceBtn.onclick = () => this._toggleCallVoice();
+
+      if (snapBtn && fileInput) {
+        snapBtn.onclick = () => fileInput.click();
 
         fileInput.onchange = async (e) => {
           const file = e.target.files[0];
           e.target.value = '';
           if (!file) return;
+          if (/^(video|audio)\//.test(file.type)) {
+            this._sendChatMedia(file);
+            return;
+          }
           try {
             this._sendChatMessage(null, await caImageToJpeg(file));
           } catch (err) {
-            caToast(this.shadowRoot, 'Dieses Bild kann nicht gesendet werden. Versuche ein JPG oder PNG.', 'error');
+            caToast(this.shadowRoot, 'Diese Datei kann nicht gesendet werden. Bilder als JPG oder PNG, Videos als MP4 oder WebM.', 'error');
           }
         };
       }
@@ -8196,7 +8433,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.11.56 geladen ',
+    '%c CHATASSISTANT %c v2.12.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

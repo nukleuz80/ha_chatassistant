@@ -94,6 +94,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Fehler** | **Dienste lehnen ab, wenn der Eintrag nicht geladen ist; Test Einrichtung/Optionen/Dienste** | Dienste / Tests | `v2.11.54` | ✅ Erledigt |
 | **P1 – Fehler** | **Raum-Code: Signale im PeerJS-Format, große Inhalte in Stücken** | Raum | `v2.11.55` | ✅ Erledigt |
 | **P1 – Funktion** | **Mitschreiben mit externen Partnern: Raum-Protokolle gespeichert, Zustimmung über Nabu Casa** | Transkription | `v2.11.56` | ✅ Erledigt |
+| **P1 – Funktion** | **Videos und Sprachnachrichten im Anruf-Chat (Konferenz, Gegensprechen, Nabu Casa, Raum)** | Anruf-Chat | `v2.12.0` | ✅ Erledigt |
 | **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔴 Offen |
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | 🔴 Offen |
 | **P3 – Messenger** | **Discord-Bot-Modul** | Eigenes Modul über einen Discord-Bot (Alternative zur Matrix-Bridge) | – | 🔴 Offen |

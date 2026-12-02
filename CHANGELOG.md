@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.12.0] - 2026-12-02
+
+### ✨ Videos and voice messages in the call chat
+* The chat during a call (intercom, house conference, Nabu Casa partner, room code) now takes **videos, audio files and voice messages** besides text and photos.
+* New **microphone button** in the call chat: tap, speak, tap again to send (3 minutes at most).
+* The **paper clip** opens the file picker for photos, videos and audio; in video calls the camera button still sends a photo of your own picture.
+* Playback right in the bubble, with a **download link**.
+* Limits: 20 MB within your own Home Assistant, 8 MB to a Nabu Casa partner, 1.5 MB in a room (the public relay lets no more through).
+* Files are kept in `/config/chatassistant/call_media` and deleted after 24 hours. Fetching needs a login and a signed address.
+* The call transcript gets a line such as "🎤 Sprachnachricht" or "🎬 Video".
+* The Nabu Casa partner needs v2.12.0 to receive media.
+
+### 🧪 Tests
+* New real-HA tests: upload (refused without a call, wrong type, other station), forwarding in the conference, fetching, transcript line, sending and receiving through the Nabu Casa partner.
+
+---
+
 ## [2.11.56] - 2026-12-02
 
 ### ✨ Transcription with external partners

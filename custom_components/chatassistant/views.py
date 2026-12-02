@@ -304,3 +304,99 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
         if sent.get("id") is not None:
             hub.emit({"type": "sent", "module": target.key, "message": sent})
         return self.json({"message": sent})
+
+
+class ChatAssistantCallMediaUploadView(HomeAssistantView):
+    """Take a video or voice message for the chat of a running call (v2.12.0)."""
+
+    url = "/api/chatassistant/call_media"
+    name = "api:chatassistant:call_media_upload"
+    requires_auth = True
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Initialize the view."""
+        self.hass = hass
+
+    async def post(self, request: web.Request) -> web.Response:
+        """Store the upload; only for a station of the same user that is in a call."""
+        from .call_media import CALL_MEDIA_MAX_BYTES, normalize_mime, save_media
+
+        user = request.get("hass_user")
+        if user is None:
+            return web.Response(status=403)
+        if not request.content_type.startswith("multipart/"):
+            return self.json_message("Expected multipart/form-data", status_code=400)
+        fields: dict[str, str] = {}
+        data = b""
+        mime = ""
+        try:
+            reader = await request.multipart()
+            while (part := await reader.next()) is not None:
+                if part.name == "file":
+                    mime = part.headers.get("Content-Type") or ""
+                    data = await part.read(decode=False)
+                    if len(data) > CALL_MEDIA_MAX_BYTES:
+                        return self.json_message("File too large", status_code=413)
+                elif part.name in ("station_id", "voice"):
+                    fields[part.name] = (await part.text())[:100]
+        except ValueError:
+            return self.json_message("Invalid upload", status_code=400)
+        manager = self.hass.data[DOMAIN]["session_manager"]
+        station = manager.get_station(fields.get("station_id", ""))
+        connection = station.connection if station else None
+        if (
+            station is None
+            or station.is_remote
+            or connection is None
+            or getattr(connection, "user", None) is None
+            or connection.user.id != user.id
+        ):
+            return web.Response(status=403)
+        if not (station.current_peer_id or station.conference_id):
+            return self.json_message("Not in a call", status_code=409)
+        plain = normalize_mime(mime)
+        if not data or plain is None:
+            return self.json_message("Unsupported file", status_code=415)
+        kind = "voice" if fields.get("voice") == "1" else plain.split("/")[0]
+        try:
+            media = await self.hass.async_add_executor_job(
+                save_media, self.hass, data, plain, kind
+            )
+        except (OSError, ValueError) as err:
+            _LOGGER.warning("Could not store call media: %s", err)
+            return self.json_message("Could not store", status_code=500)
+        return self.json(
+            {"id": media.media_id, "kind": media.kind, "mime": media.mime, "size": media.size}
+        )
+
+
+class ChatAssistantCallMediaView(HomeAssistantView):
+    """Serve a call chat video or voice message (unguessable id, v2.12.0)."""
+
+    url = "/api/chatassistant/call_media/{media_id}"
+    name = "api:chatassistant:call_media"
+    requires_auth = True
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Initialize the view."""
+        self.hass = hass
+
+    async def get(self, request: web.Request, media_id: str) -> web.StreamResponse:
+        """Return the file."""
+        from .call_media import find_media
+
+        if request.get("hass_user") is None:
+            return web.Response(status=403)
+        found = await self.hass.async_add_executor_job(find_media, self.hass, media_id)
+        if found is None:
+            return web.Response(status=404)
+        path, media = found
+        return web.FileResponse(
+            path,
+            headers={
+                "Content-Type": media.mime,
+                "Cache-Control": "private, max-age=86400",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'none'; sandbox",
+            },
+        )

@@ -15,6 +15,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 
+from .call_media import CALL_MEDIA_KINDS, MEDIA_ID_RE, find_media
 from .const import (
     DOMAIN,
     MODE_AUDIO,
@@ -351,6 +352,16 @@ async def ws_call_end(
                 vol.Length(max=SNAPSHOT_MAX_BYTES * 4 // 3 + 64),
             ),
         ),
+        # Video or voice message uploaded before (v2.12.0)
+        vol.Optional("media"): vol.Any(
+            None,
+            {
+                vol.Required("id"): vol.All(str, vol.Match(MEDIA_ID_RE)),
+                vol.Required("kind"): vol.In(CALL_MEDIA_KINDS),
+                vol.Optional("name"): vol.All(str, vol.Length(max=100)),
+                vol.Optional("duration"): vol.All(vol.Coerce(float), vol.Range(min=0, max=36000)),
+            },
+        ),
         vol.Required("timestamp"): vol.Coerce(float),
     }
 )
@@ -361,14 +372,30 @@ async def ws_chat_message(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Forward chat messages and images between stations (local or remote)."""
+    """Forward chat messages, pictures, videos and voice messages."""
     manager = _get_manager(hass)
+    media = msg.get("media")
+    if media:
+        found = await hass.async_add_executor_job(find_media, hass, media["id"])
+        if found is None:
+            connection.send_error(msg["id"], "media_not_found", "Upload the file first")
+            return
+        stored = found[1]
+        media = {
+            "id": stored.media_id,
+            "kind": media["kind"] if media["kind"] == "voice" else stored.kind,
+            "mime": stored.mime,
+            "size": stored.size,
+            "name": media.get("name") or "",
+            "duration": media.get("duration"),
+        }
     manager.forward_chat_message(
         sender_id=msg["sender_id"],
         target_id=msg["target_id"],
         text=msg.get("text"),
         image=msg.get("image"),
         timestamp=msg["timestamp"],
+        media=media,
     )
     connection.send_result(msg["id"], {"success": True})
 
