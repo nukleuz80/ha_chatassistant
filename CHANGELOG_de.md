@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.17] - 2026-12-02
+
+### 🔒 Sicherheit
+* **Live-Untertitel nur beim Gesprächspartner:** Wie die Chatnachrichten in 2.11.16 konnte jede Station Untertitel an jedes Tablet schicken, die dort als Worte des Gesprächspartners erschienen. Jetzt gehen sie nur an die andere Seite des Gesprächs.
+
+---
+
 ## [2.11.16] - 2026-12-02
 
 ### 🔒 Sicherheit

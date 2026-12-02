@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.17] - 2026-12-02
+
+### 🔒 Security
+* **Live captions only for the call partner:** like chat messages before 2.11.16, any station could send captions to any tablet, where they appeared as the call partner's words. They now go only to the other side of the call.
+
+---
+
 ## [2.11.16] - 2026-12-02
 
 ### 🔒 Security
