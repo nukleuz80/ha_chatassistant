@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.31] - 2026-12-02
+
+### 🎨 Usability
+* **Notice when the other side hangs up:** the call used to just vanish. The card now says "Flur hat aufgelegt.", "Verbindung zu Flur verloren." (tablet crashed or offline) or "Verpasster Anruf von Flur." when the caller gives up before you answer.
+
+### 🐛 Bug fixes
+* When the other side ends the call, the card no longer sends a needless second hang-up back to Home Assistant or over the room.
+
+---
+
 ## [2.11.30] - 2026-12-02
 
 ### 🐛 Bug fixes

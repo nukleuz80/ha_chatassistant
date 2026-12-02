@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.31] - 2026-12-02
+
+### 🎨 Bedienung
+* **Hinweis, wenn die Gegenseite auflegt:** Bisher verschwand das Gespräch einfach. Jetzt sagt die Karte „Flur hat aufgelegt.“, „Verbindung zu Flur verloren.“ (Tablet abgestürzt oder offline) oder „Verpasster Anruf von Flur.“, wenn der Anrufer aufgibt, bevor du abnimmst.
+
+### 🐛 Fehlerbehebungen
+* Beendet die Gegenseite das Gespräch, schickt die Karte kein überflüssiges zweites „Auflegen“ mehr an Home Assistant bzw. über den Raum zurück.
+
+---
+
 ## [2.11.30] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen
