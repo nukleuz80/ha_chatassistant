@@ -5,7 +5,7 @@
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
 **Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.16.0-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.17.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
@@ -147,6 +147,8 @@ The card's start page has a **Friends** section. A friend is another home with i
 1. **Friends → Add → "Create invite code"**. Choose **Just me** (only you see the friend, on all your devices, and only your devices ring) or **Shared contacts** (for everyone in the house).
 2. Send the code (`CAF1.…`) to your friend, e.g. by messenger. It is valid for **24 hours and once only**.
 3. Your friend taps **Friends → Add → "Enter invite code"** on their side. Done: you are in each other's list, with a green dot when the other side is reachable.
+
+**Friends in the house conference (since v2.17.0):** during a house conference, the **👤+** button invites a friend (another Home Assistant). Their devices ring; with "Join" they take part as a guest, up to three friends at once, also from different homes. Both Home Assistants only relay the connection setup, picture and sound still go directly between the devices. Personal friends can only be invited by their owner. Conference chat and subtitles stay within the home for now.
 
 **QR code (since v2.16.0):** the invite dialog also shows the code as a QR code. On Android (Chrome), "Add" then offers **Scan QR code** with the camera; on the iPhone the Camera app reads the code as text to copy and paste under "Enter invite code".
 

@@ -805,6 +805,11 @@ _FRIEND_ERRORS = {
     "unreachable": "Der andere Home Assistant ist gerade nicht erreichbar.",
     "invite_refused": "Die Einladung ist abgelaufen oder wurde schon benutzt.",
     "too_many_friends": "Es sind schon 100 Freunde gespeichert.",
+    "not_in_conference": "Du bist gerade in keiner Hauskonferenz.",
+    "too_many_guests": "Es sind schon drei Freunde als Gäste dabei.",
+    "already_in_conference": "Dieser Freund ist schon in der Konferenz.",
+    "expired": "Die Einladung ist abgelaufen oder die Konferenz schon vorbei.",
+    "busy": "Dieses Gerät ist gerade in einem Gespräch.",
 }
 
 
@@ -963,6 +968,57 @@ async def ws_friends_remove(
     connection.send_result(msg["id"], {"success": True})
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/conference/invite_friend",
+        vol.Required("station_id"): cv.string,
+        vol.Required("friend_id"): str,
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_conference_invite_friend(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Invite a friend from another home into the conference (v2.17.0)."""
+    manager = _get_manager(hass)
+    friend = manager.friend_for_user(msg["friend_id"], connection.user.id)
+    if friend is None or friend.kind != "ha":
+        connection.send_error(msg["id"], "not_found", "Freund nicht gefunden")
+        return
+    error = await manager.fconf.async_invite(msg["station_id"], friend)
+    if error:
+        connection.send_error(msg["id"], error, _FRIEND_ERRORS.get(error, error))
+        return
+    connection.send_result(msg["id"], {"success": True})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/conference/join_friend",
+        vol.Required("station_id"): cv.string,
+        vol.Required("friend_id"): str,
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_conference_join_friend(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Accept a friend's invite into its conference (v2.17.0)."""
+    manager = _get_manager(hass)
+    friend = manager.friend_for_user(msg["friend_id"], connection.user.id)
+    if friend is None or friend.kind != "ha":
+        connection.send_error(msg["id"], "not_found", "Freund nicht gefunden")
+        return
+    result = await manager.fconf.async_join(msg["station_id"], friend)
+    if "error" in result:
+        error = result["error"]
+        connection.send_error(msg["id"], error, _FRIEND_ERRORS.get(error, error))
+        return
+    connection.send_result(msg["id"], result)
+
+
 def async_setup_websocket(hass: HomeAssistant) -> None:
     """Register all ChatAssistant WebSocket commands."""
     commands = [
@@ -994,6 +1050,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_friends_invite,
         ws_friends_accept,
         ws_friends_add_room,
+        ws_conference_invite_friend,
+        ws_conference_join_friend,
         ws_friends_update,
         ws_friends_remove,
     ]

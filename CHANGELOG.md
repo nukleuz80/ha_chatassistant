@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.17.0] - 2026-12-02
+
+### ✨ Invite friends into the house conference (stage 3 of the friends list)
+* New **👤+** button in the conference: pick a friend, their devices ring, "Join" brings them in as a guest (at most three friends, the invite lasts 90 seconds).
+* The Home Assistants relay offer, answer and ICE candidates between the devices (new module `friend_conference.py`); the host connects guests from different homes with each other. Picture and sound stay end-to-end between the devices.
+* Whoever joins the conference later also connects to the guests automatically. When someone leaves or the conference ends, every side hears about it.
+* Security: signals only with the friend's secret and only between devices really in this conference; joining only with an open invite; size limit for relayed signals; personal friends can only be invited by their owner, and only their devices ring.
+* Not yet included: conference chat and subtitles for guests.
+
+### 🧪 Tests
+* Two new tests in real HA: host with two guests (invite, join, relay, relay between guests, rejecting foreign signals, leaving, end) and the guest side.
+
+---
+
 ## [2.16.0] - 2026-12-02
 
 ### ✨ Invite by QR code (stage 4 of the friends list)

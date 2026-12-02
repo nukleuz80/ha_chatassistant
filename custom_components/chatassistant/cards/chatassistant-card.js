@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.16.0
+ * Version: 2.17.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -2388,6 +2388,7 @@ class ChatAssistantCard extends HTMLElement {
 
     this._isConference = false;
     this._conferenceId = 'hauskonferenz';
+    this._confHost = null;
     this._remoteStreams = new Map();
     this._activeConferenceParticipants = 0;
   }
@@ -2837,6 +2838,21 @@ class ChatAssistantCard extends HTMLElement {
         if (!this._call) this._updateView();
         break;
 
+      case 'conference_invite':
+        this._onConferenceInvite(event);
+        break;
+
+      case 'conference_invite_closed':
+        this._closeConferenceInvite(event.friend_id);
+        break;
+
+      case 'conference_ended':
+        if (this._isConference && this._confHost) {
+          caToast(this.shadowRoot, `Die Konferenz bei ${event.host || this._confHost} ist zu Ende.`, 'info');
+          this._leaveConference();
+        }
+        break;
+
       case 'friends_changed':
         this._loadFriends();
         break;
@@ -2918,6 +2934,7 @@ class ChatAssistantCard extends HTMLElement {
 
       case 'conference_peer_joined':
         console.log(`[ChatAssistant] Conference peer joined: ${event.peer_name} (${event.peer_id})`);
+        if (event.guest && this._isConference) caToast(this.shadowRoot, `${event.peer_name} ist als Gast dabei.`, 'success');
         break;
 
       case 'conference_peer_left':
@@ -3273,13 +3290,14 @@ class ChatAssistantCard extends HTMLElement {
     });
   }
 
-  async _startConference(conferenceId = 'hauskonferenz') {
+  async _startConference(conferenceId = 'hauskonferenz', friend = null) {
     if (this._call) {
       caToast(this.shadowRoot, 'Bitte beende zuerst das aktuelle Gespräch.');
       return;
     }
     this._isConference = true;
     this._conferenceId = conferenceId;
+    this._confHost = friend ? friend.name : null;
     this._remoteStreams.clear();
     // For the history entry when leaving (v2.11.25)
     this._confPeers = new Set();
@@ -3287,7 +3305,7 @@ class ChatAssistantCard extends HTMLElement {
 
     this._call = {
       peerId: `conf_${conferenceId}`,
-      peerName: `Hauskonferenz (${conferenceId})`,
+      peerName: friend ? `Konferenz bei ${friend.name}` : `Hauskonferenz (${conferenceId})`,
       mode: 'video',
       state: 'connected',
       is_room: false,
@@ -3307,7 +3325,9 @@ class ChatAssistantCard extends HTMLElement {
       this._bindMediaElements();
 
       if (this._signaling) {
-        const res = await this._signaling.joinConference(conferenceId);
+        const res = friend
+          ? await this._hass.callWS({ type: 'chatassistant/conference/join_friend', station_id: this._stationId, friend_id: friend.friend_id })
+          : await this._signaling.joinConference(conferenceId);
         // The joining station calls everyone already in the conference
         for (const peer of (res && res.peers) || []) {
           await this._initiateConferenceMeshPeer(peer.peer_id, peer.peer_name);
@@ -3394,6 +3414,7 @@ class ChatAssistantCard extends HTMLElement {
 
     this._isConference = false;
     this._conferenceId = 'hauskonferenz';
+    this._confHost = null;
     this._remoteStreams.clear();
     this._call = null;
     this._pendingOffer = null;
@@ -3998,7 +4019,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.16.0',
+      version: '2.17.0',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -5989,6 +6010,62 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   // Friends: other Home Assistants saved by invite code (v2.14.0)
+  _inviteableFriends() {
+    return (this._stations || []).filter((st) => st.friend_id && st.online !== false);
+  }
+
+  async _inviteFriendToConference() {
+    const root = this.shadowRoot;
+    const friends = this._inviteableFriends();
+    if (!friends.length) return;
+    const pick = await caDialog(root, {
+      title: 'Freund einladen',
+      message: 'Bei deinem Freund klingelt es. Nimmt er an, ist er als Gast in dieser Konferenz dabei (höchstens drei Freunde).',
+      confirmText: 'Einladen',
+      options: friends.map((st) => ({ value: st.friend_id, label: st.name })),
+    });
+    if (!pick || !this._isConference) return;
+    const st = friends.find((f) => f.friend_id === pick);
+    try {
+      await this._hass.callWS({ type: 'chatassistant/conference/invite_friend', station_id: this._stationId, friend_id: pick });
+      caToast(root, `Einladung an ${st ? st.name : 'deinen Freund'} ist raus.`, 'success');
+    } catch (err) {
+      caToast(root, (err && err.message) || 'Die Einladung hat nicht geklappt.', 'error', 7000);
+    }
+  }
+
+  async _onConferenceInvite(event) {
+    const root = this.shadowRoot;
+    if (this._call || this._confInvite) return;
+    if (!this._isDnd) this._audioSynth.playRingChime();
+    const invite = { friend_id: event.friend_id, back: null, timer: null };
+    this._confInvite = invite;
+    const shown = caDialog(root, {
+      title: 'Einladung zur Konferenz',
+      message: `${event.inviter_name} (${event.friend_name}) lädt dich in die ${event.conference || 'Hauskonferenz'} ein. Du bist dann mit Kamera und Mikrofon dabei.`,
+      confirmText: 'Beitreten',
+      cancelText: 'Ablehnen',
+    });
+    const backs = root.querySelectorAll('.ca-dialog-backdrop');
+    invite.back = backs[backs.length - 1] || null;
+    // The invite runs out after 90 s on both sides
+    invite.timer = setTimeout(() => this._closeConferenceInvite(event.friend_id), 85000);
+    const ok = await shown;
+    clearTimeout(invite.timer);
+    this._audioSynth.stop();
+    if (this._confInvite === invite) this._confInvite = null;
+    if (ok && !this._call) {
+      this._startConference('hauskonferenz', { friend_id: event.friend_id, name: event.friend_name });
+    }
+  }
+
+  _closeConferenceInvite(friendId) {
+    const invite = this._confInvite;
+    if (!invite || invite.friend_id !== friendId) return;
+    const cancel = invite.back && invite.back.querySelector('[data-act="cancel"]');
+    if (cancel) cancel.click();
+  }
+
   _roomFriends() {
     return (this._friendList || []).filter((f) => f.kind === 'room');
   }
@@ -7057,7 +7134,7 @@ class ChatAssistantCard extends HTMLElement {
       if (this._isConference) {
         container.innerHTML = `
           <div class="stage conference-stage">
-            <div class="e2ee-tag"><ha-icon class="ca-i" icon="mdi:lock"></ha-icon> DTLS-SRTP E2EE Mesh • Hauskonferenz (<span id="confCount">${this._remoteStreams.size + 1}</span> Stationen)</div>
+            <div class="e2ee-tag"><ha-icon class="ca-i" icon="mdi:lock"></ha-icon> DTLS-SRTP E2EE Mesh • ${this._confHost ? `Konferenz bei ${this._escape(this._confHost)}` : 'Hauskonferenz'} (<span id="confCount">${this._remoteStreams.size + 1}</span> Stationen)</div>
             ${this._mediaNoticeHtml()}
             <div class="door-toast" id="doorToast" style="display: none;"><ha-icon class="ca-i" icon="mdi:lock-open-variant"></ha-icon> Haustür entriegelt! ✓</div>
             <div class="door-toast" id="snapToast" style="display: none; background: rgba(30, 64, 175, 0.9);"><ha-icon class="ca-i" icon="mdi:camera-iris"></ha-icon> Schnappschuss archiviert! ✓</div>
@@ -7081,6 +7158,7 @@ class ChatAssistantCard extends HTMLElement {
                 <button class="circle-btn door-btn" id="btnDoorUnlock" title="Haustür öffnen" aria-label="Haustür öffnen"><ha-icon icon="mdi:lock-open-variant-outline"></ha-icon></button>
               ` : ''}
               ${this._chatBtnHtml()}
+              ${!this._confHost && this._inviteableFriends().length ? `<button class="circle-btn" id="btnInviteFriend" title="Freund einladen" aria-label="Freund in die Konferenz einladen"><ha-icon icon="mdi:account-plus"></ha-icon></button>` : ''}
               <button class="circle-btn hangup" id="btnHangup" title="Konferenz verlassen" aria-label="Konferenz verlassen"><ha-icon icon="mdi:phone-hangup"></ha-icon></button>
             </div>
 
@@ -7189,6 +7267,8 @@ class ChatAssistantCard extends HTMLElement {
       if (closeBtn) closeBtn.onclick = () => this._toggleChat();
       const hangBtn = this.shadowRoot.getElementById('btnHangup');
       if (hangBtn) hangBtn.onclick = () => this._terminateCall();
+      const inviteBtn = this.shadowRoot.getElementById('btnInviteFriend');
+      if (inviteBtn) inviteBtn.onclick = () => this._inviteFriendToConference();
 
       const input = this.shadowRoot.getElementById('chatInput');
       const sendBtn = this.shadowRoot.getElementById('btnSend');
@@ -8787,7 +8867,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.16.0 geladen ',
+    '%c CHATASSISTANT %c v2.17.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

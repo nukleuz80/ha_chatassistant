@@ -102,7 +102,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P3 – Messenger** | **Matrix: encrypted rooms** | E2EE with a crypto store (vodozemac/matrix-nio), device verification | – | 🔴 Open |
 | **P3 – Messenger** | **Discord bot module** | Own module through a Discord bot (alternative to the Matrix bridge) | – | 🔴 Open |
 | **P3 – Alexa** | **Echo Show support via a smart home skill** | Show the call picture on the Echo Show through the Alexa camera interface (WebRTC), ideally with talking through the Echo microphone; Amazon does not hand out the Echo's own camera. First check whether custom skills may talk back | – | ⏸️ On hold |
-| **P2 – Feature** | **Friends list: save external partners and call them again** | Stage 1 (friends by invite code, personal/shared, any number of remote partners) stage 2 (room friends) and stage 4 (QR code) done; open: invite to the house conference (details section 12) | `v2.16.0` | 🚧 Partly |
+| **P2 – Feature** | **Friends list: save external partners and call them again** | Stage 1 (friends by invite code, personal/shared, any number of remote partners), stage 2 (room friends), stage 3 (friends in the house conference) and stage 4 (QR code) done; open: conference chat and subtitles for guests (details section 12) | `v2.17.0` | 🚧 Partly |
 
 ---
 

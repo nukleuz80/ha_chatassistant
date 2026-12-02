@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.17.0] - 2026-12-02
+
+### ✨ Freunde in die Hauskonferenz einladen (Etappe 3 der Freundesliste)
+* Neuer Knopf **👤+** in der Konferenz: Freund auswählen, bei ihm klingelt es, „Beitreten“ bringt ihn als Gast in die Konferenz (höchstens drei Freunde, Einladung gilt 90 Sekunden).
+* Die Home Assistants leiten Angebot, Antwort und ICE-Kandidaten zwischen den Geräten weiter (neues Modul `friend_conference.py`); Gäste aus verschiedenen Häusern verbindet der Gastgeber miteinander. Bild und Ton bleiben Ende-zu-Ende zwischen den Geräten.
+* Wer später der Konferenz beitritt, verbindet sich automatisch auch mit den Gästen. Verlässt jemand die Konferenz oder endet sie, erfahren es alle Seiten.
+* Sicherheit: Signale nur mit dem Geheimnis des Freundes und nur zwischen Geräten, die wirklich in dieser Konferenz sind; Beitritt nur mit offener Einladung; Größenbegrenzung für weitergeleitete Signale; eigene Freunde lädt nur ihr Besitzer ein, bei ihm klingeln nur seine Geräte.
+* Noch nicht dabei: Konferenz-Chat und Untertitel für Gäste.
+
+### 🧪 Tests
+* Zwei neue Tests in echtem HA: Gastgeber mit zwei Gästen (Einladen, Beitritt, Weiterleitung, Umleitung zwischen Gästen, Abwehr fremder Signale, Verlassen, Ende) und die Gast-Seite.
+
+---
+
 ## [2.16.0] - 2026-12-02
 
 ### ✨ Einladung per QR-Code (Etappe 4 der Freundesliste)

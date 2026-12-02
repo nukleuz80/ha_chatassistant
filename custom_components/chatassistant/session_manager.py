@@ -92,6 +92,7 @@ from .const import (
 )
 from .transcript_index import PREVIEW_LINES, TranscriptIndex
 from .transcripts import format_transcript, save_transcript
+from .friend_conference import GUEST_CONF_PREFIX, FriendConference, is_virtual
 from .friends import (
     FRIEND_STATION_PREFIX,
     INVITE_TTL,
@@ -149,6 +150,7 @@ class SessionManager:
         self._friend_ping_unsub: CALLBACK_TYPE | None = None
         self._refused_friends: set[str] = set()
         self._conferences: dict[str, set[str]] = {}
+        self.fconf = FriendConference(self)
 
         # Remote Federation Config (Multi-Provider & Relay v2.1.0)
         self.remote_enabled: bool = False
@@ -1025,6 +1027,8 @@ class SessionManager:
             for peer_id in self._conferences[conference_id]
             if (s := self.get_station(peer_id)) and s.status == STATUS_CONFERENCE
         ]
+        # Friends from other homes in this conference (v2.17.0)
+        guest_peers = self.fconf.guest_peers(conference_id)
 
         self._conferences[conference_id].add(station_id)
         self._conference_members.setdefault(conference_id, set()).add(station_id)
@@ -1048,7 +1052,7 @@ class SessionManager:
             conference_id,
             len(self._conferences[conference_id]),
         )
-        return True, existing_peers
+        return True, existing_peers + guest_peers
 
     def leave_conference(self, station_id: str) -> None:
         """Leave a multi-party mesh conference."""
@@ -1059,6 +1063,12 @@ class SessionManager:
         conference_id = station.conference_id
         station.status = STATUS_IDLE
         station.conference_id = None
+
+        if conference_id.startswith(GUEST_CONF_PREFIX):
+            # Guest at a friend's conference (v2.17.0)
+            self.fconf.guest_left(station_id, conference_id)
+            self.broadcast_station_list()
+            return
 
         if conference_id in self._conferences:
             self._conferences[conference_id].discard(station_id)
@@ -1090,6 +1100,7 @@ class SessionManager:
                         )
                     )
 
+            self.fconf.host_participant_left(conference_id, station_id, remaining_count == 0)
             if remaining_count == 0:
                 del self._conferences[conference_id]
                 members = self._conference_members.pop(conference_id, set())
@@ -1348,6 +1359,9 @@ class SessionManager:
     ) -> tuple[bool, str]:
         """Handle a call offer from caller to callee (local, remote, or broadcast 'all')."""
         caller = self.get_station(caller_id)
+        if is_virtual(callee_id):
+            ok = self.fconf.send_signal(caller_id, callee_id, "offer", {"sdp": sdp})
+            return (True, f"conf_{caller_id}_{callee_id}") if ok else (False, "Gast nicht erreichbar.")
 
         if callee_id == "all":
             idle_stations = [
@@ -1535,6 +1549,8 @@ class SessionManager:
         sdp: dict[str, Any],
     ) -> bool:
         """Handle call acceptance by callee (local or remote caller)."""
+        if is_virtual(caller_id):
+            return self.fconf.send_signal(callee_id, caller_id, "answer", {"sdp": sdp})
         callee = self.get_station(callee_id)
         caller = self.get_station(caller_id)
 
@@ -1654,6 +1670,8 @@ class SessionManager:
         self, callee_id: str, caller_id: str, reason: str = "declined"
     ) -> None:
         """Handle call rejection by callee."""
+        if is_virtual(caller_id):
+            return
         callee = self.get_station(callee_id)
         caller = self.get_station(caller_id)
         if caller and caller.current_peer_id == callee_id:
@@ -2101,6 +2119,9 @@ class SessionManager:
         self, sender_id: str, target_id: str, candidate: dict[str, Any]
     ) -> None:
         """Forward an ICE candidate to peer (local or remote)."""
+        if is_virtual(target_id):
+            self.fconf.send_signal(sender_id, target_id, "ice", {"candidate": candidate})
+            return
         if target_id == "all":
             sender = self.get_station(sender_id)
             if sender and sender.current_peer_id not in (None, "all"):
@@ -2622,6 +2643,7 @@ class SessionManager:
 
     def _forget_friend(self, friend: Friend) -> None:
         """Drop a friend and end a call with it."""
+        self.fconf.forget_friend(friend)
         for station in self._stations.values():
             if not station.is_remote and station.current_peer_id == friend.station_id:
                 station.status = STATUS_IDLE
@@ -2657,6 +2679,11 @@ class SessionManager:
             if friend is not None:
                 return {"error": "unsupported_action", "action": action}
             self._partner_polled_at = time.time()
+
+        if isinstance(action, str) and action.startswith("conf_"):
+            if friend is None:
+                return {"error": "unsupported_action", "action": action}
+            return await self.fconf.async_handle(action, data, friend)
 
         if action == "friend_removed":
             if friend is None:
