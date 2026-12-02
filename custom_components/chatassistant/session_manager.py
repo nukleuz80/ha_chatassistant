@@ -1951,8 +1951,20 @@ class SessionManager:
                     )
             return
 
+        if target_id == "all" and station is not None:
+            target_id = station.current_peer_id or target_id
         target = self.get_station(target_id)
-        if target and target.is_remote:
+        # Like chat messages: only to the other side of the call (v2.11.17)
+        if (
+            station is None
+            or target is None
+            or (
+                station.current_peer_id != target_id
+                and target.current_peer_id != sender_id
+            )
+        ):
+            return
+        if target.is_remote:
             if not is_final:
                 # Interim words would cost one HTTP request each; the partner
                 # gets the finished sentence instead
