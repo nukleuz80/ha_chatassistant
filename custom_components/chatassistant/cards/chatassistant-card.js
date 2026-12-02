@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.13.0
+ * Version: 2.13.1
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -2730,7 +2730,7 @@ class ChatAssistantCard extends HTMLElement {
   _onSignalingEvent(event) {
     switch (event.event_type) {
       case 'init_info':
-        // Device name with the Home Assistant user, e.g. "Windows-PC (Jan)" (v2.13.0)
+        // Device name with the Home Assistant user, e.g. "Windows-PC (Alex)" (v2.13.0)
         this._myLabel = event.my_label || '';
         this._myNabuUrl = event.my_nabu_url || '';
         this._remoteEnabled = !!event.remote_enabled;
@@ -3913,7 +3913,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.13.0',
+      version: '2.13.1',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -8441,7 +8441,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.13.0 geladen ',
+    '%c CHATASSISTANT %c v2.13.1 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

@@ -174,7 +174,7 @@
       },
       "announce": {
         "title": "Ansagen & Namen",
-        "description": "Bei einem Anruf kann ChatAssistant auf ausgewählten Echo-Geräten ansagen, wer anruft (über die Integration Alexa Media Player).\n\nPlatzhalter im Text: **{anrufer}** (z. B. „Windows-PC (Jan)“), **{ziel}** (angerufenes Gerät oder „alle“), **{art}** („Anruf“ oder „Videoanruf“).",
+        "description": "Bei einem Anruf kann ChatAssistant auf ausgewählten Echo-Geräten ansagen, wer anruft (über die Integration Alexa Media Player).\n\nPlatzhalter im Text: **{anrufer}** (z. B. „Windows-PC (Alex)“), **{ziel}** (angerufenes Gerät oder „alle“), **{art}** („Anruf“ oder „Videoanruf“).",
         "data": {
           "show_user_name": "Benutzernamen neben dem Gerätenamen zeigen",
           "announce_echos": "Echo-Geräte für Ansagen",
@@ -184,7 +184,7 @@
           "announce_quiet_to": "Ruhezeit bis"
         },
         "data_description": {
-          "show_user_name": "Zeigt z. B. „Windows-PC (Jan)“: in der Stationsliste, beim Anruf, im Chat und in Protokollen. Der Name kommt vom angemeldeten Home-Assistant-Benutzer.",
+          "show_user_name": "Zeigt z. B. „Windows-PC (Alex)“: in der Stationsliste, beim Anruf, im Chat und in Protokollen. Der Name kommt vom angemeldeten Home-Assistant-Benutzer.",
           "announce_echos": "Leer = keine Ansagen. Angesagt wird, solange es klingelt; wer vorher abnimmt oder ablehnt, unterbricht nichts.",
           "announce_text": "Standard: {art} von {anrufer} für {ziel}",
           "announce_conference_text": "Wird gesagt, wenn jemand als Erster die Hauskonferenz startet.",

@@ -32,7 +32,7 @@ class StationInfo:
 
     @property
     def label(self) -> str:
-        """Device name with the user, e.g. "Windows-PC (Jan)"."""
+        """Device name with the user, e.g. "Windows-PC (Alex)"."""
         user = (self.user_name or "").strip()
         if not self.show_user or not user or user.lower() in self.name.lower():
             return self.name

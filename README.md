@@ -5,7 +5,7 @@
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
 **Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.13.0-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.13.1-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
@@ -203,8 +203,8 @@ The chat during a call (intercom, house conference, Nabu Casa partner, room code
 * Files are kept in `/config/chatassistant/call_media`, need a login to fetch and are deleted after 24 hours.
 
 ### User names and announcements on Echo devices (since v2.13.0)
-* The logged-in Home Assistant user shows next to the device name, e.g. "Windows-PC (Jan)". Can be switched off in the options.
-* **📢 Announcement:** under *Options → Echo announcements & user names* pick Echo devices (needs the Alexa Media Player integration). On a call the Echo says e.g. "Videoanruf von Windows-PC (Jan) für Küche".
+* The logged-in Home Assistant user shows next to the device name, e.g. "Windows-PC (Alex)". Can be switched off in the options.
+* **📢 Announcement:** under *Options → Echo announcements & user names* pick Echo devices (needs the Alexa Media Player integration). On a call the Echo says e.g. "Videoanruf von Windows-PC (Alex) für Küche".
 * Your own texts with the placeholders `{anrufer}`, `{ziel}` and `{art}`, separate for calls and the house conference, plus a quiet time (e.g. 22:00 to 07:00).
 
 **Privacy:** Telegram and WhatsApp chats are not stored; they are loaded live. The Telegram login lives in `.storage/chatassistant.telegram_session`, the WhatsApp pairing in the WAHA app's data (part of HA backups). Chats and photos are visible to **administrators only**. *Log out and delete the session* in the same dialog removes the login.

@@ -38,7 +38,7 @@ send_broadcast_message:
       selector:
         text:
     sender:
-      example: 'Jan (WhatsApp)'
+      example: 'Alex (WhatsApp)'
       selector:
         text:
     platform:

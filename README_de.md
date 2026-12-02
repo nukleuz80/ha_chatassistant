@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.13.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.13.1-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -203,8 +203,8 @@ Auch im Chat während eines Anrufs (Gegensprechen, Hauskonferenz, Nabu-Casa-Part
 * Die Dateien liegen unter `/config/chatassistant/call_media`, sind nur angemeldet abrufbar und werden nach 24 Stunden gelöscht.
 
 ### Benutzernamen und Ansagen auf Echo-Geräten (seit v2.13.0)
-* Neben dem Gerätenamen steht der angemeldete Home-Assistant-Benutzer, z. B. „Windows-PC (Jan)“. Abschaltbar in den Optionen.
-* **📢 Ansage:** Unter *Optionen → Ansagen auf Echo & Benutzernamen* Echo-Geräte auswählen (Integration Alexa Media Player nötig). Bei einem Anruf sagt der Echo z. B. „Videoanruf von Windows-PC (Jan) für Küche“.
+* Neben dem Gerätenamen steht der angemeldete Home-Assistant-Benutzer, z. B. „Windows-PC (Alex)“. Abschaltbar in den Optionen.
+* **📢 Ansage:** Unter *Optionen → Ansagen auf Echo & Benutzernamen* Echo-Geräte auswählen (Integration Alexa Media Player nötig). Bei einem Anruf sagt der Echo z. B. „Videoanruf von Windows-PC (Alex) für Küche“.
 * Eigene Texte mit den Platzhaltern `{anrufer}`, `{ziel}` und `{art}`, getrennt für Anrufe und die Hauskonferenz, dazu eine Ruhezeit (z. B. 22:00 bis 07:00).
 
 **Datenschutz:** Telegram- und WhatsApp-Chats werden nicht gespeichert, sondern live geladen. Die Telegram-Anmeldung liegt in `.storage/chatassistant.telegram_session`, die WhatsApp-Kopplung in den Daten der WAHA-App (Teil der HA-Backups). Chats und Fotos sind **nur für Administratoren** sichtbar. Über *Abmelden und Sitzung löschen* im selben Dialog wird die Anmeldung entfernt.
