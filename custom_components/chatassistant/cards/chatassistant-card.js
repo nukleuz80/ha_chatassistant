@@ -2470,7 +2470,9 @@ class ChatAssistantCard extends HTMLElement {
           // peer preferred; never overwrite the summary of another call
           const recent = this._callHistory.filter((h) => !h.summary && Date.now() - (h.timestamp || 0) < 15 * 60 * 1000);
           const caller = String(event.caller || '');
-          const targetCall = recent.find((h) => h.peerName && (h.peerName === caller || caller.includes(h.peerName) || h.peerName.includes(caller))) || recent[0];
+          // Conference summaries only on the conference entry and vice versa (v2.11.26)
+          const pool = recent.filter((h) => Boolean(h.conference) === Boolean(event.is_conference));
+          const targetCall = pool.find((h) => h.peerName && (h.peerName === caller || caller.includes(h.peerName) || h.peerName.includes(caller))) || pool[0];
           if (targetCall) {
             targetCall.summary = event.summary;
             this._persistHistory();

@@ -680,6 +680,7 @@ class SessionManager:
         transcript: str,
         caller_name: str = "Besucher",
         station_ids: set[str] | None = None,
+        is_conference: bool = False,
     ) -> str | None:
         """Generate an AI summary of a conversation using Home Assistant conversation agent."""
         if not self.ai_summary_enabled or not transcript.strip():
@@ -758,6 +759,7 @@ class SessionManager:
                             "caller": ", ".join(others) or caller_name,
                             "timestamp": time.time(),
                             "for_call": station_ids is not None,
+                            "is_conference": is_conference,
                         },
                     )
 
@@ -1728,7 +1730,10 @@ class SessionManager:
             )
             self.hass.async_create_task(
                 self.async_generate_call_summary(
-                    full_transcript, peer_name, set(station_ids)
+                    full_transcript,
+                    peer_name,
+                    set(station_ids),
+                    is_conference=key.startswith("conf:"),
                 )
             )
         if self.save_transcripts:
