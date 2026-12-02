@@ -375,6 +375,40 @@ async def ws_chat_message(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "chatassistant/transcript/save_external",
+        vol.Required("station_id"): cv.string,
+        vol.Required("partner_name"): vol.All(cv.string, vol.Length(max=200)),
+        vol.Required("lines"): vol.All(
+            [
+                vol.Schema(
+                    {
+                        vol.Required("sender"): cv.string,
+                        vol.Required("text"): cv.string,
+                        vol.Optional("time"): vol.Coerce(float),
+                    },
+                    extra=vol.REMOVE_EXTRA,
+                )
+            ],
+            vol.Length(max=3000),
+        ),
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_transcript_save_external(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Store the transcript of a room-code call (v2.11.56)."""
+    saved = await _get_manager(hass).async_save_external_transcript(
+        msg["station_id"], msg["partner_name"], msg["lines"]
+    )
+    connection.send_result(msg["id"], {"saved": saved})
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "chatassistant/transcript_consent",
         vol.Required("station_id"): cv.string,
         vol.Required("action"): vol.In(["request", "accept", "decline", "stop"]),
@@ -742,6 +776,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_chat_message,
         ws_transcription,
         ws_transcript_consent,
+        ws_transcript_save_external,
         ws_ping_remote,
         ws_save_snapshot,
         ws_delete_snapshot,

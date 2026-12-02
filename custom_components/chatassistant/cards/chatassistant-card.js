@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.11.55
+ * Version: 2.11.56
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -725,7 +725,7 @@ class RoomSignalingClient {
     }
     // The relay stamps the real sender into src: only the room partner may
     // ring, hang up or chat here (server notices like OPEN carry no src)
-    const SIGNALS = ['PING', 'PONG', 'OFFER', 'ANSWER', 'CANDIDATE', 'BYE', 'REJECT', 'CHAT', 'TRANSCRIPTION', 'EXPIRE', 'LEAVE'];
+    const SIGNALS = ['PING', 'PONG', 'OFFER', 'ANSWER', 'CANDIDATE', 'BYE', 'REJECT', 'CHAT', 'TRANSCRIPTION', 'TX_CONSENT', 'EXPIRE', 'LEAVE'];
     if (SIGNALS.includes(msg.type) && msg.src !== this._partnerPeerId) return;
     if (msg.type === 'EXPIRE' || msg.type === 'LEAVE') {
       // EXPIRE: the server could not deliver to the partner; LEAVE: it left
@@ -3027,6 +3027,7 @@ class ChatAssistantCard extends HTMLElement {
 
     this._audioSynth.stop();
     if (this._transcription) this._transcription.stop();
+    if (this._call && this._call.is_room) this._saveRoomTranscript(this._call.peerName);
 
     if (this._call) {
       const duration = this._callStartTime ? Math.round((Date.now() - this._callStartTime) / 1000) : 0;
@@ -3062,6 +3063,30 @@ class ChatAssistantCard extends HTMLElement {
     this._isChatOpen = false;
     this._chatUnread = 0;
     this._updateView();
+  }
+
+  // Room-code calls run browser to browser: Home Assistant never sees the
+  // lines, so the card hands them over at the end. They then show up under
+  // Protokolle with preview and download like every other call (v2.11.56)
+  _saveRoomTranscript(partnerName) {
+    if (!this._transcription || !this._hass) return;
+    const me = this._stationName || 'Ich';
+    const lines = this._transcription.log.map((l) => ({
+      sender: l.sender === 'Ich' ? me : l.sender,
+      text: l.text,
+      time: l.time,
+    }));
+    this._transcription.clearLog();
+    if (!lines.length) return;
+    this._hass.connection.sendMessagePromise({
+      type: 'chatassistant/transcript/save_external',
+      station_id: this._signaling ? this._signaling._stationId : '',
+      partner_name: partnerName || 'Kumpel',
+      lines,
+    }).catch((err) => {
+      console.warn('[ChatAssistant] Saving the room transcript failed:', err);
+      caToast(this.shadowRoot, 'Das Protokoll des Raum-Anrufs konnte nicht gespeichert werden.', 'error');
+    });
   }
 
   async _startConference(conferenceId = 'hauskonferenz') {
@@ -3789,7 +3814,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.11.55',
+      version: '2.11.56',
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -3967,7 +3992,7 @@ class ChatAssistantCard extends HTMLElement {
     if (!delivered) {
       this._txState = 'off';
       this._renderTxUi();
-      caToast(this.shadowRoot, 'Die Gegenseite kann dem Mitschreiben nicht zustimmen (z. B. Kumpel über Nabu Casa). Es wird nichts transkribiert.', 'info');
+      caToast(this.shadowRoot, 'Die Gegenseite ist nicht erreichbar und kann dem Mitschreiben nicht zustimmen. Es wird nichts transkribiert.', 'info');
       return;
     }
     caToast(this.shadowRoot, 'Anfrage gesendet – mitgeschrieben wird erst nach Zustimmung.', 'info');
@@ -8171,7 +8196,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.11.55 geladen ',
+    '%c CHATASSISTANT %c v2.11.56 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

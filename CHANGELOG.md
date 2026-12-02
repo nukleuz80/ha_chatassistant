@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.11.56] - 2026-12-02
+
+### ✨ Transcription with external partners
+* **Room-code calls** are now saved: when the call ends the card hands the transcript to Home Assistant; it shows up under Protokolle with preview and download (title "Raum-Anruf mit …").
+* **Nabu Casa partners** can agree to transcription: request, accept, decline and stop now also travel to the paired Home Assistant. Both sides need v2.11.56.
+* As in the house conference: either side can stop transcription.
+* Room: consent messages are only accepted from the room partner.
+
+### 🧪 Tests
+* New real-HA test: saving a room transcript (including refusing other connections), consent with a Nabu Casa partner in both directions.
+
+---
+
 ## [2.11.55] - 2026-12-02
 
 ### 🐛 Bug fixes

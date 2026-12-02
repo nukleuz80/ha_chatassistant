@@ -2109,11 +2109,50 @@ class SessionManager:
         delivered = 0
         for peer_id in targets:
             peer = self.get_station(peer_id)
-            if peer is None or peer.is_remote:
+            if peer is None:
+                continue
+            if peer.is_remote:
+                # Partner on the paired Home Assistant (Nabu Casa): it answers
+                # through its own card, like a local station (v2.11.56)
+                self.hass.async_create_task(
+                    self.async_send_to_remote(
+                        "transcript_consent",
+                        {"consent": action, "sender_name": station.name},
+                        target_url=peer.remote_url,
+                    )
+                )
+                delivered += 1
                 continue
             if self.send_to_station(peer_id, event):
                 delivered += 1
         return delivered
+
+    async def async_save_external_transcript(
+        self, station_id: str, partner_name: str, entries: list[dict[str, Any]]
+    ) -> bool:
+        """Save what a room-code call wrote along (the partner has no station here).
+
+        Room calls run browser to browser, so only the card knows the lines;
+        it hands them over when the call ends (v2.11.56).
+        """
+        if not self.save_transcripts:
+            return False
+        lines = [
+            {
+                "sender": str(entry.get("sender") or "?")[:80],
+                "text": str(entry.get("text") or "").strip()[:2000],
+                "time": float(entry.get("time") or time.time()),
+            }
+            for entry in entries[:3000]
+        ]
+        lines = [line for line in lines if line["text"]]
+        if not lines:
+            return False
+        partner = (partner_name or "Kumpel").strip()[:80] or "Kumpel"
+        await self._async_save_transcript(
+            lines, {station_id}, partner, f"Raum-Anruf mit {partner}"
+        )
+        return True
 
     def forward_transcription(
         self, sender_id: str, target_id: str, text: str, is_final: bool
@@ -2415,6 +2454,28 @@ class SessionManager:
                             "text": text,
                             "image": image,
                             "timestamp": timestamp,
+                        },
+                    )
+            return {"status": "ok"}
+
+        if action == "transcript_consent":
+            consent = data.get("consent")
+            if consent not in ("request", "accept", "decline", "stop"):
+                return {"error": "bad_request"}
+            remote = self.get_station(REMOTE_PARTNER_ID)
+            sender_name = str(data.get("sender_name") or "")[:80] or (
+                remote.name if remote else self.remote_name
+            )
+            for station in self._stations.values():
+                if not station.is_remote and station.current_peer_id == REMOTE_PARTNER_ID:
+                    self.send_to_station(
+                        station.station_id,
+                        {
+                            "event_type": "transcript_consent",
+                            "sender_id": REMOTE_PARTNER_ID,
+                            "sender_name": sender_name,
+                            "action": consent,
+                            "is_conference": False,
                         },
                     )
             return {"status": "ok"}

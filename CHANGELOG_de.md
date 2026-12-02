@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.11.56] - 2026-12-02
+
+### ✨ Mitschreiben mit externen Partnern
+* **Raum-Code-Anrufe** werden jetzt gespeichert: Am Ende übergibt die Karte die Mitschrift an Home Assistant, sie erscheint unter Protokolle mit Vorschau und Download (Titel „Raum-Anruf mit …“).
+* **Nabu-Casa-Partner** können dem Mitschreiben zustimmen: Anfrage, Zustimmung, Ablehnung und Beenden laufen jetzt auch zum gekoppelten Home Assistant. Beide Seiten brauchen v2.11.56.
+* Wie bei der Hauskonferenz: Jede Seite kann das Mitschreiben beenden.
+* Raum: Zustimmungs-Nachrichten werden nur noch vom Raum-Partner angenommen.
+
+### 🧪 Tests
+* Neuer Test in echtem HA: Raum-Protokoll speichern (auch Abweisung fremder Verbindungen), Zustimmung mit Nabu-Casa-Partner in beide Richtungen.
+
+---
+
 ## [2.11.55] - 2026-12-02
 
 ### 🐛 Fehlerbehebungen
