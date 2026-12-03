@@ -107,6 +107,11 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Messenger** | **Scheduled messages (pick a time, quick choices, list per chat, send now/delete, all modules)** | Messenger | – | ✅ Done `v2.24.0` |
 | **P1 – Calls** | **Push to phones with reply buttons (busy/shopping/on the way, own text, decline), missed call with call back** | Calls | – | ✅ Done `v2.25.0` |
 | **P3 – Card** | **Version number next to "ChatAssistant" in the header** | Card | – | ✅ Done `v2.26.0` |
+| **P1 – Calls** | **Mute in a call: others see 🔇, "you are muted" tag, hint when talking while muted, M key** | Calls | – | ✅ Done `v2.27.0` |
+| **P2 – Calls** | **Quiet mode per station (no ringtone/announcement/push sound) with duration, also for do-not-disturb; switch + service `chatassistant.set_quiet`** | Calls | – | 🔴 Open |
+| **P2 – Calls** | **Mute contacts and messenger chats (8 h/1 week/always), 🔕 in the list, per user** | Calls/Messenger | – | 🔴 Open |
+| **P3 – Calls** | **House conference: turn down/mute a participant for me, host "mute everyone else"** | Conference | – | 🔴 Open |
+| **P2 – Video** | **Face effects for kids like FaceTime (masks, reindeer antlers, hats, glasses that follow the head); local in the browser with MediaPipe Face Landmarker, no cloud** | Idea 12/3 | – | 🔴 Open |
 | **P3 – Messenger** | **Message archive in its own SQLite database (unlimited history, search, WhatsApp export import)** | Proposed 12/3, not decided yet | – | 🔴 Open |
 | **P3 – Messenger** | **Discord bot module** | Own module through a Discord bot (alternative to the Matrix bridge) | – | ✅ Done `v2.19.0` |
 | **P3 – Alexa** | **Echo Show support via a smart home skill** | Show the call picture on the Echo Show through the Alexa camera interface (WebRTC), ideally with talking through the Echo microphone; Amazon does not hand out the Echo's own camera. First check whether custom skills may talk back | – | ⏸️ On hold |

@@ -465,6 +465,26 @@ async def ws_transcript_consent(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "chatassistant/mute_state",
+        vol.Required("sender_id"): str,
+        vol.Required("target_id"): str,
+        vol.Required("muted"): bool,
+    }
+)
+@websocket_api.async_response
+@_require_station("sender_id")
+async def ws_mute_state(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Show the call partner(s) that this microphone is muted (v2.27.0)."""
+    _get_manager(hass).forward_mute_state(msg["sender_id"], msg["target_id"], msg["muted"])
+    connection.send_result(msg["id"], {"success": True})
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "chatassistant/transcription",
         vol.Required("sender_id"): str,
         vol.Required("target_id"): str,
@@ -1154,6 +1174,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_call_end,
         ws_ice_candidate,
         ws_chat_message,
+        ws_mute_state,
         ws_transcription,
         ws_transcript_consent,
         ws_transcript_save_external,

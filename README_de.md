@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.26.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.27.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -248,6 +248,7 @@ ChatAssistant nutzt die **Spracherkennung von Home Assistant** – dieselbe wie 
 
 * **Nur mit Zustimmung (seit v2.11.48):** Im Gespräch wird nichts von selbst mitgeschrieben. Der Knopf **„Mitschreiben“** (CC) fragt die Gegenseite; erst wer zustimmt, dessen Stimme wird transkribiert. Jeder kann es jederzeit beenden.
 * **Live-Untertitel im Anruf:** Die Karte erkennt, wann du sprichst, und schickt jeden Satz über die bestehende Home-Assistant-Verbindung zur Spracherkennung. Eine graue Live-Zeile zeigt, dass gerade gesprochen wird; danach erscheint der fertige Satz. Stummgeschaltet wird nichts übertragen.
+* **Stumm im Gespräch (seit v2.27.0):** Der Mikrofon-Knopf (am PC Taste **M**) schaltet dich stumm, du hörst aber weiter alles. Die anderen sehen ein 🔇 an deinem Bild; sprichst du trotzdem, erinnert dich die Karte daran.
 * **Sprachnachrichten:** Unter jeder Sprachnachricht in Telegram, WhatsApp, Signal und Matrix steht der Text. Eingehende werden automatisch abgeschrieben, sonst genügt ein Tipp auf *📝 Text*. Auch mehrminütige Nachrichten werden vollständig abgeschrieben.
 * **Reiter „Protokolle“ (seit v2.11.51):** Alle Gesprächsprotokolle liegen in Home Assistant und sind auf jedem Gerät abrufbar, an dem man teilgenommen hat (Administratoren sehen alle). Jede Karte zeigt Teilnehmer, Zeit, Dauer und die ersten Sätze als Vorschau; das neueste steht als „Letztes Protokoll“ auf der Startseite. Download als Text, Markdown oder Untertitel (.vtt), Suche ab fünf Protokollen.
 * **Anrufbuch & Reiter „Statistik“ (seit v2.22.0):** Home Assistant schreibt jeden Anruf mit (wer, wann, Klingel- und Gesprächsdauer, angenommen, verpasst oder abgelehnt), auch Konferenzen, Rundumrufe, Freunde und Raum-Anrufe. Der Reiter „Anrufe“ ist dadurch auf allen Geräten gleich; der Verlauf, den ein Browser schon kannte, wird einmalig übernommen. Der Reiter „Statistik“ zeigt Gesprächszeit mit Vergleich zum Vorzeitraum, Gespräche, Verpasste, Annahmequote, Rangliste „Mit wem du sprichst“ (mit Anruf-Knopf), Gesprächszeit pro Tag/Monat, Wochentag × Uhrzeit, Anrufarten, Geräte, Rekorde und „Lange nicht gesprochen“ (über 14 Tage). Einstellbar unter *Konfigurieren → Anrufbuch & Statistik*: an/aus, Aufbewahrung (Standard 365 Tage, 0 = unbegrenzt), Sichtbarkeit (nur eigene Anrufe oder alle; Administratoren sehen immer alles, mit Umschalter „Ich / Haushalt“), alles löschen. Pro Gerät lässt sich der Reiter in den Karteneinstellungen ausblenden.

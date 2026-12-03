@@ -107,6 +107,11 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Messenger** | **Geplante Nachrichten (Uhrzeit wählen, Schnellauswahl, Liste pro Chat, jetzt senden/löschen, alle Module)** | Messenger | – | ✅ Erledigt `v2.24.0` |
 | **P1 – Anrufe** | **Push aufs Handy mit Antwort-Knöpfen (Geht gerade nicht/Bin einkaufen/unterwegs, eigener Text, Ablehnen), verpasster Anruf mit Zurückrufen** | Anrufe | – | ✅ Erledigt `v2.25.0` |
 | **P3 – Karte** | **Versionsnummer oben neben „ChatAssistant“** | Karte | – | ✅ Erledigt `v2.26.0` |
+| **P1 – Anrufe** | **Stumm im Gespräch: andere sehen 🔇, Hinweis „Du bist stumm“, Hinweis beim Sprechen, Taste M** | Anrufe | – | ✅ Erledigt `v2.27.0` |
+| **P2 – Anrufe** | **Lautlos-Modus pro Station (ohne Klingelton/Ansage/Push-Ton) mit Dauer, auch für Nicht stören; Schalter + Dienst `chatassistant.set_quiet`** | Anrufe | – | 🔴 Offen |
+| **P2 – Anrufe** | **Kontakte und Messenger-Chats stummschalten (8 h/1 Woche/immer), 🔕 in der Liste, pro Benutzer** | Anrufe/Messenger | – | 🔴 Offen |
+| **P3 – Anrufe** | **Hauskonferenz: Teilnehmer für mich leiser/stumm, Gastgeber „Alle anderen stummschalten“** | Konferenz | – | 🔴 Offen |
+| **P2 – Video** | **Gesichtseffekte für Kinder wie bei FaceTime (Masken, Rentiergeweih, Hüte, Brillen, folgen dem Kopf); lokal im Browser mit MediaPipe Face Landmarker, keine Cloud** | Idee 03.12. | – | 🔴 Offen |
 | **P3 – Messenger** | **Nachrichtenarchiv in eigener SQLite-Datenbank (unbegrenzter Verlauf, Suche, WhatsApp-Export-Import)** | Vorschlag vom 03.12., noch nicht entschieden | – | 🔴 Offen |
 | **P3 – Messenger** | **Discord-Bot-Modul** | Eigenes Modul über einen Discord-Bot (Alternative zur Matrix-Bridge) | – | ✅ Erledigt `v2.19.0` |
 | **P3 – Alexa** | **Echo-Show-Unterstützung per Smart-Home-Skill** | Anrufbild über die Alexa-Kamera-Schnittstelle (WebRTC) auf den Echo Show, möglichst mit Sprechen über das Echo-Mikrofon; die Echo-Kamera selbst gibt Amazon nicht heraus. Vorher prüfen, ob eigene Skills Sprechen dürfen | – | ⏸️ Zurückgestellt |

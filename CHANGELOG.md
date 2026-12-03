@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.27.0] - 2026-12-03
+
+### 🔇 Mute in a call
+* The microphone button in a call mutes you: you still hear everything, the others do not hear you. New: the others now **see** it. In a 1:1 call "… is muted" shows in the picture; in the house conference a red microphone icon appears on the tile. This also works in calls with the partner, friends (also as guests in the house conference) and in the room.
+* Your own picture clearly shows **"Du bist stumm"** (you are muted).
+* If you talk while muted, a hint says **"Du sprichst, bist aber stumm – tippen zum Einschalten"** (you are talking but muted, tap to unmute). The microphone is only checked inside your own browser; nothing goes to the others.
+* On a PC the **M** key mutes and unmutes during a call (not while typing in the chat).
+
+---
+
 ## [2.26.0] - 2026-12-03
 
 ### 🏷️ Version number in the card header

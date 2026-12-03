@@ -2006,6 +2006,37 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         )
         return True
 
+    def forward_mute_state(self, sender_id: str, target_id: str, muted: bool) -> None:
+        """Tell the other side(s) of a call that this microphone is muted (v2.27.0)."""
+        station = self.get_station(sender_id)
+        if station is None:
+            return
+        event = {"event_type": "peer_muted", "sender_id": sender_id, "muted": muted}
+        if station.conference_id:
+            self.fconf.relay_out(sender_id, "conf_mute", {"muted": muted})
+            for peer_id in self._conferences.get(station.conference_id, set()):
+                if peer_id != sender_id:
+                    self.send_to_station(peer_id, {**event, "is_conference": True})
+            return
+        if target_id == "all":
+            target_id = station.current_peer_id or target_id
+        target = self.get_station(target_id)
+        # Only to the other side of the call, like chat and subtitles
+        if target is None or (
+            station.current_peer_id != target_id and target.current_peer_id != sender_id
+        ):
+            return
+        if target.is_remote:
+            self.hass.async_create_task(
+                self.async_send_to_remote(
+                    "mute_state",
+                    {"sender_id": sender_id, "muted": muted},
+                    target_url=target.remote_url,
+                )
+            )
+        else:
+            self.send_to_station(target_id, event)
+
     def forward_transcription(
         self, sender_id: str, target_id: str, text: str, is_final: bool
     ) -> None:
@@ -2410,6 +2441,19 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                             "action": consent,
                             "is_conference": False,
                         },
+                    )
+            return {"status": "ok"}
+
+        if action == "mute_state":
+            # The partner muted or unmuted its microphone (v2.27.0)
+            muted = data.get("muted")
+            if not isinstance(muted, bool):
+                return {"error": "bad_request"}
+            for station in self._stations.values():
+                if not station.is_remote and station.current_peer_id == rid:
+                    self.send_to_station(
+                        station.station_id,
+                        {"event_type": "peer_muted", "sender_id": rid, "muted": muted},
                     )
             return {"status": "ok"}
 

@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.26.0
+ * Version: 2.27.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.26.0';
+const CA_VERSION = '2.27.0';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -708,6 +708,15 @@ class SignalingClient {
     });
   }
 
+  async sendMuteState(targetId, muted) {
+    return this._hass.connection.sendMessagePromise({
+      type: 'chatassistant/mute_state',
+      sender_id: this._stationId,
+      target_id: targetId,
+      muted,
+    });
+  }
+
   async sendTranscription(targetId, text, isFinal = true) {
     return this._hass.connection.sendMessagePromise({
       type: 'chatassistant/transcription',
@@ -833,7 +842,7 @@ class RoomSignalingClient {
     }
     // The relay stamps the real sender into src: only the room partner may
     // ring, hang up or chat here (server notices like OPEN carry no src)
-    const SIGNALS = ['PING', 'PONG', 'OFFER', 'ANSWER', 'CANDIDATE', 'BYE', 'REJECT', 'CHAT', 'TRANSCRIPTION', 'TX_CONSENT', 'EXPIRE', 'LEAVE'];
+    const SIGNALS = ['PING', 'PONG', 'OFFER', 'ANSWER', 'CANDIDATE', 'BYE', 'REJECT', 'CHAT', 'TRANSCRIPTION', 'TX_CONSENT', 'MUTE', 'EXPIRE', 'LEAVE'];
     if (SIGNALS.includes(msg.type) && msg.src !== this._partnerPeerId) return;
     if (msg.type === 'EXPIRE' || msg.type === 'LEAVE') {
       // EXPIRE: the server could not deliver to the partner; LEAVE: it left
@@ -901,6 +910,12 @@ class RoomSignalingClient {
         image: msg.payload && msg.payload.image,
         media: caCleanRoomMedia(msg.payload && msg.payload.media),
         timestamp: (msg.payload && msg.payload.timestamp) || Date.now(),
+      });
+    } else if (msg.type === 'MUTE') {
+      this._onEvent({
+        event_type: 'peer_muted',
+        sender_id: 'room_partner',
+        muted: !!(msg.payload && msg.payload.muted),
       });
     } else if (msg.type === 'TX_CONSENT') {
       this._onEvent({
@@ -2349,6 +2364,9 @@ class ChatAssistantCard extends HTMLElement {
     this._stations = [];
     this._call = null;
     this._isMuted = false;
+    this._peerMutes = new Map();
+    this._peerMuted = false;
+    this._stopMuteWatch();
     this._isVideoDisabled = false;
     this._isChatOpen = false;
     this._chatUnread = 0;
@@ -2464,10 +2482,25 @@ class ChatAssistantCard extends HTMLElement {
       this._onLocationChanged = () => { if (this._stations && this._stations.length) this._handleCallbackLink(); };
     }
     window.addEventListener('location-changed', this._onLocationChanged);
+    // M mutes the microphone in a call, like in other call apps (v2.27.0);
+    // capture phase so Home Assistant's own "m" shortcut stays out of it
+    if (!this._onMuteKey) {
+      this._onMuteKey = (ev) => {
+        if ((ev.key !== 'm' && ev.key !== 'M') || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+        if (!this._call || this._call.state !== 'connected') return;
+        const el = ev.composedPath()[0];
+        if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || ''))) return;
+        ev.preventDefault();
+        ev.stopImmediatePropagation();
+        if (!ev.repeat) this._toggleMute();
+      };
+    }
+    window.addEventListener('keydown', this._onMuteKey, true);
   }
 
   disconnectedCallback() {
     if (this._onLocationChanged) window.removeEventListener('location-changed', this._onLocationChanged);
+    if (this._onMuteKey) window.removeEventListener('keydown', this._onMuteKey, true);
     // Card removed (view change, dashboard edit): release camera, sockets,
     // ringtone and the backend subscription.
     if (!this._modulesReady) return;
@@ -2802,6 +2835,10 @@ class ChatAssistantCard extends HTMLElement {
         this._onTranscriptConsent(event);
         break;
 
+      case 'peer_muted':
+        this._onPeerMuted(event);
+        break;
+
       case 'transcription':
         if (this._transcription) {
           this._transcription.addSubtitle(
@@ -3006,6 +3043,10 @@ class ChatAssistantCard extends HTMLElement {
 
       case 'transcript_consent':
         this._onTranscriptConsent(event);
+        break;
+
+      case 'peer_muted':
+        this._onPeerMuted(event);
         break;
 
       case 'transcription':
@@ -3347,6 +3388,9 @@ class ChatAssistantCard extends HTMLElement {
     this._pendingOffer = null;
     this._remoteStream = null;
     this._isMuted = false;
+    this._peerMutes = new Map();
+    this._peerMuted = false;
+    this._stopMuteWatch();
     this._isVideoDisabled = false;
     this._isChatOpen = false;
     this._chatUnread = 0;
@@ -3507,6 +3551,9 @@ class ChatAssistantCard extends HTMLElement {
     this._pendingOffer = null;
     this._remoteStream = null;
     this._isMuted = false;
+    this._peerMutes = new Map();
+    this._peerMuted = false;
+    this._stopMuteWatch();
     this._isVideoDisabled = false;
     this._isChatOpen = false;
     this._chatUnread = 0;
@@ -3979,7 +4026,7 @@ class ChatAssistantCard extends HTMLElement {
     return `
                 <div class="conf-tile" id="tile-${this._escape(pid)}">
                   <video class="conf-video" id="video-${this._escape(pid)}" autoplay playsinline></video>
-                  <div class="conf-tile-badge"><ha-icon class="ca-i" icon="mdi:account"></ha-icon> ${this._escape(info.peerName || pid)}</div>
+                  <div class="conf-tile-badge"><ha-icon class="ca-i" icon="mdi:account"></ha-icon> ${this._escape(info.peerName || pid)}<ha-icon class="ca-i ca-tile-mute" icon="mdi:microphone-off"${this._peerMutes.get(pid) ? '' : ' hidden'} title="stumm"></ha-icon></div>
                 </div>`;
   }
 
@@ -4023,6 +4070,7 @@ class ChatAssistantCard extends HTMLElement {
       this._remoteStreams.set(peerId, { stream, peerName: peerName || peerId });
       if (this._confPeers) this._confPeers.add(peerName || peerId);
       this._syncConferenceGrid();
+      if (this._isMuted) this._sendMuteState();
       this._scheduleVideoCheck(peerId);
     } else {
       this._remoteStream = stream;
@@ -4411,7 +4459,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _muteBtnHtml() {
-    const label = this._isMuted ? 'Mikrofon ist stumm – einschalten' : 'Mikrofon stummschalten';
+    const label = this._isMuted ? 'Mikrofon ist stumm – einschalten (M)' : 'Mikrofon stummschalten (M)';
     return `<button class="circle-btn ${this._isMuted ? 'off' : ''}" id="btnMute" title="${label}" aria-label="${label}" aria-pressed="${this._isMuted}"><ha-icon icon="mdi:${this._isMuted ? 'microphone-off' : 'microphone'}"></ha-icon></button>`;
   }
 
@@ -4440,6 +4488,117 @@ class ChatAssistantCard extends HTMLElement {
     if (this._webrtc) this._webrtc.toggleMicrophone(this._isMuted);
     if (this._transcription) this._transcription.setMuted(this._isMuted);
     this._swapCallButton('btnMute', this._muteBtnHtml());
+    this._sendMuteState();
+    if (this._isMuted) this._startMuteWatch();
+    else this._stopMuteWatch();
+    this._renderMuteUi();
+  }
+
+  // The others see a muted microphone at once (v2.27.0)
+  _sendMuteState() {
+    if (!this._call) return;
+    const muted = !!this._isMuted;
+    if (this._call.is_room && this._roomClient) {
+      this._roomClient.sendSignal('MUTE', { muted });
+    } else if (this._signaling) {
+      this._signaling.sendMuteState(this._isConference ? 'all' : this._call.peerId, muted).catch(() => {});
+    }
+  }
+
+  _onPeerMuted(event) {
+    if (!this._call) return;
+    const muted = !!event.muted;
+    if (this._isConference) {
+      if (!event.sender_id) return;
+      this._peerMutes.set(event.sender_id, muted);
+    } else {
+      this._peerMuted = muted;
+    }
+    this._renderMuteUi();
+  }
+
+  _muteTagsHtml() {
+    const peer = this._call ? this._call.peerName : '';
+    return `
+            <div class="ca-mute-tags" aria-live="polite">
+              <div class="ca-mute-tag self" id="selfMuteTag"${this._isMuted ? '' : ' hidden'}><ha-icon icon="mdi:microphone-off"></ha-icon> Du bist stumm</div>
+              ${this._isConference ? '' : `<div class="ca-mute-tag" id="peerMuteTag"${this._peerMuted ? '' : ' hidden'}><ha-icon icon="mdi:microphone-off"></ha-icon> ${this._escape(peer || 'Gegenüber')} ist stumm</div>`}
+            </div>`;
+  }
+
+  _renderMuteUi() {
+    const root = this.shadowRoot;
+    if (!root) return;
+    const show = (el, on) => { if (el) el.hidden = !on; };
+    show(root.getElementById('selfMuteTag'), this._isMuted);
+    show(root.getElementById('selfTileMute'), this._isMuted);
+    show(root.getElementById('peerMuteTag'), !!this._peerMuted);
+    if (this._isConference) {
+      for (const pid of this._remoteStreams.keys()) {
+        const tile = root.getElementById(`tile-${pid}`);
+        show(tile && tile.querySelector('.ca-tile-mute'), !!this._peerMutes.get(pid));
+      }
+    }
+  }
+
+  // Talking while muted: listen on a copy of the microphone (the muted
+  // track itself is silent) and point at the button (v2.27.0)
+  _startMuteWatch() {
+    this._stopMuteWatch();
+    const stream = this._webrtc ? this._webrtc._localStream : null;
+    const track = stream ? stream.getAudioTracks()[0] : null;
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!track || !Ctx) return;
+    try {
+      const probe = track.clone();
+      probe.enabled = true;
+      const ctx = new Ctx();
+      ctx.resume().catch(() => {});
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      ctx.createMediaStreamSource(new MediaStream([probe])).connect(analyser);
+      const buf = new Uint8Array(analyser.fftSize);
+      let loud = 0;
+      const timer = setInterval(() => {
+        analyser.getByteTimeDomainData(buf);
+        let sum = 0;
+        for (const v of buf) { const d = (v - 128) / 128; sum += d * d; }
+        loud = Math.sqrt(sum / buf.length) > 0.06 ? loud + 1 : Math.max(0, loud - 1);
+        if (loud >= 5 && Date.now() - (this._muteHintAt || 0) > 15000) {
+          this._muteHintAt = Date.now();
+          loud = 0;
+          this._showMutedSpeakingHint();
+        }
+      }, 200);
+      this._muteWatch = { probe, ctx, timer };
+    } catch (err) {
+      console.warn('[ChatAssistant] Mute watch failed:', err);
+    }
+  }
+
+  _stopMuteWatch() {
+    const watch = this._muteWatch;
+    if (!watch) return;
+    this._muteWatch = null;
+    clearInterval(watch.timer);
+    try { watch.probe.stop(); } catch (err) { /* already stopped */ }
+    watch.ctx.close().catch(() => {});
+  }
+
+  _showMutedSpeakingHint() {
+    const box = this.shadowRoot && this.shadowRoot.querySelector('.ca-mute-tags');
+    if (!box || box.querySelector('.ca-speak-hint')) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ca-speak-hint';
+    btn.innerHTML = '<ha-icon icon="mdi:microphone-off"></ha-icon> Du sprichst, bist aber stumm – tippen zum Einschalten';
+    btn.onclick = (ev) => {
+      ev.stopPropagation();
+      btn.remove();
+      if (this._isMuted) this._toggleMute();
+    };
+    box.appendChild(btn);
+    setTimeout(() => btn.remove(), 6000);
   }
 
   _toggleVideo() {
@@ -5339,6 +5498,46 @@ class ChatAssistantCard extends HTMLElement {
             font-weight: 600;
             box-shadow: 0 0 0 10px rgba(255, 255, 255, 0.06), 0 0 0 22px rgba(255, 255, 255, 0.03);
           }
+          .ca-mute-tags {
+            position: absolute;
+            top: 48px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 6px;
+            z-index: 6;
+            pointer-events: none;
+            max-width: calc(100% - 24px);
+          }
+          .ca-mute-tag, .ca-speak-hint {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 5px 12px;
+            border-radius: 999px;
+            border: none;
+            background: rgba(0, 0, 0, 0.65);
+            backdrop-filter: blur(6px);
+            color: #ffffff;
+            font: inherit;
+            font-size: 13px;
+            font-weight: 600;
+            --mdc-icon-size: 16px;
+          }
+          .ca-mute-tag.self { background: rgba(220, 38, 38, 0.85); }
+          .ca-mute-tag[hidden], .ca-tile-mute[hidden] { display: none !important; }
+          .ca-speak-hint {
+            pointer-events: auto;
+            cursor: pointer;
+            min-height: 40px;
+            background: rgba(220, 38, 38, 0.95);
+            animation: ca-speak-pulse 1.2s ease-in-out infinite;
+          }
+          @keyframes ca-speak-pulse { 50% { transform: scale(1.04); } }
+          @media (prefers-reduced-motion: reduce) { .ca-speak-hint { animation: none; } }
+          .ca-tile-mute { color: #f87171; margin-left: 6px; }
           .e2ee-tag {
             position: absolute;
             top: 12px;
@@ -7512,13 +7711,14 @@ class ChatAssistantCard extends HTMLElement {
           <div class="stage conference-stage">
             <div class="e2ee-tag"><ha-icon class="ca-i" icon="mdi:lock"></ha-icon> DTLS-SRTP E2EE Mesh • ${this._confHost ? `Konferenz bei ${this._escape(this._confHost)}` : 'Hauskonferenz'} (<span id="confCount">${this._remoteStreams.size + 1}</span> Stationen)</div>
             ${this._mediaNoticeHtml()}
+            ${this._muteTagsHtml()}
             <div class="door-toast" id="doorToast" style="display: none;"><ha-icon class="ca-i" icon="mdi:lock-open-variant"></ha-icon> Haustür entriegelt! ✓</div>
             <div class="door-toast" id="snapToast" style="display: none; background: rgba(30, 64, 175, 0.9);"><ha-icon class="ca-i" icon="mdi:camera-iris"></ha-icon> Schnappschuss archiviert! ✓</div>
 
             <div class="conference-grid count-${Math.min(this._remoteStreams.size + 1, 6)}" id="conferenceGrid">
               <div class="conf-tile conf-local-tile">
                 <video class="conf-video" id="localVideo" autoplay playsinline muted></video>
-                <div class="conf-tile-badge"><ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._shownName())} (Ich)</div>
+                <div class="conf-tile-badge"><ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._shownName())} (Ich)<ha-icon class="ca-i ca-tile-mute" id="selfTileMute" icon="mdi:microphone-off"${this._isMuted ? '' : ' hidden'}></ha-icon></div>
               </div>
               ${Array.from(this._remoteStreams.entries()).map(([pid, info]) => this._confTileHtml(pid, info)).join('')}
             </div>
@@ -7563,6 +7763,7 @@ class ChatAssistantCard extends HTMLElement {
               <div class="audio-avatar"><div class="audio-avatar-circle" style="background: ${caMsgAvatarColor(this._call.peerName || '')};">${this._escape(caMsgInitials(this._call.peerName))}</div></div>
             ` : ''}
             ${this._mediaNoticeHtml()}
+            ${this._muteTagsHtml()}
             <div class="door-toast" id="doorToast" style="display: none;"><ha-icon class="ca-i" icon="mdi:lock-open-variant"></ha-icon> Haustür entriegelt! ✓</div>
             <div class="door-toast" id="snapToast" style="display: none; background: rgba(30, 64, 175, 0.9);"><ha-icon class="ca-i" icon="mdi:camera-iris"></ha-icon> Schnappschuss archiviert! ✓</div>
 
@@ -10031,7 +10232,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.26.0 geladen ',
+    '%c CHATASSISTANT %c v2.27.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

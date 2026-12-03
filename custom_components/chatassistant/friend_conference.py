@@ -457,6 +457,34 @@ class FriendConference:
                 )
         return {"status": "ok"}
 
+    def _mute_in(self, friend: Friend, data: dict[str, Any]) -> dict[str, Any]:
+        """A device behind a friend muted or unmuted its microphone (v2.27.0)."""
+        sender, target, muted = data.get("from"), data.get("to"), data.get("muted")
+        if not isinstance(sender, str) or not _STATION_RE.match(sender) or not isinstance(muted, bool):
+            return {"status": "invalid"}
+        vid = f"{friend.station_id}{SEP}{sender}"
+        event = {"event_type": "peer_muted", "sender_id": vid, "muted": muted, "is_conference": True}
+        if isinstance(target, str) and self.guest_of.get(target, ("",))[0] == friend.friend_id:
+            self.m.send_to_station(target, event)
+            return {"status": "ok"}
+        conf = self._conf_of_guest(vid)
+        if not conf:
+            return {"status": "unknown_peer"}
+        guest = self.guests[conf][vid]
+        for sid in self.m._conferences.get(conf, set()):
+            self.m.send_to_station(sid, event)
+        for other in self.guests[conf].values():
+            if other.friend_id == friend.friend_id:
+                continue
+            other_friend = self.m.friends.friends.get(other.friend_id)
+            if other_friend:
+                self._post(
+                    other_friend,
+                    "conf_mute",
+                    {"from": self._alias(guest), "from_name": guest.name, "to": other.station, "muted": muted},
+                )
+        return {"status": "ok"}
+
     # ----- relay -----
 
     def send_signal(self, local_id: str, virtual: str, kind: str, payload: dict[str, Any]) -> bool:
@@ -567,6 +595,8 @@ class FriendConference:
             return self._relay_in(friend, data)
         if action in ("conf_chat", "conf_tx"):
             return self._media_in(action, friend, data)
+        if action == "conf_mute":
+            return self._mute_in(friend, data)
         if action == "conf_leave":
             sender = data.get("from")
             if isinstance(sender, str):

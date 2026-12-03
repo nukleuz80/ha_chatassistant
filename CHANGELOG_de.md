@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.27.0] - 2026-12-03
+
+### 🔇 Stumm im Gespräch
+* Wer im Anruf den Mikrofon-Knopf drückt, ist stumm: Er hört weiter alles, die anderen hören ihn nicht. Neu ist, dass die anderen das jetzt auch **sehen**: im Einzelgespräch steht „… ist stumm“ im Bild, in der Hauskonferenz erscheint ein rotes Mikrofon-Symbol an der Kachel. Das gilt auch für Anrufe mit Partner, Freunden (auch als Gäste in der Hauskonferenz) und im Raum.
+* Am eigenen Bild steht deutlich **„Du bist stumm“**.
+* Wer stumm ist und trotzdem spricht, bekommt den Hinweis **„Du sprichst, bist aber stumm – tippen zum Einschalten“**. Dafür wird das Mikrofon nur im eigenen Browser abgehört, es geht nichts an die anderen.
+* Am PC schaltet die Taste **M** im Gespräch stumm und wieder laut (nicht beim Tippen im Chat).
+
+---
+
 ## [2.26.0] - 2026-12-03
 
 ### 🏷️ Versionsnummer im Kopf der Karte
