@@ -1,0 +1,74 @@
+🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Lokale-Gegensprechanlage-und-Hauskonferenz)
+
+Local 1:1 intercom calls, ring-all, WebRTC Full-Mesh house conferences, door release, and visitor snapshots.
+
+## 1:1 Calls & Mutual Consent
+
+1. Every open dashboard automatically registers over Home Assistant's WebSocket and appears on the **Start** tab.
+2. Tap **📹 Video** or **🎙️ Audio** on a station (or **📢 Ring All** for a simultaneous broadcast call — first-to-answer wins).
+3. The target rings for up to **45 seconds** (`CALL_RING_TIMEOUT`). Camera and microphone stay off until the callee taps *Accept with Video* or *Accept Audio Only* (mutual consent).
+
+> [!NOTE]
+> Over plain **HTTP** (without HTTPS), browsers block camera and microphone access. ChatAssistant automatically falls back to listen-only mode (`recvonly`) so you can still hear incoming audio. Always use **HTTPS** or `localhost` for full two-way intercom.
+
+## Multi-Party House Conference (WebRTC Full-Mesh)
+
+<div align="center">
+  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/screenshot_conference_grid.svg" alt="ChatAssistant House Conference Multi-Video Grid" width="760">
+</div>
+
+Since **v2.0**, 2 to 6+ stations inside your home connect directly via **WebRTC Full-Mesh** (DTLS-SRTP end-to-end encrypted) with no external MCU/SFU server:
+
+| Participants | Grid Layout |
+| :--- | :--- |
+| **1** | Full-size single view |
+| **2** | 1×2 two-column view (stacked on narrow mobile screens) |
+| **3–4** | 2×2 tile grid |
+| **5–6** | 3×2 widescreen grid |
+
+* Each tile displays the station name, active speaker highlight, and mute badge (`🔇`).
+* In-call chat messages and live captions are broadcast to all conference participants.
+* Clicking **✕ Leave Conference** cleanly disconnects only your station while everyone else keeps talking.
+
+### Inviting Friends into a House Conference (since v2.17.0)
+
+During an active conference, tap **`⋯ → 👤+ Invite friend`** to bring up to **3 friends** (other Home Assistants) in as guests:
+* Both Home Assistants only relay signaling; audio and video still travel directly peer-to-peer between browsers.
+* Since **v2.18.0**, guests also receive conference chat (text and photos) and live captions; their spoken sentences are saved in the transcript, and each guest receives their own `"Konferenz bei …"` transcript.
+* Videos and voice messages stay within the household; guests see a placeholder notice instead.
+* Personal friends can only be invited by their owner.
+
+## Door Opener & Quick Responses (`door_entity`)
+
+<div align="center">
+  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/screenshot_door_call.svg" alt="Doorbell Video Call with Door Opener and Quick Actions" width="760">
+</div>
+
+When `door_entity` is set in card YAML, the **🔓** unlock button appears on the call bar:
+
+| Entity Domain | Service Called |
+| :--- | :--- |
+| `lock.*` | `lock.unlock` |
+| `button.*` | `button.press` |
+| `switch.*` | `switch.turn_on` |
+
+A floating toast confirms the unlock (`🔓 Door unlocked! ✓`). One-tap quick replies (`📦 Leave package`, `⏳ Coming soon`, `🚫 Later`) are also available in the call chat.
+
+## Visitor Snapshots & GDPR Archive
+
+* **Automatic & manual:** A snapshot is saved automatically when a video call is answered, plus you can tap **`⋯ → 📸`** anytime during a call.
+* **Protected storage:** Files live in `/config/chatassistant/snapshots/` (never exposed under `/config/www/`) and are served only to signed-in Home Assistant users via `/api/chatassistant/snapshot/<filename>`.
+* **Auto-pruning:** Keeps at most **50 snapshots** (max 5 MB per image); older files are deleted automatically.
+* **Lightbox in "Anrufe":** Tap any thumbnail for full-screen zoom, download (`⬇️`), or instant deletion (`🗑️`).
+
+## In-Call Chat Media (since v2.12.0)
+
+During any call (intercom, house conference, friend/partner, or room code), the chat drawer supports **photos**, **videos**, and **voice messages (max 3 minutes)** via `📎`, `📷` (snap your camera), or `🎤`:
+
+| Connection Type | Max File Size | Storage / Retention |
+| :--- | :--- | :--- |
+| **Own Home Assistant** | **20 MB** | `/config/chatassistant/call_media/`, auto-deleted after **24 hours** |
+| **Partner / Friend (HA)** | **8 MB** | Sent inline over the paired HTTPS connection |
+| **Anonymous Room-Code** | **1.5 MB** | Transferred over the P2P data channel |
+
+Videos and audio clips play right inside the chat bubble with an authenticated download link.

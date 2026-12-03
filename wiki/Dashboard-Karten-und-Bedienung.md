@@ -1,0 +1,112 @@
+🏠 [Start](Home) · 🇬🇧 [English version](Dashboard-Card-and-Usage)
+
+Alle Layout-Modi, YAML-Optionen, Reiter, Audio-/Video-Einstellungen und Bedienelemente der `custom:chatassistant-card`.
+
+## YAML-Optionen der Karte
+
+| Option | Typ | Standard | Beschreibung |
+| :--- | :--- | :--- | :--- |
+| `type` | String | *(Pflicht)* | `custom:chatassistant-card` |
+| `title` | String | `ChatAssistant` | Überschrift im Kartenkopf (neben dem Versions-Badge) |
+| `layout` | String | `detail` | `tile`, `detail` oder `panel` |
+| `station_name` | String | Gerätename | Vorgabename für alle Geräte ohne manuell gesetzten Stationsnamen (`✏️`) |
+| `station_id` | String | automatisch | Feste Stations-ID für diese Karte |
+| `door_entity` | String | – | Entität für den Türöffner (`lock.*`, `button.*`, `switch.*`) |
+| `room_id` | String | – | Fester anonymer Raum-Code für diese Karte |
+| `room_name` | String | – | Anzeigename des Raum-Partners |
+| `transcription` | String | `auto` | Überschreibt den Untertitel-Modus für diese Karte (`auto`, `ha`, `browser`, `off`) |
+| `show_chats` | Boolean | `true` | `false` blendet alle Messenger-Reiter auf dieser Karte aus |
+
+## Layout-Modi
+
+### 1. Kompakte Kachel (`layout: tile`)
+
+Ideal für Haupt-Dashboards. Zeigt Status, Lautlos/DND-Anzeige, Schnellruf und öffnet per `⛶` (oder automatisch bei eingehendem Anruf) die vollständige Gegensprechanlage.
+
+```yaml
+type: custom:chatassistant-card
+title: Haustür Intercom
+station_name: Flur Tablet
+layout: tile
+door_entity: lock.haustuer_schloss
+```
+
+### 2. Vollständige Konsole (`layout: detail`)
+
+Standardansicht im Stil von WashData / Bubble Card Pro mit allen Reitern.
+
+```yaml
+type: custom:chatassistant-card
+title: ChatAssistant Intercom
+station_name: Wohnzimmer Tablet
+layout: detail
+door_entity: switch.haustuer_summer
+```
+
+### 3. Großes Wanddisplay (`layout: panel`)
+
+Maximierte Ansicht für Kiosk-Tablets mit dauerhaft präsentem Video- und Steuerbereich.
+
+### 4. Modales Pop-up mit `custom:bubble-card`
+
+```yaml
+type: custom:bubble-card
+card_type: pop-up
+hash: '#intercom'
+name: Gegensprechanlage
+icon: mdi:phone-in-talk
+cards:
+  - type: custom:chatassistant-card
+    title: ChatAssistant
+    station_name: Wandstation
+    layout: detail
+    door_entity: lock.haustuer
+```
+
+## Reiter der Karte (`layout: detail`)
+
+* **Start:** Hauskonferenz (`👥 Hauskonferenz`), Rundruf (`📢 Alle anrufen`), letztes Gesprächsprotokoll, verbundene Stationen (inkl. Benutzername und Status wie *Bereit*, *Bereit · lautlos*, *Klingelt*, *Im Gespräch*), **Freunde** und aktiver **Raum-Code**.
+* **Protokolle:** Gespeicherte Gesprächsmitschriften (ab fünf Protokollen mit Suchfeld), Vorschau und Export als Text (`.txt`), Markdown (`.md`) oder Untertitel (`.vtt`) sowie KI-Assistent (siehe [Transkription, Protokolle & KI](Transkription-Protokolle-und-KI)).
+* **Anrufe:** Haushaltsweites Anrufbuch mit Status (*Angenommen*, *Verpasst*, *Abgelehnt*), Schnappschuss-Lightbox und KI-Zusammenfassung.
+* **Statistik:** Auswertung von Gesprächszeiten, Annahmequote, Top-Kontakten, Wochentag × Uhrzeit und (für Admins mit aktiviertem Zähler) Messenger-Nachrichten. Pro Gerät unter **⚙️ Einstellungen** ausblendbar.
+* **Telefon:** Erscheint, sobald [Festnetz über die FRITZ!Box](Festnetz-ueber-die-FRITZBox) aktiviert ist (Wählfeld, Kontakt-Suche, letzte Festnetz-Anrufe, `*43` Echo-Test).
+* **Messenger-Reiter:** Eigene Reiter für jedes aktive Modul (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, **Discord**), nur für Administratoren sichtbar (und über `show_chats: false` pro Karte ausblendbar).
+* **⚙️ Einstellungen:** Gerätename, Nicht stören, Lautlos, Mikrofon & Ton (Geräteauswahl, Audio-DSP, Test, Klingeltöne), Raum-Code, Remote und *Deine Adressen*.
+
+## Gerätename & Benutzernamen
+
+* Ohne `station_name` vergibt die Karte einen Gerätenamen (`iPhone`, `iPad`, `Windows-PC`, `Android-Tablet` …) und nummeriert bei Gleichstand automatisch hoch (`iPhone 2`).
+* Ein Tipp auf **✏️** oben rechts ändert den Namen **nur für dieses eine Gerät** und hat Vorrang vor `station_name`.
+* Ist unter *Konfigurieren → Ansagen & Namen* **Benutzernamen neben dem Gerätenamen zeigen** aktiv, steht der angemeldete HA-Benutzer in Klammern dahinter, z. B. `Windows-PC (Alex)`.
+
+## Aufgeräumte Anrufleiste (`⋯`) & Stumm-Erkennung
+
+Die Hauptleiste im Gespräch enthält **Stumm**, **Kamera an/aus**, **Kamera drehen** (Front-/Rückkamera auf Mobilgeräten bzw. nächste Kamera am PC, ausgeblendet bei nur einer Kamera), **Tür** (`🔓`, nur mit `door_entity`), **Chat** und **Auflegen**.
+
+Ein Tipp auf **`⋯`** klappt eine zweite Zeile darüber auf (bleibt offen, bis du sie schließt):
+* **Geräte:** Mikrofon, Kamera und Lautsprecher direkt im Gespräch wechseln, ohne aufzulegen. Wird ein neues Headset angesteckt, erscheint ein Hinweis zum schnellen Wechsel.
+* **Untertitel (`CC`):** Live-Transkription nach gegenseitiger Zustimmung anfordern/beenden.
+* **Schnappschuss (`📸`):** Manuellen Besucher-Schnappschuss speichern.
+* **Freund einladen (`👤+`):** In einer Hauskonferenz einen Home-Assistant-Freund als Gast einladen.
+
+### Stummschaltung & Taste `M`
+
+* Am PC schaltet die Taste **M** im Gespräch stumm und wieder laut (außer während du im Chat tippst).
+* Auf deiner eigenen Ansicht steht **„Du bist stumm“**; andere sehen **„… ist stumm“** bzw. ein rotes Mikrofon-Symbol an deiner Konferenz-Kachel.
+* Sprichst du stummgeschaltet, erinnert dich lokal im Browser der Hinweis **„Du sprichst, bist aber stumm – tippen zum Einschalten“** (ohne Audio zu übertragen).
+
+## Geräteauswahl, Audio-DSP & Klingeltöne
+
+Unter **⚙️ Einstellungen → Mikrofon & Ton**:
+
+* **Geräteauswahl (pro Gerät/Browser):** Standard-Mikrofon, Kamera und Lautsprecher wählen, inklusive Live-Vorschau, Pegelbalken und Testton. *(Hinweis: Die Lautsprecher-Auswahl wird in Chrome, Edge und Firefox unterstützt; Safari unter iOS/macOS steuert das Ausgabegerät systemseitig.)*
+* **Audio-DSP:** Acoustic Echo Cancellation (**AEC**), Noise Suppression (**NS**) und Auto Gain Control (**AGC**) sowie ein **4-Sekunden-Echoprobentest** (Loopback).
+* **Klingeltöne (seit v2.34.0):** Getrennt für **Anrufe** und **Festnetz** pro Gerät wählbar, mit Vorhör-Knopf (`▶`):
+  * **8 eingebaute Töne:** *Klassisch*, *Telefonklingel*, *Ding-Dong*, *Marimba*, *Digital*, *Harfe*, *Sanft*, *Retro*.
+  * **Eigene Töne hochladen:** MP3, M4A, WAV, OGG, FLAC, AAC oder WebM bis **3 MB** (maximal **40** Dateien in Home Assistant gespeichert, auf allen Geräten wählbar; löschen dürfen nur Uploader und Administratoren).
+
+## Nicht stören, Lautlos & Deine Adressen
+
+* **Lautlos-Modus (⚙️ → Lautlos):** Anrufe erscheinen auf dem Bildschirm, klingeln aber ohne Ton, ohne Echo-Ansage und mit stiller Push (`1 Stunde`, `8 Stunden`, `Bis 7 Uhr`, `Bis zum Ausschalten`). Siehe auch [Anrufbuch, Statistik & Push](Anrufbuch-Statistik-und-Push).
+* **Nicht stören (DND):** Lehnt Anrufe ab und schließt die Station aus Rundrufen aus – ebenfalls mit Laufzeit (`1 Stunde`, `8 Stunden`, `Bis 7 Uhr`, `Bis zum Ausschalten`).
+* **Deine Adressen (⚙️):** Zeigt alle erkannten URLs deines Home Assistant zum Kopieren (Nabu Casa, Tailscale MagicDNS/100er-IP/Serve/Funnel, Cloudflare Tunnel, DuckDNS, interne/externe HA-Netzwerkadressen sowie eigene Einträge aus *Konfigurieren → Remote*). Nur für Benutzer deines eigenen Home Assistant sichtbar.

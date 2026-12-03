@@ -1,0 +1,73 @@
+🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Festnetz-ueber-die-FRITZBox)
+
+Since **v2.32.0**, your ChatAssistant card doubles as a landline phone on your FRITZ!Box — complete with **phone book sync (v2.33.0)** and **custom ringtones (v2.34.0)**.
+
+## Architecture & Benefits
+
+```
+[ Browser / HA App ] <--- WebSocket (/api/chatassistant/phone/ws) ---> [ Home Assistant ]
+                                                                               |
+                                                                    AMI (5038) + WS (8188)
+                                                                               |
+[ FRITZ!Box ] <---------- SIP (5070/UDP) + RTP (10000-10200) --------> [ addon/telefon (Asterisk) ]
+```
+
+* The lightweight add-on **Telefon (ChatAssistant)** (`addon/telefon`) registers at the FRITZ!Box as an IP telephone.
+* ChatAssistant cards register with the add-on via Home Assistant (JsSIP over `/api/chatassistant/phone/ws`). This works over **HTTPS** and **Nabu Casa** with no open router ports.
+
+> [!NOTE]
+> **Away from home:** Card registration works remotely, but live WebRTC voice audio (RTP/ICE) currently works reliably only on the home network. A TURN relay for the add-on is planned as the next milestone.
+
+## Step-by-Step Setup
+
+### 1. Create an IP Telephone on the FRITZ!Box
+
+1. Open the FRITZ!Box web UI: **Telephony → Telephony Devices → Configure New Device**.
+2. Choose **Telephone (with and without answering machine) → LAN/WLAN (IP telephone)**.
+3. Enter a device name (e.g. `ChatAssistant`), set a **user name** and **password**, and select the phone numbers for incoming and outgoing calls.
+
+### 2. Install the `Telefon (ChatAssistant)` Add-on
+
+1. Copy `addon/telefon` from the repository to `/addons/telefon` (e.g., `cp -r /config/ha_chatassistant_repo/addon/telefon /addons/`).
+2. In Home Assistant, go to **Settings → Apps → App store → ⋮ → Check for updates** and install **Telefon (ChatAssistant)** under *Local apps*.
+3. Configure the **add-on options**:
+   * `fritzbox_host`: typically `fritz.box` or `192.168.178.1`
+   * `sip_username` / `sip_password`: credentials from step 1
+   * `secret`: a random string of **at least 16 characters** (no spaces or quotes)
+   * `listen_lan`: `false` by default (only enable if ChatAssistant runs on a separate machine)
+   * `debug`: `false` (`true` writes verbose SIP traces to the add-on log)
+4. Start the add-on.
+
+### 3. Enable in ChatAssistant
+
+1. Go to **Settings → Devices & services → ChatAssistant → Configure → ☎️ Landline**.
+2. Toggle **Use landline** on.
+3. Enter `127.0.0.1` as **App address** (or the LAN IP if remote) and the exact same **secret**. Default ports: AMI `5038`, WebSocket `8188`.
+4. Saving immediately verifies connectivity to the add-on.
+
+### 4. Connect the FRITZ!Box Phone Book (optional, since v2.33.0)
+
+In the same configuration step under **Phone book from**:
+* **Recommended:** Pick your existing **FRITZ!Box Tools** integration entry — no extra credentials needed.
+* **Or `✏️` (custom login):** Enter `FRITZ!Box address` (`192.168.178.1`), `FRITZ!Box user`, and `FRITZ!Box password`.
+  * Required FRITZ!Box permission: *FRITZ!Box settings* or *Voice messages, faxes, FRITZ!App Fon and call list*.
+  * Allow TR-064 on the FRITZ!Box (*Home Network → Network → Network Settings → Allow access for applications*).
+* Contacts sync every **6 hours** and are cached in `.storage/chatassistant.phonebook`, so names persist across restarts even if the FRITZ!Box is temporarily unreachable.
+* Google or iCloud contacts synced by your FRITZ!Box are included automatically.
+
+## Everyday Usage
+
+* **Incoming calls:** All open cards ring with caller name and number. *Do Not Disturb* declines; *Quiet mode* rings silently. Mobile push notifications (*Open* / *Decline*), Echo announcements, and call log entries trigger automatically. Unanswered calls emit a *Missed call* push with **Call back**.
+* **Outgoing calls ("Telefon" tab):** Dial pad, instant search by name or digits in the phone book (Enter / *Call* dials the top match), recent landline history for one-tap redial, plus the **`*43` echo test** to test audio without involving the FRITZ!Box.
+* **During a call:** Mute, **DTMF keypad** for tone dialing (IVR menus), and hang up.
+* **Dedicated ringtone (v2.34.0):** Under **⚙️ Settings → Microphone & sound**, pick a separate ringtone for **Landline** (including custom uploaded audio files).
+* **Auto-reconnect (v2.33.1):** Returning the Companion app from background automatically refreshes credentials.
+
+## Sensors & Automations
+
+* **`binary_sensor.chatassistant_hub_landline_connected`** (`phone_connected`): `on` when the add-on responds and is registered with the FRITZ!Box. Attributes: `app_connected`, `registered`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`.
+* **`chatassistant_phone_event`:** Bus event for automations (e.g., mute TV on incoming call) — see [Services & Events](Services-and-Events#chatassistant_phone_event).
+
+## Security & Ports
+
+The add-on uses `host_network: true`, but binds SIP (`5070/UDP`), WebSocket (`8188`), AMI (`5038`), and RTP (`10000–10200`) to `127.0.0.1` while `listen_lan` is `false`. Never expose these ports to the internet. Cards only receive ephemeral credentials derived from `secret`; the secret itself never leaves Home Assistant.

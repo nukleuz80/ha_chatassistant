@@ -1,0 +1,112 @@
+🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Dashboard-Karten-und-Bedienung)
+
+All layout modes, YAML options, tabs, audio/video settings, and call controls of `custom:chatassistant-card`.
+
+## Card YAML Options
+
+| Option | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `type` | String | *(required)* | `custom:chatassistant-card` |
+| `title` | String | `ChatAssistant` | Header title shown next to the version badge |
+| `layout` | String | `detail` | `tile`, `detail`, or `panel` |
+| `station_name` | String | Device name | Default station name for devices without a manual name (`✏️`) |
+| `station_id` | String | auto | Fixed station ID for this card |
+| `door_entity` | String | – | Door opener entity (`lock.*`, `button.*`, `switch.*`) |
+| `room_id` | String | – | Fixed anonymous room code for this card |
+| `room_name` | String | – | Display name of the room partner |
+| `transcription` | String | `auto` | Override caption mode for this card (`auto`, `ha`, `browser`, `off`) |
+| `show_chats` | Boolean | `true` | Set `false` to hide all messenger tabs on this card |
+
+## Layout Modes
+
+### 1. Compact Tile (`layout: tile`)
+
+Ideal for main dashboards. Occupies a single row with live status, quiet/DND badge, quick call, and expands in-place via `⛶` (or automatically on incoming call).
+
+```yaml
+type: custom:chatassistant-card
+title: Front Door Intercom
+station_name: Hallway Tablet
+layout: tile
+door_entity: lock.front_door
+```
+
+### 2. Full Intercom Console (`layout: detail`)
+
+Standard WashData / Bubble Card Pro style view with all tabs.
+
+```yaml
+type: custom:chatassistant-card
+title: ChatAssistant Intercom
+station_name: Living Room Tablet
+layout: detail
+door_entity: switch.door_buzzer
+```
+
+### 3. Wall Kiosk Display (`layout: panel`)
+
+Maximized view for dedicated wall tablets with permanently visible video and control bars.
+
+### 4. Modal Pop-up with `custom:bubble-card`
+
+```yaml
+type: custom:bubble-card
+card_type: pop-up
+hash: '#intercom'
+name: Intercom
+icon: mdi:phone-in-talk
+cards:
+  - type: custom:chatassistant-card
+    title: ChatAssistant
+    station_name: Wall Station
+    layout: detail
+    door_entity: lock.front_door
+```
+
+## Card Tabs (`layout: detail`)
+
+* **Start:** House conference (`👥 Hauskonferenz`), ring-all (`📢`), latest transcript, online stations (with user name and status such as *Bereit*, *Bereit · lautlos*, *Klingelt*, *Im Gespräch*), **Friends**, and active **Room-Code**.
+* **Protokolle:** Saved call transcripts (searchable from five transcripts onwards), preview, export as `.txt`, `.md`, or `.vtt`, and AI assistant (see [Transcription, Transcripts & AI](Transcription-Transcripts-and-AI)).
+* **Anrufe:** Household call log with status (answered, missed, declined), snapshot lightbox, and AI summary callout.
+* **Statistik:** Talk time charts, answer rate, top contacts, weekday × hour heatmap, and (for admins with counter enabled) messenger statistics. Can be hidden per device in card settings.
+* **Telefon:** Shown whenever [Landline via FRITZ!Box](Landline-via-FRITZBox) is enabled (dial pad, contact search, recent landline calls, `*43` echo test).
+* **Messenger Tabs:** Dedicated tabs for each active module (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, **Discord**), visible to administrators only (and hidable per card via `show_chats: false`).
+* **⚙️ Settings:** Station name, Do Not Disturb, Quiet mode, Microphone & sound (device choice, DSP, loopback test, ringtones), Room-Code, Remote, and *Your addresses*.
+
+## Station Naming & User Names
+
+* Without `station_name`, the card automatically chooses a device name (`iPhone`, `iPad`, `Windows-PC`, `Android-Tablet`, …) and adds a suffix on ties (`iPhone 2`).
+* Tapping **✏️** in the top right changes the name **for that device only** and overrides `station_name`.
+* When **Show user names next to device names** is enabled under *Configure → Echo announcements & user names*, the signed-in Home Assistant user appears in parentheses, e.g., `Windows-PC (Alex)`.
+
+## Clean Call Bar (`⋯`) & Mute Detection
+
+The primary in-call bar shows **Mute**, **Camera on/off**, **Flip camera** (front/rear on mobile, next camera on desktop; hidden when only one camera exists), **Door** (`🔓`, requires `door_entity`), **Chat**, and **Hang up**.
+
+Tapping **`⋯`** opens a persistent second row above it:
+* **Devices:** Switch microphone, camera, and speaker mid-call without hanging up. Plugging in a headset shows a quick-switch prompt.
+* **Subtitles (`CC`):** Request or stop consent-based live captions.
+* **Snapshot (`📸`):** Capture a manual visitor snapshot.
+* **Invite friend (`👤+`):** Invite a Home Assistant friend as a guest into an active house conference.
+
+### Mute & `M` Key
+
+* On a desktop browser, pressing **M** toggles mute during a call (ignored while typing in chat).
+* Your own preview shows **„Du bist stumm“**; others see **„… ist stumm“** or a red microphone badge on your conference tile.
+* If you speak while muted, a local browser-only check displays a clickable reminder to unmute without sending any audio.
+
+## Device Selection, Audio DSP & Ringtones
+
+Under **⚙️ Settings → Microphone & sound**:
+
+* **Device choice (per device/browser):** Pick default microphone, camera, and speaker with live preview, level meter, and test tone. *(Note: speaker output selection works in Chrome, Edge, and Firefox; iOS/macOS Safari manages audio output at the OS level.)*
+* **Audio DSP:** Acoustic Echo Cancellation (**AEC**), Noise Suppression (**NS**), Auto Gain Control (**AGC**), and a **4-second loopback test**.
+* **Ringtones (since v2.34.0):** Choose independently per device for **Calls** and **Landline**, with preview (`▶`):
+  * **8 built-in tones:** *Klassisch*, *Telefonklingel*, *Ding-Dong*, *Marimba*, *Digital*, *Harfe*, *Sanft*, *Retro*.
+  * **Custom uploads:** MP3, M4A, WAV, OGG, FLAC, AAC, or WebM up to **3 MB** (max **40** stored in Home Assistant, selectable on every device; removable by uploader or admins).
+
+## Do Not Disturb, Quiet Mode & Your Addresses
+
+* **Quiet mode (⚙️ → Quiet):** Calls still appear on screen without ringtone, Echo announcement, or push sound (`1h`, `8h`, `until 7 am`, `until turned off`). See [Call Log, Statistics & Push](Call-Log-Statistics-and-Push).
+* **Do Not Disturb (DND):** Declines calls and skips the station during ring-all — also supports timed durations (`1h`, `8h`, `until 7 am`, `until turned off`).
+* **Your addresses (⚙️):** Lists all detected Home Assistant URLs with one-tap copy (Nabu Casa, Tailscale MagicDNS/100.x/serve/funnel, Cloudflare Tunnel, DuckDNS, HA network URLs, plus custom entries from *Configure → Remote*). Visible to your own Home Assistant users only.

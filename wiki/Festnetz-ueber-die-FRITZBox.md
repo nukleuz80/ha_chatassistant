@@ -1,0 +1,73 @@
+🏠 [Start](Home) · 🇬🇧 [English version](Landline-via-FRITZBox)
+
+Seit **v2.32.0** wird deine ChatAssistant-Karte zum vollwertigen Festnetztelefon an der FRITZ!Box – inklusive **Telefonbuch (v2.33.0)** und **eigenen Klingeltönen (v2.34.0)**.
+
+## Architektur & Vorteile
+
+```
+[ Browser / HA-App ] <--- WebSocket (/api/chatassistant/phone/ws) ---> [ Home Assistant ]
+                                                                               |
+                                                                    AMI (5038) + WS (8188)
+                                                                               |
+[ FRITZ!Box ] <---------- SIP (5070/UDP) + RTP (10000-10200) --------> [ addon/telefon (Asterisk) ]
+```
+
+* Das schlanke Add-on **Telefon (ChatAssistant)** (`addon/telefon`) meldet sich als IP-Telefon an der FRITZ!Box an.
+* Die ChatAssistant-Karten registrieren sich über Home Assistant (JsSIP über `/api/chatassistant/phone/ws`) an der App. Dadurch klappt die Anmeldung auch über **HTTPS** und **Nabu Casa**, ohne dass Router-Ports geöffnet werden müssen.
+
+> [!NOTE]
+> **Unterwegs (außerhalb des Heimnetzes):** Die Anmeldung der Karte steht, aber der direkte WebRTC-Sprachstrom (RTP/ICE) zwischen Browser und App läuft derzeit nur im Heimnetz zuverlässig. Ein TURN-Relay für die App ist als nächste Ausbaustufe geplant.
+
+## Schritt-für-Schritt-Einrichtung
+
+### 1. IP-Telefon in der FRITZ!Box anlegen
+
+1. Öffne die FRITZ!Box-Oberfläche: **Telefonie → Telefoniegeräte → Neues Gerät einrichten**.
+2. Wähle **Telefon (mit und ohne Anrufbeantworter) → LAN/WLAN (IP-Telefon)**.
+3. Vergib einen Namen (z. B. `ChatAssistant`), lege **Benutzername** und **Kennwort** fest und wähle die Rufnummern, auf die reagiert und über die gewählt werden soll.
+
+### 2. Add-on `Telefon (ChatAssistant)` installieren
+
+1. Kopiere den Ordner `addon/telefon` aus dem Repository nach `/addons/telefon` (z. B. `cp -r /config/ha_chatassistant_repo/addon/telefon /addons/`).
+2. Öffne in Home Assistant **Einstellungen → Apps → App-Store → ⋮ → Nach Updates suchen** und installiere **Telefon (ChatAssistant)** unter *Lokale Apps*.
+3. Trage in den **App-Optionen** ein:
+   * `fritzbox_host`: z. B. `fritz.box` oder `192.168.178.1`
+   * `sip_username` / `sip_password`: die Zugangsdaten aus Schritt 1
+   * `secret`: ein zufälliges Geheimnis mit **mindestens 16 Zeichen** (keine Leerzeichen oder Anführungszeichen)
+   * `listen_lan`: standardmäßig `false` (nur einschalten, wenn ChatAssistant auf einem anderen Rechner läuft)
+   * `debug`: `false` (`true` schreibt ausführliche SIP-Logs ins App-Log)
+4. Starte die App.
+
+### 3. In ChatAssistant aktivieren
+
+1. Öffne **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → ☎️ Festnetz**.
+2. Aktiviere **Festnetz verwenden**.
+3. Trage als **Adresse der App** `127.0.0.1` ein (oder die LAN-IP bei getrenntem Host) und exakt dasselbe **Geheimnis** (`secret`). Standardports: AMI `5038`, WebSocket `8188`.
+4. Beim Speichern prüft der Dialog sofort die Verbindung zur App.
+
+### 4. FRITZ!Box-Telefonbuch einbinden (optional, seit v2.33.0)
+
+Im selben Einstellungsdialog unter **Telefonbuch aus**:
+* **Empfohlen:** Wähle einen bereits eingerichteten **FRITZ!Box Tools**-Eintrag – es sind keine neuen Zugangsdaten nötig.
+* **Oder `✏️` (eigener Zugang):** Trage `FRITZ!Box-Adresse` (z. B. `192.168.178.1`), `FRITZ!Box-Benutzer` und `FRITZ!Box-Kennwort` ein.
+  * Benötigtes FRITZ!Box-Recht: *FRITZ!Box Einstellungen* oder *Sprachnachrichten, Faxnachrichten, FRITZ!App Fon und Anrufliste*.
+  * Stelle sicher, dass TR-064 in der FRITZ!Box aktiv ist (*Heimnetz → Netzwerk → Netzwerkeinstellungen → Zugriff für Anwendungen zulassen*).
+* Das Telefonbuch wird alle **6 Stunden** synchronisiert und lokal in `.storage/chatassistant.phonebook` zwischengespeichert, sodass Namen auch bei einem Neustart oder ohne FRITZ!Box-Antwort erhalten bleiben.
+* Gleicht die FRITZ!Box Google- oder iCloud-Kontakte ab, stehen diese automatisch mit zur Verfügung.
+
+## Bedienung im Alltag
+
+* **Eingehende Anrufe:** Alle geöffneten Karten klingeln mit Name und Rufnummer. *Nicht stören* lehnt ab, *Lautlos* klingelt stumm. Dazu erfolgen Handy-Push (**Öffnen** / **Ablehnen**), optionale Echo-Ansage und ein Eintrag im Anrufbuch. Bleibt ein Anruf unbeantwortet, erscheint ein Push mit **Zurückrufen**.
+* **Ausgehende Anrufe (Reiter „Telefon“):** Klassisches Wählfeld, Suche nach Name oder Ziffern im Telefonbuch (Enter / *Anrufen* wählt den ersten Treffer), Liste der letzten Festnetz-Anrufe zum direkten Rückruf sowie der **Echo-Test (`*43`)** zum Testen von Mikrofon und Ton ohne FRITZ!Box.
+* **Im Gespräch:** Stummschalten, **DTMF-Tastatur** für Tonwahl (z. B. bei Sprachmenüs) und Auflegen.
+* **Eigener Klingelton (v2.34.0):** Unter **⚙️ Einstellungen → Mikrofon & Ton** wählst du für das **Festnetz** einen eigenen Klingelton (getrennt von Hausanrufen), inklusive selbst hochgeladener Audiodateien.
+* **Auto-Reconnect (v2.33.1):** Kehrt die Companion-App aus dem Hintergrund zurück, holt sich die Karte automatisch frische Anmeldedaten.
+
+## Sensoren & Automationen
+
+* **`binary_sensor.chatassistant_hub_festnetz_verbunden`** (`phone_connected`): `on`, wenn die App antwortet und an der FRITZ!Box registriert ist. Attribute: `app_connected`, `registered`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`.
+* **`chatassistant_phone_event`:** Bus-Ereignis für eigene Automationen (z. B. Fernseher stumm bei Anruf) – Details unter [Dienste & Ereignisse](Dienste-und-Ereignisse#chatassistant_phone_event).
+
+## Sicherheit & Ports
+
+Die App nutzt `host_network: true`, bindet aber SIP (`5070/UDP`), WebSocket (`8188`), AMI (`5038`) und RTP (`10000–10200`) nur an `127.0.0.1`, solange `listen_lan` ausgeschaltet ist. Gib diese Ports niemals ins Internet frei. Die Karten erhalten nur ein aus `secret` abgeleitetes temporäres Passwort; das eigentliche Geheimnis verlässt Home Assistant nicht.

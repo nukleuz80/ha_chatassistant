@@ -1,0 +1,1 @@
+💬 [ChatAssistant](https://github.com/nukleuz80/ha_chatassistant) · [README (DE)](https://github.com/nukleuz80/ha_chatassistant/blob/main/README_de.md) · [README (EN)](https://github.com/nukleuz80/ha_chatassistant#readme) · [Changelog](https://github.com/nukleuz80/ha_chatassistant/blob/main/CHANGELOG_de.md) · [Issues](https://github.com/nukleuz80/ha_chatassistant/issues) · MIT
