@@ -31,6 +31,10 @@ Für eine schmale Zeile auf dem Hauptdashboard nutze `layout: tile`, für ein Ki
 
 ## 4. Ersten Anruf oder Hauskonferenz starten
 
+<div align="center">
+  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/ha_start_friends.png" alt="ChatAssistant Startansicht mit Hauskonferenz, Stationen und Freunden" width="760">
+</div>
+
 * **1:1-Anruf:** Im Reiter **Start** erscheinen alle verbundenen Stationen mit grünem Statuspunkt. Tippe auf **📹 Video** oder **🎙️ Audio**. Die Gegenseite nimmt mit *Mit Video annehmen* oder *Nur Audio annehmen* an (*Mutual Consent*).
 * **Hauskonferenz:** Tippe auf **👥 Hauskonferenz** – weitere Stationen treten mit einem Tipp demselben Video-Grid bei.
 * **Rundumruf:** Tippe auf **📢 Alle anrufen**, um alle freien Stationen (außer im *Nicht stören*-Modus) gleichzeitig anzuklingeln.

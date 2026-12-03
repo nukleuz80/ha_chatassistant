@@ -14,6 +14,10 @@ All ways to call beyond your local network: **Friends** (other Home Assistants),
 
 ## Friends (Other Home Assistants)
 
+<div align="center">
+  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/ha_start_friends.png" alt="ChatAssistant Start Tab with House Conference, Stations and Friends" width="760">
+</div>
+
 The card's **Start** tab includes a **Friends** section (e.g., grandma or a buddy running their own Home Assistant). Once paired, one tap starts a voice or video call including call chat, media, and transcription.
 
 ### Inviting & Pairing

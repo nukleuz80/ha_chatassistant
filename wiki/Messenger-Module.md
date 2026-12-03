@@ -9,6 +9,10 @@ ChatAssistant bringt fünf vollwertige Messenger als **eigene Reiter** in die Ka
 
 ## Übersicht der fünf Messenger-Module
 
+<div align="center">
+  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/ha_messenger_telegram.png" alt="Telegram Messenger-Reiter in Home Assistant" width="760">
+</div>
+
 | Modul | Technik / Anbindung | Zusatz-Add-on nötig? | Besonderheiten |
 | :--- | :--- | :--- | :--- |
 | ✈️ **Telegram** | MTProto-API (Telethon), eigenes Konto | Nein | Login-Code (+ optional 2FA), Serversuche & Medienfilter |

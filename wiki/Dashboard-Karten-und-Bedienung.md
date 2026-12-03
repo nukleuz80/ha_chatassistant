@@ -19,6 +19,10 @@ Alle Layout-Modi, YAML-Optionen, Reiter, Audio-/Video-Einstellungen und Bedienel
 
 ## Layout-Modi
 
+<div align="center">
+  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/screenshot_tile_layout.svg" alt="WashData und Bubble Card Pro Kachelmodus" width="760">
+</div>
+
 ### 1. Kompakte Kachel (`layout: tile`)
 
 Ideal für Haupt-Dashboards. Zeigt Status, Lautlos/DND-Anzeige, Schnellruf und öffnet per `⛶` (oder automatisch bei eingehendem Anruf) die vollständige Gegensprechanlage.
@@ -97,6 +101,10 @@ Ein Tipp auf **`⋯`** klappt eine zweite Zeile darüber auf (bleibt offen, bis 
 
 ## Geräteauswahl, Audio-DSP & Klingeltöne
 
+<div align="center">
+  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/ha_settings_audio.png" alt="Mikrofon, Kamera, Lautsprecher und Klingeltöne in Home Assistant" width="420">
+</div>
+
 Unter **⚙️ Einstellungen → Mikrofon & Ton**:
 
 * **Geräteauswahl (pro Gerät/Browser):** Standard-Mikrofon, Kamera und Lautsprecher wählen, inklusive Live-Vorschau, Pegelbalken und Testton. *(Hinweis: Die Lautsprecher-Auswahl wird in Chrome, Edge und Firefox unterstützt; Safari unter iOS/macOS steuert das Ausgabegerät systemseitig.)*
@@ -106,6 +114,10 @@ Unter **⚙️ Einstellungen → Mikrofon & Ton**:
   * **Eigene Töne hochladen:** MP3, M4A, WAV, OGG, FLAC, AAC oder WebM bis **3 MB** (maximal **40** Dateien in Home Assistant gespeichert, auf allen Geräten wählbar; löschen dürfen nur Uploader und Administratoren).
 
 ## Nicht stören, Lautlos & Deine Adressen
+
+<div align="center">
+  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/ha_settings.png" alt="ChatAssistant Karteneinstellungen in Home Assistant" width="760">
+</div>
 
 * **Lautlos-Modus (⚙️ → Lautlos):** Anrufe erscheinen auf dem Bildschirm, klingeln aber ohne Ton, ohne Echo-Ansage und mit stiller Push (`1 Stunde`, `8 Stunden`, `Bis 7 Uhr`, `Bis zum Ausschalten`). Siehe auch [Anrufbuch, Statistik & Push](Anrufbuch-Statistik-und-Push).
 * **Nicht stören (DND):** Lehnt Anrufe ab und schließt die Station aus Rundrufen aus – ebenfalls mit Laufzeit (`1 Stunde`, `8 Stunden`, `Bis 7 Uhr`, `Bis zum Ausschalten`).

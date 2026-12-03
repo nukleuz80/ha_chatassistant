@@ -57,6 +57,10 @@ Im selben Einstellungsdialog unter **Telefonbuch aus**:
 
 ## Bedienung im Alltag
 
+<div align="center">
+  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/ha_telefon.png" alt="FRITZ!Box Festnetz-Reiter in Home Assistant" width="760">
+</div>
+
 * **Eingehende Anrufe:** Alle geöffneten Karten klingeln mit Name und Rufnummer. *Nicht stören* lehnt ab, *Lautlos* klingelt stumm. Dazu erfolgen Handy-Push (**Öffnen** / **Ablehnen**), optionale Echo-Ansage und ein Eintrag im Anrufbuch. Bleibt ein Anruf unbeantwortet, erscheint ein Push mit **Zurückrufen**.
 * **Ausgehende Anrufe (Reiter „Telefon“):** Klassisches Wählfeld, Suche nach Name oder Ziffern im Telefonbuch (Enter / *Anrufen* wählt den ersten Treffer), Liste der letzten Festnetz-Anrufe zum direkten Rückruf sowie der **Echo-Test (`*43`)** zum Testen von Mikrofon und Ton ohne FRITZ!Box.
 * **Im Gespräch:** Stummschalten, **DTMF-Tastatur** für Tonwahl (z. B. bei Sprachmenüs) und Auflegen.

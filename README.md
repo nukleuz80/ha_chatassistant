@@ -80,7 +80,7 @@
 ## 🔐 Friends & Anonymous Room-Code
 
 <div align="center">
-  <img src="images/screenshot_friends_invite.svg" alt="Friends and QR Invite Code" width="800">
+  <img src="images/ha_start_friends.png" alt="ChatAssistant Start Tab with House Conference, Stations and Friends" width="800">
 </div>
 
 <div align="center">
@@ -98,7 +98,7 @@
 ## ☎️ Landline via FRITZ!Box
 
 <div align="center">
-  <img src="images/screenshot_landline_phone.svg" alt="FRITZ!Box Landline Tab with Phone Book and Ringtones" width="800">
+  <img src="images/ha_telefon.png" alt="FRITZ!Box Landline Tab in Home Assistant" width="800">
 </div>
 
 Since v2.32.0, every ChatAssistant card doubles as a landline phone: the local add-on **Telefon (ChatAssistant)** (`addon/telefon`) registers as an IP telephone on your FRITZ!Box, and cards connect to it via Home Assistant WebSockets — working over HTTPS and Nabu Casa with zero open router ports.
@@ -118,7 +118,7 @@ Since v2.32.0, every ChatAssistant card doubles as a landline phone: the local a
 ## 💬 Messenger Modules & Doorbell Bridges
 
 <div align="center">
-  <img src="images/screenshot_messenger_hub.svg" alt="Messenger Modules in ChatAssistant Card" width="800">
+  <img src="images/ha_messenger_telegram.png" alt="Telegram Messenger Tab in Home Assistant" width="800">
 </div>
 
 ### Dedicated Messenger Tabs in the Card
@@ -159,7 +159,7 @@ Additionally, under *Configure → 📞 Calls, Remote Access & Notifications*, C
 ## 📊 Call Log, Statistics & Mobile Push
 
 <div align="center">
-  <img src="images/screenshot_statistics_push.svg" alt="Statistics Tab and Mobile Companion Push with Reply Buttons" width="800">
+  <img src="images/ha_statistik.png" alt="Statistics Tab in Home Assistant" width="800">
 </div>
 
 * **Call Log & Statistics:** Unified call history across all devices (default 365-day retention, up to 10,000 records). The **Statistik** tab charts talk time, answer rate, top contacts, weekday × hour heatmap, records, and "not talked for a while" (> 14 days). The optional **messenger counter** stores counts only (never message text) and exposes 5 **statistics sensors** on the hub device.
@@ -172,6 +172,14 @@ Additionally, under *Configure → 📞 Calls, Remote Access & Notifications*, C
 ---
 
 ## 📱 Dashboard Card & Layout Modes
+
+<div align="center">
+  <img src="images/ha_settings.png" alt="ChatAssistant Card Settings in Home Assistant" width="800">
+</div>
+
+<div align="center">
+  <img src="images/ha_settings_audio.png" alt="Microphone, Camera, Speaker and Ringtones in Home Assistant" width="420">
+</div>
 
 <div align="center">
   <img src="images/screenshot_tile_layout.svg" alt="WashData and Bubble Card Pro Tile Layout" width="800">

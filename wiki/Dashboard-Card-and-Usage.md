@@ -19,6 +19,10 @@ All layout modes, YAML options, tabs, audio/video settings, and call controls of
 
 ## Layout Modes
 
+<div align="center">
+  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/screenshot_tile_layout.svg" alt="WashData and Bubble Card Pro Tile Layout" width="760">
+</div>
+
 ### 1. Compact Tile (`layout: tile`)
 
 Ideal for main dashboards. Occupies a single row with live status, quiet/DND badge, quick call, and expands in-place via `⛶` (or automatically on incoming call).
@@ -97,6 +101,10 @@ Tapping **`⋯`** opens a persistent second row above it:
 
 ## Device Selection, Audio DSP & Ringtones
 
+<div align="center">
+  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/ha_settings_audio.png" alt="Microphone, Camera, Speaker and Ringtones in Home Assistant" width="420">
+</div>
+
 Under **⚙️ Settings → Microphone & sound**:
 
 * **Device choice (per device/browser):** Pick default microphone, camera, and speaker with live preview, level meter, and test tone. *(Note: speaker output selection works in Chrome, Edge, and Firefox; iOS/macOS Safari manages audio output at the OS level.)*
@@ -106,6 +114,10 @@ Under **⚙️ Settings → Microphone & sound**:
   * **Custom uploads:** MP3, M4A, WAV, OGG, FLAC, AAC, or WebM up to **3 MB** (max **40** stored in Home Assistant, selectable on every device; removable by uploader or admins).
 
 ## Do Not Disturb, Quiet Mode & Your Addresses
+
+<div align="center">
+  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/ha_settings.png" alt="ChatAssistant Card Settings in Home Assistant" width="760">
+</div>
 
 * **Quiet mode (⚙️ → Quiet):** Calls still appear on screen without ringtone, Echo announcement, or push sound (`1h`, `8h`, `until 7 am`, `until turned off`). See [Call Log, Statistics & Push](Call-Log-Statistics-and-Push).
 * **Do Not Disturb (DND):** Declines calls and skips the station during ring-all — also supports timed durations (`1h`, `8h`, `until 7 am`, `until turned off`).

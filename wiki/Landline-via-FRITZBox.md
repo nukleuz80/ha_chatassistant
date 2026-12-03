@@ -57,6 +57,10 @@ In the same configuration step under **Phone book from**:
 
 ## Everyday Usage
 
+<div align="center">
+  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/ha_telefon.png" alt="FRITZ!Box Landline Tab in Home Assistant" width="760">
+</div>
+
 * **Incoming calls:** All open cards ring with caller name and number. *Do Not Disturb* declines; *Quiet mode* rings silently. Mobile push notifications (*Open* / *Decline*), Echo announcements, and call log entries trigger automatically. Unanswered calls emit a *Missed call* push with **Call back**.
 * **Outgoing calls ("Telefon" tab):** Dial pad, instant search by name or digits in the phone book (Enter / *Call* dials the top match), recent landline history for one-tap redial, plus the **`*43` echo test** to test audio without involving the FRITZ!Box.
 * **During a call:** Mute, **DTMF keypad** for tone dialing (IVR menus), and hang up.

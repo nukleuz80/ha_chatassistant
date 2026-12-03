@@ -1,0 +1,155 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <defs>
+    <linearGradient id="canvasBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1120" />
+      <stop offset="50%" stop-color="#111827" />
+      <stop offset="100%" stop-color="#070a12" />
+    </linearGradient>
+    <radialGradient id="ambientCyan" cx="22%" cy="50%" r="42%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.16" />
+      <stop offset="55%" stop-color="#6366f1" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#0b1120" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="ambientPurple" cx="80%" cy="35%" r="38%">
+      <stop offset="0%" stop-color="#a855f7" stop-opacity="0.14" />
+      <stop offset="100%" stop-color="#0b1120" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Official ChatAssistant Emblem Gradients -->
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="50%" stop-color="#1e1b4b" />
+      <stop offset="100%" stop-color="#090d16" />
+    </linearGradient>
+    <linearGradient id="rimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.7" />
+      <stop offset="50%" stop-color="#818cf8" stop-opacity="0.3" />
+      <stop offset="100%" stop-color="#10b981" stop-opacity="0.6" />
+    </linearGradient>
+    <linearGradient id="accentGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="50%" stop-color="#6366f1" />
+      <stop offset="100%" stop-color="#a855f7" />
+    </linearGradient>
+    <linearGradient id="chatGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#60a5fa" />
+    </linearGradient>
+    <linearGradient id="assistGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#818cf8" />
+      <stop offset="100%" stop-color="#c084fc" />
+    </linearGradient>
+    <linearGradient id="emeraldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="100%" stop-color="#059669" />
+    </linearGradient>
+    <filter id="glowIcon" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="8" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+    <filter id="intenseGlow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="12" result="blur" />
+      <feComposite in="SourceGraphic" in2="blur" operator="over" />
+    </filter>
+  </defs>
+
+  <!-- Full-bleed background -->
+  <rect x="0" y="0" width="1280" height="640" fill="url(#canvasBg)" />
+  <rect x="0" y="0" width="1280" height="640" fill="url(#ambientCyan)" />
+  <rect x="0" y="0" width="1280" height="640" fill="url(#ambientPurple)" />
+
+  <!-- Subtle architectural border & accent lines -->
+  <rect x="36" y="36" width="1208" height="568" rx="28" fill="none" stroke="#334155" stroke-opacity="0.45" stroke-width="1.5" />
+  <line x1="96" y1="36" x2="360" y2="36" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="2" />
+  <line x1="920" y1="604" x2="1184" y2="604" stroke="#a855f7" stroke-opacity="0.55" stroke-width="2" />
+
+  <!-- Safe Zone Content: x = 96..1180, y = 110..530 (>80px safe margin on all sides) -->
+
+  <!-- Left: Official ChatAssistant Icon Emblem (333x333 centered vertically) -->
+  <g transform="translate(96, 153) scale(0.65)">
+    <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bgGrad)" />
+    <rect x="16" y="16" width="480" height="480" rx="112" fill="none" stroke="url(#rimGrad)" stroke-width="4" />
+    <path d="M 50 120 C 120 40, 392 40, 462 120 C 392 70, 120 70, 50 120 Z" fill="#ffffff" opacity="0.06" />
+    <g opacity="0.25">
+      <circle cx="256" cy="240" r="160" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="6 8" />
+      <circle cx="256" cy="240" r="190" fill="none" stroke="#818cf8" stroke-width="1.5" stroke-dasharray="4 12" />
+    </g>
+    <g opacity="0.85">
+      <line x1="84" y1="240" x2="84" y2="240" stroke="#38bdf8" stroke-width="6" stroke-linecap="round" />
+      <line x1="98" y1="225" x2="98" y2="255" stroke="#38bdf8" stroke-width="6" stroke-linecap="round" />
+      <line x1="112" y1="210" x2="112" y2="270" stroke="#38bdf8" stroke-width="6" stroke-linecap="round" />
+      <line x1="126" y1="228" x2="126" y2="252" stroke="#38bdf8" stroke-width="6" stroke-linecap="round" />
+      <line x1="386" y1="228" x2="386" y2="252" stroke="#a855f7" stroke-width="6" stroke-linecap="round" />
+      <line x1="400" y1="210" x2="400" y2="270" stroke="#a855f7" stroke-width="6" stroke-linecap="round" />
+      <line x1="414" y1="225" x2="414" y2="255" stroke="#a855f7" stroke-width="6" stroke-linecap="round" />
+      <line x1="428" y1="240" x2="428" y2="240" stroke="#a855f7" stroke-width="6" stroke-linecap="round" />
+    </g>
+    <g filter="url(#glowIcon)">
+      <rect x="156" y="140" width="200" height="200" rx="46" fill="#111827" stroke="url(#accentGrad)" stroke-width="7" />
+      <path d="M 356 200 L 404 165 C 410 160, 418 165, 418 174 L 418 306 C 418 315, 410 320, 404 315 L 356 280 Z" fill="url(#accentGrad)" opacity="0.9" />
+      <circle cx="256" cy="240" r="54" fill="#1e293b" stroke="#38bdf8" stroke-width="4" />
+      <circle cx="256" cy="240" r="38" fill="url(#bgGrad)" stroke="#818cf8" stroke-width="3" />
+      <circle cx="256" cy="240" r="20" fill="url(#accentGrad)" />
+      <ellipse cx="246" cy="230" rx="9" ry="5" transform="rotate(-30 246 230)" fill="#ffffff" opacity="0.65" />
+      <circle cx="266" cy="250" r="4" fill="#ffffff" opacity="0.4" />
+    </g>
+    <circle cx="186" cy="170" r="8" fill="url(#emeraldGrad)" filter="url(#intenseGlow)" />
+    <circle cx="186" cy="170" r="4" fill="#ffffff" />
+    <g transform="translate(256, 385)">
+      <path d="M 0 -36 L 30 -24 L 30 6 C 30 28, 0 42, 0 42 C 0 42, -30 28, -30 6 L -30 -24 Z" fill="#064e3b" stroke="url(#emeraldGrad)" stroke-width="3.5" filter="url(#glowIcon)" />
+      <path d="M -8 -4 L -8 -13 C -8 -18, 8 -18, 8 -13 L 8 -4" fill="none" stroke="#ecfdf5" stroke-width="3.5" stroke-linecap="round" />
+      <rect x="-12" y="-4" width="24" height="18" rx="4" fill="url(#emeraldGrad)" />
+      <circle cx="0" cy="4" r="2.5" fill="#064e3b" />
+      <path d="M 0 5.5 L 0 8.5" stroke="#064e3b" stroke-width="2" stroke-linecap="round" />
+    </g>
+  </g>
+
+  <!-- Right: Typography & Feature Pills (x=468..1178, width=710) -->
+  <g transform="translate(468, 168)">
+    <!-- Top Badges -->
+    <g transform="translate(0, 0)">
+      <rect x="0" y="0" width="186" height="32" rx="16" fill="#10b981" fill-opacity="0.14" stroke="#10b981" stroke-opacity="0.45" stroke-width="1.2" />
+      <circle cx="18" cy="16" r="4.5" fill="#10b981" />
+      <text x="32" y="21" font-family="DejaVu Sans, sans-serif" font-weight="700" font-size="13" fill="#34d399" letter-spacing="0.5">100% LOKAL E2EE</text>
+
+      <rect x="200" y="0" width="204" height="32" rx="16" fill="#38bdf8" fill-opacity="0.14" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1.2" />
+      <circle cx="218" cy="16" r="4.5" fill="#38bdf8" />
+      <text x="232" y="21" font-family="DejaVu Sans, sans-serif" font-weight="700" font-size="13" fill="#38bdf8" letter-spacing="0.5">WEBRTC FULL-MESH</text>
+
+      <rect x="418" y="0" width="182" height="32" rx="16" fill="#a855f7" fill-opacity="0.14" stroke="#a855f7" stroke-opacity="0.45" stroke-width="1.2" />
+      <circle cx="436" cy="16" r="4.5" fill="#c084fc" />
+      <text x="450" y="21" font-family="DejaVu Sans, sans-serif" font-weight="700" font-size="13" fill="#d8b4fe" letter-spacing="0.5">HOME ASSISTANT</text>
+    </g>
+
+    <!-- Main Brand Wordmark -->
+    <text x="0" y="106" font-family="DejaVu Sans, sans-serif" font-weight="700" font-size="62" letter-spacing="1.5">
+      <tspan fill="url(#chatGrad)">CHAT</tspan><tspan fill="url(#assistGrad)">ASSISTANT</tspan>
+    </text>
+
+    <!-- Divider -->
+    <rect x="0" y="128" width="706" height="3" rx="1.5" fill="url(#assistGrad)" opacity="0.45" />
+
+    <!-- Taglines -->
+    <text x="0" y="168" font-family="DejaVu Sans, sans-serif" font-weight="700" font-size="19.5" fill="#e2e8f0">
+      Video- &amp; Sprach-Intercom • Messenger Hub • FRITZ!Box Festnetz
+    </text>
+    <text x="0" y="200" font-family="DejaVu Sans, sans-serif" font-weight="400" font-size="15.5" fill="#94a3b8">
+      Hauskonferenz • Freunde &amp; Raum-Code • Telegram, WhatsApp, Signal, Matrix &amp; Discord
+    </text>
+
+    <!-- Bottom Feature Chips (centered text inside generous pills, total width = 706) -->
+    <g transform="translate(0, 242)">
+      <rect x="0" y="0" width="174" height="36" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.2" />
+      <text x="87" y="23" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-weight="600" font-size="13" fill="#cbd5e1">Live-Untertitel &amp; KI</text>
+
+      <rect x="186" y="0" width="204" height="36" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.2" />
+      <text x="288" y="23" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-weight="600" font-size="13" fill="#cbd5e1">FRITZ!Box Telefonbuch</text>
+
+      <rect x="402" y="0" width="194" height="36" rx="10" fill="#1e293b" stroke="#334155" stroke-width="1.2" />
+      <text x="499" y="23" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-weight="600" font-size="13" fill="#cbd5e1">Push-Schnellantwort</text>
+
+      <rect x="608" y="0" width="98" height="36" rx="10" fill="#064e3b" stroke="#10b981" stroke-opacity="0.6" stroke-width="1.2" />
+      <text x="657" y="23" text-anchor="middle" font-family="DejaVu Sans, sans-serif" font-weight="700" font-size="13" fill="#6ee7b7">v2.34.0</text>
+    </g>
+  </g>
+</svg>

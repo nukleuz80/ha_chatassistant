@@ -80,7 +80,7 @@
 ## 🔐 Freunde & anonymer Raum-Code
 
 <div align="center">
-  <img src="images/screenshot_friends_invite.svg" alt="Freunde und QR-Einladungscode" width="800">
+  <img src="images/ha_start_friends.png" alt="ChatAssistant Startansicht mit Hauskonferenz, Stationen und Freunden" width="800">
 </div>
 
 <div align="center">
@@ -98,7 +98,7 @@
 ## ☎️ Festnetz über die FRITZ!Box
 
 <div align="center">
-  <img src="images/screenshot_landline_phone.svg" alt="FRITZ!Box Festnetz-Reiter mit Telefonbuch und Klingeltönen" width="800">
+  <img src="images/ha_telefon.png" alt="FRITZ!Box Festnetz-Reiter in Home Assistant" width="800">
 </div>
 
 Seit v2.32.0 wird jede ChatAssistant-Karte zum Festnetztelefon: Das lokale Add-on **Telefon (ChatAssistant)** (`addon/telefon`) meldet sich als IP-Telefon an der FRITZ!Box an; die Karten verbinden sich über Home Assistant per WebSocket – das funktioniert auch hinter HTTPS und Nabu Casa ohne offene Router-Ports.
@@ -118,7 +118,7 @@ Seit v2.32.0 wird jede ChatAssistant-Karte zum Festnetztelefon: Das lokale Add-o
 ## 💬 Messenger-Module & Türklingel-Bridges
 
 <div align="center">
-  <img src="images/screenshot_messenger_hub.svg" alt="Messenger-Module in der ChatAssistant-Karte" width="800">
+  <img src="images/ha_messenger_telegram.png" alt="Telegram Messenger-Reiter in Home Assistant" width="800">
 </div>
 
 ### Eigene Messenger-Reiter in der Karte
@@ -159,7 +159,7 @@ Zusätzlich sendet ChatAssistant unter *Konfigurieren → 📞 Anrufe, Fernzugri
 ## 📊 Anrufbuch, Statistik & Push aufs Handy
 
 <div align="center">
-  <img src="images/screenshot_statistics_push.svg" alt="Statistik-Reiter und Mobile Companion Push mit Antwort-Knöpfen" width="800">
+  <img src="images/ha_statistik.png" alt="Statistik-Reiter in Home Assistant" width="800">
 </div>
 
 * **Anrufbuch & Statistik:** Einheitliche Anrufliste auf allen Geräten (Standard 365 Tage Aufbewahrung, bis 10.000 Einträge). Der Reiter **Statistik** zeigt Gesprächszeiten, Annahmequote, Top-Kontakte, Wochentag × Uhrzeit, Rekorde und „Lange nicht gesprochen“ (> 14 Tage). Optional zählt der **Messenger-Zähler** nur Stückzahlen ohne Nachrichtentexte und legt 5 **Statistik-Sensoren** am Hub-Gerät an.
@@ -172,6 +172,14 @@ Zusätzlich sendet ChatAssistant unter *Konfigurieren → 📞 Anrufe, Fernzugri
 ---
 
 ## 📱 Dashboard-Karte & Layout-Modi
+
+<div align="center">
+  <img src="images/ha_settings.png" alt="ChatAssistant Karteneinstellungen in Home Assistant" width="800">
+</div>
+
+<div align="center">
+  <img src="images/ha_settings_audio.png" alt="Mikrofon, Kamera, Lautsprecher und Klingeltöne in Home Assistant" width="420">
+</div>
 
 <div align="center">
   <img src="images/screenshot_tile_layout.svg" alt="WashData und Bubble Card Pro Kachelmodus" width="800">

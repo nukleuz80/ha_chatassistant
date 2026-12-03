@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/brand/logo.svg?v=2" alt="ChatAssistant Logo" width="460">
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/brand/social_preview.png" alt="ChatAssistant — Video- & Sprach-Intercom, Messenger Hub & FRITZ!Box Festnetz" width="780">
 
 # 💬 ChatAssistant Wiki
 
