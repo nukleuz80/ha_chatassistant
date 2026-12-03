@@ -309,6 +309,11 @@
       "friend_online": {
         "name": "{name} online"
       }
+    },
+    "switch": {
+      "quiet": {
+        "name": "{name} lautlos"
+      }
     }
   },
   "selector": {
@@ -347,6 +352,15 @@
         "incoming": "Eingehendem Anruf",
         "missed": "Verpasstem Anruf"
       }
+    },
+    "quiet_duration": {
+      "options": {
+        "1h": "1 Stunde",
+        "8h": "8 Stunden",
+        "morning": "Bis 7 Uhr",
+        "always": "Bis zum Ausschalten",
+        "off": "Aus"
+      }
     }
   },
   "exceptions": {
@@ -370,6 +384,9 @@
     },
     "not_loaded": {
       "message": "ChatAssistant ist nicht eingerichtet (der Integrationseintrag ist deaktiviert oder nicht geladen)."
+    },
+    "unknown_quiet_station": {
+      "message": "Station {station_id} ist unbekannt."
     }
   },
   "services": {
@@ -460,6 +477,24 @@
         "language": {
           "name": "Sprache",
           "description": "Sprachcode wie de-DE. Leer = Sprache aus den Einstellungen."
+        }
+      }
+    },
+    "set_quiet": {
+      "name": "Lautlos-Modus setzen",
+      "description": "Anrufe kommen weiter an, aber ohne Klingelton, Echo-Ansage und Push-Ton. Endet von selbst nach der gewählten Zeit.",
+      "fields": {
+        "station_id": {
+          "name": "Stations-ID",
+          "description": "ID der Station (geht auch, wenn sie gerade offline ist)."
+        },
+        "duration": {
+          "name": "Dauer",
+          "description": "Wie lange die Station lautlos bleibt; Aus beendet den Modus."
+        },
+        "minutes": {
+          "name": "Minuten",
+          "description": "Eigene Dauer in Minuten, ersetzt die Dauer."
         }
       }
     }

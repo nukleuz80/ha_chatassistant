@@ -37,6 +37,12 @@ PREFIX = "CA_"
 QUICK_REPLY = "⚡ Schnellantwort: "
 MAX_REPLIES_IOS = 6
 MAX_TEXT = 300
+# Quiet mode (v2.31.0): no sound on iOS, a low-importance channel on Android
+SILENT_PUSH: dict[str, Any] = {
+    "push": {"sound": "none", "interruption-level": "passive"},
+    "channel": "ChatAssistant lautlos",
+    "importance": "low",
+}
 
 
 @dataclass
@@ -160,6 +166,8 @@ class PushNotifier:
             return
         token = str(int(time.time()))
         self._active[caller_id] = _Active(caller_id, token, phones, stations)
+        # Every called station in quiet mode: the push arrives without sound
+        silent = self._manager.quiet.all_quiet(stations)
         icon = "📹" if call_mode == "video" else "📞"
         for phone in phones:
             self._send(
@@ -168,7 +176,8 @@ class PushNotifier:
                 message=f"{where} · tippen zum Öffnen",
                 tag=f"call_{caller_id}",
                 actions=self._call_actions(caller_id, token, caller_name, phone.android),
-                urgent=True,
+                urgent=not silent,
+                silent=silent,
             )
 
     def _call_actions(
@@ -303,6 +312,7 @@ class PushNotifier:
         tag: str,
         actions: list[dict[str, Any]],
         urgent: bool,
+        silent: bool = False,
     ) -> None:
         data: dict[str, Any] = {
             "tag": f"chatassistant_{tag}",
@@ -316,6 +326,8 @@ class PushNotifier:
             data["ttl"] = 0
             data["priority"] = "high"
             data["channel"] = "ChatAssistant Anrufe"
+        if silent:
+            data.update(SILENT_PUSH)
         self._call_notify(phone.service, {"title": title, "message": message, "data": data})
 
     def _clear(self, phone: PhoneTarget, tag: str) -> None:

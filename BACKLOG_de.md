@@ -117,7 +117,8 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Doku** | **Tailscale-Zugang: Verweis auf die Installation + 5-Schritt-Anleitung für Benutzer** | Idee 03.12. | – | 🔴 Offen |
 | **P2 – Doku** | **Doku komplett überarbeiten (öffentliches Repo)** | Idee 03.12. | – | 🔴 Offen |
 | **P2 – Support** | **Diagnose senden: anonymisierte Verbindungs- und Fehlerdaten auf Wunsch des Benutzers an uns, um Fixes zu bauen** | Idee 03.12. | – | 🔴 Offen |
-| **P2 – Anrufe** | **Lautlos-Modus pro Station (ohne Klingelton/Ansage/Push-Ton) mit Dauer, auch für Nicht stören; Schalter + Dienst `chatassistant.set_quiet`** | Anrufe | – | 🔴 Offen |
+| **P3 – Telefonie** | **SIP-Telefonie: echte Festnetz-Anrufe über FritzBox (IP-Telefon) oder SIP-Anbieter wie sipgate; Registrierung, ein- und ausgehend in der Karte** | Idee 03.12. | – | 🔴 Offen |
+| **P2 – Anrufe** | **Lautlos-Modus pro Station (ohne Klingelton/Ansage/Push-Ton) mit Dauer, auch für Nicht stören; Schalter + Dienst `chatassistant.set_quiet`** | Anrufe | – | ✅ Erledigt `v2.31.0` |
 | **P2 – Anrufe** | **Kontakte und Messenger-Chats stummschalten (8 h/1 Woche/immer), 🔕 in der Liste, pro Benutzer** | Anrufe/Messenger | – | 🔴 Offen |
 | **P3 – Anrufe** | **Hauskonferenz: Teilnehmer für mich leiser/stumm, Gastgeber „Alle anderen stummschalten“** | Konferenz | – | 🔴 Offen |
 | **P2 – Video** | **Gesichtseffekte für Kinder wie bei FaceTime (Masken, Rentiergeweih, Hüte, Brillen, folgen dem Kopf); lokal im Browser mit MediaPipe Face Landmarker, keine Cloud** | Idee 03.12. | – | 🔴 Offen |

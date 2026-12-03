@@ -1,0 +1,179 @@
+"""Quiet mode per station (v2.31.0).
+
+A quiet station still receives calls, but nothing makes a sound: the card does
+not ring, the Echo announcement is skipped and the push arrives without sound.
+Quiet mode can last 1 hour, 8 hours, until 7 o'clock or until switched off;
+it is stored, so it survives a restart and works while the station is offline.
+The store also remembers every local station, so each one gets its switch.
+"""
+from __future__ import annotations
+
+from collections.abc import Callable
+from datetime import datetime, timedelta
+import time
+from typing import Any
+
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers.event import async_track_point_in_utc_time
+from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
+
+from .const import DOMAIN
+
+QUIET_STORE_KEY = f"{DOMAIN}.quiet"
+QUIET_STORE_VERSION = 1
+
+DURATION_1H = "1h"
+DURATION_8H = "8h"
+DURATION_MORNING = "morning"
+DURATION_ALWAYS = "always"
+DURATION_OFF = "off"
+DURATIONS = [DURATION_1H, DURATION_8H, DURATION_MORNING, DURATION_ALWAYS, DURATION_OFF]
+MORNING_HOUR = 7
+# A station not seen for this long loses its switch
+FORGET_AFTER = 30 * 24 * 3600
+MAX_NAME = 64
+
+
+def quiet_until(duration: str | int, now: datetime | None = None) -> float | None:
+    """Timestamp when quiet mode ends; None means until switched off.
+
+    duration is one of DURATIONS (not "off") or a number of minutes.
+    """
+    now = now or dt_util.now()
+    if isinstance(duration, int) or str(duration).isdigit():
+        minutes = int(duration)
+        if minutes <= 0:
+            raise ValueError("duration must be positive")
+        return (now + timedelta(minutes=minutes)).timestamp()
+    if duration == DURATION_1H:
+        return (now + timedelta(hours=1)).timestamp()
+    if duration == DURATION_8H:
+        return (now + timedelta(hours=8)).timestamp()
+    if duration == DURATION_MORNING:
+        local = dt_util.as_local(now)
+        end = local.replace(hour=MORNING_HOUR, minute=0, second=0, microsecond=0)
+        if end <= local:
+            end += timedelta(days=1)
+        return end.timestamp()
+    if duration == DURATION_ALWAYS:
+        return None
+    raise ValueError(f"unknown duration {duration!r}")
+
+
+class QuietStore:
+    """Which stations are quiet and until when, plus the known stations."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Prepare the store; call async_load before use."""
+        self._hass = hass
+        self._store: Store[dict[str, Any]] = Store(
+            hass, QUIET_STORE_VERSION, QUIET_STORE_KEY
+        )
+        # station_id -> end timestamp, or None for "until switched off"
+        self.quiet: dict[str, float | None] = {}
+        # station_id -> {"name": str, "seen": float}
+        self.stations: dict[str, dict[str, Any]] = {}
+        self.loaded = False
+        self.on_change: Callable[[], None] | None = None
+        self._timer: CALLBACK_TYPE | None = None
+
+    async def async_load(self) -> None:
+        """Read the stored state and arm the expiry timer."""
+        data = await self._store.async_load() or {}
+        self.quiet = {}
+        for station_id, until in (data.get("quiet") or {}).items():
+            if until is None or isinstance(until, (int, float)):
+                self.quiet[str(station_id)] = until
+        self.stations = {
+            str(k): {"name": str(v.get("name") or k)[:MAX_NAME], "seen": float(v.get("seen") or 0)}
+            for k, v in (data.get("stations") or {}).items()
+            if isinstance(v, dict)
+        }
+        cutoff = time.time() - FORGET_AFTER
+        for station_id in [k for k, v in self.stations.items() if v["seen"] < cutoff]:
+            self.stations.pop(station_id)
+            self.quiet.pop(station_id, None)
+        self.loaded = True
+        self._expire()
+
+    def _data(self) -> dict[str, Any]:
+        return {"quiet": self.quiet, "stations": self.stations}
+
+    def _save(self) -> None:
+        self._store.async_delay_save(self._data, 1)
+
+    @callback
+    def async_stop(self) -> None:
+        """Cancel the expiry timer (entry unload)."""
+        if self._timer is not None:
+            self._timer()
+            self._timer = None
+
+    # ----- stations -----
+
+    @callback
+    def seen(self, station_id: str, name: str) -> bool:
+        """Remember a local station; True when it is new or renamed."""
+        name = (name or station_id).strip()[:MAX_NAME] or station_id
+        known = self.stations.get(station_id)
+        now = time.time()
+        changed = known is None or known["name"] != name
+        if changed or now - known["seen"] > 3600:
+            self.stations[station_id] = {"name": name, "seen": now}
+            self._save()
+        return changed
+
+    # ----- quiet mode -----
+
+    def is_quiet(self, station_id: str, now: float | None = None) -> bool:
+        """True while the station is quiet."""
+        if station_id not in self.quiet:
+            return False
+        until = self.quiet[station_id]
+        return until is None or until > (now or time.time())
+
+    def until(self, station_id: str) -> float | None:
+        """End of quiet mode, None when off or until switched off."""
+        return self.quiet.get(station_id) if self.is_quiet(station_id) else None
+
+    def all_quiet(self, station_ids: set[str] | list[str]) -> bool:
+        """True when there are stations and every one of them is quiet."""
+        ids = list(station_ids)
+        return bool(ids) and all(self.is_quiet(sid) for sid in ids)
+
+    @callback
+    def set(self, station_id: str, duration: str | int) -> float | None:
+        """Switch quiet mode on for a duration, or off with DURATION_OFF."""
+        if duration == DURATION_OFF:
+            self.quiet.pop(station_id, None)
+            until = None
+        else:
+            until = quiet_until(duration)
+            self.quiet[station_id] = until
+        self._save()
+        self._expire()
+        return until
+
+    @callback
+    def _expire(self, _now: datetime | None = None) -> None:
+        """Drop ended quiet times and wait for the next one to end."""
+        self._timer = None if _now is not None else self._timer
+        now = time.time()
+        ended = [k for k, v in self.quiet.items() if v is not None and v <= now]
+        for station_id in ended:
+            self.quiet.pop(station_id)
+        if ended:
+            self._save()
+            if self.on_change is not None:
+                self.on_change()
+        if self._timer is not None:
+            self._timer()
+            self._timer = None
+        upcoming = [v for v in self.quiet.values() if v is not None]
+        if upcoming:
+            self._timer = async_track_point_in_utc_time(
+                self._hass,
+                self._expire,
+                dt_util.utc_from_timestamp(min(upcoming) + 0.5),
+            )

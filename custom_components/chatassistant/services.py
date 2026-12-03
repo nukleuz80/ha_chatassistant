@@ -15,11 +15,13 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 
 from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO
+from .quiet import DURATION_ALWAYS, DURATIONS
 from .session_manager import SessionManager
 from .transcription import MEDIA_MAX_BYTES, Transcriber, TranscriptionError
 
 SERVICE_CALL = "call"
 SERVICE_SET_DND = "set_dnd"
+SERVICE_SET_QUIET = "set_quiet"
 SERVICE_BROADCAST = "send_broadcast_message"
 SERVICE_SUMMARY = "generate_summary"
 SERVICE_TRANSCRIBE = "transcribe"
@@ -35,6 +37,13 @@ SET_DND_SCHEMA = vol.Schema(
     {
         vol.Required("station_id"): cv.string,
         vol.Optional("dnd", default=True): cv.boolean,
+    }
+)
+SET_QUIET_SCHEMA = vol.Schema(
+    {
+        vol.Required("station_id"): cv.string,
+        vol.Optional("duration", default=DURATION_ALWAYS): vol.In(DURATIONS),
+        vol.Optional("minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=10080)),
     }
 )
 BROADCAST_SCHEMA = vol.Schema(
@@ -126,6 +135,21 @@ def async_setup_services(hass: HomeAssistant) -> None:
         _local_station(manager, call.data["station_id"])
         manager.set_station_dnd(call.data["station_id"], call.data["dnd"])
 
+    async def handle_set_quiet(call: ServiceCall) -> None:
+        manager = _manager(hass)
+        station_id = call.data["station_id"]
+        station = manager.get_station(station_id)
+        # Known from an earlier visit is enough: quiet mode is stored
+        if (station is not None and station.is_remote) or (
+            station is None and station_id not in manager.quiet.stations
+        ):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="unknown_quiet_station",
+                translation_placeholders={"station_id": station_id},
+            )
+        manager.set_station_quiet(station_id, call.data.get("minutes") or call.data["duration"])
+
     async def handle_broadcast(call: ServiceCall) -> None:
         _manager(hass).broadcast_chat_message(
             text=call.data["message"],
@@ -183,6 +207,9 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     hass.services.async_register(DOMAIN, SERVICE_CALL, handle_call, CALL_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_SET_DND, handle_set_dnd, SET_DND_SCHEMA)
+    hass.services.async_register(
+        DOMAIN, SERVICE_SET_QUIET, handle_set_quiet, SET_QUIET_SCHEMA
+    )
     hass.services.async_register(
         DOMAIN, SERVICE_BROADCAST, handle_broadcast, BROADCAST_SCHEMA
     )

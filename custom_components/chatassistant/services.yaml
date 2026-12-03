@@ -89,3 +89,28 @@ transcribe:
       example: 'de-DE'
       selector:
         text:
+
+set_quiet:
+  fields:
+    station_id:
+      required: true
+      example: 'wandtablet_flur'
+      selector:
+        text:
+    duration:
+      default: always
+      selector:
+        select:
+          translation_key: quiet_duration
+          options:
+            - 1h
+            - 8h
+            - morning
+            - always
+            - "off"
+    minutes:
+      selector:
+        number:
+          min: 1
+          max: 10080
+          unit_of_measurement: min

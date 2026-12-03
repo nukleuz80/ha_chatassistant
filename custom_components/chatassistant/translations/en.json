@@ -309,6 +309,11 @@
       "friend_online": {
         "name": "{name} online"
       }
+    },
+    "switch": {
+      "quiet": {
+        "name": "{name} quiet"
+      }
     }
   },
   "selector": {
@@ -347,6 +352,15 @@
         "incoming": "Incoming call",
         "missed": "Missed call"
       }
+    },
+    "quiet_duration": {
+      "options": {
+        "1h": "1 hour",
+        "8h": "8 hours",
+        "morning": "Until 7 am",
+        "always": "Until switched off",
+        "off": "Off"
+      }
     }
   },
   "exceptions": {
@@ -370,6 +384,9 @@
     },
     "not_loaded": {
       "message": "ChatAssistant is not set up (the integration entry is disabled or not loaded)."
+    },
+    "unknown_quiet_station": {
+      "message": "Station {station_id} is unknown."
     }
   },
   "services": {
@@ -460,6 +477,24 @@
         "language": {
           "name": "Language",
           "description": "Language code such as en-US. Empty = language from the settings."
+        }
+      }
+    },
+    "set_quiet": {
+      "name": "Set quiet mode",
+      "description": "Calls still reach the station, but without ringtone, Echo announcement or push sound. Ends by itself after the chosen time.",
+      "fields": {
+        "station_id": {
+          "name": "Station ID",
+          "description": "ID of the station (also works while it is offline)."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "How long the station stays quiet; Off ends quiet mode."
+        },
+        "minutes": {
+          "name": "Minutes",
+          "description": "Own duration in minutes, replaces Duration."
         }
       }
     }

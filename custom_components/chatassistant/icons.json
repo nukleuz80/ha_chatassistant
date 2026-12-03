@@ -1,9 +1,32 @@
 {
   "services": {
-    "call": { "service": "mdi:phone-outgoing" },
-    "set_dnd": { "service": "mdi:bell-sleep" },
-    "send_broadcast_message": { "service": "mdi:bullhorn-outline" },
-    "generate_summary": { "service": "mdi:text-box-check-outline" },
-    "transcribe": { "service": "mdi:microphone-message" }
+    "call": {
+      "service": "mdi:phone-outgoing"
+    },
+    "set_dnd": {
+      "service": "mdi:bell-sleep"
+    },
+    "send_broadcast_message": {
+      "service": "mdi:bullhorn-outline"
+    },
+    "generate_summary": {
+      "service": "mdi:text-box-check-outline"
+    },
+    "transcribe": {
+      "service": "mdi:microphone-message"
+    },
+    "set_quiet": {
+      "service": "mdi:bell-off-outline"
+    }
+  },
+  "entity": {
+    "switch": {
+      "quiet": {
+        "default": "mdi:bell-ring-outline",
+        "state": {
+          "on": "mdi:bell-off-outline"
+        }
+      }
+    }
   }
 }

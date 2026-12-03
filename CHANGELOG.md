@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.31.0] - 2026-12-03
+
+### 🔕 Quiet mode per station
+* New under **⚙️ → Quiet**: calls still arrive and can be answered, but **without ringtone**, **without Echo announcement** and with a **silent push**. Handy for the kids' tablet in the evening or the phone in a meeting.
+* Pick a **duration**: 1 hour, 8 hours, until 7 am or until switched off. Afterwards the station rings again by itself, also after a restart.
+* **Switch in Home Assistant** per station (`switch.chatassistant_hub_<station>_quiet`) and service **`chatassistant.set_quiet`** with a duration, for automations (e.g. "quiet from 8 pm"). Works while the device is off.
+* On a ring-all call the Echo announcement is skipped only when every called station is quiet.
+* Quiet stations show "Bereit · lautlos" in the station list.
+
+### 😴 Do not disturb with a duration
+* Switching on do not disturb now also asks for a duration (1 hour, 8 hours, until 7 am, until switched off) and ends by itself.
+
+---
+
 ## [2.30.0] - 2026-12-03
 
 ### 📞 Tidier call bar with ⋯ and camera flip

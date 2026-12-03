@@ -89,6 +89,7 @@ from .const import (
     PUSH_EVENT_INCOMING,
     PUSH_EVENT_MISSED,
     REMOTE_STATION_PREFIX,
+    SIGNAL_QUIET_STATIONS,
     SIGNAL_STATION_UPDATED,
     SIGNAL_SUMMARY_UPDATED,
     SNAPSHOT_MAX_BYTES,
@@ -104,7 +105,8 @@ from .friend_manager import FriendsMixin
 from .friends import FRIEND_STATION_PREFIX, Friend, FriendStore
 from .models import CallSession, StationInfo
 from .notify_channels import NotifyChannelsMixin
-from .push import PushNotifier
+from .push import SILENT_PUSH, PushNotifier
+from .quiet import QuietStore
 from .transcript_index import PREVIEW_LINES, TranscriptIndex
 from .transcripts import format_transcript, save_transcript
 
@@ -218,6 +220,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         # Pushes with reply buttons (v2.25.0); missed calls come from the log
         self.push = PushNotifier(hass, self)
         self.call_log.on_finished = self.push.call_finished
+        # Quiet mode per station: rings without a sound (v2.31.0)
+        self.quiet = QuietStore(hass)
+        self.quiet.on_change = self.broadcast_station_list
         self._warned_builtin_agent = False
         self.save_transcripts: bool = True
         # Everyone who took part in a conference, to hand them its transcript
@@ -347,12 +352,32 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             return True
         return False
 
+    def set_station_quiet(self, station_id: str, duration: str | int) -> float | None:
+        """Quiet mode on for a duration or off ("off"); returns its end."""
+        until = self.quiet.set(station_id, duration)
+        _LOGGER.debug("Station %s quiet: %s", station_id, duration)
+        self.broadcast_station_list()
+        return until
+
+    async def async_setup_quiet(self) -> None:
+        """Load quiet mode once and remember the stations already connected."""
+        if not self.quiet.loaded:
+            await self.quiet.async_load()
+        for station in list(self._stations.values()):
+            if not station.is_remote:
+                self.quiet.seen(station.station_id, station.name)
+
+    def _remember_station(self, station_id: str, name: str) -> None:
+        if self.quiet.loaded and self.quiet.seen(station_id, name):
+            async_dispatcher_send(self.hass, SIGNAL_QUIET_STATIONS)
+
     def rename_station(self, station_id: str, name: str) -> bool:
         """Give a local station a new display name."""
         station = self._stations.get(station_id)
         if station is None or station.is_remote:
             return False
         station.name = name
+        self._remember_station(station_id, name)
         self.broadcast_station_list()
         _LOGGER.debug("Station %s renamed to %s", station_id, name)
         return True
@@ -364,11 +389,17 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         call_mode: str,
         session_id: str | None = None,
         conference: bool = False,
+        stations: set[str] | None = None,
     ) -> None:
-        """Say the call on the chosen Echo devices (v2.13.0)."""
+        """Say the call on the chosen Echo devices (v2.13.0).
+
+        Skipped when every called station is in quiet mode (v2.31.0).
+        """
         if not self.announce_echos or in_quiet_time(
             self.announce_quiet_from, self.announce_quiet_to
         ):
+            return
+        if stations is not None and self.quiet.all_quiet(stations):
             return
         template = self.announce_conference_text if conference else self.announce_text
         message = render_text(
@@ -398,6 +429,11 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         parts = self.notify_service.split(".", 1)
         domain = parts[0]
         service = parts[1] if len(parts) > 1 else "notify"
+        quiet_ids = (
+            {sid for sid in self._local_ids() if self._stations[sid].current_peer_id}
+            if callee_id == "all"
+            else {callee_id}
+        )
         target_label = "Rundumruf" if callee_id == "all" else (self._stations[callee_id].label if callee_id in self._stations else callee_id)
         try:
             await self.hass.services.async_call(
@@ -410,6 +446,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                         "tag": f"chatassistant_call_{session_id}",
                         "clickAction": "/chatassistant/home",
                         "url": "/chatassistant/home",
+                        **(SILENT_PUSH if self.quiet.all_quiet(quiet_ids) else {}),
                         "actions": [
                             {"action": "open_call", "title": "📹 Anruf öffnen", "uri": "/chatassistant/home"},
                             {"action": "quick_reply_package", "title": "📦 Paket ablegen"},
@@ -622,6 +659,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             user_id=user_id,
         )
         self._stations[station_id] = station
+        self._remember_station(station_id, name)
         _LOGGER.debug("Station registered: %s (%s)", name, station_id)
         self.broadcast_station_list()
         return station
@@ -665,7 +703,13 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         if conference_id not in self._conferences:
             self._conferences[conference_id] = set()
         if not self._conferences[conference_id]:
-            self.announce_call(station.label, "alle", MODE_VIDEO, conference=True)
+            self.announce_call(
+                station.label,
+                "alle",
+                MODE_VIDEO,
+                conference=True,
+                stations=self._local_ids(exclude=station_id),
+            )
 
         existing_peers = [
             {"peer_id": peer_id, "peer_name": s.label}
@@ -791,7 +835,23 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
 
     def list_stations(self, user_id: str | None = None) -> list[dict[str, Any]]:
         """List the stations a user may see; personal friends only for their owner."""
-        return [s.to_dict() for s in self._stations.values() if s.visible_to(user_id)]
+        return [
+            {
+                **s.to_dict(),
+                "quiet": self.quiet.is_quiet(s.station_id),
+                "quiet_until": self.quiet.until(s.station_id),
+            }
+            for s in self._stations.values()
+            if s.visible_to(user_id)
+        ]
+
+    def _local_ids(self, exclude: str | None = None) -> set[str]:
+        """Connected local stations, e.g. everyone a conference start reaches."""
+        return {
+            s.station_id
+            for s in self._stations.values()
+            if not s.is_remote and s.station_id != exclude
+        }
 
     def send_to_station(self, station_id: str, event_data: dict[str, Any]) -> bool:
         """Deliver a signaling event directly to a local station's WebSocket."""
@@ -1074,7 +1134,11 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     )
                 )
             self.announce_call(
-                caller.label if caller else caller_id, "alle", call_mode, session_id
+                caller.label if caller else caller_id,
+                "alle",
+                call_mode,
+                session_id,
+                stations={s.station_id for s in idle_stations},
             )
             self.broadcast_station_list()
             self._start_ring_timer(caller_id, session_id)
@@ -1166,7 +1230,11 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             )
         if not callee.is_remote:
             self.announce_call(
-                caller.label if caller else caller_id, callee.label, call_mode, session_id
+                caller.label if caller else caller_id,
+                callee.label,
+                call_mode,
+                session_id,
+                stations={callee_id},
             )
 
         if callee.is_remote:
@@ -2260,7 +2328,12 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             )
 
             if friend is None or friend.owner is None:
-                self.announce_call(caller_name, "alle", call_mode)
+                self.announce_call(
+                    caller_name,
+                    "alle",
+                    call_mode,
+                    stations={station.station_id for station in targets},
+                )
             if friend is not None:
                 self.friends.touch(friend)
 
@@ -2558,6 +2631,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             self._asymmetric_poll_task.cancel()
         self._asymmetric_poll_task = None
         self.push.async_stop()
+        self.quiet.async_stop()
         self.fconf.async_unload()
 
         for unsub in (*self._telegram_unsub, *self._whatsapp_unsub, *self._signal_unsub):

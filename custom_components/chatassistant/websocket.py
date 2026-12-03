@@ -25,6 +25,7 @@ from .const import (
     SNAPSHOT_MAX_BYTES,
 )
 from .friends import ROOM_ID_RE, invite_qr
+from .quiet import DURATIONS
 from .session_manager import SessionManager
 from .snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_url
 from .stt_bridge import STTBridge
@@ -92,6 +93,29 @@ async def ws_set_dnd(
     manager: SessionManager = hass.data[DOMAIN]["session_manager"]
     success = manager.set_station_dnd(msg["station_id"], msg["dnd"])
     connection.send_result(msg["id"], {"success": success, "dnd": msg["dnd"]})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/set_quiet",
+        vol.Required("station_id"): cv.string,
+        vol.Required("duration"): vol.In(DURATIONS),
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_set_quiet(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Quiet mode for a station: rings without a sound (v2.31.0)."""
+    manager: SessionManager = hass.data[DOMAIN]["session_manager"]
+    until = manager.set_station_quiet(msg["station_id"], msg["duration"])
+    connection.send_result(
+        msg["id"],
+        {"quiet": manager.quiet.is_quiet(msg["station_id"]), "quiet_until": until},
+    )
 
 
 @websocket_api.websocket_command(
@@ -1180,6 +1204,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     commands = [
         ws_register_station,
         ws_set_dnd,
+        ws_set_quiet,
         ws_rename_station,
         ws_subscribe_events,
         ws_call_offer,

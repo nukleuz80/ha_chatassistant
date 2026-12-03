@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.31.0] - 2026-12-03
+
+### 🔕 Lautlos-Modus pro Station
+* Neu unter **⚙️ → Lautlos**: Anrufe kommen weiter an und lassen sich annehmen, aber **ohne Klingelton**, **ohne Echo-Ansage** und mit **Push ohne Ton**. Praktisch fürs Kinderzimmer-Tablet am Abend oder das Handy in der Besprechung.
+* **Dauer** wählen: 1 Stunde, 8 Stunden, bis 7 Uhr oder bis zum Ausschalten. Danach klingelt die Station von selbst wieder, auch nach einem Neustart.
+* **Schalter in Home Assistant** pro Station (`switch.chatassistant_hub_<station>_lautlos`) und Dienst **`chatassistant.set_quiet`** mit Dauer, für Automationen (z. B. „ab 20 Uhr lautlos“). Geht auch, wenn das Gerät gerade aus ist.
+* Bei einem Rundruf wird die Echo-Ansage nur weggelassen, wenn alle angerufenen Stationen lautlos sind.
+* In der Stationsliste steht bei lautlosen Stationen „Bereit · lautlos“.
+
+### 😴 Nicht stören mit Dauer
+* „Nicht stören“ fragt beim Einschalten jetzt ebenfalls nach der Dauer (1 Stunde, 8 Stunden, bis 7 Uhr, bis zum Ausschalten) und schaltet sich danach selbst aus.
+
+---
+
 ## [2.30.0] - 2026-12-03
 
 ### 📞 Aufgeräumte Anrufleiste mit ⋯ und Kamera drehen

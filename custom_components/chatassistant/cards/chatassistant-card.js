@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.30.0
+ * Version: 2.31.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.30.0';
+const CA_VERSION = '2.31.0';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -373,6 +373,39 @@ function caDeviceName() {
   if (/CrOS/.test(ua)) return 'Chromebook';
   if (/Linux/.test(ua)) return 'Linux-PC';
   return 'Station';
+}
+
+// Quiet mode and do not disturb with a duration (v2.31.0)
+const CA_QUIET_CHOICES = [
+  { value: '1h', label: '1 Stunde' },
+  { value: '8h', label: '8 Stunden' },
+  { value: 'morning', label: 'Bis 7 Uhr' },
+  { value: 'always', label: 'Bis zum Ausschalten' },
+];
+
+// End of a chosen duration in ms, null for "until switched off"
+function caQuietUntil(choice, now = new Date()) {
+  if (choice === '1h') return now.getTime() + 3600000;
+  if (choice === '8h') return now.getTime() + 8 * 3600000;
+  if (choice === 'morning') {
+    const end = new Date(now);
+    end.setHours(7, 0, 0, 0);
+    if (end <= now) end.setDate(end.getDate() + 1);
+    return end.getTime();
+  }
+  return null;
+}
+
+// "bis 14:30 Uhr", "bis morgen 07:00 Uhr", "bis zum Ausschalten"
+function caUntilLabel(ms, now = new Date()) {
+  if (!ms) return 'bis zum Ausschalten';
+  const end = new Date(ms);
+  const time = end.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diff = Math.round((day(end) - day(now)) / 86400000);
+  if (diff === 0) return `bis ${time} Uhr`;
+  if (diff === 1) return `bis morgen ${time} Uhr`;
+  return `bis ${end.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' })} ${time} Uhr`;
 }
 
 function safeGetStorage(key, fallback) {
@@ -2539,6 +2572,11 @@ class ChatAssistantCard extends HTMLElement {
     this._isRoomModalOpen = false;
 
     this._isDnd = safeGetStorage(`chatassistant_dnd_${this._stationId}`, 'false') === 'true';
+    this._dndUntil = Number(safeGetStorage(`chatassistant_dnd_until_${this._stationId}`, '0')) || null;
+    this._dndTimer = null;
+    this._quiet = false;
+    this._quietUntil = null;
+    this._armDndTimer();
     this._audioEchoCancellation = safeGetStorage('ca_dsp_aec', 'true') === 'true';
     this._audioNoiseSuppression = safeGetStorage('ca_dsp_ns', 'true') === 'true';
     this._audioAutoGain = safeGetStorage('ca_dsp_agc', 'true') === 'true';
@@ -2617,6 +2655,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   connectedCallback() {
+    this._armDndTimer();
     if (!this._modulesReady && this._hass && this._hass.connection) {
       this._initModules();
     }
@@ -2648,6 +2687,8 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   disconnectedCallback() {
+    clearTimeout(this._dndTimer);
+    this._dndTimer = null;
     if (this._onLocationChanged) window.removeEventListener('location-changed', this._onLocationChanged);
     if (this._onMuteKey) window.removeEventListener('keydown', this._onMuteKey, true);
     if (this._onDeviceChange && navigator.mediaDevices && navigator.mediaDevices.removeEventListener) {
@@ -2789,14 +2830,81 @@ class ChatAssistantCard extends HTMLElement {
     return `tabChat_${String(key).replace(/[^a-z0-9_]/gi, '')}`;
   }
 
-  _toggleDnd() {
-    this._isDnd = !this._isDnd;
+  async _toggleDnd() {
+    if (this._isDnd) {
+      this._setDnd(false);
+      return;
+    }
+    const pick = await caDialog(this.shadowRoot, {
+      title: 'Nicht stören',
+      message: 'Wie lange? Anrufe erreichen dieses Gerät dann nicht, Rundrufe überspringen es.',
+      options: CA_QUIET_CHOICES,
+      confirmText: 'Einschalten',
+    });
+    if (!pick) return;
+    this._setDnd(true, caQuietUntil(pick));
+  }
+
+  _setDnd(on, until = null) {
+    this._isDnd = !!on;
+    this._dndUntil = on ? until : null;
     safeSetStorage(`chatassistant_dnd_${this._stationId}`, this._isDnd ? 'true' : 'false');
+    safeSetStorage(`chatassistant_dnd_until_${this._stationId}`, this._dndUntil ? String(this._dndUntil) : '0');
     if (this._signaling) {
       this._signaling.setDnd(this._isDnd);
     }
+    this._armDndTimer();
     this._renderHeaderBadges();
     this._updateView();
+  }
+
+  // Do not disturb with a duration ends by itself, also after a reload
+  _armDndTimer() {
+    clearTimeout(this._dndTimer);
+    this._dndTimer = null;
+    if (!this._isDnd || !this._dndUntil) return;
+    const left = this._dndUntil - Date.now();
+    if (left <= 0) {
+      // Not via _setDnd here: the card may not be drawn yet
+      this._isDnd = false;
+      this._dndUntil = null;
+      safeSetStorage(`chatassistant_dnd_${this._stationId}`, 'false');
+      safeSetStorage(`chatassistant_dnd_until_${this._stationId}`, '0');
+      if (this._signaling) this._signaling.setDnd(false);
+      if (this._rendered) {
+        this._renderHeaderBadges();
+        this._updateView();
+      }
+      return;
+    }
+    // setTimeout overflows past ~24.8 days; check again then
+    this._dndTimer = setTimeout(() => this._armDndTimer(), Math.min(left + 200, 2147483000));
+  }
+
+  // Quiet mode lives in Home Assistant (switch, service), the list tells us
+  _takeQuiet(mine) {
+    this._quiet = !!(mine && mine.quiet);
+    this._quietUntil = mine && mine.quiet_until ? mine.quiet_until * 1000 : null;
+  }
+
+  async _toggleQuiet() {
+    let duration = 'off';
+    if (!this._quiet) {
+      duration = await caDialog(this.shadowRoot, {
+        title: 'Lautlos',
+        message: 'Wie lange? Anrufe kommen weiter an, aber ohne Klingelton, Echo-Ansage und Push-Ton.',
+        options: CA_QUIET_CHOICES,
+        confirmText: 'Einschalten',
+      });
+      if (!duration) return;
+    }
+    try {
+      const res = await this._hass.callWS({ type: 'chatassistant/set_quiet', station_id: this._stationId, duration });
+      this._takeQuiet({ quiet: res.quiet, quiet_until: res.quiet_until });
+      this._updateView();
+    } catch (err) {
+      caToast(this.shadowRoot, (err && err.message) || 'Lautlos ließ sich nicht umschalten.', 'error');
+    }
   }
 
   // Generated names get a number when another station already uses the
@@ -3031,6 +3139,7 @@ class ChatAssistantCard extends HTMLElement {
         if (event.stations) {
           const mine = event.stations.find((s) => s.station_id === this._stationId);
           if (mine && mine.name) this._myLabel = mine.name;
+          this._takeQuiet(mine);
           this._renderHeaderBadges();
           this._stations = event.stations.filter((s) => s.station_id !== this._stationId);
           this._ensureUniqueName();
@@ -3079,6 +3188,7 @@ class ChatAssistantCard extends HTMLElement {
       case 'stations_updated':
         const mine = (event.stations || []).find((s) => s.station_id === this._stationId);
         if (mine && mine.name) this._myLabel = mine.name;
+        this._takeQuiet(mine);
         this._renderHeaderBadges();
         this._stations = (event.stations || []).filter((s) => s.station_id !== this._stationId);
         this._ensureUniqueName();
@@ -3353,7 +3463,7 @@ class ChatAssistantCard extends HTMLElement {
       return;
     }
 
-    if (!this._isDnd) {
+    if (!this._isDnd && !this._quiet) {
       this._audioSynth.playRingChime();
     }
     this._pendingOffer = event.sdp;
@@ -6907,7 +7017,7 @@ class ChatAssistantCard extends HTMLElement {
   async _onConferenceInvite(event) {
     const root = this.shadowRoot;
     if (this._call || this._confInvite) return;
-    if (!this._isDnd) this._audioSynth.playRingChime();
+    if (!this._isDnd && !this._quiet) this._audioSynth.playRingChime();
     const invite = { friend_id: event.friend_id, back: null, timer: null };
     this._confInvite = invite;
     const shown = caDialog(root, {
@@ -7283,8 +7393,13 @@ class ChatAssistantCard extends HTMLElement {
         </div>
         <div class="ca-set-row">
           <ha-icon icon="${this._isDnd ? 'mdi:bell-sleep' : 'mdi:bell-ring-outline'}"></ha-icon>
-          <div class="ca-set-text"><div>Nicht stören</div><small>${this._isDnd ? 'An – Anrufe klingeln hier nicht' : 'Aus'}</small></div>
+          <div class="ca-set-text"><div>Nicht stören</div><small>${this._isDnd ? `An ${caUntilLabel(this._dndUntil)} – Anrufe erreichen dieses Gerät nicht` : 'Aus'}</small></div>
           <button class="chip-btn ${this._isDnd ? 'dnd-active' : ''}" id="btnDndSettings" aria-pressed="${this._isDnd}">${this._isDnd ? 'Ausschalten' : 'Einschalten'}</button>
+        </div>
+        <div class="ca-set-row">
+          <ha-icon icon="${this._quiet ? 'mdi:bell-off-outline' : 'mdi:bell-outline'}"></ha-icon>
+          <div class="ca-set-text"><div>Lautlos</div><small>${this._quiet ? `An ${caUntilLabel(this._quietUntil)} – Anrufe kommen ohne Ton an` : 'Aus – Anrufe klingeln, Echo sagt an, Push mit Ton'}</small></div>
+          <button class="chip-btn ${this._quiet ? 'dnd-active' : ''}" id="btnQuietSettings" aria-pressed="${this._quiet}">${this._quiet ? 'Ausschalten' : 'Einschalten'}</button>
         </div>
         <div class="ca-set-row">
           <ha-icon icon="mdi:tune-vertical"></ha-icon>
@@ -7693,6 +7808,8 @@ class ChatAssistantCard extends HTMLElement {
     if (rename) rename.onclick = () => this._startRename();
     const dnd = this.shadowRoot.getElementById('btnDndSettings');
     if (dnd) dnd.onclick = () => this._toggleDnd();
+    const quiet = this.shadowRoot.getElementById('btnQuietSettings');
+    if (quiet) quiet.onclick = () => this._toggleQuiet();
     const statsTab = this.shadowRoot.getElementById('btnStatsTab');
     if (statsTab) {
       statsTab.onclick = () => {
@@ -7761,6 +7878,8 @@ class ChatAssistantCard extends HTMLElement {
               <div class="ca-tile-subtitle">
                 ${this._isDnd ? `
                   <span style="color: var(--ca-purple);"><ha-icon class="ca-i" icon="mdi:bell-sleep"></ha-icon> Ruhemodus</span>
+                ` : this._quiet ? `
+                  <span><ha-icon class="ca-i" icon="mdi:bell-off-outline"></ha-icon> Lautlos · ${onlineLabel}</span>
                 ` : `
                   <span>${onlineLabel}</span>
                 `}
@@ -8570,6 +8689,7 @@ class ChatAssistantCard extends HTMLElement {
     if (s.status && s.status !== 'idle') return { cls: 'busy', text: 'Im Gespräch' };
     if (s.friend_id) return s.online ? { cls: '', text: 'Online' } : { cls: 'offline', text: 'Nicht erreichbar' };
     if (!(s.last_seen > 0)) return { cls: 'offline', text: 'Nicht erreichbar' };
+    if (s.quiet) return { cls: '', text: 'Bereit · lautlos' };
     return { cls: '', text: s.is_remote ? 'Remote Online' : 'Bereit' };
   }
 
@@ -10872,7 +10992,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.30.0 geladen ',
+    '%c CHATASSISTANT %c v2.31.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );
