@@ -422,6 +422,89 @@ class ChatAssistantCallMediaView(HomeAssistantView):
         )
 
 
+class ChatAssistantRingtoneUploadView(HomeAssistantView):
+    """Upload an own ringtone (v2.34.0)."""
+
+    url = "/api/chatassistant/ringtones"
+    name = "api:chatassistant:ringtone_upload"
+    requires_auth = True
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Initialize the view."""
+        self.hass = hass
+
+    async def post(self, request: web.Request) -> web.Response:
+        """Store the file for every device of this Home Assistant."""
+        from .ringtones import RINGTONE_MAX_BYTES, async_get_ringtones, mime_for_upload
+
+        user = request.get("hass_user")
+        if user is None:
+            return web.Response(status=403)
+        if not request.content_type.startswith("multipart/"):
+            return self.json_message("Expected multipart/form-data", status_code=400)
+        data = b""
+        mime = ""
+        filename = ""
+        name = ""
+        try:
+            reader = await request.multipart()
+            while (part := await reader.next()) is not None:
+                if part.name == "file":
+                    mime = part.headers.get("Content-Type") or ""
+                    filename = part.filename or ""
+                    data = await part.read(decode=False)
+                    if len(data) > RINGTONE_MAX_BYTES:
+                        return self.json_message("File too large", status_code=413)
+                elif part.name == "name":
+                    name = (await part.text())[:100]
+        except ValueError:
+            return self.json_message("Invalid upload", status_code=400)
+        plain = mime_for_upload(mime, filename)
+        if not data or plain is None:
+            return self.json_message("Unsupported file", status_code=415)
+        store = await async_get_ringtones(self.hass)
+        try:
+            tone = await store.async_add(data, plain, name or filename, user.id)
+        except ValueError as err:
+            return self.json_message(str(err), status_code=409)
+        except OSError as err:
+            _LOGGER.warning("Could not store ringtone: %s", err)
+            return self.json_message("Could not store", status_code=500)
+        return self.json({"id": tone.tone_id, "name": tone.name, "size": tone.size})
+
+
+class ChatAssistantRingtoneView(HomeAssistantView):
+    """Serve an own ringtone (v2.34.0)."""
+
+    url = "/api/chatassistant/ringtones/{tone_id}"
+    name = "api:chatassistant:ringtone"
+    requires_auth = True
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Initialize the view."""
+        self.hass = hass
+
+    async def get(self, request: web.Request, tone_id: str) -> web.StreamResponse:
+        """Return the file."""
+        from .ringtones import async_get_ringtones
+
+        if request.get("hass_user") is None:
+            return web.Response(status=403)
+        found = (await async_get_ringtones(self.hass)).path(tone_id)
+        if found is None:
+            return web.Response(status=404)
+        path, tone = found
+        return web.FileResponse(
+            path,
+            headers={
+                "Content-Type": tone.mime,
+                "Cache-Control": "private, max-age=604800, immutable",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'none'; sandbox",
+            },
+        )
+
+
 class ChatAssistantPhoneSocketView(HomeAssistantView):
     """Tunnel the cards' SIP websocket to the Asterisk app (v2.32.0).
 

@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.33.1-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.34.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -281,6 +281,7 @@ Die Karte wird zum Festnetztelefon: Eine kleine App (Asterisk) meldet sich als I
 * **Ausgehend:** Reiter **Telefon** mit Wähltasten, letzten Festnetz-Anrufen zum Zurückrufen und einem **Echo-Test** (`*43`), der ohne FRITZ!Box Mikrofon und Ton prüft.
 * **Im Gespräch:** Stumm, Tastatur für Tonwahl, Auflegen.
 * **Telefonbuch (seit v2.33.0):** Namen aus dem FRITZ!Box-Telefonbuch bei ein- und ausgehenden Anrufen (Karte, Push, Echo-Ansage, Anrufbuch) und Suche nach Name oder Nummer beim Wählen. Kontakte der Smartphones kommen über den Google-/iCloud-Abgleich der FRITZ!Box dazu.
+* **Klingeltöne (seit v2.34.0):** acht eingebaute Töne und eigene Uploads (MP3/M4A/WAV/OGG/FLAC bis 3 MB, für alle Geräte in HA gespeichert), getrennt wählbar für Anrufe und Festnetz unter *Einstellungen → Mikrofon & Ton*.
 * **In Home Assistant:** `binary_sensor.…_festnetz_verbunden` und das Bus-Event `chatassistant_phone_event` (`incoming`, `outgoing`, `answered`, `ended` mit Nummer, Name, Station und Status) für eigene Automationen.
 
 ### Einrichten

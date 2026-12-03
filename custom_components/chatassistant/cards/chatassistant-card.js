@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.33.1
+ * Version: 2.34.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.33.1';
+const CA_VERSION = '2.34.0';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -476,6 +476,84 @@ function safeSetStorage(key, val) {
   } catch (e) {}
 }
 
+// Built-in ringtones, synthesised (v2.34.0)
+function caNote(ctx, out, freq, start, dur, { type = 'sine', vol = 0.18, attack = 0.01 } = {}) {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, start);
+  gain.gain.setValueAtTime(0.0001, start);
+  gain.gain.exponentialRampToValueAtTime(vol, start + attack);
+  gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+  osc.connect(gain);
+  gain.connect(out);
+  osc.start(start);
+  osc.stop(start + dur + 0.05);
+}
+
+const CA_RING_PATTERNS = {
+  classic: {
+    name: 'Klassisch', every: 2200,
+    play(ctx, out, t) {
+      caNote(ctx, out, 440, t, 0.9);
+      caNote(ctx, out, 480, t + 0.18, 0.72);
+    },
+  },
+  bell: {
+    name: 'Telefonklingel', every: 3000,
+    play(ctx, out, t) {
+      // Hammer between two bells: 25 strikes a second
+      for (let i = 0; i < 25; i++) {
+        caNote(ctx, out, i % 2 ? 1180 : 940, t + i * 0.04, 0.05, { type: 'triangle', vol: 0.12, attack: 0.003 });
+      }
+    },
+  },
+  dingdong: {
+    name: 'Ding-Dong', every: 2600,
+    play(ctx, out, t) {
+      caNote(ctx, out, 659, t, 1.1, { type: 'triangle', vol: 0.22 });
+      caNote(ctx, out, 523, t + 0.55, 1.4, { type: 'triangle', vol: 0.22 });
+    },
+  },
+  marimba: {
+    name: 'Marimba', every: 2000,
+    play(ctx, out, t) {
+      [523, 659, 784, 1047, 784, 1047].forEach((f, i) => caNote(ctx, out, f, t + i * 0.12, 0.35, { vol: 0.2, attack: 0.004 }));
+    },
+  },
+  digital: {
+    name: 'Digital', every: 1600,
+    play(ctx, out, t) {
+      for (let i = 0; i < 3; i++) caNote(ctx, out, 1400, t + i * 0.16, 0.09, { type: 'square', vol: 0.06, attack: 0.003 });
+    },
+  },
+  harp: {
+    name: 'Harfe', every: 3200,
+    play(ctx, out, t) {
+      [262, 330, 392, 523, 659, 784, 1047].forEach((f, i) => caNote(ctx, out, f, t + i * 0.09, 1.6, { vol: 0.13, attack: 0.005 }));
+    },
+  },
+  soft: {
+    name: 'Sanft', every: 3400,
+    play(ctx, out, t) {
+      caNote(ctx, out, 392, t, 1.4, { vol: 0.14, attack: 0.25 });
+      caNote(ctx, out, 523, t + 0.6, 1.6, { vol: 0.14, attack: 0.25 });
+    },
+  },
+  retro: {
+    name: 'Retro', every: 2400,
+    play(ctx, out, t) {
+      [659, 784, 1319, 1047, 1175, 1568].forEach((f, i) => caNote(ctx, out, f, t + i * 0.1, 0.09, { type: 'square', vol: 0.05, attack: 0.003 }));
+    },
+  },
+};
+
+const CA_RING_KEYS = { call: 'ca_ringtone_call', phone: 'ca_ringtone_phone' };
+
+function caRingtonePref(kind) {
+  return safeGetStorage(CA_RING_KEYS[kind], '') || 'classic';
+}
+
 // ==========================================
 // 1. AudioSynthesizer Module
 // ==========================================
@@ -483,6 +561,10 @@ class AudioSynthesizer {
   constructor() {
     this._audioCtx = null;
     this._ringInterval = null;
+    this._ringNodes = [];
+    this._ringToken = 0;
+    this._toneCache = new Map();
+    this.loadTone = null;
   }
 
   _getAudioContext() {
@@ -496,37 +578,58 @@ class AudioSynthesizer {
     return this._audioCtx;
   }
 
-  playRingChime() {
+  // Ringtone: a built-in id or 'custom:<id>' (uploaded in Home Assistant, v2.34.0)
+  playRingChime(tone = 'classic', once = false) {
     this.stop();
     const ctx = this._getAudioContext();
-
-    this._ringInterval = setInterval(() => {
+    const token = ++this._ringToken;
+    if (String(tone).startsWith('custom:')) {
+      this._playCustom(ctx, tone.slice(7), token, once).catch((err) => {
+        console.warn('[ChatAssistant] Eigener Klingelton nicht abspielbar:', err);
+        if (token === this._ringToken) this.playRingChime('classic', once);
+      });
+      return;
+    }
+    const def = CA_RING_PATTERNS[tone] || CA_RING_PATTERNS.classic;
+    const ring = () => {
       try {
-        const now = ctx.currentTime;
-        const osc1 = ctx.createOscillator();
-        const osc2 = ctx.createOscillator();
-        const gain = ctx.createGain();
-
-        osc1.type = 'sine';
-        osc2.type = 'sine';
-        osc1.frequency.setValueAtTime(440, now);
-        osc2.frequency.setValueAtTime(480, now + 0.18);
-
-        gain.gain.setValueAtTime(0.18, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
-
-        osc1.connect(gain);
-        osc2.connect(gain);
-        gain.connect(ctx.destination);
-
-        osc1.start(now);
-        osc2.start(now + 0.18);
-        osc1.stop(now + 0.9);
-        osc2.stop(now + 0.9);
+        const out = ctx.createGain();
+        out.gain.value = 1;
+        out.connect(ctx.destination);
+        this._ringNodes.push(out);
+        def.play(ctx, out, ctx.currentTime + 0.02);
       } catch (err) {
         console.warn('[ChatAssistant] Audio error:', err);
       }
-    }, 2200);
+    };
+    ring();
+    if (!once) this._ringInterval = setInterval(ring, def.every);
+  }
+
+  async _playCustom(ctx, id, token, once) {
+    let buffer = this._toneCache.get(id);
+    if (!buffer) {
+      if (!this.loadTone) throw new Error('kein Zugriff');
+      const resp = await this.loadTone(id);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const bytes = await resp.arrayBuffer();
+      buffer = await new Promise((resolve, reject) => {
+        const p = ctx.decodeAudioData(bytes, resolve, reject);
+        if (p && p.then) p.then(resolve, reject);
+      });
+      this._toneCache.set(id, buffer);
+    }
+    if (token !== this._ringToken) return;
+    const src = ctx.createBufferSource();
+    const gain = ctx.createGain();
+    gain.gain.value = 0.8;
+    src.buffer = buffer;
+    src.loop = !once;
+    src.connect(gain);
+    gain.connect(ctx.destination);
+    src.start();
+    if (once) src.stop(ctx.currentTime + Math.min(buffer.duration, 6));
+    this._ringNodes.push(src, gain);
   }
 
   playBusyTone() {
@@ -547,9 +650,16 @@ class AudioSynthesizer {
   }
 
   stop() {
+    this._ringToken++;
     if (this._ringInterval) {
       clearInterval(this._ringInterval);
       this._ringInterval = null;
+    }
+    for (const node of this._ringNodes.splice(0)) {
+      try {
+        if (node.stop) node.stop();
+        node.disconnect();
+      } catch (e) {}
     }
   }
 }
@@ -2871,6 +2981,7 @@ class ChatAssistantCard extends HTMLElement {
     }
 
     this._audioSynth = new AudioSynthesizer();
+    this._audioSynth.loadTone = (id) => this._hass.fetchWithAuth(`/api/chatassistant/ringtones/${encodeURIComponent(id)}`);
     this._signaling = null;
     this._webrtc = null;
     this._transcription = null;
@@ -3809,7 +3920,7 @@ class ChatAssistantCard extends HTMLElement {
     }
 
     if (!this._isDnd && !this._quiet) {
-      this._audioSynth.playRingChime();
+      this._audioSynth.playRingChime(caRingtonePref('call'));
     }
     this._pendingOffer = event.sdp;
     this._call = {
@@ -5484,6 +5595,168 @@ class ChatAssistantCard extends HTMLElement {
     if (bar) bar.style.width = '0%';
   }
 
+  // Ringtones in "Mikrofon & Ton" (v2.34.0)
+  async _loadRingtones(force = false) {
+    if (this._ringtones && !force) return this._ringtones;
+    try {
+      const res = await this._hass.connection.sendMessagePromise({ type: 'chatassistant/ringtones/list' });
+      this._ringtones = res.tones || [];
+    } catch (err) {
+      this._ringtones = this._ringtones || [];
+    }
+    return this._ringtones;
+  }
+
+  _ringOptionsHtml(selected) {
+    const own = this._ringtones || [];
+    const opt = (value, label) => `<option value="${caEscape(value)}"${value === selected ? ' selected' : ''}>${caEscape(label)}</option>`;
+    let html = `<optgroup label="Eingebaut">${Object.entries(CA_RING_PATTERNS).map(([id, def]) => opt(id, def.name)).join('')}</optgroup>`;
+    if (own.length) html += `<optgroup label="Eigene">${own.map((t) => opt(`custom:${t.id}`, t.name)).join('')}</optgroup>`;
+    if (selected.startsWith('custom:') && !own.some((t) => `custom:${t.id}` === selected)) {
+      html = opt(selected, 'Gelöschter Ton (klingelt klassisch)') + html;
+    }
+    return html;
+  }
+
+  _fillRingtones() {
+    const root = this.shadowRoot;
+    for (const [id, kind] of [['selRingCall', 'call'], ['selRingPhone', 'phone']]) {
+      const sel = root.getElementById(id);
+      if (sel) sel.innerHTML = this._ringOptionsHtml(caRingtonePref(kind));
+    }
+    const list = root.getElementById('ringList');
+    if (!list) return;
+    const own = this._ringtones || [];
+    list.innerHTML = own.length
+      ? own.map((t) => `<div class="ca-ring-item"><span title="${caEscape(t.name)}">${caEscape(t.name)}</span>`
+          + `<button type="button" class="ca-ring-play" data-ring-try="custom:${caEscape(t.id)}" title="Probehören" aria-label="${caEscape(t.name)} probehören"><ha-icon icon="mdi:play"></ha-icon></button>`
+          + (t.can_delete ? `<button type="button" class="ca-ring-play ca-ring-del" data-ring-del="${caEscape(t.id)}" title="Löschen" aria-label="${caEscape(t.name)} löschen"><ha-icon icon="mdi:delete-outline"></ha-icon></button>` : '<span></span>')
+          + '</div>').join('')
+      : '<div class="ca-ring-empty">Noch keine eigenen Töne.</div>';
+  }
+
+  _stopRingPreview() {
+    if (this._ringPreviewTimer) clearTimeout(this._ringPreviewTimer);
+    this._ringPreviewTimer = null;
+    // A real ring that started meanwhile keeps ringing
+    if (this._ringPreview && this._audioSynth._ringToken === this._ringPreviewToken) this._audioSynth.stop();
+    this._ringPreview = null;
+    const root = this.shadowRoot;
+    if (root) root.querySelectorAll('.ca-ring-play.playing').forEach((b) => {
+      b.classList.remove('playing');
+      b.innerHTML = '<ha-icon icon="mdi:play"></ha-icon>';
+    });
+  }
+
+  _previewRing(tone, btn) {
+    const same = this._ringPreview === tone;
+    this._stopRingPreview();
+    if (same || this._call || this._phoneRinging) return;
+    this._ringPreview = tone;
+    this._audioSynth.playRingChime(tone);
+    this._ringPreviewToken = this._audioSynth._ringToken;
+    if (btn) {
+      btn.classList.add('playing');
+      btn.innerHTML = '<ha-icon icon="mdi:stop"></ha-icon>';
+    }
+    this._ringPreviewTimer = setTimeout(() => this._stopRingPreview(), 6000);
+  }
+
+  _bindRingtones() {
+    const root = this.shadowRoot;
+    this._fillRingtones();
+    this._loadRingtones().then(() => this._fillRingtones());
+    for (const [id, kind] of [['selRingCall', 'call'], ['selRingPhone', 'phone']]) {
+      const sel = root.getElementById(id);
+      if (sel) sel.onchange = () => {
+        safeSetStorage(CA_RING_KEYS[kind], sel.value === 'classic' ? '' : sel.value);
+        this._previewRing(sel.value, sel.parentElement.querySelector('.ca-ring-play'));
+      };
+    }
+    const box = root.querySelector('.ca-ring-box');
+    if (!box) return;
+    box.onclick = async (ev) => {
+      const btn = ev.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.ringPlay) {
+        ev.preventDefault();
+        const sel = root.getElementById(btn.dataset.ringPlay);
+        if (sel) this._previewRing(sel.value, btn);
+      } else if (btn.dataset.ringTry) {
+        this._previewRing(btn.dataset.ringTry, btn);
+      } else if (btn.dataset.ringDel) {
+        const tone = (this._ringtones || []).find((t) => t.id === btn.dataset.ringDel);
+        const ok = await caDialog(root, {
+          title: 'Klingelton löschen?',
+          message: `„${tone ? tone.name : 'Ton'}“ verschwindet auf allen Geräten. Wo er gewählt ist, klingelt es danach klassisch.`,
+          confirmText: 'Löschen',
+          danger: true,
+        });
+        if (!ok) return;
+        this._stopRingPreview();
+        try {
+          await this._hass.connection.sendMessagePromise({ type: 'chatassistant/ringtones/delete', tone_id: btn.dataset.ringDel });
+        } catch (err) {
+          const st = root.getElementById('ringStatus');
+          if (st) st.textContent = `Löschen fehlgeschlagen: ${err.message || err.code || err}`;
+        }
+        await this._loadRingtones(true);
+        this._fillRingtones();
+      } else if (btn.id === 'btnRingUpload') {
+        const input = root.getElementById('ringFile');
+        if (input) input.click();
+      }
+    };
+    const input = root.getElementById('ringFile');
+    if (input) input.onchange = () => {
+      const file = input.files && input.files[0];
+      input.value = '';
+      if (file) this._uploadRingtone(file);
+    };
+  }
+
+  async _uploadRingtone(file) {
+    const root = this.shadowRoot;
+    const status = root.getElementById('ringStatus');
+    const say = (text) => { if (status) status.textContent = text; };
+    if (file.size > 3 * 1024 * 1024) {
+      say('Die Datei ist größer als 3 MB. Kürze den Ton oder wähle eine kleinere Datei.');
+      return;
+    }
+    say(`„${file.name}“ wird hochgeladen …`);
+    const form = new FormData();
+    form.append('file', file, file.name);
+    form.append('name', file.name);
+    try {
+      const resp = await this._hass.fetchWithAuth('/api/chatassistant/ringtones', { method: 'POST', body: form });
+      const body = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        const why = { 413: 'Die Datei ist zu groß (höchstens 3 MB).', 415: 'Dieses Format kennt der Browser nicht. Nimm MP3, M4A, WAV, OGG oder FLAC.', 409: body.message === 'full' ? 'Es sind schon 40 eigene Töne gespeichert. Lösche erst einen.' : 'Die Datei passt nicht.' }[resp.status];
+        say(why || `Hochladen fehlgeschlagen (${resp.status}).`);
+        return;
+      }
+      // Check the browser can play it before choosing it
+      try {
+        const ctx = this._audioSynth._getAudioContext();
+        const bytes = await file.arrayBuffer();
+        await new Promise((resolve, reject) => {
+          const p = ctx.decodeAudioData(bytes, resolve, reject);
+          if (p && p.then) p.then(resolve, reject);
+        });
+      } catch (err) {
+        say(`„${body.name}“ ist gespeichert, aber dieser Browser kann es nicht abspielen. Hier klingelt es dann klassisch.`);
+        await this._loadRingtones(true);
+        this._fillRingtones();
+        return;
+      }
+      await this._loadRingtones(true);
+      say(`„${body.name}“ ist gespeichert. Wähle ihn oben für Anrufe oder Festnetz.`);
+      this._fillRingtones();
+    } catch (err) {
+      say(`Hochladen fehlgeschlagen: ${err.message || err}`);
+    }
+  }
+
   _playTestTone() {
     const sel = this.shadowRoot.getElementById('selOut');
     const sink = sel ? sel.value : '';
@@ -6423,6 +6696,18 @@ class ChatAssistantCard extends HTMLElement {
           .ca-dev-box { display: flex; flex-direction: column; gap: 8px; background: var(--ca-surface-2); border: 1px solid var(--ca-border); border-radius: 12px; padding: 12px; }
           .ca-dev-row { display: grid; grid-template-columns: 22px 92px 1fr; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 600; }
           .ca-dev-row[hidden] { display: none; }
+          .ca-ring-row { grid-template-columns: 22px 92px 1fr 40px; }
+          .ca-ring-play { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--ca-border); background: var(--card-background-color); color: var(--primary-text-color); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+          .ca-ring-play.playing { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: transparent; }
+          .ca-ring-own { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--ca-border); padding-top: 8px; }
+          .ca-ring-own-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 0.85rem; font-weight: 600; }
+          .ca-ring-own-head small { font-weight: 400; color: var(--ca-subtext); }
+          .ca-ring-list { display: flex; flex-direction: column; gap: 4px; }
+          .ca-ring-item { display: grid; grid-template-columns: 1fr 40px 40px; align-items: center; gap: 6px; font-size: 0.85rem; }
+          .ca-ring-item span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+          .ca-ring-item .ca-ring-del { color: var(--ca-red); }
+          .ca-ring-empty { font-size: 0.78rem; color: var(--ca-subtext); }
+          #btnRingUpload { align-self: flex-start; }
           .ca-dev-select { min-width: 0; width: 100%; min-height: 40px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--ca-border); background: var(--card-background-color); color: var(--primary-text-color); font: inherit; font-weight: 400; }
           .ca-dev-hint { font-size: 0.75rem; color: var(--ca-subtext); }
           .ca-dev-hint[hidden] { display: none; }
@@ -7286,7 +7571,7 @@ class ChatAssistantCard extends HTMLElement {
         return;
       }
       if (!this._quiet && !this._phoneRinging) {
-        this._audioSynth.playRingChime();
+        this._audioSynth.playRingChime(caRingtonePref('phone'));
         this._phoneRinging = true;
       }
     } else if (this._phoneRinging) {
@@ -7713,7 +7998,7 @@ class ChatAssistantCard extends HTMLElement {
   async _onConferenceInvite(event) {
     const root = this.shadowRoot;
     if (this._call || this._confInvite) return;
-    if (!this._isDnd && !this._quiet) this._audioSynth.playRingChime();
+    if (!this._isDnd && !this._quiet) this._audioSynth.playRingChime(caRingtonePref('call'));
     const invite = { friend_id: event.friend_id, back: null, timer: null };
     this._confInvite = invite;
     const shown = caDialog(root, {
@@ -8099,7 +8384,7 @@ class ChatAssistantCard extends HTMLElement {
         </div>
         <div class="ca-set-row">
           <ha-icon icon="mdi:tune-vertical"></ha-icon>
-          <div class="ca-set-text"><div>Mikrofon & Ton</div><small>Echo- und Rauschunterdrückung, Mikrofontest</small></div>
+          <div class="ca-set-text"><div>Mikrofon & Ton</div><small>Klingeltöne, Echo- und Rauschunterdrückung, Mikrofontest</small></div>
           <button class="chip-btn" id="btnOpenAudioModal">Öffnen</button>
         </div>
         ${this._statsBackendOn() ? `
@@ -8699,7 +8984,7 @@ class ChatAssistantCard extends HTMLElement {
                 <button id="btnCloseAudioModal" class="modal-close" title="Schließen" aria-label="Schließen"><ha-icon icon="mdi:close"></ha-icon></button>
               </div>
               <div class="modal-desc">
-                Wähle Mikrofon, Kamera und Lautsprecher für dieses Gerät, passe die Audioverarbeitung an und teste dein Mikrofon.
+                Wähle Mikrofon, Kamera, Lautsprecher und Klingeltöne für dieses Gerät, passe die Audioverarbeitung an und teste dein Mikrofon.
               </div>
 
               <div class="ca-dev-box">
@@ -8715,6 +9000,19 @@ class ChatAssistantCard extends HTMLElement {
                     <button type="button" class="chip-btn" id="btnTestTone"><ha-icon icon="mdi:volume-high"></ha-icon> Testton</button>
                   </div>
                   <div class="ca-dev-hint" id="devPreviewStatus" role="status"></div>
+                </div>
+              </div>
+
+              <div class="ca-dev-box ca-ring-box">
+                <div class="dsp-label"><ha-icon class="ca-i" icon="mdi:bell-ring-outline"></ha-icon> Klingeltöne auf diesem Gerät</div>
+                <label class="ca-dev-row ca-ring-row"><ha-icon icon="mdi:phone-in-talk"></ha-icon><span>Anrufe</span><select id="selRingCall" class="ca-ring-select ca-dev-select"></select><button type="button" class="ca-ring-play" data-ring-play="selRingCall" title="Probehören" aria-label="Klingelton für Anrufe probehören"><ha-icon icon="mdi:play"></ha-icon></button></label>
+                <label class="ca-dev-row ca-ring-row"><ha-icon icon="mdi:phone-classic"></ha-icon><span>Festnetz</span><select id="selRingPhone" class="ca-ring-select ca-dev-select"></select><button type="button" class="ca-ring-play" data-ring-play="selRingPhone" title="Probehören" aria-label="Klingelton für Festnetz probehören"><ha-icon icon="mdi:play"></ha-icon></button></label>
+                <div class="ca-ring-own">
+                  <div class="ca-ring-own-head"><span>Eigene Töne</span><small>für alle Geräte in diesem Home Assistant</small></div>
+                  <div id="ringList" class="ca-ring-list"></div>
+                  <input type="file" id="ringFile" accept="audio/*,.mp3,.m4a,.wav,.ogg,.aac,.flac" hidden>
+                  <button type="button" class="chip-btn" id="btnRingUpload"><ha-icon icon="mdi:upload"></ha-icon> Ton hochladen</button>
+                  <div class="ca-dev-hint" id="ringStatus" role="status">MP3, M4A, WAV, OGG oder FLAC, höchstens 3 MB.</div>
                 </div>
               </div>
 
@@ -9024,6 +9322,7 @@ class ChatAssistantCard extends HTMLElement {
         btnCloseAudio.onclick = () => {
           this._loopback.stop();
           this._stopDevicePreview();
+          this._stopRingPreview();
           this._isAudioModalOpen = false;
           this._updateView();
         };
@@ -9041,6 +9340,7 @@ class ChatAssistantCard extends HTMLElement {
         if (btnPrev) btnPrev.onclick = () => (this._devPreview ? this._stopDevicePreview() : this._startDevicePreview());
         const btnTone = this.shadowRoot.getElementById('btnTestTone');
         if (btnTone) btnTone.onclick = () => this._playTestTone();
+        this._bindRingtones();
       } else {
         this._stopDevicePreview();
       }
@@ -9074,6 +9374,7 @@ class ChatAssistantCard extends HTMLElement {
         btnSaveAudio.onclick = () => {
           this._loopback.stop();
           this._stopDevicePreview();
+          this._stopRingPreview();
           for (const [kind, id] of [['audioinput', 'selMic'], ['videoinput', 'selCam'], ['audiooutput', 'selOut']]) {
             const sel = this.shadowRoot.getElementById(id);
             if (!sel || (!sel.dataset.touched && sel.value === (caDevicePref(kind) || ''))) continue;
@@ -11690,7 +11991,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.33.1 geladen ',
+    '%c CHATASSISTANT %c v2.34.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

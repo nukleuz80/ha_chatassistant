@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.34.0] - 2026-12-03
+
+### 🔔 Choice of ringtones and your own tones
+* **Settings → Microphone & sound** now offers eight built-in ringtones: Classic, Phone bell, Ding-dong, Marimba, Digital, Harp, Soft and Retro. Press ▶ to preview them.
+* Pick one tone for **calls** (stations, friends, conference invitations) and another for the **landline**, so you hear at once which one is ringing. The choice is per device.
+* **Upload your own tones:** MP3, M4A, WAV, OGG or FLAC up to 3 MB. The file is stored in Home Assistant and can be chosen on every device. Only the uploader and admins can delete it. If a chosen tone is gone, the classic tone rings.
+* The first ring now sounds right away instead of after about two seconds.
+
+---
+
 ## [2.33.1] - 2026-12-03
 
 ### 🐛 Landline: the card reconnects again

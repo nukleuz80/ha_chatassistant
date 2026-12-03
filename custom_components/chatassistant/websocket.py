@@ -176,6 +176,78 @@ async def ws_phone_contacts_refresh(
     connection.send_result(msg["id"], {**book.status(), "ok": ok})
 
 
+@websocket_api.websocket_command({vol.Required("type"): "chatassistant/ringtones/list"})
+@websocket_api.async_response
+async def ws_ringtones_list(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Uploaded ringtones (v2.34.0)."""
+    from .ringtones import RINGTONE_MAX_BYTES, RINGTONE_MAX_COUNT, async_get_ringtones
+
+    store = await async_get_ringtones(hass)
+    user = connection.user
+    connection.send_result(
+        msg["id"],
+        {
+            "tones": store.as_list(user.id if user else None, bool(user and user.is_admin)),
+            "max_bytes": RINGTONE_MAX_BYTES,
+            "max_count": RINGTONE_MAX_COUNT,
+        },
+    )
+
+
+async def _own_ringtone(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> Any:
+    from .ringtones import async_get_ringtones
+
+    store = await async_get_ringtones(hass)
+    tone = store.tones.get(msg["tone_id"])
+    if tone is None:
+        connection.send_error(msg["id"], "not_found", "Ringtone not found")
+        return None
+    user = connection.user
+    if not (user and (user.is_admin or user.id == tone.owner)):
+        connection.send_error(msg["id"], "unauthorized", "Only the uploader or an admin")
+        return None
+    return store
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "chatassistant/ringtones/delete", vol.Required("tone_id"): cv.string}
+)
+@websocket_api.async_response
+async def ws_ringtones_delete(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Delete an own ringtone (uploader or admin)."""
+    if (store := await _own_ringtone(hass, connection, msg)) is not None:
+        connection.send_result(msg["id"], {"ok": await store.async_delete(msg["tone_id"])})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/ringtones/rename",
+        vol.Required("tone_id"): cv.string,
+        vol.Required("name"): vol.All(cv.string, vol.Length(min=1, max=100)),
+    }
+)
+@websocket_api.async_response
+async def ws_ringtones_rename(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Rename an own ringtone (uploader or admin)."""
+    if (store := await _own_ringtone(hass, connection, msg)) is not None:
+        ok = await store.async_rename(msg["tone_id"], msg["name"])
+        connection.send_result(msg["id"], {"ok": ok, "name": store.tones[msg["tone_id"]].name})
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "chatassistant/phone/dialing",
@@ -1339,6 +1411,9 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_phone_config,
         ws_phone_contacts,
         ws_phone_contacts_refresh,
+        ws_ringtones_list,
+        ws_ringtones_delete,
+        ws_ringtones_rename,
         ws_phone_dialing,
         ws_phone_answered,
     ]

@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.34.0] - 2026-12-03
+
+### 🔔 Klingeltöne zur Auswahl und eigene Töne
+* Unter **Einstellungen → Mikrofon & Ton** gibt es jetzt acht eingebaute Klingeltöne: Klassisch, Telefonklingel, Ding-Dong, Marimba, Digital, Harfe, Sanft und Retro. Mit ▶ hörst du sie vorher an.
+* Für **Anrufe** (Stationen, Freunde, Konferenz-Einladungen) und **Festnetz** wählst du jeweils einen eigenen Ton. So hörst du sofort, ob das Festnetz klingelt. Die Wahl gilt pro Gerät.
+* **Eigene Töne hochladen:** MP3, M4A, WAV, OGG oder FLAC bis 3 MB. Die Datei liegt danach in Home Assistant und ist auf allen Geräten wählbar. Löschen dürfen nur, wer den Ton hochgeladen hat, und Admins. Fehlt ein gewählter Ton, klingelt es klassisch.
+* Der erste Klingelton kommt jetzt sofort statt nach gut zwei Sekunden.
+
+---
+
 ## [2.33.1] - 2026-12-03
 
 ### 🐛 Festnetz: Karte verbindet sich wieder

@@ -120,6 +120,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Telephony** | **SIP telephony stage 1: local app with Asterisk as IP phone on the FRITZ!Box, incoming and outgoing landline calls in the card (Phone tab), push, Echo announcement, quiet mode, history, tone dialling during the call** | Idea 12/3 | – | ✅ Done `v2.32.0` |
 | **P1 – Telephony** | **Card stays unregistered after a dropped connection (iOS in background) and reuses expired signed paths (401), no outgoing calls** | Finding 12/3 | – | ✅ Done `v2.33.1` |
 | **P2 – Calls** | **Call survives a view change: landline/call keeps running when switching dashboard view or HA page (global call window across all views) instead of hanging up** | Idea 12/3 | – | 🔴 Open |
+| **P2 – Calls** | **Ringtones: 8 built-in to choose from, upload your own (stored in HA for every device), separate for calls and landline, preview** | Request 12/3 | `v2.34.0` | ✅ Done `v2.34.0` |
 | **P2 – Telephony** | **FRITZ!Box phone book: names on calls (card, push, Echo, call log) and search while dialling, access via FRITZ!Box Tools or own login** | Telephony | – | ✅ Done `v2.33.0` |
 | **P2 – Telephony** | **SIP telephony stage 2 (rest): hold, transfer to a station** | Telephony | – | 🔴 Open |
 | **P2 – Telephony** | **Smartphone contacts through the FRITZ!Box phone book (the FRITZ!Box's Google/iCloud sync)** | Idea 12/3 | – | ✅ Done `v2.33.0` |

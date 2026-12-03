@@ -5,7 +5,7 @@
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
 **Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.33.1-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.34.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
@@ -281,6 +281,7 @@ The card becomes a landline phone: a small app (Asterisk) registers as IP phone 
 * **Outgoing:** tab **Telefon** with a dial pad, recent landline calls to call back and an **echo test** (`*43`) that checks microphone and sound without the FRITZ!Box.
 * **During the call:** mute, keypad for tone dialling, hang up.
 * **Phone book (since v2.33.0):** names from the FRITZ!Box phone book on incoming and outgoing calls (card, push, Echo announcement, call log) and search by name or number while dialling. Smartphone contacts come along through the FRITZ!Box's Google/iCloud sync.
+* **Ringtones (since v2.34.0):** eight built-in tones plus your own uploads (MP3/M4A/WAV/OGG/FLAC up to 3 MB, stored in HA for every device), chosen separately for calls and landline under *Settings → Microphone & sound*.
 * **In Home Assistant:** `binary_sensor.…_landline_connected` and the bus event `chatassistant_phone_event` (`incoming`, `outgoing`, `answered`, `ended` with number, name, station and status) for your own automations.
 
 ### Setup
