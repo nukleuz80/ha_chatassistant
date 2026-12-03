@@ -5,7 +5,7 @@
 ### Ende-zu-Ende verschlüsselte Video- & Sprach-Gegensprechanlage für Home Assistant
 **Mehrteilnehmer-Hauskonferenz • Multi-Provider Federation • Anonymer Raum-Code • Messenger-Bridges • KI-Zusammenfassung**
 
-[![Release](https://img.shields.io/badge/Release-v2.31.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.32.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README_de.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README_de.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README_de.md)
@@ -273,6 +273,23 @@ transcription: auto # auto | ha | browser | off
 
 **Datenschutz:** Abgeschriebene Sprachnachrichten werden in `.storage/chatassistant.transcripts` zwischengespeichert (nur die neuesten 3000), damit sie nicht jedes Mal neu erzeugt werden. Sie sind wie die Chats nur für Administratoren sichtbar.
 
+## ☎️ Festnetz über die FRITZ!Box (seit v2.32.0)
+
+Die Karte wird zum Festnetztelefon: Eine kleine App (Asterisk) meldet sich als IP-Telefon an der FRITZ!Box an, die Karten melden sich über Home Assistant bei ihr an. So geht es auch per HTTPS und Nabu Casa, ohne offene Ports.
+
+* **Eingehend:** Alle Karten klingeln (Nicht stören lehnt ab, Lautlos klingelt stumm), dazu Push mit *Öffnen*/*Ablehnen*, Echo-Ansage („Anruf von 0 7 1 1 … für das Festnetz“) und ein Eintrag im Anrufbuch. Verpasst → Push mit *Zurückrufen*.
+* **Ausgehend:** Reiter **Telefon** mit Wähltasten, letzten Festnetz-Anrufen zum Zurückrufen und einem **Echo-Test** (`*43`), der ohne FRITZ!Box Mikrofon und Ton prüft.
+* **Im Gespräch:** Stumm, Tastatur für Tonwahl, Auflegen.
+* **In Home Assistant:** `binary_sensor.…_festnetz_verbunden` und das Bus-Event `chatassistant_phone_event` (`incoming`, `outgoing`, `answered`, `ended` mit Nummer, Name, Station und Status) für eigene Automationen.
+
+### Einrichten
+1. **FRITZ!Box:** *Telefonie → Telefoniegeräte → Neues Gerät einrichten → Telefon → LAN/WLAN (IP-Telefon)*, Benutzername und Kennwort vergeben, Rufnummern wählen.
+2. **App installieren:** `addon/telefon` nach `/addons/telefon` kopieren (Terminal-Add-on: `cp -r /config/ha_chatassistant_repo/addon/telefon /addons/`), dann *Einstellungen → Apps → App-Store → ⋮ → Nach Updates suchen* und unter *Lokale Apps* „Telefon (ChatAssistant)“ installieren.
+3. **App-Optionen:** FRITZ!Box-Adresse, Benutzername und Kennwort aus Schritt 1 sowie ein zufälliges `secret` (mindestens 16 Zeichen) eintragen und starten.
+4. **ChatAssistant → Konfigurieren → ☎️ Festnetz:** einschalten, Adresse `127.0.0.1`, dasselbe Geheimnis. Der Dialog prüft die Verbindung sofort.
+
+> Unterwegs (außerhalb des Heimnetzes) klappt die Anmeldung, die Sprache aber noch nicht zuverlässig. Ein TURN-Relay für die App ist als nächste Etappe geplant.
+
 ## ✈️ Universelle Messenger-Bridges (Telegram, WhatsApp, Signal)
 
 Verpasse keinen Besucher mehr an der Haustür, selbst wenn du unterwegs bist! ChatAssistant bindet sich nativ an deine bevorzugten Messenger an.
@@ -407,6 +424,7 @@ Die Entitäts-IDs richten sich nach der Sprache, die Home Assistant bei der Einr
 | `sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung` | Sensor | Text der letzten KI-Gesprächszusammenfassung (Attribute: `caller`, `transcript`, `agent_used`, `timestamp`). |
 | `binary_sensor.chatassistant_hub_anruf_klingelt` | Binary Sensor | Schaltet auf `on`, wenn aktuell ein Anruf im Haus eingeht (ideal für Automations-Gongs). |
 | `switch.chatassistant_hub_<station>_lautlos` | Schalter | Seit v2.31.0 einer pro Station (jedes Gerät, das die Karte einmal geöffnet hat): `on` = **Lautlos**, Anrufe kommen an, aber ohne Klingelton, Echo-Ansage und Push-Ton. Einschalten gilt bis zum Ausschalten; eine Dauer setzt `chatassistant.set_quiet`. Attribute `station_id`, `until`, `connected`. Stationen, die 30 Tage nicht da waren, verlieren ihren Schalter. |
+| `binary_sensor.chatassistant_hub_festnetz_verbunden` | Binary Sensor (Verbindung) | Seit v2.32.0: `on`, wenn die App „Telefon (ChatAssistant)“ antwortet und an der FRITZ!Box angemeldet ist; nicht verfügbar, solange das Festnetz in den Optionen aus ist. Attribute `app_connected`, `registered`, `error`, `calls`. |
 | `binary_sensor.chatassistant_hub_<name>_online` | Binary Sensor (Verbindung) | Seit v2.20.0 einer pro Freund mit eigenem Home Assistant: `on`, wenn er bei der letzten Prüfung (alle 5 Minuten) erreichbar war. Attribute `last_seen`, `last_talked`, `in_call`, `shared`. Sensoren persönlicher Freunde sind anfangs deaktiviert, weil Entitäten für alle Benutzer sichtbar sind; einschalten unter Einstellungen → Entitäten. Umbenennen ändert den Namen, die Entitäts-ID bleibt; Entfernen des Freundes entfernt den Sensor. Raum-Freunde haben keinen Online-Status. |
 
 ### Dienste (Services)
@@ -472,6 +490,7 @@ data:
 
 * **`chatassistant_call_event`:** Wird bei Anrufstart, Rufannahme und Rufende ausgelöst (liefert `event: 'incoming_call'`, `caller_id`, `target_id`). Perfekt für `browser_mod` Popups.
 * **`chatassistant_door_unlock_requested`:** Wird ausgelöst, wenn jemand den Türöffner in Telegram (`/ca_door`) betätigt (liefert `chat_id` und `user_id` zur Autorisierungsprüfung).
+* **`chatassistant_phone_event`:** Seit v2.32.0 bei Festnetz-Anrufen: `action` (`incoming`, `outgoing`, `answered`, `ended`), `direction` (`in`/`out`), `number`, `name`, `station_id` und bei `ended` `status` (`answered`, `missed`, `declined`, `no_answer`). Der Recorder speichert Ereignisse samt Rufnummer; wer das nicht möchte, schließt das Ereignis im Recorder aus.
 * **`chatassistant_ai_summary_ready`:** Wird ausgelöst, wenn eine neue KI-Gesprächszusammenfassung erstellt wurde, mit `summary`, `caller` und `timestamp`. Das Transkript steht nicht im Ereignis, weil der Recorder Ereignisse in der Datenbank speichert; du findest es im Attribut `transcript` von `sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung`, das nicht gespeichert wird (seit v2.11.12).
 
 ---

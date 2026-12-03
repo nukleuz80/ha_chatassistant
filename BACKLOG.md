@@ -117,7 +117,10 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Docs** | **Tailscale access: link to the installation + 5-step user guide** | Idea 12/3 | – | 🔴 Open |
 | **P2 – Docs** | **Rework the documentation completely (public repo)** | Idea 12/3 | – | 🔴 Open |
 | **P2 – Support** | **Send diagnostics: anonymised connection and error data, sent on the user's request, to build fixes** | Idea 12/3 | – | 🔴 Open |
-| **P3 – Telephony** | **SIP telephony: real landline calls via FritzBox (IP phone) or SIP providers like sipgate; registration, incoming and outgoing in the card** | Idea 12/3 | – | 🔴 Open |
+| **P2 – Telephony** | **SIP telephony stage 1: local app with Asterisk as IP phone on the FRITZ!Box, incoming and outgoing landline calls in the card (Phone tab), push, Echo announcement, quiet mode, history, tone dialling during the call** | Idea 12/3 | – | ✅ Done `v2.32.0` |
+| **P2 – Telephony** | **SIP telephony stage 2: names from the FRITZ!Box phone book, hold, transfer to a station** | Telephony | – | 🔴 Open |
+| **P3 – Apps** | **Make the local apps (Telefon, WAHA, Signal) installable as app repository instead of copying folders to /addons** | Finding v2.32.0 | – | 🔴 Open |
+| **P3 – Telephony** | **SIP telephony stage 3: sipgate and other SIP providers, landline on the go (TURN for Asterisk)** | Telephony | – | 🔴 Open |
 | **P2 – Calls** | **Quiet mode per station (no ringtone/announcement/push sound) with duration, also for do-not-disturb; switch + service `chatassistant.set_quiet`** | Calls | – | ✅ Done `v2.31.0` |
 | **P2 – Calls** | **Mute contacts and messenger chats (8 h/1 week/always), 🔕 in the list, per user** | Calls/Messenger | – | 🔴 Open |
 | **P3 – Calls** | **House conference: turn down/mute a participant for me, host "mute everyone else"** | Conference | – | 🔴 Open |

@@ -19,6 +19,7 @@ from homeassistant.loader import async_get_loaded_integration
 from .const import (
     DOMAIN,
     SIGNAL_FRIENDS_UPDATED,
+    SIGNAL_PHONE_UPDATED,
     SIGNAL_STATION_UPDATED,
     STATUS_IDLE,
     STATUS_RINGING,
@@ -34,7 +35,12 @@ async def async_setup_entry(
 ) -> None:
     """Set up ChatAssistant binary sensors from a config entry."""
     manager: SessionManager = hass.data[DOMAIN]["session_manager"]
-    async_add_entities([ChatAssistantRingingBinarySensor(manager, entry.entry_id)])
+    async_add_entities(
+        [
+            ChatAssistantRingingBinarySensor(manager, entry.entry_id),
+            PhoneConnectedBinarySensor(manager, entry.entry_id),
+        ]
+    )
 
     # One "online" sensor per friend with its own Home Assistant (v2.20.0)
     prefix = f"{entry.entry_id}_friend_"
@@ -200,3 +206,46 @@ class FriendOnlineBinarySensor(BinarySensorEntity):
     def _handle_update(self) -> None:
         if self.friend_id in self._manager.friends.friends:
             self.async_write_ha_state()  # removed friends: the platform removes it
+
+
+class PhoneConnectedBinarySensor(BinarySensorEntity):
+    """Landline ready: the app answers and is registered at the FRITZ!Box (v2.32.0)."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "phone_connected"
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+
+    def __init__(self, manager: SessionManager, entry_id: str) -> None:
+        """Attach to the hub device."""
+        self._manager = manager
+        self._entry_id = entry_id
+        self._attr_unique_id = f"{entry_id}_phone_connected"
+        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry_id)})
+
+    @property
+    def available(self) -> bool:
+        """Only while telephony is switched on in the options."""
+        return self._manager.phone.enabled
+
+    @property
+    def is_on(self) -> bool:
+        """App reachable and registered (or without a FRITZ!Box account yet)."""
+        phone = self._manager.phone
+        return phone.connected and phone.registered is True
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Connection details and the number of running calls."""
+        status = self._manager.phone.status()
+        return {
+            "app_connected": status["connected"],
+            "registered": status["registered"],
+            "error": status["error"],
+            "calls": status["calls"],
+        }
+
+    async def async_added_to_hass(self) -> None:
+        """Follow the phone state."""
+        self.async_on_remove(
+            async_dispatcher_connect(self.hass, SIGNAL_PHONE_UPDATED, self.async_write_ha_state)
+        )

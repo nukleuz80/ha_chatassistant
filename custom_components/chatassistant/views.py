@@ -9,11 +9,12 @@ import secrets
 from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote
 
-from aiohttp import web
+from aiohttp import ClientError, ClientWSTimeout, WSMsgType, web
 
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.components.http.ban import process_wrong_login
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
     DOMAIN,
@@ -22,6 +23,7 @@ from .const import (
     MESSENGER_UPLOAD_URL,
     MODE_AUDIO,
     MODE_VIDEO,
+    PHONE_WS_PATH,
     REMOTE_PROVIDER_CLOUDFLARE,
     REMOTE_PROVIDER_CUSTOM,
     REMOTE_PROVIDER_NABU,
@@ -418,3 +420,67 @@ class ChatAssistantCallMediaView(HomeAssistantView):
                 "Content-Security-Policy": "default-src 'none'; sandbox",
             },
         )
+
+
+class ChatAssistantPhoneSocketView(HomeAssistantView):
+    """Tunnel the cards' SIP websocket to the Asterisk app (v2.32.0).
+
+    The browser cannot reach ws://<app>:8188 from an HTTPS page or through
+    Nabu Casa, so Home Assistant passes the frames through. The card opens
+    a signed path (chatassistant/phone/config), as browsers cannot send an
+    Authorization header on a websocket.
+    """
+
+    url = PHONE_WS_PATH
+    name = "api:chatassistant:phone_ws"
+    requires_auth = True
+
+    def __init__(self, hass: HomeAssistant, manager: SessionManager) -> None:
+        """Initialize the view."""
+        self.hass = hass
+        self._manager = manager
+
+    async def get(self, request: web.Request) -> web.StreamResponse:
+        """Upgrade and relay both directions until one side closes."""
+        phone = self._manager.phone
+        if request.get("hass_user") is None:
+            return web.Response(status=403)
+        if not phone.enabled:
+            return web.Response(status=404)
+        session = async_get_clientsession(self.hass)
+        try:
+            upstream = await session.ws_connect(
+                phone.ws_target, protocols=("sip",), timeout=ClientWSTimeout(ws_close=5), heartbeat=30
+            )
+        except (ClientError, TimeoutError) as err:
+            _LOGGER.debug("Telefon-App nicht erreichbar: %s", err)
+            return web.Response(status=502)
+        client = web.WebSocketResponse(protocols=("sip",), heartbeat=30, max_msg_size=256 * 1024)
+        try:
+            await client.prepare(request)
+        except Exception:
+            await upstream.close()
+            raise
+
+        async def pump(src: Any, dst: Any) -> None:
+            async for msg in src:
+                if msg.type == WSMsgType.TEXT:
+                    await dst.send_str(msg.data)
+                elif msg.type == WSMsgType.BINARY:
+                    await dst.send_bytes(msg.data)
+                else:
+                    break
+
+        tasks = [
+            asyncio.create_task(pump(client, upstream)),
+            asyncio.create_task(pump(upstream, client)),
+        ]
+        try:
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        finally:
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            await upstream.close()
+            await client.close()
+        return client

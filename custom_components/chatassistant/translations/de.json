@@ -25,7 +25,8 @@
           "matrix": "🟩 Messenger: Matrix (beliebiger Homeserver, auch Bridges)",
           "discord": "🎮 Messenger: Discord (eigener Bot)",
           "statistics": "Anrufbuch & Statistik",
-          "push": "📱 Push aufs Handy (mit Antwort-Knöpfen)"
+          "push": "📱 Push aufs Handy (mit Antwort-Knöpfen)",
+          "phone": "☎️ Festnetz (FRITZ!Box über die App Telefon)"
         }
       },
       "remote": {
@@ -243,6 +244,23 @@
           "push_events": "„Verpasster Anruf“ braucht das Anrufbuch (Optionen → Anrufbuch & Statistik).",
           "push_replies": "Bis zu 10 Antworten, je höchstens 60 Zeichen. Der Anrufer sieht sie als „⚡ Schnellantwort: …“."
         }
+      },
+      "phone": {
+        "title": "Festnetz",
+        "description": "Festnetz-Anrufe in der Karte: Die App **Telefon (ChatAssistant)** meldet sich als IP-Telefon an der FRITZ!Box an, die Karten klingeln und rufen darüber an. Installiere zuerst die App (siehe Anleitung), trage dort das FRITZ!Box-Konto und dasselbe Geheimnis wie hier ein.\n\nGeheimnis gespeichert: {secret_set}",
+        "data": {
+          "phone_enabled": "Festnetz verwenden",
+          "phone_host": "Adresse der App",
+          "phone_secret": "Geheimnis (wie in der App)",
+          "phone_ami_port": "Manager-Port (AMI)",
+          "phone_ws_port": "WebSocket-Port"
+        },
+        "data_description": {
+          "phone_host": "127.0.0.1, wenn die App auf diesem Home Assistant läuft, sonst ihre IP-Adresse (dann in der App listen_lan einschalten).",
+          "phone_secret": "Mindestens 16 Zeichen. Leer lassen, um das gespeicherte zu behalten.",
+          "phone_ami_port": "Standard 5038.",
+          "phone_ws_port": "Standard 8188."
+        }
       }
     },
     "error": {
@@ -272,7 +290,10 @@
       "matrix_cannot_connect": "Der Matrix-Server ist nicht erreichbar.",
       "discord_missing_token": "Bitte das Bot-Token eingeben.",
       "discord_invalid_token": "Discord hat das Token abgelehnt (ist es ein Bot-Token?).",
-      "discord_cannot_connect": "Discord ist nicht erreichbar."
+      "discord_cannot_connect": "Discord ist nicht erreichbar.",
+      "phone_secret_short": "Das Geheimnis braucht mindestens 16 Zeichen.",
+      "phone_cannot_connect": "Die App antwortet unter dieser Adresse und diesem Port nicht. Läuft sie?",
+      "phone_invalid_auth": "Die App lehnt das Geheimnis ab. Es muss dasselbe sein wie in den App-Optionen."
     }
   },
   "entity": {
@@ -308,6 +329,9 @@
       },
       "friend_online": {
         "name": "{name} online"
+      },
+      "phone_connected": {
+        "name": "Festnetz verbunden"
       }
     },
     "switch": {

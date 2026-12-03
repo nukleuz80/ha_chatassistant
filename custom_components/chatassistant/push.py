@@ -29,6 +29,7 @@ from .const import (
 
 if TYPE_CHECKING:
     from .session_manager import SessionManager
+    from .telephony import PhoneCall
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -94,6 +95,7 @@ class PushNotifier:
         self.events: list[str] = [PUSH_EVENT_INCOMING, PUSH_EVENT_MISSED]
         self.replies: list[str] = list(DEFAULT_PUSH_REPLIES)
         self._active: dict[str, _Active] = {}
+        self._phone_active: dict[str, list[PhoneTarget]] = {}
         self._unsub: Any = None
 
     def configure(
@@ -245,12 +247,68 @@ class PushNotifier:
                 urgent=False,
             )
 
+    # ------------------------------------------------------------ landline
+    @callback
+    def phone_incoming(self, call: PhoneCall, stations: set[str]) -> None:
+        """A landline call rings (v2.32.0): open the card or decline."""
+        if not self.enabled or PUSH_EVENT_INCOMING not in self.events:
+            return
+        # The landline belongs to the household: every chosen phone
+        phones = [t for t in phone_targets(self._hass) if t.service in self.targets]
+        if not phones:
+            return
+        self._phone_active[call.key] = phones
+        silent = self._manager.quiet.all_quiet(stations)
+        number = f" · {call.number}" if call.name and call.number else ""
+        for phone in phones:
+            self._send(
+                phone,
+                title=f"☎️ {call.label} ruft an",
+                message=f"Festnetz{number} · tippen zum Öffnen",
+                tag=f"phone_{call.key}",
+                actions=[
+                    {"action": "URI", "title": "☎️ Öffnen", "uri": CARD_DASHBOARD_PATH},
+                    {"action": f"{PREFIX}P|{call.key}|x", "title": "🚫 Ablehnen", "destructive": True},
+                ],
+                urgent=not silent,
+                silent=silent,
+            )
+
+    @callback
+    def phone_done(self, call: PhoneCall, missed: bool = False) -> None:
+        """Answered or over: clear the push; a missed call gets its own."""
+        phones = self._phone_active.pop(call.key, None)
+        if phones is None:
+            return
+        for phone in phones:
+            self._clear(phone, f"phone_{call.key}")
+        if not missed or PUSH_EVENT_MISSED not in self.events:
+            return
+        when = time.strftime("%H:%M", time.localtime(call.started))
+        actions: list[dict[str, Any]] = []
+        if call.number:
+            back = f"{CARD_DASHBOARD_PATH}?ca_dial={quote(call.number)}"
+            actions.append({"action": "URI", "title": "☎️ Zurückrufen", "uri": back})
+        for phone in phones:
+            self._send(
+                phone,
+                title=f"Verpasster Anruf von {call.label}",
+                message=f"Festnetz um {when} Uhr",
+                tag=f"phone_missed_{call.key}",
+                actions=actions,
+                urgent=False,
+            )
+
     # --------------------------------------------------------------- replies
     async def _async_on_action(self, event: Event) -> None:
         action = str(event.data.get("action") or "")
         if not action.startswith(PREFIX):
             return
         kind, caller_id, token, *rest = (action[len(PREFIX):].split("|") + ["", "", ""])[:4]
+        if kind == "P":
+            # Landline: caller_id holds the call key
+            await self._manager.phone.async_hangup(caller_id)
+            return
         active = self._active.get(caller_id)
         if active is None or active.token != token:
             # Old push of a call that is over: nothing to answer any more

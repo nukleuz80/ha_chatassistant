@@ -5,7 +5,7 @@
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
 **Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.31.0-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.32.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
@@ -273,6 +273,23 @@ transcription: auto # auto | ha | browser | off
 
 **Privacy:** transcribed voice messages are cached in `.storage/chatassistant.transcripts` (newest 3000 only) so they are not created again each time. Like the chats they are visible to administrators only.
 
+## ☎️ Landline through the FRITZ!Box (since v2.32.0)
+
+The card becomes a landline phone: a small app (Asterisk) registers as IP phone at the FRITZ!Box, and the cards register at the app through Home Assistant. That works over HTTPS and Nabu Casa too, without open ports.
+
+* **Incoming:** every card rings (Do not disturb declines, quiet mode rings silently), plus a push with *Open*/*Decline*, an Echo announcement and an entry in the call log. Missed → push with *Call back*.
+* **Outgoing:** tab **Telefon** with a dial pad, recent landline calls to call back and an **echo test** (`*43`) that checks microphone and sound without the FRITZ!Box.
+* **During the call:** mute, keypad for tone dialling, hang up.
+* **In Home Assistant:** `binary_sensor.…_landline_connected` and the bus event `chatassistant_phone_event` (`incoming`, `outgoing`, `answered`, `ended` with number, name, station and status) for your own automations.
+
+### Setup
+1. **FRITZ!Box:** *Telephony → Telephony Devices → Configure New Device → Telephone → LAN/WLAN (IP telephone)*, set a user name and password, choose the numbers.
+2. **Install the app:** copy `addon/telefon` to `/addons/telefon` (Terminal add-on: `cp -r /config/ha_chatassistant_repo/addon/telefon /addons/`), then *Settings → Apps → App store → ⋮ → Check for updates* and install "Telefon (ChatAssistant)" under *Local apps*.
+3. **App options:** FRITZ!Box address, user name and password from step 1 and a random `secret` (at least 16 characters), then start it.
+4. **ChatAssistant → Configure → ☎️ Landline:** switch on, address `127.0.0.1`, the same secret. The dialog checks the connection right away.
+
+> Away from home the registration works, but the audio is not reliable yet. A TURN relay for the app is planned as the next stage.
+
 ## ✈️ Universal Messenger Bridges (Telegram, WhatsApp, Signal)
 
 Never miss a visitor at the door even when away from home! ChatAssistant connects natively to your preferred messengers.
@@ -407,6 +424,7 @@ Entity IDs follow the language Home Assistant had when the integration was set u
 | `sensor.chatassistant_hub_last_ai_call_summary` | Sensor | Text of the most recent AI summary (attributes: `caller`, `transcript`, `agent_used`, `timestamp`). |
 | `binary_sensor.chatassistant_hub_call_ringing` | Binary Sensor | Turns `on` while an incoming call is ringing (ideal for automation chimes). |
 | `switch.chatassistant_hub_<station>_quiet` | Switch | Since v2.31.0 one per station (every device that opened the card once): `on` = **quiet**, calls arrive without ringtone, Echo announcement or push sound. Switching on lasts until switched off; `chatassistant.set_quiet` sets a duration. Attributes `station_id`, `until`, `connected`. Stations not seen for 30 days lose their switch. |
+| `binary_sensor.chatassistant_hub_landline_connected` | Binary Sensor (connectivity) | Since v2.32.0: `on` when the app "Telefon (ChatAssistant)" answers and is registered at the FRITZ!Box; unavailable while the landline is off in the options. Attributes `app_connected`, `registered`, `error`, `calls`. |
 | `binary_sensor.chatassistant_hub_<name>_online` | Binary Sensor (connectivity) | Since v2.20.0 one per friend with their own Home Assistant: `on` when it answered the last check (every 5 minutes). Attributes `last_seen`, `last_talked`, `in_call`, `shared`. Sensors of personal friends start disabled because entities are visible to all users; enable them under Settings → Entities. Renaming changes the name, the entity id stays; removing the friend removes the sensor. Room friends have no online state. |
 
 ### Services
@@ -472,6 +490,7 @@ data:
 
 * **`chatassistant_call_event`:** Fired on call start, answer, and termination (includes `event: 'incoming_call'`, `caller_id`, `target_id`). Perfect for `browser_mod` popups.
 * **`chatassistant_door_unlock_requested`:** Fired when the door unlock action is triggered via Telegram (`/ca_door`), including `chat_id` and `user_id` for authorization checks.
+* **`chatassistant_phone_event`:** Since v2.32.0 for landline calls: `action` (`incoming`, `outgoing`, `answered`, `ended`), `direction` (`in`/`out`), `number`, `name`, `station_id` and for `ended` the `status` (`answered`, `missed`, `declined`, `no_answer`). The recorder stores events including the number; exclude the event in the recorder if you do not want that.
 * **`chatassistant_ai_summary_ready`:** Fired when a new AI conversation summary has been generated, with `summary`, `caller` and `timestamp`. The transcript is not part of the event, because the recorder stores events in the database; read it from the `transcript` attribute of `sensor.chatassistant_hub_last_ai_call_summary`, which is not recorded (since v2.11.12).
 
 ---

@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.31.0
+ * Version: 2.32.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.31.0';
+const CA_VERSION = '2.32.0';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -182,6 +182,49 @@ const CA_TOKENS_MIX_CSS = `
     }
   }
 `;
+// Landline: dial pad and the call overlay (v2.32.0)
+const CA_PHONE_CSS = `
+  .ph-dial { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 12px 0 16px; }
+  .ph-input-row { display: flex; gap: 6px; width: min(320px, 100%); align-items: center; }
+  .ph-input { flex: 1; min-width: 0; font-size: 1.5rem; text-align: center; letter-spacing: 0.04em; padding: 8px 10px;
+    border-radius: var(--ca-r-md); border: 1px solid var(--ca-border); background: var(--ca-surface-1); color: var(--primary-text-color); }
+  .ph-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: min(280px, 100%); }
+  .ph-keys.small { width: min(220px, 100%); gap: 6px; margin: 4px auto 0; }
+  .ph-key { min-height: 52px; border-radius: var(--ca-r-full); border: 1px solid var(--ca-border); background: var(--ca-surface-1);
+    color: var(--primary-text-color); font-size: 1.35rem; font-weight: 500; cursor: pointer; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; line-height: 1.1; }
+  .ph-keys.small .ph-key { min-height: 44px; font-size: 1.1rem; }
+  .ph-key small { font-size: 0.6rem; letter-spacing: 0.12em; color: var(--secondary-text-color); min-height: 0.7rem; }
+  .ph-key:hover { background: var(--ca-surface-2); }
+  .ph-key:active { background: var(--ca-surface-3); }
+  .ph-dial-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  .ph-call-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 26px; border: none;
+    border-radius: var(--ca-r-full); background: var(--ca-green); color: var(--ca-on-accent); font-size: 1rem; font-weight: 600; cursor: pointer; }
+  .ph-call-btn:disabled, .ph-dial .chip-btn:disabled { opacity: 0.45; cursor: default; }
+  #caPhoneLayer { display: none; }
+  #caPhoneLayer.open { display: flex; position: fixed; inset: 0; z-index: 1000; align-items: center; justify-content: center;
+    background: rgba(0, 0, 0, 0.55); padding: 16px; }
+  #caPhoneLayer audio { display: none; }
+  .ph-card { width: min(340px, 100%); background: var(--card-background-color, var(--ha-card-background, #1c1c1c));
+    color: var(--primary-text-color); border-radius: var(--ca-r-lg); padding: 24px 18px 20px; text-align: center;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4); }
+  .ph-icon { width: 64px; height: 64px; margin: 0 auto 10px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    background: var(--ca-surface-2); color: var(--primary-color); --mdc-icon-size: 32px; }
+  .ph-icon.ring { animation: ca-ph-ring 1.2s ease-in-out infinite; color: var(--ca-green); }
+  @keyframes ca-ph-ring { 0%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(-14deg); } 20%, 40% { transform: rotate(14deg); } 50% { transform: rotate(0); } }
+  @media (prefers-reduced-motion: reduce) { .ph-icon.ring { animation: none; } }
+  .ph-name { font-size: 1.3rem; font-weight: 600; word-break: break-word; }
+  .ph-sub { color: var(--secondary-text-color); font-size: 0.9rem; margin-top: 2px; }
+  .ph-state { color: var(--secondary-text-color); margin: 8px 0 14px; font-variant-numeric: tabular-nums; min-height: 1.2em; }
+  .ph-actions { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+  .ph-btn { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 64px; min-height: 64px; padding: 10px 8px;
+    border-radius: var(--ca-r-md); border: 1px solid var(--ca-border); background: var(--ca-surface-1); color: var(--primary-text-color);
+    cursor: pointer; font-size: 0.75rem; }
+  .ph-btn.on { background: var(--ca-surface-3); }
+  .ph-btn.accept { background: var(--ca-green); border-color: transparent; color: var(--ca-on-accent); }
+  .ph-btn.hangup { background: var(--ca-red); border-color: transparent; color: var(--ca-on-accent); }
+  .ph-key:focus-visible, .ph-btn:focus-visible, .ph-call-btn:focus-visible { outline: none; box-shadow: var(--ca-focus); }
+`;
 const CA_UI_CSS = `
   .ca-toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
     display: flex; flex-direction: column; gap: 8px; z-index: 1000; pointer-events: none;
@@ -245,7 +288,7 @@ function caUiStyle(root) {
   if (!root.querySelector('style[data-ca-ui]')) {
     const style = document.createElement('style');
     style.dataset.caUi = '1';
-    style.textContent = `:host { ${CA_TOKENS_CSS} } ${CA_TOKENS_MIX_CSS} ${CA_UI_CSS}`;
+    style.textContent = `:host { ${CA_TOKENS_CSS} } ${CA_TOKENS_MIX_CSS} ${CA_UI_CSS} ${CA_PHONE_CSS}`;
     root.appendChild(style);
   }
 }
@@ -2508,6 +2551,242 @@ class ChatOverlay {
 // ==========================================
 // 7. ChatAssistantCard (Main Lovelace Element)
 // ==========================================
+// ==========================================
+// Landline through the app "Telefon (ChatAssistant)" (v2.32.0)
+// ==========================================
+const CA_JSSIP_URL = '/chatassistant_card/jssip.min.js';
+const CA_PHONE_NUMBER_RE = /^[0-9+*#]{1,32}$/;
+const CA_PHONE_ICE_WAIT_MS = 1500;
+const CA_PHONE_RETRY_MS = [3000, 10000, 30000, 60000];
+
+function caLoadJsSip(version) {
+  if (window.JsSIP) return Promise.resolve(window.JsSIP);
+  if (!window.__caJsSipLoading) {
+    window.__caJsSipLoading = new Promise((resolve, reject) => {
+      const script = document.createElement('script');
+      script.src = `${CA_JSSIP_URL}?v=${encodeURIComponent(version || '')}`;
+      script.async = true;
+      script.onload = () => (window.JsSIP ? resolve(window.JsSIP) : reject(new Error('JsSIP missing')));
+      script.onerror = () => { window.__caJsSipLoading = null; reject(new Error('JsSIP not loaded')); };
+      document.head.appendChild(script);
+    });
+  }
+  return window.__caJsSipLoading;
+}
+
+/** Clean what the user typed: digits, +, *, #; spaces, dashes, slashes go. */
+function caPhoneNumber(value) {
+  return String(value || '').replace(/[\s\-/().]/g, '');
+}
+
+/**
+ * One SIP registration of this card at the Asterisk app, tunnelled through
+ * Home Assistant. Holds at most one call. Events go to the callbacks:
+ * onState(status) and onCall(call | null), call = { direction, number, name,
+ * state: 'ringing' | 'calling' | 'active', started, answered, muted }.
+ */
+class CaPhoneClient {
+  constructor(hass, { onState, onCall, onRemoteStream }) {
+    this._hass = hass;
+    this._onState = onState;
+    this._onCall = onCall;
+    this._onRemoteStream = onRemoteStream;
+    this._ua = null;
+    this._session = null;
+    this.call = null;
+    this.config = null;
+    this.registered = false;
+    this._stopped = false;
+    this._retry = 0;
+    this._retryTimer = null;
+  }
+
+  set hass(hass) { this._hass = hass; }
+
+  async start(version) {
+    this._version = version;
+    this._stopped = false;
+    clearTimeout(this._retryTimer);
+    let config;
+    try {
+      config = await this._hass.callWS({ type: 'chatassistant/phone/config' });
+    } catch (_err) {
+      return; // older backend: no landline
+    }
+    this.config = config;
+    this._onState();
+    if (!config || !config.enabled || !config.ws_path || this._stopped) return;
+    let JsSIP;
+    try {
+      JsSIP = await caLoadJsSip(version);
+    } catch (err) {
+      console.warn('[ChatAssistant] Telefon:', err);
+      return;
+    }
+    if (this._stopped) return;
+    const base = new URL(config.ws_path, window.location.href);
+    base.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:';
+    const socket = new JsSIP.WebSocketInterface(base.href);
+    // The signed path is short-lived: JsSIP must not reconnect with it
+    socket.via_transport = 'WSS';
+    const ua = new JsSIP.UA({
+      sockets: [socket],
+      uri: config.uri,
+      authorization_user: config.user,
+      password: config.password,
+      register: true,
+      register_expires: 300,
+      session_timers: false,
+      connection_recovery_min_interval: 600,
+      connection_recovery_max_interval: 600,
+      user_agent: 'ChatAssistant',
+    });
+    this._ua = ua;
+    ua.on('registered', () => { this._retry = 0; this.registered = true; this._onState(); });
+    ua.on('unregistered', () => { this.registered = false; this._onState(); });
+    ua.on('registrationFailed', () => { this.registered = false; this._onState(); this._restartLater(); });
+    ua.on('disconnected', () => { this.registered = false; this._onState(); this._restartLater(); });
+    ua.on('newRTCSession', (ev) => this._newSession(ev));
+    ua.start();
+  }
+
+  stop() {
+    this._stopped = true;
+    clearTimeout(this._retryTimer);
+    this.hangup();
+    if (this._ua) {
+      try { this._ua.stop(); } catch (_err) { /* already down */ }
+      this._ua = null;
+    }
+    this.registered = false;
+  }
+
+  /** Signed path expired or the app restarted: new config, new UA. */
+  _restartLater() {
+    if (this._stopped || this._retryTimer) return;
+    if (this._session) return; // never during a call
+    const ua = this._ua;
+    this._ua = null;
+    if (ua) { try { ua.stop(); } catch (_err) { /* gone */ } }
+    const wait = CA_PHONE_RETRY_MS[Math.min(this._retry, CA_PHONE_RETRY_MS.length - 1)];
+    this._retry += 1;
+    this._retryTimer = setTimeout(() => { this._retryTimer = null; this.start(this._version); }, wait);
+  }
+
+  _pcConfig() {
+    return { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }], rtcpMuxPolicy: 'require' };
+  }
+
+  _options() {
+    return {
+      mediaConstraints: { audio: true, video: false },
+      pcConfig: this._pcConfig(),
+      rtcOfferConstraints: { offerToReceiveAudio: true, offerToReceiveVideo: false },
+    };
+  }
+
+  _newSession(ev) {
+    const session = ev.session;
+    if (this._session) {
+      // Already on the phone: busy
+      if (ev.originator === 'remote') session.terminate({ status_code: 486, reason_phrase: 'Busy Here' });
+      return;
+    }
+    this._session = session;
+    const remote = ev.originator === 'remote';
+    const identity = session.remote_identity || {};
+    const uri = identity.uri || {};
+    const raw = remote ? String(uri.user || '') : this._dialing || '';
+    const number = ['anonymous', 'unknown', 's'].includes(raw.toLowerCase()) ? '' : raw;
+    const display = String(identity.display_name || '');
+    this.call = {
+      direction: remote ? 'in' : 'out',
+      number,
+      name: remote && display && display !== number && !['anonymous', 'unknown'].includes(display.toLowerCase()) ? display : '',
+      state: remote ? 'ringing' : 'calling',
+      started: Date.now(),
+      answered: null,
+      muted: false,
+    };
+    // Wait for the first candidates, not for the whole (slow) gathering
+    session.on('icecandidate', (e) => {
+      if (!this._iceTimer) this._iceTimer = setTimeout(() => { this._iceTimer = null; e.ready(); }, CA_PHONE_ICE_WAIT_MS);
+      if (e.candidate && e.candidate.type === 'srflx') { clearTimeout(this._iceTimer); this._iceTimer = null; e.ready(); }
+    });
+    session.on('peerconnection', (e) => this._watchTracks(e.peerconnection));
+    if (session.connection) this._watchTracks(session.connection);
+    session.on('accepted', () => { this.call.state = 'active'; this.call.answered = Date.now(); this._onCall(this.call); });
+    session.on('confirmed', () => { if (this.call && this.call.state !== 'active') { this.call.state = 'active'; this.call.answered = Date.now(); this._onCall(this.call); } });
+    const end = (e) => {
+      if (this._session !== session) return;
+      const call = this.call;
+      this._session = null;
+      this.call = null;
+      clearTimeout(this._iceTimer);
+      this._iceTimer = null;
+      this._onCall(null, { ...call, cause: e && e.cause, originator: e && e.originator });
+    };
+    session.on('ended', end);
+    session.on('failed', end);
+    this._onCall(this.call);
+  }
+
+  _watchTracks(pc) {
+    if (!pc || pc.__caWatched) return;
+    pc.__caWatched = true;
+    pc.addEventListener('track', (e) => {
+      const stream = (e.streams && e.streams[0]) || new MediaStream([e.track]);
+      this._onRemoteStream(stream);
+    });
+  }
+
+  dial(number) {
+    const clean = caPhoneNumber(number);
+    if (!CA_PHONE_NUMBER_RE.test(clean)) throw new Error('number');
+    if (!this._ua || !this.registered) throw new Error('offline');
+    if (this._session) throw new Error('busy');
+    this._dialing = clean;
+    try {
+      this._ua.call(`sip:${clean}@${(this.config && this.config.uri || 'sip:ca@chatassistant').split('@')[1]}`, this._options());
+    } finally {
+      this._dialing = '';
+    }
+    return clean;
+  }
+
+  answer() {
+    if (this._session && this.call && this.call.state === 'ringing') this._session.answer(this._options());
+  }
+
+  /** Decline (ringing; busy when dnd) or hang up. */
+  hangup(busy = false) {
+    const session = this._session;
+    if (!session) return;
+    try {
+      if (this.call && this.call.state === 'ringing' && this.call.direction === 'in') {
+        session.terminate(busy ? { status_code: 486, reason_phrase: 'Busy Here' } : { status_code: 603, reason_phrase: 'Decline' });
+      } else {
+        session.terminate();
+      }
+    } catch (_err) { /* already over */ }
+  }
+
+  toggleMute() {
+    if (!this._session || !this.call) return false;
+    if (this.call.muted) this._session.unmute({ audio: true });
+    else this._session.mute({ audio: true });
+    this.call.muted = !this.call.muted;
+    this._onCall(this.call);
+    return this.call.muted;
+  }
+
+  dtmf(tone) {
+    if (this._session && this.call && this.call.state === 'active' && /^[0-9*#]$/.test(tone)) {
+      try { this._session.sendDTMF(tone, { transportType: 'RFC2833' }); } catch (_err) { /* ignore */ }
+    }
+  }
+}
+
 class ChatAssistantCard extends HTMLElement {
   constructor() {
     super();
@@ -2649,6 +2928,7 @@ class ChatAssistantCard extends HTMLElement {
     this._hass = hass;
     if (this._signaling) this._signaling._hass = hass;
     if (this._messengerEl) this._messengerEl.hass = hass;
+    if (this._phone) this._phone.hass = hass;
     if (!this._modulesReady && hass && hass.connection && this.isConnected) {
       this._initModules();
     }
@@ -2661,7 +2941,7 @@ class ChatAssistantCard extends HTMLElement {
     }
     // The app may open ?ca_call= while this view is already shown (v2.25.0)
     if (!this._onLocationChanged) {
-      this._onLocationChanged = () => { if (this._stations && this._stations.length) this._handleCallbackLink(); };
+      this._onLocationChanged = () => { if (this._stations && this._stations.length) this._handleCallbackLink(); this._handleDialLink(); };
     }
     window.addEventListener('location-changed', this._onLocationChanged);
     // M mutes the microphone in a call, like in other call apps (v2.27.0);
@@ -2695,6 +2975,7 @@ class ChatAssistantCard extends HTMLElement {
       navigator.mediaDevices.removeEventListener('devicechange', this._onDeviceChange);
     }
     this._stopDevicePreview();
+    this._phoneStop();
     // Card removed (view change, dashboard edit): release camera, sockets,
     // ringtone and the backend subscription.
     if (!this._modulesReady) return;
@@ -3150,6 +3431,8 @@ class ChatAssistantCard extends HTMLElement {
         // Also sent after a reconnect, possibly mid-call: keep the call view (v2.11.40)
         if (!this._call) this._updateView();
         this._handleCallbackLink();
+        this._phoneInit();
+        this._handleDialLink();
         break;
 
       case 'conference_invite':
@@ -6890,6 +7173,265 @@ class ChatAssistantCard extends HTMLElement {
   }
 
 
+  // ---------- Landline (v2.32.0) ----------
+  _phoneInit() {
+    if (this._phone || !this._hass) return;
+    this._phone = new CaPhoneClient(this._hass, {
+      onState: () => this._onPhoneState(),
+      onCall: (call, ended) => this._onPhoneCall(call, ended),
+      onRemoteStream: (stream) => this._phoneAudio(stream),
+    });
+    this._phone.start(CA_VERSION);
+  }
+
+  _phoneStop() {
+    clearInterval(this._phoneTick);
+    this._phoneTick = null;
+    if (this._phone) this._phone.stop();
+    this._phone = null;
+    if (this._phoneRinging) { this._audioSynth.stop(); this._phoneRinging = false; }
+    const layer = this.shadowRoot && this.shadowRoot.getElementById('caPhoneLayer');
+    if (layer) layer.remove();
+  }
+
+  _phoneEnabled() {
+    return Boolean(this._phone && this._phone.config && this._phone.config.enabled);
+  }
+
+  _onPhoneState() {
+    const had = this._phoneTabShown;
+    this._phoneTabShown = this._phoneEnabled();
+    if (!this._phoneTabShown && this._currentTab === 'phone') this._currentTab = 'stations';
+    if (this._call) return;
+    if (had !== this._phoneTabShown || this._currentTab === 'phone') this._updateView();
+  }
+
+  _phoneStatus() {
+    const phone = this._phone;
+    const cfg = (phone && phone.config) || {};
+    if (!cfg.connected) return { cls: 'busy', text: 'Telefon-App nicht erreichbar' };
+    if (!phone.registered) return { cls: 'offline', text: 'Verbindet …' };
+    if (cfg.registered !== true) return { cls: 'offline', text: 'Bereit für den Echo-Test · FRITZ!Box nicht angemeldet' };
+    return { cls: '', text: 'Bereit · Festnetz verbunden' };
+  }
+
+  _onPhoneCall(call, ended) {
+    if (call && call.direction === 'in' && call.state === 'ringing') {
+      if (this._isDnd || this._call || this._isConference) {
+        this._phone.hangup(true);
+        return;
+      }
+      if (!this._quiet && !this._phoneRinging) {
+        this._audioSynth.playRingChime();
+        this._phoneRinging = true;
+      }
+    } else if (this._phoneRinging) {
+      this._audioSynth.stop();
+      this._phoneRinging = false;
+    }
+    if (call && call.state === 'active' && !this._phoneTick) {
+      this._phoneTick = setInterval(() => this._updatePhoneTimer(), 1000);
+    }
+    if (!call) {
+      clearInterval(this._phoneTick);
+      this._phoneTick = null;
+      this._phoneKeypadOpen = false;
+      if (ended && ended.direction === 'out' && !ended.answered && ended.cause && !['Canceled', 'Terminated'].includes(ended.cause)) {
+        caToast(this.shadowRoot, ended.cause === 'Busy' ? 'Besetzt.' : `Nicht erreicht (${ended.cause}).`, 'info');
+      }
+      setTimeout(() => this._loadCallLog(), 1500);
+    }
+    this._renderPhoneOverlay();
+  }
+
+  _phoneAudio(stream) {
+    const layer = this._phoneLayer();
+    let audio = layer.querySelector('audio');
+    if (!audio) {
+      audio = document.createElement('audio');
+      audio.autoplay = true;
+      audio.setAttribute('playsinline', '');
+      layer.appendChild(audio);
+    }
+    audio.srcObject = stream;
+    const pref = caDevicePref('audiooutput');
+    if (pref && pref.id && typeof audio.setSinkId === 'function') audio.setSinkId(pref.id).catch(() => {});
+    audio.play().catch(() => {});
+  }
+
+  _phoneLayer() {
+    let layer = this.shadowRoot.getElementById('caPhoneLayer');
+    if (!layer) {
+      layer = document.createElement('div');
+      layer.id = 'caPhoneLayer';
+      layer.innerHTML = '<div class="ph-box"></div>';
+      this.shadowRoot.appendChild(layer);
+    }
+    return layer;
+  }
+
+  _phoneCallLabel(call) {
+    if (!call) return '';
+    if (call.number === ((this._phone && this._phone.config && this._phone.config.echo_test) || '*43')) return 'Echo-Test';
+    return call.name || call.number || 'Unbekannt';
+  }
+
+  _updatePhoneTimer() {
+    const el = this.shadowRoot && this.shadowRoot.getElementById('phTimer');
+    const call = this._phone && this._phone.call;
+    if (el && call && call.answered) el.textContent = caDuration(Math.round((Date.now() - call.answered) / 1000));
+  }
+
+  _renderPhoneOverlay() {
+    const call = this._phone && this._phone.call;
+    const layer = this._phoneLayer();
+    const box = layer.querySelector('.ph-box');
+    if (!call) {
+      box.innerHTML = '';
+      layer.classList.remove('open');
+      return;
+    }
+    layer.classList.add('open');
+    const label = this._phoneCallLabel(call);
+    const sub = call.name && call.number ? call.number : '';
+    let state = 'Wählt …';
+    if (call.state === 'ringing') state = 'Festnetz-Anruf';
+    else if (call.state === 'active') state = '';
+    const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
+    box.innerHTML = `
+      <div class="ph-card" role="dialog" aria-label="Telefonat mit ${caEscape(label)}">
+        <div class="ph-icon ${call.state === 'ringing' ? 'ring' : ''}"><ha-icon icon="mdi:phone-classic"></ha-icon></div>
+        <div class="ph-name">${caEscape(label)}</div>
+        ${sub ? `<div class="ph-sub">${caEscape(sub)}</div>` : ''}
+        <div class="ph-state">${state || `<span id="phTimer">${caDuration(Math.round((Date.now() - (call.answered || Date.now())) / 1000))}</span>`}</div>
+        ${call.state === 'active' && this._phoneKeypadOpen ? `
+          <div class="ph-keys small">${keys.map((k) => `<button class="ph-key" data-dtmf="${k}" aria-label="Taste ${k}">${k}</button>`).join('')}</div>` : ''}
+        <div class="ph-actions">
+          ${call.state === 'active' ? `
+            <button class="ph-btn ${call.muted ? 'on' : ''}" id="phMute" aria-pressed="${call.muted}" title="Stumm"><ha-icon icon="${call.muted ? 'mdi:microphone-off' : 'mdi:microphone'}"></ha-icon><span>${call.muted ? 'Stumm' : 'Mikro'}</span></button>
+            <button class="ph-btn ${this._phoneKeypadOpen ? 'on' : ''}" id="phKeypad" title="Tastatur"><ha-icon icon="mdi:dialpad"></ha-icon><span>Tasten</span></button>` : ''}
+          ${call.state === 'ringing' ? `
+            <button class="ph-btn accept" id="phAnswer" title="Annehmen"><ha-icon icon="mdi:phone"></ha-icon><span>Annehmen</span></button>` : ''}
+          <button class="ph-btn hangup" id="phHangup" title="${call.state === 'ringing' ? 'Ablehnen' : 'Auflegen'}"><ha-icon icon="mdi:phone-hangup"></ha-icon><span>${call.state === 'ringing' ? 'Ablehnen' : 'Auflegen'}</span></button>
+        </div>
+      </div>`;
+    const on = (id, fn) => { const el = box.querySelector(`#${id}`); if (el) el.onclick = fn; };
+    on('phAnswer', () => {
+      this._phone.answer();
+      this._hass.callWS({ type: 'chatassistant/phone/answered', station_id: this._stationId }).catch(() => {});
+    });
+    on('phHangup', () => this._phone.hangup());
+    on('phMute', () => this._phone.toggleMute());
+    on('phKeypad', () => { this._phoneKeypadOpen = !this._phoneKeypadOpen; this._renderPhoneOverlay(); });
+    box.querySelectorAll('[data-dtmf]').forEach((b) => { b.onclick = () => this._phone.dtmf(b.dataset.dtmf); });
+  }
+
+  async _phoneDial(number) {
+    if (!this._phone) return;
+    const clean = caPhoneNumber(number);
+    if (!CA_PHONE_NUMBER_RE.test(clean)) {
+      caToast(this.shadowRoot, 'Bitte eine Nummer eingeben (Ziffern, +, * oder #).', 'error');
+      return;
+    }
+    if (this._call || this._isConference) {
+      caToast(this.shadowRoot, 'Erst das laufende Gespräch beenden.', 'error');
+      return;
+    }
+    try {
+      await this._hass.callWS({ type: 'chatassistant/phone/dialing', station_id: this._stationId, number: clean });
+    } catch (_err) { /* the call log just lacks the station */ }
+    try {
+      this._phone.dial(clean);
+      this._phoneNumber = '';
+    } catch (err) {
+      const text = { offline: 'Das Telefon ist gerade nicht verbunden.', busy: 'Es läuft schon ein Telefonat.' }[err.message] || 'Wählen ging nicht.';
+      caToast(this.shadowRoot, text, 'error');
+    }
+  }
+
+  _phoneRecent() {
+    const records = ((this._callLog && this._callLog.records) || []).filter((r) => r.kind === 'phone');
+    return records.slice(0, 30).map((r) => {
+      const peer = (r.participants || []).find((p) => String(p.id).startsWith('tel:')) || {};
+      return { id: r.id, name: peer.name || 'Unbekannt', number: peer.number || '', direction: r.direction, status: r.status, started: r.started, talk: r.talk_s || 0 };
+    });
+  }
+
+  _phoneTabHtml() {
+    const st = this._phoneStatus();
+    const keys = [['1', ''], ['2', 'ABC'], ['3', 'DEF'], ['4', 'GHI'], ['5', 'JKL'], ['6', 'MNO'], ['7', 'PQRS'], ['8', 'TUV'], ['9', 'WXYZ'], ['*', ''], ['0', '+'], ['#', '']];
+    const ready = Boolean(this._phone && this._phone.registered);
+    const statusLabel = { answered: 'Angenommen', missed: 'Verpasst', declined: 'Abgelehnt', no_answer: 'Nicht erreicht' };
+    const recent = this._phoneRecent();
+    return `
+      <div class="ca-row phone-status"><div class="indicator ${st.cls}"></div><div class="ca-row-main"><div class="ca-row-name">Festnetz</div><div class="ca-row-sub">${caEscape(st.text)}</div></div></div>
+      <div class="ph-dial">
+        <div class="ph-input-row">
+          <input id="phNumber" class="ph-input" type="tel" inputmode="tel" autocomplete="tel" placeholder="Nummer" aria-label="Telefonnummer" value="${caEscape(this._phoneNumber || '')}" />
+          <button class="ca-icon-btn" id="phBack" title="Löschen" aria-label="Letzte Ziffer löschen"><ha-icon icon="mdi:backspace-outline"></ha-icon></button>
+        </div>
+        <div class="ph-keys">${keys.map(([k, l]) => `<button class="ph-key" data-key="${k}" aria-label="${k}">${k}<small>${l}</small></button>`).join('')}</div>
+        <div class="ph-dial-actions">
+          <button class="ph-call-btn" id="phDial" ${ready ? '' : 'disabled'}><ha-icon icon="mdi:phone"></ha-icon> Anrufen</button>
+          <button class="chip-btn" id="phEcho" ${ready ? '' : 'disabled'} title="Ruft den Echo-Test der App an: du hörst dich selbst"><ha-icon icon="mdi:headset"></ha-icon> Echo-Test</button>
+        </div>
+      </div>
+      <div class="ca-section-title"><span>Letzte Festnetz-Anrufe</span><span>${recent.length}</span></div>
+      <div class="ca-list">
+        ${recent.length ? recent.map((r) => {
+          const d = new Date(r.started * 1000);
+          const icon = r.direction === 'out' ? 'mdi:phone-outgoing' : (r.status === 'answered' ? 'mdi:phone-incoming' : 'mdi:phone-missed');
+          return `<div class="ca-row">
+            <div class="indicator ${r.status === 'answered' ? '' : (r.status === 'missed' ? 'busy' : 'offline')}"></div>
+            <div class="ca-row-main">
+              <div class="ca-row-name"><ha-icon class="ca-i" icon="${icon}"></ha-icon> ${caEscape(r.name)}</div>
+              <div class="ca-row-sub">${caMsgDayLabel(d)} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${statusLabel[r.status] || r.status}${r.talk ? ` · ${caDuration(Math.round(r.talk))}` : ''}${r.name !== r.number && r.number ? ` · ${caEscape(r.number)}` : ''}</div>
+            </div>
+            ${r.number ? `<div class="ca-row-actions"><button class="ca-icon-btn" data-phone-dial="${caEscape(r.number)}" ${ready ? '' : 'disabled'} title="Zurückrufen" aria-label="${caEscape(r.name)} anrufen"><ha-icon icon="mdi:phone"></ha-icon></button></div>` : ''}
+          </div>`;
+        }).join('') : '<div class="ca-empty"><ha-icon icon="mdi:phone-classic"></ha-icon><div>Noch keine Festnetz-Anrufe.</div></div>'}
+      </div>`;
+  }
+
+  _bindPhoneTab(container) {
+    const input = container.querySelector('#phNumber');
+    if (!input) return;
+    input.oninput = () => { this._phoneNumber = input.value; };
+    input.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); this._phoneDial(input.value); } };
+    container.querySelectorAll('[data-key]').forEach((b) => {
+      b.onclick = () => { input.value += b.dataset.key; this._phoneNumber = input.value; };
+    });
+    const back = container.querySelector('#phBack');
+    if (back) back.onclick = () => { input.value = input.value.slice(0, -1); this._phoneNumber = input.value; };
+    const dial = container.querySelector('#phDial');
+    if (dial) dial.onclick = () => this._phoneDial(input.value);
+    const echo = container.querySelector('#phEcho');
+    if (echo) echo.onclick = () => this._phoneDial((this._phone.config && this._phone.config.echo_test) || '*43');
+    container.querySelectorAll('[data-phone-dial]').forEach((b) => { b.onclick = () => this._phoneDial(b.dataset.phoneDial); });
+  }
+
+  /** "Zurückrufen" in the missed landline push opens ?ca_dial=<number>. */
+  _handleDialLink() {
+    let params;
+    try {
+      params = new URLSearchParams(window.location.search);
+    } catch (_err) {
+      return;
+    }
+    const number = caPhoneNumber(params.get('ca_dial'));
+    if (!number) return;
+    params.delete('ca_dial');
+    const rest = params.toString();
+    try {
+      window.history.replaceState(window.history.state, '', window.location.pathname + (rest ? `?${rest}` : '') + window.location.hash);
+    } catch (_err) { /* harmless */ }
+    if (!CA_PHONE_NUMBER_RE.test(number)) return;
+    // Prefilled, not dialled: one tap on "Anrufen" calls back
+    this._phoneNumber = number;
+    this._currentTab = 'phone';
+    if (!this._call) this._updateView();
+  }
+
   // ---------- Home (v2.11.51): WashData-like tabs, few buttons ----------
   _homeTabs() {
     const txCount = (this._transcripts || []).length;
@@ -6898,6 +7440,7 @@ class ChatAssistantCard extends HTMLElement {
       { id: 'transcripts', el: 'tabTranscripts', icon: 'mdi:text-box-multiple-outline', label: `Protokolle${txCount ? ` (${txCount})` : ''}` },
       { id: 'history', el: 'tabHistory', icon: 'mdi:history', label: 'Anrufe' },
     ];
+    if (this._phoneEnabled()) tabs.splice(1, 0, { id: 'phone', el: 'tabPhone', icon: 'mdi:phone-classic', label: 'Telefon' });
     if (this._statsAvailable()) tabs.push({ id: 'stats', el: 'tabStats', icon: 'mdi:chart-bar', label: 'Statistik' });
     if (this._messengerAvailable) {
       for (const t of this._messengerTabs || []) {
@@ -6919,6 +7462,7 @@ class ChatAssistantCard extends HTMLElement {
     }
     else if (tab === 'transcripts') body = this._transcriptsTabHtml();
     else if (tab === 'history') body = this._historyTabHtml();
+    else if (tab === 'phone' && this._phoneEnabled()) body = this._phoneTabHtml();
     else if (tab === 'stats' && this._statsAvailable()) body = this._statsTabHtml();
     else if (tab === 'settings') body = this._settingsTabHtml(remoteStations);
     else body = this._startTabHtml(localStations);
@@ -7339,7 +7883,7 @@ class ChatAssistantCard extends HTMLElement {
                         </div>
                       ` : `
                         <div class="history-icon-circle ${h.mode}">
-                          <ha-icon icon="${h.conference ? 'mdi:account-group' : (h.mode === 'video' ? 'mdi:video' : 'mdi:microphone')}"></ha-icon>
+                          <ha-icon icon="${h.conference ? 'mdi:account-group' : (h.phone ? 'mdi:phone-classic' : (h.mode === 'video' ? 'mdi:video' : 'mdi:microphone'))}"></ha-icon>
                         </div>
                       `}
                       <div class="hist-text">
@@ -7536,7 +8080,7 @@ class ChatAssistantCard extends HTMLElement {
       this._callLogLoading = false;
     }
     if (this._currentTab === 'stats' && !this._statsAvailable()) this._currentTab = 'stations';
-    if (!this._call && ['history', 'stats', 'stations'].includes(this._currentTab)) this._updateView();
+    if (!this._call && ['history', 'stats', 'stations', 'phone'].includes(this._currentTab)) this._updateView();
   }
 
   // The calls this browser remembered before v2.22.0 go to Home Assistant once
@@ -7771,10 +8315,11 @@ class ChatAssistantCard extends HTMLElement {
     const go = (tab) => {
       this._currentTab = tab;
       if (tab === 'transcripts') this._loadTranscripts();
-      if (tab === 'history' || tab === 'stats') this._loadCallLog();
+      if (tab === 'history' || tab === 'stats' || tab === 'phone') this._loadCallLog();
       this._updateView();
     };
-    [['tabStations', 'stations'], ['tabTranscripts', 'transcripts'], ['tabHistory', 'history'], ['tabStats', 'stats'], ['tabSettings', 'settings'],
+    if (this._currentTab === 'phone') this._bindPhoneTab(container);
+    [['tabStations', 'stations'], ['tabPhone', 'phone'], ['tabTranscripts', 'transcripts'], ['tabHistory', 'history'], ['tabStats', 'stats'], ['tabSettings', 'settings'],
       ...(this._messengerTabs || []).map((t) => [this._chatTabEl(t.key), `chat:${t.key}`])]
       .forEach(([id, tab]) => {
         const el = this.shadowRoot.getElementById(id);
@@ -8846,6 +9391,7 @@ function caCallView(record, me) {
     peerName,
     mode: record.kind === 'conference' ? 'video' : (record.mode || 'audio'),
     conference: record.kind === 'conference',
+    phone: record.kind === 'phone',
     status,
     duration: Math.round(talk),
     outgoing,
@@ -10992,7 +11538,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.31.0 geladen ',
+    '%c CHATASSISTANT %c v2.32.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

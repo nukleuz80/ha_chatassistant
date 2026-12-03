@@ -211,3 +211,15 @@ DEFAULT_PUSH_REPLIES = (
     "Bin unterwegs",
     "Rufe gleich zurück",
 )
+
+# Landline through the Asterisk app "Telefon (ChatAssistant)" (v2.32.0)
+SIGNAL_PHONE_UPDATED = f"{DOMAIN}_phone_updated"
+CONF_PHONE_ENABLED = "phone_enabled"
+CONF_PHONE_HOST = "phone_host"
+CONF_PHONE_SECRET = "phone_secret"
+CONF_PHONE_AMI_PORT = "phone_ami_port"
+CONF_PHONE_WS_PORT = "phone_ws_port"
+DEFAULT_PHONE_HOST = "127.0.0.1"
+DEFAULT_PHONE_AMI_PORT = 5038
+DEFAULT_PHONE_WS_PORT = 8188
+PHONE_WS_PATH = "/api/chatassistant/phone/ws"

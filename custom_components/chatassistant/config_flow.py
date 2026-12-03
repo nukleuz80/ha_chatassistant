@@ -55,6 +55,11 @@ from .const import (
     CONF_MY_EXTRA_URLS,
     CONF_MY_NABU_URL,
     CONF_NOTIFY_SERVICE,
+    CONF_PHONE_AMI_PORT,
+    CONF_PHONE_ENABLED,
+    CONF_PHONE_HOST,
+    CONF_PHONE_SECRET,
+    CONF_PHONE_WS_PORT,
     CONF_PUSH_EVENTS,
     CONF_PUSH_OWN_USER_ONLY,
     CONF_PUSH_REPLIES,
@@ -98,6 +103,9 @@ from .const import (
     DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
     DEFAULT_ANNOUNCE_TEXT,
     DEFAULT_CALL_LOG_DAYS,
+    DEFAULT_PHONE_AMI_PORT,
+    DEFAULT_PHONE_HOST,
+    DEFAULT_PHONE_WS_PORT,
     DEFAULT_PUSH_REPLIES,
     DEFAULT_REMOTE_NAME,
     DEFAULT_SIGNAL_URL,
@@ -139,6 +147,7 @@ from .messenger.telegram_user import (
 )
 from .messenger.whatsapp_waha import WahaClient, async_test_connection
 from .push import phone_targets
+from .telephony import async_test_app
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -245,7 +254,64 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 "signal",
                 "matrix",
                 "discord",
+                "phone",
             ]
+        )
+
+    async def async_step_phone(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Landline through the app "Telefon (ChatAssistant)" (v2.32.0)."""
+        current = {**self.config_entry.data, **self.config_entry.options}
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            host = str(user_input.get(CONF_PHONE_HOST) or "").strip()
+            secret = str(user_input.get(CONF_PHONE_SECRET) or "").strip() or str(
+                current.get(CONF_PHONE_SECRET) or ""
+            )
+            changes = {
+                CONF_PHONE_ENABLED: bool(user_input[CONF_PHONE_ENABLED]),
+                CONF_PHONE_HOST: host or DEFAULT_PHONE_HOST,
+                CONF_PHONE_AMI_PORT: int(user_input[CONF_PHONE_AMI_PORT]),
+                CONF_PHONE_WS_PORT: int(user_input[CONF_PHONE_WS_PORT]),
+                CONF_PHONE_SECRET: secret,
+            }
+            if changes[CONF_PHONE_ENABLED]:
+                if len(secret) < 16:
+                    errors[CONF_PHONE_SECRET] = "phone_secret_short"
+                elif error := await async_test_app(
+                    changes[CONF_PHONE_HOST], changes[CONF_PHONE_AMI_PORT], secret
+                ):
+                    errors["base"] = f"phone_{error}"
+            if not errors:
+                return self._save(changes)
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_PHONE_ENABLED, default=bool(current.get(CONF_PHONE_ENABLED, False))
+                ): bool,
+                vol.Required(
+                    CONF_PHONE_HOST, default=current.get(CONF_PHONE_HOST) or DEFAULT_PHONE_HOST
+                ): str,
+                # Empty keeps the stored secret
+                vol.Optional(CONF_PHONE_SECRET): _PASSWORD_SELECTOR,
+                vol.Required(
+                    CONF_PHONE_AMI_PORT,
+                    default=int(current.get(CONF_PHONE_AMI_PORT) or DEFAULT_PHONE_AMI_PORT),
+                ): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
+                vol.Required(
+                    CONF_PHONE_WS_PORT,
+                    default=int(current.get(CONF_PHONE_WS_PORT) or DEFAULT_PHONE_WS_PORT),
+                ): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
+            }
+        )
+        return self.async_show_form(
+            step_id="phone",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={
+                "secret_set": "✅" if current.get(CONF_PHONE_SECRET) else "—"
+            },
         )
 
     async def async_step_announce(

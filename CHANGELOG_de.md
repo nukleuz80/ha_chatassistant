@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.32.0] - 2026-12-03
+
+### ☎️ Festnetz über die FRITZ!Box
+* Neue App **Telefon (ChatAssistant)** im Ordner `addon/telefon`: ein schlankes Asterisk, das sich als **IP-Telefon an der FRITZ!Box** anmeldet. Die Karten melden sich über Home Assistant bei der App an, das geht auch per HTTPS und Nabu Casa, ohne offene Ports.
+* **Eingehende Anrufe:** Alle Karten klingeln mit Name und Nummer. *Nicht stören* lehnt ab, *Lautlos* klingelt stumm. Dazu ein Push mit **Öffnen** und **Ablehnen**, die Echo-Ansage (die Nummer Ziffer für Ziffer) und ein Eintrag im Anrufbuch. Verpasste Anrufe bekommen einen Push mit **Zurückrufen**.
+* **Neuer Reiter „Telefon“** mit Wähltasten, den letzten Festnetz-Anrufen zum Zurückrufen und einem **Echo-Test**, der Mikrofon und Ton ohne FRITZ!Box prüft.
+* **Im Gespräch:** Stummschalten, Tastatur für Tonwahl (z. B. Ansagemenüs) und Auflegen.
+* **Einrichtung** unter *Konfigurieren → ☎️ Festnetz*: Adresse und Geheimnis der App. Der Dialog prüft die Verbindung sofort.
+* **Für Automationen:** `binary_sensor.chatassistant_hub_festnetz_verbunden` und das Ereignis `chatassistant_phone_event`.
+* Hinweis: Unterwegs steht die Anmeldung, die Sprache läuft aber erst im Heimnetz zuverlässig. Ein TURN-Relay für die App folgt.
+
+---
+
 ## [2.31.0] - 2026-12-03
 
 ### 🔕 Lautlos-Modus pro Station

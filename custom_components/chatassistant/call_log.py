@@ -33,6 +33,7 @@ from .const import (
 
 if TYPE_CHECKING:
     from .models import CallSession, StationInfo
+    from .telephony import PhoneCall
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -85,6 +86,8 @@ class CallLog:
         self._loaded = False
         # Told about every finished call, e.g. for the missed-call push (v2.25.0)
         self.on_finished: Callable[[dict[str, Any]], None] | None = None
+        # Station names for landline records (v2.32.0)
+        self.stations_lookup: Callable[[str], StationInfo | None] | None = None
 
     # ------------------------------------------------------------------ setup
     async def async_load(self) -> None:
@@ -352,7 +355,8 @@ class CallLog:
         for record in self._records:
             if since and record.get("started", 0) < since:
                 break
-            if everything or any(
+            # The landline belongs to the household: everyone sees its calls
+            if everything or record.get("kind") == "phone" or any(
                 not p.get("remote")
                 and ((station_id and p["id"] == station_id) or (user_id and p.get("user_id") == user_id))
                 for p in record["participants"]
@@ -361,6 +365,65 @@ class CallLog:
                 if len(out) >= limit:
                     break
         return out
+
+    # ------------------------------------------------------------ landline
+    def add_phone(self, call: PhoneCall, now: float, status: str) -> None:
+        """A landline call ended (v2.32.0); status answered/missed/declined/no_answer."""
+        if not self.enabled:
+            return
+        peer = {
+            "id": f"tel:{call.number or 'unbekannt'}",
+            "name": call.label,
+            "number": call.number,
+            "user_id": None,
+            "friend_id": None,
+            "remote": True,
+            "joined": call.started,
+            "left": now,
+            "answered": call.answered is not None,
+        }
+        participants = [peer]
+        if call.station_id:
+            participants.append(
+                {
+                    "id": call.station_id,
+                    "name": self._station_name(call.station_id),
+                    "user_id": self._station_user(call.station_id),
+                    "friend_id": None,
+                    "remote": False,
+                    "joined": call.answered or call.started,
+                    "left": now,
+                    "answered": call.answered is not None,
+                }
+            )
+        answered = call.answered
+        record = {
+            "id": uuid.uuid4().hex[:12],
+            "kind": "phone",
+            "direction": call.direction,
+            "started": call.started,
+            "answered": answered,
+            "ended": now,
+            "mode": "audio",
+            "caller": peer["id"] if call.direction == "in" else call.station_id,
+            "status": "missed" if status == "no_answer" and call.direction == "in" else status,
+            "reason": "declined" if status == "declined" else None,
+            "participants": participants,
+            "source": "phone",
+            "ring_s": round((answered or now) - call.started, 1),
+            "talk_s": round(now - answered, 1) if answered is not None else 0,
+        }
+        self._records.insert(0, record)
+        self.prune(now)
+        self._save()
+
+    def _station_name(self, station_id: str) -> str:
+        station = self.stations_lookup(station_id) if self.stations_lookup else None
+        return station.label if station else station_id
+
+    def _station_user(self, station_id: str) -> str | None:
+        station = self.stations_lookup(station_id) if self.stations_lookup else None
+        return station.user_id if station else None
 
     # ------------------------------------------------------------- browser
     def add_external(

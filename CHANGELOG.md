@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.32.0] - 2026-12-03
+
+### ☎️ Landline through the FRITZ!Box
+* New app **Telefon (ChatAssistant)** in `addon/telefon`: a slim Asterisk that registers as **IP phone at the FRITZ!Box**. The cards register at the app through Home Assistant, which works over HTTPS and Nabu Casa too, without open ports.
+* **Incoming calls:** every card rings with name and number. *Do not disturb* declines, *quiet mode* rings silently. Plus a push with **Open** and **Decline**, the Echo announcement (the number digit by digit) and an entry in the call log. Missed calls get a push with **Call back**.
+* **New tab "Telefon"** with a dial pad, the recent landline calls to call back and an **echo test** that checks microphone and sound without the FRITZ!Box.
+* **During the call:** mute, keypad for tone dialling (e.g. phone menus) and hang up.
+* **Setup** under *Configure → ☎️ Landline*: address and secret of the app. The dialog checks the connection right away.
+* **For automations:** `binary_sensor.chatassistant_hub_landline_connected` and the event `chatassistant_phone_event`.
+* Note: away from home the registration works, but audio is only reliable on the home network so far. A TURN relay for the app will follow.
+
+---
+
 ## [2.31.0] - 2026-12-03
 
 ### 🔕 Quiet mode per station

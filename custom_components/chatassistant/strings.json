@@ -25,7 +25,8 @@
           "matrix": "🟩 Messenger: Matrix (any homeserver, also bridges)",
           "discord": "🎮 Messenger: Discord (your own bot)",
           "statistics": "Call log & statistics",
-          "push": "📱 Push to phones (with reply buttons)"
+          "push": "📱 Push to phones (with reply buttons)",
+          "phone": "☎️ Landline (FRITZ!Box via the Telefon app)"
         }
       },
       "remote": {
@@ -243,6 +244,23 @@
           "push_events": "\"Missed call\" needs the call log (options → call log & statistics).",
           "push_replies": "Up to 10 replies, 60 characters each. The caller sees them as \"⚡ Schnellantwort: …\"."
         }
+      },
+      "phone": {
+        "title": "Landline",
+        "description": "Calls on your landline in the card: the app **Telefon (ChatAssistant)** registers as IP phone at the FRITZ!Box, the cards ring and call out through it. Install the app first (see the documentation), set the FRITZ!Box account there and the same secret as here.\n\nSecret stored: {secret_set}",
+        "data": {
+          "phone_enabled": "Use the landline",
+          "phone_host": "Address of the app",
+          "phone_secret": "Secret (as in the app)",
+          "phone_ami_port": "Manager port (AMI)",
+          "phone_ws_port": "WebSocket port"
+        },
+        "data_description": {
+          "phone_host": "127.0.0.1 when the app runs on this Home Assistant, otherwise its IP address (then switch on listen_lan in the app).",
+          "phone_secret": "At least 16 characters. Leave empty to keep the stored one.",
+          "phone_ami_port": "Default 5038.",
+          "phone_ws_port": "Default 8188."
+        }
       }
     },
     "error": {
@@ -272,7 +290,10 @@
       "matrix_cannot_connect": "The Matrix server cannot be reached.",
       "discord_missing_token": "Enter the bot token.",
       "discord_invalid_token": "Discord rejected the token (is it a bot token?).",
-      "discord_cannot_connect": "Discord cannot be reached."
+      "discord_cannot_connect": "Discord cannot be reached.",
+      "phone_secret_short": "The secret needs at least 16 characters.",
+      "phone_cannot_connect": "The app does not answer at this address and port. Is it running?",
+      "phone_invalid_auth": "The app rejects the secret. It must be the same as in the app options."
     }
   },
   "entity": {
@@ -308,6 +329,9 @@
       },
       "friend_online": {
         "name": "{name} online"
+      },
+      "phone_connected": {
+        "name": "Landline connected"
       }
     },
     "switch": {

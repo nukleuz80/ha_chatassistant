@@ -4,6 +4,7 @@ from __future__ import annotations
 import base64
 import binascii
 from collections.abc import Awaitable, Callable
+from datetime import timedelta
 import functools
 import logging
 from typing import Any
@@ -11,6 +12,7 @@ from typing import Any
 import voluptuous as vol
 
 from homeassistant.components import websocket_api
+from homeassistant.components.http.auth import async_sign_path
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
@@ -21,6 +23,7 @@ from .const import (
     DOMAIN,
     MODE_AUDIO,
     MODE_VIDEO,
+    PHONE_WS_PATH,
     REMOTE_STATION_PREFIX,
     SNAPSHOT_MAX_BYTES,
 )
@@ -29,6 +32,7 @@ from .quiet import DURATIONS
 from .session_manager import SessionManager
 from .snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_url
 from .stt_bridge import STTBridge
+from .telephony import ECHO_TEST, NUMBER_RE, SIP_DOMAIN, SIP_USER, sip_password
 from .transcripts import delete_transcript, read_transcript, transcript_path
 
 _LOGGER = logging.getLogger(__name__)
@@ -116,6 +120,69 @@ async def ws_set_quiet(
         msg["id"],
         {"quiet": manager.quiet.is_quiet(msg["station_id"]), "quiet_until": until},
     )
+
+
+@websocket_api.websocket_command({vol.Required("type"): "chatassistant/phone/config"})
+@websocket_api.async_response
+async def ws_phone_config(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Landline login for the card (v2.32.0): signed tunnel path and SIP account."""
+    phone = _get_manager(hass).phone
+    result: dict[str, Any] = phone.status()
+    if phone.enabled:
+        result.update(
+            ws_path=async_sign_path(
+                hass,
+                PHONE_WS_PATH,
+                timedelta(minutes=5),
+                refresh_token_id=connection.refresh_token_id,
+            ),
+            uri=f"sip:{SIP_USER}@{SIP_DOMAIN}",
+            user=SIP_USER,
+            password=sip_password(phone.secret),
+            echo_test=ECHO_TEST,
+        )
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/phone/dialing",
+        vol.Required("station_id"): cv.string,
+        vol.Required("number"): vol.Match(NUMBER_RE),
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_phone_dialing(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """The card is about to dial: so the call log knows who called out."""
+    _get_manager(hass).phone.note_dialing(msg["station_id"], msg["number"])
+    connection.send_result(msg["id"], {})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/phone/answered",
+        vol.Required("station_id"): cv.string,
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_phone_answered(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """The card took the incoming landline call."""
+    ok = _get_manager(hass).phone.note_answered(msg["station_id"])
+    connection.send_result(msg["id"], {"ok": ok})
 
 
 @websocket_api.websocket_command(
@@ -1241,6 +1308,9 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_conference_decline_friend,
         ws_friends_update,
         ws_friends_remove,
+        ws_phone_config,
+        ws_phone_dialing,
+        ws_phone_answered,
     ]
     for cmd in commands:
         websocket_api.async_register_command(hass, cmd)

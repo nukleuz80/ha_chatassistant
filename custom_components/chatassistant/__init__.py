@@ -35,6 +35,7 @@ from .views import (
     ChatAssistantCallMediaView,
     ChatAssistantMessengerMediaView,
     ChatAssistantMessengerUploadView,
+    ChatAssistantPhoneSocketView,
     ChatAssistantRemoteSignalView,
     ChatAssistantSnapshotView,
 )
@@ -67,6 +68,7 @@ def _ensure_data(hass: HomeAssistant) -> None:
     hass.http.register_view(ChatAssistantMessengerUploadView(hass))
     hass.http.register_view(ChatAssistantCallMediaUploadView(hass))
     hass.http.register_view(ChatAssistantCallMediaView(hass))
+    hass.http.register_view(ChatAssistantPhoneSocketView(hass, manager))
     # Fire and forget: move snapshots from the public www folder once
     hass.async_add_executor_job(migrate_legacy_snapshots, hass)
 

@@ -44,6 +44,11 @@ from .const import (
     CONF_MY_EXTRA_URLS,
     CONF_MY_NABU_URL,
     CONF_NOTIFY_SERVICE,
+    CONF_PHONE_AMI_PORT,
+    CONF_PHONE_ENABLED,
+    CONF_PHONE_HOST,
+    CONF_PHONE_SECRET,
+    CONF_PHONE_WS_PORT,
     CONF_PUSH_EVENTS,
     CONF_PUSH_OWN_USER_ONLY,
     CONF_PUSH_REPLIES,
@@ -76,6 +81,9 @@ from .const import (
     DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
     DEFAULT_ANNOUNCE_TEXT,
     DEFAULT_CALL_LOG_DAYS,
+    DEFAULT_PHONE_AMI_PORT,
+    DEFAULT_PHONE_HOST,
+    DEFAULT_PHONE_WS_PORT,
     DEFAULT_PUSH_REPLIES,
     DEFAULT_REMOTE_NAME,
     DEFAULT_REMOTE_PROVIDER,
@@ -107,6 +115,7 @@ from .models import CallSession, StationInfo
 from .notify_channels import NotifyChannelsMixin
 from .push import SILENT_PUSH, PushNotifier
 from .quiet import QuietStore
+from .telephony import PhoneManager
 from .transcript_index import PREVIEW_LINES, TranscriptIndex
 from .transcripts import format_transcript, save_transcript
 
@@ -223,6 +232,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         # Quiet mode per station: rings without a sound (v2.31.0)
         self.quiet = QuietStore(hass)
         self.quiet.on_change = self.broadcast_station_list
+        # Landline through the Asterisk app (v2.32.0)
+        self.phone = PhoneManager(hass, self)
+        self.call_log.stations_lookup = self.get_station
         self._warned_builtin_agent = False
         self.save_transcripts: bool = True
         # Everyone who took part in a conference, to hand them its transcript
@@ -294,6 +306,14 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.signal_send_snapshot = options.get(CONF_SIGNAL_SEND_SNAPSHOT, True)
         self._setup_signal_listeners()
         self._setup_generic_listener()
+
+        self.phone.configure(
+            bool(options.get(CONF_PHONE_ENABLED, False)),
+            str(options.get(CONF_PHONE_HOST) or DEFAULT_PHONE_HOST).strip(),
+            int(options.get(CONF_PHONE_AMI_PORT) or DEFAULT_PHONE_AMI_PORT),
+            int(options.get(CONF_PHONE_WS_PORT) or DEFAULT_PHONE_WS_PORT),
+            str(options.get(CONF_PHONE_SECRET) or "").strip(),
+        )
 
         self.ai_summary_enabled = options.get(CONF_AI_SUMMARY_ENABLED, True)
         self.save_transcripts = options.get(CONF_SAVE_TRANSCRIPTS, True)
@@ -2632,6 +2652,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self._asymmetric_poll_task = None
         self.push.async_stop()
         self.quiet.async_stop()
+        await self.phone.async_stop()
         self.fconf.async_unload()
 
         for unsub in (*self._telegram_unsub, *self._whatsapp_unsub, *self._signal_unsub):
