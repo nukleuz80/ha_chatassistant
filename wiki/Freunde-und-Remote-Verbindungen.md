@@ -46,10 +46,6 @@ Auf der Startseite der Karte gibt es den Bereich **Freunde** (z. B. Oma, Familie
 
 ## Anonymer Raum-Code & Magic Invite
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/screenshot_anonymous_room.svg" alt="Anonymer Raum-Code & Magic Invite Dialog" width="760">
-</div>
-
 Der Raum-Code verbindet zwei Stationen global Peer-to-Peer, **ohne** persönliche Home-Assistant-URLs, IP-Adressen oder DynDNS-Namen preiszugeben und **ohne** Portweiterleitungen im Router.
 
 1. Öffne **⚙️ Einstellungen → Raum-Code** (oder tippe auf der Startseite auf **„Raum-Code beitreten oder erstellen“**).

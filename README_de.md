@@ -60,18 +60,10 @@
 
 ## 👥 Hauskonferenz & Gegensprechanlage
 
-<div align="center">
-  <img src="images/screenshot_conference_grid.svg" alt="ChatAssistant Hauskonferenz Multi-Video-Grid" width="800">
-</div>
-
 * **WebRTC Full-Mesh:** Gruppen-Videoanrufe zwischen Wandtablets, PCs und Smartphones ganz ohne externen Medienserver. Das Grid passt sich automatisch an (`1x1`, `1x2`, `2x2`, `3x2`).
 * **Türöffner & Schnellantworten:** Über `door_entity` (`lock.*`, `button.*`, `switch.*`) entriegelst du im Videobild per `🔓`. Ein Klick auf `📸` speichert manuell einen Schnappschuss (zusätzlich zum automatischen Bild bei Rufannahme).
 * **Aufgeräumte Anrufleiste:** Hauptleiste mit **Stumm** (Taste `M`, mit Stumm-Hinweis beim Sprechen), **Kamera an/aus**, **Kamera drehen**, **Tür**, **Chat**, **`⋯`** (Gerätewechsel im Gespräch, Untertitel, Schnappschuss, Freund einladen) und **Auflegen**.
 * **Medien im Gesprächschat:** Fotos, Videos und Sprachnachrichten (bis 3 Minuten) direkt im Anruf-Chat (Grenzen: 20 MB lokal, 8 MB zu Partner/Freund, 1,5 MB im Raum; Löschung nach 24 Stunden).
-
-<div align="center">
-  <img src="images/screenshot_door_call.svg" alt="Aktiver Tür-Videoanruf mit Türöffner und Schnellaktionen" width="800">
-</div>
 
 → Ausführlich im Wiki: [Lokale Gegensprechanlage & Hauskonferenz](https://github.com/nukleuz80/ha_chatassistant/wiki/Lokale-Gegensprechanlage-und-Hauskonferenz)
 
@@ -81,10 +73,6 @@
 
 <div align="center">
   <img src="images/ha_start_friends.png" alt="ChatAssistant Startansicht mit Hauskonferenz, Stationen und Freunden" width="800">
-</div>
-
-<div align="center">
-  <img src="images/screenshot_anonymous_room.svg" alt="Anonymer Raum-Code & Magic Invite Dialog" width="800">
 </div>
 
 * **🤝 Freunde (andere Home Assistants, seit v2.14.0):** Unter **Freunde → Hinzufügen → Einladungscode erstellen** entsteht ein Einmal-Code (`CAF1.…`, 24 Stunden gültig, inklusive **QR-Code**). Nach Eingabe auf der Gegenseite ruft ihr euch mit einem Tipp an, seht den Online-Status (`binary_sensor.…_online`) und könnt Freunde per **`👤+`** als Gäste in die **Hauskonferenz** einladen (bis zu 3 gleichzeitig). Jede Freundschaft nutzt ein eigenes 256-Bit-Geheimnis.
@@ -143,10 +131,6 @@ Zusätzlich sendet ChatAssistant unter *Konfigurieren → 📞 Anrufe, Fernzugri
 
 ## 🎙️ Transkription, Protokolle & KI
 
-<div align="center">
-  <img src="images/screenshot_history_ai_summary.svg" alt="Klingel-Historie mit Schnappschüssen und KI-Zusammenfassung" width="800">
-</div>
-
 * **Live-Untertitel (nur mit Zustimmung):** Über den Knopf **Mitschreiben (`CC`)** fragt die Karte die Gegenseite. Spracherkennung wahlweise über Home Assistant (`stt.*`, z. B. Whisper oder HA Cloud) oder den Browser (`auto | ha | browser | off`, pro Karte überschreibbar).
 * **Sprachnachrichten abschreiben:** Eingehende Sprachnachrichten in Messengern werden auf Wunsch automatisch abgeschrieben (oder per Tipp auf `📝 Text`) und als Cache in `.storage/chatassistant.transcripts` (max. 3000) vorgehalten.
 * **Reiter „Protokolle“ & KI-Assistent:** Gesprächsprotokolle werden in `/config/chatassistant/transcripts/` gespeichert (max. 200 Dateien), lassen sich als `.txt`, `.md` oder `.vtt` herunterladen und direkt an einen Home-Assistant-Conversation-Agenten übergeben (Zusammenfassung, Aufgaben & Termine, Beschlussprotokoll, englische Übersetzung, eigene Frage).
@@ -179,10 +163,6 @@ Zusätzlich sendet ChatAssistant unter *Konfigurieren → 📞 Anrufe, Fernzugri
 
 <div align="center">
   <img src="images/ha_settings_audio.png" alt="Mikrofon, Kamera, Lautsprecher und Klingeltöne in Home Assistant" width="420">
-</div>
-
-<div align="center">
-  <img src="images/screenshot_tile_layout.svg" alt="WashData und Bubble Card Pro Kachelmodus" width="800">
 </div>
 
 > [!NOTE]

@@ -19,10 +19,6 @@ All layout modes, YAML options, tabs, audio/video settings, and call controls of
 
 ## Layout Modes
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/screenshot_tile_layout.svg" alt="WashData and Bubble Card Pro Tile Layout" width="760">
-</div>
-
 ### 1. Compact Tile (`layout: tile`)
 
 Ideal for main dashboards. Occupies a single row with live status, quiet/DND badge, quick call, and expands in-place via `⛶` (or automatically on incoming call).

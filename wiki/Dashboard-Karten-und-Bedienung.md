@@ -19,10 +19,6 @@ Alle Layout-Modi, YAML-Optionen, Reiter, Audio-/Video-Einstellungen und Bedienel
 
 ## Layout-Modi
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/screenshot_tile_layout.svg" alt="WashData und Bubble Card Pro Kachelmodus" width="760">
-</div>
-
 ### 1. Kompakte Kachel (`layout: tile`)
 
 Ideal für Haupt-Dashboards. Zeigt Status, Lautlos/DND-Anzeige, Schnellruf und öffnet per `⛶` (oder automatisch bei eingehendem Anruf) die vollständige Gegensprechanlage.

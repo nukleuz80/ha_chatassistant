@@ -13,10 +13,6 @@ Local 1:1 intercom calls, ring-all, WebRTC Full-Mesh house conferences, door rel
 
 ## Multi-Party House Conference (WebRTC Full-Mesh)
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/screenshot_conference_grid.svg" alt="ChatAssistant House Conference Multi-Video Grid" width="760">
-</div>
-
 Since **v2.0**, 2 to 6+ stations inside your home connect directly via **WebRTC Full-Mesh** (DTLS-SRTP end-to-end encrypted) with no external MCU/SFU server:
 
 | Participants | Grid Layout |
@@ -39,10 +35,6 @@ During an active conference, tap **`⋯ → 👤+ Invite friend`** to bring up t
 * Personal friends can only be invited by their owner.
 
 ## Door Opener & Quick Responses (`door_entity`)
-
-<div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/screenshot_door_call.svg" alt="Doorbell Video Call with Door Opener and Quick Actions" width="760">
-</div>
 
 When `door_entity` is set in card YAML, the **🔓** unlock button appears on the call bar:
 

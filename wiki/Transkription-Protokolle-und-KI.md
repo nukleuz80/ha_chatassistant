@@ -31,10 +31,6 @@ Ist unter *Konfigurieren → Transkription* **Gesprächsprotokolle speichern** a
 
 ## 4. KI-Funktionen (Zusammenfassungen & Protokoll-Assistent)
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/screenshot_history_ai_summary.svg" alt="Klingel-Historie mit Schnappschüssen und KI-Zusammenfassung" width="760">
-</div>
-
 ### Automatische KI-Gesprächszusammenfassung (seit v1.8)
 
 * Unter *Konfigurieren → 📞 Anrufe, Fernzugriff & Benachrichtigungen* lässt sich **KI-Gesprächszusammenfassung** aktivieren und ein beliebiger Home-Assistant-Conversation-Agent wählen (Home Assistant Assist, OpenAI, Google Gemini, Anthropic Claude, Ollama, LocalAI).

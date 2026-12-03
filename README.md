@@ -60,18 +60,10 @@
 
 ## 👥 House Conference & Intercom
 
-<div align="center">
-  <img src="images/screenshot_conference_grid.svg" alt="ChatAssistant House Conference Multi-Video Grid" width="800">
-</div>
-
 * **WebRTC Full-Mesh:** Group video calls between wall tablets, PCs, and smartphones without any central media server. The grid scales automatically (`1x1`, `1x2`, `2x2`, `3x2`).
 * **Door Release & Quick Actions:** With `door_entity` (`lock.*`, `button.*`, `switch.*`), unlock the door right from the video overlay via `🔓`. Tap `📸` to save a manual snapshot alongside automatic answer snapshots.
 * **Clean Call Bar:** Main bar with **Mute** (`M` key on PC, plus speaking-while-muted reminder), **Camera on/off**, **Flip camera**, **Door**, **Chat**, **`⋯`** (switch devices mid-call, subtitles, snapshot, invite friend), and **Hang up**.
 * **In-Call Chat Media:** Photos, videos, and voice messages (up to 3 minutes) inside the call chat (limits: 20 MB local, 8 MB partner/friend, 1.5 MB room; purged after 24 hours).
-
-<div align="center">
-  <img src="images/screenshot_door_call.svg" alt="Doorbell Video Call with Door Opener and Quick Actions" width="800">
-</div>
 
 → Full guide in the Wiki: [Local Intercom & House Conference](https://github.com/nukleuz80/ha_chatassistant/wiki/Local-Intercom-and-House-Conference)
 
@@ -81,10 +73,6 @@
 
 <div align="center">
   <img src="images/ha_start_friends.png" alt="ChatAssistant Start Tab with House Conference, Stations and Friends" width="800">
-</div>
-
-<div align="center">
-  <img src="images/screenshot_anonymous_room.svg" alt="Anonymous Room-Code and Magic Invite Dialog" width="800">
 </div>
 
 * **🤝 Friends (other Home Assistants, since v2.14.0):** Under **Friends → Add → Create invite code**, generate a single-use `CAF1.…` code (valid 24 hours, including a **QR code**). Once redeemed, both sides can call with one tap, see live reachability (`binary_sensor.…_online`), and invite friends as guests into **house conferences** via **`👤+`** (up to 3 simultaneously). Every friendship uses its own 256-bit secret.
@@ -143,10 +131,6 @@ Additionally, under *Configure → 📞 Calls, Remote Access & Notifications*, C
 
 ## 🎙️ Transcription, Transcripts & AI
 
-<div align="center">
-  <img src="images/screenshot_history_ai_summary.svg" alt="Call History with Snapshots and AI Summary Callout" width="800">
-</div>
-
 * **Live Captions (consent-based):** Tapping **Mitschreiben (`CC`)** asks the other side first. Speech-to-text uses Home Assistant (`stt.*`, e.g., Whisper or HA Cloud) or the browser (`auto | ha | browser | off`, overridable per card).
 * **Voice Message Transcription:** Incoming messenger voice messages can be transcribed automatically (or on demand via `📝 Text`) and cached in `.storage/chatassistant.transcripts` (latest 3000).
 * **Protokolle Tab & AI Assistant:** Call transcripts are saved to `/config/chatassistant/transcripts/` (max 200 files), downloadable as `.txt`, `.md`, or `.vtt`, and can be sent to any Home Assistant conversation agent (summary, tasks & dates, minutes with decisions, English translation, or custom prompt).
@@ -179,10 +163,6 @@ Additionally, under *Configure → 📞 Calls, Remote Access & Notifications*, C
 
 <div align="center">
   <img src="images/ha_settings_audio.png" alt="Microphone, Camera, Speaker and Ringtones in Home Assistant" width="420">
-</div>
-
-<div align="center">
-  <img src="images/screenshot_tile_layout.svg" alt="WashData and Bubble Card Pro Tile Layout" width="800">
 </div>
 
 > [!NOTE]

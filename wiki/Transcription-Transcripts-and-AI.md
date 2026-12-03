@@ -31,10 +31,6 @@ When **Save call transcripts** is enabled under *Configure → Transcription*:
 
 ## 4. AI Features (Call Summaries & Transcript Assistant)
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/screenshot_history_ai_summary.svg" alt="Call History with Snapshots and AI Summary Callout" width="760">
-</div>
-
 ### Automatic AI Call Summary (since v1.8)
 
 * Under *Configure → 📞 Calls, Remote Access & Notifications*, enable **AI call summary** and choose any Home Assistant conversation agent (Assist, OpenAI, Google Gemini, Anthropic Claude, Ollama, LocalAI).

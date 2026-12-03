@@ -46,10 +46,6 @@ The card's **Start** tab includes a **Friends** section (e.g., grandma or a budd
 
 ## Anonymous Room-Code & Magic Invite
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/screenshot_anonymous_room.svg" alt="Anonymous Room-Code and Magic Invite Dialog" width="760">
-</div>
-
 Room-Code connects two stations peer-to-peer globally **without** sharing personal Home Assistant URLs, IP addresses, or DynDNS domains and **without** router port forwarding.
 
 1. Open **⚙️ Settings → Room-Code** (or tap **"Raum-Code beitreten oder erstellen"** on the start page).

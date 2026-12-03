@@ -13,10 +13,6 @@ Lokale 1:1-Gespräche, Rundrufe, WebRTC Full-Mesh-Hauskonferenzen, Türöffner u
 
 ## Mehrteilnehmer-Hauskonferenz (WebRTC Full-Mesh)
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/screenshot_conference_grid.svg" alt="ChatAssistant Hauskonferenz Multi-Video-Grid" width="760">
-</div>
-
 Seit **v2.0** verbinden sich 2 bis 6+ Stationen im Haus direkt untereinander als **WebRTC Full-Mesh** (Ende-zu-Ende verschlüsselt mit DTLS-SRTP), ohne dass ein externer SFU- oder Media-Server nötig ist:
 
 | Teilnehmer | Grid-Layout |
@@ -39,10 +35,6 @@ In einer laufenden Konferenz kannst du über **`⋯ → 👤+ Freund einladen`**
 * Persönliche Freunde darf nur deren Besitzer einladen.
 
 ## Türöffner & Schnellantworten (`door_entity`)
-
-<div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/screenshot_door_call.svg" alt="Aktiver Tür-Videoanruf mit Türöffner und Schnellaktionen" width="760">
-</div>
 
 Hinterlegst du in der Kartenkonfiguration `door_entity`, erscheint in der Anrufleiste der Button **🔓**:
 
