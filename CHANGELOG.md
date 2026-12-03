@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.29.0] - 2026-12-03
+
+### 🎧 Device choice: microphone, camera, speaker
+* Under **⚙️ → Mikrofon & Ton** you pick, per device, which **microphone**, **camera** and **speaker** is used by default, e.g. a headset instead of the built-in microphone or Bluetooth headphones instead of the speaker. The choice applies to this browser on this device.
+* **Preview** with camera picture and level bar, **test tone** through the chosen speaker; the microphone test records with the chosen microphone.
+* **Switch during a call**: the new button in the call bar opens the device list. Microphone, camera and speaker switch without hanging up; the other side only notices the swap.
+* **Fallback**: if the chosen device is unplugged or busy, the card uses the default device and tells you. Unplugging a headset during a call continues with the default microphone.
+* **New device plugged in**: during a call the card shows "… erkannt – wechseln" (detected – switch); one tap is enough.
+* Speaker choice needs browser support (Chrome, Edge, Firefox); Safari on iPhone picks the output itself.
+
+---
+
 ## [2.28.0] - 2026-12-03
 
 ### 🔗 Your addresses

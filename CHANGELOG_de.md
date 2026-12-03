@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.29.0] - 2026-12-03
+
+### 🎧 Geräteauswahl: Mikrofon, Kamera, Lautsprecher
+* Unter **⚙️ → Mikrofon & Ton** wählst du für jedes Gerät, welches **Mikrofon**, welche **Kamera** und welcher **Lautsprecher** standardmäßig benutzt wird, etwa Headset statt eingebautem Mikrofon oder Bluetooth-Kopfhörer statt Lautsprecher. Die Wahl gilt für diesen Browser auf diesem Gerät.
+* **Vorschau** mit Kamerabild und Pegelbalken, **Testton** über den gewählten Lautsprecher; der Mikrofontest nimmt mit dem gewählten Mikrofon auf.
+* **Im Gespräch wechseln**: Der neue Knopf in der Anrufleiste öffnet die Geräteliste. Mikrofon, Kamera und Lautsprecher wechseln ohne Auflegen, das Gegenüber merkt nur den Tausch.
+* **Rückfall**: Ist das gewählte Gerät nicht angeschlossen oder belegt, nimmt die Karte das Standardgerät und sagt es dir. Wird ein Headset im Gespräch abgezogen, geht es mit dem Standard-Mikrofon weiter.
+* **Neues Gerät angesteckt**: Im Gespräch erscheint „… erkannt – wechseln“, ein Tipp genügt.
+* Lautsprecher-Wahl gibt es nur in Browsern, die das können (Chrome, Edge, Firefox); Safari auf dem iPhone legt den Ausgang selbst fest.
+
+---
+
 ## [2.28.0] - 2026-12-03
 
 ### 🔗 Deine Adressen

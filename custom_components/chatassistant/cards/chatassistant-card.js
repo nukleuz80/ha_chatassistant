@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.28.0
+ * Version: 2.29.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.28.0';
+const CA_VERSION = '2.29.0';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -1030,6 +1030,52 @@ class RoomSignalingClient {
 // ==========================================
 // 2c. AudioLoopbackTester (Microphone Quality Test)
 // ==========================================
+// ---------- Device choice (v2.29.0) ----------
+// Microphone, camera and speaker are remembered per device (browser storage).
+// Device ids are stable per site; the name is kept to find a device again
+// when the browser handed out a new id.
+const CA_DEV_KEYS = { audioinput: 'ca_dev_mic', videoinput: 'ca_dev_cam', audiooutput: 'ca_dev_out' };
+const CA_DEV_NAMES = { audioinput: 'Mikrofon', videoinput: 'Kamera', audiooutput: 'Lautsprecher' };
+
+function caDevicePref(kind) {
+  return safeGetStorage(CA_DEV_KEYS[kind], '') || '';
+}
+
+function caSetDevicePref(kind, id, label) {
+  safeSetStorage(CA_DEV_KEYS[kind], id || '');
+  safeSetStorage(`${CA_DEV_KEYS[kind]}_label`, id ? (label || '') : '');
+}
+
+async function caListDevices(kind) {
+  const media = navigator.mediaDevices;
+  if (!media || !media.enumerateDevices) return [];
+  try {
+    const all = await media.enumerateDevices();
+    // "default"/"communications" are only aliases of a real device
+    return all.filter((d) => d.kind === kind && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications');
+  } catch (err) {
+    return [];
+  }
+}
+
+/** The saved device for kind: {id, missing}; missing when it is not plugged in. */
+async function caResolveDevice(kind) {
+  const id = caDevicePref(kind);
+  if (!id) return { id: '', missing: false };
+  const list = await caListDevices(kind);
+  if (list.some((d) => d.deviceId === id)) return { id, missing: false };
+  const label = safeGetStorage(`${CA_DEV_KEYS[kind]}_label`, '');
+  const byName = label && list.find((d) => d.label === label);
+  if (byName) return { id: byName.deviceId, missing: false };
+  // Without permission the browser hides names and ids: just try it
+  if (!list.some((d) => d.label)) return { id, missing: false };
+  return { id: '', missing: true };
+}
+
+function caDeviceLabel(device, index) {
+  return (device && device.label) || `${CA_DEV_NAMES[device.kind] || 'Gerät'} ${index + 1}`;
+}
+
 class AudioLoopbackTester {
   constructor() {
     this._recorder = null;
@@ -1037,7 +1083,7 @@ class AudioLoopbackTester {
     this._audioEl = null;
   }
 
-  async record(seconds = 4, onTick = () => {}) {
+  async record(seconds = 4, onTick = () => {}, deviceId = '') {
     this.stop();
     this._chunks = [];
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -1045,7 +1091,7 @@ class AudioLoopbackTester {
         ? 'Ohne HTTPS gibt der Browser das Mikrofon nicht frei.'
         : 'Dieser Browser unterstützt keinen Mikrofonzugriff.');
     }
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: deviceId ? { deviceId: { exact: deviceId } } : true });
     this._recorder = new MediaRecorder(stream);
     this._recorder.ondataavailable = (e) => {
       if (e.data && e.data.size > 0) this._chunks.push(e.data);
@@ -1077,10 +1123,11 @@ class AudioLoopbackTester {
     });
   }
 
-  play(blob, onEnd = () => {}) {
+  play(blob, onEnd = () => {}, sinkId = '') {
     this.stop();
     const url = URL.createObjectURL(blob);
     this._audioEl = new Audio(url);
+    if (sinkId && this._audioEl.setSinkId) this._audioEl.setSinkId(sinkId).catch(() => {});
     this._audioEl.onended = () => {
       URL.revokeObjectURL(url);
       onEnd();
@@ -1156,6 +1203,18 @@ class WebRTCManager {
       } : false,
     };
 
+    // Chosen microphone and camera (v2.29.0). Chrome ignores an "ideal"
+    // deviceId, so ask for it exactly; the fallback below takes the default
+    // device when the chosen one is busy or gone.
+    const mic = await caResolveDevice('audioinput');
+    const cam = constraints.video ? await caResolveDevice('videoinput') : { id: '', missing: false };
+    if (mic.id) constraints.audio.deviceId = { exact: mic.id };
+    if (constraints.video && cam.id) {
+      constraints.video.deviceId = { exact: cam.id };
+      delete constraints.video.facingMode;
+    }
+    this.deviceFallback = [mic.missing && 'Mikrofon', cam.missing && 'Kamera'].filter(Boolean);
+
     // Without microphone/camera the station still joins and only listens
     // and watches (v2.9.2): no HTTPS, permission denied or no device.
     if (this._receiveOnly) return null;
@@ -1168,7 +1227,18 @@ class WebRTCManager {
       return null;
     }
     try {
-      this._localStream = await media.getUserMedia(constraints);
+      try {
+        this._localStream = await media.getUserMedia(constraints);
+      } catch (devErr) {
+        const pinned = constraints.audio.deviceId || (constraints.video && constraints.video.deviceId);
+        if (!pinned || (devErr && (devErr.name === 'NotAllowedError' || devErr.name === 'SecurityError'))) throw devErr;
+        // Chosen device busy or gone: take the default one instead
+        console.warn('[ChatAssistant] Chosen device failed, using default:', devErr);
+        if (constraints.audio.deviceId) { delete constraints.audio.deviceId; this.deviceFallback.push('Mikrofon'); }
+        if (constraints.video && constraints.video.deviceId) { delete constraints.video.deviceId; this.deviceFallback.push('Kamera'); }
+        this.deviceFallback = [...new Set(this.deviceFallback)];
+        this._localStream = await media.getUserMedia(constraints);
+      }
       this.mediaIssue = null;
       return this._localStream;
     } catch (err) {
@@ -1340,6 +1410,49 @@ class WebRTCManager {
       return;
     }
     await peer.pc.addIceCandidate(new RTCIceCandidate(candidateJson));
+  }
+
+  /** Device of the running microphone or camera track. */
+  currentDevice(kind) {
+    const stream = this._localStream;
+    const track = stream && (kind === 'audioinput' ? stream.getAudioTracks()[0] : stream.getVideoTracks()[0]);
+    if (!track) return '';
+    const settings = track.getSettings ? track.getSettings() : {};
+    return settings.deviceId || '';
+  }
+
+  /** Swap microphone or camera during a call without a new offer (v2.29.0). */
+  async switchDevice(kind, deviceId) {
+    const stream = this._localStream;
+    if (!stream) return false;
+    const isAudio = kind === 'audioinput';
+    const old = isAudio ? stream.getAudioTracks()[0] : stream.getVideoTracks()[0];
+    if (!isAudio && !old) return false; // audio call: no camera to swap
+    const dsp = this._dspConfig || {};
+    const pick = deviceId ? { deviceId: { exact: deviceId } } : {};
+    const constraints = isAudio
+      ? { audio: { echoCancellation: dsp.echoCancellation !== false, noiseSuppression: dsp.noiseSuppression !== false, autoGainControl: dsp.autoGainControl !== false, ...pick } }
+      : { video: { width: { ideal: 1280 }, height: { ideal: 720 }, ...(deviceId ? pick : { facingMode: 'user' }) } };
+    let fresh;
+    try {
+      fresh = (await navigator.mediaDevices.getUserMedia(constraints)).getTracks()[0];
+    } catch (err) {
+      // Some cameras and headsets open only once: free the old one and retry
+      if (!old || (err && err.name !== 'NotReadableError' && err.name !== 'AbortError')) throw err;
+      old.stop();
+      fresh = (await navigator.mediaDevices.getUserMedia(constraints)).getTracks()[0];
+    }
+    if (old) fresh.enabled = old.enabled;
+    for (const peer of this._peers.values()) {
+      const sender = peer.pc.getSenders().find((x) => x.track && x.track.kind === fresh.kind);
+      if (sender) await sender.replaceTrack(fresh);
+    }
+    if (old) {
+      stream.removeTrack(old);
+      old.stop();
+    }
+    stream.addTrack(fresh);
+    return true;
   }
 
   toggleMicrophone(mute) {
@@ -2373,6 +2486,7 @@ class ChatAssistantCard extends HTMLElement {
 
     this._myNabuUrl = '';
     this._myAddresses = null;
+    this._knownDevices = null;
     this._remoteEnabled = false;
     this._remoteName = '';
 
@@ -2497,11 +2611,21 @@ class ChatAssistantCard extends HTMLElement {
       };
     }
     window.addEventListener('keydown', this._onMuteKey, true);
+    // Headset plugged in or pulled out (v2.29.0)
+    if (!this._onDeviceChange) this._onDeviceChange = () => this._handleDeviceChange();
+    if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+      navigator.mediaDevices.addEventListener('devicechange', this._onDeviceChange);
+      this._snapshotDevices();
+    }
   }
 
   disconnectedCallback() {
     if (this._onLocationChanged) window.removeEventListener('location-changed', this._onLocationChanged);
     if (this._onMuteKey) window.removeEventListener('keydown', this._onMuteKey, true);
+    if (this._onDeviceChange && navigator.mediaDevices && navigator.mediaDevices.removeEventListener) {
+      navigator.mediaDevices.removeEventListener('devicechange', this._onDeviceChange);
+    }
+    this._stopDevicePreview();
     // Card removed (view change, dashboard edit): release camera, sockets,
     // ringtone and the backend subscription.
     if (!this._modulesReady) return;
@@ -3173,6 +3297,7 @@ class ChatAssistantCard extends HTMLElement {
       };
       await this._webrtc.initialize(callMode, dspConfig);
       this._refreshMediaNotice();
+      this._noteDeviceFallback();
       const offer = await this._webrtc.createOffer();
       if (isRoom) {
         if (!this._roomClient) throw new Error('Raum-Verbindung nicht aktiv');
@@ -3234,6 +3359,7 @@ class ChatAssistantCard extends HTMLElement {
       };
       await this._webrtc.initialize(acceptedMode, dspConfig);
       this._refreshMediaNotice();
+      this._noteDeviceFallback();
       const answer = await this._webrtc.handleOfferAndCreateAnswer(this._pendingOffer);
       if (this._call.is_room && this._roomClient) {
         this._roomClient.sendSignal('ANSWER', {
@@ -3452,6 +3578,7 @@ class ChatAssistantCard extends HTMLElement {
         autoGainControl: this._audioAutoGain,
       };
       await this._webrtc.acquireLocalStream('video', dspConfig);
+      this._noteDeviceFallback();
       this._refreshMediaNotice();
       this._resetTranscriptConsent();
       this._bindMediaElements();
@@ -3499,6 +3626,7 @@ class ChatAssistantCard extends HTMLElement {
       const peerId = event.caller_id;
       const peerName = event.caller_name || peerId;
       await this._webrtc.acquireLocalStream('video', dspConfig);
+      this._noteDeviceFallback();
       this._refreshMediaNotice();
       const answer = await this._webrtc.handleOfferAndCreateAnswer(peerId, event.sdp, peerName);
       if (this._signaling) {
@@ -4080,6 +4208,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _bindMediaElements() {
+    this._applySink();
     if (this._isConference) {
       const localVideo = this.shadowRoot.getElementById('localVideo');
       if (localVideo && this._webrtc && this._webrtc._localStream) {
@@ -4584,6 +4713,255 @@ class ChatAssistantCard extends HTMLElement {
     clearInterval(watch.timer);
     try { watch.probe.stop(); } catch (err) { /* already stopped */ }
     watch.ctx.close().catch(() => {});
+  }
+
+  // ---------- Device choice (v2.29.0) ----------
+  async _snapshotDevices() {
+    const all = [...await caListDevices('audioinput'), ...await caListDevices('videoinput'), ...await caListDevices('audiooutput')];
+    const before = this._knownDevices;
+    this._knownDevices = new Map(all.map((d) => [`${d.kind}|${d.deviceId}`, d]));
+    if (!before) return [];
+    return all.filter((d) => !before.has(`${d.kind}|${d.deviceId}`));
+  }
+
+  async _handleDeviceChange() {
+    const added = await this._snapshotDevices();
+    if (this._isAudioModalOpen) this._fillDeviceSelects();
+    if (!this._call || this._call.state !== 'connected' || !this._webrtc) return;
+    const stream = this._webrtc._localStream;
+    const mic = stream && stream.getAudioTracks()[0];
+    if (mic && mic.readyState === 'ended') {
+      // The microphone in use is gone (headset pulled): back to the default one
+      try {
+        await this._switchDevice('audioinput', '', '', false);
+        caToast(this.shadowRoot, 'Mikrofon getrennt – jetzt das Standard-Mikrofon', 'info');
+      } catch (err) {
+        caToast(this.shadowRoot, 'Kein Mikrofon mehr verfügbar', 'error');
+      }
+      return;
+    }
+    const fresh = added.find((d) => d.kind === 'audioinput' && d.label) || added.find((d) => d.kind === 'videoinput' && d.label && stream && stream.getVideoTracks().length);
+    if (fresh) this._offerDevice(fresh);
+  }
+
+  _offerDevice(device) {
+    const box = this.shadowRoot && this.shadowRoot.querySelector('.ca-mute-tags');
+    if (!box) return;
+    box.querySelectorAll('.ca-dev-offer').forEach((b) => b.remove());
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'ca-dev-offer';
+    const icon = device.kind === 'videoinput' ? 'mdi:webcam' : 'mdi:headset';
+    btn.innerHTML = `<ha-icon icon="${icon}"></ha-icon> ${this._escape(device.label)} erkannt – wechseln`;
+    btn.onclick = async (ev) => {
+      ev.stopPropagation();
+      btn.remove();
+      await this._switchDevice(device.kind, device.deviceId, device.label);
+    };
+    box.appendChild(btn);
+    setTimeout(() => btn.remove(), 10000);
+  }
+
+  /** Switch during a call; the choice becomes the default of this device. */
+  async _switchDevice(kind, deviceId, label = '', remember = true) {
+    if (kind === 'audiooutput') {
+      if (remember) caSetDevicePref(kind, deviceId, label);
+      this._applySink();
+      return;
+    }
+    if (!this._webrtc) return;
+    try {
+      const ok = await this._webrtc.switchDevice(kind, deviceId);
+      if (!ok) return;
+    } catch (err) {
+      console.warn('[ChatAssistant] Device switch failed:', err);
+      caToast(this.shadowRoot, `${CA_DEV_NAMES[kind]} lässt sich nicht öffnen${err && err.name === 'NotReadableError' ? ' (von einer anderen App belegt?)' : ''}`, 'error');
+      return;
+    }
+    if (remember) caSetDevicePref(kind, deviceId, label);
+    const localVideo = this.shadowRoot.getElementById('localVideo');
+    if (localVideo && this._webrtc._localStream) {
+      localVideo.srcObject = this._webrtc._localStream;
+      localVideo.play().catch(() => {});
+    }
+    if (kind === 'audioinput') {
+      if (this._transcription && this._transcription._running) this._startTranscription();
+      if (this._isMuted) this._startMuteWatch();
+    }
+    if (label) caToast(this.shadowRoot, `${CA_DEV_NAMES[kind]}: ${label}`, 'info');
+  }
+
+  /** Remote sound to the chosen speaker or headset (Chrome, Edge, Firefox). */
+  _applySink() {
+    const sink = caDevicePref('audiooutput');
+    if (!this.shadowRoot) return;
+    this.shadowRoot.querySelectorAll('video:not(#localVideo), audio').forEach((el) => {
+      if (el.setSinkId && el.sinkId !== sink) el.setSinkId(sink).catch(() => {});
+    });
+  }
+
+  _noteDeviceFallback() {
+    const missing = this._webrtc && this._webrtc.deviceFallback;
+    if (missing && missing.length) {
+      caToast(this.shadowRoot, `${missing.join(' und ')} nicht angeschlossen – Standardgerät wird benutzt`, 'info', 8000);
+    }
+  }
+
+  _devBtnHtml() {
+    return `<button class="circle-btn" id="btnDevices" title="Mikrofon, Kamera, Lautsprecher wechseln" aria-label="Mikrofon, Kamera, Lautsprecher wechseln" aria-haspopup="true"><ha-icon icon="mdi:tune-variant"></ha-icon></button>`;
+  }
+
+  async _toggleDeviceMenu() {
+    const root = this.shadowRoot;
+    const open = root.querySelector('.ca-dev-menu');
+    if (open) { open.remove(); return; }
+    const stage = root.querySelector('.stage');
+    if (!stage || !this._webrtc) return;
+    const stream = this._webrtc._localStream;
+    const kinds = ['audioinput'];
+    if (stream && stream.getVideoTracks().length) kinds.push('videoinput');
+    if ('setSinkId' in HTMLMediaElement.prototype) kinds.push('audiooutput');
+    const menu = document.createElement('div');
+    menu.className = 'ca-dev-menu';
+    menu.setAttribute('role', 'menu');
+    let html = '';
+    for (const kind of kinds) {
+      const list = await caListDevices(kind);
+      let current = kind === 'audiooutput' ? caDevicePref(kind) : this._webrtc.currentDevice(kind);
+      if (current && !list.some((d) => d.deviceId === current)) {
+        // "default" alias: mark the real device behind it (same groupId)
+        const all = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+        const alias = all.find((d) => d.kind === kind && d.deviceId === current);
+        const real = alias && alias.groupId && list.find((d) => d.groupId === alias.groupId);
+        if (real) current = real.deviceId;
+      }
+      const items = kind === 'audiooutput' ? [{ deviceId: '', label: 'Standard des Systems', kind }, ...list] : list;
+      if (!items.length) continue;
+      html += `<div class="ca-dev-head">${CA_DEV_NAMES[kind]}</div>`;
+      html += items.map((d, i) => {
+        const on = d.deviceId === current;
+        return `<button type="button" role="menuitemradio" aria-checked="${on}" class="ca-dev-item${on ? ' on' : ''}" data-kind="${kind}" data-id="${this._escape(d.deviceId)}" data-label="${this._escape(d.label || '')}"><ha-icon icon="${on ? 'mdi:check' : 'mdi:blank'}"></ha-icon><span>${this._escape(d.deviceId ? caDeviceLabel(d, kind === 'audiooutput' ? i - 1 : i) : d.label)}</span></button>`;
+      }).join('');
+    }
+    menu.innerHTML = html || '<div class="ca-dev-head">Keine Geräte gefunden</div>';
+    menu.querySelectorAll('.ca-dev-item').forEach((btn) => {
+      btn.onclick = async (ev) => {
+        ev.stopPropagation();
+        menu.remove();
+        await this._switchDevice(btn.dataset.kind, btn.dataset.id, btn.dataset.label);
+      };
+    });
+    stage.appendChild(menu);
+    const first = menu.querySelector('.ca-dev-item.on') || menu.querySelector('.ca-dev-item');
+    if (first) first.focus();
+    // Fade the bottom edge while more entries are below
+    const fade = () => menu.classList.toggle('more', menu.scrollTop + menu.clientHeight < menu.scrollHeight - 4);
+    menu.addEventListener('scroll', fade, { passive: true });
+    requestAnimationFrame(fade);
+    // Tap elsewhere or Escape closes it
+    const close = () => { menu.remove(); root.removeEventListener('click', close); };
+    setTimeout(() => root.addEventListener('click', close), 0);
+    menu.addEventListener('click', (ev) => ev.stopPropagation());
+    menu.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { close(); const b = root.getElementById('btnDevices'); if (b) b.focus(); } });
+  }
+
+  // Device lists in "Mikrofon & Ton"
+  async _fillDeviceSelects() {
+    const root = this.shadowRoot;
+    let anyLabel = false;
+    for (const [kind, id] of [['audioinput', 'selMic'], ['videoinput', 'selCam'], ['audiooutput', 'selOut']]) {
+      const sel = root.getElementById(id);
+      if (!sel) continue;
+      const list = await caListDevices(kind);
+      if (list.some((d) => d.label)) anyLabel = true;
+      const pref = sel.dataset.touched ? sel.value : (await caResolveDevice(kind)).id;
+      const saved = caDevicePref(kind);
+      const missing = saved && !list.some((d) => d.deviceId === pref) && list.some((d) => d.label);
+      sel.innerHTML = `<option value="">Standard des Systems</option>`
+        + list.map((d, i) => `<option value="${this._escape(d.deviceId)}"${d.deviceId === pref ? ' selected' : ''}>${this._escape(caDeviceLabel(d, i))}</option>`).join('')
+        + (missing ? `<option value="${this._escape(saved)}" selected>${this._escape(safeGetStorage(`${CA_DEV_KEYS[kind]}_label`, '') || 'Gespeichertes Gerät')} (nicht angeschlossen)</option>` : '');
+    }
+    const hint = root.getElementById('devLabelHint');
+    if (hint) hint.hidden = anyLabel;
+    const outRow = root.getElementById('devOutRow');
+    if (outRow && !('setSinkId' in HTMLMediaElement.prototype)) outRow.hidden = true;
+  }
+
+  async _startDevicePreview() {
+    this._stopDevicePreview();
+    const gen = (this._devPreviewGen = (this._devPreviewGen || 0) + 1);
+    const root = this.shadowRoot;
+    const mic = root.getElementById('selMic');
+    const cam = root.getElementById('selCam');
+    const status = root.getElementById('devPreviewStatus');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: mic && mic.value ? { deviceId: { exact: mic.value } } : true,
+        video: cam && cam.value ? { deviceId: { exact: cam.value } } : { facingMode: 'user' },
+      }).catch(() => navigator.mediaDevices.getUserMedia({ audio: mic && mic.value ? { deviceId: { exact: mic.value } } : true }));
+      // Saved, closed or restarted meanwhile: drop this stream
+      if (gen !== this._devPreviewGen || !this._isAudioModalOpen) { stream.getTracks().forEach((t) => t.stop()); return; }
+      const video = root.getElementById('devPreviewVideo');
+      if (video) { video.srcObject = stream; video.hidden = !stream.getVideoTracks().length; video.play().catch(() => {}); }
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 512;
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      const buf = new Uint8Array(analyser.fftSize);
+      const timer = setInterval(() => {
+        analyser.getByteTimeDomainData(buf);
+        let peak = 0;
+        for (const v of buf) peak = Math.max(peak, Math.abs(v - 128) / 128);
+        const bar = root.getElementById('devLevel');
+        if (bar) bar.style.width = `${Math.min(100, Math.round(peak * 160))}%`;
+      }, 80);
+      this._devPreview = { stream, ctx, timer };
+      if (status) status.textContent = 'Sprich etwas – der Balken zeigt den Pegel.';
+      const btn = root.getElementById('btnDevPreview');
+      if (btn) btn.innerHTML = '<ha-icon icon="mdi:stop"></ha-icon> Vorschau beenden';
+      this._fillDeviceSelects(); // names show up after the first permission
+    } catch (err) {
+      if (status) status.textContent = window.isSecureContext === false
+        ? 'Ohne HTTPS gibt der Browser Mikrofon und Kamera nicht frei.'
+        : `Gerät lässt sich nicht öffnen: ${(err && err.message) || err}`;
+    }
+  }
+
+  _stopDevicePreview() {
+    this._devPreviewGen = (this._devPreviewGen || 0) + 1;
+    const p = this._devPreview;
+    if (!p) return;
+    this._devPreview = null;
+    clearInterval(p.timer);
+    p.stream.getTracks().forEach((t) => t.stop());
+    p.ctx.close().catch(() => {});
+    const root = this.shadowRoot;
+    const btn = root && root.getElementById('btnDevPreview');
+    if (btn) btn.innerHTML = '<ha-icon icon="mdi:play"></ha-icon> Vorschau';
+    const bar = root && root.getElementById('devLevel');
+    if (bar) bar.style.width = '0%';
+  }
+
+  _playTestTone() {
+    const sel = this.shadowRoot.getElementById('selOut');
+    const sink = sel ? sel.value : '';
+    // Short two-tone chime as a WAV, so it can go to the chosen output
+    const rate = 22050;
+    const len = Math.round(rate * 0.6);
+    const data = new Int16Array(len);
+    for (let i = 0; i < len; i++) {
+      const t = i / rate;
+      const f = t < 0.3 ? 660 : 880;
+      data[i] = Math.round(Math.sin(2 * Math.PI * f * t) * 9000 * Math.min(1, (0.6 - t) * 10));
+    }
+    const header = new DataView(new ArrayBuffer(44));
+    const w = (o, str) => { for (let i = 0; i < str.length; i++) header.setUint8(o + i, str.charCodeAt(i)); };
+    w(0, 'RIFF'); header.setUint32(4, 36 + len * 2, true); w(8, 'WAVEfmt ');
+    header.setUint32(16, 16, true); header.setUint16(20, 1, true); header.setUint16(22, 1, true);
+    header.setUint32(24, rate, true); header.setUint32(28, rate * 2, true); header.setUint16(32, 2, true);
+    header.setUint16(34, 16, true); w(36, 'data'); header.setUint32(40, len * 2, true);
+    const blob = new Blob([header, data], { type: 'audio/wav' });
+    this._loopback.play(blob, () => {}, sink);
   }
 
   _showMutedSpeakingHint() {
@@ -5499,6 +5877,29 @@ class ChatAssistantCard extends HTMLElement {
             font-weight: 600;
             box-shadow: 0 0 0 10px rgba(255, 255, 255, 0.06), 0 0 0 22px rgba(255, 255, 255, 0.03);
           }
+          .ca-dev-box { display: flex; flex-direction: column; gap: 8px; background: var(--ca-surface-2); border: 1px solid var(--ca-border); border-radius: 12px; padding: 12px; }
+          .ca-dev-row { display: grid; grid-template-columns: 22px 92px 1fr; align-items: center; gap: 8px; font-size: 0.85rem; font-weight: 600; }
+          .ca-dev-row[hidden] { display: none; }
+          .ca-dev-select { min-width: 0; width: 100%; min-height: 40px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--ca-border); background: var(--card-background-color); color: var(--primary-text-color); font: inherit; font-weight: 400; }
+          .ca-dev-hint { font-size: 0.75rem; color: var(--ca-subtext); }
+          .ca-dev-hint[hidden] { display: none; }
+          .ca-dev-preview { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+          .ca-dev-preview video { width: 100%; max-width: 260px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; background: #000; transform: scaleX(-1); }
+          .ca-dev-preview video[hidden] { display: none; }
+          .ca-dev-level { width: 100%; height: 8px; border-radius: 4px; background: var(--ca-border); overflow: hidden; }
+          .ca-dev-level > div { width: 0%; height: 100%; background: var(--ca-green, #22c55e); transition: width 80ms linear; }
+          .ca-dev-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+          @media (max-width: 420px) { .ca-dev-row { grid-template-columns: 22px 1fr; } .ca-dev-row .ca-dev-select { grid-column: 1 / -1; } }
+          .ca-dev-menu { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 8; width: min(320px, calc(100% - 24px)); max-height: calc(100% - 110px); overflow-y: auto; padding: 6px; border-radius: 14px; background: rgba(20, 20, 24, 0.94); backdrop-filter: blur(10px); color: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
+          .ca-dev-head { padding: 8px 10px 4px; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; }
+          .ca-dev-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px 10px; border: none; border-radius: 10px; background: transparent; color: inherit; font: inherit; font-size: 0.85rem; text-align: left; cursor: pointer; --mdc-icon-size: 18px; }
+          .ca-dev-item:hover, .ca-dev-item:focus-visible { background: rgba(255, 255, 255, 0.12); outline: none; }
+          .ca-dev-item.on { font-weight: 700; }
+          .stage .ca-dev-item { justify-content: flex-start; }
+          .ca-dev-item:not(.on) ha-icon { visibility: hidden; }
+          @media (pointer: fine) { .ca-dev-item { min-height: 34px; } }
+          .ca-dev-menu.more { -webkit-mask-image: linear-gradient(#000 calc(100% - 36px), transparent); mask-image: linear-gradient(#000 calc(100% - 36px), transparent); }
+          .ca-dev-offer { pointer-events: auto; cursor: pointer; min-height: 40px; display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; border: none; background: rgba(37, 99, 235, 0.92); color: #fff; font: inherit; font-size: 13px; font-weight: 600; --mdc-icon-size: 16px; }
           .ca-addr-src { color: var(--secondary-text-color); font-weight: 400; }
           .ca-addr-url { word-break: break-all; }
           .ca-addr-note { text-transform: none; letter-spacing: normal; display: inline-flex; align-items: center; gap: 4px; font-weight: 400; color: var(--secondary-text-color); --mdc-icon-size: 14px; }
@@ -7366,7 +7767,23 @@ class ChatAssistantCard extends HTMLElement {
                 <button id="btnCloseAudioModal" class="modal-close" title="Schließen" aria-label="Schließen"><ha-icon icon="mdi:close"></ha-icon></button>
               </div>
               <div class="modal-desc">
-                Passe die WebRTC-Audioverarbeitung für Wandtablets oder Laptops an und teste dein Mikrofon mit einer 4-Sekunden-Echoprobe.
+                Wähle Mikrofon, Kamera und Lautsprecher für dieses Gerät, passe die Audioverarbeitung an und teste dein Mikrofon.
+              </div>
+
+              <div class="ca-dev-box">
+                <label class="ca-dev-row"><ha-icon icon="mdi:microphone"></ha-icon><span>Mikrofon</span><select id="selMic" class="ca-dev-select"><option value="">Standard des Systems</option></select></label>
+                <label class="ca-dev-row"><ha-icon icon="mdi:webcam"></ha-icon><span>Kamera</span><select id="selCam" class="ca-dev-select"><option value="">Standard des Systems</option></select></label>
+                <label class="ca-dev-row" id="devOutRow"><ha-icon icon="mdi:headphones"></ha-icon><span>Lautsprecher</span><select id="selOut" class="ca-dev-select"><option value="">Standard des Systems</option></select></label>
+                <div class="ca-dev-hint" id="devLabelHint" hidden>Gerätenamen zeigt der Browser erst nach der Freigabe: tippe auf „Vorschau“.</div>
+                <div class="ca-dev-preview">
+                  <video id="devPreviewVideo" autoplay playsinline muted hidden></video>
+                  <div class="ca-dev-level" aria-hidden="true"><div id="devLevel"></div></div>
+                  <div class="ca-dev-actions">
+                    <button type="button" class="chip-btn" id="btnDevPreview"><ha-icon icon="mdi:play"></ha-icon> Vorschau</button>
+                    <button type="button" class="chip-btn" id="btnTestTone"><ha-icon icon="mdi:volume-high"></ha-icon> Testton</button>
+                  </div>
+                  <div class="ca-dev-hint" id="devPreviewStatus" role="status"></div>
+                </div>
               </div>
 
               <div style="display: flex; flex-direction: column; gap: 6px;">
@@ -7674,9 +8091,26 @@ class ChatAssistantCard extends HTMLElement {
       if (btnCloseAudio) {
         btnCloseAudio.onclick = () => {
           this._loopback.stop();
+          this._stopDevicePreview();
           this._isAudioModalOpen = false;
           this._updateView();
         };
+      }
+
+      if (this._isAudioModalOpen) {
+        this._fillDeviceSelects();
+        this.shadowRoot.querySelectorAll('.ca-dev-select').forEach((sel) => {
+          sel.onchange = () => {
+            sel.dataset.touched = '1';
+            if (this._devPreview && sel.id !== 'selOut') this._startDevicePreview();
+          };
+        });
+        const btnPrev = this.shadowRoot.getElementById('btnDevPreview');
+        if (btnPrev) btnPrev.onclick = () => (this._devPreview ? this._stopDevicePreview() : this._startDevicePreview());
+        const btnTone = this.shadowRoot.getElementById('btnTestTone');
+        if (btnTone) btnTone.onclick = () => this._playTestTone();
+      } else {
+        this._stopDevicePreview();
       }
 
       const btnStartLoopback = this.shadowRoot.getElementById('btnStartLoopback');
@@ -7685,14 +8119,17 @@ class ChatAssistantCard extends HTMLElement {
           btnStartLoopback.disabled = true;
           const statusEl = this.shadowRoot.getElementById('loopbackStatusText');
           try {
+            const micSel = this.shadowRoot.getElementById('selMic');
+            const outSel = this.shadowRoot.getElementById('selOut');
+            this._stopDevicePreview(); // some headsets open only once
             const blob = await this._loopback.record(4, (sec) => {
               if (statusEl) statusEl.innerText = `Aufnahme läuft … bitte sprechen (${sec} s)`;
-            });
+            }, micSel ? micSel.value : '');
             if (statusEl) statusEl.innerText = 'Deine Stimme wird abgespielt …';
             this._loopback.play(blob, () => {
               if (statusEl) statusEl.innerText = 'Test fertig. Klang alles sauber?';
               btnStartLoopback.disabled = false;
-            });
+            }, outSel ? outSel.value : '');
           } catch (err) {
             if (statusEl) statusEl.innerText = `Fehler: ${err.message}`;
             btnStartLoopback.disabled = false;
@@ -7704,6 +8141,13 @@ class ChatAssistantCard extends HTMLElement {
       if (btnSaveAudio) {
         btnSaveAudio.onclick = () => {
           this._loopback.stop();
+          this._stopDevicePreview();
+          for (const [kind, id] of [['audioinput', 'selMic'], ['videoinput', 'selCam'], ['audiooutput', 'selOut']]) {
+            const sel = this.shadowRoot.getElementById(id);
+            if (!sel || (!sel.dataset.touched && sel.value === (caDevicePref(kind) || ''))) continue;
+            const opt = sel.selectedOptions[0];
+            caSetDevicePref(kind, sel.value, opt ? opt.textContent.replace(/ \(nicht angeschlossen\)$/, '') : '');
+          }
           const checkAec = this.shadowRoot.getElementById('checkAec');
           const checkNs = this.shadowRoot.getElementById('checkNs');
           const checkAgc = this.shadowRoot.getElementById('checkAgc');
@@ -7794,6 +8238,7 @@ class ChatAssistantCard extends HTMLElement {
 
             <div class="action-bar">
               ${this._muteBtnHtml()}
+              ${this._devBtnHtml()}
               ${this._cameraBtnHtml()}
               ${this._txBtnHtml()}
               <button class="circle-btn" id="btnSnapshot" title="Schnappschuss aufnehmen & archivieren" aria-label="Schnappschuss aufnehmen & archivieren"><ha-icon icon="mdi:camera-iris"></ha-icon></button>
@@ -7843,6 +8288,7 @@ class ChatAssistantCard extends HTMLElement {
 
             <div class="action-bar">
               ${this._muteBtnHtml()}
+              ${this._devBtnHtml()}
               ${this._txBtnHtml()}
               ${this._call.mode === 'video' ? `
                 ${this._cameraBtnHtml()}
@@ -7884,6 +8330,8 @@ class ChatAssistantCard extends HTMLElement {
       this._renderTxUi();
       const muteBtn = this.shadowRoot.getElementById('btnMute');
       if (muteBtn) muteBtn.onclick = () => this._toggleMute();
+      const devBtn = this.shadowRoot.getElementById('btnDevices');
+      if (devBtn) devBtn.onclick = (ev) => { ev.stopPropagation(); this._toggleDeviceMenu(); };
       const camBtn = this.shadowRoot.getElementById('btnCamera');
       if (camBtn) camBtn.onclick = () => this._toggleVideo();
       const snapBtnCall = this.shadowRoot.getElementById('btnSnapshot');
@@ -10299,7 +10747,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.28.0 geladen ',
+    '%c CHATASSISTANT %c v2.29.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );
