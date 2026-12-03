@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.33.0
+ * Version: 2.33.1
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.33.0';
+const CA_VERSION = '2.33.1';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -2625,11 +2625,18 @@ class CaPhoneClient {
     this._version = version;
     this._stopped = false;
     clearTimeout(this._retryTimer);
+    this._retryTimer = null;
+    this._watch();
     let config;
+    this._starting = true;
     try {
       config = await this._hass.callWS({ type: 'chatassistant/phone/config' });
-    } catch (_err) {
-      return; // older backend: no landline
+    } catch (err) {
+      // Older backend: no landline, stop asking. No connection: _watch() tries again
+      if (err && err.code === 'unknown_command') this.config = { enabled: false };
+      return;
+    } finally {
+      this._starting = false;
     }
     this.config = config;
     this._onState();
@@ -2655,8 +2662,10 @@ class CaPhoneClient {
       register: true,
       register_expires: 300,
       session_timers: false,
-      connection_recovery_min_interval: 600,
-      connection_recovery_max_interval: 600,
+      // JsSIP must never reconnect on its own: it would reuse the expired
+      // signed path (401 in a loop, v2.33.1). _restartLater() fetches a new one.
+      connection_recovery_min_interval: 86400,
+      connection_recovery_max_interval: 86400,
       user_agent: 'ChatAssistant',
     });
     this._ua = ua;
@@ -2668,8 +2677,39 @@ class CaPhoneClient {
     ua.start();
   }
 
+  /**
+   * Back in the foreground (iOS app, sleeping tablet) or every minute: not
+   * registered and nothing pending -> log in again with a fresh path (v2.33.1).
+   */
+  _watch() {
+    if (this._watchTimer) return;
+    const check = () => {
+      if (this._stopped || this._session || this.registered || this._starting) return;
+      if (this._retryTimer && document.visibilityState !== 'visible') return;
+      if (this.config && !this.config.enabled) return;
+      clearTimeout(this._retryTimer);
+      this._retryTimer = null;
+      this._retry = 0;
+      const ua = this._ua;
+      this._ua = null;
+      if (ua) { try { ua.stop(); } catch (_err) { /* gone */ } try { if (ua._transport) ua._transport.disconnect(); } catch (_err) { /* gone */ } }
+      this.start(this._version);
+    };
+    this._onVisible = () => { if (document.visibilityState === 'visible') setTimeout(check, 1500); };
+    document.addEventListener('visibilitychange', this._onVisible);
+    window.addEventListener('online', this._onVisible);
+    this._watchTimer = setInterval(check, 60000);
+  }
+
   stop() {
     this._stopped = true;
+    clearInterval(this._watchTimer);
+    this._watchTimer = null;
+    if (this._onVisible) {
+      document.removeEventListener('visibilitychange', this._onVisible);
+      window.removeEventListener('online', this._onVisible);
+      this._onVisible = null;
+    }
     clearTimeout(this._retryTimer);
     this.hangup();
     if (this._ua) {
@@ -2682,10 +2722,14 @@ class CaPhoneClient {
   /** Signed path expired or the app restarted: new config, new UA. */
   _restartLater() {
     if (this._stopped || this._retryTimer) return;
-    if (this._session) return; // never during a call
+    if (this._session) return; // never during a call; _watch() picks it up afterwards
     const ua = this._ua;
     this._ua = null;
-    if (ua) { try { ua.stop(); } catch (_err) { /* gone */ } }
+    if (ua) {
+      try { ua.stop(); } catch (_err) { /* gone */ }
+      // stop() waits for the un-REGISTER, which cannot leave anymore: close now
+      try { if (ua._transport) ua._transport.disconnect(); } catch (_err) { /* gone */ }
+    }
     const wait = CA_PHONE_RETRY_MS[Math.min(this._retry, CA_PHONE_RETRY_MS.length - 1)];
     this._retry += 1;
     this._retryTimer = setTimeout(() => { this._retryTimer = null; this.start(this._version); }, wait);
@@ -11646,7 +11690,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.33.0 geladen ',
+    '%c CHATASSISTANT %c v2.33.1 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.33.1] - 2026-12-03
+
+### 🐛 Landline: the card reconnects again
+* After a dropped connection (e.g. the iPhone app in the background) the **Telefon** tab stayed at "Verbindet …" and calling out no longer worked. The card kept retrying with an expired login. Now it fetches a fresh one when the app is back in the foreground, when the network returns, and otherwise within a minute.
+
+---
+
 ## [2.33.0] - 2026-12-03
 
 ### 📒 FRITZ!Box phone book

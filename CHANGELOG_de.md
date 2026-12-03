@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.33.1] - 2026-12-03
+
+### 🐛 Festnetz: Karte verbindet sich wieder
+* Nach einem Verbindungsabbruch (z. B. die iPhone-App im Hintergrund) blieb der Reiter **Telefon** bei „Verbindet …“, rausrufen ging nicht mehr. Die Karte versuchte es mit einer abgelaufenen Anmeldung immer wieder. Jetzt holt sie sich jedes Mal eine frische, sobald die App wieder im Vordergrund ist, das Netz zurück ist und sonst spätestens nach einer Minute.
+
+---
+
 ## [2.33.0] - 2026-12-03
 
 ### 📒 FRITZ!Box-Telefonbuch
