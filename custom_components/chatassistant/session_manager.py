@@ -41,6 +41,7 @@ from .const import (
     CONF_CF_CLIENT_ID,
     CONF_CF_CLIENT_SECRET,
     CONF_CONVERSATION_AGENT,
+    CONF_MY_EXTRA_URLS,
     CONF_MY_NABU_URL,
     CONF_NOTIFY_SERVICE,
     CONF_PUSH_EVENTS,
@@ -161,6 +162,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.remote_url: str = ""
         self.shared_secret: str = ""
         self.my_nabu_url: str = ""
+        self.my_extra_urls: str = ""
         self.room_id: str = ""
         self.room_name: str = "Kumpel (Raum)"
         self.notify_service: str = ""
@@ -233,6 +235,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.remote_url = (options.get(CONF_REMOTE_URL) or "").strip().rstrip("/")
         self.shared_secret = (options.get(CONF_SHARED_SECRET) or "").strip()
         self.my_nabu_url = (options.get(CONF_MY_NABU_URL) or "").strip().rstrip("/")
+        self.my_extra_urls = str(options.get(CONF_MY_EXTRA_URLS) or "")
         self.room_id = (options.get(CONF_ROOM_ID) or "").strip().lower()
         self.room_name = options.get(CONF_ROOM_NAME, "Kumpel (Raum)")
         self.notify_service = (options.get(CONF_NOTIFY_SERVICE) or "").strip()

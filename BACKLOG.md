@@ -108,6 +108,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1 – Calls** | **Push to phones with reply buttons (busy/shopping/on the way, own text, decline), missed call with call back** | Calls | – | ✅ Done `v2.25.0` |
 | **P3 – Card** | **Version number next to "ChatAssistant" in the header** | Card | – | ✅ Done `v2.26.0` |
 | **P1 – Calls** | **Mute in a call: others see 🔇, "you are muted" tag, hint when talking while muted, M key** | Calls | – | ✅ Done `v2.27.0` |
+| **P2 – Remote** | **Own addresses in the card (Nabu Casa, Tailscale, Cloudflare, DuckDNS, network settings, own), only for your own users** | Remote | – | ✅ Done `v2.28.0` |
 | **P2 – Calls** | **Quiet mode per station (no ringtone/announcement/push sound) with duration, also for do-not-disturb; switch + service `chatassistant.set_quiet`** | Calls | – | 🔴 Open |
 | **P2 – Calls** | **Mute contacts and messenger chats (8 h/1 week/always), 🔕 in the list, per user** | Calls/Messenger | – | 🔴 Open |
 | **P3 – Calls** | **House conference: turn down/mute a participant for me, host "mute everyone else"** | Conference | – | 🔴 Open |

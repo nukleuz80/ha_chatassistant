@@ -52,6 +52,7 @@ from .const import (
     CONF_MSG_SIGNAL_ENABLED,
     CONF_MSG_TELEGRAM_ENABLED,
     CONF_MSG_WHATSAPP_ENABLED,
+    CONF_MY_EXTRA_URLS,
     CONF_MY_NABU_URL,
     CONF_NOTIFY_SERVICE,
     CONF_PUSH_EVENTS,
@@ -1033,6 +1034,10 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                     CONF_MY_NABU_URL,
                     default=current_options.get(CONF_MY_NABU_URL, detected_nabu_url),
                 ): str,
+                vol.Optional(
+                    CONF_MY_EXTRA_URLS,
+                    default=current_options.get(CONF_MY_EXTRA_URLS, ""),
+                ): TextSelector(TextSelectorConfig(multiline=True)),
                 vol.Optional(
                     CONF_ROOM_ID,
                     default=current_options.get(CONF_ROOM_ID, ""),

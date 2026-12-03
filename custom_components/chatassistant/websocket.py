@@ -15,6 +15,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 
+from .addresses import async_my_addresses
 from .call_media import CALL_MEDIA_KINDS, MEDIA_ID_RE, find_media
 from .const import (
     DOMAIN,
@@ -461,6 +462,19 @@ async def ws_transcript_consent(
         msg["station_id"], msg["action"]
     )
     connection.send_result(msg["id"], {"delivered": delivered})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "chatassistant/my_addresses"})
+@websocket_api.async_response
+async def ws_my_addresses(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Addresses of this Home Assistant, for its own users only (v2.28.0)."""
+    manager = _get_manager(hass)
+    items = await async_my_addresses(hass, manager.my_nabu_url, manager.my_extra_urls)
+    connection.send_result(msg["id"], {"addresses": items})
 
 
 @websocket_api.websocket_command(
@@ -1175,6 +1189,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_ice_candidate,
         ws_chat_message,
         ws_mute_state,
+        ws_my_addresses,
         ws_transcription,
         ws_transcript_consent,
         ws_transcript_save_external,

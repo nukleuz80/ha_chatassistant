@@ -45,6 +45,7 @@
           "turn_secret": "TURN shared secret (coturn use-auth-secret, recommended)",
           "asymmetric_reverse": "Asymmetric signaling (Polling mode for strict CGNAT without inbound port)",
           "my_nabu_url": "Own Nabu Casa / remote URL (optional)",
+          "my_extra_urls": "Further own addresses, one per line (shown only in your own card, e.g. Tailscale or your own domain)",
           "room_id": "Anonymous Room Code / Room ID (Alternative to Nabu Casa URL)",
           "room_name": "Room partner name (e.g. Buddy Alex)",
           "notify_service": "Mobile push service for incoming calls (e.g. notify.notify or notify.mobile_app_phone)",

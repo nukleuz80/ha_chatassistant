@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.27.0
+ * Version: 2.28.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.27.0';
+const CA_VERSION = '2.28.0';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -2372,6 +2372,7 @@ class ChatAssistantCard extends HTMLElement {
     this._chatUnread = 0;
 
     this._myNabuUrl = '';
+    this._myAddresses = null;
     this._remoteEnabled = false;
     this._remoteName = '';
 
@@ -5498,6 +5499,9 @@ class ChatAssistantCard extends HTMLElement {
             font-weight: 600;
             box-shadow: 0 0 0 10px rgba(255, 255, 255, 0.06), 0 0 0 22px rgba(255, 255, 255, 0.03);
           }
+          .ca-addr-src { color: var(--secondary-text-color); font-weight: 400; }
+          .ca-addr-url { word-break: break-all; }
+          .ca-addr-note { text-transform: none; letter-spacing: normal; display: inline-flex; align-items: center; gap: 4px; font-weight: 400; color: var(--secondary-text-color); --mdc-icon-size: 14px; }
           .ca-mute-tags {
             position: absolute;
             top: 48px;
@@ -6796,14 +6800,76 @@ class ChatAssistantCard extends HTMLElement {
             <div class="ca-set-text"><div>Kumpel über Home Assistant</div><small>Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren</small></div>
           </div>
         `}
-        ${this._myNabuUrl ? `
+      </div>
+      ${this._myAddressesHtml()}`;
+  }
+
+  // ---------- Own addresses (v2.28.0) ----------
+  // Nabu Casa, Tailscale, Cloudflare, DuckDNS … of this Home Assistant. Only
+  // its own users see them; nothing goes to partners or friends.
+  _myAddressesHtml() {
+    if (this._myAddresses === undefined || this._myAddresses === null) this._loadMyAddresses();
+    const KIND = {
+      nabu_casa: ['mdi:cloud-outline', 'Nabu Casa'],
+      tailscale: ['mdi:vpn', 'Tailscale'],
+      cloudflare: ['mdi:cloud-lock-outline', 'Cloudflare-Tunnel'],
+      duckdns: ['mdi:dns-outline', 'DuckDNS'],
+      custom: ['mdi:link-variant', 'Eigene Adresse'],
+      local: ['mdi:home-outline', 'Im Heimnetz'],
+    };
+    const SOURCE = { manual: 'selbst eingetragen', external_url: 'aus den Netzwerk-Einstellungen' };
+    const list = Array.isArray(this._myAddresses) ? this._myAddresses : null;
+    let rows;
+    if (!list) {
+      rows = `<div class="ca-set-row"><ha-icon icon="mdi:magnify"></ha-icon><div class="ca-set-text"><div>Adressen werden gesucht …</div></div></div>`;
+    } else if (!list.length) {
+      rows = `<div class="ca-set-row"><ha-icon icon="mdi:link-off"></ha-icon><div class="ca-set-text"><div>Keine Adresse gefunden</div><small>Eigene Adressen unter Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Remote eintragen</small></div></div>`;
+    } else {
+      rows = list.map((a, i) => {
+        const [icon, label] = KIND[a.kind] || KIND.custom;
+        const extra = SOURCE[a.source] ? ` · ${SOURCE[a.source]}` : '';
+        return `
           <div class="ca-set-row">
-            <ha-icon icon="mdi:link-variant"></ha-icon>
-            <div class="ca-set-text"><div>Deine Cloud-Adresse</div><small class="mono">${this._escape(this._myNabuUrl)}</small></div>
-            <button class="chip-btn" id="btnCopyUrl">Kopieren</button>
-          </div>
-        ` : ''}
-      </div>`;
+            <ha-icon icon="${icon}"></ha-icon>
+            <div class="ca-set-text"><div>${this._escape(label)}<span class="ca-addr-src">${this._escape(extra)}</span></div><small class="mono ca-addr-url">${this._escape(a.url)}</small></div>
+            <button class="chip-btn" data-copy-addr="${i}" aria-label="${this._escape(label)} kopieren">Kopieren</button>
+          </div>`;
+      }).join('');
+    }
+    return `
+      <div class="ca-section-title"><span>Deine Adressen</span><small class="ca-addr-note"><ha-icon icon="mdi:eye-lock-outline"></ha-icon> nur für dich sichtbar</small></div>
+      <div class="ca-set-group" id="myAddresses">${rows}</div>`;
+  }
+
+  async _loadMyAddresses() {
+    if (this._myAddressesLoading || !this._hass || !this._hass.connection) return;
+    this._myAddressesLoading = true;
+    try {
+      const res = await this._hass.connection.sendMessagePromise({ type: 'chatassistant/my_addresses' });
+      this._myAddresses = (res && res.addresses) || [];
+    } catch (err) {
+      console.warn('[ChatAssistant] Addresses not available:', err);
+      this._myAddresses = this._myNabuUrl ? [{ kind: 'nabu_casa', source: '', url: this._myNabuUrl }] : [];
+    } finally {
+      this._myAddressesLoading = false;
+    }
+    const box = this.shadowRoot && this.shadowRoot.getElementById('myAddresses');
+    if (box) {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = this._myAddressesHtml();
+      const fresh = tpl.content.getElementById('myAddresses');
+      if (fresh) box.replaceWith(fresh);
+      this._bindMyAddresses();
+    }
+  }
+
+  _bindMyAddresses() {
+    this.shadowRoot.querySelectorAll('[data-copy-addr]').forEach((btn) => {
+      btn.onclick = () => {
+        const a = (this._myAddresses || [])[Number(btn.dataset.copyAddr)];
+        if (a) caCopy(this.shadowRoot, a.url, 'Adresse');
+      };
+    });
   }
 
   // ---------- Call log & statistics (v2.22.0) ----------
@@ -7500,6 +7566,7 @@ class ChatAssistantCard extends HTMLElement {
         };
       }
 
+      this._bindMyAddresses();
       const copyBtn = this.shadowRoot.getElementById('btnCopyUrl');
       if (copyBtn) {
         copyBtn.onclick = () => {
@@ -10232,7 +10299,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.27.0 geladen ',
+    '%c CHATASSISTANT %c v2.28.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

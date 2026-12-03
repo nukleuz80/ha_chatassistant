@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.28.0] - 2026-12-03
+
+### 🔗 Your addresses
+* The card settings have a new section **"Deine Adressen"** (your addresses). It lists the addresses your Home Assistant can be reached at, each with **Copy**:
+  * **Nabu Casa** (Home Assistant Cloud)
+  * **Tailscale**: MagicDNS name or 100.x IP, plus the HTTPS address when the Tailscale app shares Home Assistant with "serve" or "funnel"
+  * **Cloudflare tunnel** from the Cloudflared app and **DuckDNS** from the DuckDNS app
+  * the external and internal URL from Home Assistant's network settings, otherwise the home network address
+* More addresses, such as your own domain, can be added in the **Remote** options step under "Further own addresses", one per line.
+* Only the users of your own Home Assistant see the list. Nothing of it goes to partners or friends.
+
+---
+
 ## [2.27.0] - 2026-12-03
 
 ### 🔇 Mute in a call

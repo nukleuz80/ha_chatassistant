@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.28.0] - 2026-12-03
+
+### 🔗 Deine Adressen
+* In den Einstellungen der Karte steht ein neuer Bereich **„Deine Adressen“**. Er zeigt, unter welchen Adressen dein Home Assistant erreichbar ist, jeweils mit **Kopieren**:
+  * **Nabu Casa** (Home Assistant Cloud)
+  * **Tailscale**: MagicDNS-Name oder 100er-IP, mit HTTPS-Adresse, wenn die Tailscale-App Home Assistant per „serve“ oder „funnel“ freigibt
+  * **Cloudflare-Tunnel** aus der Cloudflared-App und **DuckDNS** aus der DuckDNS-App
+  * die externe und die interne Adresse aus den Netzwerk-Einstellungen von Home Assistant, sonst die Adresse im Heimnetz
+* Weitere Adressen, etwa eine eigene Domain, lassen sich im Optionsschritt **Remote** unter „Weitere eigene Adressen“ eintragen, eine pro Zeile.
+* Die Liste sehen nur die Benutzer deines eigenen Home Assistant. An Partner und Freunde geht davon nichts.
+
+---
+
 ## [2.27.0] - 2026-12-03
 
 ### 🔇 Stumm im Gespräch
