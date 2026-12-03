@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.29.1] - 2026-12-03
+
+### 📱 Anrufleiste auf dem Handy
+* Mit dem neuen Geräte-Knopf hat die Anrufleiste sieben Knöpfe; auf schmalen Handys waren der linke und der rechte abgeschnitten. Die Leiste rückt jetzt enger zusammen und verkleinert die Knöpfe bei Bedarf etwas, alle bleiben sichtbar.
+
+---
+
 ## [2.29.0] - 2026-12-03
 
 ### 🎧 Geräteauswahl: Mikrofon, Kamera, Lautsprecher

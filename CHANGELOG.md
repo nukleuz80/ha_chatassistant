@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.29.1] - 2026-12-03
+
+### 📱 Call bar on phones
+* With the new device button the call bar has seven buttons; on narrow phones the leftmost and rightmost were cut off. The bar now tightens its spacing and shrinks the buttons slightly when needed, so all stay visible.
+
+---
+
 ## [2.29.0] - 2026-12-03
 
 ### 🎧 Device choice: microphone, camera, speaker

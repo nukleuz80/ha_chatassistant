@@ -110,6 +110,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Anrufe** | **Stumm im Gespräch: andere sehen 🔇, Hinweis „Du bist stumm“, Hinweis beim Sprechen, Taste M** | Anrufe | – | ✅ Erledigt `v2.27.0` |
 | **P2 – Remote** | **Eigene Adressen in der Karte (Nabu Casa, Tailscale, Cloudflare, DuckDNS, Netzwerk-Einstellungen, eigene), nur für die eigenen Benutzer** | Remote | – | ✅ Erledigt `v2.28.0` |
 | **P1 – Anrufe** | **Geräteauswahl: Mikrofon, Kamera und Lautsprecher (intern, Headset, Bluetooth) als Standard pro Gerät, Wechsel im Gespräch, Test mit gewähltem Gerät, Rückfall wenn es fehlt** | Idee 03.12. | – | ✅ Erledigt `v2.29.0` |
+| **P1 – Anrufe** | **Anrufleiste auf schmalen Handys: linker und rechter Knopf abgeschnitten (7 Knöpfe)** | Befund 03.12. (iPhone) | – | ✅ Erledigt `v2.29.1` |
 | **P2 – Anrufe** | **Lautlos-Modus pro Station (ohne Klingelton/Ansage/Push-Ton) mit Dauer, auch für Nicht stören; Schalter + Dienst `chatassistant.set_quiet`** | Anrufe | – | 🔴 Offen |
 | **P2 – Anrufe** | **Kontakte und Messenger-Chats stummschalten (8 h/1 Woche/immer), 🔕 in der Liste, pro Benutzer** | Anrufe/Messenger | – | 🔴 Offen |
 | **P3 – Anrufe** | **Hauskonferenz: Teilnehmer für mich leiser/stumm, Gastgeber „Alle anderen stummschalten“** | Konferenz | – | 🔴 Offen |

@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.29.0
+ * Version: 2.29.1
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.29.0';
+const CA_VERSION = '2.29.1';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -6009,6 +6009,14 @@ class ChatAssistantCard extends HTMLElement {
             display: flex;
             gap: 12px;
             z-index: 10;
+            box-sizing: border-box;
+            max-width: calc(100% - 12px);
+          }
+          /* Seven buttons on a phone: tighter gaps, buttons shrink a bit
+             instead of being cut off at the edges (v2.29.1) */
+          .action-bar .circle-btn { flex: 0 1 44px; min-width: 36px; height: auto; aspect-ratio: 1; }
+          @media (max-width: 480px) {
+            .action-bar { gap: 6px; padding: 6px 8px; }
           }
 
           .circle-btn {
@@ -10747,7 +10755,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.29.0 geladen ',
+    '%c CHATASSISTANT %c v2.29.1 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );
