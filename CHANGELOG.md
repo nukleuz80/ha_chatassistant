@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.30.0] - 2026-12-03
+
+### 📞 Tidier call bar with ⋯ and camera flip
+* The call bar shows only the essentials: **mute, camera on/off, flip camera, door** (if set up), **chat, ⋯ and hang up**.
+* **⋯** opens a second row above it with **devices** (microphone, camera, speaker), **subtitles**, **snapshot** and **invite friend** (conference). The row stays open until you close it.
+* **Flip camera** switches between front and rear camera during a call (iPhone, iPad, Android). On a computer with several cameras it steps to the next one.
+* What the device cannot do is not shown: "flip camera" only with at least two cameras and the camera switched on, speaker choice only in browsers that support it.
+
+---
+
 ## [2.29.1] - 2026-12-03
 
 ### 📱 Call bar on phones

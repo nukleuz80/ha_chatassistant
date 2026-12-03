@@ -5,7 +5,7 @@
 ### End-to-End Encrypted Video & Voice Intercom for Home Assistant
 **Multi-Party Mesh Conference • Multi-Provider Federation • Anonymous Room-Code • Messenger Bridges • AI Summaries**
 
-[![Release](https://img.shields.io/badge/Release-v2.29.1-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.30.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](README.md)
 [![Mesh Intercom](https://img.shields.io/badge/Conference-WebRTC%20Full--Mesh-purple.svg?style=flat-square)](README.md)
 [![Privacy](https://img.shields.io/badge/Privacy-Zero%20Data%20Retention-orange.svg?style=flat-square)](README.md)
@@ -251,6 +251,7 @@ ChatAssistant uses **Home Assistant speech-to-text** – the same as Assist. Tha
 * **Mute in a call (since v2.27.0):** the microphone button (key **M** on a PC) mutes you while you still hear everything. The others see a 🔇 on your picture; if you talk anyway, the card reminds you.
 * **Your addresses (since v2.28.0):** the card settings list every address of your Home Assistant (Nabu Casa, Tailscale, Cloudflare, DuckDNS, network settings, your own) to copy. Only your own users see them.
 * **Device choice (since v2.29.0):** under ⚙️ → Mikrofon & Ton you set microphone, camera and speaker per device (e.g. headset or Bluetooth), with preview and test tone. During a call the button in the call bar switches devices without hanging up; if the chosen one is missing, the card uses the default device.
+* **Call bar with ⋯ and camera flip (since v2.30.0):** main bar with mute, camera, flip camera (front/rear), door, chat and hang up; ⋯ opens devices, subtitles, snapshot and invite friend. Features the device cannot do are hidden.
 * **Voice messages:** each voice message in Telegram, WhatsApp, Signal and Matrix shows its text. Incoming ones are transcribed automatically, otherwise tap *📝 Text*. Messages of several minutes are transcribed completely.
 * **"Protokolle" tab (since v2.11.51):** All call transcripts are kept in Home Assistant and can be opened on every device that took part (administrators see all). Each card shows participants, time, duration and the first sentences as a preview; the newest one is shown as "Letztes Protokoll" on the start page. Download as text, Markdown or subtitles (.vtt), search from five transcripts on.
 * **Call log & "Statistik" tab (since v2.22.0):** Home Assistant writes down every call (who, when, ringing and talk time, answered, missed or declined), including conferences, ring-all calls, friends and room calls. The "Anrufe" tab is therefore the same on every device; the history a browser already had is taken over once. The "Statistik" tab shows talk time compared with the previous period, calls, missed calls, answer rate, a ranking "who you talk to" (with a call button), talk time per day/month, weekday × hour, call types, devices, records and "not talked for a while" (over 14 days). Set it up under *Configure → Call log & statistics*: on/off, retention (default 365 days, 0 = forever), visibility (own calls only or all; administrators always see everything, with a "me / household" switch), delete everything. Each device can hide the tab in the card settings.

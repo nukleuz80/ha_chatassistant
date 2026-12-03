@@ -111,6 +111,12 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Remote** | **Own addresses in the card (Nabu Casa, Tailscale, Cloudflare, DuckDNS, network settings, own), only for your own users** | Remote | – | ✅ Done `v2.28.0` |
 | **P1 – Calls** | **Device choice: microphone, camera and speaker (built-in, headset, Bluetooth) as default per device, switch during a call, test with the chosen device, fallback when missing** | Idea 12/3 | – | ✅ Done `v2.29.0` |
 | **P1 – Calls** | **Call bar on narrow phones: leftmost and rightmost button cut off (7 buttons)** | Finding 12/3 (iPhone) | – | ✅ Done `v2.29.1` |
+| **P1 – Calls** | **Call bar: ⋯ button opens a second row with more buttons (like FaceTime)** | Idea 12/3 | – | ✅ Done `v2.30.0` |
+| **P1 – Calls** | **Switch front/rear camera during a call (iPhone, Android)** | Idea 12/3 | – | ✅ Done `v2.30.0` |
+| **P1 – Calls** | **Hide device-specific features the device cannot do** | Idea 12/3 | – | ✅ Done `v2.30.0` (camera flip, speaker) |
+| **P2 – Docs** | **Tailscale access: link to the installation + 5-step user guide** | Idea 12/3 | – | 🔴 Open |
+| **P2 – Docs** | **Rework the documentation completely (public repo)** | Idea 12/3 | – | 🔴 Open |
+| **P2 – Support** | **Send diagnostics: anonymised connection and error data, sent on the user's request, to build fixes** | Idea 12/3 | – | 🔴 Open |
 | **P2 – Calls** | **Quiet mode per station (no ringtone/announcement/push sound) with duration, also for do-not-disturb; switch + service `chatassistant.set_quiet`** | Calls | – | 🔴 Open |
 | **P2 – Calls** | **Mute contacts and messenger chats (8 h/1 week/always), 🔕 in the list, per user** | Calls/Messenger | – | 🔴 Open |
 | **P3 – Calls** | **House conference: turn down/mute a participant for me, host "mute everyone else"** | Conference | – | 🔴 Open |

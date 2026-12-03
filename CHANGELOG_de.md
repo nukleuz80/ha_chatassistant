@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.30.0] - 2026-12-03
+
+### 📞 Aufgeräumte Anrufleiste mit ⋯ und Kamera drehen
+* Die Anrufleiste zeigt nur noch das Wichtigste: **Stumm, Kamera an/aus, Kamera drehen, Tür** (falls eingerichtet), **Chat, ⋯ und Auflegen**.
+* **⋯** klappt darüber eine zweite Zeile auf mit **Geräten** (Mikrofon, Kamera, Lautsprecher), **Untertiteln**, **Schnappschuss** und **Freund einladen** (Konferenz). Die Zeile bleibt offen, bis du sie wieder schließt.
+* **Kamera drehen**: wechselt im Gespräch zwischen Front- und Rückkamera (iPhone, iPad, Android). Am Computer mit mehreren Kameras geht es zur nächsten Kamera.
+* Was das Gerät nicht kann, wird nicht angezeigt: „Kamera drehen“ nur mit mindestens zwei Kameras und eingeschalteter Kamera, die Lautsprecher-Wahl nur in Browsern, die sie unterstützen.
+
+---
+
 ## [2.29.1] - 2026-12-03
 
 ### 📱 Anrufleiste auf dem Handy

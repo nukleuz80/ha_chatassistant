@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.29.1
+ * Version: 2.30.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.29.1';
+const CA_VERSION = '2.30.0';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -1422,7 +1422,7 @@ class WebRTCManager {
   }
 
   /** Swap microphone or camera during a call without a new offer (v2.29.0). */
-  async switchDevice(kind, deviceId) {
+  async switchDevice(kind, deviceId, videoPick = null) {
     const stream = this._localStream;
     if (!stream) return false;
     const isAudio = kind === 'audioinput';
@@ -1432,7 +1432,7 @@ class WebRTCManager {
     const pick = deviceId ? { deviceId: { exact: deviceId } } : {};
     const constraints = isAudio
       ? { audio: { echoCancellation: dsp.echoCancellation !== false, noiseSuppression: dsp.noiseSuppression !== false, autoGainControl: dsp.autoGainControl !== false, ...pick } }
-      : { video: { width: { ideal: 1280 }, height: { ideal: 720 }, ...(deviceId ? pick : { facingMode: 'user' }) } };
+      : { video: { width: { ideal: 1280 }, height: { ideal: 720 }, ...(videoPick || (deviceId ? pick : { facingMode: 'user' })) } };
     let fresh;
     try {
       fresh = (await navigator.mediaDevices.getUserMedia(constraints)).getTracks()[0];
@@ -1453,6 +1453,34 @@ class WebRTCManager {
     }
     stream.addTrack(fresh);
     return true;
+  }
+
+  /**
+   * Front <-> rear camera (v2.30.0). Phones report facingMode; elsewhere
+   * step to the next camera. Returns the new facing ('user',
+   * 'environment' or 'other'), or '' without a camera.
+   */
+  async flipCamera() {
+    const stream = this._localStream;
+    const track = stream && stream.getVideoTracks()[0];
+    if (!track) return '';
+    const settings = track.getSettings ? track.getSettings() : {};
+    if (settings.facingMode === 'user' || settings.facingMode === 'environment') {
+      const next = settings.facingMode === 'user' ? 'environment' : 'user';
+      try {
+        await this.switchDevice('videoinput', '', { facingMode: { exact: next } });
+        return next;
+      } catch (err) {
+        if (!err || (err.name !== 'OverconstrainedError' && err.name !== 'NotFoundError')) throw err;
+      }
+    }
+    const cams = await caListDevices('videoinput');
+    if (cams.length < 2) return '';
+    const i = cams.findIndex((d) => d.deviceId === settings.deviceId);
+    await this.switchDevice('videoinput', cams[(i + 1) % cams.length].deviceId);
+    const now = stream.getVideoTracks()[0];
+    const fm = now && now.getSettings ? now.getSettings().facingMode : '';
+    return fm || 'other';
   }
 
   toggleMicrophone(mute) {
@@ -4720,6 +4748,8 @@ class ChatAssistantCard extends HTMLElement {
     const all = [...await caListDevices('audioinput'), ...await caListDevices('videoinput'), ...await caListDevices('audiooutput')];
     const before = this._knownDevices;
     this._knownDevices = new Map(all.map((d) => [`${d.kind}|${d.deviceId}`, d]));
+    this._camCount = all.filter((d) => d.kind === 'videoinput').length;
+    this._refreshFlipBtn();
     if (!before) return [];
     return all.filter((d) => !before.has(`${d.kind}|${d.deviceId}`));
   }
@@ -4801,9 +4831,66 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _noteDeviceFallback() {
+    // Permission is there now: real camera count for the flip button
+    this._snapshotDevices();
     const missing = this._webrtc && this._webrtc.deviceFallback;
     if (missing && missing.length) {
       caToast(this.shadowRoot, `${missing.join(' und ')} nicht angeschlossen – Standardgerät wird benutzt`, 'info', 8000);
+    }
+  }
+
+  _moreBtnHtml() {
+    const label = this._moreOpen ? 'Weitere Knöpfe schließen' : 'Weitere Knöpfe';
+    return `<button class="circle-btn${this._moreOpen ? ' on' : ''}" id="btnMore" title="${label}" aria-label="${label}" aria-expanded="${!!this._moreOpen}" aria-controls="actionMore"><ha-icon icon="mdi:${this._moreOpen ? 'close' : 'dots-horizontal'}"></ha-icon></button>`;
+  }
+
+  _toggleMore(open = !this._moreOpen) {
+    this._moreOpen = open;
+    const root = this.shadowRoot;
+    const row = root.getElementById('actionMore');
+    const btn = root.getElementById('btnMore');
+    if (row) row.hidden = !open;
+    if (btn) btn.outerHTML = this._moreBtnHtml();
+    const fresh = root.getElementById('btnMore');
+    if (fresh) { fresh.onclick = () => this._toggleMore(); fresh.focus(); }
+  }
+
+  /**
+   * Front/rear camera (v2.30.0). Shown only where there is a second camera:
+   * phones and tablets, or a computer with two cameras.
+   */
+  _canFlipCamera() {
+    if (typeof this._camCount === 'number' && this._camCount > 0) return this._camCount > 1;
+    return /iPhone|iPad|Android/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent || ''));
+  }
+
+  _flipBtnHtml() {
+    return `<button class="circle-btn" id="btnFlipCamera" title="Kamera wechseln (vorne/hinten)" aria-label="Kamera wechseln (vorne/hinten)"${this._canFlipCamera() && !this._isVideoDisabled ? '' : ' hidden'}><ha-icon icon="mdi:camera-flip-outline"></ha-icon></button>`;
+  }
+
+  _refreshFlipBtn() {
+    const btn = this.shadowRoot && this.shadowRoot.getElementById('btnFlipCamera');
+    if (btn) btn.hidden = !this._canFlipCamera() || this._isVideoDisabled;
+  }
+
+  async _flipCamera() {
+    if (!this._webrtc || this._flipping) return;
+    this._flipping = true;
+    try {
+      const facing = await this._webrtc.flipCamera();
+      if (!facing) return;
+      const localVideo = this.shadowRoot.getElementById('localVideo');
+      if (localVideo && this._webrtc._localStream) {
+        localVideo.srcObject = this._webrtc._localStream;
+        localVideo.play().catch(() => {});
+      }
+      if (localVideo) localVideo.classList.toggle('rear', facing === 'environment');
+      caToast(this.shadowRoot, facing === 'environment' ? 'Rückkamera' : facing === 'user' ? 'Frontkamera' : 'Kamera gewechselt', 'info', 1800);
+    } catch (err) {
+      console.warn('[ChatAssistant] Camera flip failed:', err);
+      caToast(this.shadowRoot, 'Kamera lässt sich nicht wechseln', 'error');
+    } finally {
+      this._flipping = false;
     }
   }
 
@@ -4984,6 +5071,7 @@ class ChatAssistantCard extends HTMLElement {
     this._isVideoDisabled = !this._isVideoDisabled;
     if (this._webrtc) this._webrtc.toggleCamera(this._isVideoDisabled);
     this._swapCallButton('btnCamera', this._cameraBtnHtml());
+    this._refreshFlipBtn();
   }
 
   // Chat button with a badge for messages that arrived while the chat was
@@ -6014,9 +6102,29 @@ class ChatAssistantCard extends HTMLElement {
           }
           /* Seven buttons on a phone: tighter gaps, buttons shrink a bit
              instead of being cut off at the edges (v2.29.1) */
-          .action-bar .circle-btn { flex: 0 1 44px; min-width: 36px; height: auto; aspect-ratio: 1; }
+          .action-bar .circle-btn, .action-more .circle-btn { flex: 0 1 44px; min-width: 36px; height: auto; aspect-ratio: 1; }
+          .action-bar .circle-btn[hidden], .action-more .circle-btn[hidden] { display: none; }
+          .circle-btn.on { background: rgba(255, 255, 255, 0.3); }
+          /* Second row above the bar (v2.30.0), may cover the picture */
+          .action-more {
+            position: absolute;
+            bottom: 76px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(22, 22, 24, 0.88);
+            backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            border-radius: 30px;
+            padding: 6px 12px;
+            display: flex;
+            gap: 12px;
+            z-index: 10;
+            box-sizing: border-box;
+            max-width: calc(100% - 12px);
+          }
+          .action-more[hidden] { display: none; }
           @media (max-width: 480px) {
-            .action-bar { gap: 6px; padding: 6px 8px; }
+            .action-bar, .action-more { gap: 6px; padding: 6px 8px; }
           }
 
           .circle-btn {
@@ -8244,17 +8352,21 @@ class ChatAssistantCard extends HTMLElement {
 
             <div class="subtitles-box" id="subtitlesContainer"></div>
 
-            <div class="action-bar">
-              ${this._muteBtnHtml()}
+            <div class="action-more" id="actionMore"${this._moreOpen ? '' : ' hidden'}>
               ${this._devBtnHtml()}
-              ${this._cameraBtnHtml()}
               ${this._txBtnHtml()}
               <button class="circle-btn" id="btnSnapshot" title="Schnappschuss aufnehmen & archivieren" aria-label="Schnappschuss aufnehmen & archivieren"><ha-icon icon="mdi:camera-iris"></ha-icon></button>
+              ${!this._confHost && this._inviteableFriends().length ? `<button class="circle-btn" id="btnInviteFriend" title="Freund einladen" aria-label="Freund in die Konferenz einladen"><ha-icon icon="mdi:account-plus"></ha-icon></button>` : ''}
+            </div>
+            <div class="action-bar">
+              ${this._muteBtnHtml()}
+              ${this._cameraBtnHtml()}
+              ${this._flipBtnHtml()}
               ${this._config.door_entity ? `
                 <button class="circle-btn door-btn" id="btnDoorUnlock" title="Haustür öffnen" aria-label="Haustür öffnen"><ha-icon icon="mdi:lock-open-variant-outline"></ha-icon></button>
               ` : ''}
               ${this._chatBtnHtml()}
-              ${!this._confHost && this._inviteableFriends().length ? `<button class="circle-btn" id="btnInviteFriend" title="Freund einladen" aria-label="Freund in die Konferenz einladen"><ha-icon icon="mdi:account-plus"></ha-icon></button>` : ''}
+              ${this._moreBtnHtml()}
               <button class="circle-btn hangup" id="btnHangup" title="Konferenz verlassen" aria-label="Konferenz verlassen"><ha-icon icon="mdi:phone-hangup"></ha-icon></button>
             </div>
 
@@ -8294,18 +8406,19 @@ class ChatAssistantCard extends HTMLElement {
 
             <div class="subtitles-box" id="subtitlesContainer"></div>
 
-            <div class="action-bar">
-              ${this._muteBtnHtml()}
+            <div class="action-more" id="actionMore"${this._moreOpen ? '' : ' hidden'}>
               ${this._devBtnHtml()}
               ${this._txBtnHtml()}
-              ${this._call.mode === 'video' ? `
-                ${this._cameraBtnHtml()}
-                <button class="circle-btn" id="btnSnapshot" title="Schnappschuss aufnehmen & archivieren" aria-label="Schnappschuss aufnehmen & archivieren"><ha-icon icon="mdi:camera-iris"></ha-icon></button>
-              ` : ''}
+              ${this._call.mode === 'video' ? `<button class="circle-btn" id="btnSnapshot" title="Schnappschuss aufnehmen & archivieren" aria-label="Schnappschuss aufnehmen & archivieren"><ha-icon icon="mdi:camera-iris"></ha-icon></button>` : ''}
+            </div>
+            <div class="action-bar">
+              ${this._muteBtnHtml()}
+              ${this._call.mode === 'video' ? `${this._cameraBtnHtml()}${this._flipBtnHtml()}` : ''}
               ${this._config.door_entity ? `
                 <button class="circle-btn door-btn" id="btnDoorUnlock" title="Haustür öffnen" aria-label="Haustür öffnen"><ha-icon icon="mdi:lock-open-variant-outline"></ha-icon></button>
               ` : ''}
               ${this._chatBtnHtml()}
+              ${this._moreBtnHtml()}
               <button class="circle-btn hangup" id="btnHangup" title="Auflegen" aria-label="Auflegen"><ha-icon icon="mdi:phone-hangup"></ha-icon></button>
             </div>
 
@@ -8340,6 +8453,10 @@ class ChatAssistantCard extends HTMLElement {
       if (muteBtn) muteBtn.onclick = () => this._toggleMute();
       const devBtn = this.shadowRoot.getElementById('btnDevices');
       if (devBtn) devBtn.onclick = (ev) => { ev.stopPropagation(); this._toggleDeviceMenu(); };
+      const moreBtn = this.shadowRoot.getElementById('btnMore');
+      if (moreBtn) moreBtn.onclick = () => this._toggleMore();
+      const flipBtn = this.shadowRoot.getElementById('btnFlipCamera');
+      if (flipBtn) flipBtn.onclick = () => this._flipCamera();
       const camBtn = this.shadowRoot.getElementById('btnCamera');
       if (camBtn) camBtn.onclick = () => this._toggleVideo();
       const snapBtnCall = this.shadowRoot.getElementById('btnSnapshot');
@@ -10755,7 +10872,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.29.1 geladen ',
+    '%c CHATASSISTANT %c v2.30.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );
