@@ -118,7 +118,11 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Doku** | **Doku komplett überarbeiten (öffentliches Repo)** | Idee 03.12. | – | 🔴 Offen |
 | **P2 – Support** | **Diagnose senden: anonymisierte Verbindungs- und Fehlerdaten auf Wunsch des Benutzers an uns, um Fixes zu bauen** | Idee 03.12. | – | 🔴 Offen |
 | **P2 – Telefonie** | **SIP-Telefonie Etappe 1: lokale App mit Asterisk als IP-Telefon an der FRITZ!Box, ein- und ausgehende Festnetzanrufe in der Karte (Reiter Telefon), Push, Echo-Ansage, Lautlos, Verlauf, Tonwahl im Gespräch** | Idee 03.12. | – | ✅ Erledigt `v2.32.0` |
-| **P2 – Telefonie** | **SIP-Telefonie Etappe 2: Namen aus dem FRITZ!Box-Telefonbuch, Halten, an Station weiterleiten** | Telefonie | – | 🔴 Offen |
+| **P2 – Telefonie** | **FRITZ!Box-Telefonbuch: Namen bei Anrufen (Karte, Push, Echo, Anrufbuch) und Suche beim Wählen, Zugang über FRITZ!Box Tools oder eigenen Login** | Telefonie | – | ✅ Erledigt `v2.33.0` |
+| **P2 – Telefonie** | **SIP-Telefonie Etappe 2 (Rest): Halten, an Station weiterleiten** | Telefonie | – | 🔴 Offen |
+| **P2 – Telefonie** | **Kontakte der Smartphones über das FRITZ!Box-Telefonbuch (Google/iCloud-Abgleich der FRITZ!Box)** | Idee 03.12. | – | ✅ Erledigt `v2.33.0` |
+| **P3 – Telefonie** | **Kontakte ohne FRITZ!Box: CardDAV direkt (iCloud/Google), Android-Kontaktauswahl im Browser** | Idee 03.12. | – | 🔴 Offen |
+| **P3 – Telefonie** | **Anleitung/Option: FRITZ!Box per IP statt fritz.box, App meldet, wenn die FRITZ!Box nicht antwortet** | Befund 03.12. | – | 🔴 Offen |
 | **P3 – Apps** | **Lokale Apps (Telefon, WAHA, Signal) als App-Repository installierbar machen statt Ordner nach /addons kopieren** | Befund v2.32.0 | – | 🔴 Offen |
 | **P3 – Telefonie** | **SIP-Telefonie Etappe 3: sipgate und andere SIP-Anbieter, Festnetz auch unterwegs (TURN für Asterisk)** | Telefonie | – | 🔴 Offen |
 | **P2 – Anrufe** | **Lautlos-Modus pro Station (ohne Klingelton/Ansage/Push-Ton) mit Dauer, auch für Nicht stören; Schalter + Dienst `chatassistant.set_quiet`** | Anrufe | – | ✅ Erledigt `v2.31.0` |

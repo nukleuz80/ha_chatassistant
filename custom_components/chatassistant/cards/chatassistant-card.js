@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.32.0
+ * Version: 2.33.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.32.0';
+const CA_VERSION = '2.33.0';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -198,6 +198,15 @@ const CA_PHONE_CSS = `
   .ph-key:hover { background: var(--ca-surface-2); }
   .ph-key:active { background: var(--ca-surface-3); }
   .ph-dial-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: center; }
+  .ph-suggest { width: min(320px, 100%); display: flex; flex-direction: column; gap: 4px; }
+  .ph-suggest:empty { display: none; }
+  .ph-sug { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 4px 6px 4px 12px; border-radius: var(--ca-r-md);
+    border: 1px solid var(--ca-border); background: var(--ca-surface-1); color: var(--primary-text-color); cursor: pointer; text-align: left; font: inherit; }
+  .ph-sug:hover { background: var(--ca-surface-2); }
+  .ph-sug-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .ph-sug-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ph-sug-num { font-size: 0.8rem; color: var(--secondary-text-color); }
+  .ph-input-name { min-height: 1.2em; font-size: 0.9rem; color: var(--secondary-text-color); }
   .ph-call-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 48px; padding: 0 26px; border: none;
     border-radius: var(--ca-r-full); background: var(--ca-green); color: var(--ca-on-accent); font-size: 1rem; font-weight: 600; cursor: pointer; }
   .ph-call-btn:disabled, .ph-dial .chip-btn:disabled { opacity: 0.45; cursor: default; }
@@ -2577,6 +2586,15 @@ function caLoadJsSip(version) {
 /** Clean what the user typed: digits, +, *, #; spaces, dashes, slashes go. */
 function caPhoneNumber(value) {
   return String(value || '').replace(/[\s\-/().]/g, '');
+}
+
+/** Number in national digits for phone book matching, as phonebook.py does (v2.33.0). */
+function caPhoneKey(value, country = '49') {
+  const text = String(value || '').trim();
+  let digits = text.replace(/\D/g, '');
+  if (text.startsWith('+')) digits = `00${digits}`;
+  if (digits.startsWith(`00${country}`)) digits = `0${digits.slice(2 + country.length)}`;
+  return digits;
 }
 
 /**
@@ -7201,6 +7219,8 @@ class ChatAssistantCard extends HTMLElement {
   _onPhoneState() {
     const had = this._phoneTabShown;
     this._phoneTabShown = this._phoneEnabled();
+    // Names for incoming calls even before the tab was opened (v2.33.0)
+    if (this._phoneTabShown) this._phoneLoadContacts();
     if (!this._phoneTabShown && this._currentTab === 'phone') this._currentTab = 'stations';
     if (this._call) return;
     if (had !== this._phoneTabShown || this._currentTab === 'phone') this._updateView();
@@ -7273,7 +7293,61 @@ class ChatAssistantCard extends HTMLElement {
   _phoneCallLabel(call) {
     if (!call) return '';
     if (call.number === ((this._phone && this._phone.config && this._phone.config.echo_test) || '*43')) return 'Echo-Test';
-    return call.name || call.number || 'Unbekannt';
+    return call.name || this._phoneLookup(call.number) || call.number || 'Unbekannt';
+  }
+
+  /** FRITZ!Box phone book (v2.33.0): loaded with the landline, renewed now and then. */
+  async _phoneLoadContacts(force = false) {
+    if (!this._hass || !this._phoneEnabled()) return;
+    const now = Date.now();
+    if (!force && this._phoneContactsAt && now - this._phoneContactsAt < 10 * 60 * 1000) return;
+    this._phoneContactsAt = now;
+    try {
+      const res = await this._hass.callWS({ type: 'chatassistant/phone/contacts' });
+      this._phoneContacts = (res && res.contacts) || [];
+      this._phoneBook = res || null;
+      this._phoneIndex = null;
+    } catch (_err) {
+      this._phoneContacts = this._phoneContacts || []; // older backend
+    }
+  }
+
+  _phoneLookup(number) {
+    const key = caPhoneKey(number);
+    if (!key || !this._phoneContacts || !this._phoneContacts.length) return '';
+    if (!this._phoneIndex) {
+      this._phoneIndex = new Map();
+      this._phoneContacts.forEach((c) => { const k = caPhoneKey(c.number); if (k && !this._phoneIndex.has(k)) this._phoneIndex.set(k, c.name); });
+    }
+    if (this._phoneIndex.has(key)) return this._phoneIndex.get(key);
+    if (key.length < 6) return '';
+    const names = new Set();
+    this._phoneIndex.forEach((name, k) => { if (k.length >= 6 && (key.endsWith(k) || k.endsWith(key))) names.add(name); });
+    return names.size === 1 ? [...names][0] : '';
+  }
+
+  /** Contacts matching what was typed: name parts or digits (from 2 characters). */
+  _phoneSearch(query) {
+    const q = String(query || '').trim().toLowerCase();
+    const list = this._phoneContacts || [];
+    if (q.length < 2 || !list.length) return [];
+    const digits = /^[0-9+*#\s\-/()]+$/.test(q) ? caPhoneKey(q) || q.replace(/\D/g, '') : '';
+    const hits = list.filter((c) => (digits
+      ? caPhoneKey(c.number).includes(digits) || caPhoneNumber(c.number).includes(caPhoneNumber(q))
+      : c.name.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)) || c.name.toLowerCase().includes(q)));
+    // Names that start with the query first
+    const starts = (c) => (!digits && c.name.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)) ? 0 : 1);
+    return hits.sort((x, y) => starts(x) - starts(y)).slice(0, 6);
+  }
+
+  _phoneSuggestHtml(query) {
+    const ready = Boolean(this._phone && this._phone.registered);
+    return this._phoneSearch(query).map((c) => `
+      <div class="ph-sug" role="button" tabindex="0" data-phone-pick="${caEscape(c.number)}">
+        <ha-icon icon="mdi:account"></ha-icon>
+        <div class="ph-sug-main"><span class="ph-sug-name">${caEscape(c.name)}</span><span class="ph-sug-num">${caEscape(c.number)}${c.book ? ` · ${caEscape(c.book)}` : ''}</span></div>
+        <button class="ca-icon-btn" data-phone-dial="${caEscape(c.number)}" ${ready ? '' : 'disabled'} title="Anrufen" aria-label="${caEscape(c.name)} anrufen"><ha-icon icon="mdi:phone"></ha-icon></button>
+      </div>`).join('');
   }
 
   _updatePhoneTimer() {
@@ -7353,7 +7427,9 @@ class ChatAssistantCard extends HTMLElement {
     const records = ((this._callLog && this._callLog.records) || []).filter((r) => r.kind === 'phone');
     return records.slice(0, 30).map((r) => {
       const peer = (r.participants || []).find((p) => String(p.id).startsWith('tel:')) || {};
-      return { id: r.id, name: peer.name || 'Unbekannt', number: peer.number || '', direction: r.direction, status: r.status, started: r.started, talk: r.talk_s || 0 };
+      const number = peer.number || '';
+      const known = peer.name && peer.name !== number && peer.name !== 'Unbekannt' ? peer.name : '';
+      return { id: r.id, name: known || this._phoneLookup(number) || number || 'Unbekannt', number, direction: r.direction, status: r.status, started: r.started, talk: r.talk_s || 0 };
     });
   }
 
@@ -7367,9 +7443,11 @@ class ChatAssistantCard extends HTMLElement {
       <div class="ca-row phone-status"><div class="indicator ${st.cls}"></div><div class="ca-row-main"><div class="ca-row-name">Festnetz</div><div class="ca-row-sub">${caEscape(st.text)}</div></div></div>
       <div class="ph-dial">
         <div class="ph-input-row">
-          <input id="phNumber" class="ph-input" type="tel" inputmode="tel" autocomplete="tel" placeholder="Nummer" aria-label="Telefonnummer" value="${caEscape(this._phoneNumber || '')}" />
+          <input id="phNumber" class="ph-input" type="text" autocomplete="off" placeholder="${(this._phoneContacts || []).length ? 'Nummer oder Name' : 'Nummer'}" aria-label="Telefonnummer oder Name aus dem Telefonbuch" value="${caEscape(this._phoneNumber || '')}" />
           <button class="ca-icon-btn" id="phBack" title="Löschen" aria-label="Letzte Ziffer löschen"><ha-icon icon="mdi:backspace-outline"></ha-icon></button>
         </div>
+        <div class="ph-input-name" id="phName">${caEscape(this._phoneLookup(this._phoneNumber || ''))}</div>
+        <div class="ph-suggest" id="phSuggest">${this._phoneSuggestHtml(this._phoneNumber || '')}</div>
         <div class="ph-keys">${keys.map(([k, l]) => `<button class="ph-key" data-key="${k}" aria-label="${k}">${k}<small>${l}</small></button>`).join('')}</div>
         <div class="ph-dial-actions">
           <button class="ph-call-btn" id="phDial" ${ready ? '' : 'disabled'}><ha-icon icon="mdi:phone"></ha-icon> Anrufen</button>
@@ -7396,18 +7474,48 @@ class ChatAssistantCard extends HTMLElement {
   _bindPhoneTab(container) {
     const input = container.querySelector('#phNumber');
     if (!input) return;
-    input.oninput = () => { this._phoneNumber = input.value; };
-    input.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); this._phoneDial(input.value); } };
+    if (!this._phoneContactsAt) this._phoneLoadContacts().then(() => { if (this._currentTab === 'phone' && !this._call) this._updateView(); });
+    else this._phoneLoadContacts();
+    const suggest = container.querySelector('#phSuggest');
+    const nameEl = container.querySelector('#phName');
+    // Typed a name: Enter / Anrufen takes the first hit
+    const target = () => {
+      const value = input.value;
+      if (CA_PHONE_NUMBER_RE.test(caPhoneNumber(value))) return value;
+      const hit = this._phoneSearch(value)[0];
+      return hit ? hit.number : value;
+    };
+    const bindSuggest = () => {
+      if (!suggest) return;
+      suggest.querySelectorAll('[data-phone-pick]').forEach((row) => {
+        const pick = () => { input.value = row.dataset.phonePick; changed(); };
+        row.onclick = (ev) => { if (!ev.target.closest('[data-phone-dial]')) pick(); };
+        row.onkeydown = (ev) => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); pick(); } };
+      });
+      suggest.querySelectorAll('[data-phone-dial]').forEach((b) => { b.onclick = (ev) => { ev.stopPropagation(); this._phoneDial(b.dataset.phoneDial); }; });
+    };
+    const changed = () => {
+      this._phoneNumber = input.value;
+      if (nameEl) nameEl.textContent = this._phoneLookup(input.value);
+      if (suggest) {
+        const exact = Boolean(this._phoneLookup(input.value)) && CA_PHONE_NUMBER_RE.test(caPhoneNumber(input.value));
+        suggest.innerHTML = exact ? '' : this._phoneSuggestHtml(input.value);
+        bindSuggest();
+      }
+    };
+    bindSuggest();
+    input.oninput = changed;
+    input.onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); this._phoneDial(target()); } };
     container.querySelectorAll('[data-key]').forEach((b) => {
-      b.onclick = () => { input.value += b.dataset.key; this._phoneNumber = input.value; };
+      b.onclick = () => { input.value += b.dataset.key; changed(); };
     });
     const back = container.querySelector('#phBack');
-    if (back) back.onclick = () => { input.value = input.value.slice(0, -1); this._phoneNumber = input.value; };
+    if (back) back.onclick = () => { input.value = input.value.slice(0, -1); changed(); };
     const dial = container.querySelector('#phDial');
-    if (dial) dial.onclick = () => this._phoneDial(input.value);
+    if (dial) dial.onclick = () => this._phoneDial(target());
     const echo = container.querySelector('#phEcho');
     if (echo) echo.onclick = () => this._phoneDial((this._phone.config && this._phone.config.echo_test) || '*43');
-    container.querySelectorAll('[data-phone-dial]').forEach((b) => { b.onclick = () => this._phoneDial(b.dataset.phoneDial); });
+    container.querySelectorAll('.ca-list [data-phone-dial]').forEach((b) => { b.onclick = () => this._phoneDial(b.dataset.phoneDial); });
   }
 
   /** "Zurückrufen" in the missed landline push opens ?ca_dial=<number>. */
@@ -11538,7 +11646,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.32.0 geladen ',
+    '%c CHATASSISTANT %c v2.33.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

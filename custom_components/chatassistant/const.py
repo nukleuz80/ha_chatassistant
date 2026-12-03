@@ -223,3 +223,9 @@ DEFAULT_PHONE_HOST = "127.0.0.1"
 DEFAULT_PHONE_AMI_PORT = 5038
 DEFAULT_PHONE_WS_PORT = 8188
 PHONE_WS_PATH = "/api/chatassistant/phone/ws"
+# FRITZ!Box phone book (v2.33.0): a FRITZ!Box Tools entry or own login
+CONF_PHONEBOOK_ENTRY = "phonebook_entry"
+CONF_PHONEBOOK_HOST = "phonebook_host"
+CONF_PHONEBOOK_USER = "phonebook_user"
+CONF_PHONEBOOK_PASSWORD = "phonebook_password"
+DEFAULT_TR064_PORT = 49000

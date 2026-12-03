@@ -22,6 +22,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .const import DOMAIN, MODE_AUDIO, SIGNAL_PHONE_UPDATED
+from .phonebook import Phonebook
 
 if TYPE_CHECKING:
     from .session_manager import SessionManager
@@ -231,6 +232,9 @@ class PhoneManager:
         self.calls: dict[str, PhoneCall] = {}
         # station_id, number, when: the card that is about to dial
         self._dialing: list[tuple[str, str, float]] = []
+        # Names for numbers (v2.33.0)
+        self.phonebook = Phonebook(hass)
+        self.phonebook.on_change = self._changed
 
     # --------------------------------------------------------------- setup
     def configure(self, enabled: bool, host: str, ami_port: int, ws_port: int, secret: str) -> None:
@@ -258,6 +262,7 @@ class PhoneManager:
         if self._ami is not None:
             await self._ami.stop()
             self._ami = None
+        self.phonebook.async_stop()
         # The next configure() after a reload must connect again
         self.enabled = False
         self.secret = ""
@@ -287,6 +292,7 @@ class PhoneManager:
             "registered": self.registered,
             "error": self.error,
             "calls": len(self.calls),
+            "phonebook": self.phonebook.status(),
         }
 
     @callback
@@ -368,6 +374,8 @@ class PhoneManager:
         name = clean_number(event.get("Name"))
         if name == number:
             name = ""
+        # The FRITZ!Box sends a name only for some callers: ask the phone book
+        name = name or self.phonebook.lookup(number)
         call = PhoneCall(uid, "in", number, name[:80], time.time(), channel=event.get("Channel", ""))
         self.calls[uid] = call
         stations = self._ringing_stations()
@@ -388,7 +396,8 @@ class PhoneManager:
         station = next((d for d in self._dialing if d[1] == number), None)
         if station is not None:
             self._dialing.remove(station)
-        call = PhoneCall(uid, "out", number, "", now, station_id=station[0] if station else None)
+        name = self.phonebook.lookup(number) if number != ECHO_TEST else ""
+        call = PhoneCall(uid, "out", number, name, now, station_id=station[0] if station else None)
         self.calls[uid] = call
         self._fire("outgoing", call)
         self._changed()

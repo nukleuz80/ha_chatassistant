@@ -106,6 +106,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     manager: SessionManager = hass.data[DOMAIN]["session_manager"]
     options = {**entry.data, **entry.options}
+    if not manager.phone.phonebook.loaded:
+        await manager.phone.phonebook.async_load()
     manager.update_config(options)
     await manager.call_log.async_load()
     hub: MessengerHub = hass.data[DOMAIN]["messenger_hub"]

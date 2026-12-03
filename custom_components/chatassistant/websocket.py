@@ -148,6 +148,34 @@ async def ws_phone_config(
     connection.send_result(msg["id"], result)
 
 
+@websocket_api.websocket_command({vol.Required("type"): "chatassistant/phone/contacts"})
+@websocket_api.async_response
+async def ws_phone_contacts(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """FRITZ!Box phone book for search while dialling (v2.33.0)."""
+    phone = _get_manager(hass).phone
+    book = phone.phonebook
+    contacts = [c.as_dict() for c in book.contacts] if phone.enabled else []
+    connection.send_result(msg["id"], {**book.status(), "contacts": contacts})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "chatassistant/phone/contacts_refresh"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_phone_contacts_refresh(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Read the FRITZ!Box phone book again now."""
+    book = _get_manager(hass).phone.phonebook
+    ok = await book.async_refresh()
+    connection.send_result(msg["id"], {**book.status(), "ok": ok})
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "chatassistant/phone/dialing",
@@ -1309,6 +1337,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_friends_update,
         ws_friends_remove,
         ws_phone_config,
+        ws_phone_contacts,
+        ws_phone_contacts_refresh,
         ws_phone_dialing,
         ws_phone_answered,
     ]

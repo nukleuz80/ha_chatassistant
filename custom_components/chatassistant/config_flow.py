@@ -60,6 +60,10 @@ from .const import (
     CONF_PHONE_HOST,
     CONF_PHONE_SECRET,
     CONF_PHONE_WS_PORT,
+    CONF_PHONEBOOK_ENTRY,
+    CONF_PHONEBOOK_HOST,
+    CONF_PHONEBOOK_PASSWORD,
+    CONF_PHONEBOOK_USER,
     CONF_PUSH_EVENTS,
     CONF_PUSH_OWN_USER_ONLY,
     CONF_PUSH_REPLIES,
@@ -146,12 +150,15 @@ from .messenger.telegram_user import (
     async_save_session,
 )
 from .messenger.whatsapp_waha import WahaClient, async_test_connection
+from .phonebook import async_test_login, login_from_options
 from .push import phone_targets
 from .telephony import async_test_app
 
 _LOGGER = logging.getLogger(__name__)
 
 _PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+PHONEBOOK_OFF = "off"
+PHONEBOOK_MANUAL = "manual"
 
 
 def _telegram_error(err: Exception) -> str:
@@ -232,6 +239,16 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
         self._tg_input: dict[str, Any] = {}
         self._signal_input: dict[str, Any] = {}
 
+    def _phonebook_status(self) -> str:
+        """Phone book line for the landline form (v2.33.0)."""
+        manager = self.hass.data.get(DOMAIN, {}).get("session_manager")
+        if manager is None or not manager.phone.phonebook.enabled:
+            return "—"
+        status = manager.phone.phonebook.status()
+        if status["error"]:
+            return f"⚠️ {status['error']} ({status['count']})"
+        return f"✅ {status['count']}"
+
     def _save(self, changes: dict[str, Any]) -> FlowResult:
         """Store changed options without dropping the other sections."""
         return self.async_create_entry(
@@ -275,7 +292,18 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 CONF_PHONE_AMI_PORT: int(user_input[CONF_PHONE_AMI_PORT]),
                 CONF_PHONE_WS_PORT: int(user_input[CONF_PHONE_WS_PORT]),
                 CONF_PHONE_SECRET: secret,
+                CONF_PHONEBOOK_ENTRY: str(user_input.get(CONF_PHONEBOOK_ENTRY) or ""),
+                CONF_PHONEBOOK_HOST: str(user_input.get(CONF_PHONEBOOK_HOST) or "").strip(),
+                CONF_PHONEBOOK_USER: str(user_input.get(CONF_PHONEBOOK_USER) or "").strip(),
+                # Empty keeps the stored password
+                CONF_PHONEBOOK_PASSWORD: str(user_input.get(CONF_PHONEBOOK_PASSWORD) or "")
+                or str(current.get(CONF_PHONEBOOK_PASSWORD) or ""),
             }
+            choice = changes[CONF_PHONEBOOK_ENTRY]
+            if choice in (PHONEBOOK_OFF, PHONEBOOK_MANUAL):
+                changes[CONF_PHONEBOOK_ENTRY] = ""
+            if choice != PHONEBOOK_MANUAL:
+                changes[CONF_PHONEBOOK_HOST] = ""
             if changes[CONF_PHONE_ENABLED]:
                 if len(secret) < 16:
                     errors[CONF_PHONE_SECRET] = "phone_secret_short"
@@ -283,6 +311,12 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                     changes[CONF_PHONE_HOST], changes[CONF_PHONE_AMI_PORT], secret
                 ):
                     errors["base"] = f"phone_{error}"
+                elif choice == PHONEBOOK_MANUAL and not changes[CONF_PHONEBOOK_HOST]:
+                    errors[CONF_PHONEBOOK_HOST] = "phonebook_host_missing"
+                elif (
+                    login := login_from_options(self.hass, changes)
+                ) is not None and (book_error := await async_test_login(self.hass, login)):
+                    errors["base"] = book_error
             if not errors:
                 return self._save(changes)
         schema = vol.Schema(
@@ -303,6 +337,37 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                     CONF_PHONE_WS_PORT,
                     default=int(current.get(CONF_PHONE_WS_PORT) or DEFAULT_PHONE_WS_PORT),
                 ): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
+                # Phone book (v2.33.0): a FRITZ!Box Tools entry or an own login
+                vol.Required(
+                    CONF_PHONEBOOK_ENTRY,
+                    default=str(current.get(CONF_PHONEBOOK_ENTRY) or "")
+                    or (PHONEBOOK_MANUAL if current.get(CONF_PHONEBOOK_HOST) else PHONEBOOK_OFF),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=[
+                            {"value": PHONEBOOK_OFF, "label": "—"},
+                            *(
+                                {
+                                    "value": e.entry_id,
+                                    "label": f"{e.title} ({e.data.get('host', '')})",
+                                }
+                                for e in self.hass.config_entries.async_entries("fritz")
+                                if e.data.get("password")
+                            ),
+                            {"value": PHONEBOOK_MANUAL, "label": "✏️ …"},
+                        ],
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+                vol.Optional(
+                    CONF_PHONEBOOK_HOST,
+                    description={"suggested_value": current.get(CONF_PHONEBOOK_HOST) or ""},
+                ): str,
+                vol.Optional(
+                    CONF_PHONEBOOK_USER,
+                    description={"suggested_value": current.get(CONF_PHONEBOOK_USER) or ""},
+                ): str,
+                vol.Optional(CONF_PHONEBOOK_PASSWORD): _PASSWORD_SELECTOR,
             }
         )
         return self.async_show_form(
@@ -310,7 +375,8 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
             data_schema=schema,
             errors=errors,
             description_placeholders={
-                "secret_set": "✅" if current.get(CONF_PHONE_SECRET) else "—"
+                "secret_set": "✅" if current.get(CONF_PHONE_SECRET) else "—",
+                "phonebook": self._phonebook_status(),
             },
         )
 

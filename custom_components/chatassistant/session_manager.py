@@ -113,6 +113,7 @@ from .friend_manager import FriendsMixin
 from .friends import FRIEND_STATION_PREFIX, Friend, FriendStore
 from .models import CallSession, StationInfo
 from .notify_channels import NotifyChannelsMixin
+from .phonebook import login_from_options
 from .push import SILENT_PUSH, PushNotifier
 from .quiet import QuietStore
 from .telephony import PhoneManager
@@ -313,6 +314,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             int(options.get(CONF_PHONE_AMI_PORT) or DEFAULT_PHONE_AMI_PORT),
             int(options.get(CONF_PHONE_WS_PORT) or DEFAULT_PHONE_WS_PORT),
             str(options.get(CONF_PHONE_SECRET) or "").strip(),
+        )
+        self.phone.phonebook.configure(
+            login_from_options(self.hass, options) if self.phone.enabled else None
         )
 
         self.ai_summary_enabled = options.get(CONF_AI_SUMMARY_ENABLED, True)

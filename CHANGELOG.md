@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.33.0] - 2026-12-03
+
+### 📒 FRITZ!Box phone book
+* **Names instead of numbers:** incoming and outgoing landline calls show the name from the FRITZ!Box phone book: in the card, the push, the Echo announcement ("Anruf von Oma für das Festnetz") and the call log. A name the FRITZ!Box sends itself wins.
+* **Search while dialling:** type a name or digits in the **Telefon** tab, matching contacts appear below with a call button. Enter or **Anrufen** takes the first hit. Below the number it says whose it is.
+* **Smartphone contacts:** if the FRITZ!Box syncs Google or iCloud contacts, they are included.
+* **Setup** in *Configure → ☎️ Landline → Phone book from*: pick the existing **FRITZ!Box Tools** entry (no new credentials needed) or ✏️ with your own address, user and password. The dialog checks access right away.
+* The phone book is read every 6 hours and kept. If the FRITZ!Box does not answer the names stay, also after a restart. The sensor `…_landline_connected` shows `phonebook_contacts` and `phonebook_error`.
+
+---
+
 ## [2.32.0] - 2026-12-03
 
 ### ☎️ Landline through the FRITZ!Box

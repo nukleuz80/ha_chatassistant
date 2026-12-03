@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.33.0] - 2026-12-03
+
+### 📒 FRITZ!Box-Telefonbuch
+* **Namen statt Nummern:** Eingehende und ausgehende Festnetz-Anrufe zeigen den Namen aus dem FRITZ!Box-Telefonbuch: in der Karte, im Push, in der Echo-Ansage („Anruf von Oma für das Festnetz“) und im Anrufbuch. Schickt die FRITZ!Box selbst einen Namen mit, gilt der.
+* **Suche beim Wählen:** Im Reiter **Telefon** Namen oder Ziffern tippen, passende Kontakte erscheinen darunter, mit Anruf-Knopf. Enter oder **Anrufen** nimmt den ersten Treffer. Unter der Nummer steht, wem sie gehört.
+* **Kontakte der Smartphones:** Gleicht die FRITZ!Box Google- oder iCloud-Kontakte ab, sind sie automatisch dabei.
+* **Einrichtung** unter *Konfigurieren → ☎️ Festnetz → Telefonbuch aus*: den vorhandenen Eintrag **FRITZ!Box Tools** wählen (keine neuen Zugangsdaten nötig) oder ✏️ mit eigener Adresse, Benutzer und Kennwort. Der Dialog prüft den Zugriff sofort.
+* Das Telefonbuch wird alle 6 Stunden gelesen und gemerkt. Antwortet die FRITZ!Box nicht, bleiben die Namen trotzdem da, auch nach einem Neustart. Der Sensor `…_festnetz_verbunden` zeigt `phonebook_contacts` und `phonebook_error`.
+
+---
+
 ## [2.32.0] - 2026-12-03
 
 ### ☎️ Festnetz über die FRITZ!Box

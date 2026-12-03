@@ -247,19 +247,26 @@
       },
       "phone": {
         "title": "Landline",
-        "description": "Calls on your landline in the card: the app **Telefon (ChatAssistant)** registers as IP phone at the FRITZ!Box, the cards ring and call out through it. Install the app first (see the documentation), set the FRITZ!Box account there and the same secret as here.\n\nSecret stored: {secret_set}",
+        "description": "Calls on your landline in the card: the app **Telefon (ChatAssistant)** registers as IP phone at the FRITZ!Box, the cards ring and call out through it. Install the app first (see the documentation), set the FRITZ!Box account there and the same secret as here.\n\nSecret stored: {secret_set}\n\n**Phone book:** names for callers and search while dialling come from the FRITZ!Box phone book. Choose your FRITZ!Box Tools entry, or ✏️ for an own FRITZ!Box login (a FRITZ!Box user with the right *FRITZ!Box settings* or *Voice messages, faxes, FRITZ!App Fon and call list*). Contacts of your smartphones get there through the FRITZ!Box's Google/iCloud sync. Phone book now: {phonebook}",
         "data": {
           "phone_enabled": "Use the landline",
           "phone_host": "Address of the app",
           "phone_secret": "Secret (as in the app)",
           "phone_ami_port": "Manager port (AMI)",
-          "phone_ws_port": "WebSocket port"
+          "phone_ws_port": "WebSocket port",
+          "phonebook_entry": "Phone book from",
+          "phonebook_host": "FRITZ!Box address (✏️ only)",
+          "phonebook_user": "FRITZ!Box user (✏️ only)",
+          "phonebook_password": "FRITZ!Box password (✏️ only)"
         },
         "data_description": {
           "phone_host": "127.0.0.1 when the app runs on this Home Assistant, otherwise its IP address (then switch on listen_lan in the app).",
           "phone_secret": "At least 16 characters. Leave empty to keep the stored one.",
           "phone_ami_port": "Default 5038.",
-          "phone_ws_port": "Default 8188."
+          "phone_ws_port": "Default 8188.",
+          "phonebook_entry": "Read every 6 hours and kept for when the FRITZ!Box does not answer.",
+          "phonebook_host": "e.g. 192.168.178.1 or fritz.box",
+          "phonebook_password": "Leave empty to keep the stored one."
         }
       }
     },
@@ -293,7 +300,10 @@
       "discord_cannot_connect": "Discord cannot be reached.",
       "phone_secret_short": "The secret needs at least 16 characters.",
       "phone_cannot_connect": "The app does not answer at this address and port. Is it running?",
-      "phone_invalid_auth": "The app rejects the secret. It must be the same as in the app options."
+      "phone_invalid_auth": "The app rejects the secret. It must be the same as in the app options.",
+      "phonebook_auth": "The FRITZ!Box rejects the user or password for the phone book.",
+      "phonebook_failed": "The phone book could not be read: is the address right and TR-064 (Home Network → Network → Network Settings → Allow access for applications) switched on?",
+      "phonebook_host_missing": "Enter the FRITZ!Box address."
     }
   },
   "entity": {

@@ -247,19 +247,26 @@
       },
       "phone": {
         "title": "Festnetz",
-        "description": "Festnetz-Anrufe in der Karte: Die App **Telefon (ChatAssistant)** meldet sich als IP-Telefon an der FRITZ!Box an, die Karten klingeln und rufen darüber an. Installiere zuerst die App (siehe Anleitung), trage dort das FRITZ!Box-Konto und dasselbe Geheimnis wie hier ein.\n\nGeheimnis gespeichert: {secret_set}",
+        "description": "Festnetz-Anrufe in der Karte: Die App **Telefon (ChatAssistant)** meldet sich als IP-Telefon an der FRITZ!Box an, die Karten klingeln und rufen darüber an. Installiere zuerst die App (siehe Anleitung), trage dort das FRITZ!Box-Konto und dasselbe Geheimnis wie hier ein.\n\nGeheimnis gespeichert: {secret_set}\n\n**Telefonbuch:** Namen bei Anrufen und die Suche beim Wählen kommen aus dem FRITZ!Box-Telefonbuch. Wähle deinen Eintrag „FRITZ!Box Tools“ oder ✏️ für einen eigenen FRITZ!Box-Zugang (ein FRITZ!Box-Benutzer mit dem Recht *FRITZ!Box Einstellungen* oder *Sprachnachrichten, Faxnachrichten, FRITZ!App Fon und Anrufliste*). Kontakte der Smartphones kommen über den Google-/iCloud-Abgleich der FRITZ!Box dorthin. Telefonbuch jetzt: {phonebook}",
         "data": {
           "phone_enabled": "Festnetz verwenden",
           "phone_host": "Adresse der App",
           "phone_secret": "Geheimnis (wie in der App)",
           "phone_ami_port": "Manager-Port (AMI)",
-          "phone_ws_port": "WebSocket-Port"
+          "phone_ws_port": "WebSocket-Port",
+          "phonebook_entry": "Telefonbuch aus",
+          "phonebook_host": "FRITZ!Box-Adresse (nur ✏️)",
+          "phonebook_user": "FRITZ!Box-Benutzer (nur ✏️)",
+          "phonebook_password": "FRITZ!Box-Kennwort (nur ✏️)"
         },
         "data_description": {
           "phone_host": "127.0.0.1, wenn die App auf diesem Home Assistant läuft, sonst ihre IP-Adresse (dann in der App listen_lan einschalten).",
           "phone_secret": "Mindestens 16 Zeichen. Leer lassen, um das gespeicherte zu behalten.",
           "phone_ami_port": "Standard 5038.",
-          "phone_ws_port": "Standard 8188."
+          "phone_ws_port": "Standard 8188.",
+          "phonebook_entry": "Wird alle 6 Stunden gelesen und gemerkt, falls die FRITZ!Box nicht antwortet.",
+          "phonebook_host": "z. B. 192.168.178.1 oder fritz.box",
+          "phonebook_password": "Leer lassen, um das gespeicherte zu behalten."
         }
       }
     },
@@ -293,7 +300,10 @@
       "discord_cannot_connect": "Discord ist nicht erreichbar.",
       "phone_secret_short": "Das Geheimnis braucht mindestens 16 Zeichen.",
       "phone_cannot_connect": "Die App antwortet unter dieser Adresse und diesem Port nicht. Läuft sie?",
-      "phone_invalid_auth": "Die App lehnt das Geheimnis ab. Es muss dasselbe sein wie in den App-Optionen."
+      "phone_invalid_auth": "Die App lehnt das Geheimnis ab. Es muss dasselbe sein wie in den App-Optionen.",
+      "phonebook_auth": "Die FRITZ!Box lehnt Benutzer oder Kennwort für das Telefonbuch ab.",
+      "phonebook_failed": "Das Telefonbuch ließ sich nicht lesen: Stimmt die Adresse und ist TR-064 an (Heimnetz → Netzwerk → Netzwerkeinstellungen → Zugriff für Anwendungen zulassen)?",
+      "phonebook_host_missing": "Bitte die FRITZ!Box-Adresse eintragen."
     }
   },
   "entity": {

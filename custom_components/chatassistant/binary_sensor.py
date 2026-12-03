@@ -242,6 +242,8 @@ class PhoneConnectedBinarySensor(BinarySensorEntity):
             "registered": status["registered"],
             "error": status["error"],
             "calls": status["calls"],
+            "phonebook_contacts": status["phonebook"]["count"],
+            "phonebook_error": status["phonebook"]["error"],
         }
 
     async def async_added_to_hass(self) -> None:
