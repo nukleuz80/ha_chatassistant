@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.26.0] - 2026-12-03
+
+### 🏷️ Version number in the card header
+* The card header now shows the active version next to "ChatAssistant" (e.g. `v2.26.0`). You can see which version runs, and whether the browser already loaded the new card, without opening the settings. On narrow screens it sits small below the title.
+
+---
+
 ## [2.25.0] - 2026-12-03
 
 ### 📱 Push to phones with reply buttons

@@ -2,11 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.25.0
+ * Version: 2.26.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
+// Shown next to the title, so the active version is visible at a glance (v2.26.0)
+const CA_VERSION = '2.26.0';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -4111,7 +4113,7 @@ class ChatAssistantCard extends HTMLElement {
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
     const diag = {
-      version: '2.25.0',
+      version: CA_VERSION,
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
       ua: navigator.userAgent,
       peer: info.peerName || peerId,
@@ -4833,6 +4835,9 @@ class ChatAssistantCard extends HTMLElement {
             .dnd-label { display: none; }
           }
 
+          .ca-title-stack { display: flex; align-items: center; gap: 8px; min-width: 0; }
+          .ca-version { flex: none; font-size: 0.72rem; font-weight: 500; line-height: 1.2; padding: 2px 8px; border-radius: 10px;
+            background: var(--ca-surface-1, rgba(127,127,127,.12)); color: var(--ca-subtext, var(--secondary-text-color)); white-space: nowrap; }
           .logo-wrap {
             min-width: 0;
             display: flex;
@@ -5840,6 +5845,8 @@ class ChatAssistantCard extends HTMLElement {
             .card-box .ca-quick-tile { grid-template-columns: 1fr; padding: 10px 12px; }
             .card-box .ca-quick-icon { display: none; }
             #cardTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+            .ca-title-stack { flex-direction: column; align-items: flex-start; gap: 2px; }
+            .ca-version { padding: 0; background: none; font-size: 0.68rem; }
             .header { flex-wrap: nowrap; }
             .logo-wrap { font-size: var(--ca-fs-md); }
             .header-actions { flex-wrap: nowrap; }
@@ -6020,7 +6027,10 @@ class ChatAssistantCard extends HTMLElement {
           <div class="header">
             <div class="logo-wrap">
               <img src="${CA_ICON_URL}" class="header-icon" alt="ChatAssistant" />
-              <span id="cardTitle">${this._escape(this._config.title || 'ChatAssistant')}</span>
+              <span class="ca-title-stack">
+                <span id="cardTitle">${this._escape(this._config.title || 'ChatAssistant')}</span>
+                <span class="ca-version" title="Aktive Version von ChatAssistant">v${CA_VERSION}</span>
+              </span>
             </div>
             <div class="header-actions">
               ${this._isTileExpanded ? `
@@ -10021,7 +10031,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.25.0 geladen ',
+    '%c CHATASSISTANT %c v2.26.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

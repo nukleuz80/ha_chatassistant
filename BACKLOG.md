@@ -106,6 +106,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P3 – Feature** | **Statistics stage 3: messenger counter (optional) and sensors "talk time today/month", "missed calls today"** | Count messages per chat from switch-on; sensors for dashboards/automations | – | ✅ Done `v2.23.0` |
 | **P2 – Messenger** | **Scheduled messages (pick a time, quick choices, list per chat, send now/delete, all modules)** | Messenger | – | ✅ Done `v2.24.0` |
 | **P1 – Calls** | **Push to phones with reply buttons (busy/shopping/on the way, own text, decline), missed call with call back** | Calls | – | ✅ Done `v2.25.0` |
+| **P3 – Card** | **Version number next to "ChatAssistant" in the header** | Card | – | ✅ Done `v2.26.0` |
 | **P3 – Messenger** | **Message archive in its own SQLite database (unlimited history, search, WhatsApp export import)** | Proposed 12/3, not decided yet | – | 🔴 Open |
 | **P3 – Messenger** | **Discord bot module** | Own module through a Discord bot (alternative to the Matrix bridge) | – | ✅ Done `v2.19.0` |
 | **P3 – Alexa** | **Echo Show support via a smart home skill** | Show the call picture on the Echo Show through the Alexa camera interface (WebRTC), ideally with talking through the Echo microphone; Amazon does not hand out the Echo's own camera. First check whether custom skills may talk back | – | ⏸️ On hold |

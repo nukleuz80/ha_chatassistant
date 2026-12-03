@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.26.0] - 2026-12-03
+
+### 🏷️ Versionsnummer im Kopf der Karte
+* Neben „ChatAssistant“ steht oben in der Karte jetzt die aktive Version (z. B. `v2.26.0`). So sieht man ohne Umweg über die Einstellungen, welche Version läuft, und ob der Browser schon die neue Karte geladen hat. Auf schmalen Bildschirmen steht sie klein unter dem Titel.
+
+---
+
 ## [2.25.0] - 2026-12-03
 
 ### 📱 Push aufs Handy mit Antwort-Knöpfen
