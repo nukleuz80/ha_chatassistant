@@ -172,6 +172,7 @@ TRANSCRIPT_ACTIONS: dict[str, str] = {
     "translate": "Übersetze das folgende Gespräch vollständig ins Englische.",
 }
 REMOTE_PARTNER_ID = f"{REMOTE_STATION_PREFIX}partner"
+DISCONNECT_GRACE_SECONDS = 5.0
 _MEDIA_LOG_LABEL = {"voice": "🎤 Sprachnachricht", "video": "🎬 Video", "audio": "🎵 Audio"}
 
 
@@ -254,6 +255,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self._partner_polled_at: float = 0.0
         self._poll_partner_online = True
         self._ring_timers: dict[str, CALLBACK_TYPE] = {}
+        self._disconnect_timers: dict[str, CALLBACK_TYPE] = {}
         self._asymmetric_poll_task: asyncio.Task | None = None
 
         # Telegram Chat Bridge Config
@@ -861,10 +863,36 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         dnd: bool = False,
         user_name: str | None = None,
         user_id: str | None = None,
+        *,
+        resume: bool = False,
     ) -> StationInfo:
-        """Register a new station or reconnect an existing one."""
+        """Register a new station or resume an interrupted active connection."""
+        grace_unsub = self._disconnect_timers.pop(station_id, None)
+        was_in_grace = grace_unsub is not None
+        if grace_unsub is not None:
+            grace_unsub()
+
         old = self._stations.get(station_id)
         if old is not None and not old.is_remote:
+            can_resume = (
+                (was_in_grace or resume)
+                and (old.current_peer_id is not None or old.conference_id is not None)
+                and (old.user_id is None or old.user_id == user_id)
+            )
+            if can_resume:
+                old.name = name
+                old.connection = connection
+                old.subscription_id = None
+                old.last_seen = time.time()
+                old.user_name = (user_name or "").strip()[:64] or None
+                old.show_user = self.show_user_name
+                old.user_id = user_id
+                self._remember_station(station_id, name)
+                _LOGGER.debug(
+                    "Station resumed active call/conference: %s (%s)", name, station_id
+                )
+                self.broadcast_station_list()
+                return old
             # Reload or crash without a goodbye: end what the old instance
             # left open, or the peers stay "in call" with this station
             if old.conference_id:
@@ -899,8 +927,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self,
         station_id: str,
         connection: websocket_api.ActiveConnection | None = None,
+        *,
+        immediate: bool = False,
     ) -> None:
-        """Unregister a station on disconnect.
+        """Unregister a station on disconnect, keeping a brief grace window mid-call.
 
         With a connection given, only that connection's registration is
         removed, so a closing old tab cannot drop a newer registration.
@@ -909,6 +939,31 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             station = self._stations[station_id]
             if connection is not None and station.connection is not connection:
                 return
+            if (
+                not immediate
+                and (station.conference_id is not None or station.current_peer_id is not None)
+            ):
+                # Short grace window lets mobile/Wi-Fi switches or HA WS reconnects
+                # resume the open call or conference seamlessly (v2.36.0).
+                old_timer = self._disconnect_timers.pop(station_id, None)
+                if old_timer is not None:
+                    old_timer()
+                station.connection = None
+                station.subscription_id = None
+
+                @callback
+                def _finalize(_now: Any = None) -> None:
+                    self._disconnect_timers.pop(station_id, None)
+                    self.unregister_station(station_id, immediate=True)
+
+                self._disconnect_timers[station_id] = async_call_later(
+                    self.hass, DISCONNECT_GRACE_SECONDS, _finalize
+                )
+                return
+
+            grace_unsub = self._disconnect_timers.pop(station_id, None)
+            if grace_unsub is not None:
+                grace_unsub()
             if station.conference_id:
                 self.leave_conference(station_id)
             if station.current_peer_id:
@@ -3275,3 +3330,6 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         for unsub in self._ring_timers.values():
             unsub()
         self._ring_timers.clear()
+        for unsub in self._disconnect_timers.values():
+            unsub()
+        self._disconnect_timers.clear()

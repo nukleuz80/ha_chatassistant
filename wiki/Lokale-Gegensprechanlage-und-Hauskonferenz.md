@@ -64,3 +64,8 @@ Während jedes Gesprächs (lokal, Konferenz, Partner/Freund, Raum-Code) lassen s
 | **Anonymer Raum-Code** | **1,5 MB** | P2P-Übertragung über den Datenkanal |
 
 Video- und Audiodateien spielen direkt in der Chatblase ab und bieten einen Download-Link (Zugriff nur mit Login).
+
+## Gespräche überleben Ansichtswechsel (seit v2.36.0)
+
+* **Globales Gesprächsfenster (`<chatassistant-dock>`):** Laufende 1:1-Anrufe, Hauskonferenzen, Raum-Anrufe und FRITZ!Box-Festnetztelefonate bleiben beim Dashboard-Wechsel, beim Öffnen anderer Home-Assistant-Seiten (Einstellungen, Medien, Energie) oder im Bearbeitungsmodus durchgehend aktiv. Sobald keine Karte sichtbar ist, erscheint ein in alle 4 Ecken verschiebbares PiP-Fenster mit **Mikrofon**, **Lautsprecher**, **Browser-PiP**, **Vergrößern** (Voll-Modal), **Zur Karte** und **Auflegen**.
+* **Kachel-Minimierung & Reload-Schutz:** Kachel-Karten (`layout: tile`) lassen sich auch mitten im Gespräch zuklappen, während der Ton bzw. das Video im Dock weiterläuft. Bei einer versehentlichen Seitenaktualisierung (`F5`) während einer laufenden Hauskonferenz erscheint für 20 Sekunden ein **Wieder beitreten**-Banner.

@@ -348,6 +348,7 @@ async def ws_phone_answered(
         vol.Required("station_id"): vol.All(str, vol.Length(min=1, max=64)),
         vol.Required("name"): vol.All(str, vol.Length(max=200)),
         vol.Optional("dnd", default=False): cv.boolean,
+        vol.Optional("resume", default=False): cv.boolean,
     }
 )
 @websocket_api.async_response
@@ -378,6 +379,7 @@ async def ws_register_station(
         dnd=msg["dnd"],
         user_name=user.name if user is not None else None,
         user_id=user.id if user is not None else None,
+        resume=bool(msg.get("resume", False)),
     )
 
     @callback

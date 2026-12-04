@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.35.2
+ * Version: 2.36.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.35.5';
+const CA_VERSION = '2.36.0';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -345,6 +345,9 @@ function caCleanRoomMedia(media) {
 }
 
 function caToast(root, message, kind = 'info', timeout = 4500) {
+  if (root && root.host && typeof root.host._uiRoot === 'function') {
+    root = root.host._uiRoot() || root;
+  }
   if (!root) return;
   caUiStyle(root);
   let box = root.querySelector('.ca-toasts');
@@ -375,6 +378,9 @@ function caToast(root, message, kind = 'info', timeout = 4500) {
 function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelText = 'Abbrechen',
   danger = false, input = null, options = null, pre = null, image = null } = {}) {
   return new Promise((resolve) => {
+    if (root && root.host && typeof root.host._uiRoot === 'function') {
+      root = root.host._uiRoot() || root;
+    }
     if (!root) { resolve(null); return; }
     caUiStyle(root);
     const back = document.createElement('div');
@@ -425,6 +431,16 @@ function caDeviceName() {
   if (/CrOS/.test(ua)) return 'Chromebook';
   if (/Linux/.test(ua)) return 'Linux-PC';
   return 'Station';
+}
+
+function caIsPreviewCard(el) {
+  if (!el) return false;
+  if (el._config && el._config.preview) return true;
+  try {
+    return Boolean(el.closest && el.closest('hui-card-preview'));
+  } catch (_err) {
+    return false;
+  }
 }
 
 // Quiet mode and do not disturb with a duration (v2.31.0)
@@ -668,12 +684,13 @@ class AudioSynthesizer {
 // 2. SignalingClient Module
 // ==========================================
 class SignalingClient {
-  constructor(hass, stationId, stationName, onEvent, dnd = false) {
+  constructor(hass, stationId, stationName, onEvent, dnd = false, hasActiveSession = null) {
     this._hass = hass;
     this._stationId = stationId;
     this._stationName = stationName;
     this._onEvent = onEvent;
     this._dnd = dnd;
+    this._hasActiveSession = hasActiveSession;
     this._subscribed = false;
   }
 
@@ -686,6 +703,7 @@ class SignalingClient {
         station_id: this._stationId,
         name: this._stationName,
         dnd: !!this._dnd,
+        resume: Boolean(this._hasActiveSession && this._hasActiveSession()),
       });
 
       this._onEvent({
@@ -2968,108 +2986,949 @@ class CaPhoneClient {
   }
 }
 
+// ==========================================
+// 3b. Persistent Runtime & Floating Dock (v2.36.0)
+// ==========================================
+const CA_SHARED_PROPS = [
+  '_hass', '_stationId', '_stationName', '_stationNameManual', '_stationNameAuto',
+  '_originPath', '_originConfig',
+  '_audioSynth', '_signaling', '_webrtc', '_transcription', '_chat',
+  '_roomClient', '_phone', '_messengerEl', '_messengerAvailable',
+  '_messengerTabs', '_messengerUnread', '_messengerRetry', '_messengerFocus',
+  '_iceTimer', '_dndTimer', '_modulesReady',
+  '_stations', '_friends', '_friendsLoaded', '_userMutes',
+  '_call', '_pendingOffer', '_remoteStream',
+  '_isConference', '_conferenceId', '_confHost', '_isConfHost', '_confPeers',
+  '_remoteStreams', '_peerMutes', '_peerMuted', '_peerVolumes', '_peerLocalMuted',
+  '_callStartTime', '_callClockTimer', '_activeCallHistoryId',
+  '_currentCallSnapshot', '_currentCallSnapshotUrl',
+  '_callHistory', '_callLog', '_callLogLoading', '_callLogTimer',
+  '_transcripts', '_transcriptsLoaded', '_txState', '_txAskers', '_txLog',
+  '_isMuted', '_isVideoDisabled', '_isChatOpen', '_chatUnread', '_moreOpen',
+  '_muteWatch', '_callRec', '_videoChecks',
+  '_myNabuUrl', '_myAddresses', '_knownDevices', '_remoteEnabled',
+  '_remoteName', '_remoteProvider', '_autoSnapshotOnCall', '_icePrivacyMode',
+  '_activeConferenceParticipants', '_presence', '_presenceUntil',
+  '_hubPresence', '_hubPresenceUntil', '_isDnd', '_dndUntil',
+  '_quiet', '_quietUntil',
+  '_roomId', '_roomName', '_roomPartnerName', '_roomPartnerOnline',
+  '_roomRelayBroken', '_roomRingGuard',
+  '_phoneContacts', '_phoneContactsAt', '_phoneBook', '_phoneIndex',
+  '_phoneTabShown', '_phoneRinging', '_phoneNumber', '_phoneKeypadOpen', '_phoneTick',
+  '_statsPeriod', '_statsScope', '_showStatsTab',
+  '_audioEchoCancellation', '_audioNoiseSuppression', '_audioAutoGain',
+  '_isAudioModalOpen', '_isPrivacyModalOpen', '_privacyOverview',
+  '_isRoomModalOpen', '_activeSnapshotModal', '_txFilter',
+];
+
+function caMakeInitialState() {
+  const stationId = safeGetStorage('chatassistant_station_id', `station_${Math.random().toString(36).substring(2, 8)}`);
+  const storedName = safeGetStorage('chatassistant_station_name', '');
+  const manual = safeGetStorage('chatassistant_station_name_manual', '') === '1';
+  let stationName;
+  let stationAuto;
+  if (!storedName || (storedName === 'Wandstation' && !manual)) {
+    stationName = caDeviceName();
+    stationAuto = true;
+  } else {
+    stationName = storedName;
+    stationAuto = safeGetStorage('chatassistant_station_name_auto', '') === '1';
+  }
+  let callHistory = [];
+  try {
+    callHistory = JSON.parse(safeGetStorage('chatassistant_call_history', '[]')) || [];
+  } catch (_e) {
+    callHistory = [];
+  }
+  return {
+    _hass: null,
+    _stationId: stationId,
+    _stationName: stationName,
+    _stationNameManual: manual,
+    _stationNameAuto: stationAuto,
+    _originPath: '',
+    _originConfig: null,
+    _audioSynth: null,
+    _signaling: null,
+    _webrtc: null,
+    _transcription: null,
+    _chat: null,
+    _roomClient: null,
+    _phone: null,
+    _messengerEl: null,
+    _messengerAvailable: false,
+    _messengerTabs: [],
+    _messengerUnread: {},
+    _messengerRetry: null,
+    _messengerFocus: null,
+    _iceTimer: null,
+    _dndTimer: null,
+    _modulesReady: false,
+    _stations: [],
+    _friends: [],
+    _friendsLoaded: false,
+    _userMutes: { contacts: {}, chats: {} },
+    _call: null,
+    _pendingOffer: null,
+    _remoteStream: null,
+    _isConference: false,
+    _conferenceId: 'hauskonferenz',
+    _confHost: null,
+    _isConfHost: false,
+    _confPeers: null,
+    _remoteStreams: new Map(),
+    _peerMutes: new Map(),
+    _peerMuted: false,
+    _peerVolumes: new Map(),
+    _peerLocalMuted: new Map(),
+    _callStartTime: 0,
+    _callClockTimer: null,
+    _activeCallHistoryId: null,
+    _currentCallSnapshot: null,
+    _currentCallSnapshotUrl: null,
+    _callHistory: callHistory,
+    _callLog: null,
+    _callLogLoading: false,
+    _callLogTimer: null,
+    _transcripts: [],
+    _transcriptsLoaded: false,
+    _txState: 'off',
+    _txAskers: new Set(),
+    _txLog: [],
+    _isMuted: false,
+    _isVideoDisabled: false,
+    _isChatOpen: false,
+    _chatUnread: 0,
+    _moreOpen: false,
+    _muteWatch: null,
+    _callRec: null,
+    _videoChecks: new Set(),
+    _myNabuUrl: '',
+    _myAddresses: null,
+    _knownDevices: null,
+    _remoteEnabled: false,
+    _remoteName: '',
+    _remoteProvider: 'nabu_casa',
+    _autoSnapshotOnCall: false,
+    _icePrivacyMode: 'no_google',
+    _activeConferenceParticipants: 0,
+    _presence: 'online',
+    _presenceUntil: null,
+    _hubPresence: 'online',
+    _hubPresenceUntil: null,
+    _isDnd: safeGetStorage(`chatassistant_dnd_${stationId}`, 'false') === 'true',
+    _dndUntil: Number(safeGetStorage(`chatassistant_dnd_until_${stationId}`, '0')) || null,
+    _quiet: false,
+    _quietUntil: null,
+    _roomId: safeGetStorage('chatassistant_room_id', ''),
+    _roomName: safeGetStorage('chatassistant_room_name', 'Kumpel (Raum)'),
+    _roomPartnerName: '',
+    _roomPartnerOnline: false,
+    _roomRelayBroken: false,
+    _roomRingGuard: null,
+    _phoneContacts: [],
+    _phoneContactsAt: 0,
+    _phoneBook: null,
+    _phoneIndex: null,
+    _phoneTabShown: false,
+    _phoneRinging: false,
+    _phoneNumber: '',
+    _phoneKeypadOpen: false,
+    _phoneTick: null,
+    _statsPeriod: safeGetStorage('chatassistant_stats_period', 'month'),
+    _statsScope: 'me',
+    _showStatsTab: safeGetStorage('chatassistant_stats_tab', '1') !== '0',
+    _audioEchoCancellation: safeGetStorage('ca_dsp_aec', 'true') === 'true',
+    _audioNoiseSuppression: safeGetStorage('ca_dsp_ns', 'true') === 'true',
+    _audioAutoGain: safeGetStorage('ca_dsp_agc', 'true') === 'true',
+    _isAudioModalOpen: false,
+    _isPrivacyModalOpen: false,
+    _privacyOverview: null,
+    _isRoomModalOpen: false,
+    _activeSnapshotModal: null,
+    _txFilter: '',
+  };
+}
+
+class ChatAssistantRuntime {
+  constructor() {
+    this.state = caMakeInitialState();
+    this.booted = false;
+    this.cards = new Set();
+    this.dock = null;
+    this.engine = null;
+    this._dockTimer = null;
+    this._inBroadcast = false;
+    this._shuttingDown = false;
+  }
+
+  hasActiveSession() {
+    return Boolean(this.state._call || this.state._isConference || (this.state._phone && this.state._phone.call));
+  }
+
+  uiCards() {
+    return [...this.cards].filter((c) => c.isConnected && !c._isPreview && !c._isEngineHost);
+  }
+
+  visibleCallCards() {
+    return this.uiCards().filter((c) => {
+      if (c._isDockExpanded) return true;
+      if (c._layout !== 'tile') return true;
+      if (c._tileCollapsedInCall) return false;
+      return Boolean(c._isTileExpanded || this.state._call);
+    });
+  }
+
+  primaryUiCard() {
+    const visible = this.visibleCallCards();
+    if (visible.length) return visible.find((c) => c._isDockExpanded) || visible[visible.length - 1];
+    const all = this.uiCards();
+    return all.length ? all[all.length - 1] : null;
+  }
+
+  activeUiRoot(fallbackHost = null) {
+    if (this.dock && this.dock.mode === 'expanded' && this.dock.expandedCard && this.dock.expandedCard.shadowRoot) {
+      return this.dock.expandedCard.shadowRoot;
+    }
+    const primary = this.primaryUiCard();
+    if (primary && primary.shadowRoot) return primary.shadowRoot;
+    if (this.dock && this.dock.mode !== 'hidden' && this.dock.shadowRoot) return this.dock.shadowRoot;
+    return (fallbackHost && fallbackHost.shadowRoot) || null;
+  }
+
+  _ensureDock() {
+    if (!this.dock && typeof document !== 'undefined') {
+      const dock = document.createElement('chatassistant-dock');
+      dock._rt = this;
+      this.dock = dock;
+      (document.body || document.documentElement).appendChild(dock);
+    }
+    if (!this.engine && this.dock) {
+      this.engine = this.dock.engineCard;
+    }
+  }
+
+  boot(hass, config) {
+    this._ensureDock();
+    if (hass) this.setHass(hass);
+    if (config) this.captureConfig(config, false);
+    if (!this.booted) {
+      this.booted = true;
+      if (typeof window !== 'undefined' && !window.__caUnloadWired) {
+        window.__caUnloadWired = true;
+        window.addEventListener('pagehide', (ev) => {
+          if (ev.persisted) return;
+          this.shutdownOnTabClose();
+        });
+        window.addEventListener('beforeunload', () => this.shutdownOnTabClose());
+        window.addEventListener('location-changed', () => {
+          if (!this.engine) return;
+          if (this.state._stations && this.state._stations.length) this.engine._handleCallbackLink();
+          this.engine._handleDialLink();
+        });
+        window.addEventListener('keydown', (ev) => {
+          if ((ev.key !== 'm' && ev.key !== 'M') || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+          const hasCall = this.state._call && this.state._call.state === 'connected';
+          const hasPhone = this.state._phone && this.state._phone.call && this.state._phone.call.state === 'active';
+          if (!hasCall && !hasPhone) return;
+          const el = ev.composedPath()[0];
+          if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || ''))) return;
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          if (ev.repeat) return;
+          if (hasPhone && !hasCall) {
+            this.state._phone.toggleMute();
+            this.syncDock(true);
+            this.broadcastUi('_renderPhoneOverlay');
+          } else if (this.engine) {
+            this.engine._toggleMute();
+          }
+        }, true);
+      }
+      if (this.engine) {
+        this.engine._armDndTimer();
+        if (this.state._hass && this.state._hass.connection && !this.state._modulesReady) {
+          this.engine._initModules();
+        }
+      }
+    }
+  }
+
+  captureConfig(config, fromActiveCall = false) {
+    if (!config) return;
+    const isRealDashboardCard = !config._dockExpanded;
+    if (isRealDashboardCard && (fromActiveCall || !this.state._originConfig)) {
+      this.state._originConfig = { ...config };
+      if (typeof window !== 'undefined') {
+        this.state._originPath = `${window.location.pathname}${window.location.search}`;
+      }
+    }
+  }
+
+  setHass(hass) {
+    if (!hass) return;
+    this.state._hass = hass;
+    if (this.state._signaling) this.state._signaling._hass = hass;
+    if (this.state._messengerEl) this.state._messengerEl.hass = hass;
+    if (this.state._phone) this.state._phone.hass = hass;
+    if (this.booted && this.engine && !this.state._modulesReady && hass.connection) {
+      this.engine._initModules();
+    }
+  }
+
+  attachCard(card, hass, config) {
+    if (!card || card._isPreview || card._isEngineHost) return;
+    this.boot(hass, config);
+    this.cards.add(card);
+    clearTimeout(this._dockTimer);
+    if (this.state._modulesReady && !this.state._iceTimer && this.engine) {
+      this.engine._startIceRefresh();
+      this.engine._refreshIce();
+    }
+    this.syncDock(true);
+    this.updateMediaSession();
+  }
+
+  detachCard(card) {
+    this.cards.delete(card);
+    clearTimeout(this._dockTimer);
+    // Short debounce prevents PiP flicker while HA reparents cards in edit/sections transitions
+    this._dockTimer = setTimeout(() => this.syncDock(false), 60);
+  }
+
+  broadcastUi(method, ...args) {
+    if (this._inBroadcast) return;
+    this._inBroadcast = true;
+    try {
+      for (const card of this.uiCards()) {
+        if (typeof card[method] === 'function') {
+          card[method](...args);
+        }
+      }
+    } finally {
+      this._inBroadcast = false;
+    }
+  }
+
+  syncDock(immediate = false) {
+    if (!this.dock) return;
+    if (immediate) clearTimeout(this._dockTimer);
+    this.dock.sync();
+    this.updateMediaSession();
+  }
+
+  updateMediaSession() {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
+    try {
+      const call = this.state._call;
+      const phoneCall = this.state._phone && this.state._phone.call;
+      if (!call && !phoneCall) {
+        navigator.mediaSession.metadata = null;
+        navigator.mediaSession.setActionHandler('stop', null);
+        return;
+      }
+      const title = call
+        ? (this.state._isConference ? 'Hauskonferenz' : (call.peerName || 'ChatAssistant'))
+        : (this.engine ? this.engine._phoneCallLabel(phoneCall) : 'Festnetz');
+      if (typeof MediaMetadata !== 'undefined') {
+        navigator.mediaSession.metadata = new MediaMetadata({
+          title,
+          artist: call ? (call.mode === 'video' ? 'ChatAssistant Video' : 'ChatAssistant Audio') : 'ChatAssistant Festnetz',
+        });
+      }
+      navigator.mediaSession.setActionHandler('stop', () => {
+        if (this.engine) {
+          if (this.state._phone && this.state._phone.call) this.state._phone.hangup();
+          else this.engine._terminateCall();
+        }
+      });
+    } catch (_e) { /* optional browser API */ }
+  }
+
+  navigateToOrigin() {
+    if (!this.state._originPath || typeof window === 'undefined') return;
+    const current = `${window.location.pathname}${window.location.search}`;
+    if (current !== this.state._originPath) {
+      window.history.pushState(null, '', this.state._originPath);
+      window.dispatchEvent(new Event('location-changed'));
+    }
+    if (this.dock && this.dock.mode === 'expanded') {
+      this.dock.setMode('pip');
+    }
+  }
+
+  shutdownOnTabClose() {
+    if (this._shuttingDown) return;
+    this._shuttingDown = true;
+    try {
+      if (this.state._isConference && typeof sessionStorage !== 'undefined') {
+        sessionStorage.setItem(
+          'chatassistant_rejoin_conf',
+          JSON.stringify({ conferenceId: this.state._conferenceId || 'hauskonferenz', ts: Date.now() })
+        );
+      }
+    } catch (_e) {}
+    if (this.engine) {
+      try { if (this.state._phone) this.state._phone.stop(); } catch (_e) {}
+      try { if (this.state._call) this.engine._terminateCall(); } catch (_e) {}
+      try { if (this.state._audioSynth) this.state._audioSynth.stop(); } catch (_e) {}
+      try { if (this.state._transcription) this.state._transcription.stop(); } catch (_e) {}
+      try { if (this.state._webrtc) this.state._webrtc.close(); } catch (_e) {}
+      try { if (this.state._roomClient) this.state._roomClient.disconnect(); } catch (_e) {}
+      try { if (this.state._signaling) this.state._signaling.destroy(); } catch (_e) {}
+    }
+  }
+}
+
+function caGetRuntime() {
+  if (typeof window === 'undefined') return null;
+  if (!window.__caRuntime) {
+    window.__caRuntime = new ChatAssistantRuntime();
+  }
+  return window.__caRuntime;
+}
+
+class ChatAssistantDock extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+    this._rt = null;
+    this.mode = 'hidden'; // 'hidden' | 'pip' | 'expanded'
+    this.engineCard = null;
+    this.expandedCard = null;
+    this._corner = safeGetStorage('chatassistant_dock_corner', 'br');
+    this._speakerMuted = false;
+    this._timer = null;
+    this._dragging = false;
+    this._dragStart = null;
+    this._renderSkeleton();
+  }
+
+  _renderSkeleton() {
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host {
+          ${CA_TOKENS_CSS}
+          position: fixed;
+          inset: 0;
+          z-index: 9999;
+          pointer-events: none;
+          font-family: var(--paper-font-body1_-_font-family, Roboto, system-ui, sans-serif);
+        }
+        [hidden] { display: none !important; }
+        #dockAudioSlot, #dockEngineSlot { display: none; }
+        .ca-dialog-backdrop, .ca-toasts { pointer-events: auto; }
+        .dock-pip {
+          pointer-events: auto;
+          position: fixed;
+          z-index: 10000;
+          width: min(268px, calc(100vw - 24px));
+          border-radius: 16px;
+          background: rgba(15, 23, 42, 0.94);
+          color: #f8fafc;
+          box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45);
+          border: 1px solid rgba(255, 255, 255, 0.14);
+          backdrop-filter: blur(12px);
+          overflow: hidden;
+          user-select: none;
+          touch-action: none;
+        }
+        .dock-pip.corner-br { right: 16px; bottom: max(16px, env(safe-area-inset-bottom)); }
+        .dock-pip.corner-bl { left: 16px; bottom: max(16px, env(safe-area-inset-bottom)); }
+        .dock-pip.corner-tr { right: 16px; top: max(64px, env(safe-area-inset-top)); }
+        .dock-pip.corner-tl { left: 16px; top: max(64px, env(safe-area-inset-top)); }
+        .dock-head {
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          padding: 8px 10px;
+          cursor: grab;
+          background: rgba(255, 255, 255, 0.06);
+        }
+        .dock-head:active { cursor: grabbing; }
+        .dock-dot {
+          width: 8px; height: 8px; border-radius: 50%;
+          background: #10b981; flex-shrink: 0;
+        }
+        .dock-dot.ring { background: #f59e0b; animation: dockPulse 1s infinite; }
+        @keyframes dockPulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+        .dock-title {
+          flex: 1; min-width: 0; font-size: 0.82rem; font-weight: 600;
+          white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .dock-clock { font-size: 0.75rem; font-variant-numeric: tabular-nums; color: #cbd5e1; }
+        .dock-video-wrap {
+          position: relative;
+          width: 100%;
+          aspect-ratio: 16 / 9;
+          background: #020617;
+          overflow: hidden;
+        }
+        .dock-video-wrap video#dockRemoteVideo {
+          width: 100%; height: 100%; object-fit: cover; display: block;
+        }
+        .dock-video-wrap video#dockLocalVideo {
+          position: absolute; right: 6px; bottom: 6px;
+          width: 64px; aspect-ratio: 4 / 3; object-fit: cover;
+          border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.35);
+          background: #0f172a;
+        }
+        .dock-actions {
+          display: flex; align-items: center; justify-content: space-around;
+          gap: 4px; padding: 8px;
+        }
+        .dock-btn {
+          width: 36px; height: 36px; border: none; border-radius: 50%;
+          display: inline-flex; align-items: center; justify-content: center;
+          background: rgba(255, 255, 255, 0.12); color: #fff; cursor: pointer;
+          --mdc-icon-size: 18px;
+        }
+        .dock-btn:hover { background: rgba(255, 255, 255, 0.22); }
+        .dock-btn.off { background: rgba(239, 68, 68, 0.25); color: #fca5a5; }
+        .dock-btn.accept { background: #10b981; color: #fff; }
+        .dock-btn.hangup { background: #ef4444; color: #fff; }
+        .dock-expanded-backdrop {
+          pointer-events: auto;
+          position: fixed;
+          inset: 0;
+          z-index: 10001;
+          background: rgba(2, 6, 23, 0.72);
+          backdrop-filter: blur(6px);
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 12px;
+          box-sizing: border-box;
+        }
+        .dock-expanded-panel {
+          width: min(760px, 100%);
+          max-height: 92vh;
+          display: flex;
+          flex-direction: column;
+          border-radius: 18px;
+          overflow: hidden;
+          background: var(--card-background-color, #111827);
+          box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+        }
+        .dock-expanded-bar {
+          display: flex; align-items: center; justify-content: space-between;
+          gap: 8px; padding: 8px 12px;
+          background: rgba(15, 23, 42, 0.9); color: #f8fafc;
+          font-size: 0.85rem; font-weight: 600;
+        }
+        .dock-expanded-bar-btns { display: flex; gap: 6px; }
+        .dock-bar-chip {
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          background: rgba(255, 255, 255, 0.1); color: #fff;
+          border-radius: 999px; padding: 5px 10px; font-size: 0.75rem;
+          cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+          --mdc-icon-size: 16px;
+        }
+        .dock-expanded-body { overflow: auto; flex: 1; }
+      </style>
+      <div id="dockEngineSlot"></div>
+      <div id="dockAudioSlot"><audio id="caPersistentPhoneAudio" autoplay playsinline></audio><div id="dockCallAudioPool"></div></div>
+      <div class="dock-pip corner-${this._corner}" id="dockPip" hidden role="region" aria-label="Aktives Gespräch"></div>
+      <div class="dock-expanded-backdrop" id="dockExpanded" hidden role="dialog" aria-modal="true" aria-label="Gesprächsfenster">
+        <div class="dock-expanded-panel">
+          <div class="dock-expanded-bar">
+            <span>ChatAssistant · Aktives Gespräch</span>
+            <div class="dock-expanded-bar-btns">
+              <button type="button" class="dock-bar-chip" id="btnDockToOrigin"><ha-icon icon="mdi:home-outline"></ha-icon> Zur Karte</button>
+              <button type="button" class="dock-bar-chip" id="btnDockMinimize"><ha-icon icon="mdi:window-minimize"></ha-icon> Minimieren</button>
+            </div>
+          </div>
+          <div class="dock-expanded-body" id="dockExpandedSlot"></div>
+        </div>
+      </div>
+    `;
+    caUiStyle(this.shadowRoot);
+    const eng = document.createElement('chatassistant-card');
+    eng.dataset.caEngine = '1';
+    this.engineCard = eng;
+    this.shadowRoot.getElementById('dockEngineSlot').appendChild(eng);
+
+    this.shadowRoot.getElementById('btnDockMinimize').onclick = () => this.setMode('pip');
+    this.shadowRoot.getElementById('btnDockToOrigin').onclick = () => this._rt && this._rt.navigateToOrigin();
+    this.shadowRoot.getElementById('dockExpanded').addEventListener('click', (ev) => {
+      if (ev.target.id === 'dockExpanded') this.setMode('pip');
+    });
+  }
+
+  attachPhoneAudio(stream) {
+    const audio = this.shadowRoot.getElementById('caPersistentPhoneAudio');
+    if (!audio) return;
+    if (audio.srcObject !== stream) audio.srcObject = stream;
+    const pref = caDevicePref('audiooutput');
+    if (pref && pref.id && typeof audio.setSinkId === 'function') audio.setSinkId(pref.id).catch(() => {});
+    audio.play().catch(() => {});
+  }
+
+  setMode(mode) {
+    this.mode = mode;
+    this.sync();
+  }
+
+  _firstRemoteVideoStream() {
+    const st = this._rt && this._rt.state;
+    if (!st) return null;
+    if (!st._isConference) return st._remoteStream || null;
+    for (const info of st._remoteStreams.values()) {
+      if (info && info.stream) return info.stream;
+    }
+    return null;
+  }
+
+  _wireDrag(pip) {
+    const head = pip.querySelector('.dock-head');
+    if (!head) return;
+    head.onpointerdown = (ev) => {
+      if (ev.target.closest('button')) return;
+      this._dragging = true;
+      const rect = pip.getBoundingClientRect();
+      this._dragStart = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+      head.setPointerCapture(ev.pointerId);
+    };
+    head.onpointermove = (ev) => {
+      if (!this._dragging || !this._dragStart) return;
+      const x = Math.max(8, Math.min(window.innerWidth - pip.offsetWidth - 8, ev.clientX - this._dragStart.x));
+      const y = Math.max(8, Math.min(window.innerHeight - pip.offsetHeight - 8, ev.clientY - this._dragStart.y));
+      pip.style.left = `${x}px`;
+      pip.style.top = `${y}px`;
+      pip.style.right = 'auto';
+      pip.style.bottom = 'auto';
+    };
+    const finish = (ev) => {
+      if (!this._dragging) return;
+      this._dragging = false;
+      try { head.releasePointerCapture(ev.pointerId); } catch (_e) {}
+      const rect = pip.getBoundingClientRect();
+      const midX = rect.left + rect.width / 2;
+      const midY = rect.top + rect.height / 2;
+      const corner = `${midY < window.innerHeight / 2 ? 't' : 'b'}${midX < window.innerWidth / 2 ? 'l' : 'r'}`;
+      this._corner = corner;
+      safeSetStorage('chatassistant_dock_corner', corner);
+      pip.style.left = '';
+      pip.style.top = '';
+      pip.style.right = '';
+      pip.style.bottom = '';
+      pip.className = `dock-pip corner-${corner}`;
+    };
+    head.onpointerup = finish;
+    head.onpointercancel = finish;
+  }
+
+  _bindMedia() {
+    const pip = this.shadowRoot.getElementById('dockPip');
+    const st = this._rt && this._rt.state;
+    if (!pip || pip.hidden || !st) return;
+    const remoteEl = pip.querySelector('#dockRemoteVideo');
+    const localEl = pip.querySelector('#dockLocalVideo');
+    const rStream = this._firstRemoteVideoStream();
+    if (remoteEl && rStream) {
+      if (remoteEl.srcObject !== rStream) remoteEl.srcObject = rStream;
+      remoteEl.muted = this._speakerMuted;
+      remoteEl.play().catch(() => {});
+    }
+    if (localEl && st._webrtc && st._webrtc._localStream) {
+      if (localEl.srcObject !== st._webrtc._localStream) localEl.srcObject = st._webrtc._localStream;
+      localEl.play().catch(() => {});
+    }
+    this._syncCallAudio(rStream, hasVideo);
+  }
+
+  _syncCallAudio(primaryVideoStream = null, hasVideo = false) {
+    const pool = this.shadowRoot.getElementById('dockCallAudioPool');
+    const st = this._rt && this._rt.state;
+    if (!pool) return;
+    if (this.mode !== 'pip' || !st || !st._call) {
+      for (const el of pool.querySelectorAll('audio')) {
+        el.pause();
+        el.srcObject = null;
+      }
+      pool.innerHTML = '';
+      return;
+    }
+    const streams = [];
+    if (st._isConference) {
+      for (const [peerId, info] of st._remoteStreams.entries()) {
+        if (!info || !info.stream) continue;
+        if (hasVideo && info.stream === primaryVideoStream) continue;
+        streams.push({ key: peerId, stream: info.stream });
+      }
+    } else if (st._remoteStream && (!hasVideo || st._remoteStream !== primaryVideoStream)) {
+      streams.push({ key: st._call.peerId || 'peer', stream: st._remoteStream });
+    }
+    if (!streams.length) {
+      for (const el of pool.querySelectorAll('audio')) {
+        el.pause();
+        el.srcObject = null;
+      }
+      pool.innerHTML = '';
+      return;
+    }
+    const pref = caDevicePref('audiooutput');
+    const keep = new Set(streams.map((s) => s.key));
+    for (const el of [...pool.querySelectorAll('audio')]) {
+      if (!keep.has(el.dataset.peerKey)) {
+        el.pause();
+        el.srcObject = null;
+        el.remove();
+      }
+    }
+    for (const { key, stream } of streams) {
+      let el = [...pool.querySelectorAll('audio')].find((a) => a.dataset.peerKey === key);
+      if (!el) {
+        el = document.createElement('audio');
+        el.dataset.peerKey = key;
+        el.autoplay = true;
+        el.playsInline = true;
+        pool.appendChild(el);
+      }
+      if (el.srcObject !== stream) el.srcObject = stream;
+      const peerMuted = st._peerLocalMuted && st._peerLocalMuted.get(key);
+      const peerVol = st._peerVolumes && st._peerVolumes.get(key);
+      el.muted = Boolean(this._speakerMuted || peerMuted);
+      if (typeof peerVol === 'number') el.volume = Math.max(0, Math.min(1, peerVol));
+      if (pref && pref.id && typeof el.setSinkId === 'function') el.setSinkId(pref.id).catch(() => {});
+      el.play().catch(() => {});
+    }
+  }
+
+  sync() {
+    const rt = this._rt;
+    if (!rt) return;
+    const pip = this.shadowRoot.getElementById('dockPip');
+    const exp = this.shadowRoot.getElementById('dockExpanded');
+    const slot = this.shadowRoot.getElementById('dockExpandedSlot');
+    const hasSession = rt.hasActiveSession();
+    const visibleCards = rt.visibleCallCards().filter((c) => !c._isDockExpanded);
+
+    if (!hasSession) {
+      this.mode = 'hidden';
+      if (this.expandedCard) {
+        this.expandedCard.remove();
+        this.expandedCard = null;
+      }
+      pip.hidden = true;
+      pip.innerHTML = '';
+      exp.hidden = true;
+      this._syncCallAudio();
+      clearInterval(this._timer);
+      this._timer = null;
+      return;
+    }
+
+    if (visibleCards.length > 0) {
+      // A visible dashboard card is already hosting the call stage
+      if (this.mode === 'expanded' && this.expandedCard) {
+        this.expandedCard.remove();
+        this.expandedCard = null;
+      }
+      this.mode = 'hidden';
+      pip.hidden = true;
+      exp.hidden = true;
+      this._syncCallAudio();
+      clearInterval(this._timer);
+      this._timer = null;
+      return;
+    }
+
+    if (this.mode === 'hidden') this.mode = 'pip';
+
+    if (this.mode === 'expanded') {
+      pip.hidden = true;
+      exp.hidden = false;
+      this._syncCallAudio();
+      if (!this.expandedCard) {
+        const card = document.createElement('chatassistant-card');
+        card.dataset.caDockExpanded = '1';
+        card._isDockExpanded = true;
+        const cfg = { ...(rt.state._originConfig || { title: 'ChatAssistant', layout: 'detail' }), layout: 'detail', _dockExpanded: true };
+        card.setConfig(cfg);
+        if (rt.state._hass) card.hass = rt.state._hass;
+        slot.innerHTML = '';
+        slot.appendChild(card);
+        this.expandedCard = card;
+      } else {
+        this.expandedCard._updateView();
+      }
+      const btnOrigin = this.shadowRoot.getElementById('btnDockToOrigin');
+      if (btnOrigin) btnOrigin.hidden = !rt.state._originPath;
+      return;
+    }
+
+    // Floating PiP mode
+    exp.hidden = true;
+    if (this.expandedCard) {
+      this.expandedCard.remove();
+      this.expandedCard = null;
+    }
+    pip.hidden = false;
+
+    const st = rt.state;
+    const eng = rt.engine;
+    const call = st._call;
+    const phoneCall = st._phone && st._phone.call;
+    const isPhone = !call && Boolean(phoneCall);
+    const ringing = (call && call.state === 'ringing') || (phoneCall && phoneCall.state === 'ringing');
+    const hasVideo = Boolean(call && (call.mode === 'video' || st._isConference) && call.state === 'connected');
+    const muted = isPhone ? Boolean(phoneCall && phoneCall.muted) : Boolean(st._isMuted);
+    const hasSpeakerMute = hasVideo || (!ringing && !isPhone && call);
+    const title = call
+      ? (st._isConference ? `Hauskonferenz (${st._remoteStreams.size + 1})` : (call.peerName || 'Anruf'))
+      : (eng ? eng._phoneCallLabel(phoneCall) : 'Festnetz');
+    const timerText = ringing
+      ? 'Klingelt …'
+      : (call ? (call.state === 'calling' ? 'Ruft …' : (eng ? eng._callClockText() : '0:00'))
+        : (phoneCall && phoneCall.answered ? caDuration(Math.round((Date.now() - phoneCall.answered) / 1000)) : 'Wählt …'));
+    const browserPipOk = hasVideo && typeof document !== 'undefined' && document.pictureInPictureEnabled;
+
+    pip.className = `dock-pip corner-${this._corner}`;
+    pip.innerHTML = `
+      <div class="dock-head" title="Zum Verschieben ziehen">
+        <span class="dock-dot ${ringing ? 'ring' : ''}"></span>
+        <span class="dock-title">${caEscape(title)}</span>
+        <span class="dock-clock" id="dockTimer">${caEscape(timerText)}</span>
+      </div>
+      ${hasVideo ? `
+        <div class="dock-video-wrap">
+          <video id="dockRemoteVideo" autoplay playsinline></video>
+          <video id="dockLocalVideo" autoplay playsinline muted></video>
+        </div>` : ''}
+      <div class="dock-actions">
+        ${ringing && !isPhone ? `
+          ${call.mode === 'video' ? `<button type="button" class="dock-btn accept" id="dockAcceptVideo" title="Mit Video annehmen" aria-label="Mit Video annehmen"><ha-icon icon="mdi:video"></ha-icon></button>` : ''}
+          <button type="button" class="dock-btn accept" id="dockAcceptAudio" title="Mit Ton annehmen" aria-label="Mit Ton annehmen"><ha-icon icon="mdi:phone"></ha-icon></button>
+          <button type="button" class="dock-btn hangup" id="dockReject" title="Ablehnen" aria-label="Ablehnen"><ha-icon icon="mdi:phone-hangup"></ha-icon></button>
+        ` : ringing && isPhone ? `
+          <button type="button" class="dock-btn accept" id="dockPhoneAnswer" title="Festnetz annehmen" aria-label="Annehmen"><ha-icon icon="mdi:phone"></ha-icon></button>
+          <button type="button" class="dock-btn hangup" id="dockHangup" title="Ablehnen" aria-label="Ablehnen"><ha-icon icon="mdi:phone-hangup"></ha-icon></button>
+        ` : `
+          <button type="button" class="dock-btn ${muted ? 'off' : ''}" id="dockMute" title="${muted ? 'Mikrofon einschalten' : 'Stummschalten'}" aria-label="Stummschalten"><ha-icon icon="mdi:${muted ? 'microphone-off' : 'microphone'}"></ha-icon></button>
+          ${hasSpeakerMute ? `<button type="button" class="dock-btn ${this._speakerMuted ? 'off' : ''}" id="dockSpeaker" title="${this._speakerMuted ? 'Ton einschalten' : 'Ton stumm'}" aria-label="Ton"><ha-icon icon="mdi:${this._speakerMuted ? 'volume-off' : 'volume-high'}"></ha-icon></button>` : ''}
+          ${browserPipOk ? `<button type="button" class="dock-btn" id="dockBrowserPip" title="Browser Picture-in-Picture" aria-label="Picture-in-Picture"><ha-icon icon="mdi:picture-in-picture-bottom-right"></ha-icon></button>` : ''}
+          <button type="button" class="dock-btn" id="dockExpand" title="Vergrößern" aria-label="Vergrößern"><ha-icon icon="mdi:arrow-expand"></ha-icon></button>
+          ${st._originPath ? `<button type="button" class="dock-btn" id="dockOrigin" title="Zurück zur Karte" aria-label="Zur Karte"><ha-icon icon="mdi:home-outline"></ha-icon></button>` : ''}
+          <button type="button" class="dock-btn hangup" id="dockHangup" title="Auflegen" aria-label="Auflegen"><ha-icon icon="mdi:phone-hangup"></ha-icon></button>
+        `}
+      </div>
+    `;
+
+    this._wireDrag(pip);
+    this._bindMedia();
+
+    const on = (id, fn) => { const el = pip.querySelector(`#${id}`); if (el) el.onclick = fn; };
+    on('dockAcceptVideo', () => eng && eng._acceptCall(true));
+    on('dockAcceptAudio', () => eng && eng._acceptCall(false));
+    on('dockReject', () => eng && eng._rejectCall());
+    on('dockPhoneAnswer', () => {
+      if (st._phone) {
+        st._phone.answer();
+        if (st._hass) st._hass.callWS({ type: 'chatassistant/phone/answered', station_id: st._stationId }).catch(() => {});
+      }
+    });
+    on('dockMute', () => {
+      if (isPhone && st._phone) st._phone.toggleMute();
+      else if (eng) eng._toggleMute();
+      this.sync();
+    });
+    on('dockSpeaker', () => {
+      this._speakerMuted = !this._speakerMuted;
+      this.sync();
+    });
+    on('dockBrowserPip', () => {
+      const vid = pip.querySelector('#dockRemoteVideo');
+      if (vid && vid.requestPictureInPicture) vid.requestPictureInPicture().catch(() => {});
+    });
+    on('dockExpand', () => this.setMode('expanded'));
+    on('dockOrigin', () => rt.navigateToOrigin());
+    on('dockHangup', () => {
+      if (isPhone && st._phone) st._phone.hangup();
+      else if (eng) eng._terminateCall();
+    });
+
+    if (!this._timer) {
+      this._timer = setInterval(() => {
+        const t = this.shadowRoot.getElementById('dockTimer');
+        if (!t || !this._rt || !this._rt.hasActiveSession()) {
+          clearInterval(this._timer);
+          this._timer = null;
+          return;
+        }
+        const c = this._rt.state._call;
+        const p = this._rt.state._phone && this._rt.state._phone.call;
+        if (c && c.state === 'connected' && this._rt.engine) {
+          t.textContent = this._rt.engine._callClockText();
+        } else if (p && p.answered) {
+          t.textContent = caDuration(Math.round((Date.now() - p.answered) / 1000));
+        }
+      }, 1000);
+    }
+  }
+}
+
+if (!customElements.get('chatassistant-dock')) {
+  customElements.define('chatassistant-dock', ChatAssistantDock);
+}
+
 class ChatAssistantCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: 'open' });
 
-    this._hass = null;
+    this._rt = caGetRuntime();
+    this._localState = null;
+    this._cardHass = null;
+    this._isPreview = false;
+    this._isEngineHost = false;
+    this._isDockExpanded = false;
     this._config = {};
     this._rendered = false;
-    this._stationId = safeGetStorage('chatassistant_station_id', `station_${Math.random().toString(36).substring(2, 8)}`);
-    // Own name of this device: set by hand (manual) or generated (auto).
-    // The old default "Wandstation" counts as not set (v2.11.47)
-    const storedName = safeGetStorage('chatassistant_station_name', '');
-    this._stationNameManual = safeGetStorage('chatassistant_station_name_manual', '') === '1';
-    if (!storedName || (storedName === 'Wandstation' && !this._stationNameManual)) {
-      this._stationName = caDeviceName();
-      this._stationNameAuto = true;
-    } else {
-      this._stationName = storedName;
-      this._stationNameAuto = safeGetStorage('chatassistant_station_name_auto', '') === '1';
-    }
-
-    this._audioSynth = new AudioSynthesizer();
-    this._audioSynth.loadTone = (id) => this._hass.fetchWithAuth(`/api/chatassistant/ringtones/${encodeURIComponent(id)}`);
-    this._signaling = null;
-    this._webrtc = null;
-    this._transcription = null;
-    this._chat = null;
-
-    this._stations = [];
-    this._call = null;
-    this._isMuted = false;
-    this._peerMutes = new Map();
-    this._peerMuted = false;
-    this._stopMuteWatch();
-    this._isVideoDisabled = false;
-    this._isChatOpen = false;
-    this._chatUnread = 0;
-
-    this._myNabuUrl = '';
-    this._myAddresses = null;
-    this._knownDevices = null;
-    this._remoteEnabled = false;
-    this._remoteName = '';
-
     this._currentTab = 'stations';
-    try {
-      this._callHistory = JSON.parse(safeGetStorage('chatassistant_call_history', '[]')) || [];
-    } catch (e) {
-      this._callHistory = [];
-    }
-    this._callStartTime = 0;
-    // Call log in Home Assistant and statistics (v2.22.0)
-    this._callLog = null;
-    this._statsPeriod = safeGetStorage('chatassistant_stats_period', 'month');
-    this._statsScope = 'me';
-    this._showStatsTab = safeGetStorage('chatassistant_stats_tab', '1') !== '0';
-
-    this._roomId = safeGetStorage('chatassistant_room_id', '');
-    this._roomName = safeGetStorage('chatassistant_room_name', 'Kumpel (Raum)');
-    this._roomClient = null;
-    this._roomPartnerOnline = false;
-    this._roomRelayBroken = false;
-    this._isRoomModalOpen = false;
-
-    this._isDnd = safeGetStorage(`chatassistant_dnd_${this._stationId}`, 'false') === 'true';
-    this._dndUntil = Number(safeGetStorage(`chatassistant_dnd_until_${this._stationId}`, '0')) || null;
-    this._dndTimer = null;
-    this._quiet = false;
-    this._quietUntil = null;
-    this._armDndTimer();
-    this._audioEchoCancellation = safeGetStorage('ca_dsp_aec', 'true') === 'true';
-    this._audioNoiseSuppression = safeGetStorage('ca_dsp_ns', 'true') === 'true';
-    this._audioAutoGain = safeGetStorage('ca_dsp_agc', 'true') === 'true';
-    this._isAudioModalOpen = false;
-    this._isPrivacyModalOpen = false;
-    this._privacyOverview = null;
-    this._autoSnapshotOnCall = false;
-    this._icePrivacyMode = 'no_google';
-    this._loopback = new AudioLoopbackTester();
-    this._loopbackStatus = '';
-
-    this._currentCallSnapshot = null;
-    this._currentCallSnapshotUrl = null;
-    this._activeCallHistoryId = null;
-    this._activeSnapshotModal = null;
-
     this._layout = 'detail';
     this._isTileExpanded = false;
+    this._tileCollapsedInCall = false;
+    this._loopback = new AudioLoopbackTester();
+    this._loopbackStatus = '';
+  }
 
-    this._isConference = false;
-    this._conferenceId = 'hauskonferenz';
-    this._confHost = null;
-    this._isConfHost = false;
-    this._remoteStreams = new Map();
-    this._peerVolumes = new Map();
-    this._peerLocalMuted = new Map();
-    this._userMutes = { contacts: {}, chats: {} };
-    this._activeConferenceParticipants = 0;
-    this._presence = 'online';
-    this._presenceUntil = null;
-    this._hubPresence = 'online';
-    this._hubPresenceUntil = null;
+  _isPreviewMode() {
+    return Boolean(this._isPreview || caIsPreviewCard(this));
+  }
+
+  _isEngine() {
+    return Boolean(this._isEngineHost || (this.dataset && this.dataset.caEngine === '1'));
+  }
+
+  _stateBag() {
+    if (this._isPreviewMode() || !this._rt) {
+      if (!this._localState) this._localState = caMakeInitialState();
+      return this._localState;
+    }
+    return this._rt.state;
+  }
+
+  _uiRoot() {
+    if (this._isPreviewMode()) return this.shadowRoot;
+    if (this._rt) return this._rt.activeUiRoot(this);
+    return this.shadowRoot;
+  }
+
+  _broadcastSync(method, ...args) {
+    if (this._isEngine()) {
+      if (this._rt) {
+        this._rt.broadcastUi(method, ...args);
+        this._rt.syncDock();
+      }
+      return true;
+    }
+    if (this._rt && !this._rt._inBroadcast && !this._isPreviewMode()) {
+      this._rt.broadcastUi(method, ...args);
+      this._rt.syncDock();
+      return true;
+    }
+    return false;
   }
 
   static getStubConfig(hass) {
@@ -3093,74 +3952,79 @@ class ChatAssistantCard extends HTMLElement {
       ...config,
     };
     this._layout = this._config.layout || 'detail';
-    if (this._config.station_id) this._stationId = this._config.station_id;
-    // A name in the card setup applies to every device showing this
-    // dashboard: a name set by hand on the device wins over it
-    if (this._config.station_name && this._config.station_name !== 'Wandstation' && !this._stationNameManual) {
-      this._stationName = this._config.station_name;
-      this._stationNameAuto = false;
+    this._isDockExpanded = Boolean(this._config._dockExpanded || (this.dataset && this.dataset.caDockExpanded === '1'));
+    if (caIsPreviewCard({ _config: this._config }) || caIsPreviewCard(this)) {
+      this._isPreview = true;
     }
-    if (this._transcription) this._transcription.configure(this._config.transcription || 'auto');
 
-    safeSetStorage('chatassistant_station_id', this._stationId);
-    safeSetStorage('chatassistant_station_name', this._stationName);
-    safeSetStorage('chatassistant_station_name_auto', this._stationNameAuto ? '1' : '');
+    if (!this._isPreviewMode() && !this._isEngine()) {
+      if (this._config.station_id) this._stationId = this._config.station_id;
+      // A name in the card setup applies to every device showing this
+      // dashboard: a name set by hand on the device wins over it
+      if (this._config.station_name && this._config.station_name !== 'Wandstation' && !this._stationNameManual) {
+        this._stationName = this._config.station_name;
+        this._stationNameAuto = false;
+      }
+      if (this._transcription) this._transcription.configure(this._config.transcription || 'auto');
 
-    if (this._config.room_id) {
-      this._roomId = this._config.room_id;
-      safeSetStorage('chatassistant_room_id', this._roomId);
-    }
-    if (this._config.room_name) {
-      this._roomName = this._config.room_name;
-      safeSetStorage('chatassistant_room_name', this._roomName);
+      safeSetStorage('chatassistant_station_id', this._stationId);
+      safeSetStorage('chatassistant_station_name', this._stationName);
+      safeSetStorage('chatassistant_station_name_auto', this._stationNameAuto ? '1' : '');
+
+      if (this._config.room_id) {
+        this._roomId = this._config.room_id;
+        safeSetStorage('chatassistant_room_id', this._roomId);
+      }
+      if (this._config.room_name) {
+        this._roomName = this._config.room_name;
+        safeSetStorage('chatassistant_room_name', this._roomName);
+      }
+      if (this._rt) this._rt.captureConfig(this._config, false);
     }
 
     this._render();
   }
 
   set hass(hass) {
-    this._hass = hass;
-    if (this._signaling) this._signaling._hass = hass;
-    if (this._messengerEl) this._messengerEl.hass = hass;
-    if (this._phone) this._phone.hass = hass;
-    if (!this._modulesReady && hass && hass.connection && this.isConnected) {
-      this._initModules();
+    this._cardHass = hass;
+    if (this._isPreviewMode()) {
+      this._stateBag()._hass = hass;
+      return;
+    }
+    if (this._rt && (this._rt.booted || this.isConnected)) {
+      this._rt.setHass(hass);
+      if (this.isConnected && !this._isEngine()) {
+        this._rt.attachCard(this, hass, this._config);
+      }
     }
   }
 
   connectedCallback() {
-    this._armDndTimer();
-    if (!this._modulesReady && this._hass && this._hass.connection) {
-      this._initModules();
-    } else if (this._modulesReady && !this._iceTimer) {
-      // Back on the view after a while: the relay login may have expired
-      this._startIceRefresh();
-      this._refreshIce();
+    if (this._isEngine()) {
+      this._isEngineHost = true;
+      return;
     }
-    // The app may open ?ca_call= while this view is already shown (v2.25.0)
-    if (!this._onLocationChanged) {
-      this._onLocationChanged = () => { if (this._stations && this._stations.length) this._handleCallbackLink(); this._handleDialLink(); };
+    if (caIsPreviewCard(this)) {
+      this._isPreview = true;
+      if (this._cardHass) this._stateBag()._hass = this._cardHass;
+      this._render();
+      return;
     }
-    window.addEventListener('location-changed', this._onLocationChanged);
-    // M mutes the microphone in a call, like in other call apps (v2.27.0);
-    // capture phase so Home Assistant's own "m" shortcut stays out of it
-    if (!this._onMuteKey) {
-      this._onMuteKey = (ev) => {
-        if ((ev.key !== 'm' && ev.key !== 'M') || ev.ctrlKey || ev.metaKey || ev.altKey) return;
-        if (!this._call || this._call.state !== 'connected') return;
-        const el = ev.composedPath()[0];
-        if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName || ''))) return;
-        ev.preventDefault();
-        ev.stopImmediatePropagation();
-        if (!ev.repeat) this._toggleMute();
-      };
+    if (this.dataset && this.dataset.caDockExpanded === '1') {
+      this._isDockExpanded = true;
     }
-    window.addEventListener('keydown', this._onMuteKey, true);
-    // Headset plugged in or pulled out (v2.29.0)
-    if (!this._onDeviceChange) this._onDeviceChange = () => this._handleDeviceChange();
+    if (this._rt) {
+      this._rt.attachCard(this, this._cardHass || this._hass, this._config);
+    }
     if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+      if (!this._onDeviceChange) this._onDeviceChange = () => this._handleDeviceChange();
       navigator.mediaDevices.addEventListener('devicechange', this._onDeviceChange);
       this._snapshotDevices();
+    }
+    if (this._rendered) {
+      this._updateView();
+    } else {
+      this._render();
     }
   }
 
@@ -3184,60 +4048,73 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   disconnectedCallback() {
-    clearInterval(this._iceTimer);
-    this._iceTimer = null;
-    clearTimeout(this._dndTimer);
-    this._dndTimer = null;
-    if (this._onLocationChanged) window.removeEventListener('location-changed', this._onLocationChanged);
-    if (this._onMuteKey) window.removeEventListener('keydown', this._onMuteKey, true);
     if (this._onDeviceChange && navigator.mediaDevices && navigator.mediaDevices.removeEventListener) {
       navigator.mediaDevices.removeEventListener('devicechange', this._onDeviceChange);
     }
     this._stopDevicePreview();
-    this._phoneStop();
-    // Card removed (view change, dashboard edit): release camera, sockets,
-    // ringtone and the backend subscription.
-    if (!this._modulesReady) return;
-    // A running call or conference is ended properly first, so the other
-    // stations and the backend do not keep it open (v2.9.1)
-    if (this._call) {
-      try {
-        this._terminateCall();
-      } catch (err) {
-        console.warn('[ChatAssistant] Hangup on leave failed:', err);
+    if (this._loopback) {
+      try { this._loopback.stop(); } catch (_e) {}
+    }
+
+    if (this._isPreviewMode()) return;
+
+    // Only the hidden persistent engine card (on tab/window close) tears down active calls & sockets.
+    if (this._isEngine()) {
+      clearInterval(this._iceTimer);
+      this._iceTimer = null;
+      clearTimeout(this._dndTimer);
+      this._dndTimer = null;
+      this._phoneStop();
+      if (!this._modulesReady) return;
+      if (this._call) {
+        try {
+          this._terminateCall();
+        } catch (err) {
+          console.warn('[ChatAssistant] Hangup on leave failed:', err);
+        }
       }
+      this._modulesReady = false;
+      if (this._audioSynth) this._audioSynth.stop();
+      if (this._transcription) this._transcription.stop();
+      if (this._webrtc) this._webrtc.close();
+      if (this._roomClient) {
+        this._roomClient.disconnect();
+        this._roomClient = null;
+      }
+      if (this._signaling) {
+        this._signaling.destroy();
+        this._signaling = null;
+      }
+      if (this._messengerEl) {
+        this._messengerEl.destroy();
+        this._messengerEl = null;
+      }
+      this._messengerAvailable = false;
+      clearTimeout(this._messengerRetry);
+      this._messengerRetry = null;
+      this._call = null;
+      this._isConference = false;
+      return;
     }
-    this._modulesReady = false;
-    if (this._audioSynth) this._audioSynth.stop();
-    if (this._transcription) this._transcription.stop();
-    if (this._webrtc) this._webrtc.close();
-    if (this._roomClient) {
-      this._roomClient.disconnect();
-      this._roomClient = null;
-    }
-    if (this._signaling) {
-      this._signaling.destroy();
-      this._signaling = null;
-    }
-    if (this._messengerEl) {
-      this._messengerEl.destroy();
-      this._messengerEl = null;
-    }
-    this._messengerAvailable = false;
-    clearTimeout(this._messengerRetry);
-    this._messengerRetry = null;
-    this._call = null;
-    this._isConference = false;
+
+    // Normal dashboard/popup/dock card leaving DOM: hand UI back to runtime dock without dropping active calls.
+    if (this._rt) this._rt.detachCard(this);
   }
 
   _initModules() {
+    if (this._modulesReady) return;
     this._modulesReady = true;
+    if (!this._audioSynth) {
+      this._audioSynth = new AudioSynthesizer();
+      this._audioSynth.loadTone = (id) => this._hass.fetchWithAuth(`/api/chatassistant/ringtones/${encodeURIComponent(id)}`);
+    }
     this._signaling = new SignalingClient(
       this._hass,
       this._stationId,
       this._stationName,
       (event) => this._onSignalingEvent(event),
-      this._isDnd
+      this._isDnd,
+      () => Boolean(this._rt && this._rt.hasActiveSession())
     );
 
     this._webrtc = new WebRTCManager(
@@ -3260,7 +4137,7 @@ class ChatAssistantCard extends HTMLElement {
 
     this._transcription = new TranscriptionEngine({
       getHass: () => this._hass,
-      onChange: () => this._updateSubtitles(),
+      onChange: () => this._rt && this._rt.broadcastUi('_updateSubtitles'),
       onLocal: (text, isFinal) => {
         if (!this._call) return;
         if (this._call.is_room && this._roomClient) {
@@ -3270,11 +4147,12 @@ class ChatAssistantCard extends HTMLElement {
         }
       },
     });
-    this._transcription.configure(this._config.transcription || 'auto');
+    this._transcription.configure((this._originConfig && this._originConfig.transcription) || this._config.transcription || 'auto');
 
     this._chat = new ChatOverlay();
 
     this._signaling.init().catch((err) => console.error('[ChatAssistant] Connect error:', err));
+    this._startIceRefresh();
 
     if (this._roomId) {
       this._initRoomClient();
@@ -3285,7 +4163,7 @@ class ChatAssistantCard extends HTMLElement {
 
   async _initMessenger() {
     // Chats tab only for admins with at least one enabled messenger module
-    if (this._config && this._config.show_chats === false) return;
+    if ((this._originConfig && this._originConfig.show_chats === false) || (this._config && this._config.show_chats === false)) return;
     let modules = [];
     try {
       modules = await this._hass.callWS({ type: 'chatassistant/messenger/modules' });
@@ -3309,16 +4187,20 @@ class ChatAssistantCard extends HTMLElement {
       .sort((a, b) => rank(a.key) - rank(b.key));
     this._messengerUnread = {};
     this._messengerEl = document.createElement('chatassistant-messenger');
-    this._messengerEl.onUnreadChange = (total, byModule) => {
+    this._messengerEl.onUnreadChange = (_total, byModule) => {
       this._messengerUnread = byModule || {};
-      for (const t of this._messengerTabs) {
-        const tab = this.shadowRoot.getElementById(this._chatTabEl(t.key));
-        const label = tab && tab.querySelector('.tab-label');
-        if (label) label.textContent = this._chatsTabLabel(t);
+      const cards = this._rt ? this._rt.uiCards() : [this];
+      for (const card of cards) {
+        for (const t of this._messengerTabs) {
+          const tab = card.shadowRoot && card.shadowRoot.getElementById(card._chatTabEl(t.key));
+          const label = tab && tab.querySelector('.tab-label');
+          if (label) label.textContent = card._chatsTabLabel(t);
+        }
       }
     };
     this._messengerEl.hass = this._hass;
-    this._updateView();
+    if (this._rt) this._rt.broadcastUi('_updateView');
+    else this._updateView();
   }
 
   _chatsTabLabel(tab) {
@@ -3544,6 +4426,8 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _renderHeaderBadges() {
+    if (this._broadcastSync('_renderHeaderBadges')) return;
+    if (!this.shadowRoot) return;
     const badgeEl = this.shadowRoot.getElementById('stationBadge');
     if (badgeEl) badgeEl.setAttribute('aria-label', `Name dieses Geräts: ${this._stationName}, antippen zum Ändern`);
     if (badgeEl) badgeEl.innerHTML = `<ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._shownName())} <ha-icon class="ca-i station-edit" icon="mdi:pencil"></ha-icon>`;
@@ -3556,10 +4440,13 @@ class ChatAssistantCard extends HTMLElement {
     }
     const collapseBtn = this.shadowRoot.getElementById('btnCollapseTile');
     if (collapseBtn) {
+      collapseBtn.hidden = !(this._layout === 'tile' && (this._isTileExpanded || (this._call && !this._tileCollapsedInCall)));
       collapseBtn.onclick = () => {
         this._isTileExpanded = false;
+        if (this._call) this._tileCollapsedInCall = true;
         this._rendered = false;
         this._render();
+        if (this._rt) this._rt.syncDock(true);
       };
     }
   }
@@ -4004,6 +4891,10 @@ class ChatAssistantCard extends HTMLElement {
 
   async _startCall(targetId, targetName, callMode) {
     if (this._call) return;
+    if (!this._isDockExpanded && !this._isEngine() && !this._isPreviewMode() && this._rt) {
+      this._rt.captureConfig(this._config, true);
+      this._rt.uiCards().forEach((c) => { c._tileCollapsedInCall = false; });
+    }
     const isRoom = targetId === 'room_partner';
     this._call = {
       peerId: targetId,
@@ -4070,6 +4961,10 @@ class ChatAssistantCard extends HTMLElement {
   async _acceptCall(withVideo) {
     this._audioSynth.stop();
     if (!this._call || !this._pendingOffer) return;
+    if (!this._isDockExpanded && !this._isEngine() && !this._isPreviewMode() && this._rt) {
+      this._rt.captureConfig(this._config, true);
+      this._rt.uiCards().forEach((c) => { c._tileCollapsedInCall = false; });
+    }
 
     const acceptedMode = withVideo ? 'video' : 'audio';
     this._call.mode = acceptedMode;
@@ -4178,6 +5073,7 @@ class ChatAssistantCard extends HTMLElement {
   // The call view is drawn before the microphone is asked for: add the
   // notice afterwards without re-rendering the videos
   _refreshMediaNotice() {
+    if (this._broadcastSync('_refreshMediaNotice')) return;
     const root = this.shadowRoot;
     if (!root) return;
     const tag = root.querySelector('.stage .e2ee-tag');
@@ -4249,6 +5145,10 @@ class ChatAssistantCard extends HTMLElement {
     this._isVideoDisabled = false;
     this._isChatOpen = false;
     this._chatUnread = 0;
+    try { sessionStorage.removeItem('chatassistant_rejoin_conf'); } catch (_e) {}
+    if (this._rt && !this._isPreviewMode()) {
+      this._rt.uiCards().forEach((c) => { c._tileCollapsedInCall = false; });
+    }
     this._updateView();
   }
 
@@ -4281,6 +5181,11 @@ class ChatAssistantCard extends HTMLElement {
       caToast(this.shadowRoot, 'Bitte beende zuerst das aktuelle Gespräch.');
       return;
     }
+    if (!this._isDockExpanded && !this._isEngine() && !this._isPreviewMode() && this._rt) {
+      this._rt.captureConfig(this._config, true);
+      this._rt.uiCards().forEach((c) => { c._tileCollapsedInCall = false; });
+    }
+    try { sessionStorage.removeItem('chatassistant_rejoin_conf'); } catch (_e) {}
     this._isConference = true;
     this._conferenceId = conferenceId;
     this._confHost = friend ? friend.name : null;
@@ -4425,6 +5330,10 @@ class ChatAssistantCard extends HTMLElement {
     this._isVideoDisabled = false;
     this._isChatOpen = false;
     this._chatUnread = 0;
+    try { sessionStorage.removeItem('chatassistant_rejoin_conf'); } catch (_e) {}
+    if (this._rt && !this._isPreviewMode()) {
+      this._rt.uiCards().forEach((c) => { c._tileCollapsedInCall = false; });
+    }
     this._updateView();
   }
 
@@ -4445,6 +5354,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _updateConferenceBanner() {
+    if (this._broadcastSync('_updateConferenceBanner')) return;
     const n = this._activeConferenceParticipants || 0;
     const bannerSub = this.shadowRoot.getElementById('confBannerSub');
     if (bannerSub) bannerSub.textContent = n > 0 ? `${n} im Gespräch · beitreten` : 'Alle Stationen zusammen';
@@ -4947,6 +5857,7 @@ class ChatAssistantCard extends HTMLElement {
   // Add/remove only the tiles that changed, so a peer joining or leaving
   // does not close the chat or restart every video (v2.11.39)
   _syncConferenceGrid() {
+    if (this._broadcastSync('_syncConferenceGrid')) return;
     const grid = this.shadowRoot.getElementById('conferenceGrid');
     if (!grid) {
       this._updateView();
@@ -4993,6 +5904,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _bindMediaElements() {
+    if (this._broadcastSync('_bindMediaElements')) return;
     this._applySink();
     if (this._isConference) {
       const localVideo = this.shadowRoot.getElementById('localVideo');
@@ -5327,6 +6239,7 @@ class ChatAssistantCard extends HTMLElement {
 
   // Button and consent prompt, updated in place (no view rebuild)
   _renderTxUi() {
+    if (this._broadcastSync('_renderTxUi')) return;
     if (!this.shadowRoot) return;
     const btn = this.shadowRoot.getElementById('btnTranscribe');
     if (btn) {
@@ -5443,8 +6356,10 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _renderMuteUi() {
+    if (this._broadcastSync('_renderMuteUi')) return;
     const root = this.shadowRoot;
     if (!root) return;
+    this._swapCallButton('btnMute', this._muteBtnHtml());
     const show = (el, on) => { if (el) el.hidden = !on; };
     show(root.getElementById('selfMuteTag'), this._isMuted);
     show(root.getElementById('selfTileMute'), this._isMuted);
@@ -5990,6 +6905,11 @@ class ChatAssistantCard extends HTMLElement {
   _toggleVideo() {
     this._isVideoDisabled = !this._isVideoDisabled;
     if (this._webrtc) this._webrtc.toggleCamera(this._isVideoDisabled);
+    this._renderVideoUi();
+  }
+
+  _renderVideoUi() {
+    if (this._broadcastSync('_renderVideoUi')) return;
     this._swapCallButton('btnCamera', this._cameraBtnHtml());
     this._refreshFlipBtn();
   }
@@ -6005,16 +6925,21 @@ class ChatAssistantCard extends HTMLElement {
   _noteIncomingChat() {
     if (!this._call || this._isChatOpen) return;
     this._chatUnread = (this._chatUnread || 0) + 1;
-    this._swapCallButton('btnChatToggle', this._chatBtnHtml());
+    this._renderChatUi();
   }
 
   _toggleChat() {
     this._isChatOpen = !this._isChatOpen;
     if (this._isChatOpen && this._chatUnread) {
       this._chatUnread = 0;
-      this._swapCallButton('btnChatToggle', this._chatBtnHtml());
     }
-    const drawer = this.shadowRoot.getElementById('chatDrawer');
+    this._renderChatUi();
+  }
+
+  _renderChatUi() {
+    if (this._broadcastSync('_renderChatUi')) return;
+    this._swapCallButton('btnChatToggle', this._chatBtnHtml());
+    const drawer = this.shadowRoot && this.shadowRoot.getElementById('chatDrawer');
     if (drawer) drawer.classList.toggle('open', this._isChatOpen);
   }
 
@@ -6169,17 +7094,19 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _updateChatList() {
+    if (this._broadcastSync('_updateChatList')) return;
     const list = this.shadowRoot.getElementById('chatList');
     if (list && this._chat) this._chat.renderMessages(list);
   }
 
   _updateSubtitles() {
+    if (this._broadcastSync('_updateSubtitles')) return;
     const container = this.shadowRoot.getElementById('subtitlesContainer');
     if (container && this._transcription) this._transcription.renderSubtitles(container);
   }
 
   _render() {
-    if (!this.shadowRoot) return;
+    if (this._isEngine() || !this.shadowRoot) return;
 
     if (!this._rendered) {
       this.shadowRoot.innerHTML = `
@@ -7714,11 +8641,9 @@ class ChatAssistantCard extends HTMLElement {
               </span>
             </div>
             <div class="header-actions">
-              ${this._isTileExpanded ? `
-                <button id="btnCollapseTile" class="chip-btn" style="font-size: 0.75rem; background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.4); color: var(--ca-red);" title="Zur Kachelansicht minimieren">
-                  <ha-icon icon="mdi:close"></ha-icon> Schließen
-                </button>
-              ` : ''}
+              <button id="btnCollapseTile" class="chip-btn" ${this._layout === 'tile' && (this._isTileExpanded || (this._call && !this._tileCollapsedInCall)) ? '' : 'hidden'} style="font-size: 0.75rem; background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.4); color: var(--ca-red);" title="Zur Kachelansicht minimieren">
+                <ha-icon icon="mdi:close"></ha-icon> Schließen
+              </button>
               <button id="btnToggleDnd" class="chip-btn ${this._isDnd ? 'dnd-active' : ''}" title="Bitte nicht stören (Ruhemodus)" aria-label="${this._isDnd ? 'Nicht stören an' : 'Nicht stören aus'}">
                 ${this._isDnd ? '<ha-icon icon="mdi:bell-sleep"></ha-icon><span class="dnd-label">Nicht stören an</span>' : '<ha-icon icon="mdi:bell-ring-outline"></ha-icon><span class="dnd-label">Nicht stören aus</span>'}
               </button>
@@ -7815,6 +8740,10 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _phoneAudio(stream) {
+    if (this._rt && this._rt.dock && !this._isPreviewMode()) {
+      this._rt.dock.attachPhoneAudio(stream);
+      return;
+    }
     const layer = this._phoneLayer();
     let audio = layer.querySelector('audio');
     if (!audio) {
@@ -7901,12 +8830,19 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _updatePhoneTimer() {
-    const el = this.shadowRoot && this.shadowRoot.getElementById('phTimer');
     const call = this._phone && this._phone.call;
-    if (el && call && call.answered) el.textContent = caDuration(Math.round((Date.now() - call.answered) / 1000));
+    if (!call || !call.answered) return;
+    const text = caDuration(Math.round((Date.now() - call.answered) / 1000));
+    const cards = this._rt ? this._rt.uiCards() : [this];
+    for (const card of cards) {
+      const el = card.shadowRoot && card.shadowRoot.getElementById('phTimer');
+      if (el) el.textContent = text;
+    }
   }
 
   _renderPhoneOverlay() {
+    if (this._broadcastSync('_renderPhoneOverlay')) return;
+    if (!this.shadowRoot) return;
     const call = this._phone && this._phone.call;
     const layer = this._phoneLayer();
     const box = layer.querySelector('.ph-box');
@@ -7960,6 +8896,9 @@ class ChatAssistantCard extends HTMLElement {
     if (this._call || this._isConference) {
       caToast(this.shadowRoot, 'Erst das laufende Gespräch beenden.', 'error');
       return;
+    }
+    if (!this._isDockExpanded && !this._isEngine() && !this._isPreviewMode() && this._rt) {
+      this._rt.captureConfig(this._config, true);
     }
     try {
       await this._hass.callWS({ type: 'chatassistant/phone/dialing', station_id: this._stationId, number: clean });
@@ -8145,10 +9084,24 @@ class ChatAssistantCard extends HTMLElement {
           <button class="ca-icon-btn" id="btnSaveRoomFriend" title="Als Freund speichern" aria-label="${this._escape(this._roomName || 'Kumpel')} als Freund speichern"><ha-icon icon="mdi:star-outline"></ha-icon></button>
         </div>
       </div>` : '';
+    let rejoinBanner = '';
+    if (!this._call && n > 0) {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem('chatassistant_rejoin_conf') || 'null');
+        if (saved && saved.ts && Date.now() - Number(saved.ts) < 20000) {
+          rejoinBanner = `
+            <div class="ca-note" style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;">
+              <span><ha-icon icon="mdi:account-group"></ha-icon> Laufende Hauskonferenz fortsetzen</span>
+              <button class="chip-btn" id="btnRejoinConf">Wieder beitreten</button>
+            </div>`;
+        }
+      } catch (_e) {}
+    }
     return `
       ${window.isSecureContext === false ? `
         <div class="ca-note warn"><ha-icon icon="mdi:lock-alert-outline"></ha-icon><span>Ohne HTTPS geöffnet: Der Browser sperrt Mikrofon und Kamera. Hier geht nur Zuhören und Zusehen.</span></div>
       ` : ''}
+      ${rejoinBanner}
       <div class="ca-quick">
         <button class="ca-quick-tile conf ${n > 0 ? 'live' : ''}" id="btnJoinHauskonferenz">
           <span class="ca-quick-icon"><ha-icon icon="mdi:account-group"></ha-icon></span>
@@ -9300,7 +10253,8 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _updateView() {
-    const container = this.shadowRoot.getElementById('viewContainer');
+    if (this._broadcastSync('_updateView')) return;
+    const container = this.shadowRoot && this.shadowRoot.getElementById('viewContainer');
     if (!container) return;
     // The messenger keeps its DOM between renders; remember the focused input
     this._messengerFocus = this._messengerEl && this._messengerEl.isConnected
@@ -9308,36 +10262,39 @@ class ChatAssistantCard extends HTMLElement {
       : null;
 
     const cardBox = this.shadowRoot.querySelector('.card-box');
-    const isTileMode = this._layout === 'tile' && !this._isTileExpanded && !this._call;
+    const isTileMode = this._layout === 'tile' && !this._isTileExpanded && (!this._call || this._tileCollapsedInCall);
     if (cardBox) {
       cardBox.classList.toggle('is-tile', isTileMode);
       cardBox.classList.toggle('is-panel', this._layout === 'panel');
     }
+    this._renderHeaderBadges();
 
-    if (!this._call) {
-      if (isTileMode) {
-        const onlineCount = (this._stations || []).filter((s) => s.status !== 'offline').length;
-        const onlineLabel = onlineCount > 0 ? `${onlineCount} Station${onlineCount > 1 ? 'en' : ''} online` : 'Station bereit';
+    if (isTileMode) {
+      const onlineCount = (this._stations || []).filter((s) => s.status !== 'offline').length;
+      const inCallLabel = this._call
+        ? (this._isConference ? 'Hauskonferenz aktiv · minimiert' : `${this._call.peerName || 'Gespräch'} aktiv · minimiert`)
+        : '';
+      const onlineLabel = inCallLabel || (onlineCount > 0 ? `${onlineCount} Station${onlineCount > 1 ? 'en' : ''} online` : 'Station bereit');
 
-        container.innerHTML = `
+      container.innerHTML = `
           <div class="ca-tile" id="tileCardRoot">
-            <div class="ca-tile-icon ${this._isDnd ? 'dnd' : (onlineCount > 0 ? 'online' : 'idle')}">
+            <div class="ca-tile-icon ${this._isDnd ? 'dnd' : (onlineCount > 0 || this._call ? 'online' : 'idle')}">
               ${this._isDnd ? '<ha-icon class="ca-i" icon="mdi:bell-sleep"></ha-icon>' : '<img src="' + CA_ICON_URL + '" style="width: 24px; height: 24px; border-radius: 6px; object-fit: contain;" alt="ChatAssistant" />'}
-              ${onlineCount > 0 ? '<div class="ca-status-dot"></div>' : ''}
+              ${onlineCount > 0 || this._call ? '<div class="ca-status-dot"></div>' : ''}
             </div>
             <div class="ca-tile-info" id="tileCardBody">
               <div class="ca-tile-title">
                 ${this._escape(this._config.title || this._stationName || 'ChatAssistant')}
               </div>
               <div class="ca-tile-subtitle">
-                ${this._isDnd ? `
+                ${this._isDnd && !this._call ? `
                   <span style="color: var(--ca-purple);"><ha-icon class="ca-i" icon="mdi:bell-sleep"></ha-icon> Ruhemodus</span>
-                ` : this._quiet ? `
+                ` : this._quiet && !this._call ? `
                   <span><ha-icon class="ca-i" icon="mdi:bell-off-outline"></ha-icon> Lautlos · ${onlineLabel}</span>
                 ` : `
                   <span>${onlineLabel}</span>
                 `}
-                ${(this._callHistory || []).length > 0 ? `
+                ${(this._callHistory || []).length > 0 && !this._call ? `
                   <span class="ca-tile-pill"><ha-icon class="ca-i" icon="mdi:history"></ha-icon> ${(this._callHistory || []).length}</span>
                 ` : ''}
               </div>
@@ -9346,8 +10303,8 @@ class ChatAssistantCard extends HTMLElement {
               <button class="ca-tile-btn ${this._isDnd ? 'active' : ''}" id="tileBtnDnd" title="Ruhemodus (DND) umschalten" aria-label="Ruhemodus (DND) umschalten">
                 <ha-icon icon="mdi:bell-sleep"></ha-icon>
               </button>
-              <button class="ca-tile-btn primary" id="tileBtnCall" title="Schnellruf / Rundumruf" aria-label="Schnellruf / Rundumruf">
-                <ha-icon icon="mdi:phone"></ha-icon>
+              <button class="ca-tile-btn primary" id="tileBtnCall" title="${this._call ? 'Zum Gespräch öffnen' : 'Schnellruf / Rundumruf'}" aria-label="${this._call ? 'Zum Gespräch öffnen' : 'Schnellruf / Rundumruf'}">
+                <ha-icon icon="mdi:${this._call ? 'phone-in-talk' : 'phone'}"></ha-icon>
               </button>
               <button class="ca-tile-btn" id="tileBtnExpand" title="Gegensprechanlage öffnen" aria-label="Gegensprechanlage öffnen">
                 <ha-icon icon="mdi:arrow-expand"></ha-icon>
@@ -9356,39 +10313,44 @@ class ChatAssistantCard extends HTMLElement {
           </div>
         `;
 
-        const tileDnd = this.shadowRoot.getElementById('tileBtnDnd');
-        if (tileDnd) {
-          tileDnd.onclick = (e) => {
-            e.stopPropagation();
-            this._toggleDnd();
-          };
-        }
-        const tileCall = this.shadowRoot.getElementById('tileBtnCall');
-        if (tileCall) {
-          tileCall.onclick = (e) => {
-            e.stopPropagation();
-            this._startCall('all', 'Alle Stationen (Rundumruf)', 'video');
-          };
-        }
-        const tileExpand = this.shadowRoot.getElementById('tileBtnExpand');
-        if (tileExpand) {
-          tileExpand.onclick = (e) => {
-            e.stopPropagation();
-            this._isTileExpanded = true;
-            this._rendered = false;
-            this._render();
-          };
-        }
-        const tileBody = this.shadowRoot.getElementById('tileCardBody');
-        if (tileBody) {
-          tileBody.onclick = () => {
-            this._isTileExpanded = true;
-            this._rendered = false;
-            this._render();
-          };
-        }
-        return;
+      const tileDnd = this.shadowRoot.getElementById('tileBtnDnd');
+      if (tileDnd) {
+        tileDnd.onclick = (e) => {
+          e.stopPropagation();
+          this._toggleDnd();
+        };
       }
+      const expandFromTile = () => {
+        this._isTileExpanded = true;
+        this._tileCollapsedInCall = false;
+        this._rendered = false;
+        this._render();
+        if (this._rt) this._rt.syncDock(true);
+      };
+      const tileCall = this.shadowRoot.getElementById('tileBtnCall');
+      if (tileCall) {
+        tileCall.onclick = (e) => {
+          e.stopPropagation();
+          if (this._call) expandFromTile();
+          else this._startCall('all', 'Alle Stationen (Rundumruf)', 'video');
+        };
+      }
+      const tileExpand = this.shadowRoot.getElementById('tileBtnExpand');
+      if (tileExpand) {
+        tileExpand.onclick = (e) => {
+          e.stopPropagation();
+          expandFromTile();
+        };
+      }
+      const tileBody = this.shadowRoot.getElementById('tileCardBody');
+      if (tileBody) {
+        tileBody.onclick = () => expandFromTile();
+      }
+      return;
+    }
+
+    if (!this._call) {
+      if (this._phone && this._phone.call) this._renderPhoneOverlay();
 
       const localStations = this._stations.filter((s) => !s.is_remote);
       const remoteStations = this._stations.filter((s) => s.is_remote && !s.friend_id);
@@ -9592,6 +10554,18 @@ class ChatAssistantCard extends HTMLElement {
       const confBtn = this.shadowRoot.getElementById('btnJoinHauskonferenz');
       if (confBtn) {
         confBtn.onclick = () => this._startConference('hauskonferenz');
+      }
+      const rejoinBtn = this.shadowRoot.getElementById('btnRejoinConf');
+      if (rejoinBtn) {
+        rejoinBtn.onclick = () => {
+          let cid = 'hauskonferenz';
+          try {
+            const parsed = JSON.parse(sessionStorage.getItem('chatassistant_rejoin_conf') || '{}');
+            if (parsed && parsed.conferenceId) cid = parsed.conferenceId;
+            sessionStorage.removeItem('chatassistant_rejoin_conf');
+          } catch (_e) {}
+          this._startConference(cid);
+        };
       }
 
       const btnClr = this.shadowRoot.getElementById('btnClearHistory');
@@ -10203,17 +11177,29 @@ class ChatAssistantCard extends HTMLElement {
     return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${sec}` : `${m}:${sec}`;
   }
 
-  /** Tick the call clock once a second; stops itself when the call view is gone. */
+  /** Tick the call clock once a second; updates every connected call UI card. */
   _startCallClock() {
     if (this._callClockTimer) return;
     this._callClockTimer = setInterval(() => {
-      const el = this.shadowRoot && this.shadowRoot.getElementById('callClock');
-      if (!el || !this._call || this._call.state !== 'connected') {
+      if (!this._call || this._call.state !== 'connected') {
         clearInterval(this._callClockTimer);
         this._callClockTimer = null;
         return;
       }
-      el.textContent = this._callClockText();
+      const cards = this._rt ? this._rt.uiCards() : [this];
+      const text = this._callClockText();
+      let updated = 0;
+      for (const card of cards) {
+        const el = card.shadowRoot && card.shadowRoot.getElementById('callClock');
+        if (el) {
+          el.textContent = text;
+          updated += 1;
+        }
+      }
+      if (!updated) {
+        clearInterval(this._callClockTimer);
+        this._callClockTimer = null;
+      }
     }, 1000);
   }
 
@@ -12554,6 +13540,19 @@ if (!customElements.get('chatassistant-messenger')) {
   customElements.define('chatassistant-messenger', ChatAssistantMessenger);
 }
 
+for (const prop of CA_SHARED_PROPS) {
+  Object.defineProperty(ChatAssistantCard.prototype, prop, {
+    configurable: true,
+    enumerable: false,
+    get() {
+      return this._stateBag()[prop];
+    },
+    set(val) {
+      this._stateBag()[prop] = val;
+    },
+  });
+}
+
 if (!customElements.get('chatassistant-card')) {
   customElements.define('chatassistant-card', ChatAssistantCard);
   window.customCards = window.customCards || [];
@@ -12565,7 +13564,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.35.2 geladen ',
+    `%c CHATASSISTANT %c v${CA_VERSION} geladen `,
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.36.0] - 2026-12-04
+
+### 📞 Persistent Calls Across View & Page Changes
+* **Global Call Runtime & Lazy Startup:** Active 1:1 calls, friend/room calls, house conferences, and FRITZ!Box landline SIP calls now stay connected inside a shared runtime (`ChatAssistantRuntime`) in the Home Assistant SPA session instead of dropping on navigation or dashboard editing. The runtime starts lazily only when a real `<chatassistant-card>` (never a card-picker preview) is opened.
+* **Floating Dock (`<chatassistant-dock>`) & Expandable Overlay:** Whenever no full `<chatassistant-card>` is visible during a call, a draggable 4-corner-snap PiP dock appears with live video/audio, mute/speaker toggles, browser Picture-in-Picture, **Expand** (full floating conversation modal), **Back to Card** (`originPath`), and **Hang Up**. Audio-only P2P calls, conferences, and SIP landline streams stay active via persistent dock audio elements.
+* **Tile Collapse & Seamless Re-Dock:** Tile cards (`layout: tile`) can now be collapsed back to compact tiles even mid-call while keeping the call live in the PiP dock, and returning to any view with a `<chatassistant-card>` re-docks the active stage seamlessly. If a browser reload interrupts a house conference, a 20-second one-tap **Rejoin** banner appears on the card.
+* **Backend Reconnect Grace Window (`5s`):** `session_manager.py` and `chatassistant/register` (`resume: true`) hold active call/conference station state across brief WebSocket drops so neither side gets prematurely disconnected.
+
+---
+
 ## [2.35.5] - 2026-12-04
 
 ### 🔕 Contact & Chat Muting + Conference Volume & Host "Mute All Others"

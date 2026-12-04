@@ -64,3 +64,8 @@ During any call (intercom, house conference, friend/partner, or room code), the 
 | **Anonymous Room-Code** | **1.5 MB** | Transferred over the P2P data channel |
 
 Videos and audio clips play right inside the chat bubble with an authenticated download link.
+
+## Persistent Calls Across View Changes (since v2.36.0)
+
+* **Floating Call Dock:** Switching dashboards, opening Home Assistant pages (Settings, Media, Energy), or editing views never drops an active 1:1 call, house conference, room call, or FRITZ!Box landline call. A draggable 4-corner PiP dock appears automatically when no card is on screen, with quick buttons for **Mute**, **Speaker**, **Browser PiP**, **Expand** (full call modal), **Back to Card**, and **Hang Up**.
+* **Tile Cards & Rejoin:** Tile cards (`layout: tile`) can be minimized mid-call while keeping audio/video running in the dock, and returning to any view with a ChatAssistant card seamlessly re-docks the stage. If a full browser reload interrupts a house conference, a 20-second one-tap **Rejoin** banner lets you hop right back in.

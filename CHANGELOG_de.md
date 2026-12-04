@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.36.0] - 2026-12-04
+
+### 📞 Gespräche überleben jeden Ansichtswechsel (Globales Gesprächsfenster)
+* **Globale Gesprächs-Runtime (Lazy-Start):** Laufende 1:1-Anrufe, Freundes-/Raumanrufe, Hauskonferenzen und FRITZ!Box-Festnetztelefonate bleiben beim Wechsel der Dashboard-Ansicht, beim Öffnen von HA-Seiten (Einstellungen, Energie, Medien) oder beim Bearbeiten des Dashboards ununterbrochen verbunden (`ChatAssistantRuntime`). Der Start erfolgt erst beim ersten Öffnen einer echten ChatAssistant-Karte (Vorschauen im Karten-Picker bleiben vollständig isoliert).
+* **Schwebendes Dock (`<chatassistant-dock>`) & Vollbild-Modal:** Sobald während eines Gesprächs keine ChatAssistant-Karte sichtbar ist, erscheint ein in alle 4 Ecken verschiebbarer Mini-Player (PiP) mit Kamera-/Video-Vorschau, Mikrofon-/Lautsprecher-Stummschaltung, Browser-PiP, **Vergrößern** (Voll-Modal über jeder HA-Seite), **Zur Karte** und **Auflegen**. Auch reine Audio-Anrufe, Mehrpersonen-Konferenzen und FRITZ!Box-Telefonate spielen über persistente Audio-Elemente nahtlos weiter.
+* **Kachel-Minimierung & Wiederbeitritt nach Reload:** Kachel-Karten (`layout: tile`) lassen sich jetzt auch während eines laufenden Anrufs zuklappen, während das Gespräch im PiP-Dock weiterläuft; beim Zurückkehren zu einer Ansicht mit Karte dockt das Gespräch automatisch wieder ein. Nach einem versehentlichen Browser-Reload erscheint bei noch laufender Hauskonferenz 20 Sekunden lang ein **Wieder beitreten**-Hinweis.
+* **Backend-Toleranzfenster (5 Sekunden):** `session_manager.py` und `chatassistant/register` (`resume: true`) halten den aktiven Anruf- oder Konferenzstatus bei kurzen WebSocket-Unterbrechungen stabil, statt sofort aufzulegen.
+
+---
+
 ## [2.35.5] - 2026-12-04
 
 ### 🔕 Kontakte/Chats stummschalten & Konferenz-Lautstärke / Gastgeber-Stummschaltung

@@ -119,7 +119,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Support** | **Send diagnostics: anonymised connection and error data, sent on the user's request, to build fixes** | Idea 12/3 | `v2.35.4` | ✅ Done `v2.35.4` |
 | **P2 – Telephony** | **SIP telephony stage 1: local app with Asterisk as IP phone on the FRITZ!Box, incoming and outgoing landline calls in the card (Phone tab), push, Echo announcement, quiet mode, history, tone dialling during the call** | Idea 12/3 | – | ✅ Done `v2.32.0` |
 | **P1 – Telephony** | **Card stays unregistered after a dropped connection (iOS in background) and reuses expired signed paths (401), no outgoing calls** | Finding 12/3 | – | ✅ Done `v2.33.1` |
-| **P2 – Calls** | **Call survives a view change: landline/call keeps running when switching dashboard view or HA page (global call window across all views) instead of hanging up** | Idea 12/3 | – | 🔴 Open |
+| **P2 – Calls** | **Call survives a view change: landline/call keeps running when switching dashboard view or HA page (global call window across all views) instead of hanging up** | Idea 12/3 | `v2.36.0` | ✅ Done `v2.36.0` |
 | **P2 – Calls** | **Ringtones: 8 built-in to choose from, upload your own (stored in HA for every device), separate for calls and landline, preview** | Request 12/3 | `v2.34.0` | ✅ Done `v2.34.0` |
 | **P1 – Bug** | **Remote call with a friend (Nabu Casa) without sound or picture: only STUN, no TURN → use Home Assistant/Nabu Casa TURN relay, refresh credentials in the card** | Live test 12/4 | `v2.34.1` | ✅ Done `v2.34.1` |
 | **P1 – Bug** | **Friend call: transcript lost when the other side hung up (remote call_end did not save)** | Live test 12/4 | `v2.34.2` | ✅ Done `v2.34.2` |
