@@ -286,7 +286,10 @@
           "phonebook_entry": "Telefonbuch aus",
           "phonebook_host": "FRITZ!Box-Adresse (nur ✏️)",
           "phonebook_user": "FRITZ!Box-Benutzer (nur ✏️)",
-          "phonebook_password": "FRITZ!Box-Kennwort (nur ✏️)"
+          "phonebook_password": "FRITZ!Box-Kennwort (nur ✏️)",
+          "carddav_url": "CardDAV-URL (ohne FRITZ!Box)",
+          "carddav_user": "CardDAV-Benutzer / E-Mail",
+          "carddav_password": "CardDAV-Passwort / App-Passwort"
         },
         "data_description": {
           "phone_host": "127.0.0.1, wenn die App auf diesem Home Assistant läuft, sonst ihre IP-Adresse (dann in der App listen_lan einschalten).",
@@ -295,7 +298,9 @@
           "phone_ws_port": "Standard 8188.",
           "phonebook_entry": "Wird alle 6 Stunden gelesen und gemerkt, falls die FRITZ!Box nicht antwortet.",
           "phonebook_host": "z. B. 192.168.178.1 oder fritz.box",
-          "phonebook_password": "Leer lassen, um das gespeicherte zu behalten."
+          "phonebook_password": "Leer lassen, um das gespeicherte zu behalten.",
+          "carddav_url": "z. B. https://contacts.icloud.com (iCloud mit App-Passwort) oder Nextcloud-/Synology-CardDAV-Link.",
+          "carddav_password": "Leer lassen, um das gespeicherte zu behalten."
         }
       }
     },
@@ -332,7 +337,10 @@
       "phone_invalid_auth": "Die App lehnt das Geheimnis ab. Es muss dasselbe sein wie in den App-Optionen.",
       "phonebook_auth": "Die FRITZ!Box lehnt Benutzer oder Kennwort für das Telefonbuch ab.",
       "phonebook_failed": "Das Telefonbuch ließ sich nicht lesen: Stimmt die Adresse und ist TR-064 an (Heimnetz → Netzwerk → Netzwerkeinstellungen → Zugriff für Anwendungen zulassen)?",
-      "phonebook_host_missing": "Bitte die FRITZ!Box-Adresse eintragen."
+      "phonebook_host_missing": "Bitte die FRITZ!Box-Adresse eintragen.",
+      "carddav_auth": "CardDAV hat Benutzer oder Passwort abgelehnt (bei iCloud/Google ein App-Passwort nutzen).",
+      "carddav_invalid_url": "Die CardDAV-URL muss mit http:// oder https:// beginnen.",
+      "carddav_failed": "CardDAV-Adressbuch konnte nicht geladen werden – bitte URL und Erreichbarkeit prüfen."
     }
   },
   "entity": {

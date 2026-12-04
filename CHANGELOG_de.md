@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.39.0] - 2026-12-04
+
+### 📇 Kontakte ohne FRITZ!Box: CardDAV direkt & Browser-Kontaktauswahl
+* **CardDAV-Adressbücher direkt anbinden:** Kontakte lassen sich jetzt auch ganz ohne FRITZ!Box über CardDAV (iCloud mit App-Passwort, Nextcloud, Synology, Google) synchronisieren (`phonebook.py` inkl. Discovery & vCard-3.0/4.0-Parser) und optional mit dem FRITZ!Box-Telefonbuch kombinieren.
+* **Android-Kontaktauswahl im Browser:** Im Telefon-Tab erscheint in unterstützten mobilen Browsern (`navigator.contacts.select`) direkt neben der Nummernzeile der Knopf zum Übernehmen eines Kontakts vom Smartphone.
+
+---
+
 ## [2.38.0] - 2026-12-04
 
 ### 🎭 Gesichtseffekte für Kinder (100 % lokal mit MediaPipe Face Landmarker)

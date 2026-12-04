@@ -127,7 +127,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Telefonie** | **FRITZ!Box-Telefonbuch: Namen bei Anrufen (Karte, Push, Echo, Anrufbuch) und Suche beim Wählen, Zugang über FRITZ!Box Tools oder eigenen Login** | Telefonie | – | ✅ Erledigt `v2.33.0` |
 | **P2 – Telefonie** | **SIP-Telefonie Etappe 2 (Rest): Halten, an Station weiterleiten** | Telefonie | `v2.37.0` | ✅ Erledigt `v2.37.0` |
 | **P2 – Telefonie** | **Kontakte der Smartphones über das FRITZ!Box-Telefonbuch (Google/iCloud-Abgleich der FRITZ!Box)** | Idee 03.12. | – | ✅ Erledigt `v2.33.0` |
-| **P3 – Telefonie** | **Kontakte ohne FRITZ!Box: CardDAV direkt (iCloud/Google), Android-Kontaktauswahl im Browser** | Idee 03.12. | – | 🔴 Offen |
+| **P3 – Telefonie** | **Kontakte ohne FRITZ!Box: CardDAV direkt (iCloud/Google), Android-Kontaktauswahl im Browser** | Idee 03.12. | `v2.39.0` | ✅ Erledigt `v2.39.0` |
 | **P3 – Telefonie** | **Anleitung/Option: FRITZ!Box per IP statt fritz.box, App meldet, wenn die FRITZ!Box nicht antwortet** | Befund 03.12. | – | 🔴 Offen |
 | **P3 – Apps** | **Lokale Apps (Telefon, WAHA, Signal) als App-Repository installierbar machen statt Ordner nach /addons kopieren** | Befund v2.32.0 | – | 🔴 Offen |
 | **P3 – Telefonie** | **SIP-Telefonie Etappe 3: sipgate und andere SIP-Anbieter, Festnetz auch unterwegs (TURN für Asterisk)** | Telefonie | – | 🔴 Offen |

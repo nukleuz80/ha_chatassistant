@@ -13,15 +13,24 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 import logging
+import quopri
 import re
 import time
 from typing import Any
+from urllib.parse import urljoin, urlparse
+import xml.etree.ElementTree as ET
+
+import aiohttp
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
 from .const import (
+    CONF_CARDDAV_PASSWORD,
+    CONF_CARDDAV_URL,
+    CONF_CARDDAV_USER,
     CONF_PHONEBOOK_ENTRY,
     CONF_PHONEBOOK_HOST,
     CONF_PHONEBOOK_PASSWORD,
@@ -131,8 +140,247 @@ def read_phonebooks(login: FritzLogin) -> list[Contact]:
     return contacts
 
 
+@dataclass(frozen=True)
+class CardDavLogin:
+    """CardDAV address book settings for contacts without a FRITZ!Box (v2.39.0)."""
+
+    url: str
+    user: str
+    password: str
+
+
+def carddav_from_options(options: dict[str, Any]) -> CardDavLogin | None:
+    """Extract CardDAV login from options when configured."""
+    url = str(options.get(CONF_CARDDAV_URL) or "").strip()
+    if not url:
+        return None
+    return CardDavLogin(
+        url,
+        str(options.get(CONF_CARDDAV_USER) or "").strip(),
+        str(options.get(CONF_CARDDAV_PASSWORD) or ""),
+    )
+
+
+def _decode_vcard_value(raw: str, params: str) -> str:
+    """Decode QUOTED-PRINTABLE and standard vCard backslash escapes."""
+    text = raw
+    if "QUOTED-PRINTABLE" in params.upper():
+        try:
+            text = quopri.decodestring(text.encode("utf-8", "replace")).decode("utf-8", "replace")
+        except (ValueError, UnicodeDecodeError) as err:
+            _LOGGER.debug("vCard quoted-printable decode fallback: %s", err)
+    return text.replace("\\,", ",").replace("\\;", ";").replace("\\n", " ").replace("\\N", " ").strip()
+
+
+def parse_vcards(vcf_text: str, book_name: str = "CardDAV") -> list[Contact]:
+    """Parse one or more vCards (3.0/4.0) into phone book Contact records."""
+    if not vcf_text:
+        return []
+    # RFC 6350 line unfolding (also merge soft-wrapped quoted-printable lines)
+    unfolded = re.sub(r"=\r?\n(?![A-Z0-9-]+[:;])", "", vcf_text)
+    unfolded = re.sub(r"\r?\n[ \t]", "", unfolded)
+
+    contacts: list[Contact] = []
+    for block in re.split(r"(?i)BEGIN:VCARD", unfolded)[1:]:
+        body = re.split(r"(?i)END:VCARD", block, maxsplit=1)[0]
+        fn = ""
+        n_fallback = ""
+        numbers: list[str] = []
+        for line in body.splitlines():
+            line = line.strip()
+            if not line or ":" not in line:
+                continue
+            prop_part, value = line.split(":", 1)
+            prop_name = prop_part.split(";", 1)[0].split(".", 1)[-1].upper()
+            if prop_name == "FN":
+                fn = _decode_vcard_value(value, prop_part)
+            elif prop_name == "N" and not n_fallback:
+                parts = [_decode_vcard_value(p, prop_part) for p in value.split(";")]
+                # N:Family;Given;Additional;Prefix;Suffix
+                first = parts[1] if len(parts) > 1 else ""
+                last = parts[0] if parts else ""
+                n_fallback = f"{first} {last}".strip()
+            elif prop_name == "TEL":
+                num = value.strip()
+                if num.lower().startswith("tel:"):
+                    num = num[4:].strip()
+                if num:
+                    numbers.append(num[:40])
+        name = (fn or n_fallback)[:80]
+        if not name or not numbers:
+            continue
+        for num in numbers:
+            contacts.append(Contact(name, num, book_name[:40]))
+            if len(contacts) >= MAX_CONTACTS:
+                return contacts
+    return contacts
+
+
+_PROPFIND_PRINCIPAL = (
+    '<?xml version="1.0" encoding="utf-8"?>'
+    '<d:propfind xmlns:d="DAV:">'
+    "<d:prop><d:current-user-principal/></d:prop>"
+    "</d:propfind>"
+)
+_PROPFIND_HOME = (
+    '<?xml version="1.0" encoding="utf-8"?>'
+    '<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav">'
+    "<d:prop><c:addressbook-home-set/></d:prop>"
+    "</d:propfind>"
+)
+_PROPFIND_BOOKS = (
+    '<?xml version="1.0" encoding="utf-8"?>'
+    '<d:propfind xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav">'
+    "<d:prop><d:resourcetype/><d:displayname/></d:prop>"
+    "</d:propfind>"
+)
+_REPORT_ADDRESSBOOK = (
+    '<?xml version="1.0" encoding="utf-8"?>'
+    '<c:addressbook-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav">'
+    "<d:prop><d:getetag/><c:address-data/></d:prop>"
+    "</c:addressbook-query>"
+)
+
+
+def _xml_find_hrefs(xml_text: str, local_name: str) -> list[str]:
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return []
+    out: list[str] = []
+    for elem in root.iter():
+        if elem.tag.split("}")[-1] == local_name:
+            for child in elem:
+                if child.tag.split("}")[-1] == "href" and child.text and child.text.strip():
+                    out.append(child.text.strip())
+    return out
+
+
+def _xml_find_addressbooks(xml_text: str, base_url: str) -> list[tuple[str, str]]:
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return []
+    found: list[tuple[str, str]] = []
+    for resp in root.iter():
+        if resp.tag.split("}")[-1] != "response":
+            continue
+        href = ""
+        display = "CardDAV"
+        is_ab = False
+        for el in resp.iter():
+            tag = el.tag.split("}")[-1]
+            if tag == "href" and not href and el.text:
+                href = el.text.strip()
+            elif tag == "displayname" and el.text and el.text.strip():
+                display = el.text.strip()
+            elif tag == "addressbook":
+                is_ab = True
+        if is_ab and href:
+            found.append((urljoin(base_url, href), display[:40]))
+    return found
+
+
+def _xml_extract_card_data(xml_text: str) -> list[str]:
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return []
+    return [
+        el.text
+        for el in root.iter()
+        if el.tag.split("}")[-1] == "address-data" and el.text and "BEGIN:VCARD" in el.text.upper()
+    ]
+
+
+async def async_read_carddav(hass: HomeAssistant, login: CardDavLogin) -> list[Contact]:
+    """Read vCard contacts from a CardDAV endpoint (iCloud, Nextcloud, Google, etc.)."""
+    parsed = urlparse(login.url)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError("invalid_carddav_url")
+
+    session = async_get_clientsession(hass)
+    auth = aiohttp.BasicAuth(login.user, login.password) if login.user else None
+    timeout = aiohttp.ClientTimeout(total=20)
+    xml_headers = {"Content-Type": "application/xml; charset=utf-8"}
+
+    async def req(method: str, url: str, body: str | None = None, depth: str = "0") -> tuple[int, str]:
+        headers = {**xml_headers, "Depth": depth} if body is not None else {}
+        async with session.request(method, url, data=body, headers=headers, auth=auth, timeout=timeout) as resp:
+            if resp.status in (401, 403):
+                raise PermissionError(f"HTTP {resp.status}")
+            return resp.status, await resp.text(errors="replace")
+
+    async def fetch_collection(col_url: str, name: str) -> list[Contact]:
+        status, text = await req("REPORT", col_url, _REPORT_ADDRESSBOOK, depth="1")
+        if 200 <= status < 300:
+            cards = _xml_extract_card_data(text)
+            if cards:
+                out: list[Contact] = []
+                for card in cards:
+                    out.extend(parse_vcards(card, name))
+                    if len(out) >= MAX_CONTACTS:
+                        return out[:MAX_CONTACTS]
+                return out
+        # Direct .vcf or PROPFIND listing fallback
+        if 200 <= status < 300 and "BEGIN:VCARD" in text.upper():
+            return parse_vcards(text, name)
+        st2, pf_text = await req("PROPFIND", col_url, _PROPFIND_BOOKS, depth="1")
+        if st2 >= 400:
+            return []
+        try:
+            root = ET.fromstring(pf_text)
+        except ET.ParseError:
+            return []
+        vcf_urls = [
+            urljoin(col_url, el.text.strip())
+            for el in root.iter()
+            if el.tag.split("}")[-1] == "href" and el.text and el.text.strip().lower().endswith(".vcf")
+        ]
+        out = []
+        for vcf_url in vcf_urls[:500]:
+            vst, vtext = await req("GET", vcf_url)
+            if 200 <= vst < 300:
+                out.extend(parse_vcards(vtext, name))
+                if len(out) >= MAX_CONTACTS:
+                    return out[:MAX_CONTACTS]
+        return out
+
+    # Try direct collection REPORT first (Nextcloud / direct addressbook URL)
+    direct = await fetch_collection(login.url, "CardDAV")
+    if direct:
+        return direct
+
+    # Standard CardDAV discovery: principal -> addressbook-home-set -> addressbooks
+    target = login.url
+    st_p, txt_p = await req("PROPFIND", target, _PROPFIND_PRINCIPAL, depth="0")
+    if 200 <= st_p < 300:
+        principals = _xml_find_hrefs(txt_p, "current-user-principal")
+        if principals:
+            target = urljoin(target, principals[0])
+
+    st_h, txt_h = await req("PROPFIND", target, _PROPFIND_HOME, depth="0")
+    home_url = target
+    if 200 <= st_h < 300:
+        homes = _xml_find_hrefs(txt_h, "addressbook-home-set")
+        if homes:
+            home_url = urljoin(target, homes[0])
+
+    st_b, txt_b = await req("PROPFIND", home_url, _PROPFIND_BOOKS, depth="1")
+    if st_b >= 400:
+        raise ConnectionError(f"HTTP {st_b}")
+
+    books = _xml_find_addressbooks(txt_b, home_url) or [(home_url, "CardDAV")]
+    merged: list[Contact] = []
+    for book_url, book_name in books:
+        merged.extend(await fetch_collection(book_url, book_name))
+        if len(merged) >= MAX_CONTACTS:
+            return merged[:MAX_CONTACTS]
+    return merged
+
+
 class Phonebook:
-    """Cached contacts with number lookup and search."""
+    """Cached contacts from FRITZ!Box TR-064 and/or CardDAV (v2.39.0)."""
 
     def __init__(self, hass: HomeAssistant) -> None:
         """Empty until async_load()."""
@@ -142,6 +390,7 @@ class Phonebook:
         self.updated: float | None = None
         self.error: str | None = None
         self._login: FritzLogin | None = None
+        self._carddav: CardDavLogin | None = None
         self._by_number: dict[str, str] = {}
         self._unsub: CALLBACK_TYPE | None = None
         self.on_change: Callable[[], None] | None = None
@@ -163,18 +412,25 @@ class Phonebook:
 
     @property
     def enabled(self) -> bool:
-        """True when a FRITZ!Box login is configured."""
-        return self._login is not None
+        """True when a FRITZ!Box or CardDAV login is configured."""
+        return self._login is not None or self._carddav is not None
 
-    def configure(self, login: FritzLogin | None) -> None:
-        """New login (or none): refresh now and every few hours."""
-        if login == self._login and (login is None or self._unsub is not None):
+    def configure(
+        self,
+        login: FritzLogin | None,
+        carddav: CardDavLogin | None = None,
+    ) -> None:
+        """New logins (or none): refresh now and every few hours."""
+        if (login, carddav) == (self._login, self._carddav) and (
+            (login is None and carddav is None) or self._unsub is not None
+        ):
             return
         self._login = login
+        self._carddav = carddav
         if self._unsub is not None:
             self._unsub()
             self._unsub = None
-        if login is None:
+        if login is None and carddav is None:
             self.error = None
             return
         self._unsub = async_track_time_interval(
@@ -190,6 +446,7 @@ class Phonebook:
             self._unsub()
             self._unsub = None
         self._login = None
+        self._carddav = None
 
     @callback
     def _scheduled_refresh(self, _now: Any) -> None:
@@ -198,30 +455,64 @@ class Phonebook:
         )
 
     async def async_refresh(self) -> bool:
-        """Read the phone books again; keeps the old contacts on failure."""
+        """Read the FRITZ!Box and/or CardDAV contacts; keeps old contacts on failure."""
         login = self._login
-        if login is None:
+        carddav = self._carddav
+        if login is None and carddav is None:
             return False
-        try:
-            contacts = await self._hass.async_add_executor_job(read_phonebooks, login)
-        except Exception as err:  # noqa: BLE001 - fritzconnection raises many kinds
-            self.error = type(err).__name__
-            _LOGGER.warning(
-                "FRITZ!Box-Telefonbuch nicht lesbar (%s): %s",
-                mask_host(login.host),
-                redact_sensitive_text(str(err)) or self.error,
-            )
+        combined: list[Contact] = []
+        seen: set[tuple[str, str]] = set()
+        errors: list[str] = []
+        any_ok = False
+
+        def _add_many(items: list[Contact]) -> None:
+            for item in items:
+                key = (normalize(item.number) or item.number, item.name)
+                if key not in seen:
+                    seen.add(key)
+                    combined.append(item)
+                    if len(combined) >= MAX_CONTACTS:
+                        break
+
+        if login is not None:
+            try:
+                _add_many(await self._hass.async_add_executor_job(read_phonebooks, login))
+                any_ok = True
+            except Exception as err:  # noqa: BLE001 - fritzconnection raises many kinds
+                err_name = type(err).__name__
+                errors.append(err_name)
+                _LOGGER.warning(
+                    "FRITZ!Box-Telefonbuch nicht lesbar (%s): %s",
+                    mask_host(login.host),
+                    redact_sensitive_text(str(err)) or err_name,
+                )
+
+        if carddav is not None:
+            try:
+                _add_many(await async_read_carddav(self._hass, carddav))
+                any_ok = True
+            except Exception as err:  # noqa: BLE001 - network/XML/HTTP errors
+                err_name = type(err).__name__
+                errors.append(err_name)
+                _LOGGER.warning(
+                    "CardDAV-Adressbuch nicht lesbar (%s): %s",
+                    mask_host(urlparse(carddav.url).hostname or carddav.url),
+                    redact_sensitive_text(str(err)) or err_name,
+                )
+
+        if (login, carddav) != (self._login, self._carddav):
+            return False
+        if not any_ok:
+            self.error = errors[0] if errors else "RefreshFailed"
             self._notify()
             return False
-        if login != self._login:
-            return False
-        self.error = None
+        self.error = errors[0] if errors else None
         self.updated = time.time()
-        self._set(contacts)
+        self._set(combined)
         await self._store.async_save(
-            {"updated": self.updated, "contacts": [c.as_dict() for c in contacts]}
+            {"updated": self.updated, "contacts": [c.as_dict() for c in combined]}
         )
-        _LOGGER.debug("FRITZ!Box-Telefonbuch: %s Nummern", len(contacts))
+        _LOGGER.debug("Telefonbuch: %s Nummern geladen", len(combined))
         self._notify()
         return True
 
@@ -278,4 +569,21 @@ async def async_test_login(hass: HomeAssistant, login: FritzLogin) -> str | None
         if "Auth" in name or "Permission" in name or "401" in str(err):
             return "phonebook_auth"
         return "phonebook_failed"
+    return None
+
+
+async def async_test_carddav(hass: HomeAssistant, login: CardDavLogin) -> str | None:
+    """None when the CardDAV address book can be read, else an error key (v2.39.0)."""
+    try:
+        await async_read_carddav(hass, login)
+    except PermissionError:
+        return "carddav_auth"
+    except ValueError:
+        return "carddav_invalid_url"
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.debug(
+            "CardDAV-Test fehlgeschlagen: %s",
+            redact_sensitive_text(str(err)) or type(err).__name__,
+        )
+        return "carddav_failed"
     return None

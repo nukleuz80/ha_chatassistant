@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.38.0
+ * Version: 2.39.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.38.0';
+const CA_VERSION = '2.39.0';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -3743,7 +3743,7 @@ const CA_SHARED_PROPS = [
   '_roomId', '_roomName', '_roomPartnerName', '_roomPartnerOnline',
   '_roomRelayBroken', '_roomRingGuard',
   '_phoneContacts', '_phoneContactsAt', '_phoneBook', '_phoneIndex',
-  '_phoneTabShown', '_phoneRinging', '_phoneNumber', '_phoneKeypadOpen', '_phoneTransferOpen', '_phoneTransferHint', '_phoneTick',
+  '_phoneTabShown', '_phoneRinging', '_phoneNumber', '_phoneKeypadOpen', '_phoneTransferOpen', '_phoneTransferHint', '_phonePickedNames', '_phoneTick',
   '_statsPeriod', '_statsScope', '_showStatsTab',
   '_audioEchoCancellation', '_audioNoiseSuppression', '_audioAutoGain',
   '_isAudioModalOpen', '_isPrivacyModalOpen', '_privacyOverview',
@@ -3869,6 +3869,7 @@ function caMakeInitialState() {
     _phoneKeypadOpen: false,
     _phoneTransferOpen: false,
     _phoneTransferHint: null,
+    _phonePickedNames: null,
     _phoneTick: null,
     _statsPeriod: safeGetStorage('chatassistant_stats_period', 'month'),
     _statsScope: 'me',
@@ -9741,7 +9742,9 @@ class ChatAssistantCard extends HTMLElement {
 
   _phoneLookup(number) {
     const key = caPhoneKey(number);
-    if (!key || !this._phoneContacts || !this._phoneContacts.length) return '';
+    if (!key) return '';
+    if (this._phonePickedNames && this._phonePickedNames.has(key)) return this._phonePickedNames.get(key);
+    if (!this._phoneContacts || !this._phoneContacts.length) return '';
     if (!this._phoneIndex) {
       this._phoneIndex = new Map();
       this._phoneContacts.forEach((c) => { const k = caPhoneKey(c.number); if (k && !this._phoneIndex.has(k)) this._phoneIndex.set(k, c.name); });
@@ -9898,11 +9901,14 @@ class ChatAssistantCard extends HTMLElement {
     const ready = Boolean(this._phone && this._phone.registered);
     const statusLabel = { answered: 'Angenommen', missed: 'Verpasst', declined: 'Abgelehnt', no_answer: 'Nicht erreicht' };
     const recent = this._phoneRecent();
+    const canPickContact = typeof navigator !== 'undefined' && navigator.contacts && typeof navigator.contacts.select === 'function';
+    const bookCount = (this._phoneContacts || []).length;
     return `
-      <div class="ca-row phone-status"><div class="indicator ${st.cls}"></div><div class="ca-row-main"><div class="ca-row-name">Festnetz</div><div class="ca-row-sub">${caEscape(st.text)}</div></div></div>
+      <div class="ca-row phone-status"><div class="indicator ${st.cls}"></div><div class="ca-row-main"><div class="ca-row-name">Festnetz</div><div class="ca-row-sub">${caEscape(st.text)}${bookCount ? ` · ${bookCount} Kontakte` : ''}</div></div>${(this._phoneBook && this._phoneBook.enabled) ? `<button class="ca-icon-btn" id="phRefreshBook" title="Telefonbuch aktualisieren" aria-label="Telefonbuch aktualisieren"><ha-icon icon="mdi:refresh"></ha-icon></button>` : ''}</div>
       <div class="ph-dial">
         <div class="ph-input-row">
-          <input id="phNumber" class="ph-input" type="text" autocomplete="off" placeholder="${(this._phoneContacts || []).length ? 'Nummer oder Name' : 'Nummer'}" aria-label="Telefonnummer oder Name aus dem Telefonbuch" value="${caEscape(this._phoneNumber || '')}" />
+          <input id="phNumber" class="ph-input" type="text" autocomplete="off" placeholder="${bookCount ? 'Nummer oder Name' : 'Nummer'}" aria-label="Telefonnummer oder Name aus dem Telefonbuch" value="${caEscape(this._phoneNumber || '')}" />
+          ${canPickContact ? `<button class="ca-icon-btn" id="phPickContact" title="Kontakt vom Smartphone wählen" aria-label="Kontakt vom Smartphone wählen"><ha-icon icon="mdi:account-box-outline"></ha-icon></button>` : ''}
           <button class="ca-icon-btn" id="phBack" title="Löschen" aria-label="Letzte Ziffer löschen"><ha-icon icon="mdi:backspace-outline"></ha-icon></button>
         </div>
         <div class="ph-input-name" id="phName">${caEscape(this._phoneLookup(this._phoneNumber || ''))}</div>
@@ -9970,6 +9976,46 @@ class ChatAssistantCard extends HTMLElement {
     });
     const back = container.querySelector('#phBack');
     if (back) back.onclick = () => { input.value = input.value.slice(0, -1); changed(); };
+    const pickContactBtn = container.querySelector('#phPickContact');
+    if (pickContactBtn && navigator.contacts && navigator.contacts.select) {
+      pickContactBtn.onclick = async () => {
+        try {
+          const picks = await navigator.contacts.select(['name', 'tel'], { multiple: false });
+          const picked = picks && picks[0];
+          const tel = picked && picked.tel && picked.tel[0];
+          if (!tel) {
+            caToast(this.shadowRoot, 'Im gewählten Kontakt war keine Rufnummer.', 'info');
+            return;
+          }
+          const clean = caPhoneNumber(tel);
+          const cname = (picked.name && picked.name[0]) || '';
+          if (cname) {
+            if (!this._phonePickedNames) this._phonePickedNames = new Map();
+            const k = caPhoneKey(clean);
+            if (k) this._phonePickedNames.set(k, cname);
+          }
+          input.value = clean;
+          changed();
+        } catch (err) {
+          if (err && err.name !== 'AbortError') {
+            caToast(this.shadowRoot, 'Kontakt konnte nicht übernommen werden.', 'error');
+          }
+        }
+      };
+    }
+    const refreshBookBtn = container.querySelector('#phRefreshBook');
+    if (refreshBookBtn) {
+      refreshBookBtn.onclick = async () => {
+        refreshBookBtn.disabled = true;
+        try {
+          await this._hass.callWS({ type: 'chatassistant/phone/contacts_refresh' }).catch(() => null);
+          await this._phoneLoadContacts(true);
+          this._updateView();
+        } finally {
+          refreshBookBtn.disabled = false;
+        }
+      };
+    }
     const dial = container.querySelector('#phDial');
     if (dial) dial.onclick = () => this._phoneDial(target());
     const echo = container.querySelector('#phEcho');

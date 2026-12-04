@@ -46,6 +46,9 @@ from .const import (
     CONF_CALL_LOG_ENABLED,
     CONF_CALL_LOG_VISIBILITY,
     CONF_CALL_TRANSCRIPTION,
+    CONF_CARDDAV_PASSWORD,
+    CONF_CARDDAV_URL,
+    CONF_CARDDAV_USER,
     CONF_CF_CLIENT_ID,
     CONF_CF_CLIENT_SECRET,
     CONF_CONVERSATION_AGENT,
@@ -164,7 +167,12 @@ from .messenger.telegram_user import (
     async_save_session,
 )
 from .messenger.whatsapp_waha import WahaClient, async_test_connection
-from .phonebook import async_test_login, login_from_options
+from .phonebook import (
+    async_test_carddav,
+    async_test_login,
+    carddav_from_options,
+    login_from_options,
+)
 from .push import phone_targets
 from .telephony import async_test_app
 
@@ -313,6 +321,10 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 # Empty keeps the stored password
                 CONF_PHONEBOOK_PASSWORD: str(user_input.get(CONF_PHONEBOOK_PASSWORD) or "")
                 or str(current.get(CONF_PHONEBOOK_PASSWORD) or ""),
+                CONF_CARDDAV_URL: str(user_input.get(CONF_CARDDAV_URL) or "").strip(),
+                CONF_CARDDAV_USER: str(user_input.get(CONF_CARDDAV_USER) or "").strip(),
+                CONF_CARDDAV_PASSWORD: str(user_input.get(CONF_CARDDAV_PASSWORD) or "")
+                or str(current.get(CONF_CARDDAV_PASSWORD) or ""),
             }
             choice = changes[CONF_PHONEBOOK_ENTRY]
             if choice in (PHONEBOOK_OFF, PHONEBOOK_MANUAL):
@@ -332,6 +344,12 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                     login := login_from_options(self.hass, changes)
                 ) is not None and (book_error := await async_test_login(self.hass, login)):
                     errors["base"] = book_error
+            if (
+                not errors
+                and (cd_login := carddav_from_options(changes)) is not None
+                and (cd_error := await async_test_carddav(self.hass, cd_login))
+            ):
+                errors["base"] = cd_error
             if not errors:
                 return self._save(changes)
         schema = vol.Schema(
@@ -383,6 +401,15 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                     description={"suggested_value": current.get(CONF_PHONEBOOK_USER) or ""},
                 ): str,
                 vol.Optional(CONF_PHONEBOOK_PASSWORD): _PASSWORD_SELECTOR,
+                vol.Optional(
+                    CONF_CARDDAV_URL,
+                    description={"suggested_value": current.get(CONF_CARDDAV_URL) or ""},
+                ): str,
+                vol.Optional(
+                    CONF_CARDDAV_USER,
+                    description={"suggested_value": current.get(CONF_CARDDAV_USER) or ""},
+                ): str,
+                vol.Optional(CONF_CARDDAV_PASSWORD): _PASSWORD_SELECTOR,
             }
         )
         return self.async_show_form(

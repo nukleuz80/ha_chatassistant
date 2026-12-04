@@ -286,7 +286,10 @@
           "phonebook_entry": "Phone book from",
           "phonebook_host": "FRITZ!Box address (✏️ only)",
           "phonebook_user": "FRITZ!Box user (✏️ only)",
-          "phonebook_password": "FRITZ!Box password (✏️ only)"
+          "phonebook_password": "FRITZ!Box password (✏️ only)",
+          "carddav_url": "CardDAV URL (without FRITZ!Box)",
+          "carddav_user": "CardDAV user / email",
+          "carddav_password": "CardDAV password / app password"
         },
         "data_description": {
           "phone_host": "127.0.0.1 when the app runs on this Home Assistant, otherwise its IP address (then switch on listen_lan in the app).",
@@ -295,7 +298,9 @@
           "phone_ws_port": "Default 8188.",
           "phonebook_entry": "Read every 6 hours and kept for when the FRITZ!Box does not answer.",
           "phonebook_host": "e.g. 192.168.178.1 or fritz.box",
-          "phonebook_password": "Leave empty to keep the stored one."
+          "phonebook_password": "Leave empty to keep the stored one.",
+          "carddav_url": "e.g. https://contacts.icloud.com (iCloud with app-specific password) or your Nextcloud/Synology CardDAV URL.",
+          "carddav_password": "Leave empty to keep the stored one."
         }
       }
     },
@@ -332,7 +337,10 @@
       "phone_invalid_auth": "The app rejects the secret. It must be the same as in the app options.",
       "phonebook_auth": "The FRITZ!Box rejects the user or password for the phone book.",
       "phonebook_failed": "The phone book could not be read: is the address right and TR-064 (Home Network → Network → Network Settings → Allow access for applications) switched on?",
-      "phonebook_host_missing": "Enter the FRITZ!Box address."
+      "phonebook_host_missing": "Enter the FRITZ!Box address.",
+      "carddav_auth": "CardDAV rejected username or password (use an app-specific password for iCloud/Google).",
+      "carddav_invalid_url": "CardDAV URL must start with http:// or https://.",
+      "carddav_failed": "Could not load CardDAV address book: please check the URL and server reachability."
     }
   },
   "entity": {

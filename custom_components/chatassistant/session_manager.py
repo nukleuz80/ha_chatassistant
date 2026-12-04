@@ -139,7 +139,7 @@ from .friends import FRIEND_STATION_PREFIX, Friend, FriendStore
 from .models import CallSession, StationInfo
 from .mute_store import UserMuteStore
 from .notify_channels import NotifyChannelsMixin
-from .phonebook import login_from_options
+from .phonebook import carddav_from_options, login_from_options
 from .presence import PresenceStore
 from .privacy import mask_url, redact_sensitive_text, url_provider
 from .push import SILENT_PUSH, PushNotifier
@@ -435,7 +435,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             str(options.get(CONF_PHONE_SECRET) or "").strip(),
         )
         self.phone.phonebook.configure(
-            login_from_options(self.hass, options) if self.phone.enabled else None
+            login_from_options(self.hass, options) if self.phone.enabled else None,
+            carddav_from_options(options),
         )
 
         self.ai_summary_enabled = options.get(CONF_AI_SUMMARY_ENABLED, True)

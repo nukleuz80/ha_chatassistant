@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.39.0] - 2026-12-04
+
+### 📇 Contacts Without FRITZ!Box: Direct CardDAV & Browser Contact Picker
+* **Direct CardDAV Sync:** Sync phone book contacts directly from iCloud, Nextcloud, Synology, or Google CardDAV endpoints without needing a FRITZ!Box (RFC 6352 `REPORT`/`PROPFIND` discovery and vCard 3.0/4.0 parser), or combine both sources seamlessly.
+* **Android Browser Contact Picker:** On supported mobile browsers (`navigator.contacts.select`), the Telefon tab offers a direct contact picker button next to the dialer input.
+
+---
+
 ## [2.38.0] - 2026-12-04
 
 ### 🎭 Kids Video Face Effects (100% Local MediaPipe Face Landmarker)

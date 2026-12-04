@@ -8,6 +8,7 @@ entry and with an own login.
 """
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Any
 from unittest.mock import patch
 
@@ -201,3 +202,121 @@ async def test_phonebook_options(hass: HomeAssistant, socket_enabled: None) -> N
             await hass.async_block_till_done()
     finally:
         await ami.stop()
+
+
+async def test_carddav_vcf_and_direct_sync(
+    hass: HomeAssistant, hass_ws_client: Any, aiohttp_server: Any, socket_enabled: None
+) -> None:
+    """CardDAV (iCloud/Nextcloud/Google style) & vCard parsing work without a FRITZ!Box (v2.39.0)."""
+    from aiohttp import web
+    from test_live_call_log import _setup
+
+    from custom_components.chatassistant.phonebook import parse_vcards
+
+    # 1. Pure vCard parser handles 3.0/4.0, folded lines, QUOTED-PRINTABLE, and tel: URIs
+    sample_vcf = (
+        "BEGIN:VCARD\r\n"
+        "VERSION:3.0\r\n"
+        "FN;CHARSET=UTF-8;ENCODING=QUOTED-PRINTABLE:M=C3=BCller, Max\r\n"
+        "TEL;TYPE=CELL:+49 170 5551234\r\n"
+        "TEL;TYPE=HOME;VALUE=uri:tel:030-998877\r\n"
+        "END:VCARD\r\n"
+        "BEGIN:VCARD\r\n"
+        "VERSION:4.0\r\n"
+        "N:Schulz;Anna;;;\r\n"
+        "item1.TEL:+4930123456\r\n"
+        "END:VCARD\r\n"
+    )
+    parsed = parse_vcards(sample_vcf, "iCloud")
+    assert len(parsed) == 3
+    assert parsed[0].name == "Müller, Max" and parsed[0].book == "iCloud"
+    assert parsed[2].name == "Anna Schulz"
+
+    # 2. Local fake CardDAV server supports discovery (PROPFIND) + REPORT addressbook-query
+    async def dav_handler(request: web.Request) -> web.Response:
+        if request.headers.get("Authorization") != "Basic amFuOnNlY3JldA==":  # jan:secret
+            return web.Response(status=401, text="Unauthorized")
+        if request.method == "PROPFIND" and request.path == "/":
+            return web.Response(
+                status=207,
+                content_type="application/xml",
+                text=(
+                    '<d:multistatus xmlns:d="DAV:"><d:response><d:propstat><d:prop>'
+                    "<d:current-user-principal><d:href>/principal/</d:href></d:current-user-principal>"
+                    "</d:prop></d:propstat></d:response></d:multistatus>"
+                ),
+            )
+        if request.method == "PROPFIND" and request.path == "/principal/":
+            return web.Response(
+                status=207,
+                content_type="application/xml",
+                text=(
+                    '<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav">'
+                    "<d:response><d:propstat><d:prop>"
+                    "<c:addressbook-home-set><d:href>/books/</d:href></c:addressbook-home-set>"
+                    "</d:prop></d:propstat></d:response></d:multistatus>"
+                ),
+            )
+        if request.method == "PROPFIND" and request.path == "/books/":
+            return web.Response(
+                status=207,
+                content_type="application/xml",
+                text=(
+                    '<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav">'
+                    "<d:response><d:href>/books/familie/</d:href><d:propstat><d:prop>"
+                    "<d:resourcetype><d:collection/><c:addressbook/></d:resourcetype>"
+                    "<d:displayname>Familie</d:displayname>"
+                    "</d:prop></d:propstat></d:response></d:multistatus>"
+                ),
+            )
+        if request.method == "REPORT" and request.path == "/books/familie/":
+            return web.Response(
+                status=207,
+                content_type="application/xml",
+                text=(
+                    '<d:multistatus xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:carddav">'
+                    f"<d:response><d:propstat><d:prop><c:address-data>{sample_vcf}</c:address-data>"
+                    "</d:prop></d:propstat></d:response></d:multistatus>"
+                ),
+            )
+        return web.Response(status=404)
+
+    app = web.Application()
+    app.router.add_route("*", "/{tail:.*}", dav_handler)
+    srv = await aiohttp_server(app)
+    dav_url = f"http://127.0.0.1:{srv.port}/"
+
+    entry = await _setup(hass)
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    flow = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "phone"})
+    # Wrong password rejected cleanly
+    bad = await hass.config_entries.options.async_configure(
+        flow["flow_id"],
+        {"phone_enabled": False, "carddav_url": dav_url, "carddav_user": "jan", "carddav_password": "wrong"},
+    )
+    assert bad["errors"] == {"base": "carddav_auth"}
+
+    ok = await hass.config_entries.options.async_configure(
+        flow["flow_id"],
+        {"phone_enabled": False, "carddav_url": dav_url, "carddav_user": "jan", "carddav_password": "secret"},
+    )
+    assert ok["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    await _wait(hass, lambda: len(_phone(hass).phonebook.contacts) == 3)
+    assert _phone(hass).phonebook.lookup("+491705551234") == "Müller, Max"
+    assert _phone(hass).phonebook.lookup("030123456") == "Anna Schulz"
+
+    # WebSocket exposes CardDAV contacts even without a FRITZ!Box
+    ws = await hass_ws_client(hass)
+    await ws.send_json({"id": 1, "type": "chatassistant/phone/contacts"})
+    resp = await ws.receive_json()
+    assert resp["success"] and len(resp["result"]["contacts"]) == 3
+    assert resp["result"]["contacts"][0]["book"] == "Familie"
+
+    # Card JS exposes Android browser contact picker integration
+    card_src = (
+        Path(__file__).resolve().parents[2]
+        / "custom_components/chatassistant/cards/chatassistant-card.js"
+    ).read_text(encoding="utf-8")
+    assert "navigator.contacts.select" in card_src
+    assert "id=\"phPickContact\"" in card_src

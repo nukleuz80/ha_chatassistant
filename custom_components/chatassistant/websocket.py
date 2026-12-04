@@ -203,7 +203,7 @@ async def ws_phone_contacts(
     """FRITZ!Box phone book for search while dialling (v2.33.0)."""
     phone = _get_manager(hass).phone
     book = phone.phonebook
-    contacts = [c.as_dict() for c in book.contacts] if phone.enabled else []
+    contacts = [c.as_dict() for c in book.contacts] if (phone.enabled or book.enabled) else []
     connection.send_result(msg["id"], {**book.status(), "contacts": contacts})
 
 
