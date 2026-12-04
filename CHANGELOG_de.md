@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.43.0] - 2026-12-04
+
+### 🗄️ Lokales SQLite-Nachrichtenarchiv & WhatsApp-Export-Import
+* **Unbegrenzter Verlauf (`archive.py`):** Optional aktivierbares, lokal unter `.storage/chatassistant_archive.sqlite3` gespeichertes Nachrichtenarchiv (*Datenschutz-by-Default*: standardmäßig AUS, unter *Konfigurieren → Datenschutz* inkl. Aufbewahrungsdauer und Sofort-Löschung steuerbar).
+* **Nahtloser Rückblick & kombinierte Suche:** Beim Hochscrollen über das Limit des Messengers hinaus wird automatisch der ältere SQLite-Verlauf nachgeladen; die Suche kombiniert Live-API-Treffer mit dem lokalen Archiv.
+* **WhatsApp-Chat-Import (`.txt` / `.zip`):** Exportierte WhatsApp-Verläufe lassen sich direkt im Messenger-Reiter über das Archiv-Symbol importieren (Duplikat-frei für deutsche, englische, US- und ISO-Exportformate, lesbar & durchsuchbar).
+
+---
+
 ## [2.42.0] - 2026-12-04
 
 ### 🌍 SIP-Telefonie Etappe 3: sipgate & SIP-Anbieter + Festnetz unterwegs (TURN)

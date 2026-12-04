@@ -9,7 +9,7 @@
 
 [![Open in the Marketplace](https://img.shields.io/badge/Marketplace-Open%20Repository-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Add Integration](https://img.shields.io/badge/Home%20Assistant-Add%20Integration-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.42.0-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.43.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![Privacy](https://img.shields.io/badge/GDPR-Privacy%20Policy-green.svg?style=flat-square)](PRIVACY.md)
 [![Wiki](https://img.shields.io/badge/Docs-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections)
@@ -22,7 +22,7 @@
 **ChatAssistant** turns Home Assistant dashboards, wall tablets, smartphones, and computers into a private **video & voice intercom**, a **messenger hub**, and a **FRITZ!Box landline phone** — all inside a single Lovelace card (`custom:chatassistant-card`).
 
 * **Local & global:** WebRTC Full-Mesh for 1:1 calls and **house conferences** with no central media server, plus **Friends** (other Home Assistants with one-tap calling) and anonymous **Room-Codes** without router port forwarding.
-* **Messengers right in the card:** Dedicated tabs for **Telegram**, **WhatsApp**, **Signal**, **Matrix**, and **Discord** — with media, transcribed voice messages, scheduled messages, and search.
+* **Messengers right in the card:** Dedicated tabs for **Telegram**, **WhatsApp**, **Signal**, **Matrix**, and **Discord** — with media, transcribed voice messages, scheduled messages, search, and an optional local **SQLite message archive** including WhatsApp `.txt`/`.zip` export import.
 * **FRITZ!Box landline:** Make and receive landline calls in the **Telefon** tab via the lightweight Asterisk add-on `Telefon (ChatAssistant)`, complete with FRITZ!Box phone book, echo test (`*43`), and custom ringtones.
 * **Privacy first:** Mutual consent for camera/microphone and live captions, encrypted P2P media (DTLS-SRTP), and local storage for snapshots, call transcripts, and call logs.
 

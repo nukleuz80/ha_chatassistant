@@ -7,6 +7,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
+from ..archive import MessageArchive
 from ..const import (
     CONF_MSG_DISCORD_ENABLED,
     CONF_MSG_MATRIX_ENABLED,
@@ -37,11 +38,24 @@ class MessengerHub:
         self.hass = hass
         self.modules: dict[str, MessengerModule] = {}
         self.stats = MessageStats(hass)
+        self.archive = MessageArchive(hass)
 
     @callback
     def emit(self, event: dict[str, Any]) -> None:
-        """Forward a module event to subscribed cards."""
+        """Forward a module event to subscribed cards and archive if enabled."""
         self.stats.observe(event)
+        if (
+            self.archive.enabled
+            and event.get("type") in ("message", "sent")
+            and isinstance(event.get("message"), dict)
+        ):
+            msg = event["message"]
+            if "module" not in msg and event.get("module"):
+                msg = {**msg, "module": event["module"]}
+            self.hass.async_create_background_task(
+                self.archive.async_record(msg),
+                name="chatassistant_archive_msg",
+            )
         async_dispatcher_send(self.hass, SIGNAL_MESSENGER_EVENT, event)
 
     def get(self, key: str) -> MessengerModule:
@@ -125,6 +139,6 @@ class MessengerHub:
         for module in list(self.modules.values()):
             try:
                 await module.async_stop()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 _LOGGER.exception("Messenger %s did not stop cleanly", module.key)
         self.modules.clear()

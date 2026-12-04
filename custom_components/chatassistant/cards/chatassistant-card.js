@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.42.0
+ * Version: 2.43.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.42.0';
+const CA_VERSION = '2.43.0';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -12997,8 +12997,8 @@ class ChatAssistantMessenger extends HTMLElement {
     }
   }
 
-  async _openChat(module, id) {
-    const chat = this._findChat(module, id);
+  async _openChat(module, id, fallbackChat = null) {
+    const chat = this._findChat(module, id) || fallbackChat;
     if (!chat) return;
     this._open = chat;
     this._messages = [];
@@ -13010,9 +13010,9 @@ class ChatAssistantMessenger extends HTMLElement {
     this._renderMessages(true);
     this._renderSched();
     await this._loadMessages(true);
-    this._markRead(chat);
+    if (!String(chat.id || '').startsWith('import_')) this._markRead(chat);
     const input = this.shadowRoot.querySelector('textarea');
-    if (input && window.matchMedia('(pointer: fine)').matches) input.focus();
+    if (input && !String(chat.id || '').startsWith('import_') && window.matchMedia('(pointer: fine)').matches) input.focus();
   }
 
   _resetChatState() {
@@ -13224,17 +13224,19 @@ class ChatAssistantMessenger extends HTMLElement {
     const composer = root.querySelector('.composer');
     const recBar = root.querySelector('.rec-bar');
     if (!send || !input) return;
-    const recording = !!this._rec;
+    const readOnly = !!(this._open && String(this._open.id || '').startsWith('import_'));
+    if (composer) composer.hidden = readOnly;
+    const recording = !readOnly && !!this._rec;
     recBar.hidden = !recording;
     composer.classList.toggle('recording', recording);
     const mic = !this._attach && !(input.value || '').trim() && this._canRecord();
     send.dataset.mode = mic ? 'mic' : 'send';
     send.innerHTML = this._sending ? '…' : `<ha-icon icon="mdi:${mic ? 'microphone' : 'send'}"></ha-icon>`;
     send.setAttribute('aria-label', mic ? 'Sprachnachricht aufnehmen' : 'Senden');
-    send.disabled = this._sending;
-    root.querySelector('.attach').disabled = this._sending;
+    send.disabled = this._sending || readOnly;
+    root.querySelector('.attach').disabled = this._sending || readOnly;
     const sched = root.querySelector('.schedule');
-    if (sched) sched.hidden = recording || !!this._attach || !(input.value || '').trim();
+    if (sched) sched.hidden = readOnly || recording || !!this._attach || !(input.value || '').trim();
     if (sched && sched.hidden && this._schedPop) this._closeSchedPop();
   }
 
@@ -13780,7 +13782,8 @@ class ChatAssistantMessenger extends HTMLElement {
     if (!search.results) { box.innerHTML = '<div class="hint">Suche läuft …</div>'; return; }
     if (search.error) { box.innerHTML = `<div class="hint">Suche fehlgeschlagen: ${caEscape(search.error)}</div>`; return; }
     if (!search.results.length) { box.innerHTML = `<div class="hint">Nichts gefunden für „${caEscape(search.query)}“.</div>`; return; }
-    const note = this._open && this._open.module === 'whatsapp' ? '<div class="hint small">WhatsApp: durchsucht die letzten 1000 Nachrichten.</div>' : (this._open && this._open.module === 'signal' ? '<div class="hint small">Signal: durchsucht den hier gespeicherten Verlauf.</div>' : (this._open && this._open.module === 'matrix' ? '<div class="hint small">Matrix: Suche auf dem Server; verschlüsselte Räume lassen sich nicht durchsuchen.</div>' : (this._open && this._open.module === 'discord' ? '<div class="hint small">Discord: durchsucht die letzten 1000 Nachrichten des Kanals.</div>' : '')));
+    const isImported = !!(this._open && String(this._open.id || '').startsWith('import_'));
+    const note = isImported ? '<div class="hint small">SQLite-Archiv: durchsucht den importierten Chatverlauf.</div>' : (this._open && this._open.module === 'whatsapp' ? '<div class="hint small">WhatsApp: durchsucht die letzten 1000 Nachrichten sowie gespeichertes SQLite-Archiv.</div>' : (this._open && this._open.module === 'signal' ? '<div class="hint small">Signal: durchsucht den hier gespeicherten Verlauf.</div>' : (this._open && this._open.module === 'matrix' ? '<div class="hint small">Matrix: Suche auf dem Server &amp; SQLite-Archiv; verschlüsselte Räume lassen sich nicht auf dem Server durchsuchen.</div>' : (this._open && this._open.module === 'discord' ? '<div class="hint small">Discord: durchsucht die letzten 1000 Nachrichten &amp; SQLite-Archiv.</div>' : ''))));
     box.innerHTML = `<div class="hits-count">${search.results.length} Treffer</div>` + search.results.map((m, i) => `
       <div class="hit" data-idx="${i}" role="button" tabindex="0">
         <div class="row"><span class="name">${caEscape(m.out ? 'Du' : (m.sender || this._open.name || ''))}</span><span class="time">${caEscape(caMsgTime(m.ts, true))}</span></div>
@@ -14117,12 +14120,33 @@ class ChatAssistantMessenger extends HTMLElement {
           background: rgba(0,0,0,.45); color: #fff; --mdc-icon-size: 28px; }
         .g-nav.prev { left: 8px; } .g-nav.next { right: 8px; }
         .g-nav[disabled] { display: none; }
+        .composer[hidden] { display: none !important; }
+        .archive-panel { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; background: var(--card-background-color, #1c1c1c); }
+        .archive-panel[hidden] { display: none !important; }
+        .arch-body { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
+        .arch-stats { font-size: var(--ca-fs-xs); color: var(--secondary-text-color); padding: 8px 10px; border-radius: var(--ca-r-sm); background: rgba(127,127,127,.12); }
+        .arch-card { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--ca-r-md); border: 1px solid var(--divider-color, rgba(127,127,127,.22)); }
+        .arch-sec-title { font-size: var(--ca-fs-sm); font-weight: 600; }
+        .arch-hint { font-size: var(--ca-fs-xs); color: var(--secondary-text-color); line-height: 1.4; }
+        .arch-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+        .arch-col { flex-direction: column; align-items: stretch; }
+        .arch-q, .arch-import-name { flex: 1; min-width: 160px; min-height: 38px; padding: 6px 10px; border-radius: var(--ca-r-sm); border: 1px solid var(--divider-color, rgba(127,127,127,.35)); background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color); font: inherit; font-size: var(--ca-fs-sm); }
+        .arch-file { flex: 1; min-width: 0; font-size: var(--ca-fs-xs); color: var(--primary-text-color); }
+        .arch-btn-pri { min-height: 38px; padding: 6px 14px; border: none; border-radius: var(--ca-r-sm); background: var(--primary-color); color: var(--text-primary-color, #fff); font: inherit; font-size: var(--ca-fs-sm); font-weight: 600; cursor: pointer; }
+        .arch-btn-pri:disabled { opacity: .6; cursor: default; }
+        .arch-results, .arch-chats { display: flex; flex-direction: column; gap: 4px; }
+        .arch-hit, .arch-chat { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: var(--ca-r-sm); cursor: pointer; border: 1px solid transparent; }
+        .arch-hit:hover, .arch-chat:hover { background: rgba(127,127,127,.14); border-color: var(--divider-color, rgba(127,127,127,.25)); }
+        .arch-meta { display: flex; justify-content: space-between; gap: 8px; font-size: var(--ca-fs-xs); color: var(--secondary-text-color); }
+        .arch-meta strong { color: var(--primary-text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .arch-snip { font-size: var(--ca-fs-sm); color: var(--primary-text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       </style>
       <div class="wrap" data-mode="list">
         <section class="list-pane">
           <div class="list-head">
             <input class="search" type="search" placeholder="Chats durchsuchen" aria-label="Chats durchsuchen">
             <button class="icon-btn new-chat" title="Neuer Chat" aria-label="Neuer Chat" hidden><ha-icon icon="mdi:message-plus-outline"></ha-icon></button>
+            <button class="icon-btn archive-btn" title="Nachrichtenarchiv &amp; WhatsApp-Import" aria-label="Nachrichtenarchiv"><ha-icon icon="mdi:database-search-outline"></ha-icon></button>
             <button class="icon-btn refresh" title="Neu laden" aria-label="Neu laden"><ha-icon icon="mdi:refresh"></ha-icon></button>
           </div>
           <div class="status"></div>
@@ -14174,12 +14198,61 @@ class ChatAssistantMessenger extends HTMLElement {
             </div>
           </div>
         </section>
+        <div class="archive-panel" hidden role="dialog" aria-label="Nachrichtenarchiv">
+          <div class="g-head">
+            <button type="button" class="icon-btn" data-arch="close" aria-label="Zurück"><ha-icon icon="mdi:arrow-left"></ha-icon></button>
+            <div class="g-title">Nachrichtenarchiv (SQLite)</div>
+            <button type="button" class="icon-btn" data-arch="refresh" title="Aktualisieren" aria-label="Aktualisieren"><ha-icon icon="mdi:refresh"></ha-icon></button>
+          </div>
+          <div class="arch-body">
+            <div class="arch-stats">Lade Archiv-Status …</div>
+            <div class="arch-card">
+              <div class="arch-sec-title">Archiv durchsuchen</div>
+              <div class="arch-row">
+                <input type="search" class="arch-q" placeholder="Im gesamten Archiv suchen (mind. 2 Zeichen)" aria-label="Im Archiv suchen">
+                <button type="button" class="arch-btn-pri" data-arch="search">Suchen</button>
+              </div>
+              <div class="arch-results"></div>
+            </div>
+            <div class="arch-card">
+              <div class="arch-sec-title">WhatsApp-Export importieren (.txt / .zip)</div>
+              <div class="arch-hint">Importiert einen aus WhatsApp exportierten Chat („Chat exportieren → Ohne Medien“) dauerhaft in das lokale SQLite-Archiv.</div>
+              <div class="arch-row arch-col">
+                <input type="text" class="arch-import-name" placeholder="Chat-Name (optional, sonst Dateiname)" aria-label="Chat-Name für Import">
+                <div class="arch-row">
+                  <input type="file" class="arch-file" accept=".txt,.zip,text/plain,application/zip" aria-label="WhatsApp-Exportdatei wählen">
+                  <button type="button" class="arch-btn-pri" data-arch="import">Importieren</button>
+                </div>
+              </div>
+            </div>
+            <div class="arch-card">
+              <div class="arch-sec-title">Archivierte &amp; importierte Chats</div>
+              <div class="arch-chats"><div class="hint">Lade …</div></div>
+            </div>
+          </div>
+        </div>
       </div>
     `;
     const root = this.shadowRoot;
     root.querySelector('.search').addEventListener('input', (ev) => {
       this._filter = ev.target.value.toLowerCase();
       this._renderList();
+    });
+    root.querySelector('.archive-btn').addEventListener('click', () => this._openArchive());
+    root.querySelector('.archive-panel').addEventListener('click', (ev) => {
+      const act = ev.target.closest('[data-arch]');
+      if (act) {
+        if (act.dataset.arch === 'close') this._closeArchive();
+        else if (act.dataset.arch === 'refresh') this._refreshArchive();
+        else if (act.dataset.arch === 'search') this._runArchiveSearch();
+        else if (act.dataset.arch === 'import') this._importWhatsappArchive();
+        return;
+      }
+      const chatRow = ev.target.closest('.arch-chat, .arch-hit');
+      if (chatRow) this._openArchivedChat(chatRow.dataset.module, chatRow.dataset.id, chatRow.dataset.name);
+    });
+    root.querySelector('.arch-q').addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') { ev.preventDefault(); this._runArchiveSearch(); }
     });
     root.querySelector('.refresh').addEventListener('click', () => this._reload());
     root.querySelector('.new-chat').addEventListener('click', () => this._newChat());
@@ -14382,7 +14455,8 @@ class ChatAssistantMessenger extends HTMLElement {
       return;
     }
     const info = CA_MESSENGER_MODULES[chat.module] || { label: chat.module };
-    const kind = { group: 'Gruppe', channel: 'Kanal', bot: 'Bot', user: '' }[chat.kind] || '';
+    const isImported = String(chat.id || '').startsWith('import_');
+    const kind = isImported ? 'Archiv (nur Lesen)' : ({ group: 'Gruppe', channel: 'Kanal', bot: 'Bot', user: '' }[chat.kind] || '');
     head.innerHTML = `
       <button class="icon-btn back" aria-label="Zurück"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
       <div class="avatar" style="background:${caMsgAvatarColor(chat.name)}">${caEscape(caMsgInitials(chat.name))}</div>
@@ -14390,9 +14464,112 @@ class ChatAssistantMessenger extends HTMLElement {
         <div class="name">${caEscape(chat.name || 'Unbekannt')}</div>
         <div class="sub">${caEscape([info.label, kind].filter(Boolean).join(' · '))}</div>
       </div>
-      <button class="icon-btn mute-toggle" title="${chat.muted ? 'Stummschaltung aufheben' : 'Chat stummschalten'}" aria-label="Chat stummschalten"><ha-icon icon="mdi:${chat.muted ? 'bell-off-outline' : 'bell-outline'}"></ha-icon></button>
-      <button class="icon-btn gallery-toggle" title="Medien, Links und Dokumente" aria-label="Medien, Links und Dokumente"><ha-icon icon="mdi:image-multiple-outline"></ha-icon></button>
+      ${isImported ? '' : `<button class="icon-btn mute-toggle" title="${chat.muted ? 'Stummschaltung aufheben' : 'Chat stummschalten'}" aria-label="Chat stummschalten"><ha-icon icon="mdi:${chat.muted ? 'bell-off-outline' : 'bell-outline'}"></ha-icon></button>
+      <button class="icon-btn gallery-toggle" title="Medien, Links und Dokumente" aria-label="Medien, Links und Dokumente"><ha-icon icon="mdi:image-multiple-outline"></ha-icon></button>`}
       <button class="icon-btn search-toggle" title="Im Chat suchen" aria-label="Im Chat suchen"><ha-icon icon="mdi:magnify"></ha-icon></button>`;
+  }
+
+  _openArchive() {
+    const panel = this.shadowRoot.querySelector('.archive-panel');
+    if (!panel) return;
+    panel.hidden = false;
+    this._refreshArchive();
+  }
+
+  _closeArchive() {
+    const panel = this.shadowRoot.querySelector('.archive-panel');
+    if (panel) panel.hidden = true;
+  }
+
+  async _refreshArchive() {
+    if (!this._hass) return;
+    const statsEl = this.shadowRoot.querySelector('.arch-stats');
+    const chatsEl = this.shadowRoot.querySelector('.arch-chats');
+    try {
+      const [stats, chatRes] = await Promise.all([
+        this._hass.callWS({ type: 'chatassistant/messenger/archive/stats' }),
+        this._hass.callWS({ type: 'chatassistant/messenger/archive/chats', limit: 100 }),
+      ]);
+      const mb = ((stats.db_bytes || 0) / (1024 * 1024)).toFixed(2);
+      const stateLabel = stats.enabled
+        ? `Live-Archivierung aktiv (${stats.retention_days > 0 ? `${stats.retention_days} Tage Aufbewahrung` : 'unbegrenzt'})`
+        : 'Live-Archivierung aus (in Integration → Datenschutz aktivierbar)';
+      statsEl.innerHTML = `<strong>${Number(stats.total_messages || 0)}</strong> Nachrichten in <strong>${Number(stats.total_chats || 0)}</strong> Chats · ${mb} MB · ${caEscape(stateLabel)}`;
+      const rows = (chatRes && chatRes.chats) || [];
+      chatsEl.innerHTML = rows.length ? rows.map((c) => {
+        const modLabel = (CA_MESSENGER_MODULES[c.module] || {}).label || c.module;
+        const label = c.name || c.id;
+        return `<div class="arch-chat" data-module="${caEscape(c.module)}" data-id="${caEscape(c.id)}" data-name="${caEscape(label)}" role="button" tabindex="0">
+          <div class="arch-meta"><strong>${caEscape(label)}</strong><span>${caEscape(modLabel)} · ${Number(c.count || 0)} Nachr.</span></div>
+          <div class="arch-snip">${caEscape(caMsgTime(c.last_ts, true))}</div>
+        </div>`;
+      }).join('') : '<div class="hint">Noch keine archivierten oder importierten Nachrichten.</div>';
+    } catch (err) {
+      statsEl.textContent = `Archiv-Status nicht verfügbar: ${(err && err.message) || 'Adminrechte erforderlich'}`;
+      chatsEl.innerHTML = '';
+    }
+  }
+
+  async _runArchiveSearch() {
+    if (!this._hass) return;
+    const q = (this.shadowRoot.querySelector('.arch-q').value || '').trim();
+    const resEl = this.shadowRoot.querySelector('.arch-results');
+    if (q.length < 2) { this._toast('Bitte mindestens 2 Zeichen eingeben.'); return; }
+    resEl.innerHTML = '<div class="hint">Suche …</div>';
+    try {
+      const res = await this._hass.callWS({ type: 'chatassistant/messenger/archive/search', query: q, limit: 50 });
+      const msgs = (res && res.messages) || [];
+      resEl.innerHTML = msgs.length ? msgs.map((m) => {
+        const title = m.chat_name || m.chat_id;
+        return `<div class="arch-hit" data-module="${caEscape(m.module)}" data-id="${caEscape(m.chat_id)}" data-name="${caEscape(title)}" role="button" tabindex="0">
+          <div class="arch-meta"><strong>${caEscape(title)}${m.sender ? ` · ${caEscape(m.sender)}` : ''}</strong><span>${caEscape(caMsgTime(m.ts, true))}</span></div>
+          <div class="arch-snip">${caMsgHighlight(this._msgPreview(m), q)}</div>
+        </div>`;
+      }).join('') : `<div class="hint">Keine Treffer im Archiv für „${caEscape(q)}“.</div>`;
+    } catch (err) {
+      resEl.innerHTML = `<div class="hint">Archiv-Suche fehlgeschlagen: ${caEscape((err && err.message) || '')}</div>`;
+    }
+  }
+
+  async _importWhatsappArchive() {
+    if (!this._hass) return;
+    const fileInput = this.shadowRoot.querySelector('.arch-file');
+    const nameInput = this.shadowRoot.querySelector('.arch-import-name');
+    const btn = this.shadowRoot.querySelector('[data-arch="import"]');
+    const file = fileInput && fileInput.files && fileInput.files[0];
+    if (!file) { this._toast('Bitte zuerst eine .txt- oder .zip-Exportdatei auswählen.'); return; }
+    btn.disabled = true;
+    try {
+      const dataUrl = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Datei konnte nicht gelesen werden'));
+        reader.readAsDataURL(file);
+      });
+      const b64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+      const res = await this._hass.callWS({
+        type: 'chatassistant/messenger/archive/import_whatsapp',
+        filename: file.name,
+        content_base64: b64,
+        chat_name: (nameInput.value || '').trim(),
+      });
+      const inserted = Number(res.inserted || 0);
+      const parsed = Number(res.parsed || 0);
+      const skipped = Math.max(0, parsed - inserted);
+      this._toast(`Importiert: ${inserted} neu, ${skipped} bereits vorhanden.`, true);
+      fileInput.value = '';
+      nameInput.value = '';
+      await this._refreshArchive();
+    } catch (err) {
+      this._toast(`WhatsApp-Import fehlgeschlagen: ${(err && err.message) || ''}`);
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async _openArchivedChat(module, id, name) {
+    this._closeArchive();
+    await this._openChat(module, id, { id, module, name: name || id });
   }
 
   async _toggleMuteChat() {

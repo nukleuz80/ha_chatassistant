@@ -3043,7 +3043,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         return servers
 
     async def async_prune_privacy_files(self, _now: Any = None) -> dict[str, int]:
-        """Prune expired snapshots and call transcripts per retention TTLs."""
+        """Prune expired snapshots, transcripts, and archived messages per TTLs."""
         removed_snaps = await self.hass.async_add_executor_job(
             prune_snapshots, self.hass, self.snapshot_retention_days
         )
@@ -3052,10 +3052,20 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         )
         if removed_transcripts:
             await self.transcript_index.async_remove_many(removed_transcripts)
-        return {
+        hub = self.hass.data.get(DOMAIN, {}).get("messenger_hub")
+        removed_archive = await hub.archive.async_prune() if hub is not None else 0
+        counts = {
             "snapshots": removed_snaps,
             "transcripts": len(removed_transcripts),
         }
+        if removed_archive:
+            counts["archive_messages"] = removed_archive
+        return counts
+
+    async def async_clear_archive(self) -> int:
+        """Delete every message stored in the SQLite messenger archive."""
+        hub = self.hass.data.get(DOMAIN, {}).get("messenger_hub")
+        return await hub.archive.async_clear() if hub is not None else 0
 
     async def async_clear_snapshots(self) -> int:
         """Delete every stored snapshot file immediately."""
@@ -3137,6 +3147,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 "summary_sensor_privacy": self.summary_sensor_privacy,
                 "anonymize_notifications": self.anonymize_notifications,
                 "messenger_send_read_receipts": self.messenger_send_read_receipts,
+                "messenger_archive_enabled": bool(
+                    (hub := self.hass.data.get(DOMAIN, {}).get("messenger_hub")) and hub.archive.enabled
+                ),
+                "archive_retention_days": hub.archive.retention_days if hub else 0,
             },
             "external_services": external_services,
         }

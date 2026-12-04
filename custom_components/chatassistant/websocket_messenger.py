@@ -136,12 +136,34 @@ async def ws_chats(
 async def ws_messages(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Return messages of one chat, oldest first."""
-    module = _hub(hass).get(msg["module"])
-    messages = await asyncio.wait_for(
-        module.async_get_messages(msg["chat_id"], msg["limit"], msg.get("before")), 30
-    )
-    await hass.data[DOMAIN]["transcriber"].async_attach(messages)
+    """Return messages of one chat, oldest first (with SQLite archive fallback)."""
+    hub = _hub(hass)
+    before = msg.get("before")
+    limit = msg["limit"]
+    chat_id = msg["chat_id"]
+    mod_name = msg["module"]
+    if isinstance(before, str) and before.startswith("arch:"):
+        messages = await hub.archive.async_get_messages(mod_name, chat_id, limit, before)
+        connection.send_result(msg["id"], {"messages": messages})
+        return
+    messages: list[dict[str, Any]] = []
+    if mod_name in hub.modules and not str(chat_id).startswith("import_"):
+        module = hub.get(mod_name)
+        messages = await asyncio.wait_for(
+            module.async_get_messages(chat_id, limit, before), 30
+        )
+        await hass.data[DOMAIN]["transcriber"].async_attach(messages)
+        if hub.archive.enabled and messages:
+            hass.async_create_background_task(
+                hub.archive.async_record_many(messages), name="chatassistant_archive_page"
+            )
+    if len(messages) < limit and (hub.archive.enabled or str(chat_id).startswith("import_")):
+        need = limit - len(messages)
+        cutoff = messages[0].get("ts") if messages else before
+        archived = await hub.archive.async_get_messages(mod_name, chat_id, need, cutoff)
+        seen_ids = {str(m.get("id")) for m in messages}
+        older = [m for m in archived if str(m.get("id")) not in seen_ids]
+        messages = older + messages
     connection.send_result(msg["id"], {"messages": messages})
 
 
@@ -188,12 +210,21 @@ async def ws_send(
 async def ws_search(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Search the messages of one chat, newest first."""
-    module = _hub(hass).get(msg["module"])
-    messages = await asyncio.wait_for(
-        module.async_search(msg["chat_id"], msg["query"], msg["limit"]), 60
-    )
-    connection.send_result(msg["id"], {"messages": messages})
+    """Search the messages of one chat (live + SQLite archive), newest first."""
+    hub = _hub(hass)
+    mod_name = msg["module"]
+    chat_id = msg["chat_id"]
+    query = msg["query"]
+    limit = msg["limit"]
+    live: list[dict[str, Any]] = []
+    if mod_name in hub.modules and not str(chat_id).startswith("import_"):
+        module = hub.get(mod_name)
+        live = await asyncio.wait_for(module.async_search(chat_id, query, limit), 60)
+    archived = await hub.archive.async_search(query, module=mod_name, chat_id=chat_id, limit=limit)
+    seen = {str(m.get("id")) for m in live}
+    merged = list(live) + [m for m in archived if str(m.get("id")) not in seen]
+    merged.sort(key=lambda m: float(m.get("ts") or 0), reverse=True)
+    connection.send_result(msg["id"], {"messages": merged[:limit]})
 
 
 @websocket_api.websocket_command(
@@ -388,6 +419,107 @@ async def ws_schedule_update(
     connection.send_result(msg["id"], {"item": item})
 
 
+@websocket_api.websocket_command(
+    {vol.Required("type"): "chatassistant/messenger/archive/stats"}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_archive_stats(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Return SQLite message archive counts and size (v2.43.0)."""
+    connection.send_result(msg["id"], await _hub(hass).archive.async_stats())
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/archive/chats",
+        vol.Optional("module"): str,
+        vol.Optional("limit", default=100): vol.All(int, vol.Range(min=1, max=500)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_archive_chats(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """List archived and imported chats (v2.43.0)."""
+    chats = await _hub(hass).archive.async_list_chats(msg.get("module"), msg["limit"])
+    connection.send_result(msg["id"], {"chats": chats})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/archive/search",
+        vol.Required("query"): vol.All(str, vol.Strip, vol.Length(min=2, max=100)),
+        vol.Optional("module"): str,
+        vol.Optional("chat_id"): str,
+        vol.Optional("limit", default=50): vol.All(int, vol.Range(min=1, max=200)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_archive_search(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Search across all chats in the SQLite message archive (v2.43.0)."""
+    hits = await _hub(hass).archive.async_search(
+        msg["query"],
+        module=msg.get("module"),
+        chat_id=msg.get("chat_id"),
+        limit=msg["limit"],
+    )
+    connection.send_result(msg["id"], {"messages": hits})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/archive/import_whatsapp",
+        vol.Required("filename"): vol.All(str, vol.Length(min=1, max=200)),
+        vol.Required("content_base64"): str,
+        vol.Optional("chat_id", default=""): str,
+        vol.Optional("chat_name", default=""): str,
+        vol.Optional("self_names", default=list): [str],
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_archive_import_whatsapp(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Import a WhatsApp .txt or .zip chat export into SQLite (v2.43.0)."""
+    try:
+        res = await _hub(hass).archive.async_import_whatsapp(
+            msg["content_base64"],
+            msg["filename"],
+            chat_id=msg.get("chat_id") or "",
+            chat_name=msg.get("chat_name") or "",
+            self_names=msg.get("self_names") or [],
+        )
+    except ValueError as err:
+        connection.send_error(msg["id"], "invalid_export", str(err))
+        return
+    connection.send_result(msg["id"], res)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/archive/clear",
+        vol.Optional("module"): str,
+        vol.Optional("chat_id"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_archive_clear(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Clear archived SQLite messages (v2.43.0)."""
+    deleted = await _hub(hass).archive.async_clear(msg.get("module"), msg.get("chat_id"))
+    connection.send_result(msg["id"], {"deleted": deleted})
+
+
 @callback
 def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
     """Register the messenger commands."""
@@ -405,5 +537,10 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_schedule,
         ws_scheduled,
         ws_schedule_update,
+        ws_archive_stats,
+        ws_archive_chats,
+        ws_archive_search,
+        ws_archive_import_whatsapp,
+        ws_archive_clear,
     ):
         websocket_api.async_register_command(hass, command)

@@ -1,0 +1,490 @@
+"""Local SQLite message archive & WhatsApp export importer (v2.43.0).
+
+Stores messenger history locally inside ``.storage/chatassistant_archive.sqlite3``
+to support unlimited history scrolling, instant cross-chat search, and
+importing exported WhatsApp ``.txt`` / ``.zip`` chats without cloud storage.
+"""
+from __future__ import annotations
+
+import base64
+from datetime import datetime
+import hashlib
+import io
+import logging
+from pathlib import Path
+import re
+import sqlite3
+import threading
+import time
+from typing import Any
+import zipfile
+
+from homeassistant.core import HomeAssistant
+
+_LOGGER = logging.getLogger(__name__)
+
+ARCHIVE_DB_NAME = "chatassistant_archive.sqlite3"
+MAX_IMPORT_BYTES = 20 * 1024 * 1024  # 20 MB cap on uploaded export payload
+
+# WhatsApp export line patterns:
+# iOS:     [04.12.26, 14:23:05] Max: Hallo   or  [12/4/26, 2:23:05 PM] Max: Hi
+# Android: 04.12.26, 14:23 - Max: Hallo    or  12/04/2026, 2:23 PM - Max: Hi
+# ISO:     2026-12-04 14:23 - Max: Hallo
+_WA_LINE_RE = re.compile(
+    r"^[\u200e\u200f]*"
+    r"(?:\[)?(\d{1,4}[./-]\d{1,2}[./-]\d{1,4}),?\s+(\d{1,2}:\d{2}(?::\d{2})?(?:\s*[APap][Mm])?)(?:\]\s*|\s+-\s+)"
+    r"(.+)$"
+)
+_WA_OMITTED = ("<medien ausgeschlossen>", "<media omitted>", "bild weggelassen", "image omitted", "video omitted")
+
+
+def _parse_wa_timestamp(date_s: str, time_s: str) -> int:
+    """Best-effort parse of German, US, or ISO WhatsApp export timestamps to Unix seconds."""
+    d_clean = date_s.strip()
+    t_clean = time_s.strip().upper().replace("\u202f", " ")
+    sep = "." if "." in d_clean else ("-" if "-" in d_clean else "/")
+    date_fmts: list[str]
+    if sep == "." and len(d_clean.split(".")[0]) <= 2:
+        date_fmts = ["%d.%m.%Y", "%d.%m.%y"]
+    elif sep == "-" and len(d_clean.split("-")[0]) == 4:
+        date_fmts = ["%Y-%m-%d"]
+    elif sep == "/":
+        date_fmts = ["%d/%m/%Y", "%d/%m/%y", "%m/%d/%Y", "%m/%d/%y"]
+    else:
+        date_fmts = ["%d.%m.%Y", "%d.%m.%y", "%Y-%m-%d", "%d/%m/%Y", "%m/%d/%y"]
+
+    time_fmts = ["%H:%M:%S", "%H:%M", "%I:%M:%S %p", "%I:%M %p"]
+    for df in date_fmts:
+        for tf in time_fmts:
+            try:
+                return int(datetime.strptime(f"{d_clean} {t_clean}", f"{df} {tf}").timestamp())
+            except ValueError:
+                continue
+    return int(time.time())
+
+
+def _extract_whatsapp_text(raw_bytes: bytes, filename: str) -> str:
+    """Extract UTF-8 chat text from raw .txt or .zip WhatsApp export bytes."""
+    if len(raw_bytes) > MAX_IMPORT_BYTES:
+        raise ValueError("export_too_large")
+    is_zip = filename.lower().endswith(".zip") or raw_bytes[:4] == b"PK\x03\x04"
+    if not is_zip:
+        return raw_bytes.decode("utf-8-sig", errors="replace")
+    with zipfile.ZipFile(io.BytesIO(raw_bytes)) as zf:
+        txt_members = [
+            info for info in zf.infolist()
+            if not info.is_dir() and info.filename.lower().endswith(".txt")
+        ]
+        if not txt_members:
+            raise ValueError("no_txt_in_zip")
+        chosen = next(
+            (m for m in txt_members if m.filename.rsplit("/", 1)[-1].lower() == "_chat.txt"),
+            max(txt_members, key=lambda m: m.file_size),
+        )
+        if chosen.file_size > MAX_IMPORT_BYTES:
+            raise ValueError("export_too_large")
+        return zf.read(chosen).decode("utf-8-sig", errors="replace")
+
+
+def parse_whatsapp_export(
+    text: str,
+    *,
+    chat_id: str,
+    chat_name: str = "",
+    module: str = "whatsapp",
+    self_names: set[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Parse exported WhatsApp chat text into canonical ChatAssistant message dicts."""
+    if not text:
+        return []
+    own_lower = {s.strip().casefold() for s in (self_names or set()) if s.strip()} | {"du", "you", "ich", "me"}
+    entries: list[dict[str, Any]] = []
+    current: dict[str, Any] | None = None
+
+    for idx, line in enumerate(text.splitlines()):
+        cleaned = line.lstrip("\ufeff\u200e\u200f")
+        match = _WA_LINE_RE.match(cleaned)
+        if not match:
+            if current is not None:
+                current["text"] = f"{current['text']}\n{cleaned}".strip()
+            continue
+
+        if current is not None:
+            entries.append(current)
+
+        date_s, time_s, rest = match.groups()
+        ts = _parse_wa_timestamp(date_s, time_s)
+        if ": " in rest:
+            sender, body = rest.split(": ", 1)
+            sender = sender.strip()
+        else:
+            sender = "System"
+            body = rest.strip()
+
+        body_clean = body.strip().lstrip("\u200e\u200f")
+        lower_body = body_clean.lower()
+        media = "other" if any(marker in lower_body for marker in _WA_OMITTED) else None
+        is_out = sender.casefold() in own_lower
+        digest = hashlib.sha1(f"{chat_id}:{ts}:{idx}:{sender}:{body_clean[:64]}".encode("utf-8", "replace")).hexdigest()[:16]
+        current = {
+            "module": module,
+            "chat_id": str(chat_id),
+            "chat_name": chat_name or str(chat_id),
+            "id": f"wa_imp_{digest}",
+            "ts": ts,
+            "out": is_out,
+            "sender": sender,
+            "text": body_clean,
+            "media": media,
+            "read": True,
+            "sort": ts * 1000 + (idx % 1000),
+            "cursor": f"arch:{ts}",
+            "anchor": f"arch:{ts}",
+            "reply": None,
+            "file": None,
+        }
+
+    if current is not None:
+        entries.append(current)
+    return entries
+
+
+class MessageArchive:
+    """Thread-safe SQLite message archive stored under .storage/ (v2.43.0)."""
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        """Initialize paths and settings."""
+        self._hass = hass
+        self._path = Path(hass.config.path(".storage", ARCHIVE_DB_NAME))
+        self._lock = threading.RLock()
+        self.enabled = False
+        self.retention_days = 0
+
+    def configure(self, enabled: bool, retention_days: int = 0) -> None:
+        """Update passive archiving and retention settings."""
+        self.enabled = bool(enabled)
+        self.retention_days = max(0, int(retention_days or 0))
+
+    def _connect(self) -> sqlite3.Connection:
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(self._path, timeout=15)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS messages (
+                pk INTEGER PRIMARY KEY AUTOINCREMENT,
+                module TEXT NOT NULL,
+                chat_id TEXT NOT NULL,
+                chat_name TEXT DEFAULT '',
+                msg_id TEXT NOT NULL,
+                ts INTEGER NOT NULL,
+                out INTEGER NOT NULL DEFAULT 0,
+                sender TEXT DEFAULT '',
+                text TEXT DEFAULT '',
+                media TEXT DEFAULT '',
+                file_name TEXT DEFAULT '',
+                sort_key INTEGER NOT NULL DEFAULT 0,
+                UNIQUE(module, chat_id, msg_id)
+            )
+            """
+        )
+        conn.execute(
+            "CREATE INDEX IF NOT EXISTS idx_arch_chat_ts ON messages(module, chat_id, ts DESC, pk DESC)"
+        )
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_arch_ts ON messages(ts DESC)")
+        return conn
+
+    @staticmethod
+    def _row_to_msg(row: sqlite3.Row) -> dict[str, Any]:
+        ts = int(row["ts"])
+        return {
+            "module": row["module"],
+            "chat_id": row["chat_id"],
+            "chat_name": row["chat_name"] or row["chat_id"],
+            "id": row["msg_id"],
+            "ts": ts,
+            "out": bool(row["out"]),
+            "sender": row["sender"] or "",
+            "text": row["text"] or "",
+            "media": row["media"] or None,
+            "read": True,
+            "sort": int(row["sort_key"] or ts),
+            "cursor": f"arch:{ts}:{row['pk']}",
+            "anchor": f"arch:{ts}:{row['pk']}",
+            "reply": None,
+            "file": {"name": row["file_name"]} if row["file_name"] else None,
+            "archived": True,
+        }
+
+    def _record_sync(self, messages: list[dict[str, Any]], chat_name: str = "") -> int:
+        if not messages:
+            return 0
+        with self._lock, self._connect() as conn:
+            inserted = 0
+            for m in messages:
+                mod = str(m.get("module") or "").strip()
+                cid = str(m.get("chat_id") or "").strip()
+                mid = str(m.get("id") or "").strip()
+                if not mod or not cid or not mid:
+                    continue
+                ts = int(float(m.get("ts") or 0))
+                file_info = m.get("file") if isinstance(m.get("file"), dict) else {}
+                cur = conn.execute(
+                    """
+                    INSERT OR IGNORE INTO messages
+                    (module, chat_id, chat_name, msg_id, ts, out, sender, text, media, file_name, sort_key)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        mod,
+                        cid,
+                        str(chat_name or m.get("chat_name") or ""),
+                        mid,
+                        ts,
+                        1 if m.get("out") else 0,
+                        str(m.get("sender") or "")[:120],
+                        str(m.get("text") or ""),
+                        str(m.get("media") or ""),
+                        str(file_info.get("name") or "")[:200],
+                        int(m.get("sort") or ts),
+                    ),
+                )
+                inserted += cur.rowcount
+            return inserted
+
+    async def async_record(self, message: dict[str, Any], chat_name: str = "") -> int:
+        """Persist a single message dict into SQLite."""
+        return await self._hass.async_add_executor_job(self._record_sync, [message], chat_name)
+
+    async def async_record_many(self, messages: list[dict[str, Any]], chat_name: str = "") -> int:
+        """Persist multiple messages in one transaction."""
+        return await self._hass.async_add_executor_job(self._record_sync, messages, chat_name)
+
+    def _get_messages_sync(
+        self, module: str, chat_id: str, limit: int, before: str | int | None
+    ) -> list[dict[str, Any]]:
+        if not self._path.exists():
+            return []
+        before_ts: int | None = None
+        before_pk: int | None = None
+        if isinstance(before, str) and before.startswith("arch:"):
+            parts = before.split(":")
+            if len(parts) >= 2 and parts[1].isdigit():
+                before_ts = int(parts[1])
+            if len(parts) >= 3 and parts[2].isdigit():
+                before_pk = int(parts[2])
+        elif isinstance(before, (int, float)):
+            before_ts = int(before)
+
+        with self._lock, self._connect() as conn:
+            if before_ts is not None and before_pk is not None:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM messages
+                    WHERE module = ? AND chat_id = ?
+                      AND (ts < ? OR (ts = ? AND pk < ?))
+                    ORDER BY ts DESC, pk DESC
+                    LIMIT ?
+                    """,
+                    (module, str(chat_id), before_ts, before_ts, before_pk, limit),
+                ).fetchall()
+            elif before_ts is not None:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM messages
+                    WHERE module = ? AND chat_id = ? AND ts < ?
+                    ORDER BY ts DESC, pk DESC
+                    LIMIT ?
+                    """,
+                    (module, str(chat_id), before_ts, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT * FROM messages
+                    WHERE module = ? AND chat_id = ?
+                    ORDER BY ts DESC, pk DESC
+                    LIMIT ?
+                    """,
+                    (module, str(chat_id), limit),
+                ).fetchall()
+        # Return oldest first matching MessengerModule contract
+        return [self._row_to_msg(r) for r in reversed(rows)]
+
+    async def async_get_messages(
+        self,
+        module: str,
+        chat_id: str,
+        limit: int = 40,
+        before: str | int | None = None,
+    ) -> list[dict[str, Any]]:
+        """Read archived messages of a chat, oldest first."""
+        return await self._hass.async_add_executor_job(
+            self._get_messages_sync, module, str(chat_id), limit, before
+        )
+
+    def _search_sync(
+        self, query: str, module: str | None, chat_id: str | None, limit: int
+    ) -> list[dict[str, Any]]:
+        if not self._path.exists():
+            return []
+        q = query.strip()
+        if len(q) < 2:
+            return []
+        escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{escaped}%"
+        clauses = ["(LOWER(text) LIKE LOWER(?) ESCAPE '\\' OR LOWER(sender) LIKE LOWER(?) ESCAPE '\\')"]
+        params: list[Any] = [pattern, pattern]
+        if module:
+            clauses.append("module = ?")
+            params.append(module)
+        if chat_id:
+            clauses.append("chat_id = ?")
+            params.append(str(chat_id))
+        params.append(limit)
+        sql = f"SELECT * FROM messages WHERE {' AND '.join(clauses)} ORDER BY ts DESC, pk DESC LIMIT ?"
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(sql, params).fetchall()
+        return [self._row_to_msg(r) for r in rows]
+
+    async def async_search(
+        self,
+        query: str,
+        *,
+        module: str | None = None,
+        chat_id: str | None = None,
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        """Case-insensitive search across one chat or the entire SQLite archive."""
+        return await self._hass.async_add_executor_job(
+            self._search_sync, query, module, chat_id, limit
+        )
+
+    def _list_chats_sync(self, module: str | None, limit: int) -> list[dict[str, Any]]:
+        if not self._path.exists():
+            return []
+        where = "WHERE module = ?" if module else ""
+        params: list[Any] = [module, limit] if module else [limit]
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT module, chat_id,
+                       MAX(CASE WHEN chat_name != '' THEN chat_name ELSE chat_id END) AS name,
+                       COUNT(*) AS count,
+                       MAX(ts) AS last_ts
+                FROM messages
+                {where}
+                GROUP BY module, chat_id
+                ORDER BY last_ts DESC
+                LIMIT ?
+                """,
+                params,
+            ).fetchall()
+        return [
+            {
+                "module": r["module"],
+                "id": r["chat_id"],
+                "name": r["name"] or r["chat_id"],
+                "count": int(r["count"]),
+                "last_ts": int(r["last_ts"]),
+                "archived": True,
+            }
+            for r in rows
+        ]
+
+    async def async_list_chats(self, module: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        """List archived chats sorted by most recent message."""
+        return await self._hass.async_add_executor_job(self._list_chats_sync, module, limit)
+
+    async def async_import_whatsapp(
+        self,
+        content_base64: str,
+        filename: str,
+        *,
+        chat_id: str = "",
+        chat_name: str = "",
+        self_names: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """Parse and store a WhatsApp .txt or .zip export into SQLite."""
+        raw_b64 = content_base64.split(",", 1)[-1]
+        raw_bytes = base64.b64decode(raw_b64, validate=True)
+
+        def _work() -> dict[str, Any]:
+            text = _extract_whatsapp_text(raw_bytes, filename)
+            stem = Path(filename).stem
+            derived_name = re.sub(r"^WhatsApp[- ]Chat (?:mit|with)\s+", "", stem, flags=re.IGNORECASE).strip() or "WhatsApp-Import"
+            final_name = (chat_name or derived_name)[:80]
+            final_id = chat_id.strip() or f"import_{hashlib.sha1(final_name.encode()).hexdigest()[:10]}"
+            msgs = parse_whatsapp_export(
+                text,
+                chat_id=final_id,
+                chat_name=final_name,
+                module="whatsapp",
+                self_names=set(self_names or []),
+            )
+            inserted = self._record_sync(msgs, final_name)
+            return {
+                "parsed": len(msgs),
+                "inserted": inserted,
+                "chat_id": final_id,
+                "chat_name": final_name,
+                "module": "whatsapp",
+            }
+
+        return await self._hass.async_add_executor_job(_work)
+
+    def _stats_sync(self) -> dict[str, Any]:
+        db_bytes = self._path.stat().st_size if self._path.exists() else 0
+        if not self._path.exists():
+            return {
+                "enabled": self.enabled,
+                "retention_days": self.retention_days,
+                "total_messages": 0,
+                "total_chats": 0,
+                "db_bytes": 0,
+            }
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) AS msgs, COUNT(DISTINCT module || ':' || chat_id) AS chats FROM messages"
+            ).fetchone()
+        return {
+            "enabled": self.enabled,
+            "retention_days": self.retention_days,
+            "total_messages": int(row["msgs"]) if row else 0,
+            "total_chats": int(row["chats"]) if row else 0,
+            "db_bytes": db_bytes,
+        }
+
+    async def async_stats(self) -> dict[str, Any]:
+        """Return archive counts and DB file size."""
+        return await self._hass.async_add_executor_job(self._stats_sync)
+
+    def _prune_sync(self, days: int | None = None) -> int:
+        ttl = self.retention_days if days is None else days
+        if ttl <= 0 or not self._path.exists():
+            return 0
+        cutoff = int(time.time() - ttl * 86400)
+        with self._lock, self._connect() as conn:
+            cur = conn.execute("DELETE FROM messages WHERE ts < ?", (cutoff,))
+            return cur.rowcount
+
+    async def async_prune(self) -> int:
+        """Delete messages older than retention_days (when > 0)."""
+        return await self._hass.async_add_executor_job(self._prune_sync)
+
+    def _clear_sync(self, module: str | None, chat_id: str | None) -> int:
+        if not self._path.exists():
+            return 0
+        with self._lock, self._connect() as conn:
+            if module and chat_id:
+                cur = conn.execute("DELETE FROM messages WHERE module = ? AND chat_id = ?", (module, chat_id))
+            elif module:
+                cur = conn.execute("DELETE FROM messages WHERE module = ?", (module,))
+            else:
+                cur = conn.execute("DELETE FROM messages")
+            return cur.rowcount
+
+    async def async_clear(self, module: str | None = None, chat_id: str | None = None) -> int:
+        """Delete archived messages (optionally scoped to module/chat)."""
+        return await self._hass.async_add_executor_job(self._clear_sync, module, chat_id)

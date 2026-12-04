@@ -38,6 +38,8 @@ from .const import (
     CONF_ANNOUNCE_QUIET_TO,
     CONF_ANNOUNCE_TEXT,
     CONF_ANONYMIZE_NOTIFICATIONS,
+    CONF_ARCHIVE_ENABLED,
+    CONF_ARCHIVE_RETENTION_DAYS,
     CONF_ASYMMETRIC_REVERSE,
     CONF_AUTO_SNAPSHOT_ON_CALL,
     CONF_AWAY_BEHAVIOR,
@@ -119,6 +121,7 @@ from .const import (
     DEFAULT_AI_PROMPT,
     DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
     DEFAULT_ANNOUNCE_TEXT,
+    DEFAULT_ARCHIVE_RETENTION_DAYS,
     DEFAULT_CALL_LOG_DAYS,
     DEFAULT_PHONE_AMI_PORT,
     DEFAULT_PHONE_HOST,
@@ -675,6 +678,8 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                     await manager.async_clear_snapshots()
                 if user_input.get("clear_transcripts_now"):
                     await manager.async_clear_transcripts()
+                if user_input.get("clear_archive_now"):
+                    await manager.async_clear_archive()
             return self._save(
                 {
                     CONF_ICE_PRIVACY_MODE: user_input[CONF_ICE_PRIVACY_MODE],
@@ -696,6 +701,12 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                     ),
                     CONF_MESSENGER_READ_RECEIPTS: bool(
                         user_input[CONF_MESSENGER_READ_RECEIPTS]
+                    ),
+                    CONF_ARCHIVE_ENABLED: bool(
+                        user_input[CONF_ARCHIVE_ENABLED]
+                    ),
+                    CONF_ARCHIVE_RETENTION_DAYS: int(
+                        user_input[CONF_ARCHIVE_RETENTION_DAYS]
                     ),
                 }
             )
@@ -771,8 +782,30 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                     CONF_MESSENGER_READ_RECEIPTS,
                     default=bool(current.get(CONF_MESSENGER_READ_RECEIPTS, False)),
                 ): bool,
+                vol.Required(
+                    CONF_ARCHIVE_ENABLED,
+                    default=bool(current.get(CONF_ARCHIVE_ENABLED, False)),
+                ): bool,
+                vol.Required(
+                    CONF_ARCHIVE_RETENTION_DAYS,
+                    default=int(
+                        current.get(
+                            CONF_ARCHIVE_RETENTION_DAYS,
+                            DEFAULT_ARCHIVE_RETENTION_DAYS,
+                        )
+                    ),
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=0,
+                        max=3650,
+                        step=1,
+                        mode=NumberSelectorMode.BOX,
+                        unit_of_measurement="d",
+                    )
+                ),
                 vol.Optional("clear_snapshots_now", default=False): bool,
                 vol.Optional("clear_transcripts_now", default=False): bool,
+                vol.Optional("clear_archive_now", default=False): bool,
             }
         )
         return self.async_show_form(step_id="privacy", data_schema=schema)

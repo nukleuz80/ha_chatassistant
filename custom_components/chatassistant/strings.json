@@ -242,8 +242,11 @@
           "summary_sensor_privacy": "Hide call summaries in HA sensor",
           "anonymize_notifications": "Anonymize Echo announcements & push notifications",
           "messenger_send_read_receipts": "Send messenger read receipts",
+          "messenger_archive_enabled": "Archive messenger chats in SQLite database",
+          "archive_retention_days": "Keep archived messenger history for",
           "clear_snapshots_now": "Delete all saved snapshots now",
-          "clear_transcripts_now": "Delete all saved transcripts now"
+          "clear_transcripts_now": "Delete all saved transcripts now",
+          "clear_archive_now": "Clear SQLite message archive now"
         },
         "data_description": {
           "ice_privacy_mode": "Default omits Google STUN; Local/Own TURN disables all public external STUN servers.",
@@ -254,8 +257,11 @@
           "summary_sensor_privacy": "Keeps caller names and AI summaries out of Home Assistant sensor states/attributes.",
           "anonymize_notifications": "Omits caller and target names from spoken Echo announcements and mobile push banners.",
           "messenger_send_read_receipts": "Off by default so opening a chat in ChatAssistant does not send read receipts to external messengers.",
+          "messenger_archive_enabled": "Stores incoming, outgoing, and viewed messenger messages locally in .storage/chatassistant_archive.sqlite3 for unlimited scrolling and search.",
+          "archive_retention_days": "0 = unlimited history; >0 deletes archived messages older than that many days.",
           "clear_snapshots_now": "Deletes every saved visitor snapshot immediately when saving.",
-          "clear_transcripts_now": "Deletes every saved call transcript immediately when saving."
+          "clear_transcripts_now": "Deletes every saved call transcript immediately when saving.",
+          "clear_archive_now": "Deletes all messages stored in the local SQLite archive immediately when saving."
         }
       },
       "push": {

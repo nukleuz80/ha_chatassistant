@@ -18,8 +18,11 @@ from homeassistant.loader import async_get_integration
 from . import websocket, websocket_messenger, websocket_stt
 from .const import (
     CARD_URL_BASE,
+    CONF_ARCHIVE_ENABLED,
+    CONF_ARCHIVE_RETENTION_DAYS,
     CONF_CALL_LOG_DAYS,
     CONF_MESSAGE_STATS_ENABLED,
+    DEFAULT_ARCHIVE_RETENTION_DAYS,
     DEFAULT_CALL_LOG_DAYS,
     DOMAIN,
 )
@@ -123,6 +126,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hub.stats.configure(
         bool(options.get(CONF_MESSAGE_STATS_ENABLED, False)),
         int(options.get(CONF_CALL_LOG_DAYS, DEFAULT_CALL_LOG_DAYS)),
+    )
+    hub.archive.configure(
+        bool(options.get(CONF_ARCHIVE_ENABLED, False)),
+        int(options.get(CONF_ARCHIVE_RETENTION_DAYS, DEFAULT_ARCHIVE_RETENTION_DAYS) or 0),
     )
     await hub.stats.async_load()
     await manager.async_setup_friends()

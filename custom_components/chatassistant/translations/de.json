@@ -242,8 +242,11 @@
           "summary_sensor_privacy": "Zusammenfassung im HA-Sensor verbergen",
           "anonymize_notifications": "Echo-Ansagen & Push-Nachrichten anonymisieren",
           "messenger_send_read_receipts": "Messenger-Lesebestätigungen senden",
+          "messenger_archive_enabled": "Messenger-Chats in eigener SQLite-Datenbank archivieren",
+          "archive_retention_days": "Nachrichtenarchiv aufbewahren",
           "clear_snapshots_now": "Alle gespeicherten Schnappschüsse jetzt löschen",
-          "clear_transcripts_now": "Alle gespeicherten Protokolle jetzt löschen"
+          "clear_transcripts_now": "Alle gespeicherten Protokolle jetzt löschen",
+          "clear_archive_now": "SQLite-Nachrichtenarchiv jetzt leeren"
         },
         "data_description": {
           "ice_privacy_mode": "Standard verzichtet auf Google STUN; Nur lokal / eigener TURN schaltet alle externen öffentlichen STUN-Server ab.",
@@ -254,8 +257,11 @@
           "summary_sensor_privacy": "Verhindert, dass Anrufernamen und KI-Zusammenfassungen im HA-Sensor und den Attributen angezeigt werden.",
           "anonymize_notifications": "Lässt Anrufer- und Zielnamen in Echo-Durchsagen sowie Push-Mitteilungen weg.",
           "messenger_send_read_receipts": "Standardmäßig aus, damit beim Öffnen eines Chats keine Lesebestätigungen an fremde Messenger gesendet werden.",
+          "messenger_archive_enabled": "Speichert ein-/ausgehende und angesehene Nachrichten lokal in .storage/chatassistant_archive.sqlite3 für unbegrenzten Verlauf & Suche.",
+          "archive_retention_days": "0 = unbegrenzter Verlauf; >0 löscht archivierte Nachrichten nach Ablauf dieser Tage.",
           "clear_snapshots_now": "Löscht beim Speichern sofort alle gespeicherten Besucher-Schnappschüsse.",
-          "clear_transcripts_now": "Löscht beim Speichern sofort alle gespeicherten Gesprächsprotokolle."
+          "clear_transcripts_now": "Löscht beim Speichern sofort alle gespeicherten Gesprächsprotokolle.",
+          "clear_archive_now": "Löscht beim Speichern sofort alle Nachrichten aus dem lokalen SQLite-Archiv."
         }
       },
       "push": {

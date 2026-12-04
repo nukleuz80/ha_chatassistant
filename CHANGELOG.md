@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.43.0] - 2026-12-04
+
+### 🗄️ Local SQLite Message Archive & WhatsApp Export Import
+* **Unlimited Local History (`archive.py`):** Optional privacy-by-default (`OFF` by default) SQLite archive stored locally in `.storage/chatassistant_archive.sqlite3` with configurable retention (`0` = unlimited or TTL days in *Configure → Privacy*, plus immediate *Clear archive* action).
+* **Seamless Scrollback & Combined Search:** Scrolling past a live messenger's server limit automatically continues into archived SQLite history, and chat search combines live API results with the local archive.
+* **WhatsApp Chat Export Import (`.txt` / `.zip`):** Import exported WhatsApp chats directly in the Messenger tab's Archive panel (`database-search-outline`), read-only with full search and deduplication across DE/EN/US/ISO timestamp formats.
+
+---
+
 ## [2.42.0] - 2026-12-04
 
 ### 🌍 SIP Telephony Stage 3: sipgate & Custom SIP Trunks + Mobile TURN
