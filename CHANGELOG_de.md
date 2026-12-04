@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.37.0] - 2026-12-04
+
+### ☎️ SIP-Telefonie Etappe 2: Halten & an Station weiterleiten
+* **Gespräche halten & fortsetzen:** Aktive FRITZ!Box-Telefonate lassen sich direkt in der Telefon-Ansicht sowie im schwebenden Dock (`<chatassistant-dock>`) mit **Halten / Weiter** per SIP-Re-INVITE (`session.hold()` / `session.unhold()`) pausieren, inkl. „Gehalten“-Anzeige und neuem WebSocket-Befehl `chatassistant/phone/hold`.
+* **An andere Station weiterleiten:** Über **Weiterleiten** im laufenden Telefonat wählst du jede verbundene lokale Station (z. B. Wohnzimmer oder Büro) aus. Per AMI-`Redirect` auf dem FRITZ!Box-Kanal klingelt gezielt nur noch die Ziel-Station (`chatassistant/phone/transfer` → Event `phone_transfer`) mit Push und Hinweis *„Weitergeleitet von …“*, während das Gespräch unterbrechungsfrei übergeben wird.
+
+---
+
 ## [2.36.0] - 2026-12-04
 
 ### 📞 Gespräche überleben jeden Ansichtswechsel (Globales Gesprächsfenster)

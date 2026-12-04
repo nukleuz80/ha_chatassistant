@@ -125,7 +125,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1 – Bug** | **Friend call: transcript lost when the other side hung up (remote call_end did not save)** | Live test 12/4 | `v2.34.2` | ✅ Done `v2.34.2` |
 | **P1 – Privacy** | **Hide the friend's Nabu Casa URL: never show it in the card/`friends/list`/diagnostics, never log it (warnings name the endpoint today), invite code without a readable URL (Base64 today), no `sender_nabu_url` on every signal, rate limit against guessing** | Request 12/4 | `v2.35.1` | ✅ Done (`v2.35.0`–`v2.35.1`) |
 | **P2 – Telephony** | **FRITZ!Box phone book: names on calls (card, push, Echo, call log) and search while dialling, access via FRITZ!Box Tools or own login** | Telephony | – | ✅ Done `v2.33.0` |
-| **P2 – Telephony** | **SIP telephony stage 2 (rest): hold, transfer to a station** | Telephony | – | 🔴 Open |
+| **P2 – Telephony** | **SIP telephony stage 2 (rest): hold, transfer to a station** | Telephony | `v2.37.0` | ✅ Done `v2.37.0` |
 | **P2 – Telephony** | **Smartphone contacts through the FRITZ!Box phone book (the FRITZ!Box's Google/iCloud sync)** | Idea 12/3 | – | ✅ Done `v2.33.0` |
 | **P3 – Telephony** | **Contacts without a FRITZ!Box: CardDAV directly (iCloud/Google), Android contact picker in the browser** | Idea 12/3 | – | 🔴 Open |
 | **P3 – Telephony** | **Docs/option: FRITZ!Box by IP instead of fritz.box, app reports when the FRITZ!Box does not answer** | Finding 12/3 | – | 🔴 Open |

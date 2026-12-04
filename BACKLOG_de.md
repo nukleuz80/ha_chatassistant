@@ -125,7 +125,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Bug** | **Freundes-Anruf: Protokoll ging verloren, wenn die Gegenseite auflegte (remote call_end speicherte nicht)** | Livetest 04.12. | `v2.34.2` | ✅ Erledigt `v2.34.2` |
 | **P1 – Datenschutz** | **Nabu-Casa-URL des Freundes verschleiern: nirgends in Karte/`friends/list`/Diagnose zeigen, nicht loggen (Warnungen nennen heute den Endpunkt), Einladungscode ohne lesbare URL (heute Base64), `sender_nabu_url` nicht bei jedem Signal, Anfragen-Limit gegen Durchprobieren** | Wunsch 04.12. | `v2.35.1` | ✅ Erledigt (`v2.35.0`–`v2.35.1`) |
 | **P2 – Telefonie** | **FRITZ!Box-Telefonbuch: Namen bei Anrufen (Karte, Push, Echo, Anrufbuch) und Suche beim Wählen, Zugang über FRITZ!Box Tools oder eigenen Login** | Telefonie | – | ✅ Erledigt `v2.33.0` |
-| **P2 – Telefonie** | **SIP-Telefonie Etappe 2 (Rest): Halten, an Station weiterleiten** | Telefonie | – | 🔴 Offen |
+| **P2 – Telefonie** | **SIP-Telefonie Etappe 2 (Rest): Halten, an Station weiterleiten** | Telefonie | `v2.37.0` | ✅ Erledigt `v2.37.0` |
 | **P2 – Telefonie** | **Kontakte der Smartphones über das FRITZ!Box-Telefonbuch (Google/iCloud-Abgleich der FRITZ!Box)** | Idee 03.12. | – | ✅ Erledigt `v2.33.0` |
 | **P3 – Telefonie** | **Kontakte ohne FRITZ!Box: CardDAV direkt (iCloud/Google), Android-Kontaktauswahl im Browser** | Idee 03.12. | – | 🔴 Offen |
 | **P3 – Telefonie** | **Anleitung/Option: FRITZ!Box per IP statt fritz.box, App meldet, wenn die FRITZ!Box nicht antwortet** | Befund 03.12. | – | 🔴 Offen |

@@ -300,3 +300,141 @@ async def test_phone_options_step(hass: HomeAssistant, socket_enabled: None) -> 
         await hass.async_block_till_done()
     finally:
         await ami.stop()
+
+
+async def test_phone_hold_and_transfer(
+    hass: HomeAssistant, hass_ws_client: Any, aiohttp_server: Any, socket_enabled: None
+) -> None:
+    """Hold/unhold and blind transfer of incoming & outgoing landline calls (v2.37.0)."""
+    from pathlib import Path
+
+    env = await _phone_env(hass, hass_ws_client, aiohttp_server)
+    ami, a, phones = env["ami"], env["a"], env["phones"]
+    try:
+        b = await _card(hass_ws_client, "st_b", "Wohnzimmer")
+        events: list[dict[str, Any]] = []
+        hass.bus.async_listen(f"{DOMAIN}_phone_event", lambda e: events.append(dict(e.data)))
+
+        # 1. Incoming call answered on st_a
+        ami.event(
+            Event="UserEvent",
+            UserEvent="CAIncoming",
+            Uniqueid="200.1",
+            Channel="PJSIP/fritzbox-00000010",
+            Number="0711888",
+            Name="Opa",
+        )
+        await _wait(hass, lambda: "200.1" in _phone(hass).calls)
+        await a.cmd("chatassistant/phone/answered", station_id="st_a")
+        ami.event(Event="Newstate", Uniqueid="200.1", Linkedid="200.1", ChannelState="6")
+        await _wait(hass, lambda: _phone(hass).calls["200.1"].answered is not None)
+
+        # Hold and unhold via WS command
+        res_hold = await a.cmd("chatassistant/phone/hold", station_id="st_a", held=True)
+        assert res_hold["success"] and res_hold["result"]["held"] is True
+        await hass.async_block_till_done()
+        assert _phone(hass).calls["200.1"].held is True
+        assert events[-1]["action"] == "hold"
+
+        res_unhold = await a.cmd("chatassistant/phone/hold", station_id="st_a", held=False)
+        assert res_unhold["success"] and res_unhold["result"]["held"] is False
+        await hass.async_block_till_done()
+        assert _phone(hass).calls["200.1"].held is False
+        assert events[-1]["action"] == "unhold"
+
+        # Invalid self-transfer fails
+        self_xfer = await a.cmd("chatassistant/phone/transfer", station_id="st_a", target_station_id="st_a")
+        assert not self_xfer["success"]
+
+        # Transfer to st_b
+        phones.sent.clear()
+        ami.actions.clear()
+        xfer = await a.cmd("chatassistant/phone/transfer", station_id="st_a", target_station_id="st_b")
+        assert xfer["success"], xfer
+        await b.drain()
+        xfers = b.of("phone_transfer")
+        assert len(xfers) == 1
+        assert xfers[0]["target_station_id"] == "st_b"
+        assert xfers[0]["from_name"] == "Küche"
+        redirect = next(x for x in ami.actions if x.get("Action") == "Redirect")
+        assert redirect["Channel"] == "PJSIP/fritzbox-00000010"
+        assert redirect["Context"] == "from-fritz"
+        assert redirect["Exten"] == "ring"
+
+        # Asterisk redirects channel back into from-fritz -> targets only st_b
+        ami.event(
+            Event="UserEvent",
+            UserEvent="CAIncoming",
+            Uniqueid="200.1",
+            Channel="PJSIP/fritzbox-00000010",
+            Number="0711888",
+            Name="Opa",
+        )
+        await _wait(hass, lambda: _phone(hass).calls["200.1"].station_id == "st_b")
+        assert any(e["action"] == "transferred_in" and e["target_station_id"] == "st_b" for e in events)
+        ami.event(Event="Newstate", Uniqueid="200.1", Linkedid="200.1", ChannelState="6")
+        await _wait(hass, lambda: _phone(hass).calls["200.1"].answered is not None)
+        ami.event(Event="Hangup", Uniqueid="200.1")
+        await _wait(hass, lambda: not _phone(hass).calls)
+
+        # 2. Outgoing call captures DestChannel from DialBegin & survives CA leg hangup
+        await a.cmd("chatassistant/phone/dialing", station_id="st_a", number="0711999")
+        ami.event(
+            Event="UserEvent",
+            UserEvent="CAOutgoing",
+            Uniqueid="300.1",
+            Channel="PJSIP/ca-00000021",
+            Number="0711999",
+        )
+        await _wait(hass, lambda: "300.1" in _phone(hass).calls)
+        ami.event(
+            Event="DialBegin",
+            Uniqueid="300.1",
+            Linkedid="300.1",
+            Channel="PJSIP/ca-00000021",
+            DestChannel="PJSIP/fritzbox-00000022",
+            DestUniqueid="300.2",
+        )
+        ami.event(Event="Newstate", Uniqueid="300.1", Linkedid="300.1", ChannelState="6")
+        await _wait(hass, lambda: _phone(hass).calls["300.1"].external_channel == "PJSIP/fritzbox-00000022")
+
+        ami.actions.clear()
+        xfer2 = await a.cmd("chatassistant/phone/transfer", station_id="st_a", target_station_id="st_b")
+        assert xfer2["success"], xfer2
+        redirect2 = next(x for x in ami.actions if x.get("Action") == "Redirect")
+        assert redirect2["Channel"] == "PJSIP/fritzbox-00000022"
+
+        # Old PJSIP/ca leg hangs up before Redirect finishes -> call log not finished yet
+        ami.event(Event="Hangup", Uniqueid="300.1")
+        await asyncio.sleep(0.05)
+        await hass.async_block_till_done()
+        ami.event(
+            Event="UserEvent",
+            UserEvent="CAIncoming",
+            Uniqueid="300.2",
+            Channel="PJSIP/fritzbox-00000022",
+            Number="ignore",
+            Name="ignore",
+        )
+        await _wait(hass, lambda: "300.2" in _phone(hass).calls)
+        assert _phone(hass).calls["300.2"].number == "0711999"
+        assert _phone(hass).calls["300.2"].direction == "out"
+        ami.event(Event="Hangup", Uniqueid="300.2")
+        await _wait(hass, lambda: not _phone(hass).calls)
+
+        # 3. Verify frontend symbols & version in bundle
+        card_js = (
+            Path(__file__).resolve().parents[2]
+            / "custom_components/chatassistant/cards/chatassistant-card.js"
+        ).read_text(encoding="utf-8")
+        for sym in (
+            "const CA_VERSION = '2.37.0';",
+            "toggleHold()",
+            "chatassistant/phone/hold",
+            "chatassistant/phone/transfer",
+            "id=\"phHold\"",
+            "id=\"phTransfer\"",
+        ):
+            assert sym in card_js
+    finally:
+        await ami.stop()

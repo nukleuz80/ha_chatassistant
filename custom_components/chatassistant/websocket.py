@@ -344,6 +344,62 @@ async def ws_phone_answered(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "chatassistant/phone/hold",
+        vol.Required("station_id"): cv.string,
+        vol.Required("held"): cv.boolean,
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_phone_hold(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Toggle hold state for the active landline call (v2.37.0)."""
+    ok = _get_manager(hass).phone.note_hold(msg["station_id"], bool(msg["held"]))
+    connection.send_result(msg["id"], {"ok": ok, "held": bool(msg["held"])})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/phone/transfer",
+        vol.Required("station_id"): cv.string,
+        vol.Required("target_station_id"): cv.string,
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_phone_transfer(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Transfer an active landline call to another local station (v2.37.0)."""
+    manager = _get_manager(hass)
+    sender = manager.get_station(msg["station_id"])
+    target_id = msg["target_station_id"]
+    if target_id == msg["station_id"]:
+        connection.send_error(msg["id"], "invalid_target", "Cannot transfer to the same station")
+        return
+    target = manager.get_station(target_id)
+    if target is None or target.is_remote or target.connection is None:
+        connection.send_error(msg["id"], "target_unavailable", "Target station is not available")
+        return
+    ok, err = await manager.phone.async_transfer(
+        msg["station_id"],
+        sender.name if sender else msg["station_id"],
+        target_id,
+        target.name,
+    )
+    if not ok:
+        connection.send_error(msg["id"], err or "transfer_failed", "Could not transfer call")
+        return
+    connection.send_result(msg["id"], {"ok": True, "target_station_id": target_id})
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "chatassistant/register",
         vol.Required("station_id"): vol.All(str, vol.Length(min=1, max=64)),
         vol.Required("name"): vol.All(str, vol.Length(max=200)),
@@ -1669,6 +1725,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_ringtones_rename,
         ws_phone_dialing,
         ws_phone_answered,
+        ws_phone_hold,
+        ws_phone_transfer,
     ]
     for cmd in commands:
         websocket_api.async_register_command(hass, cmd)

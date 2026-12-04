@@ -1156,6 +1156,30 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             if not s.is_remote:
                 self.send_to_station(s.station_id, payload)
 
+    def broadcast_phone_transfer(
+        self,
+        *,
+        from_station_id: str,
+        from_name: str,
+        target_station_id: str,
+        target_name: str,
+        number: str,
+        label: str,
+    ) -> None:
+        """Notify local stations that a landline call is being transferred (v2.37.0)."""
+        payload = {
+            "event_type": "phone_transfer",
+            "from_station_id": from_station_id,
+            "from_name": from_name,
+            "target_station_id": target_station_id,
+            "target_name": target_name,
+            "number": number,
+            "label": label,
+        }
+        for s in self._stations.values():
+            if not s.is_remote:
+                self.send_to_station(s.station_id, payload)
+
     def set_station_subscription(self, station_id: str, sub_id: int) -> None:
         """Store the event subscription ID for push messages."""
         if station_id in self._stations:

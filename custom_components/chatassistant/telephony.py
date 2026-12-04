@@ -60,6 +60,10 @@ class PhoneCall:
     station_id: str | None = None
     declined: bool = False
     channel: str = ""
+    held: bool = False
+    external_channel: str = ""
+    external_uid: str = ""
+    transferring_to: str | None = None
 
     @property
     def label(self) -> str:
@@ -67,6 +71,24 @@ class PhoneCall:
         if self.number == ECHO_TEST:
             return "Echo-Test"
         return self.name or self.number or "Unbekannt"
+
+
+@dataclass
+class PendingTransfer:
+    """One landline call currently being transferred to another local station."""
+
+    external_uid: str
+    external_channel: str
+    from_station_id: str
+    from_name: str
+    target_station_id: str
+    target_name: str
+    direction: str
+    number: str
+    name: str
+    started: float
+    expires: float
+    original_answered: float | None = None
 
 
 class AmiClient:
@@ -238,6 +260,7 @@ class PhoneManager:
         self.calls: dict[str, PhoneCall] = {}
         # station_id, number, when: the card that is about to dial
         self._dialing: list[tuple[str, str, float]] = []
+        self._pending_transfer: PendingTransfer | None = None
         # Names for numbers (v2.33.0)
         self.phonebook = Phonebook(hass)
         self.phonebook.on_change = self._changed
@@ -274,6 +297,7 @@ class PhoneManager:
         self.secret = ""
         self.registered = None
         self.calls.clear()
+        self._pending_transfer = None
 
     @property
     def connected(self) -> bool:
@@ -340,6 +364,32 @@ class PhoneManager:
                 self._incoming(event)
             elif kind == "CAOutgoing":
                 self._outgoing(event)
+        elif name == "DialBegin":
+            call = self._call_of(event)
+            dest = event.get("DestChannel", "")
+            if call is not None and dest and not call.external_channel and not dest.startswith("PJSIP/ca-"):
+                call.external_channel = dest
+                call.external_uid = event.get("DestUniqueid", "")
+        elif name == "BridgeEnter":
+            call = self._call_of(event)
+            chan = event.get("Channel", "")
+            if (
+                call is not None
+                and chan
+                and chan != call.channel
+                and not chan.startswith("PJSIP/ca-")
+                and not call.external_channel
+            ):
+                call.external_channel = chan
+                call.external_uid = event.get("Uniqueid", "")
+        elif name in ("Hold", "Unhold"):
+            call = self._call_of(event)
+            if call is not None:
+                held = name == "Hold"
+                if call.held != held:
+                    call.held = held
+                    self._fire("hold" if held else "unhold", call)
+                    self._changed()
         elif name == "Newstate" and event.get("ChannelState") == STATE_UP:
             call = self._call_of(event)
             if call is not None and call.answered is None:
@@ -348,8 +398,34 @@ class PhoneManager:
         elif name == "Hangup":
             uid = event.get("Uniqueid", "")
             call = self.calls.get(uid)
+            pt = self._pending_transfer
             if call is not None:
+                if (
+                    call.transferring_to
+                    and pt is not None
+                    and time.time() < pt.expires
+                    and uid != pt.external_uid
+                ):
+                    # Outgoing transfer: transferring station's PJSIP/ca leg hung up before CAIncoming
+                    pt.original_answered = call.answered
+                    self.calls.pop(uid, None)
+                    return
+                if pt is not None and uid == pt.external_uid:
+                    self._pending_transfer = None
                 self._finish(call)
+            elif pt is not None and uid == pt.external_uid:
+                self._pending_transfer = None
+                synthetic = PhoneCall(
+                    key=uid,
+                    direction=pt.direction,
+                    number=pt.number,
+                    name=pt.name,
+                    started=pt.started,
+                    answered=pt.original_answered,
+                    station_id=pt.target_station_id or pt.from_station_id,
+                    channel=pt.external_channel,
+                )
+                self._finish(synthetic)
         elif name == "OutboundRegistrationDetail" or name == "Registry":
             self._set_registered(event.get("Status") == "Registered")
 
@@ -374,7 +450,47 @@ class PhoneManager:
 
     def _incoming(self, event: dict[str, str]) -> None:
         uid = event.get("Uniqueid", "")
-        if not uid or uid in self.calls:
+        if not uid:
+            return
+        chan = event.get("Channel", "")
+        pt = self._pending_transfer
+        if (
+            pt is not None
+            and time.time() < pt.expires
+            and (uid == pt.external_uid or (pt.external_channel and chan == pt.external_channel))
+        ):
+            self._pending_transfer = None
+            self.calls.pop(uid, None)
+            call = PhoneCall(
+                key=uid,
+                direction=pt.direction,
+                number=pt.number,
+                name=pt.name,
+                started=pt.started,
+                station_id=pt.target_station_id,
+                channel=chan,
+                external_channel=chan,
+                external_uid=uid,
+            )
+            self.calls[uid] = call
+            target = self._manager.get_station(pt.target_station_id)
+            stations = (
+                {pt.target_station_id}
+                if target and not target.is_remote and not target.dnd
+                else set()
+            )
+            self._fire(
+                "transferred_in",
+                call,
+                from_station_id=pt.from_station_id,
+                from_name=pt.from_name,
+                target_station_id=pt.target_station_id,
+            )
+            if stations:
+                self._manager.push.phone_incoming(call, stations)
+            self._changed()
+            return
+        if uid in self.calls:
             return
         number = clean_number(event.get("Number"))
         name = clean_number(event.get("Name"))
@@ -382,7 +498,16 @@ class PhoneManager:
             name = ""
         # The FRITZ!Box sends a name only for some callers: ask the phone book
         name = name or self.phonebook.lookup(number)
-        call = PhoneCall(uid, "in", number, name[:80], time.time(), channel=event.get("Channel", ""))
+        call = PhoneCall(
+            uid,
+            "in",
+            number,
+            name[:80],
+            time.time(),
+            channel=chan,
+            external_channel=chan,
+            external_uid=uid,
+        )
         self.calls[uid] = call
         stations = self._ringing_stations()
         self._fire("incoming", call)
@@ -403,7 +528,15 @@ class PhoneManager:
         if station is not None:
             self._dialing.remove(station)
         name = self.phonebook.lookup(number) if number != ECHO_TEST else ""
-        call = PhoneCall(uid, "out", number, name, now, station_id=station[0] if station else None)
+        call = PhoneCall(
+            uid,
+            "out",
+            number,
+            name,
+            now,
+            station_id=station[0] if station else None,
+            channel=event.get("Channel", ""),
+        )
         self.calls[uid] = call
         self._fire("outgoing", call)
         self._changed()
@@ -457,6 +590,100 @@ class PhoneManager:
             return False
         max(ringing, key=lambda c: c.started).station_id = station_id
         return True
+
+    @callback
+    def note_hold(self, station_id: str, held: bool) -> bool:
+        """Record hold/unhold state for the active landline call (v2.37.0)."""
+        call = self._active_call_for_station(station_id)
+        if call is None:
+            return False
+        if call.held != held:
+            call.held = held
+            self._fire("hold" if held else "unhold", call)
+            self._changed()
+        return True
+
+    def _active_call_for_station(self, station_id: str) -> PhoneCall | None:
+        """Find the live landline call belonging to a station (or the single active call)."""
+        matches = [c for c in self.calls.values() if c.station_id == station_id]
+        if matches:
+            return max(matches, key=lambda c: c.started)
+        if len(self.calls) == 1:
+            return next(iter(self.calls.values()))
+        return None
+
+    async def async_transfer(
+        self,
+        station_id: str,
+        from_name: str,
+        target_station_id: str,
+        target_name: str,
+    ) -> tuple[bool, str | None]:
+        """Transfer an active landline call to another local station via AMI Redirect."""
+        if self._ami is None or not self._ami.connected:
+            return False, "phone_offline"
+        call = self._active_call_for_station(station_id)
+        if call is None:
+            return False, "no_active_call"
+        if call.number == ECHO_TEST:
+            return False, "echo_no_transfer"
+        ext_chan = call.external_channel or (call.channel if call.direction == "in" else "")
+        if not ext_chan:
+            return False, "no_external_channel"
+        if self._pending_transfer is not None and time.time() < self._pending_transfer.expires:
+            return False, "transfer_in_progress"
+
+        pt = PendingTransfer(
+            external_uid=call.external_uid or call.key,
+            external_channel=ext_chan,
+            from_station_id=station_id,
+            from_name=from_name,
+            target_station_id=target_station_id,
+            target_name=target_name,
+            direction=call.direction,
+            number=call.number,
+            name=call.name,
+            started=call.started,
+            expires=time.time() + 45.0,
+            original_answered=call.answered,
+        )
+        self._pending_transfer = pt
+        call.transferring_to = target_station_id
+        self._manager.broadcast_phone_transfer(
+            from_station_id=station_id,
+            from_name=from_name,
+            target_station_id=target_station_id,
+            target_name=target_name,
+            number=call.number,
+            label=call.label,
+        )
+        try:
+            res = await self._ami.action(
+                {
+                    "Action": "Redirect",
+                    "Channel": ext_chan,
+                    "Context": "from-fritz",
+                    "Exten": "ring",
+                    "Priority": "1",
+                }
+            )
+        except (ConnectionError, TimeoutError):
+            self._pending_transfer = None
+            call.transferring_to = None
+            return False, "transfer_failed"
+        if res.get("Response") != "Success":
+            self._pending_transfer = None
+            call.transferring_to = None
+            return False, "transfer_failed"
+        self._fire(
+            "transferred",
+            call,
+            from_station_id=station_id,
+            target_station_id=target_station_id,
+            target_name=target_name,
+        )
+        self._changed()
+        return True, None
 
     async def async_hangup(self, key: str) -> bool:
         """Decline a ringing incoming call (push button)."""

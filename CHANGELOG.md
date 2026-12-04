@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.37.0] - 2026-12-04
+
+### ☎️ SIP Telephony Stage 2: Call Hold & Transfer to Another Station
+* **Hold & Resume Calls:** Active FRITZ!Box landline calls can be placed on hold and resumed directly from the phone call overlay or the floating dock (`<chatassistant-dock>`) via SIP re-INVITE (`session.hold()` / `session.unhold()`), synced via `chatassistant/phone/hold`.
+* **Transfer to Any Local Station:** Tapping **Transfer** lists online local stations. Using AMI `Redirect` on the FRITZ!Box trunk channel (`chatassistant/phone/transfer` → `phone_transfer` event), only the selected target station rings and receives the push notification ("Transferred from …") while keeping the external call live.
+
+---
+
 ## [2.36.0] - 2026-12-04
 
 ### 📞 Persistent Calls Across View & Page Changes

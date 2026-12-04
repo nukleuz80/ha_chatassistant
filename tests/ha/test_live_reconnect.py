@@ -185,16 +185,20 @@ async def test_conference_resume_and_user_isolation_and_idle_cleanup(
 
 
 def test_card_bundle_has_persistent_call_dock_and_version() -> None:
-    """Frontend card defines v2.36.0 lazy runtime, floating dock, and preview isolation."""
+    """Frontend card defines lazy runtime, floating dock, preview isolation & synced version."""
+    import re
+
     repo_root = Path(__file__).resolve().parents[2]
     manifest = json.loads((repo_root / "custom_components/chatassistant/manifest.json").read_text(encoding="utf-8"))
-    assert manifest["version"] == "2.36.0"
+    ver = manifest["version"]
+    assert tuple(int(p) for p in ver.split(".")) >= (2, 36, 0)
 
     js_path = repo_root / "custom_components/chatassistant/cards/chatassistant-card.js"
     src = js_path.read_text(encoding="utf-8")
+    m = re.search(r"const CA_VERSION = '([^']+)';", src)
+    assert m is not None and m.group(1) == ver
 
     for required in [
-        "CA_VERSION = '2.36.0'",
         "CA_SHARED_PROPS",
         "class ChatAssistantRuntime",
         "class ChatAssistantDock extends HTMLElement",
