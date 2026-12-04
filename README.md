@@ -9,7 +9,7 @@
 
 [![Open in the Marketplace](https://img.shields.io/badge/Marketplace-Open%20Repository-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Add Integration](https://img.shields.io/badge/Home%20Assistant-Add%20Integration-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.43.0-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.44.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![Privacy](https://img.shields.io/badge/GDPR-Privacy%20Policy-green.svg?style=flat-square)](PRIVACY.md)
 [![Wiki](https://img.shields.io/badge/Docs-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections)
@@ -98,7 +98,7 @@ Since v2.32.0, every ChatAssistant card doubles as a landline phone: the local a
 4. **Phone Book & Ringtones:** Select an existing **FRITZ!Box Tools** entry or enter TR-064 credentials (synced every 6 hours). In **⚙️ → Microphone & sound**, choose independently for calls and landline from **8 built-in ringtones** or upload custom audio (MP3/M4A/WAV/OGG/FLAC/AAC/WebM up to 3 MB).
 
 > [!TIP]
-> **Away from home & SIP Providers (v2.42.0):** In addition to FRITZ!Box, direct SIP providers (`sipgate`, `telekom`, `easybell`, `1und1`, `custom`) are supported and cards automatically receive configured TURN/ICE relays for landline calls on the go.
+> **Away from home, Multi-Line & SIP Providers (v2.42.0 / v2.44.0):** In addition to FRITZ!Box, direct SIP providers (`sipgate`, `telekom`, `easybell`, `1und1`, `custom`) can run in parallel as a second line (`sip2_provider`) with an inline **Leitung** selector in the **Telefon** tab, and cards automatically receive configured TURN/ICE relays for landline calls on the go.
 
 → Full guide in the Wiki: [Landline via FRITZ!Box](https://github.com/nukleuz80/ha_chatassistant/wiki/Landline-via-FRITZBox)
 

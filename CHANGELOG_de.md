@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.44.0] - 2026-12-04
+
+### ☎️ FRITZ!Box + SIP gemeinsam im Telefon-Reiter (Leitungswahl)
+* **Zweite SIP-Leitung direkt mit in `addon/telefon` (2026.12.3):** Neben der FRITZ!Box lässt sich jetzt gleichzeitig ein direkter SIP-Anbieter (`sip2_provider`: `sipgate`, `telekom`, `easybell`, `1und1`, `custom`) parallel betreiben – ganz ohne zusätzlichen Tab.
+* **Leitungswahl & Anzeige in der Karte:** Sobald 2 Leitungen aktiv sind, zeigt der Reiter **Telefon** automatisch die Auswahl **Leitung** (`FRITZ!Box` / `sipgate` / …), wählt ausgehend über die gewählte Leitung (`X-CA-Line`), überwacht den Status je Leitung per AMI und zeigt die verwendete Leitung bei ein- und ausgehenden Anrufen an.
+
+---
+
 ## [2.43.0] - 2026-12-04
 
 ### 🗄️ Lokales SQLite-Nachrichtenarchiv & WhatsApp-Export-Import

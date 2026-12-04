@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.43.0
+ * Version: 2.44.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.43.0';
+const CA_VERSION = '2.44.0';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -186,6 +186,10 @@ const CA_TOKENS_MIX_CSS = `
 const CA_PHONE_CSS = `
   .ph-dial { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 12px 0 16px; }
   .ph-input-row { display: flex; gap: 6px; width: min(320px, 100%); align-items: center; }
+  .ph-line-row { display: flex; gap: 8px; width: min(320px, 100%); align-items: center; font-size: 0.9rem; }
+  .ph-line-lbl { display: inline-flex; align-items: center; gap: 4px; color: var(--secondary-text-color); font-weight: 500; white-space: nowrap; }
+  .ph-line-sel { flex: 1; min-width: 0; min-height: 38px; padding: 6px 10px; border-radius: var(--ca-r-md);
+    border: 1px solid var(--ca-border); background: var(--ca-surface-1); color: var(--primary-text-color); font: inherit; }
   .ph-input { flex: 1; min-width: 0; font-size: 1.5rem; text-align: center; letter-spacing: 0.04em; padding: 8px 10px;
     border-radius: var(--ca-r-md); border: 1px solid var(--ca-border); background: var(--ca-surface-1); color: var(--primary-text-color); }
   .ph-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: min(280px, 100%); }
@@ -3576,10 +3580,14 @@ class CaPhoneClient {
     const raw = remote ? String(uri.user || '') : this._dialing || '';
     const number = ['anonymous', 'unknown', 's'].includes(raw.toLowerCase()) ? '' : raw;
     const display = String(identity.display_name || '');
+    const incomingLine = remote && ev.request && typeof ev.request.getHeader === 'function'
+      ? (ev.request.getHeader('X-CA-Line') || '')
+      : '';
     this.call = {
       direction: remote ? 'in' : 'out',
       number,
       name: remote && display && display !== number && !['anonymous', 'unknown'].includes(display.toLowerCase()) ? display : '',
+      line: remote ? incomingLine : (this._dialingLine || ''),
       state: remote ? 'ringing' : 'calling',
       started: Date.now(),
       answered: null,
@@ -3638,16 +3646,20 @@ class CaPhoneClient {
     });
   }
 
-  dial(number) {
+  dial(number, line = '') {
     const clean = caPhoneNumber(number);
     if (!CA_PHONE_NUMBER_RE.test(clean)) throw new Error('number');
     if (!this._ua || !this.registered) throw new Error('offline');
     if (this._session) throw new Error('busy');
     this._dialing = clean;
+    this._dialingLine = line || '';
     try {
-      this._ua.call(`sip:${clean}@${(this.config && this.config.uri || 'sip:ca@chatassistant').split('@')[1]}`, this._options());
+      const opts = this._options();
+      if (line) opts.extraHeaders = [`X-CA-Line: ${line}`];
+      this._ua.call(`sip:${clean}@${(this.config && this.config.uri || 'sip:ca@chatassistant').split('@')[1]}`, opts);
     } finally {
       this._dialing = '';
+      this._dialingLine = '';
     }
     return clean;
   }
@@ -9615,26 +9627,73 @@ class ChatAssistantCard extends HTMLElement {
     if (had !== this._phoneTabShown || this._currentTab === 'phone') this._updateView();
   }
 
+  _phoneLines() {
+    const lines = this._phone && this._phone.config && this._phone.config.lines;
+    return Array.isArray(lines) ? lines : [];
+  }
+
+  _phoneLineLabel(lineId) {
+    if (!lineId || lineId === 'echo') return '';
+    const norm = (lineId === 'siptrunk2' || lineId === 'line2') ? 'line2' : ((lineId === 'fritzbox' || lineId === 'siptrunk' || lineId === 'line1') ? 'line1' : lineId);
+    const hit = this._phoneLines().find((l) => l.id === norm || l.trunk === lineId);
+    if (hit && hit.label) return hit.label;
+    if (lineId === 'fritzbox') return 'FRITZ!Box';
+    if (lineId === 'siptrunk2' || lineId === 'line2') return 'SIP 2';
+    return 'SIP';
+  }
+
+  _phoneSelectedLine() {
+    const lines = this._phoneLines();
+    if (!lines.length) return '';
+    let stored = this._phoneLine || '';
+    if (!stored) {
+      try { stored = localStorage.getItem('ca_phone_line') || ''; } catch (_err) { /* ignore */ }
+    }
+    if (stored && lines.some((l) => l.id === stored)) return stored;
+    const ok = lines.find((l) => l.registered);
+    return (ok || lines[0]).id;
+  }
+
+  _phoneSetLine(lineId) {
+    this._phoneLine = lineId || '';
+    try { localStorage.setItem('ca_phone_line', this._phoneLine); } catch (_err) { /* ignore */ }
+  }
+
   _phoneStatus() {
     const phone = this._phone;
     const cfg = (phone && phone.config) || {};
+    const lines = this._phoneLines();
     if (!cfg.connected) return { cls: 'busy', text: 'Telefon-App nicht erreichbar' };
     if (!phone.registered) return { cls: 'offline', text: 'Verbindet …' };
+    if (lines.length >= 2) {
+      const readyLines = lines.filter((l) => l.registered);
+      const summary = lines.map((l) => `${l.label} (${l.registered ? 'Bereit' : 'Offline'})`).join(' · ');
+      const warnLine = lines.find((l) => l.error);
+      let warn = '';
+      if (warnLine && warnLine.error === 'fritz_auth') warn = `Anmeldung bei ${warnLine.label} abgelehnt (Zugangsdaten in App „Telefon“ prüfen).`;
+      else if (warnLine) warn = `${warnLine.label} antwortet nicht (Host/IP oder Anbieterdaten in App „Telefon“ prüfen).`;
+      return {
+        cls: readyLines.length ? '' : 'offline',
+        text: readyLines.length ? summary : `${summary} · Echo-Test bereit`,
+        warn,
+      };
+    }
+    const lineTag = lines.length === 1 && lines[0].label ? ` (${lines[0].label})` : '';
     if (cfg.fritz_error === 'fritz_auth') {
       return {
         cls: 'offline',
-        text: 'FRITZ!Box lehnt Anmeldung ab (Benutzer/Kennwort in Telefon-App prüfen) · Echo-Test bereit',
+        text: `FRITZ!Box${lineTag} lehnt Anmeldung ab (Benutzer/Kennwort prüfen) · Echo-Test bereit`,
         warn: 'Prüfe sip_username und sip_password in den Optionen der App „Telefon (ChatAssistant)“.',
       };
     }
     if (cfg.fritz_error === 'fritz_unreachable' || cfg.fritz_reachable === false || cfg.registered !== true) {
       return {
         cls: 'offline',
-        text: 'FRITZ!Box antwortet nicht · Echo-Test bereit',
+        text: `${lines[0]?.label || 'FRITZ!Box'} antwortet nicht · Echo-Test bereit`,
         warn: 'Tipp: Trage in den App-Optionen von „Telefon (ChatAssistant)“ unter fritzbox_host direkt die IP-Adresse (z. B. 192.168.178.1) statt fritz.box ein.',
       };
     }
-    return { cls: '', text: 'Bereit · Festnetz verbunden' };
+    return { cls: '', text: `Bereit · ${lines[0]?.label ? `Leitung: ${lines[0].label}` : 'Festnetz verbunden'}` };
   }
 
   _onPhoneCall(call, ended) {
@@ -9821,6 +9880,8 @@ class ChatAssistantCard extends HTMLElement {
     layer.classList.add('open');
     const label = this._phoneCallLabel(call);
     const subParts = [];
+    const lineName = this._phoneLineLabel(call.line);
+    if (lineName) subParts.push(`Leitung: ${lineName}`);
     if (call.transferredFrom) subParts.push(`Weitergeleitet von ${call.transferredFrom}`);
     if (call.name && call.number) subParts.push(call.number);
     const sub = subParts.join(' · ');
@@ -9889,11 +9950,12 @@ class ChatAssistantCard extends HTMLElement {
     if (!this._isDockExpanded && !this._isEngine() && !this._isPreviewMode() && this._rt) {
       this._rt.captureConfig(this._config, true);
     }
+    const line = this._phoneSelectedLine();
     try {
-      await this._hass.callWS({ type: 'chatassistant/phone/dialing', station_id: this._stationId, number: clean });
+      await this._hass.callWS({ type: 'chatassistant/phone/dialing', station_id: this._stationId, number: clean, line });
     } catch (_err) { /* the call log just lacks the station */ }
     try {
-      this._phone.dial(clean);
+      this._phone.dial(clean, line);
       this._phoneNumber = '';
     } catch (err) {
       const text = { offline: 'Das Telefon ist gerade nicht verbunden.', busy: 'Es läuft schon ein Telefonat.' }[err.message] || 'Wählen ging nicht.';
@@ -9919,10 +9981,20 @@ class ChatAssistantCard extends HTMLElement {
     const recent = this._phoneRecent();
     const canPickContact = typeof navigator !== 'undefined' && navigator.contacts && typeof navigator.contacts.select === 'function';
     const bookCount = (this._phoneContacts || []).length;
+    const lines = this._phoneLines();
+    const selLine = this._phoneSelectedLine();
+    const lineSelectorHtml = lines.length >= 2 ? `
+        <div class="ph-line-row">
+          <span class="ph-line-lbl"><ha-icon class="ca-i" icon="mdi:phone-settings-outline"></ha-icon> Leitung</span>
+          <select id="phLine" class="ph-line-sel" aria-label="Leitung wählen">
+            ${lines.map((l) => `<option value="${caEscape(l.id)}" ${l.id === selLine ? 'selected' : ''}>${caEscape(l.label)}${l.registered ? ' (Bereit)' : (l.registered === false ? ' (Offline)' : '')}</option>`).join('')}
+          </select>
+        </div>` : '';
     return `
       <div class="ca-row phone-status"><div class="indicator ${st.cls}"></div><div class="ca-row-main"><div class="ca-row-name">Festnetz</div><div class="ca-row-sub">${caEscape(st.text)}${bookCount ? ` · ${bookCount} Kontakte` : ''}</div></div>${(this._phoneBook && this._phoneBook.enabled) ? `<button class="ca-icon-btn" id="phRefreshBook" title="Telefonbuch aktualisieren" aria-label="Telefonbuch aktualisieren"><ha-icon icon="mdi:refresh"></ha-icon></button>` : ''}</div>
       ${st.warn ? `<div class="ca-hint" style="margin:6px 0 2px;">${caEscape(st.warn)}</div>` : ''}
       <div class="ph-dial">
+        ${lineSelectorHtml}
         <div class="ph-input-row">
           <input id="phNumber" class="ph-input" type="text" autocomplete="off" placeholder="${bookCount ? 'Nummer oder Name' : 'Nummer'}" aria-label="Telefonnummer oder Name aus dem Telefonbuch" value="${caEscape(this._phoneNumber || '')}" />
           ${canPickContact ? `<button class="ca-icon-btn" id="phPickContact" title="Kontakt vom Smartphone wählen" aria-label="Kontakt vom Smartphone wählen"><ha-icon icon="mdi:account-box-outline"></ha-icon></button>` : ''}
@@ -9956,6 +10028,8 @@ class ChatAssistantCard extends HTMLElement {
   _bindPhoneTab(container) {
     const input = container.querySelector('#phNumber');
     if (!input) return;
+    const lineSel = container.querySelector('#phLine');
+    if (lineSel) lineSel.onchange = () => this._phoneSetLine(lineSel.value);
     if (!this._phoneContactsAt) this._phoneLoadContacts().then(() => { if (this._currentTab === 'phone' && !this._call) this._updateView(); });
     else this._phoneLoadContacts();
     const suggest = container.querySelector('#phSuggest');

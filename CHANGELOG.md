@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.44.0] - 2026-12-04
+
+### ☎️ Dual-Line FRITZ!Box + SIP in the Telefon Tab
+* **Parallel FRITZ!Box & SIP Line (`addon/telefon` 2026.12.3):** Run a direct SIP provider (`sip2_provider`: `sipgate`, `telekom`, `easybell`, `1und1`, `custom`) simultaneously alongside FRITZ!Box inside the single **Telefon** add-on — no extra tab needed.
+* **Line Selector (`Leitung`) & Call Badge:** Whenever 2 lines are active, the **Telefon** tab automatically displays a **Leitung** selector (`FRITZ!Box` / `sipgate` / …), routes outgoing calls via `X-CA-Line`, tracks per-line AMI registration & health, and shows the active line on incoming and outgoing call overlays.
+
+---
+
 ## [2.43.0] - 2026-12-04
 
 ### 🗄️ Local SQLite Message Archive & WhatsApp Export Import

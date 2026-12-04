@@ -47,6 +47,38 @@ def clean_number(value: Any) -> str:
     return "" if text in ("", "<unknown>", "anonymous", "unknown") else text[:40]
 
 
+def _normalize_line_id(trunk: str) -> str:
+    """Map an Asterisk PJSIP trunk/AOR name to canonical line ID ('line1' or 'line2')."""
+    t = (trunk or "").strip().lower()
+    if t in ("siptrunk2", "line2", "trunk2"):
+        return "line2"
+    return "line1"
+
+
+def _infer_line_label(trunk: str, server_uri: str = "") -> str:
+    """Return a concise human-readable line label derived from trunk name and server URI."""
+    t = (trunk or "").strip().lower()
+    s = (server_uri or "").strip().lower()
+    if t == "fritzbox":
+        return "FRITZ!Box"
+    if "sipgate" in s:
+        return "sipgate"
+    if "t-online" in s:
+        return "Telekom"
+    if "easybell" in s:
+        return "easybell"
+    if "1und1" in s:
+        return "1&1"
+    host = re.sub(r"^sips?:", "", s).split("@")[-1].split(":")[0].strip()
+    if host and "." in host and not host.startswith("192.168."):
+        return host
+    if host.startswith("192.168."):
+        return "FRITZ!Box"
+    if t in ("siptrunk2", "line2"):
+        return "SIP 2"
+    return "SIP"
+
+
 @dataclass
 class PhoneCall:
     """One landline call while it lasts."""
@@ -64,6 +96,7 @@ class PhoneCall:
     external_channel: str = ""
     external_uid: str = ""
     transferring_to: str | None = None
+    line: str = ""
 
     @property
     def label(self) -> str:
@@ -260,9 +293,10 @@ class PhoneManager:
         self.fritz_reachable: bool | None = None
         self.fritz_error: str | None = None
         self._last_fritz_warn: float = 0.0
+        self._lines: dict[str, dict[str, Any]] = {}
         self.calls: dict[str, PhoneCall] = {}
-        # station_id, number, when: the card that is about to dial
-        self._dialing: list[tuple[str, str, float]] = []
+        # station_id, number, when, line: the card that is about to dial
+        self._dialing: list[tuple[str, str, float, str]] = []
         self._pending_transfer: PendingTransfer | None = None
         # Names for numbers (v2.33.0)
         self.phonebook = Phonebook(hass)
@@ -301,6 +335,7 @@ class PhoneManager:
         self.registered = None
         self.fritz_reachable = None
         self.fritz_error = None
+        self._lines.clear()
         self.calls.clear()
         self._pending_transfer = None
 
@@ -319,6 +354,23 @@ class PhoneManager:
         """Asterisk's SIP websocket, as Home Assistant reaches it."""
         return f"ws://{self.host}:{self.ws_port}/ws"
 
+    def lines_list(self) -> list[dict[str, Any]]:
+        """Return configured SIP/FRITZ!Box lines ordered by line ID."""
+        return [
+            dict(self._lines[k])
+            for k in sorted(self._lines)
+        ]
+
+    def line_label(self, line: str) -> str:
+        """Resolve a trunk/line identifier to its human-readable label."""
+        if not line or line == "echo":
+            return ""
+        lid = _normalize_line_id(line) if line in ("fritzbox", "siptrunk", "siptrunk2", "line1", "line2") else line
+        entry = self._lines.get(lid)
+        if entry and entry.get("label"):
+            return str(entry["label"])
+        return _infer_line_label(line)
+
     def status(self) -> dict[str, Any]:
         """For the card and the connectivity sensor."""
         return {
@@ -327,6 +379,7 @@ class PhoneManager:
             "registered": self.registered,
             "fritz_reachable": self.fritz_reachable,
             "fritz_error": self.fritz_error,
+            "lines": self.lines_list(),
             "error": self.error,
             "calls": len(self.calls),
             "phonebook": self.phonebook.status(),
@@ -344,6 +397,7 @@ class PhoneManager:
             self.registered = None
             self.fritz_reachable = None
             self.fritz_error = None
+            self._lines.clear()
             for call in list(self.calls.values()):
                 self._finish(call)
         self._changed()
@@ -437,64 +491,131 @@ class PhoneManager:
                 )
                 self._finish(synthetic)
         elif name in ("OutboundRegistrationDetail", "Registry"):
-            reg_status = event.get("Status", "")
-            cause = event.get("Cause", "")
-            self._handle_registration_event(reg_status, cause)
+            self._handle_registration_event(event)
         elif name in ("ContactStatus", "ContactStatusDetail"):
             aor = event.get("AOR", "")
             uri = event.get("URI", "").lower()
-            if aor in ("fritzbox", "siptrunk") or (
-                not aor and ("fritzbox" in uri or "siptrunk" in uri)
-            ):
-                self._handle_contact_status(event.get("Status", ""))
+            trunk = aor
+            if not trunk:
+                if "siptrunk2" in uri:
+                    trunk = "siptrunk2"
+                elif "siptrunk" in uri:
+                    trunk = "siptrunk"
+                elif "fritzbox" in uri:
+                    trunk = "fritzbox"
+            if trunk in ("fritzbox", "siptrunk", "siptrunk2"):
+                self._handle_contact_status(event.get("Status", ""), trunk=trunk, server_uri=uri)
 
-    def _handle_registration_event(self, status: str, cause: str = "") -> None:
+    def _ensure_line(self, trunk: str, server_uri: str = "") -> dict[str, Any]:
+        lid = _normalize_line_id(trunk)
+        line = self._lines.get(lid)
+        if line is None:
+            line = {
+                "id": lid,
+                "trunk": trunk or ("siptrunk2" if lid == "line2" else "fritzbox"),
+                "label": _infer_line_label(trunk, server_uri),
+                "registered": None,
+                "reachable": None,
+                "error": None,
+                "server": "",
+            }
+            self._lines[lid] = line
+        elif server_uri:
+            line["label"] = _infer_line_label(line["trunk"], server_uri)
+        if server_uri:
+            clean_srv = re.sub(r"^sips?:", "", server_uri).split("@")[-1].split(";")[0].strip()
+            if clean_srv:
+                line["server"] = clean_srv
+        return line
+
+    def _resolve_trunk_for_registry(self, event: dict[str, str]) -> tuple[str, str]:
+        obj = event.get("ObjectName", "").strip()
+        srv = event.get("ServerUri", "").strip() or event.get("Domain", "").strip()
+        if obj in ("fritzbox", "siptrunk", "siptrunk2"):
+            return obj, srv
+        low_srv = srv.lower()
+        for existing in self._lines.values():
+            if low_srv and existing.get("server") and existing["server"].lower() in low_srv:
+                return str(existing["trunk"]), srv
+        if len(self._lines) == 1:
+            sole = next(iter(self._lines.values()))
+            return str(sole["trunk"]), srv
+        return "fritzbox", srv
+
+    def _sync_aggregates(self) -> None:
+        lines = self.lines_list()
+        if not lines:
+            return
+        if any(line["registered"] is True for line in lines):
+            self.registered = True
+        elif any(line["registered"] is False for line in lines):
+            self.registered = False
+        primary = self._lines.get("line1") or lines[0]
+        self.fritz_reachable = primary["reachable"]
+        self.fritz_error = primary["error"]
+
+    def _handle_registration_event(self, event_or_status: dict[str, str] | str, cause: str = "") -> None:
+        if isinstance(event_or_status, dict):
+            status = event_or_status.get("Status", "")
+            cause = event_or_status.get("Cause", "")
+            trunk, srv = self._resolve_trunk_for_registry(event_or_status)
+        else:
+            status = event_or_status
+            trunk, srv = "fritzbox", ""
+        line = self._ensure_line(trunk, srv)
         is_ok = status == "Registered"
         was_bad = self.fritz_error is not None
         if is_ok:
-            self.fritz_error = None
-            self.fritz_reachable = True
-            self._set_registered(True)
-            if was_bad:
-                self._hass.bus.async_fire(f"{DOMAIN}_phone_event", {"action": "fritz_recovered"})
+            line["error"] = None
+            line["reachable"] = True
+            line["registered"] = True
+            self._sync_aggregates()
+            self._changed()
+            if was_bad and self.fritz_error is None:
+                self._hass.bus.async_fire(f"{DOMAIN}_phone_event", {"action": "fritz_recovered", "line": line["id"]})
             return
         low = f"{status} {cause}".lower()
         err = "fritz_auth" if ("401" in low or "403" in low or "rejected" in low or "auth" in low) else "fritz_unreachable"
-        changed = self.fritz_error != err or self.fritz_reachable is not False
-        self.fritz_error = err
-        self.fritz_reachable = False
-        self._set_registered(False)
+        changed = line["error"] != err or line["reachable"] is not False or line["registered"] is not False
+        line["error"] = err
+        line["reachable"] = False
+        line["registered"] = False
+        self._sync_aggregates()
         if changed:
             now = time.monotonic()
             if now - self._last_fritz_warn > 300:
                 self._last_fritz_warn = now
                 _LOGGER.warning(
-                    "FRITZ!Box antwortet nicht oder lehnt Anmeldung ab (%s). Tipp: In der App Telefon die IP-Adresse (z. B. 192.168.178.1) statt fritz.box verwenden.",
+                    "%s antwortet nicht oder lehnt Anmeldung ab (%s). Tipp: Zugangsdaten bzw. Host-IP prüfen.",
+                    line["label"],
                     err,
                 )
             self._hass.bus.async_fire(
                 f"{DOMAIN}_phone_event",
-                {"action": "fritz_unreachable", "reason": err},
+                {"action": "fritz_unreachable", "reason": err, "line": line["id"]},
             )
             self._changed()
 
-    def _handle_contact_status(self, status: str) -> None:
+    def _handle_contact_status(self, status: str, trunk: str = "fritzbox", server_uri: str = "") -> None:
+        line = self._ensure_line(trunk, server_uri)
         if status == "Reachable":
             was_bad = self.fritz_error is not None
-            self.fritz_reachable = True
-            if self.registered:
-                self.fritz_error = None
-                if was_bad:
-                    self._hass.bus.async_fire(f"{DOMAIN}_phone_event", {"action": "fritz_recovered"})
+            line["reachable"] = True
+            if line["registered"]:
+                line["error"] = None
+            self._sync_aggregates()
+            if was_bad and self.fritz_error is None:
+                self._hass.bus.async_fire(f"{DOMAIN}_phone_event", {"action": "fritz_recovered", "line": line["id"]})
             self._changed()
         elif status in ("Unreachable", "Removed"):
-            changed = self.fritz_reachable is not False or self.fritz_error is None
-            self.fritz_reachable = False
-            self.fritz_error = self.fritz_error or "fritz_unreachable"
+            changed = line["reachable"] is not False or line["error"] is None
+            line["reachable"] = False
+            line["error"] = line["error"] or "fritz_unreachable"
+            self._sync_aggregates()
             if changed:
                 self._hass.bus.async_fire(
                     f"{DOMAIN}_phone_event",
-                    {"action": "fritz_unreachable", "reason": self.fritz_error},
+                    {"action": "fritz_unreachable", "reason": line["error"], "line": line["id"]},
                 )
             self._changed()
 
@@ -567,6 +688,7 @@ class PhoneManager:
             name = ""
         # The FRITZ!Box sends a name only for some callers: ask the phone book
         name = name or self.phonebook.lookup(number)
+        line = str(event.get("Line") or "").strip()
         call = PhoneCall(
             uid,
             "in",
@@ -576,6 +698,7 @@ class PhoneManager:
             channel=chan,
             external_channel=chan,
             external_uid=uid,
+            line=line,
         )
         self.calls[uid] = call
         stations = self._ringing_stations()
@@ -596,6 +719,7 @@ class PhoneManager:
         station = next((d for d in self._dialing if d[1] == number), None)
         if station is not None:
             self._dialing.remove(station)
+        line = str(event.get("Line") or (station[3] if station else "") or "").strip()
         name = self.phonebook.lookup(number) if number != ECHO_TEST else ""
         call = PhoneCall(
             uid,
@@ -605,6 +729,7 @@ class PhoneManager:
             now,
             station_id=station[0] if station else None,
             channel=event.get("Channel", ""),
+            line=line,
         )
         self.calls[uid] = call
         self._fire("outgoing", call)
@@ -633,23 +758,24 @@ class PhoneManager:
         self._changed()
 
     def _fire(self, action: str, call: PhoneCall, **extra: Any) -> None:
-        self._hass.bus.async_fire(
-            f"{DOMAIN}_phone_event",
-            {
-                "action": action,
-                "direction": call.direction,
-                "number": call.number,
-                "name": call.name,
-                "station_id": call.station_id,
-                **extra,
-            },
-        )
+        payload: dict[str, Any] = {
+            "action": action,
+            "direction": call.direction,
+            "number": call.number,
+            "name": call.name,
+            "station_id": call.station_id,
+            **extra,
+        }
+        if call.line:
+            payload["line"] = call.line
+            payload["line_label"] = self.line_label(call.line)
+        self._hass.bus.async_fire(f"{DOMAIN}_phone_event", payload)
 
     # ------------------------------------------------------------ commands
     @callback
-    def note_dialing(self, station_id: str, number: str) -> None:
+    def note_dialing(self, station_id: str, number: str, line: str = "") -> None:
         """A card is about to dial this number (for the call log)."""
-        self._dialing.append((station_id, number, time.time()))
+        self._dialing.append((station_id, number, time.time(), line))
 
     @callback
     def note_answered(self, station_id: str) -> bool:

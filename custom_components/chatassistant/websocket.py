@@ -313,6 +313,7 @@ async def ws_ringtones_rename(
         vol.Required("type"): "chatassistant/phone/dialing",
         vol.Required("station_id"): cv.string,
         vol.Required("number"): vol.Match(NUMBER_RE),
+        vol.Optional("line", default=""): cv.string,
     }
 )
 @websocket_api.async_response
@@ -323,7 +324,7 @@ async def ws_phone_dialing(
     msg: dict[str, Any],
 ) -> None:
     """The card is about to dial: so the call log knows who called out."""
-    _get_manager(hass).phone.note_dialing(msg["station_id"], msg["number"])
+    _get_manager(hass).phone.note_dialing(msg["station_id"], msg["number"], msg.get("line", ""))
     connection.send_result(msg["id"], {})
 
 

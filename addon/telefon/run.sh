@@ -16,6 +16,15 @@ SIP_DOMAIN=$(opt sip_domain)
 SIP_REMOTE_PORT=$(opt sip_port); SIP_REMOTE_PORT=${SIP_REMOTE_PORT:-5060}
 SIP_PROTO=$(opt sip_transport); SIP_PROTO=${SIP_PROTO:-udp}
 OUTBOUND_PROXY=$(opt outbound_proxy)
+SIP2_PROVIDER=$(opt sip2_provider); SIP2_PROVIDER=${SIP2_PROVIDER:-disabled}
+SIP2_USER=$(opt sip2_username)
+SIP2_AUTH_USER=$(opt sip2_auth_user); SIP2_AUTH_USER=${SIP2_AUTH_USER:-$SIP2_USER}
+SIP2_PASS=$(opt sip2_password)
+SIP2_REGISTRAR=$(opt sip2_registrar)
+SIP2_DOMAIN=$(opt sip2_domain)
+SIP2_REMOTE_PORT=$(opt sip2_port); SIP2_REMOTE_PORT=${SIP2_REMOTE_PORT:-5060}
+SIP2_PROTO=$(opt sip2_transport); SIP2_PROTO=${SIP2_PROTO:-udp}
+SIP2_OUTBOUND_PROXY=$(opt sip2_outbound_proxy)
 STUN_SERVER=$(opt stun_server)
 EXTERNAL_IP=$(opt external_ip)
 SECRET=$(opt secret)
@@ -25,39 +34,48 @@ SIP_PORT=${SIP_PORT:-5070}
 HTTP_PORT=${HTTP_PORT:-8188}
 AMI_PORT=${AMI_PORT:-5038}
 
-case "$SIP_PROVIDER" in
-  sipgate)
-    SIP_REGISTRAR=${SIP_REGISTRAR:-sipconnect.sipgate.de}
-    SIP_DOMAIN=${SIP_DOMAIN:-sipgate.de}
-    ;;
-  telekom)
-    SIP_REGISTRAR=${SIP_REGISTRAR:-tel.t-online.de}
-    SIP_DOMAIN=${SIP_DOMAIN:-tel.t-online.de}
-    OUTBOUND_PROXY=${OUTBOUND_PROXY:-sip:tel.t-online.de\;lr}
-    ;;
-  easybell)
-    SIP_REGISTRAR=${SIP_REGISTRAR:-sip.easybell.de}
-    SIP_DOMAIN=${SIP_DOMAIN:-sip.easybell.de}
-    ;;
-  1und1)
-    SIP_REGISTRAR=${SIP_REGISTRAR:-sip.1und1.de}
-    SIP_DOMAIN=${SIP_DOMAIN:-sip.1und1.de}
-    ;;
-  custom)
-    SIP_REGISTRAR=${SIP_REGISTRAR:-$HOST}
-    SIP_DOMAIN=${SIP_DOMAIN:-$SIP_REGISTRAR}
-    ;;
-  *)
-    SIP_REGISTRAR=${SIP_REGISTRAR:-$HOST}
-    SIP_DOMAIN=${SIP_DOMAIN:-$SIP_REGISTRAR}
-    ;;
-esac
+resolve_provider() {
+  _prov="$1"; _reg="$2"; _dom="$3"; _pxy="$4"; _def_host="$5"
+  case "$_prov" in
+    sipgate)
+      _reg=${_reg:-sipconnect.sipgate.de}
+      _dom=${_dom:-sipgate.de}
+      ;;
+    telekom)
+      _reg=${_reg:-tel.t-online.de}
+      _dom=${_dom:-tel.t-online.de}
+      _pxy=${_pxy:-sip:tel.t-online.de\;lr}
+      ;;
+    easybell)
+      _reg=${_reg:-sip.easybell.de}
+      _dom=${_dom:-sip.easybell.de}
+      ;;
+    1und1)
+      _reg=${_reg:-sip.1und1.de}
+      _dom=${_dom:-sip.1und1.de}
+      ;;
+    *)
+      _reg=${_reg:-$_def_host}
+      _dom=${_dom:-$_reg}
+      ;;
+  esac
+  printf '%s\n%s\n%s\n' "$_reg" "$_dom" "$_pxy"
+}
+
+{ read -r SIP_REGISTRAR; read -r SIP_DOMAIN; read -r OUTBOUND_PROXY; } <<EOF
+$(resolve_provider "$SIP_PROVIDER" "$SIP_REGISTRAR" "$SIP_DOMAIN" "$OUTBOUND_PROXY" "$HOST")
+EOF
+if [ "$SIP2_PROVIDER" != "disabled" ]; then
+  { read -r SIP2_REGISTRAR; read -r SIP2_DOMAIN; read -r SIP2_OUTBOUND_PROXY; } <<EOF
+$(resolve_provider "$SIP2_PROVIDER" "$SIP2_REGISTRAR" "$SIP2_DOMAIN" "$SIP2_OUTBOUND_PROXY" "$SIP2_REGISTRAR")
+EOF
+fi
 
 if [ ${#SECRET} -lt 16 ]; then
   echo "[telefon] Bitte in den App-Optionen ein secret mit mindestens 16 Zeichen setzen (dasselbe wie in ChatAssistant)."
   exit 1
 fi
-case "$SECRET$SIP_PASS$SIP_USER$SIP_AUTH_USER$SIP_REGISTRAR$SIP_DOMAIN$EXTERNAL_IP$STUN_SERVER" in
+case "$SECRET$SIP_PASS$SIP_USER$SIP_AUTH_USER$SIP_REGISTRAR$SIP_DOMAIN$SIP2_PASS$SIP2_USER$SIP2_AUTH_USER$SIP2_REGISTRAR$SIP2_DOMAIN$EXTERNAL_IP$STUN_SERVER" in
   *[\;\"\'\\[:space:]]*) echo "[telefon] Optionen dürfen keine Leerzeichen, ; \" ' oder \\ enthalten."; exit 1 ;;
 esac
 # The cards log in with a password derived from the secret, so they never
@@ -150,10 +168,67 @@ CONF
 
 TRUNK_ID="fritzbox"
 [ "$SIP_PROVIDER" != "fritzbox" ] && TRUNK_ID="siptrunk"
-TRUNK_TP="transport-udp"
-[ "$SIP_PROTO" = "tcp" ] && TRUNK_TP="transport-tcp"
-REG_PORT_SUFFIX=""
-[ "$SIP_REMOTE_PORT" != "5060" ] && REG_PORT_SUFFIX=":$SIP_REMOTE_PORT"
+LINE1_ENABLED="no"
+[ -n "$SIP_USER" ] && LINE1_ENABLED="yes"
+LINE2_ENABLED="no"
+[ "$SIP2_PROVIDER" != "disabled" ] && [ -n "$SIP2_USER" ] && [ -n "$SIP2_REGISTRAR" ] && LINE2_ENABLED="yes"
+
+write_trunk() {
+  _id="$1"; _auth="$2"; _prov="$3"; _ctx="$4"
+  _user="$5"; _auser="$6"; _pass="$7"; _reg="$8"; _dom="$9"
+  shift 9
+  _rport="$1"; _proto="$2"; _proxy="$3"
+  _tp="transport-udp"
+  [ "$_proto" = "tcp" ] && _tp="transport-tcp"
+  _psuf=""
+  [ "$_rport" != "5060" ] && _psuf=":$_rport"
+  cat <<CONF
+
+; ---- SIP trunk $_id ($_prov) ----
+[$_auth]
+type = auth
+auth_type = userpass
+username = $_auser
+password = $_pass
+
+[$_id]
+type = registration
+transport = $_tp
+outbound_auth = $_auth
+server_uri = sip:$_reg$_psuf
+client_uri = sip:$_user@$_dom
+contact_user = $_user
+${_proxy:+outbound_proxy = $_proxy}
+retry_interval = 60
+forbidden_retry_interval = 300
+expiration = 300
+
+[$_id]
+type = aor
+contact = sip:$_reg$_psuf
+qualify_frequency = 30
+
+[$_id]
+type = endpoint
+transport = $_tp
+context = $_ctx
+disallow = all
+allow = alaw,ulaw,g722
+outbound_auth = $_auth
+aors = $_id
+${_proxy:+outbound_proxy = $_proxy}
+from_user = $_user
+from_domain = $_dom
+direct_media = no
+dtmf_mode = rfc4733
+rtp_symmetric = yes
+
+[$_id]
+type = identify
+endpoint = $_id
+match = $_reg
+CONF
+}
 
 {
 cat <<CONF
@@ -210,67 +285,51 @@ auth = ca
 aors = ca
 dtls_auto_generate_cert = yes
 CONF
-if [ -n "$SIP_USER" ]; then
-cat <<CONF
-
-; ---- SIP trunk ($SIP_PROVIDER: FRITZ!Box, sipgate, Telekom, easybell, 1&1, custom) ----
-[trunk-auth]
-type = auth
-auth_type = userpass
-username = $SIP_AUTH_USER
-password = $SIP_PASS
-
-[$TRUNK_ID]
-type = registration
-transport = $TRUNK_TP
-outbound_auth = trunk-auth
-server_uri = sip:$SIP_REGISTRAR$REG_PORT_SUFFIX
-client_uri = sip:$SIP_USER@$SIP_DOMAIN
-contact_user = $SIP_USER
-${OUTBOUND_PROXY:+outbound_proxy = $OUTBOUND_PROXY}
-retry_interval = 60
-forbidden_retry_interval = 300
-expiration = 300
-
-[$TRUNK_ID]
-type = aor
-contact = sip:$SIP_REGISTRAR$REG_PORT_SUFFIX
-qualify_frequency = 30
-
-[$TRUNK_ID]
-type = endpoint
-transport = $TRUNK_TP
-context = from-fritz
-disallow = all
-allow = alaw,ulaw,g722
-outbound_auth = trunk-auth
-aors = $TRUNK_ID
-${OUTBOUND_PROXY:+outbound_proxy = $OUTBOUND_PROXY}
-from_user = $SIP_USER
-from_domain = $SIP_DOMAIN
-direct_media = no
-dtmf_mode = rfc4733
-rtp_symmetric = yes
-
-[$TRUNK_ID]
-type = identify
-endpoint = $TRUNK_ID
-match = $SIP_REGISTRAR
-CONF
+if [ "$LINE1_ENABLED" = "yes" ]; then
+  write_trunk "$TRUNK_ID" "trunk-auth" "$SIP_PROVIDER" "from-line1" \
+    "$SIP_USER" "$SIP_AUTH_USER" "$SIP_PASS" "$SIP_REGISTRAR" "$SIP_DOMAIN" \
+    "$SIP_REMOTE_PORT" "$SIP_PROTO" "$OUTBOUND_PROXY"
+fi
+if [ "$LINE2_ENABLED" = "yes" ]; then
+  write_trunk "siptrunk2" "trunk2-auth" "$SIP2_PROVIDER" "from-line2" \
+    "$SIP2_USER" "$SIP2_AUTH_USER" "$SIP2_PASS" "$SIP2_REGISTRAR" "$SIP2_DOMAIN" \
+    "$SIP2_REMOTE_PORT" "$SIP2_PROTO" "$SIP2_OUTBOUND_PROXY"
 fi
 } > $C/pjsip.conf
+
+DEFAULT_TRUNK="$TRUNK_ID"
+TRUNK1_TARGET="$TRUNK_ID"
+[ "$LINE1_ENABLED" = "no" ] && [ "$LINE2_ENABLED" = "yes" ] && DEFAULT_TRUNK="siptrunk2" && TRUNK1_TARGET="siptrunk2"
+TRUNK2_TARGET="siptrunk2"
+[ "$LINE2_ENABLED" = "no" ] && TRUNK2_TARGET="$DEFAULT_TRUNK"
 
 cat > $C/extensions.conf <<'CONF'
 [general]
 static = yes
 writeprotect = yes
 
-; Incoming from the FRITZ!Box: ring every card. While no card is open the
-; caller hears ringing; a card opened from the push joins within 45 s.
+[add-line]
+exten => s,1,ExecIf($["${CA_LINE}" != ""]?Set(PJSIP_HEADER(add,X-CA-Line)=${CA_LINE}))
+ same => n,Return()
+
+[from-line1]
+exten => _[0-9a-zA-Z+*#].,1,Set(__CA_LINE=__TRUNK_ID__)
+ same => n,Goto(from-fritz,${EXTEN},1)
+exten => s,1,Set(__CA_LINE=__TRUNK_ID__)
+ same => n,Goto(from-fritz,ring,1)
+
+[from-line2]
+exten => _[0-9a-zA-Z+*#].,1,Set(__CA_LINE=siptrunk2)
+ same => n,Goto(from-fritz,${EXTEN},1)
+exten => s,1,Set(__CA_LINE=siptrunk2)
+ same => n,Goto(from-fritz,ring,1)
+
+; Incoming from FRITZ!Box or SIP line: ring every card. While no card is open
+; the caller hears ringing; a card opened from the push joins within 45 s.
 [from-fritz]
 exten => _[0-9a-zA-Z+*#].,1,Goto(ring,1)
 exten => s,1,Goto(ring,1)
-exten => ring,1,UserEvent(CAIncoming,Number: ${CALLERID(num)},Name: ${CALLERID(name)})
+exten => ring,1,UserEvent(CAIncoming,Number: ${CALLERID(num)},Name: ${CALLERID(name)},Line: ${CA_LINE})
  same => n,Ringing()
  same => n,Set(TRIES=0)
  same => n(look),Set(DIALS=${PJSIP_DIAL_CONTACTS(ca)})
@@ -279,23 +338,27 @@ exten => ring,1,UserEvent(CAIncoming,Number: ${CALLERID(num)},Name: ${CALLERID(n
  same => n,GotoIf($[${TRIES} > 22]?gone)
  same => n,Wait(2)
  same => n,Goto(look)
- same => n(dial),Dial(${DIALS},60)
+ same => n(dial),Dial(${DIALS},60,b(add-line^s^1))
  same => n(gone),Hangup()
 
-; From the cards: *43 is the echo test, everything else goes to the configured SIP trunk
+; From the cards: *43 is the echo test; outgoing calls honor optional X-CA-Line header
 [from-ca]
-exten => *43,1,UserEvent(CAOutgoing,Number: *43)
+exten => *43,1,UserEvent(CAOutgoing,Number: *43,Line: echo)
  same => n,Answer()
  same => n,Echo()
  same => n,Hangup()
-exten => _[0-9+*#].,1,UserEvent(CAOutgoing,Number: ${EXTEN})
- same => n,Dial(PJSIP/${EXTEN}@$TRUNK_ID,120)
+exten => _[0-9+*#].,1,Set(REQ_LINE=${PJSIP_HEADER(read,X-CA-Line)})
+ same => n,Set(DIAL_TRUNK=__DEFAULT_TRUNK__)
+ same => n,ExecIf($["${REQ_LINE}" = "line2" || "${REQ_LINE}" = "siptrunk2"]?Set(DIAL_TRUNK=__TRUNK2_TARGET__))
+ same => n,ExecIf($["${REQ_LINE}" = "line1" || "${REQ_LINE}" = "fritzbox" || "${REQ_LINE}" = "siptrunk"]?Set(DIAL_TRUNK=__TRUNK1_TARGET__))
+ same => n,UserEvent(CAOutgoing,Number: ${EXTEN},Line: ${DIAL_TRUNK})
+ same => n,Dial(PJSIP/${EXTEN}@${DIAL_TRUNK},120)
  same => n,Hangup()
 CONF
 
-sed -i "s/@\$TRUNK_ID/@$TRUNK_ID/g" $C/extensions.conf
-[ -z "$SIP_USER" ] && echo "[telefon] Kein SIP-/FRITZ!Box-Benutzer gesetzt: nur der Echo-Test (*43) geht."
-echo "[telefon] Asterisk startet (Anbieter $SIP_PROVIDER -> $SIP_REGISTRAR:$SIP_REMOTE_PORT/$SIP_PROTO, Manager $BIND:$AMI_PORT, WebSocket $BIND:$HTTP_PORT/ws)"
+sed -i -e "s/__TRUNK_ID__/$TRUNK_ID/g" -e "s/__DEFAULT_TRUNK__/$DEFAULT_TRUNK/g" -e "s/__TRUNK1_TARGET__/$TRUNK1_TARGET/g" -e "s/__TRUNK2_TARGET__/$TRUNK2_TARGET/g" $C/extensions.conf
+[ "$LINE1_ENABLED" = "no" ] && [ "$LINE2_ENABLED" = "no" ] && echo "[telefon] Kein SIP-/FRITZ!Box-Benutzer gesetzt: nur der Echo-Test (*43) geht."
+echo "[telefon] Asterisk startet (Leitung 1: $SIP_PROVIDER/$LINE1_ENABLED -> $SIP_REGISTRAR, Leitung 2: $SIP2_PROVIDER/$LINE2_ENABLED -> $SIP2_REGISTRAR, Manager $BIND:$AMI_PORT, WebSocket $BIND:$HTTP_PORT/ws)"
 : > /var/log/asterisk/messages.log
 asterisk -f &
 PID=$!

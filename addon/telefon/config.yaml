@@ -1,6 +1,6 @@
 name: "Telefon (ChatAssistant)"
-description: "Festnetz in ChatAssistant: meldet sich als IP-Telefon an der FRITZ!Box oder per SIP-Anbieter (sipgate, Telekom, etc.) an und bringt Anrufe in die Karte"
-version: "2026.12.2"
+description: "Festnetz in ChatAssistant: meldet sich an FRITZ!Box und/oder SIP-Anbieter (sipgate, Telekom, easybell, 1&1) an und bietet Leitungswahl direkt in der Karte"
+version: "2026.12.3"
 slug: "chatassistant_telefon"
 url: "https://github.com/nukleuz80/ha_chatassistant/tree/main/addon/telefon"
 arch:
@@ -21,6 +21,15 @@ options:
   sip_port: 5060
   sip_transport: "udp"
   outbound_proxy: ""
+  sip2_provider: "disabled"
+  sip2_username: ""
+  sip2_auth_user: ""
+  sip2_password: ""
+  sip2_registrar: ""
+  sip2_domain: ""
+  sip2_port: 5060
+  sip2_transport: "udp"
+  sip2_outbound_proxy: ""
   stun_server: ""
   external_ip: ""
   secret: ""
@@ -37,6 +46,15 @@ schema:
   sip_port: port?
   sip_transport: list(udp|tcp)?
   outbound_proxy: str?
+  sip2_provider: list(disabled|sipgate|telekom|easybell|1und1|custom)?
+  sip2_username: str?
+  sip2_auth_user: str?
+  sip2_password: password?
+  sip2_registrar: str?
+  sip2_domain: str?
+  sip2_port: port?
+  sip2_transport: list(udp|tcp)?
+  sip2_outbound_proxy: str?
   stun_server: str?
   external_ip: str?
   secret: password

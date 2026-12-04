@@ -248,6 +248,7 @@ class PhoneConnectedBinarySensor(BinarySensorEntity):
             "registered": status["registered"],
             "fritz_reachable": status["fritz_reachable"],
             "fritz_error": status["fritz_error"],
+            "lines": status["lines"],
             "error": status["error"],
             "calls": status["calls"],
             "phonebook_contacts": status["phonebook"]["count"],

@@ -29,5 +29,5 @@
     "telethon==1.46.0"
   ],
   "single_config_entry": true,
-  "version": "2.43.0"
+  "version": "2.44.0"
 }
