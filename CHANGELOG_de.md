@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.34.2] - 2026-12-04
+
+### 🐛 Freundes-Anrufe: Protokoll auch beim Auflegen der Gegenseite
+* Bei Anrufen mit Freunden speicherte nur das Home Assistant das Gesprächsprotokoll, auf dessen Seite aufgelegt wurde. Legte der Freund auf, war bei dir alles Mitgeschriebene weg, umgekehrt genauso. Jetzt speichern beide Seiten das Protokoll, egal wer auflegt. Damit es auch beim Freund klappt, braucht er ebenfalls 2.34.2.
+
+---
+
 ## [2.34.1] - 2026-12-04
 
 ### 🐛 Anrufe mit Freunden: Ton und Bild kommen durch

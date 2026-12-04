@@ -2460,8 +2460,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
 
         if action == "call_end":
             reason = data.get("reason", "hangup")
+            ended: list[str] = []
             for station in self._stations.values():
                 if not station.is_remote and station.current_peer_id == rid:
+                    ended.append(station.station_id)
                     station.status = STATUS_IDLE
                     station.current_peer_id = None
                     self.send_to_station(
@@ -2476,6 +2478,18 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             if remote_station:
                 remote_station.status = STATUS_IDLE
                 remote_station.current_peer_id = None
+
+            # The partner hung up: save what was written along here as well
+            # (v2.34.2; before, only the side that hung up kept a transcript)
+            partner = remote_station.label if remote_station else partner_name
+            for sid in ended:
+                me = self.get_station(sid)
+                self._finish_transcript(
+                    self._get_pair_key(sid, rid),
+                    {sid, rid},
+                    partner,
+                    f"Gespräch {me.label if me else sid} ↔ {partner}",
+                )
 
             self.broadcast_station_list()
             return {"status": "ended"}

@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.34.2] - 2026-12-04
+
+### 🐛 Calls with friends: transcript also when the other side hangs up
+* In calls with friends, only the Home Assistant on whose side the call was ended saved the transcript. If your friend hung up, everything written along was lost on your side, and the other way round. Now both sides save it, no matter who hangs up. Your friend needs 2.34.2 as well for it to work on their side.
+
+---
+
 ## [2.34.1] - 2026-12-04
 
 ### 🐛 Calls with friends: sound and picture get through
