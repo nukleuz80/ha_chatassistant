@@ -7,6 +7,11 @@ on:
   push:
     tags:
       - 'v*'
+    branches:
+      - main
+    paths:
+      - 'CHANGELOG_de.md'
+      - '.github/workflows/release.yml'
   release:
     types: [published]
   workflow_dispatch:
@@ -24,32 +29,163 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Resolve release tag
+        id: meta
+        run: |
+          if [ -n "${{ inputs.tag }}" ]; then
+            TAG="${{ inputs.tag }}"
+          elif [ "${{ github.ref_type }}" = "tag" ]; then
+            TAG="${{ github.ref_name }}"
+          else
+            VERSION=$(jq -r .version custom_components/chatassistant/manifest.json)
+            TAG="v${VERSION}"
+            if ! git rev-parse "$TAG" >/dev/null 2>&1; then
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              echo "Tag $TAG does not exist yet; skipping."
+              exit 0
+            fi
+          fi
+          echo "skip=false" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Check version alignment
+        if: steps.meta.outputs.skip != 'true'
         run: |
           version=$(jq -r .version custom_components/chatassistant/manifest.json)
-          tag="${{ github.ref_name || inputs.tag }}"
+          tag="${{ steps.meta.outputs.tag }}"
           echo "Manifest version: $version, Tag: $tag"
           if [ "v$version" != "$tag" ]; then
             echo "::warning::manifest.json says $version, but tag is $tag"
           fi
 
       - name: Build chatassistant.zip
+        if: steps.meta.outputs.skip != 'true'
         # The files of the integration sit at the top of the archive, as HACS expects
         run: |
           cd custom_components/chatassistant
           zip -r -X "$GITHUB_WORKSPACE/chatassistant.zip" . -x "*/__pycache__/*" "*.pyc"
           unzip -l "$GITHUB_WORKSPACE/chatassistant.zip" | tail -n 5
 
-      - name: Create or update GitHub Release
+      - name: Build concise release notes from CHANGELOG_de.md
+        if: steps.meta.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          REPO: ${{ github.repository }}
         run: |
-          TAG="${{ github.ref_name || inputs.tag }}"
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import subprocess
+
+          tag = os.environ["TAG"]
+          ver = tag.lstrip("v")
+          repo = os.environ["REPO"]
+
+          def first_sentence(text: str, limit: int = 360) -> str:
+              t = re.sub(r"\s+", " ", text.strip())
+              # Match end of first sentence outside backticks
+              in_code = False
+              for i, ch in enumerate(t):
+                  if ch == "`":
+                      in_code = not in_code
+                  elif ch == "." and not in_code:
+                      nxt = t[i + 1 : i + 2]
+                      if not nxt or nxt == " ":
+                          cand = t[: i + 1]
+                          if len(cand) <= limit + 20:
+                              return cand
+                          break
+              if len(t) <= limit:
+                  return t
+              cut = t[:limit].rsplit(" ", 1)[0]
+              return f"{cut} …"
+
+          with open("CHANGELOG_de.md", encoding="utf-8") as f:
+              raw = f.read()
+
+          sections = []
+          matches = list(re.finditer(r"^## \[([^\]]+)\].*$", raw, re.M))
+          for idx, m in enumerate(matches):
+              s_ver = m.group(1).strip()
+              start = m.end()
+              end = matches[idx + 1].start() if idx + 1 < len(matches) else len(raw)
+              block = raw[start:end]
+              heading = ""
+              bullets = []
+              for line in block.splitlines():
+                  s = line.strip()
+                  if s.startswith("### ") and not heading:
+                      heading = s
+                  elif s.startswith("* ") or s.startswith("- "):
+                      bullets.append(s[2:].strip())
+              sections.append((s_ver, heading, bullets))
+
+          prev_tag = ""
+          try:
+              out = subprocess.check_output(
+                  ["gh", "release", "list", "--limit", "20", "--json", "tagName"],
+                  text=True,
+              )
+              rel_tags = [r["tagName"] for r in json.loads(out) if r.get("tagName")]
+              for rt in rel_tags:
+                  if rt != tag:
+                      prev_tag = rt
+                      break
+          except Exception:
+              pass
+
+          prev_ver = prev_tag.lstrip("v")
+          lines = []
+          target_idx = next((i for i, (sv, _, _) in enumerate(sections) if sv == ver), None)
+          if target_idx is not None:
+              _, heading, bullets = sections[target_idx]
+              if heading:
+                  lines.append(heading)
+              for b in bullets[:6]:
+                  lines.append(f"- {first_sentence(b)}")
+
+              # Include one-line summary for skipped changelog versions since prev GitHub release
+              skipped = []
+              for sv, sh, _ in sections[target_idx + 1 :]:
+                  if prev_ver and sv == prev_ver:
+                      break
+                  title = re.sub(r"^###\s*", "", sh).strip()
+                  # Strip leading emoji/symbols for compact one-liner
+                  title = re.sub(r"^[^\w(]+", "", title).strip()
+                  if title:
+                      skipped.append(f"- **v{sv}:** {title}")
+                  if len(skipped) >= 6:
+                      break
+              if skipped:
+                  lines.append("")
+                  lines.append(f"**Außerdem neu seit {prev_tag or 'zuletzt'}:**")
+                  lines.extend(skipped)
+
+          if prev_tag:
+              lines.append("")
+              lines.append(f"**Full Changelog**: https://github.com/{repo}/compare/{prev_tag}...{tag}")
+
+          with open("release_notes.md", "w", encoding="utf-8") as f:
+              f.write("\n".join(lines).strip() + "\n")
+          print(open("release_notes.md", encoding="utf-8").read())
+          PY
+
+      - name: Create or update GitHub Release
+        if: steps.meta.outputs.skip != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release $TAG already exists, uploading chatassistant.zip..."
+            echo "Release $TAG already exists, updating notes and asset..."
+            gh release edit "$TAG" --title "ChatAssistant $TAG" --notes-file release_notes.md
             gh release upload "$TAG" chatassistant.zip --clobber
           else
             echo "Creating GitHub Release $TAG..."
-            gh release create "$TAG" chatassistant.zip --title "ChatAssistant $TAG" --generate-notes
+            gh release create "$TAG" chatassistant.zip --title "ChatAssistant $TAG" --notes-file release_notes.md
           fi
