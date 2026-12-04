@@ -14,7 +14,7 @@ from homeassistant.core import (
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 
-from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO
+from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO, PRESENCE_MODES
 from .quiet import DURATION_ALWAYS, DURATIONS
 from .session_manager import SessionManager
 from .transcription import MEDIA_MAX_BYTES, Transcriber, TranscriptionError
@@ -22,6 +22,7 @@ from .transcription import MEDIA_MAX_BYTES, Transcriber, TranscriptionError
 SERVICE_CALL = "call"
 SERVICE_SET_DND = "set_dnd"
 SERVICE_SET_QUIET = "set_quiet"
+SERVICE_SET_PRESENCE = "set_presence"
 SERVICE_BROADCAST = "send_broadcast_message"
 SERVICE_SUMMARY = "generate_summary"
 SERVICE_TRANSCRIBE = "transcribe"
@@ -42,6 +43,14 @@ SET_DND_SCHEMA = vol.Schema(
 SET_QUIET_SCHEMA = vol.Schema(
     {
         vol.Required("station_id"): cv.string,
+        vol.Optional("duration", default=DURATION_ALWAYS): vol.In(DURATIONS),
+        vol.Optional("minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=10080)),
+    }
+)
+SET_PRESENCE_SCHEMA = vol.Schema(
+    {
+        vol.Required("presence"): vol.In(PRESENCE_MODES),
+        vol.Optional("station_id"): cv.string,
         vol.Optional("duration", default=DURATION_ALWAYS): vol.In(DURATIONS),
         vol.Optional("minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=10080)),
     }
@@ -150,6 +159,16 @@ def async_setup_services(hass: HomeAssistant) -> None:
             )
         manager.set_station_quiet(station_id, call.data.get("minutes") or call.data["duration"])
 
+    async def handle_set_presence(call: ServiceCall) -> None:
+        manager = _manager(hass)
+        duration = call.data.get("minutes") or call.data["duration"]
+        station_id = call.data.get("station_id")
+        if station_id:
+            _local_station(manager, station_id)
+            manager.set_station_presence(station_id, call.data["presence"], duration)
+        else:
+            manager.set_hub_presence(call.data["presence"], duration)
+
     async def handle_broadcast(call: ServiceCall) -> None:
         _manager(hass).broadcast_chat_message(
             text=call.data["message"],
@@ -209,6 +228,9 @@ def async_setup_services(hass: HomeAssistant) -> None:
     hass.services.async_register(DOMAIN, SERVICE_SET_DND, handle_set_dnd, SET_DND_SCHEMA)
     hass.services.async_register(
         DOMAIN, SERVICE_SET_QUIET, handle_set_quiet, SET_QUIET_SCHEMA
+    )
+    hass.services.async_register(
+        DOMAIN, SERVICE_SET_PRESENCE, handle_set_presence, SET_PRESENCE_SCHEMA
     )
     hass.services.async_register(
         DOMAIN, SERVICE_BROADCAST, handle_broadcast, BROADCAST_SCHEMA

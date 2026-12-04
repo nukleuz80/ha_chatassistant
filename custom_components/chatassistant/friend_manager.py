@@ -106,10 +106,16 @@ class FriendsMixin:
             if station is None:
                 continue
             online = bool(res and res.get("status") == "ok")
+            avail = "offline"
             if online:
                 station.last_seen = time.time()
-            if station.online != online:
+                raw_avail = str(res.get("availability") or "online")
+                avail = raw_avail if raw_avail in ("online", "away", "dnd") else "online"
+            elif res and res.get("availability") == "hidden":
+                avail = "hidden"
+            if station.online != online or station.availability != avail:
                 station.online = online
+                station.availability = avail
                 changed = True
         if changed:
             self.broadcast_station_list()
@@ -215,9 +221,15 @@ class FriendsMixin:
             return None
         return friend
 
-    def update_friend(self, friend: Friend, name: str | None, shared: bool | None) -> None:
-        """Rename a friend or move it to the shared contacts."""
-        self.friends.update(friend, name=name, shared=shared)
+    def update_friend(
+        self,
+        friend: Friend,
+        name: str | None = None,
+        shared: bool | None = None,
+        visibility: str | None = None,
+    ) -> None:
+        """Rename a friend, move it to shared contacts, or update presence visibility."""
+        self.friends.update(friend, name=name, shared=shared, visibility=visibility)
         self.sync_friend_stations()
         self.notify_friends_changed()
 

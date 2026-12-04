@@ -187,14 +187,19 @@ class FriendOnlineBinarySensor(BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """When it was last reachable and whether a call with it is running."""
+        """When it was last reachable, availability and whether a call with it is running."""
         station = self._manager.get_station(self._station_id)
         friend = self._manager.friends.friends.get(self.friend_id)
+        avail = station.availability if station else "offline"
+        hide_seen = avail == "hidden" or (
+            friend is not None and friend.visibility == "hide"
+        )
         return {
-            "last_seen": _iso(station.last_seen if station else None),
+            "last_seen": None if hide_seen else _iso(station.last_seen if station else None),
             "last_talked": _iso(friend.last_talked if friend else None),
             "in_call": bool(station and station.status != STATUS_IDLE),
             "shared": bool(friend and friend.owner is None),
+            "availability": avail,
         }
 
     async def async_added_to_hass(self) -> None:

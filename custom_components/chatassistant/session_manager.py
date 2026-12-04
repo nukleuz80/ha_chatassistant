@@ -26,6 +26,8 @@ from .call_media import (
     save_media,
 )
 from .const import (
+    AWAY_BEHAVIOR_REJECT,
+    AWAY_BEHAVIOR_RING,
     CALL_RING_TIMEOUT,
     CONF_AI_PROMPT,
     CONF_AI_SUMMARY_ENABLED,
@@ -35,6 +37,7 @@ from .const import (
     CONF_ANNOUNCE_QUIET_TO,
     CONF_ANNOUNCE_TEXT,
     CONF_ASYMMETRIC_REVERSE,
+    CONF_AWAY_BEHAVIOR,
     CONF_CALL_LOG_DAYS,
     CONF_CALL_LOG_ENABLED,
     CONF_CALL_LOG_VISIBILITY,
@@ -88,19 +91,27 @@ from .const import (
     DEFAULT_REMOTE_NAME,
     DEFAULT_REMOTE_PROVIDER,
     DOMAIN,
+    FRIEND_VISIBILITY_ALLOW,
+    FRIEND_VISIBILITY_HIDE,
     HEADER_AUTH_KEY,
     LEGACY_AI_PROMPT,
     MODE_VIDEO,
     POLL_PARTNER_WINDOW,
     POLL_QUEUE_MAX,
     POLL_QUEUE_TTL,
+    PRESENCE_AWAY,
+    PRESENCE_DND,
+    PRESENCE_INVISIBLE,
+    PRESENCE_ONLINE,
     PUSH_EVENT_INCOMING,
     PUSH_EVENT_MISSED,
     REMOTE_STATION_PREFIX,
+    SIGNAL_PRESENCE_UPDATED,
     SIGNAL_QUIET_STATIONS,
     SIGNAL_STATION_UPDATED,
     SIGNAL_SUMMARY_UPDATED,
     SNAPSHOT_MAX_BYTES,
+    STATUS_AWAY,
     STATUS_CONFERENCE,
     STATUS_CONNECTED,
     STATUS_DND,
@@ -114,9 +125,10 @@ from .friends import FRIEND_STATION_PREFIX, Friend, FriendStore
 from .models import CallSession, StationInfo
 from .notify_channels import NotifyChannelsMixin
 from .phonebook import login_from_options
+from .presence import PresenceStore
 from .privacy import mask_url, redact_sensitive_text
 from .push import SILENT_PUSH, PushNotifier
-from .quiet import QuietStore
+from .quiet import DURATION_ALWAYS, QuietStore
 from .telephony import PhoneManager
 from .transcript_index import PREVIEW_LINES, TranscriptIndex
 from .transcripts import format_transcript, save_transcript
@@ -257,6 +269,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         # Quiet mode per station: rings without a sound (v2.31.0)
         self.quiet = QuietStore(hass)
         self.quiet.on_change = self.broadcast_station_list
+        # Presence & availability (v2.35.2): online, away, dnd, invisible
+        self.presence = PresenceStore(hass)
+        self.presence.on_change = self._on_presence_change
+        self.away_behavior: str = AWAY_BEHAVIOR_RING
         # Landline through the Asterisk app (v2.32.0)
         self.phone = PhoneManager(hass, self)
         self.call_log.stations_lookup = self.get_station
@@ -313,6 +329,12 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.turn_password = (options.get(CONF_TURN_PASSWORD) or "").strip()
         self.turn_secret = (options.get(CONF_TURN_SECRET) or "").strip()
         self.asymmetric_reverse = options.get(CONF_ASYMMETRIC_REVERSE, False)
+        away_behavior = str(options.get(CONF_AWAY_BEHAVIOR) or AWAY_BEHAVIOR_RING)
+        self.away_behavior = (
+            away_behavior
+            if away_behavior in (AWAY_BEHAVIOR_RING, AWAY_BEHAVIOR_REJECT)
+            else AWAY_BEHAVIOR_RING
+        )
 
         self.telegram_enabled = options.get(CONF_TELEGRAM_ENABLED, False)
         self.telegram_chat_id = str(options.get(CONF_TELEGRAM_CHAT_ID) or "").strip()
@@ -391,14 +413,81 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         station = self._stations.get(station_id)
         if station:
             station.dnd = dnd
-            if dnd and station.status == STATUS_IDLE:
-                station.status = STATUS_DND
-            elif not dnd and station.status == STATUS_DND:
-                station.status = STATUS_IDLE
+            if self.presence.loaded:
+                self.presence.set_station(
+                    station_id, PRESENCE_DND if dnd else PRESENCE_ONLINE
+                )
+            self._apply_station_presence(station)
             self.broadcast_station_list()
+            async_dispatcher_send(self.hass, SIGNAL_PRESENCE_UPDATED)
             _LOGGER.debug("Station %s DND set to %s", station_id, dnd)
             return True
         return False
+
+    def _apply_station_presence(self, station: StationInfo) -> None:
+        if station.is_remote:
+            return
+        eff = self.presence.effective(station.station_id)
+        station.presence = eff
+        station.dnd = eff == PRESENCE_DND or (
+            station.dnd and self.presence.station(station.station_id) == PRESENCE_DND
+        )
+        if station.status in (STATUS_IDLE, STATUS_DND):
+            station.status = STATUS_DND if station.dnd else STATUS_IDLE
+
+    @callback
+    def _on_presence_change(self) -> None:
+        for st in self._stations.values():
+            if not st.is_remote:
+                self._apply_station_presence(st)
+        self.broadcast_station_list()
+        async_dispatcher_send(self.hass, SIGNAL_PRESENCE_UPDATED)
+
+    async def async_setup_presence(self) -> None:
+        """Load persisted presence settings and sync connected stations."""
+        if not self.presence.loaded:
+            await self.presence.async_load()
+        self._on_presence_change()
+
+    def set_hub_presence(
+        self, presence: str, duration: str | int = DURATION_ALWAYS
+    ) -> float | None:
+        """Set hub-wide availability mode (online, away, dnd, invisible)."""
+        until = self.presence.set_hub(presence, duration)
+        self._on_presence_change()
+        return until
+
+    def set_station_presence(
+        self,
+        station_id: str,
+        presence: str,
+        duration: str | int = DURATION_ALWAYS,
+    ) -> float | None:
+        """Set availability mode for a single local station."""
+        until = self.presence.set_station(station_id, presence, duration)
+        self._on_presence_change()
+        return until
+
+    def _external_presence_for(self, friend: Friend | None) -> str:
+        """Determine what availability status a friend/partner is allowed to see."""
+        hub_mode = self.presence.hub()
+        if hub_mode == PRESENCE_INVISIBLE:
+            return PRESENCE_INVISIBLE
+        if friend is not None:
+            if friend.visibility == FRIEND_VISIBILITY_HIDE:
+                return PRESENCE_INVISIBLE
+            if friend.visibility == FRIEND_VISIBILITY_ALLOW:
+                return PRESENCE_ONLINE
+        return hub_mode
+
+    def _station_accepts_incoming(self, station: StationInfo) -> bool:
+        """True if a local station accepts an incoming call right now."""
+        if station.is_remote or station.status != STATUS_IDLE or station.dnd:
+            return False
+        eff = self.presence.effective(station.station_id)
+        if eff in (PRESENCE_DND, PRESENCE_INVISIBLE):
+            return False
+        return not (eff == PRESENCE_AWAY and self.away_behavior == AWAY_BEHAVIOR_REJECT)
 
     def set_station_quiet(self, station_id: str, duration: str | int) -> float | None:
         """Quiet mode on for a duration or off ("off"); returns its end."""
@@ -694,17 +783,23 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 self.leave_conference(station_id)
             if old.current_peer_id:
                 self.end_call(station_id, reason="peer_disconnected")
+        if dnd and self.presence.loaded:
+            self.presence.set_station(station_id, PRESENCE_DND)
+        eff = self.presence.effective(station_id)
+        effective_dnd = dnd or eff == PRESENCE_DND
         station = StationInfo(
             station_id=station_id,
             name=name,
             connection=connection,
             last_seen=time.time(),
             is_remote=False,
-            dnd=dnd,
-            status=STATUS_DND if dnd else STATUS_IDLE,
+            dnd=effective_dnd,
+            status=STATUS_DND if effective_dnd else STATUS_IDLE,
             user_name=(user_name or "").strip()[:64] or None,
             show_user=self.show_user_name,
             user_id=user_id,
+            presence=eff,
+            availability=eff,
         )
         self._stations[station_id] = station
         self._remember_station(station_id, name)
@@ -883,15 +978,25 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
 
     def list_stations(self, user_id: str | None = None) -> list[dict[str, Any]]:
         """List the stations a user may see; personal friends only for their owner."""
-        return [
-            {
+        out: list[dict[str, Any]] = []
+        for s in self._stations.values():
+            if not s.visible_to(user_id):
+                continue
+            item = {
                 **s.to_dict(),
                 "quiet": self.quiet.is_quiet(s.station_id),
                 "quiet_until": self.quiet.until(s.station_id),
             }
-            for s in self._stations.values()
-            if s.visible_to(user_id)
-        ]
+            if not s.is_remote:
+                eff = self.presence.effective(s.station_id)
+                item["presence"] = eff
+                item["availability"] = eff
+                item["presence_until"] = (
+                    self.presence.station_until_ts(s.station_id)
+                    or self.presence.hub_until_ts()
+                )
+            out.append(item)
+        return out
 
     def _local_ids(self, exclude: str | None = None) -> set[str]:
         """Connected local stations, e.g. everyone a conference start reaches."""
@@ -1133,10 +1238,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             idle_stations = [
                 s
                 for s in self._stations.values()
-                if not s.is_remote
-                and s.station_id != caller_id
-                and s.status == STATUS_IDLE
-                and not s.dnd
+                if s.station_id != caller_id and self._station_accepts_incoming(s)
             ]
             if not idle_stations:
                 return False, "Keine anderen Stationen online oder alle besetzt."
@@ -1220,6 +1322,12 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             and caller.conference_id == callee.conference_id
         )
 
+        if not is_conference and not callee.is_remote:
+            eff_callee = self.presence.effective(callee.station_id)
+            if eff_callee == PRESENCE_INVISIBLE:
+                return False, f"Zielstation '{callee_id}' ist nicht erreichbar."
+            if eff_callee == PRESENCE_AWAY and self.away_behavior == AWAY_BEHAVIOR_REJECT:
+                return False, f"Zielstation '{callee_id}' ist derzeit abwesend."
         if not is_conference and callee.status != STATUS_IDLE:
             return False, f"Zielstation '{callee_id}' ist momentan besetzt."
 
@@ -2326,15 +2434,43 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 "remote_provider": self.remote_provider,
             }
 
+        ext_presence = self._external_presence_for(friend)
+
         if action == "ping":
+            if ext_presence == PRESENCE_INVISIBLE:
+                return {"status": "offline", "availability": "hidden"}
+            if ext_presence == PRESENCE_AWAY:
+                return {"status": "ok", "availability": "away", "state": STATUS_AWAY}
+            if ext_presence == PRESENCE_DND:
+                return {"status": "ok", "availability": "dnd", "state": STATUS_DND}
             return {
                 "status": "ok",
-                "name": self.hass.config.location_name or "Home Assistant",
+                "availability": "online",
                 "state": STATUS_IDLE,
-                "remote_provider": self.remote_provider,
             }
 
         if action == "call_offer":
+            session_id = data.get("session_id", f"remote_{int(time.time())}")
+            if ext_presence == PRESENCE_INVISIBLE:
+                # Invisible mode hides reachability and refuses all incoming calls
+                self.hass.async_create_task(
+                    self.async_send_to_remote(
+                        "call_reject",
+                        {"callee_id": rid, "reason": "offline"},
+                        target_url=remote_station.remote_url if remote_station else None,
+                    )
+                )
+                return {"status": "offline", "session_id": session_id}
+            if ext_presence == PRESENCE_AWAY and self.away_behavior == AWAY_BEHAVIOR_REJECT:
+                self.hass.async_create_task(
+                    self.async_send_to_remote(
+                        "call_reject",
+                        {"callee_id": rid, "reason": "away"},
+                        target_url=remote_station.remote_url if remote_station else None,
+                    )
+                )
+                return {"status": "away", "session_id": session_id}
+
             # A friend shows with the name saved here, not the one it sends
             caller_name = partner_name if friend else data.get("caller_name", self.remote_name)
             if not isinstance(caller_name, str):
@@ -2342,17 +2478,14 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             caller_name = caller_name[:80]
             call_mode = data.get("call_mode", MODE_VIDEO)
             sdp = data.get("sdp", {})
-            session_id = data.get("session_id", f"remote_{int(time.time())}")
 
             # Only free stations ring; they remember who calls, so a hangup,
             # a decline or another station picking up reaches all of them
             targets = [
                 station
                 for station in self._stations.values()
-                if not station.is_remote
-                and station.subscription_id is not None
-                and station.status == STATUS_IDLE
-                and not station.dnd
+                if station.subscription_id is not None
+                and self._station_accepts_incoming(station)
                 # A personal friend rings only its owner's devices
                 and (friend is None or friend.owner is None or station.user_id == friend.owner)
             ]
@@ -2709,6 +2842,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self._asymmetric_poll_task = None
         self.push.async_stop()
         self.quiet.async_stop()
+        self.presence.async_stop()
         await self.phone.async_stop()
         self.fconf.async_unload()
 

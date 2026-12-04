@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.35.2] - 2026-12-04
+
+### 👻 Präsenz-Privatsphäre: Online-Status verbergen (`invisible`) & Abwesend (`away`)
+* **Vier Präsenz-Zustände:** `online` (erreichbar), `away` (Abwesend), `dnd` (Nicht stören) und `invisible` (Unsichtbar / Online-Status verbergen), jeweils mit optionaler Laufzeit (`1 Stunde`, `8 Stunden`, `Bis 7 Uhr`, `Bis zum Ausschalten`) für einzelne Stationen oder das gesamte Zuhause.
+* **Unsichtbar (`invisible`):** Externe `ping`-Abfragen melden keinen Online-Status (`offline` / `hidden`), und eingehende Anrufe sowie Konferenz-Einladungen von Freunden werden strikt abgelehnt; ausgehende Anrufe bleiben möglich.
+* **Minimierte `ping`-Antworten:** `hass.config.location_name` und `remote_provider` werden bei Erreichbarkeitsprüfungen nicht mehr nach außen gesendet.
+* **Pro-Freund-Sichtbarkeit:** Im **`⋮`**-Menü eines Freundes lässt sich der Online-Status gezielt für einzelne Kontakte verbergen (`follow_hub`, `hide`, `allow`); `binary_sensor.…_online` unterdrückt dabei `last_seen` und ergänzt das Attribut `availability`.
+* **Home Assistant Entität & Dienst:** Neue `select.chatassistant_hub_prasenzstatus`-Entität und neuer Dienst `chatassistant.set_presence` für Automationen.
+* **Konsolen-Hygiene:** Browser-Konsolen-Logs in der Karte nennen keine Stations-, Peer- oder Raum-IDs mehr.
+
+---
+
 ## [2.35.1] - 2026-12-04
 
 ### 🔐 PIN-geschützte Freundes-Einladungscodes (`CAF2.…`)

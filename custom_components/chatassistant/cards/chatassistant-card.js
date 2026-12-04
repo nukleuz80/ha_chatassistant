@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.35.1
+ * Version: 2.35.2
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.35.1';
+const CA_VERSION = '2.35.2';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -697,6 +697,8 @@ class SignalingClient {
         ice_servers: reg.ice_servers,
         room_id: reg.room_id,
         room_name: reg.room_name,
+        hub_presence: reg.hub_presence,
+        hub_presence_until: reg.hub_presence_until,
         stations: reg.stations,
         my_label: reg.my_label,
       });
@@ -720,7 +722,7 @@ class SignalingClient {
         };
         this._connection.addEventListener('ready', this._onReady);
       }
-      console.log(`[ChatAssistant] Station '${this._stationName}' (${this._stationId}) verbunden.`);
+      console.log('[ChatAssistant] Station verbunden.');
 
       try {
         const confs = await this.getConferences();
@@ -966,7 +968,7 @@ class RoomSignalingClient {
 
       this._ws.onopen = () => {
         this._openedAt = Date.now();
-        console.log(`[ChatAssistant Room] Verbunden mit Raum '${this._roomId}' als '${this._myPeerId}'`);
+        console.log('[ChatAssistant Room] Verbunden.');
         this._heartbeatInterval = setInterval(() => {
           if (this._ws && this._ws.readyState === WebSocket.OPEN) {
             this._ws.send(JSON.stringify({ type: 'HEARTBEAT' }));
@@ -3049,6 +3051,10 @@ class ChatAssistantCard extends HTMLElement {
     this._confHost = null;
     this._remoteStreams = new Map();
     this._activeConferenceParticipants = 0;
+    this._presence = 'online';
+    this._presenceUntil = null;
+    this._hubPresence = 'online';
+    this._hubPresenceUntil = null;
   }
 
   static getStubConfig(hass) {
@@ -3364,6 +3370,67 @@ class ChatAssistantCard extends HTMLElement {
   _takeQuiet(mine) {
     this._quiet = !!(mine && mine.quiet);
     this._quietUntil = mine && mine.quiet_until ? mine.quiet_until * 1000 : null;
+    this._presence = (mine && mine.presence) || 'online';
+    this._presenceUntil = mine && mine.presence_until ? mine.presence_until * 1000 : null;
+  }
+
+  _presenceLabel(mode) {
+    return ({
+      online: 'Online (erreichbar)',
+      away: 'Abwesend (Away)',
+      dnd: 'Nicht stören',
+      invisible: 'Unsichtbar (Online-Status verborgen)',
+    })[mode] || 'Online';
+  }
+
+  _presenceIcon(mode) {
+    return ({
+      online: 'mdi:account-check-outline',
+      away: 'mdi:account-clock-outline',
+      dnd: 'mdi:bell-sleep',
+      invisible: 'mdi:account-off-outline',
+    })[mode] || 'mdi:account-check-outline';
+  }
+
+  async _changePresence(scope = 'station') {
+    const current = scope === 'hub' ? this._hubPresence : this._presence;
+    const picked = await caDialog(this.shadowRoot, {
+      title: scope === 'hub' ? 'Präsenzstatus (Gesamtes Zuhause)' : 'Präsenzstatus (Dieses Gerät)',
+      message: `Aktuell: ${this._presenceLabel(current)}. „Unsichtbar“ verbirgt den Online-Status vor Freunden und lehnt eingehende Anrufe ab.`,
+      options: [
+        { value: 'online', label: '🟢 Online (erreichbar)' },
+        { value: 'away', label: '🟡 Abwesend (Away)' },
+        { value: 'dnd', label: '🔴 Nicht stören' },
+        { value: 'invisible', label: '👻 Online-Status verbergen (keine Anrufe)' },
+      ],
+      confirmText: 'Weiter',
+    });
+    if (!picked) return;
+    let duration = 'always';
+    if (picked !== 'online') {
+      duration = await caDialog(this.shadowRoot, {
+        title: 'Wie lange?',
+        options: CA_QUIET_CHOICES,
+        confirmText: 'Übernehmen',
+      });
+      if (!duration) return;
+    }
+    try {
+      const payload = { type: 'chatassistant/set_presence', presence: picked, duration };
+      if (scope !== 'hub') payload.station_id = this._stationId;
+      const res = await this._hass.callWS(payload);
+      if (scope === 'hub') {
+        this._hubPresence = res.presence || picked;
+        this._hubPresenceUntil = res.until ? res.until * 1000 : null;
+      } else {
+        this._presence = res.presence || picked;
+        this._presenceUntil = res.until ? res.until * 1000 : null;
+      }
+      this._renderHeaderBadges();
+      this._updateView();
+    } catch (err) {
+      caToast(this.shadowRoot, (err && err.message) || 'Präsenzstatus konnte nicht geändert werden.', 'error');
+    }
   }
 
   async _toggleQuiet() {
@@ -3601,6 +3668,8 @@ class ChatAssistantCard extends HTMLElement {
         this._remoteEnabled = !!event.remote_enabled;
         this._remoteName = event.remote_name || '';
         this._remoteProvider = event.remote_provider || 'nabu_casa';
+        this._hubPresence = event.hub_presence || 'online';
+        this._hubPresenceUntil = event.hub_presence_until ? event.hub_presence_until * 1000 : null;
         if (event.ice_servers && this._webrtc) {
           this._webrtc.setIceServers(event.ice_servers);
         }
@@ -3747,12 +3816,12 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'conference_peer_joined':
-        console.log(`[ChatAssistant] Conference peer joined: ${event.peer_name} (${event.peer_id})`);
+        console.log('[ChatAssistant] Conference peer joined');
         if (event.guest && this._isConference) caToast(this.shadowRoot, `${event.peer_name} ist als Gast dabei.`, 'success');
         break;
 
       case 'conference_peer_left':
-        console.log(`[ChatAssistant] Conference peer left: ${event.peer_id}`);
+        console.log('[ChatAssistant] Conference peer left');
         if (this._isConference) {
           if (this._webrtc) this._webrtc.closePeer(event.peer_id);
           this._remoteStreams.delete(event.peer_id);
@@ -8240,7 +8309,8 @@ class ChatAssistantCard extends HTMLElement {
     const st = this._stations.find((s) => s.friend_id === friendId) || (room && { name: room.name, device_name: room.name, shared: room.shared });
     if (!st) return;
     const options = [{ value: 'rename', label: 'Umbenennen' }];
-    if (!st.shared) options.push({ value: 'share', label: 'In gemeinsame Kontakte verschieben' });
+    if (!room && !st.shared) options.push({ value: 'share', label: 'In gemeinsame Kontakte verschieben' });
+    if (!room) options.push({ value: 'visibility', label: 'Online-Status für diesen Freund' });
     options.push({ value: 'remove', label: 'Entfernen' });
     const act = await caDialog(root, { title: st.name, confirmText: 'Weiter', options });
     if (!act) return;
@@ -8251,6 +8321,21 @@ class ChatAssistantCard extends HTMLElement {
       } else if (act === 'share') {
         if (await caDialog(root, { title: 'Gemeinsam nutzen?', message: `${st.name} sehen dann alle im Haus, und Anrufe klingeln überall. Zurück geht es nicht.`, confirmText: 'Verschieben' })) {
           await this._hass.callWS({ type: 'chatassistant/friends/update', friend_id: friendId, shared: true });
+        }
+      } else if (act === 'visibility') {
+        const vis = await caDialog(root, {
+          title: `Sichtbarkeit für ${st.name}`,
+          message: 'Lege fest, ob dieser Freund deinen Online-Status sehen darf.',
+          options: [
+            { value: 'follow_hub', label: 'Wie Haus-Einstellung (Standard)' },
+            { value: 'hide', label: '👻 Online-Status immer verbergen' },
+            { value: 'allow', label: '🟢 Immer erlauben (außer bei global Unsichtbar)' },
+          ],
+          confirmText: 'Speichern',
+        });
+        if (vis) {
+          await this._hass.callWS({ type: 'chatassistant/friends/update', friend_id: friendId, visibility: vis });
+          caToast(root, 'Sichtbarkeit gespeichert.', 'success');
         }
       } else if (act === 'remove') {
         const msg = room
@@ -8409,6 +8494,17 @@ class ChatAssistantCard extends HTMLElement {
           <div class="ca-set-text"><div>Name</div><small>${this._escape(this._stationName)}</small></div>
           <button class="chip-btn" id="btnRenameSettings">Ändern</button>
         </div>
+        <div class="ca-set-row">
+          <ha-icon icon="${this._presenceIcon(this._presence)}"></ha-icon>
+          <div class="ca-set-text"><div>Präsenzstatus (Dieses Gerät)</div><small>${this._escape(this._presenceLabel(this._presence))}${this._presenceUntil ? ` ${caUntilLabel(this._presenceUntil)}` : ''}</small></div>
+          <button class="chip-btn" id="btnPresenceSettings">Ändern</button>
+        </div>
+        ${this._hass && this._hass.user && this._hass.user.is_admin ? `
+          <div class="ca-set-row">
+            <ha-icon icon="${this._presenceIcon(this._hubPresence)}"></ha-icon>
+            <div class="ca-set-text"><div>Präsenzstatus nach außen (Hub)</div><small>${this._escape(this._presenceLabel(this._hubPresence))}${this._hubPresenceUntil ? ` ${caUntilLabel(this._hubPresenceUntil)}` : ''}</small></div>
+            <button class="chip-btn" id="btnHubPresenceSettings">Ändern</button>
+          </div>` : ''}
         <div class="ca-set-row">
           <ha-icon icon="${this._isDnd ? 'mdi:bell-sleep' : 'mdi:bell-ring-outline'}"></ha-icon>
           <div class="ca-set-text"><div>Nicht stören</div><small>${this._isDnd ? `An ${caUntilLabel(this._dndUntil)} – Anrufe erreichen dieses Gerät nicht` : 'Aus'}</small></div>
@@ -8831,6 +8927,10 @@ class ChatAssistantCard extends HTMLElement {
     if (rename) rename.onclick = () => this._startRename();
     const dnd = this.shadowRoot.getElementById('btnDndSettings');
     if (dnd) dnd.onclick = () => this._toggleDnd();
+    const presenceBtn = this.shadowRoot.getElementById('btnPresenceSettings');
+    if (presenceBtn) presenceBtn.onclick = () => this._changePresence('station');
+    const hubPresenceBtn = this.shadowRoot.getElementById('btnHubPresenceSettings');
+    if (hubPresenceBtn) hubPresenceBtn.onclick = () => this._changePresence('hub');
     const quiet = this.shadowRoot.getElementById('btnQuietSettings');
     if (quiet) quiet.onclick = () => this._toggleQuiet();
     const statsTab = this.shadowRoot.getElementById('btnStatsTab');
@@ -9722,7 +9822,9 @@ class ChatAssistantCard extends HTMLElement {
 
   /** Dot colour and status line of a station in the list (v2.11.18). */
   _stationState(s) {
-    if (s.dnd || s.status === 'dnd') return { cls: 'dnd', text: 'Bitte nicht stören aktiv' };
+    if (s.presence === 'invisible' || s.availability === 'invisible') return { cls: 'offline', text: 'Unsichtbar' };
+    if (s.dnd || s.status === 'dnd' || s.availability === 'dnd') return { cls: 'dnd', text: 'Bitte nicht stören aktiv' };
+    if (s.presence === 'away' || s.availability === 'away') return { cls: 'busy', text: 'Abwesend' };
     if (s.status === 'ringing') return { cls: 'busy', text: 'Klingelt gerade' };
     if (s.status === 'conference') return { cls: 'busy', text: 'In der Hauskonferenz' };
     if (s.status && s.status !== 'idle') return { cls: 'busy', text: 'Im Gespräch' };
@@ -12032,7 +12134,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.35.1 geladen ',
+    '%c CHATASSISTANT %c v2.35.2 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

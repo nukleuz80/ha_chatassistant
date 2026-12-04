@@ -27,6 +27,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
+from .const import FRIEND_VISIBILITIES, FRIEND_VISIBILITY_FOLLOW
 from .privacy import ENC_PREFIX, UrlCipher, url_provider
 
 FRIENDS_STORE_KEY = "chatassistant.friends"
@@ -179,6 +180,7 @@ class Friend:
     last_talked: float | None = None
     kind: str = "ha"
     room_id: str | None = None
+    visibility: str = FRIEND_VISIBILITY_FOLLOW
 
     @property
     def station_id(self) -> str:
@@ -197,6 +199,7 @@ class Friend:
             "last_talked": self.last_talked,
             "kind": self.kind,
             "room_id": self.room_id,
+            "visibility": self.visibility,
         }
 
 
@@ -344,12 +347,20 @@ class FriendStore:
         self._save()
         return friend
 
-    def update(self, friend: Friend, name: str | None = None, shared: bool | None = None) -> None:
-        """Rename a friend or move it to the shared contacts."""
+    def update(
+        self,
+        friend: Friend,
+        name: str | None = None,
+        shared: bool | None = None,
+        visibility: str | None = None,
+    ) -> None:
+        """Rename a friend, move it to shared contacts, or adjust presence visibility."""
         if name is not None:
             friend.name = clean_name(name, friend.name)
         if shared:
             friend.owner = None
+        if visibility in FRIEND_VISIBILITIES:
+            friend.visibility = visibility
         self._save()
 
     def remove(self, friend: Friend) -> None:

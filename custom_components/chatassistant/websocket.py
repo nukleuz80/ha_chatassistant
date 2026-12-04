@@ -21,9 +21,11 @@ from .addresses import async_my_addresses
 from .call_media import CALL_MEDIA_KINDS, MEDIA_ID_RE, find_media
 from .const import (
     DOMAIN,
+    FRIEND_VISIBILITIES,
     MODE_AUDIO,
     MODE_VIDEO,
     PHONE_WS_PATH,
+    PRESENCE_MODES,
     REMOTE_STATION_PREFIX,
     SNAPSHOT_MAX_BYTES,
 )
@@ -97,6 +99,48 @@ async def ws_set_dnd(
     manager: SessionManager = hass.data[DOMAIN]["session_manager"]
     success = manager.set_station_dnd(msg["station_id"], msg["dnd"])
     connection.send_result(msg["id"], {"success": success, "dnd": msg["dnd"]})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/set_presence",
+        vol.Required("presence"): vol.In(PRESENCE_MODES),
+        vol.Optional("station_id"): cv.string,
+        vol.Optional("duration", default="always"): vol.In(DURATIONS),
+    }
+)
+@websocket_api.async_response
+async def ws_set_presence(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Set hub or station presence mode (online, away, dnd, invisible)."""
+    manager = _get_manager(hass)
+    station_id = msg.get("station_id")
+    if station_id:
+        station = manager.get_station(station_id)
+        if station is None or station.is_remote or station.connection is not connection:
+            connection.send_error(
+                msg["id"], "not_owner", "Station is not registered on this connection"
+            )
+            return
+        until = manager.set_station_presence(
+            station_id, msg["presence"], msg["duration"]
+        )
+        eff = manager.presence.effective(station_id)
+        connection.send_result(
+            msg["id"], {"presence": eff, "until": until, "scope": "station"}
+        )
+        return
+    if not connection.user or not connection.user.is_admin:
+        connection.send_error(msg["id"], "unauthorized", "Admin required")
+        return
+    until = manager.set_hub_presence(msg["presence"], msg["duration"])
+    connection.send_result(
+        msg["id"],
+        {"presence": manager.presence.hub(), "until": until, "scope": "hub"},
+    )
 
 
 @websocket_api.websocket_command(
@@ -357,6 +401,8 @@ async def ws_register_station(
             "ice_servers": manager.get_ice_servers(connection.user.id),
             "room_id": manager.room_id,
             "room_name": manager.room_name,
+            "hub_presence": manager.presence.hub(),
+            "hub_presence_until": manager.presence.hub_until_ts(),
         },
     )
 
@@ -1271,13 +1317,14 @@ def ws_friends_add_room(
         vol.Required("friend_id"): str,
         vol.Optional("name"): vol.All(str, vol.Length(min=1, max=60)),
         vol.Optional("shared"): vol.Equal(True),
+        vol.Optional("visibility"): vol.In(FRIEND_VISIBILITIES),
     }
 )
 @callback
 def ws_friends_update(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Rename a friend or move an own friend to the shared contacts."""
+    """Rename a friend, move to shared contacts, or adjust presence visibility."""
     manager = _get_manager(hass)
     friend = manager.friend_for_user(msg["friend_id"], connection.user.id)
     if friend is None:
@@ -1286,7 +1333,9 @@ def ws_friends_update(
     if not _may_manage(friend.owner is None, connection):
         connection.send_error(msg["id"], "unauthorized", "Gemeinsame Kontakte ändern nur Administratoren")
         return
-    manager.update_friend(friend, msg.get("name"), msg.get("shared"))
+    manager.update_friend(
+        friend, msg.get("name"), msg.get("shared"), msg.get("visibility")
+    )
     connection.send_result(msg["id"], {"friend": friend.public()})
 
 
@@ -1391,6 +1440,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_register_station,
         ws_set_dnd,
         ws_set_quiet,
+        ws_set_presence,
         ws_rename_station,
         ws_subscribe_events,
         ws_call_offer,

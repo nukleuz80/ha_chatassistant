@@ -8,10 +8,33 @@ CARD_URL_BASE = "/chatassistant_card"
 # Call Statuses
 STATUS_IDLE = "idle"
 STATUS_DND = "dnd"
+STATUS_AWAY = "away"
+STATUS_INVISIBLE = "invisible"
 STATUS_RINGING = "ringing"
 STATUS_CONNECTED = "connected"
 STATUS_CONFERENCE = "conference"
 STATUS_ENDED = "ended"
+
+# Presence / Availability Modes (v2.35.2)
+PRESENCE_ONLINE = "online"
+PRESENCE_AWAY = "away"
+PRESENCE_DND = "dnd"
+PRESENCE_INVISIBLE = "invisible"
+PRESENCE_MODES = [PRESENCE_ONLINE, PRESENCE_AWAY, PRESENCE_DND, PRESENCE_INVISIBLE]
+
+FRIEND_VISIBILITY_FOLLOW = "follow_hub"
+FRIEND_VISIBILITY_HIDE = "hide"
+FRIEND_VISIBILITY_ALLOW = "allow"
+FRIEND_VISIBILITIES = [
+    FRIEND_VISIBILITY_FOLLOW,
+    FRIEND_VISIBILITY_HIDE,
+    FRIEND_VISIBILITY_ALLOW,
+]
+
+CONF_AWAY_BEHAVIOR = "away_behavior"
+AWAY_BEHAVIOR_RING = "ring_silent"
+AWAY_BEHAVIOR_REJECT = "auto_reject"
+AWAY_BEHAVIORS = [AWAY_BEHAVIOR_RING, AWAY_BEHAVIOR_REJECT]
 
 # Call Modes
 MODE_VIDEO = "video"
@@ -24,6 +47,7 @@ SIGNAL_CALL_STATE = f"{DOMAIN}_call_state"
 SIGNAL_SUMMARY_UPDATED = f"{DOMAIN}_summary_updated"
 # A local station appeared or was renamed: its quiet switch follows (v2.31.0)
 SIGNAL_QUIET_STATIONS = f"{DOMAIN}_quiet_stations"
+SIGNAL_PRESENCE_UPDATED = f"{DOMAIN}_presence_updated"
 
 # Timeouts in seconds
 CALL_RING_TIMEOUT = 45

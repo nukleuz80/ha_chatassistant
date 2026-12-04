@@ -348,6 +348,17 @@
       "quiet": {
         "name": "{name} quiet"
       }
+    },
+    "select": {
+      "hub_presence": {
+        "name": "Presence mode",
+        "state": {
+          "online": "Online",
+          "away": "Away",
+          "dnd": "Do not disturb",
+          "invisible": "Invisible (hide online status)"
+        }
+      }
     }
   },
   "selector": {
@@ -394,6 +405,14 @@
         "morning": "Until 7 am",
         "always": "Until switched off",
         "off": "Off"
+      }
+    },
+    "presence_mode": {
+      "options": {
+        "online": "Online",
+        "away": "Away",
+        "dnd": "Do not disturb",
+        "invisible": "Invisible (hide online status)"
       }
     }
   },
@@ -525,6 +544,28 @@
         "duration": {
           "name": "Duration",
           "description": "How long the station stays quiet; Off ends quiet mode."
+        },
+        "minutes": {
+          "name": "Minutes",
+          "description": "Own duration in minutes, replaces Duration."
+        }
+      }
+    },
+    "set_presence": {
+      "name": "Set presence mode",
+      "description": "Sets the hub-wide or station-level presence status (online, away, dnd, or invisible). Invisible hides online status from friends and refuses incoming calls.",
+      "fields": {
+        "presence": {
+          "name": "Presence",
+          "description": "online, away, dnd, or invisible."
+        },
+        "station_id": {
+          "name": "Station ID",
+          "description": "Optional local station ID; leave empty to update the whole hub."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "How long the status lasts; Off resets to online."
         },
         "minutes": {
           "name": "Minutes",

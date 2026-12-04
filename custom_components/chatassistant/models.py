@@ -7,7 +7,7 @@ from typing import Any
 
 from homeassistant.components import websocket_api
 
-from .const import STATUS_IDLE
+from .const import PRESENCE_ONLINE, STATUS_IDLE
 
 
 @dataclass
@@ -33,6 +33,8 @@ class StationInfo:
     user_id: str | None = None
     friend_id: str | None = None
     online: bool = True
+    presence: str = PRESENCE_ONLINE
+    availability: str = PRESENCE_ONLINE
 
     @property
     def label(self) -> str:
@@ -59,6 +61,8 @@ class StationInfo:
             "friend_id": self.friend_id,
             "shared": self.friend_id is not None and self.user_id is None,
             "online": self.online,
+            "presence": self.presence,
+            "availability": self.availability,
         }
 
     def visible_to(self, user_id: str | None) -> bool:

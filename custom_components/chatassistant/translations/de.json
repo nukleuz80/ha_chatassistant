@@ -348,6 +348,17 @@
       "quiet": {
         "name": "{name} lautlos"
       }
+    },
+    "select": {
+      "hub_presence": {
+        "name": "Präsenzstatus",
+        "state": {
+          "online": "Online",
+          "away": "Abwesend",
+          "dnd": "Nicht stören",
+          "invisible": "Unsichtbar (Online-Status verbergen)"
+        }
+      }
     }
   },
   "selector": {
@@ -394,6 +405,14 @@
         "morning": "Bis 7 Uhr",
         "always": "Bis zum Ausschalten",
         "off": "Aus"
+      }
+    },
+    "presence_mode": {
+      "options": {
+        "online": "Online",
+        "away": "Abwesend",
+        "dnd": "Nicht stören",
+        "invisible": "Unsichtbar (Online-Status verbergen)"
       }
     }
   },
@@ -525,6 +544,28 @@
         "duration": {
           "name": "Dauer",
           "description": "Wie lange die Station lautlos bleibt; Aus beendet den Modus."
+        },
+        "minutes": {
+          "name": "Minuten",
+          "description": "Eigene Dauer in Minuten, ersetzt die Dauer."
+        }
+      }
+    },
+    "set_presence": {
+      "name": "Präsenzstatus setzen",
+      "description": "Setzt den Präsenzstatus für das gesamte System oder eine Station (online, away, dnd, invisible). Bei invisible wird der Online-Status vor Freunden verborgen und eingehende Anrufe werden abgelehnt.",
+      "fields": {
+        "presence": {
+          "name": "Status",
+          "description": "online, away (Abwesend), dnd (Nicht stören) oder invisible (Unsichtbar)."
+        },
+        "station_id": {
+          "name": "Stations-ID",
+          "description": "Optionale lokale Stations-ID; leer lassen für das gesamte Zuhause."
+        },
+        "duration": {
+          "name": "Dauer",
+          "description": "Wie lange der Status gilt; Aus setzt wieder auf online."
         },
         "minutes": {
           "name": "Minuten",

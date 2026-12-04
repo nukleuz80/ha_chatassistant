@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.35.2] - 2026-12-04
+
+### 👻 Presence Privacy: Hide Online Status (`invisible`) & Away (`away`)
+* **Four Presence Modes:** `online`, `away`, `dnd`, and `invisible` (hide online status), with optional durations (`1h`, `8h`, `morning`, `always`) per local station or hub-wide.
+* **Invisible (`invisible`):** External `ping` checks report `offline`/`hidden`, and incoming friend/remote calls and conference invites are strictly refused; outgoing calls remain possible.
+* **Minimized `ping` Responses:** `hass.config.location_name` and `remote_provider` are no longer exposed in external ping replies.
+* **Per-Friend Visibility:** The **`⋮`** friend menu adds per-friend visibility (`follow_hub`, `hide`, `allow`), and `binary_sensor.…_online` suppresses `last_seen` when hidden while exposing `availability`.
+* **HA Entity & Service:** New `select.chatassistant_hub_presence` entity and `chatassistant.set_presence` service for automations.
+* **Console Hygiene:** Card browser console logs no longer print station, peer, or room IDs.
+
+---
+
 ## [2.35.1] - 2026-12-04
 
 ### 🔐 PIN-Protected Friend Invite Codes (`CAF2.…`)

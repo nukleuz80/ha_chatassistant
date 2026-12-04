@@ -99,7 +99,7 @@ class FriendConference:
 
     def _post(self, friend: Friend, action: str, payload: dict[str, Any]) -> None:
         self.m.hass.async_create_task(
-            self.m._async_post_remote(  # noqa: SLF001 - same integration
+            self.m._async_post_remote(
                 friend.url, friend.secret, action, payload, 10, queueable=False
             )
         )
@@ -151,11 +151,11 @@ class FriendConference:
             return "too_many_guests"
         if any(g.friend_id == friend.friend_id for g in self.guests.get(conf, {}).values()):
             return "already_in_conference"
-        res = await self.m._async_post_remote(  # noqa: SLF001 - same integration
+        res = await self.m._async_post_remote(
             friend.url,
             friend.secret,
             "conf_invite",
-            {"inviter_name": station.label, "conference": self.m._conference_title(conf)},  # noqa: SLF001
+            {"inviter_name": station.label, "conference": self.m._conference_title(conf)},
             15,
             queueable=False,
         )
@@ -196,7 +196,7 @@ class FriendConference:
     def _host_join(self, friend: Friend, data: dict[str, Any]) -> dict[str, Any]:
         conf, expires, _ = self._clear_pending(friend.friend_id) or ("", 0.0, "")
         remote_station = data.get("from")
-        if expires < time.time() or not conf or not self.m._conferences.get(conf):  # noqa: SLF001
+        if expires < time.time() or not conf or not self.m._conferences.get(conf):
             return {"status": "expired"}
         if not isinstance(remote_station, str) or not _STATION_RE.match(remote_station):
             return {"status": "invalid"}
@@ -208,13 +208,13 @@ class FriendConference:
         vid = f"{friend.station_id}{SEP}{remote_station}"
         peers = [
             {"peer_id": sid, "peer_name": s.label}
-            for sid in self.m._conferences[conf]  # noqa: SLF001
+            for sid in self.m._conferences[conf]
             if (s := self.m.get_station(sid)) and s.status == STATUS_CONFERENCE
         ]
         # The guest calls everyone, including the other guests behind the host
         others = self.guest_peers(conf)
         self.guests.setdefault(conf, {})[vid] = Guest(friend.friend_id, remote_station, name)
-        for sid in self.m._conferences[conf]:  # noqa: SLF001
+        for sid in self.m._conferences[conf]:
             self.m.send_to_station(
                 sid,
                 {
@@ -234,7 +234,7 @@ class FriendConference:
                 {"peer_id": self._alias(self.guests[conf][o["peer_id"]]), "peer_name": o["peer_name"]}
                 for o in others
             ],
-            "conference": self.m._conference_title(conf),  # noqa: SLF001
+            "conference": self.m._conference_title(conf),
         }
 
     def _drop_guest(self, conf: str, vid: str) -> None:
@@ -247,7 +247,7 @@ class FriendConference:
                 self._post(friend, "conf_peer_left", {"peer": self._alias(gone), "to": other.station})
         if not self.guests.get(conf):
             self.guests.pop(conf, None)
-        for sid in self.m._conferences.get(conf, set()):  # noqa: SLF001
+        for sid in self.m._conferences.get(conf, set()):
             self.m.send_to_station(
                 sid, {"event_type": "conference_peer_left", "peer_id": vid, "conference_id": conf}
             )
@@ -276,12 +276,13 @@ class FriendConference:
     # ----- guest side -----
 
     def _guest_invited(self, friend: Friend, data: dict[str, Any]) -> dict[str, Any]:
+        ext_presence = self.m._external_presence_for(friend)
+        if ext_presence == "invisible":
+            return {"status": "offline"}
         targets = [
             s
-            for s in self.m._stations.values()  # noqa: SLF001
-            if not s.is_remote
-            and s.status == STATUS_IDLE
-            and not s.dnd
+            for s in self.m._stations.values()
+            if self.m._station_accepts_incoming(s)
             and (friend.owner is None or s.user_id == friend.owner)
         ]
         if not targets:
@@ -305,7 +306,7 @@ class FriendConference:
         """A local device declines: the invite closes here and the friend hears it (v2.18.1)."""
         if self.invited.pop(friend.friend_id, 0.0) < time.time():
             return False
-        for s in self.m._stations.values():  # noqa: SLF001
+        for s in self.m._stations.values():
             if not s.is_remote and s.station_id != station_id:
                 self.m.send_to_station(
                     s.station_id,
@@ -321,7 +322,7 @@ class FriendConference:
             return {"error": "expired"}
         if not station or station.status != STATUS_IDLE:
             return {"error": "busy"}
-        res = await self.m._async_post_remote(  # noqa: SLF001 - same integration
+        res = await self.m._async_post_remote(
             friend.url,
             friend.secret,
             "conf_join",
@@ -347,7 +348,7 @@ class FriendConference:
                 }
             )
         # the invite is taken: close it on the other devices
-        for s in self.m._stations.values():  # noqa: SLF001
+        for s in self.m._stations.values():
             if not s.is_remote and s.station_id != station_id:
                 self.m.send_to_station(
                     s.station_id,
@@ -370,7 +371,7 @@ class FriendConference:
 
     def _finish_guest_transcript(self, station_id: str, conference_id: str, host: str) -> None:
         """The guest gets its own protocol of the conference at the friend (v2.18.0)."""
-        self.m._finish_transcript(  # noqa: SLF001 - same integration
+        self.m._finish_transcript(
             f"conf:{conference_id}", {station_id}, host or "Freund", f"Konferenz bei {host or 'Freund'}"
         )
 
@@ -417,7 +418,7 @@ class FriendConference:
 
     def _record(self, conf: str | None, action: str, name: str, text: str) -> None:
         if conf and action == "conf_tx" and text.strip():
-            self.m._session_transcripts.setdefault(f"conf:{conf}", []).append(  # noqa: SLF001
+            self.m._session_transcripts.setdefault(f"conf:{conf}", []).append(
                 {"sender": name, "text": text.strip(), "time": time.time()}
             )
 
@@ -441,7 +442,7 @@ class FriendConference:
             return {"status": "unknown_peer"}
         guest = self.guests[conf][vid]
         event = self._event_for(action, vid, guest.name, data)
-        for sid in self.m._conferences.get(conf, set()):  # noqa: SLF001
+        for sid in self.m._conferences.get(conf, set()):
             self.m.send_to_station(sid, event)
         self._record(conf, action, guest.name, text)
         for other in self.guests[conf].values():
