@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.38.0] - 2026-12-04
+
+### 🎭 Gesichtseffekte für Kinder (100 % lokal mit MediaPipe Face Landmarker)
+* **8 Live-Video-Effekte direkt im Browser:** Rentiergeweih (mit leuchtender Rudolf-Nase), Kätzchen-Maske, Welpen-Maske (inkl. Zungen-Reaktion beim Mundöffnen), Party-Sonnenbrille, Goldkrone, Piratenhut & Augenklappe, Zauberhut und Schmetterlings-Maske folgen bis zu 2 Gesichtern flüssig bei Kopfneigung und -bewegung – in 1:1-Videoanrufen und Hauskonferenzen (`⋯` → `✨ Effekte`).
+* **Vollständig lokal ohne Cloud:** Das `@mediapipe/tasks-vision`-Bundle (`vision_bundle.mjs`), WASM-Engine und das `face_landmarker.task`-Modell liegen lokal unter `cards/mediapipe/` (`StaticPathConfig`), ganz ohne CDN-Abrufe oder Cloud-Verbindung.
+* **Nahtloser Kamerawechsel & Ansichtsschutz:** `WebRTCManager.setVideoFilterTrack()` tauscht den ausgehenden Videotrack über `replaceTrack()` ohne Neuverhandlung aus; Kamera-Umschalten (Front/Rück) und Ansichtswechsel behalten den aktiven Effekt bei.
+
+---
+
 ## [2.37.0] - 2026-12-04
 
 ### ☎️ SIP-Telefonie Etappe 2: Halten & an Station weiterleiten

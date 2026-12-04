@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.38.0] - 2026-12-04
+
+### 🎭 Kids Video Face Effects (100% Local MediaPipe Face Landmarker)
+* **8 Live Face-Tracking Effects in the Browser:** Reindeer antlers & glowing nose, kitten mask, puppy mask (with mouth-open tongue reaction), retro sunglasses, golden crown, pirate hat & eyepatch, wizard hat, and butterfly mask smoothly follow head position and tilt across 1:1 video calls and house conferences (`⋯` → face effects).
+* **100% Local & Cloud-Free:** MediaPipe `vision_bundle.mjs`, WASM runtime, and the `face_landmarker.task` float16 model are bundled locally under `cards/mediapipe/` with zero external CDN requests or cloud telemetry.
+* **Seamless Camera Flip & View Persistence:** `WebRTCManager.setVideoFilterTrack()` swaps outgoing video via `replaceTrack()` without renegotiation and stays active across front/rear camera flips and Home Assistant view changes.
+
+---
+
 ## [2.37.0] - 2026-12-04
 
 ### ☎️ SIP Telephony Stage 2: Call Hold & Transfer to Another Station

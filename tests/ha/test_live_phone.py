@@ -423,12 +423,15 @@ async def test_phone_hold_and_transfer(
         await _wait(hass, lambda: not _phone(hass).calls)
 
         # 3. Verify frontend symbols & version in bundle
-        card_js = (
-            Path(__file__).resolve().parents[2]
-            / "custom_components/chatassistant/cards/chatassistant-card.js"
-        ).read_text(encoding="utf-8")
+        import json
+        import re
+
+        repo_root = Path(__file__).resolve().parents[2]
+        manifest = json.loads((repo_root / "custom_components/chatassistant/manifest.json").read_text(encoding="utf-8"))
+        card_js = (repo_root / "custom_components/chatassistant/cards/chatassistant-card.js").read_text(encoding="utf-8")
+        ver_match = re.search(r"const CA_VERSION = '([^']+)';", card_js)
+        assert ver_match is not None and ver_match.group(1) == manifest["version"]
         for sym in (
-            "const CA_VERSION = '2.37.0';",
             "toggleHold()",
             "chatassistant/phone/hold",
             "chatassistant/phone/transfer",

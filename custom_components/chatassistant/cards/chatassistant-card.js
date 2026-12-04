@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.37.0
+ * Version: 2.38.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.37.0';
+const CA_VERSION = '2.38.0';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -1376,6 +1376,623 @@ class AudioLoopbackTester {
   }
 }
 
+// Local-only MediaPipe Face Landmarker assets (zero cloud requests, v2.38.0)
+const CA_MEDIAPIPE_BASE = '/chatassistant_card/mediapipe';
+const CA_FACE_EFFECTS = [
+  { id: 'none', icon: '🙂', label: 'Aus' },
+  { id: 'reindeer', icon: '🦌', label: 'Rentier' },
+  { id: 'cat', icon: '🐱', label: 'Katze' },
+  { id: 'dog', icon: '🐶', label: 'Welpe' },
+  { id: 'glasses', icon: '🕶️', label: 'Brille' },
+  { id: 'crown', icon: '👑', label: 'Krone' },
+  { id: 'pirate', icon: '🏴‍☠️', label: 'Pirat' },
+  { id: 'wizard', icon: '🧙', label: 'Zauberer' },
+  { id: 'butterfly', icon: '🦋', label: 'Falter' },
+];
+
+/**
+ * Local in-browser video face effects using MediaPipe Face Landmarker.
+ * Runs 100% locally via vendored WASM + float16 .task model (no cloud calls).
+ */
+class CaFaceFxEngine {
+  constructor(onState = null) {
+    this._onState = onState;
+    this.effect = 'none';
+    this.loading = false;
+    this.error = '';
+    this._landmarker = null;
+    this._loadPromise = null;
+    this._video = null;
+    this._canvas = null;
+    this._ctx = null;
+    this._outputStream = null;
+    this._sourceTrack = null;
+    this._raf = null;
+    this._timer = null;
+    this._lastTs = -1;
+    this._smooth = [];
+    this._paused = false;
+  }
+
+  async _ensureLandmarker() {
+    if (this._landmarker) return this._landmarker;
+    if (this._loadPromise) return this._loadPromise;
+    this.loading = true;
+    this.error = '';
+    if (this._onState) this._onState('loading');
+    this._loadPromise = (async () => {
+      const mod = await import(`${CA_MEDIAPIPE_BASE}/vision_bundle.mjs`);
+      const vision = await mod.FilesetResolver.forVisionTasks(`${CA_MEDIAPIPE_BASE}/wasm`);
+      const modelAssetPath = `${CA_MEDIAPIPE_BASE}/face_landmarker.task`;
+      try {
+        this._landmarker = await mod.FaceLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath, delegate: 'GPU' },
+          runningMode: 'VIDEO',
+          numFaces: 2,
+          minFaceDetectionConfidence: 0.45,
+          minFacePresenceConfidence: 0.45,
+          minTrackingConfidence: 0.45,
+        });
+      } catch (_gpuErr) {
+        this._landmarker = await mod.FaceLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath, delegate: 'CPU' },
+          runningMode: 'VIDEO',
+          numFaces: 2,
+          minFaceDetectionConfidence: 0.45,
+          minFacePresenceConfidence: 0.45,
+          minTrackingConfidence: 0.45,
+        });
+      }
+      return this._landmarker;
+    })().catch((err) => {
+      this._loadPromise = null;
+      this.error = (err && err.message) || 'FaceLandmarker error';
+      throw err;
+    }).finally(() => {
+      this.loading = false;
+      if (this._onState) this._onState(this.error ? 'error' : 'ready');
+    });
+    return this._loadPromise;
+  }
+
+  _ensureElements() {
+    if (!this._video && typeof document !== 'undefined') {
+      const v = document.createElement('video');
+      v.muted = true;
+      v.playsInline = true;
+      v.autoplay = true;
+      this._video = v;
+    }
+    if (!this._canvas && typeof document !== 'undefined') {
+      const c = document.createElement('canvas');
+      c.width = 640;
+      c.height = 480;
+      this._canvas = c;
+      this._ctx = c.getContext('2d', { alpha: false });
+    }
+  }
+
+  updateSourceTrack(track) {
+    if (!track) return;
+    this._sourceTrack = track;
+    this._smooth = [];
+    this._ensureElements();
+    if (this._video) {
+      this._video.srcObject = new MediaStream([track]);
+      this._video.play().catch(() => {});
+    }
+  }
+
+  setPaused(paused) {
+    this._paused = Boolean(paused);
+    if (!this._paused && this.effect !== 'none' && !this._raf && !this._timer) {
+      this._scheduleTick();
+    }
+  }
+
+  async start(rawVideoTrack, effectId) {
+    if (!rawVideoTrack || !effectId || effectId === 'none') {
+      this.stop();
+      return null;
+    }
+    this.effect = effectId;
+    this._paused = false;
+    this.updateSourceTrack(rawVideoTrack);
+    await this._ensureLandmarker();
+    if (this.effect === 'none') return null;
+    this._ensureElements();
+    if (!this._outputStream && this._canvas && this._canvas.captureStream) {
+      this._outputStream = this._canvas.captureStream(25);
+    }
+    this._renderFrame();
+    this._scheduleTick();
+    const tracks = this._outputStream ? this._outputStream.getVideoTracks() : [];
+    return tracks[0] || null;
+  }
+
+  stop() {
+    this.effect = 'none';
+    this._paused = false;
+    if (this._raf) {
+      cancelAnimationFrame(this._raf);
+      this._raf = null;
+    }
+    if (this._timer) {
+      clearTimeout(this._timer);
+      this._timer = null;
+    }
+    if (this._outputStream) {
+      this._outputStream.getTracks().forEach((t) => t.stop());
+      this._outputStream = null;
+    }
+    if (this._video) {
+      this._video.pause();
+      this._video.srcObject = null;
+    }
+    this._sourceTrack = null;
+    this._smooth = [];
+    this._lastTs = -1;
+  }
+
+  _scheduleTick() {
+    if (this.effect === 'none' || this._paused) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'visible' && typeof requestAnimationFrame === 'function') {
+      this._raf = requestAnimationFrame(() => {
+        this._raf = null;
+        this._renderFrame();
+        this._scheduleTick();
+      });
+    } else {
+      this._timer = setTimeout(() => {
+        this._timer = null;
+        this._renderFrame();
+        this._scheduleTick();
+      }, 40);
+    }
+  }
+
+  _poseFromLandmarks(lm, w, h) {
+    const pt = (idx) => {
+      const p = lm[idx];
+      return p ? { x: p.x * w, y: p.y * h, z: (p.z || 0) * w } : { x: w / 2, y: h / 2, z: 0 };
+    };
+    const avg = (idxs) => {
+      let sx = 0; let sy = 0; let sz = 0;
+      for (const i of idxs) { const p = pt(i); sx += p.x; sy += p.y; sz += p.z; }
+      const n = idxs.length || 1;
+      return { x: sx / n, y: sy / n, z: sz / n };
+    };
+    const leftEye = avg([33, 133, 159, 145]);
+    const rightEye = avg([362, 263, 386, 374]);
+    const forehead = pt(10);
+    const chin = pt(152);
+    const nose = pt(1);
+    const noseBridge = pt(6);
+    const cheekL = pt(234);
+    const cheekR = pt(454);
+    const topLip = pt(13);
+    const botLip = pt(14);
+    const eyeDist = Math.max(18, Math.hypot(rightEye.x - leftEye.x, rightEye.y - leftEye.y));
+    const faceH = Math.max(eyeDist * 1.4, Math.hypot(chin.x - forehead.x, chin.y - forehead.y));
+    return {
+      leftEye,
+      rightEye,
+      eyeMid: { x: (leftEye.x + rightEye.x) / 2, y: (leftEye.y + rightEye.y) / 2 },
+      forehead,
+      chin,
+      nose,
+      noseBridge,
+      cheekL,
+      cheekR,
+      mouth: { x: (topLip.x + botLip.x) / 2, y: (topLip.y + botLip.y) / 2 },
+      mouthOpen: Math.hypot(botLip.x - topLip.x, botLip.y - topLip.y) / eyeDist,
+      eyeDist,
+      faceH,
+      angle: Math.atan2(rightEye.y - leftEye.y, rightEye.x - leftEye.x),
+    };
+  }
+
+  _smoothPose(idx, raw) {
+    const prev = this._smooth[idx];
+    if (!prev) {
+      this._smooth[idx] = { pose: raw, ttl: 8 };
+      return raw;
+    }
+    const a = 0.58;
+    const lerp = (u, v) => u + (v - u) * a;
+    const lerpPt = (p, q) => ({ x: lerp(p.x, q.x), y: lerp(p.y, q.y), z: lerp(p.z || 0, q.z || 0) });
+    // Shortest angular interpolation
+    let da = raw.angle - prev.pose.angle;
+    while (da > Math.PI) da -= Math.PI * 2;
+    while (da < -Math.PI) da += Math.PI * 2;
+    const sm = {
+      leftEye: lerpPt(prev.pose.leftEye, raw.leftEye),
+      rightEye: lerpPt(prev.pose.rightEye, raw.rightEye),
+      eyeMid: lerpPt(prev.pose.eyeMid, raw.eyeMid),
+      forehead: lerpPt(prev.pose.forehead, raw.forehead),
+      chin: lerpPt(prev.pose.chin, raw.chin),
+      nose: lerpPt(prev.pose.nose, raw.nose),
+      noseBridge: lerpPt(prev.pose.noseBridge, raw.noseBridge),
+      cheekL: lerpPt(prev.pose.cheekL, raw.cheekL),
+      cheekR: lerpPt(prev.pose.cheekR, raw.cheekR),
+      mouth: lerpPt(prev.pose.mouth, raw.mouth),
+      mouthOpen: lerp(prev.pose.mouthOpen, raw.mouthOpen),
+      eyeDist: lerp(prev.pose.eyeDist, raw.eyeDist),
+      faceH: lerp(prev.pose.faceH, raw.faceH),
+      angle: prev.pose.angle + da * a,
+    };
+    this._smooth[idx] = { pose: sm, ttl: 8 };
+    return sm;
+  }
+
+  _renderFrame() {
+    const v = this._video;
+    const c = this._canvas;
+    const ctx = this._ctx;
+    if (!v || !c || !ctx || v.readyState < 2 || !v.videoWidth || !v.videoHeight) return;
+
+    const maxSide = 720;
+    const scale = Math.min(1, maxSide / Math.max(v.videoWidth, v.videoHeight));
+    const w = Math.max(160, Math.round(v.videoWidth * scale) & ~1);
+    const h = Math.max(120, Math.round(v.videoHeight * scale) & ~1);
+    if (c.width !== w || c.height !== h) {
+      c.width = w;
+      c.height = h;
+    }
+
+    ctx.drawImage(v, 0, 0, w, h);
+
+    if (this._landmarker && this.effect !== 'none' && !this._paused) {
+      const now = performance.now();
+      const ts = now > this._lastTs ? now : this._lastTs + 1;
+      if (v.currentTime !== this._lastVideoTime) {
+        this._lastVideoTime = v.currentTime;
+        this._lastTs = ts;
+        try {
+          const res = this._landmarker.detectForVideo(v, ts);
+          const faces = (res && res.faceLandmarks) || [];
+          const next = [];
+          faces.forEach((lm, idx) => {
+            next[idx] = this._smoothPose(idx, this._poseFromLandmarks(lm, w, h));
+          });
+          if (!faces.length) {
+            for (let i = 0; i < this._smooth.length; i++) {
+              if (this._smooth[i] && this._smooth[i].ttl > 0) this._smooth[i].ttl -= 1;
+              else this._smooth[i] = null;
+            }
+          } else {
+            this._smooth.length = faces.length;
+          }
+        } catch (_err) { /* skip transient video frame */ }
+      }
+      for (const item of this._smooth) {
+        if (item && item.pose) this._drawEffect(ctx, item.pose, this.effect);
+      }
+    }
+  }
+
+  _drawEffect(ctx, p, fx) {
+    const d = p.eyeDist;
+    const fh = p.faceH;
+    const crownPt = {
+      x: p.forehead.x + (p.forehead.x - p.nose.x) * 0.28,
+      y: p.forehead.y + (p.forehead.y - p.nose.y) * 0.28,
+    };
+
+    if (fx === 'reindeer') {
+      ctx.save();
+      ctx.translate(crownPt.x, crownPt.y);
+      ctx.rotate(p.angle);
+      // Warm furry ears
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(side * d * 0.92, d * 0.05);
+        ctx.rotate(side * 0.45);
+        ctx.fillStyle = '#7c4a26';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, d * 0.34, d * 0.17, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#f4b5b0';
+        ctx.beginPath();
+        ctx.ellipse(0, 0, d * 0.2, d * 0.09, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      // Antlers
+      ctx.strokeStyle = '#6b3e1b';
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (const side of [-1, 1]) {
+        ctx.lineWidth = Math.max(4, d * 0.13);
+        ctx.beginPath();
+        ctx.moveTo(side * d * 0.42, 0);
+        ctx.quadraticCurveTo(side * d * 0.85, -d * 0.72, side * d * 1.15, -d * 1.45);
+        ctx.stroke();
+        ctx.lineWidth = Math.max(3, d * 0.095);
+        ctx.beginPath();
+        ctx.moveTo(side * d * 0.68, -d * 0.56);
+        ctx.lineTo(side * d * 0.46, -d * 1.1);
+        ctx.moveTo(side * d * 0.94, -d * 0.98);
+        ctx.lineTo(side * d * 1.28, -d * 0.92);
+        ctx.moveTo(side * d * 1.02, -d * 1.18);
+        ctx.lineTo(side * d * 0.82, -d * 1.56);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Shiny Rudolf nose
+      ctx.save();
+      ctx.translate(p.nose.x, p.nose.y);
+      const nr = d * 0.27;
+      const g = ctx.createRadialGradient(-nr * 0.3, -nr * 0.3, nr * 0.1, 0, 0, nr);
+      g.addColorStop(0, '#ff8080');
+      g.addColorStop(0.45, '#e11d48');
+      g.addColorStop(1, '#881337');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, nr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.beginPath();
+      ctx.arc(-nr * 0.32, -nr * 0.32, nr * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (fx === 'cat') {
+      // Cat ears on forehead
+      ctx.save();
+      ctx.translate(crownPt.x, crownPt.y);
+      ctx.rotate(p.angle);
+      for (const side of [-1, 1]) {
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.moveTo(side * d * 0.38, d * 0.08);
+        ctx.lineTo(side * d * 0.96, -d * 0.88);
+        ctx.lineTo(side * d * 1.14, d * 0.16);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#f9a8d4';
+        ctx.beginPath();
+        ctx.moveTo(side * d * 0.52, d * 0.04);
+        ctx.lineTo(side * d * 0.91, -d * 0.62);
+        ctx.lineTo(side * d * 1.01, d * 0.08);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+      // Cute pink nose & whiskers
+      ctx.save();
+      ctx.translate(p.nose.x, p.nose.y);
+      ctx.rotate(p.angle);
+      ctx.fillStyle = '#f472b6';
+      ctx.beginPath();
+      ctx.moveTo(0, d * 0.14);
+      ctx.lineTo(-d * 0.18, -d * 0.08);
+      ctx.lineTo(d * 0.18, -d * 0.08);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+      ctx.lineWidth = Math.max(2, d * 0.045);
+      ctx.lineCap = 'round';
+      for (const side of [-1, 1]) {
+        for (const dy of [-0.08, 0.06, 0.2]) {
+          ctx.beginPath();
+          ctx.moveTo(side * d * 0.36, d * dy);
+          ctx.lineTo(side * d * 1.18, d * (dy * 1.8));
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    } else if (fx === 'dog') {
+      // Floppy puppy ears
+      ctx.save();
+      ctx.translate(p.eyeMid.x, p.eyeMid.y);
+      ctx.rotate(p.angle);
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.translate(side * d * 1.05, -d * 0.25);
+        ctx.rotate(side * 0.28);
+        ctx.fillStyle = '#854d0e';
+        ctx.beginPath();
+        ctx.ellipse(0, fh * 0.22, d * 0.28, fh * 0.34, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#a16207';
+        ctx.beginPath();
+        ctx.ellipse(0, fh * 0.2, d * 0.16, fh * 0.22, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      ctx.restore();
+      // Puppy nose
+      ctx.save();
+      ctx.translate(p.nose.x, p.nose.y);
+      ctx.rotate(p.angle);
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, d * 0.23, d * 0.16, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.55)';
+      ctx.beginPath();
+      ctx.arc(-d * 0.07, -d * 0.05, d * 0.05, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      // Fun pink tongue when mouth opens
+      if (p.mouthOpen > 0.22) {
+        ctx.save();
+        ctx.translate(p.mouth.x, p.mouth.y + d * 0.08);
+        ctx.rotate(p.angle);
+        ctx.fillStyle = '#fb7185';
+        ctx.beginPath();
+        ctx.roundRect(-d * 0.19, 0, d * 0.38, d * 0.44, [4, 4, d * 0.19, d * 0.19]);
+        ctx.fill();
+        ctx.strokeStyle = '#e11d48';
+        ctx.lineWidth = Math.max(1.5, d * 0.03);
+        ctx.beginPath();
+        ctx.moveTo(0, d * 0.05);
+        ctx.lineTo(0, d * 0.34);
+        ctx.stroke();
+        ctx.restore();
+      }
+    } else if (fx === 'glasses') {
+      ctx.save();
+      ctx.translate(p.eyeMid.x, p.eyeMid.y);
+      ctx.rotate(p.angle);
+      const lw = d * 0.46;
+      const lh = d * 0.32;
+      ctx.lineWidth = Math.max(3, d * 0.07);
+      ctx.strokeStyle = '#facc15';
+      for (const side of [-1, 1]) {
+        const lx = side * d * 0.5;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.beginPath();
+        ctx.roundRect(lx - lw / 2, -lh / 2, lw, lh, d * 0.12);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+        ctx.beginPath();
+        ctx.moveTo(lx - lw * 0.25, -lh * 0.35);
+        ctx.lineTo(lx + lw * 0.05, -lh * 0.35);
+        ctx.lineTo(lx - lw * 0.15, lh * 0.35);
+        ctx.lineTo(lx - lw * 0.35, lh * 0.35);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.beginPath();
+      ctx.moveTo(-d * 0.27, -d * 0.05);
+      ctx.lineTo(d * 0.27, -d * 0.05);
+      ctx.moveTo(-d * 0.73, -d * 0.05);
+      ctx.lineTo(-d * 0.98, -d * 0.12);
+      ctx.moveTo(d * 0.73, -d * 0.05);
+      ctx.lineTo(d * 0.98, -d * 0.12);
+      ctx.stroke();
+      ctx.restore();
+    } else if (fx === 'crown') {
+      ctx.save();
+      ctx.translate(crownPt.x, crownPt.y);
+      ctx.rotate(p.angle);
+      const cw = d * 1.55;
+      const ch = d * 0.95;
+      const grad = ctx.createLinearGradient(-cw / 2, -ch, cw / 2, 0);
+      grad.addColorStop(0, '#fde047');
+      grad.addColorStop(0.5, '#f59e0b');
+      grad.addColorStop(1, '#fef08a');
+      ctx.fillStyle = grad;
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = Math.max(2, d * 0.05);
+      ctx.beginPath();
+      ctx.moveTo(-cw * 0.5, 0);
+      ctx.lineTo(-cw * 0.56, -ch * 0.82);
+      ctx.lineTo(-cw * 0.26, -ch * 0.44);
+      ctx.lineTo(0, -ch);
+      ctx.lineTo(cw * 0.26, -ch * 0.44);
+      ctx.lineTo(cw * 0.56, -ch * 0.82);
+      ctx.lineTo(cw * 0.5, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      const gems = [[-cw * 0.28, '#ef4444'], [0, '#3b82f6'], [cw * 0.28, '#10b981']];
+      for (const [gx, col] of gems) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(gx, -ch * 0.2, d * 0.09, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    } else if (fx === 'pirate') {
+      // Eye patch over one eye + diagonal strap
+      ctx.save();
+      ctx.translate(p.eyeMid.x, p.eyeMid.y);
+      ctx.rotate(p.angle);
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = Math.max(3, d * 0.075);
+      ctx.beginPath();
+      ctx.moveTo(-d * 0.98, -d * 0.55);
+      ctx.lineTo(d * 0.98, d * 0.25);
+      ctx.stroke();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.ellipse(d * 0.5, 0, d * 0.34, d * 0.27, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      // Pirate tricorn hat
+      ctx.save();
+      ctx.translate(crownPt.x, crownPt.y);
+      ctx.rotate(p.angle);
+      ctx.fillStyle = '#1e293b';
+      ctx.strokeStyle = '#eab308';
+      ctx.lineWidth = Math.max(2.5, d * 0.055);
+      ctx.beginPath();
+      ctx.moveTo(-d * 1.25, 0);
+      ctx.quadraticCurveTo(-d * 0.65, -d * 1.15, 0, -d * 0.88);
+      ctx.quadraticCurveTo(d * 0.65, -d * 1.15, d * 1.25, 0);
+      ctx.quadraticCurveTo(0, d * 0.22, -d * 1.25, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.beginPath();
+      ctx.arc(0, -d * 0.45, d * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (fx === 'wizard') {
+      ctx.save();
+      ctx.translate(crownPt.x, crownPt.y);
+      ctx.rotate(p.angle);
+      ctx.fillStyle = '#1d4ed8';
+      ctx.strokeStyle = '#fbbf24';
+      ctx.lineWidth = Math.max(2, d * 0.045);
+      // Cone
+      ctx.beginPath();
+      ctx.moveTo(-d * 0.95, 0);
+      ctx.quadraticCurveTo(-d * 0.15, -d * 1.45, d * 0.22, -d * 1.85);
+      ctx.quadraticCurveTo(d * 0.55, -d * 1.1, d * 0.95, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Brim
+      ctx.fillStyle = '#1e40af';
+      ctx.beginPath();
+      ctx.ellipse(0, d * 0.02, d * 1.38, d * 0.24, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Gold stars
+      ctx.fillStyle = '#fde047';
+      ctx.font = `bold ${Math.round(d * 0.34)}px sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText('★', -d * 0.18, -d * 0.55);
+      ctx.font = `bold ${Math.round(d * 0.24)}px sans-serif`;
+      ctx.fillText('✦', d * 0.28, -d * 0.95);
+      ctx.restore();
+    } else if (fx === 'butterfly') {
+      ctx.save();
+      ctx.translate(p.eyeMid.x, p.eyeMid.y);
+      ctx.rotate(p.angle);
+      for (const side of [-1, 1]) {
+        const g = ctx.createLinearGradient(0, -d * 0.5, side * d * 1.1, d * 0.45);
+        g.addColorStop(0, '#ec4899');
+        g.addColorStop(0.5, '#a855f7');
+        g.addColorStop(1, '#38bdf8');
+        ctx.fillStyle = g;
+        ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+        ctx.lineWidth = Math.max(2, d * 0.04);
+        // Upper wing around eye
+        ctx.beginPath();
+        ctx.moveTo(side * d * 0.12, -d * 0.02);
+        ctx.bezierCurveTo(side * d * 0.45, -d * 0.72, side * d * 1.28, -d * 0.62, side * d * 1.05, d * 0.05);
+        ctx.bezierCurveTo(side * d * 1.12, d * 0.42, side * d * 0.5, d * 0.48, side * d * 0.14, d * 0.14);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        // Cut out eye opening softly
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        ctx.beginPath();
+        ctx.ellipse(side * d * 0.52, 0, d * 0.22, d * 0.14, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+}
+
 // 3. WebRTCManager Module (Multi-Peer Mesh & P2P)
 // ==========================================
 class WebRTCManager {
@@ -1385,6 +2002,9 @@ class WebRTCManager {
     this._onRemoteStreamEnded = onRemoteStreamEnded;
     this._peers = new Map(); // peerId -> { pc, peerName, stream }
     this._localStream = null;
+    this._rawVideoTrack = null;
+    this._filteredVideoTrack = null;
+    this._onRawVideoChange = null;
     this._dspConfig = {};
     this._iceServers = iceServers || null;
     this._localOnly = false;
@@ -1470,6 +2090,7 @@ class WebRTCManager {
         this._localStream = await media.getUserMedia(constraints);
       }
       this.mediaIssue = null;
+      this._rawVideoTrack = this._localStream ? (this._localStream.getVideoTracks()[0] || null) : null;
       return this._localStream;
     } catch (err) {
       console.warn('[ChatAssistant] getUserMedia failed:', err);
@@ -1659,7 +2280,7 @@ class WebRTCManager {
     const stream = this._localStream;
     if (!stream) return false;
     const isAudio = kind === 'audioinput';
-    const old = isAudio ? stream.getAudioTracks()[0] : stream.getVideoTracks()[0];
+    const old = isAudio ? stream.getAudioTracks()[0] : (this._rawVideoTrack || stream.getVideoTracks()[0]);
     if (!isAudio && !old) return false; // audio call: no camera to swap
     const dsp = this._dspConfig || {};
     const pick = deviceId ? { deviceId: { exact: deviceId } } : {};
@@ -1676,15 +2297,45 @@ class WebRTCManager {
       fresh = (await navigator.mediaDevices.getUserMedia(constraints)).getTracks()[0];
     }
     if (old) fresh.enabled = old.enabled;
+    if (!isAudio) {
+      this._rawVideoTrack = fresh;
+      if (this._filteredVideoTrack) {
+        if (old && old !== fresh) old.stop();
+        if (this._onRawVideoChange) this._onRawVideoChange(fresh);
+        return true;
+      }
+    }
     for (const peer of this._peers.values()) {
       const sender = peer.pc.getSenders().find((x) => x.track && x.track.kind === fresh.kind);
       if (sender) await sender.replaceTrack(fresh);
     }
-    if (old) {
-      stream.removeTrack(old);
-      old.stop();
+    const streamOld = isAudio ? stream.getAudioTracks()[0] : stream.getVideoTracks()[0];
+    if (streamOld) {
+      stream.removeTrack(streamOld);
+      streamOld.stop();
     }
+    if (old && old !== streamOld) old.stop();
     stream.addTrack(fresh);
+    return true;
+  }
+
+  /** Replace active outgoing/local video track with a filtered canvas track (or restore raw camera). */
+  async setVideoFilterTrack(filteredTrack) {
+    this._filteredVideoTrack = filteredTrack || null;
+    const stream = this._localStream;
+    const active = this._filteredVideoTrack || this._rawVideoTrack;
+    if (!stream || !active) return false;
+    for (const peer of this._peers.values()) {
+      const sender = peer.pc.getSenders().find((x) => x.track && x.track.kind === 'video');
+      if (sender) await sender.replaceTrack(active);
+    }
+    const current = stream.getVideoTracks()[0];
+    if (current && current !== active) {
+      stream.removeTrack(current);
+    }
+    if (!stream.getVideoTracks().includes(active)) {
+      stream.addTrack(active);
+    }
     return true;
   }
 
@@ -1695,7 +2346,7 @@ class WebRTCManager {
    */
   async flipCamera() {
     const stream = this._localStream;
-    const track = stream && stream.getVideoTracks()[0];
+    const track = this._rawVideoTrack || (stream && stream.getVideoTracks()[0]);
     if (!track) return '';
     const settings = track.getSettings ? track.getSettings() : {};
     if (settings.facingMode === 'user' || settings.facingMode === 'environment') {
@@ -1711,7 +2362,7 @@ class WebRTCManager {
     if (cams.length < 2) return '';
     const i = cams.findIndex((d) => d.deviceId === settings.deviceId);
     await this.switchDevice('videoinput', cams[(i + 1) % cams.length].deviceId);
-    const now = stream.getVideoTracks()[0];
+    const now = this._rawVideoTrack || stream.getVideoTracks()[0];
     const fm = now && now.getSettings ? now.getSettings().facingMode : '';
     return fm || 'other';
   }
@@ -1724,6 +2375,8 @@ class WebRTCManager {
   }
 
   toggleCamera(disable) {
+    if (this._rawVideoTrack) this._rawVideoTrack.enabled = !disable;
+    if (this._filteredVideoTrack) this._filteredVideoTrack.enabled = !disable;
     if (this._localStream) {
       const track = this._localStream.getVideoTracks()[0];
       if (track) track.enabled = !disable;
@@ -1748,6 +2401,14 @@ class WebRTCManager {
   }
 
   close() {
+    if (this._rawVideoTrack) {
+      try { this._rawVideoTrack.stop(); } catch (_e) {}
+      this._rawVideoTrack = null;
+    }
+    if (this._filteredVideoTrack) {
+      try { this._filteredVideoTrack.stop(); } catch (_e) {}
+      this._filteredVideoTrack = null;
+    }
     if (this._localStream) {
       this._localStream.getTracks().forEach((t) => t.stop());
       this._localStream = null;
@@ -3072,6 +3733,7 @@ const CA_SHARED_PROPS = [
   '_callHistory', '_callLog', '_callLogLoading', '_callLogTimer',
   '_transcripts', '_transcriptsLoaded', '_txState', '_txAskers', '_txLog',
   '_isMuted', '_isVideoDisabled', '_isChatOpen', '_chatUnread', '_moreOpen',
+  '_faceFx', '_faceEffect', '_isFaceFxOpen', '_faceFxLoading',
   '_muteWatch', '_callRec', '_videoChecks',
   '_myNabuUrl', '_myAddresses', '_knownDevices', '_remoteEnabled',
   '_remoteName', '_remoteProvider', '_autoSnapshotOnCall', '_icePrivacyMode',
@@ -3167,6 +3829,10 @@ function caMakeInitialState() {
     _isChatOpen: false,
     _chatUnread: 0,
     _moreOpen: false,
+    _faceFx: null,
+    _faceEffect: 'none',
+    _isFaceFxOpen: false,
+    _faceFxLoading: false,
     _muteWatch: null,
     _callRec: null,
     _videoChecks: new Set(),
@@ -4211,6 +4877,15 @@ class ChatAssistantCard extends HTMLElement {
       },
       (peerId, why) => this._onRemoteStreamEnded(peerId, why)
     );
+    this._faceFx = new CaFaceFxEngine((state) => {
+      this._faceFxLoading = state === 'loading';
+      this._renderFaceFxUi();
+    });
+    this._webrtc._onRawVideoChange = (rawTrack) => {
+      if (this._faceFx && this._faceEffect !== 'none') {
+        this._faceFx.updateSourceTrack(rawTrack);
+      }
+    };
 
     this._transcription = new TranscriptionEngine({
       getHass: () => this._hass,
@@ -5217,7 +5892,11 @@ class ChatAssistantCard extends HTMLElement {
       }
     }
     if (this._webrtc) this._webrtc.close();
+    if (this._faceFx) this._faceFx.stop();
     if (this._chat) this._chat.clear();
+    this._faceEffect = 'none';
+    this._isFaceFxOpen = false;
+    this._faceFxLoading = false;
 
     this._call = null;
     this._pendingOffer = null;
@@ -5379,7 +6058,11 @@ class ChatAssistantCard extends HTMLElement {
     }
 
     if (this._webrtc) this._webrtc.close();
+    if (this._faceFx) this._faceFx.stop();
     if (this._chat) this._chat.clear();
+    this._faceEffect = 'none';
+    this._isFaceFxOpen = false;
+    this._faceFxLoading = false;
 
     // Own history entry, so the conference transcript that follows is not
     // filed under an earlier call (v2.11.25)
@@ -6989,13 +7672,101 @@ class ChatAssistantCard extends HTMLElement {
   _toggleVideo() {
     this._isVideoDisabled = !this._isVideoDisabled;
     if (this._webrtc) this._webrtc.toggleCamera(this._isVideoDisabled);
+    if (this._faceFx) this._faceFx.setPaused(this._isVideoDisabled);
+    if (this._isVideoDisabled) this._isFaceFxOpen = false;
     this._renderVideoUi();
+    this._renderFaceFxUi();
   }
 
   _renderVideoUi() {
     if (this._broadcastSync('_renderVideoUi')) return;
     this._swapCallButton('btnCamera', this._cameraBtnHtml());
     this._refreshFlipBtn();
+  }
+
+  _faceFxBtnHtml() {
+    const active = this._faceEffect && this._faceEffect !== 'none';
+    const label = active ? 'Gesichtseffekt wechseln oder ausschalten' : 'Gesichtseffekte (Masken, Geweih, Hüte, Brillen)';
+    return `<button class="circle-btn${active ? ' on' : ''}" id="btnFaceFx" title="${label}" aria-label="${label}" aria-pressed="${Boolean(active)}"><ha-icon icon="mdi:emoticon-excited-outline"></ha-icon></button>`;
+  }
+
+  _faceFxTrayHtml() {
+    return `
+      <div class="ca-facefx-tray" id="faceFxTray"${this._isFaceFxOpen ? '' : ' hidden'} role="toolbar" aria-label="Gesichtseffekte">
+        ${CA_FACE_EFFECTS.map((fx) => {
+          const on = (this._faceEffect || 'none') === fx.id;
+          const busy = this._faceFxLoading && on;
+          return `<button type="button" class="ca-facefx-pill${on ? ' on' : ''}" data-fx="${fx.id}" title="${this._escape(fx.label)}" aria-pressed="${on}"><span>${busy ? '⏳' : fx.icon}</span><small>${this._escape(fx.label)}</small></button>`;
+        }).join('')}
+        <button type="button" class="ca-facefx-close" id="btnCloseFaceFx" title="Schließen" aria-label="Effektleiste schließen"><ha-icon icon="mdi:close"></ha-icon></button>
+      </div>`;
+  }
+
+  _toggleFaceFxTray(open = !this._isFaceFxOpen) {
+    if (open && this._isVideoDisabled) {
+      caToast(this.shadowRoot, 'Bitte erst die Kamera einschalten.', 'info', 2500);
+      return;
+    }
+    this._isFaceFxOpen = open;
+    if (open) {
+      this._moreOpen = false;
+    }
+    this._renderFaceFxUi();
+  }
+
+  async _selectFaceFx(effectId) {
+    if (!this._webrtc || !this._faceFx) return;
+    const rawTrack = this._webrtc._rawVideoTrack || (this._webrtc._localStream && this._webrtc._localStream.getVideoTracks()[0]);
+    if (!rawTrack) {
+      caToast(this.shadowRoot, 'Keine Kamera aktiv.', 'error');
+      return;
+    }
+    const next = (effectId === this._faceEffect && effectId !== 'none') ? 'none' : effectId;
+    this._faceEffect = next;
+    this._renderFaceFxUi();
+    try {
+      const filteredTrack = next === 'none' ? null : await this._faceFx.start(rawTrack, next);
+      await this._webrtc.setVideoFilterTrack(filteredTrack);
+      this._bindMediaElements();
+      if (this._rt) this._rt.syncDock();
+    } catch (err) {
+      console.warn('[ChatAssistant] FaceFX failed:', err);
+      this._faceFx.stop();
+      this._faceEffect = 'none';
+      await this._webrtc.setVideoFilterTrack(null).catch(() => {});
+      caToast(this.shadowRoot, 'Gesichtseffekt konnte im Browser nicht gestartet werden.', 'error');
+    }
+    this._renderFaceFxUi();
+  }
+
+  _renderFaceFxUi() {
+    if (this._broadcastSync('_renderFaceFxUi')) return;
+    const root = this.shadowRoot;
+    if (!root) return;
+    const more = root.getElementById('actionMore');
+    if (more) more.hidden = !this._moreOpen;
+    const btnMore = root.getElementById('btnMore');
+    if (btnMore) {
+      btnMore.outerHTML = this._moreBtnHtml();
+      const freshMore = root.getElementById('btnMore');
+      if (freshMore) freshMore.onclick = () => this._toggleMore();
+    }
+    this._swapCallButton('btnFaceFx', this._faceFxBtnHtml());
+    const oldTray = root.getElementById('faceFxTray');
+    if (oldTray) {
+      oldTray.outerHTML = this._faceFxTrayHtml();
+      this._bindFaceFxTray();
+    }
+  }
+
+  _bindFaceFxTray() {
+    const tray = this.shadowRoot && this.shadowRoot.getElementById('faceFxTray');
+    if (!tray) return;
+    tray.querySelectorAll('[data-fx]').forEach((btn) => {
+      btn.onclick = () => this._selectFaceFx(btn.dataset.fx);
+    });
+    const closeBtn = tray.querySelector('#btnCloseFaceFx');
+    if (closeBtn) closeBtn.onclick = () => this._toggleFaceFxTray(false);
   }
 
   // Chat button with a badge for messages that arrived while the chat was
@@ -8066,6 +8837,56 @@ class ChatAssistantCard extends HTMLElement {
             max-width: calc(100% - 12px);
           }
           .action-more[hidden] { display: none; }
+          .ca-facefx-tray {
+            position: absolute;
+            bottom: 76px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(15, 23, 42, 0.92);
+            backdrop-filter: blur(14px);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            border-radius: 22px;
+            padding: 6px 8px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            z-index: 12;
+            max-width: calc(100% - 16px);
+            overflow-x: auto;
+            scrollbar-width: none;
+            box-sizing: border-box;
+          }
+          .ca-facefx-tray::-webkit-scrollbar { display: none; }
+          .ca-facefx-tray[hidden] { display: none; }
+          .ca-facefx-pill {
+            flex: 0 0 auto;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 2px;
+            min-width: 50px;
+            min-height: 46px;
+            padding: 4px 8px;
+            border-radius: 14px;
+            border: 1px solid transparent;
+            background: rgba(255, 255, 255, 0.08);
+            color: #fff;
+            cursor: pointer;
+            font: inherit;
+          }
+          .ca-facefx-pill span { font-size: 1.25rem; line-height: 1.1; }
+          .ca-facefx-pill small { font-size: 0.65rem; color: #e2e8f0; }
+          .ca-facefx-pill.on { background: var(--primary-color, #3b82f6); border-color: rgba(255,255,255,0.45); }
+          .ca-facefx-close {
+            flex: 0 0 auto;
+            width: 34px; height: 34px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.12);
+            color: #fff;
+            display: flex; align-items: center; justify-content: center;
+            border: none; cursor: pointer; padding: 0;
+          }
           @media (max-width: 480px) {
             .action-bar, .action-more { gap: 6px; padding: 6px 8px; }
           }
@@ -11118,8 +11939,10 @@ class ChatAssistantCard extends HTMLElement {
 
             <div class="subtitles-box" id="subtitlesContainer"></div>
 
+            ${this._faceFxTrayHtml()}
             <div class="action-more" id="actionMore"${this._moreOpen ? '' : ' hidden'}>
               ${this._devBtnHtml()}
+              ${this._faceFxBtnHtml()}
               ${this._txBtnHtml()}
               <button class="circle-btn" id="btnSnapshot" title="Schnappschuss aufnehmen & archivieren" aria-label="Schnappschuss aufnehmen & archivieren"><ha-icon icon="mdi:camera-iris"></ha-icon></button>
               ${!this._confHost && this._inviteableFriends().length ? `<button class="circle-btn" id="btnInviteFriend" title="Freund einladen" aria-label="Freund in die Konferenz einladen"><ha-icon icon="mdi:account-plus"></ha-icon></button>` : ''}
@@ -11173,8 +11996,10 @@ class ChatAssistantCard extends HTMLElement {
 
             <div class="subtitles-box" id="subtitlesContainer"></div>
 
+            ${this._call.mode === 'video' ? this._faceFxTrayHtml() : ''}
             <div class="action-more" id="actionMore"${this._moreOpen ? '' : ' hidden'}>
               ${this._devBtnHtml()}
+              ${this._call.mode === 'video' ? this._faceFxBtnHtml() : ''}
               ${this._txBtnHtml()}
               ${this._call.mode === 'video' ? `<button class="circle-btn" id="btnSnapshot" title="Schnappschuss aufnehmen & archivieren" aria-label="Schnappschuss aufnehmen & archivieren"><ha-icon icon="mdi:camera-iris"></ha-icon></button>` : ''}
             </div>
@@ -11226,6 +12051,9 @@ class ChatAssistantCard extends HTMLElement {
       if (flipBtn) flipBtn.onclick = () => this._flipCamera();
       const camBtn = this.shadowRoot.getElementById('btnCamera');
       if (camBtn) camBtn.onclick = () => this._toggleVideo();
+      const faceFxBtn = this.shadowRoot.getElementById('btnFaceFx');
+      if (faceFxBtn) faceFxBtn.onclick = () => this._toggleFaceFxTray();
+      this._bindFaceFxTray();
       const snapBtnCall = this.shadowRoot.getElementById('btnSnapshot');
       if (snapBtnCall) {
         snapBtnCall.onclick = () => {

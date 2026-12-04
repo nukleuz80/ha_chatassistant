@@ -134,7 +134,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Anrufe** | **Lautlos-Modus pro Station (ohne Klingelton/Ansage/Push-Ton) mit Dauer, auch für Nicht stören; Schalter + Dienst `chatassistant.set_quiet`** | Anrufe | – | ✅ Erledigt `v2.31.0` |
 | **P2 – Anrufe** | **Kontakte und Messenger-Chats stummschalten (8 h/1 Woche/immer), 🔕 in der Liste, pro Benutzer** | Anrufe/Messenger | `v2.35.5` | ✅ Erledigt `v2.35.5` |
 | **P3 – Anrufe** | **Hauskonferenz: Teilnehmer für mich leiser/stumm, Gastgeber „Alle anderen stummschalten“** | Konferenz | `v2.35.5` | ✅ Erledigt `v2.35.5` |
-| **P2 – Video** | **Gesichtseffekte für Kinder wie bei FaceTime (Masken, Rentiergeweih, Hüte, Brillen, folgen dem Kopf); lokal im Browser mit MediaPipe Face Landmarker, keine Cloud** | Idee 03.12. | – | 🔴 Offen |
+| **P2 – Video** | **Gesichtseffekte für Kinder wie bei FaceTime (Masken, Rentiergeweih, Hüte, Brillen, folgen dem Kopf); lokal im Browser mit MediaPipe Face Landmarker, keine Cloud** | Idee 03.12. | `v2.38.0` | ✅ Erledigt `v2.38.0` |
 | **P3 – Messenger** | **Nachrichtenarchiv in eigener SQLite-Datenbank (unbegrenzter Verlauf, Suche, WhatsApp-Export-Import)** | Vorschlag vom 03.12., noch nicht entschieden | – | 🔴 Offen |
 | **P3 – Messenger** | **Discord-Bot-Modul** | Eigenes Modul über einen Discord-Bot (Alternative zur Matrix-Bridge) | – | ✅ Erledigt `v2.19.0` |
 | **P3 – Alexa** | **Echo-Show-Unterstützung per Smart-Home-Skill** | Anrufbild über die Alexa-Kamera-Schnittstelle (WebRTC) auf den Echo Show, möglichst mit Sprechen über das Echo-Mikrofon; die Echo-Kamera selbst gibt Amazon nicht heraus. Vorher prüfen, ob eigene Skills Sprechen dürfen | – | ⏸️ Zurückgestellt |
