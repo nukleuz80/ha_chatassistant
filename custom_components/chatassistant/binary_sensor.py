@@ -95,6 +95,7 @@ class ChatAssistantRingingBinarySensor(BinarySensorEntity):
     _attr_has_entity_name = True
     _attr_translation_key = "ringing"
     _attr_icon = "mdi:phone-ring"
+    _unrecorded_attributes = frozenset({"ringing_stations"})
 
     def __init__(self, manager: SessionManager, entry_id: str) -> None:
         self._manager = manager

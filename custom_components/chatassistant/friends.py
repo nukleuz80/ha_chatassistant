@@ -24,6 +24,8 @@ from urllib.parse import urlparse
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
+from .privacy import ENC_PREFIX, UrlCipher, url_provider
+
 FRIENDS_STORE_KEY = "chatassistant.friends"
 FRIENDS_STORE_VERSION = 1
 FRIEND_STATION_PREFIX = "remote_f_"
@@ -88,7 +90,7 @@ def decode_invite(code: Any) -> dict[str, str] | None:
 def invite_qr(code: str) -> str | None:
     """The invite code as a QR picture (SVG data URL) for the phone camera (v2.16.0)."""
     try:
-        import segno  # noqa: PLC0415 - only needed for this picture
+        import segno
     except ImportError:
         return None
     return segno.make(code, error="m").svg_data_uri(scale=6, border=2, dark="#000", light="#fff")
@@ -114,12 +116,12 @@ class Friend:
         return f"{FRIEND_STATION_PREFIX}{self.friend_id}"
 
     def public(self) -> dict[str, Any]:
-        """Description for the card, without the secret."""
+        """Description for the card, without the secret or cleartext URL."""
         return {
             "friend_id": self.friend_id,
             "station_id": self.station_id,
             "name": self.name,
-            "url": self.url,
+            "provider": url_provider(self.url) if self.kind == "ha" else None,
             "shared": self.owner is None,
             "created": self.created,
             "last_talked": self.last_talked,
@@ -136,25 +138,41 @@ class FriendStore:
         self._store: Store[dict[str, Any]] = Store(
             hass, FRIENDS_STORE_VERSION, FRIENDS_STORE_KEY, private=True
         )
+        self._cipher = UrlCipher(hass)
         self.friends: dict[str, Friend] = {}
         self._invites: list[dict[str, Any]] = []
 
     async def async_load(self) -> None:
-        """Read the stored friends."""
+        """Read the stored friends and encrypt legacy plaintext URLs at rest."""
+        await self._cipher.async_load()
         data = await self._store.async_load() or {}
         self.friends = {}
+        migrated = False
         for raw in data.get("friends", []):
             try:
                 friend = Friend(**raw)
             except TypeError:
                 continue
+            if friend.kind == "ha" and friend.url:
+                if friend.url.startswith(ENC_PREFIX):
+                    friend.url = self._cipher.decrypt(friend.url)
+                else:
+                    migrated = True
             self.friends[friend.friend_id] = friend
         self._invites = list(data.get("invites", []))
         self._drop_expired()
+        if migrated:
+            self._save()
 
     def _data(self) -> dict[str, Any]:
+        serialized: list[dict[str, Any]] = []
+        for friend in self.friends.values():
+            item = asdict(friend)
+            if friend.kind == "ha" and friend.url:
+                item["url"] = self._cipher.encrypt(friend.url)
+            serialized.append(item)
         return {
-            "friends": [asdict(f) for f in self.friends.values()],
+            "friends": serialized,
             "invites": self._invites,
         }
 

@@ -27,6 +27,7 @@
 | 🤖 [Automationen & Beispiele](Automationen-und-Beispiele) | 🤖 [Automations & Examples](Automations-and-Examples) |
 | **Nachschlagen** | **Reference** |
 | 🎛️ [Einstellungen](Einstellungen) | 🎛️ [Settings](Settings) |
+| 🛡️ [Datenschutz & DSGVO](Datenschutz-und-DSGVO) | 🛡️ [Privacy & GDPR](Privacy-and-GDPR) |
 | 🛠️ [Dienste & Ereignisse](Dienste-und-Ereignisse) | 🛠️ [Services & Events](Services-and-Events) |
 | 🧩 [Entitäten & Speicher](Entitäten-und-Speicher) | 🧩 [Entities & Storage](Entities-and-Storage) |
 | **Hilfe** | **Help** |

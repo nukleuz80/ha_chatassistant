@@ -1,8 +1,8 @@
 """Data models for ChatAssistant."""
 from __future__ import annotations
 
-import time
 from dataclasses import asdict, dataclass
+import time
 from typing import Any
 
 from homeassistant.components import websocket_api
@@ -53,7 +53,6 @@ class StationInfo:
             "current_peer_id": self.current_peer_id,
             "last_seen": self.last_seen or time.time(),
             "is_remote": self.is_remote,
-            "remote_url": self.remote_url,
             "remote_provider": self.remote_provider,
             "dnd": self.dnd,
             "conference_id": self.conference_id,

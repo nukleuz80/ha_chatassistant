@@ -1,0 +1,106 @@
+# 🛡️ Datenschutzrichtlinie (DSGVO) – ChatAssistant
+
+**Stand:** 2026-12-04 · **Version:** `v2.35.0`
+
+Diese Datenschutzrichtlinie beschreibt detailliert, welche personenbezogenen Daten **ChatAssistant** in Home Assistant verarbeitet, zu welchen Zwecken und auf welcher Rechtsgrundlage dies geschieht, wie externe Verbindungen (Nabu Casa, Cloudflare Tunnel, Tailscale, STUN/TURN, Messenger, KI) technisch abgesichert sind und welche Rechte Betroffene nach der Datenschutz-Grundverordnung (**EU-DSGVO**) haben.
+
+---
+
+## 1. Verantwortlichkeit & Betriebsmodell (Art. 4 Nr. 7 DSGVO)
+
+**ChatAssistant** ist eine selbst gehostete Open-Source-Erweiterung für Home Assistant.
+* **Verantwortlicher** im Sinne der DSGVO ist stets die Betreiberin bzw. der Betreiber der jeweiligen Home-Assistant-Instanz (Haushalt / Administrator).
+* **Keine Entwickler-Telemetrie:** Das Projekt überträgt keinerlei Nutzungs-, Diagnose- oder Analysedaten an die Entwickler oder an zentrale ChatAssistant-Server.
+* Alle Konfigurations-, Protokoll-, Schnappschuss- und Verlaufsdaten verbleiben lokal auf dem System der betreibenden Home-Assistant-Instanz, sofern nicht ausdrücklich optionale Drittanbieterdienste aktiviert werden.
+
+---
+
+## 2. Grundsätze der Datenverarbeitung (Art. 5 & Art. 25 DSGVO)
+
+ChatAssistant folgt den Prinzipien **Privacy by Design** und **Privacy by Default**:
+
+1. **Ende-zu-Ende-Verschlüsselung (P2P-Medien):** Audio- und Videoströme bei lokalen Anrufen, Hauskonferenzen, Freundes-Anrufen und Raum-Code-Verbindungen werden direkt zwischen den Endgeräten über **WebRTC (DTLS-SRTP)** verschlüsselt übertragen. Home Assistant dient ausschließlich der Signalisierung.
+2. **URL-Verschleierung & Log-Hygiene:**
+   * Externe Zugangs-URLs (**Nabu Casa** `*.ui.nabu.casa`, **Cloudflare Tunnel**, **Tailscale** `*.ts.net` / `100.64.0.0/10`, DuckDNS, eigene Domains) werden ausschließlich dort verwendet, wo sie für den Verbindungsaufbau technisch unerlässlich sind (ausgehende HTTPS-Signalisierung im Arbeitsspeicher).
+   * In sämtlichen Protokollen/Logs (`_LOGGER`) sowie Fehler- und Exception-Meldungen werden URLs, Hostnamen, Tailnet-IPs, Einladungscodes und Authentifizierungsschlüssel automatisch durch nicht umkehrbare Kurz-Hashes maskiert (z. B. `[nabu_casa#a3f8c1]`, `[tailscale#7b2e04]`).
+   * Gespeicherte Freundes-URLs werden im privaten Speicher (`.storage/chatassistant.friends`) verschlüsselt abgelegt (`enc:v1:…` via lokalem Schlüssel in `.storage/chatassistant.privacy_key`).
+   * Freundes- und Stations-URLs werden **nicht** in Home-Assistant-Entitäten (`sensor.*`), nicht in der Recorder-Datenbank und nicht in der WebSocket-Liste für Dashboard-Karten ausgegeben.
+   * `sender_nabu_url` wird bei Freundes- und Routine-Signalen (`ping`, `ice_candidate`, `chat_message`, `mute_state`, `transcription` usw.) nicht mitgesendet.
+   * Die Übersicht *„Deine Adressen“* (`chatassistant/my_addresses`) sowie die eigene externe URL (`my_nabu_url`) stehen ausschließlich Home-Assistant-Administratoren zur Verfügung.
+3. **Schutz gegen Missbrauch (Art. 32 DSGVO):**
+   * Jede Freundschaft verwendet ein eigenes 256-Bit-Geheimnis (`secrets.token_urlsafe`), geprüft in konstanter Zeit (`secrets.compare_digest`).
+   * Der unauthentifizierte Signalisierungs-Endpunkt `/api/chatassistant/remote_signal` nutzt ein IP-basiertes Rate-Limiting (HTTP `429`), bindet Home Assistants `process_wrong_login` (IP-Ban) ein und gibt bei Fehlern keine internen Konfigurationsdetails preis.
+4. **Beidseitige Zustimmung (*Mutual Consent*):** Kamera/Mikrofon sowie Live-Untertitel/Mitschriften (`CC`) werden erst nach aktiver Zustimmung der Gegenseite aktiviert.
+
+---
+
+## 3. Verarbeitungszwecke, Datenkategorien & Rechtsgrundlagen (Art. 6 DSGVO)
+
+| Verarbeitungsbereich | Verarbeitete Daten | Zweck | Rechtsgrundlage |
+| :--- | :--- | :--- | :--- |
+| **Lokale Gegensprechanlage & Hauskonferenz** | Stations-ID, Gerätename, optional Benutzername, Status (`idle`/`dnd`/`ringing`/`connected`), WebRTC-SDP/ICE-Kandidaten, In-Call-Text/Medien | Echtzeit-Kommunikation im Haushalt | Art. 6 Abs. 1 lit. b / f (Nutzung der Hauskommunikation) bzw. lit. a (Einwilligung bei Kamera/Mikrofon) |
+| **Freunde (HA ↔ HA)** | Freundesname, verschlüsselte Ziel-URL, 256-Bit-Geheimnis, `last_talked`, optional Erreichbarkeitsstatus | Verschlüsselte Signalisierung zwischen zwei berechtigten HA-Haushalten | Art. 6 Abs. 1 lit. a (Einwilligung durch Einladungsaustausch) |
+| **Anonymer Raum-Code** | Temporäre Raum-ID / Peer-ID, WebRTC-SDP/ICE | Kommunikation ohne Austausch von HA-URLs oder Portfreigaben | Art. 6 Abs. 1 lit. a (aktive Teilnahme am Raum) |
+| **Besucher-Schnappschüsse** | JPEG-Standbild aus dem Videostream | Nachweis verpasster/angenommener Türklingel-Kontakte | Art. 6 Abs. 1 lit. f (berechtigtes Interesse Haussicherheit) bzw. lit. a |
+| **Live-Transkription & Protokolle (`CC`)** | Gesprochene/erkannte Textzeilen, Zeitstempel, Teilnehmernamen | Barrierefreiheit, Gesprächsnotiz und optionale KI-Zusammenfassung | Art. 6 Abs. 1 lit. a (**explizite beidseitige Zustimmung**) |
+| **Anrufbuch & Statistik** | Teilnehmer, Richtung, Status, Start-/Endzeit, Gesprächsdauer | Übersicht über verpasste/geführte Anrufe im Haushalt | Art. 6 Abs. 1 lit. f / a |
+| **FRITZ!Box-Festnetz & Telefonbuch** | Rufnummern, Anrufrichtung, Telefonbuch-Kontaktnamen | Führen von Festnetzanrufen und Anzeige bekannter Anrufer | Art. 6 Abs. 1 lit. b / f |
+| **Messenger-Module** | Konto-/Bot-Sitzungsdaten, Chat-IDs, Nachrichten, Medien, optionale Zähler | Integration eigener Messenger-Konten im Admin-Dashboard | Art. 6 Abs. 1 lit. a (bewusste Aktivierung und Anmeldung) |
+
+---
+
+## 4. Externe Dienste, Empfänger & Drittlandtransfer (Art. 13 Abs. 1 lit. e, Art. 44 ff. DSGVO)
+
+Abhängig von der Konfiguration können folgende externe Dienste eingebunden sein:
+
+1. **Fernzugriff / Tunnel (vom Betreiber gewählt):**
+   * **Home Assistant Cloud (Nabu Casa):** Weiterleitung der Signalisierung über HTTPS; bei aktivem Nabu Casa stellt Home Assistant ggf. auch Cloudflare TURN-Relays bereit.
+   * **Cloudflare Tunnel / Zero Trust:** Signalisierung über Cloudflare Edge (inkl. optionaler Service Tokens `CF-Access-Client-Id` / `CF-Access-Client-Secret`).
+   * **Tailscale (Tailnet / Funnel):** Direktes Mesh-VPN (WireGuard) bzw. optionaler Funnel-Endpunkt.
+2. **WebRTC ICE / STUN / TURN:**
+   * **STUN/TURN-Server sehen die öffentliche IP-Adresse** der verbindenden Endgeräte (IP-Adressen sind personenbezogene Daten).
+   * Bei Verwendung von `stun:stun.l.google.com:19302` (Google LLC, USA) oder `stun:stun.cloudflare.com:3478` (Cloudflare) erfolgt eine Anfrage an externe Server (Drittlandbezug USA, ggf. EU-US Data Privacy Framework).
+   * Für maximale Datensparsamkeit empfiehlt sich der Betrieb eines eigenen **`coturn`**-Servers (mit zeitlich auf 12 Stunden begrenzten `use-auth-secret`-Zugangsdaten) und die Deaktivierung externer STUN-Server für lokale Gespräche.
+3. **Anonymer Raum-Code (`0.peerjs.com`):**
+   * Bei Nutzung des Raum-Codes werden Peer-IDs und Verbindungs-Metadaten (inkl. IP-Adresse) ausschließlich für den Signalisierungs-Handshake über den öffentlichen Broker `wss://0.peerjs.com/peerjs` ausgetauscht. Mediendaten fließen weiterhin direkt P2P.
+4. **Spracherkennung (STT) & KI-Zusammenfassung:**
+   * Bei Nutzung lokaler Engines (z. B. **Whisper**, **Ollama**) verlassen keine Sprach- oder Textdaten das Heimnetz.
+   * Bei Auswahl Cloud-basierter Assistenten (z. B. Home Assistant Cloud STT, Google AI, OpenAI) werden Audio bzw. Transkripte an den jeweiligen Anbieter übermittelt.
+5. **Benachrichtigungen & Echo-Ansagen:**
+   * **Mobile Push:** Übermittlung von Benachrichtigungstexten (und ggf. signierten Snapshot-Pfaden) über die Home Assistant Companion App (Apple APNs / Google FCM).
+   * **Alexa Echo-Ansagen:** Über `alexa_media` werden Ansagetexte (inkl. konfigurierter Platzhalter wie Anrufername) an Amazon-Server gesendet.
+6. **Messenger-Module & Türklingel-Bridges:**
+   * Telegram (MTProto / `telegram_bot`), WhatsApp (lokales WAHA-Gateway zu WhatsApp-Servern), Signal (lokaler `signal-cli`-Container zu Signal-Servern), Matrix (konfigurierter Homeserver) und Discord (Discord Gateway/API).
+
+---
+
+## 5. Speicherorte, Speicherdauer & Löschung (Art. 5 Abs. 1 lit. e, Art. 17 DSGVO)
+
+| Datenbestand | Speicherort | Umfang / Begrenzung | Sichtbarkeit |
+| :--- | :--- | :--- | :--- |
+| **Freunde & Einladungen** | `.storage/chatassistant.friends` + `.storage/chatassistant.privacy_key` | Max. 100 Freunde; URLs verschlüsselt (`enc:v1:…`); Einladungen 24 h TTL | Persönliche Freunde nur für Besitzer; gemeinsame für Haushalt (ohne URL/Secret) |
+| **Besucher-Schnappschüsse** | `/config/chatassistant/snapshots/` | Max. 50 Dateien; nicht öffentlich in `/www/`, Abruf nur angemeldet | Haushaltsbenutzer (Löschung per WS/Admin) |
+| **Gesprächsprotokolle** | `/config/chatassistant/transcripts/` + `.storage/chatassistant.transcript_index` | Max. 200 Dateien | Nur beteiligte Stationen / Admins |
+| **Sprachnachrichten-Abschriften** | `.storage/chatassistant.transcripts` | Max. 3.000 Einträge (Cache) | Nur Admins (Messenger-Reiter) |
+| **Anruf-Medien (Chat)** | `/config/chatassistant/call_media/` | Automatische Löschung nach **24 Stunden** | Nur angemeldete Benutzer mit unerratbarer ID |
+| **Anrufbuch** | `.storage/chatassistant.call_log` | Max. 10.000 Einträge; konfigurierbare Aufbewahrungsfrist | Konfigurierbar (`own` / `all`); Löschung durch Admin |
+| **Messenger-Verlauf / Sessions** | `.storage/chatassistant.telegram_session`, `.matrix_session`, `.discord_session`, `.signal_history`, `.scheduled` | Signal-Cache max. 500 Nachrichten / 300 Chats | Ausschließlich Home-Assistant-Administratoren |
+| **Lautlos-Status** | `.storage/chatassistant.quiet` | Stationen ohne Aktivität > 30 Tage werden vergessen | Haushalt |
+| **Browser-Speicher (Karte)** | `window.localStorage` (`chatassistant_*`) | Gerätename, lokale ID, Audio-Gerätewahl, lokaler Fallback-Verlauf | Nur jeweiliges Endgerät |
+
+---
+
+## 6. Rechte der betroffenen Personen (Art. 15–21 DSGVO)
+
+* **Auskunftsrecht (Art. 15):** Betroffene können beim Administrator Auskunft über ihre gespeicherten Stationen, Anrufdatensätze, Protokolle und persönlichen Freunde verlangen.
+* **Berichtigung & Löschung (Art. 16, 17):** Einzelne Schnappschüsse und Gesprächsprotokolle sowie das gesamte Anrufbuch lassen sich direkt über die Karte bzw. WebSocket-Befehle löschen; das Entfernen eines Freundes löscht die Verbindung auf beiden Seiten.
+* **Widerruf von Einwilligungen (Art. 7 Abs. 3):** Kamera/Mikrofon lassen sich jederzeit stummschalten/beenden; Live-Transkriptionen (`CC`) können jederzeit durch Klick auf Stopp beendet werden; Messenger-Sitzungen lassen sich in den Optionen abmelden und löschen.
+
+---
+
+## 7. Empfehlungen für einen maximal datensparsamen Betrieb
+
+1. **Freunde ohne Klartext-Austausch:** Für höchste Anonymität den **anonymen Raum-Code** nutzen (kein Austausch von Instanz-URLs).
+2. **Lokale Verarbeitung bevorzugen:** Für Transkription und KI-Zusammenfassung lokale Engines (z. B. Whisper + Ollama) statt Cloud-Anbietern wählen.
+3. **Eigener TURN-Server:** Für Fernanrufe hinter CGNAT einen eigenen `coturn` mit `turn_secret` betreiben.
+4. **HA-Sicherheit aktivieren:** In Home Assistant `http: ip_ban_enabled: true` aktivieren, um Brute-Force-Versuche automatisch dauerhaft zu sperren.

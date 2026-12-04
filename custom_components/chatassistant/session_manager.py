@@ -114,6 +114,7 @@ from .friends import FRIEND_STATION_PREFIX, Friend, FriendStore
 from .models import CallSession, StationInfo
 from .notify_channels import NotifyChannelsMixin
 from .phonebook import login_from_options
+from .privacy import mask_url, redact_sensitive_text
 from .push import SILENT_PUSH, PushNotifier
 from .quiet import QuietStore
 from .telephony import PhoneManager
@@ -1017,11 +1018,18 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         body = {
             "action": action,
             "secret": secret,
-            "sender_nabu_url": self.get_my_nabu_url(),
             "remote_provider": self.remote_provider,
             **payload,
         }
+        # Only legacy non-friend pairing ever falls back to sender_nabu_url on call_offer
+        if (
+            action == "call_offer"
+            and not self.asymmetric_reverse
+            and self.friends.by_url(url_base) is None
+        ):
+            body["sender_nabu_url"] = self.get_my_nabu_url()
 
+        masked_target = mask_url(url_base)
         session = async_get_clientsession(self.hass)
         try:
             async with session.post(
@@ -1030,12 +1038,12 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 if resp.status == 200:
                     return await resp.json()
                 if resp.status == 401:
-                    log("Remote signal '%s' to %s was refused (401)", action, endpoint)
+                    log("Remote signal '%s' to %s was refused (401)", action, masked_target)
                     return {"status": "unauthorized"}
                 log(
                     "Remote signal '%s' to %s returned HTTP %d",
                     action,
-                    endpoint,
+                    masked_target,
                     resp.status,
                 )
                 # 502/530 from Cloudflare or Nabu Casa: the partner is offline,
@@ -1043,19 +1051,22 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 if self.asymmetric_reverse and queueable:
                     self._queue_partner_signal(action, payload)
         except Exception as err:  # noqa: BLE001 - network errors of any kind
+            safe_err = redact_sensitive_text(str(err)) or type(err).__name__
             if action == "poll_signals":
                 # The poll loop retries every few seconds; log only on state change
                 if self._poll_partner_online:
                     _LOGGER.warning(
-                        "Remote partner %s unreachable for polling: %s", endpoint, err
+                        "Remote partner %s unreachable for polling: %s",
+                        masked_target,
+                        safe_err,
                     )
                 self._poll_partner_online = False
                 return None
             log(
                 "Failed to send remote signal '%s' to %s: %s",
                 action,
-                endpoint,
-                err,
+                masked_target,
+                safe_err,
             )
             if self.asymmetric_reverse and queueable:
                 self._queue_partner_signal(action, payload)
@@ -2654,7 +2665,6 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 {"urls": "stun:stun.cloudflare.com:3478"},
             ]
         )
-        return servers
         return servers
 
     async def _async_asymmetric_poll_loop(self) -> None:

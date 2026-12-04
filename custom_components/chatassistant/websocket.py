@@ -348,7 +348,9 @@ async def ws_register_station(
             "station_id": station_id,
             "my_label": manager.get_station(station_id).label,
             "stations": manager.list_stations(user.id if user is not None else None),
-            "my_nabu_url": manager.get_my_nabu_url(),
+            "my_nabu_url": manager.get_my_nabu_url()
+            if (user is not None and user.is_admin)
+            else "",
             "remote_enabled": manager.remote_enabled,
             "remote_name": manager.remote_name,
             "remote_provider": manager.remote_provider,
@@ -668,6 +670,7 @@ async def ws_transcript_consent(
 
 
 @websocket_api.websocket_command({vol.Required("type"): "chatassistant/my_addresses"})
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_my_addresses(
     hass: HomeAssistant,

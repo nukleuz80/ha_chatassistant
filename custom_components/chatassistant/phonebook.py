@@ -28,6 +28,7 @@ from .const import (
     CONF_PHONEBOOK_USER,
     DEFAULT_TR064_PORT,
 )
+from .privacy import mask_host, redact_sensitive_text
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -205,7 +206,11 @@ class Phonebook:
             contacts = await self._hass.async_add_executor_job(read_phonebooks, login)
         except Exception as err:  # noqa: BLE001 - fritzconnection raises many kinds
             self.error = type(err).__name__
-            _LOGGER.warning("FRITZ!Box-Telefonbuch nicht lesbar (%s): %s", login.host, err)
+            _LOGGER.warning(
+                "FRITZ!Box-Telefonbuch nicht lesbar (%s): %s",
+                mask_host(login.host),
+                redact_sensitive_text(str(err)) or self.error,
+            )
             self._notify()
             return False
         if login != self._login:
@@ -266,7 +271,10 @@ async def async_test_login(hass: HomeAssistant, login: FritzLogin) -> str | None
         await hass.async_add_executor_job(read_phonebooks, login)
     except Exception as err:  # noqa: BLE001
         name = type(err).__name__
-        _LOGGER.debug("Telefonbuch-Test fehlgeschlagen: %s", err)
+        _LOGGER.debug(
+            "Telefonbuch-Test fehlgeschlagen: %s",
+            redact_sensitive_text(str(err)) or name,
+        )
         if "Auth" in name or "Permission" in name or "401" in str(err):
             return "phonebook_auth"
         return "phonebook_failed"

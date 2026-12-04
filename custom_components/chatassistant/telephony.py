@@ -23,6 +23,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from .const import DOMAIN, MODE_AUDIO, SIGNAL_PHONE_UPDATED
 from .phonebook import Phonebook
+from .privacy import mask_host, redact_sensitive_text
 
 if TYPE_CHECKING:
     from .session_manager import SessionManager
@@ -136,7 +137,12 @@ class AmiClient:
                 delay = RECONNECT_MAX
             except (OSError, ConnectionError, asyncio.IncompleteReadError, TimeoutError) as err:
                 self.error = "unreachable"
-                _LOGGER.debug("Telefon-App nicht erreichbar (%s:%s): %s", self.host, self.port, err)
+                _LOGGER.debug(
+                    "Telefon-App nicht erreichbar (%s:%s): %s",
+                    mask_host(self.host),
+                    self.port,
+                    redact_sensitive_text(str(err)) or type(err).__name__,
+                )
             finally:
                 self._close()
             await asyncio.sleep(delay)

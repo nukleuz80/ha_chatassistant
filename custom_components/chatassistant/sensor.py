@@ -123,6 +123,7 @@ class ChatAssistantOnlineStationsSensor(ChatAssistantBaseSensor):
     _attr_translation_key = "online_stations"
     _attr_icon = "mdi:tablet-dashboard"
     _attr_state_class = SensorStateClass.MEASUREMENT
+    _unrecorded_attributes = frozenset({"stations", "station_names"})
 
     def __init__(self, manager: SessionManager, entry_id: str) -> None:
         super().__init__(manager, entry_id)

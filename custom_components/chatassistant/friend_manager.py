@@ -26,6 +26,7 @@ from .friends import (
     encode_invite,
 )
 from .models import StationInfo
+from .privacy import redact_sensitive_text
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -154,7 +155,10 @@ class FriendsMixin:
                 if resp.status == 200:
                     result = await resp.json()
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
-            _LOGGER.warning("Friend invite could not be redeemed: %s", err)
+            _LOGGER.warning(
+                "Friend invite could not be redeemed: %s",
+                redact_sensitive_text(str(err)) or type(err).__name__,
+            )
             raise HomeAssistantError("unreachable") from err
         secret = result.get("secret") if isinstance(result, dict) else None
         if not isinstance(secret, str) or not 32 <= len(secret) <= 200:

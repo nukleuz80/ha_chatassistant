@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.34.2
+ * Version: 2.35.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.34.2';
+const CA_VERSION = '2.35.0';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -8447,6 +8447,7 @@ class ChatAssistantCard extends HTMLElement {
   // Nabu Casa, Tailscale, Cloudflare, DuckDNS … of this Home Assistant. Only
   // its own users see them; nothing goes to partners or friends.
   _myAddressesHtml() {
+    if (!this._hass || !this._hass.user || !this._hass.user.is_admin) return '';
     if (this._myAddresses === undefined || this._myAddresses === null) this._loadMyAddresses();
     const KIND = {
       nabu_casa: ['mdi:cloud-outline', 'Nabu Casa'],
@@ -8481,13 +8482,16 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   async _loadMyAddresses() {
+    if (!this._hass || !this._hass.user || !this._hass.user.is_admin) return;
     if (this._myAddressesLoading || !this._hass || !this._hass.connection) return;
     this._myAddressesLoading = true;
     try {
       const res = await this._hass.connection.sendMessagePromise({ type: 'chatassistant/my_addresses' });
       this._myAddresses = (res && res.addresses) || [];
     } catch (err) {
-      console.warn('[ChatAssistant] Addresses not available:', err);
+      if (!err || err.code !== 'unauthorized') {
+        console.warn('[ChatAssistant] Addresses not available');
+      }
       this._myAddresses = this._myNabuUrl ? [{ kind: 'nabu_casa', source: '', url: this._myNabuUrl }] : [];
     } finally {
       this._myAddressesLoading = false;
@@ -12017,7 +12021,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.34.2 geladen ',
+    '%c CHATASSISTANT %c v2.35.0 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.35.0] - 2026-12-04
+
+### 🛡️ GDPR Privacy Policy, URL Obfuscation & Log Hygiene
+* **GDPR Privacy Policy:** Comprehensive privacy policy added in English ([PRIVACY.md](PRIVACY.md)), German ([PRIVACY_de.md](PRIVACY_de.md)), and the wiki (*Privacy & GDPR*).
+* **URL Obfuscation in Logs & Exceptions:** External URLs (Nabu Casa `*.ui.nabu.casa`, Cloudflare Tunnels, Tailscale `*.ts.net` / `100.64.0.0/10`, DuckDNS, custom domains), invite codes, and auth headers are automatically masked with non-reversible short hashes (`[nabu_casa#…]`, `[tailscale#…]`) across all logs and exception texts.
+* **Encrypted Storage & No Cleartext URLs in Sensors/Lists:** Saved friend URLs are encrypted at rest inside `.storage/chatassistant.friends` (`enc:v1:…`; existing entries migrate automatically on load). `remote_url` and `url` were removed from `StationInfo.to_dict()`, `Friend.public()`, WebSocket payloads, and Home Assistant sensors; `stations` and `ringing_stations` are excluded from Recorder history.
+* **Minimized Signaling & Admin Restriction:** `sender_nabu_url` is no longer attached to friend or routine signals. *"Your addresses"* (`chatassistant/my_addresses`) and `my_nabu_url` are restricted to administrators.
+* **Endpoint Hardening:** `/api/chatassistant/remote_signal` enforces per-IP sliding-window rate limiting (HTTP `429`) and uniform error responses without leaking internal configuration state.
+
+---
+
 ## [2.34.2] - 2026-12-04
 
 ### 🐛 Calls with friends: transcript also when the other side hangs up

@@ -19,6 +19,7 @@
 
 **Nachschlagen**
 - [Einstellungen](Einstellungen)
+- [Datenschutz & DSGVO](Datenschutz-und-DSGVO)
 - [Dienste & Ereignisse](Dienste-und-Ereignisse)
 - [Entitäten & Speicher](Entitäten-und-Speicher)
 
@@ -46,6 +47,7 @@
 
 **Reference**
 - [Settings](Settings)
+- [Privacy & GDPR](Privacy-and-GDPR)
 - [Services & Events](Services-and-Events)
 - [Entities & Storage](Entities-and-Storage)
 

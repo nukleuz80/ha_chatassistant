@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import asyncio
+from collections import defaultdict, deque
 import logging
 from pathlib import Path
 import re
 import secrets
+import time
 from typing import TYPE_CHECKING, Any
 from urllib.parse import unquote
 
@@ -63,6 +65,53 @@ _PROVIDERS = (
 )
 _URL_RE = re.compile(r"^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$")
 
+_RATE_FAIL_WINDOW = 60.0
+_RATE_FAIL_MAX = 30
+_RATE_BURST_WINDOW = 10.0
+_RATE_BURST_MAX = 120
+
+
+class _RemoteRateLimiter:
+    """Sliding-window per-IP throttle for the unauthenticated remote endpoint."""
+
+    def __init__(self) -> None:
+        self._failures: dict[str, deque[float]] = defaultdict(deque)
+        self._burst: dict[str, deque[float]] = defaultdict(deque)
+
+    @staticmethod
+    def _prune(bucket: deque[float], now: float, window: float) -> None:
+        cutoff = now - window
+        while bucket and bucket[0] < cutoff:
+            bucket.popleft()
+
+    def allow(self, ip: str, now: float | None = None) -> bool:
+        """Return False when the IP exceeded failure or burst limits."""
+        stamp = now if now is not None else time.monotonic()
+        fails = self._failures.get(ip)
+        if fails is not None:
+            self._prune(fails, stamp, _RATE_FAIL_WINDOW)
+            if len(fails) >= _RATE_FAIL_MAX:
+                return False
+            if not fails:
+                self._failures.pop(ip, None)
+        burst = self._burst[ip]
+        self._prune(burst, stamp, _RATE_BURST_WINDOW)
+        if len(burst) >= _RATE_BURST_MAX:
+            return False
+        burst.append(stamp)
+        return True
+
+    def record_failure(self, ip: str, now: float | None = None) -> None:
+        """Count a failed auth/invite attempt against the IP."""
+        stamp = now if now is not None else time.monotonic()
+        fails = self._failures[ip]
+        self._prune(fails, stamp, _RATE_FAIL_WINDOW)
+        fails.append(stamp)
+        if len(self._failures) > 2048:
+            self._failures.clear()
+        if len(self._burst) > 2048:
+            self._burst.clear()
+
 
 def _sanitize_remote_payload(data: dict[str, Any]) -> dict[str, Any]:
     """Drop or trim untrusted fields before they reach the dashboards."""
@@ -106,9 +155,17 @@ class ChatAssistantRemoteSignalView(HomeAssistantView):
         """Initialize the view."""
         self.hass = hass
         self.manager = manager
+        self._limiter = _RemoteRateLimiter()
 
     async def post(self, request: web.Request) -> web.Response:
         """Handle a signal from the configured partner or from a friend."""
+        client_ip = request.remote or "unknown"
+        if not self._limiter.allow(client_ip):
+            _LOGGER.warning("ChatAssistant remote signal rate-limited")
+            return web.json_response(
+                {"error": "rate_limited", "message": "Too many requests"},
+                status=429,
+            )
         try:
             data = await request.json()
         except ValueError:
@@ -126,9 +183,10 @@ class ChatAssistantRemoteSignalView(HomeAssistantView):
             answer = self.manager.handle_friend_request(data)
             if answer is None:
                 _LOGGER.warning("ChatAssistant friend request rejected: unknown or expired invite")
+                self._limiter.record_failure(client_ip)
                 await process_wrong_login(request)
                 return web.json_response(
-                    {"error": "unauthorized", "message": "Invalid or expired invite"},
+                    {"error": "unauthorized", "message": "Unauthorized"},
                     status=401,
                 )
             return web.json_response(answer)
@@ -143,7 +201,7 @@ class ChatAssistantRemoteSignalView(HomeAssistantView):
             if not self.manager.remote_enabled or not configured_secret:
                 if not provided:
                     return web.json_response(
-                        {"error": "not_configured", "message": "Remote pairing is disabled"},
+                        {"error": "unauthorized", "message": "Unauthorized"},
                         status=403,
                     )
                 configured_secret = ""
@@ -154,7 +212,7 @@ class ChatAssistantRemoteSignalView(HomeAssistantView):
                     _MIN_SECRET_LENGTH,
                 )
                 return web.json_response(
-                    {"error": "weak_secret", "message": "Shared secret too short"},
+                    {"error": "unauthorized", "message": "Unauthorized"},
                     status=403,
                 )
             if not configured_secret or not secrets.compare_digest(
@@ -163,10 +221,11 @@ class ChatAssistantRemoteSignalView(HomeAssistantView):
                 _LOGGER.warning(
                     "ChatAssistant remote signaling rejected: invalid shared secret"
                 )
+                self._limiter.record_failure(client_ip)
                 # Counts towards Home Assistant's IP ban (http: ip_ban_enabled)
                 await process_wrong_login(request)
                 return web.json_response(
-                    {"error": "unauthorized", "message": "Invalid authentication secret"},
+                    {"error": "unauthorized", "message": "Unauthorized"},
                     status=401,
                 )
 

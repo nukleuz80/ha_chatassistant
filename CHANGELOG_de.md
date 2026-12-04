@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.35.0] - 2026-12-04
+
+### 🛡️ DSGVO-Datenschutzrichtlinie, URL-Verschleierung & Log-Hygiene
+* **Datenschutzrichtlinie (DSGVO):** Vollständig ausgearbeitete Datenschutzrichtlinie auf Deutsch ([PRIVACY_de.md](PRIVACY_de.md)), Englisch ([PRIVACY.md](PRIVACY.md)) und im Wiki (*Datenschutz & DSGVO*).
+* **URL-Verschleierung in Logs & Exceptions:** Externe Adressen (Nabu Casa `*.ui.nabu.casa`, Cloudflare Tunnel, Tailscale `*.ts.net` / `100.64.0.0/10`, DuckDNS, eigene Domains) sowie Einladungscodes und Header-Geheimnisse werden in sämtlichen Log-Ausgaben und Fehlertexten automatisch durch nicht umkehrbare Kurz-Hashes maskiert (`[nabu_casa#…]`, `[tailscale#…]`).
+* **Verschlüsselte Ablage & keine Klartext-URLs in Sensoren/Listen:** Freundes-URLs werden im privaten Speicher `.storage/chatassistant.friends` verschlüsselt gespeichert (`enc:v1:…`; bestehende Einträge werden beim Laden automatisch migriert). `remote_url` und `url` wurden vollständig aus `StationInfo.to_dict()`, `Friend.public()`, den WebSocket-Listen und den Home-Assistant-Sensoren entfernt; `stations` und `ringing_stations` werden nicht mehr im Recorder historisiert.
+* **Minimierte Signalisierung & Admin-Schutz:** `sender_nabu_url` wird nicht mehr bei Freundes- oder Routine-Signalen mitgesendet. Die Übersicht *„Deine Adressen“* (`chatassistant/my_addresses`) sowie `my_nabu_url` sind auf Administratoren beschränkt.
+* **Endpunkt-Härtung:** `/api/chatassistant/remote_signal` begrenzt Fehlversuche und Abrufspitzen pro IP (HTTP `429`) und gibt einheitliche Fehlerantworten ohne Konfigurations-Details zurück.
+
+---
+
 ## [2.34.2] - 2026-12-04
 
 ### 🐛 Freundes-Anrufe: Protokoll auch beim Auflegen der Gegenseite

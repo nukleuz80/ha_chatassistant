@@ -43,10 +43,10 @@ def _content_pages() -> list[str]:
 
 
 def test_every_page_is_reachable() -> None:
-    """Home and the sidebar list each page, and both languages have 14."""
+    """Home and the sidebar list each page, and both languages have 15."""
     pages = _pages()
     content = _content_pages()
-    assert len(content) == 28
+    assert len(content) == 30
     for name in content:
         assert f"]({name})" in pages["Home"], name
         assert f"]({name})" in pages["_Sidebar"], name

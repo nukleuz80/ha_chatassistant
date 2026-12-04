@@ -1,0 +1,85 @@
+# 🛡️ Privacy Policy (GDPR) – ChatAssistant
+
+**Effective:** 2026-12-04 · **Version:** `v2.35.0`
+
+This Privacy Policy explains which personal data **ChatAssistant** processes inside Home Assistant, for which purposes and legal bases, how remote connections (Nabu Casa, Cloudflare Tunnel, Tailscale, STUN/TURN, messengers, AI) are protected, and which rights data subjects have under the **EU General Data Protection Regulation (GDPR)**.
+
+---
+
+## 1. Controller & Self-Hosted Architecture (Art. 4(7) GDPR)
+
+**ChatAssistant** is a self-hosted, open-source Home Assistant integration.
+* The **Controller** under GDPR is the operator/administrator of the respective Home Assistant instance.
+* **Zero developer telemetry:** ChatAssistant never sends usage statistics, analytics, or crash reports to the developers or any central ChatAssistant server.
+* All configuration, log, snapshot, transcript, and call-history data remain locally on the operator's Home Assistant instance unless optional third-party services are explicitly enabled.
+
+---
+
+## 2. Privacy Principles (Art. 5 & Art. 25 GDPR)
+
+ChatAssistant implements **Privacy by Design** and **Privacy by Default**:
+
+1. **End-to-End Encrypted Media (P2P):** Audio and video streams in local calls, house conferences, friend calls, and room-code calls are transmitted directly peer-to-peer using **WebRTC (DTLS-SRTP)**. Home Assistant only handles signaling.
+2. **URL Obfuscation & Log Hygiene:**
+   * External access URLs (**Nabu Casa** `*.ui.nabu.casa`, **Cloudflare Tunnel**, **Tailscale** `*.ts.net` / `100.64.0.0/10`, DuckDNS, custom domains) are used strictly in memory where functionally indispensable for establishing outbound HTTPS signaling connections.
+   * Across all logs (`_LOGGER`) and exception/error messages, URLs, sensitive hostnames, Tailnet IPs, invite codes, and authentication secrets are automatically redacted into non-reversible short hashes (e.g., `[nabu_casa#a3f8c1]`, `[tailscale#7b2e04]`).
+   * Saved friend URLs are encrypted at rest inside `.storage/chatassistant.friends` (`enc:v1:…` via a local key stored in `.storage/chatassistant.privacy_key`).
+   * Friend and remote partner URLs are **never** exposed in Home Assistant entities (`sensor.*`), never persisted to the Recorder database, and never sent in WebSocket station/friend lists to dashboard cards.
+   * `sender_nabu_url` is omitted from friend signals and routine signaling packets (`ping`, `ice_candidate`, `chat_message`, `mute_state`, `transcription`, etc.).
+   * The *"Your addresses"* lookup (`chatassistant/my_addresses`) and `my_nabu_url` are restricted exclusively to Home Assistant administrators.
+3. **Abuse Protection (Art. 32 GDPR):**
+   * Every friend connection uses a dedicated 256-bit secret (`secrets.token_urlsafe`) verified in constant time (`secrets.compare_digest`).
+   * The unauthenticated `/api/chatassistant/remote_signal` endpoint enforces per-IP sliding-window rate limiting (HTTP `429`), integrates Home Assistant's `process_wrong_login` IP ban counter, and returns uniform error responses without leaking internal configuration state.
+4. **Mutual Consent:** Camera, microphone, and live call transcription (`CC`) require explicit mutual consent from call participants.
+
+---
+
+## 3. Purposes, Data Categories & Legal Bases (Art. 6 GDPR)
+
+| Processing Activity | Data Categories | Purpose | Legal Basis |
+| :--- | :--- | :--- | :--- |
+| **Local Intercom & House Conference** | Station ID, device name, optional user name, state (`idle`/`dnd`/`ringing`/`connected`), WebRTC SDP/ICE, in-call chat/media | Real-time household communication | Art. 6(1)(b)/(f) (household communication) and Art. 6(1)(a) (consent for camera/mic) |
+| **Friends (HA ↔ HA)** | Friend display name, encrypted target URL, 256-bit secret, `last_talked`, optional reachability status | Encrypted signaling between two authorized HA instances | Art. 6(1)(a) (consent via invite exchange) |
+| **Anonymous Room Code** | Temporary room/peer ID, WebRTC SDP/ICE | Remote calls without sharing HA URLs or opening router ports | Art. 6(1)(a) (active participation in room) |
+| **Visitor Snapshots** | JPEG still image from video stream | Recording answered/missed doorbell visitors | Art. 6(1)(f) (legitimate home security interest) or Art. 6(1)(a) |
+| **Live Transcription & Transcripts (`CC`)** | Spoken/recognized text lines, timestamps, participant labels | Accessibility, call notes, optional AI summary | Art. 6(1)(a) (**explicit mutual consent**) |
+| **Call Log & Statistics** | Participants, direction, status, start/end timestamps, duration | Household call overview | Art. 6(1)(f)/(a) |
+| **FRITZ!Box Landline & Phonebook** | Phone numbers, call direction, phonebook contact names | Landline calling and caller identification | Art. 6(1)(b)/(f) |
+| **Messenger Modules** | Account/bot session tokens, chat IDs, messages, media, optional counters | Integrating user-owned messenger accounts for admins | Art. 6(1)(a) (explicit configuration & login) |
+
+---
+
+## 4. Third-Party Services & International Transfers (Art. 13(1)(e), Art. 44 ff. GDPR)
+
+Depending on configuration, the following external services may be involved:
+
+1. **Remote Access / Tunnels (operator-chosen):** Home Assistant Cloud (**Nabu Casa**), **Cloudflare Tunnel / Zero Trust**, or **Tailscale** (WireGuard mesh / Funnel).
+2. **WebRTC ICE / STUN / TURN:** STUN/TURN servers observe the public IP addresses of connecting browsers (IP addresses constitute personal data under GDPR). When using `stun:stun.l.google.com:19302` or `stun:stun.cloudflare.com:3478` (or Nabu Casa's Cloudflare TURN), requests traverse external infrastructure. Operators seeking full data sovereignty can deploy a self-hosted **`coturn`** server with 12-hour `use-auth-secret` credentials.
+3. **Anonymous Room Code (`0.peerjs.com`):** Only signaling metadata (peer/room IDs and IP addresses) pass through `wss://0.peerjs.com/peerjs`; media streams remain direct P2P.
+4. **Speech-to-Text (STT) & AI Summaries:** Local engines (e.g., **Whisper**, **Ollama**) keep all data on-premises; cloud STT/LLM integrations forward audio or text to the configured provider.
+5. **Notifications & Echo Announcements:** Companion App push uses Apple APNs / Google FCM; `alexa_media` announcements transmit announcement text (including caller names) to Amazon servers.
+6. **Messenger Modules & Doorbell Bridges:** Telegram, WhatsApp (via local WAHA gateway), Signal (via local `signal-cli` container), Matrix, and Discord communicate with their respective messaging networks.
+
+---
+
+## 5. Storage Locations, Retention & Deletion (Art. 5(1)(e), Art. 17 GDPR)
+
+| Dataset | Storage Location | Limits / Retention | Access Scope |
+| :--- | :--- | :--- | :--- |
+| **Friends & Invites** | `.storage/chatassistant.friends` + `.storage/chatassistant.privacy_key` | Max. 100 friends; URLs encrypted at rest (`enc:v1:…`); invites expire after 24 h | Personal friends: owner only; shared: household (no URL/secret exposed) |
+| **Visitor Snapshots** | `/config/chatassistant/snapshots/` | Max. 50 files; outside `/www/`, auth-protected | Authenticated HA users (deletable by admin) |
+| **Call Transcripts** | `/config/chatassistant/transcripts/` + `.storage/chatassistant.transcript_index` | Max. 200 files | Participating stations / admins |
+| **Voice Message Transcripts** | `.storage/chatassistant.transcripts` | Max. 3,000 cached entries | Admins only (messenger tab) |
+| **In-Call Media** | `/config/chatassistant/call_media/` | Auto-deleted after **24 hours** | Authenticated users via unguessable ID |
+| **Call Log** | `.storage/chatassistant.call_log` | Max. 10,000 records; configurable retention days | Configurable (`own` / `all`); admin clear |
+| **Messenger Sessions & History** | `.storage/chatassistant.telegram_session`, `.matrix_session`, `.discord_session`, `.signal_history`, `.scheduled` | Signal cache max. 500 messages / 300 chats | Home Assistant admins only |
+| **Quiet Mode** | `.storage/chatassistant.quiet` | Inactive stations pruned after 30 days | Household |
+| **Browser Storage (Card)** | `window.localStorage` (`chatassistant_*`) | Device name, local ID, audio device choices, fallback history | Local browser only |
+
+---
+
+## 6. Data Subject Rights (Art. 15–21 GDPR)
+
+* **Right of Access (Art. 15):** Users may request access to their stations, call records, transcripts, and personal friends from the instance administrator.
+* **Rectification & Erasure (Art. 16, 17):** Snapshots, transcripts, and call logs can be deleted via the UI/WebSocket commands; removing a friend deletes the pairing on both sides.
+* **Withdrawal of Consent (Art. 7(3)):** Camera/microphone and live transcription (`CC`) can be stopped at any time; messenger sessions can be logged out and purged in options.
