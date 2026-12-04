@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.35.0
+ * Version: 2.35.1
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.35.0';
+const CA_VERSION = '2.35.1';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -8197,25 +8197,36 @@ class ChatAssistantCard extends HTMLElement {
     try {
       if (what === 'invite') {
         const res = await this._hass.callWS({ type: 'chatassistant/friends/invite', shared });
+        const pinHint = res.pin ? `\n\nEinmal-PIN (am besten getrennt mitteilen): ${res.pin}` : '';
         const copy = await caDialog(root, {
           title: 'Einladungscode',
-          message: res.qr
+          message: (res.qr
             ? 'Dein Freund scannt den QR-Code in seiner ChatAssistant-Karte (Freunde → Hinzufügen → „QR-Code scannen“), oder du schickst ihm den Code, z. B. per Messenger.'
-            : 'Schick diesen Code deinem Freund (z. B. per Messenger). Er gibt ihn in seiner ChatAssistant-Karte unter Freunde → Hinzufügen → „Einladungscode eingeben“ ein.',
+            : 'Schick diesen Code deinem Freund (z. B. per Messenger). Er gibt ihn in seiner ChatAssistant-Karte unter Freunde → Hinzufügen → „Einladungscode eingeben“ ein.') + pinHint,
           image: res.qr && res.qr.startsWith('data:image/svg+xml') ? res.qr : null,
           pre: res.code,
-          confirmText: 'Kopieren',
+          confirmText: 'Code kopieren',
           cancelText: 'Schließen',
         });
         if (copy) await caCopy(root, res.code, 'Einladungscode');
       } else {
         const code = what === 'scan' ? await caScanQr(root) : await caDialog(root, {
           title: 'Einladungscode eingeben',
-          confirmText: 'Freund speichern',
-          input: { placeholder: 'CAF1.…' },
+          confirmText: 'Weiter',
+          input: { placeholder: 'CAF2.… (oder CAF1.…)' },
         });
         if (!code) return;
-        const res = await this._hass.callWS({ type: 'chatassistant/friends/accept', code, shared });
+        let pin;
+        if (String(code).trim().startsWith('CAF2.')) {
+          pin = await caDialog(root, {
+            title: 'Einmal-PIN eingeben',
+            message: 'Dieser Einladungscode schützt die Verbindungsadresse. Gib den 6-stelligen PIN deines Freundes ein:',
+            confirmText: 'Freund speichern',
+            input: { placeholder: '6-stelliger PIN' },
+          });
+          if (!pin) return;
+        }
+        const res = await this._hass.callWS({ type: 'chatassistant/friends/accept', code, shared, ...(pin ? { pin } : {}) });
         caToast(root, `${res.friend.name} ist jetzt dein Freund.`, 'success');
       }
     } catch (err) {
@@ -12021,7 +12032,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.35.0 geladen ',
+    '%c CHATASSISTANT %c v2.35.1 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

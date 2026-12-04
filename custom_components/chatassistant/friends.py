@@ -21,6 +21,9 @@ import time
 from typing import Any
 from urllib.parse import urlparse
 
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
@@ -30,7 +33,18 @@ FRIENDS_STORE_KEY = "chatassistant.friends"
 FRIENDS_STORE_VERSION = 1
 FRIEND_STATION_PREFIX = "remote_f_"
 INVITE_PREFIX = "CAF1."
+INVITE_PREFIX_V2 = "CAF2."
 INVITE_TTL = 24 * 3600
+_CAF2_AAD = b"CAF2"
+_CAF2_PBKDF2_ITERS = 100_000
+
+
+class InvitePinError(ValueError):
+    """Raised when a CAF2 invite requires or fails PIN decryption."""
+
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.code = code
 MAX_FRIENDS = 100
 MAX_PENDING_INVITES = 20
 NAME_MAX = 60
@@ -60,24 +74,44 @@ def _hash(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def generate_invite_pin() -> str:
+    """Return a 6-digit one-time PIN to protect a CAF2 invite code."""
+    return f"{secrets.randbelow(1_000_000):06d}"
+
+
+def _derive_invite_key(pin: str, salt: bytes) -> bytes:
+    return hashlib.pbkdf2_hmac(
+        "sha256",
+        pin.strip().encode("utf-8"),
+        salt,
+        _CAF2_PBKDF2_ITERS,
+        dklen=32,
+    )
+
+
 def encode_invite(url: str, token: str, name: str) -> str:
-    """Invite code to pass on (chat, mail, QR)."""
+    """Legacy unencrypted CAF1 invite code (kept for backwards compatibility)."""
     raw = json.dumps({"u": url, "t": token, "n": name}, separators=(",", ":"))
     return INVITE_PREFIX + base64.urlsafe_b64encode(raw.encode("utf-8")).decode().rstrip("=")
 
 
-def decode_invite(code: Any) -> dict[str, str] | None:
-    """Return url, token and name of an invite code, or None if malformed."""
-    if not isinstance(code, str):
-        return None
-    code = "".join(code.split())
-    if not code.startswith(INVITE_PREFIX) or len(code) > 1200:
-        return None
-    body = code[len(INVITE_PREFIX):]
-    try:
-        data = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
-    except (binascii.Error, ValueError, UnicodeDecodeError):
-        return None
+def encode_invite_v2(url: str, token: str, name: str, pin: str) -> str:
+    """PIN-encrypted CAF2 invite code; never exposes the URL without the PIN."""
+    raw = json.dumps({"u": url, "t": token, "n": name}, separators=(",", ":")).encode(
+        "utf-8"
+    )
+    salt = secrets.token_bytes(16)
+    nonce = secrets.token_bytes(12)
+    key = _derive_invite_key(pin, salt)
+    ciphertext = AESGCM(key).encrypt(nonce, raw, _CAF2_AAD)
+    payload = salt + nonce + ciphertext
+    return (
+        INVITE_PREFIX_V2
+        + base64.urlsafe_b64encode(payload).decode("ascii").rstrip("=")
+    )
+
+
+def _validate_invite_dict(data: Any) -> dict[str, str] | None:
     if not isinstance(data, dict):
         return None
     url = clean_url(data.get("u"))
@@ -85,6 +119,42 @@ def decode_invite(code: Any) -> dict[str, str] | None:
     if not url or not isinstance(token, str) or not 20 <= len(token) <= 100:
         return None
     return {"url": url, "token": token, "name": clean_name(data.get("n"))}
+
+
+def decode_invite(code: Any, pin: str | None = None) -> dict[str, str] | None:
+    """Decode a CAF2 (PIN-encrypted) or legacy CAF1 invite code."""
+    if not isinstance(code, str):
+        return None
+    code = "".join(code.split())
+    if len(code) > 1600:
+        return None
+    if code.startswith(INVITE_PREFIX_V2):
+        body = code[len(INVITE_PREFIX_V2) :]
+        try:
+            payload = base64.urlsafe_b64decode(body + "=" * (-len(body) % 4))
+        except (binascii.Error, ValueError):
+            return None
+        if len(payload) < 16 + 12 + 17:
+            return None
+        clean_pin = (pin or "").strip()
+        if not clean_pin:
+            raise InvitePinError("pin_required")
+        salt, nonce, ciphertext = payload[:16], payload[16:28], payload[28:]
+        key = _derive_invite_key(clean_pin, salt)
+        try:
+            plaintext = AESGCM(key).decrypt(nonce, ciphertext, _CAF2_AAD)
+            data = json.loads(plaintext.decode("utf-8"))
+        except (InvalidTag, ValueError, UnicodeDecodeError) as err:
+            raise InvitePinError("invalid_pin") from err
+        return _validate_invite_dict(data)
+    if not code.startswith(INVITE_PREFIX) or len(code) > 1200:
+        return None
+    body = code[len(INVITE_PREFIX) :]
+    try:
+        data = json.loads(base64.urlsafe_b64decode(body + "=" * (-len(body) % 4)))
+    except (binascii.Error, ValueError, UnicodeDecodeError):
+        return None
+    return _validate_invite_dict(data)
 
 
 def invite_qr(code: str) -> str | None:

@@ -9,7 +9,7 @@
 
 [![Im Marketplace öffnen](https://img.shields.io/badge/Marketplace-Repository%20%C3%B6ffnen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Integration hinzufügen](https://img.shields.io/badge/Home%20Assistant-Integration%20hinzuf%C3%BCgen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.35.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.35.1-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![Datenschutz](https://img.shields.io/badge/DSGVO-Datenschutzrichtlinie-green.svg?style=flat-square)](PRIVACY_de.md)
 [![Wiki](https://img.shields.io/badge/Doku-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen)
@@ -76,7 +76,7 @@
   <img src="images/ha_start_friends.png" alt="ChatAssistant Startansicht mit Hauskonferenz, Stationen und Freunden" width="800">
 </div>
 
-* **🤝 Freunde (andere Home Assistants, seit v2.14.0):** Unter **Freunde → Hinzufügen → Einladungscode erstellen** entsteht ein Einmal-Code (`CAF1.…`, 24 Stunden gültig, inklusive **QR-Code**). Nach Eingabe auf der Gegenseite ruft ihr euch mit einem Tipp an, seht den Online-Status (`binary_sensor.…_online`) und könnt Freunde per **`👤+`** als Gäste in die **Hauskonferenz** einladen (bis zu 3 gleichzeitig). Jede Freundschaft nutzt ein eigenes 256-Bit-Geheimnis.
+* **🤝 Freunde (andere Home Assistants, seit v2.14.0):** Unter **Freunde → Hinzufügen → Einladungscode erstellen** entsteht ein Einmal-Code (`CAF2.…` mit 6-stelligem Einmal-PIN, verschlüsselt per AES-GCM; bestehende `CAF1.`-Verbindungen bleiben kompatibel, 24 Stunden gültig, inklusive **QR-Code**). Nach Eingabe auf der Gegenseite ruft ihr euch mit einem Tipp an, seht den Online-Status (`binary_sensor.…_online`) und könnt Freunde per **`👤+`** als Gäste in die **Hauskonferenz** einladen (bis zu 3 gleichzeitig). Jede Freundschaft nutzt ein eigenes 256-Bit-Geheimnis.
 * **🔑 Anonymer Raum-Code & Magic Invite (ohne eigenes HA):** Beide Seiten wählen denselben Raum-Code (oder generieren `ca-…`) und teilen ihn über `📋 Einladung kopieren`. Das Signaling läuft anonym über `0.peerjs.com`, Medien fließen direkt Ende-zu-Ende verschlüsselt (DTLS-SRTP). Über **☆** lässt sich ein Raum-Partner als **Raum-Freund** speichern.
 * **🌐 Multi-Provider Federation (optional):** Direkte Instanz-Kopplung über Nabu Casa, Cloudflare Tunnel (Service Tokens), Tailscale oder eigene URL, inklusive asymmetrischem Polling-Modus bei CGNAT und TURN-Relay: mit Nabu Casa automatisch über Cloudflare (seit v2.34.1), sonst optional eigener `coturn` (`use-auth-secret`).
 

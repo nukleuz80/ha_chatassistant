@@ -1141,6 +1141,8 @@ async def ws_get_conferences(
 _FRIEND_ERRORS = {
     "no_external_url": "Kein Zugang von außen (Nabu Casa oder externe URL) eingerichtet.",
     "invalid_code": "Das ist kein gültiger Einladungscode.",
+    "pin_required": "Dieser Einladungscode ist geschützt – bitte gib den zugehörigen PIN ein.",
+    "invalid_pin": "Der PIN passt nicht zu diesem Einladungscode.",
     "own_code": "Das ist eine Einladung von diesem Home Assistant.",
     "unreachable": "Der andere Home Assistant ist gerade nicht erreichbar.",
     "invite_refused": "Die Einladung ist abgelaufen oder wurde schon benutzt.",
@@ -1212,9 +1214,10 @@ async def ws_friends_invite(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "chatassistant/friends/accept",
-        vol.Required("code"): vol.All(str, vol.Length(min=10, max=1200)),
+        vol.Required("code"): vol.All(str, vol.Length(min=10, max=1600)),
         vol.Optional("shared", default=False): cv.boolean,
         vol.Optional("name"): vol.All(str, vol.Length(max=60)),
+        vol.Optional("pin"): vol.Any(None, vol.All(str, vol.Length(max=32))),
     }
 )
 @websocket_api.async_response
@@ -1230,6 +1233,7 @@ async def ws_friends_accept(
             msg["shared"],
             _my_friend_name(hass, connection, msg["shared"]),
             (msg.get("name") or "").strip() or None,
+            msg.get("pin"),
         )
     except HomeAssistantError as err:
         connection.send_error(msg["id"], str(err), _FRIEND_ERRORS.get(str(err), str(err)))

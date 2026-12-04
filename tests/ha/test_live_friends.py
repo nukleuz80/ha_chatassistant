@@ -3,12 +3,12 @@ from __future__ import annotations
 
 from typing import Any
 
-from homeassistant.core import HomeAssistant
-from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from test_live_transcripts import DOMAIN, Card, _card
 
 from custom_components.chatassistant.friends import decode_invite, encode_invite
-from test_live_transcripts import DOMAIN, Card, _card
+from homeassistant.core import HomeAssistant
+from homeassistant.setup import async_setup_component
 
 SDP = {"type": "offer", "sdp": "v=0\r\n"}
 KEY = "X-ChatAssistant-Key"
@@ -56,7 +56,9 @@ async def test_invite_personal_friend(
 
     res = await a.cmd("chatassistant/friends/invite", shared=False)
     assert res["success"], res
-    invite = decode_invite(res["result"]["code"])
+    assert res["result"]["code"].startswith("CAF2.")
+    assert len(res["result"]["pin"]) == 6
+    invite = decode_invite(res["result"]["code"], pin=res["result"]["pin"])
     assert invite and invite["url"] == "https://home-a.example"
     assert res["result"]["qr"].startswith("data:image/svg+xml")
 

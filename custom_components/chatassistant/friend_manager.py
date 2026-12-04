@@ -20,10 +20,12 @@ from .friends import (
     FRIEND_STATION_PREFIX,
     INVITE_TTL,
     Friend,
+    InvitePinError,
     clean_name,
     clean_url,
     decode_invite,
-    encode_invite,
+    encode_invite_v2,
+    generate_invite_pin,
 )
 from .models import StationInfo
 from .privacy import redact_sensitive_text
@@ -113,13 +115,14 @@ class FriendsMixin:
             self.broadcast_station_list()
 
     def create_friend_invite(self, user_id: str | None, shared: bool, my_name: str) -> dict[str, Any]:
-        """One-time invite code, valid for INVITE_TTL."""
+        """One-time PIN-encrypted CAF2 invite code, valid for INVITE_TTL."""
         url = clean_url(self.get_my_nabu_url())
         if not url:
             raise HomeAssistantError("no_external_url")
         token = self.friends.create_invite(None if shared else user_id)
-        code = encode_invite(url, token, clean_name(my_name, "Home Assistant"))
-        return {"code": code, "expires": time.time() + INVITE_TTL}
+        pin = generate_invite_pin()
+        code = encode_invite_v2(url, token, clean_name(my_name, "Home Assistant"), pin)
+        return {"code": code, "pin": pin, "expires": time.time() + INVITE_TTL}
 
     async def async_accept_friend_invite(
         self,
@@ -128,9 +131,13 @@ class FriendsMixin:
         shared: bool,
         my_name: str,
         name: str | None = None,
+        pin: str | None = None,
     ) -> Friend:
         """Redeem an invite at the other Home Assistant and save the friend."""
-        invite = decode_invite(code)
+        try:
+            invite = decode_invite(code, pin=pin)
+        except InvitePinError as err:
+            raise HomeAssistantError(err.code) from err
         if invite is None:
             raise HomeAssistantError("invalid_code")
         my_url = clean_url(self.get_my_nabu_url())

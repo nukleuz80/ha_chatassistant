@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.35.1] - 2026-12-04
+
+### 🔐 PIN-geschützte Freundes-Einladungscodes (`CAF2.…`)
+* **Verschlüsselte Einladungen:** Neue Freundes-Einladungscodes (`CAF2.…`) werden mit einem zufälligen 6-stelligen Einmal-PIN per PBKDF2-HMAC-SHA256 + AES-GCM verschlüsselt. Weder der kopierte Code noch der QR-Code enthalten eine lesbare Nabu-Casa-, Cloudflare- oder Tailscale-URL.
+* **Bestandsschutz (`CAF1.`):** Bestehende Freundschaften und ältere `CAF1.`-Einladungscodes funktionieren ohne Änderung weiter.
+* **Karte:** Der Einladungsdialog zeigt den Einmal-PIN zum separaten Weitergeben an; beim Einlösen oder Scannen eines `CAF2.`-Codes fragt die Karte automatisch nach dem PIN.
+
+---
+
 ## [2.35.0] - 2026-12-04
 
 ### 🛡️ DSGVO-Datenschutzrichtlinie, URL-Verschleierung & Log-Hygiene

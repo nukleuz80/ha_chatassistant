@@ -25,7 +25,7 @@ The card's **Start** tab includes a **Friends** section (e.g., grandma or a budd
 1. **Friends → Add → "Create invite code":**
    * **Just me:** Only visible to you on all your devices, and only your devices ring.
    * **Shared contacts:** Visible to everyone in the house.
-2. Send the generated code (`CAF1.…`) to your friend via messenger or show the **QR code** (since v2.16.0). The code is valid for **24 hours and single use**.
+2. Send the generated code (`CAF2.…`) to your friend via messenger or show the **QR code** (since v2.16.0) and share the **6-digit one-time PIN** separately (legacy `CAF1.` codes remain supported). The code is valid for **24 hours and single use**.
 3. Your friend taps **Friends → Add → "Enter invite code"** (on Android Chrome, you can directly **Scan QR code** with the camera; on iOS, the Camera app copies the code text).
 
 ### Management & Online Sensors

@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.35.1] - 2026-12-04
+
+### 🔐 PIN-Protected Friend Invite Codes (`CAF2.…`)
+* **Encrypted Invites:** New friend invite codes (`CAF2.…`) are encrypted with a random 6-digit one-time PIN using PBKDF2-HMAC-SHA256 + AES-GCM. Neither the copied invite string nor its QR code contains a readable Nabu Casa, Cloudflare, or Tailscale URL.
+* **Backwards Compatibility (`CAF1.`):** Existing friendships and legacy `CAF1.` invite codes continue to work unchanged.
+* **Card UI:** The invite dialog displays the one-time PIN separately; redeeming or scanning a `CAF2.` code prompts for the PIN automatically.
+
+---
+
 ## [2.35.0] - 2026-12-04
 
 ### 🛡️ GDPR Privacy Policy, URL Obfuscation & Log Hygiene

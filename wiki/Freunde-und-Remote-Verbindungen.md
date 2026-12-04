@@ -25,7 +25,7 @@ Auf der Startseite der Karte gibt es den Bereich **Freunde** (z. B. Oma, Familie
 1. **Freunde → Hinzufügen → „Einladungscode erstellen“:**
    * **Nur für mich:** Nur du siehst diesen Freund auf allen deinen Geräten, und nur deine Geräte klingeln.
    * **Gemeinsame Kontakte:** Für alle Benutzer im Haus sichtbar.
-2. Sende den erzeugten Code (`CAF1.…`) an deinen Freund (z. B. über Messenger) oder zeige den **QR-Code** (seit v2.16.0). Der Code gilt **24 Stunden und genau einmal**.
+2. Sende den erzeugten Code (`CAF2.…`) an deinen Freund (z. B. über Messenger) oder zeige den **QR-Code** (seit v2.16.0) und teile den **6-stelligen Einmal-PIN** getrennt mit (ältere `CAF1.`-Codes bleiben weiter nutzbar). Der Code gilt **24 Stunden und genau einmal**.
 3. Dein Freund wählt bei sich **Freunde → Hinzufügen → „Einladungscode eingeben“** (auf Android mit Chrome direkt per **QR-Code scannen**, auf iOS über die Kamera-App als kopierbaren Text).
 
 ### Verwaltung & Online-Sensoren

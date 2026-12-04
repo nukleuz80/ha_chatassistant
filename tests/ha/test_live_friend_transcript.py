@@ -22,10 +22,10 @@ async def test_partner_hangup_saves_transcript(
     aioclient_mock.post(f"{B_URL}/api/chatassistant/remote_signal", json={"status": "ok"})
     await _setup(hass)
     a = await _card(hass_ws_client, "st_a", "iPhone")
-    code = (await a.cmd("chatassistant/friends/invite", shared=True))["result"]["code"]
+    inv = (await a.cmd("chatassistant/friends/invite", shared=True))["result"]
     from custom_components.chatassistant.friends import decode_invite
 
-    invite = decode_invite(code)
+    invite = decode_invite(inv["code"], pin=inv["pin"])
     http = await hass_client_no_auth()
     url = "/api/chatassistant/remote_signal"
     resp = await http.post(url, json={"action": "friend_request", "token": invite["token"], "url": B_URL, "name": "Kevin"})
