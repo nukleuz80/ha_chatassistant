@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.44.2] - 2026-12-04
+
+### 🔧 Dual-Line-Start repariert
+* **Zuverlässige Provider-Auflösung:** Die SIP-Registrar-, Domain- und Proxy-Werte werden jetzt direkt in Variablen übernommen, statt über eine fehleranfällige Mehrzeilen-Shell-Zuweisung.
+
+---
+
 ## [2.44.1] - 2026-12-04
 
 ### 🔧 Dual-Line-App-Startdiagnostik

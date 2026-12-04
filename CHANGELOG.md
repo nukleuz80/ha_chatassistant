@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.44.2] - 2026-12-04
+
+### 🔧 Dual-Line Startup Fixed
+* **Reliable provider resolution:** SIP registrar, domain, and proxy values are now assigned directly instead of through a shell here-document/read sequence that exited with code 1.
+
+---
+
 ## [2.44.1] - 2026-12-04
 
 ### 🔧 Dual-Line Add-on Start Diagnostics
