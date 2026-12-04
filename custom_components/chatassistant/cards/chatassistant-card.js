@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.44.6
+ * Version: 2.44.7
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.44.6';
+const CA_VERSION = '2.44.7';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -421,7 +421,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
     caUiStyle(root);
     const back = document.createElement('div');
     back.className = 'ca-dialog-backdrop';
-    back.innerHTML = `<div class="ca-dialog" role="dialog" aria-modal="true">
+    back.innerHTML = `<div class="ca-dialog" role="dialog" aria-modal="true" aria-label="${caEscape(title || 'Dialog')}" tabindex="-1">
       ${title ? `<h3>${caEscape(title)}</h3>` : ''}
       ${message ? `<p>${caEscape(message)}</p>` : ''}
       ${pre !== null ? `<pre class="ca-dialog-pre" tabindex="0">${caEscape(pre)}</pre>` : ''}
@@ -449,7 +449,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
       if (ev.key === 'Enter' && !ev.isComposing && ev.target.tagName !== 'BUTTON') finish(true);
     });
     root.appendChild(back);
-    (field || back.querySelector('[data-act="ok"]')).focus();
+    (input ? field : options ? back.querySelector('.ca-dialog') : back.querySelector('[data-act="ok"]')).focus();
   });
 }
 

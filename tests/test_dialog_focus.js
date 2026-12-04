@@ -1,0 +1,84 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const test = require("node:test");
+const vm = require("node:vm");
+
+const source = fs.readFileSync(
+  path.join(__dirname, "../custom_components/chatassistant/cards/chatassistant-card.js"),
+  "utf8",
+);
+const start = source.indexOf("function caDialog(");
+const end = source.indexOf("\n// A readable default name", start);
+assert.ok(start >= 0 && end > start);
+
+function makeDialog() {
+  let focused;
+  const handlers = {};
+  const element = (tagName, value = "") => ({
+    tagName,
+    value,
+    focus() { focused = this; },
+  });
+  const input = element("INPUT", "Name");
+  const select = element("SELECT", "rename");
+  const dialog = element("DIV");
+  const ok = element("BUTTON");
+  const back = {
+    innerHTML: "",
+    querySelector(selector) {
+      if (selector === "input") return this.innerHTML.includes("<input ") ? input : null;
+      if (selector === "select") return this.innerHTML.includes("<select>") ? select : null;
+      if (selector === ".ca-dialog") return dialog;
+      if (selector === '[data-act="ok"]') return ok;
+      return null;
+    },
+    addEventListener(type, handler) { handlers[type] = handler; },
+    remove() {},
+  };
+  const context = {
+    document: { createElement: () => back },
+    caUiStyle() {},
+    caEscape: String,
+  };
+  const caDialog = vm.runInNewContext(`(${source.slice(start, end)})`, context);
+  return {
+    open: (options) => caDialog({ appendChild() {} }, options),
+    focused: () => focused,
+    html: () => back.innerHTML,
+    dialog,
+    input,
+    ok,
+    select,
+    key: (key) => handlers.keydown({ key, target: dialog }),
+    confirm: () => handlers.click({
+      target: { closest: () => ({ dataset: { act: "ok" } }) },
+    }),
+  };
+}
+
+test("choice dialog focuses the dialog, not the native select", async () => {
+  const ui = makeDialog();
+  const result = ui.open({ title: "Friend", options: [{ value: "rename", label: "Rename" }] });
+  assert.equal(ui.focused(), ui.dialog);
+  assert.match(ui.html(), /role="dialog"[^>]*aria-label="Friend"[^>]*tabindex="-1"/);
+  ui.select.value = "share";
+  ui.confirm();
+  assert.equal(await result, "share");
+});
+
+test("input and confirmation dialogs retain their initial focus", async () => {
+  const prompt = makeDialog();
+  const promptResult = prompt.open({ input: { value: "Name" } });
+  assert.equal(prompt.focused(), prompt.input);
+  prompt.key("Escape");
+  assert.equal(await promptResult, null);
+
+  const confirm = makeDialog();
+  const confirmResult = confirm.open({ title: "Confirm" });
+  assert.equal(confirm.focused(), confirm.ok);
+  confirm.confirm();
+  assert.equal(await confirmResult, true);
+});

@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.44.7] - 2026-12-04
+
+### 📱 Friend menu on iPhone
+* **Dialog focus:** Choice dialogs no longer automatically focus and open the native dropdown on iOS.
+
+---
+
 ## [2.44.6] - 2026-12-04
 
 ### ☎️ Themed line selection
