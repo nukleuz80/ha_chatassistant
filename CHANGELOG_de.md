@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.44.1] - 2026-12-04
+
+### 🔧 Dual-Line-App-Startdiagnostik
+* **Genauere Fehlermeldung:** Das Telefon-App-Startskript meldet jetzt Zeile und Exit-Code bei Startfehlern (`addon/telefon/run.sh`), damit ein App-Start nicht mehr ohne erkennbare Ursache beendet wird.
+
+---
+
 ## [2.44.0] - 2026-12-04
 
 ### ☎️ FRITZ!Box + SIP gemeinsam im Telefon-Reiter (Leitungswahl)

@@ -3,6 +3,13 @@
 # card (signalling tunnelled through Home Assistant), manager interface for
 # the integration. Configuration is written from the app options on start.
 set -e
+on_error() {
+  line="$1"
+  code="$2"
+  echo "[telefon] Startfehler in Zeile $line (Exit-Code $code). Bitte App-Log prüfen."
+  exit "$code"
+}
+trap 'on_error "$LINENO" "$?"' ERR
 OPTIONS=${OPTIONS:-/data/options.json}
 opt() { jq -r ".$1 // empty" "$OPTIONS"; }
 

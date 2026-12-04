@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.44.1] - 2026-12-04
+
+### 🔧 Dual-Line Add-on Start Diagnostics
+* **Precise startup errors:** The Telefon add-on now reports the failing line and exit code in `addon/telefon/run.sh`, so dual-line configuration errors can be diagnosed without guessing.
+
+---
+
 ## [2.44.0] - 2026-12-04
 
 ### ☎️ Dual-Line FRITZ!Box + SIP in the Telefon Tab

@@ -1,6 +1,6 @@
 name: "Telefon (ChatAssistant)"
 description: "Festnetz in ChatAssistant: meldet sich an FRITZ!Box und/oder SIP-Anbieter (sipgate, Telekom, easybell, 1&1) an und bietet Leitungswahl direkt in der Karte"
-version: "2026.12.3"
+version: "2026.12.4"
 slug: "chatassistant_telefon"
 url: "https://github.com/nukleuz80/ha_chatassistant/tree/main/addon/telefon"
 arch:
