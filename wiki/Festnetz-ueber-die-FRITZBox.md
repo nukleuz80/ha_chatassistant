@@ -28,8 +28,8 @@ Seit **v2.32.0** wird deine ChatAssistant-Karte zum vollwertigen Festnetztelefon
 
 ### 2. Add-on `Telefon (ChatAssistant)` installieren
 
-1. Kopiere den Ordner `addon/telefon` aus dem Repository nach `/addons/telefon` (z. B. `cp -r /config/ha_chatassistant_repo/addon/telefon /addons/`).
-2. Öffne in Home Assistant **Einstellungen → Apps → App-Store → ⋮ → Nach Updates suchen** und installiere **Telefon (ChatAssistant)** unter *Lokale Apps*.
+1. Füge das ChatAssistant-App-Repository in Home Assistant hinzu ([1-Klick-Link](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnukleuz80%2Fha_chatassistant) oder **Einstellungen → Apps → App-Store → ⋮ → Repositories** → `https://github.com/nukleuz80/ha_chatassistant`).
+2. Installiere dort **Telefon (ChatAssistant)** (alternativ lokal via `addon/telefon`).
 3. Trage in den **App-Optionen** ein:
    * `fritzbox_host`: **empfohlen direkt die IP-Adresse** (z. B. `192.168.178.1`) statt `fritz.box`, da Docker-Container `fritz.box` oft nicht per DNS auflösen. (Antwortet die FRITZ!Box nicht, weist dich der Telefon-Tab und der Sensor direkt darauf hin.)
    * `sip_username` / `sip_password`: die Zugangsdaten aus Schritt 1

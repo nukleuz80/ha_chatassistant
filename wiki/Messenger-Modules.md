@@ -38,7 +38,7 @@ ChatAssistant brings five full messenger clients as **dedicated tabs** inside th
 > [!WARNING]
 > WAHA uses the unofficial WhatsApp Web protocol, which violates WhatsApp's Terms of Service. Bans are rare but possible; using a secondary phone number is safest.
 
-1. Copy `addon/waha` to `/addons/waha` (`cp -r /config/ha_chatassistant_repo/addon/waha /addons/`), refresh the App Store, and install **WAHA WhatsApp (ChatAssistant)**.
+1. Add the Home Assistant App repository `https://github.com/nukleuz80/ha_chatassistant` ([open directly](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnukleuz80%2Fha_chatassistant)) and install **WAHA WhatsApp (ChatAssistant)**.
 2. Set a random `api_key` (at least 16 characters) in the add-on options and start it. Port 3000 stays closed.
 3. Under **ChatAssistant → Configure → 🟢 Messenger: WhatsApp**, enable the module and enter `http://local-waha:3000` and the same API key.
 4. A **QR code** appears in the **WhatsApp** tab — scan it from *WhatsApp → Settings → Linked devices → Link a device*.
@@ -49,7 +49,7 @@ ChatAssistant brings five full messenger clients as **dedicated tabs** inside th
 
 Signal tolerates the open-source `signal-cli` client (also used by Home Assistant's built-in Signal integration).
 
-1. Copy `addon/signal` to `/addons/signal` (`cp -r /config/ha_chatassistant_repo/addon/signal /addons/`), refresh the App Store, install **Signal (ChatAssistant)**, and start it (no options needed; port 8080 stays closed).
+1. From the same App repository (`https://github.com/nukleuz80/ha_chatassistant`), install **Signal (ChatAssistant)** and start it (no options needed; port 8080 stays closed).
 2. Under **ChatAssistant → Configure → 💬 Messenger: Signal**, enable the module, enter `http://local-signal:8080`, and choose an action:
    * **Register new number (SMS or voice call):** Enter `+49…`, solve the captcha at [signalcaptchas.org](https://signalcaptchas.org/registration/generate.html), copy/paste the `signalcaptcha://…` link from *Open Signal*, enter the verification code, and set a profile name and recommended **Signal PIN** (4–20 characters).
    * **Link to phone:** The **Signal** tab displays a QR code — scan it via *Signal → Settings → Linked devices → ➕*.

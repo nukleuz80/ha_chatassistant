@@ -28,8 +28,8 @@ Since **v2.32.0**, your ChatAssistant card doubles as a landline phone on your F
 
 ### 2. Install the `Telefon (ChatAssistant)` Add-on
 
-1. Copy `addon/telefon` from the repository to `/addons/telefon` (e.g., `cp -r /config/ha_chatassistant_repo/addon/telefon /addons/`).
-2. In Home Assistant, go to **Settings → Apps → App store → ⋮ → Check for updates** and install **Telefon (ChatAssistant)** under *Local apps*.
+1. Add the ChatAssistant add-on repository in Home Assistant ([one-click link](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnukleuz80%2Fha_chatassistant) or **Settings → Apps → App store → ⋮ → Repositories** → `https://github.com/nukleuz80/ha_chatassistant`).
+2. Install **Telefon (ChatAssistant)** from the store (or copy `addon/telefon` locally if desired).
 3. Configure the **add-on options**:
    * `fritzbox_host`: **recommended to use the IP address directly** (e.g., `192.168.178.1`) instead of `fritz.box`, as Home Assistant containers often cannot resolve `fritz.box` via DNS. (If the FRITZ!Box stops responding, the Telefon tab and binary sensor flag it immediately.)
    * `sip_username` / `sip_password`: credentials from step 1

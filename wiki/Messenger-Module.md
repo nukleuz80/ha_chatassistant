@@ -38,7 +38,7 @@ ChatAssistant bringt fünf vollwertige Messenger als **eigene Reiter** in die Ka
 > [!WARNING]
 > WAHA nutzt das inoffizielle WhatsApp-Web-Protokoll. Dies verstößt gegen die Nutzungsbedingungen von WhatsApp; eine Sperre ist selten, aber möglich. Am sichersten mit einer Zweitnummer.
 
-1. Kopiere `addon/waha` nach `/addons/waha` (`cp -r /config/ha_chatassistant_repo/addon/waha /addons/`), aktualisiere den App-Store und installiere **WAHA WhatsApp (ChatAssistant)**.
+1. Füge in Home Assistant das App-Repository `https://github.com/nukleuz80/ha_chatassistant` hinzu ([direkt öffnen](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnukleuz80%2Fha_chatassistant)) und installiere **WAHA WhatsApp (ChatAssistant)**.
 2. Setze in den App-Optionen einen zufälligen `api_key` (mindestens 16 Zeichen) und starte die App. Port 3000 bleibt geschlossen.
 3. Unter **ChatAssistant → Konfigurieren → 🟢 Messenger: WhatsApp**: Modul aktivieren, Adresse `http://local-waha:3000` und denselben API-Key eintragen.
 4. Im Reiter **WhatsApp** erscheint ein **QR-Code** – am Handy unter *WhatsApp → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen* scannen.
@@ -49,7 +49,7 @@ ChatAssistant bringt fünf vollwertige Messenger als **eigene Reiter** in die Ka
 
 Signal duldet den Open-Source-Client `signal-cli` (den auch Home Assistants offizielle Signal-Integration nutzt).
 
-1. Kopiere `addon/signal` nach `/addons/signal` (`cp -r /config/ha_chatassistant_repo/addon/signal /addons/`), aktualisiere den App-Store, installiere **Signal (ChatAssistant)** und starte die App (keine Optionen nötig, Port 8080 bleibt geschlossen).
+1. Installiere über dasselbe App-Repository (`https://github.com/nukleuz80/ha_chatassistant`) die App **Signal (ChatAssistant)** und starte sie (keine Optionen nötig, Port 8080 bleibt geschlossen).
 2. Unter **ChatAssistant → Konfigurieren → 💬 Messenger: Signal**: Modul aktivieren, Adresse `http://local-signal:8080`, Aktion wählen:
    * **Neue Nummer registrieren (SMS oder Anruf):** Nummer (`+49…`) eingeben, Captcha auf [signalcaptchas.org](https://signalcaptchas.org/registration/generate.html) lösen, `signalcaptcha://…`-Link von *Open Signal* kopieren/einfügen, Bestätigungscode eingeben, Profilnamen und empfohlene **Signal-PIN** (4–20 Zeichen) setzen.
    * **Mit Handy koppeln:** Im Reiter **Signal** erscheint ein QR-Code – am Handy unter *Signal → Einstellungen → Gekoppelte Geräte → ➕* scannen.

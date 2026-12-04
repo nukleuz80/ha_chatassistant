@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.41.0] - 2026-12-04
+
+### 📦 Home Assistant Add-on Repository
+* **Direct Store Installation via `repository.json`:** Added `repository.json` at the repository root and updated `addon/*/config.yaml` URLs, docs, and one-click My Home Assistant repository links so **Telefon (ChatAssistant)**, **WAHA WhatsApp**, and **Signal** can be installed straight from the Home Assistant App Store without copying folders into `/addons/`.
+
+---
+
 ## [2.40.0] - 2026-12-04
 
 ### 🌐 FRITZ!Box IP Option & Unreachable Alerting

@@ -2,7 +2,7 @@ name: "Telefon (ChatAssistant)"
 description: "Festnetz in ChatAssistant: meldet sich als IP-Telefon an der FRITZ!Box an und bringt Anrufe in die Karte"
 version: "2026.12.1"
 slug: "chatassistant_telefon"
-url: "https://github.com/nukleuz80/ha_chatassistant"
+url: "https://github.com/nukleuz80/ha_chatassistant/tree/main/addon/telefon"
 arch:
   - amd64
   - aarch64

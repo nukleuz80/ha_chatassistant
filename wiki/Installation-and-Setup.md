@@ -44,23 +44,21 @@ If you previously configured a manual card resource:
 1. Remove the old `/local/chatassistant/chatassistant-card.js` dashboard resource or `extra_module_url` entry.
 2. Delete `/config/www/chatassistant/` (legacy snapshots in `history/` are moved automatically to `/config/chatassistant/snapshots/` on startup).
 
-## 5. Install Optional Local Add-ons
+## 5. Install Optional Apps via App Repository
 
-Three optional features use local Home Assistant add-ons from the repository's `addon/` directory:
+Three optional features use Home Assistant apps bundled directly in this repository:
 
-| Add-on | Folder | Purpose | Guide |
+| App | Folder | Purpose | Guide |
 | :--- | :--- | :--- | :--- |
-| **Telefon (ChatAssistant)** | `addon/telefon` | FRITZ!Box landline (Asterisk IP phone) | [Landline via FRITZ!Box](Landline-via-FRITZBox) |
+| **Telefon (ChatAssistant)** | `addon/telefon` | FRITZ!Box & SIP landline | [Landline via FRITZ!Box](Landline-via-FRITZBox) |
 | **WAHA WhatsApp (ChatAssistant)** | `addon/waha` | WhatsApp module as a linked device | [Messenger Modules](Messenger-Modules#setting-up-whatsapp) |
 | **Signal (ChatAssistant)** | `addon/signal` | Signal module (`signal-cli-rest-api`) | [Messenger Modules](Messenger-Modules#setting-up-signal) |
 
-**Installing a local add-on (e.g., via Terminal add-on):**
+**Install via Add-on Repository (recommended since v2.41.0):**
 
-```bash
-cp -r /config/ha_chatassistant_repo/addon/<name> /addons/
-```
+[![Add Repository](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnukleuz80%2Fha_chatassistant)
 
-Alternatively, copy `addon/<name>` into `/addons/<name>` via Samba or SFTP. Then open **Settings → Apps → App store → ⋮ → Check for updates**, install it under *Local apps*, and start it.
+Or open **Settings → Apps → App store → ⋮ → Repositories**, add `https://github.com/nukleuz80/ha_chatassistant`, and install the desired app directly from the store.
 
 ## 6. Optional `configuration.yaml` Allowlist
 

@@ -9,7 +9,7 @@
 
 [![Open in the Marketplace](https://img.shields.io/badge/Marketplace-Open%20Repository-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Add Integration](https://img.shields.io/badge/Home%20Assistant-Add%20Integration-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.40.0-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.41.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![Privacy](https://img.shields.io/badge/GDPR-Privacy%20Policy-green.svg?style=flat-square)](PRIVACY.md)
 [![Wiki](https://img.shields.io/badge/Docs-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections)
@@ -93,7 +93,7 @@
 Since v2.32.0, every ChatAssistant card doubles as a landline phone: the local add-on **Telefon (ChatAssistant)** (`addon/telefon`) registers as an IP telephone on your FRITZ!Box, and cards connect to it via Home Assistant WebSockets — working over HTTPS and Nabu Casa with zero open router ports.
 
 1. **FRITZ!Box:** Under *Telephony → Telephony Devices*, create a new *LAN/WLAN (IP telephone)*.
-2. **Install add-on:** Copy `addon/telefon` to `/addons/telefon`, install it from *Local apps* in the App Store, configure your FRITZ!Box SIP credentials and a random `secret` (≥ 16 chars), and start it.
+2. **Install add-on:** Add `https://github.com/nukleuz80/ha_chatassistant` as an App repository ([open directly](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnukleuz80%2Fha_chatassistant)), install **Telefon (ChatAssistant)**, set your SIP credentials and a random `secret` (≥ 16 chars), and start it.
 3. **Enable in ChatAssistant:** Under *Configure → ☎️ Landline*, enable it, enter `127.0.0.1` and the same secret.
 4. **Phone Book & Ringtones:** Select an existing **FRITZ!Box Tools** entry or enter TR-064 credentials (synced every 6 hours). In **⚙️ → Microphone & sound**, choose independently for calls and landline from **8 built-in ringtones** or upload custom audio (MP3/M4A/WAV/OGG/FLAC/AAC/WebM up to 3 MB).
 

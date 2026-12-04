@@ -2,7 +2,7 @@ name: "WAHA WhatsApp (ChatAssistant)"
 description: "WhatsApp als gekoppeltes Gerät (wie WhatsApp Web) für den Chats-Reiter von ChatAssistant"
 version: "2026.11.0"
 slug: "waha"
-url: "https://github.com/nukleuz80/ha_chatassistant"
+url: "https://github.com/nukleuz80/ha_chatassistant/tree/main/addon/waha"
 arch:
   - amd64
   - aarch64

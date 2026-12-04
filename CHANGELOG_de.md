@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.41.0] - 2026-12-04
+
+### 📦 Lokale Apps als Home-Assistant-App-Repository
+* **`repository.json` & Store-Metadaten:** Das Repository ist ab sofort direkt im Home Assistant App-Store als App-Repository eintragbar (`https://github.com/nukleuz80/ha_chatassistant`), um **Telefon (ChatAssistant)**, **WAHA WhatsApp** und **Signal** per Mausklick statt manuellem Kopieren nach `/addons/` zu installieren (`addon/*/config.yaml`, `README*.md` und Wiki inkl. 1-Klick-Link aktualisiert).
+
+---
+
 ## [2.40.0] - 2026-12-04
 
 ### 🌐 FRITZ!Box per IP & Ausfall-Meldung

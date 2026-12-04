@@ -9,7 +9,7 @@
 
 [![Im Marketplace öffnen](https://img.shields.io/badge/Marketplace-Repository%20%C3%B6ffnen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Integration hinzufügen](https://img.shields.io/badge/Home%20Assistant-Integration%20hinzuf%C3%BCgen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.40.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.41.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![Datenschutz](https://img.shields.io/badge/DSGVO-Datenschutzrichtlinie-green.svg?style=flat-square)](PRIVACY_de.md)
 [![Wiki](https://img.shields.io/badge/Doku-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen)
@@ -93,7 +93,7 @@
 Seit v2.32.0 wird jede ChatAssistant-Karte zum Festnetztelefon: Das lokale Add-on **Telefon (ChatAssistant)** (`addon/telefon`) meldet sich als IP-Telefon an der FRITZ!Box an; die Karten verbinden sich über Home Assistant per WebSocket – das funktioniert auch hinter HTTPS und Nabu Casa ohne offene Router-Ports.
 
 1. **FRITZ!Box:** Unter *Telefonie → Telefoniegeräte* ein neues *IP-Telefon* anlegen.
-2. **Add-on installieren:** Ordner `addon/telefon` nach `/addons/telefon` kopieren, im App-Store unter *Lokale Apps* installieren, Zugangsdaten und ein zufälliges `secret` (≥ 16 Zeichen) setzen und starten.
+2. **Add-on installieren:** Füge `https://github.com/nukleuz80/ha_chatassistant` als App-Repository hinzu ([direkt öffnen](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnukleuz80%2Fha_chatassistant)), installiere **Telefon (ChatAssistant)**, trage Zugangsdaten sowie ein zufälliges `secret` (≥ 16 Zeichen) ein und starte die App.
 3. **In ChatAssistant aktivieren:** *Konfigurieren → ☎️ Festnetz* einschalten, Adresse `127.0.0.1` und dasselbe Geheimnis eintragen.
 4. **Telefonbuch & Klingeltöne:** Unter *Telefonbuch aus* den vorhandenen Eintrag **FRITZ!Box Tools** wählen oder eigene Zugangsdaten eintragen (Abgleich alle 6 Stunden). Unter **⚙️ → Mikrofon & Ton** wählst du für Anrufe und Festnetz getrennt aus **8 eingebauten Klingeltönen** oder lädst eigene Töne hoch (MP3/M4A/WAV/OGG/FLAC/AAC/WebM bis 3 MB).
 

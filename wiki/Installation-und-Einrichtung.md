@@ -44,23 +44,21 @@ Falls du früher eine manuelle Ressource angelegt hast:
 1. Entferne die Dashboard-Ressource bzw. den `extra_module_url`-Eintrag `/local/chatassistant/chatassistant-card.js`.
 2. Lösche den Ordner `/config/www/chatassistant/` (falls dort noch ältere Schnappschüsse unter `history/` liegen, verschiebt ChatAssistant sie beim Start automatisch nach `/config/chatassistant/snapshots/`).
 
-## 5. Optionale lokale Add-ons installieren
+## 5. Optionale Apps über das App-Repository installieren
 
-Drei optionale Funktionen nutzen lokale Home-Assistant-Add-ons aus dem Ordner `addon/` des Repositories:
+Drei optionale Funktionen nutzen Home-Assistant-Apps direkt aus diesem Repository:
 
-| Add-on | Ordner | Zweck | Anleitung |
+| App | Ordner | Zweck | Anleitung |
 | :--- | :--- | :--- | :--- |
-| **Telefon (ChatAssistant)** | `addon/telefon` | FRITZ!Box-Festnetz (Asterisk IP-Telefon) | [Festnetz über die FRITZ!Box](Festnetz-ueber-die-FRITZBox) |
+| **Telefon (ChatAssistant)** | `addon/telefon` | FRITZ!Box & SIP-Festnetz | [Festnetz über die FRITZ!Box](Festnetz-ueber-die-FRITZBox) |
 | **WAHA WhatsApp (ChatAssistant)** | `addon/waha` | WhatsApp-Modul als gekoppeltes Gerät | [Messenger-Module](Messenger-Module#whatsapp-einrichten) |
 | **Signal (ChatAssistant)** | `addon/signal` | Signal-Modul (`signal-cli-rest-api`) | [Messenger-Module](Messenger-Module#signal-einrichten) |
 
-**Installation eines lokalen Add-ons (Beispiel Terminal-Add-on):**
+**Installation per App-Repository (empfohlen, seit v2.41.0):**
 
-```bash
-cp -r /config/ha_chatassistant_repo/addon/<name> /addons/
-```
+[![App-Repository hinzufügen](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnukleuz80%2Fha_chatassistant)
 
-Alternativ lädst du den jeweiligen Unterordner `addon/<name>` per Samba/SFTP nach `/addons/<name>`. Danach in Home Assistant unter **Einstellungen → Apps → App-Store → ⋮ → Nach Updates suchen** laden, unter *Lokale Apps* installieren und starten.
+Oder manuell in Home Assistant unter **Einstellungen → Apps → App-Store → ⋮ → Repositories** die URL `https://github.com/nukleuz80/ha_chatassistant` hinzufügen und anschließend die gewünschte App installieren.
 
 ## 6. Optionale `configuration.yaml`-Freigaben
 

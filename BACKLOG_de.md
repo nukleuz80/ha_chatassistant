@@ -129,7 +129,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Telefonie** | **Kontakte der Smartphones über das FRITZ!Box-Telefonbuch (Google/iCloud-Abgleich der FRITZ!Box)** | Idee 03.12. | – | ✅ Erledigt `v2.33.0` |
 | **P3 – Telefonie** | **Kontakte ohne FRITZ!Box: CardDAV direkt (iCloud/Google), Android-Kontaktauswahl im Browser** | Idee 03.12. | `v2.39.0` | ✅ Erledigt `v2.39.0` |
 | **P3 – Telefonie** | **Anleitung/Option: FRITZ!Box per IP statt fritz.box, App meldet, wenn die FRITZ!Box nicht antwortet** | Befund 03.12. | `v2.40.0` | ✅ Erledigt `v2.40.0` |
-| **P3 – Apps** | **Lokale Apps (Telefon, WAHA, Signal) als App-Repository installierbar machen statt Ordner nach /addons kopieren** | Befund v2.32.0 | – | 🔴 Offen |
+| **P3 – Apps** | **Lokale Apps (Telefon, WAHA, Signal) als App-Repository installierbar machen statt Ordner nach /addons kopieren** | Befund v2.32.0 | `v2.41.0` | ✅ Erledigt `v2.41.0` |
 | **P3 – Telefonie** | **SIP-Telefonie Etappe 3: sipgate und andere SIP-Anbieter, Festnetz auch unterwegs (TURN für Asterisk)** | Telefonie | – | 🔴 Offen |
 | **P2 – Anrufe** | **Lautlos-Modus pro Station (ohne Klingelton/Ansage/Push-Ton) mit Dauer, auch für Nicht stören; Schalter + Dienst `chatassistant.set_quiet`** | Anrufe | – | ✅ Erledigt `v2.31.0` |
 | **P2 – Anrufe** | **Kontakte und Messenger-Chats stummschalten (8 h/1 Woche/immer), 🔕 in der Liste, pro Benutzer** | Anrufe/Messenger | `v2.35.5` | ✅ Erledigt `v2.35.5` |
