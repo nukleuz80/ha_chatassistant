@@ -1,6 +1,6 @@
 name: "Telefon (ChatAssistant)"
-description: "Festnetz in ChatAssistant: meldet sich als IP-Telefon an der FRITZ!Box an und bringt Anrufe in die Karte"
-version: "2026.12.1"
+description: "Festnetz in ChatAssistant: meldet sich als IP-Telefon an der FRITZ!Box oder per SIP-Anbieter (sipgate, Telekom, etc.) an und bringt Anrufe in die Karte"
+version: "2026.12.2"
 slug: "chatassistant_telefon"
 url: "https://github.com/nukleuz80/ha_chatassistant/tree/main/addon/telefon"
 arch:
@@ -11,16 +11,34 @@ startup: services
 boot: auto
 host_network: true
 options:
+  sip_provider: "fritzbox"
   fritzbox_host: "192.168.178.1"
   sip_username: ""
+  sip_auth_user: ""
   sip_password: ""
+  sip_registrar: ""
+  sip_domain: ""
+  sip_port: 5060
+  sip_transport: "udp"
+  outbound_proxy: ""
+  stun_server: ""
+  external_ip: ""
   secret: ""
   listen_lan: false
   debug: false
 schema:
+  sip_provider: list(fritzbox|sipgate|telekom|easybell|1und1|custom)?
   fritzbox_host: str
   sip_username: str
+  sip_auth_user: str?
   sip_password: password
+  sip_registrar: str?
+  sip_domain: str?
+  sip_port: port?
+  sip_transport: list(udp|tcp)?
+  outbound_proxy: str?
+  stun_server: str?
+  external_ip: str?
   secret: password
   listen_lan: bool
   debug: bool

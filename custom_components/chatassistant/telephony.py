@@ -442,9 +442,11 @@ class PhoneManager:
             self._handle_registration_event(reg_status, cause)
         elif name in ("ContactStatus", "ContactStatusDetail"):
             aor = event.get("AOR", "")
-            c_status = event.get("Status", "")
-            if aor == "fritzbox" or (not aor and "fritzbox" in event.get("URI", "").lower()):
-                self._handle_contact_status(c_status)
+            uri = event.get("URI", "").lower()
+            if aor in ("fritzbox", "siptrunk") or (
+                not aor and ("fritzbox" in uri or "siptrunk" in uri)
+            ):
+                self._handle_contact_status(event.get("Status", ""))
 
     def _handle_registration_event(self, status: str, cause: str = "") -> None:
         is_ok = status == "Registered"

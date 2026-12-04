@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.42.0] - 2026-12-04
+
+### 🌍 SIP Telephony Stage 3: sipgate & Custom SIP Trunks + Mobile TURN
+* **sipgate, Telekom, easybell, 1&1 & Custom SIP Providers:** `addon/telefon` now supports `sip_provider` presets (`fritzbox`, `sipgate`, `telekom`, `easybell`, `1und1`, `custom`), `sip_auth_user`, `sip_domain`, `outbound_proxy`, UDP/TCP transport, and Opus codec support.
+* **Landline Away from Home via TURN/ICE:** `chatassistant/phone/config` now passes configured HA/Nabu Casa/custom `ice_servers` to `CaPhoneClient`, paired with Asterisk WebRTC `ice_support`, `rtp_symmetric`, `force_rport`, and optional `external_ip` / `stun_server`.
+
+---
+
 ## [2.41.0] - 2026-12-04
 
 ### 📦 Home Assistant Add-on Repository

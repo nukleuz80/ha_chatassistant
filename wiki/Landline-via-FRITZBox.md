@@ -15,8 +15,8 @@ Since **v2.32.0**, your ChatAssistant card doubles as a landline phone on your F
 * The lightweight add-on **Telefon (ChatAssistant)** (`addon/telefon`) registers at the FRITZ!Box as an IP telephone.
 * ChatAssistant cards register with the add-on via Home Assistant (JsSIP over `/api/chatassistant/phone/ws`). This works over **HTTPS** and **Nabu Casa** with no open router ports.
 
-> [!NOTE]
-> **Away from home:** Card registration works remotely, but live WebRTC voice audio (RTP/ICE) currently works reliably only on the home network. A TURN relay for the add-on is planned as the next milestone.
+> [!TIP]
+> **Mobile & Direct SIP Providers (v2.42.0):** The Telefon add-on now supports `sipgate`, `telekom`, `easybell`, `1und1`, and `custom` SIP trunks in addition to FRITZ!Box, and cards receive configured TURN/ICE relays so landline calls work away from home.
 
 ## Step-by-Step Setup
 

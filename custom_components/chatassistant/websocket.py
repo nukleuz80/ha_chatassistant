@@ -175,9 +175,11 @@ async def ws_phone_config(
     msg: dict[str, Any],
 ) -> None:
     """Landline login for the card (v2.32.0): signed tunnel path and SIP account."""
-    phone = _get_manager(hass).phone
+    manager = _get_manager(hass)
+    phone = manager.phone
     result: dict[str, Any] = phone.status()
     if phone.enabled:
+        user_id = connection.user.id if connection.user else None
         result.update(
             ws_path=async_sign_path(
                 hass,
@@ -189,6 +191,7 @@ async def ws_phone_config(
             user=SIP_USER,
             password=sip_password(phone.secret),
             echo_test=ECHO_TEST,
+            ice_servers=manager.get_ice_servers(user_id),
         )
     connection.send_result(msg["id"], result)
 

@@ -9,7 +9,7 @@
 
 [![Im Marketplace öffnen](https://img.shields.io/badge/Marketplace-Repository%20%C3%B6ffnen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Integration hinzufügen](https://img.shields.io/badge/Home%20Assistant-Integration%20hinzuf%C3%BCgen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.41.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.42.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![Datenschutz](https://img.shields.io/badge/DSGVO-Datenschutzrichtlinie-green.svg?style=flat-square)](PRIVACY_de.md)
 [![Wiki](https://img.shields.io/badge/Doku-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen)
@@ -97,8 +97,8 @@ Seit v2.32.0 wird jede ChatAssistant-Karte zum Festnetztelefon: Das lokale Add-o
 3. **In ChatAssistant aktivieren:** *Konfigurieren → ☎️ Festnetz* einschalten, Adresse `127.0.0.1` und dasselbe Geheimnis eintragen.
 4. **Telefonbuch & Klingeltöne:** Unter *Telefonbuch aus* den vorhandenen Eintrag **FRITZ!Box Tools** wählen oder eigene Zugangsdaten eintragen (Abgleich alle 6 Stunden). Unter **⚙️ → Mikrofon & Ton** wählst du für Anrufe und Festnetz getrennt aus **8 eingebauten Klingeltönen** oder lädst eigene Töne hoch (MP3/M4A/WAV/OGG/FLAC/AAC/WebM bis 3 MB).
 
-> [!NOTE]
-> Im Heimnetz klappt die Sprache zuverlässig. Unterwegs außerhalb des Heimnetzes steht die Anmeldung, ein TURN-Relay für die App ist als nächste Etappe geplant.
+> [!TIP]
+> **Unterwegs & SIP-Anbieter (v2.42.0):** Neben der FRITZ!Box werden auch direkte SIP-Anbieter (`sipgate`, `telekom`, `easybell`, `1und1`, `custom`) unterstützt, und die Karten nutzen automatisch konfigurierte TURN-/ICE-Server für Festnetz-Anrufe unterwegs.
 
 → Ausführlich im Wiki: [Festnetz über die FRITZ!Box](https://github.com/nukleuz80/ha_chatassistant/wiki/Festnetz-ueber-die-FRITZBox)
 

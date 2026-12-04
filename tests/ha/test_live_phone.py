@@ -173,6 +173,7 @@ async def test_phone_incoming_push_announce_log(
         assert res["enabled"] and res["registered"] is True
         assert res["ws_path"].startswith("/api/chatassistant/phone/ws?authSig=")
         assert res["password"] == hashlib.sha256(f"sip:{SECRET}".encode()).hexdigest()[:32]
+        assert isinstance(res["ice_servers"], list)
         assert SECRET not in str(res)
 
         # The tunnel passes frames both ways; unsigned it is refused
@@ -483,5 +484,51 @@ async def test_fritz_unreachable_and_auth_errors(
             / "custom_components/chatassistant/cards/chatassistant-card.js"
         ).read_text(encoding="utf-8")
         assert "192.168.178.1" in card_js and "fritz_unreachable" in card_js
+    finally:
+        await ami.stop()
+
+
+async def test_sip_provider_trunk_and_turn_away_from_home(
+    hass: HomeAssistant, hass_ws_client: Any, aiohttp_server: Any, socket_enabled: None
+) -> None:
+    """Custom SIP providers (sipgate/Telekom) and TURN relays for mobile calls (v2.42.0)."""
+    from pathlib import Path
+
+    env = await _phone_env(hass, hass_ws_client, aiohttp_server)
+    ami, a, entry = env["ami"], env["a"], env["entry"]
+    try:
+        # Configure custom TURN relay and confirm ws_phone_config delivers it to cards
+        hass.config_entries.async_update_entry(
+            entry,
+            options={
+                **entry.options,
+                "turn_server": "turn:turn.example.org:3478",
+                "turn_username": "ca",
+                "turn_password": "secret",
+            },
+        )
+        await hass.async_block_till_done()
+        await _wait(hass, lambda: _phone(hass).connected and _phone(hass).registered)
+        cfg = await a.cmd("chatassistant/phone/config")
+        assert cfg["success"]
+        ice = cfg["result"]["ice_servers"]
+        assert any("turn:turn.example.org:3478" in str(x.get("urls", "")) for x in ice)
+
+        # ContactStatus for non-FRITZ!Box generic SIP trunk (siptrunk) updates reachability
+        ami.event(Event="ContactStatus", AOR="siptrunk", Status="Unreachable")
+        await _wait(hass, lambda: _phone(hass).fritz_error == "fritz_unreachable")
+        ami.event(Event="Registry", Status="Registered")
+        await _wait(hass, lambda: _phone(hass).fritz_error is None)
+
+        repo_root = Path(__file__).resolve().parents[2]
+        run_sh = (repo_root / "addon/telefon/run.sh").read_text(encoding="utf-8")
+        assert "sipconnect.sipgate.de" in run_sh
+        assert "tel.t-online.de" in run_sh
+        assert "rtp_symmetric = yes" in run_sh
+        assert "rewrite_contact = yes" in run_sh
+        assert "\\${EXTEN}" not in run_sh
+
+        card_js = (repo_root / "custom_components/chatassistant/cards/chatassistant-card.js").read_text(encoding="utf-8")
+        assert "this.config.ice_servers" in card_js
     finally:
         await ami.stop()

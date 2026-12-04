@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.42.0] - 2026-12-04
+
+### 🌍 SIP-Telefonie Etappe 3: sipgate & SIP-Anbieter + Festnetz unterwegs (TURN)
+* **sipgate, Telekom, easybell, 1&1 & beliebige SIP-Trunks:** `addon/telefon` unterstützt nun direkt `sip_provider` (`fritzbox`, `sipgate`, `telekom`, `easybell`, `1und1`, `custom`), getrennte Auth-ID (`sip_auth_user`), `sip_domain`, `outbound_proxy`, Port/Transport (`udp`/`tcp`) sowie Opus-Audio.
+* **Festnetz unterwegs mit TURN/ICE:** `chatassistant/phone/config` liefert jetzt die konfigurierten Home-Assistant-/Nabu-Casa-/TURN-Server (`ice_servers`) an `CaPhoneClient`, während Asterisk WebRTC-Endpunkte mit `ice_support = yes`, `rtp_symmetric = yes`, `force_rport = yes` und optionaler `external_ip` / `stun_server` betreibt.
+
+---
+
 ## [2.41.0] - 2026-12-04
 
 ### 📦 Lokale Apps als Home-Assistant-App-Repository

@@ -37,9 +37,8 @@ also auch per HTTPS und Nabu Casa) und klingeln bei Anrufen. Aus dem Reiter
   hören nur auf `127.0.0.1`, solange `listen_lan` aus ist. Mit `listen_lan` an
   (nur nötig, wenn ChatAssistant auf einem anderen Rechner läuft) sind sie im
   LAN erreichbar. Gib sie nie ins Internet frei.
-- **Unterwegs:** Die Anmeldung der Karte läuft über Home Assistant, die
-  Sprache aber direkt zwischen Browser und App. Im Heimnetz klappt das immer;
-  von außerhalb noch nicht zuverlässig (geplant: TURN-Relay, Etappe 3).
+- **Unterwegs (seit v2.42.0):** Die Anmeldung läuft über Home Assistant und Karten nutzen automatisch konfigurierte TURN/ICE-Relais (`rtp_symmetric = yes`, `ice_support = yes`), sodass Festnetz-Anrufe auch unterwegs klappen (optional `external_ip` und `stun_server` in den App-Optionen).
+- **Direkte SIP-Anbieter (seit v2.42.0):** Unter `sip_provider` lassen sich statt `fritzbox` auch `sipgate`, `telekom`, `easybell`, `1und1` oder `custom` (`sip_registrar`, `sip_domain`, `sip_auth_user`, `outbound_proxy`) auswählen.
 - Die Karten melden sich mit einem aus dem Geheimnis abgeleiteten Passwort an.
   Das Geheimnis selbst bleibt in der App und in ChatAssistant.
 - `debug: true` schreibt ausführliche SIP-Protokolle ins Log der App.

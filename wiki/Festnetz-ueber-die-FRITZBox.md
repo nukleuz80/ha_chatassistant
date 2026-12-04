@@ -15,8 +15,8 @@ Seit **v2.32.0** wird deine ChatAssistant-Karte zum vollwertigen Festnetztelefon
 * Das schlanke Add-on **Telefon (ChatAssistant)** (`addon/telefon`) meldet sich als IP-Telefon an der FRITZ!Box an.
 * Die ChatAssistant-Karten registrieren sich über Home Assistant (JsSIP über `/api/chatassistant/phone/ws`) an der App. Dadurch klappt die Anmeldung auch über **HTTPS** und **Nabu Casa**, ohne dass Router-Ports geöffnet werden müssen.
 
-> [!NOTE]
-> **Unterwegs (außerhalb des Heimnetzes):** Die Anmeldung der Karte steht, aber der direkte WebRTC-Sprachstrom (RTP/ICE) zwischen Browser und App läuft derzeit nur im Heimnetz zuverlässig. Ein TURN-Relay für die App ist als nächste Ausbaustufe geplant.
+> [!TIP]
+> **Unterwegs & SIP-Anbieter (v2.42.0):** Die Telefon-App unterstützt jetzt neben der FRITZ!Box auch direkte SIP-Anbieter (`sipgate`, `telekom`, `easybell`, `1und1`, `custom`) und übergibt konfigurierte TURN-/ICE-Server an die Karten, sodass Festnetz-Anrufe auch unterwegs funktionieren.
 
 ## Schritt-für-Schritt-Einrichtung
 

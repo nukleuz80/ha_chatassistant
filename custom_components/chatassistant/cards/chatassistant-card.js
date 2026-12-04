@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.41.0
+ * Version: 2.42.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.41.0';
+const CA_VERSION = '2.42.0';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -3546,7 +3546,8 @@ class CaPhoneClient {
   }
 
   _pcConfig() {
-    return { iceServers: [], rtcpMuxPolicy: 'require' };
+    const servers = (this.config && Array.isArray(this.config.ice_servers)) ? this.config.ice_servers : [];
+    return { iceServers: servers, rtcpMuxPolicy: 'require' };
   }
 
   _options() {
@@ -3586,10 +3587,12 @@ class CaPhoneClient {
       held: false,
       remoteHeld: false,
     };
-    // Wait for the first candidates, not for the whole (slow) gathering
+    // Wait for srflx/relay candidates briefly, or timeout to keep local calls snappy (v2.42.0)
+    const hasTurn = Boolean(this.config && Array.isArray(this.config.ice_servers) && this.config.ice_servers.some((s) => JSON.stringify(s.urls || '').includes('turn')));
     session.on('icecandidate', (e) => {
-      if (!this._iceTimer) this._iceTimer = setTimeout(() => { this._iceTimer = null; e.ready(); }, CA_PHONE_ICE_WAIT_MS);
-      if (e.candidate && e.candidate.type === 'srflx') { clearTimeout(this._iceTimer); this._iceTimer = null; e.ready(); }
+      if (!this._iceTimer) this._iceTimer = setTimeout(() => { this._iceTimer = null; e.ready(); }, hasTurn ? Math.max(CA_PHONE_ICE_WAIT_MS, 900) : CA_PHONE_ICE_WAIT_MS);
+      const t = e.candidate && e.candidate.type;
+      if (t === 'relay' || (!hasTurn && t === 'srflx')) { clearTimeout(this._iceTimer); this._iceTimer = null; e.ready(); }
     });
     session.on('peerconnection', (e) => this._watchTracks(e.peerconnection));
     if (session.connection) this._watchTracks(session.connection);

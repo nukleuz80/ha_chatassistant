@@ -6,9 +6,18 @@ set -e
 OPTIONS=${OPTIONS:-/data/options.json}
 opt() { jq -r ".$1 // empty" "$OPTIONS"; }
 
-HOST=$(opt fritzbox_host); HOST=${HOST:-fritz.box}
+SIP_PROVIDER=$(opt sip_provider); SIP_PROVIDER=${SIP_PROVIDER:-fritzbox}
+HOST=$(opt fritzbox_host); HOST=${HOST:-192.168.178.1}
 SIP_USER=$(opt sip_username)
+SIP_AUTH_USER=$(opt sip_auth_user); SIP_AUTH_USER=${SIP_AUTH_USER:-$SIP_USER}
 SIP_PASS=$(opt sip_password)
+SIP_REGISTRAR=$(opt sip_registrar)
+SIP_DOMAIN=$(opt sip_domain)
+SIP_REMOTE_PORT=$(opt sip_port); SIP_REMOTE_PORT=${SIP_REMOTE_PORT:-5060}
+SIP_PROTO=$(opt sip_transport); SIP_PROTO=${SIP_PROTO:-udp}
+OUTBOUND_PROXY=$(opt outbound_proxy)
+STUN_SERVER=$(opt stun_server)
+EXTERNAL_IP=$(opt external_ip)
 SECRET=$(opt secret)
 LISTEN_LAN=$(opt listen_lan)
 DEBUG=$(opt debug)
@@ -16,12 +25,40 @@ SIP_PORT=${SIP_PORT:-5070}
 HTTP_PORT=${HTTP_PORT:-8188}
 AMI_PORT=${AMI_PORT:-5038}
 
+case "$SIP_PROVIDER" in
+  sipgate)
+    SIP_REGISTRAR=${SIP_REGISTRAR:-sipconnect.sipgate.de}
+    SIP_DOMAIN=${SIP_DOMAIN:-sipgate.de}
+    ;;
+  telekom)
+    SIP_REGISTRAR=${SIP_REGISTRAR:-tel.t-online.de}
+    SIP_DOMAIN=${SIP_DOMAIN:-tel.t-online.de}
+    OUTBOUND_PROXY=${OUTBOUND_PROXY:-sip:tel.t-online.de\;lr}
+    ;;
+  easybell)
+    SIP_REGISTRAR=${SIP_REGISTRAR:-sip.easybell.de}
+    SIP_DOMAIN=${SIP_DOMAIN:-sip.easybell.de}
+    ;;
+  1und1)
+    SIP_REGISTRAR=${SIP_REGISTRAR:-sip.1und1.de}
+    SIP_DOMAIN=${SIP_DOMAIN:-sip.1und1.de}
+    ;;
+  custom)
+    SIP_REGISTRAR=${SIP_REGISTRAR:-$HOST}
+    SIP_DOMAIN=${SIP_DOMAIN:-$SIP_REGISTRAR}
+    ;;
+  *)
+    SIP_REGISTRAR=${SIP_REGISTRAR:-$HOST}
+    SIP_DOMAIN=${SIP_DOMAIN:-$SIP_REGISTRAR}
+    ;;
+esac
+
 if [ ${#SECRET} -lt 16 ]; then
   echo "[telefon] Bitte in den App-Optionen ein secret mit mindestens 16 Zeichen setzen (dasselbe wie in ChatAssistant)."
   exit 1
 fi
-case "$SECRET$SIP_PASS$SIP_USER$HOST" in
-  *[\;\"\'\\[:space:]]*) echo "[telefon] secret, Benutzername, Kennwort und Adresse dürfen keine Leerzeichen, ; \" ' oder \\ enthalten."; exit 1 ;;
+case "$SECRET$SIP_PASS$SIP_USER$SIP_AUTH_USER$SIP_REGISTRAR$SIP_DOMAIN$EXTERNAL_IP$STUN_SERVER" in
+  *[\;\"\'\\[:space:]]*) echo "[telefon] Optionen dürfen keine Leerzeichen, ; \" ' oder \\ enthalten."; exit 1 ;;
 esac
 # The cards log in with a password derived from the secret, so they never
 # learn the manager secret itself (the integration derives it the same way)
@@ -108,8 +145,15 @@ cat > $C/rtp.conf <<CONF
 rtpstart = 10000
 rtpend = 10200
 icesupport = yes
-stunaddr = stun.l.google.com:19302
+${STUN_SERVER:+stunaddr = $STUN_SERVER}
 CONF
+
+TRUNK_ID="fritzbox"
+[ "$SIP_PROVIDER" != "fritzbox" ] && TRUNK_ID="siptrunk"
+TRUNK_TP="transport-udp"
+[ "$SIP_PROTO" = "tcp" ] && TRUNK_TP="transport-tcp"
+REG_PORT_SUFFIX=""
+[ "$SIP_REMOTE_PORT" != "5060" ] && REG_PORT_SUFFIX=":$SIP_REMOTE_PORT"
 
 {
 cat <<CONF
@@ -121,11 +165,22 @@ user_agent = ChatAssistant Telefon
 type = transport
 protocol = udp
 bind = 0.0.0.0:$SIP_PORT
+${EXTERNAL_IP:+external_media_address = $EXTERNAL_IP}
+${EXTERNAL_IP:+external_signaling_address = $EXTERNAL_IP}
+
+[transport-tcp]
+type = transport
+protocol = tcp
+bind = 0.0.0.0:$SIP_PORT
+${EXTERNAL_IP:+external_media_address = $EXTERNAL_IP}
+${EXTERNAL_IP:+external_signaling_address = $EXTERNAL_IP}
 
 [transport-ws]
 type = transport
 protocol = ws
 bind = 0.0.0.0
+${EXTERNAL_IP:+external_media_address = $EXTERNAL_IP}
+${EXTERNAL_IP:+external_signaling_address = $EXTERNAL_IP}
 
 ; ---- the cards (all of them share one account, each is a contact) ----
 [ca]
@@ -144,9 +199,13 @@ qualify_frequency = 0
 type = endpoint
 transport = transport-ws
 webrtc = yes
+ice_support = yes
+rtp_symmetric = yes
+force_rport = yes
+rewrite_contact = yes
 context = from-ca
 disallow = all
-allow = alaw,ulaw
+allow = alaw,ulaw,opus
 auth = ca
 aors = ca
 dtls_auto_generate_cert = yes
@@ -154,47 +213,49 @@ CONF
 if [ -n "$SIP_USER" ]; then
 cat <<CONF
 
-; ---- the FRITZ!Box: this app is an IP phone there ----
-[fritzbox-auth]
+; ---- SIP trunk ($SIP_PROVIDER: FRITZ!Box, sipgate, Telekom, easybell, 1&1, custom) ----
+[trunk-auth]
 type = auth
 auth_type = userpass
-username = $SIP_USER
+username = $SIP_AUTH_USER
 password = $SIP_PASS
 
-[fritzbox]
+[$TRUNK_ID]
 type = registration
-transport = transport-udp
-outbound_auth = fritzbox-auth
-server_uri = sip:$HOST
-client_uri = sip:$SIP_USER@$HOST
+transport = $TRUNK_TP
+outbound_auth = trunk-auth
+server_uri = sip:$SIP_REGISTRAR$REG_PORT_SUFFIX
+client_uri = sip:$SIP_USER@$SIP_DOMAIN
 contact_user = $SIP_USER
+${OUTBOUND_PROXY:+outbound_proxy = $OUTBOUND_PROXY}
 retry_interval = 60
 forbidden_retry_interval = 300
 expiration = 300
 
-[fritzbox]
+[$TRUNK_ID]
 type = aor
-contact = sip:$HOST
+contact = sip:$SIP_REGISTRAR$REG_PORT_SUFFIX
 qualify_frequency = 30
 
-[fritzbox]
+[$TRUNK_ID]
 type = endpoint
-transport = transport-udp
+transport = $TRUNK_TP
 context = from-fritz
 disallow = all
 allow = alaw,ulaw,g722
-outbound_auth = fritzbox-auth
-aors = fritzbox
+outbound_auth = trunk-auth
+aors = $TRUNK_ID
+${OUTBOUND_PROXY:+outbound_proxy = $OUTBOUND_PROXY}
 from_user = $SIP_USER
-from_domain = $HOST
+from_domain = $SIP_DOMAIN
 direct_media = no
 dtmf_mode = rfc4733
 rtp_symmetric = yes
 
-[fritzbox]
+[$TRUNK_ID]
 type = identify
-endpoint = fritzbox
-match = $HOST
+endpoint = $TRUNK_ID
+match = $SIP_REGISTRAR
 CONF
 fi
 } > $C/pjsip.conf
@@ -221,19 +282,20 @@ exten => ring,1,UserEvent(CAIncoming,Number: ${CALLERID(num)},Name: ${CALLERID(n
  same => n(dial),Dial(${DIALS},60)
  same => n(gone),Hangup()
 
-; From the cards: *43 is the echo test, everything else goes to the FRITZ!Box
+; From the cards: *43 is the echo test, everything else goes to the configured SIP trunk
 [from-ca]
 exten => *43,1,UserEvent(CAOutgoing,Number: *43)
  same => n,Answer()
  same => n,Echo()
  same => n,Hangup()
 exten => _[0-9+*#].,1,UserEvent(CAOutgoing,Number: ${EXTEN})
- same => n,Dial(PJSIP/${EXTEN}@fritzbox,120)
+ same => n,Dial(PJSIP/${EXTEN}@$TRUNK_ID,120)
  same => n,Hangup()
 CONF
 
-[ -z "$SIP_USER" ] && echo "[telefon] Kein FRITZ!Box-Benutzer gesetzt: nur der Echo-Test (*43) geht."
-echo "[telefon] Asterisk startet (FRITZ!Box $HOST, Manager $BIND:$AMI_PORT, WebSocket $BIND:$HTTP_PORT/ws, SIP UDP $SIP_PORT)"
+sed -i "s/@\$TRUNK_ID/@$TRUNK_ID/g" $C/extensions.conf
+[ -z "$SIP_USER" ] && echo "[telefon] Kein SIP-/FRITZ!Box-Benutzer gesetzt: nur der Echo-Test (*43) geht."
+echo "[telefon] Asterisk startet (Anbieter $SIP_PROVIDER -> $SIP_REGISTRAR:$SIP_REMOTE_PORT/$SIP_PROTO, Manager $BIND:$AMI_PORT, WebSocket $BIND:$HTTP_PORT/ws)"
 : > /var/log/asterisk/messages.log
 asterisk -f &
 PID=$!
