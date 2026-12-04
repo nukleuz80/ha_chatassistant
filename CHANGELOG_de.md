@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.44.5] - 2026-12-04
+
+### 📱 Mobile Tab-Navigation
+* **Kompakte Tabs:** Schmale Karten zeigen Symbole statt Beschriftungen, mit Zähler-Badges und bei Bedarf Zeilenumbruch.
+
+---
+
 ## [2.44.4] - 2026-12-04
 
 ### ☎️ Aufgeräumte Telefonbedienung

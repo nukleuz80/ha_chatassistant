@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.44.4
+ * Version: 2.44.5
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.44.4';
+const CA_VERSION = '2.44.5';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -4968,7 +4968,12 @@ class ChatAssistantCard extends HTMLElement {
         for (const t of this._messengerTabs) {
           const tab = card.shadowRoot && card.shadowRoot.getElementById(card._chatTabEl(t.key));
           const label = tab && tab.querySelector('.tab-label');
-          if (label) label.textContent = card._chatsTabLabel(t);
+          if (label) {
+            label.textContent = card._chatsTabLabel(t);
+            tab.title = label.textContent;
+            const count = tab.querySelector('.tab-count');
+            if (count) count.textContent = card._messengerUnread[t.key] || '';
+          }
         }
       }
     };
@@ -9368,9 +9373,34 @@ class ChatAssistantCard extends HTMLElement {
           .ca-tab:hover:not(:disabled) { color: var(--ca-text); filter: none; }
           .ca-tab.active { color: var(--ca-primary); border-bottom-color: var(--ca-primary); }
           .ca-tab-icon { margin-left: auto; padding: 0 10px; }
+          .tab-count { display: none; }
           @container (max-width: 430px) {
-            .ca-tab:not(.ca-tab-icon) > ha-icon { display: none !important; }
-            .ca-tab { padding: 0 9px; letter-spacing: 0.03em; }
+            .ca-tabs { flex-wrap: wrap; overflow-x: visible; }
+            .ca-tab { position: relative; flex: 1 0 44px; min-width: 44px; min-height: 44px; padding: 0; }
+            .ca-tab-icon { margin-left: 0; }
+            .ca-tab .tab-label {
+              position: absolute;
+              width: 1px;
+              height: 1px;
+              padding: 0;
+              overflow: hidden;
+              clip-path: inset(50%);
+              white-space: nowrap;
+            }
+            .tab-count:not(:empty) {
+              display: block;
+              position: absolute;
+              top: 2px;
+              left: calc(50% + 7px);
+              min-width: 14px;
+              padding: 1px 3px;
+              border-radius: 9px;
+              background: var(--ca-red);
+              color: var(--ca-on-accent);
+              font-size: 0.6rem;
+              line-height: 1.2;
+              letter-spacing: 0;
+            }
           }
           .ca-pane { display: flex; flex-direction: column; gap: 10px; }
           .ca-section-title {
@@ -10165,18 +10195,18 @@ class ChatAssistantCard extends HTMLElement {
     const txCount = (this._transcripts || []).length;
     const tabs = [
       { id: 'stations', el: 'tabStations', icon: 'mdi:phone-outline', label: 'Start' },
-      { id: 'transcripts', el: 'tabTranscripts', icon: 'mdi:text-box-multiple-outline', label: `Protokolle${txCount ? ` (${txCount})` : ''}` },
+      { id: 'transcripts', el: 'tabTranscripts', icon: 'mdi:text-box-multiple-outline', label: `Protokolle${txCount ? ` (${txCount})` : ''}`, count: txCount },
       { id: 'history', el: 'tabHistory', icon: 'mdi:history', label: 'Anrufe' },
     ];
     if (this._phoneEnabled()) tabs.splice(1, 0, { id: 'phone', el: 'tabPhone', icon: 'mdi:phone-classic', label: 'Telefon' });
     if (this._statsAvailable()) tabs.push({ id: 'stats', el: 'tabStats', icon: 'mdi:chart-bar', label: 'Statistik' });
     if (this._messengerAvailable) {
       for (const t of this._messengerTabs || []) {
-        tabs.push({ id: `chat:${t.key}`, el: this._chatTabEl(t.key), icon: CA_MESSENGER_TAB_ICONS[t.key] || 'mdi:chat-outline', label: this._chatsTabLabel(t) });
+        tabs.push({ id: `chat:${t.key}`, el: this._chatTabEl(t.key), icon: CA_MESSENGER_TAB_ICONS[t.key] || 'mdi:chat-outline', label: this._chatsTabLabel(t), count: (this._messengerUnread || {})[t.key] || 0 });
       }
     }
     return `<div class="ca-tabs" role="tablist">
-      ${tabs.map((t) => `<button class="ca-tab ${this._currentTab === t.id ? 'active' : ''}" id="${t.el}" role="tab" aria-selected="${this._currentTab === t.id}"><ha-icon icon="${t.icon}"></ha-icon><span class="tab-label">${caEscape(t.label)}</span></button>`).join('')}
+      ${tabs.map((t) => `<button class="ca-tab ${this._currentTab === t.id ? 'active' : ''}" id="${t.el}" role="tab" aria-selected="${this._currentTab === t.id}" title="${caEscape(t.label)}"><ha-icon icon="${t.icon}"></ha-icon><span class="tab-label">${caEscape(t.label)}</span><span class="tab-count" aria-hidden="true">${caEscape(String(t.count || ''))}</span></button>`).join('')}
       <button class="ca-tab ca-tab-icon ${this._currentTab === 'settings' ? 'active' : ''}" id="tabSettings" role="tab" aria-selected="${this._currentTab === 'settings'}" title="Einstellungen" aria-label="Einstellungen"><ha-icon icon="mdi:cog-outline"></ha-icon></button>
     </div>`;
   }

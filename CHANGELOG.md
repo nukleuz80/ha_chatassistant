@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.44.5] - 2026-12-04
+
+### 📱 Mobile tab navigation
+* **Compact tabs:** Narrow cards show icons instead of labels, with count badges and wrapping when needed.
+
+---
+
 ## [2.44.4] - 2026-12-04
 
 ### ☎️ Refined phone controls
