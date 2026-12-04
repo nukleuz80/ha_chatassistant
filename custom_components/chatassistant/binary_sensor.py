@@ -246,6 +246,8 @@ class PhoneConnectedBinarySensor(BinarySensorEntity):
         return {
             "app_connected": status["connected"],
             "registered": status["registered"],
+            "fritz_reachable": status["fritz_reachable"],
+            "fritz_error": status["fritz_error"],
             "error": status["error"],
             "calls": status["calls"],
             "phonebook_contacts": status["phonebook"]["count"],

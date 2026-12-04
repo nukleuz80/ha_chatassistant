@@ -1,6 +1,6 @@
 name: "Telefon (ChatAssistant)"
 description: "Festnetz in ChatAssistant: meldet sich als IP-Telefon an der FRITZ!Box an und bringt Anrufe in die Karte"
-version: "2026.12.0"
+version: "2026.12.1"
 slug: "chatassistant_telefon"
 url: "https://github.com/nukleuz80/ha_chatassistant"
 arch:
@@ -11,7 +11,7 @@ startup: services
 boot: auto
 host_network: true
 options:
-  fritzbox_host: "fritz.box"
+  fritzbox_host: "192.168.178.1"
   sip_username: ""
   sip_password: ""
   secret: ""

@@ -441,3 +441,47 @@ async def test_phone_hold_and_transfer(
             assert sym in card_js
     finally:
         await ami.stop()
+
+
+async def test_fritz_unreachable_and_auth_errors(
+    hass: HomeAssistant, hass_ws_client: Any, aiohttp_server: Any, socket_enabled: None
+) -> None:
+    """Detect unreachable / auth-failing FRITZ!Box & advertise IP guidance (v2.40.0)."""
+    from pathlib import Path
+
+    env = await _phone_env(hass, hass_ws_client, aiohttp_server)
+    ami, a = env["ami"], env["a"]
+    try:
+        events: list[dict[str, Any]] = []
+        hass.bus.async_listen(f"{DOMAIN}_phone_event", lambda e: events.append(dict(e.data)))
+
+        # 1. Rejected / auth error -> fritz_auth
+        ami.event(Event="Registry", Status="Rejected", Cause="401 Unauthorized")
+        await _wait(hass, lambda: _phone(hass).fritz_error == "fritz_auth")
+        assert _phone(hass).registered is False
+        assert _phone(hass).fritz_reachable is False
+        assert _sensor(hass).state == "off"
+        assert _sensor(hass).attributes["fritz_error"] == "fritz_auth"
+        assert events[-1] == {"action": "fritz_unreachable", "reason": "fritz_auth"}
+
+        # 2. Recover cleanly
+        ami.event(Event="Registry", Status="Registered")
+        await _wait(hass, lambda: _phone(hass).fritz_error is None)
+        assert _phone(hass).fritz_reachable is True
+        assert _sensor(hass).state == "on"
+        assert events[-1] == {"action": "fritz_recovered"}
+
+        # 3. Qualify ContactStatus Unreachable -> fritz_unreachable
+        ami.event(Event="ContactStatus", AOR="fritzbox", Status="Unreachable")
+        await _wait(hass, lambda: _phone(hass).fritz_error == "fritz_unreachable")
+        cfg = await a.cmd("chatassistant/phone/config")
+        assert cfg["result"]["fritz_error"] == "fritz_unreachable"
+        assert cfg["result"]["fritz_reachable"] is False
+
+        card_js = (
+            Path(__file__).resolve().parents[2]
+            / "custom_components/chatassistant/cards/chatassistant-card.js"
+        ).read_text(encoding="utf-8")
+        assert "192.168.178.1" in card_js and "fritz_unreachable" in card_js
+    finally:
+        await ami.stop()

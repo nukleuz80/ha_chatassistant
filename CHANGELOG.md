@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.40.0] - 2026-12-04
+
+### 🌐 FRITZ!Box IP Option & Unreachable Alerting
+* **FRITZ!Box Reachability & Auth Alerts:** `PhoneManager` now tracks `Registry` failure causes (`fritz_auth` / `fritz_unreachable`) and SIP `ContactStatus` (`qualify_frequency = 30` in `addon/telefon`), exposing `fritz_reachable` and `fritz_error` on the landline binary sensor, firing `fritz_unreachable`/`fritz_recovered` bus events, and showing actionable IP guidance directly in the Telefon tab.
+* **IP Default Over `fritz.box`:** Updated `addon/telefon/config.yaml` default to `192.168.178.1` and documented using the IP address across add-on docs and the wiki.
+
+---
+
 ## [2.39.0] - 2026-12-04
 
 ### 📇 Contacts Without FRITZ!Box: Direct CardDAV & Browser Contact Picker

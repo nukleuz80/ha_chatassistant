@@ -257,6 +257,9 @@ class PhoneManager:
         self.secret = ""
         self._ami: AmiClient | None = None
         self.registered: bool | None = None
+        self.fritz_reachable: bool | None = None
+        self.fritz_error: str | None = None
+        self._last_fritz_warn: float = 0.0
         self.calls: dict[str, PhoneCall] = {}
         # station_id, number, when: the card that is about to dial
         self._dialing: list[tuple[str, str, float]] = []
@@ -296,6 +299,8 @@ class PhoneManager:
         self.enabled = False
         self.secret = ""
         self.registered = None
+        self.fritz_reachable = None
+        self.fritz_error = None
         self.calls.clear()
         self._pending_transfer = None
 
@@ -320,6 +325,8 @@ class PhoneManager:
             "enabled": self.enabled,
             "connected": self.connected,
             "registered": self.registered,
+            "fritz_reachable": self.fritz_reachable,
+            "fritz_error": self.fritz_error,
             "error": self.error,
             "calls": len(self.calls),
             "phonebook": self.phonebook.status(),
@@ -335,16 +342,19 @@ class PhoneManager:
             self._hass.async_create_task(self._async_check_registration())
         else:
             self.registered = None
+            self.fritz_reachable = None
+            self.fritz_error = None
             for call in list(self.calls.values()):
                 self._finish(call)
         self._changed()
 
     async def _async_check_registration(self) -> None:
-        """Ask once after connecting; Registry events follow changes."""
+        """Ask once after connecting; Registry and ContactStatus events follow changes."""
         if self._ami is None:
             return
         try:
             res = await self._ami.action({"Action": "PJSIPShowRegistrationsOutbound"})
+            await self._ami.action({"Action": "PJSIPShowContacts"})
         except (ConnectionError, TimeoutError):
             return
         if res.get("Response") != "Success":
@@ -426,8 +436,65 @@ class PhoneManager:
                     channel=pt.external_channel,
                 )
                 self._finish(synthetic)
-        elif name == "OutboundRegistrationDetail" or name == "Registry":
-            self._set_registered(event.get("Status") == "Registered")
+        elif name in ("OutboundRegistrationDetail", "Registry"):
+            reg_status = event.get("Status", "")
+            cause = event.get("Cause", "")
+            self._handle_registration_event(reg_status, cause)
+        elif name in ("ContactStatus", "ContactStatusDetail"):
+            aor = event.get("AOR", "")
+            c_status = event.get("Status", "")
+            if aor == "fritzbox" or (not aor and "fritzbox" in event.get("URI", "").lower()):
+                self._handle_contact_status(c_status)
+
+    def _handle_registration_event(self, status: str, cause: str = "") -> None:
+        is_ok = status == "Registered"
+        was_bad = self.fritz_error is not None
+        if is_ok:
+            self.fritz_error = None
+            self.fritz_reachable = True
+            self._set_registered(True)
+            if was_bad:
+                self._hass.bus.async_fire(f"{DOMAIN}_phone_event", {"action": "fritz_recovered"})
+            return
+        low = f"{status} {cause}".lower()
+        err = "fritz_auth" if ("401" in low or "403" in low or "rejected" in low or "auth" in low) else "fritz_unreachable"
+        changed = self.fritz_error != err or self.fritz_reachable is not False
+        self.fritz_error = err
+        self.fritz_reachable = False
+        self._set_registered(False)
+        if changed:
+            now = time.monotonic()
+            if now - self._last_fritz_warn > 300:
+                self._last_fritz_warn = now
+                _LOGGER.warning(
+                    "FRITZ!Box antwortet nicht oder lehnt Anmeldung ab (%s). Tipp: In der App Telefon die IP-Adresse (z. B. 192.168.178.1) statt fritz.box verwenden.",
+                    err,
+                )
+            self._hass.bus.async_fire(
+                f"{DOMAIN}_phone_event",
+                {"action": "fritz_unreachable", "reason": err},
+            )
+            self._changed()
+
+    def _handle_contact_status(self, status: str) -> None:
+        if status == "Reachable":
+            was_bad = self.fritz_error is not None
+            self.fritz_reachable = True
+            if self.registered:
+                self.fritz_error = None
+                if was_bad:
+                    self._hass.bus.async_fire(f"{DOMAIN}_phone_event", {"action": "fritz_recovered"})
+            self._changed()
+        elif status in ("Unreachable", "Removed"):
+            changed = self.fritz_reachable is not False or self.fritz_error is None
+            self.fritz_reachable = False
+            self.fritz_error = self.fritz_error or "fritz_unreachable"
+            if changed:
+                self._hass.bus.async_fire(
+                    f"{DOMAIN}_phone_event",
+                    {"action": "fritz_unreachable", "reason": self.fritz_error},
+                )
+            self._changed()
 
     def _set_registered(self, registered: bool) -> None:
         if registered != self.registered:

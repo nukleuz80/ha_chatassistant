@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.40.0] - 2026-12-04
+
+### 🌐 FRITZ!Box per IP & Ausfall-Meldung
+* **Meldung wenn die FRITZ!Box nicht antwortet:** `PhoneManager` wertet nun AMI-`Registry`-Ursachen (`fritz_auth` / `fritz_unreachable`) sowie `ContactStatus`-Ereignisse (`qualify_frequency = 30` in `addon/telefon`) aus, meldet Ausfälle am `binary_sensor` (`fritz_reachable`, `fritz_error`) sowie auf dem Bus (`fritz_unreachable` / `fritz_recovered`) und zeigt in der Karte sofort einen klaren Hinweis an.
+* **IP-Standard statt `fritz.box`:** `addon/telefon/config.yaml` nutzt nun `192.168.178.1` als Standard-Vorschlag und die Dokumentation im Add-on sowie im Wiki beschreibt direkt die Verwendung der IP-Adresse statt `fritz.box`.
+
+---
+
 ## [2.39.0] - 2026-12-04
 
 ### 📇 Kontakte ohne FRITZ!Box: CardDAV direkt & Browser-Kontaktauswahl

@@ -175,6 +175,7 @@ expiration = 300
 [fritzbox]
 type = aor
 contact = sip:$HOST
+qualify_frequency = 30
 
 [fritzbox]
 type = endpoint

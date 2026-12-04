@@ -128,7 +128,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Telephony** | **SIP telephony stage 2 (rest): hold, transfer to a station** | Telephony | `v2.37.0` | ✅ Done `v2.37.0` |
 | **P2 – Telephony** | **Smartphone contacts through the FRITZ!Box phone book (the FRITZ!Box's Google/iCloud sync)** | Idea 12/3 | – | ✅ Done `v2.33.0` |
 | **P3 – Telephony** | **Contacts without a FRITZ!Box: CardDAV directly (iCloud/Google), Android contact picker in the browser** | Idea 12/3 | `v2.39.0` | ✅ Done `v2.39.0` |
-| **P3 – Telephony** | **Docs/option: FRITZ!Box by IP instead of fritz.box, app reports when the FRITZ!Box does not answer** | Finding 12/3 | – | 🔴 Open |
+| **P3 – Telephony** | **Docs/option: FRITZ!Box by IP instead of fritz.box, app reports when the FRITZ!Box does not answer** | Finding 12/3 | `v2.40.0` | ✅ Done `v2.40.0` |
 | **P3 – Apps** | **Make the local apps (Telefon, WAHA, Signal) installable as app repository instead of copying folders to /addons** | Finding v2.32.0 | – | 🔴 Open |
 | **P3 – Telephony** | **SIP telephony stage 3: sipgate and other SIP providers, landline on the go (TURN for Asterisk)** | Telephony | – | 🔴 Open |
 | **P2 – Calls** | **Quiet mode per station (no ringtone/announcement/push sound) with duration, also for do-not-disturb; switch + service `chatassistant.set_quiet`** | Calls | – | ✅ Done `v2.31.0` |

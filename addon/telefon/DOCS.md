@@ -12,7 +12,7 @@ also auch per HTTPS und Nabu Casa) und klingeln bei Anrufen. Aus dem Reiter
    vergeben, **Benutzername** und **Kennwort** festlegen und die Rufnummern
    wählen, auf die das Gerät reagieren soll.
 2. **App-Optionen:**
-   - `fritzbox_host`: meist `fritz.box` oder `192.168.178.1`
+   - `fritzbox_host`: **empfohlen direkt die IP-Adresse** (z. B. `192.168.178.1`), da `fritz.box` in Docker-/Container-Umgebungen oft nicht aufgelöst wird.
    - `sip_username` / `sip_password`: aus Schritt 1
    - `secret`: ein zufälliges Geheimnis mit mindestens 16 Zeichen (keine
      Leerzeichen und keine Anführungszeichen). Dasselbe kommt gleich in
