@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.44.5
+ * Version: 2.44.6
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.44.5';
+const CA_VERSION = '2.44.6';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -186,14 +186,29 @@ const CA_TOKENS_MIX_CSS = `
 const CA_PHONE_CSS = `
   .ph-dial { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 12px 0 16px; }
   .ph-input-row { display: flex; gap: 6px; width: min(320px, 100%); align-items: center; }
-  .ph-line-row { box-sizing: border-box; display: flex; gap: 10px; width: min(320px, 100%); min-height: 48px;
-    align-items: center; padding: 0 12px; border: 1px solid var(--ca-border); border-radius: var(--ca-r-md); background: var(--ca-surface-1); }
+  .ph-line-row { position: relative; box-sizing: border-box; width: min(320px, 100%);
+    border: 1px solid var(--ca-border); border-radius: var(--ca-r-md); background: var(--ca-surface-1); }
   .ph-line-row:focus-within { border-color: var(--primary-color); box-shadow: var(--ca-focus); }
+  .ph-line-summary { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 0 12px; cursor: pointer; list-style: none; }
+  .ph-line-summary::-webkit-details-marker { display: none; }
+  .ph-line-summary:focus-visible { outline: none; }
   .ph-line-lbl { display: inline-flex; align-items: center; gap: 6px; color: var(--secondary-text-color); font-size: 0.82rem; font-weight: 600; white-space: nowrap; }
   .ph-line-lbl ha-icon { color: var(--primary-color); }
-  .ph-line-sel { flex: 1; min-width: 0; min-height: 46px; padding: 0 2px; border: 0; outline: 0;
-    background: transparent; color: var(--primary-text-color); font: inherit; font-size: 0.9rem; cursor: pointer; }
-  .ph-line-sel option { background: var(--card-background-color, var(--ha-card-background, #1c1c1c)); color: var(--primary-text-color, #fff); }
+  .ph-line-current { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--primary-text-color); font-size: 0.9rem; }
+  .ph-line-chevron { color: var(--secondary-text-color); transition: transform 0.15s ease; }
+  .ph-line-row[open] .ph-line-chevron { transform: rotate(180deg); }
+  .ph-line-menu { position: absolute; z-index: 10; top: calc(100% + 6px); left: 0; right: 0; box-sizing: border-box;
+    padding: 6px; border: 1px solid var(--ca-border); border-radius: var(--ca-r-md);
+    background: var(--card-background-color, var(--ha-card-background, #1c1c1c)); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25); }
+  .ph-line-option { width: 100%; min-height: 48px; padding: 6px 10px; justify-content: flex-start; gap: 10px;
+    border-radius: var(--ca-r-sm); background: transparent; color: var(--primary-text-color); text-align: left; }
+  .ph-line-option:hover, .ph-line-option:focus-visible { background: var(--ca-surface-2); }
+  .ph-line-option[aria-checked="true"] { background: var(--ca-surface-2); color: var(--ca-primary); }
+  .ph-line-option-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
+  .ph-line-option-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ph-line-option-status { color: var(--secondary-text-color); font-size: 0.72rem; font-weight: 500; }
+  .ph-line-option-check { visibility: hidden; }
+  .ph-line-option[aria-checked="true"] .ph-line-option-check { visibility: visible; }
   .ph-input { box-sizing: border-box; flex: 1; min-width: 0; min-height: 48px; font-size: 1.25rem; text-align: center; letter-spacing: 0.03em; padding: 8px 10px;
     border-radius: var(--ca-r-md); border: 1px solid var(--ca-border); background: var(--ca-surface-1); color: var(--primary-text-color); }
   .ph-input::placeholder { color: var(--secondary-text-color); opacity: 0.8; font-size: 1rem; letter-spacing: 0; }
@@ -10037,13 +10052,15 @@ class ChatAssistantCard extends HTMLElement {
     const bookCount = (this._phoneContacts || []).length;
     const lines = this._phoneLines();
     const selLine = this._phoneSelectedLine();
+    const lineLabel = (l) => `${l.label}${l.registered ? ' (Bereit)' : (l.registered === false ? ' (Offline)' : '')}`;
+    const selectedLine = lines.find((l) => l.id === selLine);
     const lineSelectorHtml = lines.length >= 2 ? `
-        <div class="ph-line-row">
-          <label class="ph-line-lbl" for="phLine"><ha-icon class="ca-i" icon="mdi:phone-settings-outline"></ha-icon> Leitung</label>
-          <select id="phLine" class="ph-line-sel">
-            ${lines.map((l) => `<option value="${caEscape(l.id)}" ${l.id === selLine ? 'selected' : ''}>${caEscape(l.label)}${l.registered ? ' (Bereit)' : (l.registered === false ? ' (Offline)' : '')}</option>`).join('')}
-          </select>
-        </div>` : '';
+        <details class="ph-line-row" id="phLine">
+          <summary class="ph-line-summary"><span class="ph-line-lbl"><ha-icon class="ca-i" icon="mdi:phone-settings-outline"></ha-icon> Leitung</span><span class="ph-line-current">${caEscape(selectedLine ? lineLabel(selectedLine) : '')}</span><ha-icon class="ca-i ph-line-chevron" icon="mdi:chevron-down"></ha-icon></summary>
+          <div class="ph-line-menu" role="menu" aria-label="Leitung auswählen">
+            ${lines.map((l) => `<button type="button" class="ph-line-option" role="menuitemradio" aria-checked="${l.id === selLine}" data-line-id="${caEscape(l.id)}" data-line-label="${caEscape(lineLabel(l))}"><span class="ph-line-option-text"><span class="ph-line-option-name">${caEscape(l.label)}</span>${l.registered == null ? '' : `<span class="ph-line-option-status">${l.registered ? 'Bereit' : 'Offline'}</span>`}</span><ha-icon class="ca-i ph-line-option-check" icon="mdi:check"></ha-icon></button>`).join('')}
+          </div>
+        </details>` : '';
     return `
       <div class="ca-row phone-status"><div class="indicator ${st.cls}"></div><div class="ca-row-main"><div class="ca-row-name">Festnetz</div><div class="ca-row-sub">${caEscape(st.text)}${bookCount ? ` · ${bookCount} Kontakte` : ''}</div></div>${(this._phoneBook && this._phoneBook.enabled) ? `<button class="ca-icon-btn" id="phRefreshBook" title="Telefonbuch aktualisieren" aria-label="Telefonbuch aktualisieren"><ha-icon icon="mdi:refresh"></ha-icon></button>` : ''}</div>
       ${st.warn ? `<div class="ca-hint" style="margin:6px 0 2px;">${caEscape(st.warn)}</div>` : ''}
@@ -10083,7 +10100,42 @@ class ChatAssistantCard extends HTMLElement {
     const input = container.querySelector('#phNumber');
     if (!input) return;
     const lineSel = container.querySelector('#phLine');
-    if (lineSel) lineSel.onchange = () => this._phoneSetLine(lineSel.value);
+    if (lineSel) {
+      const summary = lineSel.querySelector('summary');
+      const current = lineSel.querySelector('.ph-line-current');
+      const options = [...lineSel.querySelectorAll('.ph-line-option')];
+      options.forEach((option) => {
+        option.onclick = () => {
+          this._phoneSetLine(option.dataset.lineId);
+          current.textContent = option.dataset.lineLabel;
+          options.forEach((item) => item.setAttribute('aria-checked', String(item === option)));
+          lineSel.open = false;
+          summary.focus();
+        };
+      });
+      lineSel.onfocusout = (ev) => {
+        if (ev.relatedTarget && !lineSel.contains(ev.relatedTarget)) lineSel.open = false;
+      };
+      const pane = lineSel.closest('.ca-pane');
+      if (pane) pane.onpointerdown = (ev) => {
+        if (!lineSel.contains(ev.target)) lineSel.open = false;
+      };
+      lineSel.onkeydown = (ev) => {
+        if (ev.key === 'Escape' && lineSel.open) {
+          ev.preventDefault();
+          lineSel.open = false;
+          summary.focus();
+        } else if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(ev.key)) {
+          ev.preventDefault();
+          lineSel.open = true;
+          const index = options.indexOf(ev.target);
+          const next = ev.key === 'Home' ? 0 : ev.key === 'End' ? options.length - 1
+            : index < 0 ? options.findIndex((item) => item.getAttribute('aria-checked') === 'true')
+              : (index + (ev.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length;
+          options[Math.max(0, next)].focus();
+        }
+      };
+    }
     if (!this._phoneContactsAt) this._phoneLoadContacts().then(() => { if (this._currentTab === 'phone' && !this._call) this._updateView(); });
     else this._phoneLoadContacts();
     const suggest = container.querySelector('#phSuggest');

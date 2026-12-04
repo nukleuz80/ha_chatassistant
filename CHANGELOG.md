@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.44.6] - 2026-12-04
+
+### ☎️ Themed line selection
+* **Line menu:** Replaced the system-native dropdown with a touch-friendly, keyboard-accessible menu matching the active theme.
+
+---
+
 ## [2.44.5] - 2026-12-04
 
 ### 📱 Mobile tab navigation

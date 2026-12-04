@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.44.6] - 2026-12-04
+
+### ☎️ Leitungswahl im Theme-Design
+* **Leitungsmenü:** Das systemeigene Dropdown durch ein berührungsfreundliches und tastaturbedienbares Menü im aktiven Theme ersetzt.
+
+---
+
 ## [2.44.5] - 2026-12-04
 
 ### 📱 Mobile Tab-Navigation
