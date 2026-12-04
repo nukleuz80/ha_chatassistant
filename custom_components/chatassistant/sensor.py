@@ -188,7 +188,9 @@ class ChatAssistantLastCallSummarySensor(ChatAssistantBaseSensor):
 
     @property
     def native_value(self) -> str | None:
-        """Return the AI summary text (unknown until a summary exists)."""
+        """Return the AI summary text (hidden when summary_sensor_privacy is enabled)."""
+        if self._manager.summary_sensor_privacy:
+            return None
         summary_info = self._manager.last_call_summary
         if not summary_info:
             return None
@@ -199,6 +201,8 @@ class ChatAssistantLastCallSummarySensor(ChatAssistantBaseSensor):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return detailed summary attributes (transcript is not recorded)."""
+        if self._manager.summary_sensor_privacy:
+            return {"privacy_protected": True}
         info = self._manager.last_call_summary or {}
         return {
             "summary": info.get("summary", ""),

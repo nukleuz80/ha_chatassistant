@@ -1,12 +1,12 @@
 """Call transcript files for ChatAssistant (blocking helpers, run in executor)."""
 from __future__ import annotations
 
+from datetime import datetime
 import logging
+from pathlib import Path
 import re
 import secrets
 import time
-from datetime import datetime
-from pathlib import Path
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -83,3 +83,48 @@ def delete_transcript(hass: HomeAssistant, filename: str) -> bool:
         _LOGGER.warning("Could not delete transcript %s: %s", path, err)
         return False
     return True
+
+
+def prune_transcripts(
+    hass: HomeAssistant, retention_days: int, now: float | None = None
+) -> list[str]:
+    """Delete transcript files older than retention_days and return removed names."""
+    directory = transcript_dir(hass)
+    if not directory.is_dir():
+        return []
+    files = sorted(directory.glob("call_*.txt"), key=lambda p: p.stat().st_mtime)
+    removed: list[str] = []
+    cutoff = (now or time.time()) - max(0, int(retention_days)) * 86400
+    kept: list[Path] = []
+    for path in files:
+        if retention_days > 0:
+            try:
+                if path.stat().st_mtime < cutoff:
+                    path.unlink()
+                    removed.append(path.name)
+                    continue
+            except OSError as err:
+                _LOGGER.warning("Could not prune transcript %s: %s", path.name, err)
+        kept.append(path)
+    for old in kept[:-TRANSCRIPT_MAX_FILES]:
+        try:
+            old.unlink()
+            removed.append(old.name)
+        except OSError as err:
+            _LOGGER.warning("Could not prune transcript %s: %s", old.name, err)
+    return removed
+
+
+def clear_transcripts(hass: HomeAssistant) -> int:
+    """Delete every saved call transcript file."""
+    directory = transcript_dir(hass)
+    if not directory.is_dir():
+        return 0
+    removed = 0
+    for path in directory.glob("call_*.txt"):
+        try:
+            path.unlink()
+            removed += 1
+        except OSError as err:
+            _LOGGER.warning("Could not delete transcript %s: %s", path.name, err)
+    return removed

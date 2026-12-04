@@ -171,13 +171,24 @@ class PushNotifier:
         # Every called station in quiet mode: the push arrives without sound
         silent = self._manager.quiet.all_quiet(stations)
         icon = "📹" if call_mode == "video" else "📞"
+        anonymize = self._manager.anonymize_notifications
         for phone in phones:
             self._send(
                 phone,
-                title=f"{icon} {caller_name} ruft an",
-                message=f"{where} · tippen zum Öffnen",
+                title=(
+                    f"{icon} Eingehender ChatAssistant-Anruf"
+                    if anonymize
+                    else f"{icon} {caller_name} ruft an"
+                ),
+                message=(
+                    "Tippen zum Öffnen" if anonymize else f"{where} · tippen zum Öffnen"
+                ),
                 tag=f"call_{caller_id}",
-                actions=self._call_actions(caller_id, token, caller_name, phone.android),
+                actions=(
+                    [{"action": "URI", "title": "Öffnen", "uri": CARD_DASHBOARD_PATH}]
+                    if anonymize
+                    else self._call_actions(caller_id, token, caller_name, phone.android)
+                ),
                 urgent=not silent,
                 silent=silent,
             )
@@ -237,13 +248,26 @@ class PushNotifier:
         name = (caller or {}).get("name") or (station.label if station else caller_id)
         when = time.strftime("%H:%M", time.localtime(record.get("started") or time.time()))
         back = f"{CARD_DASHBOARD_PATH}?ca_call={quote(caller_id)}"
+        anonymize = self._manager.anonymize_notifications
         for phone in self._phones_for(callees):
             self._send(
                 phone,
-                title=f"Verpasster Anruf von {name}",
-                message=f"um {when} Uhr · tippen zum Öffnen",
+                title=(
+                    "Verpasster ChatAssistant-Anruf"
+                    if anonymize
+                    else f"Verpasster Anruf von {name}"
+                ),
+                message=(
+                    f"um {when} Uhr · tippen zum Öffnen"
+                    if not anonymize
+                    else "Eingehender Anruf verpasst · tippen zum Öffnen"
+                ),
                 tag=f"call_{caller_id}",
-                actions=[{"action": "URI", "title": "📞 Zurückrufen", "uri": back}],
+                actions=(
+                    [{"action": "URI", "title": "Öffnen", "uri": CARD_DASHBOARD_PATH}]
+                    if anonymize
+                    else [{"action": "URI", "title": "📞 Zurückrufen", "uri": back}]
+                ),
                 urgent=False,
             )
 

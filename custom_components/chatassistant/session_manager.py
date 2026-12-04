@@ -36,7 +36,9 @@ from .const import (
     CONF_ANNOUNCE_QUIET_FROM,
     CONF_ANNOUNCE_QUIET_TO,
     CONF_ANNOUNCE_TEXT,
+    CONF_ANONYMIZE_NOTIFICATIONS,
     CONF_ASYMMETRIC_REVERSE,
+    CONF_AUTO_SNAPSHOT_ON_CALL,
     CONF_AWAY_BEHAVIOR,
     CONF_CALL_LOG_DAYS,
     CONF_CALL_LOG_ENABLED,
@@ -44,6 +46,8 @@ from .const import (
     CONF_CF_CLIENT_ID,
     CONF_CF_CLIENT_SECRET,
     CONF_CONVERSATION_AGENT,
+    CONF_ICE_PRIVACY_MODE,
+    CONF_MESSENGER_READ_RECEIPTS,
     CONF_MY_EXTRA_URLS,
     CONF_MY_NABU_URL,
     CONF_NOTIFY_SERVICE,
@@ -69,9 +73,12 @@ from .const import (
     CONF_SIGNAL_NOTIFY_SERVICE,
     CONF_SIGNAL_RECIPIENT,
     CONF_SIGNAL_SEND_SNAPSHOT,
+    CONF_SNAPSHOT_RETENTION_DAYS,
+    CONF_SUMMARY_SENSOR_PRIVACY,
     CONF_TELEGRAM_CHAT_ID,
     CONF_TELEGRAM_ENABLED,
     CONF_TELEGRAM_SEND_SNAPSHOT,
+    CONF_TRANSCRIPT_RETENTION_DAYS,
     CONF_TURN_PASSWORD,
     CONF_TURN_SECRET,
     CONF_TURN_SERVER,
@@ -90,10 +97,15 @@ from .const import (
     DEFAULT_PUSH_REPLIES,
     DEFAULT_REMOTE_NAME,
     DEFAULT_REMOTE_PROVIDER,
+    DEFAULT_SNAPSHOT_RETENTION_DAYS,
+    DEFAULT_TRANSCRIPT_RETENTION_DAYS,
     DOMAIN,
     FRIEND_VISIBILITY_ALLOW,
     FRIEND_VISIBILITY_HIDE,
     HEADER_AUTH_KEY,
+    ICE_PRIVACY_ALL,
+    ICE_PRIVACY_LOCAL_ONLY,
+    ICE_PRIVACY_NO_GOOGLE,
     LEGACY_AI_PROMPT,
     MODE_VIDEO,
     POLL_PARTNER_WINDOW,
@@ -129,9 +141,15 @@ from .presence import PresenceStore
 from .privacy import mask_url, redact_sensitive_text
 from .push import SILENT_PUSH, PushNotifier
 from .quiet import DURATION_ALWAYS, QuietStore
+from .snapshots import clear_snapshots, prune_snapshots
 from .telephony import PhoneManager
 from .transcript_index import PREVIEW_LINES, TranscriptIndex
-from .transcripts import format_transcript, save_transcript
+from .transcripts import (
+    clear_transcripts,
+    format_transcript,
+    prune_transcripts,
+    save_transcript,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -273,6 +291,14 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.presence = PresenceStore(hass)
         self.presence.on_change = self._on_presence_change
         self.away_behavior: str = AWAY_BEHAVIOR_RING
+        # Privacy & retention defaults (v2.35.3)
+        self.ice_privacy_mode: str = ICE_PRIVACY_NO_GOOGLE
+        self.auto_snapshot_on_call: bool = False
+        self.snapshot_retention_days: int = DEFAULT_SNAPSHOT_RETENTION_DAYS
+        self.transcript_retention_days: int = DEFAULT_TRANSCRIPT_RETENTION_DAYS
+        self.summary_sensor_privacy: bool = False
+        self.anonymize_notifications: bool = False
+        self.messenger_send_read_receipts: bool = False
         # Landline through the Asterisk app (v2.32.0)
         self.phone = PhoneManager(hass, self)
         self.call_log.stations_lookup = self.get_station
@@ -335,6 +361,44 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             if away_behavior in (AWAY_BEHAVIOR_RING, AWAY_BEHAVIOR_REJECT)
             else AWAY_BEHAVIOR_RING
         )
+        ice_mode = str(options.get(CONF_ICE_PRIVACY_MODE) or ICE_PRIVACY_NO_GOOGLE)
+        self.ice_privacy_mode = (
+            ice_mode
+            if ice_mode
+            in (ICE_PRIVACY_NO_GOOGLE, ICE_PRIVACY_LOCAL_ONLY, ICE_PRIVACY_ALL)
+            else ICE_PRIVACY_NO_GOOGLE
+        )
+        self.auto_snapshot_on_call = bool(
+            options.get(CONF_AUTO_SNAPSHOT_ON_CALL, False)
+        )
+        self.snapshot_retention_days = max(
+            0,
+            int(
+                options.get(
+                    CONF_SNAPSHOT_RETENTION_DAYS, DEFAULT_SNAPSHOT_RETENTION_DAYS
+                )
+            ),
+        )
+        self.transcript_retention_days = max(
+            0,
+            int(
+                options.get(
+                    CONF_TRANSCRIPT_RETENTION_DAYS, DEFAULT_TRANSCRIPT_RETENTION_DAYS
+                )
+            ),
+        )
+        prev_summary_privacy = self.summary_sensor_privacy
+        self.summary_sensor_privacy = bool(
+            options.get(CONF_SUMMARY_SENSOR_PRIVACY, False)
+        )
+        self.anonymize_notifications = bool(
+            options.get(CONF_ANONYMIZE_NOTIFICATIONS, False)
+        )
+        self.messenger_send_read_receipts = bool(
+            options.get(CONF_MESSENGER_READ_RECEIPTS, False)
+        )
+        if prev_summary_privacy != self.summary_sensor_privacy:
+            async_dispatcher_send(self.hass, SIGNAL_SUMMARY_UPDATED)
 
         self.telegram_enabled = options.get(CONF_TELEGRAM_ENABLED, False)
         self.telegram_chat_id = str(options.get(CONF_TELEGRAM_CHAT_ID) or "").strip()
@@ -538,15 +602,28 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             return
         if stations is not None and self.quiet.all_quiet(stations):
             return
-        template = self.announce_conference_text if conference else self.announce_text
-        message = render_text(
-            template,
-            {
-                "anrufer": caller_name,
-                "ziel": target_name,
-                "art": "Videoanruf" if call_mode == MODE_VIDEO else "Anruf",
-            },
-        )
+        if self.anonymize_notifications:
+            message = (
+                "Es gibt eine neue ChatAssistant-Konferenz"
+                if conference
+                else (
+                    "Es geht ein Videoanruf über ChatAssistant ein"
+                    if call_mode == MODE_VIDEO
+                    else "Es geht ein Anruf über ChatAssistant ein"
+                )
+            )
+        else:
+            template = (
+                self.announce_conference_text if conference else self.announce_text
+            )
+            message = render_text(
+                template,
+                {
+                    "anrufer": caller_name,
+                    "ziel": target_name,
+                    "art": "Videoanruf" if call_mode == MODE_VIDEO else "Anruf",
+                },
+            )
 
         async def _run() -> None:
             # Answered or declined in the meantime: stay quiet
@@ -578,7 +655,11 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 service,
                 {
                     "title": "📞 Eingehender Anruf: ChatAssistant",
-                    "message": f"{caller_name} ruft an ({target_label})",
+                    "message": (
+                        "Eingehender Anruf · tippen zum Öffnen"
+                        if self.anonymize_notifications
+                        else f"{caller_name} ruft an ({target_label})"
+                    ),
                     "data": {
                         "tag": f"chatassistant_call_{session_id}",
                         "clickAction": "/chatassistant/home",
@@ -2771,13 +2852,12 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
 
         return {"error": "unsupported_action", "action": action}
 
-    def get_ice_servers(self, user_id: str | None = None) -> list[dict[str, Any]]:
-        """Return configured ICE servers (STUN + optional TURN relay).
-
-        With a TURN secret (coturn ``use-auth-secret``) every user gets
-        credentials that expire after TURN_CREDENTIAL_TTL, so a leaked
-        dashboard config cannot use the relay forever.
-        """
+    def get_ice_servers(
+        self, user_id: str | None = None, *, local_only: bool = False
+    ) -> list[dict[str, Any]]:
+        """Return configured ICE servers respecting ice_privacy_mode (v2.35.3)."""
+        if local_only:
+            return []
         servers: list[dict[str, Any]] = []
         if self.turn_server:
             turn_entry: dict[str, Any] = {"urls": self.turn_server}
@@ -2788,17 +2868,180 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             if self.turn_password and not self.turn_secret:
                 turn_entry["credential"] = self.turn_password
             servers.append(turn_entry)
-        # Home Assistant's own list (v2.34.1): with Nabu Casa it carries the
-        # Cloudflare TURN relay, without which calls between two homes behind
-        # CGNAT / DS-Lite connect but carry no sound or picture
-        servers.extend(ha_ice_servers(self.hass))
-        servers.extend(
-            [
-                {"urls": "stun:stun.l.google.com:19302"},
-                {"urls": "stun:stun.cloudflare.com:3478"},
-            ]
-        )
+
+        ha_servers = ha_ice_servers(self.hass)
+        if self.ice_privacy_mode == ICE_PRIVACY_LOCAL_ONLY:
+            # Keep only user-configured / private TURN relays, suppress public STUN
+            for entry in ha_servers:
+                urls = entry.get("urls", "")
+                if isinstance(urls, list):
+                    urls_text = " ".join(str(u) for u in urls).lower()
+                else:
+                    urls_text = str(urls).lower()
+                if "turn:" in urls_text or "turns:" in urls_text or entry.get("credential"):
+                    servers.append(entry)
+            return servers
+
+        if self.ice_privacy_mode == ICE_PRIVACY_ALL:
+            servers.extend(ha_servers)
+            servers.extend(
+                [
+                    {"urls": "stun:stun.l.google.com:19302"},
+                    {"urls": "stun:stun.cloudflare.com:3478"},
+                ]
+            )
+            return servers
+
+        # Default (ICE_PRIVACY_NO_GOOGLE): omit Google STUN, keep HA relays & Cloudflare STUN
+        for entry in ha_servers:
+            urls = entry.get("urls", "")
+            urls_text = " ".join(str(u) for u in urls) if isinstance(urls, list) else str(urls)
+            if "stun.l.google.com" in urls_text.lower():
+                continue
+            servers.append(entry)
+        servers.append({"urls": "stun:stun.cloudflare.com:3478"})
         return servers
+
+    async def async_prune_privacy_files(self, _now: Any = None) -> dict[str, int]:
+        """Prune expired snapshots and call transcripts per retention TTLs."""
+        removed_snaps = await self.hass.async_add_executor_job(
+            prune_snapshots, self.hass, self.snapshot_retention_days
+        )
+        removed_transcripts = await self.hass.async_add_executor_job(
+            prune_transcripts, self.hass, self.transcript_retention_days
+        )
+        if removed_transcripts:
+            await self.transcript_index.async_remove_many(removed_transcripts)
+        return {
+            "snapshots": removed_snaps,
+            "transcripts": len(removed_transcripts),
+        }
+
+    async def async_clear_snapshots(self) -> int:
+        """Delete every stored snapshot file immediately."""
+        return await self.hass.async_add_executor_job(clear_snapshots, self.hass)
+
+    async def async_clear_transcripts(self) -> int:
+        """Delete every saved call transcript and clear the index."""
+        removed = await self.hass.async_add_executor_job(clear_transcripts, self.hass)
+        await self.transcript_index.async_clear()
+        return removed
+
+    def privacy_overview(self) -> dict[str, Any]:
+        """Return a sanitized overview of active data flows, providers and retention."""
+        friends_list = list(self.friends.friends.values())
+        providers = sorted(
+            {
+                prov
+                for f in friends_list
+                if (prov := f.public().get("provider"))
+            }
+        )
+        if (
+            self.remote_enabled
+            and self.remote_provider
+            and self.remote_provider not in providers
+        ):
+            providers.append(self.remote_provider)
+        external_services: list[dict[str, Any]] = []
+        if self.remote_enabled or friends_list:
+            external_services.append(
+                {
+                    "id": "remote_federation",
+                    "name": "Remote-Verbindungen & Freunde",
+                    "active": True,
+                    "providers": providers,
+                    "friend_count": len(friends_list),
+                    "urls_encrypted_at_rest": True,
+                }
+            )
+        external_services.append(
+            {
+                "id": "webrtc_ice",
+                "name": "WebRTC ICE / STUN / TURN",
+                "active": True,
+                "mode": self.ice_privacy_mode,
+                "custom_turn": bool(self.turn_server),
+                "ha_webrtc": "web_rtc" in self.hass.config.components,
+            }
+        )
+        external_services.append(
+            {
+                "id": "ai_summary",
+                "name": "KI-Zusammenfassung (Conversation Agent)",
+                "active": bool(self.ai_summary_enabled),
+                "agent": self.conversation_agent if self.ai_summary_enabled else None,
+            }
+        )
+        external_services.append(
+            {
+                "id": "call_log",
+                "name": "Lokales Anrufbuch",
+                "active": bool(self.call_log.enabled),
+                "retention_days": self.call_log.retention_days,
+                "visibility": self.call_log.visibility,
+            }
+        )
+        return {
+            "ice_privacy_mode": self.ice_privacy_mode,
+            "presence_mode": self.presence.hub(),
+            "away_behavior": self.away_behavior,
+            "retention": {
+                "call_log_days": self.call_log.retention_days,
+                "snapshot_retention_days": self.snapshot_retention_days,
+                "transcript_retention_days": self.transcript_retention_days,
+                "auto_snapshot_on_call": self.auto_snapshot_on_call,
+                "save_transcripts": self.save_transcripts,
+            },
+            "privacy_toggles": {
+                "summary_sensor_privacy": self.summary_sensor_privacy,
+                "anonymize_notifications": self.anonymize_notifications,
+                "messenger_send_read_receipts": self.messenger_send_read_receipts,
+            },
+            "external_services": external_services,
+        }
+
+    async def async_export_user_data(self, user_id: str | None) -> dict[str, Any]:
+        """Build a GDPR Art. 15 machine-readable JSON export for the requesting user."""
+        user_stations = [
+            {
+                "station_id": st.station_id,
+                "label": st.label,
+                "presence": self.presence.effective(st.station_id),
+                "quiet": self.quiet.is_quiet(st.station_id),
+            }
+            for st in self._stations.values()
+            if not st.is_remote and (user_id is None or st.user_id == user_id)
+        ]
+        user_station_ids = {s["station_id"] for s in user_stations}
+        transcripts: list[dict[str, Any]] = []
+        seen_files: set[str] = set()
+        for sid in user_station_ids:
+            for item in await self.transcript_index.async_list(sid, everything=False):
+                fname = item.get("filename")
+                if fname and fname not in seen_files:
+                    seen_files.add(fname)
+                    transcripts.append(item)
+        own_calls = [
+            rec
+            for rec in self.call_log.records(None, user_id, is_admin=False)
+            if any(
+                not p.get("remote")
+                and (
+                    (user_id and p.get("user_id") == user_id)
+                    or p.get("id") in user_station_ids
+                )
+                for p in rec.get("participants", [])
+            )
+        ]
+        return {
+            "exported_at": int(time.time()),
+            "user_id": user_id or "anonymous",
+            "stations": user_stations,
+            "friends": [f.public() for f in self.friends.visible(user_id)],
+            "call_log": own_calls,
+            "transcripts": transcripts,
+        }
 
     async def _async_asymmetric_poll_loop(self) -> None:
         """Background worker polling remote partner when operating in asymmetric reverse mode."""

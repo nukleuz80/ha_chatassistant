@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.35.3] - 2026-12-04
+
+### 🔒 Privacy-by-Default, automatische Löschfristen & DSGVO-Betroffenenrechte
+* **WebRTC ohne Google-STUN als Standard:** `ice_privacy_mode` steht standardmäßig auf `no_google` (kein `stun.l.google.com`, stattdessen HA-TURN/Cloudflare STUN). Für rein lokale Heimnetz-Anrufe werden leere `iceServers` verwendet (`[]`), und im Modus `local_or_own_turn` wird komplett auf öffentliche STUN-Server verzichtet.
+* **Automatische Löschfristen (TTL) & Konfigurations-Optionen:** Neue Options-Seite **„🛡️ Datenschutz & Speicherdauer“** (`privacy`) mit konfigurierbaren Fristen für Besucher-Schnappschüsse (`14` Tage), Gesprächsprotokolle (`30` Tage) und Anrufbuch (`90` Tage Standard), inkl. automatischer 6-Stunden-Bereinigung sowie Sofort-Löschung.
+* **Sparsame Voreinstellungen:** Automatische Schnappschüsse beim Annehmen von Videoanrufen (`auto_snapshot_on_call`) und automatische Messenger-Lesebestätigungen (`messenger_send_read_receipts`) sind standardmäßig deaktiviert.
+* **Sensor- & Benachrichtigungsschutz:** Optionaler Sensor-Schutz (`summary_sensor_privacy`) verbirgt Anrufernamen, Transkripte und Zusammenfassungen im HA-Sensor; optionales `anonymize_notifications` entfernt Namen aus Echo-Durchsagen und Push-Mitteilungen.
+* **DSGVO Art. 15 & Art. 17 in der Karte:** Neues Modal **„🛡️ Datenschutz & Transparenz“** mit Live-Übersicht aktiver Dienste und Fristen, Download aller eigenen Daten (`chatassistant/privacy/export_my_data`), Löschen lokaler Browser-Daten sowie Papierkorb zum Löschen eigener Anrufbuch-Einträge (`chatassistant/call_log/delete_own`).
+
+---
+
 ## [2.35.2] - 2026-12-04
 
 ### 👻 Präsenz-Privatsphäre: Online-Status verbergen (`invisible`) & Abwesend (`away`)

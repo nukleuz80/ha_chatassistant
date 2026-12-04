@@ -209,8 +209,24 @@ CONF_CALL_LOG_ENABLED = "call_log_enabled"
 CONF_CALL_LOG_DAYS = "call_log_days"
 CONF_CALL_LOG_VISIBILITY = "call_log_visibility"
 CONF_CALL_LOG_CLEAR = "call_log_clear"
-DEFAULT_CALL_LOG_DAYS = 365
+DEFAULT_CALL_LOG_DAYS = 90
 CALL_LOG_VISIBILITIES = ["own", "all"]
+
+# DSGVO / Privacy Settings (v2.35.3)
+CONF_ICE_PRIVACY_MODE = "ice_privacy_mode"
+ICE_PRIVACY_NO_GOOGLE = "no_google"
+ICE_PRIVACY_LOCAL_ONLY = "local_or_own_turn"
+ICE_PRIVACY_ALL = "all"
+ICE_PRIVACY_MODES = [ICE_PRIVACY_NO_GOOGLE, ICE_PRIVACY_LOCAL_ONLY, ICE_PRIVACY_ALL]
+
+CONF_SNAPSHOT_RETENTION_DAYS = "snapshot_retention_days"
+DEFAULT_SNAPSHOT_RETENTION_DAYS = 14
+CONF_AUTO_SNAPSHOT_ON_CALL = "auto_snapshot_on_call"
+CONF_TRANSCRIPT_RETENTION_DAYS = "transcript_retention_days"
+DEFAULT_TRANSCRIPT_RETENTION_DAYS = 30
+CONF_SUMMARY_SENSOR_PRIVACY = "summary_sensor_privacy"
+CONF_ANONYMIZE_NOTIFICATIONS = "anonymize_notifications"
+CONF_MESSENGER_READ_RECEIPTS = "messenger_send_read_receipts"
 
 # Statistics stage 3 (v2.23.0): messenger counter and sensors
 MESSAGE_STATS_STORE_KEY = f"{DOMAIN}.message_stats"

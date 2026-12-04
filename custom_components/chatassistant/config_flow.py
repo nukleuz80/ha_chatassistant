@@ -25,6 +25,8 @@ from homeassistant.helpers.selector import (
 )
 
 from .const import (
+    AWAY_BEHAVIOR_RING,
+    AWAY_BEHAVIORS,
     CALL_LOG_VISIBILITIES,
     CALL_TRANSCRIPTION_AUTO,
     CALL_TRANSCRIPTION_MODES,
@@ -35,7 +37,10 @@ from .const import (
     CONF_ANNOUNCE_QUIET_FROM,
     CONF_ANNOUNCE_QUIET_TO,
     CONF_ANNOUNCE_TEXT,
+    CONF_ANONYMIZE_NOTIFICATIONS,
     CONF_ASYMMETRIC_REVERSE,
+    CONF_AUTO_SNAPSHOT_ON_CALL,
+    CONF_AWAY_BEHAVIOR,
     CONF_CALL_LOG_CLEAR,
     CONF_CALL_LOG_DAYS,
     CONF_CALL_LOG_ENABLED,
@@ -44,9 +49,11 @@ from .const import (
     CONF_CF_CLIENT_ID,
     CONF_CF_CLIENT_SECRET,
     CONF_CONVERSATION_AGENT,
+    CONF_ICE_PRIVACY_MODE,
     CONF_MATRIX_HOMESERVER,
     CONF_MATRIX_USER,
     CONF_MESSAGE_STATS_ENABLED,
+    CONF_MESSENGER_READ_RECEIPTS,
     CONF_MSG_DISCORD_ENABLED,
     CONF_MSG_MATRIX_ENABLED,
     CONF_MSG_SIGNAL_ENABLED,
@@ -83,15 +90,18 @@ from .const import (
     CONF_SIGNAL_RECIPIENT,
     CONF_SIGNAL_SEND_SNAPSHOT,
     CONF_SIGNAL_URL,
+    CONF_SNAPSHOT_RETENTION_DAYS,
     CONF_STATS_SENSORS,
     CONF_STT_ENGINE,
     CONF_STT_LANGUAGE,
+    CONF_SUMMARY_SENSOR_PRIVACY,
     CONF_TELEGRAM_CHAT_ID,
     CONF_TELEGRAM_ENABLED,
     CONF_TELEGRAM_SEND_SNAPSHOT,
     CONF_TG_API_HASH,
     CONF_TG_API_ID,
     CONF_TG_PHONE,
+    CONF_TRANSCRIPT_RETENTION_DAYS,
     CONF_TURN_PASSWORD,
     CONF_TURN_SECRET,
     CONF_TURN_SERVER,
@@ -113,9 +123,13 @@ from .const import (
     DEFAULT_PUSH_REPLIES,
     DEFAULT_REMOTE_NAME,
     DEFAULT_SIGNAL_URL,
+    DEFAULT_SNAPSHOT_RETENTION_DAYS,
+    DEFAULT_TRANSCRIPT_RETENTION_DAYS,
     DEFAULT_WAHA_SESSION,
     DEFAULT_WAHA_URL,
     DOMAIN,
+    ICE_PRIVACY_MODES,
+    ICE_PRIVACY_NO_GOOGLE,
     PUSH_EVENT_INCOMING,
     PUSH_EVENT_MISSED,
     REMOTE_PROVIDER_CLOUDFLARE,
@@ -266,6 +280,7 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 "push",
                 "transcription",
                 "statistics",
+                "privacy",
                 "telegram",
                 "whatsapp",
                 "signal",
@@ -620,6 +635,120 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
             }
         )
         return self.async_show_form(step_id="statistics", data_schema=schema)
+
+    async def async_step_privacy(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """GDPR privacy & retention controls (v2.35.3)."""
+        current = {**self.config_entry.data, **self.config_entry.options}
+        if user_input is not None:
+            manager = self.hass.data.get(DOMAIN, {}).get("session_manager")
+            if manager is not None:
+                if user_input.get("clear_snapshots_now"):
+                    await manager.async_clear_snapshots()
+                if user_input.get("clear_transcripts_now"):
+                    await manager.async_clear_transcripts()
+            return self._save(
+                {
+                    CONF_ICE_PRIVACY_MODE: user_input[CONF_ICE_PRIVACY_MODE],
+                    CONF_AWAY_BEHAVIOR: user_input[CONF_AWAY_BEHAVIOR],
+                    CONF_AUTO_SNAPSHOT_ON_CALL: bool(
+                        user_input[CONF_AUTO_SNAPSHOT_ON_CALL]
+                    ),
+                    CONF_SNAPSHOT_RETENTION_DAYS: int(
+                        user_input[CONF_SNAPSHOT_RETENTION_DAYS]
+                    ),
+                    CONF_TRANSCRIPT_RETENTION_DAYS: int(
+                        user_input[CONF_TRANSCRIPT_RETENTION_DAYS]
+                    ),
+                    CONF_SUMMARY_SENSOR_PRIVACY: bool(
+                        user_input[CONF_SUMMARY_SENSOR_PRIVACY]
+                    ),
+                    CONF_ANONYMIZE_NOTIFICATIONS: bool(
+                        user_input[CONF_ANONYMIZE_NOTIFICATIONS]
+                    ),
+                    CONF_MESSENGER_READ_RECEIPTS: bool(
+                        user_input[CONF_MESSENGER_READ_RECEIPTS]
+                    ),
+                }
+            )
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_ICE_PRIVACY_MODE,
+                    default=current.get(CONF_ICE_PRIVACY_MODE, ICE_PRIVACY_NO_GOOGLE),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=ICE_PRIVACY_MODES,
+                        translation_key="ice_privacy_mode",
+                        mode=SelectSelectorMode.LIST,
+                    )
+                ),
+                vol.Required(
+                    CONF_AWAY_BEHAVIOR,
+                    default=current.get(CONF_AWAY_BEHAVIOR, AWAY_BEHAVIOR_RING),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=AWAY_BEHAVIORS,
+                        translation_key="away_behavior",
+                        mode=SelectSelectorMode.LIST,
+                    )
+                ),
+                vol.Required(
+                    CONF_AUTO_SNAPSHOT_ON_CALL,
+                    default=bool(current.get(CONF_AUTO_SNAPSHOT_ON_CALL, False)),
+                ): bool,
+                vol.Required(
+                    CONF_SNAPSHOT_RETENTION_DAYS,
+                    default=int(
+                        current.get(
+                            CONF_SNAPSHOT_RETENTION_DAYS,
+                            DEFAULT_SNAPSHOT_RETENTION_DAYS,
+                        )
+                    ),
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=0,
+                        max=3650,
+                        step=1,
+                        mode=NumberSelectorMode.BOX,
+                        unit_of_measurement="d",
+                    )
+                ),
+                vol.Required(
+                    CONF_TRANSCRIPT_RETENTION_DAYS,
+                    default=int(
+                        current.get(
+                            CONF_TRANSCRIPT_RETENTION_DAYS,
+                            DEFAULT_TRANSCRIPT_RETENTION_DAYS,
+                        )
+                    ),
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=0,
+                        max=3650,
+                        step=1,
+                        mode=NumberSelectorMode.BOX,
+                        unit_of_measurement="d",
+                    )
+                ),
+                vol.Required(
+                    CONF_SUMMARY_SENSOR_PRIVACY,
+                    default=bool(current.get(CONF_SUMMARY_SENSOR_PRIVACY, False)),
+                ): bool,
+                vol.Required(
+                    CONF_ANONYMIZE_NOTIFICATIONS,
+                    default=bool(current.get(CONF_ANONYMIZE_NOTIFICATIONS, False)),
+                ): bool,
+                vol.Required(
+                    CONF_MESSENGER_READ_RECEIPTS,
+                    default=bool(current.get(CONF_MESSENGER_READ_RECEIPTS, False)),
+                ): bool,
+                vol.Optional("clear_snapshots_now", default=False): bool,
+                vol.Optional("clear_transcripts_now", default=False): bool,
+            }
+        )
+        return self.async_show_form(step_id="privacy", data_schema=schema)
 
     async def async_step_telegram(
         self, user_input: dict[str, Any] | None = None

@@ -403,6 +403,10 @@ async def ws_register_station(
             "room_name": manager.room_name,
             "hub_presence": manager.presence.hub(),
             "hub_presence_until": manager.presence.hub_until_ts(),
+            "auto_snapshot_on_call": manager.auto_snapshot_on_call,
+            "ice_privacy_mode": manager.ice_privacy_mode,
+            "anonymize_notifications": manager.anonymize_notifications,
+            "messenger_send_read_receipts": manager.messenger_send_read_receipts,
         },
     )
 
@@ -1011,6 +1015,89 @@ async def ws_call_log_clear(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "chatassistant/call_log/delete_own",
+        vol.Required("record_id"): cv.string,
+        vol.Optional("station_id"): cv.string,
+    }
+)
+@websocket_api.async_response
+async def ws_call_log_delete_own(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Delete one call-log entry belonging to the calling user (GDPR Art. 17)."""
+    manager = _get_manager(hass)
+    user_id = connection.user.id if connection.user is not None else None
+    station_id = msg.get("station_id")
+    if station_id:
+        st = manager.get_station(station_id)
+        if st is None or (st.user_id and st.user_id != user_id):
+            station_id = None
+    removed = manager.call_log.delete_own(msg["record_id"], user_id, station_id)
+    connection.send_result(msg["id"], {"removed": removed})
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "chatassistant/snapshots/clear"}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_snapshots_clear(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Delete all stored visitor snapshots (administrators only)."""
+    removed = await _get_manager(hass).async_clear_snapshots()
+    connection.send_result(msg["id"], {"removed": removed})
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "chatassistant/transcripts/clear"}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_transcripts_clear(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Delete all stored call transcripts (administrators only)."""
+    removed = await _get_manager(hass).async_clear_transcripts()
+    connection.send_result(msg["id"], {"removed": removed})
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "chatassistant/privacy/overview"}
+)
+@websocket_api.async_response
+async def ws_privacy_overview(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return a sanitized overview of external services and retention TTLs."""
+    connection.send_result(msg["id"], _get_manager(hass).privacy_overview())
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "chatassistant/privacy/export_my_data"}
+)
+@websocket_api.async_response
+async def ws_privacy_export_my_data(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Export the calling user's own data in machine-readable JSON (GDPR Art. 15)."""
+    user_id = connection.user.id if connection.user is not None else None
+    payload = await _get_manager(hass).async_export_user_data(user_id)
+    connection.send_result(msg["id"], payload)
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "chatassistant/transcript/list",
         vol.Required("station_id"): cv.string,
     }
@@ -1463,6 +1550,11 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_call_log_list,
         ws_call_log_add,
         ws_call_log_clear,
+        ws_call_log_delete_own,
+        ws_snapshots_clear,
+        ws_transcripts_clear,
+        ws_privacy_overview,
+        ws_privacy_export_my_data,
         ws_transcript_process,
         ws_transcript_delete,
         ws_conference_join,

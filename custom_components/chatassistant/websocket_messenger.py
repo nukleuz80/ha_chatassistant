@@ -223,10 +223,14 @@ async def ws_media(
 async def ws_mark_read(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Mark a chat as read."""
+    """Mark a chat as read unless read receipts are suppressed for privacy."""
+    manager = hass.data[DOMAIN]["session_manager"]
+    if not manager.messenger_send_read_receipts:
+        connection.send_result(msg["id"], {"suppressed": True})
+        return
     module = _hub(hass).get(msg["module"])
     await asyncio.wait_for(module.async_mark_read(msg["chat_id"]), 30)
-    connection.send_result(msg["id"])
+    connection.send_result(msg["id"], {"suppressed": False})
 
 
 @websocket_api.websocket_command(

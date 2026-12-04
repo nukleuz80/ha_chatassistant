@@ -25,6 +25,7 @@
           "matrix": "🟩 Messenger: Matrix (beliebiger Homeserver, auch Bridges)",
           "discord": "🎮 Messenger: Discord (eigener Bot)",
           "statistics": "Anrufbuch & Statistik",
+          "privacy": "🛡️ Datenschutz & Speicherdauer",
           "push": "📱 Push aufs Handy (mit Antwort-Knöpfen)",
           "phone": "☎️ Festnetz (FRITZ!Box über die App Telefon)"
         }
@@ -229,6 +230,34 @@
           "call_log_clear": "Löscht beim Speichern einmalig das ganze Anrufbuch. Lässt sich nicht rückgängig machen."
         }
       },
+      "privacy": {
+        "title": "Datenschutz & Speicherdauer (DSGVO)",
+        "description": "Steuert WebRTC-STUN/TURN-Server, Abwesenheits-Verhalten, automatische Löschfristen sowie Anonymisierung von Ansagen und Push-Mitteilungen.",
+        "data": {
+          "ice_privacy_mode": "WebRTC ICE- / STUN-Server",
+          "away_behavior": "Verhalten bei Status Abwesend",
+          "auto_snapshot_on_call": "Automatischer Schnappschuss beim Annehmen von Videoanrufen",
+          "snapshot_retention_days": "Besucher-Schnappschüsse aufbewahren",
+          "transcript_retention_days": "Gesprächsprotokolle aufbewahren",
+          "summary_sensor_privacy": "Zusammenfassung im HA-Sensor verbergen",
+          "anonymize_notifications": "Echo-Ansagen & Push-Nachrichten anonymisieren",
+          "messenger_send_read_receipts": "Messenger-Lesebestätigungen senden",
+          "clear_snapshots_now": "Alle gespeicherten Schnappschüsse jetzt löschen",
+          "clear_transcripts_now": "Alle gespeicherten Protokolle jetzt löschen"
+        },
+        "data_description": {
+          "ice_privacy_mode": "Standard verzichtet auf Google STUN; Nur lokal / eigener TURN schaltet alle externen öffentlichen STUN-Server ab.",
+          "away_behavior": "Legt fest, ob Anrufe bei Status „Abwesend“ still klingeln oder automatisch abgewiesen werden.",
+          "auto_snapshot_on_call": "Standardmäßig aus (Privacy by Default). Der manuelle Schnappschuss-Knopf im Gespräch bleibt verfügbar.",
+          "snapshot_retention_days": "Ältere Schnappschüsse werden automatisch gelöscht (0 = keine automatische Löschung).",
+          "transcript_retention_days": "Ältere Transkripte werden automatisch gelöscht (0 = keine automatische Löschung).",
+          "summary_sensor_privacy": "Verhindert, dass Anrufernamen und KI-Zusammenfassungen im HA-Sensor und den Attributen angezeigt werden.",
+          "anonymize_notifications": "Lässt Anrufer- und Zielnamen in Echo-Durchsagen sowie Push-Mitteilungen weg.",
+          "messenger_send_read_receipts": "Standardmäßig aus, damit beim Öffnen eines Chats keine Lesebestätigungen an fremde Messenger gesendet werden.",
+          "clear_snapshots_now": "Löscht beim Speichern sofort alle gespeicherten Besucher-Schnappschüsse.",
+          "clear_transcripts_now": "Löscht beim Speichern sofort alle gespeicherten Gesprächsprotokolle."
+        }
+      },
       "push": {
         "title": "Push aufs Handy",
         "description": "Bei einem Anruf bekommt das Handy eine Push der Home-Assistant-App. Ein Tipp öffnet ChatAssistant. Die Knöpfe schicken dem Anrufer eine kurze Antwort und lehnen ab, z. B. „Bin einkaufen“. Bleibt ein Anruf unbeantwortet, wird daraus „Verpasster Anruf“ mit **Zurückrufen**.\n\nAndroid zeigt höchstens drei Knöpfe: die erste Antwort, **Antworten …** (eigener Text) und **Ablehnen**. Auf dem iPhone lange drücken, dann erscheinen alle.",
@@ -413,6 +442,19 @@
         "away": "Abwesend",
         "dnd": "Nicht stören",
         "invisible": "Unsichtbar (Online-Status verbergen)"
+      }
+    },
+    "ice_privacy_mode": {
+      "options": {
+        "no_google": "Ohne Google STUN (nur Cloudflare & HA-TURN — empfohlen)",
+        "local_or_own_turn": "Nur lokales LAN & eigener TURN-Server (kein öffentliches STUN)",
+        "all": "Alle STUN-/TURN-Server (inklusive Google STUN)"
+      }
+    },
+    "away_behavior": {
+      "options": {
+        "ring_silent": "Still klingeln (ohne Klingelton auf dem Bildschirm anzeigen)",
+        "auto_reject": "Eingehende Anrufe automatisch ablehnen"
       }
     }
   },

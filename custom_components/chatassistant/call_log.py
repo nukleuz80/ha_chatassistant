@@ -139,6 +139,26 @@ class CallLog:
         self._save()
         return count
 
+    def delete_own(
+        self, record_id: str, user_id: str | None, station_id: str | None
+    ) -> bool:
+        """Delete one call record belonging to this user or station (GDPR Art. 17)."""
+        for idx, record in enumerate(self._records):
+            if record.get("id") != record_id:
+                continue
+            parts = [p for p in record.get("participants") or [] if not p.get("remote")]
+            owns = any(
+                (user_id and p.get("user_id") == user_id)
+                or (station_id and p.get("id") == station_id)
+                for p in parts
+            )
+            if not owns:
+                return False
+            del self._records[idx]
+            self._save()
+            return True
+        return False
+
     # -------------------------------------------------------------- tracking
     @callback
     def observe(

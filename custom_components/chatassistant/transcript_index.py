@@ -122,6 +122,24 @@ class TranscriptIndex:
         items[:] = [item for item in items if item.get("filename") != filename]
         self._store.async_delay_save(self._data, 1)
 
+    async def async_remove_many(self, filenames: list[str]) -> None:
+        """Forget multiple pruned transcripts at once."""
+        if not filenames:
+            return
+        gone = set(filenames)
+        items = await self._async_items()
+        before = len(items)
+        items[:] = [item for item in items if item.get("filename") not in gone]
+        if len(items) != before:
+            self._store.async_delay_save(self._data, 1)
+
+    async def async_clear(self) -> None:
+        """Remove every entry from the transcript index."""
+        items = await self._async_items()
+        if items:
+            items.clear()
+            self._store.async_delay_save(self._data, 1)
+
     async def async_list(
         self, station_id: str | None, everything: bool
     ) -> list[dict[str, Any]]:

@@ -25,6 +25,7 @@
           "matrix": "🟩 Messenger: Matrix (any homeserver, also bridges)",
           "discord": "🎮 Messenger: Discord (your own bot)",
           "statistics": "Call log & statistics",
+          "privacy": "🛡️ Privacy & data retention",
           "push": "📱 Push to phones (with reply buttons)",
           "phone": "☎️ Landline (FRITZ!Box via the Telefon app)"
         }
@@ -229,6 +230,34 @@
           "call_log_clear": "Deletes the whole call log once when saving. Cannot be undone."
         }
       },
+      "privacy": {
+        "title": "Privacy & data retention (GDPR)",
+        "description": "Control WebRTC STUN/TURN exposure, away behavior, automatic retention periods, and notification privacy.",
+        "data": {
+          "ice_privacy_mode": "WebRTC ICE / STUN servers",
+          "away_behavior": "Behavior when status is Away",
+          "auto_snapshot_on_call": "Automatic visitor snapshot when answering video calls",
+          "snapshot_retention_days": "Keep visitor snapshots for",
+          "transcript_retention_days": "Keep call transcripts for",
+          "summary_sensor_privacy": "Hide call summaries in HA sensor",
+          "anonymize_notifications": "Anonymize Echo announcements & push notifications",
+          "messenger_send_read_receipts": "Send messenger read receipts",
+          "clear_snapshots_now": "Delete all saved snapshots now",
+          "clear_transcripts_now": "Delete all saved transcripts now"
+        },
+        "data_description": {
+          "ice_privacy_mode": "Default omits Google STUN; Local/Own TURN disables all public external STUN servers.",
+          "away_behavior": "Choose whether calls still ring quietly when Away or are declined automatically.",
+          "auto_snapshot_on_call": "Off by default for privacy. Manual snapshot capture in the call remains available.",
+          "snapshot_retention_days": "Snapshots older than this are deleted automatically (0 = disable TTL pruning).",
+          "transcript_retention_days": "Transcripts older than this are deleted automatically (0 = disable TTL pruning).",
+          "summary_sensor_privacy": "Keeps caller names and AI summaries out of Home Assistant sensor states/attributes.",
+          "anonymize_notifications": "Omits caller and target names from spoken Echo announcements and mobile push banners.",
+          "messenger_send_read_receipts": "Off by default so opening a chat in ChatAssistant does not send read receipts to external messengers.",
+          "clear_snapshots_now": "Deletes every saved visitor snapshot immediately when saving.",
+          "clear_transcripts_now": "Deletes every saved call transcript immediately when saving."
+        }
+      },
       "push": {
         "title": "Push to phones",
         "description": "When a call comes in, the phone gets a push from the Home Assistant app. Tapping it opens ChatAssistant. The buttons send the caller a short reply and decline, e.g. \"Bin einkaufen\". If a call stays unanswered, the push turns into \"missed call\" with **call back**.\n\nAndroid shows at most three buttons: the first reply, **reply …** (own text) and **decline**. On an iPhone, long-press to see all of them.",
@@ -413,6 +442,19 @@
         "away": "Away",
         "dnd": "Do not disturb",
         "invisible": "Invisible (hide online status)"
+      }
+    },
+    "ice_privacy_mode": {
+      "options": {
+        "no_google": "Without Google STUN (Cloudflare & HA TURN only — recommended)",
+        "local_or_own_turn": "Local LAN & own TURN server only (no public STUN)",
+        "all": "All STUN/TURN servers (including Google STUN)"
+      }
+    },
+    "away_behavior": {
+      "options": {
+        "ring_silent": "Ring silently (show on screen without ringtone)",
+        "auto_reject": "Decline incoming calls automatically"
       }
     }
   },

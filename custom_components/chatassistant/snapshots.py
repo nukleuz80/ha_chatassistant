@@ -63,6 +63,49 @@ def delete_snapshot(hass: HomeAssistant, filename: str) -> bool:
     return True
 
 
+def prune_snapshots(hass: HomeAssistant, retention_days: int, now: float | None = None) -> int:
+    """Delete snapshots older than retention_days (and enforce SNAPSHOT_MAX_FILES)."""
+    directory = snapshot_dir(hass)
+    if not directory.is_dir():
+        return 0
+    files = sorted(directory.glob("snap_*.jpg"), key=lambda p: p.stat().st_mtime)
+    removed = 0
+    cutoff = (now or time.time()) - max(0, int(retention_days)) * 86400
+    kept: list[Path] = []
+    for path in files:
+        if retention_days > 0:
+            try:
+                if path.stat().st_mtime < cutoff:
+                    path.unlink()
+                    removed += 1
+                    continue
+            except OSError as err:
+                _LOGGER.warning("Could not prune snapshot %s: %s", path.name, err)
+        kept.append(path)
+    for old in kept[:-SNAPSHOT_MAX_FILES]:
+        try:
+            old.unlink()
+            removed += 1
+        except OSError as err:
+            _LOGGER.warning("Could not prune snapshot %s: %s", old.name, err)
+    return removed
+
+
+def clear_snapshots(hass: HomeAssistant) -> int:
+    """Delete every stored visitor snapshot."""
+    directory = snapshot_dir(hass)
+    if not directory.is_dir():
+        return 0
+    removed = 0
+    for path in directory.glob("snap_*.jpg"):
+        try:
+            path.unlink()
+            removed += 1
+        except OSError as err:
+            _LOGGER.warning("Could not delete snapshot %s: %s", path.name, err)
+    return removed
+
+
 def snapshot_url(filename: str) -> str:
     """Return the authenticated URL path of a snapshot."""
     return f"{SNAPSHOT_URL_PREFIX}{filename}"

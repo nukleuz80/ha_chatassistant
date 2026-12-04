@@ -8,7 +8,7 @@
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.35.2';
+const CA_VERSION = '2.35.3';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -695,6 +695,8 @@ class SignalingClient {
         remote_name: reg.remote_name,
         remote_provider: reg.remote_provider,
         ice_servers: reg.ice_servers,
+      auto_snapshot_on_call: reg.auto_snapshot_on_call,
+      ice_privacy_mode: reg.ice_privacy_mode,
         room_id: reg.room_id,
         room_name: reg.room_name,
         hub_presence: reg.hub_presence,
@@ -1355,6 +1357,7 @@ class WebRTCManager {
     this._localStream = null;
     this._dspConfig = {};
     this._iceServers = iceServers || null;
+    this._localOnly = false;
     // Candidates that arrive before the peer or its remote description exist
     this._pendingCandidates = [];
   }
@@ -1378,7 +1381,7 @@ class WebRTCManager {
   }
 
   setIceServers(iceServers) {
-    if (Array.isArray(iceServers) && iceServers.length > 0) {
+    if (Array.isArray(iceServers)) {
       this._iceServers = iceServers;
     }
   }
@@ -1457,19 +1460,17 @@ class WebRTCManager {
     }
   }
 
-  _createPeer(peerId = 'p2p_default', peerName = '') {
+  _createPeer(peerId = 'p2p_default', peerName = '', localOnly = false) {
     if (this._peers.has(peerId)) {
       try { this._peers.get(peerId).pc.close(); } catch (e) {}
       this._peers.delete(peerId);
     }
 
+    const useEmpty = Boolean(localOnly || this._localOnly);
     const config = {
-      iceServers: this._iceServers || [
-        { urls: 'stun:stun.l.google.com:19302' },
-        { urls: 'stun:stun1.l.google.com:19302' },
-        { urls: 'stun:stun2.l.google.com:19302' },
-        { urls: 'stun:stun.cloudflare.com:3478' },
-      ],
+      iceServers: useEmpty
+        ? []
+        : (Array.isArray(this._iceServers) ? this._iceServers : [{ urls: 'stun:stun.cloudflare.com:3478' }]),
     };
 
     const pc = new RTCPeerConnection(config);
@@ -1522,20 +1523,21 @@ class WebRTCManager {
     return pc;
   }
 
-  async initialize(callMode, dspConfig = {}, peerId = 'p2p_default', peerName = '') {
+  async initialize(callMode, dspConfig = {}, peerId = 'p2p_default', peerName = '', localOnly = false) {
     if (peerId === 'p2p_default') {
       this.closePeers();
     }
+    this._localOnly = Boolean(localOnly);
     await this.acquireLocalStream(callMode, dspConfig);
-    this._createPeer(peerId, peerName);
+    this._createPeer(peerId, peerName, Boolean(localOnly));
     return this._localStream;
   }
 
-  async createOffer(peerId = 'p2p_default') {
+  async createOffer(peerId = 'p2p_default', localOnly = false) {
     if (typeof peerId !== 'string') peerId = 'p2p_default';
     let peer = this._peers.get(peerId);
     if (!peer) {
-      this._createPeer(peerId);
+      this._createPeer(peerId, '', Boolean(localOnly));
       peer = this._peers.get(peerId);
     }
     if (!this._localStream && peer.pc.getTransceivers().length === 0) {
@@ -1548,18 +1550,22 @@ class WebRTCManager {
     return { type: offer.type, sdp: offer.sdp };
   }
 
-  async handleOfferAndCreateAnswer(arg1, arg2, arg3) {
+  async handleOfferAndCreateAnswer(arg1, arg2, arg3, arg4) {
     let peerId = 'p2p_default';
     let offerSdp = arg1;
     let peerName = '';
+    let localOnly = false;
     if (typeof arg1 === 'string' && arg2) {
       peerId = arg1;
       offerSdp = arg2;
       peerName = arg3 || '';
+      localOnly = Boolean(arg4);
+    } else {
+      localOnly = Boolean(arg2);
     }
     let peer = this._peers.get(peerId);
     if (!peer) {
-      this._createPeer(peerId, peerName);
+      this._createPeer(peerId, peerName, localOnly);
       peer = this._peers.get(peerId);
     }
     await peer.pc.setRemoteDescription(new RTCSessionDescription(offerSdp));
@@ -2848,7 +2854,7 @@ class CaPhoneClient {
   }
 
   _pcConfig() {
-    return { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }], rtcpMuxPolicy: 'require' };
+    return { iceServers: [], rtcpMuxPolicy: 'require' };
   }
 
   _options() {
@@ -3035,6 +3041,10 @@ class ChatAssistantCard extends HTMLElement {
     this._audioNoiseSuppression = safeGetStorage('ca_dsp_ns', 'true') === 'true';
     this._audioAutoGain = safeGetStorage('ca_dsp_agc', 'true') === 'true';
     this._isAudioModalOpen = false;
+    this._isPrivacyModalOpen = false;
+    this._privacyOverview = null;
+    this._autoSnapshotOnCall = false;
+    this._icePrivacyMode = 'no_google';
     this._loopback = new AudioLoopbackTester();
     this._loopbackStatus = '';
 
@@ -3670,6 +3680,8 @@ class ChatAssistantCard extends HTMLElement {
         this._remoteProvider = event.remote_provider || 'nabu_casa';
         this._hubPresence = event.hub_presence || 'online';
         this._hubPresenceUntil = event.hub_presence_until ? event.hub_presence_until * 1000 : null;
+        this._autoSnapshotOnCall = Boolean(event.auto_snapshot_on_call);
+        this._icePrivacyMode = event.ice_privacy_mode || 'no_google';
         if (event.ice_servers && this._webrtc) {
           this._webrtc.setIceServers(event.ice_servers);
         }
@@ -3984,7 +3996,8 @@ class ChatAssistantCard extends HTMLElement {
         noiseSuppression: this._audioNoiseSuppression,
         autoGainControl: this._audioAutoGain,
       };
-      await this._webrtc.initialize(callMode, dspConfig);
+      const isLocalPeer = !isRoom && !String(targetId || '').startsWith('remote_') && !String(targetId || '').startsWith('friend_');
+      await this._webrtc.initialize(callMode, dspConfig, 'p2p_default', '', isLocalPeer);
       this._refreshMediaNotice();
       this._noteDeviceFallback();
       const offer = await this._webrtc.createOffer();
@@ -4046,10 +4059,11 @@ class ChatAssistantCard extends HTMLElement {
         noiseSuppression: this._audioNoiseSuppression,
         autoGainControl: this._audioAutoGain,
       };
-      await this._webrtc.initialize(acceptedMode, dspConfig);
+      const isLocalPeer = !this._call.is_room && !String(this._call.peerId || '').startsWith('remote_') && !String(this._call.peerId || '').startsWith('friend_');
+      await this._webrtc.initialize(acceptedMode, dspConfig, 'p2p_default', '', isLocalPeer);
       this._refreshMediaNotice();
       this._noteDeviceFallback();
-      const answer = await this._webrtc.handleOfferAndCreateAnswer(this._pendingOffer);
+      const answer = await this._webrtc.handleOfferAndCreateAnswer(this._pendingOffer, isLocalPeer);
       if (this._call.is_room && this._roomClient) {
         this._roomClient.sendSignal('ANSWER', {
           sdp: answer,
@@ -4295,8 +4309,9 @@ class ChatAssistantCard extends HTMLElement {
         noiseSuppression: this._audioNoiseSuppression,
         autoGainControl: this._audioAutoGain,
       };
-      await this._webrtc.initialize('video', dspConfig, peerId, peerName);
-      const offer = await this._webrtc.createOffer(peerId);
+      const isLocalPeer = !String(peerId || '').startsWith('remote_') && !String(peerId || '').startsWith('friend_') && !String(peerId || '').startsWith('guest_');
+      await this._webrtc.initialize('video', dspConfig, peerId, peerName, isLocalPeer);
+      const offer = await this._webrtc.createOffer(peerId, isLocalPeer);
       if (this._signaling) {
         await this._signaling.sendOffer(peerId, 'video', offer);
       }
@@ -4314,10 +4329,11 @@ class ChatAssistantCard extends HTMLElement {
       };
       const peerId = event.caller_id;
       const peerName = event.caller_name || peerId;
+      const isLocalPeer = !String(peerId || '').startsWith('remote_') && !String(peerId || '').startsWith('friend_') && !String(peerId || '').startsWith('guest_');
       await this._webrtc.acquireLocalStream('video', dspConfig);
       this._noteDeviceFallback();
       this._refreshMediaNotice();
-      const answer = await this._webrtc.handleOfferAndCreateAnswer(peerId, event.sdp, peerName);
+      const answer = await this._webrtc.handleOfferAndCreateAnswer(peerId, event.sdp, peerName, isLocalPeer);
       if (this._signaling) {
         await this._signaling.sendAnswer(peerId, 'video', answer);
       }
@@ -4919,7 +4935,7 @@ class ChatAssistantCard extends HTMLElement {
     if (remoteVideo && this._remoteStream) {
       if (remoteVideo.srcObject !== this._remoteStream) remoteVideo.srcObject = this._remoteStream;
       this._ensurePlaying(remoteVideo);
-      if (this._call && this._call.mode === 'video' && !this._currentCallSnapshot) {
+      if (this._autoSnapshotOnCall && this._call && this._call.mode === 'video' && !this._currentCallSnapshot) {
         remoteVideo.onplaying = () => {
           setTimeout(() => {
             if (this._call && !this._currentCallSnapshot && remoteVideo.videoWidth > 0) {
@@ -8468,6 +8484,11 @@ class ChatAssistantCard extends HTMLElement {
                           <ha-icon icon="mdi:image-outline"></ha-icon>
                         </button>
                       ` : ''}
+                      ${server && h.ownRecord && h.recordId ? `
+                        <button class="btn-del-log" data-rec-id="${this._escape(h.recordId)}" title="Eigenen Eintrag löschen (DSGVO Art. 17)" style="background: none; border: none; cursor: pointer; font-size: 0.92rem; padding: 3px 6px; color: var(--ca-subtext);" aria-label="Eigenen Eintrag löschen">
+                          <ha-icon icon="mdi:delete-outline"></ha-icon>
+                        </button>
+                      ` : ''}
                     </div>
                   </div>
                   ${h.summary ? `
@@ -8519,6 +8540,11 @@ class ChatAssistantCard extends HTMLElement {
           <ha-icon icon="mdi:tune-vertical"></ha-icon>
           <div class="ca-set-text"><div>Mikrofon & Ton</div><small>Klingeltöne, Echo- und Rauschunterdrückung, Mikrofontest</small></div>
           <button class="chip-btn" id="btnOpenAudioModal">Öffnen</button>
+        </div>
+        <div class="ca-set-row">
+          <ha-icon icon="mdi:shield-account-outline"></ha-icon>
+          <div class="ca-set-text"><div>🛡️ Datenschutz & Transparenz</div><small>Aktive Dienste, Speicherfristen & DSGVO-Datenexport</small></div>
+          <button class="chip-btn" id="btnOpenPrivacyModal">Öffnen</button>
         </div>
         ${this._statsBackendOn() ? `
           <div class="ca-set-row">
@@ -8622,6 +8648,126 @@ class ChatAssistantCard extends HTMLElement {
     });
   }
 
+  _privacyModalHtml() {
+    const ov = this._privacyOverview;
+    const iceLabels = {
+      no_google: 'Ohne Google STUN (nur Cloudflare & HA-TURN)',
+      local_or_own_turn: 'Nur lokales LAN & eigener TURN (kein öffentliches STUN)',
+      all: 'Alle STUN/TURN-Server (inkl. Google STUN)',
+    };
+    const ret = (ov && ov.retention) || {};
+    const tog = (ov && ov.privacy_toggles) || {};
+    const svcs = (ov && ov.external_services) || [];
+    const days = (v) => (v === 0 ? 'Unbegrenzt' : `${v} Tage`);
+    return `
+      <div class="modal-backdrop" id="privacyModalBackdrop">
+        <div class="modal-box">
+          <div class="modal-title">
+            <span><ha-icon class="ca-i" icon="mdi:shield-account-outline"></ha-icon> Datenschutz & Transparenz</span>
+            <button id="btnClosePrivacyModal" class="modal-close" title="Schließen" aria-label="Schließen"><ha-icon icon="mdi:close"></ha-icon></button>
+          </div>
+          <div class="modal-desc">
+            Übersicht der aktiven Dienste, Löschfristen und DSGVO-Rechte auf dieser Home-Assistant-Instanz (ohne Klartext-URLs).
+          </div>
+          ${!ov ? `
+            <div class="ca-empty" style="padding: 18px;"><ha-icon icon="mdi:timer-sand"></ha-icon><div>Lädt Übersicht …</div></div>
+          ` : `
+            <div class="ca-dev-box">
+              <div class="dsp-label"><ha-icon class="ca-i" icon="mdi:clock-outline"></ha-icon> Speicherfristen & Automatik</div>
+              <div style="font-size: 0.78rem; color: var(--ca-subtext); line-height: 1.55;">
+                • WebRTC ICE/STUN: <b>${this._escape(iceLabels[ov.ice_privacy_mode] || ov.ice_privacy_mode)}</b><br>
+                • Präsenz (Hub / Abwesend): <b>${this._escape(ov.presence_mode || 'online')}</b> (${this._escape(ov.away_behavior || 'ring_silent')})<br>
+                • Anrufbuch: <b>${days(ret.call_log_days ?? 90)}</b> · Schnappschüsse: <b>${days(ret.snapshot_retention_days ?? 14)}</b> · Protokolle: <b>${days(ret.transcript_retention_days ?? 30)}</b><br>
+                • Auto-Schnappschuss: <b>${ret.auto_snapshot_on_call ? 'An' : 'Aus'}</b> · Lesebestätigungen: <b>${tog.messenger_send_read_receipts ? 'An' : 'Aus'}</b> · Sensor-Schutz: <b>${tog.summary_sensor_privacy ? 'An' : 'Aus'}</b> · Anonymisierte Hinweise: <b>${tog.anonymize_notifications ? 'An' : 'Aus'}</b>
+              </div>
+            </div>
+            <div class="ca-dev-box">
+              <div class="dsp-label"><ha-icon class="ca-i" icon="mdi:server-network-outline"></ha-icon> Aktive Verbindungen & Module</div>
+              <div style="font-size: 0.78rem; color: var(--ca-subtext); line-height: 1.55;">
+                ${svcs.map((s) => `• <b>${this._escape(s.name)}</b>: ${s.active ? 'Aktiv' : 'Aus'}${s.providers && s.providers.length ? ` (${this._escape(s.providers.join(', '))})` : ''}${s.friend_count != null ? ` · ${s.friend_count} Kontakte (URLs verschlüsselt)` : ''}`).join('<br>')}
+              </div>
+            </div>
+          `}
+          <div style="display: flex; flex-direction: column; gap: 8px; margin-top: 4px;">
+            <button id="btnExportMyData" class="btn-success" style="width: 100%; justify-content: center; font-size: 0.82rem;">
+              <ha-icon icon="mdi:download-outline"></ha-icon> Meine Daten herunterladen (DSGVO Art. 15)
+            </button>
+            <button id="btnClearLocalData" class="chip-btn" style="width: 100%; justify-content: center; font-size: 0.8rem; color: var(--ca-red);">
+              <ha-icon icon="mdi:delete-sweep-outline"></ha-icon> Lokale Gerätedaten (Browser) löschen
+            </button>
+          </div>
+          <div style="font-size: 0.72rem; color: var(--ca-subtext); margin-top: 6px; text-align: center;">
+            Administratoren können Speicherfristen & STUN/TURN unter Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Datenschutz anpassen.
+          </div>
+        </div>
+      </div>`;
+  }
+
+  async _loadPrivacyOverview() {
+    if (!this._hass) return;
+    try {
+      this._privacyOverview = await this._hass.callWS({ type: 'chatassistant/privacy/overview' });
+    } catch (err) {
+      this._privacyOverview = { error: true, retention: {}, privacy_toggles: {}, external_services: [] };
+    }
+    if (this._isPrivacyModalOpen) this._updateView();
+  }
+
+  _bindPrivacyModal() {
+    const closeBtn = this.shadowRoot.getElementById('btnClosePrivacyModal');
+    if (closeBtn) closeBtn.onclick = () => { this._isPrivacyModalOpen = false; this._updateView(); };
+    const backdrop = this.shadowRoot.getElementById('privacyModalBackdrop');
+    if (backdrop) {
+      backdrop.onclick = (e) => {
+        if (e.target === backdrop) { this._isPrivacyModalOpen = false; this._updateView(); }
+      };
+    }
+    const exportBtn = this.shadowRoot.getElementById('btnExportMyData');
+    if (exportBtn) {
+      exportBtn.onclick = async () => {
+        if (!this._hass) return;
+        exportBtn.disabled = true;
+        try {
+          const data = await this._hass.callWS({ type: 'chatassistant/privacy/export_my_data' });
+          const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `chatassistant-dsgvo-export-${new Date().toISOString().slice(0, 10)}.json`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          caToast(this.shadowRoot, 'DSGVO-Datenexport heruntergeladen.', 'success', 3500);
+        } catch (err) {
+          caToast(this.shadowRoot, 'Export fehlgeschlagen.', 'error');
+        } finally {
+          exportBtn.disabled = false;
+        }
+      };
+    }
+    const clearBtn = this.shadowRoot.getElementById('btnClearLocalData');
+    if (clearBtn) {
+      clearBtn.onclick = async () => {
+        const ok = await caDialog(this.shadowRoot, {
+          title: 'Lokale Gerätedaten löschen?',
+          message: 'Entfernt gespeicherte Verlaufs-, Audio- und Gerätedaten aus diesem Browser (Home Assistant bleibt unberührt).',
+          confirmText: 'Löschen',
+          danger: true,
+        });
+        if (!ok) return;
+        try {
+          const keys = Object.keys(window.localStorage || {}).filter((k) => k.startsWith('chatassistant_') || k.startsWith('ca_'));
+          keys.forEach((k) => window.localStorage.removeItem(k));
+        } catch (_err) { /* ignore storage restrictions */ }
+        this._callHistory = [];
+        this._isPrivacyModalOpen = false;
+        this._updateView();
+        caToast(this.shadowRoot, 'Lokale Browser-Daten gelöscht.', 'success', 3500);
+      };
+    }
+  }
+
   // ---------- Call log & statistics (v2.22.0) ----------
   // Call log or messenger counter switched on in the integration options
   _statsBackendOn() {
@@ -8693,13 +8839,14 @@ class ChatAssistantCard extends HTMLElement {
     const local = [...(this._callHistory || [])];
     const items = (this._callLog.records || []).map((r) => {
       const v = caCallView(r, me);
+      const ownRecord = Boolean(r.participants && r.participants.some((p) => !p.remote && (p.id === me.stationId || (me.userId && p.user_id === me.userId))));
       const end = (r.ended || r.started) * 1000;
       const idx = local.findIndex((h) => Math.abs((h.timestamp || 0) - end) < 15000);
       if (idx >= 0) {
         const h = local.splice(idx, 1)[0];
-        return { ...v, id: h.id, snapshotUrl: h.snapshotUrl, snapshotData: h.snapshotData, transcriptFile: h.transcriptFile, transcriptPartial: h.transcriptPartial, summary: h.summary };
+        return { ...v, id: h.id, recordId: r.id, ownRecord, snapshotUrl: h.snapshotUrl, snapshotData: h.snapshotData, transcriptFile: h.transcriptFile, transcriptPartial: h.transcriptPartial, summary: h.summary };
       }
-      return v;
+      return { ...v, recordId: r.id, ownRecord };
     });
     const rest = local.filter((h) => h.status === 'quick_reply');
     return [...items, ...rest].sort((a, b) => b.timestamp - a.timestamp);
@@ -9203,6 +9350,8 @@ class ChatAssistantCard extends HTMLElement {
           </div>
         ` : ''}
 
+        ${this._isPrivacyModalOpen ? this._privacyModalHtml() : ''}
+
         ${this._activeSnapshotModal ? `
           <div class="modal-backdrop" id="snapshotModalBackdrop">
             <div class="modal-box" style="max-width: 520px;">
@@ -9265,6 +9414,34 @@ class ChatAssistantCard extends HTMLElement {
       if (btnClr) {
         btnClr.onclick = () => this._clearCallHistory();
       }
+
+      container.querySelectorAll('.btn-del-log').forEach((btn) => {
+        btn.onclick = async (e) => {
+          e.stopPropagation();
+          const recId = btn.dataset.recId;
+          if (!recId || !this._hass) return;
+          const ok = await caDialog(this.shadowRoot, {
+            title: 'Anruf-Eintrag löschen?',
+            message: 'Dein eigener Eintrag wird dauerhaft aus dem Home-Assistant-Anrufbuch entfernt (DSGVO Art. 17).',
+            confirmText: 'Löschen',
+            danger: true,
+          });
+          if (!ok) return;
+          try {
+            const res = await this._hass.callWS({
+              type: 'chatassistant/call_log/delete_own',
+              record_id: recId,
+              station_id: this._stationId,
+            });
+            if (res && res.removed) {
+              await this._loadCallLog();
+              caToast(this.shadowRoot, 'Eintrag gelöscht.', 'success', 3000);
+            }
+          } catch (err) {
+            caToast(this.shadowRoot, 'Eintrag konnte nicht gelöscht werden.', 'error');
+          }
+        };
+      });
 
       container.querySelectorAll('.btn-transcript').forEach((btn) => {
         btn.onclick = (e) => {
@@ -9458,6 +9635,19 @@ class ChatAssistantCard extends HTMLElement {
         };
       }
 
+      const btnOpenPrivacy = this.shadowRoot.getElementById('btnOpenPrivacyModal');
+      if (btnOpenPrivacy) {
+        btnOpenPrivacy.onclick = () => {
+          this._isPrivacyModalOpen = true;
+          this._privacyOverview = null;
+          this._updateView();
+          this._loadPrivacyOverview();
+        };
+      }
+      if (this._isPrivacyModalOpen) {
+        this._bindPrivacyModal();
+      }
+
       const btnCloseAudio = this.shadowRoot.getElementById('btnCloseAudioModal');
       if (btnCloseAudio) {
         btnCloseAudio.onclick = () => {
@@ -9465,6 +9655,10 @@ class ChatAssistantCard extends HTMLElement {
           this._stopDevicePreview();
           this._stopRingPreview();
           this._isAudioModalOpen = false;
+    this._isPrivacyModalOpen = false;
+    this._privacyOverview = null;
+    this._autoSnapshotOnCall = false;
+    this._icePrivacyMode = 'no_google';
           this._updateView();
         };
       }
@@ -9535,6 +9729,10 @@ class ChatAssistantCard extends HTMLElement {
           safeSetStorage('ca_dsp_agc', this._audioAutoGain ? 'true' : 'false');
 
           this._isAudioModalOpen = false;
+    this._isPrivacyModalOpen = false;
+    this._privacyOverview = null;
+    this._autoSnapshotOnCall = false;
+    this._icePrivacyMode = 'no_google';
           this._updateView();
         };
       }

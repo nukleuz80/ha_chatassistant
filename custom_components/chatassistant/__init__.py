@@ -128,6 +128,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await manager.async_setup_friends()
     await manager.async_setup_quiet()
     await manager.async_setup_presence()
+    entry.async_create_background_task(
+        hass, manager.async_prune_privacy_files(), "chatassistant_privacy_prune"
+    )
     transcriber: Transcriber = hass.data[DOMAIN]["transcriber"]
     transcriber.update_options(options)
     transcriber.async_start()
@@ -141,6 +144,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
     entry.async_on_unload(
         async_track_time_interval(hass, manager.call_log.prune_now, timedelta(hours=6))
+    )
+    entry.async_on_unload(
+        async_track_time_interval(
+            hass, manager.async_prune_privacy_files, timedelta(hours=6)
+        )
     )
     entry.async_on_unload(
         async_track_time_interval(hass, hub.stats.prune_now, timedelta(hours=6))

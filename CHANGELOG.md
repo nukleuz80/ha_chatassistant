@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.35.3] - 2026-12-04
+
+### 🔒 Privacy-by-Default, Automatic Retention TTLs & GDPR Data Rights
+* **WebRTC Without Google STUN by Default:** `ice_privacy_mode` defaults to `no_google` (omitting `stun.l.google.com` while retaining HA TURN and Cloudflare STUN). Purely local LAN calls pass `iceServers: []`, and `local_or_own_turn` avoids all public external STUN servers.
+* **Automatic Retention TTLs & Privacy Options:** New **Privacy & data retention** (`privacy`) options step with configurable retention periods for visitor snapshots (`14` days), call transcripts (`30` days), and call log (`90` days default), background 6-hour pruning, and immediate wipe actions.
+* **Privacy-Friendly Defaults:** Automatic snapshots on video call answer (`auto_snapshot_on_call`) and automatic messenger read receipts (`messenger_send_read_receipts`) are disabled by default.
+* **Sensor & Notification Protection:** Optional `summary_sensor_privacy` hides caller names, transcripts, and summaries from the Home Assistant sensor; optional `anonymize_notifications` strips names from Echo announcements and mobile push banners.
+* **GDPR Art. 15 & Art. 17 in the Card:** New **Privacy & Transparency** modal displaying live active services and retention rules, one-click GDPR JSON data export (`chatassistant/privacy/export_my_data`), local browser storage clear, and per-row deletion of own call log entries (`chatassistant/call_log/delete_own`).
+
+---
+
 ## [2.35.2] - 2026-12-04
 
 ### 👻 Presence Privacy: Hide Online Status (`invisible`) & Away (`away`)
