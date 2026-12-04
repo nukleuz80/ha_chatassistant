@@ -8,7 +8,7 @@
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.35.4';
+const CA_VERSION = '2.35.5';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -697,6 +697,7 @@ class SignalingClient {
         ice_servers: reg.ice_servers,
       auto_snapshot_on_call: reg.auto_snapshot_on_call,
       ice_privacy_mode: reg.ice_privacy_mode,
+      mutes: reg.mutes,
         room_id: reg.room_id,
         room_name: reg.room_name,
         hub_presence: reg.hub_presence,
@@ -3059,7 +3060,11 @@ class ChatAssistantCard extends HTMLElement {
     this._isConference = false;
     this._conferenceId = 'hauskonferenz';
     this._confHost = null;
+    this._isConfHost = false;
     this._remoteStreams = new Map();
+    this._peerVolumes = new Map();
+    this._peerLocalMuted = new Map();
+    this._userMutes = { contacts: {}, chats: {} };
     this._activeConferenceParticipants = 0;
     this._presence = 'online';
     this._presenceUntil = null;
@@ -3682,6 +3687,7 @@ class ChatAssistantCard extends HTMLElement {
         this._hubPresenceUntil = event.hub_presence_until ? event.hub_presence_until * 1000 : null;
         this._autoSnapshotOnCall = Boolean(event.auto_snapshot_on_call);
         this._icePrivacyMode = event.ice_privacy_mode || 'no_google';
+        this._userMutes = event.mutes || { contacts: {}, chats: {} };
         if (event.ice_servers && this._webrtc) {
           this._webrtc.setIceServers(event.ice_servers);
         }
@@ -3742,6 +3748,18 @@ class ChatAssistantCard extends HTMLElement {
 
       case 'friends_changed':
         this._loadFriends();
+        break;
+
+      case 'mutes_updated':
+        this._userMutes = event.mutes || { contacts: {}, chats: {} };
+        if (!this._call) this._updateView();
+        break;
+
+      case 'conference_force_mute':
+        if (this._isConference && !this._isMuted) {
+          this._toggleMute();
+          caToast(this.shadowRoot, `${event.by || 'Gastgeber'} hat alle anderen stummgeschaltet.`, 'info', 4000);
+        }
         break;
 
       case 'friend_added':
@@ -3844,6 +3862,13 @@ class ChatAssistantCard extends HTMLElement {
       case 'conference_state_updated':
         if (event.conference_id === 'hauskonferenz' || !this._conferenceId || event.conference_id === this._conferenceId) {
           this._activeConferenceParticipants = Number(event.participants) || 0;
+          if (this._isConference && !this._confHost && event.host_id) {
+            const nextHost = event.host_id === this._stationId;
+            if (nextHost !== this._isConfHost) {
+              this._isConfHost = nextHost;
+              this._updateView();
+            }
+          }
           this._updateConferenceBanner();
         }
         break;
@@ -4027,7 +4052,7 @@ class ChatAssistantCard extends HTMLElement {
       return;
     }
 
-    if (!this._isDnd && !this._quiet) {
+    if (!this._isDnd && !this._quiet && !this._isContactMuted(event.caller_id)) {
       this._audioSynth.playRingChime(caRingtonePref('call'));
     }
     this._pendingOffer = event.sdp;
@@ -4259,7 +4284,10 @@ class ChatAssistantCard extends HTMLElement {
     this._isConference = true;
     this._conferenceId = conferenceId;
     this._confHost = friend ? friend.name : null;
+    this._isConfHost = false;
     this._remoteStreams.clear();
+    this._peerVolumes.clear();
+    this._peerLocalMuted.clear();
     // For the history entry when leaving (v2.11.25)
     this._confPeers = new Set();
     this._callStartTime = Date.now();
@@ -4290,6 +4318,9 @@ class ChatAssistantCard extends HTMLElement {
         const res = friend
           ? await this._hass.callWS({ type: 'chatassistant/conference/join_friend', station_id: this._stationId, friend_id: friend.friend_id })
           : await this._signaling.joinConference(conferenceId);
+        if (!friend && res) {
+          this._isConfHost = Boolean(res.is_host);
+        }
         // The joining station calls everyone already in the conference
         for (const peer of (res && res.peers) || []) {
           await this._initiateConferenceMeshPeer(peer.peer_id, peer.peer_name);
@@ -4380,7 +4411,10 @@ class ChatAssistantCard extends HTMLElement {
     this._isConference = false;
     this._conferenceId = 'hauskonferenz';
     this._confHost = null;
+    this._isConfHost = false;
     this._remoteStreams.clear();
+    this._peerVolumes.clear();
+    this._peerLocalMuted.clear();
     this._call = null;
     this._pendingOffer = null;
     this._remoteStream = null;
@@ -4857,11 +4891,57 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _confTileHtml(pid, info) {
+    const localMuted = Boolean(this._peerLocalMuted && this._peerLocalMuted.get(pid));
+    const vol = this._peerVolumes && this._peerVolumes.has(pid) ? this._peerVolumes.get(pid) : 1;
+    const volPct = Math.round((localMuted ? 0 : vol) * 100);
     return `
                 <div class="conf-tile" id="tile-${this._escape(pid)}">
                   <video class="conf-video" id="video-${this._escape(pid)}" autoplay playsinline></video>
                   <div class="conf-tile-badge"><ha-icon class="ca-i" icon="mdi:account"></ha-icon> ${this._escape(info.peerName || pid)}<ha-icon class="ca-i ca-tile-mute" icon="mdi:microphone-off"${this._peerMutes.get(pid) ? '' : ' hidden'} title="stumm"></ha-icon></div>
+                  <div class="conf-tile-audio" data-pid="${this._escape(pid)}">
+                    <button type="button" class="conf-tile-vol-btn" data-pid="${this._escape(pid)}" title="${localMuted ? 'Für mich laut schalten' : 'Für mich stummschalten'}" aria-label="Teilnehmer stummschalten"><ha-icon icon="mdi:${localMuted ? 'volume-off' : 'volume-high'}"></ha-icon></button>
+                    <input type="range" class="conf-tile-slider" data-pid="${this._escape(pid)}" min="0" max="100" value="${volPct}" aria-label="Lautstärke für ${this._escape(info.peerName || pid)}" />
+                  </div>
                 </div>`;
+  }
+
+  _bindConfTileAudio(peerId) {
+    const tile = this.shadowRoot.getElementById(`tile-${peerId}`);
+    if (!tile) return;
+    const btn = tile.querySelector('.conf-tile-vol-btn');
+    const slider = tile.querySelector('.conf-tile-slider');
+    const apply = () => {
+      const videoEl = this.shadowRoot.getElementById(`video-${peerId}`);
+      const muted = Boolean(this._peerLocalMuted.get(peerId));
+      const vol = this._peerVolumes.has(peerId) ? this._peerVolumes.get(peerId) : 1;
+      if (videoEl) {
+        videoEl.muted = muted;
+        try { videoEl.volume = Math.max(0, Math.min(1, vol)); } catch (_e) { /* iOS locks volume */ }
+      }
+      if (btn) {
+        btn.title = muted ? 'Für mich laut schalten' : 'Für mich stummschalten';
+        const ic = btn.querySelector('ha-icon');
+        if (ic) ic.setAttribute('icon', muted ? 'mdi:volume-off' : 'mdi:volume-high');
+      }
+      if (slider) slider.value = String(Math.round((muted ? 0 : vol) * 100));
+    };
+    if (btn) {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        this._peerLocalMuted.set(peerId, !this._peerLocalMuted.get(peerId));
+        apply();
+      };
+    }
+    if (slider) {
+      slider.oninput = (e) => {
+        e.stopPropagation();
+        const v = Math.max(0, Math.min(1, Number(slider.value) / 100));
+        this._peerVolumes.set(peerId, v);
+        this._peerLocalMuted.set(peerId, v === 0);
+        apply();
+      };
+    }
+    apply();
   }
 
   // Add/remove only the tiles that changed, so a peer joining or leaving
@@ -4924,6 +5004,7 @@ class ChatAssistantCard extends HTMLElement {
         if (videoEl && info.stream && videoEl.srcObject !== info.stream) {
           videoEl.srcObject = info.stream;
         }
+        this._bindConfTileAudio(peerId);
         if (videoEl && info.stream) this._ensurePlaying(videoEl);
       });
       return;
@@ -7350,6 +7431,35 @@ class ChatAssistantCard extends HTMLElement {
             pointer-events: none;
             z-index: 2;
           }
+          .conf-tile-audio {
+            position: absolute;
+            bottom: 8px;
+            right: 8px;
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            padding: 2px 6px;
+            border-radius: 14px;
+            background: rgba(0, 0, 0, 0.65);
+            backdrop-filter: blur(6px);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            z-index: 3;
+          }
+          .conf-tile-vol-btn {
+            background: none;
+            border: none;
+            color: #fff;
+            padding: 2px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            --mdc-icon-size: 16px;
+          }
+          .conf-tile-slider {
+            width: 54px;
+            accent-color: var(--ca-accent, #3b82f6);
+            cursor: pointer;
+          }
           @keyframes pulse-green-border {
             0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); }
             70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
@@ -8064,14 +8174,16 @@ class ChatAssistantCard extends HTMLElement {
         ` : plain.map((s) => {
           const st = this._stationState(s);
           const busy = s.status !== 'idle';
+          const muted = this._isContactMuted(s.station_id);
           return `
           <div class="ca-row">
             <div class="indicator ${st.cls}"></div>
             <div class="ca-row-main">
-              <div class="ca-row-name">${this._escape(s.name)}${s.is_remote ? ' <span class="remote-pill"><ha-icon class="ca-i" icon="mdi:web"></ha-icon> Remote</span>' : ''}</div>
+              <div class="ca-row-name">${this._escape(s.name)}${muted ? ' <ha-icon class="ca-i" icon="mdi:bell-off-outline" title="Stummgeschaltet"></ha-icon>' : ''}${s.is_remote ? ' <span class="remote-pill"><ha-icon class="ca-i" icon="mdi:web"></ha-icon> Remote</span>' : ''}</div>
               <div class="ca-row-sub">${st.text}</div>
             </div>
             <div class="ca-row-actions">
+              <button class="ca-icon-btn" data-contact-mute="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" title="${muted ? 'Stummschaltung bearbeiten' : 'Kontakt stummschalten'}" aria-label="Stummschaltung für ${this._escape(s.name)}"><ha-icon icon="mdi:${muted ? 'bell-off-outline' : 'bell-outline'}"></ha-icon></button>
               <button class="ca-icon-btn" data-audio="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" ${busy ? 'disabled' : ''} title="Sprachanruf" aria-label="Sprachanruf an ${this._escape(s.name)}"><ha-icon icon="mdi:phone"></ha-icon></button>
               <button class="ca-icon-btn primary" data-video="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" ${busy ? 'disabled' : ''} title="Videoanruf" aria-label="Videoanruf an ${this._escape(s.name)}"><ha-icon icon="mdi:video"></ha-icon></button>
             </div>
@@ -8226,17 +8338,56 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
+  _isContactMuted(targetId) {
+    if (!targetId || !this._userMutes || !this._userMutes.contacts) return false;
+    if (!(targetId in this._userMutes.contacts)) return false;
+    const until = this._userMutes.contacts[targetId];
+    return until === null || until === undefined || until > (Date.now() / 1000);
+  }
+
+  async _muteContactPrompt(targetId, displayName) {
+    if (!this._hass || !targetId) return;
+    const muted = this._isContactMuted(targetId);
+    const options = [
+      { value: '8h', label: '8 Stunden stummschalten' },
+      { value: '1w', label: '1 Woche stummschalten' },
+      { value: 'always', label: 'Immer stummschalten' },
+    ];
+    if (muted) options.unshift({ value: 'off', label: 'Stummschaltung aufheben' });
+    const duration = await caDialog(this.shadowRoot, {
+      title: `Kontakt „${displayName || targetId}“ stummschalten`,
+      message: 'Stummgeschaltete Kontakte zeigen 🔕 in der Liste und klingeln ohne Klingelton/Push-Ton für dein Konto.',
+      confirmText: 'Speichern',
+      options,
+    });
+    if (!duration) return;
+    try {
+      const mutes = await this._hass.callWS({
+        type: 'chatassistant/mutes/set',
+        kind: 'contacts',
+        target: targetId,
+        duration,
+      });
+      this._userMutes = mutes || this._userMutes;
+      this._updateView();
+      caToast(this.shadowRoot, duration === 'off' ? 'Stummschaltung aufgehoben.' : 'Kontakt stummgeschaltet.', 'success', 3000);
+    } catch (_err) {
+      caToast(this.shadowRoot, 'Stummschaltung konnte nicht gespeichert werden.', 'error');
+    }
+  }
+
   _friendsHtml(friends) {
     const roomRows = this._roomFriends().map((f) => this._roomFriendHtml(f)).join('');
     const rows = roomRows + friends.map((s) => {
       const st = this._stationState(s);
       const off = s.status !== 'idle' || !s.online;
       const name = this._escape(s.name);
+      const muted = this._isContactMuted(s.station_id);
       return `
         <div class="ca-row">
           <div class="indicator ${st.cls}"></div>
           <div class="ca-row-main">
-            <div class="ca-row-name">${name} <span class="remote-pill"><ha-icon class="ca-i" icon="mdi:${s.shared ? 'account-group' : 'account'}"></ha-icon> ${s.shared ? 'Gemeinsam' : 'Nur ich'}</span></div>
+            <div class="ca-row-name">${name}${muted ? ' <ha-icon class="ca-i" icon="mdi:bell-off-outline" title="Stummgeschaltet"></ha-icon>' : ''} <span class="remote-pill"><ha-icon class="ca-i" icon="mdi:${s.shared ? 'account-group' : 'account'}"></ha-icon> ${s.shared ? 'Gemeinsam' : 'Nur ich'}</span></div>
             <div class="ca-row-sub">${st.text}</div>
           </div>
           <div class="ca-row-actions">
@@ -8327,6 +8478,7 @@ class ChatAssistantCard extends HTMLElement {
     const options = [{ value: 'rename', label: 'Umbenennen' }];
     if (!room && !st.shared) options.push({ value: 'share', label: 'In gemeinsame Kontakte verschieben' });
     if (!room) options.push({ value: 'visibility', label: 'Online-Status für diesen Freund' });
+    if (st.station_id || (!room && friendId)) options.push({ value: 'mute', label: '🔕 Stummschalten / Benachrichtigungen' });
     options.push({ value: 'remove', label: 'Entfernen' });
     const act = await caDialog(root, { title: st.name, confirmText: 'Weiter', options });
     if (!act) return;
@@ -8353,6 +8505,9 @@ class ChatAssistantCard extends HTMLElement {
           await this._hass.callWS({ type: 'chatassistant/friends/update', friend_id: friendId, visibility: vis });
           caToast(root, 'Sichtbarkeit gespeichert.', 'success');
         }
+      } else if (act === 'mute') {
+        const target = st.station_id || `friend_${friendId}`;
+        await this._muteContactPrompt(target, st.name);
       } else if (act === 'remove') {
         const msg = room
           ? `${st.name} wird aus deinen Freunden gelöscht. Der Raum-Code bleibt auf diesem Gerät, bis du den Raum verlässt.`
@@ -9533,6 +9688,9 @@ class ChatAssistantCard extends HTMLElement {
       container.querySelectorAll('[data-friend-menu]').forEach((btn) => {
         btn.onclick = () => this._friendMenu(btn.dataset.friendMenu);
       });
+      container.querySelectorAll('[data-contact-mute]').forEach((btn) => {
+        btn.onclick = () => this._muteContactPrompt(btn.dataset.contactMute, btn.dataset.name);
+      });
       container.querySelectorAll('[data-audio]').forEach((btn) => {
         btn.onclick = () => this._startCall(btn.dataset.audio, btn.dataset.name, 'audio');
       });
@@ -9842,6 +10000,7 @@ class ChatAssistantCard extends HTMLElement {
               ${this._txBtnHtml()}
               <button class="circle-btn" id="btnSnapshot" title="Schnappschuss aufnehmen & archivieren" aria-label="Schnappschuss aufnehmen & archivieren"><ha-icon icon="mdi:camera-iris"></ha-icon></button>
               ${!this._confHost && this._inviteableFriends().length ? `<button class="circle-btn" id="btnInviteFriend" title="Freund einladen" aria-label="Freund in die Konferenz einladen"><ha-icon icon="mdi:account-plus"></ha-icon></button>` : ''}
+              ${this._isConfHost ? `<button class="circle-btn" id="btnMuteAllOthers" title="Alle anderen stummschalten" aria-label="Alle anderen Teilnehmer stummschalten"><ha-icon icon="mdi:microphone-off"></ha-icon></button>` : ''}
             </div>
             <div class="action-bar">
               ${this._muteBtnHtml()}
@@ -9971,6 +10130,17 @@ class ChatAssistantCard extends HTMLElement {
       if (hangBtn) hangBtn.onclick = () => this._terminateCall();
       const inviteBtn = this.shadowRoot.getElementById('btnInviteFriend');
       if (inviteBtn) inviteBtn.onclick = () => this._inviteFriendToConference();
+      const muteAllBtn = this.shadowRoot.getElementById('btnMuteAllOthers');
+      if (muteAllBtn && this._hass) {
+        muteAllBtn.onclick = async () => {
+          try {
+            const res = await this._hass.callWS({ type: 'chatassistant/conference/mute_all', station_id: this._stationId });
+            caToast(this.shadowRoot, `${res && res.muted_count ? res.muted_count : 'Andere'} Teilnehmer stummgeschaltet.`, 'success', 3000);
+          } catch (err) {
+            caToast(this.shadowRoot, (err && err.message) || 'Stummschalten fehlgeschlagen.', 'error');
+          }
+        };
+      }
 
       const input = this.shadowRoot.getElementById('chatInput');
       const sendBtn = this.shadowRoot.getElementById('btnSend');
@@ -11993,6 +12163,7 @@ class ChatAssistantMessenger extends HTMLElement {
     });
     root.querySelector('.chat-head').addEventListener('click', (ev) => {
       if (ev.target.closest('.back')) this._closeChat();
+      else if (ev.target.closest('.mute-toggle')) this._toggleMuteChat();
       else if (ev.target.closest('.search-toggle')) this._openSearch();
       else if (ev.target.closest('.gallery-toggle')) this._openGallery('media');
     });
@@ -12193,8 +12364,41 @@ class ChatAssistantMessenger extends HTMLElement {
         <div class="name">${caEscape(chat.name || 'Unbekannt')}</div>
         <div class="sub">${caEscape([info.label, kind].filter(Boolean).join(' · '))}</div>
       </div>
+      <button class="icon-btn mute-toggle" title="${chat.muted ? 'Stummschaltung aufheben' : 'Chat stummschalten'}" aria-label="Chat stummschalten"><ha-icon icon="mdi:${chat.muted ? 'bell-off-outline' : 'bell-outline'}"></ha-icon></button>
       <button class="icon-btn gallery-toggle" title="Medien, Links und Dokumente" aria-label="Medien, Links und Dokumente"><ha-icon icon="mdi:image-multiple-outline"></ha-icon></button>
       <button class="icon-btn search-toggle" title="Im Chat suchen" aria-label="Im Chat suchen"><ha-icon icon="mdi:magnify"></ha-icon></button>`;
+  }
+
+  async _toggleMuteChat() {
+    const chat = this._open;
+    if (!chat || !this._hass) return;
+    const options = [
+      { value: '8h', label: '8 Stunden stummschalten' },
+      { value: '1w', label: '1 Woche stummschalten' },
+      { value: 'always', label: 'Immer stummschalten' },
+    ];
+    if (chat.muted) options.unshift({ value: 'off', label: 'Stummschaltung aufheben' });
+    const duration = await caDialog(this.shadowRoot, {
+      title: `Chat „${chat.name || chat.id}“ stummschalten`,
+      confirmText: 'Speichern',
+      options,
+    });
+    if (!duration) return;
+    try {
+      await this._hass.callWS({
+        type: 'chatassistant/mutes/set',
+        kind: 'chats',
+        target: `${chat.module}:${chat.id}`,
+        duration,
+      });
+      chat.ca_muted = duration !== 'off';
+      chat.muted = duration !== 'off';
+      this._renderHeader();
+      this._renderList();
+      this._emitUnread();
+    } catch (_err) {
+      this._toast('Stummschaltung konnte nicht gespeichert werden.');
+    }
   }
 
   _mediaHtml(m) {

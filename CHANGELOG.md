@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.35.5] - 2026-12-04
+
+### 🔕 Contact & Chat Muting + Conference Volume & Host "Mute All Others"
+* **Per-User Mute for Contacts & Messenger Chats:** Contacts, friends, and messenger chats can be muted per user for **8 hours**, **1 week**, or **always** via `chatassistant/mutes/set` (persisted in `.storage/chatassistant.user_mutes`). Muted entries display 🔕 in lists, silence incoming call ringtones for that user's card, and deliver call pushes silently.
+* **House Conference Per-Participant Audio Controls:** Each remote participant tile now includes a local-only mute toggle and `0–100%` volume slider (`_bindConfTileAudio`) without tearing down active streams.
+* **House Conference Host "Mute All Others":** The active conference host (automatically handed over if the host leaves) sees **Mute all others** (`chatassistant/conference/mute_all`), prompting all other connected stations to mute their microphones (`conference_force_mute`).
+
+---
+
 ## [2.35.4] - 2026-12-04
 
 ### 🩺 Anonymized Diagnostics Bundle & Tailscale 5-Step Guide

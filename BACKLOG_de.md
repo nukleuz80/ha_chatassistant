@@ -132,8 +132,8 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P3 – Apps** | **Lokale Apps (Telefon, WAHA, Signal) als App-Repository installierbar machen statt Ordner nach /addons kopieren** | Befund v2.32.0 | – | 🔴 Offen |
 | **P3 – Telefonie** | **SIP-Telefonie Etappe 3: sipgate und andere SIP-Anbieter, Festnetz auch unterwegs (TURN für Asterisk)** | Telefonie | – | 🔴 Offen |
 | **P2 – Anrufe** | **Lautlos-Modus pro Station (ohne Klingelton/Ansage/Push-Ton) mit Dauer, auch für Nicht stören; Schalter + Dienst `chatassistant.set_quiet`** | Anrufe | – | ✅ Erledigt `v2.31.0` |
-| **P2 – Anrufe** | **Kontakte und Messenger-Chats stummschalten (8 h/1 Woche/immer), 🔕 in der Liste, pro Benutzer** | Anrufe/Messenger | – | 🔴 Offen |
-| **P3 – Anrufe** | **Hauskonferenz: Teilnehmer für mich leiser/stumm, Gastgeber „Alle anderen stummschalten“** | Konferenz | – | 🔴 Offen |
+| **P2 – Anrufe** | **Kontakte und Messenger-Chats stummschalten (8 h/1 Woche/immer), 🔕 in der Liste, pro Benutzer** | Anrufe/Messenger | `v2.35.5` | ✅ Erledigt `v2.35.5` |
+| **P3 – Anrufe** | **Hauskonferenz: Teilnehmer für mich leiser/stumm, Gastgeber „Alle anderen stummschalten“** | Konferenz | `v2.35.5` | ✅ Erledigt `v2.35.5` |
 | **P2 – Video** | **Gesichtseffekte für Kinder wie bei FaceTime (Masken, Rentiergeweih, Hüte, Brillen, folgen dem Kopf); lokal im Browser mit MediaPipe Face Landmarker, keine Cloud** | Idee 03.12. | – | 🔴 Offen |
 | **P3 – Messenger** | **Nachrichtenarchiv in eigener SQLite-Datenbank (unbegrenzter Verlauf, Suche, WhatsApp-Export-Import)** | Vorschlag vom 03.12., noch nicht entschieden | – | 🔴 Offen |
 | **P3 – Messenger** | **Discord-Bot-Modul** | Eigenes Modul über einen Discord-Bot (Alternative zur Matrix-Bridge) | – | ✅ Erledigt `v2.19.0` |

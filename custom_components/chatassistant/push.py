@@ -172,7 +172,13 @@ class PushNotifier:
         silent = self._manager.quiet.all_quiet(stations)
         icon = "📹" if call_mode == "video" else "📞"
         anonymize = self._manager.anonymize_notifications
+        from .mute_store import MUTE_KIND_CONTACTS
+
         for phone in phones:
+            contact_muted = self._manager.user_mutes.is_muted(
+                phone.user_id, MUTE_KIND_CONTACTS, caller_id
+            )
+            phone_silent = silent or contact_muted
             self._send(
                 phone,
                 title=(
@@ -189,8 +195,8 @@ class PushNotifier:
                     if anonymize
                     else self._call_actions(caller_id, token, caller_name, phone.android)
                 ),
-                urgent=not silent,
-                silent=silent,
+                urgent=not phone_silent,
+                silent=phone_silent,
             )
 
     def _call_actions(

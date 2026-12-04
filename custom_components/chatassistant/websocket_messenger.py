@@ -17,6 +17,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from .const import DOMAIN, SIGNAL_MESSENGER_EVENT
 from .messenger import MessengerHub
 from .messenger.base import MEDIA_KINDS, MessengerError
+from .mute_store import MUTE_KIND_CHATS
 from .scheduled import ScheduledMessages
 
 _LOGGER = logging.getLogger(__name__)
@@ -49,7 +50,7 @@ def _messenger_errors(
             await func(hass, connection, msg)
         except MessengerError as err:
             connection.send_error(msg["id"], "messenger_error", str(err))
-        except asyncio.TimeoutError:
+        except TimeoutError:
             connection.send_error(msg["id"], "timeout", "Messenger did not answer")
         except Exception as err:  # noqa: BLE001 - library errors (flood wait, …)
             _LOGGER.warning("Messenger command %s failed: %s", msg["type"], err)
@@ -90,7 +91,7 @@ async def ws_chats(
     for module in modules:
         try:
             chats.extend(await asyncio.wait_for(module.async_list_chats(msg["limit"]), 30))
-        except (MessengerError, asyncio.TimeoutError) as err:
+        except (TimeoutError, MessengerError) as err:
             errors[module.key] = str(err) or type(err).__name__
         except Exception as err:  # noqa: BLE001 - one module must not hide the others
             _LOGGER.warning("Chat list of %s failed: %s", module.key, err)
@@ -101,7 +102,21 @@ async def ws_chats(
         key=lambda c: c.get("last_ts") or "",
         reverse=True,
     )
-    connection.send_result(msg["id"], {"chats": pinned + rest, "errors": errors})
+    manager = hass.data[DOMAIN].get("session_manager")
+    uid = connection.user.id if connection.user is not None else None
+    enriched: list[dict[str, Any]] = []
+    for chat in pinned + rest:
+        item = dict(chat)
+        ca_muted = bool(
+            manager
+            and manager.user_mutes.is_muted(
+                uid, MUTE_KIND_CHATS, f"{item.get('module')}:{item.get('id')}"
+            )
+        )
+        item["ca_muted"] = ca_muted
+        item["muted"] = bool(item.get("muted")) or ca_muted
+        enriched.append(item)
+    connection.send_result(msg["id"], {"chats": enriched, "errors": errors})
 
 
 @websocket_api.websocket_command(

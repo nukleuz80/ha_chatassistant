@@ -30,6 +30,7 @@ from .const import (
     SNAPSHOT_MAX_BYTES,
 )
 from .friends import ROOM_ID_RE, invite_qr
+from .mute_store import MUTE_DURATIONS, MUTE_KINDS
 from .quiet import DURATIONS
 from .session_manager import SessionManager
 from .snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_url
@@ -407,6 +408,7 @@ async def ws_register_station(
             "ice_privacy_mode": manager.ice_privacy_mode,
             "anonymize_notifications": manager.anonymize_notifications,
             "messenger_send_read_receipts": manager.messenger_send_read_receipts,
+            "mutes": manager.user_mutes.list_for(user.id if user is not None else None),
         },
     )
 
@@ -1112,6 +1114,69 @@ async def ws_privacy_diagnostics(
 
 
 @websocket_api.websocket_command(
+    {vol.Required("type"): "chatassistant/mutes/list"}
+)
+@callback
+def ws_mutes_list(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return active contact and messenger chat mutes for this user (v2.35.5)."""
+    user_id = connection.user.id if connection.user is not None else None
+    connection.send_result(
+        msg["id"], _get_manager(hass).user_mutes.list_for(user_id)
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/mutes/set",
+        vol.Required("kind"): vol.In(MUTE_KINDS),
+        vol.Required("target"): vol.All(cv.string, vol.Length(min=1, max=200)),
+        vol.Required("duration"): vol.In(MUTE_DURATIONS),
+    }
+)
+@callback
+def ws_mutes_set(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Mute or unmute a contact or messenger chat for this user (v2.35.5)."""
+    user_id = connection.user.id if connection.user is not None else None
+    result = _get_manager(hass).user_mutes.set_mute(
+        user_id, msg["kind"], msg["target"], msg["duration"]
+    )
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/conference/mute_all",
+        vol.Required("station_id"): cv.string,
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_conference_mute_all(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Ask all other participants in the active house conference to mute (host only)."""
+    ok, err, count = _get_manager(hass).conference_mute_all_others(msg["station_id"])
+    if not ok:
+        connection.send_error(
+            msg["id"],
+            err or "mute_all_failed",
+            "Nur der Gastgeber der Konferenz kann alle anderen stummschalten.",
+        )
+        return
+    connection.send_result(msg["id"], {"muted_count": count})
+
+
+@websocket_api.websocket_command(
     {
         vol.Required("type"): "chatassistant/transcript/list",
         vol.Required("station_id"): cv.string,
@@ -1241,7 +1306,12 @@ async def ws_conference_join(
     success, peers = manager.join_conference(station_id, conference_id)
     connection.send_result(
         msg["id"],
-        {"success": success, "conference_id": conference_id, "peers": peers},
+        {
+            "success": success,
+            "conference_id": conference_id,
+            "peers": peers,
+            "is_host": manager.is_conference_host(station_id, conference_id),
+        },
     )
 
 
@@ -1571,6 +1641,9 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_privacy_overview,
         ws_privacy_export_my_data,
         ws_privacy_diagnostics,
+        ws_mutes_list,
+        ws_mutes_set,
+        ws_conference_mute_all,
         ws_transcript_process,
         ws_transcript_delete,
         ws_conference_join,

@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.35.5] - 2026-12-04
+
+### 🔕 Kontakte/Chats stummschalten & Konferenz-Lautstärke / Gastgeber-Stummschaltung
+* **Kontakte & Messenger-Chats pro Benutzer stummschalten:** Im Stations- und Freundesmenü sowie in der Kopfzeile geöffneter Messenger-Chats lassen sich Kontakte und Chats gezielt für **8 Stunden**, **1 Woche** oder **immer** stummschalten (`chatassistant/mutes/set`, Speicherung in `.storage/chatassistant.user_mutes`). Stummgeschaltete Einträge zeigen 🔕 in der Liste, unterdrücken den Anruf-Klingelton auf eigenen Geräten und senden mobile Call-Pushs lautlos.
+* **Hauskonferenz – Teilnehmer individuell regeln:** Jede entfernte Kachel in der Hauskonferenz besitzt nun einen lokalen Lautstärke-Schieberegler (`0–100 %`) sowie einen Stumm-Knopf nur für das eigene Gerät, ohne das laufende Video neu aufzubauen.
+* **Hauskonferenz – „Alle anderen stummschalten“:** Der aktive Konferenz-Gastgeber (automatisch vererbt, falls der Erste geht) erhält im Konferenz-Menü die Aktion **Alle anderen stummschalten** (`chatassistant/conference/mute_all` → `conference_force_mute`).
+
+---
+
 ## [2.35.4] - 2026-12-04
 
 ### 🩺 Anonymisiertes Diagnose-Paket & Tailscale-5-Schritt-Anleitung

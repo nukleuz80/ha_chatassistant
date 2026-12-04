@@ -128,6 +128,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     await manager.async_setup_friends()
     await manager.async_setup_quiet()
     await manager.async_setup_presence()
+    await manager.async_setup_user_mutes()
     entry.async_create_background_task(
         hass, manager.async_prune_privacy_files(), "chatassistant_privacy_prune"
     )

@@ -137,6 +137,7 @@ from .friend_conference import GUEST_CONF_PREFIX, FriendConference, is_virtual
 from .friend_manager import FriendsMixin
 from .friends import FRIEND_STATION_PREFIX, Friend, FriendStore
 from .models import CallSession, StationInfo
+from .mute_store import UserMuteStore
 from .notify_channels import NotifyChannelsMixin
 from .phonebook import login_from_options
 from .presence import PresenceStore
@@ -221,6 +222,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self._friend_ping_unsub: CALLBACK_TYPE | None = None
         self._refused_friends: set[str] = set()
         self._conferences: dict[str, set[str]] = {}
+        self._conference_hosts: dict[str, str] = {}
         self.fconf = FriendConference(self)
 
         # Remote Federation Config (Multi-Provider & Relay v2.1.0)
@@ -293,6 +295,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.presence = PresenceStore(hass)
         self.presence.on_change = self._on_presence_change
         self.away_behavior: str = AWAY_BEHAVIOR_RING
+        # Per-user mutes for contacts & messenger chats (v2.35.5)
+        self.user_mutes = UserMuteStore(hass)
+        self.user_mutes.on_change = self._on_user_mutes_changed
         # Privacy & retention defaults (v2.35.3)
         self.ice_privacy_mode: str = ICE_PRIVACY_NO_GOOGLE
         self.auto_snapshot_on_call: bool = False
@@ -929,6 +934,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         if conference_id not in self._conferences:
             self._conferences[conference_id] = set()
         if not self._conferences[conference_id]:
+            self._conference_hosts[conference_id] = station_id
             self.announce_call(
                 station.label,
                 "alle",
@@ -1018,6 +1024,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             self.fconf.host_participant_left(conference_id, station_id, remaining_count == 0)
             if remaining_count == 0:
                 del self._conferences[conference_id]
+                self._conference_hosts.pop(conference_id, None)
                 members = self._conference_members.pop(conference_id, set())
                 self._finish_transcript(
                     f"conf:{conference_id}",
@@ -1025,10 +1032,60 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     "Hauskonferenz",
                     self._conference_title(conference_id),
                 )
+            elif self._conference_hosts.get(conference_id) == station_id:
+                self._conference_hosts[conference_id] = sorted(
+                    self._conferences[conference_id]
+                )[0]
 
         self.broadcast_conference_state(conference_id)
         self.broadcast_station_list()
         _LOGGER.info("Station %s left conference '%s'", station.label, conference_id)
+
+    def is_conference_host(self, station_id: str, conference_id: str) -> bool:
+        """True if this station is the active host of the conference."""
+        return self._conference_hosts.get(conference_id) == station_id
+
+    def conference_mute_all_others(
+        self, station_id: str
+    ) -> tuple[bool, str | None, int]:
+        """Request every other conference participant to mute their microphone (host only)."""
+        station = self.get_station(station_id)
+        if station is None or not station.conference_id:
+            return False, "not_in_conference", 0
+        conf_id = station.conference_id
+        if self._conference_hosts.get(conf_id) != station_id:
+            return False, "not_host", 0
+        count = 0
+        for peer_id in self._conferences.get(conf_id, set()):
+            if peer_id == station_id:
+                continue
+            self.send_to_station(
+                peer_id,
+                {
+                    "event_type": "conference_force_mute",
+                    "conference_id": conf_id,
+                    "by": station.label,
+                },
+            )
+            count += 1
+        return True, None, count
+
+    async def async_setup_user_mutes(self) -> None:
+        """Load per-user mute preferences once."""
+        if not self.user_mutes.loaded:
+            await self.user_mutes.async_load()
+
+    @callback
+    def _on_user_mutes_changed(self, user_key: str) -> None:
+        """Push updated mute preferences to connected stations of this user."""
+        user_id = None if user_key == "anonymous" else user_key
+        mutes = self.user_mutes.list_for(user_id)
+        for station in self._stations.values():
+            if not station.is_remote and (station.user_id or "anonymous") == user_key:
+                self.send_to_station(
+                    station.station_id,
+                    {"event_type": "mutes_updated", "mutes": mutes},
+                )
 
     def broadcast_conference_state(self, conference_id: str) -> None:
         """Notify all registered local stations about conference activity."""
@@ -1038,6 +1095,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             "conference_id": conference_id,
             "participants": participants,
             "active": participants > 0,
+            "host_id": self._conference_hosts.get(conference_id),
         }
         for s in self._stations.values():
             if not s.is_remote:
@@ -3193,6 +3251,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.push.async_stop()
         self.quiet.async_stop()
         self.presence.async_stop()
+        self.user_mutes.async_stop()
         await self.phone.async_stop()
         self.fconf.async_unload()
 

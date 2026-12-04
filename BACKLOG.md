@@ -132,8 +132,8 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P3 – Apps** | **Make the local apps (Telefon, WAHA, Signal) installable as app repository instead of copying folders to /addons** | Finding v2.32.0 | – | 🔴 Open |
 | **P3 – Telephony** | **SIP telephony stage 3: sipgate and other SIP providers, landline on the go (TURN for Asterisk)** | Telephony | – | 🔴 Open |
 | **P2 – Calls** | **Quiet mode per station (no ringtone/announcement/push sound) with duration, also for do-not-disturb; switch + service `chatassistant.set_quiet`** | Calls | – | ✅ Done `v2.31.0` |
-| **P2 – Calls** | **Mute contacts and messenger chats (8 h/1 week/always), 🔕 in the list, per user** | Calls/Messenger | – | 🔴 Open |
-| **P3 – Calls** | **House conference: turn down/mute a participant for me, host "mute everyone else"** | Conference | – | 🔴 Open |
+| **P2 – Calls** | **Mute contacts and messenger chats (8 h/1 week/always), 🔕 in the list, per user** | Calls/Messenger | `v2.35.5` | ✅ Done `v2.35.5` |
+| **P3 – Calls** | **House conference: turn down/mute a participant for me, host "mute everyone else"** | Conference | `v2.35.5` | ✅ Done `v2.35.5` |
 | **P2 – Video** | **Face effects for kids like FaceTime (masks, reindeer antlers, hats, glasses that follow the head); local in the browser with MediaPipe Face Landmarker, no cloud** | Idea 12/3 | – | 🔴 Open |
 | **P3 – Messenger** | **Message archive in its own SQLite database (unlimited history, search, WhatsApp export import)** | Proposed 12/3, not decided yet | – | 🔴 Open |
 | **P3 – Messenger** | **Discord bot module** | Own module through a Discord bot (alternative to the Matrix bridge) | – | ✅ Done `v2.19.0` |
