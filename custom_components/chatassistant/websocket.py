@@ -176,6 +176,18 @@ async def ws_phone_contacts_refresh(
     connection.send_result(msg["id"], {**book.status(), "ok": ok})
 
 
+@websocket_api.websocket_command({vol.Required("type"): "chatassistant/ice_servers"})
+@callback
+def ws_ice_servers(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Fresh STUN/TURN list; relay credentials expire (v2.34.1)."""
+    user_id = connection.user.id if connection.user else None
+    connection.send_result(msg["id"], {"ice_servers": _get_manager(hass).get_ice_servers(user_id)})
+
+
 @websocket_api.websocket_command({vol.Required("type"): "chatassistant/ringtones/list"})
 @websocket_api.async_response
 async def ws_ringtones_list(
@@ -1411,6 +1423,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_phone_config,
         ws_phone_contacts,
         ws_phone_contacts_refresh,
+        ws_ice_servers,
         ws_ringtones_list,
         ws_ringtones_delete,
         ws_ringtones_rename,

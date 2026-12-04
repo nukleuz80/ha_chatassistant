@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.34.1] - 2026-12-04
+
+### 🐛 Anrufe mit Freunden: Ton und Bild kommen durch
+* Bei Anrufen zwischen zwei Haushalten über das Internet kam die Verbindung zustande, aber ohne Ton und Bild. Das passiert, wenn ein Anschluss keine eigene öffentliche IPv4-Adresse hat (CGNAT, DS-Lite, oft bei Kabel und Mobilfunk). ChatAssistant nutzt jetzt die TURN-Relais, die Home Assistant kennt. Mit Nabu Casa ist das der Cloudflare-Relay, ohne weitere Einrichtung. Ein eigener TURN-Server aus den Optionen hat weiter Vorrang.
+* Die Karte holt sich alle 30 Minuten und beim Zurückkehren auf die Ansicht frische Relay-Zugangsdaten, damit sie auch auf Wandtablets nicht ablaufen.
+
+---
+
 ## [2.34.0] - 2026-12-03
 
 ### 🔔 Klingeltöne zur Auswahl und eigene Töne

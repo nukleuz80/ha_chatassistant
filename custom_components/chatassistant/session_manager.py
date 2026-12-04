@@ -151,6 +151,29 @@ def turn_rest_credentials(
     digest = hmac.new(secret.encode(), username.encode(), hashlib.sha1).digest()
     return {"username": username, "credential": base64.b64encode(digest).decode()}
 
+
+def ha_ice_servers(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """STUN/TURN servers Home Assistant knows (web_rtc, Nabu Casa relay)."""
+    if "web_rtc" not in hass.config.components:
+        return []
+    try:
+        from homeassistant.components.web_rtc import async_get_ice_servers
+    except ImportError:
+        return []
+    out: list[dict[str, Any]] = []
+    try:
+        for server in async_get_ice_servers(hass):
+            entry: dict[str, Any] = {"urls": server.urls}
+            if server.username:
+                entry["username"] = server.username
+            if server.credential:
+                entry["credential"] = server.credential
+            out.append(entry)
+    except Exception as err:  # noqa: BLE001 - a provider must not break calls
+        _LOGGER.debug("Could not read Home Assistant ICE servers: %s", err)
+    return out
+
+
 class SessionManager(NotifyChannelsMixin, FriendsMixin):
     """Coordinates stations, call lifecycles, and signaling dispatch."""
 
@@ -2597,12 +2620,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         credentials that expire after TURN_CREDENTIAL_TTL, so a leaked
         dashboard config cannot use the relay forever.
         """
-        servers: list[dict[str, Any]] = [
-            {"urls": "stun:stun.l.google.com:19302"},
-            {"urls": "stun:stun1.l.google.com:19302"},
-            {"urls": "stun:stun2.l.google.com:19302"},
-            {"urls": "stun:stun.cloudflare.com:3478"},
-        ]
+        servers: list[dict[str, Any]] = []
         if self.turn_server:
             turn_entry: dict[str, Any] = {"urls": self.turn_server}
             if self.turn_secret:
@@ -2611,7 +2629,18 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 turn_entry["username"] = self.turn_username
             if self.turn_password and not self.turn_secret:
                 turn_entry["credential"] = self.turn_password
-            servers.insert(0, turn_entry)
+            servers.append(turn_entry)
+        # Home Assistant's own list (v2.34.1): with Nabu Casa it carries the
+        # Cloudflare TURN relay, without which calls between two homes behind
+        # CGNAT / DS-Lite connect but carry no sound or picture
+        servers.extend(ha_ice_servers(self.hass))
+        servers.extend(
+            [
+                {"urls": "stun:stun.l.google.com:19302"},
+                {"urls": "stun:stun.cloudflare.com:3478"},
+            ]
+        )
+        return servers
         return servers
 
     async def _async_asymmetric_poll_loop(self) -> None:

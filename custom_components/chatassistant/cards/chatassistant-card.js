@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.34.0
+ * Version: 2.34.1
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.34.0';
+const CA_VERSION = '2.34.1';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -3111,6 +3111,10 @@ class ChatAssistantCard extends HTMLElement {
     this._armDndTimer();
     if (!this._modulesReady && this._hass && this._hass.connection) {
       this._initModules();
+    } else if (this._modulesReady && !this._iceTimer) {
+      // Back on the view after a while: the relay login may have expired
+      this._startIceRefresh();
+      this._refreshIce();
     }
     // The app may open ?ca_call= while this view is already shown (v2.25.0)
     if (!this._onLocationChanged) {
@@ -3139,7 +3143,28 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
+  // TURN relay credentials (Nabu Casa) expire: fetch fresh ones regularly (v2.34.1)
+  _startIceRefresh() {
+    if (this._iceTimer) return;
+    this._iceTimer = setInterval(() => this._refreshIce(), 30 * 60 * 1000);
+  }
+
+  async _refreshIce() {
+    if (!this._hass || !this._hass.connection || !this._webrtc) return;
+    try {
+      const res = await this._hass.connection.sendMessagePromise({ type: 'chatassistant/ice_servers' });
+      if (res && res.ice_servers) this._webrtc.setIceServers(res.ice_servers);
+    } catch (err) {
+      if (err && err.code === 'unknown_command') {
+        clearInterval(this._iceTimer);
+        this._iceTimer = null;
+      }
+    }
+  }
+
   disconnectedCallback() {
+    clearInterval(this._iceTimer);
+    this._iceTimer = null;
     clearTimeout(this._dndTimer);
     this._dndTimer = null;
     if (this._onLocationChanged) window.removeEventListener('location-changed', this._onLocationChanged);
@@ -3579,6 +3604,7 @@ class ChatAssistantCard extends HTMLElement {
         if (event.ice_servers && this._webrtc) {
           this._webrtc.setIceServers(event.ice_servers);
         }
+        this._startIceRefresh();
         if (event.room_id && !this._roomId) {
           this._roomId = event.room_id;
           safeSetStorage('chatassistant_room_id', this._roomId);
@@ -11991,7 +12017,7 @@ if (!customElements.get('chatassistant-card')) {
   });
 
   console.info(
-    '%c CHATASSISTANT %c v2.34.0 geladen ',
+    '%c CHATASSISTANT %c v2.34.1 geladen ',
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );

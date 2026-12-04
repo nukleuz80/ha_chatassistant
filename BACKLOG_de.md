@@ -121,6 +121,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Telefonie** | **Karte bleibt nach Verbindungsabbruch (iOS im Hintergrund) unangemeldet und nutzt abgelaufene Anmeldelinks (401), rausrufen unmöglich** | Befund 03.12. | – | ✅ Erledigt `v2.33.1` |
 | **P2 – Anrufe** | **Gespräch überlebt Ansichtswechsel: Telefonat/Anruf läuft weiter beim Wechsel der Dashboard-Ansicht oder HA-Seite (globales Gesprächsfenster über alle Ansichten), statt aufzulegen** | Idee 03.12. | – | 🔴 Offen |
 | **P2 – Anrufe** | **Klingeltöne: 8 eingebaute zur Auswahl, eigene hochladen (für alle Geräte in HA gespeichert), getrennt für Anrufe und Festnetz, Probehören** | Wunsch 03.12. | `v2.34.0` | ✅ Erledigt `v2.34.0` |
+| **P1 – Bug** | **Fernanruf mit Freund (Nabu Casa) ohne Ton und Bild: nur STUN, kein TURN → TURN-Relay von Home Assistant/Nabu Casa nutzen, Zugangsdaten in der Karte auffrischen** | Livetest 04.12. | `v2.34.1` | ✅ Erledigt `v2.34.1` |
 | **P2 – Telefonie** | **FRITZ!Box-Telefonbuch: Namen bei Anrufen (Karte, Push, Echo, Anrufbuch) und Suche beim Wählen, Zugang über FRITZ!Box Tools oder eigenen Login** | Telefonie | – | ✅ Erledigt `v2.33.0` |
 | **P2 – Telefonie** | **SIP-Telefonie Etappe 2 (Rest): Halten, an Station weiterleiten** | Telefonie | – | 🔴 Offen |
 | **P2 – Telefonie** | **Kontakte der Smartphones über das FRITZ!Box-Telefonbuch (Google/iCloud-Abgleich der FRITZ!Box)** | Idee 03.12. | – | ✅ Erledigt `v2.33.0` |

@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.34.1] - 2026-12-04
+
+### 🐛 Calls with friends: sound and picture get through
+* Calls between two homes over the internet connected but carried no sound or picture. This happens when a connection has no public IPv4 address of its own (CGNAT, DS-Lite, common with cable and mobile). ChatAssistant now uses the TURN relays Home Assistant knows about. With Nabu Casa that is the Cloudflare relay, with no extra setup. A TURN server of your own from the options still comes first.
+* The card fetches fresh relay credentials every 30 minutes and when you come back to the view, so they do not expire on wall tablets.
+
+---
+
 ## [2.34.0] - 2026-12-03
 
 ### 🔔 Choice of ringtones and your own tones
