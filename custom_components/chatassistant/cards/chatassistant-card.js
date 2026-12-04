@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.44.0
+ * Version: 2.44.3
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.44.0';
+const CA_VERSION = '2.44.3';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -5198,13 +5198,17 @@ class ChatAssistantCard extends HTMLElement {
     if (!this.shadowRoot) return;
     const badgeEl = this.shadowRoot.getElementById('stationBadge');
     if (badgeEl) badgeEl.setAttribute('aria-label', `Name dieses Geräts: ${this._stationName}, antippen zum Ändern`);
-    if (badgeEl) badgeEl.innerHTML = `<ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._shownName())} <ha-icon class="ca-i station-edit" icon="mdi:pencil"></ha-icon>`;
+    if (badgeEl) {
+      badgeEl.innerHTML = '<ha-icon class="ca-i" icon="mdi:map-marker-outline"></ha-icon>';
+      badgeEl.title = `Name dieses Geräts ändern: ${this._stationName}`;
+    }
     const dndBtn = this.shadowRoot.getElementById('btnToggleDnd');
     if (dndBtn) {
       const dndText = this._isDnd ? 'Nicht stören an' : 'Nicht stören aus';
-      dndBtn.innerHTML = `<ha-icon icon="mdi:${this._isDnd ? 'bell-sleep' : 'bell-ring-outline'}"></ha-icon><span class="dnd-label">${dndText}</span>`;
+      dndBtn.innerHTML = `<ha-icon icon="mdi:${this._isDnd ? 'bell-sleep' : 'bell-ring-outline'}"></ha-icon>`;
       dndBtn.setAttribute('aria-label', dndText);
-      dndBtn.className = `chip-btn ${this._isDnd ? 'dnd-active' : ''}`;
+      dndBtn.title = dndText;
+      dndBtn.className = `chip-btn header-icon-btn ${this._isDnd ? 'dnd-active' : ''}`;
     }
     const collapseBtn = this.shadowRoot.getElementById('btnCollapseTile');
     if (collapseBtn) {
@@ -8201,20 +8205,34 @@ class ChatAssistantCard extends HTMLElement {
           }
 
           .station-badge {
-            font-size: var(--ca-fs-xs);
             background: var(--ca-surface-2);
-            padding: 4px 12px;
-            border-radius: var(--ca-r-lg);
             color: var(--ca-subtext);
-            border: none;
+            border: 1px solid var(--ca-border);
             font-family: inherit;
-            min-height: 32px;
-            display: inline-flex;
-            align-items: center;
-            gap: 4px;
             cursor: pointer;
           }
-          .station-edit { opacity: 0.6; --mdc-icon-size: 14px; }
+          .header-actions .header-icon-btn,
+          .header-actions .station-badge {
+            box-sizing: border-box;
+            width: 40px;
+            height: 40px;
+            min-width: 40px;
+            min-height: 40px;
+            padding: 0;
+            border-radius: 50%;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+          }
+          .header-actions .header-icon-btn[hidden] { display: none; }
+          .header-actions .header-icon-btn ha-icon,
+          .header-actions .station-badge ha-icon { --mdc-icon-size: 20px; }
+          .header-actions .header-close-btn {
+            background: rgba(239, 68, 68, 0.16);
+            border-color: rgba(239, 68, 68, 0.4);
+            color: var(--ca-red);
+          }
+          .header-actions .header-close-btn:hover { background: rgba(239, 68, 68, 0.26); }
           .station-rename { display: inline-flex; align-items: center; gap: 6px; }
           .station-name-input {
             width: 9em;
@@ -9562,13 +9580,13 @@ class ChatAssistantCard extends HTMLElement {
               </span>
             </div>
             <div class="header-actions">
-              <button id="btnCollapseTile" class="chip-btn" ${this._layout === 'tile' && (this._isTileExpanded || (this._call && !this._tileCollapsedInCall)) ? '' : 'hidden'} style="font-size: 0.75rem; background: rgba(239, 68, 68, 0.2); border-color: rgba(239, 68, 68, 0.4); color: var(--ca-red);" title="Zur Kachelansicht minimieren">
-                <ha-icon icon="mdi:close"></ha-icon> Schließen
+              <button id="btnCollapseTile" class="chip-btn header-icon-btn header-close-btn" ${this._layout === 'tile' && (this._isTileExpanded || (this._call && !this._tileCollapsedInCall)) ? '' : 'hidden'} title="Zur Kachelansicht minimieren" aria-label="Karte minimieren">
+                <ha-icon icon="mdi:close"></ha-icon>
               </button>
-              <button id="btnToggleDnd" class="chip-btn ${this._isDnd ? 'dnd-active' : ''}" title="Bitte nicht stören (Ruhemodus)" aria-label="${this._isDnd ? 'Nicht stören an' : 'Nicht stören aus'}">
-                ${this._isDnd ? '<ha-icon icon="mdi:bell-sleep"></ha-icon><span class="dnd-label">Nicht stören an</span>' : '<ha-icon icon="mdi:bell-ring-outline"></ha-icon><span class="dnd-label">Nicht stören aus</span>'}
+              <button id="btnToggleDnd" class="chip-btn header-icon-btn ${this._isDnd ? 'dnd-active' : ''}" title="${this._isDnd ? 'Nicht stören an' : 'Nicht stören aus'}" aria-label="${this._isDnd ? 'Nicht stören an' : 'Nicht stören aus'}">
+                ${this._isDnd ? '<ha-icon icon="mdi:bell-sleep"></ha-icon>' : '<ha-icon icon="mdi:bell-ring-outline"></ha-icon>'}
               </button>
-              <button class="station-badge" id="stationBadge" title="Name dieses Geräts ändern" aria-label="Name dieses Geräts: ${this._escape(this._stationName)}, antippen zum Ändern"><ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._shownName())} <ha-icon class="ca-i station-edit" icon="mdi:pencil"></ha-icon></button>
+              <button class="station-badge" id="stationBadge" title="Name dieses Geräts ändern: ${this._escape(this._stationName)}" aria-label="Name dieses Geräts: ${this._escape(this._stationName)}, antippen zum Ändern"><ha-icon class="ca-i" icon="mdi:map-marker-outline"></ha-icon></button>
             </div>
           </div>
 

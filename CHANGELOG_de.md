@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.44.3] - 2026-12-04
+
+### 📱 Kompakter mobiler Kartenkopf
+* **Einheitliche Kopfzeilen-Buttons:** Schließen, Ruhemodus und Gerätename sind jetzt gleich große, kompakte Icon-Buttons.
+* **Kürzerer Titel:** Die Lovelace-Karte zeigt „ChatAssistant“ statt „ChatAssistant Station“.
+
+---
+
 ## [2.44.2] - 2026-12-04
 
 ### 🔧 Dual-Line-Start repariert

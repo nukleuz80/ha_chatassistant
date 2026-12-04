@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.44.3] - 2026-12-04
+
+### 📱 Compact Card Header
+* **Consistent header actions:** Close, do-not-disturb, and station-name actions now use matching compact icon buttons.
+* **Shorter title:** The Lovelace card title is now “ChatAssistant” instead of “ChatAssistant Station”.
+
+---
+
 ## [2.44.2] - 2026-12-04
 
 ### 🔧 Dual-Line Startup Fixed
