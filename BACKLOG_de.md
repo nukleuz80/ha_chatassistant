@@ -114,9 +114,9 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Anrufe** | **Anrufleiste: ⋯-Knopf öffnet eine zweite Zeile mit weiteren Knöpfen (wie FaceTime)** | Idee 03.12. | – | ✅ Erledigt `v2.30.0` |
 | **P1 – Anrufe** | **Kamera wechseln Front/Rück im Gespräch (iPhone, Android)** | Idee 03.12. | – | ✅ Erledigt `v2.30.0` |
 | **P1 – Anrufe** | **Gerätespezifische Funktionen ausblenden, wenn das Gerät sie nicht kann** | Idee 03.12. | – | ✅ Erledigt `v2.30.0` (Kamera drehen, Lautsprecher) |
-| **P2 – Doku** | **Tailscale-Zugang: Verweis auf die Installation + 5-Schritt-Anleitung für Benutzer** | Idee 03.12. | – | 🔴 Offen |
+| **P2 – Doku** | **Tailscale-Zugang: Verweis auf die Installation + 5-Schritt-Anleitung für Benutzer** | Idee 03.12. | `v2.35.4` | ✅ Erledigt `v2.35.4` |
 | **P2 – Doku** | **Doku komplett überarbeiten (öffentliches Repo)** | Idee 03.12. | – | 🔴 Offen |
-| **P2 – Support** | **Diagnose senden: anonymisierte Verbindungs- und Fehlerdaten auf Wunsch des Benutzers an uns, um Fixes zu bauen** | Idee 03.12. | – | 🔴 Offen |
+| **P2 – Support** | **Diagnose senden: anonymisierte Verbindungs- und Fehlerdaten auf Wunsch des Benutzers an uns, um Fixes zu bauen** | Idee 03.12. | `v2.35.4` | ✅ Erledigt `v2.35.4` |
 | **P2 – Telefonie** | **SIP-Telefonie Etappe 1: lokale App mit Asterisk als IP-Telefon an der FRITZ!Box, ein- und ausgehende Festnetzanrufe in der Karte (Reiter Telefon), Push, Echo-Ansage, Lautlos, Verlauf, Tonwahl im Gespräch** | Idee 03.12. | – | ✅ Erledigt `v2.32.0` |
 | **P1 – Telefonie** | **Karte bleibt nach Verbindungsabbruch (iOS im Hintergrund) unangemeldet und nutzt abgelaufene Anmeldelinks (401), rausrufen unmöglich** | Befund 03.12. | – | ✅ Erledigt `v2.33.1` |
 | **P2 – Anrufe** | **Gespräch überlebt Ansichtswechsel: Telefonat/Anruf läuft weiter beim Wechsel der Dashboard-Ansicht oder HA-Seite (globales Gesprächsfenster über alle Ansichten), statt aufzulegen** | Idee 03.12. | – | 🔴 Offen |

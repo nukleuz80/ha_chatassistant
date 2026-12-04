@@ -68,3 +68,23 @@ For advanced setups or legacy v1.1 pairing, direct instance federation (`/api/ch
 * **TURN Relay Fallback:** For symmetric NAT/restrictive firewalls, configure your own `coturn` server:
   * **Recommended:** `turn_secret` (matches `use-auth-secret` + `static-auth-secret` in `coturn`) automatically issues ephemeral credentials with a **12-hour TTL** (`TURN_CREDENTIAL_TTL`).
   * **Alternative:** Static `turn_server`, `turn_username`, and `turn_password`.
+
+---
+
+## Tailscale Access in 5 Steps
+
+Connect two Home Assistant instances or your phone to ChatAssistant without a public domain or router port forwarding:
+
+1. **Install Tailscale on Home Assistant:** Install and start the official Home Assistant **Tailscale** add-on via *Settings → Apps → App store* (see [Installation & Setup](Installation-and-Setup)).
+2. **Sign in & enable Tailnet features:** Log in through the add-on Web UI and enable **MagicDNS** and **HTTPS certificates** in your Tailscale admin console.
+3. **Expose Home Assistant (Serve / Funnel or shared Tailnet):**
+   * *Same Tailnet or Node Sharing:* `https://<node>.<tailnet>.ts.net` (proxied to `127.0.0.1:8123`) connects directly over WireGuard without exposing a public endpoint.
+   * *Friends outside your Tailnet:* Enable **Tailscale Funnel** on the node so your friend can pair with an encrypted `CAF2.…` invite code.
+4. **Verify your address in ChatAssistant:** As an administrator, open *Settings → Your addresses* in the card — the detected Tailscale URL appears automatically for copying (or set it under *Configure → Remote*).
+5. **Pair via `CAF2.` code + PIN:** Generate an encrypted invite under *Friends → Invite* and share the code and 6-digit PIN over separate channels. ChatAssistant stores the friend URL encrypted at rest and masks it in logs as `[tailscale#…]`.
+
+---
+
+## Anonymized Diagnostics for Bug Reports (since v2.35.4)
+
+To troubleshoot connection or audio issues safely, administrators can open *Settings → 🛡️ Privacy & Transparency* and click **Download anonymized diagnostics** (`chatassistant/privacy/diagnostics`). The exported JSON contains version numbers, ICE/STUN/TURN modes, retention settings, and anonymous counters — **never** cleartext URLs, hostnames, tokens, names, or transcripts.

@@ -6,7 +6,9 @@ import base64
 from collections.abc import Callable
 import hashlib
 import hmac
+import json
 import logging
+import platform
 import time
 from typing import Any
 
@@ -138,7 +140,7 @@ from .models import CallSession, StationInfo
 from .notify_channels import NotifyChannelsMixin
 from .phonebook import login_from_options
 from .presence import PresenceStore
-from .privacy import mask_url, redact_sensitive_text
+from .privacy import mask_url, redact_sensitive_text, url_provider
 from .push import SILENT_PUSH, PushNotifier
 from .quiet import DURATION_ALWAYS, QuietStore
 from .snapshots import clear_snapshots, prune_snapshots
@@ -3042,6 +3044,111 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             "call_log": own_calls,
             "transcripts": transcripts,
         }
+
+    async def async_anonymized_diagnostics(self) -> dict[str, Any]:
+        """Build an anonymized diagnostic report for issue reports (v2.35.4).
+
+        Contains zero cleartext URLs, hosts, IPs, secrets, user names, or IDs.
+        """
+        from homeassistant.const import __version__ as ha_version
+
+        my_url = self.get_my_nabu_url()
+        friends_list = list(self.friends.friends.values())
+        provider_counts: dict[str, int] = {}
+        visibility_counts: dict[str, int] = {}
+        for friend in friends_list:
+            prov = (
+                friend.public().get("provider") or "unknown"
+                if friend.kind == "ha"
+                else "room"
+            )
+            provider_counts[prov] = provider_counts.get(prov, 0) + 1
+            vis = friend.visibility or "follow_hub"
+            visibility_counts[vis] = visibility_counts.get(vis, 0) + 1
+
+        local_stations = [
+            s
+            for s in self._stations.values()
+            if not s.is_remote
+            and not s.station_id.startswith(FRIEND_STATION_PREFIX)
+        ]
+        status_counts: dict[str, int] = {}
+        for station in local_stations:
+            st_key = station.status or STATUS_IDLE
+            status_counts[st_key] = status_counts.get(st_key, 0) + 1
+
+        hub = self.hass.data.get(DOMAIN, {}).get("messenger_hub")
+        messenger_modules: dict[str, dict[str, bool]] = {}
+        if hub is not None and hasattr(hub, "modules"):
+            for key, mod in hub.modules.items():
+                messenger_modules[str(key)] = {
+                    "enabled": bool(getattr(mod, "enabled", False)),
+                    "connected": bool(getattr(mod, "connected", False)),
+                }
+
+        turn_auth = "none"
+        if self.turn_server:
+            turn_auth = (
+                "secret"
+                if self.turn_secret
+                else ("static" if self.turn_username else "anonymous")
+            )
+
+        payload: dict[str, Any] = {
+            "generated_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "environment": {
+                "ha_version": ha_version,
+                "python_version": platform.python_version(),
+                "webrtc_loaded": "web_rtc" in self.hass.config.components,
+                "cloud_loaded": "cloud" in self.hass.config.components,
+            },
+            "config_summary": {
+                "remote_enabled": bool(self.remote_enabled),
+                "remote_provider": self.remote_provider,
+                "remote_url_configured": bool(self.remote_url),
+                "remote_url_masked": mask_url(self.remote_url)
+                if self.remote_url
+                else None,
+                "my_url_provider": url_provider(my_url) if my_url else None,
+                "my_url_masked": mask_url(my_url) if my_url else None,
+                "asymmetric_reverse": bool(self.asymmetric_reverse),
+                "room_configured": bool(self.room_id),
+                "ice_privacy_mode": self.ice_privacy_mode,
+                "turn_configured": bool(self.turn_server),
+                "turn_auth_mode": turn_auth,
+                "presence_hub": self.presence.hub(),
+                "away_behavior": self.away_behavior,
+                "retention": {
+                    "call_log_enabled": bool(self.call_log.enabled),
+                    "call_log_days": self.call_log.retention_days,
+                    "snapshot_retention_days": self.snapshot_retention_days,
+                    "transcript_retention_days": self.transcript_retention_days,
+                },
+                "privacy_toggles": {
+                    "auto_snapshot_on_call": self.auto_snapshot_on_call,
+                    "summary_sensor_privacy": self.summary_sensor_privacy,
+                    "anonymize_notifications": self.anonymize_notifications,
+                    "messenger_send_read_receipts": self.messenger_send_read_receipts,
+                },
+            },
+            "runtime_counts": {
+                "local_stations": len(local_stations),
+                "station_statuses": status_counts,
+                "active_sessions": len(self._sessions),
+                "active_conferences": len(self._conferences),
+                "friend_count": len(friends_list),
+                "friends_by_provider": provider_counts,
+                "friends_by_visibility": visibility_counts,
+                "call_log_records": len(self.call_log.records(None, None, is_admin=True)),
+            },
+            "messenger_modules": messenger_modules,
+            "phone_landline": {
+                "enabled": bool(self.phone.enabled),
+                "connected": bool(getattr(self.phone, "connected", False)),
+            },
+        }
+        # Belt-and-suspenders scrub to guarantee zero leaked URLs/secrets
+        return json.loads(redact_sensitive_text(json.dumps(payload)))
 
     async def _async_asymmetric_poll_loop(self) -> None:
         """Background worker polling remote partner when operating in asymmetric reverse mode."""

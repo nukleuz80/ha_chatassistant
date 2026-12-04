@@ -75,4 +75,5 @@ homeassistant:
 ## Next Steps
 
 * 🚀 Up and running in 5 minutes: [Quick Start](Quick-Start)
+* 🌐 Remote access via Nabu Casa, Cloudflare or Tailscale: [Tailscale Access in 5 Steps](Friends-and-Remote-Connections#tailscale-access-in-5-steps)
 * 🎛️ All options explained: [Settings](Settings)

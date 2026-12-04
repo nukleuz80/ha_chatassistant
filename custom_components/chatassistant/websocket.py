@@ -1097,6 +1097,21 @@ async def ws_privacy_export_my_data(
 
 
 @websocket_api.websocket_command(
+    {vol.Required("type"): "chatassistant/privacy/diagnostics"}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_privacy_diagnostics(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Export an anonymized diagnostics bundle (administrators only, v2.35.4)."""
+    payload = await _get_manager(hass).async_anonymized_diagnostics()
+    connection.send_result(msg["id"], payload)
+
+
+@websocket_api.websocket_command(
     {
         vol.Required("type"): "chatassistant/transcript/list",
         vol.Required("station_id"): cv.string,
@@ -1555,6 +1570,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_transcripts_clear,
         ws_privacy_overview,
         ws_privacy_export_my_data,
+        ws_privacy_diagnostics,
         ws_transcript_process,
         ws_transcript_delete,
         ws_conference_join,

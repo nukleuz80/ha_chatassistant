@@ -75,4 +75,5 @@ homeassistant:
 ## Wie geht es weiter?
 
 * 🚀 Erste Schritte in 5 Minuten: [Schnellstart](Schnellstart)
+* 🌐 Fernzugang über Nabu Casa, Cloudflare oder Tailscale: [Tailscale-Zugang in 5 Schritten](Freunde-und-Remote-Verbindungen#tailscale-zugang-in-5-schritten)
 * 🎛️ Alle Options-Schritte im Detail: [Einstellungen](Einstellungen)

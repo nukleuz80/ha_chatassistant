@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.35.4] - 2026-12-04
+
+### 🩺 Anonymized Diagnostics Bundle & Tailscale 5-Step Guide
+* **Anonymized Diagnostics Export:** New admin WebSocket command `chatassistant/privacy/diagnostics` with a matching download button inside the card's Privacy & Transparency modal. Exports environment, ICE/STUN/TURN, presence, retention, and module health counters with zero cleartext URLs, hostnames, tokens, names, or secrets.
+* **Tailscale 5-Step Guide & Setup Cross-Links:** Added a dedicated 5-step Tailscale Serve/Funnel & Node-Sharing setup guide to the English and German wiki pages (*Friends & Remote Connections*, linked directly from *Installation & Setup*).
+
+---
+
 ## [2.35.3] - 2026-12-04
 
 ### 🔒 Privacy-by-Default, Automatic Retention TTLs & GDPR Data Rights

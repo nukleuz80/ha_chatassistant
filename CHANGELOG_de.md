@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.35.4] - 2026-12-04
+
+### 🩺 Anonymisiertes Diagnose-Paket & Tailscale-5-Schritt-Anleitung
+* **Anonymisierter Diagnose-Export:** Neuer Admin-WebSocket-Befehl `chatassistant/privacy/diagnostics` und passender Download-Button **„Diagnose-Paket (anonymisiert) herunterladen“** im Datenschutz-Modal der Karte. Exportiert Umgebungs-, ICE-/STUN-/TURN-, Präsenz-, Aufbewahrungs- und Modul-Statusdaten ohne Klartext-URLs, Hostnamen, Tokens, Benutzer- oder Gerätenamen.
+* **Tailscale 5-Schritt-Anleitung & Doku-Verlinkung:** Neue Schritt-für-Schritt-Anleitung für Tailscale Serve/Funnel und Node-Sharing im deutschen und englischen Wiki (*Freunde & Remote-Verbindungen*, direkt verlinkt aus *Installation & Einrichtung*).
+
+---
+
 ## [2.35.3] - 2026-12-04
 
 ### 🔒 Privacy-by-Default, automatische Löschfristen & DSGVO-Betroffenenrechte

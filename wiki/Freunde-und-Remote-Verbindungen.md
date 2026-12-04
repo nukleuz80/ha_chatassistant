@@ -68,3 +68,23 @@ Für fortgeschrittene Setups oder ältere v1.1-Kopplungen steht unter *Einstellu
 * **TURN-Relay-Fallback:** Für Netze mit symmetrischem NAT/Firewall kann ein eigener `coturn`-Server hinterlegt werden:
   * **Empfohlen:** `turn_secret` (entspricht `use-auth-secret` + `static-auth-secret` in `coturn`) erzeugt automatisch zeitlich begrenzte Zugangsdaten mit **12 Stunden** Gültigkeit (`TURN_CREDENTIAL_TTL`).
   * **Alternativ:** Statische Kombination aus `turn_server`, `turn_username` und `turn_password`.
+
+---
+
+## Tailscale-Zugang in 5 Schritten
+
+Ohne eigene Domain und ohne Router-Portfreigabe verbindet Tailscale zwei Home-Assistant-Instanzen oder ein Smartphone mit ChatAssistant:
+
+1. **Tailscale auf Home Assistant installieren:** Offizielles Home-Assistant-Add-on **Tailscale** unter *Einstellungen → Apps → App-Store* installieren und starten (Details zur Ersteinrichtung siehe [Installation & Einrichtung](Installation-und-Einrichtung)).
+2. **Mit Konto anmelden & Tailnet aktivieren:** In der Add-on-Web-UI anmelden und in den Tailscale-Einstellungen **MagicDNS** sowie **HTTPS-Zertifikate** aktivieren.
+3. **Endpunkt freigeben (Serve / Funnel oder geteiltes Tailnet):**
+   * *Im selben Tailnet oder per Node-Sharing:* Die `https://<node>.<tailnet>.ts.net`-Adresse (Proxy auf `127.0.0.1:8123`) reicht direkt für Ende-zu-Ende-verschlüsselten Zugriff ohne öffentliches Internet.
+   * *Für Freunde außerhalb deines Tailnets:* **Tailscale Funnel** für diesen Host freigeben – dann ist dein Home Assistant unter `https://<node>.<tailnet>.ts.net` auch per Freundes-Einladung (`CAF2.…`) erreichbar.
+4. **Adresse in ChatAssistant prüfen:** Als Administrator in der Karte auf *Einstellungen → Deine Adressen* prüfen – die erkannte Tailscale-URL erscheint dort automatisch und kann mit einem Tipp kopiert werden (alternativ unter *Konfigurieren → Remote* bei *Eigene externe URL* eintragen).
+5. **Freund per `CAF2.`-Code + PIN verbinden:** Unter *Freunde → Einladen* einen neuen verschlüsselten `CAF2.`-Code erzeugen und Code sowie 6-stelligen Einmal-PIN auf zwei getrennten Wegen weitergeben. ChatAssistant speichert die Adresse verschlüsselt und maskiert sie in allen Logs als `[tailscale#…]`.
+
+---
+
+## Anonymisierte Diagnose für Fehlerberichte (seit v2.35.4)
+
+Für Support-Anfragen oder GitHub-Issues können Administratoren im Reiter *Einstellungen → 🛡️ Datenschutz & Transparenz* auf **Diagnose-Paket (anonymisiert) herunterladen** klicken (`chatassistant/privacy/diagnostics`). Das JSON-Dokument enthält Versionen, WebRTC-/STUN-/TURN-Modi, Präsenz- und Aufbewahrungseinstellungen sowie anonyme Zähler – **ohne** Klartext-URLs, Hostnamen, Tokens, Namen oder Gesprächsinhalte.

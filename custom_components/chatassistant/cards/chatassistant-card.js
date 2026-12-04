@@ -8,7 +8,7 @@
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.35.3';
+const CA_VERSION = '2.35.4';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -8692,6 +8692,11 @@ class ChatAssistantCard extends HTMLElement {
             <button id="btnExportMyData" class="btn-success" style="width: 100%; justify-content: center; font-size: 0.82rem;">
               <ha-icon icon="mdi:download-outline"></ha-icon> Meine Daten herunterladen (DSGVO Art. 15)
             </button>
+            ${this._hass && this._hass.user && this._hass.user.is_admin ? `
+              <button id="btnDownloadDiagnostics" class="chip-btn" style="width: 100%; justify-content: center; font-size: 0.8rem;">
+                <ha-icon icon="mdi:bug-check-outline"></ha-icon> Diagnose-Paket (anonymisiert) herunterladen
+              </button>
+            ` : ''}
             <button id="btnClearLocalData" class="chip-btn" style="width: 100%; justify-content: center; font-size: 0.8rem; color: var(--ca-red);">
               <ha-icon icon="mdi:delete-sweep-outline"></ha-icon> Lokale Gerätedaten (Browser) löschen
             </button>
@@ -8743,6 +8748,30 @@ class ChatAssistantCard extends HTMLElement {
           caToast(this.shadowRoot, 'Export fehlgeschlagen.', 'error');
         } finally {
           exportBtn.disabled = false;
+        }
+      };
+    }
+    const diagBtn = this.shadowRoot.getElementById('btnDownloadDiagnostics');
+    if (diagBtn) {
+      diagBtn.onclick = async () => {
+        if (!this._hass) return;
+        diagBtn.disabled = true;
+        try {
+          const data = await this._hass.callWS({ type: 'chatassistant/privacy/diagnostics' });
+          const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `chatassistant-diagnostics-anonym-${new Date().toISOString().slice(0, 10)}.json`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          caToast(this.shadowRoot, 'Anonymisiertes Diagnose-Paket heruntergeladen.', 'success', 3500);
+        } catch (err) {
+          caToast(this.shadowRoot, 'Diagnose-Export fehlgeschlagen.', 'error');
+        } finally {
+          diagBtn.disabled = false;
         }
       };
     }
