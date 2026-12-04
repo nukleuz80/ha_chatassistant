@@ -123,6 +123,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Calls** | **Ringtones: 8 built-in to choose from, upload your own (stored in HA for every device), separate for calls and landline, preview** | Request 12/3 | `v2.34.0` | ✅ Done `v2.34.0` |
 | **P1 – Bug** | **Remote call with a friend (Nabu Casa) without sound or picture: only STUN, no TURN → use Home Assistant/Nabu Casa TURN relay, refresh credentials in the card** | Live test 12/4 | `v2.34.1` | ✅ Done `v2.34.1` |
 | **P1 – Bug** | **Friend call: transcript lost when the other side hung up (remote call_end did not save)** | Live test 12/4 | `v2.34.2` | ✅ Done `v2.34.2` |
+| **P1 – Privacy** | **Hide the friend's Nabu Casa URL: never show it in the card/`friends/list`/diagnostics, never log it (warnings name the endpoint today), invite code without a readable URL (Base64 today), no `sender_nabu_url` on every signal, rate limit against guessing** | Request 12/4 | – | 🔴 Open |
 | **P2 – Telephony** | **FRITZ!Box phone book: names on calls (card, push, Echo, call log) and search while dialling, access via FRITZ!Box Tools or own login** | Telephony | – | ✅ Done `v2.33.0` |
 | **P2 – Telephony** | **SIP telephony stage 2 (rest): hold, transfer to a station** | Telephony | – | 🔴 Open |
 | **P2 – Telephony** | **Smartphone contacts through the FRITZ!Box phone book (the FRITZ!Box's Google/iCloud sync)** | Idea 12/3 | – | ✅ Done `v2.33.0` |
