@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.44.4] - 2026-12-04
+
+### ☎️ Refined phone controls
+* **Line selector:** A unified, touch-friendly control with theme-colored options and a visible keyboard focus.
+* **Dial field:** Improved sizing and placeholder readability.
+
+---
+
 ## [2.44.3] - 2026-12-04
 
 ### 📱 Compact Card Header

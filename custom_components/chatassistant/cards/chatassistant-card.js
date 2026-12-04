@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.44.3
+ * Version: 2.44.4
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.44.3';
+const CA_VERSION = '2.44.4';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -186,12 +186,18 @@ const CA_TOKENS_MIX_CSS = `
 const CA_PHONE_CSS = `
   .ph-dial { display: flex; flex-direction: column; align-items: center; gap: 12px; margin: 12px 0 16px; }
   .ph-input-row { display: flex; gap: 6px; width: min(320px, 100%); align-items: center; }
-  .ph-line-row { display: flex; gap: 8px; width: min(320px, 100%); align-items: center; font-size: 0.9rem; }
-  .ph-line-lbl { display: inline-flex; align-items: center; gap: 4px; color: var(--secondary-text-color); font-weight: 500; white-space: nowrap; }
-  .ph-line-sel { flex: 1; min-width: 0; min-height: 38px; padding: 6px 10px; border-radius: var(--ca-r-md);
-    border: 1px solid var(--ca-border); background: var(--ca-surface-1); color: var(--primary-text-color); font: inherit; }
-  .ph-input { flex: 1; min-width: 0; font-size: 1.5rem; text-align: center; letter-spacing: 0.04em; padding: 8px 10px;
+  .ph-line-row { box-sizing: border-box; display: flex; gap: 10px; width: min(320px, 100%); min-height: 48px;
+    align-items: center; padding: 0 12px; border: 1px solid var(--ca-border); border-radius: var(--ca-r-md); background: var(--ca-surface-1); }
+  .ph-line-row:focus-within { border-color: var(--primary-color); box-shadow: var(--ca-focus); }
+  .ph-line-lbl { display: inline-flex; align-items: center; gap: 6px; color: var(--secondary-text-color); font-size: 0.82rem; font-weight: 600; white-space: nowrap; }
+  .ph-line-lbl ha-icon { color: var(--primary-color); }
+  .ph-line-sel { flex: 1; min-width: 0; min-height: 46px; padding: 0 2px; border: 0; outline: 0;
+    background: transparent; color: var(--primary-text-color); font: inherit; font-size: 0.9rem; cursor: pointer; }
+  .ph-line-sel option { background: var(--card-background-color, var(--ha-card-background, #1c1c1c)); color: var(--primary-text-color, #fff); }
+  .ph-input { box-sizing: border-box; flex: 1; min-width: 0; min-height: 48px; font-size: 1.25rem; text-align: center; letter-spacing: 0.03em; padding: 8px 10px;
     border-radius: var(--ca-r-md); border: 1px solid var(--ca-border); background: var(--ca-surface-1); color: var(--primary-text-color); }
+  .ph-input::placeholder { color: var(--secondary-text-color); opacity: 0.8; font-size: 1rem; letter-spacing: 0; }
+  .ph-input:focus-visible { outline: none; border-color: var(--primary-color); box-shadow: var(--ca-focus); }
   .ph-keys { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: min(280px, 100%); }
   .ph-keys.small { width: min(220px, 100%); gap: 6px; margin: 4px auto 0; }
   .ph-key { min-height: 52px; border-radius: var(--ca-r-full); border: 1px solid var(--ca-border); background: var(--ca-surface-1);
@@ -10003,8 +10009,8 @@ class ChatAssistantCard extends HTMLElement {
     const selLine = this._phoneSelectedLine();
     const lineSelectorHtml = lines.length >= 2 ? `
         <div class="ph-line-row">
-          <span class="ph-line-lbl"><ha-icon class="ca-i" icon="mdi:phone-settings-outline"></ha-icon> Leitung</span>
-          <select id="phLine" class="ph-line-sel" aria-label="Leitung wählen">
+          <label class="ph-line-lbl" for="phLine"><ha-icon class="ca-i" icon="mdi:phone-settings-outline"></ha-icon> Leitung</label>
+          <select id="phLine" class="ph-line-sel">
             ${lines.map((l) => `<option value="${caEscape(l.id)}" ${l.id === selLine ? 'selected' : ''}>${caEscape(l.label)}${l.registered ? ' (Bereit)' : (l.registered === false ? ' (Offline)' : '')}</option>`).join('')}
           </select>
         </div>` : '';

@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.44.4] - 2026-12-04
+
+### ☎️ Aufgeräumte Telefonbedienung
+* **Leitungswahl:** Einheitliches, berührungsfreundliches Feld mit Theme-Farben für die Optionen und sichtbarem Tastaturfokus.
+* **Wählfeld:** Verbesserte Größe und Lesbarkeit des Platzhalters.
+
+---
+
 ## [2.44.3] - 2026-12-04
 
 ### 📱 Kompakter mobiler Kartenkopf
