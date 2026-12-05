@@ -178,6 +178,7 @@ async def ws_phone_config(
     manager = _get_manager(hass)
     phone = manager.phone
     result: dict[str, Any] = phone.status()
+    result["save_transcripts"] = manager.save_transcripts
     if phone.enabled:
         user_id = connection.user.id if connection.user else None
         result.update(
@@ -194,6 +195,52 @@ async def ws_phone_config(
             ice_servers=manager.get_ice_servers(user_id),
         )
     connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/phone/transcript/save",
+        vol.Required("station_id"): cv.string,
+        vol.Required("number"): vol.All(str, vol.Length(max=40)),
+        vol.Required("direction"): vol.In(["in", "out"]),
+        vol.Required("started"): vol.Any(int, float),
+        vol.Required("lines"): vol.All(
+            [
+                vol.Schema(
+                    {
+                        vol.Required("sender"): vol.In(["Ich", "Gegenstelle"]),
+                        vol.Required("text"): vol.All(str, vol.Length(max=2000)),
+                        vol.Optional("time"): vol.Coerce(float),
+                    },
+                    extra=vol.REMOVE_EXTRA,
+                )
+            ],
+            vol.Length(min=1, max=3000),
+        ),
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_phone_transcript_save(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Save an opted-in landline transcript for this station's active call."""
+    try:
+        filename = await _get_manager(hass).async_save_phone_transcript(
+            msg["station_id"],
+            msg["number"],
+            msg["direction"],
+            float(msg["started"]),
+            msg["lines"],
+        )
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], str(err), "Telefonat nicht zugeordnet")
+        return
+    connection.send_result(
+        msg["id"], {"saved": filename is not None, "filename": filename}
+    )
 
 
 @websocket_api.websocket_command({vol.Required("type"): "chatassistant/phone/contacts"})
@@ -1341,7 +1388,9 @@ async def ws_transcript_delete(
         connection.send_error(msg["id"], "invalid_filename", "Invalid file name")
         return
     success = await hass.async_add_executor_job(delete_transcript, hass, filename)
-    await _get_manager(hass).transcript_index.async_remove(filename)
+    manager = _get_manager(hass)
+    await manager.transcript_index.async_remove(filename)
+    manager.call_log.remove_phone_transcripts([filename])
     connection.send_result(msg["id"], {"success": success})
 
 
@@ -1721,6 +1770,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_friends_update,
         ws_friends_remove,
         ws_phone_config,
+        ws_phone_transcript_save,
         ws_phone_contacts,
         ws_phone_contacts_refresh,
         ws_ice_servers,

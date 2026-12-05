@@ -2175,7 +2175,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         title: str,
         is_conference: bool = False,
         partial: bool = False,
-    ) -> None:
+        extra: dict[str, Any] | None = None,
+    ) -> str | None:
         """Write the transcript file and tell the stations where it is."""
         text = format_transcript(title, entries)
         try:
@@ -2184,7 +2185,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             )
         except OSError as err:
             _LOGGER.warning("Could not save call transcript: %s", err)
-            return
+            return None
         names = {
             sid: (st.label if (st := self.get_station(sid)) else sid)
             for sid in station_ids
@@ -2204,6 +2205,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     f"{e.get('sender', '?')}: {e.get('text', '')}"
                     for e in entries[:PREVIEW_LINES]
                 ],
+                **(extra or {}),
             }
         )
         for sid in station_ids:
@@ -2231,6 +2233,62 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 "lines": len(entries),
             },
         )
+        return filename
+
+    async def async_save_phone_transcript(
+        self,
+        station_id: str,
+        number: str,
+        direction: str,
+        started: float,
+        entries: list[dict[str, Any]],
+    ) -> str | None:
+        """Save an opted-in landline transcript and link it to the Asterisk call."""
+        if not self.save_transcripts:
+            return None
+        call = self.phone.find_call_for_transcript(
+            station_id, number, direction, started
+        )
+        if call is None:
+            raise HomeAssistantError("phone_call_not_found")
+        lines = [
+            {
+                "sender": "Ich" if str(entry.get("sender")) == "Ich" else "Gegenstelle",
+                "text": str(entry.get("text") or "").strip()[:2000],
+                "time": float(entry.get("time") or time.time()),
+            }
+            for entry in entries[:3000]
+        ]
+        lines = [line for line in lines if line["text"]]
+        if not lines:
+            return None
+        title = f"Telefonat mit {call.label}"
+        full_transcript = "\n".join(
+            f"{entry['sender']}: {entry['text']}" for entry in lines
+        )
+        if self.ai_summary_enabled:
+            self.hass.async_create_task(
+                self.async_generate_call_summary(
+                    full_transcript, call.label, {station_id}
+                )
+            )
+        filename = await self._async_save_transcript(
+            lines,
+            {station_id},
+            call.label,
+            title,
+            extra={
+                "kind": "phone",
+                "phone_call_id": call.key,
+                "number": call.number,
+                "direction": call.direction,
+                "line": call.line,
+                "line_label": self.phone.line_label(call.line),
+            },
+        )
+        if filename is not None:
+            self.phone.attach_transcript(call, filename, len(lines))
+        return filename
 
     def forward_ice_candidate(
         self, sender_id: str, target_id: str, candidate: dict[str, Any]
@@ -3052,6 +3110,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         )
         if removed_transcripts:
             await self.transcript_index.async_remove_many(removed_transcripts)
+            self.call_log.remove_phone_transcripts(removed_transcripts)
         hub = self.hass.data.get(DOMAIN, {}).get("messenger_hub")
         removed_archive = await hub.archive.async_prune() if hub is not None else 0
         counts = {
@@ -3075,6 +3134,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         """Delete every saved call transcript and clear the index."""
         removed = await self.hass.async_add_executor_job(clear_transcripts, self.hass)
         await self.transcript_index.async_clear()
+        self.call_log.clear_phone_transcripts()
         return removed
 
     def privacy_overview(self) -> dict[str, Any]:

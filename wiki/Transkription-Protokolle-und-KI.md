@@ -13,14 +13,32 @@ Live-Untertitel im Gespräch, automatische Abschrift von Sprachnachrichten, Gesp
   * `off`: Aus.
 * **Pro Karte überschreibbar:** `transcription: auto | ha | browser | off` in der Karten-YAML.
 
-## 2. Sprachnachrichten abschreiben
+## 2. Festnetz-Telefonate als Text protokollieren (seit v2.44.8)
+
+* **Bewusst einschalten:** Bei einem aktiven FRITZ!Box- oder direkten SIP-Gespräch
+  (auch sipgate) erscheint im Telefon-Overlay der Knopf **Protokoll**. Das
+  Mitschreiben startet nur nach einer ausdrücklichen Bestätigung.
+* **Zustimmungshinweis:** Der Dialog erinnert daran, die Gegenseite vorher zu
+  informieren und um Zustimmung zu bitten; eine passende mündliche Ansage wird
+  vorgeschlagen. Das ist ein technischer Datenschutzhinweis, keine Rechtsberatung.
+* **Zwei Sprecher, kein Audioarchiv:** ChatAssistant verarbeitet das lokale
+  Mikrofon und die entfernte WebRTC-Audiospur getrennt über die ausgewählte
+  Home-Assistant-STT-Engine. Gespeichert werden nur Textzeilen mit `Ich` und
+  `Gegenstelle`; Asterisk zeichnet kein Audio auf.
+* **Keine Live-Untertitel:** Die Telefon-Mitschrift wird während des Gesprächs
+  nicht als Untertitel eingeblendet. Nach dem Auflegen erscheint das Ergebnis
+  im Reiter **Protokolle** und ist mit dem Festnetz-Anrufverlauf verknüpft.
+* **Betriebsgrenze:** Ist der Browser/Tab geschlossen oder die Station verliert
+  die Verbindung, gibt es kein serverseitiges Ersatz-Recording.
+
+## 3. Sprachnachrichten abschreiben
 
 * Eingehende Sprachnachrichten in **Telegram**, **WhatsApp**, **Signal** und **Matrix** werden (sofern unter *Konfigurieren → Transkription* aktiviert) automatisch abgeschrieben und unter der Sprechblase angezeigt.
 * Ist die Automatik aus, startet ein Tipp auf **`📝 Text`** die Abschrift bei Bedarf.
 * Auch mehrminütige Sprachnachrichten werden in Abschnitten vollständig transkribiert.
 * **Cache & Datenschutz:** Abgeschriebene Sprachnachrichten liegen zwischengespeichert in `.storage/chatassistant.transcripts` (maximal **3000 Einträge**) und sind nur für Administratoren sichtbar.
 
-## 3. Gesprächsprotokolle & Reiter „Protokolle“ (seit v2.11.0 / v2.11.51)
+## 4. Gesprächsprotokolle & Reiter „Protokolle“ (seit v2.11.0 / v2.11.51)
 
 Ist unter *Konfigurieren → Transkription* **Gesprächsprotokolle speichern** aktiv:
 * Während des Mitschreibens öffnet der Knopf **Verlauf** oben im Gespräch den bisherigen Text aller Teilnehmer.
@@ -29,7 +47,7 @@ Ist unter *Konfigurieren → Transkription* **Gesprächsprotokolle speichern** a
 * **Export:** Download als Reintext (`.txt`), Markdown (`.md`) oder Untertitel (`.vtt`).
 * **Speicherort:** Textdateien unter `/config/chatassistant/transcripts/` (maximal **200 Dateien**, ältere werden automatisch gelöscht) plus Index in `.storage/chatassistant.call_transcripts`.
 
-## 4. KI-Funktionen (Zusammenfassungen & Protokoll-Assistent)
+## 5. KI-Funktionen (Zusammenfassungen & Protokoll-Assistent)
 
 ### Automatische KI-Gesprächszusammenfassung (seit v1.8)
 
@@ -47,6 +65,6 @@ Im Reiter **Protokolle** lässt sich jedes gespeicherte Gespräch direkt an eine
 
 Das KI-Ergebnis kann ebenfalls direkt heruntergeladen werden.
 
-## 5. Dienst `chatassistant.transcribe` & `chatassistant.generate_summary`
+## 6. Dienst `chatassistant.transcribe` & `chatassistant.generate_summary`
 
 Du kannst beliebige Audiodateien (aus `/media`, `/config/www` oder `allowlist_external_dirs`, max. **20 MB**) oder Messenger-Sprachnachrichten auch per Automation abschreiben und zusammenfassen – siehe [Dienste & Ereignisse](Dienste-und-Ereignisse) und [Automationen & Beispiele](Automationen-und-Beispiele).

@@ -85,7 +85,7 @@
           "stt_engine": "Empty = the engine of your preferred Assist pipeline.",
           "stt_language": "e.g. de-DE. Empty = the language of the Assist pipeline or of Home Assistant.",
           "voice_auto_transcribe": "The text appears below the voice message. Off: tap 📝 on a voice message.",
-          "save_transcripts": "What was said in a call is saved as a text file in /config/chatassistant/transcripts (the newest 200). In the call history it opens with \"Transcript\". Off: the text is only used for the AI summary."
+          "save_transcripts": "What was said in a call is saved as a text file in /config/chatassistant/transcripts (the newest 200), including opted-in FRITZ!Box and SIP landline calls. No call audio is stored. In the call history it opens with \"Transcript\". Off: the text is only used for the AI summary."
         }
       },
       "telegram": {

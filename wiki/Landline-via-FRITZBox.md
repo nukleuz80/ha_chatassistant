@@ -63,7 +63,7 @@ In the same configuration step under **Phone book from**:
 
 * **Incoming calls:** All open cards ring with caller name and number. *Do Not Disturb* declines; *Quiet mode* rings silently. Mobile push notifications (*Open* / *Decline*), Echo announcements, and call log entries trigger automatically. Unanswered calls emit a *Missed call* push with **Call back**.
 * **Outgoing calls ("Telefon" tab):** Dial pad, instant search by name or digits in the phone book (Enter / *Call* dials the top match), recent landline history for one-tap redial, plus the **`*43` echo test** to test audio without involving the FRITZ!Box.
-* **During a call:** Mute, **DTMF keypad** for tone dialing (IVR menus), and hang up.
+* **During a call:** Mute, **DTMF keypad** for tone dialing (IVR menus), hang up, and optionally **Protocol**. Landline transcription stores only text labelled `Ich`/`Gegenstelle`; the required prompt asks whether the other party was informed and consented. No call audio is stored.
 * **Dedicated ringtone (v2.34.0):** Under **⚙️ Settings → Microphone & sound**, pick a separate ringtone for **Landline** (including custom uploaded audio files).
 * **Auto-reconnect (v2.33.1):** Returning the Companion app from background automatically refreshes credentials.
 

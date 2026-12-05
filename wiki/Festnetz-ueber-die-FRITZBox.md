@@ -63,7 +63,7 @@ Im selben Einstellungsdialog unter **Telefonbuch aus**:
 
 * **Eingehende Anrufe:** Alle geöffneten Karten klingeln mit Name und Rufnummer. *Nicht stören* lehnt ab, *Lautlos* klingelt stumm. Dazu erfolgen Handy-Push (**Öffnen** / **Ablehnen**), optionale Echo-Ansage und ein Eintrag im Anrufbuch. Bleibt ein Anruf unbeantwortet, erscheint ein Push mit **Zurückrufen**.
 * **Ausgehende Anrufe (Reiter „Telefon“):** Klassisches Wählfeld, Suche nach Name oder Ziffern im Telefonbuch (Enter / *Anrufen* wählt den ersten Treffer), Liste der letzten Festnetz-Anrufe zum direkten Rückruf sowie der **Echo-Test (`*43`)** zum Testen von Mikrofon und Ton ohne FRITZ!Box.
-* **Im Gespräch:** Stummschalten, **DTMF-Tastatur** für Tonwahl (z. B. bei Sprachmenüs) und Auflegen.
+* **Im Gespräch:** Stummschalten, **DTMF-Tastatur** für Tonwahl (z. B. bei Sprachmenüs), Auflegen und auf Wunsch **Protokoll**. Die Festnetz-Mitschrift schreibt nur Text mit `Ich`/`Gegenstelle`; der verpflichtende Hinweis fragt nach vorheriger Zustimmung der Gegenseite. Kein Gesprächsaudio wird gespeichert.
 * **Eigener Klingelton (v2.34.0):** Unter **⚙️ Einstellungen → Mikrofon & Ton** wählst du für das **Festnetz** einen eigenen Klingelton (getrennt von Hausanrufen), inklusive selbst hochgeladener Audiodateien.
 * **Auto-Reconnect (v2.33.1):** Kehrt die Companion-App aus dem Hintergrund zurück, holt sich die Karte automatisch frische Anmeldedaten.
 

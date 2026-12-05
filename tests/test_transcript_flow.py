@@ -18,6 +18,7 @@ import asyncio
 from pathlib import Path
 import sys
 import tempfile
+import time
 import types
 from typing import Any
 import unittest
@@ -73,13 +74,40 @@ def _install_stubs() -> None:
         "homeassistant.helpers.event",
         async_call_later=lambda *a, **k: (lambda: None),
         async_track_time_interval=lambda *a, **k: (lambda: None),
+        async_track_point_in_utc_time=lambda *a, **k: (lambda: None),
     )
     if "aiohttp" not in sys.modules:
         mod("aiohttp", ClientError=OSError, ClientTimeout=lambda **k: None)
     mod("homeassistant.helpers.storage", Store=_Store)
     mod("homeassistant.const")
-    mod("homeassistant.util")
+    mod("homeassistant.util", slugify=lambda value: str(value).lower())
     mod("homeassistant.util.dt", now=lambda: __import__("datetime").datetime.now())
+    if "cryptography" not in sys.modules:
+        class _Fernet:
+            @classmethod
+            def generate_key(cls) -> bytes:
+                return b"test-key"
+
+            def __init__(self, _key: bytes) -> None:
+                pass
+
+            def encrypt(self, value: bytes) -> bytes:
+                return value
+
+            def decrypt(self, value: bytes) -> bytes:
+                return value
+
+        class _AesGcm:
+            def __init__(self, _key: bytes) -> None:
+                pass
+
+        mod("cryptography")
+        mod("cryptography.exceptions", InvalidTag=ValueError)
+        mod("cryptography.fernet", Fernet=_Fernet, InvalidToken=ValueError)
+        mod("cryptography.hazmat")
+        mod("cryptography.hazmat.primitives")
+        mod("cryptography.hazmat.primitives.ciphers")
+        mod("cryptography.hazmat.primitives.ciphers.aead", AESGCM=_AesGcm)
     # The package itself without its __init__ (that needs a real Home Assistant)
     mod("chatassistant", __path__=[str(ROOT / "chatassistant")])
 
@@ -217,6 +245,63 @@ class TranscriptFlowTest(unittest.IsolatedAsyncioTestCase):
         self.manager.conversation_agent = "conversation.home_assistant"
         self.assertIsNone(await self.manager.async_generate_call_summary("a: b"))
         self.assertEqual(self.hass.service_calls, [])
+
+    async def test_phone_transcript_links_active_and_finished_call(self) -> None:
+        from chatassistant.telephony import PhoneCall
+
+        started = time.time()
+        call = PhoneCall(
+            key="phone-1",
+            direction="out",
+            number="030123456",
+            name="Büro",
+            started=started,
+            answered=started + 1,
+            station_id="a",
+            line="siptrunk2",
+        )
+        self.manager.phone.calls[call.key] = call
+        filename = await self.manager.async_save_phone_transcript(
+            "a",
+            call.number,
+            call.direction,
+            call.started * 1000,
+            [
+                {"sender": "Ich", "text": "Hallo, ist Peter da?", "time": started + 2},
+                {"sender": "Gegenstelle", "text": "Ja, einen Moment.", "time": started + 3},
+            ],
+        )
+        self.assertIsNotNone(filename)
+        self.assertEqual(call.transcript_filename, filename)
+        saved = Path(
+            self.tmp, "chatassistant", "transcripts", str(filename)
+        ).read_text(encoding="utf-8")
+        self.assertIn("Ich: Hallo, ist Peter da?", saved)
+        self.assertIn("Gegenstelle: Ja, einen Moment.", saved)
+
+        self.manager.phone.calls.pop(call.key)
+        self.manager.phone._remember_recent(call, started + 5)
+        later = await self.manager.async_save_phone_transcript(
+            "a",
+            call.number,
+            call.direction,
+            call.started * 1000,
+            [{"sender": "Ich", "text": "Danke und tschüss.", "time": started + 4}],
+        )
+        self.assertIsNotNone(later)
+
+        index = await self.manager.transcript_index.async_list("a", everything=False)
+        self.assertEqual(index[0]["kind"], "phone")
+        self.assertEqual(index[0]["phone_call_id"], "phone-1")
+        self.manager.call_log.add_phone(call, started + 5, "answered")
+        record = self.manager.call_log.records("a", None, False)[0]
+        self.assertEqual(record["transcript_file"], later)
+        self.assertEqual(
+            self.manager.call_log.remove_phone_transcripts([str(later)]), 1
+        )
+        self.assertIsNone(
+            self.manager.call_log.records("a", None, False)[0]["transcript_file"]
+        )
 
     async def test_legacy_prompt_replaced(self) -> None:
         from chatassistant.const import DEFAULT_AI_PROMPT, LEGACY_AI_PROMPT  # noqa: PLC0415

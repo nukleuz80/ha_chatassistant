@@ -43,6 +43,7 @@ ChatAssistant implements **Privacy by Design** and **Privacy by Default**:
 | **Anonymous Room Code** | Temporary room/peer ID, WebRTC SDP/ICE | Remote calls without sharing HA URLs or opening router ports | Art. 6(1)(a) (active participation in room) |
 | **Visitor Snapshots** | JPEG still image from video stream | Recording answered/missed doorbell visitors | Art. 6(1)(f) (legitimate home security interest) or Art. 6(1)(a) |
 | **Live Transcription & Transcripts (`CC`)** | Spoken/recognized text lines, timestamps, participant labels | Accessibility, call notes, optional AI summary | Art. 6(1)(a) (**explicit mutual consent**) |
+| **Landline/SIP Text Transcripts** | Recognized lines with speaker role `Ich`/`Gegenstelle`, timestamps, phone number/line reference | Optional call notes after informing and obtaining the other party's consent | Art. 6(1)(a) (consent; the technical confirmation is not legal advice). **No audio recording by ChatAssistant.** |
 | **Call Log & Statistics** | Participants, direction, status, start/end timestamps, duration | Household call overview | Art. 6(1)(f)/(a) |
 | **FRITZ!Box Landline & Phonebook** | Phone numbers, call direction, phonebook contact names | Landline calling and caller identification | Art. 6(1)(b)/(f) |
 | **Messenger Modules** | Account/bot session tokens, chat IDs, messages, media, optional counters | Integrating user-owned messenger accounts for admins | Art. 6(1)(a) (explicit configuration & login) |

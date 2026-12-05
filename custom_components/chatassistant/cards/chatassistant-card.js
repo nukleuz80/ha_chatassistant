@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.44.7
+ * Version: 2.44.8
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.44.7';
+const CA_VERSION = '2.44.8';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -2799,6 +2799,9 @@ class TranscriptionEngine {
     this._lastInterimSent = 0;
     this._interimTimer = null;
     this._sweep = null;
+    this._speaker = 'Ich';
+    this._hideOutput = false;
+    this._requireHa = false;
   }
 
   // 'auto' | 'ha' | 'browser' | 'off' (card option overrides the integration)
@@ -2841,10 +2844,13 @@ class TranscriptionEngine {
     }
   }
 
-  async start(stream, muted = false) {
+  async start(stream, muted = false, options = {}) {
     this.stop();
     this._running = true;
     this._muted = !!muted;
+    this._speaker = options.speaker || 'Ich';
+    this._hideOutput = Boolean(options.hideOutput);
+    this._requireHa = Boolean(options.requireHa);
     const runId = ++this._runId;
     const info = await this._loadInfo();
     if (!this._running || runId !== this._runId) return;
@@ -2854,7 +2860,8 @@ class TranscriptionEngine {
     const hasHa = !!(info && info.available) && !!stream && stream.getAudioTracks().length > 0
       && !!(window.AudioContext || window.webkitAudioContext);
     let mode = 'off';
-    if (wanted === 'ha') mode = hasHa ? 'ha' : (hasBrowser ? 'browser' : 'off');
+    if (this._requireHa) mode = hasHa ? 'ha' : 'off';
+    else if (wanted === 'ha') mode = hasHa ? 'ha' : (hasBrowser ? 'browser' : 'off');
     else if (wanted === 'browser') mode = hasBrowser ? 'browser' : (hasHa ? 'ha' : 'off');
     else if (wanted !== 'off') mode = hasHa ? 'ha' : (hasBrowser ? 'browser' : 'off');
     this.mode = mode;
@@ -2902,7 +2909,7 @@ class TranscriptionEngine {
     if (this._muted) {
       if (this._current) { this._current.end(); this._current = null; }
       if (this._vad) this._vad._reset();
-      this._dropLive('Ich');
+      if (!this._hideOutput) this._dropLive(this._speaker);
       if (this._recognition) {
         const rec = this._recognition;
         this._recognition = null;
@@ -3012,7 +3019,7 @@ class TranscriptionEngine {
         this._current = seg;
         seg.open(this._getHass(), this._info && this._info.language);
         for (const f of ev.frames) seg.push(caFloatToPcm16([f]));
-        this._setLive('Ich', '🎙️ …');
+        if (!this._hideOutput) this._setLive(this._speaker, '🎙️ …');
         this._setStatus('speaking', 'Hört zu …');
       } else if (ev.type === 'frame') {
         if (this._current) this._current.push(caFloatToPcm16([ev.frame]));
@@ -3053,12 +3060,12 @@ class TranscriptionEngine {
       for (const seg of this._segments) if (seg.seq === this._nextOut) this._segments.delete(seg);
       this._nextOut += 1;
       if (text) {
-        this._commit('Ich', text);
+        this._commit(this._speaker, text);
         this._onLocal(text, true);
       }
     }
     const stillOpen = [...this._segments].some((s) => !s.done && s !== this._current);
-    if (!stillOpen && !this._current) this._dropLive('Ich');
+    if (!stillOpen && !this._current && !this._hideOutput) this._dropLive(this._speaker);
     this._onChange();
   }
 
@@ -3072,8 +3079,8 @@ class TranscriptionEngine {
       try { this._ctx.close(); } catch (err) { /* ignore */ }
       this._ctx = null;
     }
-    this._dropLive('Ich');
-    if (window.SpeechRecognition || window.webkitSpeechRecognition) {
+    if (!this._hideOutput) this._dropLive(this._speaker);
+    if (!this._requireHa && (window.SpeechRecognition || window.webkitSpeechRecognition)) {
       this.mode = 'browser';
       this._setStatus('listening', 'Untertitel: Browser-Spracherkennung');
       if (!this._muted) this._startBrowser();
@@ -3111,12 +3118,12 @@ class TranscriptionEngine {
       finalText = finalText.trim();
       interim = interim.trim();
       if (finalText) {
-        this._commit('Ich', finalText);
+        this._commit(this._speaker, finalText);
         this._onLocal(finalText, true);
         if (this._interimTimer) { clearTimeout(this._interimTimer); this._interimTimer = null; }
       }
       if (interim) {
-        this._setLive('Ich', interim);
+        if (!this._hideOutput) this._setLive(this._speaker, interim);
         this._sendInterim(interim);
       }
       this._onChange();
@@ -3261,8 +3268,147 @@ class TranscriptionEngine {
   }
 }
 
+// Festnetz phone calls have a client-side WebRTC leg with separate local and
+// remote audio tracks. This coordinator records only STT text; no audio is
+// persisted and no subtitles are rendered.
+class CaPhoneTranscriber {
+  constructor({ getHass, onChange = () => {} } = {}) {
+    this._getHass = getHass || (() => null);
+    this._onChange = onChange;
+    this._entries = [];
+    this._call = null;
+    this._active = false;
+    this._localStarted = false;
+    this._remoteStarted = false;
+    this._localMuted = false;
+    this._local = new TranscriptionEngine({
+      getHass: this._getHass,
+      onChange,
+      onLocal: (text, isFinal) => this._record('Ich', text, isFinal),
+    });
+    this._remote = new TranscriptionEngine({
+      getHass: this._getHass,
+      onChange,
+      onLocal: (text, isFinal) => this._record('Gegenstelle', text, isFinal),
+    });
+    this._local.configure('ha');
+    this._remote.configure('ha');
+  }
+
+  get active() {
+    return this._active;
+  }
+
+  get lines() {
+    return this._entries.length;
+  }
+
+  prime() {
+    this._local.prime();
+    this._remote.prime();
+  }
+
+  async info() {
+    return this._local._loadInfo();
+  }
+
+  async start(call, phone) {
+    this.reset();
+    const info = await this.info();
+    if (!info || !info.available) {
+      const err = new Error('no_ha_stt');
+      err.code = info && info.error ? info.error : 'no_ha_stt';
+      throw err;
+    }
+    this._active = true;
+    this._call = { ...call };
+    this.setLocalMuted(Boolean(call && call.muted));
+    this.setStreams(phone && phone.audioStreams ? phone.audioStreams() : {});
+  }
+
+  reset() {
+    this.stop();
+    this._local.clearLog();
+    this._remote.clearLog();
+    this._entries = [];
+    this._call = null;
+    this._localStarted = false;
+    this._remoteStarted = false;
+  }
+
+  stop() {
+    this._active = false;
+    this._local.stop();
+    this._remote.stop();
+    this._localStarted = false;
+    this._remoteStarted = false;
+  }
+
+  finish() {
+    this.stop();
+    const call = this._call;
+    const entries = this._entries
+      .slice()
+      .sort((a, b) => (a.time || 0) - (b.time || 0));
+    this._call = null;
+    return { call, entries };
+  }
+
+  setLocalMuted(muted) {
+    this._localMuted = Boolean(muted);
+    this._local.setMuted(this._localMuted);
+  }
+
+  setStreams(streams = {}) {
+    if (!this._active) return;
+    const local = streams.local || null;
+    const remote = streams.remote || null;
+    if (local && !this._localStarted && local.getAudioTracks().length) {
+      this._localStarted = true;
+      this._local.start(local, this._localMuted, {
+        speaker: 'Ich',
+        hideOutput: true,
+        requireHa: true,
+      }).catch(() => {
+        this._localStarted = false;
+        this._onChange();
+      });
+    }
+    if (remote && !this._remoteStarted && remote.getAudioTracks().length) {
+      this._remoteStarted = true;
+      this._remote.start(remote, false, {
+        speaker: 'Gegenstelle',
+        hideOutput: true,
+        requireHa: true,
+      }).catch(() => {
+        this._remoteStarted = false;
+        this._onChange();
+      });
+    }
+  }
+
+  setRemoteStream(stream) {
+    if (stream) this.setStreams({ remote: stream });
+  }
+
+  _record(sender, text, isFinal) {
+    const clean = String(text || '').trim();
+    if (!this._active || !isFinal || !clean) return;
+    this._entries.push({ sender, text: clean, time: Date.now() / 1000 });
+    if (this._entries.length > 3000) this._entries.splice(0, this._entries.length - 3000);
+    this._onChange();
+  }
+}
+
 if (typeof window !== 'undefined') {
-  window.ChatAssistantStt = { CaResampler, CaVad, caFloatToPcm16, TranscriptionEngine, CaSttSegment };
+  window.ChatAssistantStt = {
+    CaResampler,
+    CaVad,
+    caFloatToPcm16,
+    TranscriptionEngine,
+    CaSttSegment,
+    CaPhoneTranscriber,
+  };
 }
 
 // ==========================================
@@ -3446,6 +3592,7 @@ class CaPhoneClient {
     this._shouldAcceptTransfer = shouldAcceptTransfer || null;
     this._ua = null;
     this._session = null;
+    this._remoteStream = null;
     this.call = null;
     this.config = null;
     this.registered = false;
@@ -3649,6 +3796,7 @@ class CaPhoneClient {
       const call = this.call;
       this._session = null;
       this.call = null;
+      this._remoteStream = null;
       clearTimeout(this._iceTimer);
       this._iceTimer = null;
       this._onCall(null, { ...call, cause: e && e.cause, originator: e && e.originator });
@@ -3663,8 +3811,25 @@ class CaPhoneClient {
     pc.__caWatched = true;
     pc.addEventListener('track', (e) => {
       const stream = (e.streams && e.streams[0]) || new MediaStream([e.track]);
+      if (stream.getAudioTracks().length) this._remoteStream = stream;
       this._onRemoteStream(stream);
     });
+  }
+
+  audioStreams() {
+    const pc = this._session && this._session.connection;
+    const local = new MediaStream();
+    if (pc && typeof pc.getSenders === 'function') {
+      pc.getSenders().forEach((sender) => {
+        if (sender.track && sender.track.kind === 'audio' && !local.getTracks().includes(sender.track)) {
+          local.addTrack(sender.track);
+        }
+      });
+    }
+    return {
+      local: local.getAudioTracks().length ? local : null,
+      remote: this._remoteStream,
+    };
   }
 
   dial(number, line = '') {
@@ -3756,7 +3921,7 @@ class CaPhoneClient {
 const CA_SHARED_PROPS = [
   '_hass', '_stationId', '_stationName', '_stationNameManual', '_stationNameAuto',
   '_originPath', '_originConfig',
-  '_audioSynth', '_signaling', '_webrtc', '_transcription', '_chat',
+  '_audioSynth', '_signaling', '_webrtc', '_transcription', '_phoneTranscriber', '_chat',
   '_roomClient', '_phone', '_messengerEl', '_messengerAvailable',
   '_messengerTabs', '_messengerUnread', '_messengerRetry', '_messengerFocus',
   '_iceTimer', '_dndTimer', '_modulesReady',
@@ -3817,6 +3982,7 @@ function caMakeInitialState() {
     _signaling: null,
     _webrtc: null,
     _transcription: null,
+    _phoneTranscriber: null,
     _chat: null,
     _roomClient: null,
     _phone: null,
@@ -4145,6 +4311,7 @@ class ChatAssistantRuntime {
       try { if (this.state._call) this.engine._terminateCall(); } catch (_e) {}
       try { if (this.state._audioSynth) this.state._audioSynth.stop(); } catch (_e) {}
       try { if (this.state._transcription) this.state._transcription.stop(); } catch (_e) {}
+      try { if (this.state._phoneTranscriber) this.state._phoneTranscriber.stop(); } catch (_e) {}
       try { if (this.state._webrtc) this.state._webrtc.close(); } catch (_e) {}
       try { if (this.state._roomClient) this.state._roomClient.disconnect(); } catch (_e) {}
       try { if (this.state._signaling) this.state._signaling.destroy(); } catch (_e) {}
@@ -4937,6 +5104,10 @@ class ChatAssistantCard extends HTMLElement {
       },
     });
     this._transcription.configure((this._originConfig && this._originConfig.transcription) || this._config.transcription || 'auto');
+    this._phoneTranscriber = new CaPhoneTranscriber({
+      getHass: () => this._hass,
+      onChange: () => this._renderPhoneOverlay(),
+    });
 
     this._chat = new ChatOverlay();
 
@@ -9677,6 +9848,7 @@ class ChatAssistantCard extends HTMLElement {
     this._phoneTick = null;
     if (this._phone) this._phone.stop();
     this._phone = null;
+    if (this._phoneTranscriber) this._phoneTranscriber.reset();
     if (this._phoneRinging) { this._audioSynth.stop(); this._phoneRinging = false; }
     const layer = this.shadowRoot && this.shadowRoot.getElementById('caPhoneLayer');
     if (layer) layer.remove();
@@ -9766,6 +9938,11 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _onPhoneCall(call, ended) {
+    if (call && (call.state === 'ringing' || call.state === 'calling')
+        && this._phoneTranscriber && !this._phoneTranscriber.active
+        && this._phoneTranscriber.lines) {
+      this._phoneTranscriber.reset();
+    }
     if (call && call.direction === 'in' && call.state === 'ringing') {
       if (this._isDnd || this._call || this._isConference) {
         this._phone.hangup(true);
@@ -9789,7 +9966,18 @@ class ChatAssistantCard extends HTMLElement {
     if (call && call.state === 'active' && !this._phoneTick) {
       this._phoneTick = setInterval(() => this._updatePhoneTimer(), 1000);
     }
+    if (call && call.state === 'active' && this._phoneTranscriber && this._phoneTranscriber.active) {
+      this._phoneTranscriber.setLocalMuted(call.muted);
+      this._phoneTranscriber.setStreams(this._phone.audioStreams());
+    }
     if (!call) {
+      if (ended && this._phoneTranscriber && (this._phoneTranscriber.active || this._phoneTranscriber.lines)) {
+        const result = this._phoneTranscriber.finish();
+        const transcriptCall = result.call || ended;
+        if (result.entries.length && transcriptCall) {
+          this._savePhoneTranscript(transcriptCall, result.entries);
+        }
+      }
       clearInterval(this._phoneTick);
       this._phoneTick = null;
       this._phoneKeypadOpen = false;
@@ -9833,6 +10021,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _phoneAudio(stream) {
+    if (this._phoneTranscriber) this._phoneTranscriber.setRemoteStream(stream);
     if (this._rt && this._rt.dock && !this._isPreviewMode()) {
       this._rt.dock.attachPhoneAudio(stream);
       return;
@@ -9849,6 +10038,76 @@ class ChatAssistantCard extends HTMLElement {
     const pref = caDevicePref('audiooutput');
     if (pref && pref.id && typeof audio.setSinkId === 'function') audio.setSinkId(pref.id).catch(() => {});
     audio.play().catch(() => {});
+  }
+
+  async _phoneToggleTranscript() {
+    if (!this._phone || !this._phone.call || this._phone.call.state !== 'active') return;
+    const transcriber = this._phoneTranscriber;
+    if (!transcriber) return;
+    if (!this._phone.config || !this._phone.config.save_transcripts) {
+      caToast(this.shadowRoot, 'Protokolle sind in ChatAssistant deaktiviert. Unter Einstellungen → Transkription zuerst „Gesprächsprotokolle speichern“ aktivieren.', 'info', 7000);
+      return;
+    }
+    if (transcriber.active) {
+      transcriber.stop();
+      caToast(this.shadowRoot, 'Mitschrift beendet. Die vorhandenen Sätze werden beim Auflegen als Protokoll gespeichert.', 'info', 5500);
+      this._renderPhoneOverlay();
+      return;
+    }
+    if (transcriber.lines) {
+      caToast(this.shadowRoot, 'Diese Mitschrift wurde bereits beendet. Beim Auflegen wird sie gespeichert.', 'info');
+      return;
+    }
+    transcriber.prime();
+    const info = await transcriber.info();
+    if (info && info.call_mode === 'off') {
+      caToast(this.shadowRoot, 'Anruf-Transkription ist in ChatAssistant deaktiviert. Aktivieren unter Einstellungen → Transkription.', 'info', 7000);
+      return;
+    }
+    if (!info || !info.available) {
+      caToast(this.shadowRoot, 'Für die Festnetz-Mitschrift ist eine Home-Assistant-STT-Engine erforderlich. Bitte zuerst in Assist/Spracherkennung einrichten.', 'error', 7000);
+      return;
+    }
+    const notice = await caDialog(this.shadowRoot, {
+      title: 'Telefonat als Text mitschreiben?',
+      message: `Bitte die Zustimmung der Gegenseite vorher einholen. Es wird nur Text gespeichert; das Audio selbst wird nicht gespeichert. Die Home-Assistant-Spracherkennung „${info.engine_name || info.engine || 'HA STT'}“ verarbeitet beide Gesprächsspuren; bei einer Cloud-Engine kann Audio an diesen Anbieter gehen. Der Hinweis ersetzt keine Rechtsberatung.`,
+      pre: 'Vorschlag für die Ansage: „Ich möchte dieses Telefonat als Text protokollieren lassen. Bist du damit einverstanden?“',
+      confirmText: 'Zustimmung vorhanden – Mitschreiben',
+      cancelText: 'Nicht mitschreiben',
+    });
+    if (!notice || !this._phone || !this._phone.call || this._phone.call.state !== 'active') return;
+    try {
+      await transcriber.start(this._phone.call, this._phone);
+      caToast(this.shadowRoot, `Text-Mitschrift aktiv (${info.engine_name || info.engine || 'Home Assistant'}). Bitte die Mitschrift nach dem Gespräch im Protokolle-Tab prüfen.`, 'success', 6000);
+    } catch (err) {
+      caToast(this.shadowRoot, `Mitschrift konnte nicht starten (${err && err.code ? err.code : 'STT-Fehler'}).`, 'error', 6500);
+    }
+    this._renderPhoneOverlay();
+  }
+
+  async _savePhoneTranscript(call, entries) {
+    if (!this._hass || !call || !entries || !entries.length) return;
+    try {
+      const result = await this._hass.callWS({
+        type: 'chatassistant/phone/transcript/save',
+        station_id: this._stationId,
+        number: call.number || '',
+        direction: call.direction,
+        started: call.started,
+        lines: entries,
+      });
+      if (result && result.saved) {
+        caToast(this.shadowRoot, 'Telefonprotokoll gespeichert. Es ist im Tab „Protokolle“ verfügbar.', 'success', 6500);
+        this._transcriptsLoaded = false;
+        this._loadTranscripts();
+        setTimeout(() => this._loadCallLog(), 500);
+      } else {
+        caToast(this.shadowRoot, 'Telefon-Mitschrift wurde nicht gespeichert, da Protokolle in ChatAssistant deaktiviert sind.', 'info', 6500);
+      }
+    } catch (err) {
+      console.warn('[ChatAssistant] Phone transcript save failed:', err);
+      caToast(this.shadowRoot, 'Das Telefonprotokoll konnte nicht zugeordnet oder gespeichert werden.', 'error', 6500);
+    }
   }
 
   _phoneLayer() {
@@ -9960,6 +10219,10 @@ class ChatAssistantCard extends HTMLElement {
     const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '*', '0', '#'];
     const echoTest = (this._phone && this._phone.config && this._phone.config.echo_test) || '*43';
     const transferTargets = (this._stations || []).filter((s) => !s.is_remote && s.station_id !== this._stationId);
+    const phoneTx = this._phoneTranscriber;
+    const txActive = Boolean(phoneTx && phoneTx.active);
+    const txFinished = Boolean(phoneTx && !phoneTx.active && phoneTx.lines);
+    const txCount = phoneTx ? phoneTx.lines : 0;
     box.innerHTML = `
       <div class="ph-card" role="dialog" aria-label="Telefonat mit ${caEscape(label)}">
         <div class="ph-icon ${call.state === 'ringing' ? 'ring' : ''}"><ha-icon icon="mdi:phone-classic"></ha-icon></div>
@@ -9967,6 +10230,7 @@ class ChatAssistantCard extends HTMLElement {
         ${sub ? `<div class="ph-sub">${caEscape(sub)}</div>` : ''}
         ${(call.held || call.remoteHeld) ? `<div class="ph-hold-badge"><ha-icon icon="mdi:pause"></ha-icon> ${call.held ? 'Gehalten' : 'Gegenstelle hält'}</div>` : ''}
         <div class="ph-state">${state || `<span id="phTimer">${caDuration(Math.round((Date.now() - (call.answered || Date.now())) / 1000))}</span>`}</div>
+        ${call.state === 'active' && (txActive || txFinished) ? `<div class="ph-state tx-phone-state">${txActive ? 'Text-Mitschrift aktiv' : 'Text-Mitschrift beendet'} · ${txCount} Satz${txCount === 1 ? '' : 'e'}</div>` : ''}
         ${call.state === 'active' && this._phoneKeypadOpen ? `
           <div class="ph-keys small">${keys.map((k) => `<button class="ph-key" data-dtmf="${k}" aria-label="Taste ${k}">${k}</button>`).join('')}</div>` : ''}
         ${call.state === 'active' && this._phoneTransferOpen ? `
@@ -9983,7 +10247,9 @@ class ChatAssistantCard extends HTMLElement {
             <button class="ph-btn ${call.muted ? 'on' : ''}" id="phMute" aria-pressed="${call.muted}" title="Stumm"><ha-icon icon="${call.muted ? 'mdi:microphone-off' : 'mdi:microphone'}"></ha-icon><span>${call.muted ? 'Stumm' : 'Mikro'}</span></button>
             <button class="ph-btn ${call.held ? 'on' : ''}" id="phHold" aria-pressed="${Boolean(call.held)}" title="${call.held ? 'Fortsetzen' : 'Halten'}"><ha-icon icon="${call.held ? 'mdi:play' : 'mdi:pause'}"></ha-icon><span>${call.held ? 'Weiter' : 'Halten'}</span></button>
             <button class="ph-btn ${this._phoneKeypadOpen ? 'on' : ''}" id="phKeypad" title="Tastatur"><ha-icon icon="mdi:dialpad"></ha-icon><span>Tasten</span></button>
-            ${call.number !== echoTest ? `<button class="ph-btn ${this._phoneTransferOpen ? 'on' : ''}" id="phTransfer" title="An Station weiterleiten"><ha-icon icon="mdi:phone-forward"></ha-icon><span>Weiterleiten</span></button>` : ''}` : ''}
+            ${call.number !== echoTest ? `
+              <button class="ph-btn ${txActive ? 'on' : ''}" id="phTranscript" title="${txActive ? 'Text-Mitschrift beenden' : 'Telefonat als Text mitschreiben'}"><ha-icon icon="mdi:text-box-${txActive ? 'check' : 'outline'}"></ha-icon><span>${txActive ? 'Protokoll an' : txFinished ? 'Beendet' : 'Protokoll'}</span></button>
+              <button class="ph-btn ${this._phoneTransferOpen ? 'on' : ''}" id="phTransfer" title="An Station weiterleiten"><ha-icon icon="mdi:phone-forward"></ha-icon><span>Weiterleiten</span></button>` : ''}` : ''}
           ${call.state === 'ringing' ? `
             <button class="ph-btn accept" id="phAnswer" title="Annehmen"><ha-icon icon="mdi:phone"></ha-icon><span>Annehmen</span></button>` : ''}
           <button class="ph-btn hangup" id="phHangup" title="${call.state === 'ringing' ? 'Ablehnen' : 'Auflegen'}"><ha-icon icon="mdi:phone-hangup"></ha-icon><span>${call.state === 'ringing' ? 'Ablehnen' : 'Auflegen'}</span></button>
@@ -9998,6 +10264,7 @@ class ChatAssistantCard extends HTMLElement {
     on('phMute', () => this._phone.toggleMute());
     on('phHold', () => this._phoneToggleHold());
     on('phKeypad', () => { this._phoneTransferOpen = false; this._phoneKeypadOpen = !this._phoneKeypadOpen; this._renderPhoneOverlay(); });
+    on('phTranscript', () => this._phoneToggleTranscript());
     on('phTransfer', () => { this._phoneKeypadOpen = false; this._phoneTransferOpen = !this._phoneTransferOpen; this._renderPhoneOverlay(); });
     box.querySelectorAll('[data-dtmf]').forEach((b) => { b.onclick = () => this._phone.dtmf(b.dataset.dtmf); });
     box.querySelectorAll('[data-ph-xfer]').forEach((b) => {
@@ -11194,7 +11461,7 @@ class ChatAssistantCard extends HTMLElement {
       const idx = local.findIndex((h) => Math.abs((h.timestamp || 0) - end) < 15000);
       if (idx >= 0) {
         const h = local.splice(idx, 1)[0];
-        return { ...v, id: h.id, recordId: r.id, ownRecord, snapshotUrl: h.snapshotUrl, snapshotData: h.snapshotData, transcriptFile: h.transcriptFile, transcriptPartial: h.transcriptPartial, summary: h.summary };
+        return { ...v, id: h.id, recordId: r.id, ownRecord, snapshotUrl: h.snapshotUrl, snapshotData: h.snapshotData, transcriptFile: r.transcript_file || h.transcriptFile, transcriptLines: r.transcript_lines || h.transcriptLines || 0, transcriptPartial: h.transcriptPartial, summary: h.summary };
       }
       return { ...v, recordId: r.id, ownRecord };
     });
@@ -12598,6 +12865,8 @@ function caCallView(record, me) {
     partners,
     stations: own.map((p) => ({ id: p.id, name: p.name, seconds: p.answered ? Math.max(0, window(p)[1] - window(p)[0]) : 0 })),
     mine: mine.length > 0,
+    transcriptFile: record.transcript_file || null,
+    transcriptLines: record.transcript_lines || 0,
   };
 }
 

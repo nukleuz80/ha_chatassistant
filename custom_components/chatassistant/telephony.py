@@ -97,6 +97,9 @@ class PhoneCall:
     external_uid: str = ""
     transferring_to: str | None = None
     line: str = ""
+    transcript_filename: str = ""
+    transcript_lines: int = 0
+    ended_at: float | None = None
 
     @property
     def label(self) -> str:
@@ -295,6 +298,7 @@ class PhoneManager:
         self._last_fritz_warn: float = 0.0
         self._lines: dict[str, dict[str, Any]] = {}
         self.calls: dict[str, PhoneCall] = {}
+        self._recent_calls: dict[str, PhoneCall] = {}
         # station_id, number, when, line: the card that is about to dial
         self._dialing: list[tuple[str, str, float, str]] = []
         self._pending_transfer: PendingTransfer | None = None
@@ -337,6 +341,7 @@ class PhoneManager:
         self.fritz_error = None
         self._lines.clear()
         self.calls.clear()
+        self._recent_calls.clear()
         self._pending_transfer = None
 
     @property
@@ -755,6 +760,51 @@ class PhoneManager:
             self._manager.push.phone_done(call, missed=status == "missed")
         if call.number != ECHO_TEST:
             self._manager.call_log.add_phone(call, now, status)
+        self._remember_recent(call, now)
+        self._changed()
+
+    def _remember_recent(self, call: PhoneCall, now: float) -> None:
+        """Keep finished calls briefly so browser transcription can beat AMI races."""
+        self._recent_calls = {
+            key: recent
+            for key, recent in self._recent_calls.items()
+            if now - (recent.ended_at or recent.started) < 90
+        }
+        call.ended_at = now
+        self._recent_calls[call.key] = call
+
+    def find_call_for_transcript(
+        self,
+        station_id: str,
+        number: str,
+        direction: str,
+        started: float,
+    ) -> PhoneCall | None:
+        """Resolve the card's call to an active or just-finished Asterisk leg."""
+        candidates = [*self.calls.values(), *self._recent_calls.values()]
+        matching = [
+            call
+            for call in candidates
+            if call.station_id == station_id
+            and call.direction == direction
+            and clean_number(call.number) == clean_number(number)
+            and abs(call.started - started / 1000) < 30
+            and call.answered is not None
+            and call.number != ECHO_TEST
+        ]
+        if not matching:
+            return None
+        return max(matching, key=lambda call: call.started)
+
+    def attach_transcript(
+        self, call: PhoneCall, filename: str, lines: int
+    ) -> None:
+        """Attach a saved transcript to live and completed call state."""
+        call.transcript_filename = filename
+        call.transcript_lines = max(0, int(lines))
+        self._manager.call_log.add_phone_transcript(
+            call.key, filename, call.transcript_lines
+        )
         self._changed()
 
     def _fire(self, action: str, call: PhoneCall, **extra: Any) -> None:

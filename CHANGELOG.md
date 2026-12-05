@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.44.8] - 2026-12-04
+
+### 📝 Opt-In Landline Transcripts
+* **FRITZ!Box & sipgate Calls:** Active telephone calls can be transcribed as text with separate local (`Ich`) and remote (`Gegenstelle`) speaker channels, without showing live captions.
+* **Consent Guard:** Starting a transcript requires a dedicated confirmation dialog, GDPR-oriented notice text, and a suggested spoken consent request.
+* **Private by Default:** No call audio is recorded or stored. Saved text uses the existing transcript retention, protocol tab, AI assistant, permissions, and deletion flow, and is linked to the Asterisk call-log record.
+
+---
+
 ## [2.44.7] - 2026-12-04
 
 ### 📱 Friend menu on iPhone

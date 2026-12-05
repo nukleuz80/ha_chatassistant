@@ -419,6 +419,7 @@ class CallLog:
         answered = call.answered
         record = {
             "id": uuid.uuid4().hex[:12],
+            "phone_call_id": call.key,
             "kind": "phone",
             "direction": call.direction,
             "started": call.started,
@@ -432,10 +433,47 @@ class CallLog:
             "source": "phone",
             "ring_s": round((answered or now) - call.started, 1),
             "talk_s": round(now - answered, 1) if answered is not None else 0,
+            "transcript_file": call.transcript_filename or None,
+            "transcript_lines": call.transcript_lines,
         }
         self._records.insert(0, record)
         self.prune(now)
         self._save()
+
+    def add_phone_transcript(
+        self, call_id: str, filename: str, lines: int
+    ) -> bool:
+        """Link a text transcript to a finished or still-active phone call."""
+        for record in self._records:
+            if record.get("kind") != "phone" or record.get("phone_call_id") != call_id:
+                continue
+            record["transcript_file"] = filename
+            record["transcript_lines"] = max(0, int(lines))
+            self._save()
+            return True
+        return False
+
+    def remove_phone_transcripts(self, filenames: Iterable[str]) -> int:
+        """Drop references to transcript files that were deleted."""
+        gone = set(filenames)
+        changed = 0
+        for record in self._records:
+            if record.get("transcript_file") not in gone:
+                continue
+            record["transcript_file"] = None
+            record["transcript_lines"] = 0
+            changed += 1
+        if changed:
+            self._save()
+        return changed
+
+    def clear_phone_transcripts(self) -> int:
+        """Drop all phone transcript references after a global clear."""
+        return self.remove_phone_transcripts(
+            record["transcript_file"]
+            for record in self._records
+            if record.get("transcript_file")
+        )
 
     def _station_name(self, station_id: str) -> str:
         station = self.stations_lookup(station_id) if self.stations_lookup else None

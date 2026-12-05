@@ -204,6 +204,19 @@ async def test_phone_incoming_push_announce_log(
         ami.event(Event="Newstate", Uniqueid="100.1", Linkedid="100.1", ChannelState="6")
         await _wait(hass, lambda: _phone(hass).calls["100.1"].answered)
         await _wait(hass, lambda: phones.clears("mobile_app_jan_handy"))
+        active = _phone(hass).calls["100.1"]
+        saved = await a.cmd(
+            "chatassistant/phone/transcript/save",
+            station_id="st_a",
+            number=active.number,
+            direction=active.direction,
+            started=active.started * 1000,
+            lines=[
+                {"sender": "Ich", "text": "Guten Tag.", "time": active.started + 1},
+                {"sender": "Gegenstelle", "text": "Hallo!", "time": active.started + 2},
+            ],
+        )
+        assert saved["success"] and saved["result"]["saved"], saved
         ami.event(Event="Hangup", Uniqueid="100.1")
         await _wait(hass, lambda: not _phone(hass).calls)
         assert events[-1] == {"action": "ended", "direction": "in", "number": "0711123",
@@ -212,6 +225,8 @@ async def test_phone_incoming_push_announce_log(
         log = await a.cmd("chatassistant/call_log/list", station_id="st_a")
         record = log["result"]["records"][0]
         assert record["kind"] == "phone" and record["status"] == "answered"
+        assert record["transcript_file"] == saved["result"]["filename"]
+        assert record["transcript_lines"] == 2
         assert {p["id"] for p in record["participants"]} == {"tel:0711123", "st_a"}
 
         # Declined from the push: AMI Hangup with the call's channel

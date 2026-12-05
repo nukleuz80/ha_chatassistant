@@ -13,14 +13,31 @@ Live call captions, automatic messenger voice message transcription, saved call 
   * `off`: Disabled.
 * **Per-card override:** Set `transcription: auto | ha | browser | off` in card YAML.
 
-## 2. Voice Message Transcription
+## 2. Landline Calls as Text (since v2.44.8)
+
+* **Opt-in only:** During an active FRITZ!Box or direct SIP call (including
+  sipgate), the phone overlay shows a **Protocol** button. Recording text starts
+  only after an explicit confirmation.
+* **Consent notice:** The dialog reminds the user to inform the other party and
+  obtain consent, and suggests a short spoken notice. This is a technical
+  privacy hint, not legal advice.
+* **Two speakers, no audio archive:** ChatAssistant processes the local
+  microphone and remote WebRTC audio stream separately through the selected
+  Home Assistant STT engine. Only text lines labelled `Ich` and `Gegenstelle`
+  are stored; Asterisk does not record call audio.
+* **No live captions:** The landline transcript is not displayed over the call.
+  After hang-up it appears in **Protokolle** and links to the landline call log.
+* **Availability limit:** Closing the browser/tab or losing the station
+  connection provides no server-side fallback recording.
+
+## 3. Voice Message Transcription
 
 * Incoming voice messages in **Telegram**, **WhatsApp**, **Signal**, and **Matrix** can be transcribed automatically (configurable under *Configure → Transcription*) and displayed directly beneath the audio player.
 * When auto-transcribe is off, tap **`📝 Text`** on any voice message to transcribe it on demand.
 * Multi-minute voice messages are split and transcribed completely.
 * **Caching & privacy:** Transcripts are cached in `.storage/chatassistant.transcripts` (latest **3000 entries** only) and visible to administrators only.
 
-## 3. Call Transcripts & "Protokolle" Tab (since v2.11.0 / v2.11.51)
+## 4. Call Transcripts & "Protokolle" Tab (since v2.11.0 / v2.11.51)
 
 When **Save call transcripts** is enabled under *Configure → Transcription*:
 * While transcribing, the **Verlauf** (history) button at the top of the call shows everything spoken so far by all participants.
@@ -29,7 +46,7 @@ When **Save call transcripts** is enabled under *Configure → Transcription*:
 * **Export:** Download as plain text (`.txt`), Markdown (`.md`), or WebVTT subtitles (`.vtt`).
 * **Storage:** Saved as text files in `/config/chatassistant/transcripts/` (max **200 files**, oldest auto-pruned) alongside an index in `.storage/chatassistant.call_transcripts`.
 
-## 4. AI Features (Call Summaries & Transcript Assistant)
+## 5. AI Features (Call Summaries & Transcript Assistant)
 
 ### Automatic AI Call Summary (since v1.8)
 
@@ -47,6 +64,6 @@ In the **Protokolle** tab, any saved transcript can be handed directly to an ins
 
 Results can also be downloaded directly.
 
-## 5. Services `chatassistant.transcribe` & `chatassistant.generate_summary`
+## 6. Services `chatassistant.transcribe` & `chatassistant.generate_summary`
 
 You can also transcribe audio files (from `/media`, `/config/www`, or `allowlist_external_dirs`, max **20 MB**) or messenger voice messages and summarize text from automations — see [Services & Events](Services-and-Events) and [Automations & Examples](Automations-and-Examples).

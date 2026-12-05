@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.44.8] - 2026-12-04
+
+### 📝 Festnetz-Protokolle auf Wunsch
+* **FRITZ!Box & sipgate:** Aktive Telefonate lassen sich als Text mit getrennten Sprechern „Ich“ und „Gegenstelle“ mitschreiben, ohne Live-Untertitel im Gespräch einzublenden.
+* **Zustimmungs-Schutz:** Vor dem Start verlangt ein eigener Dialog die Bestätigung, dass die Gegenseite informiert wurde und zugestimmt hat; inklusive vorgeschlagener Ansage.
+* **Standardmäßig privat:** Es wird kein Gesprächsaudio aufgezeichnet oder gespeichert. Der Text nutzt die vorhandene Protokoll-Aufbewahrung, den Protokolle-Reiter, KI-Auswertung, Berechtigungen und Löschung und wird mit dem Asterisk-Anrufverlauf verknüpft.
+
+---
+
 ## [2.44.7] - 2026-12-04
 
 ### 📱 Freundemenü auf dem iPhone

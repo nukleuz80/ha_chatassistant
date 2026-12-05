@@ -9,7 +9,7 @@
 
 [![Im Marketplace öffnen](https://img.shields.io/badge/Marketplace-Repository%20%C3%B6ffnen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Integration hinzufügen](https://img.shields.io/badge/Home%20Assistant-Integration%20hinzuf%C3%BCgen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.44.7-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.44.8-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![Datenschutz](https://img.shields.io/badge/DSGVO-Datenschutzrichtlinie-green.svg?style=flat-square)](PRIVACY_de.md)
 [![Wiki](https://img.shields.io/badge/Doku-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen)
@@ -133,6 +133,7 @@ Zusätzlich sendet ChatAssistant unter *Konfigurieren → 📞 Anrufe, Fernzugri
 ## 🎙️ Transkription, Protokolle & KI
 
 * **Live-Untertitel (nur mit Zustimmung):** Über den Knopf **Mitschreiben (`CC`)** fragt die Karte die Gegenseite. Spracherkennung wahlweise über Home Assistant (`stt.*`, z. B. Whisper oder HA Cloud) oder den Browser (`auto | ha | browser | off`, pro Karte überschreibbar).
+* **Festnetz-Textprotokolle:** Während eines FRITZ!Box- oder direkten SIP-Telefonats (auch sipgate) lässt sich über **Protokoll** eine Mitschrift mit „Ich“ und „Gegenstelle“ einschalten. Zuvor bestätigt der Nutzer, dass die Gegenseite informiert wurde und zugestimmt hat. Audio wird nie gespeichert; der Text folgt bestehender Protokoll-Aufbewahrung und den Berechtigungen des Anrufverlaufs.
 * **Sprachnachrichten abschreiben:** Eingehende Sprachnachrichten in Messengern werden auf Wunsch automatisch abgeschrieben (oder per Tipp auf `📝 Text`) und als Cache in `.storage/chatassistant.transcripts` (max. 3000) vorgehalten.
 * **Reiter „Protokolle“ & KI-Assistent:** Gesprächsprotokolle werden in `/config/chatassistant/transcripts/` gespeichert (max. 200 Dateien), lassen sich als `.txt`, `.md` oder `.vtt` herunterladen und direkt an einen Home-Assistant-Conversation-Agenten übergeben (Zusammenfassung, Aufgaben & Termine, Beschlussprotokoll, englische Übersetzung, eigene Frage).
 * **Automatische KI-Zusammenfassung:** Verpasste Anrufe oder Nachrichten werden über Assist/LLM zusammengefasst, in `sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung` gespeichert und per `chatassistant_ai_summary_ready` gemeldet.
