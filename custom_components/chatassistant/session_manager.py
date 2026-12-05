@@ -13,11 +13,11 @@ import time
 from typing import Any
 
 from homeassistant.components import websocket_api
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 
 from .announce import async_announce, in_quiet_time, render_text
 from .call_log import CallLog
@@ -48,6 +48,13 @@ from .const import (
     CONF_CF_CLIENT_ID,
     CONF_CF_CLIENT_SECRET,
     CONF_CONVERSATION_AGENT,
+    CONF_DOORBELL_CAMERA_ENTITY,
+    CONF_DOORBELL_ENABLED,
+    CONF_DOORBELL_IMAGE_ENTITY,
+    CONF_DOORBELL_RING_ENTITY,
+    CONF_DOORBELL_STREAM,
+    CONF_DOORBELL_TIMEOUT,
+    CONF_DOORBELL_UNLOCK_SCRIPT,
     CONF_ICE_PRIVACY_MODE,
     CONF_MESSENGER_READ_RECEIPTS,
     CONF_MY_EXTRA_URLS,
@@ -93,6 +100,7 @@ from .const import (
     DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
     DEFAULT_ANNOUNCE_TEXT,
     DEFAULT_CALL_LOG_DAYS,
+    DEFAULT_DOORBELL_TIMEOUT,
     DEFAULT_PHONE_AMI_PORT,
     DEFAULT_PHONE_HOST,
     DEFAULT_PHONE_WS_PORT,
@@ -257,6 +265,15 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self._ring_timers: dict[str, CALLBACK_TYPE] = {}
         self._disconnect_timers: dict[str, CALLBACK_TYPE] = {}
         self._asymmetric_poll_task: asyncio.Task | None = None
+        self.doorbell_enabled = False
+        self.doorbell_ring_entity = ""
+        self.doorbell_camera_entity = ""
+        self.doorbell_image_entity = ""
+        self.doorbell_stream = ""
+        self.doorbell_unlock_script = ""
+        self.doorbell_timeout = DEFAULT_DOORBELL_TIMEOUT
+        self._doorbell_unsub: CALLBACK_TYPE | None = None
+        self._doorbell_last_event_id = ""
 
         # Telegram Chat Bridge Config
         self.telegram_enabled: bool = False
@@ -380,6 +397,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.auto_snapshot_on_call = bool(
             options.get(CONF_AUTO_SNAPSHOT_ON_CALL, False)
         )
+        self._configure_doorbell(options)
         self.snapshot_retention_days = max(
             0,
             int(
@@ -466,6 +484,118 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             if self._asymmetric_poll_task and not self._asymmetric_poll_task.done():
                 self._asymmetric_poll_task.cancel()
                 self._asymmetric_poll_task = None
+
+    def _configure_doorbell(self, options: dict[str, Any]) -> None:
+        """Apply doorbell entities and subscribe to one fast state edge."""
+        if self._doorbell_unsub is not None:
+            self._doorbell_unsub()
+            self._doorbell_unsub = None
+        self.doorbell_ring_entity = str(
+            options.get(CONF_DOORBELL_RING_ENTITY) or ""
+        ).strip()
+        self.doorbell_camera_entity = str(
+            options.get(CONF_DOORBELL_CAMERA_ENTITY) or ""
+        ).strip()
+        self.doorbell_image_entity = str(
+            options.get(CONF_DOORBELL_IMAGE_ENTITY) or ""
+        ).strip()
+        self.doorbell_stream = str(options.get(CONF_DOORBELL_STREAM) or "").strip()
+        self.doorbell_unlock_script = str(
+            options.get(CONF_DOORBELL_UNLOCK_SCRIPT) or ""
+        ).strip()
+        self.doorbell_timeout = max(
+            10,
+            min(
+                180,
+                int(
+                    options.get(
+                        CONF_DOORBELL_TIMEOUT, DEFAULT_DOORBELL_TIMEOUT
+                    )
+                    or DEFAULT_DOORBELL_TIMEOUT
+                ),
+            ),
+        )
+        required = (
+            self.doorbell_ring_entity,
+            self.doorbell_camera_entity,
+            self.doorbell_image_entity,
+            self.doorbell_stream,
+            self.doorbell_unlock_script,
+        )
+        self.doorbell_enabled = bool(
+            options.get(CONF_DOORBELL_ENABLED, False) and all(required)
+        )
+        self._doorbell_last_event_id = ""
+        if self.doorbell_enabled:
+            self._doorbell_unsub = async_track_state_change_event(
+                self.hass,
+                [self.doorbell_ring_entity],
+                self._on_doorbell_state,
+            )
+
+    @callback
+    def _on_doorbell_state(self, event: Event) -> None:
+        """Broadcast the exact edge from the local doorbell sensor."""
+        old_state = event.data.get("old_state")
+        new_state = event.data.get("new_state")
+        if new_state is None or new_state.state != "on":
+            return
+        if old_state is not None and old_state.state == "on":
+            return
+        payload = self.doorbell_payload()
+        if payload is None:
+            return
+        if payload["event_id"] == self._doorbell_last_event_id:
+            return
+        self._doorbell_last_event_id = str(payload["event_id"])
+        self.hass.async_create_task(
+            self._async_start_doorbell_stream(),
+            name="chatassistant_doorbell_stream_start",
+        )
+        for station_id in self._local_ids():
+            self.send_to_station(station_id, payload)
+
+    async def _async_start_doorbell_stream(self) -> None:
+        """Wake an Eufy camera in parallel while cards render the poster."""
+        if not self.hass.services.has_service(
+            "eufy_security", "start_p2p_livestream"
+        ):
+            return
+        camera = self.hass.states.get(self.doorbell_camera_entity)
+        if camera is not None and camera.state == "streaming":
+            return
+        try:
+            await self.hass.services.async_call(
+                "eufy_security",
+                "start_p2p_livestream",
+                {},
+                target={"entity_id": self.doorbell_camera_entity},
+                blocking=True,
+            )
+        except HomeAssistantError as err:
+            _LOGGER.warning("Doorbell P2P stream did not start: %s", err)
+
+    def doorbell_payload(self) -> dict[str, Any] | None:
+        """Describe an active or newly fired configured doorbell ring."""
+        if not self.doorbell_enabled:
+            return None
+        state = self.hass.states.get(self.doorbell_ring_entity)
+        if state is None:
+            return None
+        changed = state.last_changed.timestamp()
+        event_id = state.context.id or str(changed)
+        return {
+            "event_type": "doorbell_incoming",
+            "event_id": f"{self.doorbell_ring_entity}:{event_id}",
+            "ring_entity": self.doorbell_ring_entity,
+            "camera_entity": self.doorbell_camera_entity,
+            "image_entity": self.doorbell_image_entity,
+            "stream": self.doorbell_stream,
+            "unlock_script": self.doorbell_unlock_script,
+            "timeout_seconds": self.doorbell_timeout,
+            "ringing": state.state == "on",
+            "ring_changed_at": changed,
+        }
 
     def get_my_nabu_url(self) -> str:
         """Retrieve own Nabu Casa or external URL."""
@@ -3418,6 +3548,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         if self._generic_msg_unsub:
             self._generic_msg_unsub()
             self._generic_msg_unsub = None
+        if self._doorbell_unsub:
+            self._doorbell_unsub()
+            self._doorbell_unsub = None
 
         self._asymmetric_poll_queue.clear()
         self._stations.pop(REMOTE_PARTNER_ID, None)

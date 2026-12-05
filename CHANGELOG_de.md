@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.45.0] - 2026-12-05
+
+### 🔔 Sofortiges Türklingel-Kameraoverlay
+* **State-getriebener Klingel-Event:** Eine lokale Flanke des Klingelsensors wird sofort an jede verbundene ChatAssistant-Station verteilt; eine während des Klingelns wiederverbundene Station erhält den aktuellen Impuls nachgeliefert.
+* **Standbild → Livevideo:** Ereignisbild oder Kamera-Proxy erscheint zuerst; ein inaktiver Eufy-Stream wird parallel beim Klingeln gestartet und go2rtc WebRTC/MSE übernimmt erst nach tatsächlich decodierten Videoframes. Fehler behalten Standbild und sichtbaren Status statt eines leeren Panels.
+* **Sicheres Öffnen:** Eine Bestätigung ruft ein konfiguriertes Dashboard-Skript auf; das rohe Relais bzw. der Shelly-Schalter wird nie an die Karte übergeben. Laufende Haus- und Festnetzanrufe bleiben parallel aktiv.
+
+---
+
 ## [2.44.8] - 2026-12-04
 
 ### 📝 Festnetz-Protokolle auf Wunsch

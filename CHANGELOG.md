@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.45.0] - 2026-12-05
+
+### 🔔 Instant Doorbell Camera Overlay
+* **State-driven doorbell event:** One local ring-entity edge is broadcast immediately to every connected ChatAssistant station, with replay for stations reconnecting during the ring.
+* **Poster → Live Video:** The event image or camera proxy is visible first; an idle Eufy stream is started in parallel and go2rtc WebRTC/MSE takes over only after actual video frames arrive. A failed live player leaves the poster and a visible status instead of a blank panel.
+* **Safe Unlock:** One confirmation calls a configured dashboard-safe `script.*`; the raw relay/switch is never exposed to the card. Running intercom and landline calls continue in parallel.
+
+---
+
 ## [2.44.8] - 2026-12-04
 
 ### 📝 Opt-In Landline Transcripts

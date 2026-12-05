@@ -75,6 +75,7 @@ def _install_stubs() -> None:
         async_call_later=lambda *a, **k: (lambda: None),
         async_track_time_interval=lambda *a, **k: (lambda: None),
         async_track_point_in_utc_time=lambda *a, **k: (lambda: None),
+        async_track_state_change_event=lambda *a, **k: (lambda: None),
     )
     if "aiohttp" not in sys.modules:
         mod("aiohttp", ClientError=OSError, ClientTimeout=lambda **k: None)

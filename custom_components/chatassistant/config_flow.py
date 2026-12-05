@@ -54,6 +54,13 @@ from .const import (
     CONF_CF_CLIENT_ID,
     CONF_CF_CLIENT_SECRET,
     CONF_CONVERSATION_AGENT,
+    CONF_DOORBELL_CAMERA_ENTITY,
+    CONF_DOORBELL_ENABLED,
+    CONF_DOORBELL_IMAGE_ENTITY,
+    CONF_DOORBELL_RING_ENTITY,
+    CONF_DOORBELL_STREAM,
+    CONF_DOORBELL_TIMEOUT,
+    CONF_DOORBELL_UNLOCK_SCRIPT,
     CONF_ICE_PRIVACY_MODE,
     CONF_MATRIX_HOMESERVER,
     CONF_MATRIX_USER,
@@ -123,6 +130,7 @@ from .const import (
     DEFAULT_ANNOUNCE_TEXT,
     DEFAULT_ARCHIVE_RETENTION_DAYS,
     DEFAULT_CALL_LOG_DAYS,
+    DEFAULT_DOORBELL_TIMEOUT,
     DEFAULT_PHONE_AMI_PORT,
     DEFAULT_PHONE_HOST,
     DEFAULT_PHONE_WS_PORT,
@@ -289,6 +297,7 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 "remote",
                 "announce",
                 "push",
+                "doorbell",
                 "transcription",
                 "statistics",
                 "privacy",
@@ -299,6 +308,107 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 "discord",
                 "phone",
             ]
+        )
+
+    async def async_step_doorbell(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Show the doorbell image and live stream on every open station."""
+        current = {**self.config_entry.data, **self.config_entry.options}
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            enabled = bool(user_input[CONF_DOORBELL_ENABLED])
+            values = {
+                CONF_DOORBELL_ENABLED: enabled,
+                CONF_DOORBELL_RING_ENTITY: str(
+                    user_input.get(CONF_DOORBELL_RING_ENTITY) or ""
+                ).strip(),
+                CONF_DOORBELL_CAMERA_ENTITY: str(
+                    user_input.get(CONF_DOORBELL_CAMERA_ENTITY) or ""
+                ).strip(),
+                CONF_DOORBELL_IMAGE_ENTITY: str(
+                    user_input.get(CONF_DOORBELL_IMAGE_ENTITY) or ""
+                ).strip(),
+                CONF_DOORBELL_STREAM: str(
+                    user_input.get(CONF_DOORBELL_STREAM) or ""
+                ).strip(),
+                CONF_DOORBELL_UNLOCK_SCRIPT: str(
+                    user_input.get(CONF_DOORBELL_UNLOCK_SCRIPT) or ""
+                ).strip(),
+                CONF_DOORBELL_TIMEOUT: int(
+                    user_input.get(CONF_DOORBELL_TIMEOUT) or DEFAULT_DOORBELL_TIMEOUT
+                ),
+            }
+            required = (
+                CONF_DOORBELL_RING_ENTITY,
+                CONF_DOORBELL_CAMERA_ENTITY,
+                CONF_DOORBELL_IMAGE_ENTITY,
+                CONF_DOORBELL_STREAM,
+                CONF_DOORBELL_UNLOCK_SCRIPT,
+            )
+            if enabled and any(not values[key] for key in required):
+                errors["base"] = "doorbell_incomplete"
+            if not errors:
+                return self._save(values)
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_DOORBELL_ENABLED,
+                    default=bool(current.get(CONF_DOORBELL_ENABLED, False)),
+                ): bool,
+                vol.Optional(
+                    CONF_DOORBELL_RING_ENTITY,
+                    description={
+                        "suggested_value": current.get(CONF_DOORBELL_RING_ENTITY, "")
+                    },
+                ): EntitySelector(
+                    EntitySelectorConfig(domain="binary_sensor")
+                ),
+                vol.Optional(
+                    CONF_DOORBELL_CAMERA_ENTITY,
+                    description={
+                        "suggested_value": current.get(CONF_DOORBELL_CAMERA_ENTITY, "")
+                    },
+                ): EntitySelector(EntitySelectorConfig(domain="camera")),
+                vol.Optional(
+                    CONF_DOORBELL_IMAGE_ENTITY,
+                    description={
+                        "suggested_value": current.get(CONF_DOORBELL_IMAGE_ENTITY, "")
+                    },
+                ): EntitySelector(EntitySelectorConfig(domain="image")),
+                vol.Optional(
+                    CONF_DOORBELL_STREAM,
+                    default=str(current.get(CONF_DOORBELL_STREAM) or ""),
+                ): str,
+                vol.Optional(
+                    CONF_DOORBELL_UNLOCK_SCRIPT,
+                    description={
+                        "suggested_value": current.get(
+                            CONF_DOORBELL_UNLOCK_SCRIPT, ""
+                        )
+                    },
+                ): EntitySelector(EntitySelectorConfig(domain="script")),
+                vol.Required(
+                    CONF_DOORBELL_TIMEOUT,
+                    default=int(
+                        current.get(
+                            CONF_DOORBELL_TIMEOUT, DEFAULT_DOORBELL_TIMEOUT
+                        )
+                    ),
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=10,
+                        max=180,
+                        step=1,
+                        mode=NumberSelectorMode.BOX,
+                        unit_of_measurement="s",
+                    )
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="doorbell", data_schema=schema, errors=errors
         )
 
     async def async_step_phone(

@@ -188,6 +188,16 @@ TRANSCRIPT_STORE_KEY = "chatassistant.transcripts"
 TRANSCRIPT_STORE_VERSION = 1
 CONF_SAVE_TRANSCRIPTS = "save_transcripts"
 
+# Doorbell camera overlay (v2.45.0)
+CONF_DOORBELL_ENABLED = "doorbell_enabled"
+CONF_DOORBELL_RING_ENTITY = "doorbell_ring_entity"
+CONF_DOORBELL_CAMERA_ENTITY = "doorbell_camera_entity"
+CONF_DOORBELL_IMAGE_ENTITY = "doorbell_image_entity"
+CONF_DOORBELL_STREAM = "doorbell_stream"
+CONF_DOORBELL_UNLOCK_SCRIPT = "doorbell_unlock_script"
+CONF_DOORBELL_TIMEOUT = "doorbell_timeout"
+DEFAULT_DOORBELL_TIMEOUT = 45
+
 # User names next to device names, Echo announcements (v2.13.0)
 CONF_SHOW_USER_NAME = "show_user_name"
 CONF_ANNOUNCE_ECHOS = "announce_echos"

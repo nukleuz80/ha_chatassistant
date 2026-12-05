@@ -27,7 +27,29 @@
           "statistics": "Call log & statistics",
           "privacy": "🛡️ Privacy & data retention",
           "push": "📱 Push to phones (with reply buttons)",
+          "doorbell": "🔔 Doorbell image & live view",
           "phone": "☎️ Landline (FRITZ!Box via the Telefon app)"
+        }
+      },
+      "doorbell": {
+        "title": "Doorbell in ChatAssistant",
+        "description": "A ring sensor opens an immediate poster/live overlay on every connected ChatAssistant station. Live media stays on the local Home Assistant/go2rtc path.",
+        "data": {
+          "doorbell_enabled": "Enable doorbell overlay",
+          "doorbell_ring_entity": "Ring sensor",
+          "doorbell_camera_entity": "Camera entity",
+          "doorbell_image_entity": "Event image entity",
+          "doorbell_stream": "go2rtc stream name",
+          "doorbell_unlock_script": "Unlock script",
+          "doorbell_timeout": "Close overlay automatically after"
+        },
+        "data_description": {
+          "doorbell_ring_entity": "Use the binary sensor that changes to on for a button press.",
+          "doorbell_camera_entity": "Fallback poster source when the event image is not yet fresh.",
+          "doorbell_image_entity": "Last event image; shown before the live stream has its first frame.",
+          "doorbell_stream": "The go2rtc stream key, not an RTSP URL.",
+          "doorbell_unlock_script": "Use a script intended for dashboards, not the raw relay/switch entity.",
+          "doorbell_timeout": "The poster/live overlay remains actionable for this many seconds."
         }
       },
       "remote": {
@@ -341,6 +363,7 @@
       "phone_secret_short": "The secret needs at least 16 characters.",
       "phone_cannot_connect": "The app does not answer at this address and port. Is it running?",
       "phone_invalid_auth": "The app rejects the secret. It must be the same as in the app options.",
+      "doorbell_incomplete": "Enable requires a ring sensor, camera, event image, go2rtc stream, and unlock script.",
       "phonebook_auth": "The FRITZ!Box rejects the user or password for the phone book.",
       "phonebook_failed": "The phone book could not be read: is the address right and TR-064 (Home Network → Network → Network Settings → Allow access for applications) switched on?",
       "phonebook_host_missing": "Enter the FRITZ!Box address.",

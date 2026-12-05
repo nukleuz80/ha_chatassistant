@@ -27,7 +27,29 @@
           "statistics": "Anrufbuch & Statistik",
           "privacy": "🛡️ Datenschutz & Speicherdauer",
           "push": "📱 Push aufs Handy (mit Antwort-Knöpfen)",
+          "doorbell": "🔔 Türklingel-Bild & Liveansicht",
           "phone": "☎️ Festnetz (FRITZ!Box über die App Telefon)"
+        }
+      },
+      "doorbell": {
+        "title": "Türklingel in ChatAssistant",
+        "description": "Ein Klingelsensor öffnet sofort auf jeder verbundenen ChatAssistant-Station ein Standbild-/Live-Overlay. Bild und Video bleiben auf dem lokalen Home-Assistant-/go2rtc-Pfad.",
+        "data": {
+          "doorbell_enabled": "Türklingel-Overlay aktivieren",
+          "doorbell_ring_entity": "Klingelsensor",
+          "doorbell_camera_entity": "Kamera-Entität",
+          "doorbell_image_entity": "Ereignisbild-Entität",
+          "doorbell_stream": "go2rtc-Streamname",
+          "doorbell_unlock_script": "Türöffner-Skript",
+          "doorbell_timeout": "Overlay automatisch schließen nach"
+        },
+        "data_description": {
+          "doorbell_ring_entity": "Verwende den binären Sensor, der beim Klingeln auf on wechselt.",
+          "doorbell_camera_entity": "Fallback als Standbild, solange das Ereignisbild noch nicht frisch ist.",
+          "doorbell_image_entity": "Letztes Ereignisbild; wird vor dem ersten Live-Frame gezeigt.",
+          "doorbell_stream": "Der go2rtc-Streamschlüssel, keine RTSP-URL.",
+          "doorbell_unlock_script": "Ein für Dashboards vorgesehenes Skript, nicht das rohe Relais-/Schalter-Entity.",
+          "doorbell_timeout": "So lange bleibt das Standbild-/Live-Overlay bedienbar."
         }
       },
       "remote": {
@@ -341,6 +363,7 @@
       "phone_secret_short": "Das Geheimnis braucht mindestens 16 Zeichen.",
       "phone_cannot_connect": "Die App antwortet unter dieser Adresse und diesem Port nicht. Läuft sie?",
       "phone_invalid_auth": "Die App lehnt das Geheimnis ab. Es muss dasselbe sein wie in den App-Optionen.",
+      "doorbell_incomplete": "Aktivieren erfordert Klingelsensor, Kamera, Ereignisbild, go2rtc-Stream und Türöffner-Skript.",
       "phonebook_auth": "Die FRITZ!Box lehnt Benutzer oder Kennwort für das Telefonbuch ab.",
       "phonebook_failed": "Das Telefonbuch ließ sich nicht lesen: Stimmt die Adresse und ist TR-064 an (Heimnetz → Netzwerk → Netzwerkeinstellungen → Zugriff für Anwendungen zulassen)?",
       "phonebook_host_missing": "Bitte die FRITZ!Box-Adresse eintragen.",

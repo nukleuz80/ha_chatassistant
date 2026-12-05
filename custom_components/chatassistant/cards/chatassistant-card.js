@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.44.8
+ * Version: 2.45.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.44.8';
+const CA_VERSION = '2.45.0';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -3563,6 +3563,31 @@ function caLoadJsSip(version) {
   return window.__caJsSipLoading;
 }
 
+function caLoadWebRtcCamera() {
+  if (customElements.get('webrtc-camera')) return Promise.resolve();
+  if (window.__caWebRtcLoading) return window.__caWebRtcLoading;
+  window.__caWebRtcLoading = new Promise((resolve, reject) => {
+    const existing = document.querySelector('script[data-ca-webrtc]');
+    if (existing) {
+      existing.addEventListener('load', resolve, { once: true });
+      existing.addEventListener('error', reject, { once: true });
+      return;
+    }
+    const script = document.createElement('script');
+    script.type = 'module';
+    script.dataset.caWebrtc = '1';
+    script.src = '/webrtc/webrtc-camera.js';
+    script.onload = () => (customElements.get('webrtc-camera') ? resolve() : reject(new Error('WebRTC player missing')));
+    script.onerror = () => {
+      window.__caWebRtcLoading = null;
+      script.remove();
+      reject(new Error('WebRTC player not loaded'));
+    };
+    document.head.appendChild(script);
+  });
+  return window.__caWebRtcLoading;
+}
+
 /** Clean what the user typed: digits, +, *, #; spaces, dashes, slashes go. */
 function caPhoneNumber(value) {
   return String(value || '').replace(/[\s\-/().]/g, '');
@@ -3927,6 +3952,7 @@ const CA_SHARED_PROPS = [
   '_iceTimer', '_dndTimer', '_modulesReady',
   '_stations', '_friends', '_friendsLoaded', '_userMutes',
   '_call', '_pendingOffer', '_remoteStream',
+  '_doorbell',
   '_isConference', '_conferenceId', '_confHost', '_isConfHost', '_confPeers',
   '_remoteStreams', '_peerMutes', '_peerMuted', '_peerVolumes', '_peerLocalMuted',
   '_callStartTime', '_callClockTimer', '_activeCallHistoryId',
@@ -4000,6 +4026,7 @@ function caMakeInitialState() {
     _friendsLoaded: false,
     _userMutes: { contacts: {}, chats: {} },
     _call: null,
+    _doorbell: null,
     _pendingOffer: null,
     _remoteStream: null,
     _isConference: false,
@@ -4102,6 +4129,13 @@ class ChatAssistantRuntime {
 
   hasActiveSession() {
     return Boolean(this.state._call || this.state._isConference || (this.state._phone && this.state._phone.call));
+  }
+
+  showDoorbell(event) {
+    if (!event || !event.event_id) return;
+    if (this.state._doorbell && this.state._doorbell.event_id === event.event_id) return;
+    this.state._doorbell = { ...event, received_at: Date.now() };
+    if (this.dock) this.dock.showDoorbell(this.state._doorbell);
   }
 
   uiCards() {
@@ -4312,6 +4346,7 @@ class ChatAssistantRuntime {
       try { if (this.state._audioSynth) this.state._audioSynth.stop(); } catch (_e) {}
       try { if (this.state._transcription) this.state._transcription.stop(); } catch (_e) {}
       try { if (this.state._phoneTranscriber) this.state._phoneTranscriber.stop(); } catch (_e) {}
+      try { if (this.dock) this.dock.closeDoorbell(); } catch (_e) {}
       try { if (this.state._webrtc) this.state._webrtc.close(); } catch (_e) {}
       try { if (this.state._roomClient) this.state._roomClient.disconnect(); } catch (_e) {}
       try { if (this.state._signaling) this.state._signaling.destroy(); } catch (_e) {}
@@ -4426,6 +4461,83 @@ class ChatAssistantDock extends HTMLElement {
         .dock-btn.off { background: rgba(239, 68, 68, 0.25); color: #fca5a5; }
         .dock-btn.accept { background: #10b981; color: #fff; }
         .dock-btn.hangup { background: #ef4444; color: #fff; }
+        .dock-doorbell-layer {
+          pointer-events: auto;
+          position: fixed;
+          inset: 0;
+          z-index: 10002;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 18px;
+          box-sizing: border-box;
+          background: rgba(2, 6, 23, 0.76);
+          backdrop-filter: blur(8px);
+        }
+        .dock-doorbell-layer.compact {
+          pointer-events: none;
+          align-items: flex-end;
+          justify-content: flex-end;
+          padding: 16px;
+          background: transparent;
+          backdrop-filter: none;
+        }
+        .doorbell-panel {
+          pointer-events: auto;
+          width: min(760px, 96vw);
+          overflow: hidden;
+          border: 1px solid rgba(255, 255, 255, 0.18);
+          border-radius: 20px;
+          background: #0f172a;
+          color: #f8fafc;
+          box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+        }
+        .dock-doorbell-layer.compact .doorbell-panel {
+          width: min(360px, calc(100vw - 24px));
+          border-radius: 16px;
+        }
+        .doorbell-head {
+          display: flex; align-items: center; gap: 10px;
+          padding: 12px 14px;
+          background: rgba(255, 255, 255, 0.07);
+        }
+        .doorbell-head ha-icon { --mdc-icon-size: 24px; color: #60a5fa; }
+        .doorbell-title { flex: 1; min-width: 0; font-size: 1rem; font-weight: 700; }
+        .doorbell-clock { color: #cbd5e1; font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+        .doorbell-media {
+          position: relative;
+          aspect-ratio: 4 / 3;
+          overflow: hidden;
+          background: #000;
+        }
+        .doorbell-poster, .doorbell-player {
+          position: absolute; inset: 0; width: 100%; height: 100%;
+        }
+        .doorbell-poster { object-fit: cover; transition: opacity .25s ease; }
+        .doorbell-player { z-index: 1; opacity: 0; transition: opacity .25s ease; }
+        .doorbell-player webrtc-camera { display: block; width: 100%; height: 100%; }
+        .doorbell-media[data-phase="live"] .doorbell-player { opacity: 1; }
+        .doorbell-media[data-phase="live"] .doorbell-poster { opacity: 0; }
+        .doorbell-status {
+          position: absolute; left: 10px; bottom: 10px; z-index: 3;
+          max-width: calc(100% - 20px);
+          padding: 5px 9px; border-radius: 999px;
+          background: rgba(0, 0, 0, 0.68); color: #fff;
+          font-size: 0.75rem; font-weight: 600;
+        }
+        .doorbell-actions {
+          display: flex; align-items: center; justify-content: center; gap: 12px;
+          padding: 14px;
+        }
+        .doorbell-btn {
+          min-height: 48px; border: none; border-radius: 999px;
+          padding: 0 22px; display: inline-flex; align-items: center; justify-content: center;
+          gap: 8px; color: #fff; font: inherit; font-weight: 700; cursor: pointer;
+          --mdc-icon-size: 22px;
+        }
+        .doorbell-btn.open { background: #10b981; }
+        .doorbell-btn.close { background: #ef4444; }
+        .doorbell-btn:disabled { opacity: 0.55; cursor: default; }
         .dock-expanded-backdrop {
           pointer-events: auto;
           position: fixed;
@@ -4467,6 +4579,7 @@ class ChatAssistantDock extends HTMLElement {
       </style>
       <div id="dockEngineSlot"></div>
       <div id="dockAudioSlot"><audio id="caPersistentPhoneAudio" autoplay playsinline></audio><div id="dockCallAudioPool"></div></div>
+      <div id="dockDoorbell" class="dock-doorbell-layer" hidden role="alertdialog" aria-modal="true" aria-label="Türklingel"></div>
       <div class="dock-pip corner-${this._corner}" id="dockPip" hidden role="region" aria-label="Aktives Gespräch"></div>
       <div class="dock-expanded-backdrop" id="dockExpanded" hidden role="dialog" aria-modal="true" aria-label="Gesprächsfenster">
         <div class="dock-expanded-panel">
@@ -4503,6 +4616,221 @@ class ChatAssistantDock extends HTMLElement {
     const pref = caDevicePref('audiooutput');
     if (pref && pref.id && typeof audio.setSinkId === 'function') audio.setSinkId(pref.id).catch(() => {});
     if (audio.srcObject) audio.play().catch(() => {});
+  }
+
+  showDoorbell(event) {
+    if (!event || !event.event_id) return;
+    this.closeDoorbell(false);
+    this._doorbell = { ...event };
+    this._doorbellUnlocking = false;
+    this._doorbellLastFrame = 0;
+    this._renderDoorbell();
+    this._syncDoorbellLayout();
+    this._doorbellPosterTimer = setInterval(() => this._updateDoorbellPoster(), 1800);
+    this._updateDoorbellPoster();
+    caLoadWebRtcCamera()
+      .then(() => this._mountDoorbellPlayer())
+      .catch((err) => {
+        console.warn('[ChatAssistant] Doorbell live player unavailable:', err);
+        this._setDoorbellStatus('Nur Standbild – Livebild nicht verfügbar');
+      });
+    const timeout = Math.max(10, Number(event.timeout_seconds) || 45);
+    this._doorbellTimer = setTimeout(() => this.closeDoorbell(), timeout * 1000);
+    performance.mark?.(`chatassistant-doorbell-overlay-${event.event_id}`);
+  }
+
+  _renderDoorbell() {
+    const layer = this.shadowRoot.getElementById('dockDoorbell');
+    if (!layer || !this._doorbell) return;
+    layer.innerHTML = `
+      <div class="doorbell-panel">
+        <div class="doorbell-head">
+          <ha-icon icon="mdi:doorbell-video"></ha-icon>
+          <span class="doorbell-title">${caEscape(this._doorbellName())}</span>
+          <span class="doorbell-clock">Es klingelt</span>
+        </div>
+        <div class="doorbell-media" data-phase="poster">
+          <img class="doorbell-poster" alt="Türklingel Kamera">
+          <div class="doorbell-player"></div>
+          <span class="doorbell-status">Standbild – Livebild verbindet …</span>
+        </div>
+        <div class="doorbell-actions">
+          <button type="button" class="doorbell-btn open" id="doorbellOpen">
+            <ha-icon icon="mdi:door-open"></ha-icon> Tür öffnen
+          </button>
+          <button type="button" class="doorbell-btn close" id="doorbellClose">
+            <ha-icon icon="mdi:close"></ha-icon> Schließen
+          </button>
+        </div>
+      </div>`;
+    layer.hidden = false;
+    layer.querySelector('#doorbellClose').onclick = () => this.closeDoorbell();
+    layer.querySelector('#doorbellOpen').onclick = () => this._unlockDoorbell();
+  }
+
+  _syncDoorbellLayout() {
+    const layer = this.shadowRoot.getElementById('dockDoorbell');
+    if (!layer || !this._doorbell) return;
+    layer.classList.toggle('compact', Boolean(this._rt && this._rt.hasActiveSession()));
+    layer.setAttribute('aria-modal', this._rt && this._rt.hasActiveSession() ? 'false' : 'true');
+  }
+
+  _doorbellName() {
+    const hass = this._rt && this._rt.state && this._rt.state._hass;
+    const entities = this._doorbell ? [this._doorbell.camera_entity, this._doorbell.image_entity] : [];
+    for (const entity of entities) {
+      const state = hass && hass.states && hass.states[entity];
+      const name = state && state.attributes && state.attributes.friendly_name;
+      if (name) return name;
+    }
+    return 'Türklingel';
+  }
+
+  _doorbellPicture() {
+    const hass = this._rt && this._rt.state && this._rt.state._hass;
+    if (!hass || !this._doorbell) return '';
+    const entities = [this._doorbell.image_entity, this._doorbell.camera_entity];
+    for (const entity of entities) {
+      const state = hass.states && hass.states[entity];
+      if (!state || (
+        entity === this._doorbell.image_entity
+        && ['unknown', 'unavailable'].includes(state.state)
+      )) continue;
+      const path = state && state.attributes && state.attributes.entity_picture;
+      if (path) return hass.hassUrl ? hass.hassUrl(path) : path;
+    }
+    return '';
+  }
+
+  _updateDoorbellPoster() {
+    if (!this._doorbell) return;
+    const img = this.shadowRoot.querySelector('.doorbell-poster');
+    const url = this._doorbellPicture();
+    if (!img || !url) return;
+    img.onerror = () => {
+      const camera = this._doorbell && this._doorbell.camera_entity;
+      const state = camera && this._rt?.state?._hass?.states?.[camera];
+      const path = state && state.attributes && state.attributes.entity_picture;
+      if (!path || img.dataset.cameraFallback === '1') return;
+      img.dataset.cameraFallback = '1';
+      img.src = this._rt.state._hass.hassUrl
+        ? this._rt.state._hass.hassUrl(path)
+        : path;
+    };
+    const sep = url.includes('?') ? '&' : '?';
+    img.src = `${url}${sep}ca=${Date.now()}`;
+  }
+
+  async _mountDoorbellPlayer() {
+    if (!this._doorbell) return;
+    const host = this.shadowRoot.querySelector('.doorbell-player');
+    if (!host) return;
+    host.replaceChildren();
+    const player = document.createElement('webrtc-camera');
+    player.setConfig({
+      url: this._doorbell.stream,
+      mode: 'webrtc,mse',
+      media: 'video',
+      muted: true,
+      background: true,
+      intersection: 0,
+      ui: false,
+    });
+    const hass = this._rt && this._rt.state && this._rt.state._hass;
+    if (hass) player.hass = hass;
+    this._doorbellPlayer = player;
+    host.appendChild(player);
+    this._doorbellStarted = Date.now();
+    player.addEventListener('playing', () => this._doorbellLive(), true);
+    clearInterval(this._doorbellWatch);
+    this._doorbellWatch = setInterval(() => this._watchDoorbellPlayer(), 300);
+  }
+
+  _watchDoorbellPlayer() {
+    if (!this._doorbell || !this._doorbellPlayer) return;
+    const player = this._doorbellPlayer;
+    const video = player.querySelector('video') || (player.shadowRoot && player.shadowRoot.querySelector('video'));
+    const quality = video && video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null;
+    const frameCount = quality && quality.totalVideoFrames ? quality.totalVideoFrames : 0;
+    const current = video && (video.currentTime || 0);
+    if ((frameCount > 0 && frameCount !== this._doorbellLastFrame) || (current > 0.1 && video.readyState >= 2)) {
+      this._doorbellLive();
+      return;
+    }
+    if (Date.now() - (this._doorbellStarted || 0) > 8000) {
+      this._setDoorbellStatus('Livebild noch nicht verfügbar – Standbild bleibt aktiv');
+    }
+  }
+
+  _doorbellLive() {
+    const media = this.shadowRoot.querySelector('.doorbell-media');
+    if (!media || (media.dataset.phase === 'live')) return;
+    const video = this._doorbellPlayer && (
+      this._doorbellPlayer.querySelector('video')
+      || (this._doorbellPlayer.shadowRoot && this._doorbellPlayer.shadowRoot.querySelector('video'))
+    );
+    const quality = video && video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null;
+    if (quality && quality.totalVideoFrames) this._doorbellLastFrame = quality.totalVideoFrames;
+    media.dataset.phase = 'live';
+    this._setDoorbellStatus('Live');
+    performance.mark?.(`chatassistant-doorbell-live-${this._doorbell.event_id}`);
+  }
+
+  _setDoorbellStatus(text) {
+    const status = this.shadowRoot.querySelector('.doorbell-status');
+    if (status) status.textContent = text;
+  }
+
+  async _unlockDoorbell() {
+    if (!this._doorbell || this._doorbellUnlocking) return;
+    const confirmed = await caDialog(this.shadowRoot, {
+      title: 'Tür öffnen?',
+      message: 'Der Türsummer wird jetzt für 5 Sekunden ausgelöst. Öffne nur, wenn die Person am Eingang eindeutig bekannt ist.',
+      confirmText: 'Tür öffnen',
+      cancelText: 'Nicht öffnen',
+      danger: true,
+    });
+    if (!confirmed || !this._doorbell || this._doorbellUnlocking) return;
+    const event = this._doorbell;
+    const hass = this._rt && this._rt.state && this._rt.state._hass;
+    if (!hass || !event.unlock_script) {
+      caToast(this.shadowRoot, 'Türöffner-Skript ist nicht konfiguriert.', 'error');
+      return;
+    }
+    this._doorbellUnlocking = true;
+    const btn = this.shadowRoot.getElementById('doorbellOpen');
+    if (btn) btn.disabled = true;
+    try {
+      await hass.callService('script', 'turn_on', { entity_id: event.unlock_script });
+      caToast(this.shadowRoot, 'Türsummer ausgelöst.', 'success');
+      this._setDoorbellStatus('Türsummer ausgelöst');
+      performance.mark?.(`chatassistant-doorbell-unlock-${event.event_id}`);
+      setTimeout(() => this.closeDoorbell(), 3500);
+    } catch (err) {
+      this._doorbellUnlocking = false;
+      if (btn) btn.disabled = false;
+      caToast(this.shadowRoot, `Türöffner hat nicht reagiert: ${err.message || err}`, 'error', 6500);
+    }
+  }
+
+  closeDoorbell(clearState = true) {
+    clearInterval(this._doorbellPosterTimer);
+    clearInterval(this._doorbellWatch);
+    clearTimeout(this._doorbellTimer);
+    this._doorbellPosterTimer = null;
+    this._doorbellWatch = null;
+    this._doorbellTimer = null;
+    if (this._doorbellPlayer) {
+      this._doorbellPlayer.remove();
+      this._doorbellPlayer = null;
+    }
+    const layer = this.shadowRoot && this.shadowRoot.getElementById('dockDoorbell');
+    if (layer) {
+      layer.hidden = true;
+      layer.replaceChildren();
+    }
+    this._doorbell = null;
+    if (clearState && this._rt) this._rt.state._doorbell = null;
   }
 
   setMode(mode) {
@@ -4639,6 +4967,7 @@ class ChatAssistantDock extends HTMLElement {
   sync() {
     const rt = this._rt;
     if (!rt) return;
+    this._syncDoorbellLayout();
     const pip = this.shadowRoot.getElementById('dockPip');
     const exp = this.shadowRoot.getElementById('dockExpanded');
     const slot = this.shadowRoot.getElementById('dockExpandedSlot');
@@ -5626,6 +5955,13 @@ class ChatAssistantCard extends HTMLElement {
         this._phoneTransferHint = { ...event, expires: Date.now() + 45000 };
         if (event.target_station_id === this._stationId && !this._isDnd && !this._call && !this._isConference) {
           caToast(this.shadowRoot, `Anruf wird von ${event.from_name || 'einer Station'} weitergeleitet …`, 'info', 5000);
+        }
+        break;
+
+      case 'doorbell_incoming':
+        if (this._rt) {
+          this._rt.showDoorbell(event);
+          performance.mark?.(`chatassistant-doorbell-event-${event.event_id}`);
         }
         break;
 

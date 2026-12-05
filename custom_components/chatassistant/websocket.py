@@ -573,6 +573,9 @@ async def ws_subscribe_events(
 
     connection.subscriptions[sub_id] = on_unsubscribe
     connection.send_result(sub_id)
+    doorbell = manager.doorbell_payload()
+    if doorbell is not None and doorbell["ringing"]:
+        manager.send_to_station(station_id, doorbell)
 
 
 @websocket_api.websocket_command(

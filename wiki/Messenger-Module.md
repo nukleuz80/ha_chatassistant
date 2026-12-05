@@ -100,6 +100,28 @@ Discord läuft über einen **eigenen Bot** (Discord verbietet die Automatisierun
 
 ---
 
+## Türklingel direkt in ChatAssistant (seit v2.45.0)
+
+Unter **Konfigurieren → 🔔 Türklingel-Bild & Liveansicht** lassen sich ein
+Klingelsensor, eine Kamera, ein Ereignisbild, der go2rtc-Stream und ein
+Türöffner-Skript auswählen.
+
+* Beim Wechsel des Klingelsensors nach `on` öffnen alle verbundenen lokalen
+  ChatAssistant-Stationen sofort das gleiche Overlay.
+* Das letzte Ereignisbild bzw. der Kamera-Proxy erscheint zuerst; danach schaltet
+  der go2rtc-WebRTC/MSE-Player nach dem ersten wirklich decodierten Frame auf
+  Livevideo um.
+* Bei Eufy-Kameras wird der P2P-Stream beim Klingeln parallel gestartet, wenn
+  die Kamera gerade nicht streamt. So bleibt das Poster sofort sichtbar, während
+  die T8200 durch den Klingelimpuls aufwacht und ihre ersten Liveframes liefert.
+* **Tür öffnen** verlangt genau eine Bestätigung und ruft anschließend nur das
+  konfigurierte `script.*` auf. Das rohe Relais bzw. `switch.*` wird an die Karte
+  nicht weitergegeben.
+* Läuft bereits eine Hauskonferenz oder ein Festnetzgespräch, erscheint die
+  Türklingel kompakt im persistenten Dock; der laufende Anruf bleibt bestehen.
+* Keine zusätzliche Aufnahme und kein externer Push: Poster und Video bleiben
+  auf dem Home-Assistant-/go2rtc-Pfad.
+
 ## Türklingel-Schnappschuss-Bridges (`telegram_bot` & `notify.*`)
 
 Unabhängig von den Chat-Reitern lassen sich unter **Konfigurieren → 📞 Anrufe, Fernzugriff & Benachrichtigungen** automatische Besucherbenachrichtigungen einrichten:
