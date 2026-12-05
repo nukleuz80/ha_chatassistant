@@ -9,7 +9,7 @@
 
 [![Open in the Marketplace](https://img.shields.io/badge/Marketplace-Open%20Repository-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Add Integration](https://img.shields.io/badge/Home%20Assistant-Add%20Integration-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.45.0-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.46.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![Privacy](https://img.shields.io/badge/GDPR-Privacy%20Policy-green.svg?style=flat-square)](PRIVACY.md)
 [![Wiki](https://img.shields.io/badge/Docs-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections)
@@ -124,7 +124,9 @@ Each messenger is an independent, toggleable module with its own tab (visible to
 All modules support **attachments** (up to 15 MB, including Ctrl+V paste), **voice messages** (max 5 min, ffmpeg Opus/AAC + auto-transcription), **replies (`↩`)**, **media gallery** (Media / Documents / Links by month), **search**, and **scheduled messages** (survives restarts with 12h catch-up and 10-min retries).
 
 ### Doorbell Camera Overlay & Snapshot Bridges
-When a configured Home Assistant ring entity changes to `on`, every connected ChatAssistant station opens an immediate camera overlay. It first shows the event image or camera proxy, then switches to the local go2rtc WebRTC/MSE stream after the first decoded frame. A single confirmation can call a configured dashboard-safe unlock script; active intercom or landline calls continue undisturbed in the background.
+ChatAssistant supports multiple doorbell profiles through one universal Home Assistant model: `event.*` or `binary_sensor.*` as the ring trigger, `camera.*` as direct live source, optional `image.*` poster and optional go2rtc override. A guided wizard discovers likely cameras and matching ring entities. Provider adapters are only used for wake-up work; the overlay and UI stay vendor-independent.
+
+When a profile rings, every selected connected station opens an immediate camera overlay. It first shows the event image or camera proxy, then switches to WebRTC/MSE after the first decoded frame. A single confirmation can call the profile's dashboard-safe unlock script; active intercom or landline calls continue undisturbed.
 
 Additionally, under *Configure → 📞 Calls, Remote Access & Notifications*, ChatAssistant can dispatch incoming doorbell snapshots to `telegram_bot` (with interactive inline buttons `[📦 Leave package]`, `[⏳ Coming soon]`, `[🔓 Open door]`, `[🚫 Dismiss]` and bidirectional text replies), `notify.whatsapp`, or `notify.signal`.
 

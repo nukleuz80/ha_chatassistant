@@ -100,25 +100,31 @@ Discord läuft über einen **eigenen Bot** (Discord verbietet die Automatisierun
 
 ---
 
-## Türklingel direkt in ChatAssistant (seit v2.45.0)
+## Türklingel direkt in ChatAssistant (v2.45.0, Mehrfachprofile seit v2.46.0)
 
-Unter **Konfigurieren → 🔔 Türklingel-Bild & Liveansicht** lassen sich ein
-Klingelsensor, eine Kamera, ein Ereignisbild, der go2rtc-Stream und ein
-Türöffner-Skript auswählen.
+Unter **Konfigurieren → 🔔 Türklingel-Bild & Liveansicht** wird je Kamera ein
+eigenes Profil angelegt. Der Assistent schlägt Kameras, passende
+Klingel-Entitäten und Ereignisbilder aus Device-/Entity-Registry mit
+verständlichem Erkennungsgrund vor.
 
-* Beim Wechsel des Klingelsensors nach `on` öffnen alle verbundenen lokalen
-  ChatAssistant-Stationen sofort das gleiche Overlay.
+* Als Klingelsignal sind `event.*` oder `binary_sensor.*` möglich; `event.*`
+  wird bevorzugt. Beim Signal öffnen die ausgewählten verbundenen lokalen
+  ChatAssistant-Stationen sofort das Overlay.
 * Das letzte Ereignisbild bzw. der Kamera-Proxy erscheint zuerst; danach schaltet
   der go2rtc-WebRTC/MSE-Player nach dem ersten wirklich decodierten Frame auf
   Livevideo um.
 * Bei Eufy-Kameras wird der P2P-Stream beim Klingeln parallel gestartet, wenn
   die Kamera gerade nicht streamt. So bleibt das Poster sofort sichtbar, während
   die T8200 durch den Klingelimpuls aufwacht und ihre ersten Liveframes liefert.
+* Die Livequelle ist standardmäßig die Home-Assistant-`camera.*`; go2rtc bleibt
+  als optionaler Advanced-Schnellpfad verfügbar.
 * **Tür öffnen** verlangt genau eine Bestätigung und ruft anschließend nur das
   konfigurierte `script.*` auf. Das rohe Relais bzw. `switch.*` wird an die Karte
   nicht weitergegeben.
 * Läuft bereits eine Hauskonferenz oder ein Festnetzgespräch, erscheint die
   Türklingel kompakt im persistenten Dock; der laufende Anruf bleibt bestehen.
+* Mehrere gleichzeitige Klingeln bleiben getrennt und erscheinen als Profil-Tabs;
+  das Öffnen bleibt immer an die gewählte Türklingel gebunden.
 * Keine zusätzliche Aufnahme und kein externer Push: Poster und Video bleiben
   auf dem Home-Assistant-/go2rtc-Pfad.
 

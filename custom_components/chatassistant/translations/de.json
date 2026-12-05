@@ -32,24 +32,49 @@
         }
       },
       "doorbell": {
-        "title": "Türklingel in ChatAssistant",
-        "description": "Ein Klingelsensor öffnet sofort auf jeder verbundenen ChatAssistant-Station ein Standbild-/Live-Overlay. Bild und Video bleiben auf dem lokalen Home-Assistant-/go2rtc-Pfad.",
+        "title": "Türklingeln in ChatAssistant",
+        "description": "Pro Türklingel wird ein Profil angelegt. ChatAssistant kann Kameras, passende Klingelsignale, Ereignisbilder und Herstellerprofile automatisch vorschlagen.",
         "data": {
-          "doorbell_enabled": "Türklingel-Overlay aktivieren",
-          "doorbell_ring_entity": "Klingelsensor",
-          "doorbell_camera_entity": "Kamera-Entität",
-          "doorbell_image_entity": "Ereignisbild-Entität",
-          "doorbell_stream": "go2rtc-Streamname",
-          "doorbell_unlock_script": "Türöffner-Skript",
-          "doorbell_timeout": "Overlay automatisch schließen nach"
+          "profile_action": "Türklingel zum Einrichten"
+        }
+      },
+      "doorbell_camera": {
+        "title": "Kamera auswählen",
+        "description": "Erkannte Kamerageräte stehen zuerst. Eine Home-Assistant-Kamera kann direkt genutzt werden; go2rtc bleibt ein optionaler Schnellpfad.",
+        "data": {
+          "doorbell_camera_entity": "Kamera"
+        }
+      },
+      "doorbell_edit": {
+        "title": "Türklingel-Profil",
+        "description": "Nur die Fähigkeiten auswählen, die diese Türklingel wirklich hat. Standard ist eine HA-Kamera plus Event- oder Binärsensor als Klingelsignal.",
+        "data": {
+          "enabled": "Profil aktiv",
+          "name": "Name der Türklingel",
+          "adapter": "Herstellerprofil",
+          "trigger_entity": "Klingel-Entität",
+          "trigger_kind": "Klingel-Typ",
+          "trigger_state": "Klingel-Zustand",
+          "trigger_event_type": "Event-Typ",
+          "camera_entity": "Kamera-Entität",
+          "image_entity": "Ereignisbild",
+          "stream": "go2rtc-Streamname (optional)",
+          "prepare_script": "Stream vorbereiten per Skript (optional)",
+          "unlock_script": "Türöffner-Skript (optional)",
+          "timeout_s": "Overlay schließen nach",
+          "target_stations": "Nur diese Stationen (leer = alle offenen Stationen)",
+          "delete": "Dieses Profil löschen"
         },
         "data_description": {
-          "doorbell_ring_entity": "Verwende den binären Sensor, der beim Klingeln auf on wechselt.",
-          "doorbell_camera_entity": "Fallback als Standbild, solange das Ereignisbild noch nicht frisch ist.",
-          "doorbell_image_entity": "Letztes Ereignisbild; wird vor dem ersten Live-Frame gezeigt.",
-          "doorbell_stream": "Der go2rtc-Streamschlüssel, keine RTSP-URL.",
-          "doorbell_unlock_script": "Ein für Dashboards vorgesehenes Skript, nicht das rohe Relais-/Schalter-Entity.",
-          "doorbell_timeout": "So lange bleibt das Standbild-/Live-Overlay bedienbar."
+          "trigger_entity": "Wenn möglich eine Event-Entität wählen. Binärsensoren reagieren auf den gewählten Klingelzustand.",
+          "trigger_event_type": "Exakten Wert aus den event_types der Event-Entität übernehmen; nur für beliebiges Event leer lassen.",
+          "camera_entity": "Universelle Livequelle. Der Player liest direkt die Home-Assistant-Kamera.",
+          "image_entity": "Schnelle Posterquelle. Fallback ist der Kamera-Proxy.",
+          "stream": "Erweiterter go2rtc-Override; für direkte HA-Kamera leer lassen.",
+          "prepare_script": "Optionale Alternative zum Herstelleradapter. Darf den Stream wecken, aber kein Schloss öffnen.",
+          "unlock_script": "Nur ein dashboard-sicheres Skript. Es muss Impulsdauer, Absicherung und Protokollierung selbst enthalten.",
+          "target_stations": "Leer lassen, um alle aktuell verbundenen lokalen Stationen zu erreichen.",
+          "delete": "Nur das Profil wird entfernt; Kamera und Integration bleiben bestehen."
         }
       },
       "remote": {
@@ -363,7 +388,7 @@
       "phone_secret_short": "Das Geheimnis braucht mindestens 16 Zeichen.",
       "phone_cannot_connect": "Die App antwortet unter dieser Adresse und diesem Port nicht. Läuft sie?",
       "phone_invalid_auth": "Die App lehnt das Geheimnis ab. Es muss dasselbe sein wie in den App-Optionen.",
-      "doorbell_incomplete": "Aktivieren erfordert Klingelsensor, Kamera, Ereignisbild, go2rtc-Stream und Türöffner-Skript.",
+      "doorbell_incomplete": "Ein aktives Profil braucht mindestens Name, Klingel-Entität und Kamera. Ereignisbild, go2rtc und Öffnen bleiben optional.",
       "phonebook_auth": "Die FRITZ!Box lehnt Benutzer oder Kennwort für das Telefonbuch ab.",
       "phonebook_failed": "Das Telefonbuch ließ sich nicht lesen: Stimmt die Adresse und ist TR-064 an (Heimnetz → Netzwerk → Netzwerkeinstellungen → Zugriff für Anwendungen zulassen)?",
       "phonebook_host_missing": "Bitte die FRITZ!Box-Adresse eintragen.",

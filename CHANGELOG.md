@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.46.0] - 2026-12-05
+
+### 🔔 Universal Multi-Doorbell Profiles
+* **Any Home Assistant Camera:** Doorbells are now independent profiles using `camera.*` as the default live source, with optional `image.*` poster and optional go2rtc override.
+* **Guided Discovery:** A profile wizard scores cameras, same-device ring entities and event images, prefers `event.*`, and exposes the detected reason instead of silently guessing.
+* **Provider Adapters:** Generic HA support and the Eufy P2P wake adapter are separated from the card. Future integrations only need a small matcher/prepare adapter.
+* **Safe Multi-Ring Runtime:** Concurrent rings keep their own `profile_id`, queue, station target list and unlock script. The legacy v2.45.0 single doorbell migrates automatically.
+
+---
+
 ## [2.45.0] - 2026-12-05
 
 ### 🔔 Instant Doorbell Camera Overlay

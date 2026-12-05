@@ -196,6 +196,7 @@ CONF_DOORBELL_IMAGE_ENTITY = "doorbell_image_entity"
 CONF_DOORBELL_STREAM = "doorbell_stream"
 CONF_DOORBELL_UNLOCK_SCRIPT = "doorbell_unlock_script"
 CONF_DOORBELL_TIMEOUT = "doorbell_timeout"
+CONF_DOORBELL_PROFILES = "doorbell_profiles"
 DEFAULT_DOORBELL_TIMEOUT = 45
 
 # User names next to device names, Echo announcements (v2.13.0)

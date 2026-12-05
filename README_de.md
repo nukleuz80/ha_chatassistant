@@ -9,7 +9,7 @@
 
 [![Im Marketplace öffnen](https://img.shields.io/badge/Marketplace-Repository%20%C3%B6ffnen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Integration hinzufügen](https://img.shields.io/badge/Home%20Assistant-Integration%20hinzuf%C3%BCgen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.45.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.46.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![Datenschutz](https://img.shields.io/badge/DSGVO-Datenschutzrichtlinie-green.svg?style=flat-square)](PRIVACY_de.md)
 [![Wiki](https://img.shields.io/badge/Doku-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen)
@@ -124,7 +124,9 @@ Jeder Messenger ist ein eigenes, einzeln schaltbares Modul mit eigenem Reiter (n
 Alle Module bieten **Dateianhänge** (bis 15 MB, auch Strg+V), **Sprachnachrichten** (max. 5 Min., ffmpeg Opus/AAC + automatische Abschrift), **Antworten (`↩`)**, **Mediengalerie** (Medien / Dokumente / Links nach Monaten), **Suche** und **geplante Nachrichten** (inkl. Neustart-Persistenz, 12h Nachholfenster und 10-Minuten-Wiederholung).
 
 ### Türklingel-Liveoverlay & Schnappschuss-Bridges
-Wechselt ein konfigurierter Klingel-Sensor nach `on`, öffnet jede verbundene ChatAssistant-Station sofort ein Kamera-Overlay. Zuerst erscheint Ereignisbild oder Kamera-Proxy, danach lokal über go2rtc WebRTC/MSE das Livebild nach dem ersten decodierten Frame. Eine einzelne Bestätigung kann ein konfiguriertes, dashboard-sicheres Türöffner-Skript starten; laufende Haus- oder Festnetzanrufe bleiben im Hintergrund weiter aktiv.
+ChatAssistant unterstützt mehrere Türklingelprofile über ein universelles Home-Assistant-Modell: `event.*` oder `binary_sensor.*` als Klingelsignal, `camera.*` direkt als Livequelle, optional `image.*` als Poster und optional ein go2rtc-Override. Ein geführter Assistent erkennt passende Kameras und Klingel-Entitäten. Herstelleradapter kümmern sich ausschließlich um das Aufwecken; Overlay und Bedienung bleiben herstellerunabhängig.
+
+Beim Klingeln öffnet jede ausgewählte verbundene Station sofort das Kamera-Overlay. Zuerst erscheinen Ereignisbild oder Kamera-Proxy, danach übernimmt WebRTC/MSE nach dem ersten decodierten Frame. Eine einzelne Bestätigung kann das profilbezogene, dashboard-sichere Türöffner-Skript starten; laufende Haus- oder Festnetzanrufe bleiben bestehen.
 
 Zusätzlich sendet ChatAssistant unter *Konfigurieren → 📞 Anrufe, Fernzugriff & Benachrichtigungen* bei eingehenden Rufen Besucher-Schnappschüsse an `telegram_bot` (mit Inline-Buttons `[📦 Paket ablegen]`, `[⏳ Gleich da]`, `[🔓 Haustür öffnen]`, `[🚫 Beenden]` und bidirektionalem Text-Rückkanal), `notify.whatsapp` oder `notify.signal`.
 

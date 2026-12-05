@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.46.0] - 2026-12-05
+
+### 🔔 Universelle Mehrfach-Türklingelprofile
+* **Beliebige Home-Assistant-Kamera:** Jede Türklingel wird als eigenes Profil angelegt. `camera.*` ist die direkte Standard-Livequelle, optional ergänzt durch `image.*` als Poster und einen go2rtc-Override.
+* **Geführte Erkennung:** Der Assistent bewertet Kameras, gleiche-Device-Klingelentitäten und Ereignisbilder, bevorzugt `event.*` und zeigt den Erkennungsgrund an statt still zu raten.
+* **Herstelleradapter:** Generische HA-Unterstützung und der Eufy-P2P-Wake-Adapter sind von der Karte getrennt. Neue Integrationen brauchen künftig nur einen kleinen Matcher-/Prepare-Adapter.
+* **Sicherer Mehrfachbetrieb:** Gleichzeitige Klingeln behalten eigene `profile_id`, Warteschlange, Stationsauswahl und Öffner-Skript. Die einzelne v2.45.0-Türklingel wird automatisch migriert.
+
+---
+
 ## [2.45.0] - 2026-12-05
 
 ### 🔔 Sofortiges Türklingel-Kameraoverlay

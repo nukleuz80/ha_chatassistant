@@ -13,13 +13,16 @@ from custom_components.chatassistant.const import (
     CONF_DOORBELL_CAMERA_ENTITY,
     CONF_DOORBELL_ENABLED,
     CONF_DOORBELL_IMAGE_ENTITY,
+    CONF_DOORBELL_PROFILES,
     CONF_DOORBELL_RING_ENTITY,
     CONF_DOORBELL_STREAM,
     CONF_DOORBELL_TIMEOUT,
     CONF_DOORBELL_UNLOCK_SCRIPT,
 )
+from custom_components.chatassistant.doorbell import discovery_candidates
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
 
 DOMAIN = "chatassistant"
@@ -66,10 +69,12 @@ async def test_doorbell_broadcast_replay_and_deduplication(
         elif entity_id:
             starts.append(str(entity_id))
 
-    hass.services.async_register(
-        "eufy_security", "start_p2p_livestream", start_stream
-    )
-    await _setup(hass)
+    hass.services.async_register("eufy_security", "start_p2p_livestream", start_stream)
+    entry = await _setup(hass)
+    migrated = entry.options[CONF_DOORBELL_PROFILES]
+    assert len(migrated) == 1
+    assert migrated[0]["id"] == "doorbell_primary"
+    assert migrated[0]["live"]["camera_entity"] == CAMERA
 
     first = await _card(hass_ws_client, "st_kitchen", "Küche")
     second = await _card(hass_ws_client, "st_hall", "Flur")
@@ -90,6 +95,8 @@ async def test_doorbell_broadcast_replay_and_deduplication(
     assert event["stream"] == "turklingel_eltern"
     assert event["unlock_script"] == UNLOCK
     assert event["timeout_seconds"] == 45
+    assert event["profile_id"] == "doorbell_primary"
+    assert event["adapter"] == "eufy"
 
     # Updating the already-on sensor must not create a duplicate ring.
     hass.states.async_set(RING, "on")
@@ -120,20 +127,35 @@ async def test_doorbell_options_and_frontend_contract(
         flow["flow_id"], {"next_step_id": "doorbell"}
     )
     assert flow["step_id"] == "doorbell"
+    hass.states.async_set(CAMERA, "idle")
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"profile_action": "add"}
+    )
+    assert flow["step_id"] == "doorbell_camera"
+    flow = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {CONF_DOORBELL_CAMERA_ENTITY: CAMERA}
+    )
+    assert flow["step_id"] == "doorbell_edit"
     result = await hass.config_entries.options.async_configure(
         flow["flow_id"],
         {
-            CONF_DOORBELL_ENABLED: True,
-            CONF_DOORBELL_RING_ENTITY: RING,
-            CONF_DOORBELL_CAMERA_ENTITY: CAMERA,
-            CONF_DOORBELL_IMAGE_ENTITY: IMAGE,
-            CONF_DOORBELL_STREAM: "turklingel_eltern",
-            CONF_DOORBELL_UNLOCK_SCRIPT: UNLOCK,
-            CONF_DOORBELL_TIMEOUT: 45,
+            "enabled": True,
+            "name": "Haustür Eltern",
+            "adapter": "eufy",
+            "trigger_entity": RING,
+            "trigger_kind": "binary_sensor",
+            "trigger_state": "on",
+            "camera_entity": CAMERA,
+            "image_entity": IMAGE,
+            "stream": "turklingel_eltern",
+            "unlock_script": UNLOCK,
+            "timeout_s": 45,
         },
     )
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options[CONF_DOORBELL_UNLOCK_SCRIPT] == UNLOCK
+    (profile,) = entry.options[CONF_DOORBELL_PROFILES]
+    assert profile["actions"]["unlock_script"] == UNLOCK
+    assert profile["live"]["camera_entity"] == CAMERA
 
     card = (
         Path(__file__).resolve().parents[2]
@@ -146,4 +168,124 @@ async def test_doorbell_options_and_frontend_contract(
     assert re.search(r"confirmText: 'Tür öffnen'", source)
     assert "caLoadWebRtcCamera" in source
     assert "dock-doorbell-layer.compact" in source
+    assert "entity: this._doorbell.camera_entity" in source
+    assert "doorbell-tab" in source
     assert "switch.tasmota_shelly_tuersummer_mama" not in source
+
+
+async def test_multiple_profiles_ring_independently(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """Two profiles can use different trigger kinds and keep separate identities."""
+    second_ring = "event.side_door_button"
+    hass.states.async_set(RING, "off")
+    hass.states.async_set(CAMERA, "idle")
+    hass.states.async_set(second_ring, "old", {"event_type": "ring"})
+    profiles = [
+        {
+            "id": "front",
+            "enabled": True,
+            "name": "Vordertür",
+            "adapter": "generic",
+            "trigger": {
+                "entity_id": RING,
+                "kind": "binary_sensor",
+                "state": "on",
+                "event_type": "",
+            },
+            "poster": {"image_entity": "", "fallback_camera": CAMERA},
+            "live": {"camera_entity": CAMERA, "go2rtc_stream": ""},
+            "actions": {"prepare_script": "", "unlock_script": ""},
+            "presentation": {"timeout_s": 45, "target_stations": []},
+        },
+        {
+            "id": "side",
+            "enabled": True,
+            "name": "Seiteneingang",
+            "adapter": "generic",
+            "trigger": {
+                "entity_id": second_ring,
+                "kind": "event",
+                "state": "on",
+                "event_type": "ring",
+            },
+            "poster": {"image_entity": "", "fallback_camera": CAMERA},
+            "live": {"camera_entity": CAMERA, "go2rtc_stream": "side_door"},
+            "actions": {"prepare_script": "", "unlock_script": ""},
+            "presentation": {"timeout_s": 45, "target_stations": ["st_kitchen"]},
+        },
+    ]
+    await _setup(hass, **{CONF_DOORBELL_PROFILES: profiles})
+    kitchen = await _card(hass_ws_client, "st_kitchen", "Küche")
+    hall = await _card(hass_ws_client, "st_hall", "Flur")
+
+    hass.states.async_set(RING, "on")
+    hass.states.async_set(second_ring, "new", {"event_type": "ring"})
+    await hass.async_block_till_done()
+    await kitchen.drain()
+    await hall.drain()
+
+    kitchen_rings = kitchen.of("doorbell_incoming")
+    assert {event["profile_id"] for event in kitchen_rings} == {"front", "side"}
+    hall_rings = hall.of("doorbell_incoming")
+    assert [event["profile_id"] for event in hall_rings] == ["front"]
+    assert (
+        next(event for event in kitchen_rings if event["profile_id"] == "side")[
+            "stream"
+        ]
+        == "side_door"
+    )
+
+
+async def test_discovery_prefers_same_device_event_and_image(
+    hass: HomeAssistant,
+) -> None:
+    """The wizard explains same-device Eufy matches instead of guessing silently."""
+    entry = MockConfigEntry(domain=DOMAIN, data={}, options={}, unique_id=DOMAIN)
+    entry.add_to_hass(hass)
+    device_registry = dr.async_get(hass)
+    entity_registry = er.async_get(hass)
+    device = device_registry.async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={("test", "doorbell-1")},
+        manufacturer="Eufy Security",
+        model="T8200",
+    )
+    entity_registry.async_get_or_create(
+        "camera",
+        "eufy_security",
+        "camera-1",
+        suggested_object_id="front_door",
+        config_entry=entry,
+        device_id=device.id,
+        original_name="Front Door",
+    )
+    entity_registry.async_get_or_create(
+        "event",
+        "eufy_security",
+        "ring-1",
+        suggested_object_id="front_door_ring",
+        config_entry=entry,
+        device_id=device.id,
+        original_name="Front Door Ring",
+    )
+    entity_registry.async_get_or_create(
+        "image",
+        "eufy_security",
+        "event-image-1",
+        suggested_object_id="front_door_event_image",
+        config_entry=entry,
+        device_id=device.id,
+        original_name="Front Door Event Image",
+    )
+
+    candidates = discovery_candidates(hass)
+    candidate = next(
+        item for item in candidates if item["camera_entity"] == "camera.front_door"
+    )
+    assert candidate["adapter"] == "eufy"
+    assert candidate["trigger_entity"] == "event.front_door_ring"
+    assert candidate["trigger_kind"] == "event"
+    assert candidate["image_entity"] == "image.front_door_event_image"
+    assert candidate["trigger_reason"] == "same device, doorbell name, event entity"
+    assert candidate["confidence"] > 90

@@ -1,4 +1,5 @@
 """Session manager for ChatAssistant calling logic and remote federation."""
+
 from __future__ import annotations
 
 import asyncio
@@ -13,11 +14,11 @@ import time
 from typing import Any
 
 from homeassistant.components import websocket_api
-from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_call_later, async_track_state_change_event
+from homeassistant.helpers.event import async_call_later
 
 from .announce import async_announce, in_quiet_time, render_text
 from .call_log import CallLog
@@ -48,13 +49,6 @@ from .const import (
     CONF_CF_CLIENT_ID,
     CONF_CF_CLIENT_SECRET,
     CONF_CONVERSATION_AGENT,
-    CONF_DOORBELL_CAMERA_ENTITY,
-    CONF_DOORBELL_ENABLED,
-    CONF_DOORBELL_IMAGE_ENTITY,
-    CONF_DOORBELL_RING_ENTITY,
-    CONF_DOORBELL_STREAM,
-    CONF_DOORBELL_TIMEOUT,
-    CONF_DOORBELL_UNLOCK_SCRIPT,
     CONF_ICE_PRIVACY_MODE,
     CONF_MESSENGER_READ_RECEIPTS,
     CONF_MY_EXTRA_URLS,
@@ -100,7 +94,6 @@ from .const import (
     DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
     DEFAULT_ANNOUNCE_TEXT,
     DEFAULT_CALL_LOG_DAYS,
-    DEFAULT_DOORBELL_TIMEOUT,
     DEFAULT_PHONE_AMI_PORT,
     DEFAULT_PHONE_HOST,
     DEFAULT_PHONE_WS_PORT,
@@ -141,6 +134,7 @@ from .const import (
     STATUS_RINGING,
     TURN_CREDENTIAL_TTL,
 )
+from .doorbell import DoorbellManager, DoorbellProfile
 from .friend_conference import GUEST_CONF_PREFIX, FriendConference, is_virtual
 from .friend_manager import FriendsMixin
 from .friends import FRIEND_STATION_PREFIX, Friend, FriendStore
@@ -181,8 +175,11 @@ TRANSCRIPT_ACTIONS: dict[str, str] = {
 }
 REMOTE_PARTNER_ID = f"{REMOTE_STATION_PREFIX}partner"
 DISCONNECT_GRACE_SECONDS = 5.0
-_MEDIA_LOG_LABEL = {"voice": "🎤 Sprachnachricht", "video": "🎬 Video", "audio": "🎵 Audio"}
-
+_MEDIA_LOG_LABEL = {
+    "voice": "🎤 Sprachnachricht",
+    "video": "🎬 Video",
+    "audio": "🎵 Audio",
+}
 
 
 def turn_rest_credentials(
@@ -265,15 +262,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self._ring_timers: dict[str, CALLBACK_TYPE] = {}
         self._disconnect_timers: dict[str, CALLBACK_TYPE] = {}
         self._asymmetric_poll_task: asyncio.Task | None = None
-        self.doorbell_enabled = False
-        self.doorbell_ring_entity = ""
-        self.doorbell_camera_entity = ""
-        self.doorbell_image_entity = ""
-        self.doorbell_stream = ""
-        self.doorbell_unlock_script = ""
-        self.doorbell_timeout = DEFAULT_DOORBELL_TIMEOUT
-        self._doorbell_unsub: CALLBACK_TYPE | None = None
-        self._doorbell_last_event_id = ""
+        self.doorbells = DoorbellManager(hass, self._deliver_doorbell)
 
         # Telegram Chat Bridge Config
         self.telegram_enabled: bool = False
@@ -341,7 +330,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         """Update federation configuration from Options Flow or entry data."""
         self.remote_enabled = options.get(CONF_REMOTE_ENABLED, False)
         self.remote_name = options.get(CONF_REMOTE_NAME, DEFAULT_REMOTE_NAME)
-        self.remote_provider = options.get(CONF_REMOTE_PROVIDER, DEFAULT_REMOTE_PROVIDER)
+        self.remote_provider = options.get(
+            CONF_REMOTE_PROVIDER, DEFAULT_REMOTE_PROVIDER
+        )
         self.remote_url = (options.get(CONF_REMOTE_URL) or "").strip().rstrip("/")
         self.shared_secret = (options.get(CONF_SHARED_SECRET) or "").strip()
         self.my_nabu_url = (options.get(CONF_MY_NABU_URL) or "").strip().rstrip("/")
@@ -350,7 +341,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.room_name = options.get(CONF_ROOM_NAME, "Kumpel (Raum)")
         self.notify_service = (options.get(CONF_NOTIFY_SERVICE) or "").strip()
         push_targets = options.get(CONF_PUSH_TARGETS)
-        if push_targets is None and self.notify_service.startswith("notify.mobile_app_"):
+        if push_targets is None and self.notify_service.startswith(
+            "notify.mobile_app_"
+        ):
             # Older setups named one phone as notify service: keep it, now with buttons
             push_targets = [self.notify_service]
         replies = options.get(CONF_PUSH_REPLIES)
@@ -361,16 +354,21 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             [PUSH_EVENT_INCOMING, PUSH_EVENT_MISSED]
             if options.get(CONF_PUSH_EVENTS) is None
             else list(options[CONF_PUSH_EVENTS]),
-            list(DEFAULT_PUSH_REPLIES) if replies is None else str(replies).splitlines(),
+            list(DEFAULT_PUSH_REPLIES)
+            if replies is None
+            else str(replies).splitlines(),
         )
         self.show_user_name = bool(options.get(CONF_SHOW_USER_NAME, True))
         for known in self._stations.values():
             known.show_user = self.show_user_name
         echos = options.get(CONF_ANNOUNCE_ECHOS) or []
         self.announce_echos = [echos] if isinstance(echos, str) else list(echos)
-        self.announce_text = str(options.get(CONF_ANNOUNCE_TEXT) or DEFAULT_ANNOUNCE_TEXT).strip()
+        self.announce_text = str(
+            options.get(CONF_ANNOUNCE_TEXT) or DEFAULT_ANNOUNCE_TEXT
+        ).strip()
         self.announce_conference_text = str(
-            options.get(CONF_ANNOUNCE_CONFERENCE_TEXT) or DEFAULT_ANNOUNCE_CONFERENCE_TEXT
+            options.get(CONF_ANNOUNCE_CONFERENCE_TEXT)
+            or DEFAULT_ANNOUNCE_CONFERENCE_TEXT
         ).strip()
         self.announce_quiet_from = options.get(CONF_ANNOUNCE_QUIET_FROM) or None
         self.announce_quiet_to = options.get(CONF_ANNOUNCE_QUIET_TO) or None
@@ -397,7 +395,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.auto_snapshot_on_call = bool(
             options.get(CONF_AUTO_SNAPSHOT_ON_CALL, False)
         )
-        self._configure_doorbell(options)
+        self.doorbells.configure(options)
         self.snapshot_retention_days = max(
             0,
             int(
@@ -433,13 +431,19 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self._setup_telegram_listeners()
 
         self.whatsapp_enabled = options.get(CONF_WHATSAPP_ENABLED, False)
-        self.whatsapp_notify_service = str(options.get(CONF_WHATSAPP_NOTIFY_SERVICE) or "notify.whatsapp").strip()
-        self.whatsapp_recipient = str(options.get(CONF_WHATSAPP_RECIPIENT) or "").strip()
+        self.whatsapp_notify_service = str(
+            options.get(CONF_WHATSAPP_NOTIFY_SERVICE) or "notify.whatsapp"
+        ).strip()
+        self.whatsapp_recipient = str(
+            options.get(CONF_WHATSAPP_RECIPIENT) or ""
+        ).strip()
         self.whatsapp_send_snapshot = options.get(CONF_WHATSAPP_SEND_SNAPSHOT, True)
         self._setup_whatsapp_listeners()
 
         self.signal_enabled = options.get(CONF_SIGNAL_ENABLED, False)
-        self.signal_notify_service = str(options.get(CONF_SIGNAL_NOTIFY_SERVICE) or "notify.signal").strip()
+        self.signal_notify_service = str(
+            options.get(CONF_SIGNAL_NOTIFY_SERVICE) or "notify.signal"
+        ).strip()
         self.signal_recipient = str(options.get(CONF_SIGNAL_RECIPIENT) or "").strip()
         self.signal_send_snapshot = options.get(CONF_SIGNAL_SEND_SNAPSHOT, True)
         self._setup_signal_listeners()
@@ -464,7 +468,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             int(options.get(CONF_CALL_LOG_DAYS, DEFAULT_CALL_LOG_DAYS) or 0),
             str(options.get(CONF_CALL_LOG_VISIBILITY) or "own"),
         )
-        self.conversation_agent = str(options.get(CONF_CONVERSATION_AGENT) or "conversation.home_assistant").strip()
+        self.conversation_agent = str(
+            options.get(CONF_CONVERSATION_AGENT) or "conversation.home_assistant"
+        ).strip()
         self.ai_prompt = str(options.get(CONF_AI_PROMPT) or DEFAULT_AI_PROMPT).strip()
         if self.ai_prompt == LEGACY_AI_PROMPT.strip():
             self.ai_prompt = DEFAULT_AI_PROMPT
@@ -474,7 +480,12 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             self.hass.async_create_task(self.async_ping_remote())
 
         # Manage asymmetric reverse background polling loop
-        if self.asymmetric_reverse and self.remote_enabled and self.remote_url and self.shared_secret:
+        if (
+            self.asymmetric_reverse
+            and self.remote_enabled
+            and self.remote_url
+            and self.shared_secret
+        ):
             if not self._asymmetric_poll_task or self._asymmetric_poll_task.done():
                 self._asymmetric_poll_task = self.hass.async_create_background_task(
                     self._async_asymmetric_poll_loop(),
@@ -485,117 +496,20 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 self._asymmetric_poll_task.cancel()
                 self._asymmetric_poll_task = None
 
-    def _configure_doorbell(self, options: dict[str, Any]) -> None:
-        """Apply doorbell entities and subscribe to one fast state edge."""
-        if self._doorbell_unsub is not None:
-            self._doorbell_unsub()
-            self._doorbell_unsub = None
-        self.doorbell_ring_entity = str(
-            options.get(CONF_DOORBELL_RING_ENTITY) or ""
-        ).strip()
-        self.doorbell_camera_entity = str(
-            options.get(CONF_DOORBELL_CAMERA_ENTITY) or ""
-        ).strip()
-        self.doorbell_image_entity = str(
-            options.get(CONF_DOORBELL_IMAGE_ENTITY) or ""
-        ).strip()
-        self.doorbell_stream = str(options.get(CONF_DOORBELL_STREAM) or "").strip()
-        self.doorbell_unlock_script = str(
-            options.get(CONF_DOORBELL_UNLOCK_SCRIPT) or ""
-        ).strip()
-        self.doorbell_timeout = max(
-            10,
-            min(
-                180,
-                int(
-                    options.get(
-                        CONF_DOORBELL_TIMEOUT, DEFAULT_DOORBELL_TIMEOUT
-                    )
-                    or DEFAULT_DOORBELL_TIMEOUT
-                ),
-            ),
-        )
-        required = (
-            self.doorbell_ring_entity,
-            self.doorbell_camera_entity,
-            self.doorbell_image_entity,
-            self.doorbell_stream,
-            self.doorbell_unlock_script,
-        )
-        self.doorbell_enabled = bool(
-            options.get(CONF_DOORBELL_ENABLED, False) and all(required)
-        )
-        self._doorbell_last_event_id = ""
-        if self.doorbell_enabled:
-            self._doorbell_unsub = async_track_state_change_event(
-                self.hass,
-                [self.doorbell_ring_entity],
-                self._on_doorbell_state,
-            )
-
     @callback
-    def _on_doorbell_state(self, event: Event) -> None:
-        """Broadcast the exact edge from the local doorbell sensor."""
-        old_state = event.data.get("old_state")
-        new_state = event.data.get("new_state")
-        if new_state is None or new_state.state != "on":
-            return
-        if old_state is not None and old_state.state == "on":
-            return
-        payload = self.doorbell_payload()
-        if payload is None:
-            return
-        if payload["event_id"] == self._doorbell_last_event_id:
-            return
-        self._doorbell_last_event_id = str(payload["event_id"])
-        self.hass.async_create_task(
-            self._async_start_doorbell_stream(),
-            name="chatassistant_doorbell_stream_start",
-        )
+    def _deliver_doorbell(
+        self, profile: DoorbellProfile, payload: dict[str, Any]
+    ) -> None:
+        """Send one profile event to all allowed open stations."""
+        targets = set(profile.target_stations)
         for station_id in self._local_ids():
+            if targets and station_id not in targets:
+                continue
             self.send_to_station(station_id, payload)
 
-    async def _async_start_doorbell_stream(self) -> None:
-        """Wake an Eufy camera in parallel while cards render the poster."""
-        if not self.hass.services.has_service(
-            "eufy_security", "start_p2p_livestream"
-        ):
-            return
-        camera = self.hass.states.get(self.doorbell_camera_entity)
-        if camera is not None and camera.state == "streaming":
-            return
-        try:
-            await self.hass.services.async_call(
-                "eufy_security",
-                "start_p2p_livestream",
-                {},
-                target={"entity_id": self.doorbell_camera_entity},
-                blocking=True,
-            )
-        except HomeAssistantError as err:
-            _LOGGER.warning("Doorbell P2P stream did not start: %s", err)
-
-    def doorbell_payload(self) -> dict[str, Any] | None:
-        """Describe an active or newly fired configured doorbell ring."""
-        if not self.doorbell_enabled:
-            return None
-        state = self.hass.states.get(self.doorbell_ring_entity)
-        if state is None:
-            return None
-        changed = state.last_changed.timestamp()
-        event_id = state.context.id or str(changed)
-        return {
-            "event_type": "doorbell_incoming",
-            "event_id": f"{self.doorbell_ring_entity}:{event_id}",
-            "ring_entity": self.doorbell_ring_entity,
-            "camera_entity": self.doorbell_camera_entity,
-            "image_entity": self.doorbell_image_entity,
-            "stream": self.doorbell_stream,
-            "unlock_script": self.doorbell_unlock_script,
-            "timeout_seconds": self.doorbell_timeout,
-            "ringing": state.state == "on",
-            "ring_changed_at": changed,
-        }
+    def doorbell_payloads(self, station_id: str | None = None) -> list[dict[str, Any]]:
+        """Replay each configured ring that is still actionable."""
+        return self.doorbells.active_payloads(station_id)
 
     def get_my_nabu_url(self) -> str:
         """Retrieve own Nabu Casa or external URL."""
@@ -768,7 +682,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         async def _run() -> None:
             # Answered or declined in the meantime: stay quiet
             session = self._sessions.get(session_id) if session_id else None
-            if session_id is not None and (session is None or session.state != STATUS_RINGING):
+            if session_id is not None and (
+                session is None or session.state != STATUS_RINGING
+            ):
                 return
             await async_announce(self.hass, self.announce_echos, message)
 
@@ -788,7 +704,15 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             if callee_id == "all"
             else {callee_id}
         )
-        target_label = "Rundumruf" if callee_id == "all" else (self._stations[callee_id].label if callee_id in self._stations else callee_id)
+        target_label = (
+            "Rundumruf"
+            if callee_id == "all"
+            else (
+                self._stations[callee_id].label
+                if callee_id in self._stations
+                else callee_id
+            )
+        )
         try:
             await self.hass.services.async_call(
                 domain,
@@ -806,15 +730,24 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                         "url": "/chatassistant/home",
                         **(SILENT_PUSH if self.quiet.all_quiet(quiet_ids) else {}),
                         "actions": [
-                            {"action": "open_call", "title": "📹 Anruf öffnen", "uri": "/chatassistant/home"},
-                            {"action": "quick_reply_package", "title": "📦 Paket ablegen"},
+                            {
+                                "action": "open_call",
+                                "title": "📹 Anruf öffnen",
+                                "uri": "/chatassistant/home",
+                            },
+                            {
+                                "action": "quick_reply_package",
+                                "title": "📦 Paket ablegen",
+                            },
                             {"action": "reject_call", "title": "🚫 Ablehnen"},
                         ],
                     },
                 },
             )
         except Exception as err:
-            _LOGGER.warning("Could not send push notification via %s: %s", self.notify_service, err)
+            _LOGGER.warning(
+                "Could not send push notification via %s: %s", self.notify_service, err
+            )
 
     async def async_clear_push_notification(self, session_id: str) -> None:
         """Clear active call notification from mobile device."""
@@ -857,7 +790,11 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             if "{transcript}" in self.ai_prompt
             else f"{self.ai_prompt}\n\n{transcript}"
         )
-        if self.conversation_agent in ("", "homeassistant", "conversation.home_assistant"):
+        if self.conversation_agent in (
+            "",
+            "homeassistant",
+            "conversation.home_assistant",
+        ):
             # The built-in agent only knows device commands and answers
             # "Kein Bereich mit dem Namen …"; better no summary than that
             if not self._warned_builtin_agent:
@@ -922,8 +859,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     others = [
                         other.label
                         for pid in (station_ids or ())
-                        if pid != sid
-                        and (other := self.get_station(pid)) is not None
+                        if pid != sid and (other := self.get_station(pid)) is not None
                     ]
                     self.send_to_station(
                         station.station_id,
@@ -1070,9 +1006,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             station = self._stations[station_id]
             if connection is not None and station.connection is not connection:
                 return
-            if (
-                not immediate
-                and (station.conference_id is not None or station.current_peer_id is not None)
+            if not immediate and (
+                station.conference_id is not None or station.current_peer_id is not None
             ):
                 # Short grace window lets mobile/Wi-Fi switches or HA WS reconnects
                 # resume the open call or conference seamlessly (v2.36.0).
@@ -1194,7 +1129,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             if remaining_count and self.save_transcripts:
                 # Whoever leaves early gets what was said so far; the others
                 # keep going and everyone gets the whole one at the end
-                entries = list(self._session_transcripts.get(f"conf:{conference_id}", []))
+                entries = list(
+                    self._session_transcripts.get(f"conf:{conference_id}", [])
+                )
                 if entries:
                     self.hass.async_create_task(
                         self._async_save_transcript(
@@ -1207,7 +1144,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                         )
                     )
 
-            self.fconf.host_participant_left(conference_id, station_id, remaining_count == 0)
+            self.fconf.host_participant_left(
+                conference_id, station_id, remaining_count == 0
+            )
             if remaining_count == 0:
                 del self._conferences[conference_id]
                 self._conference_hosts.pop(conference_id, None)
@@ -1376,13 +1315,20 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.push.observe()
         by_user: dict[str | None, list[dict[str, Any]]] = {}
         for station in self._stations.values():
-            if not station.is_remote and station.subscription_id is not None and station.connection:
+            if (
+                not station.is_remote
+                and station.subscription_id is not None
+                and station.connection
+            ):
                 if station.user_id not in by_user:
                     by_user[station.user_id] = self.list_stations(station.user_id)
                 station.connection.send_message(
                     websocket_api.event_message(
                         station.subscription_id,
-                        {"event_type": "stations_updated", "stations": by_user[station.user_id]},
+                        {
+                            "event_type": "stations_updated",
+                            "stations": by_user[station.user_id],
+                        },
                     )
                 )
 
@@ -1405,7 +1351,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             "timestamp": timestamp,
         }
         if media:
-            found = await self.hass.async_add_executor_job(find_media, self.hass, media["id"])
+            found = await self.hass.async_add_executor_job(
+                find_media, self.hass, media["id"]
+            )
             if found is None or found[1].size > CALL_MEDIA_REMOTE_MAX_BYTES:
                 _LOGGER.warning("Call media too large or gone, not sent to the partner")
                 return
@@ -1494,7 +1442,11 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 if resp.status == 200:
                     return await resp.json()
                 if resp.status == 401:
-                    log("Remote signal '%s' to %s was refused (401)", action, masked_target)
+                    log(
+                        "Remote signal '%s' to %s was refused (401)",
+                        action,
+                        masked_target,
+                    )
                     return {"status": "unauthorized"}
                 log(
                     "Remote signal '%s' to %s returned HTTP %d",
@@ -1583,7 +1535,11 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         caller = self.get_station(caller_id)
         if is_virtual(callee_id):
             ok = self.fconf.send_signal(caller_id, callee_id, "offer", {"sdp": sdp})
-            return (True, f"conf_{caller_id}_{callee_id}") if ok else (False, "Gast nicht erreichbar.")
+            return (
+                (True, f"conf_{caller_id}_{callee_id}")
+                if ok
+                else (False, "Gast nicht erreichbar.")
+            )
 
         if callee_id == "all":
             idle_stations = [
@@ -1636,12 +1592,18 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             )
             if self.push.enabled:
                 self.push.incoming_call(
-                    caller_id, caller.label if caller else caller_id, "Rundumruf", call_mode
+                    caller_id,
+                    caller.label if caller else caller_id,
+                    "Rundumruf",
+                    call_mode,
                 )
             elif self.notify_service:
                 self.hass.async_create_task(
                     self.async_send_push_notification(
-                        caller.label if caller else caller_id, "all", session_id, call_mode
+                        caller.label if caller else caller_id,
+                        "all",
+                        session_id,
+                        call_mode,
                     )
                 )
             self.announce_call(
@@ -1677,7 +1639,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             eff_callee = self.presence.effective(callee.station_id)
             if eff_callee == PRESENCE_INVISIBLE:
                 return False, f"Zielstation '{callee_id}' ist nicht erreichbar."
-            if eff_callee == PRESENCE_AWAY and self.away_behavior == AWAY_BEHAVIOR_REJECT:
+            if (
+                eff_callee == PRESENCE_AWAY
+                and self.away_behavior == AWAY_BEHAVIOR_REJECT
+            ):
                 return False, f"Zielstation '{callee_id}' ist derzeit abwesend."
         if not is_conference and callee.status != STATUS_IDLE:
             return False, f"Zielstation '{callee_id}' ist momentan besetzt."
@@ -1742,7 +1707,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         elif self.notify_service:
             self.hass.async_create_task(
                 self.async_send_push_notification(
-                    caller.label if caller else caller_id, callee_id, session_id, call_mode
+                    caller.label if caller else caller_id,
+                    callee_id,
+                    session_id,
+                    call_mode,
                 )
             )
         if not callee.is_remote:
@@ -1946,12 +1914,16 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             self.broadcast_station_list()
             return
 
-        if caller and caller.is_remote and any(
-            s.station_id != callee_id
-            and not s.is_remote
-            and s.current_peer_id == caller_id
-            and s.status == STATUS_RINGING
-            for s in self._stations.values()
+        if (
+            caller
+            and caller.is_remote
+            and any(
+                s.station_id != callee_id
+                and not s.is_remote
+                and s.current_peer_id == caller_id
+                and s.status == STATUS_RINGING
+                for s in self._stations.values()
+            )
         ):
             # Partner call still rings elsewhere: only this station declines
             if callee and callee.current_peer_id == caller_id:
@@ -2425,7 +2397,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
     ) -> None:
         """Forward an ICE candidate to peer (local or remote)."""
         if is_virtual(target_id):
-            self.fconf.send_signal(sender_id, target_id, "ice", {"candidate": candidate})
+            self.fconf.send_signal(
+                sender_id, target_id, "ice", {"candidate": candidate}
+            )
             return
         if target_id == "all":
             sender = self.get_station(sender_id)
@@ -2481,10 +2455,14 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             conf_id = sender_station.conference_id
             # Guests from other homes get text and photos; uploaded videos and
             # voice messages stay on this Home Assistant (v2.18.0)
-            note = text or ("📎 Video oder Sprachnachricht (nur im Haus abrufbar)" if media else "")
+            note = text or (
+                "📎 Video oder Sprachnachricht (nur im Haus abrufbar)" if media else ""
+            )
             if note or image:
                 self.fconf.relay_out(
-                    sender_id, "conf_chat", {"text": note, "image": image, "timestamp": timestamp}
+                    sender_id,
+                    "conf_chat",
+                    {"text": note, "image": image, "timestamp": timestamp},
                 )
             for peer_id in self._conferences.get(conf_id, set()):
                 if peer_id != sender_id:
@@ -2550,7 +2528,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             if self._in_call(sender_id):
                 self._session_transcripts.setdefault(
                     self._transcript_key(sender_id, target_id), []
-                ).append({"sender": sender_name, "text": text_for_log, "time": time.time()})
+                ).append(
+                    {"sender": sender_name, "text": text_for_log, "time": time.time()}
+                )
         if text and self._in_call(sender_id):
             pair_key = self._transcript_key(sender_id, target_id)
             if pair_key not in self._session_transcripts:
@@ -2757,14 +2737,19 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 },
             )
 
-    async def _async_store_remote_media(self, media: Any) -> dict[str, Any] | str | None:
+    async def _async_store_remote_media(
+        self, media: Any
+    ) -> dict[str, Any] | str | None:
         """Save a file the partner sent inline; "bad" if it does not check out."""
         if media is None:
             return None
         if not isinstance(media, dict) or media.get("kind") not in CALL_MEDIA_KINDS:
             return "bad"
         raw = media.get("data")
-        if not isinstance(raw, str) or len(raw) > CALL_MEDIA_REMOTE_MAX_BYTES * 4 // 3 + 8:
+        if (
+            not isinstance(raw, str)
+            or len(raw) > CALL_MEDIA_REMOTE_MAX_BYTES * 4 // 3 + 8
+        ):
             return "bad"
         try:
             data = base64.b64decode(raw, validate=True)
@@ -2866,22 +2851,31 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     self.async_send_to_remote(
                         "call_reject",
                         {"callee_id": rid, "reason": "offline"},
-                        target_url=remote_station.remote_url if remote_station else None,
+                        target_url=remote_station.remote_url
+                        if remote_station
+                        else None,
                     )
                 )
                 return {"status": "offline", "session_id": session_id}
-            if ext_presence == PRESENCE_AWAY and self.away_behavior == AWAY_BEHAVIOR_REJECT:
+            if (
+                ext_presence == PRESENCE_AWAY
+                and self.away_behavior == AWAY_BEHAVIOR_REJECT
+            ):
                 self.hass.async_create_task(
                     self.async_send_to_remote(
                         "call_reject",
                         {"callee_id": rid, "reason": "away"},
-                        target_url=remote_station.remote_url if remote_station else None,
+                        target_url=remote_station.remote_url
+                        if remote_station
+                        else None,
                     )
                 )
                 return {"status": "away", "session_id": session_id}
 
             # A friend shows with the name saved here, not the one it sends
-            caller_name = partner_name if friend else data.get("caller_name", self.remote_name)
+            caller_name = (
+                partner_name if friend else data.get("caller_name", self.remote_name)
+            )
             if not isinstance(caller_name, str):
                 caller_name = self.remote_name
             caller_name = caller_name[:80]
@@ -2896,7 +2890,11 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 if station.subscription_id is not None
                 and self._station_accepts_incoming(station)
                 # A personal friend rings only its owner's devices
-                and (friend is None or friend.owner is None or station.user_id == friend.owner)
+                and (
+                    friend is None
+                    or friend.owner is None
+                    or station.user_id == friend.owner
+                )
             ]
             if not targets:
                 # Tell the caller right away (also works in polling mode)
@@ -2904,7 +2902,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     self.async_send_to_remote(
                         "call_reject",
                         {"callee_id": rid, "reason": "busy"},
-                        target_url=remote_station.remote_url if remote_station else None,
+                        target_url=remote_station.remote_url
+                        if remote_station
+                        else None,
                     )
                 )
                 return {"status": "busy", "session_id": session_id}
@@ -3206,7 +3206,11 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     urls_text = " ".join(str(u) for u in urls).lower()
                 else:
                     urls_text = str(urls).lower()
-                if "turn:" in urls_text or "turns:" in urls_text or entry.get("credential"):
+                if (
+                    "turn:" in urls_text
+                    or "turns:" in urls_text
+                    or entry.get("credential")
+                ):
                     servers.append(entry)
             return servers
 
@@ -3223,7 +3227,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         # Default (ICE_PRIVACY_NO_GOOGLE): omit Google STUN, keep HA relays & Cloudflare STUN
         for entry in ha_servers:
             urls = entry.get("urls", "")
-            urls_text = " ".join(str(u) for u in urls) if isinstance(urls, list) else str(urls)
+            urls_text = (
+                " ".join(str(u) for u in urls) if isinstance(urls, list) else str(urls)
+            )
             if "stun.l.google.com" in urls_text.lower():
                 continue
             servers.append(entry)
@@ -3271,11 +3277,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         """Return a sanitized overview of active data flows, providers and retention."""
         friends_list = list(self.friends.friends.values())
         providers = sorted(
-            {
-                prov
-                for f in friends_list
-                if (prov := f.public().get("provider"))
-            }
+            {prov for f in friends_list if (prov := f.public().get("provider"))}
         )
         if (
             self.remote_enabled
@@ -3338,7 +3340,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 "anonymize_notifications": self.anonymize_notifications,
                 "messenger_send_read_receipts": self.messenger_send_read_receipts,
                 "messenger_archive_enabled": bool(
-                    (hub := self.hass.data.get(DOMAIN, {}).get("messenger_hub")) and hub.archive.enabled
+                    (hub := self.hass.data.get(DOMAIN, {}).get("messenger_hub"))
+                    and hub.archive.enabled
                 ),
                 "archive_retention_days": hub.archive.retention_days if hub else 0,
             },
@@ -3411,8 +3414,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         local_stations = [
             s
             for s in self._stations.values()
-            if not s.is_remote
-            and not s.station_id.startswith(FRIEND_STATION_PREFIX)
+            if not s.is_remote and not s.station_id.startswith(FRIEND_STATION_PREFIX)
         ]
         status_counts: dict[str, int] = {}
         for station in local_stations:
@@ -3481,7 +3483,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 "friend_count": len(friends_list),
                 "friends_by_provider": provider_counts,
                 "friends_by_visibility": visibility_counts,
-                "call_log_records": len(self.call_log.records(None, None, is_admin=True)),
+                "call_log_records": len(
+                    self.call_log.records(None, None, is_admin=True)
+                ),
             },
             "messenger_modules": messenger_modules,
             "phone_landline": {
@@ -3539,7 +3543,11 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         await self.phone.async_stop()
         self.fconf.async_unload()
 
-        for unsub in (*self._telegram_unsub, *self._whatsapp_unsub, *self._signal_unsub):
+        for unsub in (
+            *self._telegram_unsub,
+            *self._whatsapp_unsub,
+            *self._signal_unsub,
+        ):
             unsub()
         self._telegram_unsub.clear()
         self._whatsapp_unsub.clear()
@@ -3548,16 +3556,16 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         if self._generic_msg_unsub:
             self._generic_msg_unsub()
             self._generic_msg_unsub = None
-        if self._doorbell_unsub:
-            self._doorbell_unsub()
-            self._doorbell_unsub = None
+        self.doorbells.async_stop()
 
         self._asymmetric_poll_queue.clear()
         self._stations.pop(REMOTE_PARTNER_ID, None)
         if self._friend_ping_unsub:
             self._friend_ping_unsub()
             self._friend_ping_unsub = None
-        for station_id in [sid for sid in self._stations if sid.startswith(FRIEND_STATION_PREFIX)]:
+        for station_id in [
+            sid for sid in self._stations if sid.startswith(FRIEND_STATION_PREFIX)
+        ]:
             self._stations.pop(station_id, None)
         for unsub in self._ring_timers.values():
             unsub()

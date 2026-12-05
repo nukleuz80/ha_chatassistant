@@ -100,22 +100,27 @@ Discord runs through a **bot of your own** (Discord forbids automating user acco
 
 ---
 
-## Doorbell Directly in ChatAssistant (since v2.45.0)
+## Doorbell Directly in ChatAssistant (v2.45.0, multi-profile since v2.46.0)
 
-Under **Configure → 🔔 Doorbell image & live view**, select a ring sensor,
-camera, event image, go2rtc stream, and unlock script.
+Under **Configure → 🔔 Doorbell image & live view**, create one profile per
+camera. The wizard suggests cameras, ring entities and event images from the
+device/entity registry and explains each match.
 
-* Every connected local ChatAssistant station opens the same overlay as soon as
-  the ring sensor changes to `on`.
+* Ring signals can be `event.*` or `binary_sensor.*`; `event.*` is preferred.
+  Every selected connected local station opens the overlay immediately.
 * The latest event image or camera proxy appears first; go2rtc WebRTC/MSE takes
   over after the first decoded video frame.
 * For Eufy cameras, the P2P stream is started in parallel when the ring arrives
   and the camera is idle. The poster remains immediate while the T8200 wakes and
   delivers its first live frames.
+* The default live source is the Home Assistant `camera.*`; go2rtc remains an
+  optional advanced fast path.
 * **Open door** asks for one confirmation and then calls only the configured
   `script.*`. The raw relay or `switch.*` is never exposed to the card.
 * During an active house conference or landline call, the doorbell stays compact
   in the persistent dock and does not interrupt the call.
+* Concurrent rings remain separate and show as profile tabs; unlock actions stay
+  attached to the selected doorbell.
 * No additional recording and no external push are added; poster and video stay
   on the Home Assistant/go2rtc path.
 

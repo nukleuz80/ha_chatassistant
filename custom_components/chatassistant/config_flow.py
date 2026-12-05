@@ -1,8 +1,10 @@
 """Config flow for ChatAssistant."""
+
 from __future__ import annotations
 
 import logging
 from typing import Any
+import uuid
 
 import voluptuous as vol
 
@@ -55,12 +57,7 @@ from .const import (
     CONF_CF_CLIENT_SECRET,
     CONF_CONVERSATION_AGENT,
     CONF_DOORBELL_CAMERA_ENTITY,
-    CONF_DOORBELL_ENABLED,
-    CONF_DOORBELL_IMAGE_ENTITY,
-    CONF_DOORBELL_RING_ENTITY,
-    CONF_DOORBELL_STREAM,
-    CONF_DOORBELL_TIMEOUT,
-    CONF_DOORBELL_UNLOCK_SCRIPT,
+    CONF_DOORBELL_PROFILES,
     CONF_ICE_PRIVACY_MODE,
     CONF_MATRIX_HOMESERVER,
     CONF_MATRIX_USER,
@@ -150,6 +147,13 @@ from .const import (
     REMOTE_PROVIDER_CUSTOM,
     REMOTE_PROVIDER_NABU,
     REMOTE_PROVIDER_TAILSCALE,
+)
+from .doorbell import (
+    ADAPTER_GENERIC,
+    ADAPTERS,
+    DoorbellProfile,
+    discovery_candidates,
+    migrate_legacy_doorbell,
 )
 from .messenger.base import MessengerError
 from .messenger.discord import (
@@ -271,6 +275,8 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
         self._tg_login: TelegramLogin | None = None
         self._tg_input: dict[str, Any] = {}
         self._signal_input: dict[str, Any] = {}
+        self._doorbell_profile: dict[str, Any] | None = None
+        self._doorbell_suggestions: dict[str, dict[str, Any]] = {}
 
     def _phonebook_status(self) -> str:
         """Phone book line for the landline form (v2.33.0)."""
@@ -293,7 +299,8 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
     ) -> FlowResult:
         """Choose what to configure."""
         return self.async_show_menu(
-            step_id="init", menu_options=[
+            step_id="init",
+            menu_options=[
                 "remote",
                 "announce",
                 "push",
@@ -307,108 +314,283 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 "matrix",
                 "discord",
                 "phone",
-            ]
+            ],
         )
 
     async def async_step_doorbell(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
-        """Show the doorbell image and live stream on every open station."""
+        """List profiles and choose which doorbell to add or edit."""
         current = {**self.config_entry.data, **self.config_entry.options}
-        errors: dict[str, str] = {}
+        profiles = [
+            DoorbellProfile.from_dict(item)
+            for item in current.get(CONF_DOORBELL_PROFILES)
+            or migrate_legacy_doorbell(current)
+        ]
         if user_input is not None:
-            enabled = bool(user_input[CONF_DOORBELL_ENABLED])
-            values = {
-                CONF_DOORBELL_ENABLED: enabled,
-                CONF_DOORBELL_RING_ENTITY: str(
-                    user_input.get(CONF_DOORBELL_RING_ENTITY) or ""
-                ).strip(),
-                CONF_DOORBELL_CAMERA_ENTITY: str(
-                    user_input.get(CONF_DOORBELL_CAMERA_ENTITY) or ""
-                ).strip(),
-                CONF_DOORBELL_IMAGE_ENTITY: str(
-                    user_input.get(CONF_DOORBELL_IMAGE_ENTITY) or ""
-                ).strip(),
-                CONF_DOORBELL_STREAM: str(
-                    user_input.get(CONF_DOORBELL_STREAM) or ""
-                ).strip(),
-                CONF_DOORBELL_UNLOCK_SCRIPT: str(
-                    user_input.get(CONF_DOORBELL_UNLOCK_SCRIPT) or ""
-                ).strip(),
-                CONF_DOORBELL_TIMEOUT: int(
-                    user_input.get(CONF_DOORBELL_TIMEOUT) or DEFAULT_DOORBELL_TIMEOUT
+            choice = str(user_input["profile_action"])
+            if choice == "add":
+                self._doorbell_profile = None
+                self._doorbell_suggestions = {
+                    item["camera_entity"]: item
+                    for item in discovery_candidates(self.hass)
+                }
+                return await self.async_step_doorbell_camera()
+            profile = next((item for item in profiles if item.id == choice), None)
+            if profile is not None:
+                self._doorbell_profile = profile.as_dict()
+                self._doorbell_suggestions = {}
+                return await self.async_step_doorbell_edit()
+
+        options = [{"value": "add", "label": "➕ Türklingel hinzufügen"}]
+        options.extend(
+            {
+                "value": profile.id,
+                "label": (
+                    f"{'🟢' if profile.enabled else '⚪'} {profile.name} · "
+                    f"{profile.camera_entity}"
                 ),
             }
-            required = (
-                CONF_DOORBELL_RING_ENTITY,
-                CONF_DOORBELL_CAMERA_ENTITY,
-                CONF_DOORBELL_IMAGE_ENTITY,
-                CONF_DOORBELL_STREAM,
-                CONF_DOORBELL_UNLOCK_SCRIPT,
-            )
-            if enabled and any(not values[key] for key in required):
-                errors["base"] = "doorbell_incomplete"
-            if not errors:
-                return self._save(values)
-
+            for profile in profiles
+        )
         schema = vol.Schema(
             {
-                vol.Required(
-                    CONF_DOORBELL_ENABLED,
-                    default=bool(current.get(CONF_DOORBELL_ENABLED, False)),
-                ): bool,
-                vol.Optional(
-                    CONF_DOORBELL_RING_ENTITY,
-                    description={
-                        "suggested_value": current.get(CONF_DOORBELL_RING_ENTITY, "")
-                    },
-                ): EntitySelector(
-                    EntitySelectorConfig(domain="binary_sensor")
-                ),
-                vol.Optional(
-                    CONF_DOORBELL_CAMERA_ENTITY,
-                    description={
-                        "suggested_value": current.get(CONF_DOORBELL_CAMERA_ENTITY, "")
-                    },
-                ): EntitySelector(EntitySelectorConfig(domain="camera")),
-                vol.Optional(
-                    CONF_DOORBELL_IMAGE_ENTITY,
-                    description={
-                        "suggested_value": current.get(CONF_DOORBELL_IMAGE_ENTITY, "")
-                    },
-                ): EntitySelector(EntitySelectorConfig(domain="image")),
-                vol.Optional(
-                    CONF_DOORBELL_STREAM,
-                    default=str(current.get(CONF_DOORBELL_STREAM) or ""),
-                ): str,
-                vol.Optional(
-                    CONF_DOORBELL_UNLOCK_SCRIPT,
-                    description={
-                        "suggested_value": current.get(
-                            CONF_DOORBELL_UNLOCK_SCRIPT, ""
-                        )
-                    },
-                ): EntitySelector(EntitySelectorConfig(domain="script")),
-                vol.Required(
-                    CONF_DOORBELL_TIMEOUT,
-                    default=int(
-                        current.get(
-                            CONF_DOORBELL_TIMEOUT, DEFAULT_DOORBELL_TIMEOUT
-                        )
-                    ),
-                ): NumberSelector(
-                    NumberSelectorConfig(
-                        min=10,
-                        max=180,
-                        step=1,
-                        mode=NumberSelectorMode.BOX,
-                        unit_of_measurement="s",
+                vol.Required("profile_action", default="add"): SelectSelector(
+                    SelectSelectorConfig(
+                        options=options,
+                        mode=SelectSelectorMode.LIST,
                     )
-                ),
+                )
             }
         )
+        return self.async_show_form(step_id="doorbell", data_schema=schema)
+
+    async def async_step_doorbell_camera(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Pick a camera; HA registry suggestions prefill the next step."""
+        candidates = list(self._doorbell_suggestions.values())
+        options = [
+            {
+                "value": item["camera_entity"],
+                "label": (
+                    f"{item['name']} · {item['camera_entity']} "
+                    f"({item['confidence']} % erkannt"
+                    f"{' · ' + item['adapter'] if item['adapter'] != 'generic' else ''})"
+                ),
+            }
+            for item in candidates
+        ]
+        known = list(self.hass.states.async_entity_ids("camera"))
+        existing = {item["value"] for item in options}
+        options.extend(
+            {"value": entity_id, "label": entity_id}
+            for entity_id in sorted(known)
+            if entity_id not in existing
+        )
+        if user_input is not None:
+            camera_entity = str(user_input[CONF_DOORBELL_CAMERA_ENTITY])
+            suggestion = self._doorbell_suggestions.get(camera_entity, {})
+            camera_state = self.hass.states.get(camera_entity)
+            name = (
+                (
+                    camera_state.attributes.get("friendly_name")
+                    if camera_state is not None
+                    else None
+                )
+                or suggestion.get("name")
+                or camera_entity
+            )
+            trigger_entity = str(suggestion.get("trigger_entity") or "")
+            trigger_kind = str(suggestion.get("trigger_kind") or "")
+            if trigger_kind not in ("event", "binary_sensor") and trigger_entity:
+                trigger_kind = trigger_entity.partition(".")[0]
+            self._doorbell_profile = {
+                "id": f"doorbell_{uuid.uuid4().hex[:10]}",
+                "enabled": True,
+                "name": str(name),
+                "adapter": suggestion.get("adapter") or ADAPTER_GENERIC,
+                "trigger": {
+                    "entity_id": trigger_entity,
+                    "kind": trigger_kind or "binary_sensor",
+                    "state": "on",
+                    "event_type": suggestion.get("trigger_event_type") or "",
+                },
+                "poster": {
+                    "image_entity": suggestion.get("image_entity") or "",
+                    "fallback_camera": camera_entity,
+                },
+                "live": {
+                    "camera_entity": camera_entity,
+                    "go2rtc_stream": "",
+                },
+                "actions": {"prepare_script": "", "unlock_script": ""},
+                "presentation": {
+                    "timeout_s": DEFAULT_DOORBELL_TIMEOUT,
+                    "target_stations": [],
+                },
+            }
+            return await self.async_step_doorbell_edit()
         return self.async_show_form(
-            step_id="doorbell", data_schema=schema, errors=errors
+            step_id="doorbell_camera",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(CONF_DOORBELL_CAMERA_ENTITY): SelectSelector(
+                        SelectSelectorConfig(
+                            options=options,
+                            mode=SelectSelectorMode.DROPDOWN,
+                        )
+                    )
+                }
+            ),
+        )
+
+    async def async_step_doorbell_edit(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Edit one normalized profile and save the complete list."""
+        current = {**self.config_entry.data, **self.config_entry.options}
+        raw_profiles = list(
+            current.get(CONF_DOORBELL_PROFILES) or migrate_legacy_doorbell(current)
+        )
+        profile = self._doorbell_profile
+        if profile is None:
+            return await self.async_step_doorbell()
+        model = DoorbellProfile.from_dict(profile)
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            updated = {
+                "id": model.id,
+                "enabled": bool(user_input["enabled"]),
+                "name": str(user_input["name"]).strip()[:120],
+                "adapter": str(user_input["adapter"]),
+                "trigger": {
+                    "entity_id": str(user_input.get("trigger_entity") or "").strip(),
+                    "kind": str(user_input["trigger_kind"]),
+                    "state": str(user_input.get("trigger_state") or "on").strip(),
+                    "event_type": str(
+                        user_input.get("trigger_event_type") or ""
+                    ).strip(),
+                },
+                "poster": {
+                    "image_entity": str(user_input.get("image_entity") or "").strip(),
+                    "fallback_camera": str(
+                        user_input.get("camera_entity") or ""
+                    ).strip(),
+                },
+                "live": {
+                    "camera_entity": str(user_input.get("camera_entity") or "").strip(),
+                    "go2rtc_stream": str(user_input.get("stream") or "").strip(),
+                },
+                "actions": {
+                    "prepare_script": str(
+                        user_input.get("prepare_script") or ""
+                    ).strip(),
+                    "unlock_script": str(user_input.get("unlock_script") or "").strip(),
+                },
+                "presentation": {
+                    "timeout_s": int(user_input["timeout_s"]),
+                    "target_stations": list(
+                        user_input.get("target_stations") or model.target_stations
+                    ),
+                },
+            }
+            candidate = DoorbellProfile.from_dict(updated)
+            if candidate.enabled and not candidate.valid:
+                errors["base"] = "doorbell_incomplete"
+            if not errors:
+                if bool(user_input.get("delete")):
+                    profiles = [
+                        item
+                        for item in raw_profiles
+                        if str(item.get("id")) != candidate.id
+                    ]
+                else:
+                    profiles = [
+                        item
+                        for item in raw_profiles
+                        if str(item.get("id")) != candidate.id
+                    ]
+                    profiles.append(updated)
+                profiles.sort(key=lambda item: str(item.get("name", "")).casefold())
+                self._doorbell_profile = None
+                return self._save({CONF_DOORBELL_PROFILES: profiles})
+
+        manager = self.hass.data.get(DOMAIN, {}).get("session_manager")
+        station_options = (
+            [
+                {
+                    "value": station.station_id,
+                    "label": station.label,
+                }
+                for station in manager._stations.values()
+                if manager is not None and not station.is_remote
+            ]
+            if manager is not None
+            else []
+        )
+        schema_fields: dict[Any, Any] = {
+            vol.Required("enabled", default=model.enabled): bool,
+            vol.Required("name", default=model.name): str,
+            vol.Required("adapter", default=model.adapter): SelectSelector(
+                SelectSelectorConfig(
+                    options=list(ADAPTERS),
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            ),
+            vol.Required(
+                "trigger_entity", default=model.trigger_entity
+            ): EntitySelector(EntitySelectorConfig(domain=["binary_sensor", "event"])),
+            vol.Required("trigger_kind", default=model.trigger_kind): SelectSelector(
+                SelectSelectorConfig(
+                    options=["event", "binary_sensor"],
+                    mode=SelectSelectorMode.LIST,
+                )
+            ),
+            vol.Optional("trigger_state", default=model.trigger_state): str,
+            vol.Optional("trigger_event_type", default=model.trigger_event_type): str,
+            vol.Required("camera_entity", default=model.camera_entity): EntitySelector(
+                EntitySelectorConfig(domain="camera")
+            ),
+            vol.Optional(
+                "image_entity",
+                description={"suggested_value": model.image_entity},
+            ): EntitySelector(EntitySelectorConfig(domain="image")),
+            vol.Optional("stream", default=model.stream): str,
+            vol.Optional(
+                "prepare_script",
+                description={"suggested_value": model.prepare_script},
+            ): EntitySelector(EntitySelectorConfig(domain="script")),
+            vol.Optional(
+                "unlock_script",
+                description={"suggested_value": model.unlock_script},
+            ): EntitySelector(EntitySelectorConfig(domain="script")),
+            vol.Required("timeout_s", default=model.timeout_s): NumberSelector(
+                NumberSelectorConfig(
+                    min=10,
+                    max=180,
+                    step=1,
+                    mode=NumberSelectorMode.BOX,
+                    unit_of_measurement="s",
+                )
+            ),
+        }
+        if station_options:
+            schema_fields[
+                vol.Optional("target_stations", default=list(model.target_stations))
+            ] = SelectSelector(
+                SelectSelectorConfig(
+                    options=station_options,
+                    multiple=True,
+                    mode=SelectSelectorMode.LIST,
+                )
+            )
+        if any(str(item.get("id")) == model.id for item in raw_profiles):
+            schema_fields[vol.Optional("delete", default=False)] = bool
+        return self.async_show_form(
+            step_id="doorbell_edit",
+            data_schema=vol.Schema(schema_fields),
+            errors=errors,
         )
 
     async def async_step_phone(
@@ -429,10 +611,16 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 CONF_PHONE_WS_PORT: int(user_input[CONF_PHONE_WS_PORT]),
                 CONF_PHONE_SECRET: secret,
                 CONF_PHONEBOOK_ENTRY: str(user_input.get(CONF_PHONEBOOK_ENTRY) or ""),
-                CONF_PHONEBOOK_HOST: str(user_input.get(CONF_PHONEBOOK_HOST) or "").strip(),
-                CONF_PHONEBOOK_USER: str(user_input.get(CONF_PHONEBOOK_USER) or "").strip(),
+                CONF_PHONEBOOK_HOST: str(
+                    user_input.get(CONF_PHONEBOOK_HOST) or ""
+                ).strip(),
+                CONF_PHONEBOOK_USER: str(
+                    user_input.get(CONF_PHONEBOOK_USER) or ""
+                ).strip(),
                 # Empty keeps the stored password
-                CONF_PHONEBOOK_PASSWORD: str(user_input.get(CONF_PHONEBOOK_PASSWORD) or "")
+                CONF_PHONEBOOK_PASSWORD: str(
+                    user_input.get(CONF_PHONEBOOK_PASSWORD) or ""
+                )
                 or str(current.get(CONF_PHONEBOOK_PASSWORD) or ""),
                 CONF_CARDDAV_URL: str(user_input.get(CONF_CARDDAV_URL) or "").strip(),
                 CONF_CARDDAV_USER: str(user_input.get(CONF_CARDDAV_USER) or "").strip(),
@@ -453,9 +641,9 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                     errors["base"] = f"phone_{error}"
                 elif choice == PHONEBOOK_MANUAL and not changes[CONF_PHONEBOOK_HOST]:
                     errors[CONF_PHONEBOOK_HOST] = "phonebook_host_missing"
-                elif (
-                    login := login_from_options(self.hass, changes)
-                ) is not None and (book_error := await async_test_login(self.hass, login)):
+                elif (login := login_from_options(self.hass, changes)) is not None and (
+                    book_error := await async_test_login(self.hass, login)
+                ):
                     errors["base"] = book_error
             if (
                 not errors
@@ -468,26 +656,36 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
         schema = vol.Schema(
             {
                 vol.Required(
-                    CONF_PHONE_ENABLED, default=bool(current.get(CONF_PHONE_ENABLED, False))
+                    CONF_PHONE_ENABLED,
+                    default=bool(current.get(CONF_PHONE_ENABLED, False)),
                 ): bool,
                 vol.Required(
-                    CONF_PHONE_HOST, default=current.get(CONF_PHONE_HOST) or DEFAULT_PHONE_HOST
+                    CONF_PHONE_HOST,
+                    default=current.get(CONF_PHONE_HOST) or DEFAULT_PHONE_HOST,
                 ): str,
                 # Empty keeps the stored secret
                 vol.Optional(CONF_PHONE_SECRET): _PASSWORD_SELECTOR,
                 vol.Required(
                     CONF_PHONE_AMI_PORT,
-                    default=int(current.get(CONF_PHONE_AMI_PORT) or DEFAULT_PHONE_AMI_PORT),
+                    default=int(
+                        current.get(CONF_PHONE_AMI_PORT) or DEFAULT_PHONE_AMI_PORT
+                    ),
                 ): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
                 vol.Required(
                     CONF_PHONE_WS_PORT,
-                    default=int(current.get(CONF_PHONE_WS_PORT) or DEFAULT_PHONE_WS_PORT),
+                    default=int(
+                        current.get(CONF_PHONE_WS_PORT) or DEFAULT_PHONE_WS_PORT
+                    ),
                 ): vol.All(vol.Coerce(int), vol.Range(min=1, max=65535)),
                 # Phone book (v2.33.0): a FRITZ!Box Tools entry or an own login
                 vol.Required(
                     CONF_PHONEBOOK_ENTRY,
                     default=str(current.get(CONF_PHONEBOOK_ENTRY) or "")
-                    or (PHONEBOOK_MANUAL if current.get(CONF_PHONEBOOK_HOST) else PHONEBOOK_OFF),
+                    or (
+                        PHONEBOOK_MANUAL
+                        if current.get(CONF_PHONEBOOK_HOST)
+                        else PHONEBOOK_OFF
+                    ),
                 ): SelectSelector(
                     SelectSelectorConfig(
                         options=[
@@ -507,20 +705,28 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 ),
                 vol.Optional(
                     CONF_PHONEBOOK_HOST,
-                    description={"suggested_value": current.get(CONF_PHONEBOOK_HOST) or ""},
+                    description={
+                        "suggested_value": current.get(CONF_PHONEBOOK_HOST) or ""
+                    },
                 ): str,
                 vol.Optional(
                     CONF_PHONEBOOK_USER,
-                    description={"suggested_value": current.get(CONF_PHONEBOOK_USER) or ""},
+                    description={
+                        "suggested_value": current.get(CONF_PHONEBOOK_USER) or ""
+                    },
                 ): str,
                 vol.Optional(CONF_PHONEBOOK_PASSWORD): _PASSWORD_SELECTOR,
                 vol.Optional(
                     CONF_CARDDAV_URL,
-                    description={"suggested_value": current.get(CONF_CARDDAV_URL) or ""},
+                    description={
+                        "suggested_value": current.get(CONF_CARDDAV_URL) or ""
+                    },
                 ): str,
                 vol.Optional(
                     CONF_CARDDAV_USER,
-                    description={"suggested_value": current.get(CONF_CARDDAV_USER) or ""},
+                    description={
+                        "suggested_value": current.get(CONF_CARDDAV_USER) or ""
+                    },
                 ): str,
                 vol.Optional(CONF_CARDDAV_PASSWORD): _PASSWORD_SELECTOR,
             }
@@ -544,15 +750,21 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
             return self._save(
                 {
                     CONF_SHOW_USER_NAME: user_input[CONF_SHOW_USER_NAME],
-                    CONF_ANNOUNCE_ECHOS: list(user_input.get(CONF_ANNOUNCE_ECHOS) or []),
-                    CONF_ANNOUNCE_TEXT: str(user_input.get(CONF_ANNOUNCE_TEXT) or "").strip()
+                    CONF_ANNOUNCE_ECHOS: list(
+                        user_input.get(CONF_ANNOUNCE_ECHOS) or []
+                    ),
+                    CONF_ANNOUNCE_TEXT: str(
+                        user_input.get(CONF_ANNOUNCE_TEXT) or ""
+                    ).strip()
                     or DEFAULT_ANNOUNCE_TEXT,
                     CONF_ANNOUNCE_CONFERENCE_TEXT: str(
                         user_input.get(CONF_ANNOUNCE_CONFERENCE_TEXT) or ""
                     ).strip()
                     or DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
-                    CONF_ANNOUNCE_QUIET_FROM: user_input.get(CONF_ANNOUNCE_QUIET_FROM) or "",
-                    CONF_ANNOUNCE_QUIET_TO: user_input.get(CONF_ANNOUNCE_QUIET_TO) or "",
+                    CONF_ANNOUNCE_QUIET_FROM: user_input.get(CONF_ANNOUNCE_QUIET_FROM)
+                    or "",
+                    CONF_ANNOUNCE_QUIET_TO: user_input.get(CONF_ANNOUNCE_QUIET_TO)
+                    or "",
                 }
             )
         schema = vol.Schema(
@@ -580,11 +792,15 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 ): str,
                 vol.Optional(
                     CONF_ANNOUNCE_QUIET_FROM,
-                    description={"suggested_value": current.get(CONF_ANNOUNCE_QUIET_FROM) or None},
+                    description={
+                        "suggested_value": current.get(CONF_ANNOUNCE_QUIET_FROM) or None
+                    },
                 ): TimeSelector(),
                 vol.Optional(
                     CONF_ANNOUNCE_QUIET_TO,
-                    description={"suggested_value": current.get(CONF_ANNOUNCE_QUIET_TO) or None},
+                    description={
+                        "suggested_value": current.get(CONF_ANNOUNCE_QUIET_TO) or None
+                    },
                 ): TimeSelector(),
             }
         )
@@ -604,7 +820,9 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
             return self._save(
                 {
                     CONF_PUSH_TARGETS: list(user_input.get(CONF_PUSH_TARGETS) or []),
-                    CONF_PUSH_OWN_USER_ONLY: bool(user_input.get(CONF_PUSH_OWN_USER_ONLY)),
+                    CONF_PUSH_OWN_USER_ONLY: bool(
+                        user_input.get(CONF_PUSH_OWN_USER_ONLY)
+                    ),
                     CONF_PUSH_EVENTS: list(user_input.get(CONF_PUSH_EVENTS) or []),
                     CONF_PUSH_REPLIES: "\n".join(replies),
                 }
@@ -634,7 +852,8 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(
                     CONF_PUSH_EVENTS,
                     default=list(
-                        current.get(CONF_PUSH_EVENTS) or [PUSH_EVENT_INCOMING, PUSH_EVENT_MISSED]
+                        current.get(CONF_PUSH_EVENTS)
+                        or [PUSH_EVENT_INCOMING, PUSH_EVENT_MISSED]
                     ),
                 ): SelectSelector(
                     SelectSelectorConfig(
@@ -734,7 +953,9 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                     CONF_CALL_LOG_ENABLED: user_input[CONF_CALL_LOG_ENABLED],
                     CONF_CALL_LOG_DAYS: int(user_input[CONF_CALL_LOG_DAYS]),
                     CONF_CALL_LOG_VISIBILITY: user_input[CONF_CALL_LOG_VISIBILITY],
-                    CONF_MESSAGE_STATS_ENABLED: user_input.get(CONF_MESSAGE_STATS_ENABLED, False),
+                    CONF_MESSAGE_STATS_ENABLED: user_input.get(
+                        CONF_MESSAGE_STATS_ENABLED, False
+                    ),
                     CONF_STATS_SENSORS: user_input.get(CONF_STATS_SENSORS, False),
                 }
             )
@@ -749,7 +970,10 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                     default=int(current.get(CONF_CALL_LOG_DAYS, DEFAULT_CALL_LOG_DAYS)),
                 ): NumberSelector(
                     NumberSelectorConfig(
-                        min=0, max=3650, step=1, mode=NumberSelectorMode.BOX,
+                        min=0,
+                        max=3650,
+                        step=1,
+                        mode=NumberSelectorMode.BOX,
                         unit_of_measurement="d",
                     )
                 ),
@@ -812,9 +1036,7 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                     CONF_MESSENGER_READ_RECEIPTS: bool(
                         user_input[CONF_MESSENGER_READ_RECEIPTS]
                     ),
-                    CONF_ARCHIVE_ENABLED: bool(
-                        user_input[CONF_ARCHIVE_ENABLED]
-                    ),
+                    CONF_ARCHIVE_ENABLED: bool(user_input[CONF_ARCHIVE_ENABLED]),
                     CONF_ARCHIVE_RETENTION_DAYS: int(
                         user_input[CONF_ARCHIVE_RETENTION_DAYS]
                     ),
@@ -994,7 +1216,11 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
         current = {**self.config_entry.data, **self.config_entry.options}
 
         if user_input is not None:
-            url = str(user_input.get(CONF_WAHA_URL) or DEFAULT_WAHA_URL).strip().rstrip("/")
+            url = (
+                str(user_input.get(CONF_WAHA_URL) or DEFAULT_WAHA_URL)
+                .strip()
+                .rstrip("/")
+            )
             key = str(user_input.get(CONF_WAHA_API_KEY) or "").strip()
             changes = {
                 CONF_MSG_WHATSAPP_ENABLED: user_input[CONF_MSG_WHATSAPP_ENABLED],
@@ -1019,7 +1245,9 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                     await async_test_connection(self.hass, url, key)
                 except MessengerError as err:
                     errors["base"] = (
-                        "waha_invalid_key" if "API key" in str(err) else "waha_cannot_connect"
+                        "waha_invalid_key"
+                        if "API key" in str(err)
+                        else "waha_cannot_connect"
                     )
                 else:
                     return self._save(changes)
@@ -1087,7 +1315,10 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 except MessengerError:
                     errors["base"] = "matrix_cannot_connect"
                 else:
-                    if session and session.get("access_token") != new_session["access_token"]:
+                    if (
+                        session
+                        and session.get("access_token") != new_session["access_token"]
+                    ):
                         # The new login replaces the old device on the server
                         await async_remove_matrix_session(self.hass)
                     await async_save_matrix_session(self.hass, new_session)
@@ -1112,9 +1343,7 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 vol.Optional("mx_logout", default=False): bool,
             }
         )
-        return self.async_show_form(
-            step_id="matrix", data_schema=schema, errors=errors
-        )
+        return self.async_show_form(step_id="matrix", data_schema=schema, errors=errors)
 
     async def async_step_discord(
         self, user_input: dict[str, Any] | None = None
@@ -1178,7 +1407,11 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
         current = {**self.config_entry.data, **self.config_entry.options}
 
         if user_input is not None:
-            url = str(user_input.get(CONF_SIGNAL_URL) or DEFAULT_SIGNAL_URL).strip().rstrip("/")
+            url = (
+                str(user_input.get(CONF_SIGNAL_URL) or DEFAULT_SIGNAL_URL)
+                .strip()
+                .rstrip("/")
+            )
             number = str(user_input.get(CONF_SIGNAL_NUMBER) or "").replace(" ", "")
             action = user_input.get("signal_action", "keep")
             changes = {
@@ -1199,7 +1432,9 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                     accounts = await async_test_signal(self.hass, url)
                 except MessengerError as err:
                     errors["base"] = (
-                        "signal_wrong_mode" if str(err) == "wrong_mode" else "signal_cannot_connect"
+                        "signal_wrong_mode"
+                        if str(err) == "wrong_mode"
+                        else "signal_cannot_connect"
                     )
                 else:
                     if action == "link":
@@ -1223,7 +1458,8 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                     default=current.get(CONF_MSG_SIGNAL_ENABLED, False),
                 ): bool,
                 vol.Optional(
-                    CONF_SIGNAL_URL, default=current.get(CONF_SIGNAL_URL, DEFAULT_SIGNAL_URL)
+                    CONF_SIGNAL_URL,
+                    default=current.get(CONF_SIGNAL_URL, DEFAULT_SIGNAL_URL),
                 ): str,
                 vol.Optional(
                     CONF_SIGNAL_NUMBER, default=current.get(CONF_SIGNAL_NUMBER, "")
@@ -1292,7 +1528,8 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 else:
                     try:
                         await client.set_profile_name(
-                            number, str(user_input.get("profile_name") or "Home Assistant")
+                            number,
+                            str(user_input.get("profile_name") or "Home Assistant"),
                         )
                         if pin:
                             await client.set_pin(number, pin)
@@ -1312,7 +1549,9 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 }
             ),
             errors=errors,
-            description_placeholders={"number": self._signal_input.get(CONF_SIGNAL_NUMBER, "")},
+            description_placeholders={
+                "number": self._signal_input.get(CONF_SIGNAL_NUMBER, "")
+            },
         )
 
     async def async_step_telegram_code(
@@ -1395,7 +1634,11 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
         if ext_url:
             if "trycloudflare.com" in ext_url or "cloudflare" in ext_url:
                 detected_provider = REMOTE_PROVIDER_CLOUDFLARE
-            elif "ts.net" in ext_url or ext_url.startswith("http://100.") or ext_url.startswith("https://100."):
+            elif (
+                "ts.net" in ext_url
+                or ext_url.startswith("http://100.")
+                or ext_url.startswith("https://100.")
+            ):
                 detected_provider = REMOTE_PROVIDER_TAILSCALE
             elif not detected_nabu_url and ("nabu.casa" not in ext_url):
                 detected_provider = REMOTE_PROVIDER_CUSTOM
@@ -1408,7 +1651,9 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 ): bool,
                 vol.Optional(
                     CONF_REMOTE_PROVIDER,
-                    default=current_options.get(CONF_REMOTE_PROVIDER, detected_provider),
+                    default=current_options.get(
+                        CONF_REMOTE_PROVIDER, detected_provider
+                    ),
                 ): SelectSelector(
                     SelectSelectorConfig(
                         options=[
@@ -1499,7 +1744,9 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 ): bool,
                 vol.Optional(
                     CONF_WHATSAPP_NOTIFY_SERVICE,
-                    default=current_options.get(CONF_WHATSAPP_NOTIFY_SERVICE, "notify.whatsapp"),
+                    default=current_options.get(
+                        CONF_WHATSAPP_NOTIFY_SERVICE, "notify.whatsapp"
+                    ),
                 ): str,
                 vol.Optional(
                     CONF_WHATSAPP_RECIPIENT,
@@ -1515,7 +1762,9 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 ): bool,
                 vol.Optional(
                     CONF_SIGNAL_NOTIFY_SERVICE,
-                    default=current_options.get(CONF_SIGNAL_NOTIFY_SERVICE, "notify.signal"),
+                    default=current_options.get(
+                        CONF_SIGNAL_NOTIFY_SERVICE, "notify.signal"
+                    ),
                 ): str,
                 vol.Optional(
                     CONF_SIGNAL_RECIPIENT,
@@ -1531,7 +1780,9 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
                 ): bool,
                 vol.Optional(
                     CONF_CONVERSATION_AGENT,
-                    default=current_options.get(CONF_CONVERSATION_AGENT, "conversation.home_assistant"),
+                    default=current_options.get(
+                        CONF_CONVERSATION_AGENT, "conversation.home_assistant"
+                    ),
                 ): str,
                 vol.Optional(
                     CONF_AI_PROMPT,

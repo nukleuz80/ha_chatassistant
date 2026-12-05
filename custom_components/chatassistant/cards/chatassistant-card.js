@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.45.0
+ * Version: 2.46.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.45.0';
+const CA_VERSION = '2.46.0';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -4133,9 +4133,7 @@ class ChatAssistantRuntime {
 
   showDoorbell(event) {
     if (!event || !event.event_id) return;
-    if (this.state._doorbell && this.state._doorbell.event_id === event.event_id) return;
-    this.state._doorbell = { ...event, received_at: Date.now() };
-    if (this.dock) this.dock.showDoorbell(this.state._doorbell);
+    if (this.dock) this.dock.showDoorbell({ ...event, received_at: Date.now() });
   }
 
   uiCards() {
@@ -4346,7 +4344,7 @@ class ChatAssistantRuntime {
       try { if (this.state._audioSynth) this.state._audioSynth.stop(); } catch (_e) {}
       try { if (this.state._transcription) this.state._transcription.stop(); } catch (_e) {}
       try { if (this.state._phoneTranscriber) this.state._phoneTranscriber.stop(); } catch (_e) {}
-      try { if (this.dock) this.dock.closeDoorbell(); } catch (_e) {}
+      try { if (this.dock) this.dock.closeDoorbell(true, true); } catch (_e) {}
       try { if (this.state._webrtc) this.state._webrtc.close(); } catch (_e) {}
       try { if (this.state._roomClient) this.state._roomClient.disconnect(); } catch (_e) {}
       try { if (this.state._signaling) this.state._signaling.destroy(); } catch (_e) {}
@@ -4504,6 +4502,16 @@ class ChatAssistantDock extends HTMLElement {
         .doorbell-head ha-icon { --mdc-icon-size: 24px; color: #60a5fa; }
         .doorbell-title { flex: 1; min-width: 0; font-size: 1rem; font-weight: 700; }
         .doorbell-clock { color: #cbd5e1; font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+        .doorbell-tabs {
+          display: flex; gap: 6px; padding: 8px 10px;
+          overflow-x: auto; background: rgba(255, 255, 255, 0.04);
+        }
+        .doorbell-tab {
+          min-height: 34px; white-space: nowrap; border: 1px solid rgba(255, 255, 255, 0.18);
+          border-radius: 999px; padding: 4px 12px; background: rgba(255, 255, 255, 0.08);
+          color: #e2e8f0; cursor: pointer; font: inherit; font-size: 0.78rem;
+        }
+        .doorbell-tab.active { background: #2563eb; border-color: #60a5fa; color: #fff; }
         .doorbell-media {
           position: relative;
           aspect-ratio: 4 / 3;
@@ -4620,7 +4628,23 @@ class ChatAssistantDock extends HTMLElement {
 
   showDoorbell(event) {
     if (!event || !event.event_id) return;
-    this.closeDoorbell(false);
+    if (!this._doorbellEvents) this._doorbellEvents = new Map();
+    const profileId = event.profile_id || event.event_id;
+    const previous = this._doorbellEvents.get(profileId);
+    if (previous && previous.event_id === event.event_id) return;
+    this._doorbellEvents.set(profileId, { ...event });
+    if (this._doorbell && this._doorbell.profile_id !== profileId
+        && !this._doorbell.profile_id && this._doorbellEvents.size > 1) {
+      this._renderDoorbellTabs();
+      return;
+    }
+    this._activateDoorbell(profileId);
+  }
+
+  _activateDoorbell(profileId) {
+    const event = this._doorbellEvents && this._doorbellEvents.get(profileId);
+    if (!event) return;
+    this._stopDoorbellPlayer();
     this._doorbell = { ...event };
     this._doorbellUnlocking = false;
     this._doorbellLastFrame = 0;
@@ -4637,6 +4661,7 @@ class ChatAssistantDock extends HTMLElement {
     const timeout = Math.max(10, Number(event.timeout_seconds) || 45);
     this._doorbellTimer = setTimeout(() => this.closeDoorbell(), timeout * 1000);
     performance.mark?.(`chatassistant-doorbell-overlay-${event.event_id}`);
+    if (this._rt) this._rt.state._doorbell = this._doorbell;
   }
 
   _renderDoorbell() {
@@ -4646,9 +4671,10 @@ class ChatAssistantDock extends HTMLElement {
       <div class="doorbell-panel">
         <div class="doorbell-head">
           <ha-icon icon="mdi:doorbell-video"></ha-icon>
-          <span class="doorbell-title">${caEscape(this._doorbellName())}</span>
+          <span class="doorbell-title">${caEscape(this._doorbell.title || this._doorbellName())}</span>
           <span class="doorbell-clock">Es klingelt</span>
         </div>
+        <div class="doorbell-tabs" id="doorbellTabs"></div>
         <div class="doorbell-media" data-phase="poster">
           <img class="doorbell-poster" alt="Türklingel Kamera">
           <div class="doorbell-player"></div>
@@ -4666,6 +4692,30 @@ class ChatAssistantDock extends HTMLElement {
     layer.hidden = false;
     layer.querySelector('#doorbellClose').onclick = () => this.closeDoorbell();
     layer.querySelector('#doorbellOpen').onclick = () => this._unlockDoorbell();
+    if (!this._doorbell.unlock_script) {
+      const open = layer.querySelector('#doorbellOpen');
+      if (open) open.hidden = true;
+    }
+    this._renderDoorbellTabs();
+  }
+
+  _renderDoorbellTabs() {
+    const host = this.shadowRoot.getElementById('doorbellTabs');
+    if (!host || !this._doorbellEvents) return;
+    host.replaceChildren();
+    if (this._doorbellEvents.size < 2) {
+      host.hidden = true;
+      return;
+    }
+    host.hidden = false;
+    for (const [profileId, item] of this._doorbellEvents) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `doorbell-tab ${this._doorbell?.profile_id === profileId ? 'active' : ''}`;
+      btn.textContent = item.title || item.camera_entity || 'Türklingel';
+      btn.onclick = () => this._activateDoorbell(profileId);
+      host.appendChild(btn);
+    }
   }
 
   _syncDoorbellLayout() {
@@ -4727,8 +4777,11 @@ class ChatAssistantDock extends HTMLElement {
     if (!host) return;
     host.replaceChildren();
     const player = document.createElement('webrtc-camera');
+    const streamConfig = this._doorbell.stream
+      ? { url: this._doorbell.stream }
+      : { entity: this._doorbell.camera_entity };
     player.setConfig({
-      url: this._doorbell.stream,
+      ...streamConfig,
       mode: 'webrtc,mse',
       media: 'video',
       muted: true,
@@ -4813,7 +4866,26 @@ class ChatAssistantDock extends HTMLElement {
     }
   }
 
-  closeDoorbell(clearState = true) {
+  closeDoorbell(clearState = true, closeAll = false) {
+    const profileId = this._doorbell && (this._doorbell.profile_id || this._doorbell.event_id);
+    if (profileId && this._doorbellEvents) this._doorbellEvents.delete(profileId);
+    if (closeAll && this._doorbellEvents) this._doorbellEvents.clear();
+    this._stopDoorbellPlayer();
+    this._doorbell = null;
+    const next = this._doorbellEvents && [...this._doorbellEvents.keys()][0];
+    if (next) {
+      this._activateDoorbell(next);
+      return;
+    }
+    const layer = this.shadowRoot && this.shadowRoot.getElementById('dockDoorbell');
+    if (layer) {
+      layer.hidden = true;
+      layer.replaceChildren();
+    }
+    if (clearState && this._rt) this._rt.state._doorbell = null;
+  }
+
+  _stopDoorbellPlayer() {
     clearInterval(this._doorbellPosterTimer);
     clearInterval(this._doorbellWatch);
     clearTimeout(this._doorbellTimer);
@@ -4824,13 +4896,6 @@ class ChatAssistantDock extends HTMLElement {
       this._doorbellPlayer.remove();
       this._doorbellPlayer = null;
     }
-    const layer = this.shadowRoot && this.shadowRoot.getElementById('dockDoorbell');
-    if (layer) {
-      layer.hidden = true;
-      layer.replaceChildren();
-    }
-    this._doorbell = null;
-    if (clearState && this._rt) this._rt.state._doorbell = null;
   }
 
   setMode(mode) {

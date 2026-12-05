@@ -68,6 +68,15 @@ def _install_stubs() -> None:
     )
     mod("homeassistant.exceptions", HomeAssistantError=_HomeAssistantError)
     mod("homeassistant.helpers")
+    mod(
+        "homeassistant.helpers.device_registry",
+        async_get=lambda hass: types.SimpleNamespace(async_get=lambda device_id: None),
+    )
+    mod(
+        "homeassistant.helpers.entity_registry",
+        async_get=lambda hass: types.SimpleNamespace(entities={}),
+        RegistryEntry=object,
+    )
     mod("homeassistant.helpers.aiohttp_client", async_get_clientsession=lambda hass: None)
     mod("homeassistant.helpers.dispatcher", async_dispatcher_send=lambda *a, **k: None)
     mod(

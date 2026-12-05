@@ -1,0 +1,562 @@
+"""Universal doorbell profiles, discovery and provider adapters."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass, field
+import logging
+import time
+from typing import Any
+import uuid
+
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers.event import async_track_state_change_event
+
+from .const import (
+    CONF_DOORBELL_CAMERA_ENTITY,
+    CONF_DOORBELL_ENABLED,
+    CONF_DOORBELL_IMAGE_ENTITY,
+    CONF_DOORBELL_PROFILES,
+    CONF_DOORBELL_RING_ENTITY,
+    CONF_DOORBELL_STREAM,
+    CONF_DOORBELL_TIMEOUT,
+    CONF_DOORBELL_UNLOCK_SCRIPT,
+    DEFAULT_DOORBELL_TIMEOUT,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+TRIGGER_BINARY = "binary_sensor"
+TRIGGER_EVENT = "event"
+TRIGGER_KINDS = (TRIGGER_BINARY, TRIGGER_EVENT)
+ADAPTER_GENERIC = "generic"
+ADAPTER_EUFY = "eufy"
+ADAPTERS = (ADAPTER_GENERIC, ADAPTER_EUFY)
+
+
+def _clean_entity(value: Any) -> str:
+    entity_id = str(value or "").strip()
+    return entity_id if "." in entity_id else ""
+
+
+def _optional_entity(value: Any) -> str:
+    return _clean_entity(value)
+
+
+def _confidence_name(value: str) -> bool:
+    lower = value.casefold()
+    return any(
+        token in lower
+        for token in (
+            "doorbell",
+            "ring",
+            "türklingel",
+            "turklingel",
+            "haustür",
+            "haustur",
+            "front door",
+            "eingang",
+        )
+    )
+
+
+@dataclass(slots=True)
+class DoorbellProfile:
+    """One normalized doorbell, independent of the provider integration."""
+
+    id: str
+    name: str
+    adapter: str
+    trigger_entity: str
+    trigger_kind: str
+    trigger_state: str
+    trigger_event_type: str
+    camera_entity: str
+    image_entity: str = ""
+    stream: str = ""
+    unlock_script: str = ""
+    prepare_script: str = ""
+    timeout_s: int = DEFAULT_DOORBELL_TIMEOUT
+    enabled: bool = True
+    target_stations: list[str] = field(default_factory=list)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> DoorbellProfile:
+        """Validate and normalize a stored profile."""
+        trigger = data.get("trigger") or {}
+        poster = data.get("poster") or {}
+        live = data.get("live") or {}
+        actions = data.get("actions") or {}
+        presentation = data.get("presentation") or {}
+        profile_id = str(data.get("id") or uuid.uuid4().hex[:12])
+        name = str(data.get("name") or "Türklingel").strip()[:120]
+        adapter = str(data.get("adapter") or ADAPTER_GENERIC).strip()
+        if adapter not in ADAPTERS:
+            adapter = ADAPTER_GENERIC
+        trigger_entity = _clean_entity(trigger.get("entity_id"))
+        trigger_kind = str(trigger.get("kind") or "").strip()
+        if not trigger_kind and trigger_entity:
+            trigger_kind = trigger_entity.partition(".")[0]
+        if trigger_kind not in TRIGGER_KINDS:
+            trigger_kind = TRIGGER_BINARY
+        camera_entity = _clean_entity(live.get("camera_entity"))
+        targets = presentation.get("target_stations") or []
+        if not isinstance(targets, list):
+            targets = []
+        return cls(
+            id=profile_id,
+            name=name,
+            adapter=adapter,
+            trigger_entity=trigger_entity,
+            trigger_kind=trigger_kind,
+            trigger_state=str(trigger.get("state") or "on"),
+            trigger_event_type=str(trigger.get("event_type") or "").strip(),
+            camera_entity=camera_entity,
+            image_entity=_optional_entity(poster.get("image_entity")),
+            stream=str(live.get("go2rtc_stream") or "").strip(),
+            unlock_script=_optional_entity(actions.get("unlock_script")),
+            prepare_script=_optional_entity(actions.get("prepare_script")),
+            timeout_s=max(
+                10,
+                min(
+                    180,
+                    int(presentation.get("timeout_s") or DEFAULT_DOORBELL_TIMEOUT),
+                ),
+            ),
+            enabled=bool(data.get("enabled", True)),
+            target_stations=[
+                str(item).strip() for item in targets if str(item).strip()
+            ],
+        )
+
+    def as_dict(self) -> dict[str, Any]:
+        """Return the stored, HA-native shape."""
+        return {
+            "id": self.id,
+            "enabled": self.enabled,
+            "name": self.name,
+            "adapter": self.adapter,
+            "trigger": {
+                "entity_id": self.trigger_entity,
+                "kind": self.trigger_kind,
+                "state": self.trigger_state,
+                "event_type": self.trigger_event_type,
+            },
+            "poster": {
+                "image_entity": self.image_entity,
+                "fallback_camera": self.camera_entity,
+            },
+            "live": {
+                "camera_entity": self.camera_entity,
+                "go2rtc_stream": self.stream,
+            },
+            "actions": {
+                "prepare_script": self.prepare_script,
+                "unlock_script": self.unlock_script,
+            },
+            "presentation": {
+                "timeout_s": self.timeout_s,
+                "target_stations": self.target_stations,
+            },
+        }
+
+    @property
+    def valid(self) -> bool:
+        """Return whether the profile can show a ring and some media."""
+        return bool(
+            self.name
+            and self.trigger_entity
+            and self.camera_entity
+            and self.trigger_kind in TRIGGER_KINDS
+        )
+
+
+class DoorbellAdapter:
+    """Provider-specific matching and stream preparation."""
+
+    adapter_id = ADAPTER_GENERIC
+
+    def score(
+        self,
+        hass: HomeAssistant,
+        camera_entity: str,
+        camera_platform: str,
+        related_entities: list[er.RegistryEntry],
+    ) -> int:
+        """Score how well this adapter fits the selected camera."""
+        if not camera_entity or not camera_platform:
+            return 0
+        if self.adapter_id == ADAPTER_GENERIC:
+            return 10
+        return 0
+
+    async def async_prepare(
+        self, hass: HomeAssistant, profile: DoorbellProfile
+    ) -> None:
+        """Prepare a sleeping provider without opening any lock."""
+        if profile.prepare_script:
+            await hass.services.async_call(
+                "script",
+                "turn_on",
+                {"entity_id": profile.prepare_script},
+                blocking=True,
+            )
+
+
+class EufyDoorbellAdapter(DoorbellAdapter):
+    """Wake Eufy P2P streams; nothing Eufy-specific reaches the card."""
+
+    adapter_id = ADAPTER_EUFY
+
+    def score(
+        self,
+        hass: HomeAssistant,
+        camera_entity: str,
+        camera_platform: str,
+        related_entities: list[er.RegistryEntry],
+    ) -> int:
+        return 100 if camera_platform == "eufy_security" else 0
+
+    async def async_prepare(
+        self, hass: HomeAssistant, profile: DoorbellProfile
+    ) -> None:
+        if profile.prepare_script:
+            await super().async_prepare(hass, profile)
+            return
+        service = ("eufy_security", "start_p2p_livestream")
+        if not hass.services.has_service(*service):
+            return
+        camera = hass.states.get(profile.camera_entity)
+        if camera is not None and camera.state == "streaming":
+            return
+        await hass.services.async_call(
+            service[0],
+            service[1],
+            {},
+            target={"entity_id": profile.camera_entity},
+            blocking=True,
+        )
+
+
+ADAPTER_REGISTRY = {
+    ADAPTER_GENERIC: DoorbellAdapter(),
+    ADAPTER_EUFY: EufyDoorbellAdapter(),
+}
+
+
+def migrate_legacy_doorbell(options: dict[str, Any]) -> list[dict[str, Any]]:
+    """Turn v2.45.0's singleton settings into the first profile."""
+    stored = options.get(CONF_DOORBELL_PROFILES)
+    if isinstance(stored, list):
+        return [item for item in stored if isinstance(item, dict)]
+    if not options.get(CONF_DOORBELL_ENABLED):
+        return []
+    trigger = str(options.get(CONF_DOORBELL_RING_ENTITY) or "").strip()
+    camera = str(options.get(CONF_DOORBELL_CAMERA_ENTITY) or "").strip()
+    if not trigger or not camera:
+        return []
+    return [
+        {
+            "id": "doorbell_primary",
+            "enabled": True,
+            "name": "Türklingel",
+            "adapter": ADAPTER_EUFY
+            if "turklingel" in camera.casefold() or "eufy" in camera.casefold()
+            else ADAPTER_GENERIC,
+            "trigger": {
+                "entity_id": trigger,
+                "kind": trigger.partition(".")[0],
+                "state": "on",
+                "event_type": "",
+            },
+            "poster": {
+                "image_entity": options.get(CONF_DOORBELL_IMAGE_ENTITY) or "",
+                "fallback_camera": camera,
+            },
+            "live": {
+                "camera_entity": camera,
+                "go2rtc_stream": options.get(CONF_DOORBELL_STREAM) or "",
+            },
+            "actions": {
+                "prepare_script": "",
+                "unlock_script": options.get(CONF_DOORBELL_UNLOCK_SCRIPT) or "",
+            },
+            "presentation": {
+                "timeout_s": options.get(CONF_DOORBELL_TIMEOUT)
+                or DEFAULT_DOORBELL_TIMEOUT,
+                "target_stations": [],
+            },
+        }
+    ]
+
+
+def normalize_profiles(options: dict[str, Any]) -> list[DoorbellProfile]:
+    """Parse stored/migrated profiles, dropping only clearly invalid entries."""
+    profiles = [
+        DoorbellProfile.from_dict(item) for item in migrate_legacy_doorbell(options)
+    ]
+    return [profile for profile in profiles if profile.valid]
+
+
+def profile_payload(
+    profile: DoorbellProfile, state: Any, adapter_action: str
+) -> dict[str, Any]:
+    """Normalized event sent to every selected ChatAssistant station."""
+    changed = state.last_changed.timestamp()
+    return {
+        "event_type": "doorbell_incoming",
+        "profile_id": profile.id,
+        "event_id": f"{profile.id}:{state.context.id or changed}",
+        "title": profile.name,
+        "ring_entity": profile.trigger_entity,
+        "camera_entity": profile.camera_entity,
+        "image_entity": profile.image_entity,
+        "stream": profile.stream,
+        "unlock_script": profile.unlock_script,
+        "timeout_seconds": profile.timeout_s,
+        "ringing": True,
+        "ring_changed_at": changed,
+        "adapter": profile.adapter,
+        "prepare": adapter_action,
+    }
+
+
+class DoorbellManager:
+    """Listeners, provider adapters and active-ring replay per profile."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        deliver: Callable[[DoorbellProfile, dict[str, Any]], None],
+    ) -> None:
+        self.hass = hass
+        self._deliver = deliver
+        self.profiles: list[DoorbellProfile] = []
+        self._unsubs: dict[str, CALLBACK_TYPE] = {}
+        self._active: dict[str, dict[str, Any]] = {}
+        self._last_events: dict[str, str] = {}
+
+    def configure(self, options: dict[str, Any]) -> list[DoorbellProfile]:
+        """Replace all profiles and listeners after a config-entry reload."""
+        self.async_stop()
+        self.profiles = normalize_profiles(options)
+        for profile in self.profiles:
+            if not profile.enabled:
+                continue
+            self._unsubs[profile.id] = async_track_state_change_event(
+                self.hass, [profile.trigger_entity], self._on_state
+            )
+        return self.profiles
+
+    @callback
+    def _on_state(self, event: Event) -> None:
+        entity_id = event.data.get("entity_id")
+        new_state = event.data.get("new_state")
+        old_state = event.data.get("old_state")
+        if new_state is None or not entity_id:
+            return
+        for profile in self.profiles:
+            if not profile.enabled or profile.trigger_entity != entity_id:
+                continue
+            if profile.trigger_kind == TRIGGER_BINARY:
+                if new_state.state != profile.trigger_state:
+                    continue
+                if old_state is not None and old_state.state == profile.trigger_state:
+                    continue
+            else:
+                if old_state is None and not profile.trigger_event_type:
+                    continue
+                event_type = str(new_state.attributes.get("event_type") or "")
+                if (
+                    profile.trigger_event_type
+                    and event_type != profile.trigger_event_type
+                ):
+                    continue
+            payload = profile_payload(
+                profile,
+                new_state,
+                "wake" if profile.adapter == ADAPTER_EUFY else "none",
+            )
+            if self._last_events.get(profile.id) == payload["event_id"]:
+                continue
+            self._last_events[profile.id] = payload["event_id"]
+            self._active[profile.id] = payload
+            self.hass.async_create_task(
+                self._async_prepare(profile),
+                name=f"chatassistant_doorbell_prepare_{profile.id}",
+            )
+            self._deliver(profile, payload)
+
+    async def _async_prepare(self, profile: DoorbellProfile) -> None:
+        adapter = ADAPTER_REGISTRY.get(
+            profile.adapter, ADAPTER_REGISTRY[ADAPTER_GENERIC]
+        )
+        try:
+            await adapter.async_prepare(self.hass, profile)
+        except (HomeAssistantError, ValueError, TypeError) as err:
+            _LOGGER.warning("Doorbell %s could not prepare: %s", profile.name, err)
+
+    def active_payloads(self, station_id: str | None = None) -> list[dict[str, Any]]:
+        """Replay rings that are still active to a station reconnecting now."""
+        out: list[dict[str, Any]] = []
+        now = time.time()
+        for profile in self.profiles:
+            if (
+                station_id
+                and profile.target_stations
+                and station_id not in profile.target_stations
+            ):
+                continue
+            payload = self._active.get(profile.id)
+            if payload is None:
+                continue
+            state = self.hass.states.get(profile.trigger_entity)
+            age = now - float(payload.get("ring_changed_at") or 0)
+            if age > profile.timeout_s:
+                self._active.pop(profile.id, None)
+                continue
+            if profile.trigger_kind == TRIGGER_BINARY and (
+                state is None or state.state != profile.trigger_state
+            ):
+                self._active.pop(profile.id, None)
+                continue
+            out.append(payload)
+        return out
+
+    @callback
+    def async_stop(self) -> None:
+        for unsub in self._unsubs.values():
+            unsub()
+        self._unsubs.clear()
+        self._active.clear()
+        self._last_events.clear()
+
+
+def discovery_candidates(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """Suggest cameras, triggers and images without changing configuration."""
+    entity_registry = er.async_get(hass)
+    device_registry = dr.async_get(hass)
+    entries = list(entity_registry.entities.values())
+    by_device: dict[str, list[er.RegistryEntry]] = {}
+    for entry in entries:
+        if entry.device_id:
+            by_device.setdefault(entry.device_id, []).append(entry)
+    triggers: list[er.RegistryEntry] = []
+    images: list[er.RegistryEntry] = []
+    for entry in entries:
+        if entry.domain in ("binary_sensor", "event"):
+            triggers.append(entry)
+        elif entry.domain == "image":
+            images.append(entry)
+    candidates: list[dict[str, Any]] = []
+    for camera in (entry for entry in entries if entry.domain == "camera"):
+        related = by_device.get(camera.device_id or "", [])
+        device = (
+            device_registry.async_get(camera.device_id) if camera.device_id else None
+        )
+        area_id = camera.area_id or (device.area_id if device else None)
+        labels = " ".join(
+            filter(
+                None,
+                [
+                    camera.original_name,
+                    camera.name,
+                    camera.entity_id,
+                    device.manufacturer if device else "",
+                    device.model if device else "",
+                ],
+            )
+        )
+
+        camera_device_id = camera.device_id
+        camera_area_id = area_id
+
+        def trigger_score(
+            item: er.RegistryEntry,
+            device_id: str | None = camera_device_id,
+            item_area_id: str | None = camera_area_id,
+        ) -> tuple[int, str]:
+            score = 0
+            reasons: list[str] = []
+            if device_id and item.device_id == device_id:
+                score += 100
+                reasons.append("same device")
+            if item_area_id and item.area_id == item_area_id:
+                score += 25
+                reasons.append("same area")
+            name = " ".join(
+                str(value or "")
+                for value in (item.original_name, item.name, item.entity_id)
+            )
+            if _confidence_name(name):
+                score += 30
+                reasons.append("doorbell name")
+            if item.domain == "event":
+                score += 10
+                reasons.append("event entity")
+            return score, ", ".join(reasons)
+
+        trigger_rows = sorted(
+            (
+                (trigger_score(item)[0], trigger_score(item)[1], item)
+                for item in triggers
+            ),
+            key=lambda row: row[0],
+            reverse=True,
+        )
+        trigger_entry = (
+            trigger_rows[0][2] if trigger_rows and trigger_rows[0][0] >= 50 else None
+        )
+        trigger_reason = trigger_rows[0][1] if trigger_entry is not None else ""
+        trigger_event_types: list[str] = []
+        trigger_event_type = ""
+        if trigger_entry is not None and trigger_entry.domain == "event":
+            state = hass.states.get(trigger_entry.entity_id)
+            raw_types = state.attributes.get("event_types") if state is not None else []
+            if isinstance(raw_types, list):
+                trigger_event_types = [str(value) for value in raw_types]
+            if len(trigger_event_types) == 1:
+                trigger_event_type = trigger_event_types[0]
+        image_entry = next(
+            (
+                item
+                for item in images
+                if camera.device_id and item.device_id == camera.device_id
+            ),
+            None,
+        )
+        if image_entry is None and area_id:
+            image_entry = next(
+                (item for item in images if item.area_id == area_id), None
+            )
+        adapter = max(
+            ADAPTER_REGISTRY.values(),
+            key=lambda candidate: candidate.score(
+                hass, camera.entity_id, camera.platform, related
+            ),
+        )
+        score = adapter.score(hass, camera.entity_id, camera.platform, related)
+        if trigger_entry is not None:
+            score += trigger_rows[0][0]
+        candidates.append(
+            {
+                "camera_entity": camera.entity_id,
+                "name": camera.name or camera.original_name or camera.entity_id,
+                "manufacturer": device.manufacturer if device else "",
+                "model": device.model if device else "",
+                "area_id": area_id or "",
+                "adapter": adapter.adapter_id,
+                "trigger_entity": trigger_entry.entity_id if trigger_entry else "",
+                "trigger_kind": trigger_entry.domain if trigger_entry else "",
+                "trigger_event_type": trigger_event_type,
+                "trigger_event_types": trigger_event_types,
+                "trigger_reason": trigger_reason,
+                "image_entity": image_entry.entity_id if image_entry else "",
+                "confidence": min(100, score),
+                "source_description": labels,
+            }
+        )
+    candidates.sort(key=lambda item: item["confidence"], reverse=True)
+    return candidates

@@ -32,24 +32,49 @@
         }
       },
       "doorbell": {
-        "title": "Doorbell in ChatAssistant",
-        "description": "A ring sensor opens an immediate poster/live overlay on every connected ChatAssistant station. Live media stays on the local Home Assistant/go2rtc path.",
+        "title": "Doorbells in ChatAssistant",
+        "description": "Add one profile per doorbell. ChatAssistant can automatically discover cameras, matching ring entities, event images and provider adapters.",
         "data": {
-          "doorbell_enabled": "Enable doorbell overlay",
-          "doorbell_ring_entity": "Ring sensor",
-          "doorbell_camera_entity": "Camera entity",
-          "doorbell_image_entity": "Event image entity",
-          "doorbell_stream": "go2rtc stream name",
-          "doorbell_unlock_script": "Unlock script",
-          "doorbell_timeout": "Close overlay automatically after"
+          "profile_action": "Doorbell to configure"
+        }
+      },
+      "doorbell_camera": {
+        "title": "Choose the camera",
+        "description": "Detected camera devices are ranked first. A camera can be used directly by Home Assistant; go2rtc is an optional faster path.",
+        "data": {
+          "doorbell_camera_entity": "Camera"
+        }
+      },
+      "doorbell_edit": {
+        "title": "Doorbell profile",
+        "description": "Only choose the capabilities this doorbell actually provides. The default is an HA camera plus an event or binary ring sensor.",
+        "data": {
+          "enabled": "Profile enabled",
+          "name": "Doorbell name",
+          "adapter": "Provider profile",
+          "trigger_entity": "Ring entity",
+          "trigger_kind": "Ring type",
+          "trigger_state": "Ring state",
+          "trigger_event_type": "Event type",
+          "camera_entity": "Camera entity",
+          "image_entity": "Event image",
+          "stream": "go2rtc stream name (optional)",
+          "prepare_script": "Prepare stream script (optional)",
+          "unlock_script": "Unlock script (optional)",
+          "timeout_s": "Close overlay after",
+          "target_stations": "Only these stations (empty = all open stations)",
+          "delete": "Delete this profile"
         },
         "data_description": {
-          "doorbell_ring_entity": "Use the binary sensor that changes to on for a button press.",
-          "doorbell_camera_entity": "Fallback poster source when the event image is not yet fresh.",
-          "doorbell_image_entity": "Last event image; shown before the live stream has its first frame.",
-          "doorbell_stream": "The go2rtc stream key, not an RTSP URL.",
-          "doorbell_unlock_script": "Use a script intended for dashboards, not the raw relay/switch entity.",
-          "doorbell_timeout": "The poster/live overlay remains actionable for this many seconds."
+          "trigger_entity": "Prefer an event entity. Binary sensors work when they change to the selected ring state.",
+          "trigger_event_type": "Read the exact value from the event entity's event_types; leave empty only for any event.",
+          "camera_entity": "Universal live source. The player reads this directly from Home Assistant.",
+          "image_entity": "Fast poster source. The camera proxy is the fallback.",
+          "stream": "Advanced override for a go2rtc key; leave empty for direct HA camera streaming.",
+          "prepare_script": "Optional alternative to a built-in provider adapter. It may wake the stream but must not open a lock.",
+          "unlock_script": "Only a dashboard-safe script. It must own impulse duration, safety checks and audit notifications.",
+          "target_stations": "Leave empty to reach every currently connected local station.",
+          "delete": "The profile is removed; the camera and integration remain untouched."
         }
       },
       "remote": {
@@ -363,7 +388,7 @@
       "phone_secret_short": "The secret needs at least 16 characters.",
       "phone_cannot_connect": "The app does not answer at this address and port. Is it running?",
       "phone_invalid_auth": "The app rejects the secret. It must be the same as in the app options.",
-      "doorbell_incomplete": "Enable requires a ring sensor, camera, event image, go2rtc stream, and unlock script.",
+      "doorbell_incomplete": "An enabled profile requires a name, ring entity and camera. Event image, go2rtc stream and unlock remain optional.",
       "phonebook_auth": "The FRITZ!Box rejects the user or password for the phone book.",
       "phonebook_failed": "The phone book could not be read: is the address right and TR-064 (Home Network → Network → Network Settings → Allow access for applications) switched on?",
       "phonebook_host_missing": "Enter the FRITZ!Box address.",
