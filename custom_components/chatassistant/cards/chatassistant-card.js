@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.50.1
+ * Version: 2.50.2
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.50.1';
+const CA_VERSION = '2.50.2';
 
 // Version notice between connection partners (v2.49.0); keep in step with
 // PROTOCOL_VERSION, MIN_PROTOCOL_VERSION and PARTNER_FEATURES in const.py
@@ -5521,7 +5521,8 @@ class ChatAssistantDock extends HTMLElement {
       if (localEl.srcObject !== st._webrtc._localStream) localEl.srcObject = st._webrtc._localStream;
       localEl.play().catch(() => {});
     }
-    this._syncCallAudio(rStream, hasVideo);
+    // The video element already plays the first remote stream: no extra audio for it
+    this._syncCallAudio(rStream, Boolean(remoteEl && rStream));
   }
 
   _syncCallAudio(primaryVideoStream = null, hasVideo = false) {

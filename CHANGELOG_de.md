@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.50.2] - 2026-12-06
+
+### 🐛 Behoben
+* **Mini-Fenster außerhalb der Karte:** Das schwebende Fenster, das ein offener Chat oder Anruf auf anderen Seiten zeigt, reagierte auf keinen Knopf. ✕ schloss den Chat nicht, Auflegen, Stummschalten und Vergrößern blieben wirkungslos. Ursache war ein Programmfehler seit 2.36.0, der den Aufbau des Fensters abbrach, bevor die Knöpfe verbunden waren.
+
+---
+
 ## [2.50.1] - 2026-12-05
 
 ### 📱 Aufgeräumt fürs Handy

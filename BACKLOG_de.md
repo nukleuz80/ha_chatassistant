@@ -145,6 +145,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Chat** | **Live-Status „schreibt …“ / „spricht …“** | Tipp-Anzeige und Hinweis bei Diktat oder Sprachaufnahme. 05.12. | `v2.50.0` | ✅ Erledigt `v2.50.0` |
 | **P2 – Chat** | **Live-Kamerabilder im Chat** | Foto direkt mit der Kamera aufnehmen und senden; optional HA-Kamera-Schnappschuss. 05.12. | `v2.50.0` | ✅ Erledigt `v2.50.0` |
 | **P2 – Design** | **Handy: Reiter in einer Zeile, ein ⋮ pro Kontaktzeile** | Reiter brachen in zwei Zeilen um, Kontaktzeilen hatten vier Knöpfe und schnitten Namen ab. | 05.12. | `v2.50.1` | ✅ Erledigt `v2.50.1` |
+| **P1 – Fehler** | **Mini-Fenster: Knöpfe ohne Wirkung** | ✕ schloss den Chat nicht, Auflegen/Stumm wirkungslos (Fehler seit 2.36.0). | 06.12. | `v2.50.2` | ✅ Erledigt `v2.50.2` |
 
 ---
 

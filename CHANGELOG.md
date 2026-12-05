@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.50.2] - 2026-12-06
+
+### 🐛 Fixed
+* **Mini window outside the card:** The floating window an open chat or call shows on other pages ignored every button: ✕ did not close the chat, hang up, mute and expand did nothing. A bug since 2.36.0 aborted building the window before the buttons were wired.
+
+---
+
 ## [2.50.1] - 2026-12-05
 
 ### 📱 Tidied up for phones
