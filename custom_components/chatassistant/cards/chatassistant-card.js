@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.50.0
+ * Version: 2.50.1
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.50.0';
+const CA_VERSION = '2.50.1';
 
 // Version notice between connection partners (v2.49.0); keep in step with
 // PROTOCOL_VERSION, MIN_PROTOCOL_VERSION and PARTNER_FEATURES in const.py
@@ -4515,7 +4515,7 @@ const CA_SHARED_PROPS = [
   '_isRoomModalOpen', '_activeSnapshotModal', '_txFilter',
   // Version notice (v2.49.0) and chat extras (v2.50.0)
   '_integrationInfo', '_roomPartnerVersion', '_roomPartnerVersionKey', '_versionWarned',
-  '_chatActivity', '_chatActivityTimer', '_chatActivitySent', '_chatDictated', '_dictation',
+  '_chatActivity', '_chatActivityTimer', '_chatActivitySent', '_chatDictated', '_dictation', '_openRow',
 ];
 
 function caMakeInitialState() {
@@ -4664,6 +4664,7 @@ function caMakeInitialState() {
     _chatActivitySent: null,
     _chatDictated: false,
     _dictation: null,
+    _openRow: null,
   };
 }
 
@@ -5781,6 +5782,23 @@ class ChatAssistantCard extends HTMLElement {
     // Tooltips do not exist on touch screens: a tap on a version chip
     // shows its explanation instead (v2.49.0)
     this.shadowRoot.addEventListener('click', (ev) => {
+      const more = ev.target && ev.target.closest ? ev.target.closest('[data-row-more]') : null;
+      if (more) {
+        ev.stopPropagation();
+        const key = more.getAttribute('data-row-more');
+        this._openRow = this._openRow === key ? null : key;
+        this.shadowRoot.querySelectorAll('.ca-row-actions.collapsible').forEach((box) => {
+          const btn = box.querySelector(':scope > [data-row-more]');
+          const open = Boolean(btn) && btn.getAttribute('data-row-more') === this._openRow;
+          box.classList.toggle('open', open);
+          if (btn) {
+            btn.setAttribute('aria-expanded', String(open));
+            const icon = btn.querySelector('ha-icon');
+            if (icon) icon.setAttribute('icon', open ? 'mdi:close' : 'mdi:dots-vertical');
+          }
+        });
+        return;
+      }
       const chip = ev.target && ev.target.closest ? ev.target.closest('.ca-ver-chip') : null;
       if (!chip) return;
       ev.stopPropagation();
@@ -11084,8 +11102,8 @@ class ChatAssistantCard extends HTMLElement {
           .ca-tab-icon { margin-left: auto; padding: 0 10px; }
           .tab-count { display: none; }
           @container (max-width: 430px) {
-            .ca-tabs { flex-wrap: wrap; overflow-x: visible; }
-            .ca-tab { position: relative; flex: 1 0 44px; min-width: 44px; min-height: 44px; padding: 0; }
+            .ca-tabs { flex-wrap: nowrap; overflow-x: auto; gap: 0; margin: 0 -18px 14px; padding: 0 6px; }
+            .ca-tab { position: relative; flex: 1 1 0; min-width: 34px; min-height: 44px; padding: 0; }
             .ca-tab-icon { margin-left: 0; }
             .ca-tab .tab-label {
               position: absolute;
@@ -11266,6 +11284,13 @@ class ChatAssistantCard extends HTMLElement {
           .ca-row-name { font-weight: 600; font-size: 0.92rem; display: flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
           .ca-row-sub { font-size: 0.74rem; color: var(--ca-subtext); margin-top: 1px; }
           .ca-row-actions { display: flex; gap: 6px; flex-shrink: 0; }
+          .ca-row-more { display: none; }
+          @container (max-width: 520px) {
+            .ca-row-actions.collapsible > .ca-row-more { display: inline-flex; align-items: center; justify-content: center; order: 99; }
+            .ca-row-actions.collapsible:not(.open) > :not(.ca-row-more) { display: none; }
+            .ca-row:has(.ca-row-actions.open) { flex-wrap: wrap; }
+            .ca-row-actions.open { flex-basis: 100%; justify-content: flex-end; flex-wrap: wrap; padding-top: 4px; }
+          }
           .ca-icon-btn {
             width: 42px;
             height: 42px;
@@ -12580,7 +12605,7 @@ class ChatAssistantCard extends HTMLElement {
           <div class="ca-row-name">${this._escape(this._roomName || 'Kumpel (Raum)')} <span class="room-pill"><ha-icon class="ca-i" icon="mdi:key-variant"></ha-icon> Raum</span>${caVersionChip(roomVer)}</div>
           <div class="ca-row-sub${roomCrit ? ' ca-ver-crit' : ''}">${roomCrit ? 'Version passt nicht, Update nötig' : (this._roomPartnerOnline ? 'Im Raum und bereit' : (this._roomRelayBroken ? 'Vermittlung gestört' : 'Wartet auf den Partner …'))}</div>
         </div>
-        <div class="ca-row-actions">
+        <div class="ca-row-actions${this._rowMoreCls('room')}">${this._rowMoreBtn('room', this._roomName || 'Kumpel (Raum)')}
           ${this._contactChatBtn('room_partner', this._roomName || 'Kumpel (Raum)', { room: true, disabled: !this._roomPartnerOnline || !(this._roomClient && this._roomClient._partnerPublicKey) })}
           <button class="ca-icon-btn" id="btnCallRoomAudio" ${roomCrit ? 'disabled' : ''} title="Sprachanruf" aria-label="Sprachanruf an ${this._escape(this._roomName || 'Kumpel')}"><ha-icon icon="mdi:phone"></ha-icon></button>
           <button class="ca-icon-btn primary" id="btnCallRoomVideo" ${roomCrit ? 'disabled' : ''} title="Videoanruf" aria-label="Videoanruf an ${this._escape(this._roomName || 'Kumpel')}"><ha-icon icon="mdi:video"></ha-icon></button>
@@ -12640,7 +12665,7 @@ class ChatAssistantCard extends HTMLElement {
               <div class="ca-row-name">${this._escape(s.name)}${muted ? ' <ha-icon class="ca-i" icon="mdi:bell-off-outline" title="Stummgeschaltet"></ha-icon>' : ''}${s.is_remote ? ' <span class="remote-pill"><ha-icon class="ca-i" icon="mdi:web"></ha-icon> Remote</span>' : ''}${caVersionChip(ver)}</div>
               <div class="ca-row-sub">${st.text}</div>
             </div>
-            <div class="ca-row-actions">
+            <div class="ca-row-actions${this._rowMoreCls(s.station_id)}">${this._rowMoreBtn(s.station_id, s.name)}
               <button class="ca-icon-btn" data-contact-mute="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" title="${muted ? 'Stummschaltung bearbeiten' : 'Kontakt stummschalten'}" aria-label="Stummschaltung für ${this._escape(s.name)}"><ha-icon icon="mdi:${muted ? 'bell-off-outline' : 'bell-outline'}"></ha-icon></button>
               ${this._contactChatBtn(s.station_id, s.name, { disabled: !s.public_key })}
               <button class="ca-icon-btn" data-audio="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" ${busy ? 'disabled' : ''} title="Sprachanruf" aria-label="Sprachanruf an ${this._escape(s.name)}"><ha-icon icon="mdi:phone"></ha-icon></button>
@@ -12650,6 +12675,16 @@ class ChatAssistantCard extends HTMLElement {
         }).join('')}
       </div>
       ${this._friendsHtml(friends)}`;
+  }
+
+  // Narrow screens: one ⋮ per contact row unfolds its buttons (v2.50.1)
+  _rowMoreCls(key) {
+    return ` collapsible${this._openRow === String(key) ? ' open' : ''}`;
+  }
+
+  _rowMoreBtn(key, name) {
+    const open = this._openRow === String(key);
+    return `<button class="ca-icon-btn ca-row-more" data-row-more="${this._escape(String(key))}" aria-expanded="${open}" title="${open ? 'Weniger' : 'Aktionen'}" aria-label="${open ? 'Aktionen schließen' : 'Aktionen'} für ${this._escape(name || '')}"><ha-icon icon="mdi:${open ? 'close' : 'dots-vertical'}"></ha-icon></button>`;
   }
 
   // Friends: other Home Assistants saved by invite code (v2.14.0)
@@ -12751,7 +12786,7 @@ class ChatAssistantCard extends HTMLElement {
           <div class="ca-row-name">${name} <span class="room-pill"><ha-icon class="ca-i" icon="mdi:key-variant"></ha-icon> Raum${f.shared ? ' · gemeinsam' : ''}</span>${caVersionChip(ver)}</div>
           <div class="ca-row-sub${crit ? ' ca-ver-crit' : ''}">${text}</div>
         </div>
-        <div class="ca-row-actions">
+        <div class="ca-row-actions${this._rowMoreCls('rf_' + f.friend_id)}">${this._rowMoreBtn('rf_' + f.friend_id, f.name)}
           ${actions}
           <button class="ca-icon-btn" data-friend-menu="${this._escape(f.friend_id)}" title="Mehr" aria-label="Mehr zu ${name}"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
         </div>
@@ -12855,7 +12890,7 @@ class ChatAssistantCard extends HTMLElement {
             <div class="ca-row-name">${name}${muted ? ' <ha-icon class="ca-i" icon="mdi:bell-off-outline" title="Stummgeschaltet"></ha-icon>' : ''} <span class="remote-pill"><ha-icon class="ca-i" icon="mdi:${s.shared ? 'account-group' : 'account'}"></ha-icon> ${s.shared ? 'Gemeinsam' : 'Nur ich'}</span>${caVersionChip(ver)}</div>
             <div class="ca-row-sub${crit ? ' ca-ver-crit' : ''}">${crit ? 'Version passt nicht, Update nötig' : st.text}</div>
           </div>
-          <div class="ca-row-actions">
+          <div class="ca-row-actions${this._rowMoreCls(s.station_id)}">${this._rowMoreBtn(s.station_id, s.name)}
             ${this._contactChatBtn(s.station_id, s.name, { disabled: !s.online })}
             <button class="ca-icon-btn" data-audio="${this._escape(s.station_id)}" data-name="${name}" ${off ? 'disabled' : ''} title="Sprachanruf" aria-label="Sprachanruf an ${name}"><ha-icon icon="mdi:phone"></ha-icon></button>
             <button class="ca-icon-btn primary" data-video="${this._escape(s.station_id)}" data-name="${name}" ${off ? 'disabled' : ''} title="Videoanruf" aria-label="Videoanruf an ${name}"><ha-icon icon="mdi:video"></ha-icon></button>

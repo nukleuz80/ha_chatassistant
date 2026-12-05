@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.50.1] - 2026-12-05
+
+### 📱 Tidied up for phones
+* **Tabs in one row:** On narrow screens all tabs including settings sit side by side instead of wrapping into a second row.
+* **One button per contact:** Stations, friends and room partners show a single ⋮ button on phones. A tap unfolds ring, chat, call and video below, ✕ folds them again. Names get the full width.
+
+---
+
 ## [2.50.0] - 2026-12-05
 
 ### 💬 Chat like a Messenger

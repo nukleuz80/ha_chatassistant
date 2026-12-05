@@ -144,6 +144,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Chat** | **Typed or spoken visible** | Icon on the bubble: typed or dictated/spoken. 12/05 | `v2.50.0` | ✅ Done `v2.50.0` |
 | **P2 – Chat** | **Live status "typing …" / "speaking …"** | Typing indicator and notice while dictating or recording. 12/05 | `v2.50.0` | ✅ Done `v2.50.0` |
 | **P2 – Chat** | **Live camera pictures in chat** | Take a photo with the camera and send it; optionally share an HA camera snapshot. 12/05 | `v2.50.0` | ✅ Done `v2.50.0` |
+| **P2 – Design** | **Phone: tabs in one row, one ⋮ per contact row** | Tabs wrapped into two rows, contact rows had four buttons and cut names. | 12/05 | `v2.50.1` | ✅ Done `v2.50.1` |
 
 ---
 

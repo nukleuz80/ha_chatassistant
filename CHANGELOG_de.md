@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.50.1] - 2026-12-05
+
+### 📱 Aufgeräumt fürs Handy
+* **Reiter in einer Zeile:** Auf schmalen Bildschirmen stehen alle Reiter samt Einstellungen nebeneinander, statt in eine zweite Zeile umzubrechen.
+* **Ein Knopf pro Kontakt:** Stationen, Freunde und Raum-Partner zeigen auf dem Handy nur noch einen ⋮-Knopf. Ein Tipp klappt Klingeln, Chat, Anruf und Video darunter auf, ✕ klappt sie wieder zu. Namen haben dadurch die volle Breite.
+
+---
+
 ## [2.50.0] - 2026-12-05
 
 ### 💬 Chat wie im Messenger
