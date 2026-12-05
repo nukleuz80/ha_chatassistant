@@ -140,6 +140,10 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P3 – Alexa** | **Echo Show support via a smart home skill** | Show the call picture on the Echo Show through the Alexa camera interface (WebRTC), ideally with talking through the Echo microphone; Amazon does not hand out the Echo's own camera. First check whether custom skills may talk back | – | ⏸️ On hold |
 | **P2 – Feature** | **Friends list: save external partners and call them again** | Stage 1 (friends by invite code, personal/shared, any number of remote partners), stage 2 (room friends), stage 3 (friends in the house conference), stage 4 (QR code), chat/subtitles for guests and invite feedback done (details section 12) | `v2.18.1` | ✅ Done |
 | **P2 – Feature** | **Version notice between connection partners** | Subtle notice when a friend, room partner or station runs a different version; critical only when the protocol does not match. Plus “reload page” when the card in the browser is older than the integration. 12/05 | `v2.49.0` | ✅ Done `v2.49.0` |
+| **P2 – Chat** | **Emoji reactions on messages (like WhatsApp)** | Tap/long-press a message → emoji bar, reaction below the bubble; emoji picker while typing. 12/05 | `v2.50.0` | ✅ Done `v2.50.0` |
+| **P2 – Chat** | **Typed or spoken visible** | Icon on the bubble: typed or dictated/spoken. 12/05 | `v2.50.0` | ✅ Done `v2.50.0` |
+| **P2 – Chat** | **Live status "typing …" / "speaking …"** | Typing indicator and notice while dictating or recording. 12/05 | `v2.50.0` | ✅ Done `v2.50.0` |
+| **P2 – Chat** | **Live camera pictures in chat** | Take a photo with the camera and send it; optionally share an HA camera snapshot. 12/05 | `v2.50.0` | ✅ Done `v2.50.0` |
 
 ---
 

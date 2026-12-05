@@ -299,4 +299,5 @@ PARTNER_FEATURES: tuple[str, ...] = (
     "guest_conference",
     "guest_chat",
     "turn_relay",
+    "chat_extras",
 )

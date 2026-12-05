@@ -155,7 +155,7 @@ from .transcripts import (
     prune_transcripts,
     save_transcript,
 )
-from .versioning import own_version_info
+from .versioning import own_version_info, understands_chat_extras
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -2531,6 +2531,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         *,
         direct: bool = False,
         encrypted: dict[str, Any] | None = None,
+        meta: dict[str, Any] | None = None,
     ) -> bool:
         """Forward a chat message, photo, video or voice message to the peer(s)."""
         if direct and not encrypted:
@@ -2549,21 +2550,30 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     "conf_chat",
                     {"text": note, "image": image, "timestamp": timestamp},
                 )
+            # A reaction or live status alone would be an empty bubble on
+            # older cards: those only get real messages (v2.50.0)
+            extras_only = bool(meta) and not (text or image or media)
             for peer_id in self._conferences.get(conf_id, set()):
-                if peer_id != sender_id:
-                    self.send_to_station(
-                        peer_id,
-                        {
-                            "event_type": "chat_message",
-                            "sender_id": sender_id,
-                            "sender_name": sender_station.label,
-                            "text": text,
-                            "image": image,
-                            "media": media,
-                            "timestamp": timestamp,
-                            "is_conference": True,
-                        },
-                    )
+                if peer_id == sender_id:
+                    continue
+                peer = self.get_station(peer_id)
+                if extras_only and (
+                    peer is None or not understands_chat_extras(peer.version)
+                ):
+                    continue
+                event: dict[str, Any] = {
+                    "event_type": "chat_message",
+                    "sender_id": sender_id,
+                    "sender_name": sender_station.label,
+                    "text": text,
+                    "image": image,
+                    "media": media,
+                    "timestamp": timestamp,
+                    "is_conference": True,
+                }
+                if meta:
+                    event["meta"] = meta
+                self.send_to_station(peer_id, event)
         else:
             if target_id == "all" and sender_station is not None:
                 # Ring-all: the caller's card may still address everyone

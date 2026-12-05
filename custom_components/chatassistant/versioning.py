@@ -59,6 +59,46 @@ def peer_version_info(data: Any) -> dict[str, Any]:
     }
 
 
+_MID_RE = re.compile(r"^[a-z0-9]{6,32}$")
+CHAT_EXTRAS_SINCE = (2, 50, 0)
+
+
+def clean_chat_meta(value: Any) -> dict[str, Any] | None:
+    """Chat extras of a conference message: id, typed/spoken, reaction, live status (v2.50.0)."""
+    if not isinstance(value, dict):
+        return None
+    out: dict[str, Any] = {}
+    mid = value.get("mid")
+    if isinstance(mid, str) and _MID_RE.match(mid):
+        out["mid"] = mid
+    if value.get("via") in ("typed", "voice", "camera"):
+        out["via"] = value["via"]
+    react = value.get("react")
+    if (
+        isinstance(react, dict)
+        and isinstance(react.get("mid"), str)
+        and _MID_RE.match(react["mid"])
+        and isinstance(react.get("emoji"), str)
+        and len(react["emoji"]) <= 16
+        and not any(ch.isascii() for ch in react["emoji"])
+    ):
+        out["react"] = {"mid": react["mid"], "emoji": react["emoji"]}
+    if value.get("act") in ("typing", "speaking", "idle"):
+        out["act"] = value["act"]
+    return out or None
+
+
+def understands_chat_extras(version: str | None) -> bool:
+    """Cards from 2.50.0 on show reactions and live status instead of empty bubbles."""
+    if not version:
+        return False
+    try:
+        parts = tuple(int(p) for p in version.split("-")[0].split(".")[:3])
+    except ValueError:
+        return False
+    return parts >= CHAT_EXTRAS_SINCE
+
+
 def compat_level(peer: dict[str, Any], own_version: str) -> str:
     """same, info, warn, critical or unknown for a partner's version info."""
     version = peer.get("version")

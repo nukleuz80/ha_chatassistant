@@ -38,7 +38,7 @@ from .snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_u
 from .stt_bridge import STTBridge
 from .telephony import ECHO_TEST, NUMBER_RE, SIP_DOMAIN, SIP_USER, sip_password
 from .transcripts import delete_transcript, read_transcript, transcript_path
-from .versioning import clean_version, own_version_info
+from .versioning import clean_chat_meta, clean_version, own_version_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -866,6 +866,8 @@ async def ws_chat_keys(
         vol.Required("timestamp"): vol.Coerce(float),
         vol.Optional("direct", default=False): cv.boolean,
         vol.Optional("encrypted"): dict,
+        # Reactions, typed/spoken and live status in the conference (v2.50.0)
+        vol.Optional("meta"): dict,
     }
 )
 @websocket_api.async_response
@@ -908,6 +910,7 @@ async def ws_chat_message(
         media=media,
         direct=msg["direct"],
         encrypted=msg.get("encrypted"),
+        meta=clean_chat_meta(msg.get("meta")),
     )
     if not delivered:
         connection.send_error(

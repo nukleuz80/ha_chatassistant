@@ -4,6 +4,22 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.50.0] - 2026-12-05
+
+### 💬 Chat wie im Messenger
+* **Emoji-Reaktionen:** Neben jeder Chat-Blase gibt es einen Smiley-Knopf. Er öffnet eine Leiste mit 👍 ❤️ 😂 😮 😢 🙏, die Reaktion steht dann unter der Nachricht. Nochmal antippen entfernt sie, mehrere Personen werden gezählt.
+* **Emoji-Auswahl beim Schreiben:** Der Smiley-Knopf neben dem Eingabefeld fügt Emojis an der Cursorstelle ein.
+* **Geschrieben oder gesprochen:** Neben der Uhrzeit zeigt ein kleines Symbol, ob eine Nachricht getippt (⌨) oder diktiert (🎤) wurde. Live-Kamerabilder tragen ein Kamerasymbol.
+* **Diktieren:** Der neue Mikrofon-Knopf im Eingabefeld wandelt Sprache in Text um, über die Sprache-zu-Text-Engine von Home Assistant oder die Spracherkennung des Browsers. Vor dem Senden lässt sich der Text noch bearbeiten.
+* **Live-Status:** Über dem Eingabefeld steht „Anna schreibt …“ oder „Anna spricht …“, solange die Gegenseite tippt, diktiert oder eine Sprachnachricht aufnimmt.
+* **Live-Kamerabilder:** Im Chat ohne Anruf öffnet der Kamera-Knopf eine Live-Vorschau mit Auslöser und Wechsel zwischen Front- und Rückkamera. Das Foto geht wie alle Chat-Inhalte Ende-zu-Ende-verschlüsselt raus.
+* **Verschlüsselt und abwärtskompatibel:** Reaktionen und Live-Status reisen im verschlüsselten Chat-Umschlag mit. Partner mit einer Version vor 2.50 bekommen sie nicht und sehen deshalb auch keine leeren Nachrichten. Im Konferenz-Chat filtert die Integration genauso.
+
+### 🐛 Behoben
+* **Versionshinweis (2.49.0):** Die Zeile „Neu laden“ und der Versionschip beim Raum-Partner erschienen nicht, weil die Werte nicht zwischen den Karten einer Seite geteilt wurden.
+
+---
+
 ## [2.49.0] - 2026-12-05
 
 ### 🏷️ Versionshinweis zwischen Verbindungspartnern

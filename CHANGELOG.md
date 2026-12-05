@@ -4,6 +4,22 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.50.0] - 2026-12-05
+
+### 💬 Chat like a Messenger
+* **Emoji reactions:** Every chat bubble has a smiley button that opens a bar with 👍 ❤️ 😂 😮 😢 🙏; the reaction appears below the message. Tap again to remove it; several people are counted.
+* **Emoji picker while typing:** The smiley button next to the input inserts emojis at the cursor.
+* **Typed or spoken:** A small icon next to the time shows whether a message was typed (⌨) or dictated (🎤). Live camera pictures carry a camera icon.
+* **Dictation:** The new microphone button in the input turns speech into text, via the Home Assistant speech-to-text engine or the browser's speech recognition. The text can still be edited before sending.
+* **Live status:** "Anna is typing …" or "Anna is speaking …" appears above the input while the other side types, dictates or records a voice message.
+* **Live camera pictures:** In a chat without a call, the camera button opens a live preview with shutter and front/back switch. The photo is end-to-end encrypted like all chat content.
+* **Encrypted and backwards compatible:** Reactions and live status travel inside the encrypted chat envelope. Partners on a version before 2.50 do not get them, so they never see empty messages; the integration filters the conference chat the same way.
+
+### 🐛 Fixed
+* **Version notice (2.49.0):** The "Reload" line and the room partner's version chip did not appear because the values were not shared between the cards on a page.
+
+---
+
 ## [2.49.0] - 2026-12-05
 
 ### 🏷️ Version Notice between Connection Partners
