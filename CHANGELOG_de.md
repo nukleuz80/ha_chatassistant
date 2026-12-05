@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.50.3] - 2026-12-06
+
+### 💬 Eingabezeile wie in WhatsApp
+* **Aufgeräumt:** Links **+**, in der Mitte ein breites, rundes Eingabefeld mit Emoji-Knopf, daneben die Kamera und rechts ein großer runder Knopf.
+* **Ein Knopf für Sprache und Senden:** Ist das Feld leer, nimmt der grüne Knopf eine Sprachnachricht auf. Sobald Text drinsteht, wird er zum Senden-Pfeil.
+* **„+“-Menü:** Foto, Video oder Audio aus der Mediathek und Diktieren (Sprache zu Text). Im Anruf zusätzlich ein Live-Kamerafoto. Beim Diktieren erscheint ein rotes Mikrofon im Feld, über das man es beendet.
+
+---
+
 ## [2.50.2] - 2026-12-06
 
 ### 🐛 Behoben

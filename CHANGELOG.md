@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.50.3] - 2026-12-06
+
+### 💬 Input row like WhatsApp
+* **Tidied up:** **+** on the left, a wide rounded input with an emoji button in the middle, the camera next to it and a large round button on the right.
+* **One button for voice and send:** With an empty field the green button records a voice message; as soon as there is text it turns into the send arrow.
+* **"+" menu:** photo, video or audio from the library and dictation (speech to text); during a call also a live camera photo. While dictating, a red microphone in the field stops it.
+
+---
+
 ## [2.50.2] - 2026-12-06
 
 ### 🐛 Fixed

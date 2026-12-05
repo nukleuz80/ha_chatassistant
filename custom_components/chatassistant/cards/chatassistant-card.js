@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.50.2
+ * Version: 2.50.3
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.50.2';
+const CA_VERSION = '2.50.3';
 
 // Version notice between connection partners (v2.49.0); keep in step with
 // PROTOCOL_VERSION, MIN_PROTOCOL_VERSION and PARTNER_FEATURES in const.py
@@ -8999,15 +8999,22 @@ class ChatAssistantCard extends HTMLElement {
         <div class="chat-emoji-panel" id="chatEmojiPanel" hidden role="listbox" aria-label="Emoji einfügen">
           ${CA_EMOJI_PICKER.map((e) => `<button type="button" data-emoji-insert="${e}" aria-label="${e}">${e}</button>`).join('')}
         </div>
-        <div class="chat-bottom">
+        <div class="chat-plus-menu" id="chatPlusMenu" hidden role="menu" aria-label="Anhängen">
+          <button type="button" role="menuitem" id="btnSnap"><ha-icon icon="mdi:image-multiple-outline"></ha-icon><span>Foto, Video oder Audio</span></button>
+          <button type="button" role="menuitem" id="btnDictateMenu"><ha-icon icon="mdi:microphone-outline"></ha-icon><span>Diktieren (Sprache zu Text)</span></button>
+          ${allowCamera ? '<button type="button" role="menuitem" id="btnLiveCamMenu"><ha-icon icon="mdi:camera-flip-outline"></ha-icon><span>Kamera-Foto (Live)</span></button>' : ''}
+        </div>
+        <div class="chat-bottom wa" id="chatBottom">
           <input type="file" id="fileInput" accept="image/*,video/*,audio/*" style="display: none;" />
-          ${allowCamera ? '<button id="btnPhoto" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto vom eigenen Bild senden" aria-label="Foto vom eigenen Bild senden"><ha-icon icon="mdi:camera"></ha-icon></button>' : '<button id="btnLiveCam" style="background: none; font-size: 1.15rem; padding: 4px;" title="Live-Kamerabild aufnehmen und senden" aria-label="Live-Kamerabild aufnehmen und senden"><ha-icon icon="mdi:camera"></ha-icon></button>'}
-          <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto, Video oder Audio senden" aria-label="Foto, Video oder Audio senden"><ha-icon icon="mdi:paperclip"></ha-icon></button>
+          <button type="button" id="btnChatPlus" class="chat-round ghost" title="Anhängen" aria-label="Anhängen" aria-haspopup="menu" aria-expanded="false"><ha-icon icon="mdi:plus"></ha-icon></button>
+          <div class="chat-field">
+            <input type="text" id="chatInput" placeholder="${this._escape(placeholder)}" aria-label="${this._escape(placeholder)}" enterkeyhint="send" autocomplete="off" />
+            ${this._dictateBtnHtml()}
+            <button type="button" id="btnEmoji" class="chat-field-btn" title="Emoji einfügen" aria-label="Emoji einfügen" aria-expanded="false"><ha-icon icon="mdi:sticker-emoji"></ha-icon></button>
+          </div>
+          ${allowCamera ? '<button type="button" id="btnPhoto" class="chat-round ghost" title="Foto vom eigenen Bild senden" aria-label="Foto vom eigenen Bild senden"><ha-icon icon="mdi:camera-outline"></ha-icon></button>' : '<button type="button" id="btnLiveCam" class="chat-round ghost" title="Live-Kamerabild aufnehmen und senden" aria-label="Live-Kamerabild aufnehmen und senden"><ha-icon icon="mdi:camera-outline"></ha-icon></button>'}
           ${this._callVoiceBtnHtml()}
-          <button id="btnEmoji" style="background: none; font-size: 1.15rem; padding: 4px;" title="Emoji einfügen" aria-label="Emoji einfügen" aria-expanded="false"><ha-icon icon="mdi:emoticon-outline"></ha-icon></button>
-          <input type="text" id="chatInput" placeholder="${this._escape(placeholder)}" aria-label="${this._escape(placeholder)}" enterkeyhint="send" autocomplete="off" />
-          ${this._dictateBtnHtml()}
-          <button id="btnSend" class="btn-video" style="padding: 7px 11px;" title="Senden" aria-label="Senden"><ha-icon icon="mdi:send"></ha-icon></button>
+          <button type="button" id="btnSend" class="chat-round main" title="Senden" aria-label="Senden"><ha-icon icon="mdi:send"></ha-icon></button>
         </div>
       </div>`;
   }
@@ -9031,6 +9038,7 @@ class ChatAssistantCard extends HTMLElement {
           this._sendChatMessage(text);
           input.value = '';
           this._chatDictated = false;
+          this._syncChatSendState();
         }
       };
       input.onkeydown = (e) => {
@@ -9038,6 +9046,7 @@ class ChatAssistantCard extends HTMLElement {
       };
       // Live status "schreibt …" for the partner (v2.50.0)
       input.oninput = () => {
+        this._syncChatSendState();
         if (!input.value.trim()) {
           this._chatDictated = false;
           this._sendChatActivity('idle');
@@ -9051,6 +9060,8 @@ class ChatAssistantCard extends HTMLElement {
     const emojiPanel = root.getElementById('chatEmojiPanel');
     if (emojiBtn && emojiPanel) {
       emojiBtn.onclick = () => {
+        const plus = root.getElementById('chatPlusMenu');
+        if (plus) plus.hidden = true;
         emojiPanel.hidden = !emojiPanel.hidden;
         emojiBtn.setAttribute('aria-expanded', String(!emojiPanel.hidden));
       };
@@ -9063,10 +9074,38 @@ class ChatAssistantCard extends HTMLElement {
         const pos = start + btn.dataset.emojiInsert.length;
         input.focus({ preventScroll: true });
         try { input.setSelectionRange(pos, pos); } catch (_e) { /* some input types */ }
+        this._syncChatSendState();
+        this._sendChatActivity('typing');
       };
     }
     const dictateBtn = root.getElementById('btnDictate');
     if (dictateBtn) dictateBtn.onclick = () => this._toggleDictation();
+    // WhatsApp-style "+" menu (v2.50.3)
+    const plusBtn = root.getElementById('btnChatPlus');
+    const plusMenu = root.getElementById('chatPlusMenu');
+    const closePlus = () => {
+      if (!plusMenu || plusMenu.hidden) return;
+      plusMenu.hidden = true;
+      if (plusBtn) plusBtn.setAttribute('aria-expanded', 'false');
+    };
+    if (plusBtn && plusMenu) {
+      plusBtn.onclick = () => {
+        plusMenu.hidden = !plusMenu.hidden;
+        plusBtn.setAttribute('aria-expanded', String(!plusMenu.hidden));
+        if (emojiPanel && !plusMenu.hidden) emojiPanel.hidden = true;
+      };
+      plusMenu.addEventListener('click', closePlus);
+    }
+    const dictateMenu = root.getElementById('btnDictateMenu');
+    if (dictateMenu) dictateMenu.onclick = () => this._toggleDictation();
+    const liveCamMenu = root.getElementById('btnLiveCamMenu');
+    if (liveCamMenu) {
+      liveCamMenu.onclick = async () => {
+        const photo = await caCaptureCameraPhoto(this._uiRoot() || root);
+        if (photo) this._sendChatMessage(null, photo, { via: 'camera' });
+      };
+    }
+    this._syncChatSendState();
     const liveCamBtn = root.getElementById('btnLiveCam');
     if (liveCamBtn) {
       liveCamBtn.onclick = async () => {
@@ -9442,7 +9481,7 @@ class ChatAssistantCard extends HTMLElement {
   _callVoiceBtnHtml() {
     const rec = this._callRec;
     const label = rec ? 'Aufnahme beenden und senden' : 'Sprachnachricht aufnehmen';
-    return `<button id="btnVoice" class="${rec ? 'rec' : ''}" style="background: none; font-size: 1.15rem; padding: 4px;" title="${label}" aria-label="${label}" aria-pressed="${!!rec}"><ha-icon icon="mdi:${rec ? 'stop-circle' : 'microphone-message'}"></ha-icon>${rec ? '<span class="rec-clock" id="recClock">0:00</span>' : ''}</button>`;
+    return `<button type="button" id="btnVoice" class="chat-round main ${rec ? 'rec' : ''}" title="${label}" aria-label="${label}" aria-pressed="${!!rec}"><ha-icon icon="mdi:${rec ? 'stop' : 'microphone'}"></ha-icon>${rec ? '<span class="rec-clock" id="recClock">0:00</span>' : ''}</button>`;
   }
 
   _swapVoiceBtn() {
@@ -9451,6 +9490,7 @@ class ChatAssistantCard extends HTMLElement {
     old.outerHTML = this._callVoiceBtnHtml();
     const btn = this.shadowRoot.getElementById('btnVoice');
     if (btn) btn.onclick = () => this._toggleCallVoice();
+    this._syncChatSendState();
   }
 
   async _toggleCallVoice() {
@@ -9581,10 +9621,20 @@ class ChatAssistantCard extends HTMLElement {
     if (el) el.innerHTML = this._chatActivityText();
   }
 
+  /** Empty input: the round button records a voice message; with text it sends (v2.50.3). */
+  _syncChatSendState() {
+    const root = this._uiRoot && this._uiRoot();
+    const bottom = root && root.getElementById('chatBottom');
+    const input = root && root.getElementById('chatInput');
+    if (!bottom || !input) return;
+    bottom.classList.toggle('has-text', Boolean(input.value.trim()));
+    bottom.classList.toggle('recording', Boolean(this._callRec));
+  }
+
   _dictateBtnHtml() {
     const on = Boolean(this._dictation);
     const label = on ? 'Diktat beenden' : 'Nachricht diktieren';
-    return `<button id="btnDictate" class="${on ? 'rec' : ''}" style="background: none; font-size: 1.15rem; padding: 4px;" title="${label}" aria-label="${label}" aria-pressed="${on}"><ha-icon icon="mdi:${on ? 'microphone-off' : 'microphone'}"></ha-icon></button>`;
+    return `<button type="button" id="btnDictate" class="chat-field-btn ${on ? 'rec' : ''}" ${on ? '' : 'hidden'} title="${label}" aria-label="${label}" aria-pressed="${on}"><ha-icon icon="mdi:${on ? 'microphone-off' : 'microphone'}"></ha-icon></button>`;
   }
 
   _swapDictateBtn() {
@@ -9618,6 +9668,7 @@ class ChatAssistantCard extends HTMLElement {
           input.value = input.value.trim() ? `${input.value.trim()} ${clean}` : clean;
           input.placeholder = 'Weiter sprechen oder senden …';
           this._chatDictated = true;
+          this._syncChatSendState();
         } else {
           input.placeholder = `🎤 ${String(text || '').slice(-60)}`;
         }
@@ -10793,8 +10844,43 @@ class ChatAssistantCard extends HTMLElement {
           .chat-media-meta { font-size: 0.78rem; opacity: 0.85; margin-top: 2px; }
           .chat-media-note { font-size: 0.82rem; font-style: italic; opacity: 0.8; margin-top: 4px; }
           .chat-dl { display: inline-block; font-size: 0.78rem; margin-top: 4px; color: inherit; opacity: 0.85; }
-          #btnVoice { display: inline-flex; align-items: center; gap: 4px; color: inherit; min-width: 36px; min-height: 36px; justify-content: center; }
-          #btnVoice.rec { color: var(--error-color, #ef4444); }
+          /* WhatsApp-style input row (v2.50.3) */
+          .chat-bottom.wa { gap: 6px; padding: 8px; }
+          .chat-bottom .chat-round {
+            flex: 0 0 auto; width: 42px; height: 42px; min-width: 42px; min-height: 42px; padding: 0;
+            border-radius: 999px; border: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; cursor: pointer;
+          }
+          .chat-bottom .chat-round.ghost { background: rgba(255, 255, 255, 0.1); color: white; }
+          .chat-bottom .chat-round.main { background: var(--ca-green, #22c55e); color: white; }
+          .chat-bottom .chat-round.main.rec { background: var(--error-color, #ef4444); width: auto; padding: 0 12px; }
+          .chat-bottom .chat-round ha-icon { --mdc-icon-size: 22px; }
+          .chat-bottom.wa.has-text:not(.recording) #btnVoice,
+          .chat-bottom.wa:not(.has-text) #btnSend,
+          .chat-bottom.wa.recording #btnSend { display: none; }
+          .chat-field {
+            flex: 1; min-width: 0; display: flex; align-items: center;
+            background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 999px;
+            padding-right: 4px;
+          }
+          .chat-field:focus-within { border-color: var(--primary-color, #3b82f6); }
+          .chat-bottom .chat-field input[type="text"] { background: none; border: none; border-radius: 999px; padding: 7px 4px 7px 14px; }
+          .chat-bottom .chat-field-btn {
+            flex: 0 0 auto; background: none; border: none; color: rgba(255, 255, 255, 0.75);
+            min-width: 36px; min-height: 36px; padding: 0; border-radius: 50%; cursor: pointer;
+          }
+          .chat-bottom .chat-field-btn[hidden] { display: none; }
+          .chat-bottom .chat-field-btn.rec { color: var(--error-color, #ef4444); }
+          .chat-plus-menu {
+            display: flex; flex-direction: column; gap: 2px; margin: 0 8px 6px; padding: 6px;
+            border-radius: 14px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.14);
+          }
+          .chat-plus-menu[hidden] { display: none; }
+          .chat-plus-menu button {
+            display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-height: 44px; padding: 0 12px; border: none; border-radius: 10px;
+            background: none; color: white; font-size: var(--ca-fs-sm); text-align: left; cursor: pointer;
+          }
+          .chat-plus-menu button:hover { background: rgba(255, 255, 255, 0.08); }
+          .chat-plus-menu ha-icon { color: var(--ca-primary, var(--primary-color)); }
           #btnVoice .rec-clock { font-size: 0.8rem; font-variant-numeric: tabular-nums; }
           .chat-img:focus-visible { outline: 2px solid var(--ca-primary); outline-offset: 2px; }
           .chat-failed { margin-top: 4px; font-size: var(--ca-fs-xs); color: var(--error-color, #f87171); }
