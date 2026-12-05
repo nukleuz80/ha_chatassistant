@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.47.0] - 2026-12-05
+
+### 🤖 Native Automation Workspace
+* **Administrator Automations Tab:** ChatAssistant now shows related native Home Assistant automations with enabled state, last trigger, edit, toggle, mark and confirmed delete actions.
+* **Exact Context Discovery:** Automations are found through the ChatAssistant label/category, HA relationships, and exact service/event/entity references. Fuzzy name matches are intentionally ignored.
+* **Safe Quick Starts:** Call, landline, AI summary, transcript, doorbell and verified door-unlock starters create an empty-action native automation and open HA's editor without bypassing trigger semantics.
+* **Universal Doorbell Event:** Every accepted doorbell ring now also fires `chatassistant_doorbell_event` with `profile_id`, profile name, adapter, trigger entity and camera entity.
+
+---
+
 ## [2.46.0] - 2026-12-05
 
 ### 🔔 Universal Multi-Doorbell Profiles

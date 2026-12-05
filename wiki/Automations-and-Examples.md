@@ -2,6 +2,43 @@
 
 Ready-to-use YAML automations for doorbells, door release, bedtime quiet mode, landline calls, and voice transcription.
 
+## ChatAssistant Automations Tab (v2.47.0)
+
+Administrators get an **Automations** tab in the ChatAssistant card. It does not run
+a second automation engine. It lists native Home Assistant automations that are
+connected to ChatAssistant through:
+
+1. the `ChatAssistant` label or automation category,
+2. Home Assistant's related-item references, or
+3. exact ChatAssistant service, event and entity references in the automation.
+
+The tab provides a few safe starters for calls, landline, AI summaries,
+transcripts, doorbells and verified door-release requests. A starter writes a
+normal Home Assistant automation with an empty `actions:` list and opens the native
+automation editor. ChatAssistant never executes an arbitrary automation from this
+tab.
+
+Newly created rules receive the `ChatAssistant` label and category. Existing rules
+can be marked from the list. Removing the mark does not delete or modify the
+automation itself.
+
+## Doorbell Event Starter
+
+```yaml
+alias: "Front Door: ChatAssistant Ring Notification"
+triggers:
+  - trigger: event
+    event_type: chatassistant_doorbell_event
+    event_data:
+      action: ring
+      profile_id: front
+actions:
+  - action: notify.mobile_app_my_phone
+    data:
+      title: "Doorbell"
+      message: "Someone is at {{ trigger.event.data.profile_name }}."
+```
+
 ## 1. Doorbell Triggers a Ring-All Video Call
 
 Starts a video ring-all call from your entrance station whenever the doorbell button is pressed:

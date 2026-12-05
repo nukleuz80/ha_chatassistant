@@ -2,6 +2,42 @@
 
 Praxisnahe YAML-Automationen für Türklingel, Türöffner, Nachtruhe, Festnetz und Sprachtranskription.
 
+## ChatAssistant-Automationen-Tab (v2.47.0)
+
+Administratoren sehen in der ChatAssistant-Karte einen eigenen Reiter
+**Automationen**. Er ist keine zweite Automations-Engine, sondern zeigt native
+Home-Assistant-Automationen, die mit ChatAssistant zusammenhängen:
+
+1. über das Label oder die Kategorie `ChatAssistant`,
+2. über Home Assistants Verknüpfungen oder
+3. über exakte ChatAssistant-Dienste, Events und Entitäten in der Konfiguration.
+
+Die Schnellstarts für Anrufe, Festnetz, KI-Zusammenfassung, Protokolle,
+Türklingeln und geprüfte Türöffnungs-Anfragen erzeugen normale
+Home-Assistant-Automationen mit leerer `actions:`-Liste und öffnen anschließend
+den nativen HA-Editor. ChatAssistant führt darüber keine beliebige Automation aus.
+
+Neue Regeln erhalten Label und Kategorie `ChatAssistant`; vorhandene lassen sich
+direkt in der Liste markieren. Das Entfernen der Markierung löscht oder verändert
+die Automation nicht.
+
+## Schnellstart: Türklingel-Ereignis
+
+```yaml
+alias: "Haustür: ChatAssistant-Klingelmeldung"
+triggers:
+  - trigger: event
+    event_type: chatassistant_doorbell_event
+    event_data:
+      action: ring
+      profile_id: front
+actions:
+  - action: notify.mobile_app_mein_handy
+    data:
+      title: "Türklingel"
+      message: "Es klingelt an {{ trigger.event.data.profile_name }}."
+```
+
 ## 1. Türklingel löst Rundruf aus
 
 Startet von der Türstation automatisch einen Video-Rundruf an alle Stationen im Haus, sobald der Klingeltaster gedrückt wird:

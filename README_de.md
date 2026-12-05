@@ -9,7 +9,7 @@
 
 [![Im Marketplace öffnen](https://img.shields.io/badge/Marketplace-Repository%20%C3%B6ffnen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Integration hinzufügen](https://img.shields.io/badge/Home%20Assistant-Integration%20hinzuf%C3%BCgen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.46.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.47.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![Datenschutz](https://img.shields.io/badge/DSGVO-Datenschutzrichtlinie-green.svg?style=flat-square)](PRIVACY_de.md)
 [![Wiki](https://img.shields.io/badge/Doku-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen)
@@ -55,6 +55,7 @@
 | **Messenger-Module** | Eigene Reiter für **Telegram**, **WhatsApp** (`addon/waha`), **Signal** (`addon/signal`), **Matrix** & **Discord**; Sprachnachrichten, Antworten, Mediengalerie, Suche, **geplante Nachrichten** | [Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module) |
 | **Transkription & KI** | Live-Untertitel (HA STT oder Browser, nur mit Zustimmung), automatische Sprachnachrichten-Abschrift, Reiter **Protokolle** (TXT/MD/VTT) & **KI-Assistent**, automatische **KI-Anrufzusammenfassung** | [Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Transkription-Protokolle-und-KI) |
 | **Anrufbuch & Push** | Haushaltsweites Anrufbuch, Reiter **Statistik**, optionaler Messenger-Zähler & Sensoren, **Push aufs Handy mit Antwort-Knöpfen**, **Echo-Ansagen**, **Lautlos-Modus** & DND mit Dauer | [Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Anrufbuch-Statistik-und-Push) |
+| **Automationen** | Nur für Administratoren: **Automationen**-Tab mit exakter Erkennung, Status-/Editorlinks, sicheren nativen Schnellstarts sowie Label und Kategorie „ChatAssistant“ | [Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Automationen-und-Beispiele) |
 | **Bedienung & Audio** | Geräteauswahl (Mikrofon, Kamera, Lautsprecher) mit Vorschau, Testton & 4s-Echoprobe, aufgeräumte Anrufleiste (`⋯`), Kamera drehen, Stumm-Erkennung + Taste `M`, *Deine Adressen* | [Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Karten-und-Bedienung) |
 
 ---
@@ -235,6 +236,7 @@ Auch als modales Pop-up mit `custom:bubble-card` (`card_type: pop-up`, `hash: '#
 * **`chatassistant_call_event`** – `action`: `incoming_call`, `broadcast_incoming_call`, `call_connected`, `call_rejected`, `call_ended`, `transcript_saved`
 * **`chatassistant_phone_event`** – `action`: `incoming`, `outgoing`, `answered`, `ended` (mit `direction`, `number`, `name`, `station_id`, `status`)
 * **`chatassistant_door_unlock_requested`** – Bei `/ca_door` in Telegram (`source`, `chat_id`, `user_id`; erfordert konfigurierte `telegram_chat_id`)
+* **`chatassistant_doorbell_event`** – Einmal pro erkannter Türklingel (`action: ring`, `profile_id`, `profile_name`, `adapter`, `ring_entity`, `camera_entity`)
 * **`chatassistant_ai_summary_ready`** – Nach fertiger KI-Zusammenfassung (`summary`, `caller`, `timestamp`)
 
 → Vollständige Referenz mit YAML-Beispielen im Wiki: [Dienste & Ereignisse](https://github.com/nukleuz80/ha_chatassistant/wiki/Dienste-und-Ereignisse) · [Entitäten & Speicher](https://github.com/nukleuz80/ha_chatassistant/wiki/Entitäten-und-Speicher)

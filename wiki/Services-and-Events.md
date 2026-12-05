@@ -161,6 +161,17 @@ Fired since **v2.32.0** for FRITZ!Box landline calls:
 Fired when someone taps `[🔓 Open door]` (`/ca_door`) in Telegram *(only active when `telegram_chat_id` is configured in ChatAssistant options)*:
 * Fields: `source` (`"telegram"`), `chat_id`, `user_id`
 
+### `chatassistant_doorbell_event`
+
+Fired once after a configured ChatAssistant doorbell profile accepts a ring:
+
+* `action`: `ring`
+* `profile_id`: stable profile ID, suitable for filtering one doorbell
+* `profile_name`: friendly profile name
+* `adapter`: `generic` or provider adapter such as `eufy`
+* `ring_entity`: the configured `binary_sensor.*` or `event.*`
+* `camera_entity`: the universal Home Assistant camera used by the profile
+
 ### `chatassistant_ai_summary_ready`
 
 Fired when a new AI summary is generated:

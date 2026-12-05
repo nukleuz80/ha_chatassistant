@@ -383,6 +383,17 @@ class DoorbellManager:
                 continue
             self._last_events[profile.id] = payload["event_id"]
             self._active[profile.id] = payload
+            self.hass.bus.async_fire(
+                "chatassistant_doorbell_event",
+                {
+                    "action": "ring",
+                    "profile_id": profile.id,
+                    "profile_name": profile.name,
+                    "adapter": profile.adapter,
+                    "ring_entity": profile.trigger_entity,
+                    "camera_entity": profile.camera_entity,
+                },
+            )
             self.hass.async_create_task(
                 self._async_prepare(profile),
                 name=f"chatassistant_doorbell_prepare_{profile.id}",

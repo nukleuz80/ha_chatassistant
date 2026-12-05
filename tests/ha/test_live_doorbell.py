@@ -61,6 +61,11 @@ async def test_doorbell_broadcast_replay_and_deduplication(
     hass.states.async_set(CAMERA, "idle")
     hass.states.async_set(IMAGE, "2026-12-05T12:00:00+00:00")
     starts: list[str] = []
+    bus_events: list[dict[str, Any]] = []
+    hass.bus.async_listen(
+        "chatassistant_doorbell_event",
+        lambda event: bus_events.append(dict(event.data)),
+    )
 
     async def start_stream(call: ServiceCall) -> None:
         entity_id = call.data.get("entity_id")
@@ -97,6 +102,16 @@ async def test_doorbell_broadcast_replay_and_deduplication(
     assert event["timeout_seconds"] == 45
     assert event["profile_id"] == "doorbell_primary"
     assert event["adapter"] == "eufy"
+    assert bus_events == [
+        {
+            "action": "ring",
+            "profile_id": "doorbell_primary",
+            "profile_name": "Türklingel",
+            "adapter": "eufy",
+            "ring_entity": RING,
+            "camera_entity": CAMERA,
+        }
+    ]
 
     # Updating the already-on sensor must not create a duplicate ring.
     hass.states.async_set(RING, "on")

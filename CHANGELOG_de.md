@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.47.0] - 2026-12-05
+
+### 🤖 Native Automationen in ChatAssistant
+* **Admin-Automationen-Tab:** ChatAssistant zeigt zugehörige native Home-Assistant-Automationen mit Aktivstatus, letzter Auslösung, Editor-Link sowie Umschalten, Markieren und bestätigtem Löschen.
+* **Exakte Kontext-Erkennung:** Regeln werden über ChatAssistant-Label/Kategorie, HA-Beziehungen und exakte Dienst-/Event-/Entitätsreferenzen gefunden. Reine Namensähnlichkeiten werden bewusst ignoriert.
+* **Sichere Schnellstarts:** Anruf, Festnetz, KI-Zusammenfassung, Protokoll, Türklingel und geprüfte Türfreigabe erzeugen native Automationen ohne voreingestellte Aktionen und öffnen den HA-Editor.
+* **Universelles Türklingel-Event:** Jedes akzeptierte Klingeln löst zusätzlich `chatassistant_doorbell_event` mit `profile_id`, Profilname, Adapter, Klingel- und Kamera-Entität aus.
+
+---
+
 ## [2.46.0] - 2026-12-05
 
 ### 🔔 Universelle Mehrfach-Türklingelprofile

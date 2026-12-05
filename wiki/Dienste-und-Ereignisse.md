@@ -161,6 +161,17 @@ Seit **v2.32.0** bei Festnetz-Anrufen über die FRITZ!Box:
 Ausgelöst, wenn jemand in Telegram auf `[🔓 Haustür öffnen]` (`/ca_door`) tippt *(erfordert eine gesetzte `telegram_chat_id` in den ChatAssistant-Optionen)*:
 * Felder: `source` (`"telegram"`), `chat_id`, `user_id`
 
+### `chatassistant_doorbell_event`
+
+Wird einmal ausgelöst, nachdem ein konfiguriertes ChatAssistant-Türklingelprofil ein Klingeln angenommen hat:
+
+* `action`: `ring`
+* `profile_id`: stabile Profil-ID zum Filtern einer bestimmten Türklingel
+* `profile_name`: Anzeigename des Profils
+* `adapter`: `generic` oder Herstelleradapter wie `eufy`
+* `ring_entity`: konfigurierte `binary_sensor.*`- oder `event.*`-Entität
+* `camera_entity`: universelle Home-Assistant-Kamera des Profils
+
 ### `chatassistant_ai_summary_ready`
 
 Ausgelöst, sobald eine KI-Zusammenfassung vorliegt:

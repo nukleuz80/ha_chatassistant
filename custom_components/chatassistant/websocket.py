@@ -18,6 +18,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 
 from .addresses import async_my_addresses
+from .automation_context import automation_context, set_automation_mark, starter_config
 from .call_media import CALL_MEDIA_KINDS, MEDIA_ID_RE, find_media
 from .const import (
     DOMAIN,
@@ -79,6 +80,70 @@ def _require_station(field: str) -> Callable[[_WsHandler], _WsHandler]:
         return wrapper
 
     return decorator
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "chatassistant/automations/list"}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_automations_list(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """List native automations related to ChatAssistant."""
+    connection.send_result(msg["id"], automation_context(hass))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/automations/prepare",
+        vol.Required("starter"): cv.string,
+        vol.Optional("profile_id"): cv.string,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_automations_prepare(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Prepare a bounded native HA automation config."""
+    try:
+        automation_id, config = starter_config(
+            msg["starter"], msg.get("profile_id") or None
+        )
+    except ValueError as err:
+        connection.send_error(msg["id"], "invalid_starter", str(err))
+        return
+    connection.send_result(
+        msg["id"], {"id": automation_id, "config": config}
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/automations/mark",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Required("marked"): cv.boolean,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_automations_mark(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Set the ChatAssistant label and category on one automation."""
+    try:
+        result = set_automation_mark(hass, msg["entity_id"], msg["marked"])
+    except ValueError as err:
+        connection.send_error(msg["id"], "invalid_entity", str(err))
+        return
+    connection.send_result(msg["id"], result)
 
 
 
@@ -1723,6 +1788,9 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     """Register all ChatAssistant WebSocket commands."""
     commands = [
         ws_register_station,
+        ws_automations_list,
+        ws_automations_prepare,
+        ws_automations_mark,
         ws_set_dnd,
         ws_set_quiet,
         ws_set_presence,
