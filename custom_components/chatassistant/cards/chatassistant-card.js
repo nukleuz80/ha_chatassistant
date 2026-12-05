@@ -2,13 +2,93 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.48.0
+ * Version: 2.49.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.48.0';
+const CA_VERSION = '2.49.0';
+
+// Version notice between connection partners (v2.49.0); keep in step with
+// PROTOCOL_VERSION, MIN_PROTOCOL_VERSION and PARTNER_FEATURES in const.py
+const CA_PROTOCOL = 1;
+const CA_MIN_PROTOCOL = 1;
+const CA_FEATURES = ['chat', 'call_media', 'guest_conference', 'guest_chat', 'turn_relay'];
+const CA_FEATURE_NAMES = {
+  chat: 'verschlüsselter Chat',
+  call_media: 'Medien im Anruf-Chat',
+  guest_conference: 'Gäste in der Hauskonferenz',
+  guest_chat: 'Chat und Untertitel für Gäste',
+  turn_relay: 'TURN-Relay für Fernanrufe',
+};
+
+/** Only plausible version fields of a partner; anything else becomes null. */
+function caCleanPeerVersion(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const version = typeof raw.version === 'string' && /^\d{1,4}\.\d{1,4}\.\d{1,4}([-.+][0-9A-Za-z.-]{1,20})?$/.test(raw.version.trim())
+    ? raw.version.trim() : null;
+  if (!version) return null;
+  const num = (v) => (Number.isInteger(v) && v >= 1 && v <= 9999 ? v : null);
+  const features = Array.isArray(raw.features)
+    ? raw.features.filter((f) => typeof f === 'string' && /^[a-z0-9_]{1,32}$/.test(f)).slice(0, 32)
+    : null;
+  return { version, protocol: num(raw.protocol), min_protocol: num(raw.min_protocol), features };
+}
+
+/**
+ * How a partner's version fits ours: null when nothing needs saying, else
+ * { level: info | warn | critical, short, text }. assumeOld: the partner
+ * always reports a version since v2.49.0, so silence means an older one.
+ */
+function caVersionCompat(peer, ownVersion, { assumeOld = false, name = 'Der Partner' } = {}) {
+  if (!peer || !peer.version) {
+    if (!assumeOld) return null;
+    return { level: 'info', short: 'älter', text: `${name} nutzt eine ältere ChatAssistant-Version (vor 2.49), die genaue Version ist unbekannt.` };
+  }
+  const protocol = peer.protocol || 1;
+  const minProtocol = peer.min_protocol || 1;
+  if (minProtocol > CA_PROTOCOL) {
+    return { level: 'critical', short: `v${peer.version}`, text: `${name} nutzt v${peer.version} und versteht diese Version (v${ownVersion}) nicht mehr. Bitte hier ChatAssistant aktualisieren.` };
+  }
+  if (protocol < CA_MIN_PROTOCOL) {
+    return { level: 'critical', short: `v${peer.version}`, text: `${name} nutzt v${peer.version}, das ist zu alt für eine Verbindung mit v${ownVersion}. Der Partner muss ChatAssistant aktualisieren.` };
+  }
+  if (Array.isArray(peer.features)) {
+    const missing = CA_FEATURES.filter((f) => !peer.features.includes(f));
+    if (missing.length) {
+      return { level: 'warn', short: `v${peer.version}`, text: `${name} nutzt v${peer.version}. Dort fehlt noch: ${missing.map((f) => CA_FEATURE_NAMES[f] || f).join(', ')}. Anrufe gehen trotzdem.` };
+    }
+  }
+  if (peer.version !== ownVersion) {
+    return { level: 'info', short: `v${peer.version}`, text: `${name} nutzt v${peer.version}, hier läuft v${ownVersion}. Alles funktioniert trotzdem.` };
+  }
+  return null;
+}
+
+/** Small chip next to a name; empty when the versions fit. */
+function caVersionChip(compat) {
+  if (!compat) return '';
+  const icon = compat.level === 'critical' ? 'mdi:alert-octagon-outline' : (compat.level === 'warn' ? 'mdi:alert-outline' : 'mdi:information-outline');
+  return ` <span class="ca-ver-chip ${compat.level}" title="${caEscape(compat.text)}" aria-label="${caEscape(compat.text)}"><ha-icon class="ca-i" icon="${icon}"></ha-icon>${caEscape(compat.short)}</span>`;
+}
+
+/** -1, 0 or 1 for two versions like 2.48.0 and 2.49.0 (pre-releases count lower). */
+function caCompareVersions(a, b) {
+  const parse = (v) => {
+    const [main, pre] = String(v || '').split('-');
+    return { nums: main.split('.').map((n) => parseInt(n, 10) || 0), pre: pre || '' };
+  };
+  const x = parse(a);
+  const y = parse(b);
+  for (let i = 0; i < 3; i++) {
+    if ((x.nums[i] || 0) !== (y.nums[i] || 0)) return (x.nums[i] || 0) < (y.nums[i] || 0) ? -1 : 1;
+  }
+  if (x.pre === y.pre) return 0;
+  if (!x.pre) return 1;
+  if (!y.pre) return -1;
+  return x.pre < y.pre ? -1 : 1;
+}
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -934,6 +1014,8 @@ class SignalingClient {
         dnd: !!this._dnd,
         resume: Boolean(this._hasActiveSession && this._hasActiveSession()),
         ...(publicKey ? { public_key: publicKey } : {}),
+        version: CA_VERSION,
+        protocol: CA_PROTOCOL,
       });
 
       this._onEvent({
@@ -952,6 +1034,7 @@ class SignalingClient {
         hub_presence_until: reg.hub_presence_until,
         stations: reg.stations,
         my_label: reg.my_label,
+        integration: reg.integration,
       });
 
       // No automatic resubscribe: after a reconnect the station must
@@ -1244,7 +1327,7 @@ class RoomSignalingClient {
           if (this._ws && this._ws.readyState === WebSocket.OPEN) {
             this._ws.send(JSON.stringify({ type: 'HEARTBEAT' }));
             // Presence: the partner answers with PONG; silence means it left
-            this.sendSignal('PING', { senderName: this._myName });
+            this.sendSignal('PING', this._presencePayload());
             this.sendPublicKey();
             if (this._partnerSeenAt && Date.now() - this._partnerSeenAt > 50000) {
               this._partnerSeenAt = 0;
@@ -1260,7 +1343,7 @@ class RoomSignalingClient {
           role: this._role,
         });
 
-        this.sendSignal('PING', { senderName: this._myName });
+        this.sendSignal('PING', this._presencePayload());
       };
 
       this._ws.onmessage = (event) => {
@@ -1327,12 +1410,13 @@ class RoomSignalingClient {
     }
 
     if (msg.type === 'PING') {
-      this.sendSignal('PONG', { senderName: this._myName });
+      this.sendSignal('PONG', this._presencePayload());
       this.sendPublicKey();
       this._onEvent({
         event_type: 'room_partner_online',
         roomId: this._roomId,
         partnerName: (msg.payload && msg.payload.senderName) || 'Kumpel',
+        partnerVersion: caCleanPeerVersion(msg.payload && msg.payload.caVer),
       });
     } else if (msg.type === 'PONG') {
       this.sendPublicKey();
@@ -1340,6 +1424,7 @@ class RoomSignalingClient {
         event_type: 'room_partner_online',
         roomId: this._roomId,
         partnerName: (msg.payload && msg.payload.senderName) || 'Kumpel',
+        partnerVersion: caCleanPeerVersion(msg.payload && msg.payload.caVer),
       });
     } else if (msg.type === 'CHATKEY') {
       this._partnerPublicKey = msg.payload && msg.payload.public_key;
@@ -1430,6 +1515,14 @@ class RoomSignalingClient {
     } catch (err) {
       console.warn('[ChatAssistant Room] Chat-Schlüssel konnte nicht gesendet werden:', err);
     }
+  }
+
+  /** Presence ping with name and version, so both sides see a mismatch (v2.49.0). */
+  _presencePayload() {
+    return {
+      senderName: this._myName,
+      caVer: { version: CA_VERSION, protocol: CA_PROTOCOL, min_protocol: CA_MIN_PROTOCOL, features: CA_FEATURES },
+    };
   }
 
   sendSignal(type, payload = {}) {
@@ -5501,6 +5594,14 @@ class ChatAssistantCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: 'open' });
+    // Tooltips do not exist on touch screens: a tap on a version chip
+    // shows its explanation instead (v2.49.0)
+    this.shadowRoot.addEventListener('click', (ev) => {
+      const chip = ev.target && ev.target.closest ? ev.target.closest('.ca-ver-chip') : null;
+      if (!chip) return;
+      ev.stopPropagation();
+      caToast(this.shadowRoot, chip.getAttribute('title') || '', chip.classList.contains('critical') ? 'error' : 'info', 8000);
+    });
 
     this._rt = caGetRuntime();
     this._localState = null;
@@ -6133,10 +6234,15 @@ class ChatAssistantCard extends HTMLElement {
 
       case 'room_partner_online': {
         // Presence pings arrive every 15 s: only re-render on a change
+        const verKey = JSON.stringify(event.partnerVersion || null);
         const changed = !this._roomPartnerOnline
-          || (event.partnerName && event.partnerName !== this._roomPartnerName);
+          || (event.partnerName && event.partnerName !== this._roomPartnerName)
+          || verKey !== this._roomPartnerVersionKey;
         this._roomPartnerOnline = true;
         if (event.partnerName) this._roomPartnerName = event.partnerName;
+        this._roomPartnerVersion = event.partnerVersion || null;
+        this._roomPartnerVersionKey = verKey;
+        this._warnCriticalVersion(this._roomVersionCompat(), 'room');
         const wasBroken = this._roomRelayBroken;
         this._roomRelayBroken = false;
         if ((changed || wasBroken) && !this._call) this._updateView();
@@ -6216,6 +6322,8 @@ class ChatAssistantCard extends HTMLElement {
       case 'init_info':
         // Device name with the Home Assistant user, e.g. "Windows-PC (Alex)" (v2.13.0)
         this._myLabel = event.my_label || '';
+        // Integration version: an older card in the browser cache asks for a reload (v2.49.0)
+        this._integrationInfo = caCleanPeerVersion(event.integration);
         this._myNabuUrl = event.my_nabu_url || '';
         this._remoteEnabled = !!event.remote_enabled;
         this._remoteName = event.remote_name || '';
@@ -6324,6 +6432,7 @@ class ChatAssistantCard extends HTMLElement {
         this._renderHeaderBadges();
         this._stations = (event.stations || []).filter((s) => s.station_id !== this._stationId);
         this._ensureUniqueName();
+        this._stations.filter((s) => s.friend_id).forEach((s) => this._warnCriticalVersion(this._stationVersionCompat(s), s.station_id));
         // The call views do not show the station list; rebuilding them would
         // close the chat, drop a half-typed message and blank the videos.
         // The list is redrawn when the call ends (v2.11.37)
@@ -7477,7 +7586,7 @@ class ChatAssistantCard extends HTMLElement {
     return `
                 <div class="conf-tile" id="tile-${this._escape(pid)}">
                   <video class="conf-video" id="video-${this._escape(pid)}" autoplay playsinline></video>
-                  <div class="conf-tile-badge"><ha-icon class="ca-i" icon="mdi:account"></ha-icon> ${this._escape(info.peerName || pid)}<ha-icon class="ca-i ca-tile-mute" icon="mdi:microphone-off"${this._peerMutes.get(pid) ? '' : ' hidden'} title="stumm"></ha-icon></div>
+                  <div class="conf-tile-badge"><ha-icon class="ca-i" icon="mdi:account"></ha-icon> ${this._escape(info.peerName || pid)}${caVersionChip(this._peerVersionCompat(pid))}<ha-icon class="ca-i ca-tile-mute" icon="mdi:microphone-off"${this._peerMutes.get(pid) ? '' : ' hidden'} title="stumm"></ha-icon></div>
                   <div class="conf-tile-audio" data-pid="${this._escape(pid)}">
                     <button type="button" class="conf-tile-vol-btn" data-pid="${this._escape(pid)}" title="${localMuted ? 'Für mich laut schalten' : 'Für mich stummschalten'}" aria-label="Teilnehmer stummschalten"><ha-icon icon="mdi:${localMuted ? 'volume-off' : 'volume-high'}"></ha-icon></button>
                     <input type="range" class="conf-tile-slider" data-pid="${this._escape(pid)}" min="0" max="100" value="${volPct}" aria-label="Lautstärke für ${this._escape(info.peerName || pid)}" />
@@ -10774,6 +10883,22 @@ class ChatAssistantCard extends HTMLElement {
           .ca-note ha-icon { --mdc-icon-size: 18px; flex-shrink: 0; color: var(--ca-primary); }
           .ca-note.warn { background: color-mix(in srgb, var(--ca-amber) 14%, transparent); color: var(--ca-text); }
           .ca-note.warn ha-icon { color: var(--ca-amber); }
+          .ca-note.subtle { background: transparent; border: 1px dashed var(--ca-border, var(--divider-color)); color: var(--ca-muted); font-size: 0.82rem; }
+          .ca-note.subtle ha-icon { color: var(--ca-muted); }
+          .ca-note.error { background: color-mix(in srgb, var(--ca-red) 14%, transparent); color: var(--ca-text); }
+          .ca-note.error ha-icon { color: var(--ca-red); }
+          /* Version notice between partners (v2.49.0) */
+          .ca-ver-chip {
+            display: inline-flex; align-items: center; gap: 2px;
+            font-size: 0.65rem; font-weight: 600; line-height: 1;
+            padding: 2px 5px; border-radius: var(--ca-r-sm);
+            color: var(--ca-muted); border: 1px solid color-mix(in srgb, var(--ca-muted) 40%, transparent);
+            vertical-align: middle; cursor: help; white-space: nowrap;
+          }
+          .ca-ver-chip ha-icon { --mdc-icon-size: 12px; }
+          .ca-ver-chip.warn { color: var(--ca-amber); border-color: color-mix(in srgb, var(--ca-amber) 50%, transparent); }
+          .ca-ver-chip.critical { color: var(--ca-red); border-color: var(--ca-red); background: color-mix(in srgb, var(--ca-red) 12%, transparent); }
+          .ca-row-sub.ca-ver-crit { color: var(--ca-red); }
           .ca-tx-item {
             padding: 10px 8px 10px 12px;
             border-radius: var(--ca-r-md);
@@ -11976,17 +12101,19 @@ class ChatAssistantCard extends HTMLElement {
     const plain = this._stations.filter((s) => !s.friend_id);
     const friends = this._stations.filter((s) => s.friend_id);
     const roomSaved = this._roomFriends().some((f) => f.room_id === this._roomId);
+    const roomVer = this._roomVersionCompat();
+    const roomCrit = Boolean(roomVer && roomVer.level === 'critical');
     const roomPartner = this._roomId && !roomSaved ? `
       <div class="ca-row room">
         <div class="indicator ${this._roomPartnerOnline ? '' : (this._roomRelayBroken ? 'busy' : 'offline')}"></div>
         <div class="ca-row-main">
-          <div class="ca-row-name">${this._escape(this._roomName || 'Kumpel (Raum)')} <span class="room-pill"><ha-icon class="ca-i" icon="mdi:key-variant"></ha-icon> Raum</span></div>
-          <div class="ca-row-sub">${this._roomPartnerOnline ? 'Im Raum und bereit' : (this._roomRelayBroken ? 'Vermittlung gestört' : 'Wartet auf den Partner …')}</div>
+          <div class="ca-row-name">${this._escape(this._roomName || 'Kumpel (Raum)')} <span class="room-pill"><ha-icon class="ca-i" icon="mdi:key-variant"></ha-icon> Raum</span>${caVersionChip(roomVer)}</div>
+          <div class="ca-row-sub${roomCrit ? ' ca-ver-crit' : ''}">${roomCrit ? 'Version passt nicht, Update nötig' : (this._roomPartnerOnline ? 'Im Raum und bereit' : (this._roomRelayBroken ? 'Vermittlung gestört' : 'Wartet auf den Partner …'))}</div>
         </div>
         <div class="ca-row-actions">
           ${this._contactChatBtn('room_partner', this._roomName || 'Kumpel (Raum)', { room: true, disabled: !this._roomPartnerOnline || !(this._roomClient && this._roomClient._partnerPublicKey) })}
-          <button class="ca-icon-btn" id="btnCallRoomAudio" title="Sprachanruf" aria-label="Sprachanruf an ${this._escape(this._roomName || 'Kumpel')}"><ha-icon icon="mdi:phone"></ha-icon></button>
-          <button class="ca-icon-btn primary" id="btnCallRoomVideo" title="Videoanruf" aria-label="Videoanruf an ${this._escape(this._roomName || 'Kumpel')}"><ha-icon icon="mdi:video"></ha-icon></button>
+          <button class="ca-icon-btn" id="btnCallRoomAudio" ${roomCrit ? 'disabled' : ''} title="Sprachanruf" aria-label="Sprachanruf an ${this._escape(this._roomName || 'Kumpel')}"><ha-icon icon="mdi:phone"></ha-icon></button>
+          <button class="ca-icon-btn primary" id="btnCallRoomVideo" ${roomCrit ? 'disabled' : ''} title="Videoanruf" aria-label="Videoanruf an ${this._escape(this._roomName || 'Kumpel')}"><ha-icon icon="mdi:video"></ha-icon></button>
           <button class="ca-icon-btn" id="btnSaveRoomFriend" title="Als Freund speichern" aria-label="${this._escape(this._roomName || 'Kumpel')} als Freund speichern"><ha-icon icon="mdi:star-outline"></ha-icon></button>
         </div>
       </div>` : '';
@@ -12007,6 +12134,7 @@ class ChatAssistantCard extends HTMLElement {
       ${window.isSecureContext === false ? `
         <div class="ca-note warn"><ha-icon icon="mdi:lock-alert-outline"></ha-icon><span>Ohne HTTPS geöffnet: Der Browser sperrt Mikrofon und Kamera. Hier geht nur Zuhören und Zusehen.</span></div>
       ` : ''}
+      ${this._selfVersionNote()}
       ${rejoinBanner}
       <div class="ca-quick">
         <button class="ca-quick-tile conf ${n > 0 ? 'live' : ''}" id="btnJoinHauskonferenz">
@@ -12034,11 +12162,12 @@ class ChatAssistantCard extends HTMLElement {
           const st = this._stationState(s);
           const busy = s.status !== 'idle';
           const muted = this._isContactMuted(s.station_id);
+          const ver = this._stationVersionCompat(s);
           return `
           <div class="ca-row">
             <div class="indicator ${st.cls}"></div>
             <div class="ca-row-main">
-              <div class="ca-row-name">${this._escape(s.name)}${muted ? ' <ha-icon class="ca-i" icon="mdi:bell-off-outline" title="Stummgeschaltet"></ha-icon>' : ''}${s.is_remote ? ' <span class="remote-pill"><ha-icon class="ca-i" icon="mdi:web"></ha-icon> Remote</span>' : ''}</div>
+              <div class="ca-row-name">${this._escape(s.name)}${muted ? ' <ha-icon class="ca-i" icon="mdi:bell-off-outline" title="Stummgeschaltet"></ha-icon>' : ''}${s.is_remote ? ' <span class="remote-pill"><ha-icon class="ca-i" icon="mdi:web"></ha-icon> Remote</span>' : ''}${caVersionChip(ver)}</div>
               <div class="ca-row-sub">${st.text}</div>
             </div>
             <div class="ca-row-actions">
@@ -12133,21 +12262,24 @@ class ChatAssistantCard extends HTMLElement {
     const name = this._escape(f.name);
     let cls = 'offline';
     let text = 'Tippe auf „Verbinden“';
+    const ver = active ? this._roomVersionCompat() : null;
+    const crit = Boolean(ver && ver.level === 'critical');
     if (active) {
       cls = this._roomPartnerOnline ? '' : (this._roomRelayBroken ? 'busy' : 'offline');
       text = this._roomPartnerOnline ? 'Im Raum und bereit' : (this._roomRelayBroken ? 'Vermittlung gestört' : 'Wartet auf den Partner …');
+      if (crit) text = 'Version passt nicht, Update nötig';
     }
     const actions = active ? `
       ${this._contactChatBtn('room_partner', f.name, { room: true, disabled: !this._roomPartnerOnline || !(this._roomClient && this._roomClient._partnerPublicKey) })}
-      <button class="ca-icon-btn" data-room-call="audio" data-name="${name}" title="Sprachanruf" aria-label="Sprachanruf an ${name}"><ha-icon icon="mdi:phone"></ha-icon></button>
-      <button class="ca-icon-btn primary" data-room-call="video" data-name="${name}" title="Videoanruf" aria-label="Videoanruf an ${name}"><ha-icon icon="mdi:video"></ha-icon></button>`
+      <button class="ca-icon-btn" data-room-call="audio" data-name="${name}" ${crit ? 'disabled' : ''} title="Sprachanruf" aria-label="Sprachanruf an ${name}"><ha-icon icon="mdi:phone"></ha-icon></button>
+      <button class="ca-icon-btn primary" data-room-call="video" data-name="${name}" ${crit ? 'disabled' : ''} title="Videoanruf" aria-label="Videoanruf an ${name}"><ha-icon icon="mdi:video"></ha-icon></button>`
       : `<button class="ca-icon-btn" data-room-connect="${this._escape(f.friend_id)}" title="Verbinden" aria-label="Mit ${name} verbinden"><ha-icon icon="mdi:link-variant"></ha-icon></button>`;
     return `
       <div class="ca-row room">
         <div class="indicator ${cls}"></div>
         <div class="ca-row-main">
-          <div class="ca-row-name">${name} <span class="room-pill"><ha-icon class="ca-i" icon="mdi:key-variant"></ha-icon> Raum${f.shared ? ' · gemeinsam' : ''}</span></div>
-          <div class="ca-row-sub">${text}</div>
+          <div class="ca-row-name">${name} <span class="room-pill"><ha-icon class="ca-i" icon="mdi:key-variant"></ha-icon> Raum${f.shared ? ' · gemeinsam' : ''}</span>${caVersionChip(ver)}</div>
+          <div class="ca-row-sub${crit ? ' ca-ver-crit' : ''}">${text}</div>
         </div>
         <div class="ca-row-actions">
           ${actions}
@@ -12241,15 +12373,17 @@ class ChatAssistantCard extends HTMLElement {
     const roomRows = this._roomFriends().map((f) => this._roomFriendHtml(f)).join('');
     const rows = roomRows + friends.map((s) => {
       const st = this._stationState(s);
-      const off = s.status !== 'idle' || !s.online;
+      const ver = this._stationVersionCompat(s);
+      const crit = Boolean(ver && ver.level === 'critical');
+      const off = s.status !== 'idle' || !s.online || crit;
       const name = this._escape(s.name);
       const muted = this._isContactMuted(s.station_id);
       return `
         <div class="ca-row">
           <div class="indicator ${st.cls}"></div>
           <div class="ca-row-main">
-            <div class="ca-row-name">${name}${muted ? ' <ha-icon class="ca-i" icon="mdi:bell-off-outline" title="Stummgeschaltet"></ha-icon>' : ''} <span class="remote-pill"><ha-icon class="ca-i" icon="mdi:${s.shared ? 'account-group' : 'account'}"></ha-icon> ${s.shared ? 'Gemeinsam' : 'Nur ich'}</span></div>
-            <div class="ca-row-sub">${st.text}</div>
+            <div class="ca-row-name">${name}${muted ? ' <ha-icon class="ca-i" icon="mdi:bell-off-outline" title="Stummgeschaltet"></ha-icon>' : ''} <span class="remote-pill"><ha-icon class="ca-i" icon="mdi:${s.shared ? 'account-group' : 'account'}"></ha-icon> ${s.shared ? 'Gemeinsam' : 'Nur ich'}</span>${caVersionChip(ver)}</div>
+            <div class="ca-row-sub${crit ? ' ca-ver-crit' : ''}">${crit ? 'Version passt nicht, Update nötig' : st.text}</div>
           </div>
           <div class="ca-row-actions">
             ${this._contactChatBtn(s.station_id, s.name, { disabled: !s.online })}
@@ -13500,6 +13634,8 @@ class ChatAssistantCard extends HTMLElement {
       if (confBtn) {
         confBtn.onclick = () => this._startConference('hauskonferenz');
       }
+      const reloadBtn = this.shadowRoot.getElementById('btnReloadCard');
+      if (reloadBtn) reloadBtn.onclick = () => window.location.reload();
       const rejoinBtn = this.shadowRoot.getElementById('btnRejoinConf');
       if (rejoinBtn) {
         rejoinBtn.onclick = () => {
@@ -13949,7 +14085,7 @@ class ChatAssistantCard extends HTMLElement {
         container.innerHTML = `
           <div class="stage">
             <div class="e2ee-tag"><ha-icon class="ca-i" icon="mdi:lock"></ha-icon> DTLS-SRTP E2EE ${this._call.is_room ? '(Raum-P2P)' : '(Lokal)'}</div>
-            <div class="call-peer"><span class="call-peer-name">${this._escape(this._call.peerName || '')}</span><span class="call-clock" id="callClock">${this._callClockText()}</span></div>
+            <div class="call-peer"><span class="call-peer-name">${this._escape(this._call.peerName || '')}</span>${caVersionChip(this._peerVersionCompat(this._call.peerId, this._call.is_room))}<span class="call-clock" id="callClock">${this._callClockText()}</span></div>
             ${this._call.mode !== 'video' ? `
               <div class="audio-avatar"><div class="audio-avatar-circle" style="background: ${caMsgAvatarColor(this._call.peerName || '')};">${this._escape(caMsgInitials(this._call.peerName))}</div></div>
             ` : ''}
@@ -14085,6 +14221,64 @@ class ChatAssistantCard extends HTMLElement {
         this._callClockTimer = null;
       }
     }, 1000);
+  }
+
+  /** Version partners are compared with: the integration's, else the card's (v2.49.0). */
+  _ownVersion() {
+    return (this._integrationInfo && this._integrationInfo.version) || CA_VERSION;
+  }
+
+  /** Version fit of a station or friend; null when nothing needs saying. */
+  _stationVersionCompat(s) {
+    if (!s) return null;
+    const peer = caCleanPeerVersion(s);
+    if (s.friend_id) {
+      // A friend that was never reachable has not told us anything yet
+      return caVersionCompat(peer, this._ownVersion(), { assumeOld: s.online !== false, name: s.name });
+    }
+    if (s.is_remote) return null;
+    // Local stations report the card version in the browser
+    return caVersionCompat(peer, this._ownVersion(), { assumeOld: s.last_seen > 0, name: s.name });
+  }
+
+  /** The room partner is another card; a plain web page sends no version. */
+  _roomVersionCompat() {
+    if (!this._roomPartnerOnline) return null;
+    return caVersionCompat(this._roomPartnerVersion, CA_VERSION, { name: this._roomPartnerName || this._roomName || 'Der Raum-Partner' });
+  }
+
+  /** Version fit of a call or conference peer: station, friend guest or room partner. */
+  _peerVersionCompat(peerId, isRoom = false) {
+    if (isRoom || peerId === 'room_partner') return this._roomVersionCompat();
+    const id = String(peerId || '').split('~')[0];
+    return this._stationVersionCompat((this._stations || []).find((s) => s.station_id === id));
+  }
+
+  /** Critical mismatches also get a toast, once per partner and version. */
+  _warnCriticalVersion(compat, key) {
+    if (!compat || compat.level !== 'critical') return;
+    this._versionWarned = this._versionWarned || new Set();
+    const mark = `${key}|${compat.short}`;
+    if (this._versionWarned.has(mark)) return;
+    this._versionWarned.add(mark);
+    caToast(this.shadowRoot, compat.text, 'error', 10000);
+  }
+
+  /** Note when the card in this browser is not the installed version (v2.49.0). */
+  _selfVersionNote() {
+    const integ = this._integrationInfo;
+    if (!integ || integ.version === CA_VERSION) return '';
+    const critical = (integ.min_protocol || 1) > CA_PROTOCOL || (integ.protocol || 1) < CA_MIN_PROTOCOL;
+    const cardOlder = caCompareVersions(CA_VERSION, integ.version) < 0;
+    const text = cardOlder
+      ? `Installiert ist v${caEscape(integ.version)}, diese Seite zeigt noch v${CA_VERSION}.${critical ? ' Anrufe gehen erst nach dem Neuladen wieder.' : ''}`
+      : `Diese Seite hat schon v${CA_VERSION}, Home Assistant läuft noch mit v${caEscape(integ.version)}. Nach dem nächsten Neustart passt es.`;
+    return `
+        <div class="ca-note ${critical ? 'error' : 'subtle'}">
+          <ha-icon icon="mdi:${critical ? 'alert-octagon-outline' : 'update'}"></ha-icon>
+          <span style="flex:1">${text}</span>
+          ${cardOlder ? '<button class="ca-link" id="btnReloadCard">Neu laden</button>' : ''}
+        </div>`;
   }
 
   /** Dot colour and status line of a station in the list (v2.11.18). */

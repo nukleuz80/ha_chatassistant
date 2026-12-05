@@ -56,7 +56,9 @@ async def test_presence_invisible_hides_status_and_blocks_incoming_calls(
 
     # Normal ping: minimal payload (no location_name, no remote_provider)
     ping_ok = await (await http.post(url, json={"action": "ping"}, headers=headers)).json()
+    version = {k: ping_ok.pop(k) for k in ("version", "protocol", "min_protocol", "features")}
     assert ping_ok == {"status": "ok", "availability": "online", "state": "idle"}
+    assert version["protocol"] == 1 and "chat" in version["features"]  # v2.49.0
     assert "name" not in ping_ok and "remote_provider" not in ping_ok
 
     # Switch hub to invisible via select entity
@@ -142,7 +144,9 @@ async def test_presence_away_timed_and_per_friend_hide(
         DOMAIN, "set_presence", {"presence": "away", "duration": "1h"}, blocking=True
     )
     ping_away = await (await http.post(url, json={"action": "ping"}, headers=headers)).json()
-    assert ping_away == {"status": "ok", "availability": "away", "state": "away"}
+    assert {k: v for k, v in ping_away.items() if k not in ("version", "protocol", "min_protocol", "features")} == {
+        "status": "ok", "availability": "away", "state": "away"
+    }
     call_away = await (
         await http.post(
             url,

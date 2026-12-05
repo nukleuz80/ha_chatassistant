@@ -155,6 +155,7 @@ from .transcripts import (
     prune_transcripts,
     save_transcript,
 )
+from .versioning import own_version_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -220,6 +221,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
     def __init__(self, hass: HomeAssistant) -> None:
         """Initialize SessionManager."""
         self.hass = hass
+        # Integration version from the manifest, set in async_setup (v2.49.0)
+        self.version = ""
         self._stations: dict[str, StationInfo] = {}
         self._sessions: dict[str, CallSession] = {}
         # Friends: saved partner instances, each with its own secret (v2.14.0)
@@ -933,6 +936,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         public_key: dict[str, Any] | None = None,
         *,
         resume: bool = False,
+        version: str | None = None,
+        protocol: int | None = None,
     ) -> StationInfo:
         """Register a new station or resume an interrupted active connection."""
         grace_unsub = self._disconnect_timers.pop(station_id, None)
@@ -956,6 +961,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 old.show_user = self.show_user_name
                 old.user_id = user_id
                 old.public_key = public_key
+                old.version = version
+                old.protocol = protocol
                 self._remember_station(station_id, name)
                 _LOGGER.debug(
                     "Station resumed active call/conference: %s (%s)", name, station_id
@@ -986,6 +993,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             public_key=public_key,
             presence=eff,
             availability=eff,
+            version=version,
+            protocol=protocol,
         )
         self._stations[station_id] = station
         self._remember_station(station_id, name)
@@ -2945,14 +2954,17 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         if action == "ping":
             if ext_presence == PRESENCE_INVISIBLE:
                 return {"status": "offline", "availability": "hidden"}
+            # Our version only goes to partners that may see us at all (v2.49.0)
+            version = own_version_info(self.version)
             if ext_presence == PRESENCE_AWAY:
-                return {"status": "ok", "availability": "away", "state": STATUS_AWAY}
+                return {"status": "ok", "availability": "away", "state": STATUS_AWAY, **version}
             if ext_presence == PRESENCE_DND:
-                return {"status": "ok", "availability": "dnd", "state": STATUS_DND}
+                return {"status": "ok", "availability": "dnd", "state": STATUS_DND, **version}
             return {
                 "status": "ok",
                 "availability": "online",
                 "state": STATUS_IDLE,
+                **version,
             }
 
         if action == "call_offer":

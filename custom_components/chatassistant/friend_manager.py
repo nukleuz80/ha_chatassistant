@@ -29,6 +29,7 @@ from .friends import (
 )
 from .models import StationInfo
 from .privacy import redact_sensitive_text
+from .versioning import peer_version_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -117,8 +118,27 @@ class FriendsMixin:
                 station.online = online
                 station.availability = avail
                 changed = True
+            if online and self._apply_peer_version(station, res):
+                changed = True
         if changed:
             self.broadcast_station_list()
+
+    @staticmethod
+    def _apply_peer_version(station: StationInfo, res: dict[str, Any]) -> bool:
+        """Remember the version a friend reported; True if it changed (v2.49.0)."""
+        info = peer_version_info(res)
+        if (
+            station.version == info["version"]
+            and station.protocol == info["protocol"]
+            and station.min_protocol == info["min_protocol"]
+            and station.features == info["features"]
+        ):
+            return False
+        station.version = info["version"]
+        station.protocol = info["protocol"]
+        station.min_protocol = info["min_protocol"]
+        station.features = info["features"]
+        return True
 
     def create_friend_invite(self, user_id: str | None, shared: bool, my_name: str) -> dict[str, Any]:
         """One-time PIN-encrypted CAF2 invite code, valid for INVITE_TTL."""

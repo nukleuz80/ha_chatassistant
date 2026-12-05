@@ -101,6 +101,8 @@ async def _async_register_card(hass: HomeAssistant) -> None:
     add_extra_js_url(
         hass, f"{CARD_URL_BASE}/chatassistant-card.js?v={integration.version}"
     )
+    # Partners and cards compare themselves with this version (v2.49.0)
+    hass.data[DOMAIN]["session_manager"].version = str(integration.version or "")
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:

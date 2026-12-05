@@ -287,3 +287,16 @@ DEFAULT_TR064_PORT = 49000
 CONF_CARDDAV_URL = "carddav_url"
 CONF_CARDDAV_USER = "carddav_user"
 CONF_CARDDAV_PASSWORD = "carddav_password"
+# Version notice between connection partners (v2.49.0). Raise PROTOCOL_VERSION
+# only when older partners can no longer understand the signalling, and
+# MIN_PROTOCOL_VERSION to the oldest protocol this version still talks to.
+PROTOCOL_VERSION = 1
+MIN_PROTOCOL_VERSION = 1
+# Abilities a partner may lack; the card names the missing ones
+PARTNER_FEATURES: tuple[str, ...] = (
+    "chat",
+    "call_media",
+    "guest_conference",
+    "guest_chat",
+    "turn_relay",
+)

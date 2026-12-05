@@ -139,6 +139,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P3 – Messenger** | **Discord-Bot-Modul** | Eigenes Modul über einen Discord-Bot (Alternative zur Matrix-Bridge) | – | ✅ Erledigt `v2.19.0` |
 | **P3 – Alexa** | **Echo-Show-Unterstützung per Smart-Home-Skill** | Anrufbild über die Alexa-Kamera-Schnittstelle (WebRTC) auf den Echo Show, möglichst mit Sprechen über das Echo-Mikrofon; die Echo-Kamera selbst gibt Amazon nicht heraus. Vorher prüfen, ob eigene Skills Sprechen dürfen | – | ⏸️ Zurückgestellt |
 | **P2 – Funktion** | **Freundesliste: externe Gesprächspartner speichern und wieder anrufen** | Etappe 1 (Freunde per Einladungscode, persönlich/gemeinsam, beliebig viele Remote-Partner), Etappe 2 (Raum-Freunde), Etappe 3 (Freunde in der Hauskonferenz), Etappe 4 (QR-Code), Chat/Untertitel für Gäste und Rückmeldung zur Einladung erledigt (Details Abschnitt 12) | `v2.18.1` | ✅ Erledigt |
+| **P2 – Funktion** | **Versionshinweis zwischen Verbindungspartnern** | Dezent anzeigen, wenn Freund, Raum-Partner oder Station eine andere Version hat; kritisch nur, wenn das Protokoll nicht passt. Dazu „Seite neu laden“, wenn die Karte im Browser älter ist als die Integration. 05.12. | `v2.49.0` | ✅ Erledigt `v2.49.0` |
 
 ---
 

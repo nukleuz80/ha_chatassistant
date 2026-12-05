@@ -26,6 +26,7 @@ from .const import (
 )
 from .friends import Friend
 from .session_manager import SessionManager
+from .versioning import compat_level
 
 
 async def async_setup_entry(
@@ -199,6 +200,19 @@ class FriendOnlineBinarySensor(BinarySensorEntity):
             "last_talked": _iso(friend.last_talked if friend else None),
             "in_call": bool(station and station.status != STATUS_IDLE),
             "shared": bool(friend and friend.owner is None),
+            # Version of the friend's ChatAssistant and how well it fits (v2.49.0)
+            "version": station.version if station else None,
+            "version_status": compat_level(
+                {
+                    "version": station.version,
+                    "protocol": station.protocol,
+                    "min_protocol": station.min_protocol,
+                    "features": station.features,
+                },
+                self._manager.version,
+            )
+            if station
+            else "unknown",
             "availability": avail,
         }
 

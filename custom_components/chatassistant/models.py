@@ -36,6 +36,11 @@ class StationInfo:
     online: bool = True
     presence: str = PRESENCE_ONLINE
     availability: str = PRESENCE_ONLINE
+    # ChatAssistant version of the partner or of the card in the browser (v2.49.0)
+    version: str | None = None
+    protocol: int | None = None
+    min_protocol: int | None = None
+    features: list[str] | None = None
 
     @property
     def label(self) -> str:
@@ -65,6 +70,10 @@ class StationInfo:
             "online": self.online,
             "presence": self.presence,
             "availability": self.availability,
+            "version": self.version,
+            "protocol": self.protocol,
+            "min_protocol": self.min_protocol,
+            "features": self.features,
         }
 
     def visible_to(self, user_id: str | None) -> bool:

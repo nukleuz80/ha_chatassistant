@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.49.0] - 2026-12-05
+
+### 🏷️ Versionshinweis zwischen Verbindungspartnern
+* **Dezenter Chip bei anderer Version:** Neben Freunden, Raum-Partnern, Stationen, Konferenzkacheln und im Anrufkopf steht ein kleiner grauer Chip (z. B. „v2.47.3“), wenn dort eine andere ChatAssistant-Version läuft. Tooltip bzw. Antippen erklärt, was das heißt. Bei gleicher Version bleibt alles wie bisher.
+* **Gelb, wenn beim Partner etwas fehlt:** Kennt der Partner eine Funktion noch nicht (z. B. Medien im Anruf-Chat), wird der Chip gelb und nennt die fehlenden Funktionen. Anrufe gehen trotzdem.
+* **Rot nur, wenn es wirklich nicht geht:** Passt das Verbindungsprotokoll nicht zusammen, wird der Chip rot, die Anrufknöpfe sind gesperrt und einmalig erscheint ein Hinweis, wer aktualisieren muss. Dafür gibt es eine eigene Protokollnummer, die nur bei echten Brüchen steigt.
+* **„Neu laden“, wenn die Seite veraltet ist:** Zeigt ein Browser noch eine ältere Karte als die installierte Integration, erscheint oben eine unauffällige Zeile mit Knopf „Neu laden“.
+* **Freundes-Sensor:** Der Online-Sensor eines Freundes hat die neuen Attribute `version` und `version_status` (`same`, `info`, `warn`, `critical`, `unknown`).
+* **Datenschutz:** Die eigene Version geht nur an Freunde, die dich sehen dürfen (nicht im Modus „Unsichtbar“), und an Raum-Partner. Freunde mit einer Version vor 2.49 erscheinen als „älter“.
+
+---
+
 ## [2.48.0] - 2026-12-05
 
 ### 🔒 Sicherer Chat ohne Anruf

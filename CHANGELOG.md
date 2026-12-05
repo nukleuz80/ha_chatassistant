@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.49.0] - 2026-12-05
+
+### 🏷️ Version Notice between Connection Partners
+* **Subtle chip for a different version:** Friends, room partners, stations, conference tiles and the call header show a small grey chip (e.g. "v2.47.3") when they run another ChatAssistant version. Hover or tap explains what it means. Nothing changes when versions match.
+* **Amber when the partner lacks something:** If the partner does not know a feature yet (e.g. media in the call chat), the chip turns amber and lists the missing features. Calls still work.
+* **Red only when it really fails:** If the connection protocol does not match, the chip turns red, the call buttons are disabled and a one-time notice says who needs to update. A separate protocol number only rises on real breaks.
+* **"Reload" when the page is outdated:** If a browser still shows an older card than the installed integration, a quiet line with a "Reload" button appears at the top.
+* **Friend sensor:** A friend's online sensor gets the new attributes `version` and `version_status` (`same`, `info`, `warn`, `critical`, `unknown`).
+* **Privacy:** Your version is only sent to friends allowed to see you (not in "invisible" mode) and to room partners. Friends on a version before 2.49 show as "older".
+
+---
+
 ## [2.48.0] - 2026-12-05
 
 ### 🔒 Secure Chat without a Call

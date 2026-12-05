@@ -38,6 +38,7 @@ from .snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_u
 from .stt_bridge import STTBridge
 from .telephony import ECHO_TEST, NUMBER_RE, SIP_DOMAIN, SIP_USER, sip_password
 from .transcripts import delete_transcript, read_transcript, transcript_path
+from .versioning import clean_version, own_version_info
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -522,6 +523,8 @@ async def ws_phone_transfer(
         vol.Optional("dnd", default=False): cv.boolean,
         vol.Optional("resume", default=False): cv.boolean,
         vol.Optional("public_key"): dict,
+        vol.Optional("version"): vol.All(str, vol.Length(max=40)),
+        vol.Optional("protocol"): vol.All(int, vol.Range(min=1, max=9999)),
     }
 )
 @websocket_api.async_response
@@ -576,6 +579,8 @@ async def ws_register_station(
         if public_key is not None
         else None,
         resume=bool(msg.get("resume", False)),
+        version=clean_version(msg.get("version")),
+        protocol=msg.get("protocol"),
     )
 
     @callback
@@ -598,6 +603,8 @@ async def ws_register_station(
             "remote_name": manager.remote_name,
             "remote_provider": manager.remote_provider,
             "ice_servers": manager.get_ice_servers(connection.user.id),
+            # The card compares itself with the integration (v2.49.0)
+            "integration": own_version_info(manager.version),
             "room_id": manager.room_id,
             "room_name": manager.room_name,
             "hub_presence": manager.presence.hub(),
