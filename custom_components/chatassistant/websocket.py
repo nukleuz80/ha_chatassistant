@@ -521,6 +521,7 @@ async def ws_phone_transfer(
         vol.Required("name"): vol.All(str, vol.Length(max=200)),
         vol.Optional("dnd", default=False): cv.boolean,
         vol.Optional("resume", default=False): cv.boolean,
+        vol.Optional("public_key"): dict,
     }
 )
 @websocket_api.async_response
@@ -544,6 +545,21 @@ async def ws_register_station(
         return
 
     user = connection.user
+    public_key = msg.get("public_key")
+    if public_key is not None and (
+        public_key.get("kty") != "EC"
+        or public_key.get("crv") != "P-256"
+        or not isinstance(public_key.get("x"), str)
+        or not isinstance(public_key.get("y"), str)
+        or len(public_key.get("x", "")) != 43
+        or len(public_key.get("y", "")) != 43
+        or not public_key["x"].replace("-", "").replace("_", "").isalnum()
+        or not public_key["y"].replace("-", "").replace("_", "").isalnum()
+    ):
+        connection.send_error(
+            msg["id"], "invalid_public_key", "Invalid station encryption key"
+        )
+        return
     manager.register_station(
         station_id,
         name,
@@ -551,6 +567,14 @@ async def ws_register_station(
         dnd=msg["dnd"],
         user_name=user.name if user is not None else None,
         user_id=user.id if user is not None else None,
+        public_key={
+            "kty": "EC",
+            "crv": "P-256",
+            "x": public_key["x"],
+            "y": public_key["y"],
+        }
+        if public_key is not None
+        else None,
         resume=bool(msg.get("resume", False)),
     )
 
@@ -780,6 +804,34 @@ async def ws_call_end(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "chatassistant/chat_keys",
+        vol.Required("sender_id"): str,
+        vol.Required("target_id"): str,
+    }
+)
+@websocket_api.async_response
+@_require_station("sender_id")
+async def ws_chat_keys(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return public recipient keys for an authorized direct chat."""
+    keys = await _get_manager(hass).async_direct_chat_keys(
+        msg["sender_id"], msg["target_id"]
+    )
+    if not keys:
+        connection.send_error(
+            msg["id"],
+            "chat_target_unavailable",
+            "The chat partner has no available encryption key",
+        )
+        return
+    connection.send_result(msg["id"], {"keys": keys})
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "chatassistant/chat_message",
         vol.Required("sender_id"): str,
         vol.Required("target_id"): str,
@@ -805,6 +857,8 @@ async def ws_call_end(
             },
         ),
         vol.Required("timestamp"): vol.Coerce(float),
+        vol.Optional("direct", default=False): cv.boolean,
+        vol.Optional("encrypted"): dict,
     }
 )
 @websocket_api.async_response
@@ -816,6 +870,13 @@ async def ws_chat_message(
 ) -> None:
     """Forward chat messages, pictures, videos and voice messages."""
     manager = _get_manager(hass)
+    if msg["direct"] and not msg.get("encrypted"):
+        connection.send_error(
+            msg["id"],
+            "encryption_required",
+            "Standalone chat messages must be end-to-end encrypted",
+        )
+        return
     media = msg.get("media")
     if media:
         found = await hass.async_add_executor_job(find_media, hass, media["id"])
@@ -831,14 +892,23 @@ async def ws_chat_message(
             "name": media.get("name") or "",
             "duration": media.get("duration"),
         }
-    manager.forward_chat_message(
+    delivered = manager.forward_chat_message(
         sender_id=msg["sender_id"],
         target_id=msg["target_id"],
         text=msg.get("text"),
         image=msg.get("image"),
         timestamp=msg["timestamp"],
         media=media,
+        direct=msg["direct"],
+        encrypted=msg.get("encrypted"),
     )
+    if not delivered:
+        connection.send_error(
+            msg["id"],
+            "chat_target_unavailable",
+            "Chat target is not connected or not available to this station",
+        )
+        return
     connection.send_result(msg["id"], {"success": True})
 
 
@@ -1801,6 +1871,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_call_reject,
         ws_call_end,
         ws_ice_candidate,
+        ws_chat_keys,
         ws_chat_message,
         ws_mute_state,
         ws_my_addresses,

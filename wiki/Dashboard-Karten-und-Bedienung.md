@@ -83,6 +83,12 @@ cards:
 
 Die Hauptleiste im Gespräch enthält **Stumm**, **Kamera an/aus**, **Kamera drehen** (Front-/Rückkamera auf Mobilgeräten bzw. nächste Kamera am PC, ausgeblendet bei nur einer Kamera), **Tür** (`🔓`, nur mit `door_entity`), **Chat** und **Auflegen**.
 
+### Chat ohne Sprache oder Video
+
+Bei erreichbaren Stationen, Freunden und verbundenen Raum-Partnern steht direkt neben **Sprachanruf** und **Videoanruf** ein dritter Aktionsknopf bereit. Er öffnet denselben gemeinsamen Chat-Drawer mit Text, Fotos, Videos und Sprachnotizen, startet aber kein WebRTC und fragt weder Kamera noch Mikrofon an. Eingehende Direktnachrichten werden pro Kontakt gruppiert, mit Unread-Badge angezeigt und bleiben beim Wechsel der Home-Assistant-Ansicht oder im Floating Dock verfügbar.
+
+Standalone- und 1:1-Chatinhalte werden im Browser mit P-256-ECDH und AES-GCM verschlüsselt. Jedes Gerät behält seinen privaten Schlüssel im lokalen Browserspeicher; Home Assistant und der öffentliche Raum-Signaling-Broker sehen nur öffentliche Schlüssel, verschlüsselte Envelopes und verschlüsselte Mediendateien. Unverschlüsselte Standalone-Nachrichten werden abgewiesen. Hochgeladene Chatdateien laufen nach 24 Stunden automatisch ab.
+
 Ein Tipp auf **`⋯`** klappt eine zweite Zeile darüber auf (bleibt offen, bis du sie schließt):
 * **Geräte:** Mikrofon, Kamera und Lautsprecher direkt im Gespräch wechseln, ohne aufzulegen. Wird ein neues Headset angesteckt, erscheint ein Hinweis zum schnellen Wechsel.
 * **Untertitel (`CC`):** Live-Transkription nach gegenseitiger Zustimmung anfordern/beenden.

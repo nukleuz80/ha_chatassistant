@@ -9,7 +9,7 @@
 
 [![Im Marketplace öffnen](https://img.shields.io/badge/Marketplace-Repository%20%C3%B6ffnen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Integration hinzufügen](https://img.shields.io/badge/Home%20Assistant-Integration%20hinzuf%C3%BCgen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.47.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.48.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![Datenschutz](https://img.shields.io/badge/DSGVO-Datenschutzrichtlinie-green.svg?style=flat-square)](PRIVACY_de.md)
 [![Wiki](https://img.shields.io/badge/Doku-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen)
@@ -49,7 +49,7 @@
 
 | Bereich | Highlights | Wiki |
 | :--- | :--- | :--- |
-| **Gegensprechanlage** | 1:1 Video/Audio, Rundruf, **Hauskonferenz** (Full-Mesh Grid 1x1 bis 3x2), Türöffner (`🔓`), Besucher-Schnappschüsse, In-Call-Chat mit Medien | [Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Lokale-Gegensprechanlage-und-Hauskonferenz) |
+| **Gegensprechanlage** | 1:1 Video/Audio, Rundruf, **Hauskonferenz** (Full-Mesh Grid 1x1 bis 3x2), Türöffner (`🔓`), Besucher-Schnappschüsse, E2EE-Kontaktchat und Medienchat | [Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Lokale-Gegensprechanlage-und-Hauskonferenz) |
 | **Freunde & Remote** | **Freunde** (andere Home Assistants per Einladungscode `CAF1.…` / QR-Code, auch als Konferenz-Gäste), **Raum-Code** über `0.peerjs.com` (auch als Raum-Freund speicherbar), Multi-Provider-Federation & TURN | [Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen) |
 | **FRITZ!Box-Festnetz** | IP-Telefon über `addon/telefon`, Reiter **Telefon** mit Wählfeld & `*43` Echo-Test, **FRITZ!Box-Telefonbuch** (TR-064 / FRITZ!Box Tools), **8 eingebaute + eigene Klingeltöne** | [Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Festnetz-ueber-die-FRITZBox) |
 | **Messenger-Module** | Eigene Reiter für **Telegram**, **WhatsApp** (`addon/waha`), **Signal** (`addon/signal`), **Matrix** & **Discord**; Sprachnachrichten, Antworten, Mediengalerie, Suche, **geplante Nachrichten** | [Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module) |
@@ -65,7 +65,8 @@
 * **WebRTC Full-Mesh:** Gruppen-Videoanrufe zwischen Wandtablets, PCs und Smartphones ganz ohne externen Medienserver. Das Grid passt sich automatisch an (`1x1`, `1x2`, `2x2`, `3x2`).
 * **Türöffner & Schnellantworten:** Über `door_entity` (`lock.*`, `button.*`, `switch.*`) entriegelst du im Videobild per `🔓`. Ein Klick auf `📸` speichert manuell einen Schnappschuss (zusätzlich zum automatischen Bild bei Rufannahme).
 * **Aufgeräumte Anrufleiste:** Hauptleiste mit **Stumm** (Taste `M`, mit Stumm-Hinweis beim Sprechen), **Kamera an/aus**, **Kamera drehen**, **Tür**, **Chat**, **`⋯`** (Gerätewechsel im Gespräch, Untertitel, Schnappschuss, Freund einladen) und **Auflegen**.
-* **Medien im Gesprächschat:** Fotos, Videos und Sprachnachrichten (bis 3 Minuten) direkt im Anruf-Chat (Grenzen: 20 MB lokal, 8 MB zu Partner/Freund, 1,5 MB im Raum; Löschung nach 24 Stunden).
+* **Chat ohne Anruf:** Neben Sprache und Video steht für erreichbare Stationen, Freunde und Raum-Partner ein Chatknopf bereit. Er öffnet denselben gemeinsamen Text-/Medien-Drawer ohne Mikrofon- oder Kameraanforderung; eingehende Nachrichten bleiben beim Dashboard- und PiP-Wechsel erhalten.
+* **Kontakt- und 1:1-Chat mit Ende-zu-Ende-Verschlüsselung:** Text, Bilder, Videos und Sprachnachrichten werden im Browser mit P-256-ECDH und AES-GCM verschlüsselt. Der private Schlüssel verbleibt im lokalen Browser; Home Assistant und der Raum-Broker leiten nur Ciphertext weiter. Standalone-Direktnachrichten lehnen Klartext ab; verschlüsselte Medien laufen nach 24 Stunden ab (Grenzen: 20 MB lokal, 8 MB Partner/Freund, 1,5 MB Raum).
 
 → Ausführlich im Wiki: [Lokale Gegensprechanlage & Hauskonferenz](https://github.com/nukleuz80/ha_chatassistant/wiki/Lokale-Gegensprechanlage-und-Hauskonferenz)
 

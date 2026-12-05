@@ -1,6 +1,6 @@
 # 🛡️ Privacy Policy (GDPR) – ChatAssistant
 
-**Effective:** 2026-12-04 · **Version:** `v2.35.0`
+**Effective:** 2026-12-05 · **Version:** `v2.48.0`
 
 This Privacy Policy explains which personal data **ChatAssistant** processes inside Home Assistant, for which purposes and legal bases, how remote connections (Nabu Casa, Cloudflare Tunnel, Tailscale, STUN/TURN, messengers, AI) are protected, and which rights data subjects have under the **EU General Data Protection Regulation (GDPR)**.
 
@@ -20,17 +20,18 @@ This Privacy Policy explains which personal data **ChatAssistant** processes ins
 ChatAssistant implements **Privacy by Design** and **Privacy by Default**:
 
 1. **End-to-End Encrypted Media (P2P):** Audio and video streams in local calls, house conferences, friend calls, and room-code calls are transmitted directly peer-to-peer using **WebRTC (DTLS-SRTP)**. Home Assistant only handles signaling.
-2. **URL Obfuscation & Log Hygiene:**
+2. **End-to-End Encrypted Contact & 1:1 Chat:** Standalone and one-to-one intercom text, images, videos, and voice notes are encrypted in the browser using P-256 ECDH and AES-GCM before transport. Each station keeps its private key in local browser storage; Home Assistant, paired instances, and the room broker only relay public keys, encrypted envelopes, and ciphertext media.
+3. **URL Obfuscation & Log Hygiene:**
    * External access URLs (**Nabu Casa** `*.ui.nabu.casa`, **Cloudflare Tunnel**, **Tailscale** `*.ts.net` / `100.64.0.0/10`, DuckDNS, custom domains) are used strictly in memory where functionally indispensable for establishing outbound HTTPS signaling connections.
    * Across all logs (`_LOGGER`) and exception/error messages, URLs, sensitive hostnames, Tailnet IPs, invite codes, and authentication secrets are automatically redacted into non-reversible short hashes (e.g., `[nabu_casa#a3f8c1]`, `[tailscale#7b2e04]`).
    * Saved friend URLs are encrypted at rest inside `.storage/chatassistant.friends` (`enc:v1:…` via a local key stored in `.storage/chatassistant.privacy_key`).
    * Friend and remote partner URLs are **never** exposed in Home Assistant entities (`sensor.*`), never persisted to the Recorder database, and never sent in WebSocket station/friend lists to dashboard cards.
    * `sender_nabu_url` is omitted from friend signals and routine signaling packets (`ping`, `ice_candidate`, `chat_message`, `mute_state`, `transcription`, etc.).
    * The *"Your addresses"* lookup (`chatassistant/my_addresses`) and `my_nabu_url` are restricted exclusively to Home Assistant administrators.
-3. **Abuse Protection (Art. 32 GDPR):**
+4. **Abuse Protection (Art. 32 GDPR):**
    * Every friend connection uses a dedicated 256-bit secret (`secrets.token_urlsafe`) verified in constant time (`secrets.compare_digest`).
    * The unauthenticated `/api/chatassistant/remote_signal` endpoint enforces per-IP sliding-window rate limiting (HTTP `429`), integrates Home Assistant's `process_wrong_login` IP ban counter, and returns uniform error responses without leaking internal configuration state.
-4. **Mutual Consent:** Camera, microphone, and live call transcription (`CC`) require explicit mutual consent from call participants.
+5. **Mutual Consent:** Camera, microphone, and live call transcription (`CC`) require explicit mutual consent from call participants.
 
 ---
 
@@ -38,7 +39,7 @@ ChatAssistant implements **Privacy by Design** and **Privacy by Default**:
 
 | Processing Activity | Data Categories | Purpose | Legal Basis |
 | :--- | :--- | :--- | :--- |
-| **Local Intercom & House Conference** | Station ID, device name, optional user name, state (`idle`/`dnd`/`ringing`/`connected`), WebRTC SDP/ICE, in-call chat/media | Real-time household communication | Art. 6(1)(b)/(f) (household communication) and Art. 6(1)(a) (consent for camera/mic) |
+| **Local Intercom & House Conference** | Station ID, device name, optional user name, state (`idle`/`dnd`/`ringing`/`connected`), WebRTC SDP/ICE, encrypted 1:1 chat/media | Real-time household communication | Art. 6(1)(b)/(f) (household communication) and Art. 6(1)(a) (consent for camera/mic) |
 | **Friends (HA ↔ HA)** | Friend display name, encrypted target URL, 256-bit secret, `last_talked`, optional reachability status | Encrypted signaling between two authorized HA instances | Art. 6(1)(a) (consent via invite exchange) |
 | **Anonymous Room Code** | Temporary room/peer ID, WebRTC SDP/ICE | Remote calls without sharing HA URLs or opening router ports | Art. 6(1)(a) (active participation in room) |
 | **Visitor Snapshots** | JPEG still image from video stream | Recording answered/missed doorbell visitors | Art. 6(1)(f) (legitimate home security interest) or Art. 6(1)(a) |
@@ -72,11 +73,11 @@ Depending on configuration, the following external services may be involved:
 | **Visitor Snapshots** | `/config/chatassistant/snapshots/` | Max. 50 files; outside `/www/`, auth-protected | Authenticated HA users (deletable by admin) |
 | **Call Transcripts** | `/config/chatassistant/transcripts/` + `.storage/chatassistant.transcript_index` | Max. 200 files | Participating stations / admins |
 | **Voice Message Transcripts** | `.storage/chatassistant.transcripts` | Max. 3,000 cached entries | Admins only (messenger tab) |
-| **In-Call Media** | `/config/chatassistant/call_media/` | Auto-deleted after **24 hours** | Authenticated users via unguessable ID |
+| **Encrypted Chat Media** | `/config/chatassistant/call_media/` | Ciphertext only; auto-deleted after **24 hours** | Authenticated users via unguessable ID; plaintext only after browser-side decryption |
 | **Call Log** | `.storage/chatassistant.call_log` | Max. 10,000 records; configurable retention days | Configurable (`own` / `all`); admin clear |
 | **Messenger Sessions & History** | `.storage/chatassistant.telegram_session`, `.matrix_session`, `.discord_session`, `.signal_history`, `.scheduled` | Signal cache max. 500 messages / 300 chats | Home Assistant admins only |
 | **Quiet Mode** | `.storage/chatassistant.quiet` | Inactive stations pruned after 30 days | Household |
-| **Browser Storage (Card)** | `window.localStorage` (`chatassistant_*`) | Device name, local ID, audio device choices, fallback history | Local browser only |
+| **Browser Storage (Card)** | `window.localStorage` (`chatassistant_*`) | Device name, local ID, P-256 private chat key, audio device choices, fallback history | Local browser only; private key is never uploaded |
 
 ---
 

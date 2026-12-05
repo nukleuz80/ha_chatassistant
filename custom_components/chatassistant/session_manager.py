@@ -930,6 +930,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         dnd: bool = False,
         user_name: str | None = None,
         user_id: str | None = None,
+        public_key: dict[str, Any] | None = None,
         *,
         resume: bool = False,
     ) -> StationInfo:
@@ -954,6 +955,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 old.user_name = (user_name or "").strip()[:64] or None
                 old.show_user = self.show_user_name
                 old.user_id = user_id
+                old.public_key = public_key
                 self._remember_station(station_id, name)
                 _LOGGER.debug(
                     "Station resumed active call/conference: %s (%s)", name, station_id
@@ -981,6 +983,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             user_name=(user_name or "").strip()[:64] or None,
             show_user=self.show_user_name,
             user_id=user_id,
+            public_key=public_key,
             presence=eff,
             availability=eff,
         )
@@ -1342,6 +1345,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         media: dict[str, Any] | None,
         timestamp: float,
         target_url: str | None,
+        *,
+        direct: bool = False,
+        encrypted: dict[str, Any] | None = None,
     ) -> None:
         """Send a chat message to the paired Home Assistant; files go inline."""
         payload: dict[str, Any] = {
@@ -1349,7 +1355,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             "text": text,
             "image": image,
             "timestamp": timestamp,
+            "direct": direct,
         }
+        if encrypted:
+            payload["encrypted"] = encrypted
         if media:
             found = await self.hass.async_add_executor_job(
                 find_media, self.hass, media["id"]
@@ -2440,6 +2449,68 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 },
             )
 
+    def can_direct_chat(self, sender_id: str, target_id: str) -> bool:
+        """Return whether two known stations may chat without a call."""
+        sender = self.get_station(sender_id)
+        target = self.get_station(target_id)
+        if (
+            sender is None
+            or sender.is_remote
+            or sender_id == target_id
+            or target is None
+            or not target.visible_to(sender.user_id)
+        ):
+            return False
+        if target.is_remote:
+            return bool(target.online and target.remote_url)
+        return bool(
+            target.subscription_id is not None
+            and target.connection is not None
+        )
+
+    async def async_direct_chat_keys(
+        self, sender_id: str, target_id: str
+    ) -> dict[str, dict[str, Any]]:
+        """Return public recipient keys for an authorized direct chat."""
+        if not self.can_direct_chat(sender_id, target_id):
+            return {}
+        target = self.get_station(target_id)
+        if target is None:
+            return {}
+        if not target.is_remote:
+            return (
+                {target_id: target.public_key}
+                if target.public_key is not None
+                else {}
+            )
+        result = await self.async_send_to_remote(
+            "chat_keys",
+            {"sender_id": sender_id},
+            target_url=target.remote_url,
+            timeout=12,
+        )
+        if (
+            not isinstance(result, dict)
+            or not isinstance(result.get("keys"), dict)
+            or len(result["keys"]) > 100
+        ):
+            return {}
+        return {
+            str(station_id): key
+            for station_id, key in result["keys"].items()
+            if isinstance(station_id, str)
+            and isinstance(key, dict)
+            and 1 <= len(station_id) <= 64
+            and key.get("kty") == "EC"
+            and key.get("crv") == "P-256"
+            and isinstance(key.get("x"), str)
+            and isinstance(key.get("y"), str)
+            and len(key["x"]) == 43
+            and len(key["y"]) == 43
+            and key["x"].replace("-", "").replace("_", "").isalnum()
+            and key["y"].replace("-", "").replace("_", "").isalnum()
+        }
+
     def forward_chat_message(
         self,
         sender_id: str,
@@ -2448,10 +2519,15 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         image: str | None,
         timestamp: float,
         media: dict[str, Any] | None = None,
-    ) -> None:
+        *,
+        direct: bool = False,
+        encrypted: dict[str, Any] | None = None,
+    ) -> bool:
         """Forward a chat message, photo, video or voice message to the peer(s)."""
+        if direct and not encrypted:
+            return False
         sender_station = self.get_station(sender_id)
-        if sender_station and sender_station.conference_id:
+        if sender_station and sender_station.conference_id and not direct:
             conf_id = sender_station.conference_id
             # Guests from other homes get text and photos; uploaded videos and
             # voice messages stay on this Home Assistant (v2.18.0)
@@ -2484,66 +2560,86 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 # Ring-all: the caller's card may still address everyone
                 target_id = sender_station.current_peer_id or target_id
             target = self.get_station(target_id)
-            # Only between the two sides of a call: the card files a message
-            # under its call partner's name, so a third station must not get
-            # one in
-            if (
-                sender_station is None
-                or target is None
-                or (
-                    sender_station.current_peer_id != target_id
-                    and target.current_peer_id != sender_id
+            if direct:
+                allowed = self.can_direct_chat(sender_id, target_id)
+            else:
+                # Only between the two sides of a call: the card files a message
+                # under its call partner's name, so a third station must not get
+                # one in.
+                allowed = (
+                    sender_station is not None
+                    and target is not None
+                    and (
+                        sender_station.current_peer_id == target_id
+                        or target.current_peer_id == sender_id
+                    )
                 )
-            ):
+            if not allowed:
                 _LOGGER.debug(
-                    "Chat message from %s to %s dropped: not in a call together",
+                    "Chat message from %s to %s dropped: %s",
                     sender_id,
                     target_id,
+                    "direct target unavailable" if direct else "not in a call together",
                 )
-                return
+                return False
             if target.is_remote:
                 self.hass.async_create_task(
                     self._async_send_chat_remote(
-                        sender_id, text, image, media, timestamp, target.remote_url
+                        sender_id,
+                        text,
+                        image,
+                        media,
+                        timestamp,
+                        target.remote_url,
+                        direct=direct,
+                        encrypted=encrypted,
                     )
                 )
             else:
-                self.send_to_station(
+                if not self.send_to_station(
                     target_id,
                     {
                         "event_type": "chat_message",
                         "sender_id": sender_id,
+                        "sender_name": sender_station.label,
                         "text": text,
                         "image": image,
                         "media": media,
                         "timestamp": timestamp,
+                        "direct": direct,
+                        "encrypted": encrypted,
                     },
-                )
+                ):
+                    return False
 
         station = self.get_station(sender_id)
         sender_name = station.label if station else sender_id
-        if media and not text:
-            # The protocol notes that something was sent (v2.12.0)
-            text_for_log = _MEDIA_LOG_LABEL.get(media.get("kind", ""), "📎 Datei")
-            if self._in_call(sender_id):
-                self._session_transcripts.setdefault(
-                    self._transcript_key(sender_id, target_id), []
-                ).append(
-                    {"sender": sender_name, "text": text_for_log, "time": time.time()}
+        if not direct:
+            if media and not text:
+                # The protocol notes that something was sent (v2.12.0)
+                text_for_log = _MEDIA_LOG_LABEL.get(media.get("kind", ""), "📎 Datei")
+                if self._in_call(sender_id):
+                    self._session_transcripts.setdefault(
+                        self._transcript_key(sender_id, target_id), []
+                    ).append(
+                        {
+                            "sender": sender_name,
+                            "text": text_for_log,
+                            "time": time.time(),
+                        }
+                    )
+            if text and self._in_call(sender_id):
+                pair_key = self._transcript_key(sender_id, target_id)
+                if pair_key not in self._session_transcripts:
+                    self._session_transcripts[pair_key] = []
+                self._session_transcripts[pair_key].append(
+                    {
+                        "sender": sender_name,
+                        "text": text.strip(),
+                        # The card sends milliseconds; transcripts use seconds
+                        "time": timestamp / 1000 if timestamp > 1e11 else timestamp,
+                    }
                 )
-        if text and self._in_call(sender_id):
-            pair_key = self._transcript_key(sender_id, target_id)
-            if pair_key not in self._session_transcripts:
-                self._session_transcripts[pair_key] = []
-            self._session_transcripts[pair_key].append(
-                {
-                    "sender": sender_name,
-                    "text": text.strip(),
-                    # The card sends milliseconds; transcripts use seconds
-                    "time": timestamp / 1000 if timestamp > 1e11 else timestamp,
-                }
-            )
-
         if text:
             if self.telegram_enabled:
                 self.hass.async_create_task(
@@ -2557,6 +2653,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 self.hass.async_create_task(
                     self.async_send_signal_message(text, sender_name)
                 )
+        return True
 
     def forward_transcript_consent(self, sender_id: str, action: str) -> int:
         """Pass a transcription consent step to the other side(s) of the call.
@@ -2828,6 +2925,21 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 "remote_provider": self.remote_provider,
             }
 
+        if action == "chat_keys":
+            if self._external_presence_for(friend) == PRESENCE_INVISIBLE:
+                return {"status": "offline", "keys": {}}
+            owner_id = friend.user_id if friend is not None else None
+            keys = {
+                station.station_id: station.public_key
+                for station in self._stations.values()
+                if not station.is_remote
+                and station.public_key is not None
+                and station.connection is not None
+                and station.subscription_id is not None
+                and (owner_id is None or station.user_id == owner_id)
+            }
+            return {"status": "ok", "keys": keys}
+
         ext_presence = self._external_presence_for(friend)
 
         if action == "ping":
@@ -3065,6 +3177,12 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             text = data.get("text")
             image = data.get("image")
             media = await self._async_store_remote_media(data.get("media"))
+            direct = data.get("direct") is True
+            encrypted = data.get("encrypted")
+            if direct and not isinstance(encrypted, dict):
+                return {"error": "bad_request"}
+            if direct and ext_presence == PRESENCE_INVISIBLE:
+                return {"status": "offline"}
             if media == "bad":
                 return {"error": "bad_request"}
             timestamp = data.get("timestamp", time.time())
@@ -3080,14 +3198,23 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 or len(image) > SNAPSHOT_MAX_BYTES * 4 // 3 + 64
             ):
                 return {"error": "bad_request"}
-            if not text and not image and not media:
+            if not text and not image and not media and not encrypted:
                 return {"error": "bad_request"}
             if not isinstance(timestamp, (int, float)) or isinstance(timestamp, bool):
                 timestamp = time.time()
             remote = self.get_station(rid)
             for station in self._stations.values():
-                if not station.is_remote and station.current_peer_id == rid:
-                    if text and text.strip():
+                if station.is_remote:
+                    continue
+                direct_recipient = (
+                    direct
+                    and remote is not None
+                    and remote.visible_to(station.user_id)
+                    and station.connection is not None
+                    and station.subscription_id is not None
+                )
+                if direct_recipient or station.current_peer_id == rid:
+                    if not direct and text and text.strip():
                         # Like local chat: the partner's lines belong in the transcript
                         self._session_transcripts.setdefault(
                             self._get_pair_key(station.station_id, rid),
@@ -3108,6 +3235,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                             "image": image,
                             "media": media,
                             "timestamp": timestamp,
+                            "sender_name": remote.label if remote else partner_name,
+                            "direct": direct,
+                            "encrypted": encrypted,
                         },
                     )
             return {"status": "ok"}

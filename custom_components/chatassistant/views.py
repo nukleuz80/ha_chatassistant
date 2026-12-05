@@ -386,7 +386,7 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
 
 
 class ChatAssistantCallMediaUploadView(HomeAssistantView):
-    """Take a video or voice message for the chat of a running call (v2.12.0)."""
+    """Take a video or voice message for an intercom chat."""
 
     url = "/api/chatassistant/call_media"
     name = "api:chatassistant:call_media_upload"
@@ -397,7 +397,7 @@ class ChatAssistantCallMediaUploadView(HomeAssistantView):
         self.hass = hass
 
     async def post(self, request: web.Request) -> web.Response:
-        """Store the upload; only for a station of the same user that is in a call."""
+        """Store an upload for a call or an explicitly selected direct chat."""
         from .call_media import CALL_MEDIA_MAX_BYTES, normalize_mime, save_media
 
         user = request.get("hass_user")
@@ -416,7 +416,14 @@ class ChatAssistantCallMediaUploadView(HomeAssistantView):
                     data = await part.read(decode=False)
                     if len(data) > CALL_MEDIA_MAX_BYTES:
                         return self.json_message("File too large", status_code=413)
-                elif part.name in ("station_id", "voice"):
+                elif part.name in (
+                    "station_id",
+                    "target_id",
+                    "direct",
+                    "encrypted",
+                    "original_mime",
+                    "voice",
+                ):
                     fields[part.name] = (await part.text())[:100]
         except ValueError:
             return self.json_message("Invalid upload", status_code=400)
@@ -431,9 +438,22 @@ class ChatAssistantCallMediaUploadView(HomeAssistantView):
             or connection.user.id != user.id
         ):
             return web.Response(status=403)
-        if not (station.current_peer_id or station.conference_id):
+        if fields.get("direct") == "1":
+            if not manager.can_direct_chat(
+                station.station_id, fields.get("target_id", "")
+            ):
+                return self.json_message("Chat target unavailable", status_code=409)
+            if fields.get("encrypted") != "1":
+                return self.json_message(
+                    "End-to-end encryption required", status_code=400
+                )
+        elif not (station.current_peer_id or station.conference_id):
             return self.json_message("Not in a call", status_code=409)
-        plain = normalize_mime(mime)
+        plain = normalize_mime(
+            fields.get("original_mime", "")
+            if fields.get("encrypted") == "1"
+            else mime
+        )
         if not data or plain is None:
             return self.json_message("Unsupported file", status_code=415)
         kind = "voice" if fields.get("voice") == "1" else plain.split("/")[0]

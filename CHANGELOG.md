@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.48.0] - 2026-12-05
+
+### 🔒 Secure Chat without a Call
+* **Third Contact Action:** A chat button now sits next to voice and video for local stations, online friends, and connected room partners.
+* **One Shared Chat Everywhere:** Start view, direct chat, 1:1 call, conference drawer, and floating dock share the same contact-aware message state and media controls instead of separate implementations.
+* **Browser-Side End-to-End Encryption:** Standalone and 1:1 contact messages, images, video, and voice notes are sealed in the browser with P-256 ECDH plus AES-GCM; private keys never leave the device and Home Assistant only forwards opaque envelopes/ciphertext files.
+* **Safe Delivery & Privacy:** Direct messages require encryption, known visible contacts, and live recipient connections; they are not written into call transcripts. Uploaded encrypted chat media keeps the existing 24-hour expiry.
+
+---
+
 ## [2.47.0] - 2026-12-05
 
 ### 🤖 Native Automation Workspace

@@ -1,6 +1,6 @@
 # 🛡️ Datenschutzrichtlinie (DSGVO) – ChatAssistant
 
-**Stand:** 2026-12-04 · **Version:** `v2.35.0`
+**Stand:** 2026-12-05 · **Version:** `v2.48.0`
 
 Diese Datenschutzrichtlinie beschreibt detailliert, welche personenbezogenen Daten **ChatAssistant** in Home Assistant verarbeitet, zu welchen Zwecken und auf welcher Rechtsgrundlage dies geschieht, wie externe Verbindungen (Nabu Casa, Cloudflare Tunnel, Tailscale, STUN/TURN, Messenger, KI) technisch abgesichert sind und welche Rechte Betroffene nach der Datenschutz-Grundverordnung (**EU-DSGVO**) haben.
 
@@ -20,17 +20,18 @@ Diese Datenschutzrichtlinie beschreibt detailliert, welche personenbezogenen Dat
 ChatAssistant folgt den Prinzipien **Privacy by Design** und **Privacy by Default**:
 
 1. **Ende-zu-Ende-Verschlüsselung (P2P-Medien):** Audio- und Videoströme bei lokalen Anrufen, Hauskonferenzen, Freundes-Anrufen und Raum-Code-Verbindungen werden direkt zwischen den Endgeräten über **WebRTC (DTLS-SRTP)** verschlüsselt übertragen. Home Assistant dient ausschließlich der Signalisierung.
-2. **URL-Verschleierung & Log-Hygiene:**
+2. **Ende-zu-Ende-verschlüsselter Kontakt- & 1:1-Chat:** Standalone- und 1:1-Intercom-Texte, Bilder, Videos und Sprachnotizen werden vor dem Transport im Browser mit P-256-ECDH und AES-GCM verschlüsselt. Jede Station behält ihren privaten Schlüssel im lokalen Browserspeicher; Home Assistant, gekoppelte Instanzen und der Raum-Broker leiten nur öffentliche Schlüssel, verschlüsselte Envelopes und Ciphertext-Medien weiter.
+3. **URL-Verschleierung & Log-Hygiene:**
    * Externe Zugangs-URLs (**Nabu Casa** `*.ui.nabu.casa`, **Cloudflare Tunnel**, **Tailscale** `*.ts.net` / `100.64.0.0/10`, DuckDNS, eigene Domains) werden ausschließlich dort verwendet, wo sie für den Verbindungsaufbau technisch unerlässlich sind (ausgehende HTTPS-Signalisierung im Arbeitsspeicher).
    * In sämtlichen Protokollen/Logs (`_LOGGER`) sowie Fehler- und Exception-Meldungen werden URLs, Hostnamen, Tailnet-IPs, Einladungscodes und Authentifizierungsschlüssel automatisch durch nicht umkehrbare Kurz-Hashes maskiert (z. B. `[nabu_casa#a3f8c1]`, `[tailscale#7b2e04]`).
    * Gespeicherte Freundes-URLs werden im privaten Speicher (`.storage/chatassistant.friends`) verschlüsselt abgelegt (`enc:v1:…` via lokalem Schlüssel in `.storage/chatassistant.privacy_key`).
    * Freundes- und Stations-URLs werden **nicht** in Home-Assistant-Entitäten (`sensor.*`), nicht in der Recorder-Datenbank und nicht in der WebSocket-Liste für Dashboard-Karten ausgegeben.
    * `sender_nabu_url` wird bei Freundes- und Routine-Signalen (`ping`, `ice_candidate`, `chat_message`, `mute_state`, `transcription` usw.) nicht mitgesendet.
    * Die Übersicht *„Deine Adressen“* (`chatassistant/my_addresses`) sowie die eigene externe URL (`my_nabu_url`) stehen ausschließlich Home-Assistant-Administratoren zur Verfügung.
-3. **Schutz gegen Missbrauch (Art. 32 DSGVO):**
+4. **Schutz gegen Missbrauch (Art. 32 DSGVO):**
    * Jede Freundschaft verwendet ein eigenes 256-Bit-Geheimnis (`secrets.token_urlsafe`), geprüft in konstanter Zeit (`secrets.compare_digest`).
    * Der unauthentifizierte Signalisierungs-Endpunkt `/api/chatassistant/remote_signal` nutzt ein IP-basiertes Rate-Limiting (HTTP `429`), bindet Home Assistants `process_wrong_login` (IP-Ban) ein und gibt bei Fehlern keine internen Konfigurationsdetails preis.
-4. **Beidseitige Zustimmung (*Mutual Consent*):** Kamera/Mikrofon sowie Live-Untertitel/Mitschriften (`CC`) werden erst nach aktiver Zustimmung der Gegenseite aktiviert.
+5. **Beidseitige Zustimmung (*Mutual Consent*):** Kamera/Mikrofon sowie Live-Untertitel/Mitschriften (`CC`) werden erst nach aktiver Zustimmung der Gegenseite aktiviert.
 
 ---
 
@@ -38,7 +39,7 @@ ChatAssistant folgt den Prinzipien **Privacy by Design** und **Privacy by Defaul
 
 | Verarbeitungsbereich | Verarbeitete Daten | Zweck | Rechtsgrundlage |
 | :--- | :--- | :--- | :--- |
-| **Lokale Gegensprechanlage & Hauskonferenz** | Stations-ID, Gerätename, optional Benutzername, Status (`idle`/`dnd`/`ringing`/`connected`), WebRTC-SDP/ICE-Kandidaten, In-Call-Text/Medien | Echtzeit-Kommunikation im Haushalt | Art. 6 Abs. 1 lit. b / f (Nutzung der Hauskommunikation) bzw. lit. a (Einwilligung bei Kamera/Mikrofon) |
+| **Lokale Gegensprechanlage & Hauskonferenz** | Stations-ID, Gerätename, optional Benutzername, Status (`idle`/`dnd`/`ringing`/`connected`), WebRTC-SDP/ICE-Kandidaten, verschlüsselte 1:1-Chats/Medien | Echtzeit-Kommunikation im Haushalt | Art. 6 Abs. 1 lit. b / f (Nutzung der Hauskommunikation) bzw. lit. a (Einwilligung bei Kamera/Mikrofon) |
 | **Freunde (HA ↔ HA)** | Freundesname, verschlüsselte Ziel-URL, 256-Bit-Geheimnis, `last_talked`, optional Erreichbarkeitsstatus | Verschlüsselte Signalisierung zwischen zwei berechtigten HA-Haushalten | Art. 6 Abs. 1 lit. a (Einwilligung durch Einladungsaustausch) |
 | **Anonymer Raum-Code** | Temporäre Raum-ID / Peer-ID, WebRTC-SDP/ICE | Kommunikation ohne Austausch von HA-URLs oder Portfreigaben | Art. 6 Abs. 1 lit. a (aktive Teilnahme am Raum) |
 | **Besucher-Schnappschüsse** | JPEG-Standbild aus dem Videostream | Nachweis verpasster/angenommener Türklingel-Kontakte | Art. 6 Abs. 1 lit. f (berechtigtes Interesse Haussicherheit) bzw. lit. a |
@@ -84,11 +85,11 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
 | **Besucher-Schnappschüsse** | `/config/chatassistant/snapshots/` | Max. 50 Dateien; nicht öffentlich in `/www/`, Abruf nur angemeldet | Haushaltsbenutzer (Löschung per WS/Admin) |
 | **Gesprächsprotokolle** | `/config/chatassistant/transcripts/` + `.storage/chatassistant.transcript_index` | Max. 200 Dateien | Nur beteiligte Stationen / Admins |
 | **Sprachnachrichten-Abschriften** | `.storage/chatassistant.transcripts` | Max. 3.000 Einträge (Cache) | Nur Admins (Messenger-Reiter) |
-| **Anruf-Medien (Chat)** | `/config/chatassistant/call_media/` | Automatische Löschung nach **24 Stunden** | Nur angemeldete Benutzer mit unerratbarer ID |
+| **Verschlüsselte Chatmedien** | `/config/chatassistant/call_media/` | Nur Ciphertext; automatische Löschung nach **24 Stunden** | Nur angemeldete Benutzer mit unerratbarer ID; Klartext erst nach Browser-Entschlüsselung |
 | **Anrufbuch** | `.storage/chatassistant.call_log` | Max. 10.000 Einträge; konfigurierbare Aufbewahrungsfrist | Konfigurierbar (`own` / `all`); Löschung durch Admin |
 | **Messenger-Verlauf / Sessions** | `.storage/chatassistant.telegram_session`, `.matrix_session`, `.discord_session`, `.signal_history`, `.scheduled` | Signal-Cache max. 500 Nachrichten / 300 Chats | Ausschließlich Home-Assistant-Administratoren |
 | **Lautlos-Status** | `.storage/chatassistant.quiet` | Stationen ohne Aktivität > 30 Tage werden vergessen | Haushalt |
-| **Browser-Speicher (Karte)** | `window.localStorage` (`chatassistant_*`) | Gerätename, lokale ID, Audio-Gerätewahl, lokaler Fallback-Verlauf | Nur jeweiliges Endgerät |
+| **Browser-Speicher (Karte)** | `window.localStorage` (`chatassistant_*`) | Gerätename, lokale ID, privater P-256-Chatschlüssel, Audio-Gerätewahl, lokaler Fallback-Verlauf | Nur jeweiliges Endgerät; der private Schlüssel wird nie hochgeladen |
 
 ---
 

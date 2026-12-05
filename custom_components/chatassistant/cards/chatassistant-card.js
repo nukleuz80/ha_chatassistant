@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.47.0
+ * Version: 2.48.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.47.0';
+const CA_VERSION = '2.48.0';
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
@@ -382,6 +382,178 @@ function caBase64ToBlob(data, mime) {
   return new Blob([bytes], { type: mime });
 }
 
+function caBytesToBase64(bytes) {
+  let binary = '';
+  const chunk = 0x8000;
+  for (let offset = 0; offset < bytes.length; offset += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(offset, Math.min(offset + chunk, bytes.length)));
+  }
+  return btoa(binary);
+}
+
+class CaChatE2ee {
+  constructor(stationId) {
+    this._stationId = stationId;
+    this._promise = null;
+  }
+
+  async ensureKeys() {
+    if (!this._promise) this._promise = this._loadOrCreateKeys();
+    return this._promise;
+  }
+
+  async _loadOrCreateKeys() {
+    if (!globalThis.crypto || !globalThis.crypto.subtle) {
+      throw new Error('Dieser Browser unterstützt keine Ende-zu-Ende-Verschlüsselung.');
+    }
+    const storageKey = `chatassistant_e2ee_${this._stationId}`;
+    let privateJwk = null;
+    try {
+      privateJwk = JSON.parse(safeGetStorage(storageKey, 'null'));
+    } catch (_err) {}
+    let pair;
+    if (privateJwk && privateJwk.kty === 'EC' && privateJwk.crv === 'P-256' && privateJwk.d) {
+      const privateKey = await crypto.subtle.importKey(
+        'jwk', privateJwk, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey']
+      );
+      pair = { privateKey, publicKey: null, publicJwk: { kty: 'EC', crv: 'P-256', x: privateJwk.x, y: privateJwk.y } };
+    } else {
+      const generated = await crypto.subtle.generateKey(
+        { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']
+      );
+      const exportedPrivate = await crypto.subtle.exportKey('jwk', generated.privateKey);
+      safeSetStorage(storageKey, JSON.stringify(exportedPrivate));
+      pair = {
+        privateKey: generated.privateKey,
+        publicKey: generated.publicKey,
+        publicJwk: null,
+      };
+      pair.publicJwk = await crypto.subtle.exportKey('jwk', generated.publicKey);
+    }
+    this._privateKey = pair.privateKey;
+    this._publicJwk = {
+      kty: 'EC',
+      crv: 'P-256',
+      x: pair.publicJwk.x,
+      y: pair.publicJwk.y,
+    };
+    return this._publicJwk;
+  }
+
+  async publicKey() {
+    await this.ensureKeys();
+    return { ...this._publicJwk };
+  }
+
+  async _sharedKey(publicJwk) {
+    await this.ensureKeys();
+    const publicKey = await crypto.subtle.importKey(
+      'jwk',
+      { kty: 'EC', crv: 'P-256', x: publicJwk.x, y: publicJwk.y },
+      { name: 'ECDH', namedCurve: 'P-256' },
+      false,
+      []
+    );
+    return crypto.subtle.deriveKey(
+      { name: 'ECDH', public: publicKey },
+      this._privateKey,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+  }
+
+  async prepare(recipients) {
+    await this.ensureKeys();
+    const entries = Object.entries(recipients || {});
+    if (!entries.length) throw new Error('Für diesen Kontakt ist noch kein Schlüssel verfügbar.');
+    const contentKey = await crypto.subtle.generateKey(
+      { name: 'AES-GCM', length: 256 }, true, ['encrypt', 'decrypt']
+    );
+    const rawKey = await crypto.subtle.exportKey('raw', contentKey);
+    const wrapped = {};
+    for (const [recipientId, publicJwk] of entries) {
+      const shared = await this._sharedKey(publicJwk);
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const encrypted = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, shared, rawKey);
+      wrapped[String(recipientId)] = {
+        iv: caBytesToBase64(iv),
+        key: caBytesToBase64(new Uint8Array(encrypted)),
+      };
+    }
+    return { contentKey, wrapped, senderPublic: { ...this._publicJwk } };
+  }
+
+  async seal(session, payload) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const bytes = new TextEncoder().encode(JSON.stringify(payload));
+    const encrypted = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv }, session.contentKey, bytes
+    );
+    return {
+      version: 1,
+      algorithm: 'ECDH-P256+A256GCM',
+      sender_public: session.senderPublic,
+      recipients: session.wrapped,
+      iv: caBytesToBase64(iv),
+      ciphertext: caBytesToBase64(new Uint8Array(encrypted)),
+    };
+  }
+
+  async encryptBlob(session, blob) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const encrypted = await crypto.subtle.encrypt(
+      { name: 'AES-GCM', iv }, session.contentKey, await blob.arrayBuffer()
+    );
+    return {
+      blob: new Blob([encrypted], { type: 'application/octet-stream' }),
+      iv: caBytesToBase64(iv),
+    };
+  }
+
+  async open(envelope, recipientId, expectedSenderPublic = null) {
+    if (!envelope || envelope.version !== 1 || envelope.algorithm !== 'ECDH-P256+A256GCM') {
+      throw new Error('Unbekanntes verschlüsseltes Chatformat.');
+    }
+    const wrapped = envelope.recipients && envelope.recipients[String(recipientId)];
+    if (!wrapped) throw new Error('Diese Nachricht ist nicht für diese Station verschlüsselt.');
+    const senderPublic = envelope.sender_public;
+    if (
+      expectedSenderPublic
+      && (expectedSenderPublic.x !== senderPublic.x || expectedSenderPublic.y !== senderPublic.y)
+    ) {
+      throw new Error('Schlüssel der Gegenstelle hat sich unerwartet geändert.');
+    }
+    const shared = await this._sharedKey(senderPublic);
+    const rawKey = await crypto.subtle.decrypt(
+      {
+        name: 'AES-GCM',
+        iv: Uint8Array.from(atob(wrapped.iv), (c) => c.charCodeAt(0)),
+      },
+      shared,
+      Uint8Array.from(atob(wrapped.key), (c) => c.charCodeAt(0))
+    );
+    const contentKey = await crypto.subtle.importKey(
+      'raw', rawKey, { name: 'AES-GCM' }, false, ['decrypt']
+    );
+    const plain = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: Uint8Array.from(atob(envelope.iv), (c) => c.charCodeAt(0)) },
+      contentKey,
+      Uint8Array.from(atob(envelope.ciphertext), (c) => c.charCodeAt(0))
+    );
+    return { payload: JSON.parse(new TextDecoder().decode(plain)), contentKey };
+  }
+
+  async decryptBlob(contentKey, encryptedBlob, iv) {
+    const plain = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: Uint8Array.from(atob(iv), (c) => c.charCodeAt(0)) },
+      contentKey,
+      await encryptedBlob.arrayBuffer()
+    );
+    return new Blob([plain]);
+  }
+}
+
 /** Media a room partner sent: only playable types, sane size, base64 data. */
 function caCleanRoomMedia(media) {
   if (!media || typeof media !== 'object') return null;
@@ -739,13 +911,14 @@ class AudioSynthesizer {
 // 2. SignalingClient Module
 // ==========================================
 class SignalingClient {
-  constructor(hass, stationId, stationName, onEvent, dnd = false, hasActiveSession = null) {
+  constructor(hass, stationId, stationName, onEvent, dnd = false, hasActiveSession = null, publicKey = null) {
     this._hass = hass;
     this._stationId = stationId;
     this._stationName = stationName;
     this._onEvent = onEvent;
     this._dnd = dnd;
     this._hasActiveSession = hasActiveSession;
+    this._publicKey = publicKey;
     this._subscribed = false;
   }
 
@@ -753,12 +926,14 @@ class SignalingClient {
     if (this._subscribed || !this._hass || !this._hass.connection) return;
 
     try {
+      const publicKey = this._publicKey ? await this._publicKey : null;
       const reg = await this._hass.connection.sendMessagePromise({
         type: 'chatassistant/register',
         station_id: this._stationId,
         name: this._stationName,
         dnd: !!this._dnd,
         resume: Boolean(this._hasActiveSession && this._hasActiveSession()),
+        ...(publicKey ? { public_key: publicKey } : {}),
       });
 
       this._onEvent({
@@ -936,7 +1111,7 @@ class SignalingClient {
     });
   }
 
-  async sendChatMessage(targetId, text, imageBase64, media = null) {
+  async sendChatMessage(targetId, text, imageBase64, media = null, direct = false, encrypted = null) {
     return this._hass.connection.sendMessagePromise({
       type: 'chatassistant/chat_message',
       sender_id: this._stationId,
@@ -944,14 +1119,32 @@ class SignalingClient {
       text: text || null,
       image: imageBase64 || null,
       ...(media ? { media } : {}),
+      ...(encrypted ? { encrypted } : {}),
+      direct,
       timestamp: Date.now(),
     });
   }
 
+  async getChatKeys(targetId) {
+    return this._hass.connection.sendMessagePromise({
+      type: 'chatassistant/chat_keys',
+      sender_id: this._stationId,
+      target_id: targetId,
+    });
+  }
+
   /** Upload a video or voice message for the call chat; returns {id, kind, mime, size}. */
-  async uploadCallMedia(blob, voice) {
+  async uploadCallMedia(blob, voice, directTarget = null, encryptedMime = null) {
     const form = new FormData();
     form.append('station_id', this._stationId);
+    if (directTarget) {
+      form.append('target_id', directTarget);
+      form.append('direct', '1');
+    }
+    if (encryptedMime) {
+      form.append('encrypted', '1');
+      form.append('original_mime', encryptedMime);
+    }
     if (voice) form.append('voice', '1');
     form.append('file', blob, blob.name || (voice ? 'voice' : 'video'));
     const resp = await this._hass.fetchWithAuth('/api/chatassistant/call_media', { method: 'POST', body: form });
@@ -1007,7 +1200,7 @@ class SignalingClient {
 class RoomSignalingClient {
   static CHUNK = 12000;
 
-  constructor(roomId, myName, onEvent) {
+  constructor(roomId, myName, onEvent, publicKey = null) {
     this._roomId = (roomId || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
     this._myName = myName || 'Gast';
     this._onEvent = onEvent;
@@ -1017,6 +1210,8 @@ class RoomSignalingClient {
     this._heartbeatInterval = null;
     this._reconnectTimer = null;
     this._role = null;
+    this._publicKey = publicKey;
+    this._partnerPublicKey = null;
   }
 
   connect() {
@@ -1050,6 +1245,7 @@ class RoomSignalingClient {
             this._ws.send(JSON.stringify({ type: 'HEARTBEAT' }));
             // Presence: the partner answers with PONG; silence means it left
             this.sendSignal('PING', { senderName: this._myName });
+            this.sendPublicKey();
             if (this._partnerSeenAt && Date.now() - this._partnerSeenAt > 50000) {
               this._partnerSeenAt = 0;
               this._onEvent({ event_type: 'room_partner_offline', roomId: this._roomId });
@@ -1115,7 +1311,7 @@ class RoomSignalingClient {
     }
     // The relay stamps the real sender into src: only the room partner may
     // ring, hang up or chat here (server notices like OPEN carry no src)
-    const SIGNALS = ['PING', 'PONG', 'OFFER', 'ANSWER', 'CANDIDATE', 'BYE', 'REJECT', 'CHAT', 'TRANSCRIPTION', 'TX_CONSENT', 'MUTE', 'EXPIRE', 'LEAVE'];
+    const SIGNALS = ['PING', 'PONG', 'CHATKEY', 'OFFER', 'ANSWER', 'CANDIDATE', 'BYE', 'REJECT', 'CHAT', 'TRANSCRIPTION', 'TX_CONSENT', 'MUTE', 'EXPIRE', 'LEAVE'];
     if (SIGNALS.includes(msg.type) && msg.src !== this._partnerPeerId) return;
     if (msg.type === 'EXPIRE' || msg.type === 'LEAVE') {
       // EXPIRE: the server could not deliver to the partner; LEAVE: it left
@@ -1132,17 +1328,22 @@ class RoomSignalingClient {
 
     if (msg.type === 'PING') {
       this.sendSignal('PONG', { senderName: this._myName });
+      this.sendPublicKey();
       this._onEvent({
         event_type: 'room_partner_online',
         roomId: this._roomId,
         partnerName: (msg.payload && msg.payload.senderName) || 'Kumpel',
       });
     } else if (msg.type === 'PONG') {
+      this.sendPublicKey();
       this._onEvent({
         event_type: 'room_partner_online',
         roomId: this._roomId,
         partnerName: (msg.payload && msg.payload.senderName) || 'Kumpel',
       });
+    } else if (msg.type === 'CHATKEY') {
+      this._partnerPublicKey = msg.payload && msg.payload.public_key;
+      this._onEvent({ event_type: 'room_chat_key', roomId: this._roomId });
     } else if (msg.type === 'OFFER') {
       this._onEvent({
         event_type: 'incoming_call',
@@ -1182,6 +1383,8 @@ class RoomSignalingClient {
         text: msg.payload && msg.payload.text,
         image: msg.payload && msg.payload.image,
         media: caCleanRoomMedia(msg.payload && msg.payload.media),
+        encrypted: msg.payload && msg.payload.encrypted,
+        direct: !(msg.payload && msg.payload.in_call),
         timestamp: (msg.payload && msg.payload.timestamp) || Date.now(),
       });
     } else if (msg.type === 'MUTE') {
@@ -1217,6 +1420,16 @@ class RoomSignalingClient {
       dst: this._partnerPeerId,
       payload: { candidate: { candidate: '' }, type: 'data', connectionId: 'ca', ca },
     });
+  }
+
+  async sendPublicKey() {
+    if (!this._publicKey) return;
+    try {
+      const publicKey = await this._publicKey;
+      if (publicKey) this.sendSignal('CHATKEY', { public_key });
+    } catch (err) {
+      console.warn('[ChatAssistant Room] Chat-Schlüssel konnte nicht gesendet werden:', err);
+    }
   }
 
   sendSignal(type, payload = {}) {
@@ -3435,10 +3648,40 @@ if (typeof window !== 'undefined') {
 // ==========================================
 class ChatOverlay {
   constructor() {
+    this._threads = new Map();
+    this._activeThread = 'default';
+    this._unread = new Map();
     this._messages = [];
   }
 
-  addMessage(senderName, text, image, isMe, platform = 'intercom', media = null) {
+  _threadMessages(threadId = this._activeThread) {
+    const key = String(threadId || 'default');
+    if (!this._threads.has(key)) this._threads.set(key, []);
+    return this._threads.get(key);
+  }
+
+  activate(threadId) {
+    const key = String(threadId || 'default');
+    this._activeThread = key;
+    this._messages = this._threadMessages(key);
+    this._unread.set(key, 0);
+    return this._messages;
+  }
+
+  unread(threadId = this._activeThread) {
+    return Number(this._unread.get(String(threadId || 'default')) || 0);
+  }
+
+  unreadTotal() {
+    return [...this._unread.values()].reduce((sum, value) => sum + Number(value || 0), 0);
+  }
+
+  markUnread(threadId) {
+    const key = String(threadId || 'default');
+    this._unread.set(key, this.unread(key) + 1);
+  }
+
+  addMessage(senderName, text, image, isMe, platform = 'intercom', media = null, threadId = this._activeThread) {
     this._seq = (this._seq || 0) + 1;
     const message = {
       key: this._seq,
@@ -3451,15 +3694,25 @@ class ChatOverlay {
       failed: false,
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
-    this._messages.push(message);
+    const key = String(threadId || 'default');
+    const messages = this._threadMessages(key);
+    messages.push(message);
+    if (!isMe && key !== this._activeThread) {
+      this._unread.set(key, this.unread(key) + 1);
+    }
+    if (key === this._activeThread) this._messages = messages;
     return message;
   }
 
-  clear() {
-    this._messages.forEach((m) => {
+  clear(threadId = this._activeThread) {
+    const key = String(threadId || 'default');
+    const messages = this._threadMessages(key);
+    messages.forEach((m) => {
       if (m.media && m.media.src && m.media.src.startsWith('blob:')) URL.revokeObjectURL(m.media.src);
     });
-    this._messages = [];
+    messages.length = 0;
+    this._unread.set(key, 0);
+    if (key === this._activeThread) this._messages = messages;
   }
 
   // Video / voice message bubble (v2.12.0). Only our own blob: URLs and
@@ -3966,6 +4219,7 @@ const CA_SHARED_PROPS = [
   '_hass', '_stationId', '_stationName', '_stationNameManual', '_stationNameAuto',
   '_originPath', '_originConfig',
   '_audioSynth', '_signaling', '_webrtc', '_transcription', '_phoneTranscriber', '_chat',
+  '_chatCrypto', '_directChat',
   '_roomClient', '_phone', '_messengerEl', '_messengerAvailable',
   '_messengerTabs', '_messengerUnread', '_messengerRetry', '_messengerFocus',
   '_iceTimer', '_dndTimer', '_modulesReady',
@@ -4029,6 +4283,8 @@ function caMakeInitialState() {
     _transcription: null,
     _phoneTranscriber: null,
     _chat: null,
+    _chatCrypto: null,
+    _directChat: null,
     _roomClient: null,
     _phone: null,
     _messengerEl: null,
@@ -4147,7 +4403,7 @@ class ChatAssistantRuntime {
   }
 
   hasActiveSession() {
-    return Boolean(this.state._call || this.state._isConference || (this.state._phone && this.state._phone.call));
+    return Boolean(this.state._call || this.state._isConference || this.state._directChat || (this.state._phone && this.state._phone.call));
   }
 
   showDoorbell(event) {
@@ -4164,7 +4420,7 @@ class ChatAssistantRuntime {
       if (c._isDockExpanded) return true;
       if (c._layout !== 'tile') return true;
       if (c._tileCollapsedInCall) return false;
-      return Boolean(c._isTileExpanded || this.state._call);
+      return Boolean(c._isTileExpanded || this.state._call || this.state._directChat);
     });
   }
 
@@ -5124,6 +5380,7 @@ class ChatAssistantDock extends HTMLElement {
     const eng = rt.engine;
     const call = st._call;
     const phoneCall = st._phone && st._phone.call;
+    const isDirectChat = !call && !phoneCall && Boolean(st._directChat);
     const isPhone = !call && Boolean(phoneCall);
     const ringing = (call && call.state === 'ringing') || (phoneCall && phoneCall.state === 'ringing');
     const hasVideo = Boolean(call && (call.mode === 'video' || st._isConference) && call.state === 'connected');
@@ -5131,11 +5388,13 @@ class ChatAssistantDock extends HTMLElement {
     const hasSpeakerMute = hasVideo || (!ringing && !isPhone && call);
     const title = call
       ? (st._isConference ? `Hauskonferenz (${st._remoteStreams.size + 1})` : (call.peerName || 'Anruf'))
-      : (eng ? eng._phoneCallLabel(phoneCall) : 'Festnetz');
-    const timerText = ringing
+      : (isDirectChat ? `Chat · ${st._directChat.name || 'Kontakt'}` : (eng ? eng._phoneCallLabel(phoneCall) : 'Festnetz'));
+    const timerText = isDirectChat
+      ? 'E2EE'
+      : (ringing
       ? 'Klingelt …'
       : (call ? (call.state === 'calling' ? 'Ruft …' : (eng ? eng._callClockText() : '0:00'))
-        : `${phoneCall && phoneCall.held ? 'Gehalten · ' : ''}${phoneCall && phoneCall.answered ? caDuration(Math.round((Date.now() - phoneCall.answered) / 1000)) : 'Wählt …'}`);
+        : `${phoneCall && phoneCall.held ? 'Gehalten · ' : ''}${phoneCall && phoneCall.answered ? caDuration(Math.round((Date.now() - phoneCall.answered) / 1000)) : 'Wählt …'}`));
     const held = Boolean(isPhone && phoneCall && phoneCall.held);
     const browserPipOk = hasVideo && typeof document !== 'undefined' && document.pictureInPictureEnabled;
 
@@ -5152,7 +5411,10 @@ class ChatAssistantDock extends HTMLElement {
           <video id="dockLocalVideo" autoplay playsinline muted></video>
         </div>` : ''}
       <div class="dock-actions">
-        ${ringing && !isPhone ? `
+        ${isDirectChat ? `
+          <button type="button" class="dock-btn" id="dockExpand" title="Chat öffnen" aria-label="Chat öffnen"><ha-icon icon="mdi:message-lock-outline"></ha-icon></button>
+          <button type="button" class="dock-btn hangup" id="dockChatClose" title="Chat schließen" aria-label="Chat schließen"><ha-icon icon="mdi:close"></ha-icon></button>
+        ` : ringing && !isPhone ? `
           ${call.mode === 'video' ? `<button type="button" class="dock-btn accept" id="dockAcceptVideo" title="Mit Video annehmen" aria-label="Mit Video annehmen"><ha-icon icon="mdi:video"></ha-icon></button>` : ''}
           <button type="button" class="dock-btn accept" id="dockAcceptAudio" title="Mit Ton annehmen" aria-label="Mit Ton annehmen"><ha-icon icon="mdi:phone"></ha-icon></button>
           <button type="button" class="dock-btn hangup" id="dockReject" title="Ablehnen" aria-label="Ablehnen"><ha-icon icon="mdi:phone-hangup"></ha-icon></button>
@@ -5203,12 +5465,15 @@ class ChatAssistantDock extends HTMLElement {
     });
     on('dockExpand', () => this.setMode('expanded'));
     on('dockOrigin', () => rt.navigateToOrigin());
+    on('dockChatClose', () => {
+      if (eng) eng._closeDirectChat();
+    });
     on('dockHangup', () => {
       if (isPhone && st._phone) st._phone.hangup();
       else if (eng) eng._terminateCall();
     });
 
-    if (!this._timer) {
+    if (!isDirectChat && !this._timer) {
       this._timer = setInterval(() => {
         const t = this.shadowRoot.getElementById('dockTimer');
         if (!t || !this._rt || !this._rt.hasActiveSession()) {
@@ -5468,13 +5733,19 @@ class ChatAssistantCard extends HTMLElement {
       this._audioSynth = new AudioSynthesizer();
       this._audioSynth.loadTone = (id) => this._hass.fetchWithAuth(`/api/chatassistant/ringtones/${encodeURIComponent(id)}`);
     }
+    if (!this._chatCrypto) this._chatCrypto = new CaChatE2ee(this._stationId);
+    const publicKeyPromise = this._chatCrypto.publicKey().catch((err) => {
+      console.warn('[ChatAssistant] E2EE chat unavailable:', err);
+      return null;
+    });
     this._signaling = new SignalingClient(
       this._hass,
       this._stationId,
       this._stationName,
       (event) => this._onSignalingEvent(event),
       this._isDnd,
-      () => Boolean(this._rt && this._rt.hasActiveSession())
+      () => Boolean(this._rt && this._rt.hasActiveSession()),
+      publicKeyPromise
     );
 
     this._webrtc = new WebRTCManager(
@@ -5522,7 +5793,7 @@ class ChatAssistantCard extends HTMLElement {
       onChange: () => this._renderPhoneOverlay(),
     });
 
-    this._chat = new ChatOverlay();
+    if (!this._chat) this._chat = new ChatOverlay();
 
     this._signaling.init().catch((err) => console.error('[ChatAssistant] Connect error:', err));
     this._startIceRefresh();
@@ -5842,13 +6113,20 @@ class ChatAssistantCard extends HTMLElement {
     this._roomClient = new RoomSignalingClient(
       this._roomId,
       this._stationName,
-      (event) => this._onRoomSignalingEvent(event)
+      (event) => this._onRoomSignalingEvent(event),
+      this._chatCrypto
+        ? this._chatCrypto.publicKey().catch(() => null)
+        : null
     );
     this._roomClient.connect();
   }
 
   _onRoomSignalingEvent(event) {
     switch (event.event_type) {
+      case 'room_chat_key':
+        if (!this._call) this._updateView();
+        break;
+
       case 'room_connected':
         if (!this._call) this._updateView();
         break;
@@ -5909,17 +6187,7 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'chat_message':
-        this._chat.addMessage(
-          this._call ? this._call.peerName : (this._roomName || 'Kumpel (Raum)'),
-          event.text,
-          event.image,
-          false,
-          event.platform || 'intercom',
-          event.media ? { ...event.media } : null
-        );
-        if (event.media) this._resolveChatMedia(this._chat._messages[this._chat._messages.length - 1]);
-        this._updateChatList();
-        this._noteIncomingChat();
+        this._receiveChatMessage(event);
         break;
 
       case 'transcript_consent':
@@ -6161,18 +6429,7 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'chat_message':
-        const msgPlatform = event.platform || (event.is_telegram ? 'telegram' : (event.is_whatsapp ? 'whatsapp' : (event.is_signal ? 'signal' : 'intercom')));
-        this._chat.addMessage(
-          event.sender_name || (this._call ? this._call.peerName : 'Partner'),
-          event.text,
-          event.image,
-          false,
-          msgPlatform,
-          event.media ? { ...event.media } : null
-        );
-        if (event.media) this._resolveChatMedia(this._chat._messages[this._chat._messages.length - 1]);
-        this._updateChatList();
-        this._noteIncomingChat();
+        this._receiveChatMessage(event);
         break;
 
       case 'transcript_consent':
@@ -6287,6 +6544,7 @@ class ChatAssistantCard extends HTMLElement {
 
   async _startCall(targetId, targetName, callMode) {
     if (this._call) return;
+    this._directChat = null;
     if (!this._isDockExpanded && !this._isEngine() && !this._isPreviewMode() && this._rt) {
       this._rt.captureConfig(this._config, true);
       this._rt.uiCards().forEach((c) => { c._tileCollapsedInCall = false; });
@@ -6299,6 +6557,8 @@ class ChatAssistantCard extends HTMLElement {
       state: 'calling',
       is_room: isRoom,
     };
+    this._chat.activate(targetId);
+    this._isChatOpen = false;
     if (isRoom) this._armRoomRingGuard('calling');
     this._updateView();
 
@@ -6342,6 +6602,7 @@ class ChatAssistantCard extends HTMLElement {
     if (!this._isDnd && !this._quiet && !this._isContactMuted(event.caller_id)) {
       this._audioSynth.playRingChime(caRingtonePref('call'));
     }
+    this._directChat = null;
     this._pendingOffer = event.sdp;
     this._call = {
       peerId: event.caller_id,
@@ -6350,6 +6611,8 @@ class ChatAssistantCard extends HTMLElement {
       state: 'ringing',
       is_room: !!event.is_room,
     };
+    this._chat.activate(event.caller_id);
+    this._isChatOpen = false;
     if (event.is_room) this._armRoomRingGuard('ringing');
     this._updateView();
   }
@@ -6530,7 +6793,7 @@ class ChatAssistantCard extends HTMLElement {
     }
     if (this._webrtc) this._webrtc.close();
     if (this._faceFx) this._faceFx.stop();
-    if (this._chat) this._chat.clear();
+    // Chat threads belong to contacts and remain available after a call.
     this._faceEffect = 'none';
     this._isFaceFxOpen = false;
     this._faceFxLoading = false;
@@ -6586,6 +6849,9 @@ class ChatAssistantCard extends HTMLElement {
       this._rt.uiCards().forEach((c) => { c._tileCollapsedInCall = false; });
     }
     try { sessionStorage.removeItem('chatassistant_rejoin_conf'); } catch (_e) {}
+    this._directChat = null;
+    this._chat.activate('all');
+    this._isChatOpen = false;
     this._isConference = true;
     this._conferenceId = conferenceId;
     this._confHost = friend ? friend.name : null;
@@ -6696,7 +6962,7 @@ class ChatAssistantCard extends HTMLElement {
 
     if (this._webrtc) this._webrtc.close();
     if (this._faceFx) this._faceFx.stop();
-    if (this._chat) this._chat.clear();
+    // Chat threads belong to contacts and remain available after a call.
     this._faceEffect = 'none';
     this._isFaceFxOpen = false;
     this._faceFxLoading = false;
@@ -8406,24 +8672,153 @@ class ChatAssistantCard extends HTMLElement {
     if (closeBtn) closeBtn.onclick = () => this._toggleFaceFxTray(false);
   }
 
+  _chatDrawerHtml({ title = 'Chat & Medien', placeholder = 'Nachricht …', allowCamera = false, standalone = false, secure = false } = {}) {
+    const open = standalone || this._isChatOpen;
+    return `
+      <div class="chat-drawer ${open ? 'open' : ''}" id="chatDrawer">
+        <div class="chat-top">
+          <span><ha-icon class="ca-i" icon="${standalone || secure ? 'mdi:lock-check' : 'mdi:chat-outline'}"></ha-icon> ${this._escape(title)}</span>
+          <button id="btnCloseChat" style="background: none; color: white; padding: 4px;" title="Chat schließen" aria-label="Chat schließen"><ha-icon icon="mdi:close"></ha-icon></button>
+        </div>
+        <div class="chat-list" id="chatList" role="log" aria-live="polite" aria-label="Chatverlauf"></div>
+        <div class="chat-bottom">
+          <input type="file" id="fileInput" accept="image/*,video/*,audio/*" style="display: none;" />
+          ${allowCamera ? '<button id="btnPhoto" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto vom eigenen Bild senden" aria-label="Foto vom eigenen Bild senden"><ha-icon icon="mdi:camera"></ha-icon></button>' : ''}
+          <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto, Video oder Audio senden" aria-label="Foto, Video oder Audio senden"><ha-icon icon="mdi:paperclip"></ha-icon></button>
+          ${this._callVoiceBtnHtml()}
+          <input type="text" id="chatInput" placeholder="${this._escape(placeholder)}" aria-label="${this._escape(placeholder)}" enterkeyhint="send" autocomplete="off" />
+          <button id="btnSend" class="btn-video" style="padding: 7px 11px;" title="Senden" aria-label="Senden"><ha-icon icon="mdi:send"></ha-icon></button>
+        </div>
+      </div>`;
+  }
+
+  _bindChatControls() {
+    const root = this.shadowRoot;
+    if (!root) return;
+    const closeBtn = root.getElementById('btnCloseChat');
+    if (closeBtn) {
+      closeBtn.onclick = () => this._directChat ? this._closeDirectChat() : this._toggleChat();
+    }
+    const input = root.getElementById('chatInput');
+    const sendBtn = root.getElementById('btnSend');
+    const snapBtn = root.getElementById('btnSnap');
+    const fileInput = root.getElementById('fileInput');
+    if (sendBtn && input) {
+      sendBtn.onclick = () => {
+        const text = input.value.trim();
+        if (text) {
+          this._sendChatMessage(text);
+          input.value = '';
+        }
+      };
+      input.onkeydown = (e) => {
+        if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) sendBtn.click();
+      };
+    }
+    const photoBtn = root.getElementById('btnPhoto');
+    if (photoBtn) {
+      photoBtn.onclick = () => {
+        const snapshot = this._chat.captureSnapshot(root.getElementById('localVideo'));
+        if (snapshot) this._sendChatMessage(null, snapshot);
+      };
+    }
+    const voiceBtn = root.getElementById('btnVoice');
+    if (voiceBtn) voiceBtn.onclick = () => this._toggleCallVoice();
+    if (snapBtn && fileInput) {
+      snapBtn.onclick = () => fileInput.click();
+      fileInput.onchange = async (e) => {
+        const file = e.target.files[0];
+        e.target.value = '';
+        if (!file) return;
+        if (/^(video|audio)\//.test(file.type)) {
+          this._sendChatMedia(file);
+          return;
+        }
+        try {
+          this._sendChatMessage(null, await caImageToJpeg(file));
+        } catch (err) {
+          caToast(this.shadowRoot, 'Diese Datei kann nicht gesendet werden. Bilder als JPG oder PNG, Videos als MP4 oder WebM.', 'error');
+        }
+      };
+    }
+  }
+
   // Chat button with a badge for messages that arrived while the chat was
   // closed – otherwise they go unnoticed during a call (v2.11.41)
   _chatBtnHtml() {
-    const n = this._chatUnread || 0;
+    const n = this._chat ? this._chat.unreadTotal() : (this._chatUnread || 0);
     const label = n ? `Chat & Bilder – ${n} neue Nachricht${n > 1 ? 'en' : ''}` : 'Chat & Bilder';
     return `<button class="circle-btn chat-btn" id="btnChatToggle" title="${label}" aria-label="${label}"><ha-icon icon="mdi:chat-outline"></ha-icon>${n ? `<span class="chat-badge" aria-hidden="true">${n > 9 ? '9+' : n}</span>` : ''}</button>`;
   }
 
-  _noteIncomingChat() {
-    if (!this._call || this._isChatOpen) return;
-    this._chatUnread = (this._chatUnread || 0) + 1;
+  _chatTarget() {
+    if (this._isConference) return { id: 'all', name: 'Hauskonferenz', room: false, direct: false };
+    if (this._call) {
+      return {
+        id: this._call.peerId,
+        name: this._call.peerName || 'Partner',
+        room: Boolean(this._call.is_room),
+        direct: false,
+      };
+    }
+    return this._directChat || null;
+  }
+
+  _openDirectChat(targetId, targetName, room = false) {
+    if (!targetId || this._call || this._isConference) return;
+    if (this._layout === 'tile') {
+      this._isTileExpanded = true;
+      this._tileCollapsedInCall = false;
+    }
+    this._directChat = { id: String(targetId), name: targetName || 'Chat', room: Boolean(room), direct: true };
+    this._chat.activate(this._directChat.id);
+    this._isChatOpen = true;
+    this._chatUnread = this._chat.unreadTotal();
+    this._updateView();
+    this._rt && this._rt.syncDock(true);
+    setTimeout(() => {
+      const input = this._uiRoot() && this._uiRoot().getElementById('chatInput');
+      if (input) input.focus({ preventScroll: true });
+    }, 0);
+  }
+
+  _closeDirectChat() {
+    this._stopCallVoice(true);
+    this._directChat = null;
+    this._isChatOpen = false;
+    this._updateView();
+    this._rt && this._rt.syncDock(true);
+  }
+
+  _chatThreadUnread(threadId) {
+    return this._chat ? this._chat.unread(threadId) : 0;
+  }
+
+  _noteIncomingChat(threadId, senderName, text) {
+    const visible = this._isChatOpen
+      && (this._directChat || this._call || this._isConference)
+      && this._chatTarget()
+      && this._chatTarget().id === String(threadId);
+    if (visible) return;
+    if (this._chat && this._chat._activeThread === String(threadId)) {
+      this._chat.markUnread(threadId);
+    }
+    this._chatUnread = this._chat ? this._chat.unreadTotal() : (this._chatUnread || 0) + 1;
     this._renderChatUi();
+    if (!this._call && !this._isConference && !this._directChat) this._updateView();
+    const currentTarget = this._chatTarget();
+    if (!currentTarget || currentTarget.id !== String(threadId)) {
+      const preview = String(text || 'Neue Mediennachricht').trim().slice(0, 80);
+      caToast(this.shadowRoot, `${senderName || 'Partner'}: ${preview}`, 'info', 5000);
+    }
   }
 
   _toggleChat() {
     this._isChatOpen = !this._isChatOpen;
-    if (this._isChatOpen && this._chatUnread) {
-      this._chatUnread = 0;
+    const target = this._chatTarget();
+    if (this._isChatOpen && target) {
+      this._chat.activate(target.id);
+      this._chatUnread = this._chat.unreadTotal();
     }
     this._renderChatUi();
   }
@@ -8436,17 +8831,12 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _sendChatMessage(text, imageBase64 = null) {
-    if (!this._call || (!text && !imageBase64)) return;
+    const target = this._chatTarget();
+    if (!target || (!text && !imageBase64)) return;
+    this._chat.activate(target.id);
     const message = this._chat.addMessage('Ich', text, imageBase64, true, 'intercom');
     this._updateChatList();
-    let sending = null;
-    if (this._isConference && this._signaling) {
-      sending = this._signaling.sendChatMessage('all', text, imageBase64);
-    } else if (this._call.is_room && this._roomClient) {
-      this._roomClient.sendSignal('CHAT', { text, image: imageBase64, timestamp: Date.now() });
-    } else if (this._signaling) {
-      sending = this._signaling.sendChatMessage(this._call.peerId, text, imageBase64);
-    }
+    const sending = this._deliverChatPayload({ text, image: imageBase64, media: null }, target);
     // Show a rejected message instead of pretending it arrived
     Promise.resolve(sending).catch((err) => {
       console.warn('[ChatAssistant] Chat message not delivered:', err);
@@ -8459,13 +8849,17 @@ class ChatAssistantCard extends HTMLElement {
   // Room calls send the file through the relay (small), everything else
   // uploads it to Home Assistant and only sends the id.
   _callMediaLimit() {
-    if (this._call && this._call.is_room) return CA_CALL_MEDIA_MAX.room;
-    const peer = this._call && !this._isConference ? String(this._call.peerId || '') : '';
-    return peer.startsWith('remote_') ? CA_CALL_MEDIA_MAX.remote : CA_CALL_MEDIA_MAX.local;
+    const target = this._chatTarget();
+    if (target && target.room) return CA_CALL_MEDIA_MAX.room;
+    if (!target || this._isConference) return CA_CALL_MEDIA_MAX.local;
+    const station = (this._stations || []).find((item) => item.station_id === target.id);
+    return station && station.is_remote ? CA_CALL_MEDIA_MAX.remote : CA_CALL_MEDIA_MAX.local;
   }
 
   async _sendChatMedia(blob, { voice = false, duration = null } = {}) {
-    if (!this._call || !blob) return;
+    const target = this._chatTarget();
+    if (!target || !blob) return;
+    this._chat.activate(target.id);
     const mime = String(blob.type || '').split(';')[0].toLowerCase();
     if (!CA_CALL_MEDIA_TYPES.includes(mime)) {
       caToast(this.shadowRoot, 'Dieses Format kann nicht gesendet werden. Videos als MP4 oder WebM, Audio als MP3, M4A, OGG oder WAV.', 'error');
@@ -8483,19 +8877,150 @@ class ChatAssistantCard extends HTMLElement {
     });
     this._updateChatList();
     try {
-      if (this._call.is_room && this._roomClient) {
-        const data = await caBlobToBase64(blob);
-        this._roomClient.sendSignal('CHAT', { media: { kind, mime, name, size: blob.size, duration, data }, timestamp: Date.now() });
-        return;
+      let deliveredMedia = { kind, mime, name, size: blob.size, duration };
+      let upload = blob;
+      let encryptionSession = null;
+      if (target.direct || !this._isConference) {
+        encryptionSession = await this._prepareDirectChat(target);
+        const encrypted = await this._chatCrypto.encryptBlob(encryptionSession, blob);
+        upload = encrypted.blob;
+        deliveredMedia = { ...deliveredMedia, encrypted: true, iv: encrypted.iv };
+      }
+      if (target.room) {
+        const data = await caBlobToBase64(upload);
+        return this._deliverChatPayload({
+          text: null,
+          image: null,
+          media: { ...deliveredMedia, data },
+        }, target, encryptionSession);
       }
       if (!this._signaling) throw new Error('offline');
-      const up = await this._signaling.uploadCallMedia(blob, voice);
+      const up = await this._signaling.uploadCallMedia(
+        upload,
+        voice,
+        target.direct ? target.id : null,
+        encryptionSession ? mime : null
+      );
       const ref = { id: up.id, kind, name, ...(duration ? { duration } : {}) };
-      await this._signaling.sendChatMessage(this._isConference ? 'all' : this._call.peerId, null, null, ref);
+      const payloadMedia = encryptionSession
+        ? { ...deliveredMedia, id: up.id }
+        : null;
+      await this._deliverChatPayload(
+        { text: null, image: null, media: payloadMedia },
+        target,
+        encryptionSession,
+        ref
+      );
     } catch (err) {
       console.warn('[ChatAssistant] Media message not delivered:', err);
       message.failed = true;
       this._updateChatList();
+    }
+  }
+
+  async _prepareDirectChat(target) {
+    if (!this._chatCrypto) throw new Error('Ende-zu-Ende-Verschlüsselung ist noch nicht bereit.');
+    let keys;
+    if (target.room) {
+      if (!this._roomClient || !this._roomClient._partnerPublicKey) {
+        throw new Error('Der sichere Schlüssel des Raum-Partners ist noch nicht verfügbar.');
+      }
+      keys = { room_partner: this._roomClient._partnerPublicKey };
+    } else {
+      if (!this._signaling) throw new Error('Chat-Verbindung ist nicht bereit.');
+      const response = await this._signaling.getChatKeys(target.id);
+      keys = response && response.keys;
+    }
+    return this._chatCrypto.prepare(keys);
+  }
+
+  async _deliverChatPayload(payload, target, prepared = null, mediaReference = null) {
+    if (target.direct || !this._isConference) {
+      const session = prepared || await this._prepareDirectChat(target);
+      const sealedPayload = payload.media && payload.media.data
+        ? { ...payload, media: { ...payload.media, data: undefined } }
+        : payload;
+      const encrypted = await this._chatCrypto.seal(session, sealedPayload);
+      if (target.room) {
+        this._roomClient.sendSignal('CHAT', {
+          encrypted,
+          media: mediaReference || payload.media,
+          timestamp: Date.now(),
+          in_call: !target.direct,
+        });
+        return;
+      }
+      return this._signaling.sendChatMessage(
+        target.id,
+        null,
+        null,
+        mediaReference,
+        Boolean(target.direct),
+        encrypted
+      );
+    }
+    if (this._isConference && this._signaling) {
+      return this._signaling.sendChatMessage('all', payload.text, payload.image, mediaReference);
+    }
+    if (this._call && this._call.is_room && this._roomClient) {
+      this._roomClient.sendSignal('CHAT', {
+        text: payload.text,
+        image: payload.image,
+        media: mediaReference,
+        timestamp: Date.now(),
+        in_call: true,
+      });
+      return;
+    }
+    if (!this._signaling) throw new Error('Chat-Verbindung ist nicht bereit.');
+    return this._signaling.sendChatMessage(target.id, payload.text, payload.image, mediaReference);
+  }
+
+  async _receiveChatMessage(event) {
+    const direct = Boolean(event.direct);
+    const threadId = direct
+      ? String(event.sender_id || 'room_partner')
+      : (this._isConference ? 'all' : (this._call ? this._call.peerId : String(event.sender_id || 'room_partner')));
+    const station = (this._stations || []).find((item) => item.station_id === event.sender_id);
+    const senderName = event.sender_name
+      || (station && station.name)
+      || (this._call && this._call.peerId === event.sender_id ? this._call.peerName : null)
+      || (event.sender_id === 'room_partner' ? (this._roomName || 'Kumpel (Raum)') : 'Partner');
+    let text = event.text;
+    let image = event.image;
+    let media = event.media ? { ...event.media } : null;
+    let contentKey = null;
+    try {
+      if (event.encrypted) {
+        if (!this._chatCrypto) throw new Error('Verschlüsselungsmodul fehlt.');
+        const opened = await this._chatCrypto.open(
+          event.encrypted,
+          event.sender_id === 'room_partner' ? 'room_partner' : this._stationId,
+          event.sender_id === 'room_partner' ? null : (station && station.public_key)
+        );
+        contentKey = opened.contentKey;
+        text = opened.payload.text || null;
+        image = opened.payload.image || null;
+        media = opened.payload.media
+          ? { ...(event.media || {}), ...opened.payload.media }
+          : null;
+      }
+      const message = this._chat.addMessage(
+        senderName,
+        text,
+        image,
+        false,
+        event.platform || 'intercom',
+        media,
+        threadId
+      );
+      if (message && contentKey) message.contentKey = contentKey;
+      if (event.media && message) this._resolveChatMedia(message);
+      this._updateChatList();
+      this._noteIncomingChat(threadId, senderName, text);
+    } catch (err) {
+      console.warn('[ChatAssistant] Encrypted chat could not be opened:', err);
+      caToast(this.shadowRoot, 'Eine verschlüsselte Nachricht konnte nicht geöffnet werden.', 'error', 7000);
     }
   }
 
@@ -8504,11 +9029,26 @@ class ChatAssistantCard extends HTMLElement {
     if (!md) return;
     try {
       if (md.data) {
-        md.src = URL.createObjectURL(caBase64ToBlob(md.data, md.mime));
+        let blob = caBase64ToBlob(md.data, md.mime);
+        if (message.contentKey && md.iv) {
+          blob = await this._chatCrypto.decryptBlob(message.contentKey, blob, md.iv);
+        }
+        md.src = URL.createObjectURL(new Blob([blob], { type: md.mime }));
         delete md.data;
       } else if (md.id) {
         const res = await this._hass.callWS({ type: 'auth/sign_path', path: `/api/chatassistant/call_media/${md.id}`, expires: 86400 });
-        md.src = res.path;
+        if (message.contentKey && md.iv) {
+          const response = await this._hass.fetchWithAuth(res.path);
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const plain = await this._chatCrypto.decryptBlob(
+            message.contentKey,
+            await response.blob(),
+            md.iv
+          );
+          md.src = URL.createObjectURL(new Blob([plain], { type: md.mime }));
+        } else {
+          md.src = res.path;
+        }
       }
     } catch (err) {
       console.warn('[ChatAssistant] Media not available:', err);
@@ -9557,6 +10097,7 @@ class ChatAssistantCard extends HTMLElement {
 
           .circle-btn.off { background: var(--ca-amber); color: black; }
           .circle-btn.chat-btn { position: relative; }
+          .chat-contact-btn { position: relative; }
           .chat-badge {
             position: absolute;
             top: -3px;
@@ -9594,6 +10135,38 @@ class ChatAssistantCard extends HTMLElement {
           }
 
           .chat-drawer.open { transform: translateX(0); }
+
+          .standalone-chat {
+            position: relative;
+            min-height: min(620px, 72vh);
+            overflow: hidden;
+            border-radius: var(--ca-radius);
+            border: 1px solid var(--ca-border);
+            background: var(--ca-bg);
+          }
+          .standalone-chat-head {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            z-index: 2;
+            min-height: 58px;
+            box-sizing: border-box;
+            padding: 10px 16px;
+            background: rgba(18, 19, 21, 0.96);
+            color: white;
+          }
+          .standalone-chat-name { font-size: var(--ca-fs-md); font-weight: 700; }
+          .standalone-chat-security { color: var(--ca-green); font-size: var(--ca-fs-xs); margin-top: 2px; }
+          .standalone-chat .chat-drawer {
+            position: relative;
+            top: 0;
+            width: 100%;
+            height: min(620px, 72vh);
+            padding-top: 58px;
+            transform: none;
+            border: 0;
+          }
 
           .chat-top {
             padding: 12px 16px;
@@ -11390,6 +11963,14 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
+  _contactChatBtn(targetId, name, { room = false, disabled = false } = {}) {
+    const unread = this._chatThreadUnread(targetId);
+    const label = unread
+      ? `Chat mit ${name} – ${unread} neue Nachricht${unread > 1 ? 'en' : ''}`
+      : `Chat mit ${name}`;
+    return `<button class="ca-icon-btn chat-contact-btn${unread ? ' has-unread' : ''}" data-chat="${this._escape(targetId)}" data-name="${this._escape(name)}" data-chat-room="${room ? '1' : '0'}" ${disabled ? 'disabled' : ''} title="${this._escape(label)}" aria-label="${this._escape(label)}"><ha-icon icon="mdi:chat-outline"></ha-icon>${unread ? `<span class="chat-badge" aria-hidden="true">${unread > 9 ? '9+' : unread}</span>` : ''}</button>`;
+  }
+
   _startTabHtml(localStations) {
     const n = this._activeConferenceParticipants || 0;
     const plain = this._stations.filter((s) => !s.friend_id);
@@ -11403,6 +11984,7 @@ class ChatAssistantCard extends HTMLElement {
           <div class="ca-row-sub">${this._roomPartnerOnline ? 'Im Raum und bereit' : (this._roomRelayBroken ? 'Vermittlung gestört' : 'Wartet auf den Partner …')}</div>
         </div>
         <div class="ca-row-actions">
+          ${this._contactChatBtn('room_partner', this._roomName || 'Kumpel (Raum)', { room: true, disabled: !this._roomPartnerOnline || !(this._roomClient && this._roomClient._partnerPublicKey) })}
           <button class="ca-icon-btn" id="btnCallRoomAudio" title="Sprachanruf" aria-label="Sprachanruf an ${this._escape(this._roomName || 'Kumpel')}"><ha-icon icon="mdi:phone"></ha-icon></button>
           <button class="ca-icon-btn primary" id="btnCallRoomVideo" title="Videoanruf" aria-label="Videoanruf an ${this._escape(this._roomName || 'Kumpel')}"><ha-icon icon="mdi:video"></ha-icon></button>
           <button class="ca-icon-btn" id="btnSaveRoomFriend" title="Als Freund speichern" aria-label="${this._escape(this._roomName || 'Kumpel')} als Freund speichern"><ha-icon icon="mdi:star-outline"></ha-icon></button>
@@ -11461,6 +12043,7 @@ class ChatAssistantCard extends HTMLElement {
             </div>
             <div class="ca-row-actions">
               <button class="ca-icon-btn" data-contact-mute="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" title="${muted ? 'Stummschaltung bearbeiten' : 'Kontakt stummschalten'}" aria-label="Stummschaltung für ${this._escape(s.name)}"><ha-icon icon="mdi:${muted ? 'bell-off-outline' : 'bell-outline'}"></ha-icon></button>
+              ${this._contactChatBtn(s.station_id, s.name, { disabled: !s.public_key })}
               <button class="ca-icon-btn" data-audio="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" ${busy ? 'disabled' : ''} title="Sprachanruf" aria-label="Sprachanruf an ${this._escape(s.name)}"><ha-icon icon="mdi:phone"></ha-icon></button>
               <button class="ca-icon-btn primary" data-video="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" ${busy ? 'disabled' : ''} title="Videoanruf" aria-label="Videoanruf an ${this._escape(s.name)}"><ha-icon icon="mdi:video"></ha-icon></button>
             </div>
@@ -11555,6 +12138,7 @@ class ChatAssistantCard extends HTMLElement {
       text = this._roomPartnerOnline ? 'Im Raum und bereit' : (this._roomRelayBroken ? 'Vermittlung gestört' : 'Wartet auf den Partner …');
     }
     const actions = active ? `
+      ${this._contactChatBtn('room_partner', f.name, { room: true, disabled: !this._roomPartnerOnline || !(this._roomClient && this._roomClient._partnerPublicKey) })}
       <button class="ca-icon-btn" data-room-call="audio" data-name="${name}" title="Sprachanruf" aria-label="Sprachanruf an ${name}"><ha-icon icon="mdi:phone"></ha-icon></button>
       <button class="ca-icon-btn primary" data-room-call="video" data-name="${name}" title="Videoanruf" aria-label="Videoanruf an ${name}"><ha-icon icon="mdi:video"></ha-icon></button>`
       : `<button class="ca-icon-btn" data-room-connect="${this._escape(f.friend_id)}" title="Verbinden" aria-label="Mit ${name} verbinden"><ha-icon icon="mdi:link-variant"></ha-icon></button>`;
@@ -11668,6 +12252,7 @@ class ChatAssistantCard extends HTMLElement {
             <div class="ca-row-sub">${st.text}</div>
           </div>
           <div class="ca-row-actions">
+            ${this._contactChatBtn(s.station_id, s.name, { disabled: !s.online })}
             <button class="ca-icon-btn" data-audio="${this._escape(s.station_id)}" data-name="${name}" ${off ? 'disabled' : ''} title="Sprachanruf" aria-label="Sprachanruf an ${name}"><ha-icon icon="mdi:phone"></ha-icon></button>
             <button class="ca-icon-btn primary" data-video="${this._escape(s.station_id)}" data-name="${name}" ${off ? 'disabled' : ''} title="Videoanruf" aria-label="Videoanruf an ${name}"><ha-icon icon="mdi:video"></ha-icon></button>
             <button class="ca-icon-btn" data-friend-menu="${this._escape(s.friend_id)}" title="Mehr" aria-label="Mehr zu ${name}"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
@@ -12688,6 +13273,27 @@ class ChatAssistantCard extends HTMLElement {
       return;
     }
 
+    if (!this._call && this._directChat) {
+      this._chat.activate(this._directChat.id);
+      container.innerHTML = `
+        <div class="standalone-chat">
+          <div class="standalone-chat-head">
+            <div>
+              <div class="standalone-chat-name">${this._escape(this._directChat.name)}</div>
+              <div class="standalone-chat-security"><ha-icon class="ca-i" icon="mdi:lock-check"></ha-icon> Ende-zu-Ende-verschlüsselt</div>
+            </div>
+          </div>
+          ${this._chatDrawerHtml({
+            title: `Chat mit ${this._directChat.name}`,
+            placeholder: `Nachricht an ${this._directChat.name} …`,
+            standalone: true,
+          })}
+        </div>`;
+      this._bindChatControls();
+      this._updateChatList();
+      return;
+    }
+
     if (!this._call) {
       if (this._phone && this._phone.call) this._renderPhoneOverlay();
 
@@ -12987,6 +13593,13 @@ class ChatAssistantCard extends HTMLElement {
 
       container.querySelectorAll('[data-video]').forEach((btn) => {
         btn.onclick = () => this._startCall(btn.dataset.video, btn.dataset.name, 'video');
+      });
+      container.querySelectorAll('[data-chat]').forEach((btn) => {
+        btn.onclick = () => this._openDirectChat(
+          btn.dataset.chat,
+          btn.dataset.name,
+          btn.dataset.chatRoom === '1'
+        );
       });
       const addFriend = this.shadowRoot.getElementById('btnAddFriend');
       if (addFriend) addFriend.onclick = () => this._addFriend();
@@ -13329,20 +13942,7 @@ class ChatAssistantCard extends HTMLElement {
               <button class="circle-btn hangup" id="btnHangup" title="Konferenz verlassen" aria-label="Konferenz verlassen"><ha-icon icon="mdi:phone-hangup"></ha-icon></button>
             </div>
 
-            <div class="chat-drawer ${this._isChatOpen ? 'open' : ''}" id="chatDrawer">
-              <div class="chat-top">
-                <span><ha-icon class="ca-i" icon="mdi:chat-outline"></ha-icon> Konferenz-Chat & Medien</span>
-                <button id="btnCloseChat" style="background: none; color: white; padding: 4px;" title="Chat schließen" aria-label="Chat schließen"><ha-icon icon="mdi:close"></ha-icon></button>
-              </div>
-              <div class="chat-list" id="chatList" role="log" aria-live="polite" aria-label="Chatverlauf"></div>
-              <div class="chat-bottom">
-                <input type="file" id="fileInput" accept="image/*,video/*,audio/*" style="display: none;" />
-                <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto, Video oder Audio senden" aria-label="Foto, Video oder Audio senden"><ha-icon icon="mdi:paperclip"></ha-icon></button>
-                ${this._callVoiceBtnHtml()}
-                <input type="text" id="chatInput" placeholder="Nachricht an alle …" aria-label="Nachricht an alle" enterkeyhint="send" autocomplete="off" />
-                <button id="btnSend" class="btn-video" style="padding: 7px 11px;" title="Senden" aria-label="Senden"><ha-icon icon="mdi:send"></ha-icon></button>
-              </div>
-            </div>
+            ${this._chatDrawerHtml({ title: 'Konferenz-Chat & Medien', placeholder: 'Nachricht an alle …' })}
           </div>
         `;
       } else {
@@ -13383,21 +13983,7 @@ class ChatAssistantCard extends HTMLElement {
               <button class="circle-btn hangup" id="btnHangup" title="Auflegen" aria-label="Auflegen"><ha-icon icon="mdi:phone-hangup"></ha-icon></button>
             </div>
 
-            <div class="chat-drawer ${this._isChatOpen ? 'open' : ''}" id="chatDrawer">
-              <div class="chat-top">
-                <span><ha-icon class="ca-i" icon="mdi:chat-outline"></ha-icon> Chat & Medien</span>
-                <button id="btnCloseChat" style="background: none; color: white; padding: 4px;" title="Chat schließen" aria-label="Chat schließen"><ha-icon icon="mdi:close"></ha-icon></button>
-              </div>
-              <div class="chat-list" id="chatList" role="log" aria-live="polite" aria-label="Chatverlauf"></div>
-              <div class="chat-bottom">
-                <input type="file" id="fileInput" accept="image/*,video/*,audio/*" style="display: none;" />
-                ${this._call.mode === 'video' ? '<button id="btnPhoto" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto vom eigenen Bild senden" aria-label="Foto vom eigenen Bild senden"><ha-icon icon="mdi:camera"></ha-icon></button>' : ''}
-                <button id="btnSnap" style="background: none; font-size: 1.15rem; padding: 4px;" title="Foto, Video oder Audio senden" aria-label="Foto, Video oder Audio senden"><ha-icon icon="mdi:paperclip"></ha-icon></button>
-                ${this._callVoiceBtnHtml()}
-                <input type="text" id="chatInput" placeholder="Nachricht …" aria-label="Nachricht" enterkeyhint="send" autocomplete="off" />
-                <button id="btnSend" class="btn-video" style="padding: 7px 11px;" title="Senden" aria-label="Senden"><ha-icon icon="mdi:send"></ha-icon></button>
-              </div>
-            </div>
+            ${this._chatDrawerHtml({ title: 'Chat & Medien · E2EE', allowCamera: this._call.mode === 'video', secure: true })}
           </div>
         `;
         this._startCallClock();
@@ -13444,8 +14030,6 @@ class ChatAssistantCard extends HTMLElement {
       if (doorBtn) doorBtn.onclick = () => this._triggerDoorOpen();
       const chatBtn = this.shadowRoot.getElementById('btnChatToggle');
       if (chatBtn) chatBtn.onclick = () => this._toggleChat();
-      const closeBtn = this.shadowRoot.getElementById('btnCloseChat');
-      if (closeBtn) closeBtn.onclick = () => this._toggleChat();
       const hangBtn = this.shadowRoot.getElementById('btnHangup');
       if (hangBtn) hangBtn.onclick = () => this._terminateCall();
       const inviteBtn = this.shadowRoot.getElementById('btnInviteFriend');
@@ -13462,53 +14046,7 @@ class ChatAssistantCard extends HTMLElement {
         };
       }
 
-      const input = this.shadowRoot.getElementById('chatInput');
-      const sendBtn = this.shadowRoot.getElementById('btnSend');
-      const snapBtn = this.shadowRoot.getElementById('btnSnap');
-      const fileInput = this.shadowRoot.getElementById('fileInput');
-
-      if (sendBtn && input) {
-        sendBtn.onclick = () => {
-          const text = input.value.trim();
-          if (text) {
-            this._sendChatMessage(text);
-            input.value = '';
-          }
-        };
-        input.onkeydown = (e) => {
-          // Not while a keyboard suggestion/IME is still composing (v2.11.27)
-          if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) sendBtn.click();
-        };
-      }
-
-      const photoBtn = this.shadowRoot.getElementById('btnPhoto');
-      if (photoBtn) {
-        photoBtn.onclick = () => {
-          const snapshot = this._chat.captureSnapshot(this.shadowRoot.getElementById('localVideo'));
-          if (snapshot) this._sendChatMessage(null, snapshot);
-        };
-      }
-      const voiceBtn = this.shadowRoot.getElementById('btnVoice');
-      if (voiceBtn) voiceBtn.onclick = () => this._toggleCallVoice();
-
-      if (snapBtn && fileInput) {
-        snapBtn.onclick = () => fileInput.click();
-
-        fileInput.onchange = async (e) => {
-          const file = e.target.files[0];
-          e.target.value = '';
-          if (!file) return;
-          if (/^(video|audio)\//.test(file.type)) {
-            this._sendChatMedia(file);
-            return;
-          }
-          try {
-            this._sendChatMessage(null, await caImageToJpeg(file));
-          } catch (err) {
-            caToast(this.shadowRoot, 'Diese Datei kann nicht gesendet werden. Bilder als JPG oder PNG, Videos als MP4 oder WebM.', 'error');
-          }
-        };
-      }
+      this._bindChatControls();
     }
   }
 

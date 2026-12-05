@@ -9,7 +9,7 @@
 
 [![Open in the Marketplace](https://img.shields.io/badge/Marketplace-Open%20Repository-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Add Integration](https://img.shields.io/badge/Home%20Assistant-Add%20Integration-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.47.0-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.48.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![Privacy](https://img.shields.io/badge/GDPR-Privacy%20Policy-green.svg?style=flat-square)](PRIVACY.md)
 [![Wiki](https://img.shields.io/badge/Docs-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections)
@@ -49,7 +49,7 @@
 
 | Area | Highlights | Wiki |
 | :--- | :--- | :--- |
-| **Intercom** | 1:1 video/audio, ring-all, **house conference** (Full-Mesh grid 1x1 to 3x2), door opener (`🔓`), visitor snapshots, in-call media chat | [Guide](https://github.com/nukleuz80/ha_chatassistant/wiki/Local-Intercom-and-House-Conference) |
+| **Intercom** | 1:1 video/audio, ring-all, **house conference** (Full-Mesh grid 1x1 to 3x2), door opener (`🔓`), visitor snapshots, E2EE contact chat and in-call media chat | [Guide](https://github.com/nukleuz80/ha_chatassistant/wiki/Local-Intercom-and-House-Conference) |
 | **Friends & Remote** | **Friends** (other Home Assistants via `CAF1.…` invite or QR code, also as conference guests), **Room-Code** via `0.peerjs.com` (savable as room friend), multi-provider federation & TURN | [Guide](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections) |
 | **FRITZ!Box Landline** | IP phone via `addon/telefon`, **Telefon** tab with dial pad & `*43` echo test, **FRITZ!Box phone book** (TR-064 / FRITZ!Box Tools), **8 built-in + custom ringtones** | [Guide](https://github.com/nukleuz80/ha_chatassistant/wiki/Landline-via-FRITZBox) |
 | **Messenger Modules** | Dedicated tabs for **Telegram**, **WhatsApp** (`addon/waha`), **Signal** (`addon/signal`), **Matrix**, and **Discord**; voice messages, replies, media gallery, search, **scheduled messages** | [Guide](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Modules) |
@@ -65,7 +65,8 @@
 * **WebRTC Full-Mesh:** Group video calls between wall tablets, PCs, and smartphones without any central media server. The grid scales automatically (`1x1`, `1x2`, `2x2`, `3x2`).
 * **Door Release & Quick Actions:** With `door_entity` (`lock.*`, `button.*`, `switch.*`), unlock the door right from the video overlay via `🔓`. Tap `📸` to save a manual snapshot alongside automatic answer snapshots.
 * **Clean Call Bar:** Main bar with **Mute** (`M` key on PC, plus speaking-while-muted reminder), **Camera on/off**, **Flip camera**, **Door**, **Chat**, **`⋯`** (switch devices mid-call, subtitles, snapshot, invite friend), and **Hang up**.
-* **In-Call Chat Media:** Photos, videos, and voice messages (up to 3 minutes) inside the call chat (limits: 20 MB local, 8 MB partner/friend, 1.5 MB room; purged after 24 hours).
+* **Chat without a call:** A chat button now sits next to voice and video for reachable stations, friends, and room partners. It opens the same shared text/media drawer without requesting camera or microphone, while incoming messages survive dashboard-view and PiP changes.
+* **End-to-End Encrypted Contact & 1:1 Chat:** Text, pictures, videos, and voice messages are encrypted in the browser with P-256 ECDH and AES-GCM. The private key stays in the local browser; Home Assistant and the room broker only relay ciphertext. Standalone direct chats refuse plaintext and encrypted call-media files expire after 24 hours (limits: 20 MB local, 8 MB partner/friend, 1.5 MB room).
 
 → Full guide in the Wiki: [Local Intercom & House Conference](https://github.com/nukleuz80/ha_chatassistant/wiki/Local-Intercom-and-House-Conference)
 

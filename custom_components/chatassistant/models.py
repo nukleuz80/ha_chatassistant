@@ -32,6 +32,7 @@ class StationInfo:
     # Home Assistant user id (local stations) or owner of a personal friend (v2.14.0)
     user_id: str | None = None
     friend_id: str | None = None
+    public_key: dict[str, Any] | None = None
     online: bool = True
     presence: str = PRESENCE_ONLINE
     availability: str = PRESENCE_ONLINE
@@ -59,6 +60,7 @@ class StationInfo:
             "dnd": self.dnd,
             "conference_id": self.conference_id,
             "friend_id": self.friend_id,
+            "public_key": self.public_key,
             "shared": self.friend_id is not None and self.user_id is None,
             "online": self.online,
             "presence": self.presence,

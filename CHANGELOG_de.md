@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.48.0] - 2026-12-05
+
+### 🔒 Sicherer Chat ohne Anruf
+* **Dritte Kontaktaktion:** Neben Sprache und Video gibt es für lokale Stationen, erreichbare Freunde und verbundene Raum-Partner jetzt einen Chatknopf.
+* **Ein gemeinsamer Chat überall:** Startansicht, Direktchat, 1:1-Gespräch, Konferenz-Drawer und Floating Dock teilen denselben kontaktbezogenen Nachrichtenstand und dieselben Mediensteuerungen statt getrennter Implementierungen.
+* **Ende-zu-Ende-Verschlüsselung im Browser:** Standalone- und 1:1-Kontaktnachrichten sowie Bilder, Videos und Sprachnotizen werden mit P-256-ECDH und AES-GCM im Browser versiegelt; private Schlüssel verlassen das Gerät nicht und Home Assistant leitet nur Envelopes und Ciphertext-Dateien weiter.
+* **Sichere Zustellung & Datenschutz:** Direktnachrichten setzen Verschlüsselung, bekannte sichtbare Kontakte und erreichbare Empfänger voraus und werden nicht in Anrufprotokolle geschrieben. Verschlüsselte Chatmedien behalten die bestehende 24-Stunden-Ablauffrist.
+
+---
+
 ## [2.47.0] - 2026-12-05
 
 ### 🤖 Native Automationen in ChatAssistant
