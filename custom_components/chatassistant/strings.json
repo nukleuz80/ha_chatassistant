@@ -50,7 +50,8 @@
           "privacy": "🛡️ Privacy & data retention",
           "push": "📱 Push to phones (with reply buttons)",
           "doorbell": "🔔 Doorbell image & live view",
-          "phone": "☎️ Landline (FRITZ!Box via the Telefon app)"
+          "phone": "☎️ Landline (FRITZ!Box via the Telefon app)",
+          "read_aloud": "🔊 Read aloud (voice & speakers)"
         }
       },
       "doorbell": {
@@ -395,6 +396,22 @@
         "data": {
           "view": "View"
         }
+      },
+      "read_aloud": {
+        "title": "Read aloud",
+        "description": "Have unread chats and single messages read aloud. Always possible on your own device; Echos and speakers chosen here are offered as extra outputs. Echos and speakers follow the quiet time from \"Announcements\".",
+        "data": {
+          "read_tts_engine": "Voice (text-to-speech)",
+          "read_targets": "Echos and speakers for reading aloud",
+          "read_long_chars": "Long message from",
+          "read_sender": "Name the sender in groups",
+          "read_skip_muted": "Skip muted chats"
+        },
+        "data_description": {
+          "read_tts_engine": "Empty = Home Assistant Cloud (Nabu Casa), else the first TTS service. For a local voice set up Piper (Wyoming) and choose it here. Echos always speak with the Alexa voice.",
+          "read_targets": "Echos go through Alexa Media Player, other speakers through the chosen voice.",
+          "read_long_chars": "Longer messages are only started in the round-up; read singly they are always complete."
+        }
       }
     },
     "error": {
@@ -600,6 +617,15 @@
     },
     "unknown_quiet_station": {
       "message": "Station {station_id} is unknown."
+    },
+    "read_quiet_time": {
+      "message": "Quiet time: reading aloud on Echos and speakers is off right now."
+    },
+    "read_unknown_target": {
+      "message": "Unknown speaker: {target}"
+    },
+    "read_no_tts": {
+      "message": "No text-to-speech set up in Home Assistant."
     }
   },
   "services": {
@@ -730,6 +756,36 @@
         "minutes": {
           "name": "Minutes",
           "description": "Own duration in minutes, replaces Duration."
+        }
+      }
+    },
+    "read_unread": {
+      "name": "Read unread chats aloud",
+      "description": "Reads unread messenger chats on an Echo or speaker and marks them read afterwards (only locally without read receipts).",
+      "fields": {
+        "target": {
+          "name": "Speaker",
+          "description": "Echo (Alexa Media Player) or media player."
+        },
+        "modules": {
+          "name": "Messengers",
+          "description": "Only these messengers; empty = all."
+        },
+        "include_muted": {
+          "name": "Include muted",
+          "description": "Also read muted chats."
+        },
+        "mark_read": {
+          "name": "Mark read",
+          "description": "Mark the chats read afterwards."
+        },
+        "max_chats": {
+          "name": "At most chats",
+          "description": "The newest this many chats."
+        },
+        "ignore_quiet": {
+          "name": "Ignore quiet time",
+          "description": "Read even during the quiet time from \"Announcements\"."
         }
       }
     }

@@ -9,7 +9,7 @@
 
 [![Im Marketplace öffnen](https://img.shields.io/badge/Marketplace-Repository%20%C3%B6ffnen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Integration hinzufügen](https://img.shields.io/badge/Home%20Assistant-Integration%20hinzuf%C3%BCgen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.57.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.58.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![Datenschutz](https://img.shields.io/badge/DSGVO-Datenschutzrichtlinie-green.svg?style=flat-square)](PRIVACY_de.md)
 [![Wiki](https://img.shields.io/badge/Doku-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen)
@@ -22,7 +22,7 @@
 **ChatAssistant** verwandelt Home-Assistant-Dashboards, Wandtablets, Smartphones und Computer in eine private **Video- & Sprach-Gegensprechanlage**, eine **Messenger-Zentrale** und ein **Festnetztelefon über die FRITZ!Box** – alles direkt in einer einzigen Karte (`custom:chatassistant-card`).
 
 * **Lokal & weltweit:** WebRTC Full-Mesh für 1:1-Anrufe und **Hauskonferenzen** ohne Medienserver, dazu **Freunde** (andere Home Assistants mit 1-Tipp-Anruf) und anonyme **Raum-Codes** ohne Portfreigaben.
-* **Messenger in der Karte:** Eigene Reiter für **Telegram**, **WhatsApp**, **Signal**, **Matrix** und **Discord** – mit Medien, Sprachnachrichten (inkl. Transkription), **Vorlesen** ungelesener Chats und einzelner Nachrichten, geplanten Nachrichten, Suche sowie optionalem lokalen **SQLite-Nachrichtenarchiv** inkl. WhatsApp-Export-Import (`.txt`/`.zip`).
+* **Messenger in der Karte:** Eigene Reiter für **Telegram**, **WhatsApp**, **Signal**, **Matrix** und **Discord** – mit Medien, Sprachnachrichten (inkl. Transkription), **Vorlesen** ungelesener Chats und einzelner Nachrichten (auf dem Gerät, Echo oder Lautsprecher; Dienst `chatassistant.read_unread`), geplanten Nachrichten, Suche sowie optionalem lokalen **SQLite-Nachrichtenarchiv** inkl. WhatsApp-Export-Import (`.txt`/`.zip`).
 * **FRITZ!Box-Festnetz:** Telefonieren direkt aus dem Reiter **Telefon** über das schlanke Asterisk-Add-on `Telefon (ChatAssistant)`, mit FRITZ!Box-Telefonbuch, Echo-Test (`*43`) und eigenen Klingeltönen.
 * **Datenschutz zuerst:** Beidseitige Zustimmung (*Mutual Consent*) für Kamera/Mikrofon und Live-Untertitel, verschlüsselte P2P-Medien (DTLS-SRTP), lokale Speicherung von Schnappschüssen, Protokollen und Anrufbuch.
 

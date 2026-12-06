@@ -304,3 +304,11 @@ PARTNER_FEATURES: tuple[str, ...] = (
     "chat_extras",
     "chat_edit",
 )
+
+# Read messenger chats aloud (v2.57.0 card, v2.58.0 speakers and settings)
+CONF_READ_ENGINE = "read_tts_engine"
+CONF_READ_TARGETS = "read_targets"
+CONF_READ_LONG = "read_long_chars"
+CONF_READ_SENDER = "read_sender"
+CONF_READ_SKIP_MUTED = "read_skip_muted"
+DEFAULT_READ_LONG = 300

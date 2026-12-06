@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.58.0] - 2026-12-06
+
+### 🔊 Read aloud on Echos and speakers
+* New settings step **"🔊 Read aloud"**: voice (empty = Home Assistant Cloud / Nabu Casa, choose Piper for a local voice), from how many characters a message counts as long, name the sender in groups, skip muted chats, and which Echos and speakers are offered for reading.
+* With speakers chosen, the "Read unread" button asks for the output: **This device** or an Echo/speaker. The choice is remembered per device. Echos speak through Alexa Media Player (Alexa voice), other speakers with the chosen voice.
+* New service **`chatassistant.read_unread`** for automations, e.g. "read unread messages in the kitchen when I get home". Optionally only some messengers, include muted chats, at most N chats; afterwards they count as read (only locally without read receipts). Admins only.
+* Echos and speakers follow the quiet time from "Announcements"; the service can override it with `ignore_quiet`.
+
+---
+
 ## [2.57.0] - 2026-12-06
 
 ### 🔊 Messengers: read aloud

@@ -86,6 +86,11 @@ from .const import (
     CONF_PUSH_OWN_USER_ONLY,
     CONF_PUSH_REPLIES,
     CONF_PUSH_TARGETS,
+    CONF_READ_ENGINE,
+    CONF_READ_LONG,
+    CONF_READ_SENDER,
+    CONF_READ_SKIP_MUTED,
+    CONF_READ_TARGETS,
     CONF_REMOTE_ENABLED,
     CONF_REMOTE_NAME,
     CONF_REMOTE_PROVIDER,
@@ -135,6 +140,7 @@ from .const import (
     DEFAULT_PHONE_HOST,
     DEFAULT_PHONE_WS_PORT,
     DEFAULT_PUSH_REPLIES,
+    DEFAULT_READ_LONG,
     DEFAULT_REMOTE_NAME,
     DEFAULT_SIGNAL_URL,
     DEFAULT_SNAPSHOT_RETENTION_DAYS,
@@ -421,6 +427,7 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                 "card",
                 "remote",
                 "announce",
+                "read_aloud",
                 "push",
                 "doorbell",
                 "transcription",
@@ -952,6 +959,58 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
             }
         )
         return self.async_show_form(step_id="announce", data_schema=schema)
+
+    async def async_step_read_aloud(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Voice and speakers for reading messenger chats aloud (v2.58.0)."""
+        current = {**self.config_entry.data, **self.config_entry.options}
+        if user_input is not None:
+            return self._save(
+                {
+                    CONF_READ_ENGINE: str(user_input.get(CONF_READ_ENGINE) or ""),
+                    CONF_READ_TARGETS: list(user_input.get(CONF_READ_TARGETS) or []),
+                    CONF_READ_LONG: int(user_input[CONF_READ_LONG]),
+                    CONF_READ_SENDER: bool(user_input[CONF_READ_SENDER]),
+                    CONF_READ_SKIP_MUTED: bool(user_input[CONF_READ_SKIP_MUTED]),
+                }
+            )
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    CONF_READ_ENGINE,
+                    description={
+                        "suggested_value": current.get(CONF_READ_ENGINE) or None
+                    },
+                ): EntitySelector(EntitySelectorConfig(domain="tts")),
+                vol.Optional(
+                    CONF_READ_TARGETS,
+                    default=list(current.get(CONF_READ_TARGETS) or []),
+                ): EntitySelector(
+                    EntitySelectorConfig(domain="media_player", multiple=True)
+                ),
+                vol.Required(
+                    CONF_READ_LONG,
+                    default=int(current.get(CONF_READ_LONG) or DEFAULT_READ_LONG),
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=80,
+                        max=2000,
+                        step=10,
+                        mode=NumberSelectorMode.BOX,
+                        unit_of_measurement="Zeichen",
+                    )
+                ),
+                vol.Required(
+                    CONF_READ_SENDER, default=current.get(CONF_READ_SENDER, True)
+                ): bool,
+                vol.Required(
+                    CONF_READ_SKIP_MUTED,
+                    default=current.get(CONF_READ_SKIP_MUTED, True),
+                ): bool,
+            }
+        )
+        return self.async_show_form(step_id="read_aloud", data_schema=schema)
 
     async def async_step_push(
         self, user_input: dict[str, Any] | None = None

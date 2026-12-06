@@ -11,6 +11,7 @@ import voluptuous as vol
 
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
@@ -18,6 +19,18 @@ from .const import DOMAIN, SIGNAL_MESSENGER_EVENT
 from .messenger import MessengerHub
 from .messenger.base import MEDIA_KINDS, MessengerError
 from .mute_store import MUTE_KIND_CHATS
+from .read_aloud import (
+    MAX_TEXT_CHARS,
+    MAX_TEXTS,
+    async_mark_read,
+    async_speak,
+    check_quiet,
+    check_target,
+    is_echo,
+    read_options,
+    tts_engine,
+    tts_language,
+)
 from .scheduled import ScheduledMessages
 
 _LOGGER = logging.getLogger(__name__)
@@ -274,23 +287,12 @@ async def ws_mark_read(
 ) -> None:
     """Mark a chat as read unless read receipts are suppressed for privacy."""
     manager = hass.data[DOMAIN]["session_manager"]
-    hub = _hub(hass)
-    module = hub.get(msg["module"])
-    if not manager.messenger_send_read_receipts:
-        # Nothing goes to the sender; remember it here instead (v2.56.1)
-        await hub.read_markers.async_load()
-        try:
-            count = await asyncio.wait_for(
-                module.async_unread_count(msg["chat_id"]), 15
-            )
-        except Exception as err:  # noqa: BLE001 - marking read must not fail
-            _LOGGER.debug("Unread count of %s failed: %s", msg["chat_id"], err)
-            count = None
-        hub.read_markers.mark(msg["module"], msg["chat_id"], count)
-        connection.send_result(msg["id"], {"suppressed": True})
-        return
-    await asyncio.wait_for(module.async_mark_read(msg["chat_id"]), 30)
-    connection.send_result(msg["id"], {"suppressed": False})
+    module = _hub(hass).get(msg["module"])
+    # Without receipts nothing goes to the sender; a local marker instead (v2.56.1)
+    await async_mark_read(hass, module, msg["chat_id"])
+    connection.send_result(
+        msg["id"], {"suppressed": not manager.messenger_send_read_receipts}
+    )
 
 
 @websocket_api.websocket_command(
@@ -535,6 +537,81 @@ async def ws_archive_clear(
 
 
 @callback
+@websocket_api.websocket_command({vol.Required("type"): "chatassistant/read/info"})
+@websocket_api.require_admin
+@callback
+def ws_read_info(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Read-aloud settings and speakers for the card (v2.58.0)."""
+    options = read_options(hass)
+    targets = []
+    for entity_id in options["targets"]:
+        state = hass.states.get(entity_id)
+        if state is None:
+            continue
+        targets.append(
+            {
+                "entity_id": entity_id,
+                "name": str(state.attributes.get("friendly_name") or entity_id),
+                "echo": is_echo(hass, entity_id),
+            }
+        )
+    connection.send_result(
+        msg["id"],
+        {
+            "engine": tts_engine(hass, options["engine"]),
+            "language": tts_language(hass),
+            "long": options["long"],
+            "sender": options["sender"],
+            "skip_muted": options["skip_muted"],
+            "targets": targets,
+        },
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/read/speak",
+        vol.Required("target"): str,
+        vol.Required("texts"): vol.All(
+            [vol.All(str, vol.Length(max=MAX_TEXT_CHARS))], vol.Length(min=1, max=MAX_TEXTS)
+        ),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_read_speak(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Speak what the card built on one of the configured speakers."""
+    options = read_options(hass)
+    target = msg["target"]
+    if target not in options["targets"]:
+        connection.send_error(msg["id"], "not_allowed", "Speaker not configured")
+        return
+    try:
+        check_target(hass, target)
+        check_quiet(options)
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "read_refused", str(err))
+        return
+    hass.async_create_background_task(
+        _async_speak_logged(hass, target, msg["texts"], options["engine"]),
+        name="chatassistant_read_speak",
+    )
+    connection.send_result(msg["id"], {"started": True})
+
+
+async def _async_speak_logged(
+    hass: HomeAssistant, target: str, texts: list[str], engine: str
+) -> None:
+    try:
+        await async_speak(hass, target, texts, engine)
+    except HomeAssistantError as err:
+        _LOGGER.warning("Read aloud on %s failed: %s", target, err)
+
+
 def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
     """Register the messenger commands."""
     for command in (
@@ -556,5 +633,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_archive_search,
         ws_archive_import_whatsapp,
         ws_archive_clear,
+        ws_read_info,
+        ws_read_speak,
     ):
         websocket_api.async_register_command(hass, command)

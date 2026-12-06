@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.58.0] - 2026-12-06
+
+### 🔊 Vorlesen auf Echo und Lautsprechern
+* Neuer Einstellungs-Schritt **„🔊 Vorlesen“**: Stimme (leer = Home Assistant Cloud / Nabu Casa, für eine lokale Stimme Piper wählen), ab wie vielen Zeichen eine Nachricht als lang gilt, Absender in Gruppen nennen, stummgeschaltete Chats überspringen und welche Echos und Lautsprecher zum Vorlesen angeboten werden.
+* Sind Lautsprecher ausgewählt, fragt der Knopf „Ungelesene vorlesen“ nach dem Ziel: **Dieses Gerät** oder ein Echo/Lautsprecher. Die Wahl wird pro Gerät gemerkt. Echos sprechen über Alexa Media Player (Alexa-Stimme), andere Lautsprecher über die gewählte Stimme.
+* Neuer Dienst **`chatassistant.read_unread`** für Automationen, z. B. „beim Heimkommen ungelesene Nachrichten in der Küche vorlesen“. Optional nur bestimmte Messenger, stummgeschaltete mitlesen, höchstens N Chats; danach gelten sie als gelesen (ohne Lesebestätigung nur lokal). Nur für Administratoren.
+* Echos und Lautsprecher halten sich an die Ruhezeit aus „Ansagen“; der Dienst kann sie mit `ignore_quiet` übergehen.
+
+---
+
 ## [2.57.0] - 2026-12-06
 
 ### 🔊 Messenger: Vorlesen

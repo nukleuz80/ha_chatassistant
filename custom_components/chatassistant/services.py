@@ -13,9 +13,11 @@ from homeassistant.core import (
 )
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.service import async_register_admin_service
 
 from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO, PRESENCE_MODES
 from .quiet import DURATION_ALWAYS, DURATIONS
+from .read_aloud import async_read_unread
 from .session_manager import SessionManager
 from .transcription import MEDIA_MAX_BYTES, Transcriber, TranscriptionError
 
@@ -26,6 +28,7 @@ SERVICE_SET_PRESENCE = "set_presence"
 SERVICE_BROADCAST = "send_broadcast_message"
 SERVICE_SUMMARY = "generate_summary"
 SERVICE_TRANSCRIBE = "transcribe"
+SERVICE_READ_UNREAD = "read_unread"
 
 CALL_SCHEMA = vol.Schema(
     {
@@ -70,6 +73,19 @@ SUMMARY_SCHEMA = vol.Schema(
         vol.Optional("caller", default="Besucher"): cv.string,
     }
 )
+READ_UNREAD_SCHEMA = vol.Schema(
+    {
+        vol.Required("target"): cv.entity_id,
+        vol.Optional("modules"): vol.All(cv.ensure_list, [cv.string]),
+        vol.Optional("include_muted", default=False): cv.boolean,
+        vol.Optional("mark_read", default=True): cv.boolean,
+        vol.Optional("max_chats", default=10): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=30)
+        ),
+        vol.Optional("ignore_quiet", default=False): cv.boolean,
+    }
+)
+
 TRANSCRIBE_SCHEMA = vol.All(
     vol.Schema(
         {
@@ -224,6 +240,20 @@ def async_setup_services(hass: HomeAssistant) -> None:
             ) from err
         return {"text": text}
 
+    async def handle_read_unread(call: ServiceCall) -> ServiceResponse:
+        """Read unread messenger chats on an Echo or speaker (v2.58.0)."""
+        _manager(hass)
+        count = await async_read_unread(
+            hass,
+            call.data["target"],
+            modules=call.data.get("modules") or None,
+            include_muted=call.data["include_muted"],
+            mark_read=call.data["mark_read"],
+            max_chats=call.data["max_chats"],
+            ignore_quiet=call.data["ignore_quiet"],
+        )
+        return {"chats": count}
+
     hass.services.async_register(DOMAIN, SERVICE_CALL, handle_call, CALL_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_SET_DND, handle_set_dnd, SET_DND_SCHEMA)
     hass.services.async_register(
@@ -242,6 +272,15 @@ def async_setup_services(hass: HomeAssistant) -> None:
         handle_transcribe,
         TRANSCRIBE_SCHEMA,
         supports_response=SupportsResponse.ONLY,
+    )
+    # Admin only: it speaks message contents out loud in the house
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_READ_UNREAD,
+        handle_read_unread,
+        READ_UNREAD_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
     )
 
 

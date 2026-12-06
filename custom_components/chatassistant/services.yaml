@@ -149,3 +149,42 @@ set_presence:
           min: 1
           max: 10080
           unit_of_measurement: min
+
+read_unread:
+  fields:
+    target:
+      required: true
+      example: 'media_player.echo_show_kuche'
+      selector:
+        entity:
+          domain: media_player
+    modules:
+      example: 'telegram'
+      selector:
+        select:
+          multiple: true
+          options:
+            - telegram
+            - whatsapp
+            - signal
+            - matrix
+            - discord
+    include_muted:
+      default: false
+      selector:
+        boolean:
+    mark_read:
+      default: true
+      selector:
+        boolean:
+    max_chats:
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 30
+          mode: box
+    ignore_quiet:
+      default: false
+      selector:
+        boolean:

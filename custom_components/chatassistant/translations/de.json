@@ -50,7 +50,8 @@
           "privacy": "🛡️ Datenschutz & Speicherdauer",
           "push": "📱 Push aufs Handy (mit Antwort-Knöpfen)",
           "doorbell": "🔔 Türklingel-Bild & Liveansicht",
-          "phone": "☎️ Festnetz (FRITZ!Box über die App Telefon)"
+          "phone": "☎️ Festnetz (FRITZ!Box über die App Telefon)",
+          "read_aloud": "🔊 Vorlesen (Stimme & Lautsprecher)"
         }
       },
       "doorbell": {
@@ -395,6 +396,22 @@
         "data": {
           "view": "Ansicht"
         }
+      },
+      "read_aloud": {
+        "title": "Vorlesen",
+        "description": "Ungelesene Chats und einzelne Nachrichten vorlesen lassen. Auf dem eigenen Gerät immer möglich; hier ausgewählte Echos und Lautsprecher erscheinen zusätzlich als Ausgabe. Für Echos und Lautsprecher gilt die Ruhezeit aus „Ansagen“.",
+        "data": {
+          "read_tts_engine": "Stimme (Sprachausgabe)",
+          "read_targets": "Echos und Lautsprecher zum Vorlesen",
+          "read_long_chars": "Lange Nachricht ab",
+          "read_sender": "In Gruppen den Absender nennen",
+          "read_skip_muted": "Stummgeschaltete Chats überspringen"
+        },
+        "data_description": {
+          "read_tts_engine": "Leer = Home Assistant Cloud (Nabu Casa), sonst der erste TTS-Dienst. Für eine lokale Stimme Piper (Wyoming) einrichten und hier wählen. Echos sprechen immer mit der Alexa-Stimme.",
+          "read_targets": "Echos laufen über Alexa Media Player, andere Lautsprecher über die gewählte Stimme.",
+          "read_long_chars": "Längere Nachrichten werden in der Sammel-Ansage nur angelesen; einzeln vorgelesen immer komplett."
+        }
       }
     },
     "error": {
@@ -600,6 +617,15 @@
     },
     "unknown_quiet_station": {
       "message": "Station {station_id} ist unbekannt."
+    },
+    "read_quiet_time": {
+      "message": "Ruhezeit: Vorlesen auf Echos und Lautsprechern ist gerade aus."
+    },
+    "read_unknown_target": {
+      "message": "Unbekannter Lautsprecher: {target}"
+    },
+    "read_no_tts": {
+      "message": "Keine Sprachausgabe (TTS) in Home Assistant eingerichtet."
     }
   },
   "services": {
@@ -730,6 +756,36 @@
         "minutes": {
           "name": "Minuten",
           "description": "Eigene Dauer in Minuten, ersetzt die Dauer."
+        }
+      }
+    },
+    "read_unread": {
+      "name": "Ungelesene Chats vorlesen",
+      "description": "Liest ungelesene Messenger-Chats auf einem Echo oder Lautsprecher vor und markiert sie danach als gelesen (ohne Lesebestätigung nur lokal).",
+      "fields": {
+        "target": {
+          "name": "Lautsprecher",
+          "description": "Echo (Alexa Media Player) oder Media-Player."
+        },
+        "modules": {
+          "name": "Messenger",
+          "description": "Nur diese Messenger; leer = alle."
+        },
+        "include_muted": {
+          "name": "Stummgeschaltete mitlesen",
+          "description": "Auch stummgeschaltete Chats vorlesen."
+        },
+        "mark_read": {
+          "name": "Als gelesen markieren",
+          "description": "Vorgelesene Chats danach als gelesen markieren."
+        },
+        "max_chats": {
+          "name": "Höchstens Chats",
+          "description": "Die neuesten so vielen Chats."
+        },
+        "ignore_quiet": {
+          "name": "Ruhezeit ignorieren",
+          "description": "Auch während der Ruhezeit aus „Ansagen“ vorlesen."
         }
       }
     }

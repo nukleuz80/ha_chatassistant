@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.57.0
+ * Version: 2.58.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.57.0';
+const CA_VERSION = '2.58.0';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Version notice between connection partners (v2.49.0); keep in step with
@@ -16054,11 +16054,11 @@ function caReadChunks(text, max = CA_READ_CHUNK) {
   return out;
 }
 
-function caReadDescribe(m, short) {
+function caReadDescribe(m, limit) {
   const media = { photo: 'Foto', video: 'Video', voice: 'Sprachnachricht', audio: 'Audio', document: 'Dokument', sticker: 'Sticker' }[m.media] || (m.media ? 'Anhang' : '');
   let text = caReadClean(m.text || (typeof m.transcript === 'string' ? m.transcript : ''));
   if (m.media === 'document' && m.file && m.file.name) text = `${m.file.name}${text ? `. ${text}` : ''}`;
-  if (short && text.length > CA_READ_LONG) {
+  if (limit && text.length > limit) {
     const cut = text.lastIndexOf(' ', 200);
     text = `${text.slice(0, cut > 80 ? cut : 200)} … lange Nachricht, einzeln anhören.`;
   }
@@ -16090,12 +16090,12 @@ class CaReader {
     if (p && p.then) p.then(done, done); else done();
   }
 
-  start(hass, items) {
+  start(hass, items, opts = {}) {
     this.stop(false);
     this._hass = hass;
-    this._engine = caReadEngine(hass);
+    this._engine = opts.engine || caReadEngine(hass);
     if (!this._engine) throw new Error('Keine Sprachausgabe (TTS) in Home Assistant eingerichtet.');
-    this._language = caReadLanguage(hass);
+    this._language = opts.language || caReadLanguage(hass);
     this._queue = items.filter((it) => it && it.text);
     this._run += 1;
     this.active = this._queue.length > 0;
@@ -16310,6 +16310,11 @@ class ChatAssistantMessenger extends HTMLElement {
       this._stt = { available: false };
     }
     this._loadScheduled();
+    try {
+      this._readInfo = await this._hass.callWS({ type: 'chatassistant/read/info' });
+    } catch (err) {
+      this._readInfo = null;
+    }
     await this._loadChats();
     if (this._open) await this._loadMessages(true);
   }
@@ -16457,7 +16462,8 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _unreadToRead() {
     const mine = this._only ? this._chats.filter((c) => c.module === this._only) : this._chats;
-    return mine.filter((c) => c.unread > 0 && !c.muted && !String(c.id || '').startsWith('import_'));
+    const skipMuted = !this._readInfo || this._readInfo.skip_muted !== false;
+    return mine.filter((c) => c.unread > 0 && !(skipMuted && c.muted) && !String(c.id || '').startsWith('import_'));
   }
 
   async _readUnread(chats) {
@@ -16483,10 +16489,10 @@ class ChatAssistantMessenger extends HTMLElement {
       const key = this._chatKey(chat.module, chat.id);
       const n = messages.length;
       const label = chat.name || 'Unbekannt';
-      const group = chat.kind === 'group';
+      const group = chat.kind === 'group' && (!this._readInfo || this._readInfo.sender !== false);
       const chatItems = [{ text: `${label}, ${n === 1 ? 'eine neue Nachricht' : `${n} neue Nachrichten`}.`, label, group: key, start: key }];
       for (const m of messages) {
-        const body = caReadDescribe(m, true);
+        const body = caReadDescribe(m, (this._readInfo && this._readInfo.long) || CA_READ_LONG);
         if (!body) continue;
         chatItems.push({ text: group && m.sender ? `${m.sender}: ${body}` : body, label, group: key });
       }
@@ -16500,20 +16506,60 @@ class ChatAssistantMessenger extends HTMLElement {
   _readMessage(m) {
     if (!m) return;
     this._reader.unlock();
-    const body = caReadDescribe(m, false);
+    const body = caReadDescribe(m, 0);
     if (!body) return;
-    const sender = this._open && this._open.kind === 'group' && m.sender ? `${m.sender}: ` : '';
+    const named = !this._readInfo || this._readInfo.sender !== false;
+    const sender = named && this._open && this._open.kind === 'group' && m.sender ? `${m.sender}: ` : '';
     const label = (this._open && this._open.name) || 'Nachricht';
     const items = caReadChunks(sender + body).map((text) => ({ text, label, msg: String(m.id) }));
     this._startReader(items);
   }
 
-  _startReader(items) {
+  // '' = this device, else a speaker from the settings (v2.58.0)
+  _readTargets() {
+    return (this._readInfo && this._readInfo.targets) || [];
+  }
+
+  _readTarget() {
+    let saved = '';
+    try { saved = localStorage.getItem('chatassistant_read_target') || ''; } catch (err) { /* private mode */ }
+    return this._readTargets().some((t) => t.entity_id === saved) ? saved : '';
+  }
+
+  _setReadTarget(entityId) {
+    try { localStorage.setItem('chatassistant_read_target', entityId || ''); } catch (err) { /* private mode */ }
+  }
+
+  _toggleReadPop(show) {
+    const pop = this.shadowRoot.querySelector('.read-pop');
+    const open = show ?? pop.hidden;
+    if (!open) { pop.hidden = true; return; }
+    const current = this._readTarget();
+    const opts = [{ entity_id: '', name: 'Dieses Gerät', echo: false }, ...this._readTargets()];
+    pop.innerHTML = `<div class="read-pop-title">Vorlesen auf</div>${opts.map((t) => `
+      <button type="button" class="read-opt ${t.entity_id === current ? 'on' : ''}" data-target="${caEscape(t.entity_id)}">
+        <ha-icon icon="mdi:${t.entity_id ? (t.echo ? 'speaker-message' : 'speaker') : 'cellphone-sound'}"></ha-icon>${caEscape(t.name)}
+      </button>`).join('')}`;
+    pop.hidden = false;
+  }
+
+  async _startReader(items) {
+    const target = this._readTarget();
+    if (target) {
+      this._reader.stop();
+      const name = (this._readTargets().find((t) => t.entity_id === target) || {}).name || target;
+      try {
+        await this._hass.callWS({ type: 'chatassistant/read/speak', target, texts: items.map((it) => it.text).slice(0, 200) });
+        this._toast(`Wird auf ${name} vorgelesen.`, true);
+        items.forEach((it) => { if (typeof it.done === 'function') it.done(); });
+      } catch (err) {
+        this._toast(`Vorlesen auf ${name} ging nicht: ${(err && err.message) || ''}`);
+      }
+      return;
+    }
     try {
-      this._reader.start(this._hass, items.map((it) => {
-        const done = it.done;
-        return { ...it, done: () => { if (done) done(); } };
-      }));
+      const info = this._readInfo || {};
+      this._reader.start(this._hass, items, { engine: info.engine, language: info.language });
     } catch (err) {
       this._toast(err.message);
     }
@@ -17585,6 +17631,15 @@ class ChatAssistantMessenger extends HTMLElement {
           max-width: calc(100% - 24px); padding: 2px 4px 2px 12px; border-radius: 999px; background: var(--primary-color); color: var(--text-primary-color, #fff);
           box-shadow: 0 4px 14px rgba(0,0,0,.3); font-size: var(--ca-fs-sm); }
         .reader-bar[hidden] { display: none; }
+        .list-pane { position: relative; }
+        .read-pop { position: absolute; z-index: 7; top: 56px; right: 10px; min-width: 210px; padding: 6px; border-radius: var(--ca-r-md);
+          background: var(--card-background-color, #222); box-shadow: 0 6px 20px rgba(0,0,0,.35); border: 1px solid var(--divider-color, rgba(127,127,127,.25)); }
+        .read-pop[hidden] { display: none; }
+        .read-pop-title { padding: 4px 8px 6px; font-size: var(--ca-fs-xs); color: var(--secondary-text-color); }
+        .read-opt { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 10px; border: none; border-radius: var(--ca-r-sm);
+          background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+        .read-opt:hover, .read-opt.on { background: rgba(127,127,127,.15); }
+        .read-opt.on { color: var(--primary-color); font-weight: 600; }
         .reader-bar > ha-icon { --mdc-icon-size: 18px; flex: none; }
         .reader-label { padding: 0 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
         .reader-bar .icon-btn { min-width: 40px; min-height: 40px; color: inherit; }
@@ -17728,6 +17783,7 @@ class ChatAssistantMessenger extends HTMLElement {
             <button class="icon-btn archive-btn" title="Nachrichtenarchiv &amp; WhatsApp-Import" aria-label="Nachrichtenarchiv"><ha-icon icon="mdi:database-search-outline"></ha-icon></button>
             <button class="icon-btn refresh" title="Neu laden" aria-label="Neu laden"><ha-icon icon="mdi:refresh"></ha-icon></button>
           </div>
+          <div class="read-pop" hidden role="menu" aria-label="Vorlesen auf"></div>
           <div class="status"></div>
           <div class="chat-list"></div>
         </section>
@@ -17835,7 +17891,17 @@ class ChatAssistantMessenger extends HTMLElement {
     });
     root.querySelector('.refresh').addEventListener('click', () => this._reload());
     root.querySelector('.new-chat').addEventListener('click', () => this._newChat());
-    root.querySelector('.read-unread').addEventListener('click', () => this._readUnread(this._unreadToRead()));
+    root.querySelector('.read-unread').addEventListener('click', () => {
+      if (this._readTargets().length) this._toggleReadPop();
+      else this._readUnread(this._unreadToRead());
+    });
+    root.querySelector('.read-pop').addEventListener('click', (ev) => {
+      const opt = ev.target.closest('.read-opt');
+      if (!opt) return;
+      this._setReadTarget(opt.dataset.target);
+      this._toggleReadPop(false);
+      this._readUnread(this._unreadToRead());
+    });
     root.querySelector('.reader-bar').addEventListener('click', (ev) => {
       const btn = ev.target.closest('[data-read]');
       if (!btn) return;
@@ -18273,7 +18339,7 @@ class ChatAssistantMessenger extends HTMLElement {
           ${preview}
           <span class="meta">${caEscape(caMsgTime(m.ts, false))}${ticks}</span>
           ${canReply ? '<button type="button" class="reply-btn" title="Antworten" aria-label="Antworten"><ha-icon icon="mdi:reply"></ha-icon></button>' : ''}
-          ${!m.out && caReadDescribe(m, false) ? '<button type="button" class="reply-btn speak-btn" title="Vorlesen" aria-label="Vorlesen"><ha-icon icon="mdi:volume-high"></ha-icon></button>' : ''}
+          ${!m.out && caReadDescribe(m, 0) ? '<button type="button" class="reply-btn speak-btn" title="Vorlesen" aria-label="Vorlesen"><ha-icon icon="mdi:volume-high"></ha-icon></button>' : ''}
         </div>`);
     }
     box.innerHTML = parts.join('') || '<div class="empty">Noch keine Nachrichten.</div>';
