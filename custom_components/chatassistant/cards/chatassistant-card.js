@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.52.0
+ * Version: 2.53.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.52.0';
+const CA_VERSION = '2.53.0';
 
 // Version notice between connection partners (v2.49.0); keep in step with
 // PROTOCOL_VERSION, MIN_PROTOCOL_VERSION and PARTNER_FEATURES in const.py
@@ -4047,6 +4047,7 @@ class ChatOverlay {
       const isPinned = this.pinned() === m.mid;
       acts.push([isPinned ? 'unpin' : 'pin', isPinned ? 'mdi:pin-off-outline' : 'mdi:pin-outline', isPinned ? 'Loslösen' : 'Anheften']);
     }
+    if (!m.deleted && this.extraActs) acts.push(...this.extraActs(m));
     acts.push(['info', 'mdi:information-outline', 'Info']);
     if (live && m.isMe && age < CA_UNSEND_WINDOW_MS) acts.push(['unsend', 'mdi:delete-forever-outline', 'Für alle löschen']);
     acts.push(['delete', 'mdi:delete-outline', 'Löschen für mich']);
@@ -4737,7 +4738,7 @@ const CA_SHARED_PROPS = [
   '_isRoomModalOpen', '_activeSnapshotModal', '_txFilter',
   // Version notice (v2.49.0) and chat extras (v2.50.0)
   '_integrationInfo', '_roomPartnerVersion', '_roomPartnerVersionKey', '_versionWarned',
-  '_chatActivity', '_chatActivityTimer', '_chatActivitySent', '_chatDictated', '_dictation', '_openRow', '_chatReply', '_chatEdit',
+  '_chatActivity', '_chatActivityTimer', '_chatActivitySent', '_chatDictated', '_dictation', '_openRow', '_chatReply', '_chatEdit', '_msgTargets',
 ];
 
 function caMakeInitialState() {
@@ -4888,6 +4889,7 @@ function caMakeInitialState() {
     _dictation: null,
     _openRow: null,
     _chatReply: null,
+    _msgTargets: null,
     _chatEdit: null,
   };
 }
@@ -6325,6 +6327,7 @@ class ChatAssistantCard extends HTMLElement {
     this._chat.onReact = (mid, emoji) => this._sendChatReaction(mid, emoji);
     this._chat.onAction = (act, message) => this._chatMessageAction(act, message);
     this._chat.canReply = () => Boolean(this._chatTarget());
+    this._chat.extraActs = (m) => this._homeActs(m);
 
     this._signaling.init().catch((err) => console.error('[ChatAssistant] Connect error:', err));
     this._startIceRefresh();
@@ -9257,6 +9260,7 @@ class ChatAssistantCard extends HTMLElement {
   _bindChatControls() {
     const root = this.shadowRoot;
     if (!root) return;
+    this._loadMessageTargets();
     const closeBtn = root.getElementById('btnCloseChat');
     if (closeBtn) {
       closeBtn.onclick = () => this._directChat ? this._closeDirectChat() : this._toggleChat();
@@ -9900,9 +9904,115 @@ class ChatAssistantCard extends HTMLElement {
     caToast(this.shadowRoot, `An ${target.label} weitergeleitet.`, 'success');
   }
 
+  /** Echos, to-do lists, Brainstorm, AI – loaded once per page (v2.53.0). */
+  async _loadMessageTargets(force = false) {
+    if (!this._hass || (!force && (this._msgTargets || this._msgTargetsLoading))) return;
+    this._msgTargetsLoading = true;
+    try {
+      this._msgTargets = await this._hass.callWS({ type: 'chatassistant/message/targets' });
+    } catch (err) {
+      // An older integration without the command: no stage-3 actions
+      this._msgTargets = { echos: [], todos: [], brainstorm: false, ai: false };
+    } finally {
+      this._msgTargetsLoading = false;
+    }
+  }
+
+  /** Message menu stage 3: what Home Assistant can do with a text message. */
+  _homeActs(m) {
+    const t = this._msgTargets;
+    if (!t || !m || !m.text) return [];
+    const acts = [];
+    if (t.echos && t.echos.length) acts.push(['speak', 'mdi:account-voice', 'Auf Echo vorlesen']);
+    if (t.brainstorm || (t.todos && t.todos.length)) acts.push(['note', 'mdi:notebook-plus-outline', 'Merken']);
+    if (t.ai) acts.push(['ai', 'mdi:creation-outline', 'KI-Assistent']);
+    return acts;
+  }
+
+  /** Pick from a list, the last choice first (stored per device). */
+  async _pickRemembered(key, title, message, items, confirmText) {
+    let last = null;
+    try { last = localStorage.getItem(key); } catch (e) { /* private mode */ }
+    const sorted = [...items].sort((a, b) => (b.value === last) - (a.value === last));
+    const choice = await caDialog(this.shadowRoot, { title, message, options: sorted, confirmText });
+    if (choice) {
+      try { localStorage.setItem(key, choice); } catch (e) { /* private mode */ }
+    }
+    return choice;
+  }
+
+  async _homeAction(act, m) {
+    const root = this.shadowRoot;
+    const t = this._msgTargets || {};
+    const sender = m.isMe ? '' : (m.senderName || '');
+    const preview = caMessagePreview(m);
+    const call = (action, target = '') => this._hass.callWS({
+      type: 'chatassistant/message/act', action, text: m.text, target, sender,
+    });
+    try {
+      if (act === 'speak') {
+        const echo = await this._pickRemembered('ca_msg_echo', 'Auf Echo vorlesen', preview,
+          t.echos.map((e) => ({ value: e.entity_id, label: e.name })), 'Vorlesen');
+        if (!echo) return;
+        await call('speak', echo);
+        caToast(root, 'Der Echo liest die Nachricht vor.', 'success');
+      } else if (act === 'note') {
+        const items = [
+          ...(t.brainstorm ? [{ value: 'brainstorm', label: '💡 Brainstorm-Notiz' }] : []),
+          ...(t.todos || []).map((x) => ({ value: x.entity_id, label: `☑️ ${x.name}` })),
+        ];
+        const where = await this._pickRemembered('ca_msg_note', 'Merken in', preview, items, 'Merken');
+        if (!where) return;
+        await call('note', where);
+        const label = (items.find((x) => x.value === where) || {}).label || '';
+        caToast(root, `Gemerkt: ${label.replace(/^\S+\s/, '')}`, 'success');
+      } else if (act === 'ai') {
+        const kind = await caDialog(root, {
+          title: 'KI-Assistent',
+          message: preview,
+          options: [
+            { value: 'reply', label: 'Antwort vorschlagen' },
+            { value: 'translate', label: 'Übersetzen' },
+            { value: 'summary', label: 'Zusammenfassen' },
+          ],
+          confirmText: 'Los',
+        });
+        if (!kind) return;
+        caToast(root, 'Der KI-Assistent arbeitet …', 'info', 4000);
+        const res = await call(kind);
+        const answer = (res && res.text) || '';
+        const titles = { reply: 'Antwortvorschlag', translate: 'Übersetzung', summary: 'Zusammenfassung' };
+        const canInsert = kind === 'reply' && Boolean(this._chatTarget());
+        const ok = await caDialog(root, {
+          title: titles[kind],
+          pre: answer,
+          confirmText: canInsert ? 'In Eingabe übernehmen' : 'Kopieren',
+          cancelText: 'Schließen',
+        });
+        if (!ok) return;
+        if (canInsert) {
+          const input = this._uiRoot() && this._uiRoot().getElementById('chatInput');
+          if (input) {
+            input.value = answer;
+            input.focus({ preventScroll: true });
+            this._syncChatSendState();
+          }
+        } else if (await caCopyText(answer)) {
+          caToast(root, 'Kopiert.', 'success');
+        }
+      }
+    } catch (err) {
+      caToast(root, (err && err.message) || 'Das hat nicht geklappt.', 'error', 7000);
+    }
+  }
+
   async _chatMessageAction(act, m) {
     const root = this.shadowRoot;
     const threadId = this._chat._activeThread;
+    if (act === 'speak' || act === 'note' || act === 'ai') {
+      this._homeAction(act, m);
+      return;
+    }
     if (act === 'reply') {
       this._chatReply = { mid: m.mid || null, name: m.isMe ? 'Du' : (m.senderName || 'Partner'), text: caMessagePreview(m) };
       this._renderReplyBar();

@@ -31,6 +31,14 @@ from .const import (
     SNAPSHOT_MAX_BYTES,
 )
 from .friends import ROOM_ID_RE, invite_qr
+from .message_actions import (
+    AI_ACTIONS,
+    MESSAGE_TEXT_MAX,
+    async_ask_ai,
+    async_save_note,
+    async_speak,
+    message_targets,
+)
 from .mute_store import MUTE_DURATIONS, MUTE_KINDS
 from .quiet import DURATIONS
 from .session_manager import SessionManager
@@ -1516,6 +1524,58 @@ async def ws_transcript_process(
     connection.send_result(msg["id"], {"text": answer})
 
 
+@websocket_api.websocket_command({vol.Required("type"): "chatassistant/message/targets"})
+@websocket_api.async_response
+async def ws_message_targets(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Echos, to-do lists, Brainstorm and AI the message menu can offer (v2.53.0)."""
+    manager = _get_manager(hass)
+    connection.send_result(
+        msg["id"],
+        message_targets(hass, manager.announce_echos, manager.conversation_agent),
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/message/act",
+        vol.Required("action"): vol.In(["speak", "note", *AI_ACTIONS]),
+        vol.Required("text"): vol.All(str, vol.Length(min=1, max=MESSAGE_TEXT_MAX)),
+        vol.Optional("target", default=""): str,
+        vol.Optional("sender", default=""): vol.All(str, vol.Length(max=80)),
+    }
+)
+@websocket_api.async_response
+async def ws_message_act(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Read one chat message aloud, keep it as a note or ask the AI (v2.53.0)."""
+    manager = _get_manager(hass)
+    action, text, target = msg["action"], msg["text"], msg["target"]
+    if not text.strip():
+        connection.send_error(msg["id"], "no_text", "No text given")
+        return
+    try:
+        if action == "speak":
+            await async_speak(hass, target, text, msg["sender"], manager.announce_echos)
+            result: dict[str, Any] = {"ok": True}
+        elif action == "note":
+            await async_save_note(hass, target, text, msg["sender"], connection.context(msg))
+            result = {"ok": True}
+        else:
+            answer = await async_ask_ai(hass, manager.conversation_agent, action, text)
+            result = {"ok": True, "text": answer}
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "action_failed", str(err))
+        return
+    connection.send_result(msg["id"], result)
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "chatassistant/transcript/delete",
@@ -1907,6 +1967,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_mutes_set,
         ws_conference_mute_all,
         ws_transcript_process,
+        ws_message_targets,
+        ws_message_act,
         ws_transcript_delete,
         ws_conference_join,
         ws_conference_leave,

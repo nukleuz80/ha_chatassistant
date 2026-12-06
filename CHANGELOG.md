@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.53.0] - 2026-12-06
+
+### 🏠 Message menu, stage 3: Home Assistant helps
+* **Read aloud on Echo:** an Echo reads the message ("Nachricht von …"); all Echos from Alexa Media Player are offered, the last one first.
+* **Keep:** turn the message into a Brainstorm note or an item on a Home Assistant to-do list. Long texts go into the description in full, together with the chat they came from.
+* **AI assistant:** suggest a reply (with "insert into input"), translate or summarise, through the AI agent from the ChatAssistant options.
+* The actions only appear when there is something to use: an Echo, a to-do list or Brainstorm, an AI agent. They apply to text messages only.
+* **Privacy:** chats stay end-to-end encrypted. Only the one message you pick an action for goes to Home Assistant, and for the AI assistant also to its provider.
+
+---
+
 ## [2.52.0] - 2026-12-06
 
 ### ✏️ Message menu, stage 2

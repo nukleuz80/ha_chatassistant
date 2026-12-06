@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.53.0] - 2026-12-06
+
+### 🏠 Nachrichtenmenü, Stufe 3: Home Assistant hilft mit
+* **Auf Echo vorlesen:** Ein Echo liest die Nachricht vor („Nachricht von …“). Zur Auswahl stehen alle Echos aus Alexa Media Player, der zuletzt gewählte steht oben.
+* **Merken:** Die Nachricht wird zur Brainstorm-Notiz oder zum Eintrag in einer To-do-Liste von Home Assistant. Bei langen Texten kommt der ganze Text in die Beschreibung, dazu der Hinweis, aus welchem Chat er stammt.
+* **KI-Assistent:** Eine Antwort vorschlagen (mit „In Eingabe übernehmen“), übersetzen oder zusammenfassen, über den KI-Assistenten aus den ChatAssistant-Optionen.
+* Die Aktionen erscheinen nur, wenn es das Passende gibt: einen Echo, eine To-do-Liste oder Brainstorm, einen KI-Assistenten. Sie gelten nur für Textnachrichten.
+* **Datenschutz:** Chats bleiben Ende-zu-Ende-verschlüsselt. Nur wenn du eine dieser Aktionen wählst, geht genau diese eine Nachricht an Home Assistant. Beim KI-Assistenten geht sie zusätzlich an dessen Anbieter.
+
+---
+
 ## [2.52.0] - 2026-12-06
 
 ### ✏️ Nachrichtenmenü, Stufe 2
