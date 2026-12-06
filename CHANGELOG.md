@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.61.7] - 2026-12-06
+
+### ⚙️ AI assistant has its own menu entry
+* The AI assistant settings now live under **Options → 🤖 AI assistant** instead of hidden under "Calls, remote access & notifications".
+* You pick the assistant from the list of installed assistants instead of typing its ID. The summary instruction has a multi-line field, and each setting is explained briefly, including what leaves your home when the assistant runs in the cloud.
+* Existing settings are kept.
+
+---
+
 ## [2.61.6] - 2026-12-06
 
 ### 🤖 AI assistant in the protocol dialog

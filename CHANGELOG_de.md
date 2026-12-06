@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.61.7] - 2026-12-06
+
+### ⚙️ KI-Assistent mit eigenem Menüpunkt
+* Die Einstellungen für den KI-Assistenten stehen jetzt unter **Optionen → 🤖 KI-Assistent** statt versteckt unter „Anrufe, Fernzugriff & Benachrichtigungen“.
+* Den Assistenten wählt man aus der Liste der installierten Assistenten, statt seine ID abzutippen. Die Anweisung für die Zusammenfassung hat ein mehrzeiliges Feld, und jede Einstellung ist kurz erklärt, auch was das Haus verlässt, wenn der Assistent in der Cloud läuft.
+* Bestehende Einstellungen bleiben erhalten.
+
+---
+
 ## [2.61.6] - 2026-12-06
 
 ### 🤖 KI-Assistent im Protokoll-Dialog

@@ -41,6 +41,7 @@
           "remote": "📞 Calls, remote access & notifications",
           "announce": "📢 Echo announcements & user names",
           "transcription": "📝 Transcription (captions & voice messages)",
+          "ai": "🤖 AI assistant (summaries & protocols)",
           "telegram": "✈️ Messenger: Telegram (your own account)",
           "whatsapp": "🟢 Messenger: WhatsApp (linked device)",
           "signal": "💬 Messenger: Signal (new number or linked device)",
@@ -135,10 +136,7 @@
           "signal_enabled": "Enable Signal chat bridge",
           "signal_notify_service": "Signal notification service (e.g. notify.signal)",
           "signal_recipient": "Signal recipient or group (e.g. +491701234567)",
-          "signal_send_snapshot": "Automatically send doorbell visitor snapshot to Signal",
-          "ai_summary_enabled": "Enable AI call summary via Assist/LLM",
-          "conversation_agent": "Conversation agent (e.g. conversation.home_assistant or conversation.google_ai_conversation)",
-          "ai_prompt": "AI prompt for conversation summaries"
+          "signal_send_snapshot": "Automatically send doorbell visitor snapshot to Signal"
         },
         "data_description": {
           "turn_secret": "With a shared secret every user gets TURN credentials that expire after 12 hours; username and password are then ignored. coturn: use-auth-secret and static-auth-secret=<same value>."
@@ -160,6 +158,20 @@
           "stt_language": "e.g. de-DE. Empty = the language of the Assist pipeline or of Home Assistant.",
           "voice_auto_transcribe": "The text appears below the voice message. Off: tap 📝 on a voice message.",
           "save_transcripts": "What was said in a call is saved as a text file in /config/chatassistant/transcripts (the newest 200), including opted-in FRITZ!Box and SIP landline calls. No call audio is stored. In the call history it opens with \"Transcript\". Off: the text is only used for the AI summary."
+        }
+      },
+      "ai": {
+        "title": "AI assistant",
+        "description": "Which assistant writes call summaries and works on protocols (summary, to-dos, Brainstorm). The built-in Home Assistant assistant only knows device commands; pick an AI such as Google AI, OpenAI or Anthropic. Text sent to it leaves your home if the assistant runs in the cloud.",
+        "data": {
+          "conversation_agent": "AI assistant",
+          "ai_summary_enabled": "Summarise calls automatically",
+          "ai_prompt": "Instruction for the summary"
+        },
+        "data_description": {
+          "conversation_agent": "Preselected in the protocol dialog and used for summaries.",
+          "ai_summary_enabled": "After a call with a transcript, the assistant writes a short summary.",
+          "ai_prompt": "What the assistant should do with a call transcript."
         }
       },
       "telegram": {

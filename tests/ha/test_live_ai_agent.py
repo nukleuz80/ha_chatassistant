@@ -9,6 +9,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from test_live_transcripts import DOMAIN, _card
 
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 
@@ -106,3 +107,33 @@ def test_card_preselects_default_after_last_choice() -> None:
     assert "const preset = (this._msgTargets && this._msgTargets.agent) || '';" in card
     assert "else if (agents.some((a) => a.id === preset)) agentSel.value = preset;" in card
     assert "' (Standard)'" in card
+
+
+async def test_options_ai_step_saves_agent(hass: HomeAssistant) -> None:
+    """D6b: the assistant has its own options step and keeps the other options."""
+    assert await async_setup_component(hass, "homeassistant", {})
+    assert await async_setup_component(hass, "conversation", {})
+    entry = await _setup(hass, "conversation.home_assistant")
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "remote_name": "Oma"})
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    assert "ai" in flow["menu_options"]
+    page = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "ai"})
+    assert page["type"] is FlowResultType.FORM and page["step_id"] == "ai"
+    keys = {str(k) for k in page["data_schema"].schema}
+    assert keys == {"conversation_agent", "ai_summary_enabled", "ai_prompt"}
+    done = await hass.config_entries.options.async_configure(
+        page["flow_id"],
+        {"conversation_agent": "conversation.home_assistant", "ai_summary_enabled": False, "ai_prompt": "Kurz"},
+    )
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert entry.options["ai_summary_enabled"] is False
+    assert entry.options["ai_prompt"] == "Kurz"
+    assert entry.options["remote_name"] == "Oma"
+    # the remote step no longer carries the AI fields
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    remote = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "remote"})
+    assert not {"conversation_agent", "ai_prompt"} & {str(k) for k in remote["data_schema"].schema}
+    hass.config_entries.options.async_abort(remote["flow_id"])
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()

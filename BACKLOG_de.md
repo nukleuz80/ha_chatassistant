@@ -233,7 +233,7 @@ Ziel: bis 31.12.2026 marktreif (Feature-Freeze, nur Fixes/Politur/Doku), ab 2027
 | D4 | **P2 – Fix** | KW50 | **Log-Durchsicht echtes HA** | Eine Woche Warnungen der Integration sammeln und beheben | 🟡 Geplant |
 | D5 | **P2 – Fix** | KW50 | **KI-Assistent vorwählen** | Protokoll-Dialog wählt den Standard-Assistenten aus den Optionen vor; tote Assistenten verständlich melden | ✅ Erledigt `v2.61.6` |
 | D6 | **P1 – Politur** | KW51 | **Einrichtung von null prüfen** | Neuinstallation im Test-HA, jeden unklaren Schritt umbenennen/erklären | 🟡 Geplant |
-| D6b | **P2 – Politur** | KW51 | **KI-Assistent in eigenen Optionsschritt** | Auswahl steht heute unter „Fernverbindung“; gehört zu Protokolle/KI (Transkription oder eigener Punkt „KI-Assistent“) | 🟡 Geplant |
+| D6b | **P2 – Politur** | KW51 | **KI-Assistent in eigenen Optionsschritt** | Auswahl steht heute unter „Fernverbindung“; gehört zu Protokolle/KI (Transkription oder eigener Punkt „KI-Assistent“) | ✅ Erledigt `v2.61.7` |
 | D7 | **P2 – Politur** | KW51 | **Übersetzungen vollständig** | Fest codierte Texte in Karte und Backend finden, EN prüfen | 🟡 Geplant |
 | D8 | **P1 – Datenschutz** | KW51 | **Datenschutz-Schalter erklären** | Alle Funktionen, die Daten nach außen geben: Standard aus, je ein Satz „was verlässt das Haus“ | 🟡 Geplant |
 | D9 | **P2 – Fix** | KW51 | **Leistung der Karte** | Ladezeit auf Tablet/Handy messen, Chatliste/Galerie entschärfen | 🟡 Geplant |

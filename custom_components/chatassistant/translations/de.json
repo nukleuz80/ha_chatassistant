@@ -41,6 +41,7 @@
           "remote": "📞 Anrufe, Fernzugriff & Benachrichtigungen",
           "announce": "📢 Ansagen auf Echo & Benutzernamen",
           "transcription": "📝 Transkription (Untertitel & Sprachnachrichten)",
+          "ai": "🤖 KI-Assistent (Zusammenfassung & Protokolle)",
           "telegram": "✈️ Messenger: Telegram (eigenes Konto)",
           "whatsapp": "🟢 Messenger: WhatsApp (gekoppeltes Gerät)",
           "signal": "💬 Messenger: Signal (neue Nummer oder gekoppeltes Gerät)",
@@ -135,10 +136,7 @@
           "signal_enabled": "Signal Chat-Brücke aktivieren",
           "signal_notify_service": "Signal Benachrichtigungsdienst (z. B. notify.signal)",
           "signal_recipient": "Signal Ziel-Rufnummer oder Gruppe (z. B. +491701234567)",
-          "signal_send_snapshot": "Besucher-Foto bei Anruf automatisch an Signal senden",
-          "ai_summary_enabled": "KI-Gesprächszusammenfassung via Assist/LLM aktivieren",
-          "conversation_agent": "Sprachassistent / Konversations-Agent (z. B. conversation.home_assistant oder conversation.google_ai_conversation)",
-          "ai_prompt": "KI-Prompt für Gesprächszusammenfassungen"
+          "signal_send_snapshot": "Besucher-Foto bei Anruf automatisch an Signal senden"
         },
         "data_description": {
           "turn_secret": "Mit Secret bekommt jeder Nutzer TURN-Zugangsdaten, die nach 12 Stunden ablaufen; Benutzername und Passwort werden dann ignoriert. coturn: use-auth-secret und static-auth-secret=<gleicher Wert>."
@@ -160,6 +158,20 @@
           "stt_language": "z. B. de-DE. Leer = Sprache der Assist-Pipeline bzw. von Home Assistant.",
           "voice_auto_transcribe": "Der Text erscheint unter der Sprachnachricht. Aus: auf 📝 an der Sprachnachricht tippen.",
           "save_transcripts": "Was im Gespräch gesagt wurde, wird als Textdatei in /config/chatassistant/transcripts gespeichert (die neuesten 200), auch für bewusst eingeschaltete FRITZ!Box- und SIP-Festnetzgespräche. Audio wird nicht gespeichert. Im Anrufverlauf öffnet sich das Protokoll über „Protokoll“. Aus: der Text dient nur der KI-Zusammenfassung."
+        }
+      },
+      "ai": {
+        "title": "KI-Assistent",
+        "description": "Welcher Assistent Anrufe zusammenfasst und Protokolle auswertet (Zusammenfassung, Aufgaben, Brainstorm). Der eingebaute Home-Assistant-Assistent kennt nur Gerätebefehle; bitte eine KI wie Google AI, OpenAI oder Anthropic wählen. Läuft der Assistent in der Cloud, verlässt der Text dafür das Haus.",
+        "data": {
+          "conversation_agent": "KI-Assistent",
+          "ai_summary_enabled": "Anrufe automatisch zusammenfassen",
+          "ai_prompt": "Anweisung für die Zusammenfassung"
+        },
+        "data_description": {
+          "conversation_agent": "Wird im Protokoll-Dialog vorgewählt und für Zusammenfassungen genutzt.",
+          "ai_summary_enabled": "Nach einem Anruf mit Mitschrift schreibt der Assistent eine kurze Zusammenfassung.",
+          "ai_prompt": "Was der Assistent mit der Mitschrift eines Anrufs tun soll."
         }
       },
       "telegram": {

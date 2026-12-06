@@ -13,6 +13,8 @@ from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.selector import (
+    ConversationAgentSelector,
+    ConversationAgentSelectorConfig,
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
@@ -431,6 +433,7 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                 "push",
                 "doorbell",
                 "transcription",
+                "ai",
                 "statistics",
                 "privacy",
                 "telegram",
@@ -1140,6 +1143,40 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                 "status": "✅" if info["available"] else "⚠️",
             },
         )
+
+    async def async_step_ai(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """AI assistant for summaries and protocol actions (D6b, v2.61.7)."""
+        if user_input is not None:
+            return self._save(
+                {
+                    CONF_AI_SUMMARY_ENABLED: user_input[CONF_AI_SUMMARY_ENABLED],
+                    CONF_CONVERSATION_AGENT: user_input.get(CONF_CONVERSATION_AGENT)
+                    or "conversation.home_assistant",
+                    CONF_AI_PROMPT: user_input.get(CONF_AI_PROMPT) or DEFAULT_AI_PROMPT,
+                }
+            )
+        current = {**self.config_entry.data, **self.config_entry.options}
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_CONVERSATION_AGENT,
+                    default=current.get(
+                        CONF_CONVERSATION_AGENT, "conversation.home_assistant"
+                    ),
+                ): ConversationAgentSelector(ConversationAgentSelectorConfig()),
+                vol.Required(
+                    CONF_AI_SUMMARY_ENABLED,
+                    default=current.get(CONF_AI_SUMMARY_ENABLED, True),
+                ): bool,
+                vol.Optional(
+                    CONF_AI_PROMPT,
+                    default=current.get(CONF_AI_PROMPT, DEFAULT_AI_PROMPT),
+                ): TextSelector(TextSelectorConfig(multiline=True)),
+            }
+        )
+        return self.async_show_form(step_id="ai", data_schema=schema)
 
     async def async_step_statistics(
         self, user_input: dict[str, Any] | None = None
@@ -1980,20 +2017,6 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                     CONF_SIGNAL_SEND_SNAPSHOT,
                     default=current_options.get(CONF_SIGNAL_SEND_SNAPSHOT, True),
                 ): bool,
-                vol.Optional(
-                    CONF_AI_SUMMARY_ENABLED,
-                    default=current_options.get(CONF_AI_SUMMARY_ENABLED, True),
-                ): bool,
-                vol.Optional(
-                    CONF_CONVERSATION_AGENT,
-                    default=current_options.get(
-                        CONF_CONVERSATION_AGENT, "conversation.home_assistant"
-                    ),
-                ): str,
-                vol.Optional(
-                    CONF_AI_PROMPT,
-                    default=current_options.get(CONF_AI_PROMPT, DEFAULT_AI_PROMPT),
-                ): str,
             }
         )
 
