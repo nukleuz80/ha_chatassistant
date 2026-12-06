@@ -155,7 +155,13 @@ from .transcripts import (
     prune_transcripts,
     save_transcript,
 )
-from .versioning import own_version_info, understands_chat_extras
+from .versioning import (
+    CHAT_EDIT_KEYS,
+    CHAT_EDIT_SINCE,
+    CHAT_EXTRAS_SINCE,
+    own_version_info,
+    understands_chat_extras,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -2553,12 +2559,17 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             # A reaction or live status alone would be an empty bubble on
             # older cards: those only get real messages (v2.50.0)
             extras_only = bool(meta) and not (text or image or media)
+            since = (
+                CHAT_EDIT_SINCE
+                if meta and any(k in meta for k in CHAT_EDIT_KEYS)
+                else CHAT_EXTRAS_SINCE
+            )
             for peer_id in self._conferences.get(conf_id, set()):
                 if peer_id == sender_id:
                     continue
                 peer = self.get_station(peer_id)
                 if extras_only and (
-                    peer is None or not understands_chat_extras(peer.version)
+                    peer is None or not understands_chat_extras(peer.version, since)
                 ):
                     continue
                 event: dict[str, Any] = {

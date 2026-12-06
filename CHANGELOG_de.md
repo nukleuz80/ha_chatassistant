@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.52.0] - 2026-12-06
+
+### ✏️ Nachrichtenmenü, Stufe 2
+* **Bearbeiten:** Eigene Textnachrichten lassen sich 15 Minuten lang ändern. Über dem Eingabefeld steht „Nachricht bearbeiten“ (✕ bricht ab), bei beiden erscheint danach „bearbeitet“.
+* **Für alle löschen:** Eigene Nachrichten lassen sich bis zu 24 Stunden lang zurückziehen. Bei beiden steht dann „Nachricht gelöscht“.
+* **Anheften:** Eine Nachricht pro Chat bleibt oben in einer Leiste sichtbar, ein Tipp springt hin. „Loslösen“ nimmt sie wieder weg.
+* **Sicher:** Nur wer eine Nachricht geschrieben hat, kann sie ändern oder löschen. Das prüft die Karte der Gegenseite selbst.
+* **Abwärtskompatibel:** Die drei Aktionen gehen nur, wenn beide mindestens 2.52 haben, sonst kommt ein Hinweis. Ältere Versionen bekommen nichts davon und zeigen keine leeren Nachrichten, auch nicht im Konferenz-Chat.
+
+---
+
 ## [2.51.1] - 2026-12-06
 
 ### 📱 Schlankere Chat-Kopfzeile

@@ -61,6 +61,9 @@ def peer_version_info(data: Any) -> dict[str, Any]:
 
 _MID_RE = re.compile(r"^[a-z0-9]{6,32}$")
 CHAT_EXTRAS_SINCE = (2, 50, 0)
+# Edit, delete for everyone and pin (message menu stage 2)
+CHAT_EDIT_SINCE = (2, 52, 0)
+CHAT_EDIT_KEYS = ("edit", "del", "pin")
 
 
 def clean_chat_meta(value: Any) -> dict[str, Any] | None:
@@ -100,18 +103,37 @@ def clean_chat_meta(value: Any) -> dict[str, Any] | None:
             out["reply"] = clean
     if value.get("fwd") is True:
         out["fwd"] = True
+    e = value.get("edit")
+    if (
+        isinstance(e, dict)
+        and isinstance(e.get("mid"), str)
+        and _MID_RE.match(e["mid"])
+        and isinstance(e.get("text"), str)
+        and e["text"].strip()
+    ):
+        out["edit"] = {"mid": e["mid"], "text": e["text"][:4000]}
+    d = value.get("del")
+    if isinstance(d, dict) and isinstance(d.get("mid"), str) and _MID_RE.match(d["mid"]):
+        out["del"] = {"mid": d["mid"]}
+    p = value.get("pin")
+    if isinstance(p, dict) and isinstance(p.get("mid"), str) and (
+        p["mid"] == "" or _MID_RE.match(p["mid"])
+    ):
+        out["pin"] = {"mid": p["mid"]}
     return out or None
 
 
-def understands_chat_extras(version: str | None) -> bool:
-    """Cards from 2.50.0 on show reactions and live status instead of empty bubbles."""
+def understands_chat_extras(
+    version: str | None, since: tuple[int, int, int] = CHAT_EXTRAS_SINCE
+) -> bool:
+    """Cards from `since` on show the extra instead of an empty bubble."""
     if not version:
         return False
     try:
         parts = tuple(int(p) for p in version.split("-")[0].split(".")[:3])
     except ValueError:
         return False
-    return parts >= CHAT_EXTRAS_SINCE
+    return parts >= since
 
 
 def compat_level(peer: dict[str, Any], own_version: str) -> str:

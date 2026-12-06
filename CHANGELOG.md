@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.52.0] - 2026-12-06
+
+### ✏️ Message menu, stage 2
+* **Edit:** your own text messages can be changed for 15 minutes; "Edit message" shows above the input (✕ cancels), afterwards both sides see "edited".
+* **Delete for everyone:** take back your own messages for up to 24 hours; both sides then see "Message deleted".
+* **Pin:** one message per chat stays visible in a bar at the top; a tap jumps to it, "Unpin" removes it.
+* **Safe:** only the author of a message can change or delete it; the other side's card checks that itself.
+* **Backwards compatible:** the three actions only work when both run at least 2.52, otherwise a hint appears. Older versions get none of it and show no empty messages, in the conference chat too.
+
+---
+
 ## [2.51.1] - 2026-12-06
 
 ### 📱 Slimmer chat header

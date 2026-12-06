@@ -2,19 +2,19 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.51.1
+ * Version: 2.52.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.51.1';
+const CA_VERSION = '2.52.0';
 
 // Version notice between connection partners (v2.49.0); keep in step with
 // PROTOCOL_VERSION, MIN_PROTOCOL_VERSION and PARTNER_FEATURES in const.py
 const CA_PROTOCOL = 1;
 const CA_MIN_PROTOCOL = 1;
-const CA_FEATURES = ['chat', 'call_media', 'guest_conference', 'guest_chat', 'turn_relay', 'chat_extras'];
+const CA_FEATURES = ['chat', 'call_media', 'guest_conference', 'guest_chat', 'turn_relay', 'chat_extras', 'chat_edit'];
 const CA_FEATURE_NAMES = {
   chat: 'verschlüsselter Chat',
   call_media: 'Medien im Anruf-Chat',
@@ -22,6 +22,7 @@ const CA_FEATURE_NAMES = {
   guest_chat: 'Chat und Untertitel für Gäste',
   turn_relay: 'TURN-Relay für Fernanrufe',
   chat_extras: 'Emoji-Reaktionen und Live-Status im Chat',
+  chat_edit: 'Nachrichten bearbeiten, für alle löschen und anheften',
 };
 
 /** Only plausible version fields of a partner; anything else becomes null. */
@@ -115,8 +116,20 @@ function caCleanChatExtra(raw) {
     if (reply.text || reply.name) out.reply = reply;
   }
   if (raw.fwd === true) out.fwd = true;
+  // Stage 2 (v2.52.0): edit, delete for everyone, pin
+  const okMid = (v) => typeof v === 'string' && /^[a-z0-9]{6,32}$/.test(v);
+  if (raw.edit && typeof raw.edit === 'object' && okMid(raw.edit.mid)
+    && typeof raw.edit.text === 'string' && raw.edit.text.trim()) {
+    out.edit = { mid: raw.edit.mid, text: raw.edit.text.slice(0, CA_EDIT_MAX) };
+  }
+  if (raw.del && typeof raw.del === 'object' && okMid(raw.del.mid)) out.del = { mid: raw.del.mid };
+  if (raw.pin && typeof raw.pin === 'object' && (raw.pin.mid === '' || okMid(raw.pin.mid))) out.pin = { mid: raw.pin.mid };
   return out;
 }
+
+const CA_EDIT_MAX = 4000;
+const CA_EDIT_WINDOW_MS = 15 * 60 * 1000;
+const CA_UNSEND_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 const CA_REPLY_PREVIEW = 140;
 const CA_LONG_PRESS_MS = 450;
@@ -3947,6 +3960,10 @@ class ChatOverlay {
       reply: extra.reply || null,
       fwd: Boolean(extra.fwd),
       secure: Boolean(extra.secure),
+      // Who sent it (station id) – only they may edit or delete it (v2.52.0)
+      from: extra.from || null,
+      edited: false,
+      deleted: false,
       ts: Date.now(),
       failed: false,
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
@@ -3970,6 +3987,39 @@ class ChatOverlay {
     return true;
   }
 
+  /** Edit by the original sender ('me' for our own); true if applied. */
+  applyEdit(threadId, mid, who, text) {
+    const m = this._threadMessages(threadId).find((x) => x.mid === mid);
+    if (!m || m.deleted || !m.text) return false;
+    if (who === 'me' ? !m.isMe : (m.isMe || m.from !== who)) return false;
+    m.text = text;
+    m.edited = true;
+    return true;
+  }
+
+  /** "Für alle löschen" by the original sender. */
+  applyDelete(threadId, mid, who) {
+    const m = this._threadMessages(threadId).find((x) => x.mid === mid);
+    if (!m || m.deleted) return false;
+    if (who === 'me' ? !m.isMe : (m.isMe || m.from !== who)) return false;
+    if (m.media && m.media.src && m.media.src.startsWith('blob:')) URL.revokeObjectURL(m.media.src);
+    Object.assign(m, { deleted: true, text: null, image: null, media: null, reply: null, reactions: {} });
+    const key = String(threadId || 'default');
+    if (this._pins && this._pins.get(key) === mid) this._pins.delete(key);
+    return true;
+  }
+
+  setPin(threadId, mid) {
+    if (!this._pins) this._pins = new Map();
+    const key = String(threadId || 'default');
+    if (mid) this._pins.set(key, mid);
+    else this._pins.delete(key);
+  }
+
+  pinned(threadId = this._activeThread) {
+    return this._pins ? this._pins.get(String(threadId || 'default')) || null : null;
+  }
+
   /** "Löschen für mich": removes the message from this device only. */
   deleteMessage(threadId, key) {
     const messages = this._threadMessages(threadId);
@@ -3981,19 +4031,27 @@ class ChatOverlay {
   }
 
   _menuHtml(m) {
-    const canReact = Boolean(m.mid && !m.failed && this.onReact);
+    const canReact = Boolean(m.mid && !m.failed && !m.deleted && this.onReact);
     const mine = m.reactions ? m.reactions.me : '';
     const src = m.media && m.media.src && (m.media.src.startsWith('blob:') || m.media.src.startsWith('/api/chatassistant/call_media/')) ? m.media.src : '';
     const img = caSafeImageSrc(m.image);
     const acts = [];
-    if (this.canReply && this.canReply()) acts.push(['reply', 'mdi:reply-outline', 'Antworten']);
+    const age = Date.now() - (m.ts || 0);
+    const live = Boolean(m.mid && !m.deleted && !m.failed);
+    if (!m.deleted && this.canReply && this.canReply()) acts.push(['reply', 'mdi:reply-outline', 'Antworten']);
     if (m.text) acts.push(['copy', 'mdi:content-copy', 'Kopieren']);
     if (m.text || img || src) acts.push(['forward', 'mdi:share-outline', 'Weiterleiten']);
     if (img || src) acts.push(['save', 'mdi:download-outline', 'Speichern']);
+    if (live && m.isMe && m.text && age < CA_EDIT_WINDOW_MS) acts.push(['edit', 'mdi:pencil-outline', 'Bearbeiten']);
+    if (live) {
+      const isPinned = this.pinned() === m.mid;
+      acts.push([isPinned ? 'unpin' : 'pin', isPinned ? 'mdi:pin-off-outline' : 'mdi:pin-outline', isPinned ? 'Loslösen' : 'Anheften']);
+    }
     acts.push(['info', 'mdi:information-outline', 'Info']);
+    if (live && m.isMe && age < CA_UNSEND_WINDOW_MS) acts.push(['unsend', 'mdi:delete-forever-outline', 'Für alle löschen']);
     acts.push(['delete', 'mdi:delete-outline', 'Löschen für mich']);
     return `${canReact ? `<div class="chat-menu-reacts" role="toolbar" aria-label="Reaktion wählen">${CA_REACTIONS.map((e) => `<button type="button" data-react-mid="${this._escape(m.mid)}" data-emoji="${e}" class="${e === mine ? 'mine' : ''}" aria-label="${e}">${e}</button>`).join('')}</div>` : ''}
-      <div class="chat-menu-acts" role="menu">${acts.map(([act, icon, label]) => `<button type="button" role="menuitem" data-menu-act="${act}" class="${act === 'delete' ? 'danger' : ''}"><ha-icon icon="${icon}"></ha-icon><span>${label}</span></button>`).join('')}</div>`;
+      <div class="chat-menu-acts" role="menu">${acts.map(([act, icon, label]) => `<button type="button" role="menuitem" data-menu-act="${act}" class="${act === 'delete' || act === 'unsend' ? 'danger' : ''}"><ha-icon icon="${icon}"></ha-icon><span>${label}</span></button>`).join('')}</div>`;
   }
 
   _openMenu(listElement, bubble) {
@@ -4071,7 +4129,12 @@ class ChatOverlay {
       listElement.innerHTML = '<div class="chat-empty">Noch keine Nachrichten. Schreib etwas oder schick ein Foto, Video oder eine Sprachnachricht.</div>';
       return;
     }
-    listElement.innerHTML = this._messages.map((m) => {
+    const pinMid = this.pinned();
+    const pinMsg = pinMid ? this._messages.find((x) => x.mid === pinMid && !x.deleted) : null;
+    const pinBar = pinMsg
+      ? `<div class="chat-pinned" data-jump="${this._escape(pinMid)}" role="button" tabindex="0" title="Zur angehefteten Nachricht"><ha-icon class="ca-i" icon="mdi:pin"></ha-icon><span><b>${this._escape(pinMsg.isMe ? 'Du' : pinMsg.senderName)}</b> ${this._escape(caMessagePreview(pinMsg))}</span></div>`
+      : '';
+    listElement.innerHTML = pinBar + this._messages.map((m) => {
       let badge = '';
       if (m.platform === 'telegram') {
         badge = '<span class="ca-msg-badge ca-badge-telegram"><ha-icon class="ca-i" icon="mdi:send-circle-outline"></ha-icon> Telegram</span>';
@@ -4092,8 +4155,9 @@ class ChatOverlay {
           ${m.fwd ? '<div class="chat-fwd"><ha-icon class="ca-i" icon="mdi:share"></ha-icon> Weitergeleitet</div>' : ''}
           <div class="chat-sender">
             ${badge}
-            ${this._escape(m.senderName)} • ${m.time}${this._viaHtml(m)}
+            ${this._escape(m.senderName)} • ${m.time}${this._viaHtml(m)}${m.edited && !m.deleted ? ' · <i>bearbeitet</i>' : ''}
           </div>
+          ${m.deleted ? `<div class="chat-text chat-deleted"><ha-icon class="ca-i" icon="mdi:cancel"></ha-icon> ${m.isMe ? 'Du hast diese Nachricht gelöscht' : 'Diese Nachricht wurde gelöscht'}</div>` : ''}
           ${quote}
           ${m.text ? `<div class="chat-text">${this._escape(m.text)}</div>` : ''}
           ${caSafeImageSrc(m.image) ? `<img class="chat-img" src="${caSafeImageSrc(m.image)}" alt="Foto von ${this._escape(m.senderName)} – antippen zum Vergrößern" role="button" tabindex="0" />` : ''}
@@ -4673,7 +4737,7 @@ const CA_SHARED_PROPS = [
   '_isRoomModalOpen', '_activeSnapshotModal', '_txFilter',
   // Version notice (v2.49.0) and chat extras (v2.50.0)
   '_integrationInfo', '_roomPartnerVersion', '_roomPartnerVersionKey', '_versionWarned',
-  '_chatActivity', '_chatActivityTimer', '_chatActivitySent', '_chatDictated', '_dictation', '_openRow', '_chatReply',
+  '_chatActivity', '_chatActivityTimer', '_chatActivitySent', '_chatDictated', '_dictation', '_openRow', '_chatReply', '_chatEdit',
 ];
 
 function caMakeInitialState() {
@@ -4824,6 +4888,7 @@ function caMakeInitialState() {
     _dictation: null,
     _openRow: null,
     _chatReply: null,
+    _chatEdit: null,
   };
 }
 
@@ -9205,7 +9270,8 @@ class ChatAssistantCard extends HTMLElement {
         const text = input.value.trim();
         if (text) {
           this._stopDictation();
-          this._sendChatMessage(text);
+          if (this._chatEdit) this._sendChatEdit(text);
+          else this._sendChatMessage(text);
           input.value = '';
           this._chatDictated = false;
           this._syncChatSendState();
@@ -9354,6 +9420,7 @@ class ChatAssistantCard extends HTMLElement {
 
   _closeDirectChat() {
     this._chatReply = null;
+    this._chatEdit = null;
     this._stopCallVoice(true);
     this._stopDictation();
     this._sendChatActivity('idle');
@@ -9604,6 +9671,22 @@ class ChatAssistantCard extends HTMLElement {
         this._setChatActivity(threadId, who, senderName, extra.act);
         return;
       }
+      // Stage 2 (v2.52.0): only the original sender may change their message
+      if (extra.edit) {
+        if (this._chat.applyEdit(threadId, extra.edit.mid, who, extra.edit.text)) this._updateChatList();
+        return;
+      }
+      if (extra.del) {
+        if (this._chat.applyDelete(threadId, extra.del.mid, who)) this._updateChatList();
+        return;
+      }
+      if (extra.pin) {
+        this._chat.setPin(threadId, extra.pin.mid || null);
+        this._updateChatList();
+        return;
+      }
+      // Something from a newer version we do not know: no empty bubble
+      if (!text && !image && !media) return;
       this._setChatActivity(threadId, who, senderName, 'idle');
       const message = this._chat.addMessage(
         senderName,
@@ -9613,7 +9696,7 @@ class ChatAssistantCard extends HTMLElement {
         event.platform || 'intercom',
         media,
         threadId,
-        { mid: extra.mid, via: extra.via, reply: extra.reply, fwd: extra.fwd, secure: Boolean(event.encrypted) }
+        { mid: extra.mid, via: extra.via, reply: extra.reply, fwd: extra.fwd, secure: Boolean(event.encrypted), from: who }
       );
       if (message && contentKey) message.contentKey = contentKey;
       if (event.media && message) this._resolveChatMedia(message);
@@ -9719,6 +9802,9 @@ class ChatAssistantCard extends HTMLElement {
 
   // ---- Message menu (v2.51.0) ----------------------------------------------
   _replyBarInner() {
+    if (this._chatEdit) {
+      return `<ha-icon class="ca-i" icon="mdi:pencil"></ha-icon><div class="chat-reply-text"><b>Nachricht bearbeiten</b><span>${this._escape(this._chatEdit.text)}</span></div><button type="button" data-reply-cancel title="Bearbeiten abbrechen" aria-label="Bearbeiten abbrechen"><ha-icon icon="mdi:close"></ha-icon></button>`;
+    }
     const r = this._chatReply;
     if (!r) return '';
     return `<ha-icon class="ca-i" icon="mdi:reply"></ha-icon><div class="chat-reply-text"><b>${this._escape(r.name)}</b><span>${this._escape(r.text)}</span></div><button type="button" data-reply-cancel title="Antwort abbrechen" aria-label="Antwort abbrechen"><ha-icon icon="mdi:close"></ha-icon></button>`;
@@ -9729,15 +9815,35 @@ class ChatAssistantCard extends HTMLElement {
     const bar = this.shadowRoot && this.shadowRoot.getElementById('chatReplyBar');
     if (!bar) return;
     bar.innerHTML = this._replyBarInner();
-    bar.hidden = !this._chatReply;
+    bar.hidden = !this._chatReply && !this._chatEdit;
     const cancel = bar.querySelector('[data-reply-cancel]');
     if (cancel) cancel.onclick = () => this._clearChatReply();
   }
 
   _clearChatReply() {
-    if (!this._chatReply) return;
+    if (!this._chatReply && !this._chatEdit) return;
+    const wasEdit = Boolean(this._chatEdit);
     this._chatReply = null;
+    this._chatEdit = null;
     this._renderReplyBar();
+    if (wasEdit) {
+      const input = this._uiRoot() && this._uiRoot().getElementById('chatInput');
+      if (input && !this._sendingEdit) { input.value = ''; this._syncChatSendState(); }
+    }
+  }
+
+  /** Sends the edited text instead of a new message (v2.52.0). */
+  _sendChatEdit(text) {
+    const edit = this._chatEdit;
+    const target = this._chatTarget();
+    this._sendingEdit = true;
+    this._clearChatReply();
+    this._sendingEdit = false;
+    if (!edit || !target) return;
+    const threadId = this._chat._activeThread;
+    if (this._chat.applyEdit(threadId, edit.mid, 'me', text)) this._updateChatList();
+    this._deliverChatPayload({ text: null, image: null, media: null, edit: { mid: edit.mid, text } }, target)
+      .catch(() => caToast(this.shadowRoot, 'Die Änderung kam nicht an; die Gegenseite sieht noch den alten Text.', 'error'));
   }
 
   /** Contacts a message can be forwarded to: the same ones that offer a chat. */
@@ -9825,6 +9931,42 @@ class ChatAssistantCard extends HTMLElement {
       const reacts = Object.entries(m.reactions || {});
       if (reacts.length) lines.push(`Reaktionen: ${reacts.map(([who, e]) => `${e} ${who === 'me' ? 'du' : who}`).join(', ')}`);
       caDialog(root, { title: 'Nachricht', pre: lines.join('\n'), confirmText: 'Schließen', cancelText: '' });
+    } else if (act === 'edit' || act === 'unsend' || act === 'pin' || act === 'unpin') {
+      const target = this._chatTarget();
+      if (!target || !m.mid) return;
+      if (!this._chatEditSupported(target)) {
+        caToast(root, 'Die Gegenstelle hat noch eine ältere ChatAssistant-Version. Bearbeiten, Löschen für alle und Anheften gehen erst, wenn beide mindestens 2.52 haben.', 'info', 7000);
+        return;
+      }
+      if (act === 'edit') {
+        this._chatReply = null;
+        this._chatEdit = { mid: m.mid, text: caMessagePreview(m) };
+        this._renderReplyBar();
+        const input = this._uiRoot() && this._uiRoot().getElementById('chatInput');
+        if (input) {
+          input.value = m.text || '';
+          input.focus({ preventScroll: true });
+          this._syncChatSendState();
+        }
+        return;
+      }
+      if (act === 'unsend') {
+        const ok = await caDialog(root, {
+          title: 'Für alle löschen?',
+          message: 'Die Nachricht wird bei dir und bei der Gegenseite durch „Nachricht gelöscht“ ersetzt.',
+          confirmText: 'Für alle löschen',
+          danger: true,
+        });
+        if (!ok) return;
+        if (this._chat.applyDelete(threadId, m.mid, 'me')) this._updateChatList();
+        this._deliverChatPayload({ text: null, image: null, media: null, del: { mid: m.mid } }, target)
+          .catch(() => caToast(root, 'Die Gegenseite war nicht erreichbar; dort steht die Nachricht noch.', 'error'));
+        return;
+      }
+      const pinMid = act === 'pin' ? m.mid : '';
+      this._chat.setPin(threadId, pinMid || null);
+      this._updateChatList();
+      this._deliverChatPayload({ text: null, image: null, media: null, pin: { mid: pinMid } }, target).catch(() => {});
     } else if (act === 'delete') {
       const ok = await caDialog(root, {
         title: 'Für dich löschen?',
@@ -9838,17 +9980,21 @@ class ChatAssistantCard extends HTMLElement {
 
   // ---- Chat extras: reactions, live status, dictation (v2.50.0) ----------
   /** Reactions and live status only go to cards that understand them (else empty bubbles). */
-  _chatExtrasSupported(target) {
+  _chatExtrasSupported(target, feature = 'chat_extras', since = '2.50.0') {
     if (!target) return false;
     if (target.id === 'all') return true; // the integration filters the conference
     if (target.room) {
       const v = this._roomPartnerVersion;
-      return Boolean(v && Array.isArray(v.features) && v.features.includes('chat_extras'));
+      return Boolean(v && Array.isArray(v.features) && v.features.includes(feature));
     }
     const station = (this._stations || []).find((st) => st.station_id === target.id);
     if (!station || !station.version) return false;
-    if (Array.isArray(station.features)) return station.features.includes('chat_extras');
-    return caCompareVersions(station.version, '2.50.0') >= 0;
+    if (Array.isArray(station.features)) return station.features.includes(feature);
+    return caCompareVersions(station.version, since) >= 0;
+  }
+
+  _chatEditSupported(target) {
+    return this._chatExtrasSupported(target, 'chat_edit', '2.52.0');
   }
 
   async _sendChatReaction(mid, emoji) {
@@ -11754,6 +11900,13 @@ class ChatAssistantCard extends HTMLElement {
           .chat-bubble.outgoing .chat-quote { border-left-color: rgba(255,255,255,.8); background: rgba(0,0,0,.2); }
           .chat-bubble.outgoing .chat-quote b { color: inherit; }
           .chat-quote span { opacity: .85; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+          .chat-deleted { font-style: italic; opacity: .7; display: flex; align-items: center; gap: 4px; }
+          .chat-pinned {
+            position: sticky; top: -12px; z-index: 3; margin: -12px -12px 4px; padding: 8px 14px; display: flex; align-items: center; gap: 8px;
+            background: rgba(30, 32, 38, 0.97); border-bottom: 1px solid rgba(255,255,255,.1); font-size: .82rem; cursor: pointer; flex-shrink: 0;
+          }
+          .chat-pinned span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+          .chat-pinned ha-icon { color: var(--ca-primary, #60a5fa); }
           .chat-fwd { font-size: .72rem; font-style: italic; opacity: .7; display: flex; align-items: center; gap: 3px; }
           .chat-reply-bar {
             display: flex; align-items: center; gap: 8px; margin: 0 8px; padding: 6px 6px 6px 10px; border-left: 3px solid var(--ca-primary, #3b82f6);

@@ -35,6 +35,7 @@ async def test_conference_chat_extras(hass: HomeAssistant, hass_ws_client: Any) 
     a = await _card(hass_ws_client, "st_a", "Flur", "2.50.0")
     new = await _card(hass_ws_client, "st_b", "Küche", "2.50.1")
     old = await _card(hass_ws_client, "st_c", "Bad", "2.49.0")
+    edit_card = await _card(hass_ws_client, "st_d", "Büro", "2.52.0")
 
     # A real message with id and "spoken" reaches everyone, meta cleaned
     res = await a.cmd(
@@ -56,6 +57,18 @@ async def test_conference_chat_extras(hass: HomeAssistant, hass_ws_client: Any) 
     await new.drain()
     await old.drain()
 
+    # An edit only reaches cards from 2.52.0 on (2.50/2.51 would show an empty bubble)
+    await a.cmd(
+        "chatassistant/chat_message", sender_id="st_a", target_id="all", text=None, image=None,
+        timestamp=1764675600400, meta={"edit": {"mid": "a1b2c3d4e5f6", "text": "Essen ist gleich fertig"}},
+    )
+    await hass.async_block_till_done()
+    await new.drain()
+    await edit_card.drain()
+    edits = [m for m in edit_card.of("chat_message") if (m.get("meta") or {}).get("edit")]
+    assert edits and edits[0]["meta"]["edit"]["text"] == "Essen ist gleich fertig", edit_card.events
+    assert not [m for m in new.of("chat_message") if (m.get("meta") or {}).get("edit")]
+
     got_new = new.of("chat_message")
     got_old = old.of("chat_message")
     assert [m.get("meta") for m in got_new] == [
@@ -65,7 +78,7 @@ async def test_conference_chat_extras(hass: HomeAssistant, hass_ws_client: Any) 
     ], got_new
     assert len(got_old) == 1 and got_old[0]["text"] == "Essen ist fertig", got_old
 
-    for card in (a, new, old):
+    for card in (a, new, old, edit_card):
         await card.cmd("chatassistant/conference_leave", station_id=card.station_id)
     await hass.async_block_till_done()
     assert await hass.config_entries.async_unload(entry.entry_id)
@@ -95,3 +108,7 @@ def test_partner_feature_and_meta_cleaning() -> None:
     meta = clean_chat_meta({"mid": "abcdef12", "reply": {"mid": "<bad>", "name": "Anna", "text": long}, "fwd": True})
     assert meta == {"mid": "abcdef12", "reply": {"mid": None, "name": "Anna", "text": "x" * 140}, "fwd": True}
     assert clean_chat_meta({"fwd": "yes", "reply": {"text": 3}}) is None
+    # Stage 2 (v2.52.0)
+    assert clean_chat_meta({"edit": {"mid": "abcdef12", "text": "  "}}) is None
+    assert clean_chat_meta({"del": {"mid": "abcdef12"}, "pin": {"mid": ""}}) == {"del": {"mid": "abcdef12"}, "pin": {"mid": ""}}
+    assert "chat_edit" in PARTNER_FEATURES
