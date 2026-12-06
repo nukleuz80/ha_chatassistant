@@ -221,6 +221,7 @@ Goal: market-ready by 12/31/2026 (feature freeze: fixes, polish, docs only), fro
 | ID | Priority | When | Task | Description | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | D1 | **P1 – Test** | KW50 | **Fix failing legacy tests** | Repair or justify removing archive, privacy_v3, mutes_conf, presence | ✅ Done (12/06: test bugs, all 127 green) |
+| D1b | **P2 – Test** | KW50 | **Fix chat E2EE node test** | tests/test_chat_e2ee.js expects the old _chatDrawerHtml layout; repair or justify removal | 🟡 Planned |
 | D2 | **P1 – Fix** | KW50 | **Close open review findings** | CGNAT buffering, time-limited TURN credentials, validate remote_provider | ✅ Done `v2.61.4` (old findings hold; gap: polled signals unchecked) |
 | D3 | **P1 – Test** | KW50 | **Device test round** | Android/iPhone app, Firefox, wall tablet: call, conference, messenger, transcription; findings as rows | 🟡 Planned |
 | D4 | **P2 – Fix** | KW50 | **Log review on live HA** | Collect and fix a week of integration warnings | 🟡 Planned |
