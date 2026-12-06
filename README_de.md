@@ -9,7 +9,7 @@
 
 [![Im Marketplace öffnen](https://img.shields.io/badge/Marketplace-Repository%20%C3%B6ffnen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Integration hinzufügen](https://img.shields.io/badge/Home%20Assistant-Integration%20hinzuf%C3%BCgen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.61.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.61.1-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![Datenschutz](https://img.shields.io/badge/DSGVO-Datenschutzrichtlinie-green.svg?style=flat-square)](PRIVACY_de.md)
 [![Wiki](https://img.shields.io/badge/Doku-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen)
@@ -145,7 +145,7 @@ Zusätzlich sendet ChatAssistant unter *Konfigurieren → 📞 Anrufe, Fernzugri
 * **Festnetz-Textprotokolle:** Während eines FRITZ!Box- oder direkten SIP-Telefonats (auch sipgate) lässt sich über **Protokoll** eine Mitschrift mit „Ich“ und „Gegenstelle“ einschalten. Zuvor bestätigt der Nutzer, dass die Gegenseite informiert wurde und zugestimmt hat. Audio wird nie gespeichert; der Text folgt bestehender Protokoll-Aufbewahrung und den Berechtigungen des Anrufverlaufs.
 * **Sprachnachrichten abschreiben:** Eingehende Sprachnachrichten in Messengern werden auf Wunsch automatisch abgeschrieben (oder per Tipp auf `📝 Text`) und als Cache in `.storage/chatassistant.transcripts` (max. 3000) vorgehalten.
 * **Reiter „Protokolle“ & KI-Assistent:** Gesprächsprotokolle werden in `/config/chatassistant/transcripts/` gespeichert (max. 200 Dateien), lassen sich als `.txt`, `.md` oder `.vtt` herunterladen und direkt an einen Home-Assistant-Conversation-Agenten übergeben (Zusammenfassung, Aufgaben & Termine, Beschlussprotokoll, englische Übersetzung, eigene Frage).
-* **Protokoll → Brainstorm:** Mit **💡 Nach Brainstorm** sucht der KI-Assistent Aufgaben, Einkäufe, Termine und Ideen im Protokoll und schlägt dafür vorhandene Brainstorm-Kategorien, Fälligkeit und Person vor. Per Häkchen auswählen, dann alles in einem Rutsch anlegen; schon offene Einträge sind markiert. „Merken“ im Nachrichtenmenü fragt nach der Kategorie (✨ automatisch per KI).
+* **Protokoll → Brainstorm:** Mit der Option **Nach Brainstorm** in der KI-Auswahl sucht der KI-Assistent Aufgaben, Einkäufe, Termine und Ideen im Protokoll und schlägt dafür vorhandene Brainstorm-Kategorien, Fälligkeit und Person vor; Unsicheres steht auf Inbox. Per Häkchen auswählen, dann alles in einem Rutsch anlegen; schon offene Einträge sind markiert. „Merken“ im Nachrichtenmenü fragt nach der Kategorie (✨ automatisch per KI).
 * **Transkription testen:** Unter Einstellungen sprechen oder tippen, bis zu drei Personen umschalten und als Protokoll speichern, ohne jemanden anzurufen.
 * **Automatische KI-Zusammenfassung:** Verpasste Anrufe oder Nachrichten werden über Assist/LLM zusammengefasst, in `sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung` gespeichert und per `chatassistant_ai_summary_ready` gemeldet.
 

@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.61.0
+ * Version: 2.61.1
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.61.0';
+const CA_VERSION = '2.61.1';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Version notice between connection partners (v2.49.0); keep in step with
@@ -616,9 +616,9 @@ const CA_UI_CSS = `
   .ca-dialog .ca-tx-tools .ca-txt-input { flex: 1 1 180px; width: auto; min-height: 40px; }
   .ca-dialog .ca-tx-tools .ca-btn-filled { background: var(--ca-primary); color: var(--ca-on-accent); border: 0; cursor: pointer; }
   .ca-dialog .ca-tx-tools .ca-btn-filled.danger { background: var(--ca-red); }
-  .ca-dialog .ca-tx-tools .ca-tx-bs { background: var(--ca-orange, #f59e0b); color: #1b1b1b; }
   .ca-bs-body { display: flex; flex-direction: column; gap: 12px; max-height: 62vh; overflow: auto; }
   .ca-bs-wait { display: flex; align-items: center; gap: 8px; }
+  .ca-bs-note { margin: 0; font-size: var(--ca-fs-sm); color: var(--ca-subtext, var(--secondary-text-color)); }
   .ca-bs-group { display: flex; flex-direction: column; gap: 6px; }
   .ca-bs-head { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: var(--ca-fs-sm); cursor: pointer; }
   .ca-bs-head small { color: var(--ca-subtext, var(--secondary-text-color)); font-weight: 400; }
@@ -632,6 +632,8 @@ const CA_UI_CSS = `
   .ca-dialog .ca-bs-row select { width: auto; max-width: 100%; padding: 4px 8px; min-height: 34px; }
   .ca-bs-row small, .ca-bs-quote { color: var(--ca-subtext, var(--secondary-text-color)); font-size: .75rem; }
   .ca-bs-quote { font-style: italic; }
+  .ca-bs-item.unsure select { outline: 2px solid var(--ca-orange, #f59e0b); outline-offset: 1px; }
+  .ca-bs-row .ca-bs-unsure { color: var(--ca-orange, #f59e0b); }
 `;
 
 function caUiStyle(root) {
@@ -8176,7 +8178,6 @@ class ChatAssistantCard extends HTMLElement {
         </select>
         <select class="ca-tx-agent" aria-label="KI-Assistent" hidden></select>
         <button type="button" class="ca-btn-filled" data-act="ai"><ha-icon icon="mdi:creation"></ha-icon> Auswerten</button>
-        <button type="button" class="ca-btn-filled ca-tx-bs" data-act="bs" hidden><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon> Nach Brainstorm</button>
       </div>
       <input type="text" class="ca-tx-prompt" placeholder="Frage oder Anweisung an den KI-Assistenten" hidden />
       <div class="ca-tx-result" hidden>
@@ -8242,6 +8243,12 @@ class ChatAssistantCard extends HTMLElement {
         caToast(root, 'Es gibt noch nichts auszuwerten.', 'info');
         return;
       }
+      if (action === 'brainstorm') {
+        this._openBrainstormPicker({
+          filename: filename && !live ? filename : null, text: current, agentId: agentSel.value || '', title,
+        });
+        return;
+      }
       aiBtn.disabled = true;
       resultBox.hidden = false;
       dlResult.hidden = true;
@@ -8274,15 +8281,6 @@ class ChatAssistantCard extends HTMLElement {
         this._downloadText(this._transcriptExport(current, fmt, title), `${base}.${fmt}`);
       }
       else if (act.dataset.act === 'dl-result') this._downloadText(result, `${base}_${actionSel.value}.txt`);
-      else if (act.dataset.act === 'bs') {
-        if (!current.trim()) { caToast(root, 'Es gibt noch nichts auszuwerten.', 'info'); return; }
-        this._openBrainstormPicker({
-          filename: filename && !live ? filename : null,
-          text: current,
-          agentId: agentSel.value || '',
-          title,
-        });
-      }
     });
     back.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') close();
@@ -8293,9 +8291,13 @@ class ChatAssistantCard extends HTMLElement {
     if (['txt', 'md', 'vtt'].includes(lastFmt)) fmtSel.value = lastFmt;
     root.appendChild(back);
     q('[data-act="dl"]').focus();
-    // Brainstorm installed: offer to hand the lists over (v2.61.0)
+    // Brainstorm installed: one more choice in the list (v2.61.1)
     this._loadMessageTargets().then(() => {
-      if (this._msgTargets && this._msgTargets.brainstorm && this._msgTargets.ai) q('[data-act="bs"]').hidden = false;
+      if (!this._msgTargets || !this._msgTargets.brainstorm || actionSel.querySelector('[value="brainstorm"]')) return;
+      const opt = document.createElement('option');
+      opt.value = 'brainstorm';
+      opt.textContent = 'Nach Brainstorm (mit Kategorien)';
+      actionSel.insertBefore(opt, actionSel.querySelector('[value="custom"]'));
     });
     // Several conversation agents installed: let the user pick one
     if (this._hass) {
@@ -10429,7 +10431,8 @@ class ChatAssistantCard extends HTMLElement {
     };
     const prio = { low: 'niedrig', medium: 'mittel', high: 'hoch', urgent: 'dringend' };
     const catOptions = (sel) => cats.map((c) => `<option value="${caEscape(c)}" ${c === sel ? 'selected' : ''}>${caEscape(c)}</option>`).join('');
-    body.innerHTML = groups.map(([kind, icon, label]) => {
+    const unsure = items.filter((it) => it.unsure).length;
+    body.innerHTML = (unsure ? `<p class="ca-bs-note">${unsure} ${unsure === 1 ? 'Eintrag ist' : 'Einträge sind'} keiner Kategorie sicher zuzuordnen und ${unsure === 1 ? 'steht' : 'stehen'} auf <b>Inbox</b>. Bei Bedarf unten umstellen.</p>` : '') + groups.map(([kind, icon, label]) => {
       const list = items.map((it, i) => [it, i]).filter(([it]) => it.kind === kind);
       if (!list.length) return '';
       return `<section class="ca-bs-group">
@@ -10442,12 +10445,13 @@ class ChatAssistantCard extends HTMLElement {
             it.priority ? `⚑ ${prio[it.priority] || it.priority}` : '',
             it.duplicate ? `<span class="ca-tag">schon offen in ${caEscape(it.duplicate)}</span>` : '',
           ].filter(Boolean).join(' · ');
-          return `<div class="ca-bs-item ${it.duplicate ? 'dup' : ''}" data-kind="${kind}">
+          return `<div class="ca-bs-item ${it.duplicate ? 'dup' : ''} ${it.unsure ? 'unsure' : ''}" data-kind="${kind}">
             <input type="checkbox" data-pick="${i}" ${it.duplicate ? '' : 'checked'} aria-label="Übernehmen" />
             <div class="ca-bs-main">
               <input type="text" class="ca-bs-text" data-text="${i}" value="${caEscape(it.text)}" maxlength="300" aria-label="Text" />
               <div class="ca-bs-row">
                 ${cats.length ? `<select data-cat="${i}" aria-label="Kategorie">${catOptions(it.category)}</select>` : ''}
+                ${it.unsure ? '<small class="ca-bs-unsure">Kategorie unsicher – bitte prüfen</small>' : ''}
                 ${meta ? `<small>${meta}</small>` : ''}
               </div>
               ${it.quote ? `<small class="ca-bs-quote">„${caEscape(it.quote)}“</small>` : ''}
@@ -10472,7 +10476,12 @@ class ChatAssistantCard extends HTMLElement {
         body.querySelectorAll(`.ca-bs-item[data-kind="${all.dataset.all}"] [data-pick]`).forEach((b) => { b.checked = all.checked; });
       }
       const cat = ev.target.closest('[data-cat]');
-      if (cat) items[Number(cat.dataset.cat)].category = cat.value;
+      if (cat) {
+        items[Number(cat.dataset.cat)].category = cat.value;
+        cat.closest('.ca-bs-item').classList.remove('unsure');
+        const hint = cat.parentElement.querySelector('.ca-bs-unsure');
+        if (hint) hint.remove();
+      }
       update();
     });
     body.addEventListener('input', (ev) => {

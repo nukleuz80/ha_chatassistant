@@ -77,14 +77,17 @@ async def test_brainstorm_bridge(hass: HomeAssistant, hass_ws_client: Any) -> No
     res = await a.cmd("chatassistant/brainstorm/extract", text="Jan: Bring bitte Milch mit und Brot.")
     assert res["success"], res
     assert '"Haus & Garten"' in prompts[-1] and "Lenja" in prompts[-1]
+    assert "category auf null" in prompts[-1]
     assert "Bring bitte Milch mit" in prompts[-1]
     items = res["result"]["items"]
     assert [i["text"] for i in items] == ["Milch kaufen", "Hecke schneiden", "Zahnarzt Jonathan", "Brot"]
     milk, hedge, doc, bread = items
     assert milk["kind"] == "shopping" and milk["category"] == "Einkauf" and milk["duplicate"] is None
+    assert milk["unsure"] is False and hedge["unsure"] is False
     assert hedge["assignee"] == "person.lenja" and hedge["due"] == "2026-12-12"
     assert hedge["priority"] == "high"
-    assert doc["category"] == "Inbox" and doc["assignee"] == "person.jonathan"
+    assert doc["category"] == "Inbox" and doc["unsure"] is True
+    assert doc["assignee"] == "person.jonathan"
     assert doc["due"].startswith("2026-12-10T15:30")
     assert bread["kind"] == "task" and bread["duplicate"] == "Einkauf"
     assert {p["entity_id"] for p in res["result"]["persons"]} == {"person.lenja", "person.jonathan"}
@@ -112,7 +115,9 @@ async def test_brainstorm_bridge(hass: HomeAssistant, hass_ws_client: Any) -> No
         "category": "Haus & Garten", "priority": "high", "due": "2026-12-12",
         "assignee": "person.lenja", "description": "Aus dem Gespräch: „Die Hecke …“",
     }
-    assert added[1] == {"text": "Zahnarzt", "source": "Protokoll: Test", "verbatim": True}
+    assert added[1] == {
+        "text": "Zahnarzt", "source": "Protokoll: Test", "verbatim": True, "category": "Inbox",
+    }
     res = await a.cmd("chatassistant/transcript/list", station_id="st_a")
     item = next(i for i in res["result"]["transcripts"] if i["filename"] == filename)
     assert item["brainstorm"] == 2

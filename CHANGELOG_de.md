@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.61.1] - 2026-12-06
+
+### 💡 Brainstorm in der KI-Auswahl
+* „Nach Brainstorm“ ist jetzt eine Option in der Auswahl des Protokoll-Dialogs (neben Zusammenfassen, Eigene Frage …) statt eines eigenen Knopfs; „Auswerten“ öffnet die Vorschläge.
+* Der KI-Assistent setzt eine Kategorie nur noch, wenn er sich sicher ist. Unsichere Einträge stehen auf **Inbox**, ihr Auswahlfeld ist markiert („Kategorie unsicher – bitte prüfen“). Wird nichts umgestellt, landen sie in der Inbox.
+
+---
+
 ## [2.61.0] - 2026-12-06
 
 ### 💡 Protokoll → Brainstorm

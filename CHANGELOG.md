@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.61.1] - 2026-12-06
+
+### 💡 Brainstorm in the AI choice
+* "To Brainstorm" is now an option in the protocol dialog's choice list (next to Summary, Custom question …) instead of a separate button; "Analyse" opens the suggestions.
+* The AI assistant only sets a category when it is sure. Unsure entries are set to **Inbox** with a highlighted selector ("category unsure – please check"); left as is, they go to the Inbox.
+
+---
+
 ## [2.61.0] - 2026-12-06
 
 ### 💡 Protocol → Brainstorm

@@ -86,18 +86,23 @@ def _norm(text: str) -> str:
     return " ".join(re.sub(r"[^\w ]+", " ", text.casefold()).split())
 
 
-def _match_category(value: Any, cats: list[str], kind: str) -> str:
-    wanted = str(value or "").strip().casefold()
-    for cat in cats:
-        if cat.casefold() == wanted:
-            return cat
-    for cat in cats:
-        if any(hint in cat.casefold() for hint in _KIND_HINTS.get(kind, ())):
-            return cat
+def _inbox(cats: list[str]) -> str:
     for cat in cats:
         if cat.casefold() == _FALLBACK.casefold():
             return cat
-    return _FALLBACK if not cats else cats[0]
+    return _FALLBACK
+
+
+def _match_category(value: Any, cats: list[str], kind: str) -> tuple[str, bool]:
+    """The category and whether the AI was sure; unsure ones go to the Inbox."""
+    wanted = str(value or "").strip().casefold()
+    for cat in cats:
+        if cat.casefold() == wanted:
+            return cat, cat != _inbox(cats)
+    for cat in cats:
+        if any(hint in cat.casefold() for hint in _KIND_HINTS.get(kind, ())):
+            return cat, False
+    return _inbox(cats), False
 
 
 def _parse_due(value: Any) -> str | None:
@@ -144,8 +149,9 @@ def build_prompt(cats: list[str], people: list[dict[str, str]], now: datetime) -
         '"priority": low|medium|high|urgent oder null, "quote": der Satz aus '
         "dem Gespräch}.\n"
         f"Heute ist {now.strftime('%A, %Y-%m-%d %H:%M')}; rechne „morgen“, "
-        "„Freitag“ usw. in Daten um. Passt keine Kategorie sicher, nimm "
-        f"„{_FALLBACK}“. Jeder Einkaufsartikel ist ein eigenes Element. Gibt "
+        "„Freitag“ usw. in Daten um. Bist du dir bei der Kategorie nicht "
+        "sicher, setze category auf null. Jeder Einkaufsartikel ist ein "
+        "eigenes Element. Gibt "
         "es nichts, antworte mit []."
     )
 
@@ -187,6 +193,7 @@ def parse_items(
         kind = str(raw.get("kind") or "").lower()
         kind = kind if kind in KINDS else "task"
         priority = str(raw.get("priority") or "").lower()
+        category, sure = _match_category(raw.get("category"), cats, kind)
         duplicate = next(
             (
                 cat
@@ -199,7 +206,8 @@ def parse_items(
             {
                 "text": text,
                 "kind": kind,
-                "category": _match_category(raw.get("category"), cats, kind),
+                "category": category,
+                "unsure": not sure,
                 "due": _parse_due(raw.get("due")),
                 "assignee": _match_person(raw.get("person"), people),
                 "priority": priority if priority in PRIORITIES else None,
@@ -230,8 +238,8 @@ async def async_add_items(
             continue
         data: dict[str, Any] = {"text": text, "source": source[:80], "verbatim": True}
         category = str(item.get("category") or "")
-        if category in cats:
-            data["category"] = category
+        # Nothing chosen or not a Brainstorm category: the Inbox
+        data["category"] = category if category in cats else _inbox(cats)
         if item.get("priority") in PRIORITIES:
             data["priority"] = item["priority"]
         due = _parse_due(item.get("due"))

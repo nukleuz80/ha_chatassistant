@@ -9,7 +9,7 @@
 
 [![Open in the Marketplace](https://img.shields.io/badge/Marketplace-Open%20Repository-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Add Integration](https://img.shields.io/badge/Home%20Assistant-Add%20Integration-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.61.0-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.61.1-blue.svg?style=flat-square)](CHANGELOG.md)
 [![Privacy](https://img.shields.io/badge/GDPR-Privacy%20Policy-green.svg?style=flat-square)](PRIVACY.md)
 [![Wiki](https://img.shields.io/badge/Docs-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections)
@@ -145,7 +145,7 @@ Additionally, under *Configure → 📞 Calls, Remote Access & Notifications*, C
 * **Landline Text Protocols:** During an active FRITZ!Box or direct SIP call (including sipgate), tap **Protocol** to create a speaker-separated text transcript. The card first requires confirmation that the other party was informed and consented. Audio is never stored; the resulting text follows the existing transcript retention and call-log permissions.
 * **Voice Message Transcription:** Incoming messenger voice messages can be transcribed automatically (or on demand via `📝 Text`) and cached in `.storage/chatassistant.transcripts` (latest 3000).
 * **Protokolle Tab & AI Assistant:** Call transcripts are saved to `/config/chatassistant/transcripts/` (max 200 files), downloadable as `.txt`, `.md`, or `.vtt`, and can be sent to any Home Assistant conversation agent (summary, tasks & dates, minutes with decisions, English translation, or custom prompt).
-* **Protocol → Brainstorm:** **💡 To Brainstorm** lets the AI assistant find tasks, shopping items, appointments and ideas in a transcript and suggest existing Brainstorm categories, due date and person. Tick what you want and create it in one go; entries already open are marked. "Keep" in the message menu asks for the category (✨ automatic via AI).
+* **Protocol → Brainstorm:** The **To Brainstorm** option in the AI choice lets the AI assistant find tasks, shopping items, appointments and ideas in a transcript and suggest existing Brainstorm categories, due date and person; unsure ones default to Inbox. Tick what you want and create it in one go; entries already open are marked. "Keep" in the message menu asks for the category (✨ automatic via AI).
 * **Test transcription:** In Settings, speak or type, switch between up to three speakers and save the result as a transcript without calling anyone.
 * **Automatic AI Call Summary:** Missed calls or messages are summarized via Assist/LLM, stored in `sensor.chatassistant_hub_last_ai_call_summary`, and announced via `chatassistant_ai_summary_ready`.
 
