@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.61.6] - 2026-12-06
+
+### 🤖 AI assistant in the protocol dialog
+* The dialog now preselects the AI assistant set in the ChatAssistant options and marks it "(Standard)". Before, simply the first in the list was used. A choice you made yourself is kept.
+* When an assistant fails, the message now names it, gives the reason (e.g. "404") and says what to do. A removed assistant is reported as "no longer installed". Texts in German and English.
+
+---
+
 ## [2.61.5] - 2026-12-06
 
 ### 🎨 Reply and read aloud side by side

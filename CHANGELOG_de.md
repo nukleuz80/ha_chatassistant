@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.61.6] - 2026-12-06
+
+### 🤖 KI-Assistent im Protokoll-Dialog
+* Der Dialog wählt jetzt den KI-Assistenten vor, der in den ChatAssistant-Optionen eingestellt ist, und markiert ihn mit „(Standard)“. Bisher stand einfach der erste der Liste da. Wer einmal einen anderen gewählt hat, behält diese Wahl.
+* Antwortet ein Assistent nicht, nennt die Meldung jetzt seinen Namen und den Grund (z. B. „404“) und sagt, was zu tun ist. Ein entfernter Assistent wird als „nicht mehr installiert“ gemeldet. Die Texte gibt es auf Deutsch und Englisch.
+
+---
+
 ## [2.61.5] - 2026-12-06
 
 ### 🎨 Antworten und Vorlesen nebeneinander

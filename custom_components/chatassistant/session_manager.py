@@ -2224,6 +2224,25 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         key = self._transcript_key(station_id, station.current_peer_id or "all")
         return [dict(entry) for entry in self._session_transcripts.get(key, [])]
 
+    def _agent_name(self, agent_id: str) -> str:
+        """Display name of a conversation agent; raises if it is gone (D5)."""
+        if "conversation" not in self.hass.config.components:
+            # Nothing to look up; the service call below reports the problem
+            return agent_id
+        from homeassistant.components import conversation
+
+        try:
+            info = conversation.async_get_agent_info(self.hass, agent_id)
+        except HomeAssistantError:
+            info = None
+        if info is None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="ai_agent_missing",
+                translation_placeholders={"agent": agent_id},
+            )
+        return info.name
+
     async def async_process_transcript(
         self, transcript: str, action: str, prompt: str = "", agent_id: str = ""
     ) -> str:
@@ -2248,23 +2267,37 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         agent = agent_id.strip() or self.conversation_agent
         if agent in ("", "homeassistant", "conversation.home_assistant"):
             raise HomeAssistantError(
-                "Der eingebaute Home-Assistant-Assistent kann keine Texte auswerten. "
-                "Bitte einen KI-Assistenten (z. B. Google AI, OpenAI, Anthropic) "
-                "installieren oder auswählen."
+                translation_domain=DOMAIN, translation_key="ai_agent_builtin"
             )
+        name = self._agent_name(agent)
         service_data["agent_id"] = agent
-        res = await self.hass.services.async_call(
-            "conversation",
-            "process",
-            service_data,
-            blocking=True,
-            return_response=True,
-        )
+        try:
+            res = await self.hass.services.async_call(
+                "conversation",
+                "process",
+                service_data,
+                blocking=True,
+                return_response=True,
+            )
+        except HomeAssistantError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="ai_agent_failed",
+                translation_placeholders={"agent": name, "detail": str(err)[:300]},
+            ) from err
         response = res.get("response", {}) if isinstance(res, dict) else {}
         answer = str(response.get("speech", {}).get("plain", {}).get("speech", ""))
-        if response.get("response_type") == "error" or not answer.strip():
+        if response.get("response_type") == "error":
             raise HomeAssistantError(
-                answer.strip() or "Der KI-Assistent hat keine Antwort geliefert."
+                translation_domain=DOMAIN,
+                translation_key="ai_agent_failed",
+                translation_placeholders={"agent": name, "detail": answer[:300]},
+            )
+        if not answer.strip():
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="ai_agent_empty",
+                translation_placeholders={"agent": name},
             )
         return answer.strip()
 

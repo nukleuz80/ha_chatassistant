@@ -77,6 +77,8 @@ def message_targets(hass: HomeAssistant, configured_echos: list[str], agent: str
         "brainstorm": hass.services.has_service("brainstorm", "add_idea"),
         "brainstorm_categories": brainstorm_bridge.categories(hass),
         "ai": agent.strip() not in _BUILTIN_AGENTS,
+        # Default assistant from the options, preselected in the card (D5)
+        "agent": "" if agent.strip() in _BUILTIN_AGENTS else agent.strip(),
     }
 
 

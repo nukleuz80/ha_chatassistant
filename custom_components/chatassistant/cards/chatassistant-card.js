@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.61.5
+ * Version: 2.61.6
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.61.5';
+const CA_VERSION = '2.61.6';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Version notice between connection partners (v2.49.0); keep in step with
@@ -8306,9 +8306,13 @@ class ChatAssistantCard extends HTMLElement {
         // The built-in Home Assistant agent only knows device commands
         const agents = ((res && res.agents) || []).filter((a) => !['homeassistant', 'conversation.home_assistant'].includes(a.id));
         if (agents.length) {
-          agentSel.innerHTML = agents.map((a) => `<option value="${caEscape(a.id)}">${caEscape(a.name || a.id)}</option>`).join('');
+          // Preselect: the user's last choice, else the default from the options (D5)
+          await this._loadMessageTargets();
+          const preset = (this._msgTargets && this._msgTargets.agent) || '';
+          agentSel.innerHTML = agents.map((a) => `<option value="${caEscape(a.id)}">${caEscape(a.name || a.id)}${a.id === preset ? ' (Standard)' : ''}</option>`).join('');
           const last = safeGetStorage('chatassistant_tx_agent', '');
           if (agents.some((a) => a.id === last)) agentSel.value = last;
+          else if (agents.some((a) => a.id === preset)) agentSel.value = preset;
           agentSel.hidden = agents.length < 2;
           agentSel.onchange = () => safeSetStorage('chatassistant_tx_agent', agentSel.value);
         }
@@ -10524,16 +10528,21 @@ class ChatAssistantCard extends HTMLElement {
 
   /** Echos, to-do lists, Brainstorm, AI – loaded once per page (v2.53.0). */
   async _loadMessageTargets(force = false) {
-    if (!this._hass || (!force && (this._msgTargets || this._msgTargetsLoading))) return;
-    this._msgTargetsLoading = true;
-    try {
-      this._msgTargets = await this._hass.callWS({ type: 'chatassistant/message/targets' });
-    } catch (err) {
-      // An older integration without the command: no stage-3 actions
-      this._msgTargets = { echos: [], todos: [], brainstorm: false, ai: false };
-    } finally {
-      this._msgTargetsLoading = false;
-    }
+    if (!this._hass) return;
+    // A second caller waits for the running request instead of getting nothing
+    if (this._msgTargetsLoading) return this._msgTargetsLoading;
+    if (!force && this._msgTargets) return;
+    this._msgTargetsLoading = (async () => {
+      try {
+        this._msgTargets = await this._hass.callWS({ type: 'chatassistant/message/targets' });
+      } catch (err) {
+        // An older integration without the command: no stage-3 actions
+        this._msgTargets = { echos: [], todos: [], brainstorm: false, ai: false, agent: '' };
+      } finally {
+        this._msgTargetsLoading = null;
+      }
+    })();
+    return this._msgTargetsLoading;
   }
 
   /** Message menu stage 3: what Home Assistant can do with a text message. */

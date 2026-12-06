@@ -225,7 +225,7 @@ Goal: market-ready by 12/31/2026 (feature freeze: fixes, polish, docs only), fro
 | D2 | **P1 – Fix** | KW50 | **Close open review findings** | CGNAT buffering, time-limited TURN credentials, validate remote_provider | ✅ Done `v2.61.4` (old findings hold; gap: polled signals unchecked) |
 | D3 | **P1 – Test** | KW50 | **Device test round** | Android/iPhone app, Firefox, wall tablet: call, conference, messenger, transcription; findings as rows | 🟡 Planned |
 | D4 | **P2 – Fix** | KW50 | **Log review on live HA** | Collect and fix a week of integration warnings | 🟡 Planned |
-| D5 | **P2 – Fix** | KW50 | **Preselect AI assistant** | Protocol dialog preselects the configured agent; explain dead agents clearly | 🟡 Planned |
+| D5 | **P2 – Fix** | KW50 | **Preselect AI assistant** | Protocol dialog preselects the configured agent; explain dead agents clearly | ✅ Done `v2.61.6` |
 | D6 | **P1 – Polish** | KW51 | **Check setup from scratch** | Fresh install on test HA, rename/explain every unclear step | 🟡 Planned |
 | D7 | **P2 – Polish** | KW51 | **Complete translations** | Find hard-coded texts in card and backend, check EN | 🟡 Planned |
 | D8 | **P1 – Privacy** | KW51 | **Explain privacy switches** | Every feature that sends data out: off by default, one sentence on what leaves the house | 🟡 Planned |

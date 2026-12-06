@@ -626,6 +626,18 @@
     },
     "read_no_tts": {
       "message": "Keine Sprachausgabe (TTS) in Home Assistant eingerichtet."
+    },
+    "ai_agent_builtin": {
+      "message": "Der eingebaute Home-Assistant-Assistent kann keine Texte auswerten. Bitte einen KI-Assistenten (z. B. Google AI, OpenAI, Anthropic) installieren oder auswählen."
+    },
+    "ai_agent_missing": {
+      "message": "Der KI-Assistent {agent} ist nicht mehr installiert. Bitte im Dialog oder in den ChatAssistant-Optionen einen anderen wählen."
+    },
+    "ai_agent_failed": {
+      "message": "Der KI-Assistent {agent} hat nicht geantwortet: {detail}. Bitte im Dialog einen anderen wählen oder ihn unter Einstellungen → Geräte & Dienste prüfen."
+    },
+    "ai_agent_empty": {
+      "message": "Der KI-Assistent {agent} hat keine Antwort geliefert. Bitte noch einmal versuchen oder einen anderen wählen."
     }
   },
   "services": {
