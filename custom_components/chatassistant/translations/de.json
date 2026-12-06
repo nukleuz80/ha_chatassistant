@@ -85,7 +85,9 @@
           "unlock_script": "Türöffner-Skript (optional)",
           "timeout_s": "Overlay schließen nach",
           "target_stations": "Nur diese Stationen (leer = alle offenen Stationen)",
-          "delete": "Dieses Profil löschen"
+          "delete": "Dieses Profil löschen",
+          "notify_targets": "Push aufs Handy (Companion-App)",
+          "notify_unlock": "Knopf „Tür öffnen“ in der Push-Nachricht"
         },
         "data_description": {
           "trigger_entity": "Wenn möglich eine Event-Entität wählen. Binärsensoren reagieren auf den gewählten Klingelzustand.",
@@ -96,7 +98,9 @@
           "prepare_script": "Optionale Alternative zum Herstelleradapter. Darf den Stream wecken, aber kein Schloss öffnen.",
           "unlock_script": "Nur ein dashboard-sicheres Skript. Es muss Impulsdauer, Absicherung und Protokollierung selbst enthalten.",
           "target_stations": "Leer lassen, um alle aktuell verbundenen lokalen Stationen zu erreichen.",
-          "delete": "Nur das Profil wird entfernt; Kamera und Integration bleiben bestehen."
+          "delete": "Nur das Profil wird entfernt; Kamera und Integration bleiben bestehen.",
+          "notify_targets": "Kommt auch an, wenn keine HA-Seite offen ist: Ereignisbild, Live-Kamera beim langen Drücken, zeitkritisch.",
+          "notify_unlock": "Nur mit Türöffner-Skript. Das iPhone verlangt vorher Entsperren; gilt nur während des Klingelns (max. 3 Minuten)."
         }
       },
       "remote": {

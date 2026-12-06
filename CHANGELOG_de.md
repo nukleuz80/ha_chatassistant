@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.56.0] - 2026-12-06
+
+### 📲 Türklingel: Push aufs Handy
+* Jedes Türklingel-Profil kann jetzt Handys mit der Companion-App benachrichtigen. Die Nachricht kommt auch an, wenn die App geschlossen oder keine Home-Assistant-Seite offen ist, also dann, wenn das Overlay nicht erscheinen kann.
+* Sie zeigt das Ereignisbild, beim langen Drücken die Live-Kamera, und kommt auf dem iPhone als zeitkritisch auch im Fokus-Modus durch. „Ansehen“ öffnet Home Assistant, wo das Overlay noch läuft.
+* Optional gibt es einen Knopf „Tür öffnen“. Er braucht ein Türöffner-Skript, das Handy verlangt vorher Entsperren, und er wirkt nur, solange es klingelt (höchstens 3 Minuten). Standard ist aus.
+* Einstellen unter ChatAssistant → Konfigurieren → Türklingel → Profil: „Push aufs Handy“.
+
+---
+
 ## [2.55.2] - 2026-12-06
 
 ### 🧭 Eigenes Dashboard „chatassistant“ bleibt in der Seitenleiste

@@ -9,6 +9,7 @@ import time
 from typing import Any
 import uuid
 
+from homeassistant.components import frontend
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -34,6 +35,9 @@ TRIGGER_KINDS = (TRIGGER_BINARY, TRIGGER_EVENT)
 ADAPTER_GENERIC = "generic"
 ADAPTER_EUFY = "eufy"
 ADAPTERS = (ADAPTER_GENERIC, ADAPTER_EUFY)
+MOBILE_ACTION_EVENT = "mobile_app_notification_action"
+PUSH_UNLOCK_PREFIX = "CA_DOOR_UNLOCK_"
+PUSH_UNLOCK_WINDOW_S = 180
 
 
 def _clean_entity(value: Any) -> str:
@@ -81,6 +85,8 @@ class DoorbellProfile:
     timeout_s: int = DEFAULT_DOORBELL_TIMEOUT
     enabled: bool = True
     target_stations: list[str] = field(default_factory=list)
+    notify_targets: list[str] = field(default_factory=list)
+    notify_unlock: bool = False
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> DoorbellProfile:
@@ -105,6 +111,10 @@ class DoorbellProfile:
         targets = presentation.get("target_stations") or []
         if not isinstance(targets, list):
             targets = []
+        push = data.get("push") or {}
+        push_targets = push.get("targets") or []
+        if not isinstance(push_targets, list):
+            push_targets = []
         return cls(
             id=profile_id,
             name=name,
@@ -129,6 +139,12 @@ class DoorbellProfile:
             target_stations=[
                 str(item).strip() for item in targets if str(item).strip()
             ],
+            notify_targets=[
+                str(item).strip().removeprefix("notify.")
+                for item in push_targets
+                if str(item).strip().removeprefix("notify.").startswith("mobile_app_")
+            ],
+            notify_unlock=bool(push.get("unlock", False)),
         )
 
     def as_dict(self) -> dict[str, Any]:
@@ -159,6 +175,10 @@ class DoorbellProfile:
             "presentation": {
                 "timeout_s": self.timeout_s,
                 "target_stations": self.target_stations,
+            },
+            "push": {
+                "targets": self.notify_targets,
+                "unlock": self.notify_unlock,
             },
         }
 
@@ -300,6 +320,46 @@ def normalize_profiles(options: dict[str, Any]) -> list[DoorbellProfile]:
     return [profile for profile in profiles if profile.valid]
 
 
+def push_data(hass: HomeAssistant, profile: DoorbellProfile) -> dict[str, Any]:
+    """Companion-app notification: picture, live camera, buttons, time-sensitive."""
+    image = (
+        f"/api/image_proxy/{profile.image_entity}"
+        if profile.image_entity
+        else f"/api/camera_proxy/{profile.camera_entity}"
+    )
+    panels = hass.data.get(frontend.DATA_PANELS) or {}
+    open_url = "/chatassistant-app" if "chatassistant-app" in panels else "/"
+    actions: list[dict[str, Any]] = [
+        {"action": "URI", "title": "Ansehen", "uri": open_url},
+    ]
+    if profile.notify_unlock and profile.unlock_script:
+        actions.append(
+            {
+                "action": f"{PUSH_UNLOCK_PREFIX}{profile.id}",
+                "title": "Tür öffnen",
+                "destructive": True,
+                "authenticationRequired": True,
+            }
+        )
+    return {
+        "title": profile.name,
+        "message": "Es hat geklingelt.",
+        "data": {
+            "tag": f"chatassistant_doorbell_{profile.id}",
+            "group": "chatassistant_doorbell",
+            "entity_id": profile.camera_entity,
+            "image": image,
+            "url": open_url,
+            "clickAction": open_url,
+            "actions": actions,
+            "push": {"interruption-level": "time-sensitive"},
+            "ttl": 0,
+            "priority": "high",
+            "channel": "ChatAssistant Türklingel",
+        },
+    }
+
+
 def profile_payload(
     profile: DoorbellProfile, state: Any, adapter_action: str
 ) -> dict[str, Any]:
@@ -337,6 +397,7 @@ class DoorbellManager:
         self._unsubs: dict[str, CALLBACK_TYPE] = {}
         self._active: dict[str, dict[str, Any]] = {}
         self._last_events: dict[str, str] = {}
+        self._action_unsub: CALLBACK_TYPE | None = None
 
     def configure(self, options: dict[str, Any]) -> list[DoorbellProfile]:
         """Replace all profiles and listeners after a config-entry reload."""
@@ -347,6 +408,13 @@ class DoorbellManager:
                 continue
             self._unsubs[profile.id] = async_track_state_change_event(
                 self.hass, [profile.trigger_entity], self._on_state
+            )
+        if any(
+            profile.enabled and profile.notify_unlock and profile.unlock_script
+            for profile in self.profiles
+        ):
+            self._action_unsub = self.hass.bus.async_listen(
+                MOBILE_ACTION_EVENT, self._on_push_action
             )
         return self.profiles
 
@@ -398,7 +466,65 @@ class DoorbellManager:
                 self._async_prepare(profile),
                 name=f"chatassistant_doorbell_prepare_{profile.id}",
             )
+            if profile.notify_targets:
+                self.hass.async_create_task(
+                    self._async_push(profile),
+                    name=f"chatassistant_doorbell_push_{profile.id}",
+                )
             self._deliver(profile, payload)
+
+    async def _async_push(self, profile: DoorbellProfile) -> None:
+        """Phone push for when no HA page is open (v2.56.0)."""
+        data = push_data(self.hass, profile)
+        for target in profile.notify_targets:
+            if not self.hass.services.has_service("notify", target):
+                _LOGGER.warning(
+                    "Doorbell %s: notify.%s does not exist", profile.name, target
+                )
+                continue
+            try:
+                await self.hass.services.async_call(
+                    "notify", target, data, blocking=True
+                )
+            except (HomeAssistantError, ValueError, TypeError) as err:
+                _LOGGER.warning(
+                    "Doorbell %s: push to %s failed: %s", profile.name, target, err
+                )
+
+    @callback
+    def _on_push_action(self, event: Event) -> None:
+        """Open the door from the push, only during a ring that is still on."""
+        action = str(event.data.get("action") or "")
+        if not action.startswith(PUSH_UNLOCK_PREFIX):
+            return
+        profile_id = action.removeprefix(PUSH_UNLOCK_PREFIX)
+        profile = next((p for p in self.profiles if p.id == profile_id), None)
+        if (
+            profile is None
+            or not profile.enabled
+            or not profile.notify_unlock
+            or not profile.unlock_script
+        ):
+            return
+        payload = self._active.get(profile.id)
+        age = time.time() - float((payload or {}).get("ring_changed_at") or 0)
+        if payload is None or age > PUSH_UNLOCK_WINDOW_S:
+            _LOGGER.warning(
+                "Doorbell %s: push unlock ignored, ring is %.0f s old",
+                profile.name,
+                age,
+            )
+            return
+        _LOGGER.info("Doorbell %s: door opened from phone push", profile.name)
+        self.hass.async_create_task(
+            self.hass.services.async_call(
+                "script",
+                "turn_on",
+                {"entity_id": profile.unlock_script},
+                blocking=False,
+            ),
+            name=f"chatassistant_doorbell_unlock_{profile.id}",
+        )
 
     async def _async_prepare(self, profile: DoorbellProfile) -> None:
         adapter = ADAPTER_REGISTRY.get(
@@ -441,6 +567,9 @@ class DoorbellManager:
         for unsub in self._unsubs.values():
             unsub()
         self._unsubs.clear()
+        if self._action_unsub is not None:
+            self._action_unsub()
+            self._action_unsub = None
         self._active.clear()
         self._last_events.clear()
 

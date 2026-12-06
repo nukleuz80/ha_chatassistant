@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.56.0] - 2026-12-06
+
+### 📲 Doorbell: push to phones
+* Every doorbell profile can now notify phones with the Companion app. The push arrives even when the app is closed or no Home Assistant page is open, which is exactly when the overlay cannot appear.
+* It shows the event picture, the live camera on a long press, and is time-sensitive on iPhone so it gets through Focus modes. "View" opens Home Assistant, where the overlay is still running.
+* An optional "Open door" button needs a door opener script, asks to unlock the phone first and only works while it rings (at most 3 minutes). Off by default.
+* Set it under ChatAssistant → Configure → Doorbell → profile: "Push to phones".
+
+---
+
 ## [2.55.2] - 2026-12-06
 
 ### 🧭 Your own "chatassistant" dashboard stays in the sidebar

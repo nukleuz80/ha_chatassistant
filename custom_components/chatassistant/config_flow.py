@@ -612,6 +612,10 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                         user_input.get("target_stations") or model.target_stations
                     ),
                 },
+                "push": {
+                    "targets": list(user_input.get("notify_targets") or []),
+                    "unlock": bool(user_input.get("notify_unlock", False)),
+                },
             }
             candidate = DoorbellProfile.from_dict(updated)
             if candidate.enabled and not candidate.valid:
@@ -703,6 +707,31 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                     mode=SelectSelectorMode.LIST,
                 )
             )
+        push_options = sorted(
+            {
+                *(
+                    service
+                    for service in self.hass.services.async_services_for_domain(
+                        "notify"
+                    )
+                    if service.startswith("mobile_app_")
+                ),
+                *model.notify_targets,
+            }
+        )
+        if push_options:
+            schema_fields[
+                vol.Optional("notify_targets", default=list(model.notify_targets))
+            ] = SelectSelector(
+                SelectSelectorConfig(
+                    options=push_options,
+                    multiple=True,
+                    mode=SelectSelectorMode.DROPDOWN,
+                )
+            )
+            schema_fields[
+                vol.Optional("notify_unlock", default=model.notify_unlock)
+            ] = bool
         if any(str(item.get("id")) == model.id for item in raw_profiles):
             schema_fields[vol.Optional("delete", default=False)] = bool
         return self.async_show_form(

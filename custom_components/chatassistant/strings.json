@@ -85,7 +85,9 @@
           "unlock_script": "Unlock script (optional)",
           "timeout_s": "Close overlay after",
           "target_stations": "Only these stations (empty = all open stations)",
-          "delete": "Delete this profile"
+          "delete": "Delete this profile",
+          "notify_targets": "Push to phones (Companion app)",
+          "notify_unlock": "\"Open door\" button in the push"
         },
         "data_description": {
           "trigger_entity": "Prefer an event entity. Binary sensors work when they change to the selected ring state.",
@@ -96,7 +98,9 @@
           "prepare_script": "Optional alternative to a built-in provider adapter. It may wake the stream but must not open a lock.",
           "unlock_script": "Only a dashboard-safe script. It must own impulse duration, safety checks and audit notifications.",
           "target_stations": "Leave empty to reach every currently connected local station.",
-          "delete": "The profile is removed; the camera and integration remain untouched."
+          "delete": "The profile is removed; the camera and integration remain untouched.",
+          "notify_targets": "Arrives even when no HA page is open: event picture, live camera on long press, time-sensitive.",
+          "notify_unlock": "Needs the door opener script. The phone asks to unlock first; works only while it rings (max. 3 minutes)."
         }
       },
       "remote": {
