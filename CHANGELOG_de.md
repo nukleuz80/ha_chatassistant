@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.57.0] - 2026-12-06
+
+### 🔊 Messenger: Vorlesen
+* Neuer Knopf **„Ungelesene vorlesen“** oben in jedem Messenger-Reiter: ChatAssistant liest alle ungelesenen Chats nacheinander vor („Burak, drei neue Nachrichten: …“). Stummgeschaltete Chats werden übersprungen. Jeder Chat mit ungelesenen Nachrichten hat zusätzlich einen eigenen 🔊 in der Chatliste.
+* Lange Nachrichten werden in der Sammel-Ansage nur angelesen („… lange Nachricht, einzeln anhören“). Jede empfangene Nachricht hat einen 🔊, der sie komplett vorliest, lange Texte abschnittsweise. Sprachnachrichten werden über ihre Abschrift gelesen, Fotos, Dokumente und Links kurz genannt.
+* Eine Leiste zeigt, was gerade gelesen wird, mit Pause, nächster Chat und Stopp. Ein fertig vorgelesener Chat gilt als gelesen. Ohne Lesebestätigung geht dabei weiterhin nichts an den Absender.
+* Die Stimme ist Home Assistants eigene Sprachausgabe, zuerst Home Assistant Cloud (Nabu Casa), sonst der erste eingerichtete TTS-Dienst. Abgespielt wird auf dem Gerät, gespeichert wird nichts.
+
+---
+
 ## [2.56.1] - 2026-12-06
 
 ### 💬 Messenger: gelesene Chats bleiben gelesen, Chat öffnet am Ende

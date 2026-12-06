@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.57.0] - 2026-12-06
+
+### 🔊 Messengers: read aloud
+* New **"Read unread aloud"** button at the top of every messenger tab: ChatAssistant reads all unread chats one after another ("Burak, three new messages: …"). Muted chats are skipped. Every chat with unread messages also gets its own 🔊 in the chat list.
+* Long messages are only started in the round-up ("… long message, listen separately"). Every received message has a 🔊 that reads it completely, long texts in parts. Voice messages are read from their transcript; photos, documents and links are named briefly.
+* A bar shows what is being read, with pause, next chat and stop. A chat that has been read out counts as read. Without read receipts nothing reaches the sender.
+* The voice is Home Assistant's own text-to-speech: Home Assistant Cloud (Nabu Casa) first, otherwise the first TTS service set up. It plays on your device and nothing is stored.
+
+---
+
 ## [2.56.1] - 2026-12-06
 
 ### 💬 Messengers: read chats stay read, chats open at the end

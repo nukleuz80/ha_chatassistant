@@ -76,3 +76,17 @@ def test_messenger_opens_at_newest_message() -> None:
     assert "this._messengerEl.showLatest()" in card
     assert "connectedCallback() {\n    this._restoring = true;" in card
     assert "if (this._restoring || !msgs.isConnected) return;" in card
+
+
+def test_messenger_reads_aloud_with_ha_tts() -> None:
+    """Read aloud uses HA TTS (cloud first), skips muted chats, marks read (v2.57.0)."""
+    card = (
+        Path(__file__).parents[2]
+        / "custom_components/chatassistant/cards/chatassistant-card.js"
+    ).read_text(encoding="utf-8")
+    assert "if (states['tts.home_assistant_cloud']) return 'tts.home_assistant_cloud';" in card
+    assert "callApi('POST', 'tts_get_url', body)" in card
+    assert "c.unread > 0 && !c.muted" in card
+    assert "chatItems[chatItems.length - 1].done = () => this._markRead(chat);" in card
+    assert 'class="icon-btn read-unread"' in card
+    assert "speak-btn" in card

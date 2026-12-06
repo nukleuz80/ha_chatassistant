@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.56.1
+ * Version: 2.57.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.56.1';
+const CA_VERSION = '2.57.0';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Version notice between connection partners (v2.49.0); keep in step with
@@ -16012,6 +16012,167 @@ function caMsgFileIcon(m) {
   return 'mdi:file-outline';
 }
 
+// ---- Read aloud (v2.57.0) ----------------------------------------------
+// Messages are spoken with Home Assistant's own text-to-speech (Nabu Casa
+// first). Nothing is stored; text goes only to the chosen TTS engine.
+const CA_READ_LONG = 300;
+const CA_READ_CHUNK = 400;
+const CA_READ_SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+
+function caReadEngine(hass) {
+  const states = (hass && hass.states) || {};
+  if (states['tts.home_assistant_cloud']) return 'tts.home_assistant_cloud';
+  return Object.keys(states).find((id) => id.startsWith('tts.')) || '';
+}
+
+function caReadLanguage(hass) {
+  const lang = String((hass && ((hass.locale && hass.locale.language) || hass.language)) || 'de');
+  if (lang.includes('-')) return lang;
+  return { de: 'de-DE', en: 'en-US', fr: 'fr-FR', it: 'it-IT', es: 'es-ES', nl: 'nl-NL' }[lang] || '';
+}
+
+function caReadClean(text) {
+  return String(text || '')
+    .replace(/https?:\/\/\S+/g, 'Link')
+    .replace(/[*_~`]+/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+// Split at sentence ends so pause/next stay responsive in long messages
+function caReadChunks(text, max = CA_READ_CHUNK) {
+  const out = [];
+  let rest = text;
+  while (rest.length > max) {
+    let cut = Math.max(rest.lastIndexOf('. ', max), rest.lastIndexOf('! ', max), rest.lastIndexOf('? ', max));
+    if (cut < max / 3) cut = rest.lastIndexOf(' ', max);
+    if (cut < max / 3) cut = max;
+    out.push(rest.slice(0, cut + 1).trim());
+    rest = rest.slice(cut + 1).trim();
+  }
+  if (rest) out.push(rest);
+  return out;
+}
+
+function caReadDescribe(m, short) {
+  const media = { photo: 'Foto', video: 'Video', voice: 'Sprachnachricht', audio: 'Audio', document: 'Dokument', sticker: 'Sticker' }[m.media] || (m.media ? 'Anhang' : '');
+  let text = caReadClean(m.text || (typeof m.transcript === 'string' ? m.transcript : ''));
+  if (m.media === 'document' && m.file && m.file.name) text = `${m.file.name}${text ? `. ${text}` : ''}`;
+  if (short && text.length > CA_READ_LONG) {
+    const cut = text.lastIndexOf(' ', 200);
+    text = `${text.slice(0, cut > 80 ? cut : 200)} … lange Nachricht, einzeln anhören.`;
+  }
+  if (media && text) return `${media}: ${text}`;
+  return media || text;
+}
+
+class CaReader {
+  constructor(onChange) {
+    this._onChange = onChange;
+    this._audio = new Audio();
+    this._audio.preload = 'auto';
+    this._audio.addEventListener('ended', () => this._next());
+    this._audio.addEventListener('error', () => { if (this.active && !this._unlocking) this._next(); });
+    this._queue = [];
+    this._urls = new Map();
+    this.active = false;
+    this.paused = false;
+    this.label = '';
+    this._run = 0;
+  }
+
+  // Must run inside the click: iOS only allows sound started by a tap
+  unlock() {
+    this._unlocking = true;
+    this._audio.src = CA_READ_SILENT;
+    const done = () => { this._unlocking = false; };
+    const p = this._audio.play();
+    if (p && p.then) p.then(done, done); else done();
+  }
+
+  start(hass, items) {
+    this.stop(false);
+    this._hass = hass;
+    this._engine = caReadEngine(hass);
+    if (!this._engine) throw new Error('Keine Sprachausgabe (TTS) in Home Assistant eingerichtet.');
+    this._language = caReadLanguage(hass);
+    this._queue = items.filter((it) => it && it.text);
+    this._run += 1;
+    this.active = this._queue.length > 0;
+    this.paused = false;
+    this._next(true);
+  }
+
+  async _url(text) {
+    if (this._urls.has(text)) return this._urls.get(text);
+    const body = { engine_id: this._engine, message: text };
+    if (this._language) body.language = this._language;
+    const p = this._hass.callApi('POST', 'tts_get_url', body).then((res) => res.path || res.url);
+    this._urls.set(text, p);
+    p.catch(() => this._urls.delete(text));
+    return p;
+  }
+
+  async _next(first = false) {
+    if (!first && this._current && typeof this._current.done === 'function') this._current.done();
+    const run = this._run;
+    const item = this._queue.shift();
+    this._current = item || null;
+    if (!item) { this.stop(); return; }
+    this.label = item.label || this.label;
+    this._changed();
+    if (this._queue[0]) this._url(this._queue[0].text).catch(() => {});
+    try {
+      const url = await this._url(item.text);
+      if (run !== this._run) return;
+      this._audio.src = url;
+      if (!this.paused) await this._audio.play();
+    } catch (err) {
+      if (run !== this._run) return;
+      if (typeof this._onChange === 'function') this._onChange(this, (err && err.message) || 'Vorlesen ging nicht.');
+      this.stop();
+    }
+  }
+
+  togglePause() {
+    if (!this.active) return;
+    this.paused = !this.paused;
+    if (this.paused) this._audio.pause(); else this._audio.play().catch(() => {});
+    this._changed();
+  }
+
+  // Skip the rest of the current chat (items share a group)
+  skipGroup() {
+    if (!this.active) return;
+    const group = this._current && this._current.group;
+    if (this._current && typeof this._current.done === 'function') this._current.done();
+    this._current = null;
+    while (group && this._queue[0] && this._queue[0].group === group) {
+      const it = this._queue.shift();
+      if (typeof it.done === 'function') it.done();
+    }
+    this._audio.pause();
+    this.paused = false;
+    this._next(true);
+  }
+
+  stop(notify = true) {
+    this._run += 1;
+    this._queue = [];
+    this._current = null;
+    this.active = false;
+    this.paused = false;
+    this.label = '';
+    try { this._audio.pause(); } catch (err) { /* nothing playing */ }
+    this._urls.clear();
+    if (notify) this._changed();
+  }
+
+  _changed() {
+    if (typeof this._onChange === 'function') this._onChange(this, null);
+  }
+}
+
 class ChatAssistantMessenger extends HTMLElement {
   constructor() {
     super();
@@ -16042,6 +16203,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._jumped = false;
     this._stick = true;
     this._savedTop = 0;
+    this._reader = new CaReader((reader, error) => this._renderReader(error));
     this._restoring = false;
     this._search = null;
     this._gallery = null;
@@ -16111,6 +16273,7 @@ class ChatAssistantMessenger extends HTMLElement {
       this._hass.connection.removeEventListener('ready', this._onReady);
     }
     document.removeEventListener('visibilitychange', this._onVisibility);
+    if (this._reader) this._reader.stop(false);
     clearInterval(this._qrTimer);
     this._qrTimer = null;
     this._stopRec(true);
@@ -16288,6 +16451,95 @@ class ChatAssistantMessenger extends HTMLElement {
     this._messages.push(msg);
     this._messages.sort((a, b) => this._msgSort(a) - this._msgSort(b));
     this._renderMessages(false);
+  }
+
+  // ---- read aloud (v2.57.0) ----
+
+  _unreadToRead() {
+    const mine = this._only ? this._chats.filter((c) => c.module === this._only) : this._chats;
+    return mine.filter((c) => c.unread > 0 && !c.muted && !String(c.id || '').startsWith('import_'));
+  }
+
+  async _readUnread(chats) {
+    if (!chats.length) return;
+    this._reader.unlock();
+    this._readingChat = null;
+    const items = [];
+    if (chats.length > 1) {
+      items.push({ text: `${chats.length} ungelesene Chats.`, label: 'Ungelesene Chats' });
+    }
+    for (const chat of chats) {
+      let messages = [];
+      try {
+        const res = await this._hass.callWS({
+          type: 'chatassistant/messenger/messages', module: chat.module, chat_id: String(chat.id),
+          limit: Math.min(Math.max(chat.unread || 1, 1), 30),
+        });
+        messages = (res.messages || []).filter((m) => !m.out).slice(-(chat.unread || 1));
+      } catch (err) {
+        continue;
+      }
+      if (!messages.length) continue;
+      const key = this._chatKey(chat.module, chat.id);
+      const n = messages.length;
+      const label = chat.name || 'Unbekannt';
+      const group = chat.kind === 'group';
+      const chatItems = [{ text: `${label}, ${n === 1 ? 'eine neue Nachricht' : `${n} neue Nachrichten`}.`, label, group: key, start: key }];
+      for (const m of messages) {
+        const body = caReadDescribe(m, true);
+        if (!body) continue;
+        chatItems.push({ text: group && m.sender ? `${m.sender}: ${body}` : body, label, group: key });
+      }
+      chatItems[chatItems.length - 1].done = () => this._markRead(chat);
+      items.push(...chatItems);
+    }
+    if (items.length > 1) items.push({ text: 'Das waren alle ungelesenen Nachrichten.', label: 'Fertig' });
+    this._startReader(items);
+  }
+
+  _readMessage(m) {
+    if (!m) return;
+    this._reader.unlock();
+    const body = caReadDescribe(m, false);
+    if (!body) return;
+    const sender = this._open && this._open.kind === 'group' && m.sender ? `${m.sender}: ` : '';
+    const label = (this._open && this._open.name) || 'Nachricht';
+    const items = caReadChunks(sender + body).map((text) => ({ text, label, msg: String(m.id) }));
+    this._startReader(items);
+  }
+
+  _startReader(items) {
+    try {
+      this._reader.start(this._hass, items.map((it) => {
+        const done = it.done;
+        return { ...it, done: () => { if (done) done(); } };
+      }));
+    } catch (err) {
+      this._toast(err.message);
+    }
+  }
+
+  _renderReader(error) {
+    if (error) this._toast(`Vorlesen ging nicht: ${error}`);
+    const r = this._reader;
+    const bar = this.shadowRoot.querySelector('.reader-bar');
+    if (!bar) return;
+    bar.hidden = !r.active;
+    bar.querySelector('.reader-label').textContent = r.label;
+    const pause = bar.querySelector('[data-read="pause"]');
+    pause.setAttribute('aria-label', r.paused ? 'Weiter' : 'Pause');
+    pause.innerHTML = `<ha-icon icon="mdi:${r.paused ? 'play' : 'pause'}"></ha-icon>`;
+    const cur = r._current;
+    const chatKey = r.active && cur && cur.group ? cur.group : null;
+    if (chatKey !== this._readingChat) {
+      this._readingChat = chatKey;
+      this._renderList();
+    }
+    this.shadowRoot.querySelectorAll('.msg.reading').forEach((el) => el.classList.remove('reading'));
+    if (r.active && cur && cur.msg) {
+      const el = this.shadowRoot.querySelector(`.msg[data-id="${CSS.escape(cur.msg)}"]`);
+      if (el) el.classList.add('reading');
+    }
   }
 
   async _markRead(chat) {
@@ -17329,10 +17581,22 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg { position: relative; }
         .msg.flash { animation: ca-flash 1.6s ease-out; }
         @keyframes ca-flash { 0%, 40% { box-shadow: 0 0 0 3px var(--primary-color); } 100% { box-shadow: 0 1px 1px rgba(0,0,0,.12); } }
+        .reader-bar { position: absolute; z-index: 6; left: 50%; bottom: 76px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px;
+          max-width: calc(100% - 24px); padding: 2px 4px 2px 12px; border-radius: 999px; background: var(--primary-color); color: var(--text-primary-color, #fff);
+          box-shadow: 0 4px 14px rgba(0,0,0,.3); font-size: var(--ca-fs-sm); }
+        .reader-bar[hidden] { display: none; }
+        .reader-bar > ha-icon { --mdc-icon-size: 18px; flex: none; }
+        .reader-label { padding: 0 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+        .reader-bar .icon-btn { min-width: 40px; min-height: 40px; color: inherit; }
+        .chat .read-chat { flex: none; align-self: center; min-width: 40px; min-height: 40px; color: var(--secondary-text-color); }
+        .chat.reading { box-shadow: inset 3px 0 0 var(--primary-color); }
+        .msg .reply-btn.speak-btn { top: 36px; }
+        .msg.reading { box-shadow: 0 0 0 2px var(--primary-color); }
         .msg .reply-btn { position: absolute; top: 2px; width: 30px; height: 30px; border: none; border-radius: 50%; cursor: pointer; font-size: var(--ca-fs-sm);
           background: var(--card-background-color, #2a2a2a); color: var(--secondary-text-color); box-shadow: 0 1px 3px rgba(0,0,0,.25); opacity: 0; transition: opacity .15s; }
         .msg:not(.out) .reply-btn { right: -36px; }
         .msg.out .reply-btn { left: -36px; }
+        .msg.out .speak-btn { display: none; }
         .msg:hover .reply-btn, .msg:focus-within .reply-btn { opacity: 1; }
         @media (pointer: coarse) { .msg .reply-btn { opacity: .55; } }
         .quote { margin: 2px 0 4px; padding: 4px 8px; border-left: 3px solid var(--primary-color); border-radius: var(--ca-r-sm); background: rgba(127,127,127,.14);
@@ -17449,10 +17713,18 @@ class ChatAssistantMessenger extends HTMLElement {
         .arch-snip { font-size: var(--ca-fs-sm); color: var(--primary-text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       </style>
       <div class="wrap" data-mode="list">
+        <div class="reader-bar" hidden role="status" aria-live="polite">
+          <ha-icon icon="mdi:account-voice"></ha-icon>
+          <span class="reader-label"></span>
+          <button type="button" class="icon-btn" data-read="pause" aria-label="Pause"><ha-icon icon="mdi:pause"></ha-icon></button>
+          <button type="button" class="icon-btn" data-read="next" title="Nächster Chat" aria-label="Nächster Chat"><ha-icon icon="mdi:skip-next"></ha-icon></button>
+          <button type="button" class="icon-btn" data-read="stop" aria-label="Vorlesen beenden"><ha-icon icon="mdi:stop"></ha-icon></button>
+        </div>
         <section class="list-pane">
           <div class="list-head">
             <input class="search" type="search" placeholder="Chats durchsuchen" aria-label="Chats durchsuchen">
             <button class="icon-btn new-chat" title="Neuer Chat" aria-label="Neuer Chat" hidden><ha-icon icon="mdi:message-plus-outline"></ha-icon></button>
+            <button class="icon-btn read-unread" title="Ungelesene vorlesen" aria-label="Ungelesene vorlesen" hidden><ha-icon icon="mdi:account-voice"></ha-icon></button>
             <button class="icon-btn archive-btn" title="Nachrichtenarchiv &amp; WhatsApp-Import" aria-label="Nachrichtenarchiv"><ha-icon icon="mdi:database-search-outline"></ha-icon></button>
             <button class="icon-btn refresh" title="Neu laden" aria-label="Neu laden"><ha-icon icon="mdi:refresh"></ha-icon></button>
           </div>
@@ -17563,7 +17835,23 @@ class ChatAssistantMessenger extends HTMLElement {
     });
     root.querySelector('.refresh').addEventListener('click', () => this._reload());
     root.querySelector('.new-chat').addEventListener('click', () => this._newChat());
+    root.querySelector('.read-unread').addEventListener('click', () => this._readUnread(this._unreadToRead()));
+    root.querySelector('.reader-bar').addEventListener('click', (ev) => {
+      const btn = ev.target.closest('[data-read]');
+      if (!btn) return;
+      if (btn.dataset.read === 'pause') this._reader.togglePause();
+      else if (btn.dataset.read === 'next') this._reader.skipGroup();
+      else this._reader.stop();
+    });
     root.querySelector('.chat-list').addEventListener('click', (ev) => {
+      const readBtn = ev.target.closest('.read-chat');
+      if (readBtn) {
+        ev.stopPropagation();
+        const r = readBtn.closest('.chat');
+        const chat = this._findChat(r.dataset.module, r.dataset.id);
+        if (chat) this._readUnread([chat]);
+        return;
+      }
       const row = ev.target.closest('.chat');
       if (row) this._openChat(row.dataset.module, row.dataset.id);
     });
@@ -17631,6 +17919,8 @@ class ChatAssistantMessenger extends HTMLElement {
     msgs.addEventListener('click', (ev) => {
       const img = ev.target.closest('img.photo');
       if (img && img.src) { window.open(img.src, '_blank', 'noopener'); return; }
+      const speakBtn = ev.target.closest('.speak-btn');
+      if (speakBtn) { this._readMessage(this._msgById(speakBtn.closest('.msg').dataset.id)); return; }
       const replyBtn = ev.target.closest('.reply-btn');
       if (replyBtn) { this._setReply(this._msgById(replyBtn.closest('.msg').dataset.id)); return; }
       const quote = ev.target.closest('.quote');
@@ -17728,6 +18018,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._syncQr();
     root.querySelector('.status').innerHTML = this._statusHtml();
     const list = root.querySelector('.chat-list');
+    root.querySelector('.read-unread').hidden = !this._unreadToRead().length;
     const mine = this._only ? this._chats.filter((c) => c.module === this._only) : this._chats;
     const chats = this._filter
       ? mine.filter((c) => (c.name || '').toLowerCase().includes(this._filter))
@@ -17740,10 +18031,11 @@ class ChatAssistantMessenger extends HTMLElement {
     }
     list.innerHTML = chats.map((c) => {
       const active = this._open && this._chatKey(c.module, c.id) === this._chatKey(this._open.module, this._open.id);
+      const reading = this._readingChat === this._chatKey(c.module, c.id);
       const unread = c.unread || 0;
       const prefix = c.last_out ? 'Du: ' : '';
       return `
-        <div class="chat ${active ? 'active' : ''}" data-module="${caEscape(c.module)}" data-id="${caEscape(c.id)}" role="button" tabindex="0">
+        <div class="chat ${active ? 'active' : ''} ${reading ? 'reading' : ''}" data-module="${caEscape(c.module)}" data-id="${caEscape(c.id)}" role="button" tabindex="0">
           <div class="avatar" style="background:${caMsgAvatarColor(c.name)}">${caEscape(caMsgInitials(c.name))}${this._moduleBadge(c.module)}</div>
           <div class="chat-main">
             <div class="row">
@@ -17755,6 +18047,7 @@ class ChatAssistantMessenger extends HTMLElement {
               ${unread ? `<span class="count ${c.muted ? 'muted' : ''}">${unread > 999 ? '999+' : unread}</span>` : ''}
             </div>
           </div>
+          ${unread && !String(c.id || '').startsWith('import_') ? `<button type="button" class="icon-btn read-chat" title="Vorlesen" aria-label="${caEscape(`${c.name || 'Chat'} vorlesen`)}"><ha-icon icon="mdi:volume-high"></ha-icon></button>` : ''}
         </div>`;
     }).join('');
   }
@@ -17980,6 +18273,7 @@ class ChatAssistantMessenger extends HTMLElement {
           ${preview}
           <span class="meta">${caEscape(caMsgTime(m.ts, false))}${ticks}</span>
           ${canReply ? '<button type="button" class="reply-btn" title="Antworten" aria-label="Antworten"><ha-icon icon="mdi:reply"></ha-icon></button>' : ''}
+          ${!m.out && caReadDescribe(m, false) ? '<button type="button" class="reply-btn speak-btn" title="Vorlesen" aria-label="Vorlesen"><ha-icon icon="mdi:volume-high"></ha-icon></button>' : ''}
         </div>`);
     }
     box.innerHTML = parts.join('') || '<div class="empty">Noch keine Nachrichten.</div>';
