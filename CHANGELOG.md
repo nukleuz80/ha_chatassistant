@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.59.0] - 2026-12-06
+
+### 📶 Calls survive switching between Wi-Fi and mobile data
+* When the connection breaks because the phone leaves or rejoins the Wi-Fi, the card negotiates a new path over the new network (ICE restart) instead of hanging up. This covers one-to-one calls, the house conference, friends as guests and room calls.
+* Meanwhile "Reconnecting …" is shown. The call only ends after 30 seconds without success (before: at once or after 8 seconds).
+* In-house calls still start without STUN/TURN; when reconnecting the card adds the configured servers so the phone gets through from mobile data (not in privacy mode "local only").
+* Home Assistant now keeps a running call open for 30 instead of 5 seconds while the phone reconnects, and delivers signals that arrived in between afterwards.
+* Friends and remote homes need v2.59.0 as well for reconnecting; with older versions the call still ends after 30 seconds.
+
+---
+
 ## [2.58.5] - 2026-12-06
 
 ### 📱 House conference and broadcast with icons on phones

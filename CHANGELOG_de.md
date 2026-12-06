@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.59.0] - 2026-12-06
+
+### 📶 Anrufe überstehen den Wechsel zwischen WLAN und Mobilnetz
+* Reißt die Verbindung ab, weil das Handy das WLAN verlässt oder zurückkommt, handelt die Karte über das neue Netz einen neuen Weg aus (ICE-Restart), statt aufzulegen. Das gilt für Einzelgespräche, die Hauskonferenz, Freunde als Gäste und Raum-Anrufe.
+* Währenddessen erscheint „Verbindung wird wiederhergestellt …“. Aufgelegt wird erst, wenn 30 Sekunden lang nichts klappt (vorher sofort bzw. nach 8 Sekunden).
+* Hausinterne Gespräche starten weiter ohne STUN/TURN; beim Neuaufbau nimmt die Karte die eingestellten Server dazu, damit das Handy auch aus dem Mobilnetz durchkommt (nicht im Datenschutzmodus „nur lokal“).
+* Home Assistant hält einen laufenden Anruf jetzt 30 statt 5 Sekunden offen, während das Handy neu verbindet, und reicht in der Zeit eingegangene Signale danach nach.
+* Freunde und entfernte Häuser brauchen für den Neuaufbau ebenfalls v2.59.0; mit älteren Versionen bleibt es beim Auflegen nach 30 Sekunden.
+
+---
+
 ## [2.58.5] - 2026-12-06
 
 ### 📱 Hauskonferenz und Rundruf mit Symbol auf dem Handy

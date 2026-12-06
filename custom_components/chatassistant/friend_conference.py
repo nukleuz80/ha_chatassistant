@@ -37,7 +37,8 @@ SEP = "~"
 _STATION_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,80}$")
 # A guest as seen by the other guests of the same host: g-<friend id>-<station>
 _ALIAS_RE = re.compile(r"^g-([0-9a-f]{8})-([A-Za-z0-9_.:-]{1,64})$")
-_KINDS = ("offer", "answer", "ice")
+# renego: ICE restart after a network switch (v2.59.0)
+_KINDS = ("offer", "answer", "ice", "renego")
 # An SDP is a few kilobytes, a candidate a few hundred bytes
 _MAX_SDP = 32_000
 _MAX_CANDIDATE = 2_000
@@ -562,6 +563,15 @@ class FriendConference:
                 "sdp": sdp,
                 "is_conference": True,
                 "conference_id": conf,
+            }
+        elif kind == "renego":
+            sdp = data.get("sdp")
+            if not isinstance(sdp, dict) or sdp.get("type") not in ("offer", "answer"):
+                return {"status": "invalid"}
+            event = {
+                "event_type": "renegotiate",
+                "sender_id": vid,
+                "sdp": {"type": sdp["type"], "sdp": str(sdp.get("sdp") or "")},
             }
         elif kind == "answer":
             sdp = data.get("sdp")

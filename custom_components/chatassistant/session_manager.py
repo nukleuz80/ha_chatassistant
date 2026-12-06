@@ -181,7 +181,14 @@ TRANSCRIPT_ACTIONS: dict[str, str] = {
     "translate": "Übersetze das folgende Gespräch vollständig ins Englische.",
 }
 REMOTE_PARTNER_ID = f"{REMOTE_STATION_PREFIX}partner"
-DISCONNECT_GRACE_SECONDS = 5.0
+# A phone switching from Wi-Fi to mobile data needs well over 5 s to reach
+# Home Assistant again; the call waits this long for it (v2.59.0)
+DISCONNECT_GRACE_SECONDS = 30.0
+# Events for a station that is reconnecting are held this long (v2.59.0)
+HELD_EVENT_SECONDS = 60.0
+HELD_EVENT_MAX = 200
+_RENEGOTIATE_TYPES = ("offer", "answer")
+_RENEGOTIATE_MAX_SDP = 32_000
 _MEDIA_LOG_LABEL = {
     "voice": "🎤 Sprachnachricht",
     "video": "🎬 Video",
@@ -270,6 +277,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self._poll_partner_online = True
         self._ring_timers: dict[str, CALLBACK_TYPE] = {}
         self._disconnect_timers: dict[str, CALLBACK_TYPE] = {}
+        # Signaling events kept while a station reconnects mid-call (v2.59.0)
+        self._held_events: dict[str, list[tuple[float, dict[str, Any]]]] = {}
         self._asymmetric_poll_task: asyncio.Task | None = None
         self.doorbells = DoorbellManager(hass, self._deliver_doorbell)
 
@@ -985,6 +994,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             self.presence.set_station(station_id, PRESENCE_DND)
         eff = self.presence.effective(station_id)
         effective_dnd = dnd or eff == PRESENCE_DND
+        self._held_events.pop(station_id, None)
         station = StationInfo(
             station_id=station_id,
             name=name,
@@ -1053,6 +1063,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             if station.current_peer_id:
                 self.end_call(station_id, reason="peer_disconnected")
             del self._stations[station_id]
+            self._held_events.pop(station_id, None)
             _LOGGER.debug("Station unregistered: %s", station_id)
             self.broadcast_station_list()
 
@@ -1279,6 +1290,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     "stations": self.list_stations(self._stations[station_id].user_id),
                 },
             )
+            cutoff = time.time() - HELD_EVENT_SECONDS
+            for at, event in self._held_events.pop(station_id, []):
+                if at >= cutoff:
+                    self.send_to_station(station_id, event)
 
     def get_station(self, station_id: str) -> StationInfo | None:
         """Retrieve station info by ID."""
@@ -1317,10 +1332,16 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
     def send_to_station(self, station_id: str, event_data: dict[str, Any]) -> bool:
         """Deliver a signaling event directly to a local station's WebSocket."""
         station = self._stations.get(station_id)
-        if not station or station.is_remote or station.subscription_id is None:
+        if not station or station.is_remote:
             return False
-        if station.connection is None:
-            return False
+        if station.subscription_id is None or station.connection is None:
+            # Reconnecting mid-call (network switch): keep it for the resume
+            if station.current_peer_id is None and station.conference_id is None:
+                return False
+            held = self._held_events.setdefault(station_id, [])
+            held.append((time.time(), event_data))
+            del held[:-HELD_EVENT_MAX]
+            return True
         station.connection.send_message(
             websocket_api.event_message(station.subscription_id, event_data)
         )
@@ -2464,6 +2485,55 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 },
             )
 
+    def forward_renegotiate(
+        self, sender_id: str, target_id: str, sdp: dict[str, Any]
+    ) -> bool:
+        """Pass an ICE-restart offer or answer to the partner of a running call.
+
+        Phones that switch between Wi-Fi and mobile data get a new address;
+        the media connection is then negotiated again instead of ending the
+        call (v2.59.0). Only partners of the same call or conference.
+        """
+        if (
+            sdp.get("type") not in _RENEGOTIATE_TYPES
+            or not isinstance(sdp.get("sdp"), str)
+            or len(sdp["sdp"]) > _RENEGOTIATE_MAX_SDP
+        ):
+            return False
+        clean = {"type": sdp["type"], "sdp": sdp["sdp"]}
+        sender = self.get_station(sender_id)
+        if sender is None or sender.is_remote:
+            return False
+        if is_virtual(target_id):
+            if sender.conference_id is None:
+                return False
+            return self.fconf.send_signal(sender_id, target_id, "renego", {"sdp": clean})
+        target = self.get_station(target_id)
+        if target is None:
+            return False
+        same_conf = (
+            sender.conference_id is not None
+            and sender.conference_id == target.conference_id
+        )
+        in_call = sender.current_peer_id == target_id or (
+            target.current_peer_id == sender_id
+        )
+        if not (same_conf or in_call):
+            return False
+        if target.is_remote:
+            self.hass.async_create_task(
+                self.async_send_to_remote(
+                    "renegotiate",
+                    {"sender_id": sender_id, "sdp": clean},
+                    target_url=target.remote_url,
+                )
+            )
+            return True
+        return self.send_to_station(
+            target_id,
+            {"event_type": "renegotiate", "sender_id": sender_id, "sdp": clean},
+        )
+
     def can_direct_chat(self, sender_id: str, target_id: str) -> bool:
         """Return whether two known stations may chat without a call."""
         sender = self.get_station(sender_id)
@@ -3155,6 +3225,27 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
 
             self.broadcast_station_list()
             return {"status": "rejected"}
+
+        if action == "renegotiate":
+            sdp = data.get("sdp")
+            if (
+                not isinstance(sdp, dict)
+                or sdp.get("type") not in _RENEGOTIATE_TYPES
+                or not isinstance(sdp.get("sdp"), str)
+                or len(sdp["sdp"]) > _RENEGOTIATE_MAX_SDP
+            ):
+                return {"status": "invalid"}
+            for station in self._stations.values():
+                if not station.is_remote and station.current_peer_id == rid:
+                    self.send_to_station(
+                        station.station_id,
+                        {
+                            "event_type": "renegotiate",
+                            "sender_id": rid,
+                            "sdp": {"type": sdp["type"], "sdp": sdp["sdp"]},
+                        },
+                    )
+            return {"status": "ok"}
 
         if action == "call_end":
             reason = data.get("reason", "hangup")

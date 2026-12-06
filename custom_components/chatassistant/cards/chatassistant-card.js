@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.58.5
+ * Version: 2.59.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.58.5';
+const CA_VERSION = '2.59.0';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Version notice between connection partners (v2.49.0); keep in step with
@@ -1229,6 +1229,12 @@ class SignalingClient {
 
       this._subscribed = true;
       this._retryDelay = 0;
+      if (this._registeredOnce && this._hasActiveSession && this._hasActiveSession()) {
+        // Back after a lost connection mid-call: the network probably
+        // changed, so the media path is negotiated again (v2.59.0)
+        this._onEvent({ event_type: 'signaling_resumed' });
+      }
+      this._registeredOnce = true;
       if (!this._onReady) {
         this._connection = this._hass.connection;
         this._onReady = () => {
@@ -1365,6 +1371,15 @@ class SignalingClient {
       sender_id: this._stationId,
       target_id: targetId,
       candidate,
+    });
+  }
+
+  async sendRenegotiate(targetId, sdp) {
+    return this._hass.connection.sendMessagePromise({
+      type: 'chatassistant/renegotiate',
+      sender_id: this._stationId,
+      target_id: targetId,
+      sdp,
     });
   }
 
@@ -1577,7 +1592,7 @@ class RoomSignalingClient {
     }
     // The relay stamps the real sender into src: only the room partner may
     // ring, hang up or chat here (server notices like OPEN carry no src)
-    const SIGNALS = ['PING', 'PONG', 'CHATKEY', 'OFFER', 'ANSWER', 'CANDIDATE', 'BYE', 'REJECT', 'CHAT', 'TRANSCRIPTION', 'TX_CONSENT', 'MUTE', 'EXPIRE', 'LEAVE'];
+    const SIGNALS = ['PING', 'PONG', 'CHATKEY', 'OFFER', 'ANSWER', 'CANDIDATE', 'RENEGO', 'BYE', 'REJECT', 'CHAT', 'TRANSCRIPTION', 'TX_CONSENT', 'MUTE', 'EXPIRE', 'LEAVE'];
     if (SIGNALS.includes(msg.type) && msg.src !== this._partnerPeerId) return;
     if (msg.type === 'EXPIRE' || msg.type === 'LEAVE') {
       // EXPIRE: the server could not deliver to the partner; LEAVE: it left
@@ -1633,6 +1648,12 @@ class RoomSignalingClient {
       this._onEvent({
         event_type: 'ice_candidate',
         candidate: msg.payload && msg.payload.candidate,
+      });
+    } else if (msg.type === 'RENEGO') {
+      this._onEvent({
+        event_type: 'renegotiate',
+        sender_id: 'room_partner',
+        sdp: msg.payload && msg.payload.sdp,
       });
     } else if (msg.type === 'BYE') {
       this._onEvent({
@@ -2543,6 +2564,103 @@ class WebRTCManager {
     this._localOnly = false;
     // Candidates that arrive before the peer or its remote description exist
     this._pendingCandidates = [];
+    // ICE restart after a network switch (v2.59.0): offer/answer go out
+    // through onRenegotiate, onPeerState reports reconnecting/recovered
+    this.onRenegotiate = () => {};
+    this.onPeerState = () => {};
+    const onNet = () => this.restartAll();
+    window.addEventListener('online', onNet);
+    const conn = navigator.connection;
+    if (conn && conn.addEventListener) conn.addEventListener('change', onNet);
+  }
+
+  _peerById(peerId) {
+    let peer = this._peers.get(peerId);
+    let id = peerId;
+    if (!peer && this._peers.size === 1) [id, peer] = this._peers.entries().next().value;
+    return peer ? { id, peer } : null;
+  }
+
+  /**
+   * Calls between stations of the same home start without STUN/TURN (LAN
+   * only). A phone that leaves the Wi-Fi needs them for the new path, so
+   * a restart adds the configured servers (none in privacy mode "local").
+   */
+  _widenIce(pc) {
+    try {
+      const cfg = pc.getConfiguration();
+      if (cfg.iceServers && cfg.iceServers.length) return;
+      const servers = Array.isArray(this._iceServers) ? this._iceServers : [{ urls: 'stun:stun.cloudflare.com:3478' }];
+      if (servers.length) pc.setConfiguration({ ...cfg, iceServers: servers });
+    } catch (err) {
+      console.debug('[ChatAssistant] Could not add ICE servers:', err);
+    }
+  }
+
+  /** New ICE round over the current network; returns the offer or null. */
+  async restartIce(peerId) {
+    const found = this._peerById(peerId);
+    if (!found) return null;
+    const { peer } = found;
+    const pc = peer.pc;
+    if (pc.connectionState === 'closed' || pc.signalingState === 'closed') return null;
+    if (peer.restartAt && Date.now() - peer.restartAt < 3000) return null;
+    peer.restartAt = Date.now();
+    if (pc.signalingState === 'have-local-offer') {
+      // Last restart offer never got an answer (signaling was down too)
+      try { await pc.setLocalDescription({ type: 'rollback' }); } catch (e) { return null; }
+    } else if (pc.signalingState !== 'stable') {
+      return null;
+    }
+    this._widenIce(pc);
+    const offer = await pc.createOffer({ iceRestart: true });
+    await pc.setLocalDescription(offer);
+    return { type: offer.type, sdp: offer.sdp };
+  }
+
+  async _sendRestart(peerId) {
+    try {
+      const offer = await this.restartIce(peerId);
+      if (offer) this.onRenegotiate(peerId, offer);
+    } catch (err) {
+      console.warn('[ChatAssistant] ICE restart failed:', err);
+    }
+  }
+
+  /** Restart every open connection, e.g. after the network changed. */
+  restartAll() {
+    this._peers.forEach((peer, peerId) => {
+      if (peer.pc.connectionState !== 'closed' && peer.pc.remoteDescription) this._sendRestart(peerId);
+    });
+  }
+
+  /**
+   * Offer or answer of a renegotiation from the partner. The side that
+   * answered the call first gives way when both restart at once.
+   */
+  async applyRenegotiation(peerId, desc) {
+    const found = this._peerById(peerId);
+    if (!found || !desc || !desc.type) return null;
+    const { id, peer } = found;
+    const pc = peer.pc;
+    if (desc.type === 'answer') {
+      if (pc.signalingState === 'have-local-offer') {
+        await pc.setRemoteDescription(new RTCSessionDescription(desc));
+        this._flushCandidates(id);
+      }
+      return null;
+    }
+    if (desc.type !== 'offer') return null;
+    if (pc.signalingState !== 'stable') {
+      if (peer.offerer) return null; // our own restart wins
+      try { await pc.setLocalDescription({ type: 'rollback' }); } catch (e) { /* implicit rollback below */ }
+    }
+    this._widenIce(pc);
+    await pc.setRemoteDescription(new RTCSessionDescription(desc));
+    this._flushCandidates(id);
+    const answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
+    return { type: answer.type, sdp: answer.sdp };
   }
 
   _flushCandidates(peerId) {
@@ -2686,15 +2804,39 @@ class WebRTCManager {
         const info = this._peers.get(peerId);
         return !!info && info.pc === pc;
       };
-      if ((state === 'failed' || state === 'closed') && current()) {
+      if (!current()) return;
+      const broken = () => current() && pc.connectionState !== 'connected' && pc.connectionState !== 'closed';
+      if (state === 'closed') {
         this._onRemoteStreamEnded(peerId, 'failed');
-      } else if (state === 'disconnected') {
-        // Often only a short Wi-Fi hiccup that recovers by itself
+      } else if (state === 'connected') {
+        if (peerInfo.troubleSince) {
+          peerInfo.troubleSince = 0;
+          this.onPeerState(peerId, 'recovered');
+        }
+      } else if ((state === 'disconnected' || state === 'failed') && !peerInfo.troubleSince) {
+        // Network switch or Wi-Fi hiccup (v2.59.0): negotiate a new path
+        // over the current network and only give up after CA_RECONNECT_MS
+        peerInfo.troubleSince = Date.now();
+        this.onPeerState(peerId, 'reconnecting');
+        const since = peerInfo.troubleSince;
+        const attempt = () => {
+          if (!broken() || peerInfo.troubleSince !== since) return;
+          if (Date.now() - since >= CA_RECONNECT_MS) {
+            peerInfo.troubleSince = 0;
+            this._onRemoteStreamEnded(peerId, 'failed');
+            return;
+          }
+          this._sendRestart(peerId);
+          setTimeout(attempt, CA_RESTART_RETRY_MS);
+        };
+        // 'disconnected' often heals by itself within a moment
+        setTimeout(attempt, state === 'failed' ? 0 : 2000);
         setTimeout(() => {
-          if (current() && (pc.connectionState === 'disconnected' || pc.connectionState === 'failed')) {
+          if (broken() && peerInfo.troubleSince === since) {
+            peerInfo.troubleSince = 0;
             this._onRemoteStreamEnded(peerId, 'failed');
           }
-        }, 8000);
+        }, CA_RECONNECT_MS);
       }
     };
 
@@ -2729,6 +2871,7 @@ class WebRTCManager {
       peer.pc.addTransceiver('audio', { direction: 'recvonly' });
       if (this._callMode !== 'audio') peer.pc.addTransceiver('video', { direction: 'recvonly' });
     }
+    if (peer.offerer === undefined) peer.offerer = true;
     const offer = await peer.pc.createOffer();
     await peer.pc.setLocalDescription(offer);
     return { type: offer.type, sdp: offer.sdp };
@@ -2752,6 +2895,7 @@ class WebRTCManager {
       this._createPeer(peerId, peerName, localOnly);
       peer = this._peers.get(peerId);
     }
+    if (peer.offerer === undefined) peer.offerer = false;
     await peer.pc.setRemoteDescription(new RTCSessionDescription(offerSdp));
     this._flushCandidates(peerId);
     const answer = await peer.pc.createAnswer();
@@ -2796,7 +2940,12 @@ class WebRTCManager {
       if (this._pendingCandidates.length > 200) this._pendingCandidates.shift();
       return;
     }
-    await peer.pc.addIceCandidate(new RTCIceCandidate(candidateJson));
+    try {
+      await peer.pc.addIceCandidate(new RTCIceCandidate(candidateJson));
+    } catch (err) {
+      // Candidate of an older or newer ICE round (restart in flight)
+      console.debug('[ChatAssistant] ICE candidate rejected:', err);
+    }
   }
 
   /** Device of the running microphone or camera track. */
@@ -6336,6 +6485,8 @@ class ChatAssistantCard extends HTMLElement {
       },
       (peerId, why) => this._onRemoteStreamEnded(peerId, why)
     );
+    this._webrtc.onRenegotiate = (peerId, desc) => this._sendRenegotiation(peerId, desc);
+    this._webrtc.onPeerState = (peerId, state) => this._onPeerConnState(peerId, state);
     this._faceFx = new CaFaceFxEngine((state) => {
       this._faceFxLoading = state === 'loading';
       this._renderFaceFxUi();
@@ -6762,6 +6913,10 @@ class ChatAssistantCard extends HTMLElement {
         if (this._webrtc) this._webrtc.addIceCandidate(event.candidate);
         break;
 
+      case 'renegotiate':
+        this._handleRenegotiate(event);
+        break;
+
       case 'call_ended':
         this._onCallEndedByPeer(event);
         break;
@@ -6977,6 +7132,14 @@ class ChatAssistantCard extends HTMLElement {
         } else if (this._webrtc) {
           this._webrtc.addIceCandidate(event.candidate);
         }
+        break;
+
+      case 'renegotiate':
+        this._handleRenegotiate(event);
+        break;
+
+      case 'signaling_resumed':
+        if (this._webrtc && (this._call || this._isConference)) this._webrtc.restartAll();
         break;
 
       case 'conference_peer_joined':
@@ -7604,6 +7767,45 @@ class ChatAssistantCard extends HTMLElement {
     if (why === 'failed' && this._call && this._call.state === 'connected') {
       caToast(this.shadowRoot, `Verbindung zu ${this._call.peerName || 'der Gegenstelle'} abgebrochen.`, 'error');
       this._terminateCall();
+    }
+  }
+
+  /** Send an ICE-restart offer/answer to the partner (v2.59.0). */
+  _sendRenegotiation(peerId, desc) {
+    if (this._isConference) {
+      if (this._signaling) this._signaling.sendRenegotiate(peerId, desc).catch(() => {});
+      return;
+    }
+    if (!this._call) return;
+    if (this._call.is_room && this._roomClient) {
+      this._roomClient.sendSignal('RENEGO', { sdp: desc });
+    } else if (this._signaling) {
+      this._signaling.sendRenegotiate(this._call.peerId, desc).catch(() => {});
+    }
+  }
+
+  async _handleRenegotiate(event) {
+    if (!this._webrtc || !event || !event.sdp || !(this._call || this._isConference)) return;
+    const peerId = this._isConference ? event.sender_id : 'p2p_default';
+    try {
+      const answer = await this._webrtc.applyRenegotiation(peerId, event.sdp);
+      if (answer) this._sendRenegotiation(peerId, answer);
+    } catch (err) {
+      console.warn('[ChatAssistant] Renegotiation failed:', err);
+    }
+  }
+
+  _onPeerConnState(peerId, state) {
+    if (!this._call && !this._isConference) return;
+    const name = this._isConference
+      ? ((this._remoteStreams && this._remoteStreams.get(peerId) && this._remoteStreams.get(peerId).peerName) || '')
+      : (this._call.peerName || '');
+    if (state === 'reconnecting') {
+      caToast(this.shadowRoot, name
+        ? `Verbindung zu ${name} wird wiederhergestellt …`
+        : 'Verbindung wird wiederhergestellt …', 'info', 6000);
+    } else if (state === 'recovered') {
+      caToast(this.shadowRoot, 'Verbindung wiederhergestellt.', 'success', 2500);
     }
   }
 
@@ -16019,6 +16221,10 @@ function caMsgFileIcon(m) {
 // first). Nothing is stored; text goes only to the chosen TTS engine.
 const CA_READ_LONG = 300;
 const CA_READ_PRESS_MS = 450;
+// Network switch (Wi-Fi <-> mobile): renegotiate instead of hanging up and
+// end the call only when nothing works for this long (v2.59.0)
+const CA_RECONNECT_MS = 30000;
+const CA_RESTART_RETRY_MS = 7000;
 const CA_READ_CHUNK = 400;
 const CA_READ_SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
 

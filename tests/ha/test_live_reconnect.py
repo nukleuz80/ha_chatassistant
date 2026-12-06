@@ -129,8 +129,8 @@ async def test_expired_grace_window_cleanly_ends_call(
     await hass.async_block_till_done()
     assert "st_a" in mgr._disconnect_timers
 
-    # Jump past the 5s grace window
-    freezer.move_to(dt_util.utcnow() + timedelta(seconds=6))
+    # Jump past the 30 s grace window (5 s before v2.59.0)
+    freezer.move_to(dt_util.utcnow() + timedelta(seconds=31))
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
 

@@ -77,6 +77,19 @@ async def test_host_with_two_guests(
     sig = _sent(aioclient_mock, "conf_signal", B_URL)
     assert [(s["kind"], s["from"], s["to"]) for s in sig] == [("answer", "st_a", "b1"), ("ice", "st_a", "b1")]
 
+    # ICE restart after a network switch, both ways (v2.59.0)
+    renego = {**offer, "kind": "renego"}
+    assert (await (await http.post(URL, json=renego, headers=hb)).json())["status"] == "ok"
+    await a.drain()
+    assert a.of("renegotiate")[-1] == {"event_type": "renegotiate", "sender_id": vid_b, "sdp": SDP}
+    aioclient_mock.mock_calls.clear()
+    back = await a.cmd("chatassistant/renegotiate", sender_id="st_a", target_id=vid_b, sdp={**SDP, "type": "answer"})
+    assert back["result"]["success"] is True
+    await hass.async_block_till_done()
+    assert [(s["kind"], s["sdp"]["type"]) for s in _sent(aioclient_mock, "conf_signal", B_URL)] == [("renego", "answer")]
+    stranger = await x.cmd("chatassistant/renegotiate", sender_id="st_x", target_id=vid_b, sdp=SDP)
+    assert stranger["result"]["success"] is False
+
     huge = {**offer, "sdp": {"type": "offer", "sdp": "a" * 40000}}
     assert (await (await http.post(URL, json=huge, headers=hb)).json())["status"] == "invalid"
     # another friend cannot talk to the conference, nor pose as the guest

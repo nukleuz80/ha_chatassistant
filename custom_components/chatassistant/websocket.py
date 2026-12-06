@@ -799,6 +799,31 @@ async def ws_ice_candidate(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "chatassistant/renegotiate",
+        vol.Required("sender_id"): str,
+        vol.Required("target_id"): str,
+        vol.Required("sdp"): dict,
+    }
+)
+@websocket_api.async_response
+@_require_station("sender_id")
+async def ws_renegotiate(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Pass an ICE-restart offer/answer to the call partner (v2.59.0)."""
+    manager = _get_manager(hass)
+    ok = manager.forward_renegotiate(
+        sender_id=msg["sender_id"],
+        target_id=msg["target_id"],
+        sdp=msg["sdp"],
+    )
+    connection.send_result(msg["id"], {"success": ok})
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "chatassistant/call_end",
         vol.Required("sender_id"): str,
         vol.Required("target_id"): str,
@@ -1937,6 +1962,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_rename_station,
         ws_subscribe_events,
         ws_call_offer,
+        ws_renegotiate,
         ws_call_answer,
         ws_call_reject,
         ws_call_end,
