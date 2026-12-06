@@ -151,6 +151,8 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Design** | **Chat-Kopfzeile kompakt** | Leerer Block über dem Chat und eigene Titelzeile mit ✕ nahmen viel Platz; jetzt eine Zeile ← Name · verschlüsselt. | 06.12. | `v2.51.1` | ✅ Erledigt `v2.51.1` |
 | **P2 – Einrichtung** | **Karte automatisch ins Dashboard** | Bei der Installation (und später in den Optionen) fragen, ob die Karte in ein Dashboard soll: Dashboard und Ansicht wählen oder ein eigenes Dashboard „ChatAssistant“ anlegen. Nur Dashboards im UI-Modus. | 06.12. | `v2.54.0` | ✅ Erledigt `v2.54.0` |
 | **P2 – Einrichtung** | **Apps per Docker auf anderem Rechner** | `docker/docker-compose.yml` für Telefon, Signal, WAHA plus Wiki-Anleitung. | 06.12. | `v2.54.1` | ✅ Erledigt `v2.54.1` |
+| **P2 – Türklingel** | **Overlay auf allen HA-Seiten** | Opt-in pro Gerät startet die Station ohne Karte; Kamera-Fallback (Copilot). | 06.12. | `v2.55.0` | ✅ Erledigt `v2.55.0` |
+| **P1 – Türklingel** | **Overlay ohne Karte: frische HA-Daten, Seitenwechsel wie früher** | Review-Befunde zu v2.55.0. | 06.12. | `v2.55.1` | ✅ Erledigt `v2.55.1` |
 
 ---
 

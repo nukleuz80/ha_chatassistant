@@ -188,7 +188,8 @@ async def test_doorbell_options_and_frontend_contract(
     assert "chatassistant_global_doorbell_" in source
     assert "caScheduleGlobalDoorbellRuntime();" in source
     assert "caStartGlobalDoorbellRuntime(this._hass)" in source
-    assert "!hasLocalCard && !hasGlobalOptIn && !this.hasActiveSession()" in source
+    assert "refreshGlobalHass()" in source
+    assert "!hasLocalCard && !hasGlobalOptIn" not in source
     assert "Türklingel auf allen HA-Seiten" in source
     assert "document.querySelector('home-assistant')" in source
     assert "this._mountDoorbellPlayer(true)" in source

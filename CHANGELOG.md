@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.55.1] - 2026-12-06
+
+### 🔔 Doorbell overlay: fixes
+* The still image in the overlay stays current on pages without a ChatAssistant card. Before, it used outdated Home Assistant data whose camera keys expire after a few minutes.
+* After opening ChatAssistant once, the overlay shows again after switching pages even without the new switch, as before. v2.55.0 had turned this off by mistake.
+
+---
+
 ## [2.55.0] - 2026-12-06
 
 ### 🔔 Doorbell Overlay Across All Home Assistant Pages

@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.55.1] - 2026-12-06
+
+### 🔔 Türklingel-Overlay: Korrekturen
+* Das Standbild im Overlay bleibt auch auf Seiten ohne ChatAssistant-Karte aktuell. Vorher arbeitete es dort mit veralteten Home-Assistant-Daten, deren Kamera-Schlüssel nach wenigen Minuten ablaufen.
+* Wer ChatAssistant einmal geöffnet hatte, sah das Overlay nach einem Seitenwechsel wie früher auch ohne den neuen Schalter. Das hatte v2.55.0 versehentlich abgeschaltet.
+
+---
+
 ## [2.55.0] - 2026-12-06
 
 ### 🔔 Türklingel-Overlay auf allen Home-Assistant-Seiten

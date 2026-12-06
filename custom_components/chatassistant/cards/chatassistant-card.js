@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.55.0
+ * Version: 2.55.1
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.55.0';
+const CA_VERSION = '2.55.1';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Version notice between connection partners (v2.49.0); keep in step with
@@ -4927,11 +4927,18 @@ class ChatAssistantRuntime {
 
   showDoorbell(event) {
     if (!event || !event.event_id) return;
-    const stationId = this.state && this.state._stationId;
-    const hasLocalCard = this.uiCards().length > 0;
-    const hasGlobalOptIn = caGlobalDoorbellEnabled(stationId);
-    if (!hasLocalCard && !hasGlobalOptIn && !this.hasActiveSession()) return;
+    // Once the runtime runs (card visited or global opt-in), ring on every
+    // page; refresh hass first, a page without card never hands it over (v2.55.1)
+    this.refreshGlobalHass();
     if (this.dock) this.dock.showDoorbell({ ...event, received_at: Date.now() });
+  }
+
+  // Without a card on the page nobody calls setHass, so states and the
+  // signed entity_picture URLs (tokens rotate every few minutes) go stale
+  refreshGlobalHass() {
+    if (this.uiCards().length) return;
+    const hass = caGlobalFrontendHass();
+    if (hass && hass !== this.state._hass) this.setHass(hass);
   }
 
   uiCards() {
@@ -5542,6 +5549,7 @@ class ChatAssistantDock extends HTMLElement {
   }
 
   _doorbellPicture() {
+    if (this._rt) this._rt.refreshGlobalHass();
     const hass = this._rt && this._rt.state && this._rt.state._hass;
     if (!hass || !this._doorbell) return '';
     const entities = [this._doorbell.image_entity, this._doorbell.camera_entity];
