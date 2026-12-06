@@ -227,6 +227,7 @@ Goal: market-ready by 12/31/2026 (feature freeze: fixes, polish, docs only), fro
 | D4 | **P2 – Fix** | KW50 | **Log review on live HA** | Collect and fix a week of integration warnings | 🟡 Planned |
 | D5 | **P2 – Fix** | KW50 | **Preselect AI assistant** | Protocol dialog preselects the configured agent; explain dead agents clearly | ✅ Done `v2.61.6` |
 | D6 | **P1 – Polish** | KW51 | **Check setup from scratch** | Fresh install on test HA, rename/explain every unclear step | 🟡 Planned |
+| D6b | **P2 – Polish** | KW51 | **AI assistant in its own options step** | Picker sits under "Remote link" today; belongs with transcripts/AI (transcription or its own "AI assistant" step) | 🟡 Planned |
 | D7 | **P2 – Polish** | KW51 | **Complete translations** | Find hard-coded texts in card and backend, check EN | 🟡 Planned |
 | D8 | **P1 – Privacy** | KW51 | **Explain privacy switches** | Every feature that sends data out: off by default, one sentence on what leaves the house | 🟡 Planned |
 | D9 | **P2 – Fix** | KW51 | **Card performance** | Measure load time on tablet/phone, lighten chat list/gallery | 🟡 Planned |
