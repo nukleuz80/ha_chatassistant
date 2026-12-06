@@ -159,6 +159,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Messenger** | **Vorlesen: ungelesene Chats und einzelne lange Nachrichten** | Knopf im Kopf und pro Chat, 🔊 an langen Nachrichten; HA-TTS im Browser oder auf Echo/Lautsprecher; danach gelesen. Konzept 06.12. | 06.12. | `v2.57.0` | ✅ Erledigt `v2.57.0` |
 | **P3 – Messenger** | **Vorlesen auf Echo/Lautsprecher, Dienst für Automationen, lokale Stimme (Piper)** | Ausgabe-Auswahl im Vorlese-Menü, chatassistant.read_unread, Einstellungen (Grenze, Absender, Stimme). | 06.12. | `v2.58.0` | ✅ Erledigt `v2.58.0` |
 | **P2 – Messenger** | **Vorlesen am Handy leichter treffen** | Lange auf eine Nachricht drücken = vorlesen, 🔊 fingergroß (44 px). Wunsch Jan 06.12. | 06.12. | `v2.58.1` | ✅ Erledigt `v2.58.1` |
+| **P2 – Messenger** | **Langer Druck: Menü Vorlesen + Kopieren** | Kopieren ging mit 2.58.1 am Handy nicht mehr; Menü statt direktem Vorlesen. Wunsch Jan 06.12. | 06.12. | `v2.58.2` | ✅ Erledigt `v2.58.2` |
 
 ---
 

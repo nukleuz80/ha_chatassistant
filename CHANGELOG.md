@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.58.2] - 2026-12-06
+
+### 📋 Long press: menu with read aloud and copy
+* Long pressing a message now opens a small menu with **🔊 Read aloud** and **📋 Copy**. Copy takes the whole message (the transcript for voice messages), also for your own messages.
+* Messages can be copied on phones again, which 2.58.1 prevented. Reading directly still works through the large 🔊 next to the message.
+
+---
+
 ## [2.58.1] - 2026-12-06
 
 ### 👆 Read aloud is easier to hit

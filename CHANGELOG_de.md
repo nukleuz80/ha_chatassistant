@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.58.2] - 2026-12-06
+
+### 📋 Langer Druck: Menü mit Vorlesen und Kopieren
+* Langes Drücken auf eine Nachricht öffnet jetzt ein kleines Menü mit **🔊 Vorlesen** und **📋 Kopieren**. Kopieren übernimmt die ganze Nachricht (bei Sprachnachrichten die Abschrift), auch bei eigenen Nachrichten.
+* Damit lassen sich Nachrichten auf dem Handy wieder kopieren, was mit 2.58.1 nicht mehr ging. Direkt vorlesen geht weiter über den großen 🔊 neben der Nachricht.
+
+---
+
 ## [2.58.1] - 2026-12-06
 
 ### 👆 Vorlesen leichter treffen

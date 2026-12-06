@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.58.1
+ * Version: 2.58.2
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.58.1';
+const CA_VERSION = '2.58.2';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Version notice between connection partners (v2.49.0); keep in step with
@@ -16016,7 +16016,7 @@ function caMsgFileIcon(m) {
 // Messages are spoken with Home Assistant's own text-to-speech (Nabu Casa
 // first). Nothing is stored; text goes only to the chosen TTS engine.
 const CA_READ_LONG = 300;
-const CA_READ_PRESS_MS = 500;
+const CA_READ_PRESS_MS = 450;
 const CA_READ_CHUNK = 400;
 const CA_READ_SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
 
@@ -16516,6 +16516,56 @@ class ChatAssistantMessenger extends HTMLElement {
     this._startReader(items);
   }
 
+  _messageText(m) {
+    if (!m) return '';
+    const transcript = typeof m.transcript === 'string' ? m.transcript : '';
+    const file = (m.file && m.file.name) || '';
+    return String(m.text || transcript || file || '').trim();
+  }
+
+  _openMsgMenu(el) {
+    const m = this._msgById(el.dataset.id);
+    if (!m) return;
+    const canRead = !m.out && !!caReadDescribe(m, 0);
+    const canCopy = !!this._messageText(m);
+    if (!canRead && !canCopy) return;
+    this._menuMsg = m;
+    const menu = this.shadowRoot.querySelector('.msg-menu');
+    menu.innerHTML = `<div class="msg-menu-box" role="menu">
+      ${canRead ? '<button type="button" role="menuitem" data-act="read"><ha-icon icon="mdi:volume-high"></ha-icon>Vorlesen</button>' : ''}
+      ${canCopy ? '<button type="button" role="menuitem" data-act="copy"><ha-icon icon="mdi:content-copy"></ha-icon>Kopieren</button>' : ''}
+    </div>`;
+    menu.hidden = false;
+    const box = menu.querySelector('.msg-menu-box');
+    const host = menu.getBoundingClientRect();
+    const r = el.getBoundingClientRect();
+    const h = box.offsetHeight || 104;
+    const below = r.bottom - host.top + 6;
+    const top = below + h > host.height - 8 ? Math.max(8, r.top - host.top - h - 6) : below;
+    box.style.top = `${Math.min(Math.max(8, top), Math.max(8, host.height - h - 8))}px`;
+    box.style[m.out ? 'right' : 'left'] = '12px';
+    el.classList.add('pressing');
+    this._menuEl = el;
+  }
+
+  _closeMsgMenu() {
+    const menu = this.shadowRoot && this.shadowRoot.querySelector('.msg-menu');
+    if (menu) menu.hidden = true;
+    if (this._menuEl) this._menuEl.classList.remove('pressing');
+    this._menuEl = null;
+  }
+
+  async _msgMenuAction(act) {
+    const m = this._menuMsg;
+    this._closeMsgMenu();
+    if (!m) return;
+    if (act === 'read') this._readMessage(m);
+    else if (act === 'copy') {
+      const ok = await caCopyText(this._messageText(m));
+      this._toast(ok ? 'Nachricht kopiert.' : 'Kopieren ging nicht.', ok);
+    }
+  }
+
   // '' = this device, else a speaker from the settings (v2.58.0)
   _readTargets() {
     return (this._readInfo && this._readInfo.targets) || [];
@@ -16602,6 +16652,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   async _openChat(module, id, fallbackChat = null) {
+    this._closeMsgMenu();
     const chat = this._findChat(module, id) || fallbackChat;
     if (!chat) return;
     this._open = chat;
@@ -17658,8 +17709,15 @@ class ChatAssistantMessenger extends HTMLElement {
           .msg .reply-btn { opacity: .55; }
           /* Finger-sized read button and long press without the iOS callout (v2.58.1) */
           .msg .reply-btn.speak-btn { width: 44px; height: 44px; top: 40px; right: -50px; opacity: .85; --mdc-icon-size: 22px; }
-          .msg:not(.out) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+          .msg { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
         }
+        .msg-menu { position: absolute; inset: 0; z-index: 8; background: rgba(0,0,0,.18); }
+        .msg-menu[hidden] { display: none; }
+        .msg-menu-box { position: absolute; display: flex; flex-direction: column; min-width: 190px; padding: 6px; border-radius: var(--ca-r-md);
+          background: var(--card-background-color, #222); box-shadow: 0 6px 20px rgba(0,0,0,.35); border: 1px solid var(--divider-color, rgba(127,127,127,.25)); }
+        .msg-menu-box button { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border: none; border-radius: var(--ca-r-sm);
+          background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+        .msg-menu-box button:hover, .msg-menu-box button:focus-visible { background: rgba(127,127,127,.15); }
         .msg.pressing { transform: scale(.98); box-shadow: 0 0 0 2px var(--primary-color); transition: transform .12s; }
         .quote { margin: 2px 0 4px; padding: 4px 8px; border-left: 3px solid var(--primary-color); border-radius: var(--ca-r-sm); background: rgba(127,127,127,.14);
           font-size: var(--ca-fs-xs); cursor: pointer; display: flex; flex-direction: column; overflow: hidden; }
@@ -17801,6 +17859,7 @@ class ChatAssistantMessenger extends HTMLElement {
             <button type="button" class="icon-btn search-close" aria-label="Suche schließen"><ha-icon icon="mdi:close"></ha-icon></button>
           </div>
           <div class="msgs"></div>
+          <div class="msg-menu" hidden></div>
           <div class="results" hidden></div>
           <button type="button" class="to-latest" hidden><ha-icon icon="mdi:arrow-down"></ha-icon> Neueste</button>
           <div class="reply-bar" hidden></div>
@@ -18005,8 +18064,8 @@ class ChatAssistantMessenger extends HTMLElement {
       const file = ev.target.closest('a.file');
       if (file) { ev.preventDefault(); this._download(file); }
     });
-    // Long press on a received message reads it aloud (v2.58.1). It fires on
-    // release, because iOS only allows audio inside a real touch gesture.
+    // Long press on a message opens a small menu: read aloud, copy (v2.58.2).
+    // Opens on release; the menu taps are real gestures, so iOS plays audio.
     const press = { timer: 0, el: null, x: 0, y: 0, armed: false, swallow: false };
     const pressEnd = () => {
       clearTimeout(press.timer);
@@ -18017,7 +18076,7 @@ class ChatAssistantMessenger extends HTMLElement {
     msgs.addEventListener('pointerdown', (ev) => {
       pressEnd();
       if (ev.pointerType === 'mouse' && ev.button !== 0) return;
-      const el = ev.target.closest('.msg[data-id]:not(.out)');
+      const el = ev.target.closest('.msg[data-id]');
       if (!el || ev.target.closest('a, button, audio, video, img.photo')) return;
       press.el = el; press.x = ev.clientX; press.y = ev.clientY;
       press.timer = setTimeout(() => {
@@ -18031,15 +18090,19 @@ class ChatAssistantMessenger extends HTMLElement {
     });
     msgs.addEventListener('pointerup', () => {
       if (press.armed && press.el) {
-        const m = this._msgById(press.el.dataset.id);
         press.swallow = true;
         setTimeout(() => { press.swallow = false; }, 400);
-        this._readMessage(m);
+        this._openMsgMenu(press.el);
       }
       pressEnd();
     });
     msgs.addEventListener('pointercancel', pressEnd);
-    msgs.addEventListener('scroll', pressEnd, { passive: true });
+    msgs.addEventListener('scroll', () => { pressEnd(); this._closeMsgMenu(); }, { passive: true });
+    root.querySelector('.msg-menu').addEventListener('click', (ev) => {
+      const btn = ev.target.closest('button[data-act]');
+      if (btn) this._msgMenuAction(btn.dataset.act);
+      else if (ev.target.classList.contains('msg-menu')) this._closeMsgMenu();
+    });
     msgs.addEventListener('contextmenu', (ev) => {
       if (press.el || press.swallow) ev.preventDefault();
     });

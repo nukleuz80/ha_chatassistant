@@ -30,5 +30,5 @@
     "telethon==1.46.0"
   ],
   "single_config_entry": true,
-  "version": "2.58.1"
+  "version": "2.58.2"
 }
