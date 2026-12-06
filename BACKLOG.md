@@ -164,6 +164,8 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Landline** | **Fritz events without `line` for a single line** | Same event format as before multiple lines; fritz_unreachable test stable again. | 12/06 | `v2.58.4` | ✅ Done `v2.58.4` |
 | **P3 – Design** | **House conference/broadcast without icon on iPhone** | Icons small above the title instead of hidden when narrow. Report 12/06. | 12/06 | `v2.58.5` | ✅ Done `v2.58.5` |
 | **P1 – Calls** | **Call survives Wi-Fi ↔ mobile switch** | Today: "failed" hangs up at once, no ICE restart, server grace only 5 s; the Companion app may reload on URL change. Plan: ICE restart with reconnect notice, 30 s grace, network change detection. Report 12/06. | 12/06 | `v2.59.0` | ✅ Done `v2.59.0` |
+| **P3 – Design** | **Home: "Last protocol" at the very bottom** | Below stations and friends instead of in between. Request 12/06. | 12/06 | `v2.60.0` | ✅ Done `v2.60.0` |
+| **P2 – Feature** | **Test transcription in the settings** | Speak or type, switch between up to 3 people, save as protocol and evaluate (ws transcript/save_test). Request 12/06. | 12/06 | `v2.60.0` | ✅ Done `v2.60.0` |
 
 ---
 

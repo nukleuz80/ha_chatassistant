@@ -2323,6 +2323,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         is_conference: bool = False,
         partial: bool = False,
         extra: dict[str, Any] | None = None,
+        notify: bool = True,
     ) -> str | None:
         """Write the transcript file and tell the stations where it is."""
         text = format_transcript(title, entries)
@@ -2355,7 +2356,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 **(extra or {}),
             }
         )
-        for sid in station_ids:
+        for sid in station_ids if notify else ():
             station = self.get_station(sid)
             if station is None or station.is_remote:
                 continue
@@ -2828,6 +2829,38 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             lines, {station_id}, partner, f"Raum-Anruf mit {partner}"
         )
         return True
+
+    async def async_save_test_transcript(
+        self, station_id: str, entries: list[dict[str, Any]]
+    ) -> str | None:
+        """Save a conversation simulated in the settings (v2.60.0).
+
+        Lets the transcription and the protocol evaluation be tried without a
+        call. No call_transcript event: it would attach to a recent call.
+        """
+        if not self.save_transcripts:
+            return None
+        now = time.time()
+        lines = [
+            {
+                "sender": str(entry.get("sender") or "?").strip()[:80] or "?",
+                "text": str(entry.get("text") or "").strip()[:2000],
+                "time": float(entry.get("time") or now),
+            }
+            for entry in entries[:500]
+        ]
+        lines = [line for line in lines if line["text"]]
+        if not lines:
+            return None
+        names = list(dict.fromkeys(line["sender"] for line in lines))
+        return await self._async_save_transcript(
+            lines,
+            {station_id},
+            ", ".join(names),
+            f"Testgespräch: {', '.join(names)}",
+            extra={"test": True},
+            notify=False,
+        )
 
     def forward_mute_state(self, sender_id: str, target_id: str, muted: bool) -> None:
         """Tell the other side(s) of a call that this microphone is muted (v2.27.0)."""

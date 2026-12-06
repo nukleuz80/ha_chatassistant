@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.59.0
+ * Version: 2.60.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.59.0';
+const CA_VERSION = '2.60.0';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Version notice between connection partners (v2.49.0); keep in step with
@@ -594,6 +594,28 @@ const CA_UI_CSS = `
   .ca-tx-tools button:disabled { opacity: 0.6; cursor: wait; }
   .ca-tx-result { display: flex; flex-direction: column; gap: 6px; }
   .ca-tx-result .ca-dialog-pre { max-height: 32vh; }
+  .ca-txt-people { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .ca-txt-person { display: flex; align-items: center; gap: 4px; flex: 1 1 140px; min-width: 0;
+    border: 1px solid var(--ca-border); border-radius: var(--ca-r-full); padding: 2px 10px 2px 2px; }
+  .ca-txt-person.active { border-color: var(--who); box-shadow: 0 0 0 1px var(--who) inset; }
+  .ca-dialog .ca-txt-person input { border: 0; background: none; padding: 6px 4px; min-width: 0; flex: 1; box-shadow: none; }
+  .ca-txt-person button, .ca-txt-add { width: 40px; height: 40px; flex: none; border: 0; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+    background: var(--ca-surface-2, rgba(127,127,127,.15)); color: var(--ca-subtext, var(--secondary-text-color)); }
+  .ca-txt-person.active button { background: var(--who); color: var(--ca-on-accent, #fff); }
+  .ca-txt-lines { min-height: 120px; max-height: 38vh; overflow: auto; display: flex; flex-direction: column; gap: 6px;
+    padding: 10px; border: 1px solid var(--ca-border); border-radius: 12px; font-size: var(--ca-fs-sm); }
+  .ca-txt-line { position: relative; padding: 6px 34px 6px 10px; border-left: 3px solid var(--who); border-radius: 6px;
+    background: var(--ca-surface-2, rgba(127,127,127,.08)); word-break: break-word; }
+  .ca-txt-line b { color: var(--who); }
+  .ca-txt-line.live { opacity: .7; font-style: italic; }
+  .ca-txt-line button { position: absolute; top: 2px; right: 2px; width: 30px; height: 30px; border: 0; background: none;
+    color: var(--ca-subtext, var(--secondary-text-color)); cursor: pointer; --mdc-icon-size: 16px; }
+  .ca-txt-empty { color: var(--ca-subtext, var(--secondary-text-color)); text-align: center; margin: auto; }
+  .ca-txt-status { font-size: var(--ca-fs-xs, .8rem); color: var(--ca-subtext, var(--secondary-text-color)); min-height: 1em; }
+  .ca-dialog .ca-tx-tools .ca-txt-input { flex: 1 1 180px; width: auto; min-height: 40px; }
+  .ca-dialog .ca-tx-tools .ca-btn-filled { background: var(--ca-primary); color: var(--ca-on-accent); border: 0; cursor: pointer; }
+  .ca-dialog .ca-tx-tools .ca-btn-filled.danger { background: var(--ca-red); }
 `;
 
 function caUiStyle(root) {
@@ -7893,6 +7915,179 @@ class ChatAssistantCard extends HTMLElement {
     });
   }
 
+  /**
+   * Try the transcription without a call (v2.60.0): speak or type, switch
+   * between up to three people and save it as a protocol, which can then be
+   * evaluated like a real one.
+   */
+  async _openTxTest() {
+    const root = (this._uiRoot && this._uiRoot()) || this.shadowRoot;
+    if (!root || !this._hass) return;
+    caUiStyle(root);
+    const names = ['Ich', 'Person 2', 'Person 3'];
+    try {
+      const own = (this._hass.user && this._hass.user.name) || '';
+      if (own) names[0] = own.split(' ')[0];
+    } catch (e) { /* keep default */ }
+    const st = { speaker: 0, count: 2, lines: [], live: '', stream: null, engine: null, running: false };
+    const back = document.createElement('div');
+    back.className = 'ca-dialog-backdrop';
+    back.innerHTML = `<div class="ca-dialog ca-tx-dialog ca-txt" role="dialog" aria-modal="true" aria-label="Transkription testen">
+      <div class="ca-tx-top"><h3>Transkription testen</h3><button type="button" class="ca-tx-x" data-act="close" aria-label="Schließen"><ha-icon icon="mdi:close"></ha-icon></button></div>
+      <p>Wähle, wer gerade spricht, und sprich oder tippe. Gespeichert landet es unter „Protokolle“ und lässt sich dort auswerten.</p>
+      <div class="ca-tx-label">Personen</div>
+      <div class="ca-txt-people"></div>
+      <div class="ca-txt-lines" aria-live="polite"></div>
+      <div class="ca-txt-status"></div>
+      <div class="ca-tx-tools">
+        <button type="button" class="ca-btn-filled" data-act="mic"><ha-icon icon="mdi:microphone"></ha-icon><span>Sprechen</span></button>
+        <input type="text" class="ca-txt-input" placeholder="Oder hier tippen und Enter" enterkeyhint="send" />
+      </div>
+      <div class="ca-dialog-actions ca-tx-foot">
+        <button type="button" class="ca-btn-text" data-act="clear">Leeren</button>
+        <button type="button" class="ca-btn-filled" data-act="save" disabled><ha-icon icon="mdi:content-save-outline"></ha-icon><span>Als Protokoll speichern</span></button>
+      </div></div>`;
+    const $ = (sel) => back.querySelector(sel);
+    const people = $('.ca-txt-people');
+    const list = $('.ca-txt-lines');
+    const status = $('.ca-txt-status');
+    const colors = ['var(--ca-primary)', 'var(--ca-green, #22c55e)', 'var(--ca-orange, #f59e0b)'];
+    const renderPeople = () => {
+      people.innerHTML = names.slice(0, st.count).map((n, i) => `
+        <div class="ca-txt-person ${i === st.speaker ? 'active' : ''}" style="--who:${colors[i]}">
+          <button type="button" data-speaker="${i}" aria-pressed="${i === st.speaker}" title="${caEscape(n)} spricht"><ha-icon icon="mdi:account-voice"></ha-icon></button>
+          <input type="text" data-name="${i}" value="${caEscape(n)}" maxlength="40" aria-label="Name Person ${i + 1}" />
+        </div>`).join('') + (st.count < 3
+        ? '<button type="button" class="ca-txt-add" data-act="add" title="Dritte Person"><ha-icon icon="mdi:account-plus-outline"></ha-icon></button>'
+        : '<button type="button" class="ca-txt-add" data-act="remove" title="Dritte Person entfernen"><ha-icon icon="mdi:account-minus-outline"></ha-icon></button>');
+    };
+    const renderLines = () => {
+      const color = (who) => colors[Math.max(0, names.indexOf(who))] || colors[0];
+      list.innerHTML = (st.lines.length || st.live ? '' : '<div class="ca-txt-empty">Noch nichts gesagt.</div>')
+        + st.lines.map((l, i) => `<div class="ca-txt-line" style="--who:${color(l.sender)}"><b>${caEscape(l.sender)}:</b> <span>${caEscape(l.text)}</span><button type="button" data-del="${i}" aria-label="Zeile löschen"><ha-icon icon="mdi:close"></ha-icon></button></div>`).join('')
+        + (st.live ? `<div class="ca-txt-line live" style="--who:${colors[st.speaker]}"><b>${caEscape(names[st.speaker])}:</b> <span>${caEscape(st.live)} …</span></div>` : '');
+      list.scrollTop = list.scrollHeight;
+      $('[data-act="save"]').disabled = !st.lines.length;
+    };
+    const add = (text) => {
+      const clean = String(text || '').trim();
+      if (!clean) return;
+      st.lines.push({ sender: names[st.speaker] || `Person ${st.speaker + 1}`, text: clean, time: Date.now() / 1000 });
+      st.live = '';
+      renderLines();
+    };
+    const stopMic = () => {
+      st.running = false;
+      if (st.engine) { st.engine.stop(); st.engine = null; }
+      if (st.stream) { st.stream.getTracks().forEach((t) => t.stop()); st.stream = null; }
+      st.live = '';
+      const btn = $('[data-act="mic"]');
+      btn.innerHTML = '<ha-icon icon="mdi:microphone"></ha-icon><span>Sprechen</span>';
+      btn.classList.remove('danger');
+      renderLines();
+    };
+    const startMic = async () => {
+      const btn = $('[data-act="mic"]');
+      btn.disabled = true;
+      try {
+        const mic = await caResolveDevice('audioinput');
+        st.stream = await navigator.mediaDevices.getUserMedia({
+          audio: mic.id ? { deviceId: { exact: mic.id } } : true,
+        });
+      } catch (err) {
+        btn.disabled = false;
+        status.textContent = window.isSecureContext === false
+          ? 'Ohne HTTPS gibt der Browser das Mikrofon nicht frei. Tippen geht trotzdem.'
+          : 'Mikrofon nicht verfügbar oder nicht erlaubt. Tippen geht trotzdem.';
+        return;
+      }
+      const engine = new TranscriptionEngine({
+        getHass: () => this._hass,
+        onLocal: (text, isFinal) => {
+          if (isFinal) add(text);
+          else { st.live = String(text || '').trim(); renderLines(); }
+        },
+        onChange: () => {},
+      });
+      engine.configure((this._originConfig && this._originConfig.transcription) || this._config.transcription || 'auto');
+      engine.prime();
+      st.engine = engine;
+      st.running = true;
+      await engine.start(st.stream, false, { speaker: names[st.speaker], hideOutput: true });
+      btn.disabled = false;
+      if (!st.running) return;
+      if (engine.mode === 'off') {
+        status.textContent = 'Keine Spracherkennung verfügbar (weder Home Assistant noch Browser). Tippen geht trotzdem.';
+        stopMic();
+        return;
+      }
+      status.textContent = engine.mode === 'ha'
+        ? `Erkennung: ${engine.statusText.replace(/^Untertitel:\s*/, '') || 'Home Assistant'}`
+        : 'Erkennung: Spracherkennung des Browsers';
+      btn.innerHTML = '<ha-icon icon="mdi:stop"></ha-icon><span>Stopp</span>';
+      btn.classList.add('danger');
+    };
+    const close = () => { stopMic(); back.remove(); };
+    back.addEventListener('click', async (ev) => {
+      if (ev.target === back) { close(); return; }
+      const sp = ev.target.closest('[data-speaker]');
+      if (sp) {
+        st.speaker = Number(sp.dataset.speaker);
+        if (st.engine) st.engine._speaker = names[st.speaker];
+        renderPeople();
+        renderLines();
+        return;
+      }
+      const del = ev.target.closest('[data-del]');
+      if (del) { st.lines.splice(Number(del.dataset.del), 1); renderLines(); return; }
+      const act = ev.target.closest('[data-act]');
+      if (!act) return;
+      const what = act.dataset.act;
+      if (what === 'close') close();
+      else if (what === 'add') { st.count = 3; renderPeople(); }
+      else if (what === 'remove') { st.count = 2; if (st.speaker > 1) st.speaker = 0; renderPeople(); }
+      else if (what === 'clear') { st.lines = []; st.live = ''; renderLines(); }
+      else if (what === 'mic') { if (st.running) stopMic(); else startMic(); }
+      else if (what === 'save') {
+        act.disabled = true;
+        try {
+          const res = await this._hass.callWS({ type: 'chatassistant/transcript/save_test', station_id: this._stationId, lines: st.lines });
+          if (!res || !res.filename) throw new Error('not saved');
+          close();
+          caToast(this.shadowRoot, 'Testgespräch als Protokoll gespeichert.', 'success');
+          this._loadTranscripts();
+          this._openTranscript({ transcriptFile: res.filename, peerName: 'Testgespräch', timestamp: Date.now() });
+        } catch (err) {
+          act.disabled = false;
+          caToast(this.shadowRoot, err && err.code === 'transcripts_disabled'
+            ? 'Protokolle speichern ist ausgeschaltet (Integration → Konfigurieren → Datenschutz).'
+            : 'Speichern hat nicht geklappt.', 'error');
+        }
+      }
+    });
+    back.addEventListener('input', (ev) => {
+      const field = ev.target.closest('[data-name]');
+      if (!field) return;
+      const i = Number(field.dataset.name);
+      const old = names[i];
+      names[i] = field.value.trim().slice(0, 40) || `Person ${i + 1}`;
+      st.lines.forEach((l) => { if (l.sender === old) l.sender = names[i]; });
+      if (st.engine && i === st.speaker) st.engine._speaker = names[i];
+      renderLines();
+    });
+    back.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') { close(); return; }
+      if (ev.key === 'Enter' && !ev.isComposing && ev.target.classList.contains('ca-txt-input')) {
+        add(ev.target.value);
+        ev.target.value = '';
+      }
+    });
+    renderPeople();
+    renderLines();
+    root.appendChild(back);
+    $('.ca-txt-input').focus();
+  }
+
   _downloadText(text, name) {
     try {
       const blob = new Blob([text || ''], { type: 'text/plain;charset=utf-8' });
@@ -13568,7 +13763,6 @@ class ChatAssistantCard extends HTMLElement {
           </button>
         ` : ''}
       </div>
-      ${this._lastTranscriptHtml()}
       <div class="ca-section-title"><span>Stationen</span><span>${plain.length + (roomPartner ? 1 : 0)}</span></div>
       <div class="ca-list">
         ${roomPartner}
@@ -13597,7 +13791,8 @@ class ChatAssistantCard extends HTMLElement {
           </div>`;
         }).join('')}
       </div>
-      ${this._friendsHtml(friends)}`;
+      ${this._friendsHtml(friends)}
+      ${this._lastTranscriptHtml()}`;
   }
 
   // Narrow screens: one ⋮ per contact row unfolds its buttons (v2.50.1)
@@ -14119,6 +14314,11 @@ class ChatAssistantCard extends HTMLElement {
           <ha-icon icon="mdi:tune-vertical"></ha-icon>
           <div class="ca-set-text"><div>Mikrofon & Ton</div><small>Klingeltöne, Echo- und Rauschunterdrückung, Mikrofontest</small></div>
           <button class="chip-btn" id="btnOpenAudioModal">Öffnen</button>
+        </div>
+        <div class="ca-set-row">
+          <ha-icon icon="mdi:account-voice"></ha-icon>
+          <div class="ca-set-text"><div>Transkription testen</div><small>Sprechen oder tippen, zwischen bis zu 3 Personen wechseln und als Protokoll speichern</small></div>
+          <button class="chip-btn" id="btnTxTest">Öffnen</button>
         </div>
         <div class="ca-set-row">
           <ha-icon icon="mdi:monitor-dashboard"></ha-icon>
@@ -15304,6 +15504,8 @@ class ChatAssistantCard extends HTMLElement {
       const badgeBtn = this.shadowRoot.getElementById('stationBadge');
       if (badgeBtn) badgeBtn.onclick = () => this._startRename();
 
+      const btnTxTest = this.shadowRoot.getElementById('btnTxTest');
+      if (btnTxTest) btnTxTest.onclick = () => this._openTxTest();
       const btnOpenAudio = this.shadowRoot.getElementById('btnOpenAudioModal');
       if (btnOpenAudio) {
         btnOpenAudio.onclick = () => {

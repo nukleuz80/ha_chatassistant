@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.60.0] - 2026-12-06
+
+### 🧪 Test transcription
+* New under **Settings → This device → Test transcription**: speak or type without calling anyone.
+* Up to **three people** with their own names; tapping the icon sets who is speaking. This simulates a conversation.
+* **Save as protocol** stores it under "Protocols" (title "Test conversation: …") and opens it right away so the AI evaluation can be tried. If saving protocols is turned off, the dialog says so.
+
+### 🏠 Home
+* "Last protocol" now sits at the very bottom, below stations and friends.
+
+---
+
 ## [2.59.0] - 2026-12-06
 
 ### 📶 Calls survive switching between Wi-Fi and mobile data

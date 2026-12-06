@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.60.0] - 2026-12-06
+
+### 🧪 Transkription testen
+* Neu unter **Einstellungen → Dieses Gerät → Transkription testen**: sprechen oder tippen, ohne jemanden anzurufen.
+* Bis zu **drei Personen** mit eigenem Namen; ein Tipp auf das Symbol legt fest, wer gerade spricht. So lässt sich ein Gespräch nachstellen.
+* **Als Protokoll speichern** legt es unter „Protokolle“ ab (Titel „Testgespräch: …“) und öffnet es gleich, damit die KI-Auswertung ausprobiert werden kann. Ist das Speichern von Protokollen ausgeschaltet, sagt der Dialog das.
+
+### 🏠 Startseite
+* „Letztes Protokoll“ steht jetzt ganz unten, unter Stationen und Freunden.
+
+---
+
 ## [2.59.0] - 2026-12-06
 
 ### 📶 Anrufe überstehen den Wechsel zwischen WLAN und Mobilnetz
