@@ -162,6 +162,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Messengers** | **Long press: menu read aloud + copy** | Copying was impossible on phones with 2.58.1; menu instead of reading directly. Request 12/06. | 12/06 | `v2.58.2` | ✅ Done `v2.58.2` |
 | **P1 – Messengers** | **Reading aloud stops at once after the first time** | Silent iOS unlock clip fired "ended" and stopped reading. Report 12/06. | 12/06 | `v2.58.3` | ✅ Done `v2.58.3` |
 | **P2 – Landline** | **Fritz events without `line` for a single line** | Same event format as before multiple lines; fritz_unreachable test stable again. | 12/06 | `v2.58.4` | ✅ Done `v2.58.4` |
+| **P3 – Design** | **House conference/broadcast without icon on iPhone** | Icons small above the title instead of hidden when narrow. Report 12/06. | 12/06 | `v2.58.5` | ✅ Done `v2.58.5` |
 
 ---
 

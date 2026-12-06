@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.58.4
+ * Version: 2.58.5
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.58.4';
+const CA_VERSION = '2.58.5';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Version notice between connection partners (v2.49.0); keep in step with
@@ -11825,8 +11825,10 @@ class ChatAssistantCard extends HTMLElement {
           }
           .ca-quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
           @container (max-width: 380px) {
-            .card-box .ca-quick-tile { grid-template-columns: 1fr; padding: 10px 12px; }
-            .card-box .ca-quick-icon { display: none; }
+            /* Smaller icons instead of none on phones (v2.58.5) */
+            .card-box .ca-quick { gap: 8px; }
+            .card-box .ca-quick-tile { grid-template-columns: 1fr; row-gap: 2px; padding: 10px 12px; align-items: start; align-content: start; }
+            .card-box .ca-quick-icon { grid-row: auto; width: 32px; height: 32px; border-radius: 10px; margin-bottom: 4px; --mdc-icon-size: 20px; }
             #cardTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
             .ca-title-stack { flex-direction: column; align-items: flex-start; gap: 2px; }
             .ca-version { padding: 0; background: none; font-size: 0.68rem; }

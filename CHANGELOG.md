@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.58.5] - 2026-12-06
+
+### 📱 House conference and broadcast with icons on phones
+* On narrow screens (iPhone) the **House conference** and **Broadcast** tiles had no icons. They now sit small above the title, which is no longer cut off.
+
+---
+
 ## [2.58.4] - 2026-12-06
 
 ### ☎️ Landline: clearer events

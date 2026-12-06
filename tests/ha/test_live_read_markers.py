@@ -106,3 +106,13 @@ def test_card_long_press_reads_and_finger_sized_button() -> None:
     assert "-webkit-touch-callout: none" in card
     # v2.58.3: the silent unlock clip must not end the reading
     assert "if (this.active && !this._isSilent()) this._next();" in card
+
+
+def test_card_quick_tiles_keep_icons_on_phones() -> None:
+    """v2.58.5: conference and broadcast tiles show their icons when narrow."""
+    card = (
+        Path(__file__).parents[2]
+        / "custom_components/chatassistant/cards/chatassistant-card.js"
+    ).read_text(encoding="utf-8")
+    assert ".card-box .ca-quick-icon { display: none; }" not in card
+    assert ".card-box .ca-quick-icon { grid-row: auto; width: 32px;" in card

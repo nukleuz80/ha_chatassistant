@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.58.5] - 2026-12-06
+
+### 📱 Hauskonferenz und Rundruf mit Symbol auf dem Handy
+* Auf schmalen Bildschirmen (iPhone) fehlten die Symbole der Kacheln **Hauskonferenz** und **Rundruf**. Sie stehen jetzt klein über dem Titel, der Titel wird nicht mehr abgeschnitten.
+
+---
+
 ## [2.58.4] - 2026-12-06
 
 ### ☎️ Festnetz: eindeutigere Ereignisse

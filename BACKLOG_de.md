@@ -162,6 +162,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Messenger** | **Langer Druck: Menü Vorlesen + Kopieren** | Kopieren ging mit 2.58.1 am Handy nicht mehr; Menü statt direktem Vorlesen. Wunsch Jan 06.12. | 06.12. | `v2.58.2` | ✅ Erledigt `v2.58.2` |
 | **P1 – Messenger** | **Vorlesen bricht nach dem ersten Mal sofort ab** | Stiller iOS-Freigabe-Ton löste „ended“ aus und beendete das Vorlesen. Meldung Jan 06.12. | 06.12. | `v2.58.3` | ✅ Erledigt `v2.58.3` |
 | **P2 – Festnetz** | **Fritz-Ereignisse ohne `line` bei nur einer Leitung** | Gleiches Ereignisformat wie vor den Mehrfachleitungen; Test fritz_unreachable wieder stabil. | 06.12. | `v2.58.4` | ✅ Erledigt `v2.58.4` |
+| **P3 – Design** | **Hauskonferenz/Rundruf ohne Symbol auf dem iPhone** | Symbole bei schmaler Breite klein über dem Titel statt ausgeblendet. Meldung Jan 06.12. | 06.12. | `v2.58.5` | ✅ Erledigt `v2.58.5` |
 
 ---
 
