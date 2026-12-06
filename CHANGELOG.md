@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.55.2] - 2026-12-06
+
+### 🧭 Your own "chatassistant" dashboard stays in the sidebar
+* Since v2.54.0 a dashboard you created at `/chatassistant` disappeared from the sidebar after a restart. The new own page used the same address and cleared it on start. It now lives at `/chatassistant-app` and only removes what it registered itself. Such a dashboard is offered again under "Show the card".
+* If you were affected, the dashboard returns with the next restart, or right away by saving it once under Settings → Dashboards.
+
+---
+
 ## [2.55.1] - 2026-12-06
 
 ### 🔔 Doorbell overlay: fixes

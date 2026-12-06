@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from homeassistant.components import frontend
 from homeassistant.components.frontend import DATA_PANELS
 from homeassistant.components.lovelace.const import LOVELACE_DATA
 from homeassistant.core import HomeAssistant
@@ -37,6 +38,15 @@ async def test_card_placement(hass: HomeAssistant, hass_ws_client: Any) -> None:
         {"title": "Räume", "type": "sections", "sections": []},
     ]})
     await _dashboard(hass, ws, "mit-strategie", {"strategy": {"type": "areas"}})
+    # A user dashboard at /chatassistant must survive (removed by v2.54.0)
+    # (old dashboards may lack the hyphen new ones need), register it directly
+    frontend.async_register_built_in_panel(
+        hass,
+        "lovelace",
+        sidebar_title="ChatAssistant",
+        frontend_url_path="chatassistant",
+        config={"mode": "storage"},
+    )
 
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
@@ -51,6 +61,7 @@ async def test_card_placement(hass: HomeAssistant, hass_ws_client: Any) -> None:
     await hass.async_block_till_done()
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     assert entry.options == {}
+    assert "chatassistant" in hass.data[DATA_PANELS]
 
     config = await hass.data[LOVELACE_DATA].dashboards["haus-tablet"].async_load(False)
     assert config["views"][0]["cards"][0] == {"type": "custom:chatassistant-card"}
@@ -73,16 +84,17 @@ async def test_card_placement(hass: HomeAssistant, hass_ws_client: Any) -> None:
     assert res["type"] is FlowResultType.FORM and res["errors"] == {"base": "card_exists"}, res
 
     # Own sidebar page on and off
-    assert "chatassistant" not in hass.data[DATA_PANELS]
+    assert "chatassistant-app" not in hass.data[DATA_PANELS]
     res = await options({"place": "panel"})
     assert res["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
     assert entry.options["sidebar_panel"] is True
-    panel = hass.data[DATA_PANELS]["chatassistant"]
+    panel = hass.data[DATA_PANELS]["chatassistant-app"]
     assert panel.sidebar_title == "ChatAssistant"
     assert panel.config["_panel_custom"]["name"] == "chatassistant-panel"
 
     res = await options({"place": "panel_off"})
     await hass.async_block_till_done()
     assert entry.options["sidebar_panel"] is False
-    assert "chatassistant" not in hass.data[DATA_PANELS]
+    assert "chatassistant-app" not in hass.data[DATA_PANELS]
+    assert hass.data[DATA_PANELS]["chatassistant"].component_name == "lovelace"

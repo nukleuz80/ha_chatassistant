@@ -18,7 +18,9 @@ from homeassistant.exceptions import HomeAssistantError
 _LOGGER = logging.getLogger(__name__)
 
 CARD_TYPE = "custom:chatassistant-card"
-PANEL_URL_PATH = "chatassistant"
+# Own address, so a dashboard the user named "chatassistant" stays untouched
+# (v2.54.0 used "chatassistant" and removed such dashboards, fixed in v2.55.2)
+PANEL_URL_PATH = "chatassistant-app"
 PANEL_ELEMENT = "chatassistant-panel"
 DEFAULT_DASHBOARD_KEY = "__default__"
 
@@ -110,7 +112,8 @@ async def async_add_card(hass: HomeAssistant, key: str, view_index: int) -> None
 
 async def async_sync_panel(hass: HomeAssistant, enabled: bool, module_url: str) -> None:
     """Show or hide the own sidebar page with the card."""
-    registered = PANEL_URL_PATH in hass.data.get(frontend.DATA_PANELS, {})
+    panel = hass.data.get(frontend.DATA_PANELS, {}).get(PANEL_URL_PATH)
+    registered = panel is not None
     if enabled and not registered:
         await panel_custom.async_register_panel(
             hass,
@@ -122,5 +125,15 @@ async def async_sync_panel(hass: HomeAssistant, enabled: bool, module_url: str) 
             require_admin=False,
             config={},
         )
-    elif not enabled and registered:
+    elif not enabled and registered and _is_own_panel(panel):
         frontend.async_remove_panel(hass, PANEL_URL_PATH)
+
+
+def _is_own_panel(panel: Any) -> bool:
+    """True only for the panel this integration registered, never a dashboard."""
+    config = getattr(panel, "config", None) or {}
+    custom = config.get("_panel_custom") or {}
+    return (
+        getattr(panel, "component_name", "") == "custom"
+        and custom.get("name") == PANEL_ELEMENT
+    )

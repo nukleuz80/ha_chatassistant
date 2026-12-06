@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.55.2] - 2026-12-06
+
+### 🧭 Eigenes Dashboard „chatassistant“ bleibt in der Seitenleiste
+* Seit v2.54.0 verschwand ein selbst angelegtes Dashboard mit der Adresse `/chatassistant` nach einem Neustart aus der Seitenleiste. Ursache war die neue eigene Seite, die dieselbe Adresse nutzte und sie beim Start freiräumte. Sie heißt jetzt `/chatassistant-app` und entfernt nur noch, was sie selbst angelegt hat. Ein solches Dashboard erscheint auch wieder in der Auswahl „Karte anzeigen“.
+* Wer betroffen war, bekommt das Dashboard mit dem nächsten Neustart zurück, sofort auch durch einmaliges Speichern unter Einstellungen → Dashboards.
+
+---
+
 ## [2.55.1] - 2026-12-06
 
 ### 🔔 Türklingel-Overlay: Korrekturen

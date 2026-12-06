@@ -153,6 +153,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Einrichtung** | **Apps per Docker auf anderem Rechner** | `docker/docker-compose.yml` für Telefon, Signal, WAHA plus Wiki-Anleitung. | 06.12. | `v2.54.1` | ✅ Erledigt `v2.54.1` |
 | **P2 – Türklingel** | **Overlay auf allen HA-Seiten** | Opt-in pro Gerät startet die Station ohne Karte; Kamera-Fallback (Copilot). | 06.12. | `v2.55.0` | ✅ Erledigt `v2.55.0` |
 | **P1 – Türklingel** | **Overlay ohne Karte: frische HA-Daten, Seitenwechsel wie früher** | Review-Befunde zu v2.55.0. | 06.12. | `v2.55.1` | ✅ Erledigt `v2.55.1` |
+| **P1 – Einrichtung** | **Eigenes Dashboard /chatassistant verschwand aus der Seitenleiste** | Eigene Seite jetzt /chatassistant-app, entfernt nur eigenes Panel. | 06.12. | `v2.55.2` | ✅ Erledigt `v2.55.2` |
 
 ---
 

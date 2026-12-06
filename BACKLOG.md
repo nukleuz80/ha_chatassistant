@@ -153,6 +153,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Setup** | **Apps via Docker on another machine** | `docker/docker-compose.yml` for phone, Signal, WAHA plus wiki guide. | 12/06 | `v2.54.1` | ✅ Done `v2.54.1` |
 | **P2 – Doorbell** | **Overlay on all HA pages** | Per-device opt-in starts the station without a card; camera fallback (Copilot). | 12/06 | `v2.55.0` | ✅ Done `v2.55.0` |
 | **P1 – Doorbell** | **Overlay without card: fresh HA data, page switch as before** | Review findings on v2.55.0. | 12/06 | `v2.55.1` | ✅ Done `v2.55.1` |
+| **P1 – Setup** | **Own /chatassistant dashboard vanished from the sidebar** | Own page now /chatassistant-app, removes only its own panel. | 12/06 | `v2.55.2` | ✅ Done `v2.55.2` |
 
 ---
 
