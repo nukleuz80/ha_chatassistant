@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.61.4] - 2026-12-06
+
+### 🔒 Fernverbindung hinter CGNAT geprüft
+* Im asymmetrischen Modus (eine Seite ohne öffentliche Adresse holt die Signale ab) liefen die abgeholten Signale bisher ohne Eingangsprüfung durch. Jetzt gelten für sie dieselben Grenzen wie für den Remote-Endpunkt: Namen und Text gekürzt, unbekannter Anbieter und ungültige Adresse verworfen, fremde Bildformate abgelehnt.
+
+---
+
 ## [2.61.3] - 2026-12-06
 
 ### 🐛 Umbenennen-Knopf rund

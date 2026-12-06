@@ -148,6 +148,7 @@ from .presence import PresenceStore
 from .privacy import mask_url, redact_sensitive_text, url_provider
 from .push import SILENT_PUSH, PushNotifier
 from .quiet import DURATION_ALWAYS, QuietStore
+from .remote_payload import sanitize_remote_payload
 from .snapshots import clear_snapshots, prune_snapshots
 from .telephony import PhoneManager
 from .transcript_index import PREVIEW_LINES, TranscriptIndex
@@ -3821,7 +3822,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     if signals and isinstance(signals, list):
                         for sig in signals:
                             if isinstance(sig, dict):
-                                await self.async_handle_remote_signal(sig)
+                                await self.async_handle_remote_signal(
+                                    sanitize_remote_payload(sig)
+                                )
             except asyncio.CancelledError:
                 break
             except Exception as err:

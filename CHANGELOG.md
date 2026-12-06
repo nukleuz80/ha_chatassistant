@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.61.4] - 2026-12-06
+
+### 🔒 Remote link behind CGNAT checked
+* In asymmetric mode (the side without a public address fetches the signals), fetched signals skipped the input checks. They now get the same limits as the remote endpoint: names and text trimmed, unknown provider and invalid address dropped, foreign image formats rejected.
+
+---
+
 ## [2.61.3] - 2026-12-06
 
 ### 🐛 Round rename button

@@ -23,16 +23,11 @@ from .const import (
     HEADER_AUTH_KEY,
     MESSENGER_UPLOAD_MAX_BYTES,
     MESSENGER_UPLOAD_URL,
-    MODE_AUDIO,
-    MODE_VIDEO,
     PHONE_WS_PATH,
-    REMOTE_PROVIDER_CLOUDFLARE,
-    REMOTE_PROVIDER_CUSTOM,
-    REMOTE_PROVIDER_NABU,
-    REMOTE_PROVIDER_TAILSCALE,
     SNAPSHOT_DIR,
     SNAPSHOT_FILENAME_RE,
 )
+from .remote_payload import sanitize_remote_payload
 
 if TYPE_CHECKING:
     from .session_manager import SessionManager
@@ -40,12 +35,6 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 _MIN_SECRET_LENGTH = 12
-_MAX_TEXT_LENGTH = 2000
-_MAX_NAME_LENGTH = 64
-_MAX_IMAGE_LENGTH = 3 * 1024 * 1024
-_IMAGE_RE = re.compile(r"^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$")
-_NAME_FIELDS = ("caller_name", "sender_name", "peer_name", "callee_name")
-_MODE_FIELDS = ("call_mode", "accepted_mode", "mode")
 # Telegram: numeric ids; WhatsApp: 4912345@c.us / true_4912345@c.us_3EB0…;
 # Matrix: !room:server.org / $event_id
 _MEDIA_CHAT_RE = re.compile(r"^[A-Za-z0-9@._:!-]{1,255}$")
@@ -57,13 +46,6 @@ _INLINE_TYPES = re.compile(
 )
 _UPLOAD_MIME_RE = re.compile(r"^[a-z]+/[a-z0-9.+-]{1,100}$")
 _MAX_CAPTION = 1024
-_PROVIDERS = (
-    REMOTE_PROVIDER_NABU,
-    REMOTE_PROVIDER_CLOUDFLARE,
-    REMOTE_PROVIDER_TAILSCALE,
-    REMOTE_PROVIDER_CUSTOM,
-)
-_URL_RE = re.compile(r"^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$")
 
 _RATE_FAIL_WINDOW = 60.0
 _RATE_FAIL_MAX = 30
@@ -111,37 +93,6 @@ class _RemoteRateLimiter:
             self._failures.clear()
         if len(self._burst) > 2048:
             self._burst.clear()
-
-
-def _sanitize_remote_payload(data: dict[str, Any]) -> dict[str, Any]:
-    """Drop or trim untrusted fields before they reach the dashboards."""
-    clean = dict(data)
-    for key in _NAME_FIELDS:
-        if key in clean:
-            value = clean[key]
-            clean[key] = value[:_MAX_NAME_LENGTH] if isinstance(value, str) else ""
-    for key in _MODE_FIELDS:
-        if key in clean and clean[key] not in (MODE_AUDIO, MODE_VIDEO):
-            clean[key] = MODE_AUDIO
-    if "text" in clean:
-        value = clean["text"]
-        clean["text"] = value[:_MAX_TEXT_LENGTH] if isinstance(value, str) else ""
-    if clean.get("remote_provider") not in _PROVIDERS:
-        clean.pop("remote_provider", None)
-    url = clean.get("sender_nabu_url")
-    if url is not None and not (
-        isinstance(url, str) and len(url) <= 300 and _URL_RE.match(url)
-    ):
-        clean.pop("sender_nabu_url", None)
-    if "image" in clean:
-        image = clean["image"]
-        if not (
-            isinstance(image, str)
-            and len(image) <= _MAX_IMAGE_LENGTH
-            and _IMAGE_RE.match(image)
-        ):
-            clean["image"] = None
-    return clean
 
 
 class ChatAssistantRemoteSignalView(HomeAssistantView):
@@ -231,7 +182,7 @@ class ChatAssistantRemoteSignalView(HomeAssistantView):
 
         try:
             result = await self.manager.async_handle_remote_signal(
-                _sanitize_remote_payload(data), friend
+                sanitize_remote_payload(data), friend
             )
         except Exception:
             _LOGGER.exception("Error processing ChatAssistant remote signal")
