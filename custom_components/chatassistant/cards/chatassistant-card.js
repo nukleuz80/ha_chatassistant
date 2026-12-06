@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.58.0
+ * Version: 2.58.1
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.58.0';
+const CA_VERSION = '2.58.1';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Version notice between connection partners (v2.49.0); keep in step with
@@ -16016,6 +16016,7 @@ function caMsgFileIcon(m) {
 // Messages are spoken with Home Assistant's own text-to-speech (Nabu Casa
 // first). Nothing is stored; text goes only to the chosen TTS engine.
 const CA_READ_LONG = 300;
+const CA_READ_PRESS_MS = 500;
 const CA_READ_CHUNK = 400;
 const CA_READ_SILENT = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
 
@@ -17653,7 +17654,13 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg.out .reply-btn { left: -36px; }
         .msg.out .speak-btn { display: none; }
         .msg:hover .reply-btn, .msg:focus-within .reply-btn { opacity: 1; }
-        @media (pointer: coarse) { .msg .reply-btn { opacity: .55; } }
+        @media (pointer: coarse) {
+          .msg .reply-btn { opacity: .55; }
+          /* Finger-sized read button and long press without the iOS callout (v2.58.1) */
+          .msg .reply-btn.speak-btn { width: 44px; height: 44px; top: 40px; right: -50px; opacity: .85; --mdc-icon-size: 22px; }
+          .msg:not(.out) { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+        }
+        .msg.pressing { transform: scale(.98); box-shadow: 0 0 0 2px var(--primary-color); transition: transform .12s; }
         .quote { margin: 2px 0 4px; padding: 4px 8px; border-left: 3px solid var(--primary-color); border-radius: var(--ca-r-sm); background: rgba(127,127,127,.14);
           font-size: var(--ca-fs-xs); cursor: pointer; display: flex; flex-direction: column; overflow: hidden; }
         .quote strong { color: var(--primary-color); font-size: var(--ca-fs-xs); }
@@ -17998,6 +18005,47 @@ class ChatAssistantMessenger extends HTMLElement {
       const file = ev.target.closest('a.file');
       if (file) { ev.preventDefault(); this._download(file); }
     });
+    // Long press on a received message reads it aloud (v2.58.1). It fires on
+    // release, because iOS only allows audio inside a real touch gesture.
+    const press = { timer: 0, el: null, x: 0, y: 0, armed: false, swallow: false };
+    const pressEnd = () => {
+      clearTimeout(press.timer);
+      if (press.el) press.el.classList.remove('pressing');
+      press.el = null;
+      press.armed = false;
+    };
+    msgs.addEventListener('pointerdown', (ev) => {
+      pressEnd();
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      const el = ev.target.closest('.msg[data-id]:not(.out)');
+      if (!el || ev.target.closest('a, button, audio, video, img.photo')) return;
+      press.el = el; press.x = ev.clientX; press.y = ev.clientY;
+      press.timer = setTimeout(() => {
+        press.armed = true;
+        el.classList.add('pressing');
+        if (navigator.vibrate) navigator.vibrate(15);
+      }, CA_READ_PRESS_MS);
+    });
+    msgs.addEventListener('pointermove', (ev) => {
+      if (press.el && Math.hypot(ev.clientX - press.x, ev.clientY - press.y) > 10) pressEnd();
+    });
+    msgs.addEventListener('pointerup', () => {
+      if (press.armed && press.el) {
+        const m = this._msgById(press.el.dataset.id);
+        press.swallow = true;
+        setTimeout(() => { press.swallow = false; }, 400);
+        this._readMessage(m);
+      }
+      pressEnd();
+    });
+    msgs.addEventListener('pointercancel', pressEnd);
+    msgs.addEventListener('scroll', pressEnd, { passive: true });
+    msgs.addEventListener('contextmenu', (ev) => {
+      if (press.el || press.swallow) ev.preventDefault();
+    });
+    msgs.addEventListener('click', (ev) => {
+      if (press.swallow) { ev.stopPropagation(); ev.preventDefault(); press.swallow = false; }
+    }, true);
     msgs.addEventListener('dblclick', (ev) => {
       const el = ev.target.closest('.msg[data-id]');
       if (el && !ev.target.closest('a, button, audio, video') && this._open && this._open.kind !== 'channel') {

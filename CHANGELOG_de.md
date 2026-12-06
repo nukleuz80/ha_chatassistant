@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.58.1] - 2026-12-06
+
+### 👆 Vorlesen leichter treffen
+* **Lange auf eine empfangene Nachricht drücken** (eine halbe Sekunde) liest sie vor. Die Nachricht wird dabei kurz hervorgehoben; Loslassen startet das Vorlesen. Kurzes Tippen und Wischen bleiben wie gewohnt.
+* Auf Handy und Tablet ist der 🔊 neben der Nachricht jetzt fingergroß (44 px) und deutlicher sichtbar.
+* Hinweis: Auf Touch-Geräten lässt sich Text in empfangenen Nachrichten dadurch nicht mehr per langem Druck markieren.
+
+---
+
 ## [2.58.0] - 2026-12-06
 
 ### 🔊 Vorlesen auf Echo und Lautsprechern

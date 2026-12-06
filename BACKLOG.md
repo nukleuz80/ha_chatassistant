@@ -158,6 +158,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1 – Messengers** | **Unread counts came back after reload, chat did not open at the end** | Local read markers without read receipts; tab jumps to newest message, scroll survives re-render. | 12/06 | `v2.56.1` | ✅ Done `v2.56.1` |
 | **P2 – Messengers** | **Read aloud: unread chats and single long messages** | Button in header and per chat, 🔊 on long messages; HA TTS in browser or on Echo/speaker; marks read afterwards. Concept 12/06. | 12/06 | `v2.57.0` | ✅ Done `v2.57.0` |
 | **P3 – Messengers** | **Read aloud on Echo/speakers, service for automations, local voice (Piper)** | Output choice in the reader, chatassistant.read_unread, settings (limit, sender, voice). | 12/06 | `v2.58.0` | ✅ Done `v2.58.0` |
+| **P2 – Messengers** | **Read aloud easier to hit on phones** | Long press a message = read aloud, finger-sized 🔊 (44 px). Request 12/06. | 12/06 | `v2.58.1` | ✅ Done `v2.58.1` |
 
 ---
 

@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.58.1] - 2026-12-06
+
+### 👆 Read aloud is easier to hit
+* **Long press a received message** (half a second) to read it aloud. The message is highlighted briefly; releasing starts reading. Short taps and swipes work as before.
+* On phones and tablets the 🔊 next to a message is now finger-sized (44 px) and easier to see.
+* Note: on touch devices text in received messages can no longer be selected by long press.
+
+---
+
 ## [2.58.0] - 2026-12-06
 
 ### 🔊 Read aloud on Echos and speakers

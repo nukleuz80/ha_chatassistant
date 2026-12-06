@@ -90,3 +90,15 @@ def test_messenger_reads_aloud_with_ha_tts() -> None:
     assert "chatItems[chatItems.length - 1].done = () => this._markRead(chat);" in card
     assert 'class="icon-btn read-unread"' in card
     assert "speak-btn" in card
+
+
+def test_card_long_press_reads_and_finger_sized_button() -> None:
+    """v2.58.1: long press reads on release, 44 px button on touch screens."""
+    card = (
+        Path(__file__).parents[2]
+        / "custom_components/chatassistant/cards/chatassistant-card.js"
+    ).read_text(encoding="utf-8")
+    assert "const CA_READ_PRESS_MS = 500;" in card
+    assert "msgs.addEventListener('pointerup'" in card
+    assert ".msg .reply-btn.speak-btn { width: 44px; height: 44px;" in card
+    assert "-webkit-touch-callout: none" in card
