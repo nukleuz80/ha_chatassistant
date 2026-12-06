@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.58.3] - 2026-12-06
+
+### 🔊 Vorlesen bricht nicht mehr sofort ab
+* Vorlesen klappte oft nur beim ersten Mal; danach erschien die Vorlese-Leiste kurz und verschwand, ohne dass etwas zu hören war. Ursache: Der stille Freigabe-Ton, den das iPhone vor dem Abspielen braucht, wurde beim Ende als „Nachricht fertig“ gewertet, bevor die Sprachausgabe da war.
+
+---
+
 ## [2.58.2] - 2026-12-06
 
 ### 📋 Langer Druck: Menü mit Vorlesen und Kopieren

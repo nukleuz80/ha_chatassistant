@@ -104,3 +104,5 @@ def test_card_long_press_reads_and_finger_sized_button() -> None:
     assert "msgs.addEventListener('pointerup'" in card
     assert ".msg .reply-btn.speak-btn { width: 44px; height: 44px;" in card
     assert "-webkit-touch-callout: none" in card
+    # v2.58.3: the silent unlock clip must not end the reading
+    assert "if (this.active && !this._isSilent()) this._next();" in card

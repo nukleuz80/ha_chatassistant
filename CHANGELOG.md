@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.58.3] - 2026-12-06
+
+### 🔊 Reading aloud no longer stops at once
+* Reading aloud often only worked the first time; afterwards the reader bar flashed and vanished without any sound. Cause: the silent unlock clip the iPhone needs before playback was taken as "message finished" when it ended, before the speech had arrived.
+
+---
+
 ## [2.58.2] - 2026-12-06
 
 ### 📋 Long press: menu with read aloud and copy

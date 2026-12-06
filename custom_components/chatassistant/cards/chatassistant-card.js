@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.58.2
+ * Version: 2.58.3
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.58.2';
+const CA_VERSION = '2.58.3';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Version notice between connection partners (v2.49.0); keep in step with
@@ -16072,14 +16072,20 @@ class CaReader {
     this._onChange = onChange;
     this._audio = new Audio();
     this._audio.preload = 'auto';
-    this._audio.addEventListener('ended', () => this._next());
-    this._audio.addEventListener('error', () => { if (this.active && !this._unlocking) this._next(); });
+    // The silent unlock clip ends on its own; that must not count as a finished
+    // message, or the reader stops before the speech arrives (v2.58.3)
+    this._audio.addEventListener('ended', () => { if (this.active && !this._isSilent()) this._next(); });
+    this._audio.addEventListener('error', () => { if (this.active && !this._unlocking && !this._isSilent()) this._next(); });
     this._queue = [];
     this._urls = new Map();
     this.active = false;
     this.paused = false;
     this.label = '';
     this._run = 0;
+  }
+
+  _isSilent() {
+    return String(this._audio.currentSrc || this._audio.src || '').startsWith('data:');
   }
 
   // Must run inside the click: iOS only allows sound started by a tap
