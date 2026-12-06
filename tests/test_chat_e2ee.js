@@ -85,8 +85,11 @@ test("all intercom chat surfaces use the shared drawer and direct action", () =>
   assert.match(source, /data-chat="\$\{this\._escape\(targetId\)\}"/);
   assert.match(source, /_chatDrawerHtml\(\{ title: 'Konferenz-Chat & Medien'/);
   assert.match(source, /_chatDrawerHtml\(\{ title: 'Chat & Medien · E2EE'/);
-  assert.match(source, /_chatDrawerHtml\(\{\n\s+title: `Chat mit /);
+  // v2.51.1: the direct chat shows only the contact name (compact header)
+  assert.match(source, /_chatDrawerHtml\(\{\n\s+title: this\._directChat\.name,/);
   assert.match(source, /standalone: true/);
+  // direct chats stay end-to-end encrypted
+  assert.match(source, /const secure = Boolean\(target\.direct \|\| !this\._isConference\);/);
 });
 
 function expectPlainText() {
