@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.61.5] - 2026-12-06
+
+### 🎨 Antworten und Vorlesen nebeneinander
+* Die Knöpfe „Antworten“ und „Vorlesen“ neben einer Messenger-Nachricht standen übereinander und rutschten bei kurzen Nachrichten unter die Blase. Sie stehen jetzt nebeneinander, mittig neben der Nachricht, und färben sich beim Darüberfahren.
+
+---
+
 ## [2.61.4] - 2026-12-06
 
 ### 🔒 Fernverbindung hinter CGNAT geprüft

@@ -93,7 +93,7 @@ def test_messenger_reads_aloud_with_ha_tts() -> None:
 
 
 def test_card_long_press_reads_and_finger_sized_button() -> None:
-    """v2.58.1: long press reads on release, 44 px button on touch screens."""
+    """v2.58.1: long press reads on release, finger-sized buttons on touch screens."""
     card = (
         Path(__file__).parents[2]
         / "custom_components/chatassistant/cards/chatassistant-card.js"
@@ -102,7 +102,9 @@ def test_card_long_press_reads_and_finger_sized_button() -> None:
     assert "this._openMsgMenu(press.el)" in card
     assert 'data-act="copy"' in card and "caCopyText(this._messageText(m))" in card
     assert "msgs.addEventListener('pointerup'" in card
-    assert ".msg .reply-btn.speak-btn { width: 44px; height: 44px;" in card
+    # v2.61.5: reply and read side by side, 40 px each on touch screens
+    assert '<span class="msg-acts">' in card
+    assert ".msg .reply-btn { width: 40px; height: 40px;" in card
     assert "-webkit-touch-callout: none" in card
     # v2.58.3: the silent unlock clip must not end the reading
     assert "if (this.active && !this._isSilent()) this._next();" in card

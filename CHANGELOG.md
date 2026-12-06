@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.61.5] - 2026-12-06
+
+### 🎨 Reply and read aloud side by side
+* The reply and read-aloud buttons next to a messenger message were stacked and slipped below short bubbles. They now sit side by side, centred next to the message, and light up on hover.
+
+---
+
 ## [2.61.4] - 2026-12-06
 
 ### 🔒 Remote link behind CGNAT checked

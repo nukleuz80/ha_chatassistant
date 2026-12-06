@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.61.4
+ * Version: 2.61.5
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.61.4';
+const CA_VERSION = '2.61.5';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Version notice between connection partners (v2.49.0); keep in step with
@@ -18317,18 +18317,21 @@ class ChatAssistantMessenger extends HTMLElement {
         .reader-bar .icon-btn { min-width: 40px; min-height: 40px; color: inherit; }
         .chat .read-chat { flex: none; align-self: center; min-width: 40px; min-height: 40px; color: var(--secondary-text-color); }
         .chat.reading { box-shadow: inset 3px 0 0 var(--primary-color); }
-        .msg .reply-btn.speak-btn { top: 36px; }
         .msg.reading { box-shadow: 0 0 0 2px var(--primary-color); }
-        .msg .reply-btn { position: absolute; top: 2px; width: 30px; height: 30px; border: none; border-radius: 50%; cursor: pointer; font-size: var(--ca-fs-sm);
+        /* Reply and read side by side, centred next to the bubble (v2.61.5) */
+        .msg .msg-acts { position: absolute; top: 50%; transform: translateY(-50%); display: flex; gap: 4px; }
+        .msg:not(.out) .msg-acts { left: calc(100% + 6px); }
+        .msg.out .msg-acts { right: calc(100% + 6px); flex-direction: row-reverse; }
+        .msg .reply-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 30px; height: 30px; padding: 0;
+          border: none; border-radius: 50%; cursor: pointer; --mdc-icon-size: 18px;
           background: var(--card-background-color, #2a2a2a); color: var(--secondary-text-color); box-shadow: 0 1px 3px rgba(0,0,0,.25); opacity: 0; transition: opacity .15s; }
-        .msg:not(.out) .reply-btn { right: -36px; }
-        .msg.out .reply-btn { left: -36px; }
+        .msg .reply-btn:hover { color: var(--primary-color); }
         .msg.out .speak-btn { display: none; }
         .msg:hover .reply-btn, .msg:focus-within .reply-btn { opacity: 1; }
         @media (pointer: coarse) {
-          .msg .reply-btn { opacity: .55; }
-          /* Finger-sized read button and long press without the iOS callout (v2.58.1) */
-          .msg .reply-btn.speak-btn { width: 44px; height: 44px; top: 40px; right: -50px; opacity: .85; --mdc-icon-size: 22px; }
+          /* Finger-sized buttons and long press without the iOS callout (v2.58.1) */
+          .msg .reply-btn { width: 40px; height: 40px; opacity: .7; --mdc-icon-size: 20px; }
+          .msg { max-width: min(70%, 520px); }
           .msg { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
         }
         .msg-menu { position: absolute; inset: 0; z-index: 8; background: rgba(0,0,0,.18); }
@@ -19069,8 +19072,11 @@ class ChatAssistantMessenger extends HTMLElement {
           ${m.text ? `<span>${caMsgFormatText(m.text, m.links)}</span>` : ''}
           ${preview}
           <span class="meta">${caEscape(caMsgTime(m.ts, false))}${ticks}</span>
-          ${canReply ? '<button type="button" class="reply-btn" title="Antworten" aria-label="Antworten"><ha-icon icon="mdi:reply"></ha-icon></button>' : ''}
-          ${!m.out && caReadDescribe(m, 0) ? '<button type="button" class="reply-btn speak-btn" title="Vorlesen" aria-label="Vorlesen"><ha-icon icon="mdi:volume-high"></ha-icon></button>' : ''}
+          ${(() => {
+            const acts = (canReply ? '<button type="button" class="reply-btn" title="Antworten" aria-label="Antworten"><ha-icon icon="mdi:reply"></ha-icon></button>' : '')
+              + (!m.out && caReadDescribe(m, 0) ? '<button type="button" class="reply-btn speak-btn" title="Vorlesen" aria-label="Vorlesen"><ha-icon icon="mdi:volume-high"></ha-icon></button>' : '');
+            return acts ? `<span class="msg-acts">${acts}</span>` : '';
+          })()}
         </div>`);
     }
     box.innerHTML = parts.join('') || '<div class="empty">Noch keine Nachrichten.</div>';
