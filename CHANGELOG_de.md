@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.58.4] - 2026-12-06
+
+### ☎️ Festnetz: eindeutigere Ereignisse
+* Die Ereignisse `chatassistant_phone_event` mit `fritz_unreachable` und `fritz_recovered` nennen die Leitung (`line`) nur noch, wenn mehr als eine Festnetzleitung eingerichtet ist. Mit einer Leitung sehen sie wieder aus wie vor den Mehrfachleitungen, bestehende Automationen mit festem Ereignisinhalt greifen wieder.
+
+### 📋 Backlog
+* Geplante Alexa-/Echo-Sprachintegration (Custom Skill, Routinen, technische Grenzen) im Backlog beschrieben.
+
+---
+
 ## [2.58.3] - 2026-12-06
 
 ### 🔊 Vorlesen bricht nicht mehr sofort ab

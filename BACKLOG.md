@@ -137,7 +137,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Video** | **Face effects for kids like FaceTime (masks, reindeer antlers, hats, glasses that follow the head); local in the browser with MediaPipe Face Landmarker, no cloud** | Idea 12/3 | `v2.38.0` | ✅ Done `v2.38.0` |
 | **P3 – Messenger** | **Message archive in its own SQLite database (unlimited history, search, WhatsApp export import)** | Optional under *Privacy* + WhatsApp `.txt`/`.zip` import | `v2.43.0` | ✅ Done `v2.43.0` |
 | **P3 – Messenger** | **Discord bot module** | Own module through a Discord bot (alternative to the Matrix bridge) | – | ✅ Done `v2.19.0` |
-| **P3 – Alexa** | **Echo Show support via a smart home skill** | Show the call picture on the Echo Show through the Alexa camera interface (WebRTC), ideally with talking through the Echo microphone; Amazon does not hand out the Echo's own camera. First check whether custom skills may talk back | – | ⏸️ On hold |
+| **P3 – Alexa** | **Alexa/Echo as a voice front end for ChatAssistant, later optionally an Echo Show picture** | Native request/response through an Alexa custom skill; Alexa routines/webhooks only for fixed actions. No access to the continuous Echo microphone or camera stream; Echo Show as a display is a separate stage. Details below | – | ⏸️ On hold |
 | **P2 – Feature** | **Friends list: save external partners and call them again** | Stage 1 (friends by invite code, personal/shared, any number of remote partners), stage 2 (room friends), stage 3 (friends in the house conference), stage 4 (QR code), chat/subtitles for guests and invite feedback done (details section 12) | `v2.18.1` | ✅ Done |
 | **P2 – Feature** | **Version notice between connection partners** | Subtle notice when a friend, room partner or station runs a different version; critical only when the protocol does not match. Plus “reload page” when the card in the browser is older than the integration. 12/05 | `v2.49.0` | ✅ Done `v2.49.0` |
 | **P2 – Chat** | **Emoji reactions on messages (like WhatsApp)** | Tap/long-press a message → emoji bar, reaction below the bubble; emoji picker while typing. 12/05 | `v2.50.0` | ✅ Done `v2.50.0` |
@@ -161,6 +161,45 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Messengers** | **Read aloud easier to hit on phones** | Long press a message = read aloud, finger-sized 🔊 (44 px). Request 12/06. | 12/06 | `v2.58.1` | ✅ Done `v2.58.1` |
 | **P2 – Messengers** | **Long press: menu read aloud + copy** | Copying was impossible on phones with 2.58.1; menu instead of reading directly. Request 12/06. | 12/06 | `v2.58.2` | ✅ Done `v2.58.2` |
 | **P1 – Messengers** | **Reading aloud stops at once after the first time** | Silent iOS unlock clip fired "ended" and stopped reading. Report 12/06. | 12/06 | `v2.58.3` | ✅ Done `v2.58.3` |
+| **P2 – Landline** | **Fritz events without `line` for a single line** | Same event format as before multiple lines; fritz_unreachable test stable again. | 12/06 | `v2.58.4` | ✅ Done `v2.58.4` |
+
+---
+
+### Planned Alexa/Echo voice integration
+
+**Goal:** Echo devices can serve as a voice interface without becoming a second
+ChatAssistant station with its own live WebRTC.
+
+1. **Alexa custom skill as the main entry**
+   - Example: "Alexa, ask ChatAssistant …" or "Alexa, tell ChatAssistant …".
+   - Alexa recognises the speech and passes the intent or recognised text to an
+     authenticated ChatAssistant/HA endpoint.
+   - ChatAssistant returns a short answer; Alexa speaks it.
+   - Long answers are confirmed briefly and then delivered via HA push, chat or
+     Echo announcement, so Alexa skill timeouts are not exceeded.
+2. **Alexa routine for fixed commands**
+   - Reliable alternative for actions like "Call living room", "Door status" or
+     "Turn on do not disturb".
+   - The routine calls Home Assistant or a narrowly scoped webhook; less flexible
+     than the custom skill, but fast and without free AI conversation.
+3. **Echo Show / picture**
+   - Only as a later, separate stage. A call picture through an Alexa camera/display
+     interface or APL is different from the voice skill and must not be confused
+     with access to the Echo camera.
+
+**Technical limits:**
+
+- Amazon provides the Echo microphone stream neither for continuous
+  transcription nor as a generic SIP/WebRTC input.
+- Continuous "let the Echo listen in" or automatic transcription of arbitrary
+  Echo conversations is therefore not a realistic integration goal.
+- Amazon smart home skills suit device commands, custom skills real voice
+  dialogues. Terms and permissions must be handled separately.
+- Account linking, signature verification, user mapping, rate limits, data
+  minimisation and a time-limited endpoint are mandatory.
+- Sensitive content and personal data must not pass through Amazon and external
+  AI services unchecked; the production flow needs a clear consent and data-path
+  display.
 
 ---
 

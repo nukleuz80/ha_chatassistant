@@ -137,7 +137,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Video** | **Gesichtseffekte für Kinder wie bei FaceTime (Masken, Rentiergeweih, Hüte, Brillen, folgen dem Kopf); lokal im Browser mit MediaPipe Face Landmarker, keine Cloud** | Idee 03.12. | `v2.38.0` | ✅ Erledigt `v2.38.0` |
 | **P3 – Messenger** | **Nachrichtenarchiv in eigener SQLite-Datenbank (unbegrenzter Verlauf, Suche, WhatsApp-Export-Import)** | Optional unter *Datenschutz* + WhatsApp `.txt`/`.zip`-Import | `v2.43.0` | ✅ Erledigt `v2.43.0` |
 | **P3 – Messenger** | **Discord-Bot-Modul** | Eigenes Modul über einen Discord-Bot (Alternative zur Matrix-Bridge) | – | ✅ Erledigt `v2.19.0` |
-| **P3 – Alexa** | **Echo-Show-Unterstützung per Smart-Home-Skill** | Anrufbild über die Alexa-Kamera-Schnittstelle (WebRTC) auf den Echo Show, möglichst mit Sprechen über das Echo-Mikrofon; die Echo-Kamera selbst gibt Amazon nicht heraus. Vorher prüfen, ob eigene Skills Sprechen dürfen | – | ⏸️ Zurückgestellt |
+| **P3 – Alexa** | **Alexa/Echo als Sprach-Frontend für ChatAssistant, später optional Echo-Show-Bild** | Native Anfrage/Ausgabe über einen Alexa Custom Skill; Alexa-Routinen/Webhooks nur für feste Aktionen. Kein Zugriff auf den dauerhaften Echo-Mikrofon- oder Kamera-Stream; Echo Show als Anzeige ist eine separate Etappe. Details unten | – | ⏸️ Zurückgestellt |
 | **P2 – Funktion** | **Freundesliste: externe Gesprächspartner speichern und wieder anrufen** | Etappe 1 (Freunde per Einladungscode, persönlich/gemeinsam, beliebig viele Remote-Partner), Etappe 2 (Raum-Freunde), Etappe 3 (Freunde in der Hauskonferenz), Etappe 4 (QR-Code), Chat/Untertitel für Gäste und Rückmeldung zur Einladung erledigt (Details Abschnitt 12) | `v2.18.1` | ✅ Erledigt |
 | **P2 – Funktion** | **Versionshinweis zwischen Verbindungspartnern** | Dezent anzeigen, wenn Freund, Raum-Partner oder Station eine andere Version hat; kritisch nur, wenn das Protokoll nicht passt. Dazu „Seite neu laden“, wenn die Karte im Browser älter ist als die Integration. 05.12. | `v2.49.0` | ✅ Erledigt `v2.49.0` |
 | **P2 – Chat** | **Emoji-Reaktionen auf Nachrichten (wie WhatsApp)** | Nachricht antippen/lange drücken → Emoji-Leiste, Reaktion unter der Blase; Emoji-Auswahl beim Schreiben. 05.12. | `v2.50.0` | ✅ Erledigt `v2.50.0` |
@@ -161,6 +161,51 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Messenger** | **Vorlesen am Handy leichter treffen** | Lange auf eine Nachricht drücken = vorlesen, 🔊 fingergroß (44 px). Wunsch Jan 06.12. | 06.12. | `v2.58.1` | ✅ Erledigt `v2.58.1` |
 | **P2 – Messenger** | **Langer Druck: Menü Vorlesen + Kopieren** | Kopieren ging mit 2.58.1 am Handy nicht mehr; Menü statt direktem Vorlesen. Wunsch Jan 06.12. | 06.12. | `v2.58.2` | ✅ Erledigt `v2.58.2` |
 | **P1 – Messenger** | **Vorlesen bricht nach dem ersten Mal sofort ab** | Stiller iOS-Freigabe-Ton löste „ended“ aus und beendete das Vorlesen. Meldung Jan 06.12. | 06.12. | `v2.58.3` | ✅ Erledigt `v2.58.3` |
+| **P2 – Festnetz** | **Fritz-Ereignisse ohne `line` bei nur einer Leitung** | Gleiches Ereignisformat wie vor den Mehrfachleitungen; Test fritz_unreachable wieder stabil. | 06.12. | `v2.58.4` | ✅ Erledigt `v2.58.4` |
+
+---
+
+### Geplante Alexa-/Echo-Sprachintegration
+
+**Ziel:** Echo-Geräte können als Sprachoberfläche dienen, ohne dass sie zu einer
+zweiten ChatAssistant-Station mit eigenem Live-WebRTC werden.
+
+1. **Alexa Custom Skill als Haupteinstieg**
+   - Beispiel: „Alexa, frage ChatAssistant …“ oder „Alexa, erzähle
+     ChatAssistant …“.
+   - Alexa erkennt die Sprache und übergibt den Intent beziehungsweise den
+     erkannten Text an einen authentifizierten ChatAssistant-/HA-Endpunkt.
+   - ChatAssistant liefert eine kurze Antwort zurück; Alexa spricht sie aus.
+   - Lange Antworten werden kurz bestätigt und anschließend per HA-Push,
+     Chat oder Echo-Durchsage ausgeliefert, damit Alexa-Skill-Timeouts nicht
+     überschritten werden.
+2. **Alexa-Routine für feste Befehle**
+   - Zuverlässige Alternative für Aktionen wie „Ruf Wohnzimmer an“, „Türstatus“
+     oder „Nicht stören einschalten“.
+   - Die Routine ruft Home Assistant beziehungsweise einen eng begrenzten
+     Webhook auf; das ist weniger flexibel als der Custom Skill, dafür schnell
+     und ohne freie KI-Konversation.
+3. **Echo Show / Bild**
+   - Nur als spätere, getrennte Etappe prüfen. Ein Anrufbild über eine Alexa
+     Kamera-/Display-Schnittstelle oder APL ist etwas anderes als der
+     Sprach-Skill und darf nicht mit einem Zugriff auf die Echo-Kamera
+     verwechselt werden.
+
+**Technische Grenzen:**
+
+- Amazon stellt den Echo-Mikrofonstream weder für kontinuierliche
+  Transkription noch als generischen SIP-/WebRTC-Eingang bereit.
+- Ein durchgehendes „Echo mithören lassen“ oder die automatische
+  Transkription beliebiger Echo-Gespräche ist damit kein realistisches
+  Integrationsziel.
+- Amazon Smart-Home-Skills eignen sich für Gerätebefehle, Custom Skills für
+  echte Sprachdialoge. Die Begriffe und Berechtigungen müssen getrennt
+  behandelt werden.
+- Account-Linking, Signaturprüfung, Benutzerzuordnung, Rate Limits,
+  Datensparsamkeit und ein zeitlich begrenzter Endpunkt sind verpflichtend.
+- Sensible Inhalte und Personenbezug dürfen nicht ungeprüft über Amazon und
+  externe KI-Dienste laufen; der produktive Ablauf braucht eine klare
+  Einwilligungs- und Datenweg-Anzeige.
 
 ---
 

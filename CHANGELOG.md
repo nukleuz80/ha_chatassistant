@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.58.4] - 2026-12-06
+
+### ☎️ Landline: clearer events
+* The `chatassistant_phone_event` events `fritz_unreachable` and `fritz_recovered` only name the line (`line`) when more than one landline is set up. With one line they look as they did before multiple lines, so existing automations matching the exact event data work again.
+
+### 📋 Backlog
+* Planned Alexa/Echo voice integration (custom skill, routines, technical limits) described in the backlog.
+
+---
+
 ## [2.58.3] - 2026-12-06
 
 ### 🔊 Reading aloud no longer stops at once

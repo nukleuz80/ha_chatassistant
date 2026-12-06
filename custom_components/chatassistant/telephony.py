@@ -559,6 +559,14 @@ class PhoneManager:
         self.fritz_reachable = primary["reachable"]
         self.fritz_error = primary["error"]
 
+    def _fire_line_health(self, action: str, line_id: str, reason: str | None = None) -> None:
+        payload: dict[str, Any] = {"action": action}
+        if reason is not None:
+            payload["reason"] = reason
+        if len(self._lines) > 1:
+            payload["line"] = line_id
+        self._hass.bus.async_fire(f"{DOMAIN}_phone_event", payload)
+
     def _handle_registration_event(self, event_or_status: dict[str, str] | str, cause: str = "") -> None:
         if isinstance(event_or_status, dict):
             status = event_or_status.get("Status", "")
@@ -577,7 +585,7 @@ class PhoneManager:
             self._sync_aggregates()
             self._changed()
             if was_bad and self.fritz_error is None:
-                self._hass.bus.async_fire(f"{DOMAIN}_phone_event", {"action": "fritz_recovered", "line": line["id"]})
+                self._fire_line_health("fritz_recovered", line["id"])
             return
         low = f"{status} {cause}".lower()
         err = "fritz_auth" if ("401" in low or "403" in low or "rejected" in low or "auth" in low) else "fritz_unreachable"
@@ -595,10 +603,7 @@ class PhoneManager:
                     line["label"],
                     err,
                 )
-            self._hass.bus.async_fire(
-                f"{DOMAIN}_phone_event",
-                {"action": "fritz_unreachable", "reason": err, "line": line["id"]},
-            )
+            self._fire_line_health("fritz_unreachable", line["id"], err)
             self._changed()
 
     def _handle_contact_status(self, status: str, trunk: str = "fritzbox", server_uri: str = "") -> None:
@@ -610,7 +615,7 @@ class PhoneManager:
                 line["error"] = None
             self._sync_aggregates()
             if was_bad and self.fritz_error is None:
-                self._hass.bus.async_fire(f"{DOMAIN}_phone_event", {"action": "fritz_recovered", "line": line["id"]})
+                self._fire_line_health("fritz_recovered", line["id"])
             self._changed()
         elif status in ("Unreachable", "Removed"):
             changed = line["reachable"] is not False or line["error"] is None
@@ -618,10 +623,7 @@ class PhoneManager:
             line["error"] = line["error"] or "fritz_unreachable"
             self._sync_aggregates()
             if changed:
-                self._hass.bus.async_fire(
-                    f"{DOMAIN}_phone_event",
-                    {"action": "fritz_unreachable", "reason": line["error"], "line": line["id"]},
-                )
+                self._fire_line_health("fritz_unreachable", line["id"], line["error"])
             self._changed()
 
     def _set_registered(self, registered: bool) -> None:
