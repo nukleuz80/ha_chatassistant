@@ -14,6 +14,7 @@ from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
+from . import brainstorm_bridge
 from .announce import async_announce
 
 _LOGGER = logging.getLogger(__name__)
@@ -74,6 +75,7 @@ def message_targets(hass: HomeAssistant, configured_echos: list[str], agent: str
         "echos": echo_players(hass, configured_echos),
         "todos": todo_lists(hass),
         "brainstorm": hass.services.has_service("brainstorm", "add_idea"),
+        "brainstorm_categories": brainstorm_bridge.categories(hass),
         "ai": agent.strip() not in _BUILTIN_AGENTS,
     }
 
@@ -93,15 +95,24 @@ async def async_speak(
 
 
 async def async_save_note(
-    hass: HomeAssistant, target: str, text: str, sender: str, context: Context | None
+    hass: HomeAssistant,
+    target: str,
+    text: str,
+    sender: str,
+    context: Context | None,
+    category: str = "",
 ) -> None:
     """Keep a message as a to-do item or a Brainstorm note."""
     clean = " ".join(text.split())
     if target == "brainstorm":
         if not hass.services.has_service("brainstorm", "add_idea"):
             raise HomeAssistantError("Brainstorm ist nicht installiert.")
+        data: dict[str, Any] = {"text": clean}
+        # Chosen or suggested category, only an existing one (v2.61.0)
+        if category and category in brainstorm_bridge.categories(hass):
+            data["category"] = category
         await hass.services.async_call(
-            "brainstorm", "add_idea", {"text": clean}, blocking=True, context=context
+            "brainstorm", "add_idea", data, blocking=True, context=context
         )
         return
     if target not in {item["entity_id"] for item in todo_lists(hass)}:

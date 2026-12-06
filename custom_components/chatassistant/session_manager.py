@@ -19,7 +19,9 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
+from homeassistant.util import dt as dt_util
 
+from . import brainstorm_bridge
 from .announce import async_announce, in_quiet_time, render_text
 from .call_log import CallLog
 from .call_media import (
@@ -2264,6 +2266,25 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 answer.strip() or "Der KI-Assistent hat keine Antwort geliefert."
             )
         return answer.strip()
+
+    async def async_brainstorm_extract(
+        self, transcript: str, agent_id: str = ""
+    ) -> dict[str, Any]:
+        """Suggestions for Brainstorm from a protocol (v2.61.0)."""
+        if not brainstorm_bridge.available(self.hass):
+            raise HomeAssistantError("Brainstorm ist nicht installiert.")
+        cats = brainstorm_bridge.categories(self.hass)
+        people = brainstorm_bridge.persons(self.hass)
+        prompt = brainstorm_bridge.build_prompt(cats, people, dt_util.now())
+        answer = await self.async_process_transcript(
+            transcript, "custom", prompt, agent_id
+        )
+        open_ideas = await brainstorm_bridge.async_open_ideas(self.hass)
+        return {
+            "items": brainstorm_bridge.parse_items(answer, cats, people, open_ideas),
+            "categories": cats,
+            "persons": people,
+        }
 
     def _transcript_key(self, sender_id: str, target_id: str) -> str:
         """Where a line of a call belongs: the pair, or the whole conference."""

@@ -166,6 +166,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Anrufe** | **Anruf überlebt Wechsel WLAN ↔ Mobilnetz** | Heute: „failed“ legt sofort auf, kein ICE-Restart, Server-Gnadenfrist nur 5 s; Companion-App lädt beim URL-Wechsel ggf. neu. Plan: ICE-Restart mit Wiederaufbau-Hinweis, Gnadenfrist 30 s, Netzwechsel-Erkennung. Meldung Jan 06.12. | 06.12. | `v2.59.0` | ✅ Erledigt `v2.59.0` |
 | **P3 – Design** | **Startseite: „Letztes Protokoll“ ganz nach unten** | Unter Stationen und Freunden statt dazwischen. Wunsch Jan 06.12. | 06.12. | `v2.60.0` | ✅ Erledigt `v2.60.0` |
 | **P2 – Funktion** | **Transkription testen in den Einstellungen** | Sprechen oder tippen, bis zu 3 Personen umschalten, als Protokoll speichern und auswerten (ws transcript/save_test). Wunsch Jan 06.12. | 06.12. | `v2.60.0` | ✅ Erledigt `v2.60.0` |
+| **P2 – Funktion** | **Protokoll → Brainstorm** | KI zieht aus dem Protokoll Listen (Aufgaben, Ideen, Einkauf, Termine) mit Kategorie-Vorschlag aus den echten Brainstorm-Kategorien, Fälligkeit, Person, Priorität; Auswahl per Häkchen, dann in einem Rutsch nach Brainstorm (add_idea, Quelle = Protokoll). Plan 06.12.; Merken fragt nach Kategorie (✨ automatisch). | 06.12. | 06.12. | ✅ Erledigt `v2.61.0` |
 
 ---
 

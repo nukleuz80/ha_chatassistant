@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.61.0] - 2026-12-06
+
+### 💡 Protokoll → Brainstorm
+* Im Protokoll-Dialog gibt es neben „Auswerten“ den Knopf **Nach Brainstorm** (sichtbar, wenn Brainstorm und ein KI-Assistent installiert sind).
+* Der KI-Assistent sucht im Gespräch **Aufgaben, Einkäufe, Termine und Ideen** und schlägt zu jedem Eintrag eine der **vorhandenen Brainstorm-Kategorien** vor, dazu Fälligkeit, Person und Priorität, wenn sie im Gespräch vorkommen.
+* Die Vorschläge stehen nach Listen gruppiert mit Häkchen da: ganze Listen an- oder abwählen, Text und Kategorie pro Eintrag ändern. **„n nach Brainstorm“** legt alle angehakten Einträge in einem Rutsch an, mit Quelle „Protokoll: …“ und dem Satz aus dem Gespräch als Beschreibung.
+* Was in Brainstorm schon offen ist, steht grau mit „schon offen in …“ da und ist nicht angehakt.
+* In der Protokoll-Liste zeigt 💡 mit Zahl, wie viele Einträge aus dem Gespräch übernommen wurden.
+
+### 📝 Merken mit Kategorie
+* „Merken → Brainstorm-Notiz“ im Nachrichtenmenü fragt jetzt nach der Kategorie. **✨ Automatisch** lässt den KI-Assistenten die passende aussuchen; die zuletzt gewählte steht oben.
+
+---
+
 ## [2.60.0] - 2026-12-06
 
 ### 🧪 Transkription testen

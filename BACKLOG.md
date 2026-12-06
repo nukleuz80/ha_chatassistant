@@ -166,6 +166,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1 – Calls** | **Call survives Wi-Fi ↔ mobile switch** | Today: "failed" hangs up at once, no ICE restart, server grace only 5 s; the Companion app may reload on URL change. Plan: ICE restart with reconnect notice, 30 s grace, network change detection. Report 12/06. | 12/06 | `v2.59.0` | ✅ Done `v2.59.0` |
 | **P3 – Design** | **Home: "Last protocol" at the very bottom** | Below stations and friends instead of in between. Request 12/06. | 12/06 | `v2.60.0` | ✅ Done `v2.60.0` |
 | **P2 – Feature** | **Test transcription in the settings** | Speak or type, switch between up to 3 people, save as protocol and evaluate (ws transcript/save_test). Request 12/06. | 12/06 | `v2.60.0` | ✅ Done `v2.60.0` |
+| **P2 – Feature** | **Protocol → Brainstorm** | AI extracts lists (tasks, ideas, shopping, appointments) from a protocol with a category suggestion from the real Brainstorm categories, due date, person, priority; pick with checkboxes, then send to Brainstorm in one go (add_idea, source = protocol). Plan 12/06; Keep asks for the category (✨ automatic). | 12/06 | 12/06 | ✅ Done `v2.61.0` |
 
 ---
 

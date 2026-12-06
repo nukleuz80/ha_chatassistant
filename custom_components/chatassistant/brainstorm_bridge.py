@@ -1,0 +1,253 @@
+"""Hand lists from a conversation over to Brainstorm (v2.61.0).
+
+A conversation agent reads a protocol and suggests tasks, ideas, shopping
+items and appointments, each with one of the existing Brainstorm categories,
+a due date and a person. The user ticks what to keep; only that is sent
+through ``brainstorm.add_idea``.
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+import json
+import logging
+import re
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
+from homeassistant.util import dt as dt_util
+
+_LOGGER = logging.getLogger(__name__)
+
+BRAINSTORM = "brainstorm"
+KINDS = ("task", "idea", "shopping", "appointment")
+PRIORITIES = ("low", "medium", "high", "urgent")
+MAX_ITEMS = 40
+TEXT_MAX = 300
+QUOTE_MAX = 200
+_FALLBACK = "Inbox"
+_KIND_HINTS = {"shopping": ("einkauf", "shopping"), "task": ("aufgabe", "task")}
+
+
+def available(hass: HomeAssistant) -> bool:
+    """Whether Brainstorm is installed and running."""
+    return hass.services.has_service(BRAINSTORM, "add_idea")
+
+
+def categories(hass: HomeAssistant) -> list[str]:
+    """The Brainstorm categories, read from its overview sensor."""
+    registry = er.async_get(hass)
+    for entry in registry.entities.values():
+        if entry.platform != BRAINSTORM or entry.domain != "sensor":
+            continue
+        state = hass.states.get(entry.entity_id)
+        cats = state.attributes.get("categories") if state else None
+        if isinstance(cats, list) and cats:
+            return [str(c) for c in cats if str(c).strip()]
+    return []
+
+
+def persons(hass: HomeAssistant) -> list[dict[str, str]]:
+    """People Home Assistant knows, for "who does it"."""
+    return sorted(
+        (
+            {
+                "entity_id": state.entity_id,
+                "name": str(state.attributes.get("friendly_name") or state.entity_id),
+            }
+            for state in hass.states.async_all("person")
+        ),
+        key=lambda item: item["name"].lower(),
+    )
+
+
+async def async_open_ideas(hass: HomeAssistant) -> list[dict[str, Any]]:
+    """Open Brainstorm entries, to mark suggestions that already exist."""
+    try:
+        res = await hass.services.async_call(
+            BRAINSTORM,
+            "get_ideas",
+            {"status": "active"},
+            blocking=True,
+            return_response=True,
+        )
+    except (HomeAssistantError, ValueError, vol.Invalid) as err:
+        _LOGGER.debug("Could not read Brainstorm ideas: %s", err)
+        return []
+    ideas = res.get("ideas") if isinstance(res, dict) else None
+    return [i for i in ideas or [] if isinstance(i, dict)]
+
+
+def _norm(text: str) -> str:
+    return " ".join(re.sub(r"[^\w ]+", " ", text.casefold()).split())
+
+
+def _match_category(value: Any, cats: list[str], kind: str) -> str:
+    wanted = str(value or "").strip().casefold()
+    for cat in cats:
+        if cat.casefold() == wanted:
+            return cat
+    for cat in cats:
+        if any(hint in cat.casefold() for hint in _KIND_HINTS.get(kind, ())):
+            return cat
+    for cat in cats:
+        if cat.casefold() == _FALLBACK.casefold():
+            return cat
+    return _FALLBACK if not cats else cats[0]
+
+
+def _parse_due(value: Any) -> str | None:
+    raw = str(value or "").strip()
+    if not raw or raw.lower() in ("null", "none"):
+        return None
+    # A date alone stays a date (an all-day entry), not midnight
+    moment = dt_util.parse_datetime(raw) if len(raw) > 10 else None
+    if moment is not None:
+        if moment.tzinfo is None:
+            moment = moment.replace(tzinfo=dt_util.get_default_time_zone())
+        return moment.isoformat(timespec="minutes")
+    day = dt_util.parse_date(raw[:10])
+    return day.isoformat() if day else None
+
+
+def _match_person(value: Any, people: list[dict[str, str]]) -> str | None:
+    wanted = str(value or "").strip().casefold()
+    if not wanted:
+        return None
+    for person in people:
+        name = person["name"].casefold()
+        if wanted in (name, person["entity_id"]) or name.split(" ")[0] == wanted:
+            return person["entity_id"]
+    return None
+
+
+def build_prompt(cats: list[str], people: list[dict[str, str]], now: datetime) -> str:
+    """Ask for a JSON list only, with the real categories and people."""
+    names = ", ".join(p["name"] for p in people) or "keine"
+    return (
+        "Lies das Gesprächsprotokoll und finde alles, was man festhalten sollte: "
+        "Aufgaben (task), Ideen (idea), Einkäufe (shopping) und Termine "
+        "(appointment). Nur Dinge, die wirklich besprochen wurden; nichts "
+        "erfinden.\n"
+        "Antworte ausschließlich mit einem JSON-Array, ohne Text davor oder "
+        "danach. Jedes Element: "
+        '{"text": kurz und eigenständig verständlich, "kind": task|idea|'
+        'shopping|appointment, "category": genau eine dieser Kategorien: '
+        f"{json.dumps(cats, ensure_ascii=False)}, "
+        '"due": ISO-Datum oder Datum mit Uhrzeit (YYYY-MM-DD oder '
+        'YYYY-MM-DDTHH:MM) oder null, "person": wer es erledigt (einer von: '
+        f"{names}) oder null, "
+        '"priority": low|medium|high|urgent oder null, "quote": der Satz aus '
+        "dem Gespräch}.\n"
+        f"Heute ist {now.strftime('%A, %Y-%m-%d %H:%M')}; rechne „morgen“, "
+        "„Freitag“ usw. in Daten um. Passt keine Kategorie sicher, nimm "
+        f"„{_FALLBACK}“. Jeder Einkaufsartikel ist ein eigenes Element. Gibt "
+        "es nichts, antworte mit []."
+    )
+
+
+def _json_list(answer: str) -> list[Any]:
+    start, end = answer.find("["), answer.rfind("]")
+    if start == -1 or end <= start:
+        raise HomeAssistantError("Der KI-Assistent hat keine Liste geliefert.")
+    try:
+        data = json.loads(answer[start : end + 1])
+    except ValueError as err:
+        raise HomeAssistantError("Die Antwort des KI-Assistenten war kein JSON.") from err
+    if not isinstance(data, list):
+        raise HomeAssistantError("Der KI-Assistent hat keine Liste geliefert.")
+    return data
+
+
+def parse_items(
+    answer: str,
+    cats: list[str],
+    people: list[dict[str, str]],
+    open_ideas: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    """Turn the agent's JSON into clean suggestions; mark what already exists."""
+    existing = [
+        (_norm(str(i.get("text") or "")), str(i.get("category") or ""))
+        for i in open_ideas
+    ]
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for raw in _json_list(answer):
+        if not isinstance(raw, dict):
+            continue
+        text = " ".join(str(raw.get("text") or "").split())[:TEXT_MAX]
+        key = _norm(text)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        kind = str(raw.get("kind") or "").lower()
+        kind = kind if kind in KINDS else "task"
+        priority = str(raw.get("priority") or "").lower()
+        duplicate = next(
+            (
+                cat
+                for old, cat in existing
+                if old and (old == key or (len(key) >= 4 and (key in old or old in key)))
+            ),
+            None,
+        )
+        out.append(
+            {
+                "text": text,
+                "kind": kind,
+                "category": _match_category(raw.get("category"), cats, kind),
+                "due": _parse_due(raw.get("due")),
+                "assignee": _match_person(raw.get("person"), people),
+                "priority": priority if priority in PRIORITIES else None,
+                "quote": " ".join(str(raw.get("quote") or "").split())[:QUOTE_MAX],
+                "duplicate": duplicate,
+            }
+        )
+        if len(out) >= MAX_ITEMS:
+            break
+    return out
+
+
+async def async_add_items(
+    hass: HomeAssistant,
+    items: list[dict[str, Any]],
+    source: str,
+    context: Context | None,
+) -> int:
+    """Create the ticked entries in Brainstorm; returns how many worked."""
+    if not available(hass):
+        raise HomeAssistantError("Brainstorm ist nicht installiert.")
+    cats = categories(hass)
+    people = {p["entity_id"] for p in persons(hass)}
+    added = 0
+    for item in items:
+        text = " ".join(str(item.get("text") or "").split())[:TEXT_MAX]
+        if not text:
+            continue
+        data: dict[str, Any] = {"text": text, "source": source[:80], "verbatim": True}
+        category = str(item.get("category") or "")
+        if category in cats:
+            data["category"] = category
+        if item.get("priority") in PRIORITIES:
+            data["priority"] = item["priority"]
+        due = _parse_due(item.get("due"))
+        if due:
+            data["due"] = due
+        if item.get("assignee") in people:
+            data["assignee"] = item["assignee"]
+        quote = " ".join(str(item.get("quote") or "").split())[:QUOTE_MAX]
+        if quote:
+            data["description"] = f"Aus dem Gespräch: „{quote}“"
+        try:
+            await hass.services.async_call(
+                BRAINSTORM, "add_idea", data, blocking=True, context=context
+            )
+        except (HomeAssistantError, ValueError, vol.Invalid) as err:
+            _LOGGER.warning("Brainstorm did not take %r: %s", text, err)
+            continue
+        added += 1
+    return added

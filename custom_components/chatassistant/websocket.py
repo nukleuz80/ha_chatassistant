@@ -17,6 +17,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 
+from . import brainstorm_bridge
 from .addresses import async_my_addresses
 from .automation_context import automation_context, set_automation_mark, starter_config
 from .call_media import CALL_MEDIA_KINDS, MEDIA_ID_RE, find_media
@@ -1588,6 +1589,90 @@ async def ws_transcript_process(
     connection.send_result(msg["id"], {"text": answer})
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/brainstorm/extract",
+        vol.Exclusive("filename", "source"): cv.string,
+        vol.Exclusive("text", "source"): vol.All(str, vol.Length(max=200000)),
+        vol.Optional("agent_id", default=""): str,
+    }
+)
+@websocket_api.async_response
+async def ws_brainstorm_extract(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Suggest Brainstorm entries from a protocol (v2.61.0)."""
+    text = msg.get("text")
+    if "filename" in msg:
+        if transcript_path(hass, msg["filename"]) is None:
+            connection.send_error(msg["id"], "invalid_filename", "Invalid file name")
+            return
+        try:
+            text = await hass.async_add_executor_job(
+                read_transcript, hass, msg["filename"]
+            )
+        except (OSError, UnicodeDecodeError):
+            text = None
+    if not text:
+        connection.send_error(msg["id"], "no_text", "No transcript given")
+        return
+    try:
+        result = await _get_manager(hass).async_brainstorm_extract(
+            text, msg["agent_id"]
+        )
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "ai_failed", str(err))
+        return
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/brainstorm/add",
+        vol.Required("items"): vol.All(
+            [
+                vol.Schema(
+                    {
+                        vol.Required("text"): vol.All(str, vol.Length(min=1, max=300)),
+                        vol.Optional("category"): vol.Any(None, vol.All(str, vol.Length(max=80))),
+                        vol.Optional("priority"): vol.Any(None, str),
+                        vol.Optional("due"): vol.Any(None, str),
+                        vol.Optional("assignee"): vol.Any(None, str),
+                        vol.Optional("quote"): vol.Any(None, vol.All(str, vol.Length(max=200))),
+                    },
+                    extra=vol.REMOVE_EXTRA,
+                )
+            ],
+            vol.Length(min=1, max=60),
+        ),
+        vol.Optional("source", default="ChatAssistant"): vol.All(str, vol.Length(max=80)),
+        vol.Optional("filename"): cv.string,
+    }
+)
+@websocket_api.async_response
+async def ws_brainstorm_add(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Create the ticked suggestions in Brainstorm (v2.61.0)."""
+    try:
+        added = await brainstorm_bridge.async_add_items(
+            hass, msg["items"], msg["source"], connection.context(msg)
+        )
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "brainstorm_failed", str(err))
+        return
+    total = added
+    if added and msg.get("filename"):
+        total = await _get_manager(hass).transcript_index.async_count_up(
+            msg["filename"], "brainstorm", added
+        )
+    connection.send_result(msg["id"], {"added": added, "total": total})
+
+
 @websocket_api.websocket_command({vol.Required("type"): "chatassistant/message/targets"})
 @websocket_api.async_response
 async def ws_message_targets(
@@ -1610,6 +1695,7 @@ async def ws_message_targets(
         vol.Required("text"): vol.All(str, vol.Length(min=1, max=MESSAGE_TEXT_MAX)),
         vol.Optional("target", default=""): str,
         vol.Optional("sender", default=""): vol.All(str, vol.Length(max=80)),
+        vol.Optional("category", default=""): vol.All(str, vol.Length(max=80)),
     }
 )
 @websocket_api.async_response
@@ -1629,8 +1715,22 @@ async def ws_message_act(
             await async_speak(hass, target, text, msg["sender"], manager.announce_echos)
             result: dict[str, Any] = {"ok": True}
         elif action == "note":
-            await async_save_note(hass, target, text, msg["sender"], connection.context(msg))
-            result = {"ok": True}
+            category = msg["category"]
+            if category == "auto" and target == "brainstorm":
+                # Let the AI pick one of the existing categories (v2.61.0)
+                try:
+                    found = await manager.async_brainstorm_extract(
+                        f"{msg['sender'] or 'Nachricht'}: {text}"
+                    )
+                    items = found["items"]
+                    category = items[0]["category"] if items else ""
+                except HomeAssistantError as err:
+                    _LOGGER.debug("No category suggestion: %s", err)
+                    category = ""
+            await async_save_note(
+                hass, target, text, msg["sender"], connection.context(msg), category
+            )
+            result = {"ok": True, "category": category if category != "auto" else ""}
         else:
             answer = await async_ask_ai(hass, manager.conversation_agent, action, text)
             result = {"ok": True, "text": answer}
@@ -2033,6 +2133,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_mutes_set,
         ws_conference_mute_all,
         ws_transcript_process,
+        ws_brainstorm_extract,
+        ws_brainstorm_add,
         ws_message_targets,
         ws_message_act,
         ws_transcript_delete,

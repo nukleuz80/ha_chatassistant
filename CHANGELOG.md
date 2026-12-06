@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.61.0] - 2026-12-06
+
+### 💡 Protocol → Brainstorm
+* The protocol dialog has a new **To Brainstorm** button next to "Analyse" (shown when Brainstorm and an AI assistant are installed).
+* The AI assistant finds **tasks, shopping items, appointments and ideas** in the conversation and suggests one of your **existing Brainstorm categories** for each, plus due date, person and priority when the conversation mentions them.
+* Suggestions are grouped by list with checkboxes: tick or untick whole lists, edit text and category per entry. **"n to Brainstorm"** creates all ticked entries in one go, with source "Protokoll: …" and the sentence from the conversation as description.
+* Entries already open in Brainstorm are greyed out ("already open in …") and not ticked.
+* The protocol list shows 💡 with the number of entries taken over from the conversation.
+
+### 📝 Keep with category
+* "Keep → Brainstorm note" in the message menu now asks for the category. **✨ Automatic** lets the AI assistant pick one; your last choice comes first.
+
+---
+
 ## [2.60.0] - 2026-12-06
 
 ### 🧪 Test transcription

@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.60.0
+ * Version: 2.61.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.60.0';
+const CA_VERSION = '2.61.0';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Version notice between connection partners (v2.49.0); keep in step with
@@ -616,6 +616,22 @@ const CA_UI_CSS = `
   .ca-dialog .ca-tx-tools .ca-txt-input { flex: 1 1 180px; width: auto; min-height: 40px; }
   .ca-dialog .ca-tx-tools .ca-btn-filled { background: var(--ca-primary); color: var(--ca-on-accent); border: 0; cursor: pointer; }
   .ca-dialog .ca-tx-tools .ca-btn-filled.danger { background: var(--ca-red); }
+  .ca-dialog .ca-tx-tools .ca-tx-bs { background: var(--ca-orange, #f59e0b); color: #1b1b1b; }
+  .ca-bs-body { display: flex; flex-direction: column; gap: 12px; max-height: 62vh; overflow: auto; }
+  .ca-bs-wait { display: flex; align-items: center; gap: 8px; }
+  .ca-bs-group { display: flex; flex-direction: column; gap: 6px; }
+  .ca-bs-head { display: flex; align-items: center; gap: 8px; font-weight: 700; font-size: var(--ca-fs-sm); cursor: pointer; }
+  .ca-bs-head small { color: var(--ca-subtext, var(--secondary-text-color)); font-weight: 400; }
+  .ca-bs-item { display: flex; gap: 8px; align-items: flex-start; padding: 8px; border: 1px solid var(--ca-border); border-radius: 10px; }
+  .ca-bs-item.dup { opacity: .65; }
+  .ca-dialog.ca-bs input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; margin: 9px 2px 0; flex: none; padding: 0; accent-color: var(--ca-primary); }
+  .ca-dialog.ca-bs .ca-bs-head input[type="checkbox"] { margin-top: 0; }
+  .ca-bs-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+  .ca-dialog .ca-bs-text { padding: 6px 8px; }
+  .ca-bs-row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+  .ca-dialog .ca-bs-row select { width: auto; max-width: 100%; padding: 4px 8px; min-height: 34px; }
+  .ca-bs-row small, .ca-bs-quote { color: var(--ca-subtext, var(--secondary-text-color)); font-size: .75rem; }
+  .ca-bs-quote { font-style: italic; }
 `;
 
 function caUiStyle(root) {
@@ -8160,6 +8176,7 @@ class ChatAssistantCard extends HTMLElement {
         </select>
         <select class="ca-tx-agent" aria-label="KI-Assistent" hidden></select>
         <button type="button" class="ca-btn-filled" data-act="ai"><ha-icon icon="mdi:creation"></ha-icon> Auswerten</button>
+        <button type="button" class="ca-btn-filled ca-tx-bs" data-act="bs" hidden><ha-icon icon="mdi:lightbulb-on-outline"></ha-icon> Nach Brainstorm</button>
       </div>
       <input type="text" class="ca-tx-prompt" placeholder="Frage oder Anweisung an den KI-Assistenten" hidden />
       <div class="ca-tx-result" hidden>
@@ -8257,6 +8274,15 @@ class ChatAssistantCard extends HTMLElement {
         this._downloadText(this._transcriptExport(current, fmt, title), `${base}.${fmt}`);
       }
       else if (act.dataset.act === 'dl-result') this._downloadText(result, `${base}_${actionSel.value}.txt`);
+      else if (act.dataset.act === 'bs') {
+        if (!current.trim()) { caToast(root, 'Es gibt noch nichts auszuwerten.', 'info'); return; }
+        this._openBrainstormPicker({
+          filename: filename && !live ? filename : null,
+          text: current,
+          agentId: agentSel.value || '',
+          title,
+        });
+      }
     });
     back.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') close();
@@ -8267,6 +8293,10 @@ class ChatAssistantCard extends HTMLElement {
     if (['txt', 'md', 'vtt'].includes(lastFmt)) fmtSel.value = lastFmt;
     root.appendChild(back);
     q('[data-act="dl"]').focus();
+    // Brainstorm installed: offer to hand the lists over (v2.61.0)
+    this._loadMessageTargets().then(() => {
+      if (this._msgTargets && this._msgTargets.brainstorm && this._msgTargets.ai) q('[data-act="bs"]').hidden = false;
+    });
     // Several conversation agents installed: let the user pick one
     if (this._hass) {
       try {
@@ -10342,6 +10372,138 @@ class ChatAssistantCard extends HTMLElement {
     caToast(this.shadowRoot, `An ${target.label} weitergeleitet.`, 'success');
   }
 
+  /**
+   * Protocol → Brainstorm (v2.61.0): the AI suggests tasks, shopping items,
+   * appointments and ideas with a category; the ticked ones go over in one go.
+   */
+  async _openBrainstormPicker({ filename = null, text = '', agentId = '', title = '' }) {
+    const root = this.shadowRoot;
+    if (!root || !this._hass) return;
+    caUiStyle(root);
+    const back = document.createElement('div');
+    back.className = 'ca-dialog-backdrop';
+    back.innerHTML = `<div class="ca-dialog ca-tx-dialog ca-bs" role="dialog" aria-modal="true" aria-label="Nach Brainstorm">
+      <div class="ca-tx-top"><h3>💡 Nach Brainstorm</h3><button type="button" class="ca-tx-x" data-act="close" aria-label="Schließen"><ha-icon icon="mdi:close"></ha-icon></button></div>
+      <div class="ca-bs-body"><p class="ca-bs-wait"><ha-icon icon="mdi:creation"></ha-icon> Der KI-Assistent sucht Aufgaben, Einkäufe, Termine und Ideen …</p></div>
+      <div class="ca-dialog-actions ca-tx-foot">
+        <button type="button" class="ca-btn-text" data-act="close">Abbrechen</button>
+        <button type="button" class="ca-btn-filled" data-act="send" disabled><ha-icon icon="mdi:send"></ha-icon> <span>Nach Brainstorm</span></button>
+      </div></div>`;
+    const body = back.querySelector('.ca-bs-body');
+    const sendBtn = back.querySelector('[data-act="send"]');
+    const close = () => back.remove();
+    back.addEventListener('click', (ev) => {
+      if (ev.target === back || ev.target.closest('[data-act="close"]')) close();
+    });
+    back.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') close(); });
+    root.appendChild(back);
+    let data;
+    try {
+      const msg = { type: 'chatassistant/brainstorm/extract', agent_id: agentId };
+      if (filename) msg.filename = filename;
+      else msg.text = text;
+      data = await this._hass.callWS(msg);
+    } catch (err) {
+      body.innerHTML = `<p>Der KI-Assistent konnte keine Liste erstellen.</p><pre class="ca-dialog-pre">${caEscape((err && err.message) || String(err))}</pre>`;
+      return;
+    }
+    const items = (data && data.items) || [];
+    const cats = (data && data.categories) || [];
+    const people = new Map(((data && data.persons) || []).map((p) => [p.entity_id, p.name]));
+    if (!items.length) {
+      body.innerHTML = '<p>Im Gespräch wurde nichts gefunden, was man festhalten müsste.</p>';
+      return;
+    }
+    const groups = [
+      ['task', 'mdi:checkbox-marked-outline', 'Aufgaben'],
+      ['shopping', 'mdi:cart-outline', 'Einkauf'],
+      ['appointment', 'mdi:calendar-clock', 'Termine'],
+      ['idea', 'mdi:lightbulb-outline', 'Ideen'],
+    ];
+    const when = (due) => {
+      if (!due) return '';
+      const d = new Date(due.length <= 10 ? `${due}T00:00` : due);
+      if (Number.isNaN(d.getTime())) return due;
+      const day = d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' });
+      return due.length <= 10 ? day : `${day} ${d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`;
+    };
+    const prio = { low: 'niedrig', medium: 'mittel', high: 'hoch', urgent: 'dringend' };
+    const catOptions = (sel) => cats.map((c) => `<option value="${caEscape(c)}" ${c === sel ? 'selected' : ''}>${caEscape(c)}</option>`).join('');
+    body.innerHTML = groups.map(([kind, icon, label]) => {
+      const list = items.map((it, i) => [it, i]).filter(([it]) => it.kind === kind);
+      if (!list.length) return '';
+      return `<section class="ca-bs-group">
+        <label class="ca-bs-head"><input type="checkbox" data-all="${kind}" ${list.some(([it]) => !it.duplicate) ? 'checked' : ''} />
+          <ha-icon icon="${icon}"></ha-icon><span>${label}</span><small>${list.length}</small></label>
+        ${list.map(([it, i]) => {
+          const meta = [
+            it.due ? `📅 ${caEscape(when(it.due))}` : '',
+            it.assignee ? `👤 ${caEscape(people.get(it.assignee) || it.assignee)}` : '',
+            it.priority ? `⚑ ${prio[it.priority] || it.priority}` : '',
+            it.duplicate ? `<span class="ca-tag">schon offen in ${caEscape(it.duplicate)}</span>` : '',
+          ].filter(Boolean).join(' · ');
+          return `<div class="ca-bs-item ${it.duplicate ? 'dup' : ''}" data-kind="${kind}">
+            <input type="checkbox" data-pick="${i}" ${it.duplicate ? '' : 'checked'} aria-label="Übernehmen" />
+            <div class="ca-bs-main">
+              <input type="text" class="ca-bs-text" data-text="${i}" value="${caEscape(it.text)}" maxlength="300" aria-label="Text" />
+              <div class="ca-bs-row">
+                ${cats.length ? `<select data-cat="${i}" aria-label="Kategorie">${catOptions(it.category)}</select>` : ''}
+                ${meta ? `<small>${meta}</small>` : ''}
+              </div>
+              ${it.quote ? `<small class="ca-bs-quote">„${caEscape(it.quote)}“</small>` : ''}
+            </div></div>`;
+        }).join('')}
+      </section>`;
+    }).join('');
+    const picked = () => [...body.querySelectorAll('[data-pick]')].filter((c) => c.checked).map((c) => Number(c.dataset.pick));
+    const update = () => {
+      const n = picked().length;
+      sendBtn.disabled = !n;
+      sendBtn.querySelector('span').textContent = n ? `${n} nach Brainstorm` : 'Nach Brainstorm';
+      body.querySelectorAll('[data-all]').forEach((all) => {
+        const boxes = [...body.querySelectorAll(`.ca-bs-item[data-kind="${all.dataset.all}"] [data-pick]`)];
+        all.checked = boxes.every((b) => b.checked);
+        all.indeterminate = !all.checked && boxes.some((b) => b.checked);
+      });
+    };
+    body.addEventListener('change', (ev) => {
+      const all = ev.target.closest('[data-all]');
+      if (all) {
+        body.querySelectorAll(`.ca-bs-item[data-kind="${all.dataset.all}"] [data-pick]`).forEach((b) => { b.checked = all.checked; });
+      }
+      const cat = ev.target.closest('[data-cat]');
+      if (cat) items[Number(cat.dataset.cat)].category = cat.value;
+      update();
+    });
+    body.addEventListener('input', (ev) => {
+      const field = ev.target.closest('[data-text]');
+      if (field) items[Number(field.dataset.text)].text = field.value;
+    });
+    update();
+    sendBtn.onclick = async () => {
+      const chosen = picked().map((i) => items[i]).filter((it) => String(it.text || '').trim());
+      if (!chosen.length) return;
+      sendBtn.disabled = true;
+      try {
+        const res = await this._hass.callWS({
+          type: 'chatassistant/brainstorm/add',
+          items: chosen.map(({ text: t, category, priority, due, assignee, quote }) => ({ text: t.trim(), category, priority, due, assignee, quote })),
+          source: `Protokoll: ${String(title || 'Gespräch').replace(/^Protokoll – /, '')}`.slice(0, 80),
+          ...(filename ? { filename } : {}),
+        });
+        const n = (res && res.added) || 0;
+        close();
+        caToast(root, n === chosen.length
+          ? `${n} ${n === 1 ? 'Eintrag' : 'Einträge'} in Brainstorm angelegt.`
+          : `${n} von ${chosen.length} in Brainstorm angelegt.`, n ? 'success' : 'error');
+        if (filename) this._loadTranscripts();
+      } catch (err) {
+        sendBtn.disabled = false;
+        caToast(root, `Brainstorm: ${(err && err.message) || 'hat nicht geklappt'}`, 'error');
+      }
+    };
+  }
+
   /** Echos, to-do lists, Brainstorm, AI – loaded once per page (v2.53.0). */
   async _loadMessageTargets(force = false) {
     if (!this._hass || (!force && (this._msgTargets || this._msgTargetsLoading))) return;
@@ -10401,9 +10563,24 @@ class ChatAssistantCard extends HTMLElement {
         ];
         const where = await this._pickRemembered('ca_msg_note', 'Merken in', preview, items, 'Merken');
         if (!where) return;
-        await call('note', where);
+        let category = '';
+        const cats = t.brainstorm_categories || [];
+        if (where === 'brainstorm' && cats.length) {
+          // Category: chosen, or suggested by the AI (v2.61.0)
+          category = await this._pickRemembered('ca_msg_note_cat', 'Brainstorm-Kategorie', preview, [
+            ...(t.ai ? [{ value: 'auto', label: '✨ Automatisch (KI schlägt vor)' }] : []),
+            ...cats.map((c) => ({ value: c, label: c })),
+          ], 'Merken');
+          if (!category) return;
+          if (category === 'auto') caToast(root, 'Der KI-Assistent sucht die passende Kategorie …', 'info', 3000);
+        }
+        const res = await this._hass.callWS({
+          type: 'chatassistant/message/act', action: 'note', text: m.text, target: where, sender,
+          ...(category ? { category } : {}),
+        });
         const label = (items.find((x) => x.value === where) || {}).label || '';
-        caToast(root, `Gemerkt: ${label.replace(/^\S+\s/, '')}`, 'success');
+        const cat = (res && res.category) || (category !== 'auto' ? category : '');
+        caToast(root, `Gemerkt: ${label.replace(/^\S+\s/, '')}${cat ? ` → ${cat}` : ''}`, 'success');
       } else if (act === 'ai') {
         const kind = await caDialog(root, {
           title: 'KI-Assistent',
@@ -14166,7 +14343,7 @@ class ChatAssistantCard extends HTMLElement {
           <span class="ca-tx-icon"><ha-icon icon="${item.conference ? 'mdi:account-group' : 'mdi:text-box-outline'}"></ha-icon></span>
           <div class="ca-tx-titles">
             <div class="ca-tx-title">${this._escape(this._txTitle(item))}</div>
-            <div class="ca-tx-meta">${item.partial ? '<span class="ca-tag">Teil</span> ' : ''}${this._escape(meta)}</div>
+            <div class="ca-tx-meta">${item.partial ? '<span class="ca-tag">Teil</span> ' : ''}${item.test ? '<span class="ca-tag">Test</span> ' : ''}${item.brainstorm ? `<span class="ca-tag" title="In Brainstorm übernommen">💡 ${Number(item.brainstorm)}</span> ` : ''}${this._escape(meta)}</div>
           </div>
           <button class="ca-icon-btn ghost ca-tx-dl" data-file="${this._escape(item.filename)}" title="Herunterladen" aria-label="Protokoll herunterladen"><ha-icon icon="mdi:download"></ha-icon></button>
           ${!compact && this._hass && this._hass.user && this._hass.user.is_admin ? `<button class="ca-icon-btn ghost ca-tx-del" data-file="${this._escape(item.filename)}" title="Löschen" aria-label="Protokoll löschen"><ha-icon icon="mdi:delete-outline"></ha-icon></button>` : ''}

@@ -116,6 +116,16 @@ class TranscriptIndex:
         del items[TRANSCRIPT_MAX_FILES:]
         self._store.async_delay_save(self._data, 1)
 
+    async def async_count_up(self, filename: str, key: str, amount: int) -> int:
+        """Add to a counter of an entry, e.g. entries sent to Brainstorm."""
+        items = await self._async_items()
+        for item in items:
+            if item.get("filename") == filename:
+                item[key] = int(item.get(key) or 0) + amount
+                self._store.async_delay_save(self._data, 1)
+                return item[key]
+        return 0
+
     async def async_remove(self, filename: str) -> None:
         """Forget a deleted transcript."""
         items = await self._async_items()
