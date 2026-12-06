@@ -11,12 +11,14 @@ import voluptuous as vol
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.selector import (
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -93,6 +95,7 @@ from .const import (
     CONF_SAVE_TRANSCRIPTS,
     CONF_SHARED_SECRET,
     CONF_SHOW_USER_NAME,
+    CONF_SIDEBAR_PANEL,
     CONF_SIGNAL_ENABLED,
     CONF_SIGNAL_NOTIFY_SERVICE,
     CONF_SIGNAL_NUMBER,
@@ -148,6 +151,7 @@ from .const import (
     REMOTE_PROVIDER_NABU,
     REMOTE_PROVIDER_TAILSCALE,
 )
+from .dashboard_setup import async_add_card, async_list_dashboards, async_list_views
 from .doorbell import (
     ADAPTER_GENERIC,
     ADAPTERS,
@@ -233,8 +237,111 @@ def _signal_error(err: Exception) -> str:
     return "signal_failed"
 
 
-class ChatAssistantConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
+class _CardPlacementMixin:
+    """Steps "card" and "card_view": where the card should appear (v2.54.0)."""
+
+    hass: Any
+    _card_dashboard: str | None = None
+
+    def _card_panel_on(self) -> bool:
+        return False
+
+    def _card_finish(self, panel: bool | None, added: bool) -> FlowResult:
+        raise NotImplementedError
+
+    async def async_step_card(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Offer an own sidebar page, a dashboard or nothing."""
+        if user_input is not None:
+            place = user_input["place"]
+            if place.startswith("dash:"):
+                self._card_dashboard = place.removeprefix("dash:")
+                return await self.async_step_card_view()
+            panel = {"panel": True, "panel_off": False}.get(place)
+            return self._card_finish(panel, False)
+        dashboards = await async_list_dashboards(self.hass)
+        panel_on = self._card_panel_on()
+        options = [
+            SelectOptionDict(value="panel_off" if panel_on else "panel", label="panel")
+        ]
+        options += [
+            SelectOptionDict(value=f"dash:{key}", label=f"📋 {title}")
+            for key, title in dashboards.items()
+        ]
+        options.append(SelectOptionDict(value="none", label="none"))
+        schema = vol.Schema(
+            {
+                vol.Required("place", default=options[0]["value"]): SelectSelector(
+                    SelectSelectorConfig(
+                        options=options,
+                        mode=SelectSelectorMode.LIST,
+                        translation_key="card_place",
+                    )
+                )
+            }
+        )
+        return self.async_show_form(  # type: ignore[attr-defined]
+            step_id="card",
+            data_schema=schema,
+            description_placeholders={"count": str(len(dashboards))},
+        )
+
+    async def async_step_card_view(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Choose the view of the chosen dashboard."""
+        errors: dict[str, str] = {}
+        key = self._card_dashboard or ""
+        if user_input is not None:
+            try:
+                await async_add_card(self.hass, key, int(user_input["view"]))
+            except HomeAssistantError as err:
+                reason = str(err)
+                errors["base"] = (
+                    reason
+                    if reason in ("card_exists", "panel_full", "view_gone")
+                    else "dashboard_gone"
+                )
+            else:
+                return self._card_finish(None, True)
+        try:
+            views = await async_list_views(self.hass, key)
+        except HomeAssistantError:
+            views = {}
+        if not views:
+            return self.async_abort(reason="dashboard_gone")  # type: ignore[attr-defined]
+        schema = vol.Schema(
+            {
+                vol.Required("view", default=next(iter(views))): SelectSelector(
+                    SelectSelectorConfig(
+                        options=[
+                            SelectOptionDict(value=index, label=title)
+                            for index, title in views.items()
+                        ],
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                )
+            }
+        )
+        return self.async_show_form(  # type: ignore[attr-defined]
+            step_id="card_view", data_schema=schema, errors=errors
+        )
+
+
+class ChatAssistantConfigFlow(
+    _CardPlacementMixin, config_entries.ConfigFlow, domain=DOMAIN
+):
     """Handle a config flow for ChatAssistant."""
+
+    _user_data: dict[str, Any] | None = None
+
+    def _card_finish(self, panel: bool | None, added: bool) -> FlowResult:
+        return self.async_create_entry(
+            title="ChatAssistant",
+            data=self._user_data or {},
+            options={CONF_SIDEBAR_PANEL: True} if panel else {},
+        )
 
     VERSION = 1
 
@@ -254,7 +361,9 @@ class ChatAssistantConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._abort_if_unique_id_configured()
 
         if user_input is not None:
-            return self.async_create_entry(title="ChatAssistant", data=user_input)
+            self._user_data = user_input
+            # Offer the card on a dashboard or an own page (v2.54.0)
+            return await self.async_step_card()
 
         return self.async_show_form(step_id="user")
 
@@ -267,8 +376,16 @@ class ChatAssistantConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         return self.async_create_entry(title="ChatAssistant", data={})
 
 
-class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
+class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
     """Handle options for ChatAssistant."""
+
+    def _card_panel_on(self) -> bool:
+        return bool(self.config_entry.options.get(CONF_SIDEBAR_PANEL))
+
+    def _card_finish(self, panel: bool | None, added: bool) -> FlowResult:
+        if panel is not None:
+            return self._save({CONF_SIDEBAR_PANEL: panel})
+        return self.async_abort(reason="card_added" if added else "card_unchanged")
 
     def __init__(self) -> None:
         """Initialize the flow state."""
@@ -301,6 +418,7 @@ class ChatAssistantOptionsFlow(config_entries.OptionsFlow):
         return self.async_show_menu(
             step_id="init",
             menu_options=[
+                "card",
                 "remote",
                 "announce",
                 "push",

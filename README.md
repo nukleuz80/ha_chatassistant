@@ -9,7 +9,7 @@
 
 [![Open in the Marketplace](https://img.shields.io/badge/Marketplace-Open%20Repository-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Add Integration](https://img.shields.io/badge/Home%20Assistant-Add%20Integration-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.53.0-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.54.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![Privacy](https://img.shields.io/badge/GDPR-Privacy%20Policy-green.svg?style=flat-square)](PRIVACY.md)
 [![Wiki](https://img.shields.io/badge/Docs-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections)
@@ -257,7 +257,7 @@ Can also be embedded in a `custom:bubble-card` pop-up (`card_type: pop-up`, `has
    * **URL:** `https://github.com/nukleuz80/ha_chatassistant` · **Type:** `Integration`
 2. Download **ChatAssistant** and restart Home Assistant.
 3. Add the integration under **Settings → Devices & services → Add integration** (or click [![Add Integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)).
-4. Add the **ChatAssistant** card (`custom:chatassistant-card`) to your dashboard.
+4. At the end of the setup the integration asks where the card should go: an own **ChatAssistant** page in the sidebar, the top of a view of a dashboard (dashboard and view selectable) or nowhere. Later via **Options → 🧩 Show the card**. By hand: add the `ChatAssistant` card (`custom:chatassistant-card`).
 
 ### 2. Manual Installation
 

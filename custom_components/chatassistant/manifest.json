@@ -17,6 +17,7 @@
   "dependencies": [
     "frontend",
     "http",
+    "panel_custom",
     "websocket_api"
   ],
   "documentation": "https://github.com/nukleuz80/ha_chatassistant",
@@ -29,5 +30,5 @@
     "telethon==1.46.0"
   ],
   "single_config_entry": true,
-  "version": "2.53.0"
+  "version": "2.54.0"
 }

@@ -24,10 +24,12 @@ from .const import (
     CONF_CALL_LOG_DAYS,
     CONF_DOORBELL_PROFILES,
     CONF_MESSAGE_STATS_ENABLED,
+    CONF_SIDEBAR_PANEL,
     DEFAULT_ARCHIVE_RETENTION_DAYS,
     DEFAULT_CALL_LOG_DAYS,
     DOMAIN,
 )
+from .dashboard_setup import async_sync_panel
 from .doorbell import migrate_legacy_doorbell
 from .messenger import MessengerHub
 from .scheduled import ScheduledMessages
@@ -98,9 +100,9 @@ async def _async_register_card(hass: HomeAssistant) -> None:
     await hass.http.async_register_static_paths(
         [StaticPathConfig(CARD_URL_BASE, str(Path(__file__).parent / "cards"), False)]
     )
-    add_extra_js_url(
-        hass, f"{CARD_URL_BASE}/chatassistant-card.js?v={integration.version}"
-    )
+    card_url = f"{CARD_URL_BASE}/chatassistant-card.js?v={integration.version}"
+    add_extra_js_url(hass, card_url)
+    hass.data[DOMAIN]["card_url"] = card_url
     # Partners and cards compare themselves with this version (v2.49.0)
     hass.data[DOMAIN]["session_manager"].version = str(integration.version or "")
 
@@ -158,6 +160,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Forward entry setups to platforms
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # Own sidebar page with the card, if chosen (v2.54.0)
+    await async_sync_panel(
+        hass, bool(options.get(CONF_SIDEBAR_PANEL)), hass.data[DOMAIN]["card_url"]
+    )
 
     # Listen for options updates
     entry.async_on_unload(entry.add_update_listener(async_reload_entry))
@@ -189,4 +195,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.data[DOMAIN]["scheduled"].async_stop()
         await hass.data[DOMAIN]["messenger_hub"].async_stop()
         await hass.data[DOMAIN]["session_manager"].async_unload()
+        await async_sync_panel(hass, False, "")
     return unload_ok

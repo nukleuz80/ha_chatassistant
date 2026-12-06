@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.53.0
+ * Version: 2.54.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.53.0';
+const CA_VERSION = '2.54.0';
 
 // Version notice between connection partners (v2.49.0); keep in step with
 // PROTOCOL_VERSION, MIN_PROTOCOL_VERSION and PARTNER_FEATURES in const.py
@@ -18002,4 +18002,44 @@ if (!customElements.get('chatassistant-card')) {
     'background: #3b82f6; color: #fff; font-weight: bold; border-radius: 4px 0 0 4px;',
     'background: #10b981; color: #fff; font-weight: bold; border-radius: 0 4px 4px 0;'
   );
+}
+
+// Own sidebar page "ChatAssistant" (v2.54.0): the card over the full width
+class ChatAssistantPanel extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+    this.shadowRoot.innerHTML = `
+      <style>
+        :host { display: block; min-height: 100vh; background: var(--primary-background-color); }
+        .bar { display: flex; align-items: center; gap: 8px; height: var(--header-height, 56px); padding: 0 12px;
+          background: var(--app-header-background-color, var(--primary-color)); color: var(--app-header-text-color, white);
+          font-size: 20px; box-sizing: border-box; }
+        .wrap { padding: 12px; max-width: 1100px; margin: 0 auto; box-sizing: border-box; }
+        @media (max-width: 600px) { .wrap { padding: 6px; } }
+      </style>
+      <div class="bar"><ha-menu-button></ha-menu-button><span>ChatAssistant</span></div>
+      <div class="wrap"></div>`;
+    this._card = document.createElement('chatassistant-card');
+    this._card.setConfig({ layout: 'detail' });
+    this.shadowRoot.querySelector('.wrap').appendChild(this._card);
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._card.hass = hass;
+    const btn = this.shadowRoot.querySelector('ha-menu-button');
+    if (btn) btn.hass = hass;
+  }
+
+  set narrow(narrow) {
+    const btn = this.shadowRoot.querySelector('ha-menu-button');
+    if (btn) btn.narrow = narrow;
+  }
+
+  set panel(_panel) { /* nothing configurable yet */ }
+}
+
+if (!customElements.get('chatassistant-panel')) {
+  customElements.define('chatassistant-panel', ChatAssistantPanel);
 }

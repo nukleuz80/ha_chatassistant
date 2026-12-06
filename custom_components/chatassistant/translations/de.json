@@ -4,10 +4,31 @@
       "user": {
         "title": "ChatAssistant",
         "description": "Möchten Sie ChatAssistant (verschlüsselter Video- & Sprachchat mit Transkription) einrichten?"
+      },
+      "card": {
+        "title": "ChatAssistant-Karte anzeigen",
+        "description": "Wo soll die Karte erscheinen? Am einfachsten ist eine eigene Seite in der Seitenleiste. Du kannst die Karte auch oben in eine Ansicht eines deiner {count} Dashboards einfügen. Angeboten werden nur Dashboards, die in der Oberfläche bearbeitet werden; YAML-Dashboards und die automatische Übersicht bleiben unangetastet. Das lässt sich später in den Optionen ändern.",
+        "data": {
+          "place": "Ort"
+        }
+      },
+      "card_view": {
+        "title": "Ansicht wählen",
+        "description": "Die Karte kommt oben in diese Ansicht (bei Ansichten mit Abschnitten als eigener Abschnitt).",
+        "data": {
+          "view": "Ansicht"
+        }
       }
     },
     "abort": {
-      "already_configured": "ChatAssistant ist bereits konfiguriert."
+      "already_configured": "ChatAssistant ist bereits konfiguriert.",
+      "dashboard_gone": "Dieses Dashboard hat keine Ansicht, in die eine Karte passt."
+    },
+    "error": {
+      "card_exists": "In dieser Ansicht ist die ChatAssistant-Karte schon.",
+      "panel_full": "Diese Ansicht ist im Panel-Modus und zeigt schon eine Karte. Bitte eine andere Ansicht wählen.",
+      "view_gone": "Diese Ansicht gibt es nicht mehr.",
+      "dashboard_gone": "Dieses Dashboard lässt sich nicht mehr ändern."
     }
   },
   "options": {
@@ -16,6 +37,7 @@
         "title": "ChatAssistant-Optionen",
         "description": "Was möchtest du einrichten? Jeder Messenger ist ein eigenes Modul und lässt sich einzeln ein- und ausschalten.",
         "menu_options": {
+          "card": "🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard)",
           "remote": "📞 Anrufe, Fernzugriff & Benachrichtigungen",
           "announce": "📢 Ansagen auf Echo & Benutzernamen",
           "transcription": "📝 Transkription (Untertitel & Sprachnachrichten)",
@@ -355,6 +377,20 @@
           "carddav_url": "z. B. https://contacts.icloud.com (iCloud mit App-Passwort) oder Nextcloud-/Synology-CardDAV-Link.",
           "carddav_password": "Leer lassen, um das gespeicherte zu behalten."
         }
+      },
+      "card": {
+        "title": "ChatAssistant-Karte anzeigen",
+        "description": "Wo soll die Karte erscheinen? Am einfachsten ist eine eigene Seite in der Seitenleiste. Du kannst die Karte auch oben in eine Ansicht eines deiner {count} Dashboards einfügen. Angeboten werden nur Dashboards, die in der Oberfläche bearbeitet werden; YAML-Dashboards und die automatische Übersicht bleiben unangetastet. Das lässt sich später in den Optionen ändern.",
+        "data": {
+          "place": "Ort"
+        }
+      },
+      "card_view": {
+        "title": "Ansicht wählen",
+        "description": "Die Karte kommt oben in diese Ansicht (bei Ansichten mit Abschnitten als eigener Abschnitt).",
+        "data": {
+          "view": "Ansicht"
+        }
       }
     },
     "error": {
@@ -394,7 +430,16 @@
       "phonebook_host_missing": "Bitte die FRITZ!Box-Adresse eintragen.",
       "carddav_auth": "CardDAV hat Benutzer oder Passwort abgelehnt (bei iCloud/Google ein App-Passwort nutzen).",
       "carddav_invalid_url": "Die CardDAV-URL muss mit http:// oder https:// beginnen.",
-      "carddav_failed": "CardDAV-Adressbuch konnte nicht geladen werden – bitte URL und Erreichbarkeit prüfen."
+      "carddav_failed": "CardDAV-Adressbuch konnte nicht geladen werden – bitte URL und Erreichbarkeit prüfen.",
+      "card_exists": "In dieser Ansicht ist die ChatAssistant-Karte schon.",
+      "panel_full": "Diese Ansicht ist im Panel-Modus und zeigt schon eine Karte. Bitte eine andere Ansicht wählen.",
+      "view_gone": "Diese Ansicht gibt es nicht mehr.",
+      "dashboard_gone": "Dieses Dashboard lässt sich nicht mehr ändern."
+    },
+    "abort": {
+      "card_added": "Die Karte ist eingefügt. Lade das Dashboard neu, dann ist sie da.",
+      "card_unchanged": "Es wurde nichts geändert.",
+      "dashboard_gone": "Dieses Dashboard hat keine Ansicht, in die eine Karte passt."
     }
   },
   "entity": {
@@ -517,6 +562,13 @@
       "options": {
         "ring_silent": "Still klingeln (ohne Klingelton auf dem Bildschirm anzeigen)",
         "auto_reject": "Eingehende Anrufe automatisch ablehnen"
+      }
+    },
+    "card_place": {
+      "options": {
+        "panel": "🧭 Eigene Seite „ChatAssistant“ in der Seitenleiste",
+        "panel_off": "🧭 Seite „ChatAssistant“ aus der Seitenleiste entfernen",
+        "none": "Nein, die Karte füge ich selbst ein"
       }
     }
   },

@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.54.0] - 2026-12-06
+
+### 🧩 Karte gleich bei der Einrichtung anzeigen
+* Am Ende der Installation fragt ChatAssistant, wo die Karte erscheinen soll:
+  * **eigene Seite „ChatAssistant“ in der Seitenleiste**, die Karte über die ganze Breite
+  * **oben in eine Ansicht eines Dashboards**, Dashboard und Ansicht wählbar (bei Ansichten mit Abschnitten als eigener Abschnitt)
+  * **gar nicht**
+* Dasselbe geht später unter **Optionen → 🧩 Karte anzeigen**. Dort lässt sich die Seite in der Seitenleiste auch wieder entfernen.
+* Steht die Karte in einer Ansicht schon, wird sie nicht doppelt eingefügt. Panel-Ansichten mit vorhandener Karte bleiben unverändert.
+* Angeboten werden nur Dashboards, die in der Oberfläche bearbeitet werden. YAML-Dashboards, Strategie-Dashboards und die automatische Übersicht bleiben unangetastet.
+
+---
+
 ## [2.53.0] - 2026-12-06
 
 ### 🏠 Nachrichtenmenü, Stufe 3: Home Assistant hilft mit

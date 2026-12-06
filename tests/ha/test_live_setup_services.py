@@ -34,6 +34,8 @@ async def test_setup_options_services_entities(hass: HomeAssistant, hass_ws_clie
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
     if result["type"] is FlowResultType.FORM:
         result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    if result.get("step_id") == "card":  # v2.54.0: where the card goes
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], {"place": "none"})
     assert result["type"] is FlowResultType.CREATE_ENTRY, result
     await hass.async_block_till_done()
     entry = hass.config_entries.async_entries(DOMAIN)[0]

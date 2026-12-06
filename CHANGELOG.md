@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.54.0] - 2026-12-06
+
+### 🧩 Show the card right at setup
+* At the end of the installation ChatAssistant asks where the card should appear:
+  * **an own "ChatAssistant" page in the sidebar**, with the card over the full width
+  * **the top of a view of a dashboard**, dashboard and view selectable (as its own section in section views)
+  * **nowhere**
+* The same is available later under **Options → 🧩 Show the card**, where the sidebar page can also be removed again.
+* If a view already contains the card, it is not added twice; panel views that already show a card stay unchanged.
+* Only dashboards edited in the UI are offered; YAML dashboards, strategy dashboards and the automatic overview stay untouched.
+
+---
+
 ## [2.53.0] - 2026-12-06
 
 ### 🏠 Message menu, stage 3: Home Assistant helps

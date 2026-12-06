@@ -4,10 +4,31 @@
       "user": {
         "title": "ChatAssistant",
         "description": "Möchten Sie ChatAssistant (verschlüsselter Video- & Sprachchat mit Transkription) einrichten?"
+      },
+      "card": {
+        "title": "Show the ChatAssistant card",
+        "description": "Where should the card appear? An own page in the sidebar is the easiest way. You can also add the card to the top of a view of one of your {count} dashboards. Only dashboards edited in the UI are listed; YAML dashboards and the automatic overview stay untouched. You can change this later in the options.",
+        "data": {
+          "place": "Place"
+        }
+      },
+      "card_view": {
+        "title": "Choose the view",
+        "description": "The card is added at the top of this view (as its own section in section views).",
+        "data": {
+          "view": "View"
+        }
       }
     },
     "abort": {
-      "already_configured": "ChatAssistant ist bereits konfiguriert."
+      "already_configured": "ChatAssistant ist bereits konfiguriert.",
+      "dashboard_gone": "This dashboard has no view that can take a card."
+    },
+    "error": {
+      "card_exists": "This view already contains the ChatAssistant card.",
+      "panel_full": "This view is in panel mode and already shows a card. Choose another view.",
+      "view_gone": "This view no longer exists.",
+      "dashboard_gone": "This dashboard can no longer be changed."
     }
   },
   "options": {
@@ -16,6 +37,7 @@
         "title": "ChatAssistant options",
         "description": "What would you like to set up? Every messenger is a module of its own and can be switched on and off separately.",
         "menu_options": {
+          "card": "🧩 Show the card (sidebar page or dashboard)",
           "remote": "📞 Calls, remote access & notifications",
           "announce": "📢 Echo announcements & user names",
           "transcription": "📝 Transcription (captions & voice messages)",
@@ -355,6 +377,20 @@
           "carddav_url": "e.g. https://contacts.icloud.com (iCloud with app-specific password) or your Nextcloud/Synology CardDAV URL.",
           "carddav_password": "Leave empty to keep the stored one."
         }
+      },
+      "card": {
+        "title": "Show the ChatAssistant card",
+        "description": "Where should the card appear? An own page in the sidebar is the easiest way. You can also add the card to the top of a view of one of your {count} dashboards. Only dashboards edited in the UI are listed; YAML dashboards and the automatic overview stay untouched. You can change this later in the options.",
+        "data": {
+          "place": "Place"
+        }
+      },
+      "card_view": {
+        "title": "Choose the view",
+        "description": "The card is added at the top of this view (as its own section in section views).",
+        "data": {
+          "view": "View"
+        }
       }
     },
     "error": {
@@ -394,7 +430,16 @@
       "phonebook_host_missing": "Enter the FRITZ!Box address.",
       "carddav_auth": "CardDAV rejected username or password (use an app-specific password for iCloud/Google).",
       "carddav_invalid_url": "CardDAV URL must start with http:// or https://.",
-      "carddav_failed": "Could not load CardDAV address book: please check the URL and server reachability."
+      "carddav_failed": "Could not load CardDAV address book: please check the URL and server reachability.",
+      "card_exists": "This view already contains the ChatAssistant card.",
+      "panel_full": "This view is in panel mode and already shows a card. Choose another view.",
+      "view_gone": "This view no longer exists.",
+      "dashboard_gone": "This dashboard can no longer be changed."
+    },
+    "abort": {
+      "card_added": "The card has been added. Reload the dashboard to see it.",
+      "card_unchanged": "Nothing was changed.",
+      "dashboard_gone": "This dashboard has no view that can take a card."
     }
   },
   "entity": {
@@ -517,6 +562,13 @@
       "options": {
         "ring_silent": "Ring silently (show on screen without ringtone)",
         "auto_reject": "Decline incoming calls automatically"
+      }
+    },
+    "card_place": {
+      "options": {
+        "panel": "🧭 Own page \"ChatAssistant\" in the sidebar",
+        "panel_off": "🧭 Remove the \"ChatAssistant\" page from the sidebar",
+        "none": "No, I will add the card myself"
       }
     }
   },

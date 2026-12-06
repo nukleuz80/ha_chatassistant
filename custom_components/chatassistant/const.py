@@ -84,6 +84,8 @@ CONF_SIGNAL_SEND_SNAPSHOT = "signal_send_snapshot"
 # AI Call Summary Configuration (Assist & LLM)
 CONF_AI_SUMMARY_ENABLED = "ai_summary_enabled"
 CONF_CONVERSATION_AGENT = "conversation_agent"
+# Own sidebar page with the card (v2.54.0)
+CONF_SIDEBAR_PANEL = "sidebar_panel"
 CONF_AI_PROMPT = "ai_prompt"
 DEFAULT_AI_PROMPT = (
     "Fasse das folgende Gespräch prägnant in 1-3 Sätzen auf Deutsch zusammen. "
