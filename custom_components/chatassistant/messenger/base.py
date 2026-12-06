@@ -102,6 +102,10 @@ class MessengerModule(ABC):
             "new_chat": self.can_new_chat and self.status == STATUS_CONNECTED,
         }
 
+    async def async_unread_count(self, chat_id: str) -> int | None:
+        """Current unread count from the server, None if unknown (v2.56.1)."""
+        return None
+
     @property
     def can_new_chat(self) -> bool:
         """Whether a chat can be started by phone number."""

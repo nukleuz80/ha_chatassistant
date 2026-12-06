@@ -155,6 +155,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Türklingel** | **Overlay ohne Karte: frische HA-Daten, Seitenwechsel wie früher** | Review-Befunde zu v2.55.0. | 06.12. | `v2.55.1` | ✅ Erledigt `v2.55.1` |
 | **P1 – Einrichtung** | **Eigenes Dashboard /chatassistant verschwand aus der Seitenleiste** | Eigene Seite jetzt /chatassistant-app, entfernt nur eigenes Panel. | 06.12. | `v2.55.2` | ✅ Erledigt `v2.55.2` |
 | **P2 – Türklingel** | **Push aufs Handy, wenn keine HA-Seite offen ist** | Pro Profil Companion-App-Ziele, Ereignisbild, Live-Kamera, zeitkritisch, optional „Tür öffnen“ mit Entsperren. | 06.12. | `v2.56.0` | ✅ Erledigt `v2.56.0` |
+| **P1 – Messenger** | **Ungelesene Zahlen kamen nach Neuladen zurück, Chat öffnete nicht am Ende** | Lokale Lesemarken ohne Lesebestätigung; Reiter springt zur neuesten Nachricht, Scrollposition übersteht Neubau. | 06.12. | `v2.56.1` | ✅ Erledigt `v2.56.1` |
 
 ---
 

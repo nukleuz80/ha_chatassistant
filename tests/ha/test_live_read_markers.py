@@ -1,0 +1,78 @@
+"""Read chats stay read without read receipts (v2.56.1)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from test_live_privacy_v3 import _setup
+
+from homeassistant.core import HomeAssistant
+
+DOMAIN = "chatassistant"
+
+
+class _FakeMod:
+    key = "fake"
+    name = "fake"
+    enabled = True
+    connected = True
+
+    def __init__(self) -> None:
+        self.unread = 5
+        self.marked = 0
+
+    async def async_list_chats(self, limit: int) -> list[dict[str, Any]]:
+        return [{"module": "fake", "id": "c1", "name": "A", "unread": self.unread}]
+
+    async def async_unread_count(self, chat_id: str) -> int:
+        return self.unread
+
+    async def async_mark_read(self, chat_id: str) -> None:
+        self.marked += 1
+
+    async def async_stop(self) -> None:
+        return None
+
+
+async def _unread(client: Any, msg_id: int) -> int:
+    await client.send_json(
+        {"id": msg_id, "type": "chatassistant/messenger/chats", "module": "fake"}
+    )
+    res = await client.receive_json()
+    assert res["success"], res
+    return res["result"]["chats"][0]["unread"]
+
+
+async def test_read_chat_stays_read_after_reload(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """Only messages after reading count; reading on the phone resets it."""
+    await _setup(hass)
+    mod = _FakeMod()
+    hass.data[DOMAIN]["messenger_hub"].modules["fake"] = mod
+    client = await hass_ws_client()
+    assert await _unread(client, 1) == 5
+    await client.send_json(
+        {"id": 2, "type": "chatassistant/messenger/mark_read", "module": "fake", "chat_id": "c1"}
+    )
+    res = await client.receive_json()
+    assert res["result"]["suppressed"] is True and mod.marked == 0
+    assert await _unread(client, 3) == 0
+    mod.unread = 7  # two new messages
+    assert await _unread(client, 4) == 2
+    mod.unread = 1  # read on the phone, one new since
+    assert await _unread(client, 5) == 1
+    mod.unread = 3
+    assert await _unread(client, 6) == 3
+
+
+def test_messenger_opens_at_newest_message() -> None:
+    """Tab switch and re-render keep the chat at its end (v2.56.1)."""
+    card = (
+        Path(__file__).parents[2]
+        / "custom_components/chatassistant/cards/chatassistant-card.js"
+    ).read_text(encoding="utf-8")
+    assert "this._messengerEl.showLatest()" in card
+    assert "connectedCallback() {\n    this._restoring = true;" in card
+    assert "if (this._restoring || !msgs.isConnected) return;" in card

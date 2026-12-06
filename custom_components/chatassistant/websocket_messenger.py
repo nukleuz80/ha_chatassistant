@@ -103,6 +103,9 @@ async def ws_chats(
         reverse=True,
     )
     manager = hass.data[DOMAIN].get("session_manager")
+    if manager is not None and not manager.messenger_send_read_receipts:
+        await hub.read_markers.async_load()
+        hub.read_markers.apply(chats)
     uid = connection.user.id if connection.user is not None else None
     enriched: list[dict[str, Any]] = []
     for chat in pinned + rest:
@@ -271,10 +274,21 @@ async def ws_mark_read(
 ) -> None:
     """Mark a chat as read unless read receipts are suppressed for privacy."""
     manager = hass.data[DOMAIN]["session_manager"]
+    hub = _hub(hass)
+    module = hub.get(msg["module"])
     if not manager.messenger_send_read_receipts:
+        # Nothing goes to the sender; remember it here instead (v2.56.1)
+        await hub.read_markers.async_load()
+        try:
+            count = await asyncio.wait_for(
+                module.async_unread_count(msg["chat_id"]), 15
+            )
+        except Exception as err:  # noqa: BLE001 - marking read must not fail
+            _LOGGER.debug("Unread count of %s failed: %s", msg["chat_id"], err)
+            count = None
+        hub.read_markers.mark(msg["module"], msg["chat_id"], count)
         connection.send_result(msg["id"], {"suppressed": True})
         return
-    module = _hub(hass).get(msg["module"])
     await asyncio.wait_for(module.async_mark_read(msg["chat_id"]), 30)
     connection.send_result(msg["id"], {"suppressed": False})
 

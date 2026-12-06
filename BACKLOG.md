@@ -155,6 +155,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1 – Doorbell** | **Overlay without card: fresh HA data, page switch as before** | Review findings on v2.55.0. | 12/06 | `v2.55.1` | ✅ Done `v2.55.1` |
 | **P1 – Setup** | **Own /chatassistant dashboard vanished from the sidebar** | Own page now /chatassistant-app, removes only its own panel. | 12/06 | `v2.55.2` | ✅ Done `v2.55.2` |
 | **P2 – Doorbell** | **Push to phones when no HA page is open** | Per-profile Companion-app targets, event picture, live camera, time-sensitive, optional "Open door" with unlock. | 12/06 | `v2.56.0` | ✅ Done `v2.56.0` |
+| **P1 – Messengers** | **Unread counts came back after reload, chat did not open at the end** | Local read markers without read receipts; tab jumps to newest message, scroll survives re-render. | 12/06 | `v2.56.1` | ✅ Done `v2.56.1` |
 
 ---
 

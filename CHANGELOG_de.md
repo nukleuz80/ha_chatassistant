@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.56.1] - 2026-12-06
+
+### 💬 Messenger: gelesene Chats bleiben gelesen, Chat öffnet am Ende
+* Bei ausgeschalteten Lesebestätigungen (Datenschutz) kamen nach jedem Neuladen dieselben ungelesenen Zahlen zurück, weil nichts an Telegram & Co. ging. ChatAssistant merkt sich jetzt selbst, was gelesen ist, und zählt nur neue Nachrichten. Wer auf dem Handy liest, setzt die Zahl wie gewohnt zurück. Der Absender bekommt weiterhin keine Lesebestätigung.
+* Ein Messenger-Reiter zeigt beim Aufrufen immer die neueste Nachricht. Vorher stand der Chat nach einem Seitenneubau oben und lud dabei ältere Nachrichten nach; nachladende Bilder schoben das Ende außerdem aus dem Bild.
+
+---
+
 ## [2.56.0] - 2026-12-06
 
 ### 📲 Türklingel: Push aufs Handy

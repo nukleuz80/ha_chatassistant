@@ -26,6 +26,7 @@ from ..const import (
 )
 from ..message_stats import MessageStats
 from .base import STATUS_ERROR, MessengerError, MessengerModule
+from .read_markers import ReadMarkers
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -39,6 +40,7 @@ class MessengerHub:
         self.modules: dict[str, MessengerModule] = {}
         self.stats = MessageStats(hass)
         self.archive = MessageArchive(hass)
+        self.read_markers = ReadMarkers(hass)
 
     @callback
     def emit(self, event: dict[str, Any]) -> None:

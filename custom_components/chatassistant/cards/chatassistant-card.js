@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.56.0
+ * Version: 2.56.1
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.56.0';
+const CA_VERSION = '2.56.1';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Version notice between connection partners (v2.49.0); keep in step with
@@ -14448,6 +14448,8 @@ class ChatAssistantCard extends HTMLElement {
       if (tab === 'history' || tab === 'stats' || tab === 'phone') this._loadCallLog();
       if (tab === 'automations') this._loadAutomations();
       this._updateView();
+      // Opening a messenger tab always shows the newest message (v2.56.1)
+      if (tab.startsWith('chat:') && this._messengerEl) this._messengerEl.showLatest();
     };
     if (this._currentTab === 'phone') this._bindPhoneTab(container);
     [['tabStations', 'stations'], ['tabPhone', 'phone'], ['tabTranscripts', 'transcripts'], ['tabHistory', 'history'], ['tabAutomations', 'automations'], ['tabStats', 'stats'], ['tabSettings', 'settings'],
@@ -16038,6 +16040,9 @@ class ChatAssistantMessenger extends HTMLElement {
     this._rec = null;
     this._sending = false;
     this._jumped = false;
+    this._stick = true;
+    this._savedTop = 0;
+    this._restoring = false;
     this._search = null;
     this._gallery = null;
     this._galleryObserver = null;
@@ -16053,6 +16058,29 @@ class ChatAssistantMessenger extends HTMLElement {
     };
     this._renderShell();
     caUiStyle(this.shadowRoot);
+  }
+
+  // The card moves this element on every re-render; a moved scroll box
+  // forgets its position and starts at the top, which also loaded older
+  // messages again. Put it back where it was, at the end if it was there (v2.56.1)
+  connectedCallback() {
+    this._restoring = true;
+    requestAnimationFrame(() => {
+      const box = this.shadowRoot.querySelector('.msgs');
+      if (box) box.scrollTop = this._stick ? box.scrollHeight : this._savedTop;
+      setTimeout(() => { this._restoring = false; }, 100);
+    });
+  }
+
+  showLatest() {
+    if (!this._open || this._jumped) return;
+    this._stick = true;
+    requestAnimationFrame(() => this._scrollEnd());
+  }
+
+  _scrollEnd() {
+    const box = this.shadowRoot.querySelector('.msgs');
+    if (box) box.scrollTop = box.scrollHeight;
   }
 
   // Show only one messenger; the card has a tab for each (v2.13.3)
@@ -17148,6 +17176,8 @@ class ChatAssistantMessenger extends HTMLElement {
   async _loadMedia(img) {
     const path = img.dataset.media;
     if (!path || !this._hass) return;
+    // Pictures arrive after the first scroll; stay at the end if we were there
+    img.addEventListener('load', () => { if (this._stick && !this._jumped) this._scrollEnd(); }, { once: true });
     if (this._mediaUrls.has(path)) {
       img.src = this._mediaUrls.get(path);
       return;
@@ -17592,7 +17622,12 @@ class ChatAssistantMessenger extends HTMLElement {
       }
     });
     const msgs = root.querySelector('.msgs');
-    msgs.addEventListener('scroll', () => { if (msgs.scrollTop < 60) this._loadOlder(); });
+    msgs.addEventListener('scroll', () => {
+      if (this._restoring || !msgs.isConnected) return;
+      this._stick = msgs.scrollHeight - msgs.scrollTop - msgs.clientHeight < 80;
+      this._savedTop = msgs.scrollTop;
+      if (msgs.scrollTop < 60 && msgs.scrollHeight > msgs.clientHeight + 60) this._loadOlder();
+    });
     msgs.addEventListener('click', (ev) => {
       const img = ev.target.closest('img.photo');
       if (img && img.src) { window.open(img.src, '_blank', 'noopener'); return; }
@@ -17949,7 +17984,8 @@ class ChatAssistantMessenger extends HTMLElement {
     }
     box.innerHTML = parts.join('') || '<div class="empty">Noch keine Nachrichten.</div>';
     box.querySelectorAll('img.photo, img.preview-img').forEach((img) => this._loadMedia(img));
-    if (scrollToEnd || atBottom) box.scrollTop = box.scrollHeight;
+    if (scrollToEnd) this._stick = true;
+    if (scrollToEnd || atBottom || this._stick) box.scrollTop = box.scrollHeight;
     this._autoTranscribe();
   }
 

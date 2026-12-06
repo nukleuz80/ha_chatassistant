@@ -528,6 +528,19 @@ class TelegramUserModule(MessengerModule):
         entity = await self._entity(chat_id)
         await client.send_read_acknowledge(entity)
 
+    async def async_unread_count(self, chat_id: str) -> int | None:
+        """Unread count of one dialog, without listing all of them."""
+        from telethon import functions
+
+        client = self._require_client()
+        entity = await self._entity(chat_id)
+        peer = await client.get_input_entity(entity)
+        res = await client(
+            functions.messages.GetPeerDialogsRequest(peers=[peer])
+        )
+        dialogs = getattr(res, "dialogs", None) or []
+        return int(getattr(dialogs[0], "unread_count", 0) or 0) if dialogs else None
+
     async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
         """Download the photo, voice message, video or file of a message."""
         client = self._require_client()

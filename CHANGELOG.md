@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.56.1] - 2026-12-06
+
+### 💬 Messengers: read chats stay read, chats open at the end
+* With read receipts off (privacy), every reload brought back the same unread counts, because nothing reached Telegram and the others. ChatAssistant now remembers what you read and counts only new messages. Reading on the phone resets the count as before. Senders still get no read receipt.
+* Opening a messenger tab always shows the newest message. Before, a re-render left the chat at the top and loaded older messages; pictures loading late also pushed the end out of view.
+
+---
+
 ## [2.56.0] - 2026-12-06
 
 ### 📲 Doorbell: push to phones
