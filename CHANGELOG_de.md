@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.61.2] - 2026-12-06
+
+### 🐛 Geräte-Menü im Anruf
+* Das Menü „Mikrofon, Kamera, Lautsprecher“ lag hinter der zweiten Knopfreihe, wenn „Mehr“ geöffnet war. Es erscheint jetzt immer über der obersten Knopfleiste und davor.
+
+---
+
 ## [2.61.1] - 2026-12-06
 
 ### 💡 Brainstorm in der KI-Auswahl

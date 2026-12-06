@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.61.1
+ * Version: 2.61.2
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.61.1';
+const CA_VERSION = '2.61.2';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Version notice between connection partners (v2.49.0); keep in step with
@@ -9295,6 +9295,15 @@ class ChatAssistantCard extends HTMLElement {
       };
     });
     stage.appendChild(menu);
+    // Sit above the highest visible button row (the "more" row can be open,
+    // and wraps on narrow screens) instead of a fixed height (v2.61.2)
+    const bars = [...stage.querySelectorAll('.action-bar, .action-more')].filter((b) => !b.hidden && b.offsetParent);
+    if (bars.length) {
+      const sr = stage.getBoundingClientRect();
+      const top = Math.min(...bars.map((b) => b.getBoundingClientRect().top));
+      menu.style.bottom = `${Math.max(8, Math.round(sr.bottom - top + 8))}px`;
+      menu.style.maxHeight = `${Math.max(120, Math.round(top - sr.top - 16))}px`;
+    }
     const first = menu.querySelector('.ca-dev-item.on') || menu.querySelector('.ca-dev-item');
     if (first) first.focus();
     // Fade the bottom edge while more entries are below
@@ -11662,7 +11671,7 @@ class ChatAssistantCard extends HTMLElement {
           .ca-dev-level > div { width: 0%; height: 100%; background: var(--ca-green, #22c55e); transition: width 80ms linear; }
           .ca-dev-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
           @media (max-width: 420px) { .ca-dev-row { grid-template-columns: 22px 1fr; } .ca-dev-row .ca-dev-select { grid-column: 1 / -1; } }
-          .ca-dev-menu { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 8; width: min(320px, calc(100% - 24px)); max-height: calc(100% - 110px); overflow-y: auto; padding: 6px; border-radius: 14px; background: rgba(20, 20, 24, 0.94); backdrop-filter: blur(10px); color: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
+          .ca-dev-menu { position: absolute; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 12; width: min(320px, calc(100% - 24px)); max-height: calc(100% - 110px); overflow-y: auto; padding: 6px; border-radius: 14px; background: rgba(20, 20, 24, 0.94); backdrop-filter: blur(10px); color: #fff; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
           .ca-dev-head { padding: 8px 10px 4px; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; }
           .ca-dev-item { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px 10px; border: none; border-radius: 10px; background: transparent; color: inherit; font: inherit; font-size: 0.85rem; text-align: left; cursor: pointer; --mdc-icon-size: 18px; }
           .ca-dev-item:hover, .ca-dev-item:focus-visible { background: rgba(255, 255, 255, 0.12); outline: none; }

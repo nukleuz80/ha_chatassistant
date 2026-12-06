@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.61.2] - 2026-12-06
+
+### 🐛 Device menu during calls
+* The "microphone, camera, speaker" menu was hidden behind the second button row when "More" was open. It now always opens above and in front of the top button row.
+
+---
+
 ## [2.61.1] - 2026-12-06
 
 ### 💡 Brainstorm in the AI choice
