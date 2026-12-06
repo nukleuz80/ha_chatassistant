@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.61.2
+ * Version: 2.61.3
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.61.2';
+const CA_VERSION = '2.61.3';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Version notice between connection partners (v2.49.0); keep in step with
@@ -11186,15 +11186,24 @@ class ChatAssistantCard extends HTMLElement {
             background: var(--card-background-color);
             border: 1px solid var(--primary-color);
             border-radius: 8px;
-            padding: 4px 6px;
+            padding: 4px 8px;
+            height: 36px;
+            box-sizing: border-box;
           }
           .station-name-save {
             border: none;
             background: var(--primary-color);
             color: var(--text-primary-color, #fff);
             border-radius: 50%;
-            width: 32px;
-            height: 32px;
+            /* The generic button rule adds padding and min-height 40px,
+               which made it an oval (v2.61.3) */
+            box-sizing: border-box;
+            flex: none;
+            padding: 0;
+            width: 36px;
+            height: 36px;
+            min-width: 36px;
+            min-height: 36px;
             display: inline-flex;
             align-items: center;
             justify-content: center;

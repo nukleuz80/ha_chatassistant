@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.61.3] - 2026-12-06
+
+### 🐛 Round rename button
+* The check button for renaming the device was an oval because the generic button rule added a minimum height and padding. It is round now and the name field has the same height.
+
+---
+
 ## [2.61.2] - 2026-12-06
 
 ### 🐛 Device menu during calls

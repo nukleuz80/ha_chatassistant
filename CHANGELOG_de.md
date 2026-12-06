@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.61.3] - 2026-12-06
+
+### 🐛 Umbenennen-Knopf rund
+* Der Häkchen-Knopf beim Umbenennen des Geräts war oval, weil die allgemeine Knopfregel Mindesthöhe und Innenabstand dazugab. Er ist jetzt rund, und das Namensfeld hat dieselbe Höhe.
+
+---
+
 ## [2.61.2] - 2026-12-06
 
 ### 🐛 Geräte-Menü im Anruf
