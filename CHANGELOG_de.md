@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.51.0] - 2026-12-06
+
+### 💬 Menü für jede Nachricht
+* **Öffnen wie bei WhatsApp:** Lange auf eine Nachricht drücken, am PC Rechtsklick oder den kleinen Pfeil neben der Blase. Oben stehen die Reaktionen, darunter die Aktionen.
+* **Antworten:** Die Nachricht erscheint als Zitat über dem Eingabefeld (✕ bricht ab) und danach über der Antwort. Ein Tipp aufs Zitat springt zur ursprünglichen Nachricht.
+* **Kopieren:** Text in die Zwischenablage, auch dort, wo der Browser die moderne Zwischenablage sperrt.
+* **Weiterleiten:** Kontakt auswählen, die Nachricht geht neu verschlüsselt an ihn und trägt „Weitergeleitet“. Fotos, Videos und Sprachnachrichten werden mit weitergeleitet.
+* **Speichern:** Fotos, Videos und Sprachnachrichten aufs Gerät laden.
+* **Info:** Zeitpunkt, Absender, getippt oder gesprochen, Verschlüsselung, Status und Reaktionen.
+* **Löschen für mich:** Entfernt die Nachricht nur auf diesem Gerät, nach Rückfrage.
+* Partner mit älterer Version sehen Antworten als normale Nachricht ohne Zitat.
+
+---
+
 ## [2.50.3] - 2026-12-06
 
 ### 💬 Eingabezeile wie in WhatsApp

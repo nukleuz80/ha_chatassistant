@@ -9,7 +9,7 @@
 
 [![Im Marketplace öffnen](https://img.shields.io/badge/Marketplace-Repository%20%C3%B6ffnen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Integration hinzufügen](https://img.shields.io/badge/Home%20Assistant-Integration%20hinzuf%C3%BCgen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.50.3-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.51.0-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![Datenschutz](https://img.shields.io/badge/DSGVO-Datenschutzrichtlinie-green.svg?style=flat-square)](PRIVACY_de.md)
 [![Wiki](https://img.shields.io/badge/Doku-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen)
@@ -68,6 +68,7 @@
 * **Chat ohne Anruf:** Neben Sprache und Video steht für erreichbare Stationen, Freunde und Raum-Partner ein Chatknopf bereit. Er öffnet denselben gemeinsamen Text-/Medien-Drawer ohne Mikrofon- oder Kameraanforderung; eingehende Nachrichten bleiben beim Dashboard- und PiP-Wechsel erhalten.
 * **Kontakt- und 1:1-Chat mit Ende-zu-Ende-Verschlüsselung:** Text, Bilder, Videos und Sprachnachrichten werden im Browser mit P-256-ECDH und AES-GCM verschlüsselt. Der private Schlüssel verbleibt im lokalen Browser; Home Assistant und der Raum-Broker leiten nur Ciphertext weiter. Standalone-Direktnachrichten lehnen Klartext ab; verschlüsselte Medien laufen nach 24 Stunden ab (Grenzen: 20 MB lokal, 8 MB Partner/Freund, 1,5 MB Raum).
 * **Chat wie im Messenger (v2.50.0):** Emoji-Reaktionen auf Nachrichten, Emoji-Auswahl, Diktieren per Mikrofon-Knopf mit Kennzeichnung „getippt“ ⌨ / „gesprochen“ 🎤, Live-Status „schreibt …“ / „spricht …“ und Live-Kamerabilder mit Front-/Rückkamera; alles im verschlüsselten Umschlag.
+* **Nachrichtenmenü (v2.51.0):** Lange drücken oder Rechtsklick auf eine Nachricht: Reaktionen, Antworten mit Zitat, Kopieren, Weiterleiten (neu verschlüsselt), Speichern, Info und Löschen für mich.
 * **Versionshinweis (v2.49.0):** Chips zeigen, wenn Freunde, Raum-Partner oder Stationen eine andere Version nutzen; rot und gesperrt nur bei inkompatiblem Protokoll, „Neu laden“ bei veralteter Karte im Browser.
 
 → Ausführlich im Wiki: [Lokale Gegensprechanlage & Hauskonferenz](https://github.com/nukleuz80/ha_chatassistant/wiki/Lokale-Gegensprechanlage-und-Hauskonferenz)

@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.51.0] - 2026-12-06
+
+### 💬 A menu for every message
+* **Opens like WhatsApp:** long press a message, right click on a PC, or tap the small arrow next to the bubble. Reactions on top, actions below.
+* **Reply:** the message shows as a quote above the input (✕ cancels) and then above the answer; tapping the quote jumps to the original.
+* **Copy:** text to the clipboard, also where the browser blocks the modern clipboard.
+* **Forward:** pick a contact; the message goes to them freshly encrypted and marked "Forwarded". Photos, videos and voice messages are forwarded too.
+* **Save:** download photos, videos and voice messages to the device.
+* **Info:** time, sender, typed or spoken, encryption, status and reactions.
+* **Delete for me:** removes the message on this device only, after confirmation.
+* Partners on an older version see replies as a normal message without the quote.
+
+---
+
 ## [2.50.3] - 2026-12-06
 
 ### 💬 Input row like WhatsApp

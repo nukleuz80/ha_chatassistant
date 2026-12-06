@@ -9,7 +9,7 @@
 
 [![Open in the Marketplace](https://img.shields.io/badge/Marketplace-Open%20Repository-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Add Integration](https://img.shields.io/badge/Home%20Assistant-Add%20Integration-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.50.3-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.51.0-blue.svg?style=flat-square)](CHANGELOG.md)
 [![Privacy](https://img.shields.io/badge/GDPR-Privacy%20Policy-green.svg?style=flat-square)](PRIVACY.md)
 [![Wiki](https://img.shields.io/badge/Docs-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections)
@@ -68,6 +68,7 @@
 * **Chat without a call:** A chat button now sits next to voice and video for reachable stations, friends, and room partners. It opens the same shared text/media drawer without requesting camera or microphone, while incoming messages survive dashboard-view and PiP changes.
 * **End-to-End Encrypted Contact & 1:1 Chat:** Text, pictures, videos, and voice messages are encrypted in the browser with P-256 ECDH and AES-GCM. The private key stays in the local browser; Home Assistant and the room broker only relay ciphertext. Standalone direct chats refuse plaintext and encrypted call-media files expire after 24 hours (limits: 20 MB local, 8 MB partner/friend, 1.5 MB room).
 * **Messenger-style Chat (v2.50.0):** Emoji reactions on messages, emoji picker, dictation via microphone button marked "typed" ⌨ / "spoken" 🎤, live status "typing …" / "speaking …" and live camera pictures with front/back camera; all inside the encrypted envelope.
+* **Message menu (v2.51.0):** Long press or right click a message: reactions, reply with quote, copy, forward (freshly encrypted), save, info and delete for me.
 * **Version notice (v2.49.0):** Chips show when friends, room partners or stations run another version; red and blocked only for an incompatible protocol, "Reload" for an outdated card in the browser.
 
 → Full guide in the Wiki: [Local Intercom & House Conference](https://github.com/nukleuz80/ha_chatassistant/wiki/Local-Intercom-and-House-Conference)

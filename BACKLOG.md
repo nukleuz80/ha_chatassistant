@@ -147,6 +147,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Design** | **Phone: tabs in one row, one ⋮ per contact row** | Tabs wrapped into two rows, contact rows had four buttons and cut names. | 12/05 | `v2.50.1` | ✅ Done `v2.50.1` |
 | **P1 – Bug** | **Mini window: buttons did nothing** | ✕ did not close the chat, hang up/mute had no effect (bug since 2.36.0). | 12/06 | `v2.50.2` | ✅ Done `v2.50.2` |
 | **P2 – Design** | **Chat input row like WhatsApp** | + menu, rounded field with emoji, camera, one mic/send button. | 12/06 | `v2.50.3` | ✅ Done `v2.50.3` |
+| **P2 – Chat** | **Context menu per message** | Long press / right click: reactions, reply, copy, forward, save, info, delete; stage 2 edit/delete for everyone; stage 3 read aloud on Echo, save as to-do/note, translate. | 12/06 | `v2.51.0` | 🚧 Stage 1 done `v2.51.0`, stages 2+3 open |
 
 ---
 

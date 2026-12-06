@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.50.3
+ * Version: 2.51.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.50.3';
+const CA_VERSION = '2.51.0';
 
 // Version notice between connection partners (v2.49.0); keep in step with
 // PROTOCOL_VERSION, MIN_PROTOCOL_VERSION and PARTNER_FEATURES in const.py
@@ -105,7 +105,60 @@ function caCleanChatExtra(raw) {
     out.react = { mid: raw.react.mid, emoji: raw.react.emoji };
   }
   if (raw.act === 'typing' || raw.act === 'speaking' || raw.act === 'idle') out.act = raw.act;
+  // Context menu (v2.51.0): quoted reply and "forwarded"
+  if (raw.reply && typeof raw.reply === 'object') {
+    const reply = {
+      mid: typeof raw.reply.mid === 'string' && /^[a-z0-9]{6,32}$/.test(raw.reply.mid) ? raw.reply.mid : null,
+      name: typeof raw.reply.name === 'string' ? raw.reply.name.slice(0, 60) : '',
+      text: typeof raw.reply.text === 'string' ? raw.reply.text.slice(0, CA_REPLY_PREVIEW) : '',
+    };
+    if (reply.text || reply.name) out.reply = reply;
+  }
+  if (raw.fwd === true) out.fwd = true;
   return out;
+}
+
+const CA_REPLY_PREVIEW = 140;
+const CA_LONG_PRESS_MS = 450;
+
+/** Short text of a message for quotes and the info dialog. */
+function caMessagePreview(m) {
+  if (!m) return '';
+  if (m.deleted) return 'Nachricht gelöscht';
+  if (m.text) return String(m.text).replace(/\s+/g, ' ').slice(0, CA_REPLY_PREVIEW);
+  if (m.image) return '📷 Foto';
+  if (m.media) return m.media.kind === 'video' ? '🎬 Video' : (m.media.kind === 'voice' ? '🎤 Sprachnachricht' : '🎵 Audio');
+  return '';
+}
+
+/** Copy text; falls back to a hidden textarea where the Clipboard API is blocked (http, old WebViews). */
+async function caCopyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (_err) { /* fall back below */ }
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.setAttribute('readonly', '');
+  area.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+  document.body.appendChild(area);
+  area.select();
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (_err) { ok = false; }
+  area.remove();
+  return ok;
+}
+
+function caDownload(href, name) {
+  const a = document.createElement('a');
+  a.href = href;
+  a.download = name;
+  a.rel = 'noopener';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
 }
 
 /** Live camera picture: preview, switch front/back, take the photo; resolves a JPEG data URL or null. */
@@ -3890,6 +3943,11 @@ class ChatOverlay {
       mid: extra.mid || null,
       via: extra.via || null,
       reactions: {},
+      // Context menu (v2.51.0)
+      reply: extra.reply || null,
+      fwd: Boolean(extra.fwd),
+      secure: Boolean(extra.secure),
+      ts: Date.now(),
       failed: false,
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
     };
@@ -3910,6 +3968,53 @@ class ChatOverlay {
     if (emoji) message.reactions[who] = emoji;
     else delete message.reactions[who];
     return true;
+  }
+
+  /** "Löschen für mich": removes the message from this device only. */
+  deleteMessage(threadId, key) {
+    const messages = this._threadMessages(threadId);
+    const i = messages.findIndex((m) => m.key === key);
+    if (i < 0) return false;
+    const [m] = messages.splice(i, 1);
+    if (m.media && m.media.src && m.media.src.startsWith('blob:')) URL.revokeObjectURL(m.media.src);
+    return true;
+  }
+
+  _menuHtml(m) {
+    const canReact = Boolean(m.mid && !m.failed && this.onReact);
+    const mine = m.reactions ? m.reactions.me : '';
+    const src = m.media && m.media.src && (m.media.src.startsWith('blob:') || m.media.src.startsWith('/api/chatassistant/call_media/')) ? m.media.src : '';
+    const img = caSafeImageSrc(m.image);
+    const acts = [];
+    if (this.canReply && this.canReply()) acts.push(['reply', 'mdi:reply-outline', 'Antworten']);
+    if (m.text) acts.push(['copy', 'mdi:content-copy', 'Kopieren']);
+    if (m.text || img || src) acts.push(['forward', 'mdi:share-outline', 'Weiterleiten']);
+    if (img || src) acts.push(['save', 'mdi:download-outline', 'Speichern']);
+    acts.push(['info', 'mdi:information-outline', 'Info']);
+    acts.push(['delete', 'mdi:delete-outline', 'Löschen für mich']);
+    return `${canReact ? `<div class="chat-menu-reacts" role="toolbar" aria-label="Reaktion wählen">${CA_REACTIONS.map((e) => `<button type="button" data-react-mid="${this._escape(m.mid)}" data-emoji="${e}" class="${e === mine ? 'mine' : ''}" aria-label="${e}">${e}</button>`).join('')}</div>` : ''}
+      <div class="chat-menu-acts" role="menu">${acts.map(([act, icon, label]) => `<button type="button" role="menuitem" data-menu-act="${act}" class="${act === 'delete' ? 'danger' : ''}"><ha-icon icon="${icon}"></ha-icon><span>${label}</span></button>`).join('')}</div>`;
+  }
+
+  _openMenu(listElement, bubble) {
+    const old = listElement.querySelector('.chat-menu');
+    const key = Number(bubble.dataset.key);
+    if (old) {
+      old.remove();
+      if (Number(old.dataset.key) === key) return;
+    }
+    const message = this._messages.find((m) => m.key === key);
+    if (!message) return;
+    const menu = document.createElement('div');
+    menu.className = `chat-menu ${bubble.classList.contains('outgoing') ? 'outgoing' : 'incoming'}`;
+    menu.dataset.key = String(key);
+    menu.innerHTML = this._menuHtml(message);
+    bubble.insertAdjacentElement('afterend', menu);
+    const rect = menu.getBoundingClientRect();
+    const box = listElement.getBoundingClientRect();
+    if (rect.bottom > box.bottom) listElement.scrollTop += rect.bottom - box.bottom + 8;
+    const first = menu.querySelector('button');
+    if (first) first.focus({ preventScroll: true });
   }
 
   _reactionsHtml(m) {
@@ -3977,14 +4082,19 @@ class ChatOverlay {
       } else if (m.platform === 'system') {
         badge = '<span class="ca-msg-badge ca-badge-system"><ha-icon class="ca-i" icon="mdi:home-assistant"></ha-icon> System</span>';
       }
-      const canReact = Boolean(m.mid && !m.failed && this.onReact);
+      const hasMenu = Boolean(this.onAction);
+      const quote = m.reply
+        ? `<div class="chat-quote"${m.reply.mid ? ` data-jump="${this._escape(m.reply.mid)}" role="button" tabindex="0" title="Zur Nachricht springen"` : ''}><b>${this._escape(m.reply.name || '')}</b><span>${this._escape(m.reply.text || '')}</span></div>`
+        : '';
       return `
-        <div class="chat-bubble ${m.isMe ? 'outgoing' : 'incoming'}${canReact ? ' can-react' : ''}"${m.mid ? ` data-mid="${this._escape(m.mid)}"` : ''}>
-          ${canReact ? `<button type="button" class="chat-react-btn" data-react-open="${this._escape(m.mid)}" title="Mit Emoji reagieren" aria-label="Mit Emoji reagieren"><ha-icon icon="mdi:emoticon-happy-outline"></ha-icon></button>` : ''}
+        <div class="chat-bubble ${m.isMe ? 'outgoing' : 'incoming'}${hasMenu ? ' can-react' : ''}" data-key="${m.key}"${m.mid ? ` data-mid="${this._escape(m.mid)}"` : ''}>
+          ${hasMenu ? `<button type="button" class="chat-react-btn" data-menu-open="${m.key}" title="Reagieren, antworten, kopieren …" aria-label="Nachrichtenmenü" aria-haspopup="menu"><ha-icon icon="mdi:chevron-down"></ha-icon></button>` : ''}
+          ${m.fwd ? '<div class="chat-fwd"><ha-icon class="ca-i" icon="mdi:share"></ha-icon> Weitergeleitet</div>' : ''}
           <div class="chat-sender">
             ${badge}
             ${this._escape(m.senderName)} • ${m.time}${this._viaHtml(m)}
           </div>
+          ${quote}
           ${m.text ? `<div class="chat-text">${this._escape(m.text)}</div>` : ''}
           ${caSafeImageSrc(m.image) ? `<img class="chat-img" src="${caSafeImageSrc(m.image)}" alt="Foto von ${this._escape(m.senderName)} – antippen zum Vergrößern" role="button" tabindex="0" />` : ''}
           ${m.media ? this._mediaHtml(m) : ''}
@@ -4007,31 +4117,65 @@ class ChatOverlay {
       }
     });
     if (!listElement._caReactBound) {
-      // Reactions like WhatsApp (v2.50.0): smiley on the bubble opens a bar
+      // Message menu like WhatsApp (v2.51.0): long press, right click or the
+      // small arrow; reactions on top, actions below
       listElement._caReactBound = true;
+      let press = null;
+      const cancelPress = () => { if (press) { clearTimeout(press.timer); press = null; } };
+      listElement.addEventListener('pointerdown', (ev) => {
+        if (ev.pointerType === 'mouse' || !this.onAction) return;
+        const bubble = ev.target.closest && ev.target.closest('.chat-bubble[data-key]');
+        if (!bubble || ev.target.closest('audio, video, a, button')) return;
+        cancelPress();
+        press = {
+          x: ev.clientX,
+          y: ev.clientY,
+          timer: setTimeout(() => {
+            press = null;
+            listElement._caSuppressClick = Date.now();
+            if (navigator.vibrate) navigator.vibrate(15);
+            this._openMenu(listElement, bubble);
+          }, CA_LONG_PRESS_MS),
+        };
+      });
+      listElement.addEventListener('pointermove', (ev) => {
+        if (press && Math.hypot(ev.clientX - press.x, ev.clientY - press.y) > 10) cancelPress();
+      });
+      ['pointerup', 'pointercancel', 'pointerleave'].forEach((type) => listElement.addEventListener(type, cancelPress));
+      listElement.addEventListener('contextmenu', (ev) => {
+        const bubble = ev.target.closest && ev.target.closest('.chat-bubble[data-key]');
+        if (!bubble || !this.onAction || ev.target.closest('audio, video, a')) return;
+        ev.preventDefault();
+        cancelPress();
+        // iOS fires contextmenu after our own long press: do not toggle it shut
+        if (listElement._caSuppressClick && Date.now() - listElement._caSuppressClick < 800) return;
+        this._openMenu(listElement, bubble);
+      });
       listElement.addEventListener('click', (ev) => {
         const t = ev.target;
-        const openBtn = t.closest && t.closest('[data-react-open]');
-        const pick = t.closest && t.closest('[data-react-mid]');
-        const old = listElement.querySelector('.chat-react-bar');
-        if (openBtn) {
+        if (listElement._caSuppressClick && Date.now() - listElement._caSuppressClick < 600 && !(t.closest && t.closest('.chat-menu'))) {
           ev.stopPropagation();
-          const mid = openBtn.dataset.reactOpen;
-          if (old) { old.remove(); if (old.dataset.mid === mid) return; }
-          const bubble = openBtn.closest('.chat-bubble');
-          const message = this._messages.find((m) => m.mid === mid);
-          const mine = message && message.reactions ? message.reactions.me : '';
-          const bar = document.createElement('div');
-          bar.className = `chat-react-bar ${bubble.classList.contains('outgoing') ? 'outgoing' : 'incoming'}`;
-          bar.dataset.mid = mid;
-          bar.setAttribute('role', 'toolbar');
-          bar.setAttribute('aria-label', 'Reaktion wählen');
-          bar.innerHTML = CA_REACTIONS.map((e) => `<button type="button" data-react-mid="${this._escape(mid)}" data-emoji="${e}" class="${e === mine ? 'mine' : ''}" aria-label="${e}">${e}</button>`).join('');
-          bubble.insertAdjacentElement('afterend', bar);
-          const first = bar.querySelector('button');
-          if (first) first.focus({ preventScroll: true });
+          ev.preventDefault();
           return;
         }
+        const old = listElement.querySelector('.chat-menu');
+        const openBtn = t.closest && t.closest('[data-menu-open]');
+        if (openBtn) {
+          ev.stopPropagation();
+          this._openMenu(listElement, openBtn.closest('.chat-bubble'));
+          return;
+        }
+        const jump = t.closest && t.closest('[data-jump]');
+        if (jump) {
+          const target = listElement.querySelector(`.chat-bubble[data-mid="${CSS.escape(jump.dataset.jump)}"]`);
+          if (target) {
+            target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            target.classList.add('flash');
+            setTimeout(() => target.classList.remove('flash'), 1200);
+          }
+          return;
+        }
+        const pick = t.closest && t.closest('[data-react-mid]');
         if (pick && this.onReact) {
           ev.stopPropagation();
           const mid = pick.dataset.reactMid;
@@ -4042,7 +4186,21 @@ class ChatOverlay {
           this.onReact(mid, emoji);
           return;
         }
-        if (old && !(t.closest && t.closest('.chat-react-bar'))) old.remove();
+        const act = t.closest && t.closest('[data-menu-act]');
+        if (act && old) {
+          ev.stopPropagation();
+          const message = this._messages.find((m) => m.key === Number(old.dataset.key));
+          old.remove();
+          if (message && this.onAction) this.onAction(act.dataset.menuAct, message);
+          return;
+        }
+        if (old && !(t.closest && t.closest('.chat-menu'))) old.remove();
+      });
+      listElement.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Escape') {
+          const old = listElement.querySelector('.chat-menu');
+          if (old) old.remove();
+        }
       });
     }
     if (!listElement._caZoomBound) {
@@ -4515,7 +4673,7 @@ const CA_SHARED_PROPS = [
   '_isRoomModalOpen', '_activeSnapshotModal', '_txFilter',
   // Version notice (v2.49.0) and chat extras (v2.50.0)
   '_integrationInfo', '_roomPartnerVersion', '_roomPartnerVersionKey', '_versionWarned',
-  '_chatActivity', '_chatActivityTimer', '_chatActivitySent', '_chatDictated', '_dictation', '_openRow',
+  '_chatActivity', '_chatActivityTimer', '_chatActivitySent', '_chatDictated', '_dictation', '_openRow', '_chatReply',
 ];
 
 function caMakeInitialState() {
@@ -4665,6 +4823,7 @@ function caMakeInitialState() {
     _chatDictated: false,
     _dictation: null,
     _openRow: null,
+    _chatReply: null,
   };
 }
 
@@ -6099,6 +6258,8 @@ class ChatAssistantCard extends HTMLElement {
 
     if (!this._chat) this._chat = new ChatOverlay();
     this._chat.onReact = (mid, emoji) => this._sendChatReaction(mid, emoji);
+    this._chat.onAction = (act, message) => this._chatMessageAction(act, message);
+    this._chat.canReply = () => Boolean(this._chatTarget());
 
     this._signaling.init().catch((err) => console.error('[ChatAssistant] Connect error:', err));
     this._startIceRefresh();
@@ -8999,6 +9160,7 @@ class ChatAssistantCard extends HTMLElement {
         <div class="chat-emoji-panel" id="chatEmojiPanel" hidden role="listbox" aria-label="Emoji einfügen">
           ${CA_EMOJI_PICKER.map((e) => `<button type="button" data-emoji-insert="${e}" aria-label="${e}">${e}</button>`).join('')}
         </div>
+        <div class="chat-reply-bar" id="chatReplyBar"${this._chatReply ? '' : ' hidden'}>${this._replyBarInner()}</div>
         <div class="chat-plus-menu" id="chatPlusMenu" hidden role="menu" aria-label="Anhängen">
           <button type="button" role="menuitem" id="btnSnap"><ha-icon icon="mdi:image-multiple-outline"></ha-icon><span>Foto, Video oder Audio</span></button>
           <button type="button" role="menuitem" id="btnDictateMenu"><ha-icon icon="mdi:microphone-outline"></ha-icon><span>Diktieren (Sprache zu Text)</span></button>
@@ -9080,6 +9242,8 @@ class ChatAssistantCard extends HTMLElement {
     }
     const dictateBtn = root.getElementById('btnDictate');
     if (dictateBtn) dictateBtn.onclick = () => this._toggleDictation();
+    const replyCancel = root.querySelector('#chatReplyBar [data-reply-cancel]');
+    if (replyCancel) replyCancel.onclick = () => this._clearChatReply();
     // WhatsApp-style "+" menu (v2.50.3)
     const plusBtn = root.getElementById('btnChatPlus');
     const plusMenu = root.getElementById('chatPlusMenu');
@@ -9181,6 +9345,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _closeDirectChat() {
+    this._chatReply = null;
     this._stopCallVoice(true);
     this._stopDictation();
     this._sendChatActivity('idle');
@@ -9235,8 +9400,12 @@ class ChatAssistantCard extends HTMLElement {
     if (!target || (!text && !imageBase64)) return;
     this._chat.activate(target.id);
     // Id for reactions and whether it was typed or dictated (v2.50.0)
-    const meta = { mid: caChatMid(), via: extra.via || (text ? (this._chatDictated ? 'voice' : 'typed') : undefined) };
-    const message = this._chat.addMessage('Ich', text, imageBase64, true, 'intercom', null, target.id, meta);
+    const meta = { mid: caChatMid(), via: extra.fwd ? undefined : (extra.via || (text ? (this._chatDictated ? 'voice' : 'typed') : undefined)) };
+    if (extra.fwd) meta.fwd = true;
+    else if (this._chatReply) meta.reply = this._chatReply;
+    this._clearChatReply();
+    const secure = Boolean(target.direct || !this._isConference);
+    const message = this._chat.addMessage('Ich', text, imageBase64, true, 'intercom', null, target.id, { ...meta, secure });
     this._updateChatList();
     this._chatActivitySent = null;
     const sending = this._deliverChatPayload({ text, image: imageBase64, media: null, ...meta }, target);
@@ -9259,7 +9428,7 @@ class ChatAssistantCard extends HTMLElement {
     return station && station.is_remote ? CA_CALL_MEDIA_MAX.remote : CA_CALL_MEDIA_MAX.local;
   }
 
-  async _sendChatMedia(blob, { voice = false, duration = null } = {}) {
+  async _sendChatMedia(blob, { voice = false, duration = null, fwd = false } = {}) {
     const target = this._chatTarget();
     if (!target || !blob) return;
     this._chat.activate(target.id);
@@ -9275,10 +9444,13 @@ class ChatAssistantCard extends HTMLElement {
     }
     const kind = voice ? 'voice' : (mime.startsWith('video/') ? 'video' : 'audio');
     const name = blob.name || (voice ? 'sprachnachricht' : kind);
-    const meta = { mid: caChatMid(), ...(voice ? { via: 'voice' } : {}) };
+    const meta = { mid: caChatMid(), ...(voice && !fwd ? { via: 'voice' } : {}) };
+    if (fwd) meta.fwd = true;
+    else if (this._chatReply) meta.reply = this._chatReply;
+    this._clearChatReply();
     const message = this._chat.addMessage('Ich', null, null, true, 'intercom', {
       kind, mime, name, size: blob.size, duration, src: URL.createObjectURL(blob),
-    }, target.id, meta);
+    }, target.id, { ...meta, secure: Boolean(target.direct || !this._isConference) });
     this._updateChatList();
     try {
       let deliveredMedia = { kind, mime, name, size: blob.size, duration };
@@ -9433,7 +9605,7 @@ class ChatAssistantCard extends HTMLElement {
         event.platform || 'intercom',
         media,
         threadId,
-        { mid: extra.mid, via: extra.via }
+        { mid: extra.mid, via: extra.via, reply: extra.reply, fwd: extra.fwd, secure: Boolean(event.encrypted) }
       );
       if (message && contentKey) message.contentKey = contentKey;
       if (event.media && message) this._resolveChatMedia(message);
@@ -9535,6 +9707,125 @@ class ChatAssistantCard extends HTMLElement {
     this._callRec = rec;
     recorder.start(1000);
     this._swapVoiceBtn();
+  }
+
+  // ---- Message menu (v2.51.0) ----------------------------------------------
+  _replyBarInner() {
+    const r = this._chatReply;
+    if (!r) return '';
+    return `<ha-icon class="ca-i" icon="mdi:reply"></ha-icon><div class="chat-reply-text"><b>${this._escape(r.name)}</b><span>${this._escape(r.text)}</span></div><button type="button" data-reply-cancel title="Antwort abbrechen" aria-label="Antwort abbrechen"><ha-icon icon="mdi:close"></ha-icon></button>`;
+  }
+
+  _renderReplyBar() {
+    if (this._broadcastSync('_renderReplyBar')) return;
+    const bar = this.shadowRoot && this.shadowRoot.getElementById('chatReplyBar');
+    if (!bar) return;
+    bar.innerHTML = this._replyBarInner();
+    bar.hidden = !this._chatReply;
+    const cancel = bar.querySelector('[data-reply-cancel]');
+    if (cancel) cancel.onclick = () => this._clearChatReply();
+  }
+
+  _clearChatReply() {
+    if (!this._chatReply) return;
+    this._chatReply = null;
+    this._renderReplyBar();
+  }
+
+  /** Contacts a message can be forwarded to: the same ones that offer a chat. */
+  _forwardTargets() {
+    const out = [];
+    (this._stations || []).forEach((st) => {
+      if (st.station_id === this._stationId) return;
+      if (st.friend_id ? st.online === false : !st.public_key) return;
+      out.push({ value: st.station_id, label: st.name, room: false });
+    });
+    if (this._roomPartnerOnline && this._roomClient && this._roomClient._partnerPublicKey) {
+      out.push({ value: 'room_partner', label: `${this._roomName || 'Kumpel'} (Raum)`, room: true });
+    }
+    return out;
+  }
+
+  async _forwardMessage(m) {
+    if (this._call || this._isConference) {
+      caToast(this.shadowRoot, 'Weiterleiten geht nach dem Gespräch: Während eines Anrufs bleibt der Chat beim Gesprächspartner.', 'info', 6000);
+      return;
+    }
+    const targets = this._forwardTargets();
+    if (!targets.length) {
+      caToast(this.shadowRoot, 'Gerade ist niemand erreichbar, an den die Nachricht gehen könnte.', 'info');
+      return;
+    }
+    const choice = await caDialog(this.shadowRoot, {
+      title: 'Weiterleiten an',
+      message: caMessagePreview(m),
+      options: targets.map((t) => ({ value: t.value, label: t.label })),
+      confirmText: 'Weiterleiten',
+    });
+    if (!choice) return;
+    const target = targets.find((t) => t.value === choice);
+    if (!target) return;
+    // Read a voice message or video before the chat switches
+    let file = null;
+    if (m.media && m.media.src) {
+      try {
+        const blob = await (await fetch(m.media.src)).blob();
+        file = new File([blob], m.media.name || m.media.kind || 'medien', { type: m.media.mime || blob.type });
+      } catch (err) {
+        caToast(this.shadowRoot, 'Die Datei ist nicht mehr verfügbar und kann nicht weitergeleitet werden.', 'error');
+        return;
+      }
+    }
+    if (this._directChat) this._closeDirectChat();
+    this._openDirectChat(target.value, target.label, target.room);
+    if (file) {
+      await this._sendChatMedia(file, { voice: m.media.kind === 'voice', duration: m.media.duration || null, fwd: true });
+    } else {
+      this._sendChatMessage(m.text || null, caSafeImageSrc(m.image) ? m.image : null, { fwd: true });
+    }
+    caToast(this.shadowRoot, `An ${target.label} weitergeleitet.`, 'success');
+  }
+
+  async _chatMessageAction(act, m) {
+    const root = this.shadowRoot;
+    const threadId = this._chat._activeThread;
+    if (act === 'reply') {
+      this._chatReply = { mid: m.mid || null, name: m.isMe ? 'Du' : (m.senderName || 'Partner'), text: caMessagePreview(m) };
+      this._renderReplyBar();
+      const input = this._uiRoot() && this._uiRoot().getElementById('chatInput');
+      if (input) input.focus({ preventScroll: true });
+    } else if (act === 'copy') {
+      const ok = await caCopyText(m.text || '');
+      caToast(root, ok ? 'Kopiert.' : 'Kopieren wird von diesem Browser blockiert.', ok ? 'success' : 'error');
+    } else if (act === 'forward') {
+      await this._forwardMessage(m);
+    } else if (act === 'save') {
+      const stamp = new Date(m.ts || Date.now()).toISOString().slice(0, 16).replace(/[-:T]/g, '');
+      if (caSafeImageSrc(m.image)) caDownload(m.image, `chat-foto-${stamp}.jpg`);
+      else if (m.media && m.media.src) caDownload(m.media.src, m.media.name || `chat-${m.media.kind}-${stamp}`);
+    } else if (act === 'info') {
+      const when = new Date(m.ts || Date.now()).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+      const how = m.via === 'voice' ? 'Gesprochen (diktiert)' : (m.via === 'typed' ? 'Geschrieben' : (m.via === 'camera' ? 'Live-Kamerabild' : (m.media ? 'Medien' : '–')));
+      const lines = [
+        `${m.isMe ? 'Gesendet' : 'Empfangen'}: ${when}`,
+        `Von: ${m.isMe ? 'dir' : (m.senderName || 'Partner')}`,
+        `Art: ${how}${m.fwd ? ' · weitergeleitet' : ''}`,
+        `Verschlüsselung: ${m.secure ? 'Ende-zu-Ende (nur ihr beide könnt sie lesen)' : 'über Home Assistant (Hauskonferenz)'}`,
+        `Status: ${m.failed ? 'Nicht zugestellt' : (m.isMe ? 'Abgeschickt' : 'Erhalten')}`,
+      ];
+      if (m.reply) lines.push(`Antwort auf: ${m.reply.name}: ${m.reply.text}`);
+      const reacts = Object.entries(m.reactions || {});
+      if (reacts.length) lines.push(`Reaktionen: ${reacts.map(([who, e]) => `${e} ${who === 'me' ? 'du' : who}`).join(', ')}`);
+      caDialog(root, { title: 'Nachricht', pre: lines.join('\n'), confirmText: 'Schließen', cancelText: '' });
+    } else if (act === 'delete') {
+      const ok = await caDialog(root, {
+        title: 'Für dich löschen?',
+        message: 'Die Nachricht verschwindet nur auf diesem Gerät. Die Gegenseite behält sie.',
+        confirmText: 'Löschen',
+        danger: true,
+      });
+      if (ok && this._chat.deleteMessage(threadId, m.key)) this._updateChatList();
+    }
   }
 
   // ---- Chat extras: reactions, live status, dictation (v2.50.0) ----------
@@ -11436,6 +11727,45 @@ class ChatAssistantCard extends HTMLElement {
           }
           .chat-reaction span { font-size: .72rem; color: var(--ca-muted); }
           .chat-reaction.mine { border-color: var(--ca-primary); background: color-mix(in srgb, var(--ca-primary) 14%, transparent); }
+          .chat-menu {
+            flex-shrink: 0; width: min(280px, 92%); margin: -2px 0 8px; border-radius: 16px; overflow: hidden;
+            background: var(--ca-surface, var(--card-background-color, #1f2128)); border: 1px solid var(--ca-border, rgba(255,255,255,.14));
+            box-shadow: 0 8px 24px rgba(0,0,0,.35); color: var(--ca-text, white);
+          }
+          .chat-menu.outgoing { margin-left: auto; }
+          .chat-menu-reacts { display: flex; justify-content: space-between; padding: 6px 8px; border-bottom: 1px solid var(--ca-border, rgba(255,255,255,.14)); }
+          .chat-menu-reacts button { font-size: 1.35rem; min-width: 38px; min-height: 40px; border: none; background: none; border-radius: 50%; cursor: pointer; padding: 0; }
+          .chat-menu-reacts button.mine, .chat-menu-reacts button:hover { background: color-mix(in srgb, var(--ca-primary, #3b82f6) 18%, transparent); }
+          .chat-menu-acts { display: flex; flex-direction: column; padding: 4px; }
+          .chat-menu-acts button {
+            display: flex; align-items: center; justify-content: flex-start; gap: 12px; min-height: 44px; padding: 0 12px;
+            border: none; background: none; color: inherit; border-radius: 10px; font-size: .92rem; text-align: left; cursor: pointer;
+          }
+          .chat-menu-acts button:hover, .chat-menu-acts button:focus-visible { background: rgba(127,127,127,.15); }
+          .chat-menu-acts button.danger { color: var(--error-color, #ef4444); }
+          .chat-menu-acts ha-icon { --mdc-icon-size: 20px; opacity: .85; }
+          .chat-bubble { -webkit-touch-callout: none; }
+          .chat-bubble .chat-text { -webkit-user-select: text; user-select: text; }
+          .chat-bubble.flash { animation: ca-flash 1.2s ease; }
+          @keyframes ca-flash { 0%, 100% { box-shadow: none; } 30% { box-shadow: 0 0 0 3px var(--ca-primary, #3b82f6); } }
+          .chat-quote {
+            display: flex; flex-direction: column; gap: 1px; margin: 4px 0; padding: 4px 8px; border-left: 3px solid var(--ca-primary, #3b82f6);
+            border-radius: 6px; background: rgba(0,0,0,.18); font-size: .8rem; cursor: pointer; max-width: 100%;
+          }
+          .chat-quote b { color: var(--ca-primary, #60a5fa); font-weight: 600; }
+          .chat-bubble.outgoing .chat-quote { border-left-color: rgba(255,255,255,.8); background: rgba(0,0,0,.2); }
+          .chat-bubble.outgoing .chat-quote b { color: inherit; }
+          .chat-quote span { opacity: .85; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+          .chat-fwd { font-size: .72rem; font-style: italic; opacity: .7; display: flex; align-items: center; gap: 3px; }
+          .chat-reply-bar {
+            display: flex; align-items: center; gap: 8px; margin: 0 8px; padding: 6px 6px 6px 10px; border-left: 3px solid var(--ca-primary, #3b82f6);
+            border-radius: 10px; background: rgba(255,255,255,.08); color: white;
+          }
+          .chat-reply-bar[hidden] { display: none; }
+          .chat-reply-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: .8rem; }
+          .chat-reply-text b { color: var(--ca-primary, #60a5fa); }
+          .chat-reply-text span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; opacity: .85; }
+          .chat-reply-bar button { background: none; border: none; color: inherit; min-width: 36px; min-height: 36px; border-radius: 50%; cursor: pointer; }
           .chat-react-bar {
             display: flex; gap: 2px; padding: 4px 6px; margin: -2px 0 6px; width: max-content; max-width: 100%;
             border-radius: 999px; background: var(--ca-surface, var(--card-background-color)); border: 1px solid var(--ca-border);

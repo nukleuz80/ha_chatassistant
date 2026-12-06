@@ -85,6 +85,21 @@ def clean_chat_meta(value: Any) -> dict[str, Any] | None:
         out["react"] = {"mid": react["mid"], "emoji": react["emoji"]}
     if value.get("act") in ("typing", "speaking", "idle"):
         out["act"] = value["act"]
+    # Quoted reply and "forwarded" from the message menu (v2.51.0)
+    reply = value.get("reply")
+    if isinstance(reply, dict):
+        r_mid = reply.get("mid")
+        r_name = reply.get("name")
+        r_text = reply.get("text")
+        clean = {
+            "mid": r_mid if isinstance(r_mid, str) and _MID_RE.match(r_mid) else None,
+            "name": r_name[:60] if isinstance(r_name, str) else "",
+            "text": r_text[:140] if isinstance(r_text, str) else "",
+        }
+        if clean["name"] or clean["text"]:
+            out["reply"] = clean
+    if value.get("fwd") is True:
+        out["fwd"] = True
     return out or None
 
 

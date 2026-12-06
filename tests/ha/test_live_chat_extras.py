@@ -73,8 +73,8 @@ async def test_conference_chat_extras(hass: HomeAssistant, hass_ws_client: Any) 
 
 
 def test_partner_feature_and_meta_cleaning() -> None:
-    import sys
     from pathlib import Path
+    import sys
 
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     from custom_components.chatassistant.const import PARTNER_FEATURES
@@ -90,3 +90,8 @@ def test_partner_feature_and_meta_cleaning() -> None:
     # Removing a reaction sends an empty emoji
     assert clean_chat_meta({"react": {"mid": "abcdef12", "emoji": ""}}) == {"react": {"mid": "abcdef12", "emoji": ""}}
     assert clean_chat_meta("x") is None
+    # Message menu (v2.51.0): reply quote shortened, forwarded flag only as true
+    long = "x" * 500
+    meta = clean_chat_meta({"mid": "abcdef12", "reply": {"mid": "<bad>", "name": "Anna", "text": long}, "fwd": True})
+    assert meta == {"mid": "abcdef12", "reply": {"mid": None, "name": "Anna", "text": "x" * 140}, "fwd": True}
+    assert clean_chat_meta({"fwd": "yes", "reply": {"text": 3}}) is None
