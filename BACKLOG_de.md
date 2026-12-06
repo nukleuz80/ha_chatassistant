@@ -218,6 +218,69 @@ zweiten ChatAssistant-Station mit eigenem Live-WebRTC werden.
 
 ---
 
+## 🧭 Marktreife & Messenger-Parität (Plan 06.12.2026)
+
+Ziel: bis 31.12.2026 marktreif (Feature-Freeze, nur Fixes/Politur/Doku), ab 2027 alle bekannten Messenger-Funktionen lokal. Lokal zuerst; Funktionen, die Daten nach außen geben, sind aus, bis man sie einschaltet – dafür ist jeder selbst verantwortlich. Ausführlicher Plan mit Gap-Analyse und Architektur-Vorschlag: [`docs/PLAN_marktreife_messenger.md`](docs/PLAN_marktreife_messenger.md).
+
+| ID | Priorität | Wann | Aufgabe | Beschreibung | Status |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| D1 | **P1 – Test** | KW50 | **Rote Alttests reparieren** | test_live_archive, privacy_v3, mutes_conf, presence reparieren oder begründet entfernen | 🟡 Geplant |
+| D2 | **P1 – Fix** | KW50 | **Offene Review-Befunde schließen** | CGNAT-Pufferung, zeitlich begrenzte TURN-Zugangsdaten, remote_provider prüfen | 🟡 Geplant |
+| D3 | **P1 – Test** | KW50 | **Gerätetest-Runde** | Android/iPhone-App, Firefox, Wandtablet: Anruf, Konferenz, Messenger, Transkription; Befunde als Zeilen | 🟡 Geplant |
+| D4 | **P2 – Fix** | KW50 | **Log-Durchsicht echtes HA** | Eine Woche Warnungen der Integration sammeln und beheben | 🟡 Geplant |
+| D5 | **P2 – Fix** | KW50 | **KI-Assistent vorwählen** | Protokoll-Dialog wählt den Standard-Assistenten aus den Optionen vor; tote Assistenten verständlich melden | 🟡 Geplant |
+| D6 | **P1 – Politur** | KW51 | **Einrichtung von null prüfen** | Neuinstallation im Test-HA, jeden unklaren Schritt umbenennen/erklären | 🟡 Geplant |
+| D7 | **P2 – Politur** | KW51 | **Übersetzungen vollständig** | Fest codierte Texte in Karte und Backend finden, EN prüfen | 🟡 Geplant |
+| D8 | **P1 – Datenschutz** | KW51 | **Datenschutz-Schalter erklären** | Alle Funktionen, die Daten nach außen geben: Standard aus, je ein Satz „was verlässt das Haus“ | 🟡 Geplant |
+| D9 | **P2 – Fix** | KW51 | **Leistung der Karte** | Ladezeit auf Tablet/Handy messen, Chatliste/Galerie entschärfen | 🟡 Geplant |
+| D10 | **P3 – Politur** | KW51 | **Barrierefreiheit** | Tastatur, Fokus, aria-Labels, Kontraste hell/dunkel | 🟡 Geplant |
+| D12 | **P1 – Doku** | KW52 | **README neu gliedern** | Was, für wen, drei Kernvorteile, Screenshots, Installation, Datenschutz (DE/EN) | 🟡 Geplant |
+| D13 | **P2 – Doku** | KW52 | **Wiki aktualisieren** | Messenger, Protokolle, Freunde, Festnetz, Türklingel auf Stand v2.6x | 🟡 Geplant |
+| D14 | **P2 – Doku** | KW52 | **Screenshots & GIFs** | Hell/dunkel, Handy/Tablet; Videos nur nach Rückfrage | 🟡 Geplant |
+| D16 | **P2 – Plan** | KW52 | **A0: Modulzuschnitt festlegen** | Zuschnitt für den Umbau (Plan Abschnitt 5) als Dokument | 🟡 Geplant |
+| D17 | **P1 – Release** | KW53 | **Release-Kandidat** | RC taggen, eine Woche im echten HA beobachten | 🟡 Geplant |
+| D18 | **P1 – Marketing** | KW53 | **Marketing-Paket** | Kurztext, Feature-Liste, „lokal statt Cloud“, Zielorte (Forum, Reddit, simon42, YouTube) | 🟡 Geplant |
+| D19 | **P2 – Plan** | KW53 | **Jahresrückblick & Januar-Plan** | Offenes in den Januar-Plan übernehmen | 🟡 Geplant |
+| R1 | **P1 – Recherche** | KW51 | **Recherche WhatsApp** | Funktionsliste aus Blog/Hilfe 2024–2026: können wir / Gateway kann / geht nicht | 🟡 Geplant |
+| R2 | **P1 – Recherche** | KW51 | **Recherche WAHA-Engines** | WEBJS/NOWEB/GOWS gegen die Liste; Engine-Empfehlung | 🟡 Geplant |
+| R3 | **P1 – Recherche** | KW51 | **Recherche Telegram/Signal/Discord/Matrix** | Je eine Spalte in docs/MESSENGER_FEATURES.md | 🟡 Geplant |
+| R4 | **P2 – Recherche** | KW52 | **Vergleichbare Projekte** | Beeper/mautrix, Ferdium: Lösungen und Abgrenzung fürs Marketing | 🟡 Geplant |
+| R5 | **P1 – Recherche** | KW52 | **Lücken bewerten** | Nutzen, Aufwand, Datenschutz, Machbarkeit je Gateway → Prio P1–P4 | 🟡 Geplant |
+| R6 | **P2 – Recherche** | KW52 | **Backlog aufräumen** | Doppeltes zusammenlegen, Veraltetes schließen | 🟡 Geplant |
+| E1a | **P1 – Architektur** | Jan 27 | **Build-Schritt für die Karte** | frontend/src + esbuild → eine Datei cards/chatassistant-card.js, Bundle eingecheckt, Test prüft Gleichstand | 🟡 Geplant |
+| E1b | **P1 – Architektur** | Jan 27 | **Karte zerlegen (je Klasse eine Version)** | WebRTC, Signalisierung, Transkription, Telefon, Dock, Messenger, Panel, Dialoge, Styles; Verhalten unverändert | 🟡 Geplant |
+| E1c | **P1 – Architektur** | Jan 27 | **Fähigkeitsflags Messenger** | MessengerModule.capabilities (reactions, edit, delete_all, typing, polls, location …), Karte blendet danach ein | 🟡 Geplant |
+| E1d | **P1 – Architektur** | Jan 27 | **Gemeinsames Nachrichtenmodell** | dataclass in messenger/base.py mit Reaktionen, bearbeitet, gelöscht, Antwort, Weiterleitung, Medien, Standort | 🟡 Geplant |
+| E1e | **P2 – Architektur** | Jan 27 | **session_manager aufteilen** | stations, calls, conference, transcript_manager, remote_link (Komposition) | 🟡 Geplant |
+| E1f | **P2 – Architektur** | Jan 27 | **websocket.py nach Bereichen** | ws_calls, ws_transcripts, ws_friends, ws_settings | 🟡 Geplant |
+| E1g | **P3 – Architektur** | Jan 27 | **config_flow aufteilen** | Optionsschritte nach Bereichen, gemeinsame Schemas | 🟡 Geplant |
+| E1h | **P2 – Test** | Jan 27 | **UI-Tests ins Repo** | Chromium-Testaufbau nach tests/ui, Node-Tests für Kartenlogik | 🟡 Geplant |
+| F1 | **P1 – Messenger** | 2027 · E2 | **Reaktionen** | Emoji-Reaktionen anzeigen und setzen (alle Gateways) | 🟡 Geplant |
+| F2 | **P1 – Messenger** | 2027 · E2 | **„schreibt …“ & online** | Tipp-Anzeige und online/zuletzt online durchreichen | 🟡 Geplant |
+| F3 | **P1 – Messenger** | 2027 · E2 | **Bearbeiten** | „bearbeitet“ anzeigen, eigene Nachrichten bearbeiten | 🟡 Geplant |
+| F4 | **P1 – Messenger** | 2027 · E2 | **Für alle löschen** | Löschen für alle + gelöschte Nachrichten anzeigen | 🟡 Geplant |
+| F5 | **P1 – Messenger** | 2027 · E2 | **Weiterleiten** | Auch zwischen Messengern (Alleinstellungsmerkmal) | 🟡 Geplant |
+| F6 | **P1 – Messenger** | 2027 · E3 | **Globale Suche** | Über alle Chats und Messenger, Reiter Nachrichten/Medien/Links/Dokumente, Suchwort markiert, Sprung zur Stelle | 🟡 Geplant |
+| F7 | **P1 – Messenger** | 2027 · E3 | **Chat-Info-Seite** | Reiter Info, Medien, Dokumente, Links, Mitglieder; Stummschalten, Anpinnen | 🟡 Geplant |
+| F8 | **P2 – Messenger** | 2027 · E4 | **Emoji-Auswahl** | Emoji-Picker im Eingabefeld | 🟡 Geplant |
+| F9 | **P2 – Messenger** | 2027 · E4 | **@Erwähnungen** | In Gruppen erwähnen und Erwähnungen hervorheben | 🟡 Geplant |
+| F10 | **P2 – Messenger** | 2027 · E4 | **Entwürfe** | Entwurf pro Chat behalten | 🟡 Geplant |
+| F11 | **P2 – Messenger** | 2027 · E4 | **Chatliste filtern** | Ungelesen, Gruppen, Favoriten | 🟡 Geplant |
+| F12 | **P2 – Messenger** | 2027 · E3 | **Markierte Nachrichten** | Stern setzen, Liste aller markierten (lokal, wo das Netz es nicht kennt) | 🟡 Geplant |
+| F13 | **P2 – Messenger** | 2027 · E4 | **Linkvorschau** | Beim Senden/Empfangen, lokal abgerufen, abschaltbar | 🟡 Geplant |
+| F14 | **P2 – Messenger** | 2027 · E5 | **Standort** | Senden/anzeigen, HA-Zonen („bin zu Hause“) | 🟡 Geplant |
+| F15 | **P3 – Messenger** | 2027 · E5 | **Kontakt teilen** | vCard aus dem Telefonbuch | 🟡 Geplant |
+| F16 | **P3 – Messenger** | 2027 · E5 | **Umfragen** | Erstellen und abstimmen (WAHA GOWS, TG, Signal, Discord, Matrix) | 🟡 Geplant |
+| F17 | **P3 – Messenger** | 2027 · E5 | **Sticker & GIF** | Senden, nicht nur anzeigen | 🟡 Geplant |
+| F18 | **P3 – Messenger** | 2027 · E6 | **Gruppen verwalten** | Mitglieder, Admin, Beschreibung | 🟡 Geplant |
+| F19 | **P3 – Messenger** | 2027 · E6 | **Mehrfachauswahl** | Mehrere Nachrichten löschen/weiterleiten/kopieren | 🟡 Geplant |
+| F20 | **P4 – Messenger** | 2027 · E7 | **Selbstlöschend / einmal ansehen** | Wo das Netz es kann | 🟡 Geplant |
+| F21 | **P4 – Messenger** | 2027 · E7 | **Status/Stories, Kanäle** | Geringer Nutzen im Smart Home | 🟡 Geplant |
+| F22 | **P4 – Messenger** | 2027 · E6 | **Member-Tags & Gruppen-Ereignisse** | WhatsApp-Neuheit Jan. 2026 | 🟡 Geplant |
+| F23 | **P4 – Messenger** | 2027 · E7 | **Anrufe über Messenger** | Nur wo lokal machbar | 🟡 Geplant |
+
+---
+
 ## 🔍 Code-Review v2.0.1 (24.11.2026) – offene Befunde
 
 In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung für den Telegram-Türknopf.

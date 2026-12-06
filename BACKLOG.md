@@ -212,6 +212,69 @@ ChatAssistant station with its own live WebRTC.
 
 ---
 
+## 🧭 Market readiness & messenger parity (plan 12/06/2026)
+
+Goal: market-ready by 12/31/2026 (feature freeze: fixes, polish, docs only), from 2027 all known messenger features, locally. Local first; features that send data out stay off until enabled – each user is responsible for that. Full plan with gap analysis and architecture proposal: [`docs/PLAN_marktreife_messenger.md`](docs/PLAN_marktreife_messenger.md).
+
+| ID | Priority | When | Task | Description | Status |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| D1 | **P1 – Test** | KW50 | **Fix failing legacy tests** | Repair or justify removing archive, privacy_v3, mutes_conf, presence | 🟡 Planned |
+| D2 | **P1 – Fix** | KW50 | **Close open review findings** | CGNAT buffering, time-limited TURN credentials, validate remote_provider | 🟡 Planned |
+| D3 | **P1 – Test** | KW50 | **Device test round** | Android/iPhone app, Firefox, wall tablet: call, conference, messenger, transcription; findings as rows | 🟡 Planned |
+| D4 | **P2 – Fix** | KW50 | **Log review on live HA** | Collect and fix a week of integration warnings | 🟡 Planned |
+| D5 | **P2 – Fix** | KW50 | **Preselect AI assistant** | Protocol dialog preselects the configured agent; explain dead agents clearly | 🟡 Planned |
+| D6 | **P1 – Polish** | KW51 | **Check setup from scratch** | Fresh install on test HA, rename/explain every unclear step | 🟡 Planned |
+| D7 | **P2 – Polish** | KW51 | **Complete translations** | Find hard-coded texts in card and backend, check EN | 🟡 Planned |
+| D8 | **P1 – Privacy** | KW51 | **Explain privacy switches** | Every feature that sends data out: off by default, one sentence on what leaves the house | 🟡 Planned |
+| D9 | **P2 – Fix** | KW51 | **Card performance** | Measure load time on tablet/phone, lighten chat list/gallery | 🟡 Planned |
+| D10 | **P3 – Polish** | KW51 | **Accessibility** | Keyboard, focus, aria labels, contrast light/dark | 🟡 Planned |
+| D12 | **P1 – Docs** | KW52 | **Restructure README** | What, for whom, three key benefits, screenshots, install, privacy (DE/EN) | 🟡 Planned |
+| D13 | **P2 – Docs** | KW52 | **Update wiki** | Messenger, protocols, friends, landline, doorbell up to v2.6x | 🟡 Planned |
+| D14 | **P2 – Docs** | KW52 | **Screenshots & GIFs** | Light/dark, phone/tablet; videos only after asking | 🟡 Planned |
+| D16 | **P2 – Plan** | KW52 | **A0: define module split** | Split for the refactor (plan section 5) as a document | 🟡 Planned |
+| D17 | **P1 – Release** | KW53 | **Release candidate** | Tag RC, watch a week on live HA | 🟡 Planned |
+| D18 | **P1 – Marketing** | KW53 | **Marketing kit** | Short text, feature list, “local not cloud”, channels (forum, Reddit, simon42, YouTube) | 🟡 Planned |
+| D19 | **P2 – Plan** | KW53 | **Year review & January plan** | Carry open items into the January plan | 🟡 Planned |
+| R1 | **P1 – Research** | KW51 | **Research WhatsApp** | Feature list from blog/help 2024–2026: we can / gateway can / impossible | 🟡 Planned |
+| R2 | **P1 – Research** | KW51 | **Research WAHA engines** | WEBJS/NOWEB/GOWS vs. the list; engine recommendation | 🟡 Planned |
+| R3 | **P1 – Research** | KW51 | **Research Telegram/Signal/Discord/Matrix** | One column each in docs/MESSENGER_FEATURES.md | 🟡 Planned |
+| R4 | **P2 – Research** | KW52 | **Comparable projects** | Beeper/mautrix, Ferdium: approaches and positioning | 🟡 Planned |
+| R5 | **P1 – Research** | KW52 | **Rate the gaps** | Benefit, effort, privacy, feasibility per gateway → P1–P4 | 🟡 Planned |
+| R6 | **P2 – Research** | KW52 | **Tidy the backlog** | Merge duplicates, close stale items | 🟡 Planned |
+| E1a | **P1 – Architecture** | Jan 2027 | **Build step for the card** | frontend/src + esbuild → single cards/chatassistant-card.js, bundle committed, test checks sync | 🟡 Planned |
+| E1b | **P1 – Architecture** | Jan 2027 | **Split the card (one class per version)** | WebRTC, signaling, transcription, phone, dock, messenger, panel, dialogs, styles; behaviour unchanged | 🟡 Planned |
+| E1c | **P1 – Architecture** | Jan 2027 | **Messenger capability flags** | MessengerModule.capabilities (reactions, edit, delete_all, typing, polls, location …), card shows accordingly | 🟡 Planned |
+| E1d | **P1 – Architecture** | Jan 2027 | **Shared message model** | dataclass in messenger/base.py with reactions, edited, deleted, reply, forward, media, location | 🟡 Planned |
+| E1e | **P2 – Architecture** | Jan 2027 | **Split session_manager** | stations, calls, conference, transcript_manager, remote_link (composition) | 🟡 Planned |
+| E1f | **P2 – Architecture** | Jan 2027 | **Split websocket.py by area** | ws_calls, ws_transcripts, ws_friends, ws_settings | 🟡 Planned |
+| E1g | **P3 – Architecture** | Jan 2027 | **Split config_flow** | Options steps by area, shared schemas | 🟡 Planned |
+| E1h | **P2 – Test** | Jan 2027 | **UI tests in repo** | Chromium harness to tests/ui, Node tests for card logic | 🟡 Planned |
+| F1 | **P1 – Messenger** | 2027 · E2 | **Reactions** | Show and set emoji reactions (all gateways) | 🟡 Planned |
+| F2 | **P1 – Messenger** | 2027 · E2 | **Typing & online** | Typing indicator and online/last seen | 🟡 Planned |
+| F3 | **P1 – Messenger** | 2027 · E2 | **Edit** | Show “edited”, edit own messages | 🟡 Planned |
+| F4 | **P1 – Messenger** | 2027 · E2 | **Delete for everyone** | Delete for all + show deleted messages | 🟡 Planned |
+| F5 | **P1 – Messenger** | 2027 · E2 | **Forward** | Also across messengers (unique selling point) | 🟡 Planned |
+| F6 | **P1 – Messenger** | 2027 · E3 | **Global search** | Across all chats and messengers, tabs messages/media/links/documents, term highlighted, jump to position | 🟡 Planned |
+| F7 | **P1 – Messenger** | 2027 · E3 | **Chat info page** | Tabs info, media, documents, links, members; mute, pin | 🟡 Planned |
+| F8 | **P2 – Messenger** | 2027 · E4 | **Emoji picker** | Emoji picker in the composer | 🟡 Planned |
+| F9 | **P2 – Messenger** | 2027 · E4 | **@Mentions** | Mention in groups and highlight mentions | 🟡 Planned |
+| F10 | **P2 – Messenger** | 2027 · E4 | **Drafts** | Keep a draft per chat | 🟡 Planned |
+| F11 | **P2 – Messenger** | 2027 · E4 | **Chat list filters** | Unread, groups, favourites | 🟡 Planned |
+| F12 | **P2 – Messenger** | 2027 · E3 | **Starred messages** | Star and list (stored locally where the network lacks it) | 🟡 Planned |
+| F13 | **P2 – Messenger** | 2027 · E4 | **Link preview** | On send/receive, fetched locally, can be turned off | 🟡 Planned |
+| F14 | **P2 – Messenger** | 2027 · E5 | **Location** | Send/show, HA zones (“I’m home”) | 🟡 Planned |
+| F15 | **P3 – Messenger** | 2027 · E5 | **Share contact** | vCard from the phonebook | 🟡 Planned |
+| F16 | **P3 – Messenger** | 2027 · E5 | **Polls** | Create and vote (WAHA GOWS, TG, Signal, Discord, Matrix) | 🟡 Planned |
+| F17 | **P3 – Messenger** | 2027 · E5 | **Stickers & GIFs** | Send, not only display | 🟡 Planned |
+| F18 | **P3 – Messenger** | 2027 · E6 | **Manage groups** | Members, admin, description | 🟡 Planned |
+| F19 | **P3 – Messenger** | 2027 · E6 | **Multi-select** | Delete/forward/copy several messages | 🟡 Planned |
+| F20 | **P4 – Messenger** | 2027 · E7 | **Disappearing / view once** | Where the network supports it | 🟡 Planned |
+| F21 | **P4 – Messenger** | 2027 · E7 | **Status/stories, channels** | Low value in a smart home | 🟡 Planned |
+| F22 | **P4 – Messenger** | 2027 · E6 | **Member tags & group events** | WhatsApp news Jan 2026 | 🟡 Planned |
+| F23 | **P4 – Messenger** | 2027 · E7 | **Calls via messengers** | Only where locally feasible | 🟡 Planned |
+
+---
+
 ## 🔍 Code review v2.0.1 (2026-11-24) – open findings
 
 Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for the Telegram door button.
