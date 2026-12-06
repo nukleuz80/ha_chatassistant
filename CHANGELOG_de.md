@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.51.1] - 2026-12-06
+
+### 📱 Schlankere Chat-Kopfzeile
+* Der Chat ohne Anruf hat oben nur noch eine Zeile wie bei WhatsApp: ← zum Schließen, daneben der Name und „Ende-zu-Ende-verschlüsselt“. Der leere Bereich über dem Chat ist weg, es bleibt mehr Platz für Nachrichten.
+
+---
+
 ## [2.51.0] - 2026-12-06
 
 ### 💬 Menü für jede Nachricht

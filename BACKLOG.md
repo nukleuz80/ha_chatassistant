@@ -148,6 +148,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1 – Bug** | **Mini window: buttons did nothing** | ✕ did not close the chat, hang up/mute had no effect (bug since 2.36.0). | 12/06 | `v2.50.2` | ✅ Done `v2.50.2` |
 | **P2 – Design** | **Chat input row like WhatsApp** | + menu, rounded field with emoji, camera, one mic/send button. | 12/06 | `v2.50.3` | ✅ Done `v2.50.3` |
 | **P2 – Chat** | **Context menu per message** | Long press / right click: reactions, reply, copy, forward, save, info, delete; stage 2 edit/delete for everyone; stage 3 read aloud on Echo, save as to-do/note, translate. | 12/06 | `v2.51.0` | 🚧 Stage 1 done `v2.51.0`, stages 2+3 open |
+| **P2 – Design** | **Compact chat header** | Empty block above the chat and a separate title row with ✕ took much space; now one row ← name · encrypted. | 12/06 | `v2.51.1` | ✅ Done `v2.51.1` |
 
 ---
 

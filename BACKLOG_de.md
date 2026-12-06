@@ -148,6 +148,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Fehler** | **Mini-Fenster: Knöpfe ohne Wirkung** | ✕ schloss den Chat nicht, Auflegen/Stumm wirkungslos (Fehler seit 2.36.0). | 06.12. | `v2.50.2` | ✅ Erledigt `v2.50.2` |
 | **P2 – Design** | **Chat-Eingabezeile wie WhatsApp** | + Menü, rundes Feld mit Emoji, Kamera, ein Knopf Mikrofon/Senden. | 06.12. | `v2.50.3` | ✅ Erledigt `v2.50.3` |
 | **P2 – Chat** | **Kontextmenü pro Nachricht** | Lange drücken / Rechtsklick: Reaktionen, Antworten, Kopieren, Weiterleiten, Speichern, Info, Löschen; Stufe 2 Bearbeiten/Löschen für alle; Stufe 3 Vorlesen auf Echo, als To-do/Notiz, Übersetzen. | 06.12. | `v2.51.0` | 🚧 Stufe 1 erledigt `v2.51.0`, Stufe 2+3 offen |
+| **P2 – Design** | **Chat-Kopfzeile kompakt** | Leerer Block über dem Chat und eigene Titelzeile mit ✕ nahmen viel Platz; jetzt eine Zeile ← Name · verschlüsselt. | 06.12. | `v2.51.1` | ✅ Erledigt `v2.51.1` |
 
 ---
 

@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.51.1] - 2026-12-06
+
+### 📱 Slimmer chat header
+* The chat without a call has a single top row like WhatsApp: ← to close, the name and "end-to-end encrypted" next to it. The empty area above the chat is gone, leaving more room for messages.
+
+---
+
 ## [2.51.0] - 2026-12-06
 
 ### 💬 A menu for every message

@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.51.0
+ * Version: 2.51.1
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.51.0';
+const CA_VERSION = '2.51.1';
 
 // Version notice between connection partners (v2.49.0); keep in step with
 // PROTOCOL_VERSION, MIN_PROTOCOL_VERSION and PARTNER_FEATURES in const.py
@@ -9151,10 +9151,18 @@ class ChatAssistantCard extends HTMLElement {
     const open = standalone || this._isChatOpen;
     return `
       <div class="chat-drawer ${open ? 'open' : ''}" id="chatDrawer">
+        ${standalone ? `
+        <div class="chat-top compact">
+          <button id="btnCloseChat" class="chat-back" title="Zurück" aria-label="Chat schließen"><ha-icon icon="mdi:arrow-left"></ha-icon></button>
+          <div class="chat-top-title">
+            <div class="chat-top-name">${this._escape(title)}</div>
+            <div class="chat-top-sub"><ha-icon class="ca-i" icon="mdi:lock-check"></ha-icon> Ende-zu-Ende-verschlüsselt</div>
+          </div>
+        </div>` : `
         <div class="chat-top">
-          <span><ha-icon class="ca-i" icon="${standalone || secure ? 'mdi:lock-check' : 'mdi:chat-outline'}"></ha-icon> ${this._escape(title)}</span>
+          <span><ha-icon class="ca-i" icon="${secure ? 'mdi:lock-check' : 'mdi:chat-outline'}"></ha-icon> ${this._escape(title)}</span>
           <button id="btnCloseChat" style="background: none; color: white; padding: 4px;" title="Chat schließen" aria-label="Chat schließen"><ha-icon icon="mdi:close"></ha-icon></button>
-        </div>
+        </div>`}
         <div class="chat-list" id="chatList" role="log" aria-live="polite" aria-label="Chatverlauf"></div>
         <div class="chat-activity" id="chatActivity" aria-live="polite">${this._chatActivityText()}</div>
         <div class="chat-emoji-panel" id="chatEmojiPanel" hidden role="listbox" aria-label="Emoji einfügen">
@@ -11035,26 +11043,11 @@ class ChatAssistantCard extends HTMLElement {
             border: 1px solid var(--ca-border);
             background: var(--ca-bg);
           }
-          .standalone-chat-head {
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            z-index: 2;
-            min-height: 58px;
-            box-sizing: border-box;
-            padding: 10px 16px;
-            background: rgba(18, 19, 21, 0.96);
-            color: white;
-          }
-          .standalone-chat-name { font-size: var(--ca-fs-md); font-weight: 700; }
-          .standalone-chat-security { color: var(--ca-green); font-size: var(--ca-fs-xs); margin-top: 2px; }
           .standalone-chat .chat-drawer {
             position: relative;
             top: 0;
             width: 100%;
             height: min(620px, 72vh);
-            padding-top: 58px;
             transform: none;
             border: 0;
           }
@@ -11069,6 +11062,11 @@ class ChatAssistantCard extends HTMLElement {
             font-size: var(--ca-fs-sm);
           }
 
+          .chat-top.compact { justify-content: flex-start; gap: 6px; padding: 6px 10px 6px 4px; }
+          .chat-top.compact .chat-back { background: none; color: white; min-width: 40px; min-height: 40px; padding: 0; border-radius: 50%; }
+          .chat-top-title { min-width: 0; display: flex; flex-direction: column; }
+          .chat-top-name { font-size: var(--ca-fs-md); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+          .chat-top-sub { font-size: var(--ca-fs-xs); font-weight: 500; color: var(--ca-green); display: flex; align-items: center; gap: 3px; }
           .chat-list {
             flex: 1;
             padding: 12px;
@@ -14333,14 +14331,8 @@ class ChatAssistantCard extends HTMLElement {
       this._chat.activate(this._directChat.id);
       container.innerHTML = `
         <div class="standalone-chat">
-          <div class="standalone-chat-head">
-            <div>
-              <div class="standalone-chat-name">${this._escape(this._directChat.name)}</div>
-              <div class="standalone-chat-security"><ha-icon class="ca-i" icon="mdi:lock-check"></ha-icon> Ende-zu-Ende-verschlüsselt</div>
-            </div>
-          </div>
           ${this._chatDrawerHtml({
-            title: `Chat mit ${this._directChat.name}`,
+            title: this._directChat.name,
             placeholder: `Nachricht an ${this._directChat.name} …`,
             standalone: true,
           })}
