@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.55.0] - 2026-12-06
+
+### 🔔 Türklingel-Overlay auf allen Home-Assistant-Seiten
+* **Opt-in pro Gerät:** Bestehende ChatAssistant-Stationen können unter den Geräteeinstellungen **Türklingel auf allen HA-Seiten** einschalten. Danach bleiben Direktaufrufe und SPA-Seitenwechsel auch außerhalb des ChatAssistant-Dashboards mit demselben Overlay verbunden.
+* **Eine Runtime, eine Station:** Der globale Start verwendet denselben Dock, dieselbe Stations-Subscription und denselben Kameraplayer. Später geladenes ChatAssistant erzeugt keine zweite Station oder kein doppeltes Overlay.
+* **Fallback auf die direkte Kamera:** Liefert ein optionaler go2rtc-Stream einen Fehler, versucht der Player nach kurzer Standbildphase automatisch die direkte Home-Assistant-`camera.*`-Entität.
+* **Klare Grenze:** Eine vollständig geschlossene Companion App kann kein Live-Overlay anzeigen; dafür bleibt eine native Push-Automation der richtige Weg. Zielstationen und bestätigtes `script.*`-Türöffnen bleiben unverändert.
+
+---
+
 ## [2.54.1] - 2026-12-06
 
 ### 🐳 Apps auch ohne App-Store

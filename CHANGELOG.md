@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.55.0] - 2026-12-06
+
+### 🔔 Doorbell Overlay Across All Home Assistant Pages
+* **Per-device opt-in:** Existing ChatAssistant stations can enable **Doorbell on all HA pages** in their device settings. After that, direct page loads and SPA navigation keep the doorbell runtime active outside the ChatAssistant dashboard.
+* **One runtime, one station:** The global bootstrap reuses the existing dock, station subscription and camera player. Opening a ChatAssistant card later does not register a second station or create a duplicate overlay.
+* **Direct camera fallback:** If an optional go2rtc stream returns an error, the player automatically retries the direct Home Assistant `camera.*` after a short poster-first wait.
+* **Limits remain explicit:** A closed Companion App cannot show a live overlay; a native mobile push automation is still the correct delivery path. The doorbell target-station list and confirmed `script.*` unlock flow are unchanged.
+
+---
+
 ## [2.54.1] - 2026-12-06
 
 ### 🐳 Apps without an app store, too

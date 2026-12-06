@@ -125,6 +125,17 @@ verständlichem Erkennungsgrund vor.
   Türklingel kompakt im persistenten Dock; der laufende Anruf bleibt bestehen.
 * Mehrere gleichzeitige Klingeln bleiben getrennt und erscheinen als Profil-Tabs;
   das Öffnen bleibt immer an die gewählte Türklingel gebunden.
+* Optional kann eine bereits eingerichtete Station unter **ChatAssistant →
+  Einstellungen → Dieses Gerät → Türklingel auf allen HA-Seiten** den globalen
+  Empfang aktivieren. Dann startet dieselbe ChatAssistant-Runtime direkt nach
+  einem Seiten-Reload auch auf `/history`, `/energy`, Einstellungen oder jeder
+  anderen Home-Assistant-Seite und zeigt dort das Vollbild-Overlay.
+* Das ist bewusst pro Gerät und standardmäßig aus. Andere eingeloggte
+  HA-Benutzer oder neue Browser werden nicht automatisch zu Klingel-Stationen.
+* Wenn ein optionaler go2rtc-Stream fehlschlägt, versucht der Player nach kurzer
+  Posterphase automatisch die direkte `camera.*`-Entität.
+* Bei vollständig geschlossener Companion App gibt es kein Live-Overlay. Dafür
+  eine Push-Automation auf `chatassistant_doorbell_event` verwenden.
 * Keine zusätzliche Aufnahme und kein externer Push: Poster und Video bleiben
   auf dem Home-Assistant-/go2rtc-Pfad.
 

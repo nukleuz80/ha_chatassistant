@@ -121,6 +121,16 @@ device/entity registry and explains each match.
   in the persistent dock and does not interrupt the call.
 * Concurrent rings remain separate and show as profile tabs; unlock actions stay
   attached to the selected doorbell.
+* Optionally, an already configured station can enable **ChatAssistant →
+  Settings → This device → Doorbell on all HA pages**. The same ChatAssistant
+  runtime then starts after a direct reload on `/history`, `/energy`, settings
+  or any other Home Assistant page and displays the full-screen overlay.
+* This is deliberately per device and off by default. Other signed-in HA users
+  and new browsers are not turned into doorbell stations automatically.
+* If an optional go2rtc stream fails, the player automatically retries the direct
+  `camera.*` entity after a short poster-first wait.
+* With the Companion App fully closed no live overlay can appear. Use a push
+  automation triggered by `chatassistant_doorbell_event` for that case.
 * No additional recording and no external push are added; poster and video stay
   on the Home Assistant/go2rtc path.
 

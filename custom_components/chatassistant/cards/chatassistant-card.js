@@ -2,13 +2,14 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.54.1
+ * Version: 2.55.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.54.1';
+const CA_VERSION = '2.55.0';
+const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Version notice between connection partners (v2.49.0); keep in step with
 // PROTOCOL_VERSION, MIN_PROTOCOL_VERSION and PARTNER_FEATURES in const.py
@@ -964,6 +965,20 @@ function safeSetStorage(key, val) {
       window.localStorage.setItem(key, val);
     }
   } catch (e) {}
+}
+
+function caExistingStationId() {
+  return safeGetStorage('chatassistant_station_id', '');
+}
+
+function caGlobalDoorbellEnabled(stationId = caExistingStationId()) {
+  return Boolean(stationId && safeGetStorage(`${CA_GLOBAL_DOORBELL_KEY}${stationId}`, '') === '1');
+}
+
+function caSetGlobalDoorbellEnabled(enabled, stationId = caExistingStationId()) {
+  if (!stationId) return false;
+  safeSetStorage(`${CA_GLOBAL_DOORBELL_KEY}${stationId}`, enabled ? '1' : '');
+  return true;
 }
 
 // Built-in ringtones, synthesised (v2.34.0)
@@ -4912,6 +4927,10 @@ class ChatAssistantRuntime {
 
   showDoorbell(event) {
     if (!event || !event.event_id) return;
+    const stationId = this.state && this.state._stationId;
+    const hasLocalCard = this.uiCards().length > 0;
+    const hasGlobalOptIn = caGlobalDoorbellEnabled(stationId);
+    if (!hasLocalCard && !hasGlobalOptIn && !this.hasActiveSession()) return;
     if (this.dock) this.dock.showDoorbell({ ...event, received_at: Date.now() });
   }
 
@@ -5005,8 +5024,14 @@ class ChatAssistantRuntime {
 
   captureConfig(config, fromActiveCall = false) {
     if (!config) return;
-    const isRealDashboardCard = !config._dockExpanded;
-    if (isRealDashboardCard && (fromActiveCall || !this.state._originConfig)) {
+    const isRealDashboardCard = !config._dockExpanded && !config._globalRuntime;
+    const replacesGlobalBootstrap = Boolean(
+      this.state._originConfig && this.state._originConfig._globalRuntime
+    );
+    if (
+      isRealDashboardCard
+      && (fromActiveCall || !this.state._originConfig || replacesGlobalBootstrap)
+    ) {
       this.state._originConfig = { ...config };
       if (typeof window !== 'undefined') {
         this.state._originPath = `${window.location.pathname}${window.location.search}`;
@@ -5427,12 +5452,13 @@ class ChatAssistantDock extends HTMLElement {
     this._doorbell = { ...event };
     this._doorbellUnlocking = false;
     this._doorbellLastFrame = 0;
+    this._doorbellCameraFallback = false;
     this._renderDoorbell();
     this._syncDoorbellLayout();
     this._doorbellPosterTimer = setInterval(() => this._updateDoorbellPoster(), 1800);
     this._updateDoorbellPoster();
     caLoadWebRtcCamera()
-      .then(() => this._mountDoorbellPlayer())
+      .then(() => this._mountDoorbellPlayer(false))
       .catch((err) => {
         console.warn('[ChatAssistant] Doorbell live player unavailable:', err);
         this._setDoorbellStatus('Nur Standbild – Livebild nicht verfügbar');
@@ -5550,13 +5576,13 @@ class ChatAssistantDock extends HTMLElement {
     img.src = `${url}${sep}ca=${Date.now()}`;
   }
 
-  async _mountDoorbellPlayer() {
+  async _mountDoorbellPlayer(useCameraFallback = false) {
     if (!this._doorbell) return;
     const host = this.shadowRoot.querySelector('.doorbell-player');
     if (!host) return;
     host.replaceChildren();
     const player = document.createElement('webrtc-camera');
-    const streamConfig = this._doorbell.stream
+    const streamConfig = this._doorbell.stream && !useCameraFallback
       ? { url: this._doorbell.stream }
       : { entity: this._doorbell.camera_entity };
     player.setConfig({
@@ -5590,6 +5616,12 @@ class ChatAssistantDock extends HTMLElement {
       return;
     }
     if (Date.now() - (this._doorbellStarted || 0) > 8000) {
+      if (this._doorbell.stream && !this._doorbellCameraFallback) {
+        this._doorbellCameraFallback = true;
+        this._setDoorbellStatus('Direkte HA-Kamera wird verbunden …');
+        this._mountDoorbellPlayer(true);
+        return;
+      }
       this._setDoorbellStatus('Livebild noch nicht verfügbar – Standbild bleibt aktiv');
     }
   }
@@ -5671,6 +5703,7 @@ class ChatAssistantDock extends HTMLElement {
     this._doorbellPosterTimer = null;
     this._doorbellWatch = null;
     this._doorbellTimer = null;
+    this._doorbellCameraFallback = false;
     if (this._doorbellPlayer) {
       this._doorbellPlayer.remove();
       this._doorbellPlayer = null;
@@ -13876,6 +13909,11 @@ class ChatAssistantCard extends HTMLElement {
           <button class="chip-btn" id="btnOpenAudioModal">Öffnen</button>
         </div>
         <div class="ca-set-row">
+          <ha-icon icon="mdi:monitor-dashboard"></ha-icon>
+          <div class="ca-set-text"><div>Türklingel auf allen HA-Seiten</div><small>${caGlobalDoorbellEnabled(this._stationId) ? 'Aktiv – das Vollbild-Overlay öffnet auch außerhalb von ChatAssistant' : 'Aus – Overlay nur, solange ChatAssistant geöffnet ist'}</small></div>
+          <button class="chip-btn ${caGlobalDoorbellEnabled(this._stationId) ? 'dnd-active' : ''}" id="btnGlobalDoorbell" aria-pressed="${caGlobalDoorbellEnabled(this._stationId)}">${caGlobalDoorbellEnabled(this._stationId) ? 'Ausschalten' : 'Einschalten'}</button>
+        </div>
+        <div class="ca-set-row">
           <ha-icon icon="mdi:shield-account-outline"></ha-icon>
           <div class="ca-set-text"><div>🛡️ Datenschutz & Transparenz</div><small>Aktive Dienste, Speicherfristen & DSGVO-Datenexport</small></div>
           <button class="chip-btn" id="btnOpenPrivacyModal">Öffnen</button>
@@ -15057,6 +15095,20 @@ class ChatAssistantCard extends HTMLElement {
         btnOpenAudio.onclick = () => {
           this._isAudioModalOpen = true;
           this._loopbackStatus = '';
+          this._updateView();
+        };
+      }
+      const btnGlobalDoorbell = this.shadowRoot.getElementById('btnGlobalDoorbell');
+      if (btnGlobalDoorbell) {
+        btnGlobalDoorbell.onclick = () => {
+          const enabled = !caGlobalDoorbellEnabled(this._stationId);
+          caSetGlobalDoorbellEnabled(enabled, this._stationId);
+          if (enabled) {
+            caStartGlobalDoorbellRuntime(this._hass);
+            caToast(this.shadowRoot, 'Türklingel-Overlay ist jetzt auf allen Home-Assistant-Seiten aktiv.', 'success');
+          } else {
+            caToast(this.shadowRoot, 'Türklingel-Overlay ist wieder nur in ChatAssistant aktiv.', 'info');
+          }
           this._updateView();
         };
       }
@@ -18043,3 +18095,46 @@ class ChatAssistantPanel extends HTMLElement {
 if (!customElements.get('chatassistant-panel')) {
   customElements.define('chatassistant-panel', ChatAssistantPanel);
 }
+
+function caGlobalFrontendHass() {
+  const root = document && document.querySelector
+    ? document.querySelector('home-assistant')
+    : null;
+  return root && root.hass ? root.hass : null;
+}
+
+function caStartGlobalDoorbellRuntime(hass = caGlobalFrontendHass()) {
+  const stationId = caExistingStationId();
+  if (!stationId || !caGlobalDoorbellEnabled(stationId) || !hass || !hass.connection) {
+    return false;
+  }
+  const runtime = caGetRuntime();
+  if (!runtime) return false;
+  if (!runtime.state._originConfig) {
+    runtime.state._originConfig = {
+      title: 'ChatAssistant',
+      layout: 'detail',
+      _globalRuntime: true,
+    };
+  }
+  runtime.boot(hass);
+  return runtime.booted;
+}
+
+function caScheduleGlobalDoorbellRuntime(attempt = 0) {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return;
+  const stationId = caExistingStationId();
+  if (!stationId || !caGlobalDoorbellEnabled(stationId)) return;
+  if (caStartGlobalDoorbellRuntime()) {
+    window.__caGlobalDoorbellReady = true;
+    return;
+  }
+  if (attempt >= 120) return;
+  clearTimeout(window.__caGlobalDoorbellTimer);
+  window.__caGlobalDoorbellTimer = window.setTimeout(
+    () => caScheduleGlobalDoorbellRuntime(attempt + 1),
+    1000
+  );
+}
+
+caScheduleGlobalDoorbellRuntime();
