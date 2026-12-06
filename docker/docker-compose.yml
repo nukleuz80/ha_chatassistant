@@ -1,0 +1,62 @@
+# ChatAssistant apps for any Docker host (NAS, mini PC, V-Server) – v2.54.1
+#
+# For Home Assistant installations without an app store (HA Container/Core)
+# or to keep the apps off the Home Assistant machine. Start only what you need:
+#   docker compose up -d telefon            # landline (FRITZ!Box / SIP)
+#   docker compose up -d signal             # Signal module
+#   docker compose up -d waha               # WhatsApp module
+# Then enter the address of this host in the ChatAssistant options.
+# Guide: https://github.com/nukleuz80/ha_chatassistant/wiki/Installation-und-Einrichtung
+
+services:
+  telefon:
+    # Built from the same sources as the app; on ARM (Raspberry Pi):
+    #   TELEFON_BASE=ghcr.io/home-assistant/aarch64-base:3.22 docker compose build telefon
+    build:
+      context: https://github.com/nukleuz80/ha_chatassistant.git#main:addon/telefon
+      args:
+        BUILD_FROM: ${TELEFON_BASE:-ghcr.io/home-assistant/amd64-base:3.22}
+    image: chatassistant-telefon:local
+    container_name: chatassistant-telefon
+    # SIP and RTP need the host network (like the app)
+    network_mode: host
+    volumes:
+      # telefon/options.json: copy options.example.json and fill in
+      - ./telefon:/data
+    restart: unless-stopped
+
+  signal:
+    image: bbernhard/signal-cli-rest-api:0.102
+    container_name: chatassistant-signal
+    environment:
+      MODE: json-rpc
+      SIGNAL_CLI_CONFIG_DIR: /data/signal-cli
+    volumes:
+      - ./signal:/data/signal-cli
+    ports:
+      # No password protection: only reachable from your LAN / Home Assistant
+      - "8080:8080"
+    restart: unless-stopped
+
+  waha:
+    image: devlikeapro/waha:gows   # ARM: devlikeapro/waha:gows-arm
+    container_name: chatassistant-waha
+    environment:
+      # At least 16 characters; the same key goes into the ChatAssistant options
+      WAHA_API_KEY: ${WAHA_API_KEY:-}
+      WHATSAPP_API_KEY: ${WAHA_API_KEY}
+      WHATSAPP_DEFAULT_ENGINE: GOWS
+      WAHA_LOCAL_STORE_BASE_DIR: /data/sessions
+      WHATSAPP_FILES_FOLDER: /data/files
+      WHATSAPP_RESTART_ALL_SESSIONS: "True"
+      WAHA_RESTART_ALL_SESSIONS: "True"
+      WAHA_DASHBOARD_USERNAME: admin
+      WAHA_DASHBOARD_PASSWORD: ${WAHA_API_KEY}
+      WHATSAPP_SWAGGER_USERNAME: admin
+      WHATSAPP_SWAGGER_PASSWORD: ${WAHA_API_KEY}
+      WAHA_PRINT_QR: "False"
+    volumes:
+      - ./waha:/data
+    ports:
+      - "3000:3000"
+    restart: unless-stopped

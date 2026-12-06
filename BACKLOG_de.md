@@ -150,6 +150,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P2 – Chat** | **Kontextmenü pro Nachricht** | Lange drücken / Rechtsklick: Reaktionen, Antworten, Kopieren, Weiterleiten, Speichern, Info, Löschen; Stufe 2 Bearbeiten/Löschen für alle; Stufe 3 Vorlesen auf Echo, als To-do/Notiz, Übersetzen. | 06.12. | `v2.51.0` | ✅ Erledigt: Stufe 1 `v2.51.0`, Stufe 2 `v2.52.0`, Stufe 3 `v2.53.0` |
 | **P2 – Design** | **Chat-Kopfzeile kompakt** | Leerer Block über dem Chat und eigene Titelzeile mit ✕ nahmen viel Platz; jetzt eine Zeile ← Name · verschlüsselt. | 06.12. | `v2.51.1` | ✅ Erledigt `v2.51.1` |
 | **P2 – Einrichtung** | **Karte automatisch ins Dashboard** | Bei der Installation (und später in den Optionen) fragen, ob die Karte in ein Dashboard soll: Dashboard und Ansicht wählen oder ein eigenes Dashboard „ChatAssistant“ anlegen. Nur Dashboards im UI-Modus. | 06.12. | `v2.54.0` | ✅ Erledigt `v2.54.0` |
+| **P2 – Einrichtung** | **Apps per Docker auf anderem Rechner** | `docker/docker-compose.yml` für Telefon, Signal, WAHA plus Wiki-Anleitung. | 06.12. | `v2.54.1` | ✅ Erledigt `v2.54.1` |
 
 ---
 

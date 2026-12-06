@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.54.1] - 2026-12-06
+
+### 🐳 Apps without an app store, too
+* New folder `docker/` with a ready `docker-compose.yml` for phone, Signal and WhatsApp (WAHA). The apps can run on a NAS, mini PC or server, for Home Assistant Container/Core without an app store or to take load off the HA machine. The integration connects by address and port as before.
+* The wiki (installation & setup) explains the Docker way step by step and describes the card question at setup from v2.54.0.
+* Reminder: the apps no longer need to be copied by hand. Since v2.41.0, adding the app repository `https://github.com/nukleuz80/ha_chatassistant` is enough, and updates arrive automatically.
+
+---
+
 ## [2.54.0] - 2026-12-06
 
 ### 🧩 Show the card right at setup

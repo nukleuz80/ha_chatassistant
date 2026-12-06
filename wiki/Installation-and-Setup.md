@@ -38,6 +38,8 @@ ChatAssistant uses a single config entry (`single_config_entry: true`) that crea
 
 Since **v2.8.1**, the integration serves and loads `chatassistant-card.js` automatically at `/chatassistant_card/chatassistant-card.js?v=<version>`. No manual dashboard resource is needed.
 
+**Since v2.54.0** the setup asks at the end where the card should appear: an own **ChatAssistant** page in the sidebar, the top of a view of a dashboard (dashboard and view selectable) or nowhere. Later via **Options → 🧩 Show the card**. Only dashboards edited in the UI are offered.
+
 ### Upgrading from v2.8.0 or older
 
 If you previously configured a manual card resource:
@@ -59,6 +61,18 @@ Three optional features use Home Assistant apps bundled directly in this reposit
 [![Add Repository](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnukleuz80%2Fha_chatassistant)
 
 Or open **Settings → Apps → App store → ⋮ → Repositories**, add `https://github.com/nukleuz80/ha_chatassistant`, and install the desired app directly from the store.
+
+### Without an app store: apps via Docker on another machine (since v2.54.1)
+
+The integration reaches the apps by address and port, so they can also run on a NAS, mini PC or server – for **Home Assistant Container/Core** without an app store, or to take load off the HA machine. The folder [`docker/`](https://github.com/nukleuz80/ha_chatassistant/tree/main/docker) contains a ready `docker-compose.yml`:
+
+1. Copy the `docker/` folder to the machine (or clone the repository).
+2. **Phone:** copy `telefon/options.example.json` to `telefon/options.json` and fill it in (same fields as the app options, `listen_lan` must be `true`), then `docker compose up -d telefon`. The container uses the host network and needs the free ports `5038` (AMI), `8188` (WebSocket), `5070/udp` (SIP) and `10000–10200/udp` (audio).
+3. **Signal:** `docker compose up -d signal`. Port `8080` has no password protection – reachable from your LAN only.
+4. **WhatsApp:** copy `.env.example` to `.env`, set `WAHA_API_KEY` (at least 16 characters), then `docker compose up -d waha`. Port `3000`.
+5. In the ChatAssistant options enter the **IP of this machine** instead of `127.0.0.1` or the app address: landline (address + secret), Signal URL `http://<IP>:8080`, WAHA URL `http://<IP>:3000`.
+
+Updates: `docker compose pull && docker compose up -d`; rebuild the phone with `docker compose build --pull telefon`. On ARM machines (Raspberry Pi) set `TELEFON_BASE=ghcr.io/home-assistant/aarch64-base:3.22` for the phone and use the image `devlikeapro/waha:gows-arm` for WAHA.
 
 ## 6. Optional `configuration.yaml` Allowlist
 
