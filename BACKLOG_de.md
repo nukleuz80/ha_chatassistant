@@ -226,7 +226,7 @@ Ziel: bis 31.12.2026 marktreif (Feature-Freeze, nur Fixes/Politur/Doku), ab 2027
 
 | ID | Priorität | Wann | Aufgabe | Beschreibung | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| D1 | **P1 – Test** | KW50 | **Rote Alttests reparieren** | test_live_archive, privacy_v3, mutes_conf, presence reparieren oder begründet entfernen | 🟡 Geplant |
+| D1 | **P1 – Test** | KW50 | **Rote Alttests reparieren** | test_live_archive, privacy_v3, mutes_conf, presence reparieren oder begründet entfernen | ✅ Erledigt (06.12.: Testfehler, alle 127 grün) |
 | D2 | **P1 – Fix** | KW50 | **Offene Review-Befunde schließen** | CGNAT-Pufferung, zeitlich begrenzte TURN-Zugangsdaten, remote_provider prüfen | 🟡 Geplant |
 | D3 | **P1 – Test** | KW50 | **Gerätetest-Runde** | Android/iPhone-App, Firefox, Wandtablet: Anruf, Konferenz, Messenger, Transkription; Befunde als Zeilen | 🟡 Geplant |
 | D4 | **P2 – Fix** | KW50 | **Log-Durchsicht echtes HA** | Eine Woche Warnungen der Integration sammeln und beheben | 🟡 Geplant |

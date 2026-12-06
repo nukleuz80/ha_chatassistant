@@ -178,6 +178,8 @@ async def test_conference_host_and_mute_all_others(
     # New host can mute others cleanly
     ok2 = await guest_card.cmd("chatassistant/conference/mute_all", station_id="st_guest")
     assert ok2["success"] and ok2["result"]["muted_count"] == 0
+    left = await guest_card.cmd("chatassistant/conference_leave", station_id="st_guest")
+    assert left["success"]
 
     await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()

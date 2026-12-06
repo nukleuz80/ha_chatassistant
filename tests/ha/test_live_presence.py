@@ -104,7 +104,10 @@ async def test_presence_invisible_hides_status_and_blocks_incoming_calls(
     assert out["success"], out
     await hass.async_block_till_done()
     assert any(c[2] and c[2].get("action") == "call_offer" for c in aioclient_mock.mock_calls)
-    await card.cmd("chatassistant/call_end", station_id="st_a")
+    ended = await card.cmd(
+        "chatassistant/call_end", sender_id="st_a", target_id=friend.station_id
+    )
+    assert ended["success"], ended
 
     await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()

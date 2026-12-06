@@ -56,6 +56,11 @@ async def test_snapshot_and_transcript_ttl_pruning_and_clear(
     tdir = transcript_dir(hass)
     sdir.mkdir(parents=True, exist_ok=True)
     tdir.mkdir(parents=True, exist_ok=True)
+    # Other tests share the config dir; start from empty folders.
+    for folder in (sdir, tdir):
+        for leftover in folder.iterdir():
+            if leftover.is_file():
+                leftover.unlink()
 
     now = time.time()
     old_snap = sdir / "snap_100_aaaaaaaaaaaaaaaa.jpg"

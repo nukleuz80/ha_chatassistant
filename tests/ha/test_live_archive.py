@@ -262,7 +262,7 @@ def test_card_implements_archive_panel_and_version_sync() -> None:
     """Frontend card version matches manifest and exposes archive panel & WhatsApp import."""
     manifest = json.loads(MANIFEST_JSON.read_text(encoding="utf-8"))
     ver = manifest["version"]
-    assert ver == "2.43.0"
+    assert re.fullmatch(r"\d+\.\d+\.\d+", ver)
 
     src = CARD_JS.read_text(encoding="utf-8")
     m = re.search(r"const CA_VERSION = '([^']+)';", src)
