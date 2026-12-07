@@ -1,18 +1,18 @@
-# Plan: Marktreife bis 31.12.2026 und Messenger-Parität ab 2027
+# Plan: Marktreife, Release-Züge und Messenger-Parität ab 2027
 
-Stand: 06.12.2026 · Version beim Erstellen: v2.61.1
+Stand: 07.12.2026 (Zeitplan neu: Release-Züge statt Feature-Freeze, Abschnitt 6) · erstellt 06.12.2026 mit v2.61.1
 
 ## 1. Ziel und Leitlinien
 
 **Langfristiges Ziel:** ChatAssistant kann alles, was man von WhatsApp, Telegram, Signal, Discord und Matrix kennt, in einer Oberfläche in Home Assistant, und es läuft **lokal**.
 
-**Kurzfristiges Ziel:** Bis **31.12.2026** ist ChatAssistant so stabil und gut dokumentiert, dass das Marketing beginnen kann.
+**Kurzfristiges Ziel:** Mit dem stabilen Zug am **11.01.2027** ist ChatAssistant so stabil und gut dokumentiert, dass das Marketing beginnt. Bis dahin sind Änderungen erlaubt (Abschnitt 6).
 
 Leitlinien:
 
 1. **Lokal zuerst.** Alles läuft im eigenen Home Assistant und in lokalen Apps (WAHA, signal-cli, Telethon, Matrix-Client, Discord-Bot). Keine eigene Cloud, kein Konto bei uns.
 2. **Privatsphäre ist Sache der Nutzer.** Manche Funktionen schwächen sie, etwa Messenger-Brücken, KI-Auswertung über Cloud-Assistenten, Nabu-Casa-Fernzugriff oder Push-Bilder. Diese Funktionen sind **aus, bis man sie einschaltet**. Beim Einschalten steht ein Satz dazu, was dabei das Haus verlässt. Wer sie einschaltet, trägt die Verantwortung.
-3. **Bis zum 31.12. keine neuen Funktionen.** Es gibt nur Fehlerbehebung, Politur, Doku und Tests (Feature-Freeze). Neue Ideen kommen ins Backlog, nicht in den Code.
+3. **Änderungen jederzeit, stabil im Zug.** Neue Funktionen und Fixes kommen sofort als Pre-release. Alle zwei Wochen montags wird ein Stand stabil. Der Feature-Freeze vom 06.12. ist am 07.12. aufgehoben (Jan).
 4. **Kleine Schritte.** Jede Aufgabe passt in eine Sitzung, also etwa eine Patch-Version: Änderung, Test, Tag. Das schont das Kontingent und hält jeden Stand rückrollbar.
 5. **Ein Feature nur, wenn mindestens ein Messenger es wirklich kann.** Die Oberfläche zeigt pro Chat nur, was das jeweilige Modul unterstützt. Dafür gibt es Fähigkeitsflags, siehe Abschnitt 5.
 
@@ -146,7 +146,28 @@ Die Recherche ist reine Lese- und Schreibarbeit ohne Code. Sie läuft im Dezembe
 
 **Wann:** Nicht im Dezember, denn Umbau ist das Gegenteil von Stabilisierung. Er kommt als **erstes Epic im Januar 2027**, vor der Messenger-Parität, weil sonst jede neue Funktion die 19 000-Zeilen-Datei weiter aufbläht. Ausnahme im Dezember: A0, die Planung des Zuschnitts. Das ist ein Dokument, kein Code. Ausgearbeitet in [PLAN_A0_modulzuschnitt.md](PLAN_A0_modulzuschnitt.md) (D16, v2.61.19).
 
-## 6. Dezember 2026: Stabilisierung und Marktreife (Feature-Freeze)
+## 6. Zeitplan ab 07.12.2026: Release-Züge (Jan, 07.12.)
+
+Der Dezember-Plan (6a) ist bis auf D3, D4 und D17 erledigt. Statt Feature-Freeze gilt jetzt:
+
+1. **Änderungen jederzeit.** Funktionen und Fixes kommen sofort als Pre-release nach main, ins Test-HA und auf Jans Wunsch ins echte HA.
+2. **Stabile Version alle zwei Wochen, montags.** Was fertig ist, fährt mit, der Rest mit dem nächsten Zug. Stabil = Tag mit `[stable]` oder Pre-release hochstufen (Skill chatassistant-release).
+3. **Drei ruhige Tage vor jedem Zug (Fr–So):** nur Fixes in main. Neue Funktionen in der Zeit auf einem eigenen Zweig, nach dem Zug nach main.
+4. **Großer Umbau (E1) nur im Zweig**, nach main erst mit grünen Tests.
+5. **Jans Wunsch geht vor:** „Jetzt rein“ kommt rein, auch in der Ruhezeit; der Zug verschiebt sich notfalls um ein paar Tage.
+
+| Zug | Ruhe ab | Stabil am | Inhalt |
+| :--- | :--- | :--- | :--- |
+| **Z1** | Fr 11.12. | **Mo 14.12.** | v2.63.x: G3 Klingelkarte, Einstellungs-Reiter, Dezember-Fixes. Vorher D3 Gerätetest, Ende D4 Log-Durchsicht |
+| **Z2** | Fr 25.12. | **Mo 28.12.** | Kleine Funktionen nach Jans Wahl (Kandidaten unten), Doku, Recherche R1–R3 |
+| **Z3** | Fr 08.01. | **Mo 11.01.2027** | **Marketingstart** (D18-Paket), D19 Jahresrückblick; E1 beginnt im Zweig |
+| **Z4** | Fr 22.01. | Mo 25.01.2027 | Erste E1-Teile, wenn grün; danach E2 Zug für Zug |
+
+Danach geht es im Zwei-Wochen-Takt weiter (08.02., 22.02., …).
+
+**Kandidaten für Z2** (Brainstorm, Jan wählt): Chat-Knopf neben Sprache/Video im Anruf · Türklingel-go2rtc nicht nach 8 s abbrechen · G1 „Auf allen HA-Seiten“ mit Häkchen und Ton-Freischaltung · Kontakte/Chats stummschalten · Datenschutz Freunde (Nabu-Casa-URL nirgends zeigen/loggen).
+
+## 6a. Ursprünglicher Dezember-Plan (06.12.2026, weitgehend erledigt)
 
 Jede Zeile ist ein kleiner Schritt, meist eine Patch-Version oder eine Doku-Sitzung. Abende und Feiertage nur für Doku.
 
@@ -197,7 +218,7 @@ Jede Zeile ist ein kleiner Schritt, meist eine Patch-Version oder eine Doku-Sitz
 - README und Wiki aktuell
 - Datenschutz-Schalter erklärt
 
-## 7. Ab Januar 2027: Epics
+## 7. Ab Januar 2027: Epics (je Schritt eine Version, stabil mit dem nächsten Zug)
 
 | Epic | Inhalt | Reihenfolge |
 | :--- | :--- | :- |

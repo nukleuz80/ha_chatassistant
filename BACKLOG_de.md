@@ -222,10 +222,14 @@ zweiten ChatAssistant-Station mit eigenem Live-WebRTC werden.
 
 ## 🧭 Marktreife & Messenger-Parität (Plan 06.12.2026)
 
-Ziel: bis 31.12.2026 marktreif (Feature-Freeze, nur Fixes/Politur/Doku), ab 2027 alle bekannten Messenger-Funktionen lokal. Lokal zuerst; Funktionen, die Daten nach außen geben, sind aus, bis man sie einschaltet – dafür ist jeder selbst verantwortlich. Ausführlicher Plan mit Gap-Analyse und Architektur-Vorschlag: [`docs/PLAN_marktreife_messenger.md`](docs/PLAN_marktreife_messenger.md).
+Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-Freeze: Änderungen jederzeit als Pre-release, alle zwei Wochen montags stabil, drei Ruhetage vorher nur Fixes), ab 2027 alle bekannten Messenger-Funktionen lokal. Lokal zuerst; Funktionen, die Daten nach außen geben, sind aus, bis man sie einschaltet – dafür ist jeder selbst verantwortlich. Ausführlicher Plan mit Gap-Analyse und Architektur-Vorschlag: [`docs/PLAN_marktreife_messenger.md`](docs/PLAN_marktreife_messenger.md).
 
 | ID | Priorität | Wann | Aufgabe | Beschreibung | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| Z1 | **P1 – Release** | 14.12. | **Zug 1 stabil** | v2.63.x stabil: G3, Einstellungs-Reiter, Dezember-Fixes; Ruhe ab 11.12. | 🔵 Läuft |
+| Z2 | **P1 – Release** | 28.12. | **Zug 2 stabil** | Kleine Funktionen nach Jans Wahl, Doku, R1–R3; Ruhe ab 25.12. | 🟡 Geplant |
+| Z3 | **P1 – Release** | 11.01.2027 | **Zug 3 stabil + Marketingstart** | Marketing-Paket D18 veröffentlichen, D19 Rückblick, E1 im Zweig; Ruhe ab 08.01. | 🟡 Geplant |
+| Z4 | **P2 – Release** | 25.01.2027 | **Zug 4 stabil** | Erste E1-Teile, wenn grün; Ruhe ab 22.01. | 🟡 Geplant |
 | D1 | **P1 – Test** | KW50 | **Rote Alttests reparieren** | test_live_archive, privacy_v3, mutes_conf, presence reparieren oder begründet entfernen | ✅ Erledigt (06.12.: Testfehler, alle 127 grün) |
 | D1b | **P2 – Test** | KW50 | **Node-Test Chat-E2EE reparieren** | tests/test_chat_e2ee.js erwartet alten _chatDrawerHtml-Aufbau; reparieren oder begründet entfernen | ✅ Erledigt (06.12.: Titel seit v2.51.1 anders, Node-Tests laufen jetzt mit pytest) |
 | D2 | **P1 – Fix** | KW50 | **Offene Review-Befunde schließen** | CGNAT-Pufferung, zeitlich begrenzte TURN-Zugangsdaten, remote_provider prüfen | ✅ Erledigt `v2.61.4` (alte Befunde halten; Lücke: abgeholte Signale ungeprüft) |
@@ -288,7 +292,7 @@ Ziel: bis 31.12.2026 marktreif (Feature-Freeze, nur Fixes/Politur/Doku), ab 2027
 | G2 | **P2 – Anrufe** | 2027 | **Erreichbar: ein Tab übernimmt** | navigator.locks + BroadcastChannel gegen doppeltes Klingeln in mehreren Tabs; Browser-Benachrichtigung und Tab-Titel im Hintergrund | 🟡 Geplant |
 | G3 | **P2 – Anrufe** | 2027 | **Klingel-Overlay wie Türklingel** | Klingelkarte im Dock (_renderRing) für Anruf/Festnetz/Raum, kleine Karte oben rechts (Standard, Jan 07.12.), Vollbild pro Gerät wählbar, Schnellantworten, Esc verkleinert, Profilbild der HA-Person als Avatar (pro Gerät abschaltbar); Dialoge/Toasts der Engine auf Seiten ohne Karte sichtbar (Konferenz-Einladung) | ✅ Erledigt `v2.63.0` |
 | G4 | **P3 – Anrufe** | 2027 | **Erreichbar: Nachrichten, schlank** | Neue Nachrichten als Toast (optional, Standard aus), Einstellung nur pro Gerät (Jan 07.12.), Admin-Schalter, ohne Karte nur Signalisierung laden | 🟡 Geplant |
-| D19 | **P2 – Politur** | KW51 | **Einstellungen in Reiter** | Idee 07.12.: Einstellungen der Karte in Reiter Gerät / Anrufe & Ton / Freunde & Remote / Datenschutz (Pillen-Reiter, Pfeiltasten, gemerkt pro Gerät), Admin-Knopf „Einstellungen der Integration“ | ✅ Erledigt `v2.63.0` |
+| D20 | **P2 – Politur** | KW51 | **Einstellungen in Reiter** | Idee 07.12.: Einstellungen der Karte in Reiter Gerät / Anrufe & Ton / Freunde & Remote / Datenschutz (Pillen-Reiter, Pfeiltasten, gemerkt pro Gerät), Admin-Knopf „Einstellungen der Integration“ | ✅ Erledigt `v2.63.0` |
 
 ---
 

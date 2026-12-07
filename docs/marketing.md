@@ -8,7 +8,7 @@ Kopierseite mit allen Texten: `/local/chatassistant_marketing/index.html` im ech
 | Schritt | Wann | Bedingung |
 | :--- | :--- | :--- |
 | v2.62.0 stabil freigeben | ab 14.12. | eine Woche ohne P1/P2-Befund (D17) |
-| HA Community Forum (EN) + simon42 (DE) | Anfang Januar, nach dem Feature-Freeze | stabiles Release, README/Wiki aktuell |
+| HA Community Forum (EN) + simon42 (DE) | Mo 11.01.2027 mit Zug 3 (stabil) | stabiles Release, README/Wiki aktuell |
 | Reddit r/homeassistant (EN) | 3–5 Tage nach dem Forum | erste Rückmeldungen eingearbeitet; nur **ein** Post (Regel 6) |
 | YouTube | offen | **Video nur nach Rückfrage bei Jan** |
 | awesome-home-assistant | frühestens **23.05.2027** | Repo muss 6 Monate alt sein (angelegt 23.11.2026); Hinweis bei < 10 Sternen |

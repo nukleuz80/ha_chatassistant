@@ -216,10 +216,14 @@ ChatAssistant station with its own live WebRTC.
 
 ## 🧭 Market readiness & messenger parity (plan 12/06/2026)
 
-Goal: market-ready by 12/31/2026 (feature freeze: fixes, polish, docs only), from 2027 all known messenger features, locally. Local first; features that send data out stay off until enabled – each user is responsible for that. Full plan with gap analysis and architecture proposal: [`docs/PLAN_marktreife_messenger.md`](docs/PLAN_marktreife_messenger.md).
+Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead of a feature freeze: changes any time as pre-release, stable every other Monday, three quiet days before with fixes only), from 2027 all known messenger features, locally. Local first; features that send data out stay off until enabled – each user is responsible for that. Full plan with gap analysis and architecture proposal: [`docs/PLAN_marktreife_messenger.md`](docs/PLAN_marktreife_messenger.md).
 
 | ID | Priority | When | Task | Description | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
+| Z1 | **P1 – Release** | 12/14 | **Train 1 stable** | v2.63.x stable: G3, settings tabs, December fixes; quiet from 12/11 | 🔵 Running |
+| Z2 | **P1 – Release** | 12/28 | **Train 2 stable** | Small features chosen by Jan, docs, R1–R3; quiet from 12/25 | 🟡 Planned |
+| Z3 | **P1 – Release** | 01/11/2027 | **Train 3 stable + marketing start** | Publish marketing pack D18, D19 review, E1 on a branch; quiet from 01/08 | 🟡 Planned |
+| Z4 | **P2 – Release** | 01/25/2027 | **Train 4 stable** | First E1 parts if green; quiet from 01/22 | 🟡 Planned |
 | D1 | **P1 – Test** | KW50 | **Fix failing legacy tests** | Repair or justify removing archive, privacy_v3, mutes_conf, presence | ✅ Done (12/06: test bugs, all 127 green) |
 | D1b | **P2 – Test** | KW50 | **Fix chat E2EE node test** | tests/test_chat_e2ee.js expects the old _chatDrawerHtml layout; repair or justify removal | ✅ Done (12/06: title changed in v2.51.1, node tests now run with pytest) |
 | D2 | **P1 – Fix** | KW50 | **Close open review findings** | CGNAT buffering, time-limited TURN credentials, validate remote_provider | ✅ Done `v2.61.4` (old findings hold; gap: polled signals unchecked) |
@@ -282,7 +286,7 @@ Goal: market-ready by 12/31/2026 (feature freeze: fixes, polish, docs only), fro
 | G2 | **P2 – Calls** | 2027 | **Reachable: one tab takes over** | navigator.locks + BroadcastChannel against double ringing in several tabs; browser notification and tab title in the background | 🟡 Planned |
 | G3 | **P2 – Calls** | 2027 | **Ringing overlay like the doorbell** | Ring card in the dock (_renderRing) for call/landline/room, small card top right (default, Jan 12/07), full screen selectable per device, quick replies, Esc minimises, HA person picture as avatar (can be turned off per device); engine dialogs/toasts visible on pages without a card (conference invite) | ✅ Done `v2.63.0` |
 | G4 | **P3 – Calls** | 2027 | **Reachable: messages, lightweight** | New messages as toast (optional, off by default), setting per device only (Jan 12/07), admin switch, only signalling without a card | 🟡 Planned |
-| D19 | **P2 – Polish** | KW51 | **Settings in tabs** | Idea 12/07: card settings in tabs Device / Calls & sound / Friends & remote / Privacy (pill tabs, arrow keys, remembered per device), admin button “Integration settings” | ✅ Done `v2.63.0` |
+| D20 | **P2 – Polish** | KW51 | **Settings in tabs** | Idea 12/07: card settings in tabs Device / Calls & sound / Friends & remote / Privacy (pill tabs, arrow keys, remembered per device), admin button “Integration settings” | ✅ Done `v2.63.0` |
 
 ---
 
