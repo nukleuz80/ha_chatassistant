@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.61.14] - 2026-12-07
+
+### ♿ Barrierefreiheit
+* **Chats per Tastatur öffnen:** Ein Chat in der Liste ließ sich mit Enter nicht öffnen. Das geht jetzt, ebenso mit der Leertaste. Das gilt für alle Zeilen und Kacheln, die wie Knöpfe funktionieren (Suchtreffer, Archiv, Zitate, Telefonvorschläge).
+* **Sichtbarer Tastaturfokus** auf diesen Zeilen; in der Chatliste leuchtet die ganze Zeile auf.
+* **Kontraste nach WCAG AA, hell und dunkel:** Akzentfarbe als Text (aktiver Reiter, Links, „Freund hinzufügen“) und gefüllte Knöpfe sind kräftiger, Nebentexte (Uhrzeiten, Untertitel, Hinweise) etwas dunkler bzw. heller. Die Status-Etiketten der Anrufliste („Angenommen“, „Verpasst“ …) sind gut lesbar. Die Farben richten sich weiter nach deinem Theme.
+* **Avatarfarben** sind für jeden Namen gleich dunkel, damit die weißen Initialen lesbar bleiben. Gelbgrüne Avatare waren bisher kaum lesbar.
+* Chatzeilen enthalten keine verschachtelten Knöpfe mehr, Screenreader lesen sie sauber vor.
+* Geprüft mit axe-core in allen Reitern, im Messenger, im offenen Chat und in der Galerie, jeweils hell und dunkel: keine Befunde mehr. Übrig bleibt nur die Kopfleiste der eigenen Seitenleisten-Seite, die bewusst die Header-Farben von Home Assistant nutzt.
+
+---
+
 ## [2.61.13] - 2026-12-07
 
 ### ⚡ Chatliste schneller

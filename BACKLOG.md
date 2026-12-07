@@ -232,7 +232,7 @@ Goal: market-ready by 12/31/2026 (feature freeze: fixes, polish, docs only), fro
 | D7b | **P2 – Polish** | KW51/2027 | **Translatable card** | The card (~19,000 lines) is German only with no translation system; move texts into a DE/EN table chosen by hass.locale; several hundred texts | ✅ Done `v2.61.9` (about 1,200 texts, caT() + caEnTexts table) |
 | D8 | **P1 – Privacy** | KW51 | **Explain privacy switches** | Every feature that sends data out: off by default, one sentence on what leaves the house | ✅ Done `v2.61.11` |
 | D9 | **P2 – Fix** | KW51 | **Card performance** | Measure load time on tablet/phone, lighten chat list/gallery | ✅ Done `v2.61.12`, `v2.61.13` |
-| D10 | **P3 – Polish** | KW51 | **Accessibility** | Keyboard, focus, aria labels, contrast light/dark | 🟡 Planned |
+| D10 | **P3 – Polish** | KW51 | **Accessibility** | Keyboard, focus, aria labels, contrast light/dark | ✅ Done `v2.61.14` |
 | D12 | **P1 – Docs** | KW52 | **Restructure README** | What, for whom, three key benefits, screenshots, install, privacy (DE/EN) | 🟡 Planned |
 | D13 | **P2 – Docs** | KW52 | **Update wiki** | Messenger, protocols, friends, landline, doorbell up to v2.6x | 🟡 Planned |
 | D14 | **P2 – Docs** | KW52 | **Screenshots & GIFs** | Light/dark, phone/tablet; videos only after asking | 🟡 Planned |

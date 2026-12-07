@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.61.14] - 2026-12-07
+
+### ♿ Accessibility
+* **Open chats with the keyboard:** A chat in the list could not be opened with Enter. It now can, with Space too. This applies to all rows and tiles that act as buttons (search hits, archive, quotes, phone suggestions).
+* **Visible keyboard focus** on these rows; in the chat list the whole row lights up.
+* **Contrast to WCAG AA, light and dark:** The accent colour as text (active tab, links, "Add friend") and filled buttons are stronger; secondary text (times, subtitles, hints) is slightly darker or lighter. The call list's status labels ("Answered", "Missed" …) are easy to read. Colours still follow your theme.
+* **Avatar colours** are equally dark for every name, so the white initials stay readable. Yellow-green avatars were hard to read before.
+* Chat rows no longer contain nested buttons, so screen readers read them cleanly.
+* Checked with axe-core in every tab, the messenger, an open chat and the gallery, light and dark: no findings left. Only the header of the own sidebar page remains; it deliberately uses Home Assistant's header colours.
+
+---
+
 ## [2.61.13] - 2026-12-07
 
 ### ⚡ Faster chat list

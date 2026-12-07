@@ -238,7 +238,7 @@ Ziel: bis 31.12.2026 marktreif (Feature-Freeze, nur Fixes/Politur/Doku), ab 2027
 | D7b | **P2 – Politur** | KW51/2027 | **Karte übersetzbar** | Karte (~19.000 Zeilen) ist komplett deutsch ohne Übersetzungssystem; Texte in eine Tabelle DE/EN ziehen, nach hass.locale wählen; Größenordnung mehrere Hundert Texte | ✅ Erledigt `v2.61.9` (rund 1.200 Texte, caT() + Tabelle caEnTexts) |
 | D8 | **P1 – Datenschutz** | KW51 | **Datenschutz-Schalter erklären** | Alle Funktionen, die Daten nach außen geben: Standard aus, je ein Satz „was verlässt das Haus“ | ✅ Erledigt `v2.61.11` |
 | D9 | **P2 – Fix** | KW51 | **Leistung der Karte** | Ladezeit auf Tablet/Handy messen, Chatliste/Galerie entschärfen | ✅ Erledigt `v2.61.12`, `v2.61.13` |
-| D10 | **P3 – Politur** | KW51 | **Barrierefreiheit** | Tastatur, Fokus, aria-Labels, Kontraste hell/dunkel | 🟡 Geplant |
+| D10 | **P3 – Politur** | KW51 | **Barrierefreiheit** | Tastatur, Fokus, aria-Labels, Kontraste hell/dunkel | ✅ Erledigt `v2.61.14` |
 | D12 | **P1 – Doku** | KW52 | **README neu gliedern** | Was, für wen, drei Kernvorteile, Screenshots, Installation, Datenschutz (DE/EN) | 🟡 Geplant |
 | D13 | **P2 – Doku** | KW52 | **Wiki aktualisieren** | Messenger, Protokolle, Freunde, Festnetz, Türklingel auf Stand v2.6x | 🟡 Geplant |
 | D14 | **P2 – Doku** | KW52 | **Screenshots & GIFs** | Hell/dunkel, Handy/Tablet; Videos nur nach Rückfrage | 🟡 Geplant |

@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.61.13
+ * Version: 2.61.14
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.61.13';
+const CA_VERSION = '2.61.14';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -484,6 +484,10 @@ const CA_TOKENS_CSS = `
   --ca-surface-3: rgba(127, 127, 127, 0.22);
   --ca-border: rgba(127, 127, 127, 0.24);
   --ca-focus: 0 0 0 2px var(--ca-bg, #000), 0 0 0 4px var(--ca-primary, #3b82f6);
+  /* Accent and status colours as text or filled buttons, readable on light
+     and dark themes (WCAG AA, D10) */
+  --ca-primary-text: color-mix(in srgb, var(--primary-color, #3b82f6) 60%, var(--primary-text-color, #888));
+  --ca-primary-fill: color-mix(in srgb, var(--primary-color, #3b82f6) 70%, #000);
 `;
 // Surfaces follow the theme's text colour, so they work on light and dark themes
 const CA_TOKENS_MIX_CSS = `
@@ -507,7 +511,7 @@ const CA_PHONE_CSS = `
   .ph-line-summary::-webkit-details-marker { display: none; }
   .ph-line-summary:focus-visible { outline: none; }
   .ph-line-lbl { display: inline-flex; align-items: center; gap: 6px; color: var(--secondary-text-color); font-size: 0.82rem; font-weight: 600; white-space: nowrap; }
-  .ph-line-lbl ha-icon { color: var(--primary-color); }
+  .ph-line-lbl ha-icon { color: var(--ca-primary-text, var(--primary-color)); }
   .ph-line-current { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--primary-text-color); font-size: 0.9rem; }
   .ph-line-chevron { color: var(--secondary-text-color); transition: transform 0.15s ease; }
   .ph-line-row[open] .ph-line-chevron { transform: rotate(180deg); }
@@ -517,7 +521,7 @@ const CA_PHONE_CSS = `
   .ph-line-option { width: 100%; min-height: 48px; padding: 6px 10px; justify-content: flex-start; gap: 10px;
     border-radius: var(--ca-r-sm); background: transparent; color: var(--primary-text-color); text-align: left; }
   .ph-line-option:hover, .ph-line-option:focus-visible { background: var(--ca-surface-2); }
-  .ph-line-option[aria-checked="true"] { background: var(--ca-surface-2); color: var(--ca-primary); }
+  .ph-line-option[aria-checked="true"] { background: var(--ca-surface-2); color: var(--ca-primary-text, var(--ca-primary)); }
   .ph-line-option-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; overflow: hidden; }
   .ph-line-option-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .ph-line-option-status { color: var(--secondary-text-color); font-size: 0.72rem; font-weight: 500; }
@@ -557,7 +561,7 @@ const CA_PHONE_CSS = `
     color: var(--primary-text-color); border-radius: var(--ca-r-lg); padding: 24px 18px 20px; text-align: center;
     box-shadow: 0 12px 40px rgba(0, 0, 0, 0.4); }
   .ph-icon { width: 64px; height: 64px; margin: 0 auto 10px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-    background: var(--ca-surface-2); color: var(--primary-color); --mdc-icon-size: 32px; }
+    background: var(--ca-surface-2); color: var(--ca-primary-text, var(--primary-color)); --mdc-icon-size: 32px; }
   .ph-icon.ring { animation: ca-ph-ring 1.2s ease-in-out infinite; color: var(--ca-green); }
   @keyframes ca-ph-ring { 0%, 100% { transform: rotate(0); } 10%, 30% { transform: rotate(-14deg); } 20%, 40% { transform: rotate(14deg); } 50% { transform: rotate(0); } }
   @media (prefers-reduced-motion: reduce) { .ph-icon.ring { animation: none; } }
@@ -620,8 +624,8 @@ const CA_UI_CSS = `
   .ca-dialog .ca-dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
   .ca-dialog .ca-dialog-actions button { min-height: 40px; padding: 0 16px; border-radius: var(--ca-r-full);
     font-weight: 600; font-size: var(--ca-fs-sm); }
-  .ca-dialog .ca-btn-text { background: none; color: var(--ca-primary); }
-  .ca-dialog .ca-btn-filled { background: var(--ca-primary); color: var(--ca-on-accent); }
+  .ca-dialog .ca-btn-text { background: none; color: var(--ca-primary-text, var(--ca-primary)); }
+  .ca-dialog .ca-btn-filled { background: var(--ca-primary-fill, var(--ca-primary)); color: var(--ca-on-accent); }
   .ca-dialog .ca-btn-filled.danger { background: var(--ca-red); }
   .ca-dialog.ca-tx-dialog { width: min(100%, 640px); max-height: 92vh; overflow: auto; }
   .ca-tx-dialog .ca-tx-text { max-height: 38vh; }
@@ -661,7 +665,7 @@ const CA_UI_CSS = `
   .ca-txt-empty { color: var(--ca-subtext, var(--secondary-text-color)); text-align: center; margin: auto; }
   .ca-txt-status { font-size: var(--ca-fs-xs, .8rem); color: var(--ca-subtext, var(--secondary-text-color)); min-height: 1em; }
   .ca-dialog .ca-tx-tools .ca-txt-input { flex: 1 1 180px; width: auto; min-height: 40px; }
-  .ca-dialog .ca-tx-tools .ca-btn-filled { background: var(--ca-primary); color: var(--ca-on-accent); border: 0; cursor: pointer; }
+  .ca-dialog .ca-tx-tools .ca-btn-filled { background: var(--ca-primary-fill, var(--ca-primary)); color: var(--ca-on-accent); border: 0; cursor: pointer; }
   .ca-dialog .ca-tx-tools .ca-btn-filled.danger { background: var(--ca-red); }
   .ca-bs-body { display: flex; flex-direction: column; gap: 12px; max-height: 62vh; overflow: auto; }
   .ca-bs-wait { display: flex; align-items: center; gap: 8px; }
@@ -671,7 +675,7 @@ const CA_UI_CSS = `
   .ca-bs-head small { color: var(--ca-subtext, var(--secondary-text-color)); font-weight: 400; }
   .ca-bs-item { display: flex; gap: 8px; align-items: flex-start; padding: 8px; border: 1px solid var(--ca-border); border-radius: 10px; }
   .ca-bs-item.dup { opacity: .65; }
-  .ca-dialog.ca-bs input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; margin: 9px 2px 0; flex: none; padding: 0; accent-color: var(--ca-primary); }
+  .ca-dialog.ca-bs input[type="checkbox"] { width: 22px; height: 22px; min-height: 0; margin: 9px 2px 0; flex: none; padding: 0; accent-color: var(--ca-primary-text, var(--ca-primary)); }
   .ca-dialog.ca-bs .ca-bs-head input[type="checkbox"] { margin-top: 0; }
   .ca-bs-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
   .ca-dialog .ca-bs-text { padding: 6px 8px; }
@@ -5410,6 +5414,19 @@ function caGetRuntime() {
   return window.__caRuntime;
 }
 
+// Enter and Space press elements that only look like buttons (role="button"
+// on a div), as a real button would; own handlers that already acted win (D10)
+function caKeyActivate(root) {
+  root.addEventListener('keydown', (ev) => {
+    if (ev.defaultPrevented || (ev.key !== 'Enter' && ev.key !== ' ')) return;
+    const el = ev.target;
+    if (!el || !el.getAttribute || el.getAttribute('role') !== 'button') return;
+    if (/^(BUTTON|A|INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return;
+    ev.preventDefault();
+    el.click();
+  });
+}
+
 class ChatAssistantDock extends HTMLElement {
   constructor() {
     super();
@@ -6286,6 +6303,7 @@ class ChatAssistantCard extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: 'open' });
+    caKeyActivate(this.shadowRoot);
     // Tooltips do not exist on touch screens: a tap on a version chip
     // shows its explanation instead (v2.49.0)
     this.shadowRoot.addEventListener('click', (ev) => {
@@ -11001,7 +11019,15 @@ class ChatAssistantCard extends HTMLElement {
             --ca-bg: var(--ha-card-background, var(--card-background-color, #18191a));
             --ca-primary: var(--primary-color, #3b82f6);
             --ca-text: var(--primary-text-color, #ffffff);
-            --ca-subtext: var(--secondary-text-color, #9ca3af);
+            --ca-subtext: color-mix(in srgb, var(--secondary-text-color, #9ca3af) 80%, var(--primary-text-color, #ffffff));
+            /* Accent and status colours as text or filled buttons, readable on light
+               and dark themes (WCAG AA, D10) */
+            --ca-primary-text: color-mix(in srgb, var(--primary-color, #3b82f6) 60%, var(--primary-text-color, #888));
+            --ca-primary-fill: color-mix(in srgb, var(--primary-color, #3b82f6) 70%, #000);
+            --ca-green-text: color-mix(in srgb, var(--ca-green) 55%, var(--ca-text));
+            --ca-red-text: color-mix(in srgb, var(--ca-red) 55%, var(--ca-text));
+            --ca-amber-text: color-mix(in srgb, var(--ca-amber) 55%, var(--ca-text));
+            --ca-blue-text: color-mix(in srgb, var(--ca-blue) 55%, var(--ca-text));
             --ca-green: var(--green-color, #10b981);
             --ca-red: var(--red-color, #ef4444);
             --ca-blue: var(--blue-color, #60a5fa);
@@ -11153,7 +11179,7 @@ class ChatAssistantCard extends HTMLElement {
             color: var(--ca-on-accent);
           }
           .ca-tile-btn.primary:hover {
-            background: var(--ca-primary);
+            background: var(--ca-primary-fill, var(--ca-primary));
             filter: brightness(0.88);
           }
           .ca-tile-btn.active {
@@ -11257,7 +11283,7 @@ class ChatAssistantCard extends HTMLElement {
           }
           .station-name-save {
             border: none;
-            background: var(--primary-color);
+            background: var(--ca-primary-fill, var(--primary-color));
             color: var(--text-primary-color, #fff);
             border-radius: 50%;
             /* The generic button rule adds padding and min-height 40px,
@@ -11327,7 +11353,7 @@ class ChatAssistantCard extends HTMLElement {
 
 
 
-          .loopback-status { font-size: 0.8rem; margin-top: 8px; color: var(--ca-primary); }
+          .loopback-status { font-size: 0.8rem; margin-top: 8px; color: var(--ca-primary-text, var(--ca-primary)); }
           .loopback-status:empty { display: none; }
           .modal-close {
             background: none;
@@ -11422,7 +11448,7 @@ class ChatAssistantCard extends HTMLElement {
             outline: none;
           }
           .form-input:focus {
-            border-color: var(--ca-primary);
+            border-color: var(--ca-primary-text, var(--ca-primary));
           }
 
           .dnd-active {
@@ -11570,8 +11596,8 @@ class ChatAssistantCard extends HTMLElement {
             background: var(--ca-surface-2);
             flex-shrink: 0;
           }
-          .history-icon-circle.video { background: rgba(59, 130, 246, 0.18); color: var(--ca-blue); }
-          .history-icon-circle.audio { background: rgba(16, 185, 129, 0.18); color: var(--ca-green); }
+          .history-icon-circle.video { background: rgba(59, 130, 246, 0.18); color: var(--ca-blue-text, var(--ca-blue)); }
+          .history-icon-circle.audio { background: rgba(16, 185, 129, 0.18); color: var(--ca-green-text, var(--ca-green)); }
 
           .history-badge {
             font-size: var(--ca-fs-xs);
@@ -11579,10 +11605,10 @@ class ChatAssistantCard extends HTMLElement {
             border-radius: var(--ca-r-sm);
             font-weight: 600;
           }
-          .history-badge.connected { background: rgba(16, 185, 129, 0.18); color: var(--ca-green); }
-          .history-badge.missed { background: rgba(239, 68, 68, 0.18); color: var(--ca-red); }
-          .history-badge.rejected { background: rgba(245, 158, 11, 0.18); color: var(--ca-amber); }
-          .history-badge.no_answer { background: var(--ca-surface-2); color: var(--ca-subtext); }
+          .history-badge.connected { background: rgba(16, 185, 129, 0.18); color: var(--ca-green-text, var(--ca-green)); }
+          .history-badge.missed { background: rgba(239, 68, 68, 0.18); color: var(--ca-red-text, var(--ca-red)); }
+          .history-badge.rejected { background: rgba(245, 158, 11, 0.18); color: var(--ca-amber-text, var(--ca-amber)); }
+          .history-badge.no_answer { background: var(--ca-surface-1); color: var(--ca-subtext); }
           .room-pill {
             display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
             padding: 2px 8px; border-radius: 999px; font-size: 0.68rem; font-weight: 600;
@@ -11590,7 +11616,7 @@ class ChatAssistantCard extends HTMLElement {
             border: 1px solid rgba(168, 85, 247, 0.3);
           }
           .room-pill.green { background: rgba(16, 185, 129, 0.14); color: var(--ca-green); border-color: rgba(16, 185, 129, 0.35); }
-          .history-badge.quick_reply { background: rgba(59, 130, 246, 0.18); color: var(--ca-blue); }
+          .history-badge.quick_reply { background: rgba(59, 130, 246, 0.18); color: var(--ca-blue-text, var(--ca-blue)); }
 
 
           button {
@@ -11613,10 +11639,12 @@ class ChatAssistantCard extends HTMLElement {
           button ha-icon { --mdc-icon-size: 20px; display: inline-flex; pointer-events: none; }
           button:hover:not(:disabled) { filter: brightness(1.08); }
           button:focus-visible { box-shadow: var(--ca-focus); }
+          /* Keyboard focus on rows and tiles that act as buttons (D10) */
+          [role="button"]:focus-visible { outline: 2px solid var(--ca-primary-text, var(--ca-primary)); outline-offset: 2px; }
           button:active:not(:disabled) { transform: scale(0.96); }
           button:disabled { opacity: 0.45; cursor: default; }
 
-          .btn-video { background: var(--ca-primary); color: var(--ca-on-accent); }
+          .btn-video { background: var(--ca-primary-fill, var(--ca-primary)); color: var(--ca-on-accent); }
           .btn-audio { background: var(--ca-surface-2); color: var(--ca-text); }
           .btn-success { background: var(--ca-green); color: var(--ca-on-accent); }
           .btn-danger { background: var(--ca-red); color: var(--ca-on-accent); }
@@ -11626,7 +11654,7 @@ class ChatAssistantCard extends HTMLElement {
             padding: 32px 14px;
           }
 
-          .pulse-ring ha-icon { --mdc-icon-size: 36px; color: var(--primary-color); }
+          .pulse-ring ha-icon { --mdc-icon-size: 36px; color: var(--ca-primary-text, var(--primary-color)); }
           .pulse-ring.ring-active ha-icon { color: var(--ca-green); }
           .pulse-ring {
             width: 72px;
@@ -11725,7 +11753,7 @@ class ChatAssistantCard extends HTMLElement {
           .ca-dev-row[hidden] { display: none; }
           .ca-ring-row { grid-template-columns: 22px 92px 1fr 40px; }
           .ca-ring-play { width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--ca-border); background: var(--card-background-color); color: var(--primary-text-color); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
-          .ca-ring-play.playing { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: transparent; }
+          .ca-ring-play.playing { background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff); border-color: transparent; }
           .ca-ring-own { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--ca-border); padding-top: 8px; }
           .ca-ring-own-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; font-size: 0.85rem; font-weight: 600; }
           .ca-ring-own-head small { font-weight: 400; color: var(--ca-subtext); }
@@ -12047,7 +12075,7 @@ class ChatAssistantCard extends HTMLElement {
           }
 
           .chat-bubble.outgoing {
-            background: var(--ca-primary);
+            background: var(--ca-primary-fill, var(--ca-primary));
             align-self: flex-end;
             color: white;
           }
@@ -12281,7 +12309,7 @@ class ChatAssistantCard extends HTMLElement {
             background: #14171c;
           }
           .circle-btn.tx-on {
-            background: var(--primary-color);
+            background: var(--ca-primary-fill, var(--primary-color));
             color: var(--text-primary-color, #fff);
           }
           .tx-log-btn {
@@ -12340,7 +12368,7 @@ class ChatAssistantCard extends HTMLElement {
             cursor: pointer;
           }
           .tx-no { background: rgba(255, 255, 255, 0.12); color: #fff; }
-          .tx-yes { background: var(--primary-color); color: var(--text-primary-color, #fff); }
+          .tx-yes { background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff); }
           .ca-unmute {
             position: absolute;
             top: 50%;
@@ -12437,7 +12465,7 @@ class ChatAssistantCard extends HTMLElement {
           }
           .ca-tab ha-icon { --mdc-icon-size: 18px; }
           .ca-tab:hover:not(:disabled) { color: var(--ca-text); filter: none; }
-          .ca-tab.active { color: var(--ca-primary); border-bottom-color: var(--ca-primary); }
+          .ca-tab.active { color: var(--ca-primary-text, var(--ca-primary)); border-bottom-color: var(--ca-primary-text, var(--ca-primary)); }
           .ca-tab-icon { margin-left: auto; padding: 0 10px; }
           .tab-count { display: none; }
           @container (max-width: 430px) {
@@ -12484,7 +12512,7 @@ class ChatAssistantCard extends HTMLElement {
             background: none;
             min-height: 28px;
             padding: 0 4px;
-            color: var(--ca-primary);
+            color: var(--ca-primary-text, var(--ca-primary));
             font-size: 0.72rem;
             letter-spacing: 0.04em;
             text-transform: none;
@@ -12527,7 +12555,7 @@ class ChatAssistantCard extends HTMLElement {
             align-items: center;
             justify-content: center;
             background: color-mix(in srgb, var(--ca-primary) 18%, transparent);
-            color: var(--ca-primary);
+            color: var(--ca-primary-text, var(--ca-primary));
           }
           .ca-quick-tile.conf .ca-quick-icon { background: color-mix(in srgb, var(--ca-green) 18%, transparent); color: var(--ca-green); }
           .ca-quick-tile.live { border-color: var(--ca-green); animation: pulse-green-border 2s infinite; }
@@ -12544,7 +12572,7 @@ class ChatAssistantCard extends HTMLElement {
             font-size: 0.82rem;
             font-weight: 700;
           }
-          .ca-automation-heading ha-icon { --mdc-icon-size: 17px; color: var(--ca-primary); }
+          .ca-automation-heading ha-icon { --mdc-icon-size: 17px; color: var(--ca-primary-text, var(--ca-primary)); }
           .ca-automation-row { align-items: flex-start; flex-wrap: wrap; }
           .ca-automation-row .ca-row-main { min-width: min(250px, 100%); }
           .ca-automation-state {
@@ -12568,7 +12596,7 @@ class ChatAssistantCard extends HTMLElement {
             padding: 1px 7px;
             border-radius: 999px;
             background: color-mix(in srgb, var(--ca-primary) 12%, transparent);
-            color: var(--ca-primary);
+            color: var(--ca-primary-text, var(--ca-primary));
             font-size: 0.65rem;
             font-weight: 700;
           }
@@ -12579,7 +12607,7 @@ class ChatAssistantCard extends HTMLElement {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            background: var(--ca-primary);
+            background: var(--ca-primary-fill, var(--ca-primary));
             color: var(--ca-on-accent);
             font-weight: 700;
           }
@@ -12602,11 +12630,11 @@ class ChatAssistantCard extends HTMLElement {
             background: var(--ca-surface-1);
             color: var(--ca-text);
           }
-          .ca-automation-starter > ha-icon { grid-row: span 2; --mdc-icon-size: 21px; color: var(--ca-primary); }
+          .ca-automation-starter > ha-icon { grid-row: span 2; --mdc-icon-size: 21px; color: var(--ca-primary-text, var(--ca-primary)); }
           .ca-automation-starter strong { font-size: 0.8rem; line-height: 1.25; }
           .ca-automation-starter small { margin-top: 2px; font-size: 0.69rem; line-height: 1.3; color: var(--ca-subtext); font-weight: 500; }
           .ca-automation-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
-          .ca-automation-foot a { color: var(--ca-primary); font-size: 0.76rem; font-weight: 700; }
+          .ca-automation-foot a { color: var(--ca-primary-text, var(--ca-primary)); font-size: 0.76rem; font-weight: 700; }
           @container (max-width: 520px) {
             .ca-automation-actions { width: 100%; margin-left: 21px; justify-content: flex-start; }
             .ca-automation-actions a { flex: 1; }
@@ -12641,7 +12669,7 @@ class ChatAssistantCard extends HTMLElement {
             background: var(--ca-surface-2);
             color: var(--ca-text);
           }
-          .ca-icon-btn.primary { background: var(--ca-primary); color: var(--ca-on-accent); }
+          .ca-icon-btn.primary { background: var(--ca-primary-fill, var(--ca-primary)); color: var(--ca-on-accent); }
           .ca-icon-btn.ghost { background: none; color: var(--ca-subtext); width: 36px; height: 36px; min-height: 36px; }
           .ca-icon-btn.ghost:hover:not(:disabled) { background: var(--ca-surface-2); color: var(--ca-text); }
           .ca-empty {
@@ -12655,7 +12683,7 @@ class ChatAssistantCard extends HTMLElement {
             font-size: 0.85rem;
           }
           .ca-empty ha-icon { --mdc-icon-size: 32px; opacity: 0.6; }
-          .ca-empty small { font-size: 0.74rem; opacity: 0.8; }
+          .ca-empty small { font-size: 0.74rem; color: var(--ca-subtext); }
           .ca-note {
             display: flex;
             gap: 10px;
@@ -12667,7 +12695,7 @@ class ChatAssistantCard extends HTMLElement {
             line-height: 1.4;
             color: var(--ca-subtext);
           }
-          .ca-note ha-icon { --mdc-icon-size: 18px; flex-shrink: 0; color: var(--ca-primary); }
+          .ca-note ha-icon { --mdc-icon-size: 18px; flex-shrink: 0; color: var(--ca-primary-text, var(--ca-primary)); }
           .ca-note.warn { background: color-mix(in srgb, var(--ca-amber) 14%, transparent); color: var(--ca-text); }
           .ca-note.warn ha-icon { color: var(--ca-amber); }
           /* Chat extras (v2.50.0) */
@@ -12689,7 +12717,7 @@ class ChatAssistantCard extends HTMLElement {
             border-radius: 999px; padding: 1px 7px; font-size: .85rem; line-height: 1.4; cursor: pointer; color: var(--ca-text);
           }
           .chat-reaction span { font-size: .72rem; color: var(--ca-muted); }
-          .chat-reaction.mine { border-color: var(--ca-primary); background: color-mix(in srgb, var(--ca-primary) 14%, transparent); }
+          .chat-reaction.mine { border-color: var(--ca-primary-text, var(--ca-primary)); background: color-mix(in srgb, var(--ca-primary) 14%, transparent); }
           .chat-menu {
             flex-shrink: 0; width: min(280px, 92%); margin: -2px 0 8px; border-radius: 16px; overflow: hidden;
             background: var(--ca-surface, var(--card-background-color, #1f2128)); border: 1px solid var(--ca-border, rgba(255,255,255,.14));
@@ -12774,7 +12802,7 @@ class ChatAssistantCard extends HTMLElement {
             display: inline-flex; align-items: center; gap: 2px;
             font-size: 0.65rem; font-weight: 600; line-height: 1;
             padding: 2px 5px; border-radius: var(--ca-r-sm);
-            color: var(--ca-muted); border: 1px solid color-mix(in srgb, var(--ca-muted) 40%, transparent);
+            color: var(--ca-subtext); border: 1px solid color-mix(in srgb, var(--ca-muted) 40%, transparent);
             vertical-align: middle; cursor: help; white-space: nowrap;
           }
           .ca-ver-chip ha-icon { --mdc-icon-size: 12px; }
@@ -12792,7 +12820,7 @@ class ChatAssistantCard extends HTMLElement {
           .ca-tx-item:hover { background: var(--ca-surface-2); }
           .ca-tx-item:focus-visible { outline: none; box-shadow: var(--ca-focus); }
           .ca-tx-head { display: flex; align-items: center; gap: 10px; }
-          .ca-tx-icon { color: var(--ca-primary); display: inline-flex; }
+          .ca-tx-icon { color: var(--ca-primary-text, var(--ca-primary)); display: inline-flex; }
           .ca-tx-titles { flex: 1; min-width: 0; }
           .ca-tx-title { font-weight: 600; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
           .ca-tx-meta { font-size: 0.72rem; color: var(--ca-subtext); margin-top: 1px; }
@@ -12832,11 +12860,11 @@ class ChatAssistantCard extends HTMLElement {
           .st-toolbar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; margin-bottom: 12px; }
           .st-segs { display: inline-flex; background: var(--ca-surface-1); border: 1px solid var(--ca-border); border-radius: 999px; padding: 2px; }
           .st-seg { border: none; background: none; color: var(--ca-subtext); font: inherit; font-size: 0.8rem; font-weight: 600; padding: 6px 12px; min-height: 32px; border-radius: 999px; cursor: pointer; }
-          .st-seg.on { background: var(--ca-primary); color: var(--text-primary-color, #fff); }
+          .st-seg.on { background: var(--ca-primary-fill, var(--ca-primary)); color: var(--text-primary-color, #fff); }
           .st-seg:focus-visible, .st-call:focus-visible { outline: 2px solid var(--ca-primary); outline-offset: 2px; }
           .st-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 4px; }
           .st-kpi { background: var(--ca-surface-1); border: 1px solid var(--ca-border); border-radius: var(--ca-r-md); padding: 10px 12px; min-width: 0; }
-          .st-kpi ha-icon { --mdc-icon-size: 18px; color: var(--ca-primary); }
+          .st-kpi ha-icon { --mdc-icon-size: 18px; color: var(--ca-primary-text, var(--ca-primary)); }
           .st-kpi-val { font-size: 1.25rem; font-weight: 700; margin-top: 2px; }
           .st-kpi-label { font-size: 0.74rem; color: var(--ca-subtext); }
           .st-delta { font-weight: 700; }
@@ -16697,7 +16725,8 @@ function caMsgInitials(name) {
 function caMsgAvatarColor(name) {
   let hash = 0;
   for (const ch of String(name || '')) hash = (hash * 31 + ch.codePointAt(0)) | 0;
-  return `hsl(${Math.abs(hash) % 360}, 55%, 45%)`;
+  // oklch keeps every hue equally dark, so white initials stay readable (D10)
+  return `oklch(50% 0.13 ${Math.abs(hash) % 360})`;
 }
 
 // ---- chat media view: "Medien, Links und Dokumente" like WhatsApp (v2.21.0)
@@ -16917,6 +16946,7 @@ class ChatAssistantMessenger extends HTMLElement {
   constructor() {
     super();
     this.attachShadow({ mode: 'open' });
+    caKeyActivate(this.shadowRoot);
     this._modules = [];
     this._only = '';
     this._chats = [];
@@ -18349,7 +18379,13 @@ class ChatAssistantMessenger extends HTMLElement {
   _renderShell() {
     this.shadowRoot.innerHTML = `
       <style>
-        :host { display: block; }
+        :host { display: block;
+          --ca-sub: color-mix(in srgb, var(--secondary-text-color) 80%, var(--primary-text-color));
+          /* Accent and status colours as text or filled buttons, readable on light
+             and dark themes (WCAG AA, D10) */
+          --ca-primary-text: color-mix(in srgb, var(--primary-color, #3b82f6) 60%, var(--primary-text-color, #888));
+          --ca-primary-fill: color-mix(in srgb, var(--primary-color, #3b82f6) 70%, #000);
+        }
         .wrap { position: relative; display: flex; height: var(--ca-messenger-height, min(72vh, 640px)); min-height: 360px;
           border-radius: var(--ca-r-md); overflow: hidden; border: 1px solid var(--divider-color, rgba(127,127,127,.25));
           background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color); font-size: var(--ca-fs-md); }
@@ -18365,7 +18401,7 @@ class ChatAssistantMessenger extends HTMLElement {
           background: var(--secondary-background-color, transparent); color: inherit; font: inherit; }
         .icon-btn { min-width: 40px; min-height: 40px; border: none; border-radius: 50%; background: transparent; color: inherit; font-size: var(--ca-fs-lg); cursor: pointer; }
         .icon-btn:hover { background: rgba(127,127,127,.15); }
-        .status { padding: 0 12px; font-size: var(--ca-fs-xs); color: var(--secondary-text-color); }
+        .status { padding: 0 12px; font-size: var(--ca-fs-xs); color: var(--ca-sub, var(--secondary-text-color)); }
         .status div { padding: 4px 0; }
         .pair { margin: 6px 0; padding: 12px; border-radius: var(--ca-r-md); background: rgba(127,127,127,.1); color: var(--primary-text-color); font-size: var(--ca-fs-sm); text-align: center; }
         .pair img.qr { display: block; margin: 10px auto 0; width: min(260px, 80%); background: #fff; padding: 8px; border-radius: var(--ca-r-sm); image-rendering: pixelated; }
@@ -18378,51 +18414,55 @@ class ChatAssistantMessenger extends HTMLElement {
         .avatar .badge { position: absolute; right: -3px; bottom: -3px; width: 18px; height: 18px; border-radius: 50%; font-size: 10px;
           display: flex; align-items: center; justify-content: center; border: 2px solid var(--card-background-color, #1c1c1c); }
         .chat-main { flex: 1; min-width: 0; }
+        /* Keyboard focus: the whole chat row lights up (D10) */
+        [role="button"]:focus-visible { outline: 2px solid var(--ca-primary-text, var(--primary-color)); outline-offset: 2px; }
+        .chat-main:focus-visible { outline: none; }
+        .chat:has(> .chat-main:focus-visible) { outline: 2px solid var(--ca-primary-text, var(--primary-color)); outline-offset: -2px; }
         .row { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
         .name { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .time { flex: none; font-size: var(--ca-fs-xs); color: var(--secondary-text-color); }
-        .time.unread { color: var(--primary-color); font-weight: 600; }
-        .preview { font-size: var(--ca-fs-sm); color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .count { flex: none; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--ca-r-md); background: var(--primary-color); color: var(--text-primary-color, #fff);
+        .time { flex: none; font-size: var(--ca-fs-xs); color: var(--ca-sub, var(--secondary-text-color)); }
+        .time.unread { color: var(--ca-primary-text, var(--primary-color)); font-weight: 600; }
+        .preview { font-size: var(--ca-fs-sm); color: var(--ca-sub, var(--secondary-text-color)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .count { flex: none; min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--ca-r-md); background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff);
           font-size: var(--ca-fs-xs); font-weight: 600; display: flex; align-items: center; justify-content: center; }
         .count.muted { background: var(--disabled-text-color, #888); }
         .chat-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.25));
           background: var(--card-background-color, #1c1c1c); min-height: 56px; }
         .chat-head .avatar { width: 38px; height: 38px; font-size: var(--ca-fs-sm); }
-        .chat-head .sub { font-size: var(--ca-fs-xs); color: var(--secondary-text-color); }
+        .chat-head .sub { font-size: var(--ca-fs-xs); color: var(--ca-sub, var(--secondary-text-color)); }
         .msgs { flex: 1; overflow-y: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 3px; }
         .day { align-self: center; margin: 10px 0 6px; padding: 3px 10px; border-radius: var(--ca-r-md); font-size: var(--ca-fs-xs);
-          background: rgba(127,127,127,.18); color: var(--secondary-text-color); }
+          background: rgba(127,127,127,.18); color: var(--ca-sub, var(--secondary-text-color)); }
         .msg { max-width: min(78%, 520px); padding: 6px 10px 4px; border-radius: var(--ca-r-md); line-height: 1.35; word-wrap: break-word; overflow-wrap: anywhere;
           background: var(--card-background-color, #2a2a2a); align-self: flex-start; box-shadow: 0 1px 1px rgba(0,0,0,.12); }
         .msg.out { align-self: flex-end; background: color-mix(in srgb, var(--primary-color) 22%, var(--card-background-color, #2a2a2a)); }
         .msg .sender { font-size: var(--ca-fs-xs); font-weight: 600; margin-bottom: 2px; }
-        .msg .meta { float: right; margin: 4px 0 0 10px; font-size: 0.7rem; color: var(--secondary-text-color); white-space: nowrap; }
-        .msg .meta .read { color: var(--primary-color); }
-        .msg a { color: var(--primary-color); }
+        .msg .meta { float: right; margin: 4px 0 0 10px; font-size: 0.7rem; color: var(--ca-sub, var(--secondary-text-color)); white-space: nowrap; }
+        .msg .meta .read { color: var(--ca-primary-text, var(--primary-color)); }
+        .msg a { color: var(--ca-primary-text, var(--primary-color)); }
         .msg img.photo { display: block; max-width: 100%; max-height: 320px; border-radius: var(--ca-r-sm); margin: 2px 0 4px; min-height: 60px; min-width: 80px;
           background: rgba(127,127,127,.15); cursor: zoom-in; }
-        .msg .media { font-size: var(--ca-fs-sm); color: var(--secondary-text-color); }
+        .msg .media { font-size: var(--ca-fs-sm); color: var(--ca-sub, var(--secondary-text-color)); }
         .msg a.preview { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 2px; padding: 6px 8px; border-left: 3px solid var(--primary-color);
           border-radius: var(--ca-r-sm); background: rgba(127,127,127,.12); color: inherit; text-decoration: none; overflow: hidden; }
         .msg a.preview:hover { background: rgba(127,127,127,.2); }
         .preview-img { display: block; width: 100%; max-height: 200px; object-fit: cover; border-radius: var(--ca-r-sm); margin-bottom: 4px; }
-        .preview-site { font-size: var(--ca-fs-xs); font-weight: 600; color: var(--primary-color); }
+        .preview-site { font-size: var(--ca-fs-xs); font-weight: 600; color: var(--ca-primary-text, var(--primary-color)); }
         .preview-title { font-size: var(--ca-fs-sm); font-weight: 600; }
-        .preview-desc { font-size: var(--ca-fs-xs); color: var(--secondary-text-color); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+        .preview-desc { font-size: var(--ca-fs-xs); color: var(--ca-sub, var(--secondary-text-color)); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
         .composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--divider-color, rgba(127,127,127,.25));
           background: var(--card-background-color, #1c1c1c); }
         textarea:focus { outline: none; border-color: var(--primary-color); }
         @media (pointer: coarse) { textarea, .msg-search { font-size: 16px; } }
         textarea { flex: 1; resize: none; min-height: 44px; box-sizing: border-box; max-height: 140px; padding: 11px 14px; border-radius: var(--ca-r-lg); border: 1px solid var(--divider-color, rgba(127,127,127,.3));
           background: var(--secondary-background-color, transparent); color: inherit; font: inherit; line-height: 1.3; }
-        .send { width: 44px; height: 44px; border: none; border-radius: 50%; background: var(--primary-color); color: var(--text-primary-color, #fff);
+        .send { width: 44px; height: 44px; border: none; border-radius: 50%; background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff);
           font-size: var(--ca-fs-lg); cursor: pointer; flex: none; }
         .send:disabled { opacity: .5; }
-        .empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--secondary-text-color); padding: 20px; text-align: center; }
-        .hint { padding: 24px 16px; text-align: center; color: var(--secondary-text-color); font-size: var(--ca-fs-sm); }
+        .empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--ca-sub, var(--secondary-text-color)); padding: 20px; text-align: center; }
+        .hint { padding: 24px 16px; text-align: center; color: var(--ca-sub, var(--secondary-text-color)); font-size: var(--ca-fs-sm); }
         div.ca-toasts { bottom: 88px; } /* above the message field */
-        .msgs[data-loading]::before { content: '…'; align-self: center; color: var(--secondary-text-color); }
+        .msgs[data-loading]::before { content: '…'; align-self: center; color: var(--ca-sub, var(--secondary-text-color)); }
         .chat-pane { position: relative; }
         .chat-head .head-main { flex: 1; min-width: 0; }
         .search-bar { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.25));
@@ -18431,32 +18471,32 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg-search { flex: 1; min-width: 0; padding: 8px 12px; border-radius: var(--ca-r-lg); border: 1px solid var(--divider-color, rgba(127,127,127,.3));
           background: var(--secondary-background-color, transparent); color: inherit; font: inherit; }
         .results { flex: 1; overflow-y: auto; }
-        .hits-count { padding: 8px 12px 4px; font-size: var(--ca-fs-xs); color: var(--secondary-text-color); }
+        .hits-count { padding: 8px 12px 4px; font-size: var(--ca-fs-xs); color: var(--ca-sub, var(--secondary-text-color)); }
         .hit { padding: 8px 12px; cursor: pointer; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.12)); }
         .hit:hover { background: rgba(127,127,127,.08); }
-        .hit-text { font-size: var(--ca-fs-sm); color: var(--secondary-text-color); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        .hit-text { font-size: var(--ca-fs-sm); color: var(--ca-sub, var(--secondary-text-color)); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
         mark { background: color-mix(in srgb, var(--primary-color) 35%, transparent); color: inherit; border-radius: var(--ca-r-sm); }
         .hint.small { padding: 10px 16px; font-size: var(--ca-fs-xs); }
         .msg { position: relative; }
         .msg.flash { animation: ca-flash 1.6s ease-out; }
         @keyframes ca-flash { 0%, 40% { box-shadow: 0 0 0 3px var(--primary-color); } 100% { box-shadow: 0 1px 1px rgba(0,0,0,.12); } }
         .reader-bar { position: absolute; z-index: 6; left: 50%; bottom: 76px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px;
-          max-width: calc(100% - 24px); padding: 2px 4px 2px 12px; border-radius: 999px; background: var(--primary-color); color: var(--text-primary-color, #fff);
+          max-width: calc(100% - 24px); padding: 2px 4px 2px 12px; border-radius: 999px; background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff);
           box-shadow: 0 4px 14px rgba(0,0,0,.3); font-size: var(--ca-fs-sm); }
         .reader-bar[hidden] { display: none; }
         .list-pane { position: relative; }
         .read-pop { position: absolute; z-index: 7; top: 56px; right: 10px; min-width: 210px; padding: 6px; border-radius: var(--ca-r-md);
           background: var(--card-background-color, #222); box-shadow: 0 6px 20px rgba(0,0,0,.35); border: 1px solid var(--divider-color, rgba(127,127,127,.25)); }
         .read-pop[hidden] { display: none; }
-        .read-pop-title { padding: 4px 8px 6px; font-size: var(--ca-fs-xs); color: var(--secondary-text-color); }
+        .read-pop-title { padding: 4px 8px 6px; font-size: var(--ca-fs-xs); color: var(--ca-sub, var(--secondary-text-color)); }
         .read-opt { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 10px; border: none; border-radius: var(--ca-r-sm);
           background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
         .read-opt:hover, .read-opt.on { background: rgba(127,127,127,.15); }
-        .read-opt.on { color: var(--primary-color); font-weight: 600; }
+        .read-opt.on { color: var(--ca-primary-text, var(--primary-color)); font-weight: 600; }
         .reader-bar > ha-icon { --mdc-icon-size: 18px; flex: none; }
         .reader-label { padding: 0 6px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
         .reader-bar .icon-btn { min-width: 40px; min-height: 40px; color: inherit; }
-        .chat .read-chat { flex: none; align-self: center; min-width: 40px; min-height: 40px; color: var(--secondary-text-color); }
+        .chat .read-chat { flex: none; align-self: center; min-width: 40px; min-height: 40px; color: var(--ca-sub, var(--secondary-text-color)); }
         .chat.reading { box-shadow: inset 3px 0 0 var(--primary-color); }
         .msg.reading { box-shadow: 0 0 0 2px var(--primary-color); }
         /* Reply and read side by side, centred next to the bubble (v2.61.5) */
@@ -18465,8 +18505,8 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg.out .msg-acts { right: calc(100% + 6px); flex-direction: row-reverse; }
         .msg .reply-btn { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 30px; height: 30px; padding: 0;
           border: none; border-radius: 50%; cursor: pointer; --mdc-icon-size: 18px;
-          background: var(--card-background-color, #2a2a2a); color: var(--secondary-text-color); box-shadow: 0 1px 3px rgba(0,0,0,.25); opacity: 0; transition: opacity .15s; }
-        .msg .reply-btn:hover { color: var(--primary-color); }
+          background: var(--card-background-color, #2a2a2a); color: var(--ca-sub, var(--secondary-text-color)); box-shadow: 0 1px 3px rgba(0,0,0,.25); opacity: 0; transition: opacity .15s; }
+        .msg .reply-btn:hover { color: var(--ca-primary-text, var(--primary-color)); }
         .msg.out .speak-btn { display: none; }
         .msg:hover .reply-btn, .msg:focus-within .reply-btn { opacity: 1; }
         @media (pointer: coarse) {
@@ -18485,58 +18525,58 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg.pressing { transform: scale(.98); box-shadow: 0 0 0 2px var(--primary-color); transition: transform .12s; }
         .quote { margin: 2px 0 4px; padding: 4px 8px; border-left: 3px solid var(--primary-color); border-radius: var(--ca-r-sm); background: rgba(127,127,127,.14);
           font-size: var(--ca-fs-xs); cursor: pointer; display: flex; flex-direction: column; overflow: hidden; }
-        .quote strong { color: var(--primary-color); font-size: var(--ca-fs-xs); }
-        .quote span { color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .quote strong { color: var(--ca-primary-text, var(--primary-color)); font-size: var(--ca-fs-xs); }
+        .quote span { color: var(--ca-sub, var(--secondary-text-color)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .msg .play { display: flex; align-items: center; gap: 6px; margin: 2px 0 4px; padding: 8px 12px; min-height: 40px; border: none; border-radius: var(--ca-r-lg); cursor: pointer;
           background: rgba(127,127,127,.18); color: inherit; font: inherit; font-size: var(--ca-fs-sm); }
         .msg .transcript { margin: 2px 0 4px; padding: 6px 10px; border-left: 3px solid var(--primary-color); border-radius: 4px 10px 10px 4px;
           background: rgba(127,127,127,.10); font-size: var(--ca-fs-sm); line-height: 1.35; white-space: pre-wrap; word-break: break-word; }
-        .msg .transcript.pending, .msg .transcript.empty { font-style: italic; color: var(--secondary-text-color); }
+        .msg .transcript.pending, .msg .transcript.empty { font-style: italic; color: var(--ca-sub, var(--secondary-text-color)); }
         .msg .transcript.error { color: var(--error-color, #db4437); display: flex; align-items: center; gap: 6px; }
         .msg .tr-btn { margin: 0 0 4px; padding: 4px 10px; min-height: 32px; border: 1px solid rgba(127,127,127,.35); border-radius: var(--ca-r-md); cursor: pointer;
-          background: transparent; color: var(--secondary-text-color); font: inherit; font-size: var(--ca-fs-xs); }
+          background: transparent; color: var(--ca-sub, var(--secondary-text-color)); font: inherit; font-size: var(--ca-fs-xs); }
         .msg .transcript.error .tr-btn { margin: 0; min-height: 28px; padding: 2px 8px; }
         .msg audio.audio { display: block; width: min(280px, 62vw); height: 40px; margin: 2px 0 4px; }
         .msg video.video { display: block; max-width: 100%; max-height: 360px; border-radius: var(--ca-r-sm); margin: 2px 0 4px; background: #000; }
         .msg a.file { display: flex; align-items: center; gap: 8px; margin: 2px 0 4px; padding: 8px 10px; border-radius: var(--ca-r-sm); background: rgba(127,127,127,.14);
           color: inherit; text-decoration: none; cursor: pointer; }
-        .msg a.file small { color: var(--secondary-text-color); }
+        .msg a.file small { color: var(--ca-sub, var(--secondary-text-color)); }
         .sched-bar { border-top: 1px solid var(--divider-color, rgba(127,127,127,.25)); }
         .sched-head { display: flex; align-items: center; gap: 8px; width: 100%; padding: 8px 12px; min-height: 40px; border: none; background: none; color: var(--primary-text-color); font: inherit; font-size: .85rem; text-align: left; cursor: pointer; }
         .sched-head span { flex: 1; min-width: 0; }
-        .sched-head ha-icon { --mdc-icon-size: 18px; color: var(--secondary-text-color); }
+        .sched-head ha-icon { --mdc-icon-size: 18px; color: var(--ca-sub, var(--secondary-text-color)); }
         .sched-fail { color: var(--error-color, #db4437); }
         .sched-list { display: flex; flex-direction: column; gap: 4px; padding: 0 10px 8px; max-height: 180px; overflow-y: auto; }
         .sched-item { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-radius: 10px; background: color-mix(in srgb, var(--primary-color) 8%, transparent); }
         .sched-item.failed { background: color-mix(in srgb, var(--error-color, #db4437) 10%, transparent); }
         .sched-main { flex: 1; min-width: 0; }
-        .sched-when { font-size: .74rem; color: var(--secondary-text-color); }
+        .sched-when { font-size: .74rem; color: var(--ca-sub, var(--secondary-text-color)); }
         .sched-item.failed .sched-when { color: var(--error-color, #db4437); }
         .sched-text { font-size: .86rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .sched-pop { padding: 10px 12px; border-top: 1px solid var(--divider-color, rgba(127,127,127,.25)); background: var(--card-background-color, #fff); }
-        .sched-pop-title { font-size: .8rem; font-weight: 600; color: var(--secondary-text-color); margin-bottom: 8px; }
+        .sched-pop-title { font-size: .8rem; font-weight: 600; color: var(--ca-sub, var(--secondary-text-color)); margin-bottom: 8px; }
         .sched-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
         .sched-chip { border: 1px solid var(--divider-color, rgba(127,127,127,.3)); background: none; color: var(--primary-text-color); border-radius: 999px; padding: 6px 12px; min-height: 34px; font: inherit; font-size: .82rem; cursor: pointer; }
-        .sched-chip:hover, .sched-chip:focus-visible { border-color: var(--primary-color); color: var(--primary-color); }
+        .sched-chip:hover, .sched-chip:focus-visible { border-color: var(--primary-color); color: var(--ca-primary-text, var(--primary-color)); }
         .sched-row { display: flex; align-items: center; gap: 8px; }
         .sched-input { flex: 1; min-width: 0; min-height: 38px; padding: 4px 8px; border-radius: 10px; border: 1px solid var(--divider-color, rgba(127,127,127,.3)); background: none; color: var(--primary-text-color); font: inherit; color-scheme: light dark; }
-        .sched-ok { border: none; border-radius: 999px; padding: 8px 16px; min-height: 38px; background: var(--primary-color); color: var(--text-primary-color, #fff); font: inherit; font-weight: 600; cursor: pointer; }
+        .sched-ok { border: none; border-radius: 999px; padding: 8px 16px; min-height: 38px; background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff); font: inherit; font-weight: 600; cursor: pointer; }
         .reply-bar, .attach-bar, .rec-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--divider-color, rgba(127,127,127,.25));
           background: var(--card-background-color, #1c1c1c); }
         .bar-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: var(--ca-fs-xs); border-left: 3px solid var(--primary-color); padding-left: 8px; }
-        .bar-text strong { color: var(--primary-color); }
-        .bar-text span { color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .bar-text strong { color: var(--ca-primary-text, var(--primary-color)); }
+        .bar-text span { color: var(--ca-sub, var(--secondary-text-color)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .attach-bar .thumb { width: 44px; height: 44px; object-fit: cover; border-radius: var(--ca-r-sm); }
         .attach-bar .file-icon { font-size: 1.4rem; }
         .rec-bar .rec-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--error-color, #db4437); animation: ca-blink 1s infinite; }
         @keyframes ca-blink { 50% { opacity: .2; } }
         .rec-bar .rec-time { flex: 1; font-variant-numeric: tabular-nums; }
-        .rec-bar .rec-send { width: 44px; height: 44px; border: none; border-radius: 50%; background: var(--primary-color); color: var(--text-primary-color, #fff); font-size: var(--ca-fs-lg); cursor: pointer; }
+        .rec-bar .rec-send { width: 44px; height: 44px; border: none; border-radius: 50%; background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff); font-size: var(--ca-fs-lg); cursor: pointer; }
         .composer.recording { display: none !important; }
         .composer .attach { flex: none; }
         .to-latest { position: absolute; right: 14px; bottom: 76px; z-index: 2; padding: 8px 14px; border: none; border-radius: var(--ca-r-lg); cursor: pointer;
           background: var(--card-background-color, #2a2a2a); color: var(--primary-text-color); box-shadow: 0 2px 6px rgba(0,0,0,.3); font: inherit; font-size: var(--ca-fs-sm); }
-        .to-latest.new::after { content: ' •'; color: var(--primary-color); font-weight: 700; }
+        .to-latest.new::after { content: ' •'; color: var(--ca-primary-text, var(--primary-color)); font-weight: 700; }
 
         .gallery { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; background: var(--card-background-color, #1c1c1c); }
         .gallery[hidden], .g-viewer[hidden] { display: none !important; }
@@ -18544,12 +18584,12 @@ class ChatAssistantMessenger extends HTMLElement {
         .g-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.25)); }
         .g-title { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .g-tabs { display: flex; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.25)); }
-        .g-tab { flex: 1; min-height: 44px; border: none; border-bottom: 3px solid transparent; background: none; color: var(--secondary-text-color); font: inherit; font-weight: 600; cursor: pointer; }
-        .g-tab[aria-selected="true"] { color: var(--primary-color); border-bottom-color: var(--primary-color); }
+        .g-tab { flex: 1; min-height: 44px; border: none; border-bottom: 3px solid transparent; background: none; color: var(--ca-sub, var(--secondary-text-color)); font: inherit; font-weight: 600; cursor: pointer; }
+        .g-tab[aria-selected="true"] { color: var(--ca-primary-text, var(--primary-color)); border-bottom-color: var(--primary-color); }
         .g-body { flex: 1; overflow-y: auto; padding-bottom: 12px; }
-        .g-month { padding: 12px 12px 6px; font-size: var(--ca-fs-xs); font-weight: 600; color: var(--secondary-text-color); text-transform: uppercase; letter-spacing: .04em; }
+        .g-month { padding: 12px 12px 6px; font-size: var(--ca-fs-xs); font-weight: 600; color: var(--ca-sub, var(--secondary-text-color)); text-transform: uppercase; letter-spacing: .04em; }
         .g-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 3px; padding: 0 3px; }
-        .g-tile { position: relative; aspect-ratio: 1; border: none; padding: 0; overflow: hidden; cursor: pointer; background: rgba(127,127,127,.15); color: var(--secondary-text-color); }
+        .g-tile { position: relative; aspect-ratio: 1; border: none; padding: 0; overflow: hidden; cursor: pointer; background: rgba(127,127,127,.15); color: var(--ca-sub, var(--secondary-text-color)); }
         .g-tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
         .g-tile .g-badge { position: absolute; left: 4px; bottom: 4px; display: flex; align-items: center; gap: 2px; padding: 1px 6px; border-radius: var(--ca-r-sm);
           background: rgba(0,0,0,.55); color: #fff; font-size: var(--ca-fs-xs); }
@@ -18558,9 +18598,9 @@ class ChatAssistantMessenger extends HTMLElement {
         .g-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.12)); }
         .g-row .g-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; cursor: pointer; }
         .g-row .g-name { font-size: var(--ca-fs-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .g-row .g-meta, .g-row .g-snip { font-size: var(--ca-fs-xs); color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .g-row .g-url { font-size: var(--ca-fs-xs); color: var(--primary-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .g-ico { flex: none; width: 44px; height: 44px; border-radius: var(--ca-r-sm); display: flex; align-items: center; justify-content: center; background: rgba(127,127,127,.15); color: var(--primary-color); }
+        .g-row .g-meta, .g-row .g-snip { font-size: var(--ca-fs-xs); color: var(--ca-sub, var(--secondary-text-color)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .g-row .g-url { font-size: var(--ca-fs-xs); color: var(--ca-primary-text, var(--primary-color)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .g-ico { flex: none; width: 44px; height: 44px; border-radius: var(--ca-r-sm); display: flex; align-items: center; justify-content: center; background: rgba(127,127,127,.15); color: var(--ca-primary-text, var(--primary-color)); }
         .g-more { display: block; margin: 12px auto; padding: 8px 16px; min-height: 40px; border: 1px solid var(--divider-color, rgba(127,127,127,.35)); border-radius: var(--ca-r-lg);
           background: none; color: var(--primary-text-color); font: inherit; font-size: var(--ca-fs-sm); cursor: pointer; }
         .g-viewer { position: absolute; inset: 0; z-index: 7; display: flex; flex-direction: column; background: #000; color: #fff; touch-action: pan-y; }
@@ -18579,20 +18619,20 @@ class ChatAssistantMessenger extends HTMLElement {
         .archive-panel { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; background: var(--card-background-color, #1c1c1c); }
         .archive-panel[hidden] { display: none !important; }
         .arch-body { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 12px; }
-        .arch-stats { font-size: var(--ca-fs-xs); color: var(--secondary-text-color); padding: 8px 10px; border-radius: var(--ca-r-sm); background: rgba(127,127,127,.12); }
+        .arch-stats { font-size: var(--ca-fs-xs); color: var(--ca-sub, var(--secondary-text-color)); padding: 8px 10px; border-radius: var(--ca-r-sm); background: rgba(127,127,127,.12); }
         .arch-card { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: var(--ca-r-md); border: 1px solid var(--divider-color, rgba(127,127,127,.22)); }
         .arch-sec-title { font-size: var(--ca-fs-sm); font-weight: 600; }
-        .arch-hint { font-size: var(--ca-fs-xs); color: var(--secondary-text-color); line-height: 1.4; }
+        .arch-hint { font-size: var(--ca-fs-xs); color: var(--ca-sub, var(--secondary-text-color)); line-height: 1.4; }
         .arch-row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
         .arch-col { flex-direction: column; align-items: stretch; }
         .arch-q, .arch-import-name { flex: 1; min-width: 160px; min-height: 38px; padding: 6px 10px; border-radius: var(--ca-r-sm); border: 1px solid var(--divider-color, rgba(127,127,127,.35)); background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color); font: inherit; font-size: var(--ca-fs-sm); }
         .arch-file { flex: 1; min-width: 0; font-size: var(--ca-fs-xs); color: var(--primary-text-color); }
-        .arch-btn-pri { min-height: 38px; padding: 6px 14px; border: none; border-radius: var(--ca-r-sm); background: var(--primary-color); color: var(--text-primary-color, #fff); font: inherit; font-size: var(--ca-fs-sm); font-weight: 600; cursor: pointer; }
+        .arch-btn-pri { min-height: 38px; padding: 6px 14px; border: none; border-radius: var(--ca-r-sm); background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff); font: inherit; font-size: var(--ca-fs-sm); font-weight: 600; cursor: pointer; }
         .arch-btn-pri:disabled { opacity: .6; cursor: default; }
         .arch-results, .arch-chats { display: flex; flex-direction: column; gap: 4px; }
         .arch-hit, .arch-chat { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: var(--ca-r-sm); cursor: pointer; border: 1px solid transparent; }
         .arch-hit:hover, .arch-chat:hover { background: rgba(127,127,127,.14); border-color: var(--divider-color, rgba(127,127,127,.25)); }
-        .arch-meta { display: flex; justify-content: space-between; gap: 8px; font-size: var(--ca-fs-xs); color: var(--secondary-text-color); }
+        .arch-meta { display: flex; justify-content: space-between; gap: 8px; font-size: var(--ca-fs-xs); color: var(--ca-sub, var(--secondary-text-color)); }
         .arch-meta strong { color: var(--primary-text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .arch-snip { font-size: var(--ca-fs-sm); color: var(--primary-text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       </style>
@@ -18981,9 +19021,9 @@ class ChatAssistantMessenger extends HTMLElement {
       const unread = c.unread || 0;
       const prefix = c.last_out ? caT('Du: ') : '';
       return `
-        <div class="chat ${active ? 'active' : ''} ${reading ? 'reading' : ''}" data-module="${caEscape(c.module)}" data-id="${caEscape(c.id)}" role="button" tabindex="0">
-          <div class="avatar" style="background:${caMsgAvatarColor(c.name)}">${caEscape(caMsgInitials(c.name))}${this._moduleBadge(c.module)}</div>
-          <div class="chat-main">
+        <div class="chat ${active ? 'active' : ''} ${reading ? 'reading' : ''}" data-module="${caEscape(c.module)}" data-id="${caEscape(c.id)}">
+          <div class="avatar" aria-hidden="true" style="background:${caMsgAvatarColor(c.name)}">${caEscape(caMsgInitials(c.name))}${this._moduleBadge(c.module)}</div>
+          <div class="chat-main" role="button" tabindex="0">
             <div class="row">
               <span class="name">${c.pinned ? '<ha-icon class="ca-i" icon="mdi:pin"></ha-icon> ' : ''}${caEscape(c.name || caT('Unbekannt'))}${c.muted ? ' <ha-icon class="ca-i" icon="mdi:bell-off-outline"></ha-icon>' : ''}</span>
               <span class="time ${unread && !c.muted ? 'unread' : ''}">${caEscape(caMsgTime(c.last_ts, true))}</span>
@@ -19213,7 +19253,7 @@ class ChatAssistantMessenger extends HTMLElement {
         </a>` : '';
     return `
         <div class="msg ${m.out ? 'out' : ''}" data-id="${caEscape(String(m.id))}">
-          ${showSender && !m.out && m.sender ? `<div class="sender" style="color:${caMsgAvatarColor(m.sender)}">${caEscape(m.sender)}</div>` : ''}
+          ${showSender && !m.out && m.sender ? `<div class="sender" style="color:color-mix(in srgb, ${caMsgAvatarColor(m.sender)} 70%, var(--primary-text-color))">${caEscape(m.sender)}</div>` : ''}
           ${quote}
           ${media}
           ${m.text ? `<span>${caMsgFormatText(m.text, m.links)}</span>` : ''}
