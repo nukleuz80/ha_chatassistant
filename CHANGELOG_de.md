@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.62.0] - 2026-12-07
+
+### 🧪 Release-Kandidat
+* Dieser Stand ist der Release-Kandidat für die Marktreife. Er läuft jetzt eine Woche in einem echten Home Assistant; tauchen keine Fehler auf, wird er ohne weitere Änderungen zur stabilen Version.
+* Bis dahin erscheint er als Beta (Pre-release) im Marketplace. Neue Funktionen kommen in dieser Woche nicht dazu, nur Fehlerbehebungen.
+
+---
+
 ## [2.61.19] - 2026-12-07
 
 ### 🗺️ Plan für den Umbau im Januar

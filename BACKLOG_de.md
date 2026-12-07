@@ -243,7 +243,7 @@ Ziel: bis 31.12.2026 marktreif (Feature-Freeze, nur Fixes/Politur/Doku), ab 2027
 | D13 | **P2 – Doku** | KW52 | **Wiki aktualisieren** | Messenger, Protokolle, Freunde, Festnetz, Türklingel auf Stand v2.6x | ✅ Erledigt `v2.61.16` |
 | D14 | **P2 – Doku** | KW52 | **Screenshots & GIFs** | Hell/dunkel, Handy/Tablet; Videos nur nach Rückfrage | ✅ Erledigt `v2.61.17` |
 | D16 | **P2 – Plan** | KW52 | **A0: Modulzuschnitt festlegen** | Zuschnitt für den Umbau (Plan Abschnitt 5) als Dokument | ✅ Erledigt `v2.61.19` |
-| D17 | **P1 – Release** | KW53 | **Release-Kandidat** | RC taggen, eine Woche im echten HA beobachten | 🟡 Geplant |
+| D17 | **P1 – Release** | KW53 | **Release-Kandidat** | RC taggen, eine Woche im echten HA beobachten | 🔵 Beobachtung bis 14.12. (`v2.62.0`) |
 | D18 | **P1 – Marketing** | KW53 | **Marketing-Paket** | Kurztext, Feature-Liste, „lokal statt Cloud“, Zielorte (Forum, Reddit, simon42, YouTube) | 🟡 Geplant |
 | D19 | **P2 – Plan** | KW53 | **Jahresrückblick & Januar-Plan** | Offenes in den Januar-Plan übernehmen | 🟡 Geplant |
 | R1 | **P1 – Recherche** | KW51 | **Recherche WhatsApp** | Funktionsliste aus Blog/Hilfe 2024–2026: können wir / Gateway kann / geht nicht | 🟡 Geplant |

@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.62.0] - 2026-12-07
+
+### 🧪 Release candidate
+* This version is the release candidate for market readiness. It now runs for a week in a real Home Assistant; if no bugs show up, it becomes the stable version without further changes.
+* Until then it shows up as a beta (pre-release) in the Marketplace. No new features this week, only bug fixes.
+
+---
+
 ## [2.61.19] - 2026-12-07
 
 ### 🗺️ Plan for the January rebuild
