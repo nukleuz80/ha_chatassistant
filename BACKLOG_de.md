@@ -233,7 +233,7 @@ Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-F
 | D1 | **P1 – Test** | KW50 | **Rote Alttests reparieren** | test_live_archive, privacy_v3, mutes_conf, presence reparieren oder begründet entfernen | ✅ Erledigt (06.12.: Testfehler, alle 127 grün) |
 | D1b | **P2 – Test** | KW50 | **Node-Test Chat-E2EE reparieren** | tests/test_chat_e2ee.js erwartet alten _chatDrawerHtml-Aufbau; reparieren oder begründet entfernen | ✅ Erledigt (06.12.: Titel seit v2.51.1 anders, Node-Tests laufen jetzt mit pytest) |
 | D2 | **P1 – Fix** | KW50 | **Offene Review-Befunde schließen** | CGNAT-Pufferung, zeitlich begrenzte TURN-Zugangsdaten, remote_provider prüfen | ✅ Erledigt `v2.61.4` (alte Befunde halten; Lücke: abgeholte Signale ungeprüft) |
-| D3 | **P1 – Test** | KW50 | **Gerätetest-Runde** | Android/iPhone-App, Firefox, Wandtablet: Anruf, Konferenz, Messenger, Transkription; Befunde als Zeilen | 🟡 Geplant |
+| D3 | **P1 – Test** | KW50 | **Gerätetest-Runde** | Android/iPhone-App, Firefox, Wandtablet: Anruf, Konferenz, Messenger, Transkription; Befunde als Zeilen; Liste: [`docs/GERAETETEST.md`](docs/GERAETETEST.md) | 🔵 Läuft (bis 13.12.) |
 | D4 | **P2 – Fix** | KW50 | **Log-Durchsicht echtes HA** | Eine Woche Warnungen der Integration sammeln und beheben | 🔵 Läuft bis 14.12.; erste Runde 07.12.: 2 Befunde behoben (`v2.62.1`) |
 | D4b | **P1 – Fix** | KW50 | **Konferenz-Einladung ohne Karte unsichtbar** | Gefunden bei G3: Dialoge und Hinweise der Anruf-Logik landeten auf Seiten ohne Karte im unsichtbaren Slot | ✅ Erledigt `v2.62.2` |
 | D5 | **P2 – Fix** | KW50 | **KI-Assistent vorwählen** | Protokoll-Dialog wählt den Standard-Assistenten aus den Optionen vor; tote Assistenten verständlich melden | ✅ Erledigt `v2.61.6` |
