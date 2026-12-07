@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.61.12] - 2026-12-07
+
+### ⚡ Karte schneller auf Handy und Tablet
+* **Anrufliste:** Sie zeigt zuerst die letzten 50 Anrufe, ältere kommen mit „Ältere Anrufe anzeigen“ dazu. Bei 2.000 Einträgen öffnet der Reiter auf einem langsamen Handy in unter 2 s statt in fast 10 s.
+* **Weniger Neuzeichnen:** Wenn eine andere Station online geht oder ein Anruf endet, zeichnet die Karte nur noch neu, wenn sich in der Ansicht etwas ändert. Auf der Anrufliste kostete das bisher jedes Mal mehrere Sekunden. Daten, die beim Öffnen gleichzeitig ankommen, landen in einem einzigen Neuzeichnen.
+* Datumsangaben werden schneller formatiert.
+* **Chats:** Neue Nachrichten werden unten angehängt, statt den ganzen Verlauf neu aufzubauen. Eine Sprachnachricht oder ein Video spielt jetzt weiter, wenn eine neue Nachricht oder eine Lesebestätigung eintrifft. Bisher brach die Wiedergabe dann ab.
+* Restliche deutsche Wörter in der englischen Karte übersetzt („um“ in der Anrufliste, „Du:“ in der Chatliste, Archiv-Angaben, Knopf „Text“).
+
+---
+
 ## [2.61.11] - 2026-12-07
 
 ### 🌍 Was verlässt das Haus?

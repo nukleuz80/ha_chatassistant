@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.61.11
+ * Version: 2.61.12
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.61.11';
+const CA_VERSION = '2.61.12';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -43,6 +43,19 @@ function caT(text, ...args) {
   }
   if (args.length) out = out.replace(/\{(\d+)\}/g, (m, i) => (args[i] === undefined ? m : String(args[i])));
   return out;
+}
+
+// Building an Intl.DateTimeFormat is slow; the card formats hundreds of
+// dates per render, so formatters are kept per locale and options (D9).
+const caFmtCache = new Map();
+function caFmt(options) {
+  const key = `${caLocale()}|${JSON.stringify(options)}`;
+  let fmt = caFmtCache.get(key);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat(caLocale(), options);
+    caFmtCache.set(key, fmt);
+  }
+  return fmt;
 }
 
 // Version notice between connection partners (v2.49.0); keep in step with
@@ -1017,12 +1030,12 @@ function caQuietUntil(choice, now = new Date()) {
 function caUntilLabel(ms, now = new Date()) {
   if (!ms) return caT('bis zum Ausschalten');
   const end = new Date(ms);
-  const time = end.toLocaleTimeString(caLocale(), { hour: '2-digit', minute: '2-digit' });
+  const time = caFmt({ hour: '2-digit', minute: '2-digit' }).format(end);
   const day = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const diff = Math.round((day(end) - day(now)) / 86400000);
   if (diff === 0) return caT('bis {0} Uhr', time);
   if (diff === 1) return caT('bis morgen {0} Uhr', time);
-  return caT('bis {0} {1} Uhr', end.toLocaleDateString(caLocale(), { weekday: 'short', day: '2-digit', month: '2-digit' }), time);
+  return caT('bis {0} {1} Uhr', caFmt({ weekday: 'short', day: '2-digit', month: '2-digit' }).format(end), time);
 }
 
 function safeGetStorage(key, fallback) {
@@ -7137,13 +7150,18 @@ class ChatAssistantCard extends HTMLElement {
         if (mine && mine.name) this._myLabel = mine.name;
         this._takeQuiet(mine);
         this._renderHeaderBadges();
+        const stationsKey = JSON.stringify(event.stations || []);
+        const stationsChanged = stationsKey !== this._stationsKey;
+        this._stationsKey = stationsKey;
         this._stations = (event.stations || []).filter((s) => s.station_id !== this._stationId);
         this._ensureUniqueName();
         this._stations.filter((s) => s.friend_id).forEach((s) => this._warnCriticalVersion(this._stationVersionCompat(s), s.station_id));
         // The call views do not show the station list; rebuilding them would
         // close the chat, drop a half-typed message and blank the videos.
         // The list is redrawn when the call ends (v2.11.37)
-        if (!this._call) this._updateView();
+        // Lists without stations (calls, statistics, transcripts) skip the
+        // redraw: on a phone it cost seconds per presence change (D9)
+        if (!this._call && stationsChanged && !['history', 'stats', 'transcripts'].includes(this._currentTab)) this._queueView();
         break;
 
       case 'incoming_call':
@@ -10477,8 +10495,8 @@ class ChatAssistantCard extends HTMLElement {
       if (!due) return '';
       const d = new Date(due.length <= 10 ? `${due}T00:00` : due);
       if (Number.isNaN(d.getTime())) return due;
-      const day = d.toLocaleDateString(caLocale(), { weekday: 'short', day: 'numeric', month: 'numeric' });
-      return due.length <= 10 ? day : `${day} ${d.toLocaleTimeString(caLocale(), { hour: '2-digit', minute: '2-digit' })}`;
+      const day = caFmt({ weekday: 'short', day: 'numeric', month: 'numeric' }).format(d);
+      return due.length <= 10 ? day : `${day} ${caFmt({ hour: '2-digit', minute: '2-digit' }).format(d)}`;
     };
     const prio = { low: 'niedrig', medium: 'mittel', high: 'hoch', urgent: 'dringend' };
     const catOptions = (sel) => cats.map((c) => `<option value="${caEscape(c)}" ${c === sel ? 'selected' : ''}>${caEscape(c)}</option>`).join('');
@@ -13414,7 +13432,7 @@ class ChatAssistantCard extends HTMLElement {
             <div class="indicator ${r.status === 'answered' ? '' : (r.status === 'missed' ? 'busy' : 'offline')}"></div>
             <div class="ca-row-main">
               <div class="ca-row-name"><ha-icon class="ca-i" icon="${icon}"></ha-icon> ${caEscape(r.name)}</div>
-              <div class="ca-row-sub">${caMsgDayLabel(d)} ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} · ${statusLabel[r.status] || r.status}${r.talk ? ` · ${caDuration(Math.round(r.talk))}` : ''}${r.name !== r.number && r.number ? ` · ${caEscape(r.number)}` : ''}</div>
+              <div class="ca-row-sub">${caMsgDayLabel(d)} ${caFmt({ hour: '2-digit', minute: '2-digit' }).format(d)} · ${statusLabel[r.status] || r.status}${r.talk ? ` · ${caDuration(Math.round(r.talk))}` : ''}${r.name !== r.number && r.number ? ` · ${caEscape(r.number)}` : ''}</div>
             </div>
             ${r.number ? `<div class="ca-row-actions"><button class="ca-icon-btn" data-phone-dial="${caEscape(r.number)}" ${ready ? '' : 'disabled'} title="${caT('Zurückrufen')}" aria-label="${caT('{0} anrufen', caEscape(r.name))}"><ha-icon icon="mdi:phone"></ha-icon></button></div>` : ''}
           </div>`;
@@ -13615,7 +13633,7 @@ class ChatAssistantCard extends HTMLElement {
     if (!value) return caT('noch nicht ausgelöst');
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return caT('Zeitpunkt unbekannt');
-    return date.toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'short' });
+    return caFmt({ dateStyle: 'short', timeStyle: 'short' }).format(date);
   }
 
   _automationMatchLabel(value) {
@@ -14128,7 +14146,7 @@ class ChatAssistantCard extends HTMLElement {
     } catch (err) {
       this._friendList = [];
     }
-    if (!this._call && this._currentTab === 'stations') this._updateView();
+    if (!this._call && this._currentTab === 'stations') this._queueView();
   }
 
   _roomFriendHtml(f) {
@@ -14399,7 +14417,7 @@ class ChatAssistantCard extends HTMLElement {
     const t = Number(item && item.started) || 0;
     if (!t) return '';
     const d = new Date(t > 1e12 ? t : t * 1000);
-    return `${caMsgDayLabel(d)}, ${d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+    return `${caMsgDayLabel(d)}, ${caFmt({ hour: '2-digit', minute: '2-digit' }).format(d)}`;
   }
 
   _txDuration(item) {
@@ -14450,8 +14468,12 @@ class ChatAssistantCard extends HTMLElement {
 
   _historyTabHtml() {
     const server = Boolean(this._callLog && this._callLog.enabled);
-    const list = this._historyItems().slice(0, 200);
+    // A long call log costs seconds on a phone; show it in steps (D9)
+    const all = this._historyItems();
+    const shown = Math.min(this._historyShown || 50, 1000);
+    const list = all.slice(0, shown);
     const count = list.length;
+    const more = all.length > shown;
     const title = server ? (this._callLog.everything ? caT('Anrufe im Haushalt') : caT('Deine Anrufe auf allen Geräten')) : caT('Anrufe auf diesem Gerät');
     return `
       <div class="ca-section-title"><span>${title}</span>${count && !server ? `<button class="ca-link" id="btnClearHistory">${caT('Leeren')}</button>` : ''}</div>
@@ -14460,7 +14482,7 @@ class ChatAssistantCard extends HTMLElement {
               <div class="ca-empty"><ha-icon icon="mdi:phone-clock"></ha-icon><div>${caT('Noch keine Anrufe.')}</div></div>
             ` : list.map((h) => {
               const d = new Date(h.timestamp);
-              const dateStr = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+              const dateStr = caFmt({ hour: '2-digit', minute: '2-digit' }).format(d);
               const dayStr = caMsgDayLabel(d);
               let statusLabel = caT('Angenommen');
               if (h.status === 'missed') statusLabel = caT('Verpasst');
@@ -14491,7 +14513,7 @@ class ChatAssistantCard extends HTMLElement {
                           ${this._escape(h.peerName)}
                         </div>
                         <div class="hist-when">
-                          ${dayStr} um ${dateStr} ${h.duration > 0 ? `• ${caDuration(h.duration)}` : ''}
+                          ${caT('{0} um {1}', dayStr, dateStr)} ${h.duration > 0 ? `• ${caDuration(h.duration)}` : ''}
                         </div>
                       </div>
                     </div>
@@ -14527,7 +14549,8 @@ class ChatAssistantCard extends HTMLElement {
                 </div>
               `;
             }).join('')}
-      </div>`;
+      </div>
+      ${more ? `<button class="ca-link" id="btnHistoryMore" style="display:block;margin:10px auto;">${caT('Ältere Anrufe anzeigen ({0} weitere)', Math.min(all.length - shown, 100))}</button>` : ''}`;
   }
 
   _settingsTabHtml(remoteStations) {
@@ -14853,6 +14876,7 @@ class ChatAssistantCard extends HTMLElement {
   async _loadCallLog() {
     if (!this._hass || this._callLogLoading) return;
     this._callLogLoading = true;
+    const before = this._callLogKey();
     try {
       const res = await this._hass.callWS({ type: 'chatassistant/call_log/list', station_id: this._stationId, limit: 10000 });
       this._callLog = res || { enabled: false, records: [] };
@@ -14864,7 +14888,30 @@ class ChatAssistantCard extends HTMLElement {
       this._callLogLoading = false;
     }
     if (this._currentTab === 'stats' && !this._statsAvailable()) this._currentTab = 'stations';
-    if (!this._call && ['history', 'stats', 'stations', 'phone'].includes(this._currentTab)) this._updateView();
+    // Opening a tab already drew the list; draw again only if the log changed (D9)
+    const changed = this._callLogKey() !== before;
+    if (changed && !this._call && ['history', 'stats', 'stations', 'phone'].includes(this._currentTab)) this._queueView();
+  }
+
+  // Data that arrives in the background (stations, call log, friends,
+  // transcripts) is drawn once per frame instead of once per answer (D9)
+  _queueView() {
+    if (this._viewQueued) return;
+    this._viewQueued = true;
+    requestAnimationFrame(() => {
+      this._viewQueued = false;
+      // A call may have started meanwhile; its view must not be rebuilt
+      if (!this._call) this._updateView();
+    });
+  }
+
+  _callLogKey() {
+    const log = this._callLog;
+    if (!log) return '';
+    const recs = log.records || [];
+    const first = recs[0] || {};
+    const last = recs[recs.length - 1] || {};
+    return [log.enabled, log.everything, recs.length, first.id, first.ended, first.transcript_file, last.id].join('|');
   }
 
   // The calls this browser remembered before v2.22.0 go to Home Assistant once
@@ -15051,7 +15098,7 @@ class ChatAssistantCard extends HTMLElement {
       this._txLoading = false;
       this._transcriptsLoaded = true;
     }
-    if (!this._call) this._updateView();
+    if (!this._call) this._queueView();
   }
 
   async _fetchTranscriptText(filename) {
@@ -15525,6 +15572,14 @@ class ChatAssistantCard extends HTMLElement {
             sessionStorage.removeItem('chatassistant_rejoin_conf');
           } catch (_e) {}
           this._startConference(cid);
+        };
+      }
+
+      const btnMore = this.shadowRoot.getElementById('btnHistoryMore');
+      if (btnMore) {
+        btnMore.onclick = () => {
+          this._historyShown = (this._historyShown || 50) + 100;
+          this._updateView();
         };
       }
 
@@ -16257,7 +16312,7 @@ function caMsgDayLabel(date) {
   const diff = Math.round((d0 - d1) / 86400000);
   if (diff === 0) return caT('Heute');
   if (diff === 1) return caT('Gestern');
-  return date.toLocaleDateString(caLocale(), { weekday: diff < 7 ? 'long' : undefined, day: '2-digit', month: '2-digit', year: diff > 300 ? 'numeric' : undefined });
+  return caFmt({ weekday: diff < 7 ? 'long' : undefined, day: '2-digit', month: '2-digit', year: diff > 300 ? 'numeric' : undefined }).format(date);
 }
 
 /** Call length for the history: "42 s", "3:05 Min.", "1:02:09 Std." (v2.11.19). */
@@ -16363,13 +16418,13 @@ function caDayKey(date) {
 // "Heute 18:00", "Morgen 07:00", "Fr, 5.12. 07:00"
 function caSchedLabel(ms) {
   const d = new Date(ms);
-  const time = d.toLocaleTimeString(caLocale(), { hour: '2-digit', minute: '2-digit' });
+  const time = caFmt({ hour: '2-digit', minute: '2-digit' }).format(d);
   const day = (x) => caDayKey(x);
   const today = new Date();
   const tomorrow = new Date(today.getTime() + 86400e3);
   if (day(d) === day(today)) return caT('heute {0}', time);
   if (day(d) === day(tomorrow)) return caT('morgen {0}', time);
-  return `${d.toLocaleDateString(caLocale(), { weekday: 'short', day: 'numeric', month: 'numeric' })} ${time}`;
+  return `${caFmt({ weekday: 'short', day: 'numeric', month: 'numeric' }).format(d)} ${time}`;
 }
 
 // Messenger counter (v2.23.0): {"2026-12-03": {"telegram|1": {module, chat, name, in, out}}}
@@ -16447,14 +16502,14 @@ function caCallStats(records, me, periodId, scope, nowMs = Date.now()) {
   if (!byMonth) {
     for (let i = period.days - 1; i >= 0; i -= 1) {
       const d = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate() - i);
-      buckets.push({ key: caDayKey(d), label: period.days <= 7 ? d.toLocaleDateString(caLocale(), { weekday: 'short' }) : String(d.getDate()), seconds: 0 });
+      buckets.push({ key: caDayKey(d), label: period.days <= 7 ? caFmt({ weekday: 'short' }).format(d) : String(d.getDate()), seconds: 0 });
     }
   } else {
     const first = inPeriod.length ? new Date(Math.min(...inPeriod.map((v) => v.timestamp))) : nowDate;
     const months = period.days ? 12 : Math.min(36, (nowDate.getFullYear() - first.getFullYear()) * 12 + nowDate.getMonth() - first.getMonth() + 1);
     for (let i = Math.max(1, months) - 1; i >= 0; i -= 1) {
       const d = new Date(nowDate.getFullYear(), nowDate.getMonth() - i, 1);
-      buckets.push({ key: `${d.getFullYear()}-${d.getMonth()}`, label: d.toLocaleDateString(caLocale(), { month: 'narrow' }), seconds: 0, title: d.toLocaleDateString(caLocale(), { month: 'long', year: 'numeric' }) });
+      buckets.push({ key: `${d.getFullYear()}-${d.getMonth()}`, label: caFmt({ month: 'narrow' }).format(d), seconds: 0, title: caFmt({ month: 'long', year: 'numeric' }).format(d) });
     }
   }
   const bucketOf = new Map(buckets.map((b) => [b.key, b]));
@@ -16544,11 +16599,11 @@ function caMsgTime(iso, withDate) {
   if (Number.isNaN(d.getTime())) return '';
   const now = new Date();
   if (!withDate || d.toDateString() === now.toDateString()) {
-    return d.toLocaleTimeString(caLocale(), { hour: '2-digit', minute: '2-digit' });
+    return caFmt({ hour: '2-digit', minute: '2-digit' }).format(d);
   }
   const label = caMsgDayLabel(d);
   if (label === caT('Gestern')) return label;
-  return d.toLocaleDateString(caLocale(), { day: '2-digit', month: '2-digit' });
+  return caFmt({ day: '2-digit', month: '2-digit' }).format(d);
 }
 
 function caMsgSafeUrl(url) {
@@ -16640,7 +16695,7 @@ function caMsgMonthLabel(iso) {
   if (Number.isNaN(d.getTime())) return caT('Älter');
   const now = new Date();
   if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) return caT('Dieser Monat');
-  return d.toLocaleDateString(caLocale(), { month: 'long', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' });
+  return caFmt({ month: 'long', year: d.getFullYear() === now.getFullYear() ? undefined : 'numeric' }).format(d);
 }
 
 /** All safe links of a message: preview, text entities and plain URLs, without doubles. */
@@ -17091,12 +17146,15 @@ class ChatAssistantMessenger extends HTMLElement {
       if (event.outbox) {
         const ids = Array.isArray(event.ids) ? event.ids.map(String) : null;
         if (ids || this._isOpen(event.module, event.chat_id)) {
-          let changed = false;
+          // Only the ticks change; redrawing the chat stopped playing media (D9)
           for (const m of this._messages) {
             if (!m.out || m.read || m.module !== event.module) continue;
-            if (ids ? ids.includes(String(m.id)) : m.id <= event.max_id) { m.read = true; changed = true; }
+            if (ids ? ids.includes(String(m.id)) : m.id <= event.max_id) {
+              m.read = true;
+              const meta = this.shadowRoot.querySelector(`.msg[data-id="${CSS.escape(String(m.id))}"] .meta`);
+              if (meta) meta.innerHTML = `${caEscape(caMsgTime(m.ts, false))} <span class="read">✓✓</span>`;
+            }
           }
-          if (changed) this._renderMessages(false);
         }
       } else {
         const chat = this._findChat(event.module, event.chat_id);
@@ -17123,7 +17181,25 @@ class ChatAssistantMessenger extends HTMLElement {
     if (this._messages.some((m) => String(m.id) === String(msg.id))) return;
     this._messages.push(msg);
     this._messages.sort((a, b) => this._msgSort(a) - this._msgSort(b));
-    this._renderMessages(false);
+    // The usual case, a new message at the end, is appended: a full redraw
+    // cost time on long chats and stopped a voice message being played (D9)
+    const box = this.shadowRoot.querySelector('.msgs');
+    const n = this._messages.length;
+    if (!box || this._messages[n - 1] !== msg || n < 2 || !box.querySelector('.msg')) {
+      this._renderMessages(false);
+      return;
+    }
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    const prev = this._messages[n - 2];
+    const day = msg.ts ? new Date(msg.ts).toDateString() : '';
+    const prevDay = prev.ts ? new Date(prev.ts).toDateString() : '';
+    let html = day && day !== prevDay ? `<div class="day">${caEscape(caMsgDayLabel(new Date(msg.ts)))}</div>` : '';
+    html += this._msgHtml(msg, this._open.kind === 'group');
+    box.insertAdjacentHTML('beforeend', html);
+    const el = box.lastElementChild;
+    el.querySelectorAll('img.photo, img.preview-img').forEach((img) => this._loadMedia(img));
+    if (atBottom || this._stick) box.scrollTop = box.scrollHeight;
+    this._autoTranscribe();
   }
 
   // ---- read aloud (v2.57.0) ----
@@ -18880,7 +18956,7 @@ class ChatAssistantMessenger extends HTMLElement {
       const active = this._open && this._chatKey(c.module, c.id) === this._chatKey(this._open.module, this._open.id);
       const reading = this._readingChat === this._chatKey(c.module, c.id);
       const unread = c.unread || 0;
-      const prefix = c.last_out ? 'Du: ' : '';
+      const prefix = c.last_out ? caT('Du: ') : '';
       return `
         <div class="chat ${active ? 'active' : ''} ${reading ? 'reading' : ''}" data-module="${caEscape(c.module)}" data-id="${caEscape(c.id)}" role="button" tabindex="0">
           <div class="avatar" style="background:${caMsgAvatarColor(c.name)}">${caEscape(caMsgInitials(c.name))}${this._moduleBadge(c.module)}</div>
@@ -18944,7 +19020,7 @@ class ChatAssistantMessenger extends HTMLElement {
       ]);
       const mb = ((stats.db_bytes || 0) / (1024 * 1024)).toFixed(2);
       const stateLabel = stats.enabled
-        ? caT('Live-Archivierung aktiv ({0})', stats.retention_days > 0 ? caT('{0} Tage Aufbewahrung', stats.retention_days) : 'unbegrenzt')
+        ? caT('Live-Archivierung aktiv ({0})', stats.retention_days > 0 ? caT('{0} Tage Aufbewahrung', stats.retention_days) : caT('unbegrenzt'))
         : caT('Live-Archivierung aus (in Integration → Datenschutz aktivierbar)');
       statsEl.innerHTML = `<strong>${Number(stats.total_messages || 0)}</strong> ${caT('Nachrichten in')} <strong>${Number(stats.total_chats || 0)}</strong> Chats · ${mb} MB · ${caEscape(stateLabel)}`;
       const rows = (chatRes && chatRes.chats) || [];
@@ -18952,7 +19028,7 @@ class ChatAssistantMessenger extends HTMLElement {
         const modLabel = (CA_MESSENGER_MODULES[c.module] || {}).label || c.module;
         const label = c.name || c.id;
         return `<div class="arch-chat" data-module="${caEscape(c.module)}" data-id="${caEscape(c.id)}" data-name="${caEscape(label)}" role="button" tabindex="0">
-          <div class="arch-meta"><strong>${caEscape(label)}</strong><span>${caEscape(modLabel)} · ${Number(c.count || 0)} Nachr.</span></div>
+          <div class="arch-meta"><strong>${caEscape(label)}</strong><span>${caEscape(modLabel)} · ${caT('{0} Nachr.', Number(c.count || 0))}</span></div>
           <div class="arch-snip">${caEscape(caMsgTime(c.last_ts, true))}</div>
         </div>`;
       }).join('') : `<div class="hint">${caT('Noch keine archivierten oder importierten Nachrichten.')}</div>`;
@@ -19075,6 +19151,39 @@ class ChatAssistantMessenger extends HTMLElement {
     return `<a class="file" href="#" data-media="${path}" data-name="${caEscape(file.name || 'datei')}"><ha-icon class="ca-i" icon="mdi:paperclip"></ha-icon> <span>${caEscape(name)}</span>${size ? ` <small>${caEscape(size)}</small>` : ''} <ha-icon class="ca-i" icon="mdi:download"></ha-icon></a>`;
   }
 
+  // One message bubble; shared by the full render and by appending (D9)
+  _msgHtml(m, showSender) {
+    const media = this._mediaHtml(m);
+    const quote = m.reply && m.reply.id != null ? `
+        <div class="quote" data-reply="${caEscape(String(m.reply.id))}" role="button" tabindex="0">
+          <strong>${caEscape(m.reply.sender || caT('Antwort auf'))}</strong><span>${caEscape(m.reply.text || caT('Nachricht'))}</span>
+        </div>` : '';
+    const canReply = this._open.kind !== 'channel';
+    const ticks = m.out ? (m.read ? ' <span class="read">✓✓</span>' : ' ✓') : '';
+    const link = m.link && caMsgSafeUrl(m.link.url) ? m.link : null;
+    const preview = link ? `
+        <a class="preview" href="${caEscape(link.url)}" target="_blank" rel="noopener noreferrer">
+          ${link.image ? `<img class="preview-img" alt="" loading="lazy" data-media="${caEscape(`/api/chatassistant/messenger/media/${m.module}/${m.chat_id}/${m.id}`)}">` : ''}
+          ${link.site ? `<span class="preview-site">${caEscape(link.site)}</span>` : ''}
+          ${link.title ? `<span class="preview-title">${caEscape(link.title)}</span>` : ''}
+          ${link.description ? `<span class="preview-desc">${caEscape(link.description)}</span>` : ''}
+        </a>` : '';
+    return `
+        <div class="msg ${m.out ? 'out' : ''}" data-id="${caEscape(String(m.id))}">
+          ${showSender && !m.out && m.sender ? `<div class="sender" style="color:${caMsgAvatarColor(m.sender)}">${caEscape(m.sender)}</div>` : ''}
+          ${quote}
+          ${media}
+          ${m.text ? `<span>${caMsgFormatText(m.text, m.links)}</span>` : ''}
+          ${preview}
+          <span class="meta">${caEscape(caMsgTime(m.ts, false))}${ticks}</span>
+          ${(() => {
+            const acts = (canReply ? `<button type="button" class="reply-btn" title="${caT('Antworten')}" aria-label="${caT('Antworten')}"><ha-icon icon="mdi:reply"></ha-icon></button>` : '')
+              + (!m.out && caReadDescribe(m, 0) ? `<button type="button" class="reply-btn speak-btn" title="${caT('Vorlesen')}" aria-label="${caT('Vorlesen')}"><ha-icon icon="mdi:volume-high"></ha-icon></button>` : '');
+            return acts ? `<span class="msg-acts">${acts}</span>` : '';
+          })()}
+        </div>`;
+  }
+
   _renderMessages(scrollToEnd) {
     const box = this.shadowRoot.querySelector('.msgs');
     const composer = this.shadowRoot.querySelector('.composer');
@@ -19096,35 +19205,7 @@ class ChatAssistantMessenger extends HTMLElement {
         parts.push(`<div class="day">${caEscape(caMsgDayLabel(d))}</div>`);
         lastDay = day;
       }
-      const media = this._mediaHtml(m);
-      const quote = m.reply && m.reply.id != null ? `
-          <div class="quote" data-reply="${caEscape(String(m.reply.id))}" role="button" tabindex="0">
-            <strong>${caEscape(m.reply.sender || caT('Antwort auf'))}</strong><span>${caEscape(m.reply.text || caT('Nachricht'))}</span>
-          </div>` : '';
-      const canReply = this._open.kind !== 'channel';
-      const ticks = m.out ? (m.read ? ' <span class="read">✓✓</span>' : ' ✓') : '';
-      const link = m.link && caMsgSafeUrl(m.link.url) ? m.link : null;
-      const preview = link ? `
-          <a class="preview" href="${caEscape(link.url)}" target="_blank" rel="noopener noreferrer">
-            ${link.image ? `<img class="preview-img" alt="" loading="lazy" data-media="${caEscape(`/api/chatassistant/messenger/media/${m.module}/${m.chat_id}/${m.id}`)}">` : ''}
-            ${link.site ? `<span class="preview-site">${caEscape(link.site)}</span>` : ''}
-            ${link.title ? `<span class="preview-title">${caEscape(link.title)}</span>` : ''}
-            ${link.description ? `<span class="preview-desc">${caEscape(link.description)}</span>` : ''}
-          </a>` : '';
-      parts.push(`
-        <div class="msg ${m.out ? 'out' : ''}" data-id="${caEscape(String(m.id))}">
-          ${showSender && !m.out && m.sender ? `<div class="sender" style="color:${caMsgAvatarColor(m.sender)}">${caEscape(m.sender)}</div>` : ''}
-          ${quote}
-          ${media}
-          ${m.text ? `<span>${caMsgFormatText(m.text, m.links)}</span>` : ''}
-          ${preview}
-          <span class="meta">${caEscape(caMsgTime(m.ts, false))}${ticks}</span>
-          ${(() => {
-            const acts = (canReply ? `<button type="button" class="reply-btn" title="${caT('Antworten')}" aria-label="${caT('Antworten')}"><ha-icon icon="mdi:reply"></ha-icon></button>` : '')
-              + (!m.out && caReadDescribe(m, 0) ? `<button type="button" class="reply-btn speak-btn" title="${caT('Vorlesen')}" aria-label="${caT('Vorlesen')}"><ha-icon icon="mdi:volume-high"></ha-icon></button>` : '');
-            return acts ? `<span class="msg-acts">${acts}</span>` : '';
-          })()}
-        </div>`);
+      parts.push(this._msgHtml(m, showSender));
     }
     box.innerHTML = parts.join('') || `<div class="empty">${caT('Noch keine Nachrichten.')}</div>`;
     box.querySelectorAll('img.photo, img.preview-img').forEach((img) => this._loadMedia(img));
@@ -19151,7 +19232,7 @@ class ChatAssistantMessenger extends HTMLElement {
     if (this._trErrors[key]) {
       return `<div class="transcript error"><ha-icon class="ca-i" icon="mdi:text-box-outline"></ha-icon> ${caT('Abschreiben nicht möglich')} <button type="button" class="tr-btn" title="${caT('Nochmal versuchen')}" aria-label="${caT('Nochmal versuchen')}"><ha-icon icon="mdi:refresh"></ha-icon></button></div>`;
     }
-    return '<button type="button" class="tr-btn" title="In Text umwandeln"><ha-icon icon="mdi:text-box-outline"></ha-icon> Text</button>';
+    return `<button type="button" class="tr-btn" title="${caT('In Text umwandeln')}"><ha-icon icon="mdi:text-box-outline"></ha-icon> ${caT('Text')}</button>`;
   }
 
   _updateTranscript(m) {
@@ -19332,6 +19413,12 @@ caScheduleGlobalDoorbellRuntime();
 function caEnTexts() {
   return {
     'verschlüsselter Chat': 'encrypted chat',
+    '{0} Nachr.': '{0} msgs',
+    'unbegrenzt': 'unlimited',
+    'Du: ': 'You: ',
+    'In Text umwandeln': 'Convert to text',
+    '{0} um {1}': '{0} at {1}',
+    'Ältere Anrufe anzeigen ({0} weitere)': 'Show older calls ({0} more)',
     'Medien im Anruf-Chat': 'media in the call chat',
     'Gäste in der Hauskonferenz': 'guests in the house conference',
     'Chat und Untertitel für Gäste': 'chat and captions for guests',

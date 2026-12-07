@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.61.12] - 2026-12-07
+
+### ⚡ Faster card on phones and tablets
+* **Call list:** It shows the last 50 calls first; older ones come with "Show older calls". With 2,000 entries the tab opens in under 2 s on a slow phone instead of almost 10 s.
+* **Less redrawing:** When another station goes online or a call ends, the card only redraws if something in the view changes. On the call list this used to cost several seconds every time. Data that arrives together on opening is drawn once.
+* Dates are formatted faster.
+* **Chats:** New messages are appended at the bottom instead of rebuilding the whole conversation. A voice message or video now keeps playing when a new message or a read receipt arrives; before, playback stopped.
+* Remaining German words in the English card translated ("um" in the call list, "Du:" in the chat list, archive details, the "Text" button).
+
+---
+
 ## [2.61.11] - 2026-12-07
 
 ### 🌍 What leaves your home?
