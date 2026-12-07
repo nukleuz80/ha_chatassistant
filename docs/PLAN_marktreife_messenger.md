@@ -53,39 +53,15 @@ Leitlinien:
 
 ## 3. Erste Gap-Analyse mit Einschätzung
 
-Aufwand: **S** = eine Sitzung, **M** = 2–3 Sitzungen, **L** = mehr als 3.
-Machbarkeit: was das lokale Gateway heute kann. Bei WAHA hängt das von der Engine ab (WEBJS, NOWEB, GOWS). Das wird in der Recherche (Abschnitt 4) verifiziert.
+Die vorläufige, quellenbasierte Matrix und die noch offenen Nachweise stehen in
+[MESSENGER_FEATURES.md](MESSENGER_FEATURES.md). Sie unterscheidet den Stand
+von ChatAssistant von dokumentierten Gateway-Funktionen und offenen Prüfungen.
+Die bisherige Tabelle mit pauschalen Gateway-Häkchen wurde entfernt.
 
-| # | Funktion | WA (WAHA) | TG (Telethon) | Signal (cli) | Discord | Matrix | Aufwand | Prio | Begründung |
-| :- | :--- | :-: | :-: | :-: | :-: | :-: | :-: | :-: | :--- |
-| F1 | Reaktionen anzeigen + setzen | ✅ | ✅ | ✅ | ✅ | ✅ | M | **P1** | täglich genutzt, alle Gateways können es |
-| F2 | „schreibt …“ + online-Status | ✅ | ✅ | ✅ | ✅ | ✅ | M | **P1** | fühlt sich „lebendig“ an, nur Ereignisse durchreichen |
-| F3 | Bearbeiten (Anzeige „bearbeitet“, selbst bearbeiten) | ✅ | ✅ | ✅ | ✅ | ✅ | M | **P1** | Standard seit 2023 |
-| F4 | Für alle löschen + gelöschte anzeigen | ✅ | ✅ | ✅ | ✅ | ✅ | S–M | **P1** | |
-| F5 | Weiterleiten (auch zwischen Messengern) | ✅ | ✅ | ✅ | ✅ | ✅ | M | **P1** | messengerübergreifend = Alleinstellungsmerkmal |
-| F6 | Globale Suche über alle Chats + Messenger, Treffer markiert, Reiter Nachrichten/Medien/Links/Dokumente | teilw. | ✅ | lokal | ✅ | ✅ | L | **P1** | Jans Kernwunsch, baut auf Archiv + `async_search` auf |
-| F7 | Chat-Info-Seite mit Reitern (Info, Medien, Dokumente, Links, Mitglieder) | ✅ | ✅ | ✅ | ✅ | ✅ | M | **P1** | bündelt vorhandene Galerie, wie WhatsApp |
-| F8 | Emoji-Auswahl im Eingabefeld | – | – | – | – | – | S | **P2** | rein Karte |
-| F9 | @Erwähnungen in Gruppen | ✅ | ✅ | ✅ | ✅ | ✅ | M | **P2** | |
-| F10 | Entwürfe pro Chat behalten | – | – | – | – | – | S | **P2** | rein Karte (localStorage) |
-| F11 | Chatliste filtern (Ungelesen, Gruppen, Favoriten) | – | – | – | – | – | S | **P2** | rein Karte |
-| F12 | Markierte Nachrichten (Stern) | ✅ | (lokal) | (lokal) | (lokal) | (lokal) | M | **P2** | lokal speicherbar, wo das Netz es nicht kennt |
-| F13 | Linkvorschau beim Senden und Empfangen | ✅ | ✅ | ✅ | ✅ | ✅ | M | **P2** | Datenschutz: Vorschau lokal abrufen, abschaltbar |
-| F14 | Standort senden/anzeigen (Karte, HA-Zonen) | ✅ | ✅ | ❌ | ❌ | ✅ | M | **P2** | HA-Bezug: „Ich bin zu Hause“ |
-| F15 | Kontakt teilen (vCard, aus Telefonbuch) | ✅ | ✅ | ✅ | ❌ | ❌ | S–M | **P3** | Telefonbuch gibt es schon |
-| F16 | Umfragen erstellen/abstimmen | ✅ (GOWS) | ✅ | ✅ | ✅ | ✅ | L | **P3** | |
-| F17 | Sticker/GIF senden | ✅ | ✅ | ✅ | ✅ | ✅ | M | **P3** | |
-| F18 | Gruppen verwalten | ✅ | ✅ | ✅ | teilw. | ✅ | L | **P3** | |
-| F19 | Mehrfachauswahl (löschen, weiterleiten, kopieren) | – | – | – | – | – | M | **P3** | rein Karte, braucht F4/F5 |
-| F20 | Selbstlöschend / einmal ansehen | ✅ | ✅ | ✅ | ❌ | ❌ | M | **P4** | |
-| F21 | Status/Stories, Kanäle | teilw. | ✅ | ✅ | ❌ | ❌ | L | **P4** | wenig Nutzen im Smart Home |
-| F22 | Member-Tags, Ereignisse in Gruppen | teilw. | – | – | ✅ | – | M | **P4** | WhatsApp-Neuheit Jan. 2026 |
-| F23 | Anrufe über Messenger | ❌ | teilw. | ❌ | ❌ | teilw. | L+ | **P4** | lokal kaum machbar; eigene Anrufe vorhanden |
-
-Was ChatAssistant **besser** kann als die Messenger-Apps und im Marketing nach vorne gehört:
+Mögliche Schwerpunkte für die Positionierung (keine belegten Alleinstellungsmerkmale):
 
 - alle Messenger in **einer** Oberfläche, im eigenen HA
-- Weiterleiten zwischen Messengern (F5)
+- geplantes Weiterleiten zwischen Messengern (F5; noch nicht umgesetzt)
 - Sprachnachrichten lokal abschreiben, KI-Auswertung, Protokoll → Brainstorm
 - Echo vorlesen, Merken in To-do/Brainstorm, Türklingel, Hauskonferenz, Festnetz
 - lokales Archiv mit Suche, unabhängig vom Telefon

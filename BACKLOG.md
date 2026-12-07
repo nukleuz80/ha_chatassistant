@@ -259,11 +259,11 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | E1f | **P2 – Architecture** | Jan 2027 | **Split websocket.py by area** | ws_calls, ws_transcripts, ws_friends, ws_settings | 🟡 Planned |
 | E1g | **P3 – Architecture** | Jan 2027 | **Split config_flow** | Options steps by area, shared schemas | 🟡 Planned |
 | E1h | **P2 – Test** | Jan 2027 | **UI tests in repo** | Chromium harness to tests/ui, Node tests for card logic | 🟡 Planned |
-| F1 | **P1 – Messenger** | 2027 · E2 | **Reactions** | Show and set emoji reactions (all gateways) | 🟡 Planned |
+| F1 | **P1 – Messenger** | 2027 · E2 | **Reactions** | Show and set emoji reactions where supported by the gateway | 🟡 Planned |
 | F2 | **P1 – Messenger** | 2027 · E2 | **Typing & online** | Typing indicator and online/last seen | 🟡 Planned |
 | F3 | **P1 – Messenger** | 2027 · E2 | **Edit** | Show “edited”, edit own messages | 🟡 Planned |
 | F4 | **P1 – Messenger** | 2027 · E2 | **Delete for everyone** | Delete for all + show deleted messages | 🟡 Planned |
-| F5 | **P1 – Messenger** | 2027 · E2 | **Forward** | Also across messengers (unique selling point) | 🟡 Planned |
+| F5 | **P1 – Messenger** | 2027 · E2 | **Forward** | Native where supported; across messengers as a new send | 🟡 Planned |
 | F6 | **P1 – Messenger** | 2027 · E3 | **Global search** | Across all chats and messengers, tabs messages/media/links/documents, term highlighted, jump to position | 🟡 Planned |
 | F7 | **P1 – Messenger** | 2027 · E3 | **Chat info page** | Tabs info, media, documents, links, members; mute, pin | 🟡 Planned |
 | F8 | **P2 – Messenger** | 2027 · E4 | **Emoji picker** | Emoji picker in the composer | 🟡 Planned |
@@ -274,7 +274,7 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | F13 | **P2 – Messenger** | 2027 · E4 | **Link preview** | On send/receive, fetched locally, can be turned off | 🟡 Planned |
 | F14 | **P2 – Messenger** | 2027 · E5 | **Location** | Send/show, HA zones (“I’m home”) | 🟡 Planned |
 | F15 | **P3 – Messenger** | 2027 · E5 | **Share contact** | vCard from the phonebook | 🟡 Planned |
-| F16 | **P3 – Messenger** | 2027 · E5 | **Polls** | Create and vote (WAHA GOWS, TG, Signal, Discord, Matrix) | 🟡 Planned |
+| F16 | **P3 – Messenger** | 2027 · E5 | **Polls** | Create and vote where supported; Discord apps cannot vote | 🟡 Planned |
 | F17 | **P3 – Messenger** | 2027 · E5 | **Stickers & GIFs** | Send, not only display | 🟡 Planned |
 | F18 | **P3 – Messenger** | 2027 · E6 | **Manage groups** | Members, admin, description | 🟡 Planned |
 | F19 | **P3 – Messenger** | 2027 · E6 | **Multi-select** | Delete/forward/copy several messages | 🟡 Planned |

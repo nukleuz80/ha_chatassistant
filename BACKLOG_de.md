@@ -265,11 +265,11 @@ Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-F
 | E1f | **P2 – Architektur** | Jan 27 | **websocket.py nach Bereichen** | ws_calls, ws_transcripts, ws_friends, ws_settings | 🟡 Geplant |
 | E1g | **P3 – Architektur** | Jan 27 | **config_flow aufteilen** | Optionsschritte nach Bereichen, gemeinsame Schemas | 🟡 Geplant |
 | E1h | **P2 – Test** | Jan 27 | **UI-Tests ins Repo** | Chromium-Testaufbau nach tests/ui, Node-Tests für Kartenlogik | 🟡 Geplant |
-| F1 | **P1 – Messenger** | 2027 · E2 | **Reaktionen** | Emoji-Reaktionen anzeigen und setzen (alle Gateways) | 🟡 Geplant |
+| F1 | **P1 – Messenger** | 2027 · E2 | **Reaktionen** | Emoji-Reaktionen anzeigen und setzen, soweit das jeweilige Gateway unterstützt | 🟡 Geplant |
 | F2 | **P1 – Messenger** | 2027 · E2 | **„schreibt …“ & online** | Tipp-Anzeige und online/zuletzt online durchreichen | 🟡 Geplant |
 | F3 | **P1 – Messenger** | 2027 · E2 | **Bearbeiten** | „bearbeitet“ anzeigen, eigene Nachrichten bearbeiten | 🟡 Geplant |
 | F4 | **P1 – Messenger** | 2027 · E2 | **Für alle löschen** | Löschen für alle + gelöschte Nachrichten anzeigen | 🟡 Geplant |
-| F5 | **P1 – Messenger** | 2027 · E2 | **Weiterleiten** | Auch zwischen Messengern (Alleinstellungsmerkmal) | 🟡 Geplant |
+| F5 | **P1 – Messenger** | 2027 · E2 | **Weiterleiten** | Nativ, soweit unterstützt; zwischen Messengern als neues Senden | 🟡 Geplant |
 | F6 | **P1 – Messenger** | 2027 · E3 | **Globale Suche** | Über alle Chats und Messenger, Reiter Nachrichten/Medien/Links/Dokumente, Suchwort markiert, Sprung zur Stelle | 🟡 Geplant |
 | F7 | **P1 – Messenger** | 2027 · E3 | **Chat-Info-Seite** | Reiter Info, Medien, Dokumente, Links, Mitglieder; Stummschalten, Anpinnen | 🟡 Geplant |
 | F8 | **P2 – Messenger** | 2027 · E4 | **Emoji-Auswahl** | Emoji-Picker im Eingabefeld | 🟡 Geplant |
@@ -280,7 +280,7 @@ Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-F
 | F13 | **P2 – Messenger** | 2027 · E4 | **Linkvorschau** | Beim Senden/Empfangen, lokal abgerufen, abschaltbar | 🟡 Geplant |
 | F14 | **P2 – Messenger** | 2027 · E5 | **Standort** | Senden/anzeigen, HA-Zonen („bin zu Hause“) | 🟡 Geplant |
 | F15 | **P3 – Messenger** | 2027 · E5 | **Kontakt teilen** | vCard aus dem Telefonbuch | 🟡 Geplant |
-| F16 | **P3 – Messenger** | 2027 · E5 | **Umfragen** | Erstellen und abstimmen (WAHA GOWS, TG, Signal, Discord, Matrix) | 🟡 Geplant |
+| F16 | **P3 – Messenger** | 2027 · E5 | **Umfragen** | Erstellen/abstimmen, soweit unterstützt; Discord-Apps dürfen nicht abstimmen | 🟡 Geplant |
 | F17 | **P3 – Messenger** | 2027 · E5 | **Sticker & GIF** | Senden, nicht nur anzeigen | 🟡 Geplant |
 | F18 | **P3 – Messenger** | 2027 · E6 | **Gruppen verwalten** | Mitglieder, Admin, Beschreibung | 🟡 Geplant |
 | F19 | **P3 – Messenger** | 2027 · E6 | **Mehrfachauswahl** | Mehrere Nachrichten löschen/weiterleiten/kopieren | 🟡 Geplant |
