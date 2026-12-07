@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.62.2] - 2026-12-07
+
+### 🐛 Fehlerbehebung
+* **Konferenz-Einladung auf allen HA-Seiten:** Mit „Türklingel auf allen HA-Seiten“ klingelte eine Einladung zur Hauskonferenz auch auf Seiten ohne ChatAssistant-Karte, der Dialog zum Beitreten blieb aber unsichtbar. Dasselbe galt für Hinweise wie „Schnellantwort gesendet“. Beides erscheint jetzt auf jeder Seite.
+
+---
+
 ## [2.62.1] - 2026-12-07
 
 ### 🐛 Fehlerbehebungen aus der Log-Durchsicht (D4)

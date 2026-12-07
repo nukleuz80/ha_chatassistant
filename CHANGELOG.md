@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.62.2] - 2026-12-07
+
+### 🐛 Fix
+* **Conference invitation on all HA pages:** with "Doorbell on all HA pages" turned on, an invitation to the house conference rang on pages without a ChatAssistant card, but the dialog to join stayed invisible. The same was true for notices such as "Quick reply sent". Both now show on every page.
+
+---
+
 ## [2.62.1] - 2026-12-07
 
 ### 🐛 Fixes from the log review (D4)
