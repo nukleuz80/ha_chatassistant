@@ -282,6 +282,7 @@ Goal: market-ready by 12/31/2026 (feature freeze: fixes, polish, docs only), fro
 | G2 | **P2 – Calls** | 2027 | **Reachable: one tab takes over** | navigator.locks + BroadcastChannel against double ringing in several tabs; browser notification and tab title in the background | 🟡 Planned |
 | G3 | **P2 – Calls** | 2027 | **Ringing overlay like the doorbell** | Ring card in the dock (_renderRing) for call/landline/room, small card top right (default, Jan 12/07), full screen selectable per device, quick replies, Esc minimises, HA person picture as avatar (can be turned off per device); engine dialogs/toasts visible on pages without a card (conference invite) | 🔵 Done on branch feature/g3-klingelkarte (12/07, test HA green), ships after RC sign-off 12/14 |
 | G4 | **P3 – Calls** | 2027 | **Reachable: messages, lightweight** | New messages as toast (optional, off by default), setting per device only (Jan 12/07), admin switch, only signalling without a card | 🟡 Planned |
+| D19 | **P2 – Polish** | KW51 | **Settings in tabs** | Idea 12/07: card settings in tabs Device / Calls & sound / Friends & remote / Privacy (pill tabs, arrow keys, remembered per device), admin button “Integration settings” | 🔵 Done on branch feature/g3-klingelkarte (12/07, checked in test HA), ships with G3 after 12/14 |
 
 ---
 

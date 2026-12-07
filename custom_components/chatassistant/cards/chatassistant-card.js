@@ -1094,6 +1094,8 @@ function caGlobalDoorbellEnabled(stationId = caExistingStationId()) {
   return Boolean(stationId && safeGetStorage(`${CA_GLOBAL_DOORBELL_KEY}${stationId}`, '') === '1');
 }
 
+const CA_SETTINGS_TAB_KEY = 'chatassistant_settings_tab';
+
 // G3: how an incoming call rings on a page without a ChatAssistant card,
 // per device: small card top right (default) or full screen
 const CA_RING_STYLE_KEY = 'chatassistant_ring_style';
@@ -13093,6 +13095,17 @@ class ChatAssistantCard extends HTMLElement {
             font-size: 0.85rem;
           }
           .ca-search:focus { outline: none; box-shadow: var(--ca-focus); }
+          .ca-subtabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
+          .ca-subtab { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--ca-border); background: var(--ca-surface-1); color: var(--ca-subtext); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; --mdc-icon-size: 18px; }
+          .ca-subtab:hover { color: var(--ca-text); }
+          .ca-subtab.active { background: var(--ca-primary-fill, var(--ca-primary)); border-color: transparent; color: var(--text-primary-color, #fff); }
+          .ca-subtab:focus-visible { outline: 2px solid var(--ca-primary); outline-offset: 2px; }
+          @media (max-width: 480px) {
+            .ca-subtabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -4px 12px; padding: 0 4px; }
+            .ca-subtabs::-webkit-scrollbar { display: none; }
+            .ca-subtab { flex-shrink: 0; }
+          }
+          .ca-set-panel > .ca-section-title:first-child { margin-top: 0; }
           .ca-set-group { border-radius: var(--ca-r-md); background: var(--ca-surface-1); border: 1px solid var(--ca-border); overflow: hidden; }
           .ca-set-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; min-height: 44px; }
           .ca-set-row + .ca-set-row { border-top: 1px solid var(--ca-border); }
@@ -14825,10 +14838,24 @@ class ChatAssistantCard extends HTMLElement {
       ${more ? `<button class="ca-link" id="btnHistoryMore" style="display:block;margin:10px auto;">${caT('Ältere Anrufe anzeigen ({0} weitere)', Math.min(all.length - shown, 100))}</button>` : ''}`;
   }
 
+  // Settings in sub-tabs (07.12.2026): all panels are rendered, the tab bar
+  // only shows one, so every button handler keeps finding its element
   _settingsTabHtml(remoteStations) {
     const remote = remoteStations[0];
+    const tabs = [
+      { id: 'device', icon: 'mdi:cellphone-cog', label: caT('Gerät') },
+      { id: 'calls', icon: 'mdi:phone-ring-outline', label: caT('Anrufe & Ton') },
+      { id: 'remote', icon: 'mdi:account-network-outline', label: caT('Freunde & Remote') },
+      { id: 'privacy', icon: 'mdi:shield-account-outline', label: caT('Datenschutz') },
+    ];
+    let cur = safeGetStorage(CA_SETTINGS_TAB_KEY, 'device');
+    if (!tabs.some((t) => t.id === cur)) cur = 'device';
+    const panel = (id, html) => `<div class="ca-set-panel" id="setPanel-${id}" role="tabpanel" aria-labelledby="setTab-${id}" ${cur === id ? '' : 'hidden'}>${html}</div>`;
     return `
-      <div class="ca-section-title"><span>${caT('Dieses Gerät')}</span></div>
+      <div class="ca-subtabs" role="tablist" aria-label="${caT('Einstellungen')}">
+        ${tabs.map((t) => `<button type="button" class="ca-subtab ${cur === t.id ? 'active' : ''}" id="setTab-${t.id}" role="tab" data-set-tab="${t.id}" aria-selected="${cur === t.id}" aria-controls="setPanel-${t.id}" tabindex="${cur === t.id ? '0' : '-1'}"><ha-icon icon="${t.icon}"></ha-icon><span>${caEscape(t.label)}</span></button>`).join('')}
+      </div>
+      ${panel('device', `
       <div class="ca-set-group">
         <div class="ca-set-row">
           <ha-icon icon="mdi:map-marker-outline"></ha-icon>
@@ -14856,15 +14883,19 @@ class ChatAssistantCard extends HTMLElement {
           <div class="ca-set-text"><div>${caT('Lautlos')}</div><small>${this._quiet ? caT('An {0} – Anrufe kommen ohne Ton an', caUntilLabel(this._quietUntil)) : caT('Aus – Anrufe klingeln, Echo sagt an, Push mit Ton')}</small></div>
           <button class="chip-btn ${this._quiet ? 'dnd-active' : ''}" id="btnQuietSettings" aria-pressed="${this._quiet}">${this._quiet ? caT('Ausschalten') : caT('Einschalten')}</button>
         </div>
+        ${this._statsBackendOn() ? `
+          <div class="ca-set-row">
+            <ha-icon icon="mdi:chart-bar"></ha-icon>
+            <div class="ca-set-text"><div>${caT('Reiter „Statistik“')}</div><small>${this._showStatsTab ? caT('Wird auf diesem Gerät angezeigt') : caT('Auf diesem Gerät ausgeblendet')}</small></div>
+            <button class="chip-btn" id="btnStatsTab" aria-pressed="${this._showStatsTab}">${this._showStatsTab ? caT('Ausblenden') : caT('Anzeigen')}</button>
+          </div>` : ''}
+      </div>`)}
+      ${panel('calls', `
+      <div class="ca-set-group">
         <div class="ca-set-row">
           <ha-icon icon="mdi:tune-vertical"></ha-icon>
           <div class="ca-set-text"><div>${caT('Mikrofon & Ton')}</div><small>${caT('Klingeltöne, Echo- und Rauschunterdrückung, Mikrofontest')}</small></div>
           <button class="chip-btn" id="btnOpenAudioModal">${caT('Öffnen')}</button>
-        </div>
-        <div class="ca-set-row">
-          <ha-icon icon="mdi:account-voice"></ha-icon>
-          <div class="ca-set-text"><div>${caT('Transkription testen')}</div><small>${caT('Sprechen oder tippen, zwischen bis zu 3 Personen wechseln und als Protokoll speichern')}</small></div>
-          <button class="chip-btn" id="btnTxTest">${caT('Öffnen')}</button>
         </div>
         <div class="ca-set-row">
           <ha-icon icon="mdi:monitor-dashboard"></ha-icon>
@@ -14882,18 +14913,12 @@ class ChatAssistantCard extends HTMLElement {
           <button class="chip-btn ${caRingPhotoEnabled() ? 'dnd-active' : ''}" id="btnRingPhoto" aria-pressed="${caRingPhotoEnabled()}">${caRingPhotoEnabled() ? caT('Ausschalten') : caT('Einschalten')}</button>
         </div>
         <div class="ca-set-row">
-          <ha-icon icon="mdi:shield-account-outline"></ha-icon>
-          <div class="ca-set-text"><div>${caT('🛡️ Datenschutz & Transparenz')}</div><small>${caT('Aktive Dienste, Speicherfristen & DSGVO-Datenexport')}</small></div>
-          <button class="chip-btn" id="btnOpenPrivacyModal">${caT('Öffnen')}</button>
+          <ha-icon icon="mdi:account-voice"></ha-icon>
+          <div class="ca-set-text"><div>${caT('Transkription testen')}</div><small>${caT('Sprechen oder tippen, zwischen bis zu 3 Personen wechseln und als Protokoll speichern')}</small></div>
+          <button class="chip-btn" id="btnTxTest">${caT('Öffnen')}</button>
         </div>
-        ${this._statsBackendOn() ? `
-          <div class="ca-set-row">
-            <ha-icon icon="mdi:chart-bar"></ha-icon>
-            <div class="ca-set-text"><div>${caT('Reiter „Statistik“')}</div><small>${this._showStatsTab ? caT('Wird auf diesem Gerät angezeigt') : caT('Auf diesem Gerät ausgeblendet')}</small></div>
-            <button class="chip-btn" id="btnStatsTab" aria-pressed="${this._showStatsTab}">${this._showStatsTab ? caT('Ausblenden') : caT('Anzeigen')}</button>
-          </div>` : ''}
-      </div>
-      <div class="ca-section-title"><span>${caT('Freunde & Remote')}</span></div>
+      </div>`)}
+      ${panel('remote', `
       <div class="ca-set-group">
         <div class="ca-set-row">
           <ha-icon icon="mdi:shield-key-outline"></ha-icon>
@@ -14913,7 +14938,21 @@ class ChatAssistantCard extends HTMLElement {
           </div>
         `}
       </div>
-      ${this._myAddressesHtml()}`;
+      ${this._myAddressesHtml()}`)}
+      ${panel('privacy', `
+      <div class="ca-set-group">
+        <div class="ca-set-row">
+          <ha-icon icon="mdi:shield-account-outline"></ha-icon>
+          <div class="ca-set-text"><div>${caT('🛡️ Datenschutz & Transparenz')}</div><small>${caT('Aktive Dienste, Speicherfristen & DSGVO-Datenexport')}</small></div>
+          <button class="chip-btn" id="btnOpenPrivacyModal">${caT('Öffnen')}</button>
+        </div>
+        ${this._hass && this._hass.user && this._hass.user.is_admin ? `
+          <div class="ca-set-row">
+            <ha-icon icon="mdi:cog-transfer-outline"></ha-icon>
+            <div class="ca-set-text"><div>${caT('Einstellungen der Integration')}</div><small>${caT('Für alle Geräte: Messenger, Festnetz, Türklingel, KI, Fernverbindung')}</small></div>
+            <button class="chip-btn" id="btnOpenIntegration">${caT('Öffnen')}</button>
+          </div>` : ''}
+      </div>`)}`;
   }
 
   // ---------- Own addresses (v2.28.0) ----------
@@ -16116,6 +16155,34 @@ class ChatAssistantCard extends HTMLElement {
         };
       }
 
+      const subtabs = [...this.shadowRoot.querySelectorAll('[data-set-tab]')];
+      const showSetTab = (id, focus = false) => {
+        safeSetStorage(CA_SETTINGS_TAB_KEY, id);
+        subtabs.forEach((b) => {
+          const on = b.dataset.setTab === id;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-selected', String(on));
+          b.tabIndex = on ? 0 : -1;
+          if (on && focus) b.focus();
+        });
+        this.shadowRoot.querySelectorAll('.ca-set-panel').forEach((pnl) => { pnl.hidden = pnl.id !== `setPanel-${id}`; });
+      };
+      subtabs.forEach((b, i) => {
+        b.onclick = () => showSetTab(b.dataset.setTab);
+        b.onkeydown = (ev) => {
+          const step = { ArrowRight: 1, ArrowLeft: -1 }[ev.key];
+          if (!step) return;
+          ev.preventDefault();
+          showSetTab(subtabs[(i + step + subtabs.length) % subtabs.length].dataset.setTab, true);
+        };
+      });
+      const btnOpenIntegration = this.shadowRoot.getElementById('btnOpenIntegration');
+      if (btnOpenIntegration) {
+        btnOpenIntegration.onclick = () => {
+          window.history.pushState(null, '', '/config/integrations/integration/chatassistant');
+          window.dispatchEvent(new Event('location-changed'));
+        };
+      }
       const btnRingPhoto = this.shadowRoot.getElementById('btnRingPhoto');
       if (btnRingPhoto) {
         btnRingPhoto.onclick = () => {
@@ -20963,6 +21030,11 @@ function caEnTexts() {
     'Abschreiben nicht möglich': 'Transcribing not possible',
     'Modulare E2EE Video- & Sprach-Gegensprechanlage mit beidseitiger Bestätigung, Live-Transkription und Chat.': 'Modular E2EE video & voice intercom with mutual consent, live transcription and chat.',
     // G3 ring card
+    'Gerät': 'Device',
+    'Anrufe & Ton': 'Calls & sound',
+    'Datenschutz': 'Privacy',
+    'Einstellungen der Integration': 'Integration settings',
+    'Für alle Geräte: Messenger, Festnetz, Türklingel, KI, Fernverbindung': 'For all devices: messengers, landline, doorbell, AI, remote connection',
     'Profilbild beim Anruf': 'Profile picture on calls',
     'An – das Bild der HA-Person des Anrufers, sonst Initialen': 'On – the caller\'s HA person picture, otherwise initials',
     'Aus – immer Initialen': 'Off – always initials',

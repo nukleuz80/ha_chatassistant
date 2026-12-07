@@ -288,6 +288,7 @@ Ziel: bis 31.12.2026 marktreif (Feature-Freeze, nur Fixes/Politur/Doku), ab 2027
 | G2 | **P2 – Anrufe** | 2027 | **Erreichbar: ein Tab übernimmt** | navigator.locks + BroadcastChannel gegen doppeltes Klingeln in mehreren Tabs; Browser-Benachrichtigung und Tab-Titel im Hintergrund | 🟡 Geplant |
 | G3 | **P2 – Anrufe** | 2027 | **Klingel-Overlay wie Türklingel** | Klingelkarte im Dock (_renderRing) für Anruf/Festnetz/Raum, kleine Karte oben rechts (Standard, Jan 07.12.), Vollbild pro Gerät wählbar, Schnellantworten, Esc verkleinert, Profilbild der HA-Person als Avatar (pro Gerät abschaltbar); Dialoge/Toasts der Engine auf Seiten ohne Karte sichtbar (Konferenz-Einladung) | 🔵 Fertig auf Zweig feature/g3-klingelkarte (07.12., Test-HA grün), kommt nach RC-Freigabe 14.12. |
 | G4 | **P3 – Anrufe** | 2027 | **Erreichbar: Nachrichten, schlank** | Neue Nachrichten als Toast (optional, Standard aus), Einstellung nur pro Gerät (Jan 07.12.), Admin-Schalter, ohne Karte nur Signalisierung laden | 🟡 Geplant |
+| D19 | **P2 – Politur** | KW51 | **Einstellungen in Reiter** | Idee 07.12.: Einstellungen der Karte in Reiter Gerät / Anrufe & Ton / Freunde & Remote / Datenschutz (Pillen-Reiter, Pfeiltasten, gemerkt pro Gerät), Admin-Knopf „Einstellungen der Integration“ | 🔵 Fertig auf Zweig feature/g3-klingelkarte (07.12., Test-HA geprüft), kommt mit G3 nach 14.12. |
 
 ---
 
