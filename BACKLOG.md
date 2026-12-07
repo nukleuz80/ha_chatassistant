@@ -225,6 +225,7 @@ Goal: market-ready by 12/31/2026 (feature freeze: fixes, polish, docs only), fro
 | D2 | **P1 – Fix** | KW50 | **Close open review findings** | CGNAT buffering, time-limited TURN credentials, validate remote_provider | ✅ Done `v2.61.4` (old findings hold; gap: polled signals unchecked) |
 | D3 | **P1 – Test** | KW50 | **Device test round** | Android/iPhone app, Firefox, wall tablet: call, conference, messenger, transcription; findings as rows | 🟡 Planned |
 | D4 | **P2 – Fix** | KW50 | **Log review on live HA** | Collect and fix a week of integration warnings | 🔵 Running until 12/14; first pass 12/7: 2 findings fixed (`v2.62.1`) |
+| D4b | **P1 – Fix** | KW50 | **Conference invite invisible without card** | Found during G3: dialogs and notices of the call engine went to a hidden slot on pages without a card | ✅ Done `v2.62.2` |
 | D5 | **P2 – Fix** | KW50 | **Preselect AI assistant** | Protocol dialog preselects the configured agent; explain dead agents clearly | ✅ Done `v2.61.6` |
 | D6 | **P1 – Polish** | KW51 | **Check setup from scratch** | Fresh install on test HA, rename/explain every unclear step | ✅ Done `v2.61.10` |
 | D6b | **P2 – Polish** | KW51 | **AI assistant in its own options step** | Picker sits under "Remote link" today; belongs with transcripts/AI (transcription or its own "AI assistant" step) | ✅ Done `v2.61.7` |

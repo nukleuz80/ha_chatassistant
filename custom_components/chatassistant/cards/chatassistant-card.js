@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.62.1
+ * Version: 2.62.2
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.62.1';
+const CA_VERSION = '2.62.2';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -5239,6 +5239,9 @@ class ChatAssistantRuntime {
     const primary = this.primaryUiCard();
     if (primary && primary.shadowRoot) return primary.shadowRoot;
     if (this.dock && this.dock.mode !== 'hidden' && this.dock.shadowRoot) return this.dock.shadowRoot;
+    // No card on this page (global runtime): the engine's own root sits in a
+    // hidden slot, so dialogs and toasts (conference invite) go to the dock
+    if (fallbackHost && typeof fallbackHost._isEngine === 'function' && fallbackHost._isEngine() && this.dock && this.dock.shadowRoot) return this.dock.shadowRoot;
     return (fallbackHost && fallbackHost.shadowRoot) || null;
   }
 
