@@ -9,7 +9,7 @@
 
 [![Open in the Marketplace](https://img.shields.io/badge/Marketplace-Open%20Repository-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Add Integration](https://img.shields.io/badge/Home%20Assistant-Add%20Integration-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.61.16-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.61.17-blue.svg?style=flat-square)](CHANGELOG.md)
 [![Privacy](https://img.shields.io/badge/GDPR-Privacy%20Policy-green.svg?style=flat-square)](PRIVACY.md)
 [![Wiki](https://img.shields.io/badge/Docs-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections)
@@ -74,12 +74,16 @@ Call the kids' room from the kitchen tablet, talk to every room at once, see the
 
 | | |
 | :---: | :---: |
-| <img src="images/ha_start_friends.png" alt="Start view: house conference, stations and friends" width="420"> | <img src="images/ha_messenger_telegram.png" alt="Messenger tab (Telegram)" width="420"> |
+| <img src="images/en/ha_start_friends.png" alt="Start view: house conference, stations and friends" width="420"> | <img src="images/en/ha_messenger_telegram.png" alt="Messenger tab (Telegram)" width="420"> |
 | <sub>Start view: house conference, stations and friends</sub> | <sub>Messenger tab (Telegram)</sub> |
-| <img src="images/ha_telefon.png" alt="Landline via FRITZ!Box" width="420"> | <img src="images/ha_statistik.png" alt="Call statistics" width="420"> |
+| <img src="images/en/ha_telefon.png" alt="Landline via FRITZ!Box" width="420"> | <img src="images/en/ha_statistik.png" alt="Call statistics" width="420"> |
 | <sub>Landline via FRITZ!Box</sub> | <sub>Call statistics</sub> |
-| <img src="images/ha_settings.png" alt="Card settings" width="420"> | <img src="images/ha_settings_audio.png" alt="Microphone, camera, speaker and ringtones" width="420"> |
+| <img src="images/en/ha_settings.png" alt="Card settings" width="420"> | <img src="images/en/ha_settings_audio.png" alt="Microphone, camera, speaker and ringtones" width="420"> |
 | <sub>Card settings</sub> | <sub>Microphone, camera, speaker and ringtones</sub> |
+| <img src="images/en/ha_mobile_light.png" alt="On a phone, light theme" width="420"> | <img src="images/en/ha_anrufe_light.png" alt="Call list, light theme" width="420"> |
+| <sub>On a phone, light theme</sub> | <sub>Call list, light theme</sub> |
+
+<sub>All pictures show sample data.</sub>
 
 ---
 

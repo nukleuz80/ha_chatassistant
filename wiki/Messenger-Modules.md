@@ -10,7 +10,7 @@ ChatAssistant brings five full messenger clients as **dedicated tabs** inside th
 ## Overview of the Five Messenger Modules
 
 <div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/ha_messenger_telegram.png" alt="Telegram Messenger Tab in Home Assistant" width="760">
+  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/ha_messenger_telegram.png" alt="Telegram Messenger Tab in Home Assistant" width="760">
 </div>
 
 | Module | Connection | Extra Add-on? | Highlights |

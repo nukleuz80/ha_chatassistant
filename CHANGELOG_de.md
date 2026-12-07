@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.61.17] - 2026-12-07
+
+### 🖼️ Neue Bilder
+* Alle Bilder in README und Wiki sind neu und zeigen nur Beispieldaten. Es gibt sie auf Deutsch und Englisch, dazu neu: die Handy-Ansicht und die Anrufliste im hellen Design.
+
+### 🐞 Behoben
+* Einige Texte der Karte kamen in der Sprache des Browsers statt in der Sprache von Home Assistant, zum Beispiel Woche/Monat/Jahr in der Statistik, die Namen der Klingeltöne, die Dauer bei „Nicht stören“ und die Startvorlagen bei den Automationen. Jetzt folgen sie der Sprache aus deinem HA-Profil, auch wenn du sie wechselst.
+
+---
+
 ## [2.61.16] - 2026-12-07
 
 ### 📖 Wiki auf aktuellem Stand

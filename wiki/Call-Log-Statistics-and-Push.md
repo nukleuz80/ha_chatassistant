@@ -5,7 +5,7 @@ Household call log, statistics tab, optional messenger counter, mobile push noti
 ## 1. Call Log & "Statistik" Tab (since v2.22.0)
 
 <div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/ha_statistik.png" alt="Statistics Tab in Home Assistant" width="760">
+  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/ha_statistik.png" alt="Statistics Tab in Home Assistant" width="760">
 </div>
 
 * **Stored centrally in Home Assistant:** Every call (intercom, ring-all, house conference, friends, room code, landline) is logged with participants, ring/talk duration, and status (answered, missed, declined) in `.storage/chatassistant.call_log` (max **10,000 records**).

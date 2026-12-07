@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.61.17] - 2026-12-07
+
+### 🖼️ New pictures
+* All pictures in the README and wiki are new and show sample data only. They come in German and English, plus two new ones: the phone view and the call list in the light theme.
+
+### 🐞 Fixed
+* Some card texts used the browser's language instead of Home Assistant's, for example Week/Month/Year in the statistics, ringtone names, the "Do not disturb" durations and the automation starters. They now follow the language in your HA profile, also when you change it.
+
+---
+
 ## [2.61.16] - 2026-12-07
 
 ### 📖 Wiki up to date

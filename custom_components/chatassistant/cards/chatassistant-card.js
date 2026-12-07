@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.61.16
+ * Version: 2.61.17
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.61.16';
+const CA_VERSION = '2.61.17';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -22,9 +22,37 @@ let caLangCode = (() => {
 })();
 let caEnTable = null;
 
+// Tables of texts built while the file loads (v2.61.17). Home Assistant tells
+// the card its language only later, so they hold the German text marked with
+// caK() and are translated again whenever the language changes.
+const caTextKeys = new Set();
+const caTables = [];
+const caTableOriginals = new WeakMap();
+function caK(text) {
+  caTextKeys.add(text);
+  return text;
+}
+function caLocalizeIn(obj) {
+  let orig = caTableOriginals.get(obj);
+  if (!orig) {
+    orig = {};
+    for (const [k, v] of Object.entries(obj)) if (typeof v === 'string' && caTextKeys.has(v)) orig[k] = v;
+    caTableOriginals.set(obj, orig);
+  }
+  for (const [k, v] of Object.entries(orig)) obj[k] = caT(v);
+  for (const v of Object.values(obj)) if (v && typeof v === 'object') caLocalizeIn(v);
+}
+function caTable(obj) {
+  caTables.push(obj);
+  caLocalizeIn(obj);
+  return obj;
+}
+
 function caSetLang(hass) {
   const lang = hass && ((hass.locale && hass.locale.language) || hass.language);
-  if (lang) caLangCode = String(lang);
+  if (!lang || String(lang) === caLangCode) return;
+  caLangCode = String(lang);
+  caTables.forEach(caLocalizeIn);
 }
 
 function caIsGerman() {
@@ -63,15 +91,15 @@ function caFmt(options) {
 const CA_PROTOCOL = 1;
 const CA_MIN_PROTOCOL = 1;
 const CA_FEATURES = ['chat', 'call_media', 'guest_conference', 'guest_chat', 'turn_relay', 'chat_extras', 'chat_edit'];
-const CA_FEATURE_NAMES = {
-  chat: caT('verschlüsselter Chat'),
-  call_media: caT('Medien im Anruf-Chat'),
-  guest_conference: caT('Gäste in der Hauskonferenz'),
-  guest_chat: caT('Chat und Untertitel für Gäste'),
-  turn_relay: caT('TURN-Relay für Fernanrufe'),
-  chat_extras: caT('Emoji-Reaktionen und Live-Status im Chat'),
-  chat_edit: caT('Nachrichten bearbeiten, für alle löschen und anheften'),
-};
+const CA_FEATURE_NAMES = caTable({
+  chat: caK('verschlüsselter Chat'),
+  call_media: caK('Medien im Anruf-Chat'),
+  guest_conference: caK('Gäste in der Hauskonferenz'),
+  guest_chat: caK('Chat und Untertitel für Gäste'),
+  turn_relay: caK('TURN-Relay für Fernanrufe'),
+  chat_extras: caK('Emoji-Reaktionen und Live-Status im Chat'),
+  chat_edit: caK('Nachrichten bearbeiten, für alle löschen und anheften'),
+});
 
 /** Only plausible version fields of a partner; anything else becomes null. */
 function caCleanPeerVersion(raw) {
@@ -307,25 +335,25 @@ function caCompareVersions(a, b) {
 
 // HTML escaping for text and attribute values (escapes quotes too)
 const CA_ESCAPE_MAP = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-const CA_AUTOMATION_GROUPS = {
-  calls: { label: caT('Anrufe & Stationen'), icon: 'mdi:phone' },
-  phone: { label: caT('Festnetz'), icon: 'mdi:phone-classic' },
-  doorbell: { label: caT('Türklingel & Tür'), icon: 'mdi:doorbell-video' },
-  ai: { label: caT('KI & Protokolle'), icon: 'mdi:text-box-search-outline' },
-  other: { label: caT('Weitere ChatAssistant-Regeln'), icon: 'mdi:robot-outline' },
-};
-const CA_AUTOMATION_STARTERS = [
-  { id: 'call_incoming', name: caT('Eingehender ChatAssistant-Anruf'), description: caT('Reagiert auf Einzel- und Rundrufe in deinem Zuhause.'), icon: 'mdi:phone-incoming-outline' },
-  { id: 'call_ended', name: caT('ChatAssistant-Anruf beendet'), description: caT('Startet nach dem Ende eines angenommenen oder abgelehnten Anrufs.'), icon: 'mdi:phone-hangup-outline' },
-  { id: 'phone_incoming', name: caT('Festnetz klingelt'), description: caT('Reagiert auf eingehende FRITZ!Box- oder SIP-Telefonate.'), icon: 'mdi:phone-classic' },
-  { id: 'phone_missed', name: caT('Festnetz-Anruf verpasst'), description: caT('Reagiert nur auf tatsächlich verpasste Festnetz-Anrufe.'), icon: 'mdi:phone-missed-outline' },
-  { id: 'phone_connection', name: caT('Festnetz-Verbindung gestört'), description: caT('Reagiert beim Verlust und Wiederherstellen der Telefonleitung.'), icon: 'mdi:phone-alert-outline' },
-  { id: 'ai_summary', name: caT('KI-Zusammenfassung bereit'), description: caT('Nutzt eine neue, fertige ChatAssistant-Zusammenfassung.'), icon: 'mdi:text-box-search-outline' },
-  { id: 'transcript_saved', name: caT('Gesprächsprotokoll gespeichert'), description: caT('Startet nach dem sicheren Speichern eines Protokolls.'), icon: 'mdi:file-document-check-outline' },
-  { id: 'doorbell_ring', name: caT('ChatAssistant-Türklingel klingelt'), description: caT('Reagiert auf jedes konfigurierte Türklingelprofil oder ein Profil.'), icon: 'mdi:doorbell-video' },
-  { id: 'door_unlock', name: caT('Telegram-Türöffnung angefordert'), description: caT('Reagiert auf den bereits absendergeprüften /ca_door-Impuls.'), icon: 'mdi:door-open' },
-  { id: 'blank', name: caT('Leere ChatAssistant-Automation'), description: caT('Öffnet eine leere native Automation im ChatAssistant-Kontext.'), icon: 'mdi:robot-outline' },
-];
+const CA_AUTOMATION_GROUPS = caTable({
+  calls: { label: caK('Anrufe & Stationen'), icon: 'mdi:phone' },
+  phone: { label: caK('Festnetz'), icon: 'mdi:phone-classic' },
+  doorbell: { label: caK('Türklingel & Tür'), icon: 'mdi:doorbell-video' },
+  ai: { label: caK('KI & Protokolle'), icon: 'mdi:text-box-search-outline' },
+  other: { label: caK('Weitere ChatAssistant-Regeln'), icon: 'mdi:robot-outline' },
+});
+const CA_AUTOMATION_STARTERS = caTable([
+  { id: 'call_incoming', name: caK('Eingehender ChatAssistant-Anruf'), description: caK('Reagiert auf Einzel- und Rundrufe in deinem Zuhause.'), icon: 'mdi:phone-incoming-outline' },
+  { id: 'call_ended', name: caK('ChatAssistant-Anruf beendet'), description: caK('Startet nach dem Ende eines angenommenen oder abgelehnten Anrufs.'), icon: 'mdi:phone-hangup-outline' },
+  { id: 'phone_incoming', name: caK('Festnetz klingelt'), description: caK('Reagiert auf eingehende FRITZ!Box- oder SIP-Telefonate.'), icon: 'mdi:phone-classic' },
+  { id: 'phone_missed', name: caK('Festnetz-Anruf verpasst'), description: caK('Reagiert nur auf tatsächlich verpasste Festnetz-Anrufe.'), icon: 'mdi:phone-missed-outline' },
+  { id: 'phone_connection', name: caK('Festnetz-Verbindung gestört'), description: caK('Reagiert beim Verlust und Wiederherstellen der Telefonleitung.'), icon: 'mdi:phone-alert-outline' },
+  { id: 'ai_summary', name: caK('KI-Zusammenfassung bereit'), description: caK('Nutzt eine neue, fertige ChatAssistant-Zusammenfassung.'), icon: 'mdi:text-box-search-outline' },
+  { id: 'transcript_saved', name: caK('Gesprächsprotokoll gespeichert'), description: caK('Startet nach dem sicheren Speichern eines Protokolls.'), icon: 'mdi:file-document-check-outline' },
+  { id: 'doorbell_ring', name: caK('ChatAssistant-Türklingel klingelt'), description: caK('Reagiert auf jedes konfigurierte Türklingelprofil oder ein Profil.'), icon: 'mdi:doorbell-video' },
+  { id: 'door_unlock', name: caK('Telegram-Türöffnung angefordert'), description: caK('Reagiert auf den bereits absendergeprüften /ca_door-Impuls.'), icon: 'mdi:door-open' },
+  { id: 'blank', name: caK('Leere ChatAssistant-Automation'), description: caK('Öffnet eine leere native Automation im ChatAssistant-Kontext.'), icon: 'mdi:robot-outline' },
+]);
 // Room codes are the only secret of a room: ~59 random bits from the
 // browser's crypto source, without look-alike characters
 function caRoomCode() {
@@ -1010,12 +1038,12 @@ function caIsPreviewCard(el) {
 }
 
 // Quiet mode and do not disturb with a duration (v2.31.0)
-const CA_QUIET_CHOICES = [
-  { value: '1h', label: caT('1 Stunde') },
-  { value: '8h', label: caT('8 Stunden') },
-  { value: 'morning', label: caT('Bis 7 Uhr') },
-  { value: 'always', label: caT('Bis zum Ausschalten') },
-];
+const CA_QUIET_CHOICES = caTable([
+  { value: '1h', label: caK('1 Stunde') },
+  { value: '8h', label: caK('8 Stunden') },
+  { value: 'morning', label: caK('Bis 7 Uhr') },
+  { value: 'always', label: caK('Bis zum Ausschalten') },
+]);
 
 // End of a chosen duration in ms, null for "until switched off"
 function caQuietUntil(choice, now = new Date()) {
@@ -1087,16 +1115,16 @@ function caNote(ctx, out, freq, start, dur, { type = 'sine', vol = 0.18, attack 
   osc.stop(start + dur + 0.05);
 }
 
-const CA_RING_PATTERNS = {
+const CA_RING_PATTERNS = caTable({
   classic: {
-    name: caT('Klassisch'), every: 2200,
+    name: caK('Klassisch'), every: 2200,
     play(ctx, out, t) {
       caNote(ctx, out, 440, t, 0.9);
       caNote(ctx, out, 480, t + 0.18, 0.72);
     },
   },
   bell: {
-    name: caT('Telefonklingel'), every: 3000,
+    name: caK('Telefonklingel'), every: 3000,
     play(ctx, out, t) {
       // Hammer between two bells: 25 strikes a second
       for (let i = 0; i < 25; i++) {
@@ -1105,44 +1133,44 @@ const CA_RING_PATTERNS = {
     },
   },
   dingdong: {
-    name: caT('Ding-Dong'), every: 2600,
+    name: caK('Ding-Dong'), every: 2600,
     play(ctx, out, t) {
       caNote(ctx, out, 659, t, 1.1, { type: 'triangle', vol: 0.22 });
       caNote(ctx, out, 523, t + 0.55, 1.4, { type: 'triangle', vol: 0.22 });
     },
   },
   marimba: {
-    name: caT('Marimba'), every: 2000,
+    name: caK('Marimba'), every: 2000,
     play(ctx, out, t) {
       [523, 659, 784, 1047, 784, 1047].forEach((f, i) => caNote(ctx, out, f, t + i * 0.12, 0.35, { vol: 0.2, attack: 0.004 }));
     },
   },
   digital: {
-    name: caT('Digital'), every: 1600,
+    name: caK('Digital'), every: 1600,
     play(ctx, out, t) {
       for (let i = 0; i < 3; i++) caNote(ctx, out, 1400, t + i * 0.16, 0.09, { type: 'square', vol: 0.06, attack: 0.003 });
     },
   },
   harp: {
-    name: caT('Harfe'), every: 3200,
+    name: caK('Harfe'), every: 3200,
     play(ctx, out, t) {
       [262, 330, 392, 523, 659, 784, 1047].forEach((f, i) => caNote(ctx, out, f, t + i * 0.09, 1.6, { vol: 0.13, attack: 0.005 }));
     },
   },
   soft: {
-    name: caT('Sanft'), every: 3400,
+    name: caK('Sanft'), every: 3400,
     play(ctx, out, t) {
       caNote(ctx, out, 392, t, 1.4, { vol: 0.14, attack: 0.25 });
       caNote(ctx, out, 523, t + 0.6, 1.6, { vol: 0.14, attack: 0.25 });
     },
   },
   retro: {
-    name: caT('Retro'), every: 2400,
+    name: caK('Retro'), every: 2400,
     play(ctx, out, t) {
       [659, 784, 1319, 1047, 1175, 1568].forEach((f, i) => caNote(ctx, out, f, t + i * 0.1, 0.09, { type: 'square', vol: 0.05, attack: 0.003 }));
     },
   },
-};
+});
 
 const CA_RING_KEYS = { call: 'ca_ringtone_call', phone: 'ca_ringtone_phone' };
 
@@ -1909,7 +1937,7 @@ class RoomSignalingClient {
 // Device ids are stable per site; the name is kept to find a device again
 // when the browser handed out a new id.
 const CA_DEV_KEYS = { audioinput: 'ca_dev_mic', videoinput: 'ca_dev_cam', audiooutput: 'ca_dev_out' };
-const CA_DEV_NAMES = { audioinput: caT('Mikrofon'), videoinput: caT('Kamera'), audiooutput: caT('Lautsprecher') };
+const CA_DEV_NAMES = caTable({ audioinput: caK('Mikrofon'), videoinput: caK('Kamera'), audiooutput: caK('Lautsprecher') });
 
 function caDevicePref(kind) {
   return safeGetStorage(CA_DEV_KEYS[kind], '') || '';
@@ -2023,17 +2051,17 @@ class AudioLoopbackTester {
 
 // Local-only MediaPipe Face Landmarker assets (zero cloud requests, v2.38.0)
 const CA_MEDIAPIPE_BASE = '/chatassistant_card/mediapipe';
-const CA_FACE_EFFECTS = [
-  { id: 'none', icon: '🙂', label: caT('Aus') },
-  { id: 'reindeer', icon: '🦌', label: caT('Rentier') },
-  { id: 'cat', icon: '🐱', label: caT('Katze') },
-  { id: 'dog', icon: '🐶', label: caT('Welpe') },
-  { id: 'glasses', icon: '🕶️', label: caT('Brille') },
-  { id: 'crown', icon: '👑', label: caT('Krone') },
-  { id: 'pirate', icon: '🏴‍☠️', label: caT('Pirat') },
-  { id: 'wizard', icon: '🧙', label: caT('Zauberer') },
-  { id: 'butterfly', icon: '🦋', label: caT('Falter') },
-];
+const CA_FACE_EFFECTS = caTable([
+  { id: 'none', icon: '🙂', label: caK('Aus') },
+  { id: 'reindeer', icon: '🦌', label: caK('Rentier') },
+  { id: 'cat', icon: '🐱', label: caK('Katze') },
+  { id: 'dog', icon: '🐶', label: caK('Welpe') },
+  { id: 'glasses', icon: '🕶️', label: caK('Brille') },
+  { id: 'crown', icon: '👑', label: caK('Krone') },
+  { id: 'pirate', icon: '🏴‍☠️', label: caK('Pirat') },
+  { id: 'wizard', icon: '🧙', label: caK('Zauberer') },
+  { id: 'butterfly', icon: '🦋', label: caK('Falter') },
+]);
 
 /**
  * Local in-browser video face effects using MediaPipe Face Landmarker.
@@ -16313,13 +16341,13 @@ class ChatAssistantCard extends HTMLElement {
 /* ===================================================================
  * Messenger tab: Telegram (and later more modules) as a normal chat app
  * =================================================================== */
-const CA_MESSENGER_MODULES = {
-  telegram: { label: caT('Telegram'), icon: '✈️', color: '#2aabee' },
+const CA_MESSENGER_MODULES = caTable({
+  telegram: { label: caK('Telegram'), icon: '✈️', color: '#2aabee' },
   whatsapp: { label: 'WhatsApp', icon: '🟢', color: '#25d366' },
-  signal: { label: caT('Signal'), icon: '💬', color: '#3a76f0' },
-  matrix: { label: caT('Matrix'), icon: '🟩', color: '#0dbd8b' },
-  discord: { label: caT('Discord'), icon: '🎮', color: '#5865f2' },
-};
+  signal: { label: caK('Signal'), icon: '💬', color: '#3a76f0' },
+  matrix: { label: caK('Matrix'), icon: '🟩', color: '#0dbd8b' },
+  discord: { label: caK('Discord'), icon: '🎮', color: '#5865f2' },
+});
 
 const CA_MESSENGER_TAB_ICONS = {
   telegram: 'mdi:send-outline',
@@ -16329,9 +16357,9 @@ const CA_MESSENGER_TAB_ICONS = {
   discord: 'mdi:discord',
 };
 
-const CA_MESSENGER_PAIR_HINT = {
-  signal: caT('Am Handy: Signal → Einstellungen → Gekoppelte Geräte → ➕, dann diesen Code scannen.'),
-};
+const CA_MESSENGER_PAIR_HINT = caTable({
+  signal: caK('Am Handy: Signal → Einstellungen → Gekoppelte Geräte → ➕, dann diesen Code scannen.'),
+});
 
 function caMsgDayLabel(date) {
   const today = new Date();
@@ -16355,12 +16383,12 @@ function caDuration(seconds) {
 }
 
 // ---------- Call log and statistics (v2.22.0) ----------
-const CA_STATS_PERIODS = [
-  { id: 'week', label: caT('Woche'), days: 7 },
-  { id: 'month', label: caT('Monat'), days: 30 },
-  { id: 'year', label: caT('Jahr'), days: 365 },
-  { id: 'all', label: caT('Gesamt'), days: 0 },
-];
+const CA_STATS_PERIODS = caTable([
+  { id: 'week', label: caK('Woche'), days: 7 },
+  { id: 'month', label: caK('Monat'), days: 30 },
+  { id: 'year', label: caK('Jahr'), days: 365 },
+  { id: 'all', label: caK('Gesamt'), days: 0 },
+]);
 const CA_STATS_QUIET_DAYS = 14;
 
 // Short talk time: "4 h 12 min", "12 min", "45 s"
@@ -16709,7 +16737,7 @@ function caMsgHighlight(text, query) {
   return html + caEscape(value.slice(pos));
 }
 
-const CA_MSG_MEDIA_LABELS = { photo: caT('📷 Foto'), sticker: '🙂 Sticker', voice: caT('🎤 Sprachnachricht'), video: '🎬 Video', audio: '🎵 Audio', document: caT('📎 Datei'), other: caT('📎 Anhang') };
+const CA_MSG_MEDIA_LABELS = caTable({ photo: caK('📷 Foto'), sticker: '🙂 Sticker', voice: caK('🎤 Sprachnachricht'), video: '🎬 Video', audio: '🎵 Audio', document: caK('📎 Datei'), other: caK('📎 Anhang') });
 const CA_MSG_UPLOAD_MAX = 15 * 1024 * 1024;
 const CA_MSG_REC_MAX_MS = 5 * 60 * 1000;
 // Same limits as the server (websocket_messenger MAX_TEXT, views _MAX_CAPTION)
@@ -16730,11 +16758,11 @@ function caMsgAvatarColor(name) {
 }
 
 // ---- chat media view: "Medien, Links und Dokumente" like WhatsApp (v2.21.0)
-const CA_GALLERY_TABS = [
-  { kind: 'media', label: caT('Medien'), empty: caT('Keine Fotos oder Videos') },
-  { kind: 'docs', label: caT('Dokumente'), empty: caT('Keine Dokumente') },
-  { kind: 'links', label: caT('Links'), empty: caT('Keine Links') },
-];
+const CA_GALLERY_TABS = caTable([
+  { kind: 'media', label: caK('Medien'), empty: caK('Keine Fotos oder Videos') },
+  { kind: 'docs', label: caK('Dokumente'), empty: caK('Keine Dokumente') },
+  { kind: 'links', label: caK('Links'), empty: caK('Keine Links') },
+]);
 
 /** Month heading for the media view: "Dieser Monat", "November", "Dezember 2025". */
 function caMsgMonthLabel(iso) {

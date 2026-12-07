@@ -115,7 +115,7 @@ Tapping **`⋯`** opens a persistent second row above it:
 ## Device Selection, Audio DSP & Ringtones
 
 <div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/ha_settings_audio.png" alt="Microphone, Camera, Speaker and Ringtones in Home Assistant" width="420">
+  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/ha_settings_audio.png" alt="Microphone, Camera, Speaker and Ringtones in Home Assistant" width="420">
 </div>
 
 Under **⚙️ Settings → Microphone & sound**:
@@ -129,7 +129,7 @@ Under **⚙️ Settings → Microphone & sound**:
 ## Do Not Disturb, Quiet Mode & Your Addresses
 
 <div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/ha_settings.png" alt="ChatAssistant Card Settings in Home Assistant" width="760">
+  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/ha_settings.png" alt="ChatAssistant Card Settings in Home Assistant" width="760">
 </div>
 
 * **Quiet mode (⚙️ → Quiet):** Calls still appear on screen without ringtone, Echo announcement, or push sound (`1h`, `8h`, `until 7 am`, `until turned off`). See [Call Log, Statistics & Push](Call-Log-Statistics-and-Push).

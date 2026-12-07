@@ -32,7 +32,7 @@ Use `layout: tile` for a compact single-row card on main dashboards, or `layout:
 ## 4. Start Your First Call or House Conference
 
 <div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/ha_start_friends.png" alt="ChatAssistant Start Tab with House Conference, Stations and Friends" width="760">
+  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/ha_start_friends.png" alt="ChatAssistant Start Tab with House Conference, Stations and Friends" width="760">
 </div>
 
 * **1:1 Call:** On the **Start** tab, all connected stations appear with a green dot. Tap **📹 Video** or **🎙️ Audio**. The remote side chooses *Accept with Video* or *Accept Audio Only* (mutual consent).
