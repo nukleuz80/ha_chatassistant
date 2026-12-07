@@ -307,7 +307,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self._generic_msg_unsub: Callable[[], None] | None = None
 
         # AI Call Summary Config (Assist & LLM)
-        self.ai_summary_enabled: bool = True
+        self.ai_summary_enabled: bool = False
         self.conversation_agent: str = "conversation.home_assistant"
         self.ai_prompt: str = DEFAULT_AI_PROMPT
         self.last_call_summary: dict[str, Any] = {}
@@ -482,7 +482,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             carddav_from_options(options),
         )
 
-        self.ai_summary_enabled = options.get(CONF_AI_SUMMARY_ENABLED, True)
+        self.ai_summary_enabled = options.get(CONF_AI_SUMMARY_ENABLED, False)
         self.save_transcripts = options.get(CONF_SAVE_TRANSCRIPTS, True)
         self.call_log.configure(
             bool(options.get(CONF_CALL_LOG_ENABLED, True)),

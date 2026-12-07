@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.61.11] - 2026-12-07
+
+### 🌍 Was verlässt das Haus?
+* **Neue Installationen geben ab Werk nichts nach außen**, außer STUN für Anrufe übers Internet: Die KI-Zusammenfassung ist aus, und Untertitel nutzen nur die Spracherkennung von Home Assistant.
+* **Bestehende Installationen bleiben, wie sie sind.** Wer bisher nichts eingestellt hatte, behält KI-Zusammenfassung an und Untertitel „Automatisch“. Beides lässt sich in den Optionen umstellen.
+* **„Nur Home Assistant“ heißt jetzt wirklich nur Home Assistant:** Fehlte die Spracherkennung oder fiel sie im Gespräch aus, schaltete die Karte bisher still auf die Spracherkennung des Browsers um. Chrome und Edge schicken das Mikrofon-Audio dafür an Google bzw. Microsoft. Das passiert nur noch bei „Automatisch“ oder „Browser“.
+* Jede Einstellung, die Daten nach außen gibt, sagt jetzt in einem Satz **🌍 Verlässt das Haus**, was genau wohin geht: KI-Assistent, Spracherkennung, Untertitel, Push, Echo-Ansagen, Vorlesen, STUN, Lesebestätigungen, Raum-Code und Besucherfotos.
+* README: neuer Abschnitt „Was verlässt das Haus?“ mit allen Funktionen und ihrem Standard.
+
+---
+
 ## [2.61.10] - 2026-12-07
 
 ### 🧭 Einrichtung verständlicher

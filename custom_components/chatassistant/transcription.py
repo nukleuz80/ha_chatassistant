@@ -30,7 +30,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.storage import Store
 
 from .const import (
-    CALL_TRANSCRIPTION_AUTO,
+    CALL_TRANSCRIPTION_HA,
     CONF_CALL_TRANSCRIPTION,
     CONF_STT_ENGINE,
     CONF_STT_LANGUAGE,
@@ -227,7 +227,7 @@ class Transcriber:
         self.hass = hass
         self.engine_option = ""
         self.language_option = ""
-        self.call_mode = CALL_TRANSCRIPTION_AUTO
+        self.call_mode = CALL_TRANSCRIPTION_HA
         self.voice_auto = True
         self._store: Store[dict[str, Any]] = Store(
             hass, TRANSCRIPT_STORE_VERSION, TRANSCRIPT_STORE_KEY, private=True
@@ -244,7 +244,7 @@ class Transcriber:
         self.engine_option = str(options.get(CONF_STT_ENGINE) or "")
         self.language_option = str(options.get(CONF_STT_LANGUAGE) or "").strip()
         self.call_mode = str(
-            options.get(CONF_CALL_TRANSCRIPTION) or CALL_TRANSCRIPTION_AUTO
+            options.get(CONF_CALL_TRANSCRIPTION) or CALL_TRANSCRIPTION_HA
         )
         self.voice_auto = bool(options.get(CONF_VOICE_AUTO_TRANSCRIBE, True))
 

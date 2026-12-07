@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.61.10
+ * Version: 2.61.11
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.61.10';
+const CA_VERSION = '2.61.11';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -3533,6 +3533,7 @@ class TranscriptionEngine {
     this._speaker = 'Ich';
     this._hideOutput = false;
     this._requireHa = false;
+    this._haOnly = false;
   }
 
   // 'auto' | 'ha' | 'browser' | 'off' (card option overrides the integration)
@@ -3592,10 +3593,12 @@ class TranscriptionEngine {
       && !!(window.AudioContext || window.webkitAudioContext);
     let mode = 'off';
     if (this._requireHa) mode = hasHa ? 'ha' : 'off';
-    else if (wanted === 'ha') mode = hasHa ? 'ha' : (hasBrowser ? 'browser' : 'off');
+    // 'ha' never falls back to the browser: Chrome sends the audio to Google (D8)
+    else if (wanted === 'ha') mode = hasHa ? 'ha' : 'off';
     else if (wanted === 'browser') mode = hasBrowser ? 'browser' : (hasHa ? 'ha' : 'off');
     else if (wanted !== 'off') mode = hasHa ? 'ha' : (hasBrowser ? 'browser' : 'off');
     this.mode = mode;
+    this._haOnly = this._requireHa || wanted === 'ha';
     this._sweep = setInterval(() => this._expire(), 2000);
     if (mode === 'ha') {
       this._setStatus('listening', caT('Untertitel: {0}', info.engine_name || 'Home Assistant'));
@@ -3811,7 +3814,7 @@ class TranscriptionEngine {
       this._ctx = null;
     }
     if (!this._hideOutput) this._dropLive(this._speaker);
-    if (!this._requireHa && (window.SpeechRecognition || window.webkitSpeechRecognition)) {
+    if (!this._requireHa && !this._haOnly && (window.SpeechRecognition || window.webkitSpeechRecognition)) {
       this.mode = 'browser';
       this._setStatus('listening', caT('Untertitel: Browser-Spracherkennung'));
       if (!this._muted) this._startBrowser();

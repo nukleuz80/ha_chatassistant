@@ -142,7 +142,7 @@
               "room_name": "Room partner name"
             },
             "data_description": {
-              "room_id": "Both sides use the same code. Signaling runs anonymously via 0.peerjs.com, audio and video go directly and encrypted."
+              "room_id": "Both sides use the same code. 🌍 Leaves your home: the room code and connection details (IP addresses) go to 0.peerjs.com; audio and video go directly and encrypted."
             }
           },
           "cloudflare": {
@@ -192,7 +192,10 @@
               "whatsapp_notify_service": "e.g. notify.whatsapp",
               "whatsapp_recipient": "e.g. +491701234567",
               "signal_notify_service": "e.g. notify.signal",
-              "signal_recipient": "e.g. +491701234567"
+              "signal_recipient": "e.g. +491701234567",
+              "telegram_send_snapshot": "🌍 Leaves your home: the visitor photo goes to Telegram.",
+              "whatsapp_send_snapshot": "🌍 Leaves your home: the visitor photo goes to WhatsApp.",
+              "signal_send_snapshot": "🌍 Leaves your home: the visitor photo goes to Signal."
             }
           }
         }
@@ -208,8 +211,8 @@
           "save_transcripts": "Save call transcripts"
         },
         "data_description": {
-          "call_transcription": "Automatic uses Home Assistant when an engine is available, otherwise the browser's own speech recognition.",
-          "stt_engine": "Empty = the engine of your preferred Assist pipeline.",
+          "call_transcription": "“Home Assistant only”: subtitles only with a speech-to-text engine set up, otherwise off. “Automatic” and “Browser” otherwise use the browser's speech recognition. 🌍 Leaves your home: Chrome and Edge send the microphone audio to Google or Microsoft for this.",
+          "stt_engine": "Empty = the speech-to-text of your preferred Assist pipeline. 🌍 Leaves your home: with Home Assistant Cloud the audio goes to Nabu Casa; Whisper stays local.",
           "stt_language": "e.g. de-DE. Empty = the language of the Assist pipeline or of Home Assistant.",
           "voice_auto_transcribe": "The text appears below the voice message. Off: tap 📝 on a voice message.",
           "save_transcripts": "What was said in a call is saved as a text file in /config/chatassistant/transcripts (the newest 200), including opted-in FRITZ!Box and SIP landline calls. No call audio is stored. In the call history it opens with \"Transcript\". Off: the text is only used for the AI summary."
@@ -224,8 +227,8 @@
           "ai_prompt": "Instruction for the summary"
         },
         "data_description": {
-          "conversation_agent": "Preselected in the protocol dialog and used for summaries.",
-          "ai_summary_enabled": "After a call with a transcript, the assistant writes a short summary.",
+          "conversation_agent": "Preselected in the transcript dialog and used for summaries. 🌍 Leaves your home: the transcript goes to this assistant. With a cloud service (e.g. Google AI, OpenAI) it ends up there; “Home Assistant” stays local.",
+          "ai_summary_enabled": "After a call with a transcript the assistant writes a short summary. Off by default. 🌍 Leaves your home: the whole transcript, if the assistant is a cloud service.",
           "ai_prompt": "What the assistant should do with a call transcript."
         }
       },
@@ -332,7 +335,7 @@
         },
         "data_description": {
           "show_user_name": "Shows e.g. \"Windows-PC (Alex)\" in the station list, on calls, in the chat and in transcripts. The name is the logged-in Home Assistant user.",
-          "announce_echos": "Empty = no announcements. Announced while it rings; answered or declined before, it stays quiet.",
+          "announce_echos": "Empty = no announcements. Announced while ringing; answering or declining earlier interrupts nothing. 🌍 Leaves your home: the announcement text with the caller's name goes to Amazon.",
           "announce_text": "Default: {art} von {anrufer} für {ziel}",
           "announce_conference_text": "Said when someone starts the house conference as the first one.",
           "announce_quiet_from": "No announcements in this window. Empty = no quiet time.",
@@ -373,7 +376,7 @@
       },
       "privacy": {
         "title": "Privacy & retention",
-        "description": "Choose how long photos, transcripts and messages are kept, what announcements and push reveal, and which servers are used to set up connections.",
+        "description": "Choose how long photos, transcripts and messages are kept, what announcements and push reveal, and which servers are used to set up connections.\n\nEvery setting that sends data out is marked **🌍 Leaves your home** in the options. By default only STUN for calls over the internet is on; AI summary, browser speech recognition, push, Echo announcements, read receipts and messengers stay off until you turn them on.",
         "data": {
           "ice_privacy_mode": "Servers for connection setup (STUN/TURN)",
           "away_behavior": "Behavior when status is Away",
@@ -390,14 +393,14 @@
           "clear_archive_now": "Clear SQLite message archive now"
         },
         "data_description": {
-          "ice_privacy_mode": "Default avoids the Google servers. “Local only / own TURN” uses no public servers at all.",
+          "ice_privacy_mode": "🌍 Leaves your home: for calls over the internet, STUN servers learn your public IP address, nothing else. Default uses Cloudflare instead of Google. “Local only / own TURN” uses no public servers; calls from outside then only work with your own TURN server.",
           "away_behavior": "Choose whether calls still ring quietly when Away or are declined automatically.",
           "auto_snapshot_on_call": "Off by default for privacy. Manual snapshot capture in the call remains available.",
           "snapshot_retention_days": "Snapshots older than this are deleted automatically (0 = disable TTL pruning).",
           "transcript_retention_days": "Transcripts older than this are deleted automatically (0 = disable TTL pruning).",
           "summary_sensor_privacy": "Keeps caller names and AI summaries out of Home Assistant sensor states/attributes.",
-          "anonymize_notifications": "Omits caller and target names from spoken Echo announcements and mobile push banners.",
-          "messenger_send_read_receipts": "Off by default so opening a chat in ChatAssistant does not send read receipts to external messengers.",
+          "anonymize_notifications": "Leaves caller and target names out of Echo announcements and push notifications, so they do not end up at Amazon, Apple or Google.",
+          "messenger_send_read_receipts": "Off by default. 🌍 Leaves your home: when on, the sender learns when you opened their chat.",
           "messenger_archive_enabled": "Stores incoming, outgoing, and viewed messenger messages locally in .storage/chatassistant_archive.sqlite3 for unlimited scrolling and search.",
           "archive_retention_days": "0 = unlimited history; >0 deletes archived messages older than that many days.",
           "clear_snapshots_now": "Deletes every saved visitor snapshot immediately when saving.",
@@ -415,7 +418,7 @@
           "push_replies": "Reply buttons (one per line)"
         },
         "data_description": {
-          "push_targets": "Devices with the Home Assistant app. None chosen = no push.",
+          "push_targets": "Devices with the Home Assistant app. None selected = no push. 🌍 Leaves your home: caller and device names go to the phone through Apple's or Google's push service. Without names: Privacy → anonymize.",
           "push_own_user_only": "When Jan's station rings, the push only goes to Jan's phone. Stations without a logged-in user (e.g. a wall tablet) and ring-all calls send to every chosen phone.",
           "push_events": "\"Missed call\" needs the call log (options → call log & statistics).",
           "push_replies": "Up to 10 replies, 60 characters each. The caller sees them as \"⚡ Schnellantwort: …\"."
@@ -475,7 +478,7 @@
           "read_skip_muted": "Skip muted chats"
         },
         "data_description": {
-          "read_tts_engine": "Empty = Home Assistant Cloud (Nabu Casa), else the first TTS service. For a local voice set up Piper (Wyoming) and choose it here. Echos always speak with the Alexa voice.",
+          "read_tts_engine": "Empty = Home Assistant Cloud (Nabu Casa), otherwise the first TTS service. For a local voice set up Piper (Wyoming) and pick it here. Echos always speak with the Alexa voice. 🌍 Leaves your home: messages read aloud go to Nabu Casa with Home Assistant Cloud, to Amazon on Echos; Piper stays local.",
           "read_targets": "Echos go through Alexa Media Player, other speakers through the chosen voice.",
           "read_long_chars": "Longer messages are only started in the round-up; read singly they are always complete."
         }
@@ -604,8 +607,8 @@
     },
     "call_transcription": {
       "options": {
-        "auto": "Automatic (recommended)",
-        "ha": "Home Assistant speech-to-text",
+        "auto": "Automatic: Home Assistant, otherwise browser",
+        "ha": "Home Assistant only (recommended)",
         "browser": "Browser speech recognition",
         "off": "Off"
       }

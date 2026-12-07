@@ -34,7 +34,7 @@ from .const import (
     AWAY_BEHAVIOR_RING,
     AWAY_BEHAVIORS,
     CALL_LOG_VISIBILITIES,
-    CALL_TRANSCRIPTION_AUTO,
+    CALL_TRANSCRIPTION_HA,
     CALL_TRANSCRIPTION_MODES,
     CONF_AI_PROMPT,
     CONF_AI_SUMMARY_ENABLED,
@@ -352,6 +352,8 @@ class ChatAssistantConfigFlow(
         )
 
     VERSION = 1
+    # 2: new installs keep data at home by default (D8, v2.61.11)
+    MINOR_VERSION = 2
 
     @staticmethod
     @callback
@@ -1107,7 +1109,7 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                 vol.Required(
                     CONF_CALL_TRANSCRIPTION,
                     default=current.get(
-                        CONF_CALL_TRANSCRIPTION, CALL_TRANSCRIPTION_AUTO
+                        CONF_CALL_TRANSCRIPTION, CALL_TRANSCRIPTION_HA
                     ),
                 ): SelectSelector(
                     SelectSelectorConfig(
@@ -1168,7 +1170,7 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                 ): ConversationAgentSelector(ConversationAgentSelectorConfig()),
                 vol.Required(
                     CONF_AI_SUMMARY_ENABLED,
-                    default=current.get(CONF_AI_SUMMARY_ENABLED, True),
+                    default=current.get(CONF_AI_SUMMARY_ENABLED, False),
                 ): bool,
                 vol.Optional(
                     CONF_AI_PROMPT,

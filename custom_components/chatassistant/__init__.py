@@ -18,10 +18,13 @@ from homeassistant.loader import async_get_integration
 
 from . import websocket, websocket_messenger, websocket_stt
 from .const import (
+    CALL_TRANSCRIPTION_AUTO,
     CARD_URL_BASE,
+    CONF_AI_SUMMARY_ENABLED,
     CONF_ARCHIVE_ENABLED,
     CONF_ARCHIVE_RETENTION_DAYS,
     CONF_CALL_LOG_DAYS,
+    CONF_CALL_TRANSCRIPTION,
     CONF_DOORBELL_PROFILES,
     CONF_MESSAGE_STATS_ENABLED,
     CONF_SIDEBAR_PANEL,
@@ -112,6 +115,20 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     _ensure_data(hass)
     async_setup_services(hass)
     await _async_register_card(hass)
+    return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Keep the old defaults for entries created before v2.61.11 (D8)."""
+    if entry.version > 1:
+        return False
+    if entry.minor_version < 2:
+        options = dict(entry.options)
+        # Before D8 an unset option meant: AI summary on, subtitles fall back
+        # to the browser. New installs keep both at home; existing ones stay.
+        options.setdefault(CONF_AI_SUMMARY_ENABLED, True)
+        options.setdefault(CONF_CALL_TRANSCRIPTION, CALL_TRANSCRIPTION_AUTO)
+        hass.config_entries.async_update_entry(entry, options=options, minor_version=2)
     return True
 
 

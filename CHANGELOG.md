@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.61.11] - 2026-12-07
+
+### 🌍 What leaves your home?
+* **New installs send nothing out by default**, except STUN for calls over the internet: the AI summary is off and subtitles only use Home Assistant's speech-to-text.
+* **Existing installs stay as they are.** If you never changed these settings, the AI summary stays on and subtitles stay on “Automatic”. Both can be changed in the options.
+* **“Home Assistant only” now really means only Home Assistant:** if speech-to-text was missing or failed during a call, the card used to switch silently to the browser's speech recognition. Chrome and Edge send the microphone audio to Google or Microsoft for that. This now only happens with “Automatic” or “Browser”.
+* Every setting that sends data out now says in one sentence **🌍 Leaves your home** what goes where: AI assistant, speech-to-text, subtitles, push, Echo announcements, read aloud, STUN, read receipts, room code and visitor photos.
+* README: new section “What leaves your home?” listing every feature and its default.
+
+---
+
 ## [2.61.10] - 2026-12-07
 
 ### 🧭 Clearer setup

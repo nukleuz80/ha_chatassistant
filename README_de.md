@@ -9,7 +9,7 @@
 
 [![Im Marketplace öffnen](https://img.shields.io/badge/Marketplace-Repository%20%C3%B6ffnen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Integration hinzufügen](https://img.shields.io/badge/Home%20Assistant-Integration%20hinzuf%C3%BCgen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.61.10-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.61.11-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![Datenschutz](https://img.shields.io/badge/DSGVO-Datenschutzrichtlinie-green.svg?style=flat-square)](PRIVACY_de.md)
 [![Wiki](https://img.shields.io/badge/Doku-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen)
@@ -40,6 +40,7 @@
 * [Anrufbuch, Statistik & Push aufs Handy](#-anrufbuch-statistik--push-aufs-handy)
 * [Dashboard-Karte & Layout-Modi](#-dashboard-karte--layout-modi)
 * [Home Assistant Referenz](#-home-assistant-referenz)
+* [Was verlässt das Haus?](#-was-verlässt-das-haus)
 * [Installation & Update](#-installation--update)
 * [Dokumentation & Links](#-dokumentation--links)
 
@@ -246,6 +247,27 @@ Auch als modales Pop-up mit `custom:bubble-card` (`card_type: pop-up`, `hash: '#
 * **`chatassistant_ai_summary_ready`** – Nach fertiger KI-Zusammenfassung (`summary`, `caller`, `timestamp`)
 
 → Vollständige Referenz mit YAML-Beispielen im Wiki: [Dienste & Ereignisse](https://github.com/nukleuz80/ha_chatassistant/wiki/Dienste-und-Ereignisse) · [Entitäten & Speicher](https://github.com/nukleuz80/ha_chatassistant/wiki/Entitäten-und-Speicher)
+
+---
+
+## 🌍 Was verlässt das Haus?
+
+ChatAssistant läuft lokal in deinem Home Assistant. Bild und Ton zwischen deinen Geräten bleiben im Heimnetz. Nach außen geht nur etwas, wenn du eine der folgenden Funktionen einschaltest. In den Optionen steht bei jeder davon ein Satz **🌍 Verlässt das Haus**.
+
+| Funktion | Was das Haus verlässt | Ab Werk |
+|---|---|---|
+| Anrufe übers Internet (STUN) | Deine öffentliche IP-Adresse an Cloudflare (bei „Alle“ auch an Google) | an, abschaltbar unter Datenschutz |
+| KI-Zusammenfassung | Die Mitschrift an deinen KI-Assistenten, wenn er ein Cloud-Dienst ist | aus |
+| Untertitel „Automatisch“ / „Browser“ | Mikrofon-Audio an Google oder Microsoft (Spracherkennung von Chrome bzw. Edge) | aus („Nur Home Assistant“) |
+| Spracherkennung / Vorlesen über Home Assistant Cloud | Audio bzw. Text an Nabu Casa (Whisper und Piper bleiben lokal) | je nach deiner Assist-Einrichtung |
+| Push aufs Handy | Anrufer- und Gerätename über den Push-Dienst von Apple bzw. Google | aus |
+| Ansagen und Vorlesen auf Echo | Ansagetext mit Namen an Amazon | aus |
+| Messenger-Module | Deine Nachrichten an den jeweiligen Dienst (wie in der App) | aus |
+| Lesebestätigungen | Dass du einen Chat geöffnet hast | aus |
+| Raum-Code | Raum-Code und Verbindungsdaten an 0.peerjs.com | nur bei Nutzung |
+| Freunde | Anrufe und Chat an das Home Assistant deines Freundes, Ende-zu-Ende verschlüsselt | nur bei Nutzung |
+
+Namen in Push und Ansagen lassen sich unter *Datenschutz → anonymisieren* weglassen.
 
 ---
 

@@ -142,7 +142,7 @@
               "room_name": "Name des Raum-Partners"
             },
             "data_description": {
-              "room_id": "Beide Seiten nutzen denselben Code. Die Vermittlung läuft anonym über 0.peerjs.com, Bild und Ton gehen direkt und verschlüsselt."
+              "room_id": "Beide Seiten nutzen denselben Code. 🌍 Verlässt das Haus: Raum-Code und Verbindungsdaten (IP-Adressen) gehen an 0.peerjs.com; Bild und Ton gehen direkt und verschlüsselt."
             }
           },
           "cloudflare": {
@@ -192,7 +192,10 @@
               "whatsapp_notify_service": "z. B. notify.whatsapp",
               "whatsapp_recipient": "z. B. +491701234567",
               "signal_notify_service": "z. B. notify.signal",
-              "signal_recipient": "z. B. +491701234567"
+              "signal_recipient": "z. B. +491701234567",
+              "telegram_send_snapshot": "🌍 Verlässt das Haus: Das Besucherfoto geht an Telegram.",
+              "whatsapp_send_snapshot": "🌍 Verlässt das Haus: Das Besucherfoto geht an WhatsApp.",
+              "signal_send_snapshot": "🌍 Verlässt das Haus: Das Besucherfoto geht an Signal."
             }
           }
         }
@@ -208,8 +211,8 @@
           "save_transcripts": "Gesprächsprotokolle speichern"
         },
         "data_description": {
-          "call_transcription": "Automatisch nutzt Home Assistant, wenn eine Spracherkennung eingerichtet ist, sonst die Spracherkennung des Browsers.",
-          "stt_engine": "Leer = die Spracherkennung deiner bevorzugten Assist-Pipeline.",
+          "call_transcription": "„Nur Home Assistant“: Untertitel nur mit eingerichteter Spracherkennung, sonst aus. „Automatisch“ und „Browser“ nutzen sonst die Spracherkennung des Browsers. 🌍 Verlässt das Haus: Chrome und Edge schicken dafür das Mikrofon-Audio an Google bzw. Microsoft.",
+          "stt_engine": "Leer = die Spracherkennung deiner bevorzugten Assist-Pipeline. 🌍 Verlässt das Haus: Bei Home Assistant Cloud geht das Audio an Nabu Casa; Whisper bleibt lokal.",
           "stt_language": "z. B. de-DE. Leer = Sprache der Assist-Pipeline bzw. von Home Assistant.",
           "voice_auto_transcribe": "Der Text erscheint unter der Sprachnachricht. Aus: auf 📝 an der Sprachnachricht tippen.",
           "save_transcripts": "Was im Gespräch gesagt wurde, wird als Textdatei in /config/chatassistant/transcripts gespeichert (die neuesten 200), auch für bewusst eingeschaltete FRITZ!Box- und SIP-Festnetzgespräche. Audio wird nicht gespeichert. Im Anrufverlauf öffnet sich das Protokoll über „Protokoll“. Aus: der Text dient nur der KI-Zusammenfassung."
@@ -224,8 +227,8 @@
           "ai_prompt": "Anweisung für die Zusammenfassung"
         },
         "data_description": {
-          "conversation_agent": "Wird im Protokoll-Dialog vorgewählt und für Zusammenfassungen genutzt.",
-          "ai_summary_enabled": "Nach einem Anruf mit Mitschrift schreibt der Assistent eine kurze Zusammenfassung.",
+          "conversation_agent": "Wird im Protokoll-Dialog vorgewählt und für Zusammenfassungen genutzt. 🌍 Verlässt das Haus: Die Mitschrift geht an diesen Assistenten. Bei einem Cloud-Dienst (z. B. Google AI, OpenAI) landet sie dort; „Home Assistant“ bleibt lokal.",
+          "ai_summary_enabled": "Nach einem Anruf mit Mitschrift schreibt der Assistent eine kurze Zusammenfassung. Ab Werk aus. 🌍 Verlässt das Haus: die ganze Mitschrift, wenn der Assistent ein Cloud-Dienst ist.",
           "ai_prompt": "Was der Assistent mit der Mitschrift eines Anrufs tun soll."
         }
       },
@@ -332,7 +335,7 @@
         },
         "data_description": {
           "show_user_name": "Zeigt z. B. „Windows-PC (Alex)“: in der Stationsliste, beim Anruf, im Chat und in Protokollen. Der Name kommt vom angemeldeten Home-Assistant-Benutzer.",
-          "announce_echos": "Leer = keine Ansagen. Angesagt wird, solange es klingelt; wer vorher abnimmt oder ablehnt, unterbricht nichts.",
+          "announce_echos": "Leer = keine Ansagen. Angesagt wird, solange es klingelt; wer vorher abnimmt oder ablehnt, unterbricht nichts. 🌍 Verlässt das Haus: Der Ansagetext mit dem Namen des Anrufers geht an Amazon.",
           "announce_text": "Standard: {art} von {anrufer} für {ziel}",
           "announce_conference_text": "Wird gesagt, wenn jemand als Erster die Hauskonferenz startet.",
           "announce_quiet_from": "In diesem Zeitraum wird nicht angesagt. Leer = keine Ruhezeit.",
@@ -373,7 +376,7 @@
       },
       "privacy": {
         "title": "Datenschutz & Speicherdauer",
-        "description": "Lege fest, wie lange Fotos, Protokolle und Nachrichten aufbewahrt werden, was Ansagen und Push verraten und welche Server für den Verbindungsaufbau genutzt werden.",
+        "description": "Lege fest, wie lange Fotos, Protokolle und Nachrichten aufbewahrt werden, was Ansagen und Push verraten und welche Server für den Verbindungsaufbau genutzt werden.\n\nJede Einstellung, die Daten nach außen gibt, ist in den Optionen mit **🌍 Verlässt das Haus** markiert. Ab Werk ist davon nur STUN für Anrufe übers Internet an; KI-Zusammenfassung, Browser-Spracherkennung, Push, Echo-Ansagen, Lesebestätigungen und Messenger sind aus, bis du sie einschaltest.",
         "data": {
           "ice_privacy_mode": "Server für den Verbindungsaufbau (STUN/TURN)",
           "away_behavior": "Verhalten bei Status Abwesend",
@@ -390,14 +393,14 @@
           "clear_archive_now": "SQLite-Nachrichtenarchiv jetzt leeren"
         },
         "data_description": {
-          "ice_privacy_mode": "Standard verzichtet auf die Google-Server. „Nur lokal / eigener TURN“ nutzt gar keine öffentlichen Server.",
+          "ice_privacy_mode": "🌍 Verlässt das Haus: Für Anrufe übers Internet erfahren STUN-Server deine öffentliche IP-Adresse, sonst nichts. Standard nutzt Cloudflare statt Google. „Nur lokal / eigener TURN“ nutzt keine öffentlichen Server; Anrufe von außen klappen dann nur mit eigenem TURN-Server.",
           "away_behavior": "Legt fest, ob Anrufe bei Status „Abwesend“ still klingeln oder automatisch abgewiesen werden.",
           "auto_snapshot_on_call": "Standardmäßig aus (Privacy by Default). Der manuelle Schnappschuss-Knopf im Gespräch bleibt verfügbar.",
           "snapshot_retention_days": "Ältere Schnappschüsse werden automatisch gelöscht (0 = keine automatische Löschung).",
           "transcript_retention_days": "Ältere Transkripte werden automatisch gelöscht (0 = keine automatische Löschung).",
           "summary_sensor_privacy": "Verhindert, dass Anrufernamen und KI-Zusammenfassungen im HA-Sensor und den Attributen angezeigt werden.",
-          "anonymize_notifications": "Lässt Anrufer- und Zielnamen in Echo-Durchsagen sowie Push-Mitteilungen weg.",
-          "messenger_send_read_receipts": "Standardmäßig aus, damit beim Öffnen eines Chats keine Lesebestätigungen an fremde Messenger gesendet werden.",
+          "anonymize_notifications": "Lässt Anrufer- und Zielnamen in Echo-Durchsagen sowie Push-Mitteilungen weg, damit sie nicht bei Amazon, Apple oder Google landen.",
+          "messenger_send_read_receipts": "Ab Werk aus. 🌍 Verlässt das Haus: Eingeschaltet erfährt der Absender, wann du seinen Chat geöffnet hast.",
           "messenger_archive_enabled": "Speichert ein-/ausgehende und angesehene Nachrichten lokal in .storage/chatassistant_archive.sqlite3 für unbegrenzten Verlauf & Suche.",
           "archive_retention_days": "0 = unbegrenzter Verlauf; >0 löscht archivierte Nachrichten nach Ablauf dieser Tage.",
           "clear_snapshots_now": "Löscht beim Speichern sofort alle gespeicherten Besucher-Schnappschüsse.",
@@ -415,7 +418,7 @@
           "push_replies": "Antwort-Knöpfe (eine pro Zeile)"
         },
         "data_description": {
-          "push_targets": "Geräte mit der Home-Assistant-App. Keins gewählt = keine Push.",
+          "push_targets": "Geräte mit der Home-Assistant-App. Keins gewählt = keine Push. 🌍 Verlässt das Haus: Anrufer- und Gerätename gehen über den Push-Dienst von Apple bzw. Google aufs Handy. Ohne Namen: Datenschutz → anonymisieren.",
           "push_own_user_only": "Klingelt die Station von Jan, kommt die Push nur auf Jans Handy. Stationen ohne angemeldeten Benutzer (z. B. Wandtablet) und Rundumrufe schicken an alle gewählten Handys.",
           "push_events": "„Verpasster Anruf“ braucht das Anrufbuch (Optionen → Anrufbuch & Statistik).",
           "push_replies": "Bis zu 10 Antworten, je höchstens 60 Zeichen. Der Anrufer sieht sie als „⚡ Schnellantwort: …“."
@@ -475,7 +478,7 @@
           "read_skip_muted": "Stummgeschaltete Chats überspringen"
         },
         "data_description": {
-          "read_tts_engine": "Leer = Home Assistant Cloud (Nabu Casa), sonst der erste TTS-Dienst. Für eine lokale Stimme Piper (Wyoming) einrichten und hier wählen. Echos sprechen immer mit der Alexa-Stimme.",
+          "read_tts_engine": "Leer = Home Assistant Cloud (Nabu Casa), sonst der erste TTS-Dienst. Für eine lokale Stimme Piper (Wyoming) einrichten und hier wählen. Echos sprechen immer mit der Alexa-Stimme. 🌍 Verlässt das Haus: Vorgelesene Nachrichten gehen bei Home Assistant Cloud an Nabu Casa, bei Echos an Amazon; Piper bleibt lokal.",
           "read_targets": "Echos laufen über Alexa Media Player, andere Lautsprecher über die gewählte Stimme.",
           "read_long_chars": "Längere Nachrichten werden in der Sammel-Ansage nur angelesen; einzeln vorgelesen immer komplett."
         }
@@ -604,8 +607,8 @@
     },
     "call_transcription": {
       "options": {
-        "auto": "Automatisch (empfohlen)",
-        "ha": "Spracherkennung von Home Assistant",
+        "auto": "Automatisch: Home Assistant, sonst Browser",
+        "ha": "Nur Home Assistant (empfohlen)",
         "browser": "Spracherkennung des Browsers",
         "off": "Aus"
       }
