@@ -1094,6 +1094,18 @@ function caGlobalDoorbellEnabled(stationId = caExistingStationId()) {
   return Boolean(stationId && safeGetStorage(`${CA_GLOBAL_DOORBELL_KEY}${stationId}`, '') === '1');
 }
 
+// G3: how an incoming call rings on a page without a ChatAssistant card,
+// per device: small card top right (default) or full screen
+const CA_RING_STYLE_KEY = 'chatassistant_ring_style';
+
+function caRingStyle() {
+  return safeGetStorage(CA_RING_STYLE_KEY, 'card') === 'full' ? 'full' : 'card';
+}
+
+function caSetRingStyle(style) {
+  safeSetStorage(CA_RING_STYLE_KEY, style === 'full' ? 'full' : 'card');
+}
+
 function caSetGlobalDoorbellEnabled(enabled, stationId = caExistingStationId()) {
   if (!stationId) return false;
   safeSetStorage(`${CA_GLOBAL_DOORBELL_KEY}${stationId}`, enabled ? '1' : '');
@@ -5239,6 +5251,9 @@ class ChatAssistantRuntime {
     const primary = this.primaryUiCard();
     if (primary && primary.shadowRoot) return primary.shadowRoot;
     if (this.dock && this.dock.mode !== 'hidden' && this.dock.shadowRoot) return this.dock.shadowRoot;
+    // No card on this page (global runtime): the engine's own root sits in a
+    // hidden slot, so dialogs and toasts (conference invite) go to the dock
+    if (fallbackHost && typeof fallbackHost._isEngine === 'function' && fallbackHost._isEngine() && this.dock && this.dock.shadowRoot) return this.dock.shadowRoot;
     return (fallbackHost && fallbackHost.shadowRoot) || null;
   }
 
@@ -5641,6 +5656,82 @@ class ChatAssistantDock extends HTMLElement {
         .doorbell-btn.open { background: #10b981; }
         .doorbell-btn.close { background: #ef4444; }
         .doorbell-btn:disabled { opacity: 0.55; cursor: default; }
+        .dock-ring-layer {
+          position: fixed;
+          z-index: 10001;
+          pointer-events: none;
+          top: max(64px, env(safe-area-inset-top));
+          right: 16px;
+          width: min(340px, calc(100vw - 24px));
+        }
+        .dock-ring-layer.full {
+          inset: 0;
+          width: auto;
+          pointer-events: auto;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          padding: 18px;
+          box-sizing: border-box;
+          background: rgba(2, 6, 23, 0.76);
+          backdrop-filter: blur(8px);
+        }
+        .ring-panel {
+          pointer-events: auto;
+          border-radius: 18px;
+          background: rgba(15, 23, 42, 0.96);
+          color: #f8fafc;
+          border: 1px solid rgba(255, 255, 255, 0.16);
+          box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+          backdrop-filter: blur(12px);
+          overflow: hidden;
+          animation: ringIn .18s ease-out;
+        }
+        .dock-ring-layer.full .ring-panel { width: min(420px, 96vw); }
+        @keyframes ringIn { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
+        .ring-top { display: flex; align-items: center; gap: 12px; padding: 14px 12px 6px 14px; }
+        .ring-avatar {
+          width: 46px; height: 46px; border-radius: 50%; flex-shrink: 0;
+          display: inline-flex; align-items: center; justify-content: center;
+          color: #fff; font-weight: 700; font-size: 1rem; --mdc-icon-size: 24px;
+          box-shadow: 0 0 0 0 rgba(16, 185, 129, .55); animation: ringPulse 1.4s infinite;
+        }
+        .dock-ring-layer.full .ring-avatar { width: 72px; height: 72px; font-size: 1.5rem; --mdc-icon-size: 36px; }
+        @keyframes ringPulse { 0% { box-shadow: 0 0 0 0 rgba(16,185,129,.55); } 70% { box-shadow: 0 0 0 12px rgba(16,185,129,0); } 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); } }
+        .ring-text { flex: 1; min-width: 0; }
+        .ring-name { font-size: 1rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .ring-sub { font-size: 0.8rem; color: #cbd5e1; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .ring-min {
+          width: 40px; height: 40px; border: none; border-radius: 50%; flex-shrink: 0;
+          background: transparent; color: #cbd5e1; cursor: pointer;
+          display: inline-flex; align-items: center; justify-content: center; --mdc-icon-size: 20px;
+        }
+        .ring-min:hover { background: rgba(255, 255, 255, 0.1); }
+        .ring-actions { display: flex; justify-content: space-around; gap: 6px; padding: 10px 10px 12px; }
+        .ring-act {
+          border: none; background: none; color: #e2e8f0; cursor: pointer; font: inherit;
+          display: inline-flex; flex-direction: column; align-items: center; gap: 4px;
+          font-size: 0.72rem; min-width: 64px;
+        }
+        .ring-act .ring-round {
+          width: 52px; height: 52px; border-radius: 50%;
+          display: inline-flex; align-items: center; justify-content: center;
+          color: #fff; --mdc-icon-size: 24px;
+        }
+        .ring-act.accept .ring-round { background: #10b981; }
+        .ring-act.hangup .ring-round { background: #ef4444; }
+        .ring-act:focus, .ring-act:focus-visible { outline: none; }
+        .ring-act:focus-visible .ring-round { outline: 3px solid #93c5fd; outline-offset: 2px; }
+        .ring-replies {
+          display: flex; gap: 6px; flex-wrap: wrap; justify-content: center;
+          padding: 0 10px 12px;
+        }
+        .ring-reply {
+          min-height: 36px; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 999px;
+          padding: 4px 12px; background: rgba(255, 255, 255, 0.08); color: #e2e8f0;
+          font: inherit; font-size: 0.75rem; cursor: pointer;
+        }
+        .ring-reply:hover { background: rgba(255, 255, 255, 0.16); }
         .dock-expanded-backdrop {
           pointer-events: auto;
           position: fixed;
@@ -5683,6 +5774,7 @@ class ChatAssistantDock extends HTMLElement {
       <div id="dockEngineSlot"></div>
       <div id="dockAudioSlot"><audio id="caPersistentPhoneAudio" autoplay playsinline></audio><div id="dockCallAudioPool"></div></div>
       <div id="dockDoorbell" class="dock-doorbell-layer" hidden role="alertdialog" aria-modal="true" aria-label="${caT('Türklingel')}"></div>
+      <div class="dock-ring-layer" id="dockRing" hidden role="alertdialog" aria-label="${caT('Eingehender Anruf')}"></div>
       <div class="dock-pip corner-${this._corner}" id="dockPip" hidden role="region" aria-label="${caT('Aktives Gespräch')}"></div>
       <div class="dock-expanded-backdrop" id="dockExpanded" hidden role="dialog" aria-modal="true" aria-label="${caT('Gesprächsfenster')}">
         <div class="dock-expanded-panel">
@@ -5708,6 +5800,15 @@ class ChatAssistantDock extends HTMLElement {
     this.shadowRoot.getElementById('dockExpanded').addEventListener('click', (ev) => {
       if (ev.target.id === 'dockExpanded') this.setMode('pip');
     });
+    if (typeof window !== 'undefined') {
+      window.addEventListener('keydown', (ev) => {
+        if (ev.key !== 'Escape' || !this._ringKey) return;
+        const ring = this.shadowRoot.getElementById('dockRing');
+        if (!ring || ring.hidden) return;
+        this._ringMinKey = this._ringKey;
+        this.sync();
+      });
+    }
   }
 
   attachPhoneAudio(stream) {
@@ -6134,6 +6235,70 @@ class ChatAssistantDock extends HTMLElement {
     }
   }
 
+  _renderRing(layer, { st, eng, call, phoneCall, isPhone }) {
+    const full = caRingStyle() === 'full';
+    const wasHidden = layer.hidden;
+    const name = isPhone ? (eng ? eng._phoneCallLabel(phoneCall) : caT('Festnetz')) : (call.peerName || caT('Anruf'));
+    let sub;
+    if (isPhone) {
+      sub = phoneCall.number && phoneCall.number !== name ? caT('Festnetz · {0}', phoneCall.number) : caT('Festnetz');
+    } else if (call.is_room) {
+      sub = call.mode === 'video' ? caT('Video-Anruf über den Raum') : caT('Anruf über den Raum');
+    } else {
+      sub = call.mode === 'video' ? caT('Video-Anruf') : caT('Sprachanruf');
+    }
+    const avatar = isPhone
+      ? `<span class="ring-avatar" style="background:#2563eb"><ha-icon icon="mdi:phone-classic"></ha-icon></span>`
+      : `<span class="ring-avatar" style="background:${caMsgAvatarColor(name)}">${caEscape(caMsgInitials(name))}</span>`;
+    const act = (id, cls, icon, label) => `<button type="button" class="ring-act ${cls}" id="${id}" aria-label="${caEscape(label)}"><span class="ring-round"><ha-icon icon="${icon}"></ha-icon></span>${caEscape(label)}</button>`;
+    const replies = isPhone ? [] : [caT('Ich rufe gleich zurück.'), caT('Bin gerade beschäftigt.'), caT('Schreib mir bitte.')];
+    layer.className = `dock-ring-layer${full ? ' full' : ''}`;
+    layer.setAttribute('aria-modal', full ? 'true' : 'false');
+    layer.innerHTML = `
+      <div class="ring-panel">
+        <div class="ring-top">
+          ${avatar}
+          <div class="ring-text">
+            <div class="ring-name">${caEscape(name)}</div>
+            <div class="ring-sub">${caEscape(sub)} · ${caT('klingelt …')}</div>
+          </div>
+          <button type="button" class="ring-min" id="ringMin" title="${caT('Verkleinern (Esc)')}" aria-label="${caT('Verkleinern')}"><ha-icon icon="mdi:window-minimize"></ha-icon></button>
+        </div>
+        <div class="ring-actions">
+          ${!isPhone && call.mode === 'video' ? act('ringVideo', 'accept', 'mdi:video', caT('Video')) : ''}
+          ${act('ringAudio', 'accept', 'mdi:phone', caT('Annehmen'))}
+          ${act('ringReject', 'hangup', 'mdi:phone-hangup', caT('Ablehnen'))}
+        </div>
+        ${replies.length ? `<div class="ring-replies">${replies.map((r, i) => `<button type="button" class="ring-reply" data-ring-reply="${i}">${caEscape(r)}</button>`).join('')}</div>` : ''}
+      </div>`;
+    layer.hidden = false;
+    const on = (id, fn) => { const el = layer.querySelector(`#${id}`); if (el) el.onclick = fn; };
+    on('ringMin', () => { this._ringMinKey = this._ringKey; this.sync(); });
+    on('ringVideo', () => eng && eng._acceptCall(true));
+    on('ringAudio', () => {
+      if (isPhone) {
+        if (st._phone) {
+          st._phone.answer();
+          if (st._hass) st._hass.callWS({ type: 'chatassistant/phone/answered', station_id: st._stationId }).catch(() => {});
+        }
+      } else if (eng) {
+        eng._acceptCall(false);
+      }
+    });
+    on('ringReject', () => {
+      if (isPhone) { if (st._phone) st._phone.hangup(); } else if (eng) eng._rejectCall();
+    });
+    layer.querySelectorAll('[data-ring-reply]').forEach((btn) => {
+      btn.onclick = () => { if (eng) eng._sendQuickReply(replies[Number(btn.dataset.ringReply)]); };
+    });
+    // Full screen takes the focus; the small card must not steal it from
+    // whatever the user is typing on the page
+    if (full && wasHidden) {
+      const first = layer.querySelector('.ring-act.accept');
+      if (first) first.focus();
+    }
+  }
+
   sync() {
     const rt = this._rt;
     if (!rt) return;
@@ -6143,6 +6308,11 @@ class ChatAssistantDock extends HTMLElement {
     const slot = this.shadowRoot.getElementById('dockExpandedSlot');
     const hasSession = rt.hasActiveSession();
     const visibleCards = rt.visibleCallCards().filter((c) => !c._isDockExpanded);
+    const ringLayer = this.shadowRoot.getElementById('dockRing');
+    if (ringLayer && !ringLayer.hidden) {
+      ringLayer.hidden = true;
+      ringLayer.innerHTML = '';
+    }
 
     if (!hasSession) {
       this.mode = 'hidden';
@@ -6213,6 +6383,19 @@ class ChatAssistantDock extends HTMLElement {
     const isDirectChat = !call && !phoneCall && Boolean(st._directChat);
     const isPhone = !call && Boolean(phoneCall);
     const ringing = (call && call.state === 'ringing') || (phoneCall && phoneCall.state === 'ringing');
+
+    // G3: an incoming call shows the ring card until it is answered,
+    // declined or minimised (then the usual small PiP takes over)
+    // The call object itself is the key: every new ring is a new object,
+    // so minimising one call never hides the next one from the same peer
+    this._ringKey = ringing ? (call || phoneCall) : null;
+    if (!ringing) this._ringMinKey = null;
+    if (ringing && ringLayer && this._ringMinKey !== this._ringKey) {
+      pip.hidden = true;
+      pip.innerHTML = '';
+      this._renderRing(ringLayer, { st, eng, call, phoneCall, isPhone });
+      return;
+    }
     const hasVideo = Boolean(call && (call.mode === 'video' || st._isConference) && call.state === 'connected');
     const muted = isPhone ? Boolean(phoneCall && phoneCall.muted) : Boolean(st._isMuted);
     const hasSpeakerMute = hasVideo || (!ringing && !isPhone && call);
@@ -14671,6 +14854,11 @@ class ChatAssistantCard extends HTMLElement {
           <button class="chip-btn ${caGlobalDoorbellEnabled(this._stationId) ? 'dnd-active' : ''}" id="btnGlobalDoorbell" aria-pressed="${caGlobalDoorbellEnabled(this._stationId)}">${caGlobalDoorbellEnabled(this._stationId) ? caT('Ausschalten') : caT('Einschalten')}</button>
         </div>
         <div class="ca-set-row">
+          <ha-icon icon="mdi:phone-ring-outline"></ha-icon>
+          <div class="ca-set-text"><div>${caT('Anruf auf anderen Seiten')}</div><small>${caRingStyle() === 'full' ? caT('Vollbild – der Anruf deckt die Seite ab, bis du reagierst') : caT('Kleine Karte oben rechts – die Seite bleibt bedienbar')}</small></div>
+          <button class="chip-btn" id="btnRingStyle">${caRingStyle() === 'full' ? caT('Kleine Karte') : caT('Vollbild')}</button>
+        </div>
+        <div class="ca-set-row">
           <ha-icon icon="mdi:shield-account-outline"></ha-icon>
           <div class="ca-set-text"><div>${caT('🛡️ Datenschutz & Transparenz')}</div><small>${caT('Aktive Dienste, Speicherfristen & DSGVO-Datenexport')}</small></div>
           <button class="chip-btn" id="btnOpenPrivacyModal">${caT('Öffnen')}</button>
@@ -15905,6 +16093,14 @@ class ChatAssistantCard extends HTMLElement {
         };
       }
 
+      const btnRingStyle = this.shadowRoot.getElementById('btnRingStyle');
+      if (btnRingStyle) {
+        btnRingStyle.onclick = () => {
+          caSetRingStyle(caRingStyle() === 'full' ? 'card' : 'full');
+          this._updateView();
+        };
+      }
+
       const btnOpenPrivacy = this.shadowRoot.getElementById('btnOpenPrivacyModal');
       if (btnOpenPrivacy) {
         btnOpenPrivacy.onclick = () => {
@@ -16760,8 +16956,11 @@ const CA_MSG_TEXT_MAX = 4096;
 const CA_MSG_CAPTION_MAX = 1024;
 
 function caMsgInitials(name) {
-  const parts = String(name || '?').trim().split(/\s+/).filter(Boolean);
-  const letters = parts.length > 1 ? parts[0][0] + parts[1][0] : (parts[0] || '?').slice(0, 2);
+  // "Anrufer-A (Jan)" → "AN": the user in brackets and signs are no initials
+  const clean = String(name || '').replace(/\([^)]*\)/g, ' ');
+  const parts = clean.split(/\s+/).map((p) => p.replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
+  if (!parts.length) return '?';
+  const letters = parts.length > 1 ? parts[0][0] + parts[1][0] : parts[0].slice(0, 2);
   return letters.toUpperCase();
 }
 
@@ -20733,5 +20932,22 @@ function caEnTexts() {
     'Wird abgeschrieben …': 'Transcribing …',
     'Abschreiben nicht möglich': 'Transcribing not possible',
     'Modulare E2EE Video- & Sprach-Gegensprechanlage mit beidseitiger Bestätigung, Live-Transkription und Chat.': 'Modular E2EE video & voice intercom with mutual consent, live transcription and chat.',
+    // G3 ring card
+    'Eingehender Anruf': 'Incoming call',
+    'Festnetz · {0}': 'Landline · {0}',
+    'Video-Anruf über den Raum': 'Video call via the room',
+    'Anruf über den Raum': 'Call via the room',
+    'Video-Anruf': 'Video call',
+    'Ich rufe gleich zurück.': 'I will call you back shortly.',
+    'Bin gerade beschäftigt.': 'I am busy right now.',
+    'Schreib mir bitte.': 'Please send me a message.',
+    'klingelt …': 'ringing …',
+    'Verkleinern (Esc)': 'Minimise (Esc)',
+    'Verkleinern': 'Minimise',
+    'Anruf auf anderen Seiten': 'Calls on other pages',
+    'Vollbild – der Anruf deckt die Seite ab, bis du reagierst': 'Full screen – the call covers the page until you respond',
+    'Kleine Karte oben rechts – die Seite bleibt bedienbar': 'Small card top right – the page stays usable',
+    'Kleine Karte': 'Small card',
+    'Vollbild': 'Full screen',
   };
 }
