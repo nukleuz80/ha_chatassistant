@@ -45,17 +45,17 @@ Der bisherige Schalter wird zu einem Bereich **„Auf allen HA-Seiten“** mit e
 | Hauskonferenz / Rundruf | an | Einladung als Overlay („Beitreten“) |
 | Neue Nachrichten | aus | Kleine Einblendung (Toast) mit Absender und erster Zeile; Tippen öffnet den Chat im Dock |
 
-- Der Schalter gilt **pro Gerät**. Zusätzlich gibt es „Für alle meine Geräte übernehmen“, gespeichert in den HA-Benutzerdaten (`frontend/set_user_data`, Schlüssel `chatassistant_reachable`, wie im AI-Sessions-Panel). Das Gerät gewinnt vor dem Benutzerwert.
+- Der Schalter gilt **nur pro Gerät** (Entscheidung 5.3), gespeichert wie heute im localStorage der Station.
 - In den Integrationsoptionen kann der Admin die Funktion insgesamt abschalten (`global_reachability`, Standard an). Kein 🌍-Satz nötig, denn es verlässt nichts das Haus.
 - Bitte nicht stören, Ruhezeiten und stummgeschaltete Kontakte gelten wie in der Karte, denn sie laufen über dieselbe `_handleIncomingCall`-Prüfung.
 
 ### 3.2 Station ohne Kartenbesuch
-Beim Einschalten (auch über den Benutzerwert) legt die Laufzeit selbst eine Station an. Die ID wird erzeugt wie in der Karte (`station_…`), der Name nach dem Muster „Gerät (Benutzer)“ aus v2.13.0. Ohne Benutzerwert bleibt alles wie heute, es entsteht also keine Station ungefragt.
+Beim Einschalten legt die Laufzeit selbst eine Station an. Die ID wird erzeugt wie in der Karte (`station_…`), der Name nach dem Muster „Gerät (Benutzer)“ aus v2.13.0. Auf Geräten ohne Einschalten bleibt alles wie heute, es entsteht also keine Station ungefragt.
 
 ### 3.3 Klingel-Overlay nach dem Vorbild der Türklingel
 - Das Overlay der Türklingel (`dock.showDoorbell` / `_syncDoorbellLayout`) wird verallgemeinert zu `dock.showRinging({kind: 'call'|'phone'|'doorbell'|'conference', …})`.
 - Inhalt: Avatar/Initialen, Name, „Video-Anruf“ oder „Anruf“, große runde Knöpfe (Video annehmen, Ton annehmen, Ablehnen, ggf. „Nachricht statt Annehmen“ mit Schnellantworten). Touchziele mindestens 48 px, Escape oder Wischen schließt es in den PiP-Modus, ohne abzulehnen.
-- Pro Gerät wählbar: **Vollbild** (Standard auf Tablets und kleinen Bildschirmen) oder **Karte oben rechts** (Desktop), damit es nicht mitten in der Arbeit alles verdeckt.
+- **Standard: Karte oben rechts** (Entscheidung 5.1), verdeckt die Seite nicht. Pro Gerät auf **Vollbild** umstellbar (z. B. Wandtablet).
 - Nach dem Annehmen geht es weiter wie heute: Das Dock wird `expanded` und kann mit „Minimieren“ ins PiP.
 - Klingeln Türklingel und Anruf gleichzeitig, steht die Türklingel vorn und der Anruf darunter als Leiste.
 
@@ -86,15 +86,15 @@ Beim Einschalten (auch über den Benutzerwert) legt die Laufzeit selbst eine Sta
 | :--- | :--- | :--- |
 | **G1** | Schalter „Auf allen HA-Seiten“ mit Häkchen, Anrufe offiziell, Station ohne Kartenbesuch, Ton-Freischaltung, Test im Test-HA | klein |
 | **G2** | Tab-Absprache (Lock + BroadcastChannel), Hintergrund-Benachrichtigung, Tab-Titel | mittel |
-| **G3** | Klingel-Overlay verallgemeinert (Vollbild/Karte), Festnetz und Konferenz-Einladung darin, Schnellantworten | mittel |
-| **G4** | Neue Nachrichten als Toast, Benutzerwert „alle meine Geräte“, Admin-Schalter, schlanker Start ohne Karte | mittel |
+| **G3** | Klingel-Overlay verallgemeinert (Karte oben rechts, Vollbild wählbar), Festnetz und Konferenz-Einladung darin, Schnellantworten | mittel |
+| **G4** | Neue Nachrichten als Toast (optional), Admin-Schalter, schlanker Start ohne Karte | mittel |
 
 Jede Stufe ist eine eigene Minor-Version. Tests: UI-Test mit Chromium (tests/ui aus E1h) mit zwei Tabs, einer Seite ohne Karte und gesperrtem Autoplay; echte HA-Tests für die Optionen.
 
 ---
 
-## 5. Offene Fragen an Jan
+## 5. Entscheidungen (Jan, 07.12.2026)
 
-1. Beim Klingeln standardmäßig **Vollbild** oder **kleine Karte**?
-2. Sollen **neue Nachrichten** auch auf allen Seiten erscheinen oder nur Anrufe?
-3. Einschalten **pro Gerät** reicht, oder gleich **pro Benutzer** für alle Geräte?
+1. **Klingeln als kleine Karte oben rechts** (Standard auf allen Geräten). Vollbild bleibt nur als Wahl pro Gerät und für die Türklingel.
+2. **Neue Nachrichten: optional ja.** Das Häkchen „Neue Nachrichten“ gibt es, Standard bleibt aus.
+3. **Nur pro Gerät.** Kein Benutzerwert „für alle meine Geräte“, `frontend/set_user_data` entfällt. Station ohne Kartenbesuch entsteht beim Einschalten auf genau diesem Gerät.
