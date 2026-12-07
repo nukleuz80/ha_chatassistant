@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.61.19] - 2026-12-07
+
+### 🗺️ Plan für den Umbau im Januar
+* Neues Dokument `docs/PLAN_A0_modulzuschnitt.md`: wie die große Kartendatei und das Backend ab Januar in kleine Teile zerlegt werden, in welcher Reihenfolge und wie jeder Schritt abgesichert wird. Für Nutzer ändert sich nichts.
+
+---
+
 ## [2.61.18] - 2026-12-07
 
 ### 🔔 Weniger Update-Meldungen

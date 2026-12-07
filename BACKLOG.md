@@ -236,7 +236,7 @@ Goal: market-ready by 12/31/2026 (feature freeze: fixes, polish, docs only), fro
 | D12 | **P1 – Docs** | KW52 | **Restructure README** | What, for whom, three key benefits, screenshots, install, privacy (DE/EN) | ✅ Done `v2.61.15` |
 | D13 | **P2 – Docs** | KW52 | **Update wiki** | Messenger, protocols, friends, landline, doorbell up to v2.6x | ✅ Done `v2.61.16` |
 | D14 | **P2 – Docs** | KW52 | **Screenshots & GIFs** | Light/dark, phone/tablet; videos only after asking | ✅ Done `v2.61.17` |
-| D16 | **P2 – Plan** | KW52 | **A0: define module split** | Split for the refactor (plan section 5) as a document | 🟡 Planned |
+| D16 | **P2 – Plan** | KW52 | **A0: define module split** | Split for the refactor (plan section 5) as a document | ✅ Done `v2.61.19` |
 | D17 | **P1 – Release** | KW53 | **Release candidate** | Tag RC, watch a week on live HA | 🟡 Planned |
 | D18 | **P1 – Marketing** | KW53 | **Marketing kit** | Short text, feature list, “local not cloud”, channels (forum, Reddit, simon42, YouTube) | 🟡 Planned |
 | D19 | **P2 – Plan** | KW53 | **Year review & January plan** | Carry open items into the January plan | 🟡 Planned |

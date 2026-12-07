@@ -144,7 +144,7 @@ Die Recherche ist reine Lese- und Schreibarbeit ohne Code. Sie läuft im Dezembe
    - Kartenlogik mit dem Node-Test-Runner gegen die neuen Module (heute nur Chromium-Testaufbau im Scratchpad); den Testaufbau ins Repo holen (`tests/ui/`).
    - Die vier dauerhaft roten Altfälle reparieren oder löschen.
 
-**Wann:** Nicht im Dezember, denn Umbau ist das Gegenteil von Stabilisierung. Er kommt als **erstes Epic im Januar 2027**, vor der Messenger-Parität, weil sonst jede neue Funktion die 19 000-Zeilen-Datei weiter aufbläht. Ausnahme im Dezember: A0, die Planung des Zuschnitts. Das ist ein Dokument, kein Code.
+**Wann:** Nicht im Dezember, denn Umbau ist das Gegenteil von Stabilisierung. Er kommt als **erstes Epic im Januar 2027**, vor der Messenger-Parität, weil sonst jede neue Funktion die 19 000-Zeilen-Datei weiter aufbläht. Ausnahme im Dezember: A0, die Planung des Zuschnitts. Das ist ein Dokument, kein Code. Ausgearbeitet in [PLAN_A0_modulzuschnitt.md](PLAN_A0_modulzuschnitt.md) (D16, v2.61.19).
 
 ## 6. Dezember 2026: Stabilisierung und Marktreife (Feature-Freeze)
 

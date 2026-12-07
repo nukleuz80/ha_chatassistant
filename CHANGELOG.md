@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.61.19] - 2026-12-07
+
+### 🗺️ Plan for the January rebuild
+* New document `docs/PLAN_A0_modulzuschnitt.md` (German): how the large card file and the backend will be split into small parts from January, in which order, and how every step is checked. Nothing changes for users.
+
+---
+
 ## [2.61.18] - 2026-12-07
 
 ### 🔔 Fewer update notices
