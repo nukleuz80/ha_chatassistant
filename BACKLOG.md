@@ -226,7 +226,7 @@ Goal: market-ready by 12/31/2026 (feature freeze: fixes, polish, docs only), fro
 | D3 | **P1 – Test** | KW50 | **Device test round** | Android/iPhone app, Firefox, wall tablet: call, conference, messenger, transcription; findings as rows | 🟡 Planned |
 | D4 | **P2 – Fix** | KW50 | **Log review on live HA** | Collect and fix a week of integration warnings | 🟡 Planned |
 | D5 | **P2 – Fix** | KW50 | **Preselect AI assistant** | Protocol dialog preselects the configured agent; explain dead agents clearly | ✅ Done `v2.61.6` |
-| D6 | **P1 – Polish** | KW51 | **Check setup from scratch** | Fresh install on test HA, rename/explain every unclear step | 🟡 Planned |
+| D6 | **P1 – Polish** | KW51 | **Check setup from scratch** | Fresh install on test HA, rename/explain every unclear step | ✅ Done `v2.61.10` |
 | D6b | **P2 – Polish** | KW51 | **AI assistant in its own options step** | Picker sits under "Remote link" today; belongs with transcripts/AI (transcription or its own "AI assistant" step) | ✅ Done `v2.61.7` |
 | D7 | **P2 – Polish** | KW51 | **Complete translations (backend)** | Translate hard-coded backend texts, card errors in system language | ✅ Done `v2.61.8` |
 | D7b | **P2 – Polish** | KW51/2027 | **Translatable card** | The card (~19,000 lines) is German only with no translation system; move texts into a DE/EN table chosen by hass.locale; several hundred texts | ✅ Done `v2.61.9` (about 1,200 texts, caT() + caEnTexts table) |

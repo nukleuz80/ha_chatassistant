@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.61.10] - 2026-12-07
+
+### 🧭 Clearer setup
+* **Remote connection tidied up:** the options step showed 28 fields in a row. Only the partner details are on top now; own addresses, room code, Cloudflare, TURN server and the older call alerts via notify services sit in collapsible sections with a short explanation. Saved settings stay as they are.
+* The step is now called “Remote connection & room code (advanced)” and moved further down the menu. It points to the easy way: invite friends from the card.
+* Menu in a sensible order: card, push, announcements, read aloud, doorbell, transcription, AI, statistics, messengers, landline, remote connection, privacy.
+* Plain wording instead of jargon such as “Multi-Provider Federation” and “ICE/STUN”; consistent informal German. The first setup step explains what ChatAssistant does and what comes next.
+
+---
+
 ## [2.61.9] - 2026-12-07
 
 ### 🌍 Card in English

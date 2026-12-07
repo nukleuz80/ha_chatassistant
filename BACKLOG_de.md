@@ -232,7 +232,7 @@ Ziel: bis 31.12.2026 marktreif (Feature-Freeze, nur Fixes/Politur/Doku), ab 2027
 | D3 | **P1 – Test** | KW50 | **Gerätetest-Runde** | Android/iPhone-App, Firefox, Wandtablet: Anruf, Konferenz, Messenger, Transkription; Befunde als Zeilen | 🟡 Geplant |
 | D4 | **P2 – Fix** | KW50 | **Log-Durchsicht echtes HA** | Eine Woche Warnungen der Integration sammeln und beheben | 🟡 Geplant |
 | D5 | **P2 – Fix** | KW50 | **KI-Assistent vorwählen** | Protokoll-Dialog wählt den Standard-Assistenten aus den Optionen vor; tote Assistenten verständlich melden | ✅ Erledigt `v2.61.6` |
-| D6 | **P1 – Politur** | KW51 | **Einrichtung von null prüfen** | Neuinstallation im Test-HA, jeden unklaren Schritt umbenennen/erklären | 🟡 Geplant |
+| D6 | **P1 – Politur** | KW51 | **Einrichtung von null prüfen** | Neuinstallation im Test-HA, jeden unklaren Schritt umbenennen/erklären | ✅ Erledigt `v2.61.10` |
 | D6b | **P2 – Politur** | KW51 | **KI-Assistent in eigenen Optionsschritt** | Auswahl steht heute unter „Fernverbindung“; gehört zu Protokolle/KI (Transkription oder eigener Punkt „KI-Assistent“) | ✅ Erledigt `v2.61.7` |
 | D7 | **P2 – Politur** | KW51 | **Übersetzungen vollständig (Backend)** | Fest codierte Texte im Backend übersetzen, Kartenfehler in Systemsprache | ✅ Erledigt `v2.61.8` |
 | D7b | **P2 – Politur** | KW51/2027 | **Karte übersetzbar** | Karte (~19.000 Zeilen) ist komplett deutsch ohne Übersetzungssystem; Texte in eine Tabelle DE/EN ziehen, nach hass.locale wählen; Größenordnung mehrere Hundert Texte | ✅ Erledigt `v2.61.9` (rund 1.200 Texte, caT() + Tabelle caEnTexts) |

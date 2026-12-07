@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "ChatAssistant",
-        "description": "Möchten Sie ChatAssistant (verschlüsselter Video- & Sprachchat mit Transkription) einrichten?"
+        "description": "Sets up ChatAssistant: video and voice calls between your devices, house conference, messengers and call transcripts. Everything runs encrypted through your Home Assistant.\n\nIn the next step you choose where the card appears. Everything else (messengers, push, doorbell …) you set up afterwards in the options, only what you need."
       },
       "card": {
         "title": "Show the ChatAssistant card",
@@ -38,7 +38,7 @@
         "description": "What would you like to set up? Every messenger is a module of its own and can be switched on and off separately.",
         "menu_options": {
           "card": "🧩 Show the card (sidebar page or dashboard)",
-          "remote": "📞 Calls, remote access & notifications",
+          "remote": "🌐 Remote connection & room code (advanced)",
           "announce": "📢 Echo announcements & user names",
           "transcription": "📝 Transcription (captions & voice messages)",
           "ai": "🤖 AI assistant (summaries & protocols)",
@@ -47,7 +47,7 @@
           "signal": "💬 Messenger: Signal (new number or linked device)",
           "matrix": "🟩 Messenger: Matrix (any homeserver, also bridges)",
           "discord": "🎮 Messenger: Discord (your own bot)",
-          "statistics": "Call log & statistics",
+          "statistics": "📊 Call log & statistics",
           "privacy": "🛡️ Privacy & data retention",
           "push": "📱 Push to phones (with reply buttons)",
           "doorbell": "🔔 Doorbell image & live view",
@@ -106,40 +106,95 @@
         }
       },
       "remote": {
-        "title": "ChatAssistant Remote Federation & TURN Relay",
-        "description": "Connect your Home Assistant instance with a remote instance via Nabu Casa Cloud, Cloudflare Tunnels or Tailscale with automatic TURN relay fallback.\n\nDetected Nabu Casa URL: {detected_nabu_url}",
+        "title": "Remote connection & room code",
+        "description": "The easiest way to add friends with their own Home Assistant is the card (Friends → Add). Here you only set special cases: a fixed connection to a partner, a fixed room code or your own TURN server.\n\nDetected own Nabu Casa address: {detected_nabu_url}",
         "data": {
-          "remote_enabled": "Enable remote connection",
-          "remote_provider": "Connection provider (Nabu Casa, Cloudflare Tunnels, Tailscale, Custom)",
-          "remote_name": "Remote partner name (e.g. Buddy Alex)",
-          "remote_url": "Remote URL of partner (Nabu Casa, Cloudflare Tunnel or Tailscale)",
-          "shared_secret": "Shared pairing secret (Shared Secret)",
-          "cf_client_id": "Cloudflare Access Client ID (Service Token for Cloudflare Tunnels)",
-          "cf_client_secret": "Cloudflare Access Client Secret (Service Token for Cloudflare Tunnels)",
-          "turn_server": "TURN server URL for relay fallback (e.g. turn:turn.mydomain.com:3478)",
-          "turn_username": "TURN server username",
-          "turn_password": "TURN server password / credential",
-          "turn_secret": "TURN shared secret (coturn use-auth-secret, recommended)",
-          "asymmetric_reverse": "Asymmetric signaling (Polling mode for strict CGNAT without inbound port)",
-          "my_nabu_url": "Own Nabu Casa / remote URL (optional)",
-          "my_extra_urls": "Further own addresses, one per line (shown only in your own card, e.g. Tailscale or your own domain)",
-          "room_id": "Anonymous Room Code / Room ID (Alternative to Nabu Casa URL)",
-          "room_name": "Room partner name (e.g. Buddy Alex)",
-          "notify_service": "Mobile push service for incoming calls (e.g. notify.notify or notify.mobile_app_phone)",
-          "telegram_enabled": "Enable Telegram chat bridge",
-          "telegram_chat_id": "Telegram Chat ID (optional, leave blank for all authorized chats)",
-          "telegram_send_snapshot": "Automatically send doorbell visitor snapshot to Telegram",
-          "whatsapp_enabled": "Enable WhatsApp chat bridge",
-          "whatsapp_notify_service": "WhatsApp notification service (e.g. notify.whatsapp)",
-          "whatsapp_recipient": "WhatsApp target phone number (e.g. +491701234567)",
-          "whatsapp_send_snapshot": "Automatically send doorbell visitor snapshot to WhatsApp",
-          "signal_enabled": "Enable Signal chat bridge",
-          "signal_notify_service": "Signal notification service (e.g. notify.signal)",
-          "signal_recipient": "Signal recipient or group (e.g. +491701234567)",
-          "signal_send_snapshot": "Automatically send doorbell visitor snapshot to Signal"
+          "remote_enabled": "Turn on fixed partner connection",
+          "remote_provider": "Connection type",
+          "remote_name": "Partner name",
+          "remote_url": "Partner address",
+          "shared_secret": "Shared key"
         },
         "data_description": {
-          "turn_secret": "With a shared secret every user gets TURN credentials that expire after 12 hours; username and password are then ignored. coturn: use-auth-secret and static-auth-secret=<same value>."
+          "remote_enabled": "Only needed for a fixed connection without an invite code.",
+          "remote_provider": "How the partner's Home Assistant is reachable from outside.",
+          "remote_name": "e.g. “Alex”. Shown in the station list.",
+          "remote_url": "e.g. https://xyz.ui.nabu.casa, a Cloudflare or Tailscale address.",
+          "shared_secret": "Both sides enter the same key."
+        },
+        "sections": {
+          "own_addresses": {
+            "name": "Own addresses",
+            "description": "So your friends can reach you. Usually the Nabu Casa address is detected.",
+            "data": {
+              "my_nabu_url": "Own Nabu Casa or remote access address",
+              "my_extra_urls": "Further own addresses (one per line)"
+            },
+            "data_description": {
+              "my_extra_urls": "e.g. Tailscale or your own domain. Only shown in your own card."
+            }
+          },
+          "room": {
+            "name": "Fixed room code",
+            "description": "For partners without their own Home Assistant. Room codes can also be created and shared right in the card.",
+            "data": {
+              "room_id": "Room code",
+              "room_name": "Room partner name"
+            },
+            "data_description": {
+              "room_id": "Both sides use the same code. Signaling runs anonymously via 0.peerjs.com, audio and video go directly and encrypted."
+            }
+          },
+          "cloudflare": {
+            "name": "Cloudflare Access",
+            "description": "Only if the partner's Home Assistant is behind Cloudflare Access.",
+            "data": {
+              "cf_client_id": "Client ID (service token)",
+              "cf_client_secret": "Client secret (service token)"
+            }
+          },
+          "turn": {
+            "name": "TURN server & difficult networks",
+            "description": "If calls over the internet do not connect (e.g. mobile data or a line without its own IPv4 address), a TURN server relays audio and video.",
+            "data": {
+              "turn_server": "TURN server",
+              "turn_username": "Username",
+              "turn_password": "Password",
+              "turn_secret": "TURN secret (recommended)",
+              "asymmetric_reverse": "Polling mode for lines without port forwarding"
+            },
+            "data_description": {
+              "turn_server": "e.g. turn:turn.mydomain.com:3478",
+              "turn_secret": "With a secret every user gets credentials that expire after 12 hours; username and password are then ignored. coturn: use-auth-secret and static-auth-secret=<same value>.",
+              "asymmetric_reverse": "For lines without a reachable port (CGNAT): your Home Assistant polls the partner instead of being called."
+            }
+          },
+          "notify_bridges": {
+            "name": "Call alerts via Home Assistant services",
+            "description": "Older option: sends calls and visitor photos through existing notify services. For real chats use the messenger modules in the menu, for phone push use “Push to phone”.",
+            "data": {
+              "notify_service": "Push service for calls",
+              "telegram_enabled": "Alert via Telegram bot",
+              "telegram_chat_id": "Telegram chat ID",
+              "telegram_send_snapshot": "Send visitor photo to Telegram",
+              "whatsapp_enabled": "Alert via WhatsApp notify",
+              "whatsapp_notify_service": "WhatsApp service",
+              "whatsapp_recipient": "WhatsApp recipient",
+              "whatsapp_send_snapshot": "Send visitor photo to WhatsApp",
+              "signal_enabled": "Alert via Signal notify",
+              "signal_notify_service": "Signal service",
+              "signal_recipient": "Signal recipient or group",
+              "signal_send_snapshot": "Send visitor photo to Signal"
+            },
+            "data_description": {
+              "notify_service": "e.g. notify.mobile_app_phone",
+              "telegram_chat_id": "Empty = all authorized chats of the Telegram bot integration.",
+              "whatsapp_notify_service": "e.g. notify.whatsapp",
+              "whatsapp_recipient": "e.g. +491701234567",
+              "signal_notify_service": "e.g. notify.signal",
+              "signal_recipient": "e.g. +491701234567"
+            }
+          }
         }
       },
       "transcription": {
@@ -317,10 +372,10 @@
         }
       },
       "privacy": {
-        "title": "Privacy & data retention (GDPR)",
-        "description": "Control WebRTC STUN/TURN exposure, away behavior, automatic retention periods, and notification privacy.",
+        "title": "Privacy & retention",
+        "description": "Choose how long photos, transcripts and messages are kept, what announcements and push reveal, and which servers are used to set up connections.",
         "data": {
-          "ice_privacy_mode": "WebRTC ICE / STUN servers",
+          "ice_privacy_mode": "Servers for connection setup (STUN/TURN)",
           "away_behavior": "Behavior when status is Away",
           "auto_snapshot_on_call": "Automatic visitor snapshot when answering video calls",
           "snapshot_retention_days": "Keep visitor snapshots for",
@@ -335,7 +390,7 @@
           "clear_archive_now": "Clear SQLite message archive now"
         },
         "data_description": {
-          "ice_privacy_mode": "Default omits Google STUN; Local/Own TURN disables all public external STUN servers.",
+          "ice_privacy_mode": "Default avoids the Google servers. “Local only / own TURN” uses no public servers at all.",
           "away_behavior": "Choose whether calls still ring quietly when Away or are declined automatically.",
           "auto_snapshot_on_call": "Off by default for privacy. Manual snapshot capture in the call remains available.",
           "snapshot_retention_days": "Snapshots older than this are deleted automatically (0 = disable TTL pruning).",

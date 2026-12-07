@@ -1,0 +1,89 @@
+"""Setup wizard walked from zero: plain texts, sections in the remote step (D6)."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import re
+from typing import Any
+
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from test_live_transcripts import DOMAIN
+
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.setup import async_setup_component
+
+COMPONENT = Path(__file__).parents[2] / "custom_components/chatassistant"
+SECTIONS = ("own_addresses", "room", "cloudflare", "turn", "notify_bridges")
+
+
+def _load(name: str) -> dict[str, Any]:
+    return json.loads((COMPONENT / name).read_text(encoding="utf-8"))
+
+
+async def test_user_step_then_card_step(hass: HomeAssistant) -> None:
+    """A new install asks once, then offers where the card goes."""
+    assert await async_setup_component(hass, "http", {})
+    flow = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
+    assert flow["type"] is FlowResultType.FORM and flow["step_id"] == "user"
+    card = await hass.config_entries.flow.async_configure(flow["flow_id"], {})
+    assert card["type"] is FlowResultType.FORM and card["step_id"] == "card"
+    done = await hass.config_entries.flow.async_configure(card["flow_id"], {"place": "none"})
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+async def test_remote_step_sections_store_flat(hass: HomeAssistant) -> None:
+    """Advanced fields sit in collapsed sections; options stay flat and kept."""
+    assert await async_setup_component(hass, "http", {})
+    entry = MockConfigEntry(
+        domain=DOMAIN, data={}, options={"ai_summary": False, "push_targets": ["x"]}, unique_id=DOMAIN
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    assert flow["menu_options"][-2:] == ["remote", "privacy"]
+    page = await hass.config_entries.options.async_configure(flow["flow_id"], {"next_step_id": "remote"})
+    keys = {str(k) for k in page["data_schema"].schema}
+    assert keys == {"remote_enabled", "remote_provider", "remote_name", "remote_url", "shared_secret", *SECTIONS}
+    done = await hass.config_entries.options.async_configure(
+        page["flow_id"],
+        {
+            **{sec: {} for sec in SECTIONS},  # the frontend always sends each section
+            "remote_name": "Alex",
+            "turn": {"turn_server": "turn:t.example:3478"},
+            "room": {"room_id": "ca-test"},
+        },
+    )
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert entry.options["remote_name"] == "Alex"
+    assert entry.options["turn_server"] == "turn:t.example:3478"
+    assert entry.options["room_id"] == "ca-test"
+    assert entry.options["push_targets"] == ["x"]
+    assert not set(SECTIONS) & set(entry.options)
+    await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+def test_sections_translated_everywhere() -> None:
+    """Each section and each of its fields has a label in every language file."""
+    source = (COMPONENT / "config_flow.py").read_text(encoding="utf-8")
+    for name in ("strings.json", "translations/de.json", "translations/en.json"):
+        remote = _load(name)["options"]["step"]["remote"]
+        for sec in SECTIONS:
+            assert f'vol.Required("{sec}"): section(' in source
+            entry = remote["sections"][sec]
+            assert entry["name"] and entry["description"], (name, sec)
+            assert entry["data"], (name, sec)
+
+
+def test_german_uses_du_and_no_jargon_titles() -> None:
+    """German texts say 'du' throughout; old jargon titles are gone."""
+    text = (COMPONENT / "translations/de.json").read_text(encoding="utf-8")
+    assert not re.search(r"\b(Sie|Ihre?[mnrs]?|Ihnen)\b", text)
+    assert "Multi-Provider Federation" not in text
+    assert "(DSGVO)" not in text

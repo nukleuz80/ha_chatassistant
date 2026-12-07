@@ -10,7 +10,7 @@ import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.core import callback
-from homeassistant.data_entry_flow import FlowResult
+from homeassistant.data_entry_flow import FlowResult, section
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.selector import (
     ConversationAgentSelector,
@@ -427,21 +427,21 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
             step_id="init",
             menu_options=[
                 "card",
-                "remote",
+                "push",
                 "announce",
                 "read_aloud",
-                "push",
                 "doorbell",
                 "transcription",
                 "ai",
                 "statistics",
-                "privacy",
                 "telegram",
                 "whatsapp",
                 "signal",
                 "matrix",
                 "discord",
                 "phone",
+                "remote",
+                "privacy",
             ],
         )
 
@@ -1859,7 +1859,14 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
         errors: dict[str, str] = {}
 
         if user_input is not None:
-            return self._save(user_input)
+            # Sections nest their fields; options stay flat (v2.61.10)
+            flat: dict[str, Any] = {}
+            for key, value in user_input.items():
+                if isinstance(value, dict):
+                    flat.update(value)
+                else:
+                    flat[key] = value
+            return self._save(flat)
 
         current_options = {**self.config_entry.data, **self.config_entry.options}
 
@@ -1921,102 +1928,155 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                     CONF_SHARED_SECRET,
                     default=current_options.get(CONF_SHARED_SECRET, ""),
                 ): _PASSWORD_SELECTOR,
-                vol.Optional(
-                    CONF_CF_CLIENT_ID,
-                    default=current_options.get(CONF_CF_CLIENT_ID, ""),
-                ): str,
-                vol.Optional(
-                    CONF_CF_CLIENT_SECRET,
-                    default=current_options.get(CONF_CF_CLIENT_SECRET, ""),
-                ): _PASSWORD_SELECTOR,
-                vol.Optional(
-                    CONF_TURN_SERVER,
-                    default=current_options.get(CONF_TURN_SERVER, ""),
-                ): str,
-                vol.Optional(
-                    CONF_TURN_USERNAME,
-                    default=current_options.get(CONF_TURN_USERNAME, ""),
-                ): str,
-                vol.Optional(
-                    CONF_TURN_PASSWORD,
-                    default=current_options.get(CONF_TURN_PASSWORD, ""),
-                ): _PASSWORD_SELECTOR,
-                vol.Optional(
-                    CONF_TURN_SECRET,
-                    default=current_options.get(CONF_TURN_SECRET, ""),
-                ): _PASSWORD_SELECTOR,
-                vol.Optional(
-                    CONF_ASYMMETRIC_REVERSE,
-                    default=current_options.get(CONF_ASYMMETRIC_REVERSE, False),
-                ): bool,
-                vol.Optional(
-                    CONF_MY_NABU_URL,
-                    default=current_options.get(CONF_MY_NABU_URL, detected_nabu_url),
-                ): str,
-                vol.Optional(
-                    CONF_MY_EXTRA_URLS,
-                    default=current_options.get(CONF_MY_EXTRA_URLS, ""),
-                ): TextSelector(TextSelectorConfig(multiline=True)),
-                vol.Optional(
-                    CONF_ROOM_ID,
-                    default=current_options.get(CONF_ROOM_ID, ""),
-                ): str,
-                vol.Optional(
-                    CONF_ROOM_NAME,
-                    default=current_options.get(CONF_ROOM_NAME, "Kumpel (Raum)"),
-                ): str,
-                vol.Optional(
-                    CONF_NOTIFY_SERVICE,
-                    default=current_options.get(CONF_NOTIFY_SERVICE, ""),
-                ): str,
-                vol.Optional(
-                    CONF_TELEGRAM_ENABLED,
-                    default=current_options.get(CONF_TELEGRAM_ENABLED, False),
-                ): bool,
-                vol.Optional(
-                    CONF_TELEGRAM_CHAT_ID,
-                    default=current_options.get(CONF_TELEGRAM_CHAT_ID, ""),
-                ): str,
-                vol.Optional(
-                    CONF_TELEGRAM_SEND_SNAPSHOT,
-                    default=current_options.get(CONF_TELEGRAM_SEND_SNAPSHOT, True),
-                ): bool,
-                vol.Optional(
-                    CONF_WHATSAPP_ENABLED,
-                    default=current_options.get(CONF_WHATSAPP_ENABLED, False),
-                ): bool,
-                vol.Optional(
-                    CONF_WHATSAPP_NOTIFY_SERVICE,
-                    default=current_options.get(
-                        CONF_WHATSAPP_NOTIFY_SERVICE, "notify.whatsapp"
+                vol.Required("own_addresses"): section(
+                    vol.Schema(
+                        {
+                            vol.Optional(
+                                CONF_MY_NABU_URL,
+                                default=current_options.get(
+                                    CONF_MY_NABU_URL, detected_nabu_url
+                                ),
+                            ): str,
+                            vol.Optional(
+                                CONF_MY_EXTRA_URLS,
+                                default=current_options.get(CONF_MY_EXTRA_URLS, ""),
+                            ): TextSelector(TextSelectorConfig(multiline=True)),
+                        }
                     ),
-                ): str,
-                vol.Optional(
-                    CONF_WHATSAPP_RECIPIENT,
-                    default=current_options.get(CONF_WHATSAPP_RECIPIENT, ""),
-                ): str,
-                vol.Optional(
-                    CONF_WHATSAPP_SEND_SNAPSHOT,
-                    default=current_options.get(CONF_WHATSAPP_SEND_SNAPSHOT, True),
-                ): bool,
-                vol.Optional(
-                    CONF_SIGNAL_ENABLED,
-                    default=current_options.get(CONF_SIGNAL_ENABLED, False),
-                ): bool,
-                vol.Optional(
-                    CONF_SIGNAL_NOTIFY_SERVICE,
-                    default=current_options.get(
-                        CONF_SIGNAL_NOTIFY_SERVICE, "notify.signal"
+                    {"collapsed": True},
+                ),
+                vol.Required("room"): section(
+                    vol.Schema(
+                        {
+                            vol.Optional(
+                                CONF_ROOM_ID,
+                                default=current_options.get(CONF_ROOM_ID, ""),
+                            ): str,
+                            vol.Optional(
+                                CONF_ROOM_NAME,
+                                default=current_options.get(
+                                    CONF_ROOM_NAME, "Kumpel (Raum)"
+                                ),
+                            ): str,
+                        }
                     ),
-                ): str,
-                vol.Optional(
-                    CONF_SIGNAL_RECIPIENT,
-                    default=current_options.get(CONF_SIGNAL_RECIPIENT, ""),
-                ): str,
-                vol.Optional(
-                    CONF_SIGNAL_SEND_SNAPSHOT,
-                    default=current_options.get(CONF_SIGNAL_SEND_SNAPSHOT, True),
-                ): bool,
+                    {"collapsed": True},
+                ),
+                vol.Required("cloudflare"): section(
+                    vol.Schema(
+                        {
+                            vol.Optional(
+                                CONF_CF_CLIENT_ID,
+                                default=current_options.get(CONF_CF_CLIENT_ID, ""),
+                            ): str,
+                            vol.Optional(
+                                CONF_CF_CLIENT_SECRET,
+                                default=current_options.get(CONF_CF_CLIENT_SECRET, ""),
+                            ): _PASSWORD_SELECTOR,
+                        }
+                    ),
+                    {"collapsed": True},
+                ),
+                vol.Required("turn"): section(
+                    vol.Schema(
+                        {
+                            vol.Optional(
+                                CONF_TURN_SERVER,
+                                default=current_options.get(CONF_TURN_SERVER, ""),
+                            ): str,
+                            vol.Optional(
+                                CONF_TURN_USERNAME,
+                                default=current_options.get(CONF_TURN_USERNAME, ""),
+                            ): str,
+                            vol.Optional(
+                                CONF_TURN_PASSWORD,
+                                default=current_options.get(CONF_TURN_PASSWORD, ""),
+                            ): _PASSWORD_SELECTOR,
+                            vol.Optional(
+                                CONF_TURN_SECRET,
+                                default=current_options.get(CONF_TURN_SECRET, ""),
+                            ): _PASSWORD_SELECTOR,
+                            vol.Optional(
+                                CONF_ASYMMETRIC_REVERSE,
+                                default=current_options.get(
+                                    CONF_ASYMMETRIC_REVERSE, False
+                                ),
+                            ): bool,
+                        }
+                    ),
+                    {"collapsed": True},
+                ),
+                vol.Required("notify_bridges"): section(
+                    vol.Schema(
+                        {
+                            vol.Optional(
+                                CONF_NOTIFY_SERVICE,
+                                default=current_options.get(CONF_NOTIFY_SERVICE, ""),
+                            ): str,
+                            vol.Optional(
+                                CONF_TELEGRAM_ENABLED,
+                                default=current_options.get(
+                                    CONF_TELEGRAM_ENABLED, False
+                                ),
+                            ): bool,
+                            vol.Optional(
+                                CONF_TELEGRAM_CHAT_ID,
+                                default=current_options.get(CONF_TELEGRAM_CHAT_ID, ""),
+                            ): str,
+                            vol.Optional(
+                                CONF_TELEGRAM_SEND_SNAPSHOT,
+                                default=current_options.get(
+                                    CONF_TELEGRAM_SEND_SNAPSHOT, True
+                                ),
+                            ): bool,
+                            vol.Optional(
+                                CONF_WHATSAPP_ENABLED,
+                                default=current_options.get(
+                                    CONF_WHATSAPP_ENABLED, False
+                                ),
+                            ): bool,
+                            vol.Optional(
+                                CONF_WHATSAPP_NOTIFY_SERVICE,
+                                default=current_options.get(
+                                    CONF_WHATSAPP_NOTIFY_SERVICE, "notify.whatsapp"
+                                ),
+                            ): str,
+                            vol.Optional(
+                                CONF_WHATSAPP_RECIPIENT,
+                                default=current_options.get(
+                                    CONF_WHATSAPP_RECIPIENT, ""
+                                ),
+                            ): str,
+                            vol.Optional(
+                                CONF_WHATSAPP_SEND_SNAPSHOT,
+                                default=current_options.get(
+                                    CONF_WHATSAPP_SEND_SNAPSHOT, True
+                                ),
+                            ): bool,
+                            vol.Optional(
+                                CONF_SIGNAL_ENABLED,
+                                default=current_options.get(CONF_SIGNAL_ENABLED, False),
+                            ): bool,
+                            vol.Optional(
+                                CONF_SIGNAL_NOTIFY_SERVICE,
+                                default=current_options.get(
+                                    CONF_SIGNAL_NOTIFY_SERVICE, "notify.signal"
+                                ),
+                            ): str,
+                            vol.Optional(
+                                CONF_SIGNAL_RECIPIENT,
+                                default=current_options.get(CONF_SIGNAL_RECIPIENT, ""),
+                            ): str,
+                            vol.Optional(
+                                CONF_SIGNAL_SEND_SNAPSHOT,
+                                default=current_options.get(
+                                    CONF_SIGNAL_SEND_SNAPSHOT, True
+                                ),
+                            ): bool,
+                        }
+                    ),
+                    {"collapsed": True},
+                ),
             }
         )
 
@@ -2024,8 +2084,5 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
             step_id="remote",
             data_schema=schema,
             errors=errors,
-            description_placeholders={
-                "detected_nabu_url": detected_nabu_url
-                or "Nicht erkannt (Bitte manuell eingeben)"
-            },
+            description_placeholders={"detected_nabu_url": detected_nabu_url or "—"},
         )

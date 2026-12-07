@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.61.10] - 2026-12-07
+
+### 🧭 Einrichtung verständlicher
+* **Fernverbindung aufgeräumt:** Der Optionsschritt zeigte 28 Felder untereinander. Oben stehen jetzt nur noch die Angaben zum Partner; eigene Adressen, Raum-Code, Cloudflare, TURN-Server und die älteren Anruf-Meldungen über notify-Dienste liegen in einklappbaren Abschnitten mit kurzer Erklärung. Gespeicherte Einstellungen bleiben unverändert.
+* Der Schritt heißt jetzt „Fernverbindung & Raum-Code (für Fortgeschrittene)“ und steht im Menü weiter unten. Er verweist auf den einfachen Weg: Freunde lädst du in der Karte ein.
+* Menü in sinnvoller Reihenfolge: Karte, Push, Ansagen, Vorlesen, Türklingel, Transkription, KI, Statistik, Messenger, Festnetz, Fernverbindung, Datenschutz.
+* Durchgehend „du“ statt gemischt „Sie“/„du“; Fachbegriffe wie „Multi-Provider Federation“ und „ICE/STUN“ durch Klartext ersetzt. Der erste Einrichtungsschritt erklärt, was ChatAssistant macht und wie es danach weitergeht.
+
+---
+
 ## [2.61.9] - 2026-12-07
 
 ### 🌍 Karte auf Englisch

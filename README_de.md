@@ -9,7 +9,7 @@
 
 [![Im Marketplace öffnen](https://img.shields.io/badge/Marketplace-Repository%20%C3%B6ffnen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Integration hinzufügen](https://img.shields.io/badge/Home%20Assistant-Integration%20hinzuf%C3%BCgen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.61.9-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.61.10-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![Datenschutz](https://img.shields.io/badge/DSGVO-Datenschutzrichtlinie-green.svg?style=flat-square)](PRIVACY_de.md)
 [![Wiki](https://img.shields.io/badge/Doku-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen)
@@ -133,7 +133,7 @@ ChatAssistant unterstützt mehrere Türklingelprofile über ein universelles Hom
 
 Beim Klingeln öffnet jede ausgewählte verbundene Station sofort das Kamera-Overlay. Zuerst erscheinen Ereignisbild oder Kamera-Proxy, danach übernimmt WebRTC/MSE nach dem ersten decodierten Frame. Scheitert ein optionaler go2rtc-Pfad, versucht ChatAssistant automatisch die direkte Home-Assistant-Kamera. Unter **Einstellungen → Dieses Gerät** kann **Türklingel auf allen HA-Seiten** für eine bereits vorhandene ChatAssistant-Station eingeschaltet werden; das Vollbild-Overlay funktioniert dann auch auf jeder anderen HA-Seite und nach direktem Seiten-Reload. Eine einzelne Bestätigung kann das profilbezogene, dashboard-sichere Türöffner-Skript starten; laufende Haus- oder Festnetzanrufe bleiben bestehen. Ist die Companion App vollständig geschlossen, braucht es weiterhin eine Push-Automation; Live-Overlay benötigt eine geöffnete HA-Webansicht.
 
-Zusätzlich sendet ChatAssistant unter *Konfigurieren → 📞 Anrufe, Fernzugriff & Benachrichtigungen* bei eingehenden Rufen Besucher-Schnappschüsse an `telegram_bot` (mit Inline-Buttons `[📦 Paket ablegen]`, `[⏳ Gleich da]`, `[🔓 Haustür öffnen]`, `[🚫 Beenden]` und bidirektionalem Text-Rückkanal), `notify.whatsapp` oder `notify.signal`.
+Zusätzlich sendet ChatAssistant unter *Konfigurieren → 🌐 Fernverbindung & Raum-Code → Anruf-Meldungen über Home-Assistant-Dienste* bei eingehenden Rufen Besucher-Schnappschüsse an `telegram_bot` (mit Inline-Buttons `[📦 Paket ablegen]`, `[⏳ Gleich da]`, `[🔓 Haustür öffnen]`, `[🚫 Beenden]` und bidirektionalem Text-Rückkanal), `notify.whatsapp` oder `notify.signal`.
 
 → Ausführlich im Wiki: [Messenger-Module](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module)
 
