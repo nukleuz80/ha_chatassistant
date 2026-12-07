@@ -1102,6 +1102,13 @@ function caRingStyle() {
   return safeGetStorage(CA_RING_STYLE_KEY, 'card') === 'full' ? 'full' : 'card';
 }
 
+// Caller's HA profile picture as avatar in the ring card, per device (G3)
+const CA_RING_PHOTO_KEY = 'chatassistant_ring_photo';
+
+function caRingPhotoEnabled() {
+  return safeGetStorage(CA_RING_PHOTO_KEY, '1') !== '0';
+}
+
 function caSetRingStyle(style) {
   safeSetStorage(CA_RING_STYLE_KEY, style === 'full' ? 'full' : 'card');
 }
@@ -5698,6 +5705,8 @@ class ChatAssistantDock extends HTMLElement {
         }
         .dock-ring-layer.full .ring-avatar { width: 72px; height: 72px; font-size: 1.5rem; --mdc-icon-size: 36px; }
         @keyframes ringPulse { 0% { box-shadow: 0 0 0 0 rgba(16,185,129,.55); } 70% { box-shadow: 0 0 0 12px rgba(16,185,129,0); } 100% { box-shadow: 0 0 0 0 rgba(16,185,129,0); } }
+        .ring-avatar.photo { overflow: hidden; }
+        .ring-avatar.photo img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
         .ring-text { flex: 1; min-width: 0; }
         .ring-name { font-size: 1rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .ring-sub { font-size: 0.8rem; color: #cbd5e1; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -6247,9 +6256,15 @@ class ChatAssistantDock extends HTMLElement {
     } else {
       sub = call.mode === 'video' ? caT('Video-Anruf') : caT('Sprachanruf');
     }
+    const caller = !isPhone ? (st._stations || []).find((x) => x.station_id === call.peerId) : null;
+    const photo = caller && caRingPhotoEnabled() && typeof caller.picture === 'string' && caller.picture.startsWith('/')
+      ? caller.picture : '';
+    const initials = `<span class="ring-avatar" style="background:${caMsgAvatarColor(name)}">${caEscape(caMsgInitials(name))}</span>`;
     const avatar = isPhone
       ? `<span class="ring-avatar" style="background:#2563eb"><ha-icon icon="mdi:phone-classic"></ha-icon></span>`
-      : `<span class="ring-avatar" style="background:${caMsgAvatarColor(name)}">${caEscape(caMsgInitials(name))}</span>`;
+      : (photo
+        ? `<span class="ring-avatar photo" style="background:${caMsgAvatarColor(name)}"><img src="${caEscape(photo)}" alt="" data-initials="${caEscape(caMsgInitials(name))}"></span>`
+        : initials);
     const act = (id, cls, icon, label) => `<button type="button" class="ring-act ${cls}" id="${id}" aria-label="${caEscape(label)}"><span class="ring-round"><ha-icon icon="${icon}"></ha-icon></span>${caEscape(label)}</button>`;
     const replies = isPhone ? [] : [caT('Ich rufe gleich zurück.'), caT('Bin gerade beschäftigt.'), caT('Schreib mir bitte.')];
     layer.className = `dock-ring-layer${full ? ' full' : ''}`;
@@ -6272,6 +6287,9 @@ class ChatAssistantDock extends HTMLElement {
         ${replies.length ? `<div class="ring-replies">${replies.map((r, i) => `<button type="button" class="ring-reply" data-ring-reply="${i}">${caEscape(r)}</button>`).join('')}</div>` : ''}
       </div>`;
     layer.hidden = false;
+    const img = layer.querySelector('.ring-avatar.photo img');
+    // Broken or deleted picture: fall back to the initials
+    if (img) img.onerror = () => { const box = img.parentElement; box.classList.remove('photo'); box.textContent = img.dataset.initials || '?'; };
     const on = (id, fn) => { const el = layer.querySelector(`#${id}`); if (el) el.onclick = fn; };
     on('ringMin', () => { this._ringMinKey = this._ringKey; this.sync(); });
     on('ringVideo', () => eng && eng._acceptCall(true));
@@ -14859,6 +14877,11 @@ class ChatAssistantCard extends HTMLElement {
           <button class="chip-btn" id="btnRingStyle">${caRingStyle() === 'full' ? caT('Kleine Karte') : caT('Vollbild')}</button>
         </div>
         <div class="ca-set-row">
+          <ha-icon icon="mdi:account-circle-outline"></ha-icon>
+          <div class="ca-set-text"><div>${caT('Profilbild beim Anruf')}</div><small>${caRingPhotoEnabled() ? caT('An – das Bild der HA-Person des Anrufers, sonst Initialen') : caT('Aus – immer Initialen')}</small></div>
+          <button class="chip-btn ${caRingPhotoEnabled() ? 'dnd-active' : ''}" id="btnRingPhoto" aria-pressed="${caRingPhotoEnabled()}">${caRingPhotoEnabled() ? caT('Ausschalten') : caT('Einschalten')}</button>
+        </div>
+        <div class="ca-set-row">
           <ha-icon icon="mdi:shield-account-outline"></ha-icon>
           <div class="ca-set-text"><div>${caT('🛡️ Datenschutz & Transparenz')}</div><small>${caT('Aktive Dienste, Speicherfristen & DSGVO-Datenexport')}</small></div>
           <button class="chip-btn" id="btnOpenPrivacyModal">${caT('Öffnen')}</button>
@@ -16093,6 +16116,13 @@ class ChatAssistantCard extends HTMLElement {
         };
       }
 
+      const btnRingPhoto = this.shadowRoot.getElementById('btnRingPhoto');
+      if (btnRingPhoto) {
+        btnRingPhoto.onclick = () => {
+          safeSetStorage(CA_RING_PHOTO_KEY, caRingPhotoEnabled() ? '0' : '1');
+          this._updateView();
+        };
+      }
       const btnRingStyle = this.shadowRoot.getElementById('btnRingStyle');
       if (btnRingStyle) {
         btnRingStyle.onclick = () => {
@@ -20933,6 +20963,9 @@ function caEnTexts() {
     'Abschreiben nicht möglich': 'Transcribing not possible',
     'Modulare E2EE Video- & Sprach-Gegensprechanlage mit beidseitiger Bestätigung, Live-Transkription und Chat.': 'Modular E2EE video & voice intercom with mutual consent, live transcription and chat.',
     // G3 ring card
+    'Profilbild beim Anruf': 'Profile picture on calls',
+    'An – das Bild der HA-Person des Anrufers, sonst Initialen': 'On – the caller\'s HA person picture, otherwise initials',
+    'Aus – immer Initialen': 'Off – always initials',
     'Eingehender Anruf': 'Incoming call',
     'Festnetz · {0}': 'Landline · {0}',
     'Video-Anruf über den Raum': 'Video call via the room',
