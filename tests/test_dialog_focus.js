@@ -42,6 +42,7 @@ function makeDialog() {
     document: { createElement: () => back },
     caUiStyle() {},
     caEscape: String,
+    caT: (text, ...args) => text.replace(/\{(\d+)\}/g, (m, i) => String(args[i] ?? m)),
   };
   const caDialog = vm.runInNewContext(`(${source.slice(start, end)})`, context);
   return {

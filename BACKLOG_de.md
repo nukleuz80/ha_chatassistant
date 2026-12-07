@@ -235,7 +235,7 @@ Ziel: bis 31.12.2026 marktreif (Feature-Freeze, nur Fixes/Politur/Doku), ab 2027
 | D6 | **P1 – Politur** | KW51 | **Einrichtung von null prüfen** | Neuinstallation im Test-HA, jeden unklaren Schritt umbenennen/erklären | 🟡 Geplant |
 | D6b | **P2 – Politur** | KW51 | **KI-Assistent in eigenen Optionsschritt** | Auswahl steht heute unter „Fernverbindung“; gehört zu Protokolle/KI (Transkription oder eigener Punkt „KI-Assistent“) | ✅ Erledigt `v2.61.7` |
 | D7 | **P2 – Politur** | KW51 | **Übersetzungen vollständig (Backend)** | Fest codierte Texte im Backend übersetzen, Kartenfehler in Systemsprache | ✅ Erledigt `v2.61.8` |
-| D7b | **P2 – Politur** | KW51/2027 | **Karte übersetzbar** | Karte (~19.000 Zeilen) ist komplett deutsch ohne Übersetzungssystem; Texte in eine Tabelle DE/EN ziehen, nach hass.locale wählen; Größenordnung mehrere Hundert Texte | 🟡 Geplant |
+| D7b | **P2 – Politur** | KW51/2027 | **Karte übersetzbar** | Karte (~19.000 Zeilen) ist komplett deutsch ohne Übersetzungssystem; Texte in eine Tabelle DE/EN ziehen, nach hass.locale wählen; Größenordnung mehrere Hundert Texte | ✅ Erledigt `v2.61.9` (rund 1.200 Texte, caT() + Tabelle caEnTexts) |
 | D8 | **P1 – Datenschutz** | KW51 | **Datenschutz-Schalter erklären** | Alle Funktionen, die Daten nach außen geben: Standard aus, je ein Satz „was verlässt das Haus“ | 🟡 Geplant |
 | D9 | **P2 – Fix** | KW51 | **Leistung der Karte** | Ladezeit auf Tablet/Handy messen, Chatliste/Galerie entschärfen | 🟡 Geplant |
 | D10 | **P3 – Politur** | KW51 | **Barrierefreiheit** | Tastatur, Fokus, aria-Labels, Kontraste hell/dunkel | 🟡 Geplant |

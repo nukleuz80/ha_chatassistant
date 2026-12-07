@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.61.9] - 2026-12-07
+
+### 🌍 Karte auf Englisch
+* Die Karte zeigt sich jetzt in der Sprache deines Home-Assistant-Profils: Deutsch bleibt Deutsch, alle anderen Sprachen bekommen Englisch. Bisher war die Karte immer deutsch.
+* Übersetzt sind rund 1.200 Texte: Reiter, Knöpfe, Dialoge, Hinweise, Fehlermeldungen, Messenger, Telefon, Freunde, Protokolle und Statistik.
+* Datum, Uhrzeit, Wochentage und Gesprächsdauer folgen ebenfalls der Sprache.
+* Für Deutsch ändert sich nichts.
+
+---
+
 ## [2.61.8] - 2026-12-07
 
 ### 🌍 Fehlermeldungen in deiner Sprache

@@ -27,6 +27,7 @@ function makeCrypto() {
     crypto: crypto.webcrypto,
     safeGetStorage: (_key, fallback = "") => store.get(_key) ?? fallback,
     safeSetStorage: (key, value) => store.set(key, value),
+    caT: (text, ...args) => text.replace(/\{(\d+)\}/g, (m, i) => String(args[i] ?? m)),
   };
   vm.createContext(context);
   vm.runInContext(`${source.slice(start, end)}\nthis.CaChatE2ee = CaChatE2ee;`, context);
@@ -83,8 +84,8 @@ test("encrypted chat refuses a changed sender key or tampering", async () => {
 
 test("all intercom chat surfaces use the shared drawer and direct action", () => {
   assert.match(source, /data-chat="\$\{this\._escape\(targetId\)\}"/);
-  assert.match(source, /_chatDrawerHtml\(\{ title: 'Konferenz-Chat & Medien'/);
-  assert.match(source, /_chatDrawerHtml\(\{ title: 'Chat & Medien · E2EE'/);
+  assert.match(source, /_chatDrawerHtml\(\{ title: caT\('Konferenz-Chat & Medien'\)/);
+  assert.match(source, /_chatDrawerHtml\(\{ title: caT\('Chat & Medien · E2EE'\)/);
   // v2.51.1: the direct chat shows only the contact name (compact header)
   assert.match(source, /_chatDrawerHtml\(\{\n\s+title: this\._directChat\.name,/);
   assert.match(source, /standalone: true/);

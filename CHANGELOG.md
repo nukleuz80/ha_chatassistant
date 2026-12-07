@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.61.9] - 2026-12-07
+
+### 🌍 Card in English
+* The card now follows the language of your Home Assistant profile: German stays German, every other language gets English. Until now the card was always German.
+* About 1,200 texts are translated: tabs, buttons, dialogs, hints, error messages, messengers, phone, friends, transcripts and statistics.
+* Dates, times, weekdays and call durations follow the language as well.
+* Nothing changes for German.
+
+---
+
 ## [2.61.8] - 2026-12-07
 
 ### 🌍 Error messages in your language

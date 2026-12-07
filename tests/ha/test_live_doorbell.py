@@ -180,7 +180,7 @@ async def test_doorbell_options_and_frontend_contract(
     assert "doorbell_incoming" in source
     assert "hass.callService('script', 'turn_on'" in source
     assert "{ entity_id: event.unlock_script }" in source
-    assert re.search(r"confirmText: 'Tür öffnen'", source)
+    assert re.search(r"confirmText: caT\('Tür öffnen'\)", source)
     assert "caLoadWebRtcCamera" in source
     assert "dock-doorbell-layer.compact" in source
     assert "entity: this._doorbell.camera_entity" in source
