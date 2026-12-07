@@ -650,6 +650,27 @@
     },
     "ai_agent_empty": {
       "message": "The AI assistant {agent} returned no answer. Try again or pick another one."
+    },
+    "ai_no_list": {
+      "message": "The AI assistant did not return a usable list. Try again or pick another assistant."
+    },
+    "brainstorm_missing": {
+      "message": "Brainstorm is not installed."
+    },
+    "echo_unknown": {
+      "message": "This device is not a known Echo."
+    },
+    "echo_refused": {
+      "message": "The Echo did not accept the message."
+    },
+    "todo_list_missing": {
+      "message": "This to-do list does not exist."
+    },
+    "transcript_empty": {
+      "message": "The transcript is empty."
+    },
+    "prompt_missing": {
+      "message": "Please enter a question or instruction."
     }
   },
   "services": {

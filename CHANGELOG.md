@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.61.8] - 2026-12-07
+
+### 🌍 Error messages in your language
+* Messages from the AI assistant, Brainstorm, Echo read-aloud and to-do lists now appear in the card in your Home Assistant's language. Some of them used to arrive in English even on a German system.
+* The remaining backend error messages that were hard-coded in German are now translated (German and English), also for automations and action calls.
+
+---
+
 ## [2.61.7] - 2026-12-06
 
 ### ⚙️ AI assistant has its own menu entry

@@ -2248,14 +2248,14 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
     ) -> str:
         """Let a conversation agent work on a transcript and return its answer."""
         if not transcript.strip():
-            raise HomeAssistantError("Das Protokoll ist leer.")
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="transcript_empty")
         if len(transcript) > SUMMARY_TRANSCRIPT_MAX:
             half = SUMMARY_TRANSCRIPT_MAX // 2
             transcript = f"{transcript[:half]}\n…\n{transcript[-half:]}"
         if action == "custom":
             task = prompt.strip()
             if not task:
-                raise HomeAssistantError("Bitte eine Frage oder Anweisung eingeben.")
+                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="prompt_missing")
         else:
             task = TRANSCRIPT_ACTIONS[action]
         service_data: dict[str, Any] = {
@@ -2306,7 +2306,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
     ) -> dict[str, Any]:
         """Suggestions for Brainstorm from a protocol (v2.61.0)."""
         if not brainstorm_bridge.available(self.hass):
-            raise HomeAssistantError("Brainstorm ist nicht installiert.")
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="brainstorm_missing")
         cats = brainstorm_bridge.categories(self.hass)
         people = brainstorm_bridge.persons(self.hass)
         prompt = brainstorm_bridge.build_prompt(cats, people, dt_util.now())

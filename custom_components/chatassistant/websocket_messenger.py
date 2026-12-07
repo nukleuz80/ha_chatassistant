@@ -16,6 +16,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .const import DOMAIN, SIGNAL_MESSENGER_EVENT
+from .error_text import async_error_text
 from .messenger import MessengerHub
 from .messenger.base import MEDIA_KINDS, MessengerError
 from .mute_store import MUTE_KIND_CHATS
@@ -594,7 +595,7 @@ async def ws_read_speak(
         check_target(hass, target)
         check_quiet(options)
     except HomeAssistantError as err:
-        connection.send_error(msg["id"], "read_refused", str(err))
+        connection.send_error(msg["id"], "read_refused", await async_error_text(hass, err))
         return
     hass.async_create_background_task(
         _async_speak_logged(hass, target, msg["texts"], options["engine"]),

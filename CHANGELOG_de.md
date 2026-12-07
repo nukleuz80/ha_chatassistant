@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.61.8] - 2026-12-07
+
+### 🌍 Fehlermeldungen in deiner Sprache
+* Meldungen des KI-Assistenten, von Brainstorm, Echo-Vorlesen und To-do-Listen erscheinen in der Karte jetzt in der Sprache deines Home Assistant. Bisher kamen einige davon auf Englisch an, obwohl alles andere deutsch war.
+* Die restlichen fest auf Deutsch geschriebenen Fehlermeldungen im Hintergrund sind jetzt übersetzt (Deutsch und Englisch), auch für Automationen und Dienstaufrufe.
+
+---
+
 ## [2.61.7] - 2026-12-06
 
 ### ⚙️ KI-Assistent mit eigenem Menüpunkt

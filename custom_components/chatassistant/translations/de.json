@@ -650,6 +650,27 @@
     },
     "ai_agent_empty": {
       "message": "Der KI-Assistent {agent} hat keine Antwort geliefert. Bitte noch einmal versuchen oder einen anderen wählen."
+    },
+    "ai_no_list": {
+      "message": "Der KI-Assistent hat keine brauchbare Liste geliefert. Bitte noch einmal versuchen oder einen anderen Assistenten wählen."
+    },
+    "brainstorm_missing": {
+      "message": "Brainstorm ist nicht installiert."
+    },
+    "echo_unknown": {
+      "message": "Dieses Gerät ist kein bekannter Echo."
+    },
+    "echo_refused": {
+      "message": "Der Echo hat die Nachricht nicht angenommen."
+    },
+    "todo_list_missing": {
+      "message": "Diese To-do-Liste gibt es nicht."
+    },
+    "transcript_empty": {
+      "message": "Das Protokoll ist leer."
+    },
+    "prompt_missing": {
+      "message": "Bitte eine Frage oder Anweisung eingeben."
     }
   },
   "services": {

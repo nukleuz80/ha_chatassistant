@@ -31,6 +31,7 @@ from .const import (
     REMOTE_STATION_PREFIX,
     SNAPSHOT_MAX_BYTES,
 )
+from .error_text import async_error_text
 from .friends import ROOM_ID_RE, invite_qr
 from .message_actions import (
     AI_ACTIONS,
@@ -1584,7 +1585,7 @@ async def ws_transcript_process(
             text, msg["action"], msg["prompt"], msg["agent_id"]
         )
     except HomeAssistantError as err:
-        connection.send_error(msg["id"], "ai_failed", str(err))
+        connection.send_error(msg["id"], "ai_failed", await async_error_text(hass, err))
         return
     connection.send_result(msg["id"], {"text": answer})
 
@@ -1623,7 +1624,7 @@ async def ws_brainstorm_extract(
             text, msg["agent_id"]
         )
     except HomeAssistantError as err:
-        connection.send_error(msg["id"], "ai_failed", str(err))
+        connection.send_error(msg["id"], "ai_failed", await async_error_text(hass, err))
         return
     connection.send_result(msg["id"], result)
 
@@ -1663,7 +1664,7 @@ async def ws_brainstorm_add(
             hass, msg["items"], msg["source"], connection.context(msg)
         )
     except HomeAssistantError as err:
-        connection.send_error(msg["id"], "brainstorm_failed", str(err))
+        connection.send_error(msg["id"], "brainstorm_failed", await async_error_text(hass, err))
         return
     total = added
     if added and msg.get("filename"):
@@ -1735,7 +1736,7 @@ async def ws_message_act(
             answer = await async_ask_ai(hass, manager.conversation_agent, action, text)
             result = {"ok": True, "text": answer}
     except HomeAssistantError as err:
-        connection.send_error(msg["id"], "action_failed", str(err))
+        connection.send_error(msg["id"], "action_failed", await async_error_text(hass, err))
         return
     connection.send_result(msg["id"], result)
 

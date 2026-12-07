@@ -21,6 +21,8 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
 
+from .const import DOMAIN
+
 _LOGGER = logging.getLogger(__name__)
 
 BRAINSTORM = "brainstorm"
@@ -159,13 +161,13 @@ def build_prompt(cats: list[str], people: list[dict[str, str]], now: datetime) -
 def _json_list(answer: str) -> list[Any]:
     start, end = answer.find("["), answer.rfind("]")
     if start == -1 or end <= start:
-        raise HomeAssistantError("Der KI-Assistent hat keine Liste geliefert.")
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="ai_no_list")
     try:
         data = json.loads(answer[start : end + 1])
     except ValueError as err:
-        raise HomeAssistantError("Die Antwort des KI-Assistenten war kein JSON.") from err
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="ai_no_list") from err
     if not isinstance(data, list):
-        raise HomeAssistantError("Der KI-Assistent hat keine Liste geliefert.")
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="ai_no_list")
     return data
 
 
@@ -228,7 +230,7 @@ async def async_add_items(
 ) -> int:
     """Create the ticked entries in Brainstorm; returns how many worked."""
     if not available(hass):
-        raise HomeAssistantError("Brainstorm ist nicht installiert.")
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="brainstorm_missing")
     cats = categories(hass)
     people = {p["entity_id"] for p in persons(hass)}
     added = 0

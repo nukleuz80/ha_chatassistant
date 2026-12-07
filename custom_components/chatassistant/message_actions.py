@@ -16,6 +16,7 @@ from homeassistant.helpers import entity_registry as er
 
 from . import brainstorm_bridge
 from .announce import async_announce
+from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -87,13 +88,13 @@ async def async_speak(
 ) -> None:
     """Read one message aloud on one Echo."""
     if entity_id not in {item["entity_id"] for item in echo_players(hass, configured)}:
-        raise HomeAssistantError("Dieses Gerät ist kein bekannter Echo.")
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="echo_unknown")
     spoken = " ".join(text.split())
     if len(spoken) > SPEAK_MAX:
         spoken = spoken[:SPEAK_MAX].rsplit(" ", 1)[0] + " …"
     message = f"Nachricht von {sender}: {spoken}" if sender else spoken
     if not await async_announce(hass, [entity_id], message):
-        raise HomeAssistantError("Der Echo hat die Nachricht nicht angenommen.")
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="echo_refused")
 
 
 async def async_save_note(
@@ -108,7 +109,7 @@ async def async_save_note(
     clean = " ".join(text.split())
     if target == "brainstorm":
         if not hass.services.has_service("brainstorm", "add_idea"):
-            raise HomeAssistantError("Brainstorm ist nicht installiert.")
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="brainstorm_missing")
         data: dict[str, Any] = {"text": clean}
         # Chosen or suggested category, only an existing one (v2.61.0)
         if category and category in brainstorm_bridge.categories(hass):
@@ -118,7 +119,7 @@ async def async_save_note(
         )
         return
     if target not in {item["entity_id"] for item in todo_lists(hass)}:
-        raise HomeAssistantError("Diese To-do-Liste gibt es nicht.")
+        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="todo_list_missing")
     data: dict[str, Any] = {"item": clean[:TODO_SUMMARY_MAX]}
     extra = []
     if len(clean) > TODO_SUMMARY_MAX:
