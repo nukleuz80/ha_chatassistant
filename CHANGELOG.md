@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.61.15] - 2026-12-07
+
+### 📖 README reorganised
+* The README now starts with what newcomers want to know: **What is ChatAssistant?**, **Who is it for?**, **Three reasons** (everything in one card, local not cloud, set up in minutes), **Screenshots**, **Installation** and **What leaves your home?**. The detailed feature description and the reference follow afterwards.
+* All pictures are collected in one gallery; version numbers are gone from the feature texts.
+* Two table-of-contents links led nowhere and work again. German and English have the same structure.
+
+---
+
 ## [2.61.14] - 2026-12-07
 
 ### ♿ Accessibility

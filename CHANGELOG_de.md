@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.61.15] - 2026-12-07
+
+### 📖 README neu gegliedert
+* Das README beginnt jetzt mit dem, was Neue wissen wollen: **Was ist ChatAssistant?**, **Für wen?**, **Drei Gründe** (alles in einer Karte, lokal statt Cloud, in Minuten eingerichtet), **Bilder**, **Installation** und **Was verlässt das Haus?**. Die ausführliche Funktionsbeschreibung und die Referenz folgen danach.
+* Alle Bilder stehen gesammelt in einer Galerie; Versionsnummern sind aus den Funktionstexten verschwunden.
+* Zwei Sprungmarken im Inhaltsverzeichnis führten ins Leere und funktionieren wieder. Deutsch und Englisch sind gleich aufgebaut.
+
+---
+
 ## [2.61.14] - 2026-12-07
 
 ### ♿ Barrierefreiheit
