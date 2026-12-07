@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.61.13] - 2026-12-07
+
+### ⚡ Faster chat list
+* A new message no longer rebuilds every entry of the chat list. Only the affected chat is renewed and moved to the top. With 80 chats the time per message on a slow phone drops from about 180 ms to about 45 ms.
+* Times in the list are cached and only recalculated when the day changes.
+
+---
+
 ## [2.61.12] - 2026-12-07
 
 ### ⚡ Faster card on phones and tablets

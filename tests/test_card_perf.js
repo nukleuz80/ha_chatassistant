@@ -33,3 +33,11 @@ test('new chat messages are appended, read ticks updated in place', () => {
   assert.match(append, /box\.insertAdjacentHTML\('beforeend', html\);/);
   assert.match(code, /if \(meta\) meta\.innerHTML = `\$\{caEscape\(caMsgTime\(m\.ts, false\)\)\} <span class="read">✓✓<\/span>`;/);
 });
+
+test('the chat list keeps unchanged rows', () => {
+  const list = code.slice(code.indexOf('  _renderList() {'), code.indexOf('  _renderHeader() {'));
+  assert.match(list, /const kept = old\.get\(key\);/);
+  assert.match(list, /else list\.insertBefore\(el, cur\);/);
+  assert.doesNotMatch(list, /list\.innerHTML = chats\.map/);
+  assert.match(code, /const caMsgTimeCache = \{ day: '', map: new Map\(\) \};/);
+});

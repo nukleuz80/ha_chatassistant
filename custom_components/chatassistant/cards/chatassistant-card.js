@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.61.12
+ * Version: 2.61.13
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.61.12';
+const CA_VERSION = '2.61.13';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -16593,8 +16593,26 @@ function caCallStats(records, me, periodId, scope, nowMs = Date.now()) {
   };
 }
 
+// The chat list asks for the same times on every message; they only change
+// with the day (D9)
+const caMsgTimeCache = { day: '', map: new Map() };
 function caMsgTime(iso, withDate) {
   if (!iso) return '';
+  const day = new Date().toDateString();
+  if (caMsgTimeCache.day !== day || caMsgTimeCache.map.size > 2000) {
+    caMsgTimeCache.day = day;
+    caMsgTimeCache.map.clear();
+  }
+  const key = `${iso}|${withDate ? 1 : 0}`;
+  let text = caMsgTimeCache.map.get(key);
+  if (text === undefined) {
+    text = caMsgTimeUncached(iso, withDate);
+    caMsgTimeCache.map.set(key, text);
+  }
+  return text;
+}
+
+function caMsgTimeUncached(iso, withDate) {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   const now = new Date();
@@ -18952,7 +18970,12 @@ class ChatAssistantMessenger extends HTMLElement {
         : '';
       return;
     }
-    list.innerHTML = chats.map((c) => {
+    // Rows that did not change are kept: a new message used to rebuild all
+    // rows, about 180 ms per message for 80 chats on a phone (D9)
+    const old = new Map();
+    for (const el of list.children) if (el._caHtml) old.set(el._caHtml, el);
+    const tpl = document.createElement('template');
+    const rows = chats.map((c) => {
       const active = this._open && this._chatKey(c.module, c.id) === this._chatKey(this._open.module, this._open.id);
       const reading = this._readingChat === this._chatKey(c.module, c.id);
       const unread = c.unread || 0;
@@ -18972,7 +18995,27 @@ class ChatAssistantMessenger extends HTMLElement {
           </div>
           ${unread && !String(c.id || '').startsWith('import_') ? `<button type="button" class="icon-btn read-chat" title="${caT('Vorlesen')}" aria-label="${caEscape(caT('{0} vorlesen', c.name || caT('Chat')))}"><ha-icon icon="mdi:volume-high"></ha-icon></button>` : ''}
         </div>`;
-    }).join('');
+    });
+    const nodes = rows.map((html) => {
+      const key = html.trim();
+      const kept = old.get(key);
+      if (kept) { old.delete(key); return kept; }
+      tpl.innerHTML = key;
+      const el = tpl.content.firstElementChild;
+      el._caHtml = key;
+      return el;
+    });
+    // Move only what changed place; usually one chat jumps to the top
+    let cur = list.firstElementChild;
+    for (const el of nodes) {
+      if (el === cur) cur = cur.nextElementSibling;
+      else list.insertBefore(el, cur);
+    }
+    while (cur) {
+      const next = cur.nextElementSibling;
+      cur.remove();
+      cur = next;
+    }
   }
 
   _renderHeader() {

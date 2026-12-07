@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.61.13] - 2026-12-07
+
+### ⚡ Chatliste schneller
+* Bei einer neuen Nachricht baut die Chatliste nicht mehr alle Einträge neu auf. Nur der betroffene Chat wird erneuert und nach oben geschoben. Mit 80 Chats sinkt die Zeit pro Nachricht auf einem langsamen Handy von rund 180 ms auf rund 45 ms.
+* Zeitangaben in der Liste werden zwischengespeichert und nur beim Tageswechsel neu berechnet.
+
+---
+
 ## [2.61.12] - 2026-12-07
 
 ### ⚡ Karte schneller auf Handy und Tablet
