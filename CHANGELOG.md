@@ -4,6 +4,22 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.61.16] - 2026-12-07
+
+### 📖 Wiki up to date
+* **Settings** now lists all 16 option areas in menu order, with the same texts as in Home Assistant. Card, doorbell, AI assistant, read aloud and privacy were missing before.
+* New page **Doorbell**: overlay on every page, push to phones with "Open door", snapshot bridges.
+* **Messengers:** read aloud (also on Echo), read state without read receipts, long press with copy and remember.
+* **Transcripts & AI:** new defaults (captions only through Home Assistant, summaries off by default), transcript → Brainstorm, test transcription.
+* **Card:** language, keyboard and contrast, call list in steps, own page `/chatassistant-app`. **Intercom:** switching between Wi-Fi and mobile data. **Landline:** CardDAV phone book.
+* **Services:** `set_presence`, `read_unread` and the event `chatassistant_incoming_message` are documented. **Privacy:** table "What leaves your home?".
+* Outdated menu names (e.g. "Calls, Remote Access & Notifications") are replaced everywhere.
+
+### 🐛 Texts
+* Telegram, WhatsApp and Signal setup still mentioned a "Chats" tab. Every messenger has had its own tab since v2.13.3; the texts now say so.
+
+---
+
 ## [2.61.15] - 2026-12-07
 
 ### 📖 README reorganised

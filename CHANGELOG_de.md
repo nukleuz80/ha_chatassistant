@@ -4,6 +4,22 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.61.16] - 2026-12-07
+
+### 📖 Wiki auf aktuellem Stand
+* **Einstellungen** zeigt jetzt alle 16 Bereiche der Optionen in der Reihenfolge des Menüs, mit denselben Texten wie in Home Assistant. Bisher fehlten Karte, Türklingel, KI-Assistent, Vorlesen und Datenschutz.
+* Neue Seite **Türklingel**: Overlay auf allen Seiten, Push aufs Handy mit „Tür öffnen“, Schnappschuss-Bridges.
+* **Messenger:** Vorlesen (auch auf Echo), gelesene Chats ohne Lesebestätigung, langer Druck mit Kopieren und Merken.
+* **Protokolle & KI:** neue Standards (Untertitel nur über Home Assistant, Zusammenfassung ab Werk aus), Protokoll → Brainstorm, Transkription testen.
+* **Karte:** Sprache, Tastatur und Kontraste, Anrufliste in Schritten, eigene Seite `/chatassistant-app`. **Gegensprechanlage:** Wechsel zwischen WLAN und Mobilnetz. **Festnetz:** CardDAV-Telefonbuch.
+* **Dienste:** `set_presence`, `read_unread` und das Ereignis `chatassistant_incoming_message` sind beschrieben. **Datenschutz:** Tabelle „Was verlässt das Haus?“.
+* Veraltete Menünamen (z. B. „Anrufe, Fernzugriff & Benachrichtigungen“) sind überall ersetzt.
+
+### 🐛 Texte
+* Die Einrichtung von Telegram, WhatsApp und Signal sprach noch vom Reiter „Chats“. Jeder Messenger hat seit v2.13.3 einen eigenen Reiter; die Texte sagen das jetzt.
+
+---
+
 ## [2.61.15] - 2026-12-07
 
 ### 📖 README neu gegliedert

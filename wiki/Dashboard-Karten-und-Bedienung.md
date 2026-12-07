@@ -71,13 +71,24 @@ cards:
 * **Statistik:** Auswertung von Gesprächszeiten, Annahmequote, Top-Kontakten, Wochentag × Uhrzeit und (für Admins mit aktiviertem Zähler) Messenger-Nachrichten. Pro Gerät unter **⚙️ Einstellungen** ausblendbar.
 * **Telefon:** Erscheint, sobald [Festnetz über die FRITZ!Box](Festnetz-ueber-die-FRITZBox) aktiviert ist (Wählfeld, Kontakt-Suche, letzte Festnetz-Anrufe, `*43` Echo-Test).
 * **Messenger-Reiter:** Eigene Reiter für jedes aktive Modul (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, **Discord**), nur für Administratoren sichtbar (und über `show_chats: false` pro Karte ausblendbar).
-* **⚙️ Einstellungen:** Gerätename, Nicht stören, Lautlos, Mikrofon & Ton (Geräteauswahl, Audio-DSP, Test, Klingeltöne), Raum-Code, Remote und *Deine Adressen*.
+* **⚙️ Einstellungen:** Gerätename, Nicht stören, Lautlos, Mikrofon & Ton (Geräteauswahl, Audio-DSP, Test, Klingeltöne), [Türklingel auf allen HA-Seiten](Türklingel), Transkription testen, Raum-Code, Remote und *Deine Adressen*.
+
+## Sprache, Tastatur und Kontraste
+
+* **Sprache:** Die Karte folgt der Sprache deines Home-Assistant-Profils. Deutsch bleibt Deutsch, alle anderen Sprachen bekommen Englisch; Datum, Uhrzeit und Gesprächsdauer folgen mit.
+* **Tastatur:** Alle Zeilen und Kacheln (Chats, Stationen, Freunde, Protokolle) lassen sich mit Tab erreichen und mit Enter oder Leertaste öffnen. Der Fokus ist sichtbar umrandet.
+* **Kontraste nach WCAG AA** in hellem und dunklem Theme; Farben kommen aus deinem Theme (`--primary-color` usw.).
+
+## Anrufliste und eigene Seite
+
+* Der Reiter **Anrufe** zeigt zuerst die letzten 50 Anrufe; **„Ältere Anrufe anzeigen“** lädt weitere dazu.
+* Unter *Konfigurieren → 🧩 Karte anzeigen* legt ChatAssistant eine eigene Seite in der Seitenleiste an (Adresse `/chatassistant-app`) oder fügt die Karte oben in eine Ansicht eines deiner Dashboards ein. Ein selbst angelegtes Dashboard `/chatassistant` bleibt unberührt.
 
 ## Gerätename & Benutzernamen
 
 * Ohne `station_name` vergibt die Karte einen Gerätenamen (`iPhone`, `iPad`, `Windows-PC`, `Android-Tablet` …) und nummeriert bei Gleichstand automatisch hoch (`iPhone 2`).
 * Ein Tipp auf **✏️** oben rechts ändert den Namen **nur für dieses eine Gerät** und hat Vorrang vor `station_name`.
-* Ist unter *Konfigurieren → Ansagen & Namen* **Benutzernamen neben dem Gerätenamen zeigen** aktiv, steht der angemeldete HA-Benutzer in Klammern dahinter, z. B. `Windows-PC (Alex)`.
+* Ist unter *Konfigurieren → 📢 Ansagen auf Echo & Benutzernamen* **Benutzernamen neben dem Gerätenamen zeigen** aktiv, steht der angemeldete HA-Benutzer in Klammern dahinter, z. B. `Windows-PC (Alex)`.
 
 ## Aufgeräumte Anrufleiste (`⋯`) & Stumm-Erkennung
 
@@ -123,4 +134,4 @@ Unter **⚙️ Einstellungen → Mikrofon & Ton**:
 
 * **Lautlos-Modus (⚙️ → Lautlos):** Anrufe erscheinen auf dem Bildschirm, klingeln aber ohne Ton, ohne Echo-Ansage und mit stiller Push (`1 Stunde`, `8 Stunden`, `Bis 7 Uhr`, `Bis zum Ausschalten`). Siehe auch [Anrufbuch, Statistik & Push](Anrufbuch-Statistik-und-Push).
 * **Nicht stören (DND):** Lehnt Anrufe ab und schließt die Station aus Rundrufen aus – ebenfalls mit Laufzeit (`1 Stunde`, `8 Stunden`, `Bis 7 Uhr`, `Bis zum Ausschalten`).
-* **Deine Adressen (⚙️):** Zeigt alle erkannten URLs deines Home Assistant zum Kopieren (Nabu Casa, Tailscale MagicDNS/100er-IP/Serve/Funnel, Cloudflare Tunnel, DuckDNS, interne/externe HA-Netzwerkadressen sowie eigene Einträge aus *Konfigurieren → Remote*). Nur für Benutzer deines eigenen Home Assistant sichtbar.
+* **Deine Adressen (⚙️):** Zeigt alle erkannten URLs deines Home Assistant zum Kopieren (Nabu Casa, Tailscale MagicDNS/100er-IP/Serve/Funnel, Cloudflare Tunnel, DuckDNS, interne/externe HA-Netzwerkadressen sowie eigene Einträge aus *Konfigurieren → 🌐 Fernverbindung & Raum-Code*). Nur für Benutzer deines eigenen Home Assistant sichtbar.

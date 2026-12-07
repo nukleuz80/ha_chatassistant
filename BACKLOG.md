@@ -234,7 +234,7 @@ Goal: market-ready by 12/31/2026 (feature freeze: fixes, polish, docs only), fro
 | D9 | **P2 – Fix** | KW51 | **Card performance** | Measure load time on tablet/phone, lighten chat list/gallery | ✅ Done `v2.61.12`, `v2.61.13` |
 | D10 | **P3 – Polish** | KW51 | **Accessibility** | Keyboard, focus, aria labels, contrast light/dark | ✅ Done `v2.61.14` |
 | D12 | **P1 – Docs** | KW52 | **Restructure README** | What, for whom, three key benefits, screenshots, install, privacy (DE/EN) | ✅ Done `v2.61.15` |
-| D13 | **P2 – Docs** | KW52 | **Update wiki** | Messenger, protocols, friends, landline, doorbell up to v2.6x | 🟡 Planned |
+| D13 | **P2 – Docs** | KW52 | **Update wiki** | Messenger, protocols, friends, landline, doorbell up to v2.6x | ✅ Done `v2.61.16` |
 | D14 | **P2 – Docs** | KW52 | **Screenshots & GIFs** | Light/dark, phone/tablet; videos only after asking | 🟡 Planned |
 | D16 | **P2 – Plan** | KW52 | **A0: define module split** | Split for the refactor (plan section 5) as a document | 🟡 Planned |
 | D17 | **P1 – Release** | KW53 | **Release candidate** | Tag RC, watch a week on live HA | 🟡 Planned |

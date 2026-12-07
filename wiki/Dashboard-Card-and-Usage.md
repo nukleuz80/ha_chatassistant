@@ -71,7 +71,18 @@ cards:
 * **Statistik:** Talk time charts, answer rate, top contacts, weekday × hour heatmap, and (for admins with counter enabled) messenger statistics. Can be hidden per device in card settings.
 * **Telefon:** Shown whenever [Landline via FRITZ!Box](Landline-via-FRITZBox) is enabled (dial pad, contact search, recent landline calls, `*43` echo test).
 * **Messenger Tabs:** Dedicated tabs for each active module (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, **Discord**), visible to administrators only (and hidable per card via `show_chats: false`).
-* **⚙️ Settings:** Station name, Do Not Disturb, Quiet mode, Microphone & sound (device choice, DSP, loopback test, ringtones), Room-Code, Remote, and *Your addresses*.
+* **⚙️ Settings:** Station name, Do Not Disturb, Quiet mode, Microphone & sound (device choice, DSP, loopback test, ringtones), [Doorbell on all HA pages](Doorbell), test transcription, Room-Code, Remote, and *Your addresses*.
+
+## Language, keyboard and contrast
+
+* **Language:** The card follows the language of your Home Assistant profile. German stays German, all other languages get English; date, time and call duration follow.
+* **Keyboard:** All rows and tiles (chats, stations, friends, transcripts) can be reached with Tab and opened with Enter or Space. Focus is outlined visibly.
+* **WCAG AA contrast** in light and dark themes; colors come from your theme (`--primary-color` etc.).
+
+## Call list and own page
+
+* The **Anrufe** tab shows the last 50 calls first; **"Show older calls"** loads more.
+* Under *Configure → 🧩 Show the card* ChatAssistant adds its own page to the sidebar (address `/chatassistant-app`) or puts the card at the top of a view in one of your dashboards. A dashboard of your own at `/chatassistant` is left alone.
 
 ## Station Naming & User Names
 
@@ -123,4 +134,4 @@ Under **⚙️ Settings → Microphone & sound**:
 
 * **Quiet mode (⚙️ → Quiet):** Calls still appear on screen without ringtone, Echo announcement, or push sound (`1h`, `8h`, `until 7 am`, `until turned off`). See [Call Log, Statistics & Push](Call-Log-Statistics-and-Push).
 * **Do Not Disturb (DND):** Declines calls and skips the station during ring-all — also supports timed durations (`1h`, `8h`, `until 7 am`, `until turned off`).
-* **Your addresses (⚙️):** Lists all detected Home Assistant URLs with one-tap copy (Nabu Casa, Tailscale MagicDNS/100.x/serve/funnel, Cloudflare Tunnel, DuckDNS, HA network URLs, plus custom entries from *Configure → Remote*). Visible to your own Home Assistant users only.
+* **Your addresses (⚙️):** Lists all detected Home Assistant URLs with one-tap copy (Nabu Casa, Tailscale MagicDNS/100.x/serve/funnel, Cloudflare Tunnel, DuckDNS, HA network URLs, plus custom entries from *Configure → 🌐 Remote connection & room code*). Visible to your own Home Assistant users only.

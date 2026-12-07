@@ -234,7 +234,7 @@
       },
       "telegram": {
         "title": "Telegram module",
-        "description": "Telegram with your own account – like the phone app: all chats, groups and history in the card's \"Chats\" tab.\n\nGet the API ID and API hash at https://my.telegram.org under \"API development tools\". Telegram then sends a login code to your app.",
+        "description": "Telegram with your own account – like the phone app: all chats, groups and history in its own tab of the card.\n\nGet the API ID and API hash at https://my.telegram.org under \"API development tools\". Telegram then sends a login code to your app.",
         "data": {
           "messenger_telegram_enabled": "Telegram module enabled",
           "tg_api_id": "API ID",
@@ -262,7 +262,7 @@
       },
       "whatsapp": {
         "title": "WhatsApp module",
-        "description": "WhatsApp as a linked device – like WhatsApp Web – through the local app \"WAHA WhatsApp (ChatAssistant)\". After saving, a QR code appears in the \"Chats\" tab: on your phone open WhatsApp → Settings → Linked devices → Link a device.\n\n⚠️ WAHA uses the unofficial WhatsApp Web protocol (against WhatsApp's terms of service; bans are rare but possible).",
+        "description": "WhatsApp as a linked device – like WhatsApp Web – through the local app \"WAHA WhatsApp (ChatAssistant)\". After saving, a QR code appears in the messenger tab: on your phone open WhatsApp → Settings → Linked devices → Link a device.\n\n⚠️ WAHA uses the unofficial WhatsApp Web protocol (against WhatsApp's terms of service; bans are rare but possible).",
         "data": {
           "messenger_whatsapp_enabled": "WhatsApp module enabled",
           "waha_url": "WAHA app address",
@@ -275,7 +275,7 @@
       },
       "signal": {
         "title": "Signal module",
-        "description": "Signal through the local app “Signal (ChatAssistant)”. Choose what to do:\n\n• **Register new number** – the number becomes a Signal account of Home Assistant (no phone app needed; a phone using this number in Signal is signed out).\n• **Link to phone** – after saving, the Chats tab shows a QR code: Signal on the phone → Settings → Linked devices → ➕.\n\nSignal keeps no history on its servers: chats start when the module is connected and are stored locally in Home Assistant.",
+        "description": "Signal through the local app “Signal (ChatAssistant)”. Choose what to do:\n\n• **Register new number** – the number becomes a Signal account of Home Assistant (no phone app needed; a phone using this number in Signal is signed out).\n• **Link to phone** – after saving, the messenger tab shows a QR code: Signal on the phone → Settings → Linked devices → ➕.\n\nSignal keeps no history on its servers: chats start when the module is connected and are stored locally in Home Assistant.",
         "data": {
           "messenger_signal_enabled": "Signal module enabled",
           "signal_url": "Address of the Signal app",
@@ -602,7 +602,7 @@
         "keep": "Save only (number already registered)",
         "register": "Register new number (code by SMS)",
         "register_voice": "Register new number (code by call)",
-        "link": "Link to phone (QR code in the Chats tab)"
+        "link": "Link to phone (QR code in the messenger tab)"
       }
     },
     "call_transcription": {

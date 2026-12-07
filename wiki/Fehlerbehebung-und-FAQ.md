@@ -19,7 +19,7 @@ Lösungen für häufige Fragen zu WebRTC, HTTPS, Freunden, Festnetz, Messengern,
 ## Keine Bild-/Tonverbindung bei Freunden oder über Mobilfunk (CGNAT / Firewall)
 
 * Wenn zwei Netze hinter striktem symmetrischem NAT liegen, blockieren Firewalls direkte UDP-Pakete.
-* **Abhilfe:** Hinterlege unter *Konfigurieren → 📞 Anrufe, Fernzugriff & Benachrichtigungen* einen eigenen `coturn` **TURN-Server** (empfohlen mit `turn_secret` / `use-auth-secret`) und aktiviere bei einseitigem CGNAT **Asymmetrische Signalisierung**.
+* **Abhilfe:** Hinterlege unter *Konfigurieren → 🌐 Fernverbindung & Raum-Code → TURN-Server & schwierige Netze* einen eigenen `coturn` **TURN-Server** (empfohlen mit `turn_secret` / `use-auth-secret`) und aktiviere bei einseitigem CGNAT **Asymmetrische Signalisierung**.
 
 ## Festnetz: Reiter „Telefon“ zeigt „Verbindet …“ oder Telefonbuch lädt nicht
 

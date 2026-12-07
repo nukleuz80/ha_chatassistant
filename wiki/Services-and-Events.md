@@ -63,6 +63,46 @@ data:
 
 ---
 
+### `chatassistant.set_presence`
+
+Sets the presence status for the whole home or one station. With `invisible` friends do not see you online and incoming calls are rejected.
+
+| Field | Required | Description |
+| :--- | :--- | :--- |
+| `presence` | yes | `online`, `away`, `dnd` or `invisible` |
+| `station_id` | no | One local station; empty = whole home |
+| `duration` | no | `1h`, `8h`, `morning` (until 7 am), `always` *(default)* or `off` (back to online) |
+| `minutes` | no | Custom duration in minutes (1–10080), replaces `duration` |
+
+```yaml
+action: chatassistant.set_presence
+data:
+  presence: away
+  duration: 8h
+```
+
+### `chatassistant.read_unread`
+
+Reads unread messenger chats on an Echo or speaker and marks them as read afterwards (only locally without read receipts). Administrators only. Voice and speakers: *Configure → 🔊 Read aloud*.
+
+| Field | Required | Description |
+| :--- | :--- | :--- |
+| `target` | yes | Echo (Alexa Media Player) or another `media_player` |
+| `modules` | no | Only these messengers (`telegram`, `whatsapp`, `signal`, `matrix`, `discord`); empty = all |
+| `include_muted` | no | Muted chats too (default `false`) |
+| `mark_read` | no | Mark as read afterwards (default `true`) |
+| `max_chats` | no | At most this many of the newest chats (1–30, default 10) |
+| `ignore_quiet` | no | Even during the quiet hours from "Announcements" (default `false`) |
+
+```yaml
+# Read unread Telegram and WhatsApp chats in the kitchen when you get home
+action: chatassistant.read_unread
+data:
+  target: media_player.echo_kitchen
+  modules: [telegram, whatsapp]
+  max_chats: 5
+```
+
 ### `chatassistant.send_broadcast_message`
 
 Injects an external text message (max 2000 chars) into the in-call chat drawer of all connected local stations.
@@ -176,3 +216,8 @@ Fired once after a configured ChatAssistant doorbell profile accepts a ring:
 
 Fired when a new AI summary is generated:
 * Fields: `summary`, `caller`, `timestamp` *(The full transcript is intentionally omitted so it is not stored by the recorder; read the unrecorded `transcript` attribute on the summary sensor instead.)*
+
+### `chatassistant_incoming_message` (incoming)
+
+ChatAssistant listens for this event: when an automation or webhook fires it, the text appears in the chat of all running calls.
+* Fields: `text` (or `message`, max 4000 characters), optional `sender` and `platform`

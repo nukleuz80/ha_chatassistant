@@ -63,6 +63,46 @@ data:
 
 ---
 
+### `chatassistant.set_presence`
+
+Setzt den Präsenzstatus für das ganze Zuhause oder eine Station. Bei `invisible` sehen Freunde dich nicht online, und eingehende Anrufe werden abgelehnt.
+
+| Feld | Pflicht | Beschreibung |
+| :--- | :--- | :--- |
+| `presence` | ja | `online`, `away`, `dnd` oder `invisible` |
+| `station_id` | nein | Eine lokale Station; leer = ganzes Zuhause |
+| `duration` | nein | `1h`, `8h`, `morning` (bis 7 Uhr), `always` *(Standard)* oder `off` (zurück auf online) |
+| `minutes` | nein | Eigene Dauer in Minuten (1–10080), ersetzt `duration` |
+
+```yaml
+action: chatassistant.set_presence
+data:
+  presence: away
+  duration: 8h
+```
+
+### `chatassistant.read_unread`
+
+Liest ungelesene Messenger-Chats auf einem Echo oder Lautsprecher vor und markiert sie danach als gelesen (ohne Lesebestätigung nur lokal). Nur für Administratoren. Stimme und Lautsprecher: *Konfigurieren → 🔊 Vorlesen*.
+
+| Feld | Pflicht | Beschreibung |
+| :--- | :--- | :--- |
+| `target` | ja | Echo (Alexa Media Player) oder anderer `media_player` |
+| `modules` | nein | Nur diese Messenger (`telegram`, `whatsapp`, `signal`, `matrix`, `discord`); leer = alle |
+| `include_muted` | nein | Auch stummgeschaltete Chats (Standard `false`) |
+| `mark_read` | nein | Danach als gelesen markieren (Standard `true`) |
+| `max_chats` | nein | Höchstens so viele der neuesten Chats (1–30, Standard 10) |
+| `ignore_quiet` | nein | Auch während der Ruhezeit aus „Ansagen“ (Standard `false`) |
+
+```yaml
+# Beim Heimkommen ungelesene Telegram- und WhatsApp-Chats in der Küche vorlesen
+action: chatassistant.read_unread
+data:
+  target: media_player.echo_kueche
+  modules: [telegram, whatsapp]
+  max_chats: 5
+```
+
 ### `chatassistant.send_broadcast_message`
 
 Speist eine externe Textnachricht (max. 2000 Zeichen) in den In-Call-Chat-Drawer aller verbundenen lokalen Stationen ein.
@@ -176,3 +216,8 @@ Wird einmal ausgelöst, nachdem ein konfiguriertes ChatAssistant-Türklingelprof
 
 Ausgelöst, sobald eine KI-Zusammenfassung vorliegt:
 * Felder: `summary`, `caller`, `timestamp` *(Das vollständige Transkript steht bewusst nicht im Event, damit es nicht im Recorder landet, sondern liegt unaufgezeichnet im Attribut `transcript` des Summary-Sensors.)*
+
+### `chatassistant_incoming_message` (eingehend)
+
+Dieses Ereignis hört ChatAssistant ab: Feuert eine Automation oder ein Webhook es, erscheint der Text im Chat aller laufenden Gespräche.
+* Felder: `text` (oder `message`, max. 4000 Zeichen), optional `sender` und `platform`

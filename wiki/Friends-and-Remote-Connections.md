@@ -61,7 +61,7 @@ When a room partner is visible on the start page, tapping **`☆`** saves that r
 
 ## Multi-Provider Federation & TURN Relay (optional)
 
-For advanced setups or legacy v1.1 pairing, direct instance federation (`/api/chatassistant/remote_signal`) remains available under *Settings → Devices & services → ChatAssistant → Configure → 📞 Calls, Remote Access & Notifications*:
+For advanced setups or legacy v1.1 pairing, direct instance federation (`/api/chatassistant/remote_signal`) remains available under *Settings → Devices & services → ChatAssistant → Configure → 🌐 Remote connection & room code (advanced)*:
 
 * **Providers:** `Nabu Casa`, `Cloudflare Tunnel` (with optional Access service tokens `CF-Access-Client-Id` / `CF-Access-Client-Secret`), `Tailscale`, or `Custom URL`.
 * **Asymmetric Signaling (Polling Mode):** When one side sits behind strict CGNAT without a reachable incoming URL, it polls the remote partner actively (`POLL_QUEUE_MAX = 100`, `POLL_QUEUE_TTL = 30s`).
@@ -80,7 +80,7 @@ Connect two Home Assistant instances or your phone to ChatAssistant without a pu
 3. **Expose Home Assistant (Serve / Funnel or shared Tailnet):**
    * *Same Tailnet or Node Sharing:* `https://<node>.<tailnet>.ts.net` (proxied to `127.0.0.1:8123`) connects directly over WireGuard without exposing a public endpoint.
    * *Friends outside your Tailnet:* Enable **Tailscale Funnel** on the node so your friend can pair with an encrypted `CAF2.…` invite code.
-4. **Verify your address in ChatAssistant:** As an administrator, open *Settings → Your addresses* in the card — the detected Tailscale URL appears automatically for copying (or set it under *Configure → Remote*).
+4. **Verify your address in ChatAssistant:** As an administrator, open *Settings → Your addresses* in the card — the detected Tailscale URL appears automatically for copying (or add it under *Configure → 🌐 Remote connection & room code → Own addresses*).
 5. **Pair via `CAF2.` code + PIN:** Generate an encrypted invite under *Friends → Invite* and share the code and 6-digit PIN over separate channels. ChatAssistant stores the friend URL encrypted at rest and masks it in logs as `[tailscale#…]`.
 
 ---

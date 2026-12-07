@@ -54,6 +54,7 @@ In the same configuration step under **Phone book from**:
   * Allow TR-064 on the FRITZ!Box (*Home Network → Network → Network Settings → Allow access for applications*).
 * Contacts sync every **6 hours** and are cached in `.storage/chatassistant.phonebook`, so names persist across restarts even if the FRITZ!Box is temporarily unreachable.
 * Google or iCloud contacts synced by your FRITZ!Box are included automatically.
+* **Without a FRITZ!Box phone book:** Enter a **CardDAV URL** with user and password, e.g. `https://contacts.icloud.com` (iCloud with an app password) or a Nextcloud or Synology CardDAV link.
 
 ## Everyday Usage
 

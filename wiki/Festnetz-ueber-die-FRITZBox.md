@@ -54,6 +54,7 @@ Im selben Einstellungsdialog unter **Telefonbuch aus**:
   * Stelle sicher, dass TR-064 in der FRITZ!Box aktiv ist (*Heimnetz → Netzwerk → Netzwerkeinstellungen → Zugriff für Anwendungen zulassen*).
 * Das Telefonbuch wird alle **6 Stunden** synchronisiert und lokal in `.storage/chatassistant.phonebook` zwischengespeichert, sodass Namen auch bei einem Neustart oder ohne FRITZ!Box-Antwort erhalten bleiben.
 * Gleicht die FRITZ!Box Google- oder iCloud-Kontakte ab, stehen diese automatisch mit zur Verfügung.
+* **Ohne FRITZ!Box-Telefonbuch:** Trage eine **CardDAV-URL** mit Benutzer und Passwort ein, z. B. `https://contacts.icloud.com` (iCloud mit App-Passwort) oder einen Nextcloud- bzw. Synology-CardDAV-Link.
 
 ## Bedienung im Alltag
 

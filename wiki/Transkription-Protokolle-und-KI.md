@@ -7,8 +7,8 @@ Live-Untertitel im Gespräch, automatische Abschrift von Sprachnachrichten, Gesp
 * **Nur mit Zustimmung (seit v2.11.48):** Im Anruf wird nichts heimlich mitgeschrieben. Ein Klick auf **`⋯ → CC (Mitschreiben)`** fragt die Gegenseite; nur wer zustimmt, dessen Stimme wird transkribiert. Jeder Teilnehmer kann das Mitschreiben jederzeit beenden.
 * **Spracherkennung (STT):** Die Karte erkennt Satzpausen automatisch und sendet jeden gesprochenen Satz über Home Assistant an die gewählte STT-Integration (Home Assistant Cloud, lokales Whisper usw.). Stummgeschaltet wird nichts übertragen.
 * **Modi (`call_transcription`):**
-  * `auto` *(Standard)*: Nutzt Home Assistant STT, falls vorhanden; sonst Rückfall auf die Browser-Spracherkennung.
-  * `ha`: Ausschließlich Home Assistant STT (Audio bleibt bei deiner lokalen Engine).
+  * `ha` *(Standard bei neuen Installationen)*: Nur die Spracherkennung von Home Assistant. Fehlt sie oder fällt sie aus, bleiben die Untertitel aus; die Karte schaltet nie still auf den Browser um.
+  * `auto` *(Standard bei Installationen vor v2.61.11)*: Home Assistant, sonst die Spracherkennung des Browsers.
   * `browser`: Web Speech API des Browsers *(Chrome/Edge/Safari senden Audio an Google/Apple; Firefox unterstützt dies nicht)*.
   * `off`: Aus.
 * **Pro Karte überschreibbar:** `transcription: auto | ha | browser | off` in der Karten-YAML.
@@ -51,7 +51,8 @@ Ist unter *Konfigurieren → Transkription* **Gesprächsprotokolle speichern** a
 
 ### Automatische KI-Gesprächszusammenfassung (seit v1.8)
 
-* Unter *Konfigurieren → 📞 Anrufe, Fernzugriff & Benachrichtigungen* lässt sich **KI-Gesprächszusammenfassung** aktivieren und ein beliebiger Home-Assistant-Conversation-Agent wählen (Home Assistant Assist, OpenAI, Google Gemini, Anthropic Claude, Ollama, LocalAI).
+* Unter *Konfigurieren → 🤖 KI-Assistent* wählst du den Assistenten aus der Liste der installierten (OpenAI, Google AI, Anthropic, Ollama …) und schaltest **Anrufe automatisch zusammenfassen** ein. Ab Werk ist das aus; Installationen vor v2.61.11 behalten ihre bisherige Einstellung.
+* 🌍 Verlässt das Haus: Ist der Assistent ein Cloud-Dienst, geht die ganze Mitschrift dorthin.
 * Das Ergebnis (1–3 Sätze) erscheint im Reiter **Anrufe**, im Sensor `sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung` (das Attribut `transcript` wird aus Datenschutzgründen **nicht** im Recorder gespeichert) und löst das Event `chatassistant_ai_summary_ready` aus.
 
 ### KI-Assistent am Protokoll (seit v2.11.50)
@@ -63,7 +64,20 @@ Im Reiter **Protokolle** lässt sich jedes gespeicherte Gespräch direkt an eine
 * **Englische Übersetzung**
 * **Eigene Frage** an das Protokoll
 
-Das KI-Ergebnis kann ebenfalls direkt heruntergeladen werden.
+* **Nach Brainstorm** (siehe unten)
+
+Der in den Optionen gewählte Assistent ist vorgewählt und mit „(Standard)“ markiert; eine andere Wahl merkt sich die Karte. Antwortet ein Assistent nicht, nennt die Meldung seinen Namen und den Grund. Das KI-Ergebnis lässt sich herunterladen.
+
+### Protokoll → Brainstorm
+
+Ist die Integration [Brainstorm](https://github.com/nukleuz80/ha_brainstorm) installiert, sucht der KI-Assistent mit **Nach Brainstorm** im Gespräch Aufgaben, Einkäufe, Termine und Ideen.
+* Zu jedem Eintrag schlägt er eine vorhandene Brainstorm-Kategorie vor, dazu Fälligkeit, Person und Priorität, wenn sie im Gespräch vorkommen. Ist er sich bei der Kategorie unsicher, steht der Eintrag auf **Inbox** und ist markiert.
+* Die Vorschläge stehen nach Listen gruppiert mit Häkchen da; Text und Kategorie lassen sich pro Eintrag ändern. **„n nach Brainstorm“** legt alle angehakten auf einmal an, mit dem Satz aus dem Gespräch als Beschreibung.
+* Was in Brainstorm schon offen ist, steht grau mit „schon offen in …“ da. In der Protokoll-Liste zeigt 💡 mit Zahl, wie viele Einträge übernommen wurden.
+
+## 5a. Transkription testen
+
+Unter **⚙️ Einstellungen → Dieses Gerät → Transkription testen** sprichst oder tippst du, ohne jemanden anzurufen. Bis zu drei Personen mit eigenem Namen; ein Tipp auf das Symbol legt fest, wer gerade spricht. **Als Protokoll speichern** legt das Gespräch unter „Protokolle“ ab („Testgespräch: …“), damit sich die KI-Auswertung ausprobieren lässt.
 
 ## 6. Dienst `chatassistant.transcribe` & `chatassistant.generate_summary`
 

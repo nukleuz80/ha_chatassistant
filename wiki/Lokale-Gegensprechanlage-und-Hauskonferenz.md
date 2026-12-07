@@ -69,3 +69,11 @@ Video- und Audiodateien spielen direkt in der Chatblase ab und bieten einen Down
 
 * **Globales Gesprächsfenster (`<chatassistant-dock>`):** Laufende 1:1-Anrufe, Hauskonferenzen, Raum-Anrufe und FRITZ!Box-Festnetztelefonate bleiben beim Dashboard-Wechsel, beim Öffnen anderer Home-Assistant-Seiten (Einstellungen, Medien, Energie) oder im Bearbeitungsmodus durchgehend aktiv. Sobald keine Karte sichtbar ist, erscheint ein in alle 4 Ecken verschiebbares PiP-Fenster mit **Mikrofon**, **Lautsprecher**, **Browser-PiP**, **Vergrößern** (Voll-Modal), **Zur Karte** und **Auflegen**.
 * **Kachel-Minimierung & Reload-Schutz:** Kachel-Karten (`layout: tile`) lassen sich auch mitten im Gespräch zuklappen, während der Ton bzw. das Video im Dock weiterläuft. Bei einer versehentlichen Seitenaktualisierung (`F5`) während einer laufenden Hauskonferenz erscheint für 20 Sekunden ein **Wieder beitreten**-Banner.
+
+## Wechsel zwischen WLAN und Mobilnetz (seit v2.59.0)
+
+Reißt die Verbindung ab, weil das Handy das WLAN verlässt oder zurückkommt, handelt die Karte über das neue Netz einen neuen Weg aus (ICE-Restart), statt aufzulegen. Das gilt für Einzelgespräche, die Hauskonferenz, Freunde als Gäste und Raum-Anrufe.
+
+* Währenddessen steht „Verbindung wird wiederhergestellt …“ da. Aufgelegt wird erst, wenn 30 Sekunden lang nichts klappt.
+* Hausinterne Gespräche starten ohne STUN/TURN; beim Neuaufbau nimmt die Karte die eingestellten Server dazu (nicht im Datenschutzmodus „nur lokal“).
+* Freunde und entfernte Häuser brauchen dafür ebenfalls v2.59.0 oder neuer.

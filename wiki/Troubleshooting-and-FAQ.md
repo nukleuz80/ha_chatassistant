@@ -19,7 +19,7 @@ Solutions for common questions about WebRTC, HTTPS, Friends, Landline, Messenger
 ## No Audio/Video with Friends or on Cellular Networks (CGNAT / Firewall)
 
 * When both networks sit behind strict symmetric NAT, firewalls block direct UDP media packets.
-* **Fix:** Configure your own `coturn` **TURN server** under *Configure → 📞 Calls, Remote Access & Notifications* (preferably with `turn_secret` / `use-auth-secret`), and enable **Asymmetric signaling** if one side sits behind CGNAT.
+* **Fix:** Configure your own `coturn` **TURN server** under *Configure → 🌐 Remote connection & room code → TURN server & difficult networks* (preferably with `turn_secret` / `use-auth-secret`), and enable **Asymmetric signaling** if one side sits behind CGNAT.
 
 ## Landline: "Telefon" Tab Stuck on "Verbindet …" or Phone Book Errors
 

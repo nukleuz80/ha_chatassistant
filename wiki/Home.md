@@ -21,6 +21,7 @@
 | 👥 [Gegensprechanlage & Hauskonferenz](Lokale-Gegensprechanlage-und-Hauskonferenz) | 👥 [Local Intercom & House Conference](Local-Intercom-and-House-Conference) |
 | 🤝 [Freunde & Remote-Verbindungen](Freunde-und-Remote-Verbindungen) | 🤝 [Friends & Remote Connections](Friends-and-Remote-Connections) |
 | ☎️ [Festnetz über die FRITZ!Box](Festnetz-ueber-die-FRITZBox) | ☎️ [Landline via FRITZ!Box](Landline-via-FRITZBox) |
+| 🔔 [Türklingel](Türklingel) | 🔔 [Doorbell](Doorbell) |
 | 💬 [Messenger-Module](Messenger-Module) | 💬 [Messenger Modules](Messenger-Modules) |
 | 🎙️ [Transkription, Protokolle & KI](Transkription-Protokolle-und-KI) | 🎙️ [Transcription, Transcripts & AI](Transcription-Transcripts-and-AI) |
 | 📊 [Anrufbuch, Statistik & Push](Anrufbuch-Statistik-und-Push) | 📊 [Call Log, Statistics & Push](Call-Log-Statistics-and-Push) |

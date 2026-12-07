@@ -69,3 +69,11 @@ Videos and audio clips play right inside the chat bubble with an authenticated d
 
 * **Floating Call Dock:** Switching dashboards, opening Home Assistant pages (Settings, Media, Energy), or editing views never drops an active 1:1 call, house conference, room call, or FRITZ!Box landline call. A draggable 4-corner PiP dock appears automatically when no card is on screen, with quick buttons for **Mute**, **Speaker**, **Browser PiP**, **Expand** (full call modal), **Back to Card**, and **Hang Up**.
 * **Tile Cards & Rejoin:** Tile cards (`layout: tile`) can be minimized mid-call while keeping audio/video running in the dock, and returning to any view with a ChatAssistant card seamlessly re-docks the stage. If a full browser reload interrupts a house conference, a 20-second one-tap **Rejoin** banner lets you hop right back in.
+
+## Switching between Wi-Fi and mobile data (since v2.59.0)
+
+If the connection drops because the phone leaves or rejoins Wi-Fi, the card negotiates a new path over the new network (ICE restart) instead of hanging up. This applies to 1:1 calls, the house conference, friends as guests and room calls.
+
+* Meanwhile "Reconnecting …" is shown. The call only ends after 30 seconds without success.
+* Calls inside the home start without STUN/TURN; when reconnecting the card adds the configured servers (not in the "local only" privacy mode).
+* Friends and remote homes need v2.59.0 or later as well.

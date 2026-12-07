@@ -234,7 +234,7 @@
       },
       "telegram": {
         "title": "Telegram-Modul",
-        "description": "Telegram mit deinem eigenen Konto – wie die App am Handy: alle Chats, Gruppen und Verlauf im Reiter „Chats“ der Karte.\n\nAPI-ID und API-Hash bekommst du auf https://my.telegram.org unter „API development tools“. Danach schickt Telegram dir einen Login-Code in die App.",
+        "description": "Telegram mit deinem eigenen Konto – wie die App am Handy: alle Chats, Gruppen und Verlauf im eigenen Reiter der Karte.\n\nAPI-ID und API-Hash bekommst du auf https://my.telegram.org unter „API development tools“. Danach schickt Telegram dir einen Login-Code in die App.",
         "data": {
           "messenger_telegram_enabled": "Telegram-Modul aktiv",
           "tg_api_id": "API-ID",
@@ -262,7 +262,7 @@
       },
       "whatsapp": {
         "title": "WhatsApp-Modul",
-        "description": "WhatsApp als gekoppeltes Gerät – wie WhatsApp Web – über die lokale App „WAHA WhatsApp (ChatAssistant)“. Nach dem Speichern erscheint im Reiter „Chats“ ein QR-Code: am Handy WhatsApp → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen.\n\n⚠️ WAHA nutzt das inoffizielle WhatsApp-Web-Protokoll (verstößt gegen die WhatsApp-Nutzungsbedingungen, Sperre selten, aber möglich).",
+        "description": "WhatsApp als gekoppeltes Gerät – wie WhatsApp Web – über die lokale App „WAHA WhatsApp (ChatAssistant)“. Nach dem Speichern erscheint im Messenger-Reiter ein QR-Code: am Handy WhatsApp → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen.\n\n⚠️ WAHA nutzt das inoffizielle WhatsApp-Web-Protokoll (verstößt gegen die WhatsApp-Nutzungsbedingungen, Sperre selten, aber möglich).",
         "data": {
           "messenger_whatsapp_enabled": "WhatsApp-Modul aktiv",
           "waha_url": "Adresse der WAHA-App",
@@ -275,7 +275,7 @@
       },
       "signal": {
         "title": "Signal-Modul",
-        "description": "Signal über die lokale App „Signal (ChatAssistant)“. Was möchtest du tun?\n\n• **Neue Nummer registrieren** – die Nummer wird ein eigenes Signal-Konto von Home Assistant (keine Handy-App nötig; ein Handy, das diese Nummer in Signal nutzt, wird abgemeldet).\n• **Mit Handy koppeln** – nach dem Speichern zeigt der Reiter „Chats“ einen QR-Code: am Handy Signal → Einstellungen → Gekoppelte Geräte → ➕.\n\nSignal speichert keinen Verlauf auf dem Server: Die Chats beginnen mit der Verbindung und werden lokal in Home Assistant gespeichert.",
+        "description": "Signal über die lokale App „Signal (ChatAssistant)“. Was möchtest du tun?\n\n• **Neue Nummer registrieren** – die Nummer wird ein eigenes Signal-Konto von Home Assistant (keine Handy-App nötig; ein Handy, das diese Nummer in Signal nutzt, wird abgemeldet).\n• **Mit Handy koppeln** – nach dem Speichern zeigt der Messenger-Reiter einen QR-Code: am Handy Signal → Einstellungen → Gekoppelte Geräte → ➕.\n\nSignal speichert keinen Verlauf auf dem Server: Die Chats beginnen mit der Verbindung und werden lokal in Home Assistant gespeichert.",
         "data": {
           "messenger_signal_enabled": "Signal-Modul aktiv",
           "signal_url": "Adresse der Signal-App",

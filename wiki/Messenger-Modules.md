@@ -100,47 +100,26 @@ Discord runs through a **bot of your own** (Discord forbids automating user acco
 
 ---
 
-## Doorbell Directly in ChatAssistant (v2.45.0, multi-profile since v2.46.0)
+## 🔊 Read aloud
 
-Under **Configure → 🔔 Doorbell image & live view**, create one profile per
-camera. The wizard suggests cameras, ring entities and event images from the
-device/entity registry and explains each match.
+* **Read unread:** The button at the top of each messenger tab reads all unread chats one after another ("Burak, three new messages: …"). Muted chats are skipped. Every chat with unread messages also has its own 🔊 in the chat list.
+* **Single message:** The 🔊 next to a received message reads it completely, long texts in parts. Voice messages are read from their transcript; photos, documents and links are named briefly. In the batch reading long messages are only started.
+* **Bar while reading** with pause, next chat and stop. A chat read to the end counts as read.
+* **Echo and speakers:** Under *Configure → 🔊 Read aloud* you pick the voice and speakers. "Read unread" then asks for the target (this device or an Echo/speaker), remembered per device. Echos and speakers follow the quiet hours from "Announcements".
+* **For automations:** service [`chatassistant.read_unread`](Services-and-Events#chatassistantread_unread), e.g. in the kitchen when you get home.
 
-* Ring signals can be `event.*` or `binary_sensor.*`; `event.*` is preferred.
-  Every selected connected local station opens the overlay immediately.
-* The latest event image or camera proxy appears first; go2rtc WebRTC/MSE takes
-  over after the first decoded video frame.
-* For Eufy cameras, the P2P stream is started in parallel when the ring arrives
-  and the camera is idle. The poster remains immediate while the T8200 wakes and
-  delivers its first live frames.
-* The default live source is the Home Assistant `camera.*`; go2rtc remains an
-  optional advanced fast path.
-* **Open door** asks for one confirmation and then calls only the configured
-  `script.*`. The raw relay or `switch.*` is never exposed to the card.
-* During an active house conference or landline call, the doorbell stays compact
-  in the persistent dock and does not interrupt the call.
-* Concurrent rings remain separate and show as profile tabs; unlock actions stay
-  attached to the selected doorbell.
-* Optionally, an already configured station can enable **ChatAssistant →
-  Settings → This device → Doorbell on all HA pages**. The same ChatAssistant
-  runtime then starts after a direct reload on `/history`, `/energy`, settings
-  or any other Home Assistant page and displays the full-screen overlay.
-* This is deliberately per device and off by default. Other signed-in HA users
-  and new browsers are not turned into doorbell stations automatically.
-* If an optional go2rtc stream fails, the player automatically retries the direct
-  `camera.*` entity after a short poster-first wait.
-* With the Companion App fully closed no live overlay can appear. Use a push
-  automation triggered by `chatassistant_doorbell_event` for that case.
-* No additional recording and no external push are added; poster and video stay
-  on the Home Assistant/go2rtc path.
+> [!NOTE]
+> 🌍 Leaves your home: with Home Assistant Cloud as the voice the texts go to Nabu Casa, on Echos to Amazon. With Piper everything stays local.
 
-## Doorbell Snapshot Bridges (`telegram_bot` & `notify.*`)
+## Read state, read receipts and long press
 
-Separate from the messenger tabs, *Configure → 📞 Calls, Remote Access & Notifications* supports automatic visitor alerts:
+* **Read receipts are off by default** (*Privacy → Send messenger read receipts*). ChatAssistant still remembers what you have read and only counts new messages. Reading on your phone resets the count as usual.
+* A messenger tab always opens at the newest message. New messages are appended at the bottom; a voice message or video keeps playing.
+* **Long press** on a message opens a menu with **🔊 Read aloud**, **📋 Copy** (the transcript for voice messages) and **Remember → Brainstorm note** (with category, ✨ chosen by AI).
+* Chats open with the keyboard: Tab to the row, then Enter or Space.
 
-* **Telegram Bridge (`telegram_bot`):** Sends a snapshot from `/config/chatassistant/snapshots/` on ring events (requires `allowlist_external_dirs: [/config/chatassistant]` in `configuration.yaml`) with inline buttons:
-  * `[📦 Leave package]` / `[⏳ Coming soon]` → Sends quick replies into active station call chats
-  * `[🔓 Open door]` → Fires `chatassistant_door_unlock_requested` *(requires `telegram_chat_id` to be configured for sender verification!)*
-  * `[🚫 Dismiss]` → Cancels the call
-  * Text replies in Telegram appear live in active call chats with a blue `✈️ Telegram` badge.
-* **WhatsApp & Signal Bridges (`notify.whatsapp` / `notify.signal`):** Send visitor snapshots and notifications to configured recipients.
+---
+
+## Doorbell
+
+Camera overlay, push to phone and snapshot bridges have their own page: [Doorbell](Doorbell).

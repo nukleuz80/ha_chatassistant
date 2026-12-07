@@ -240,7 +240,7 @@ Ziel: bis 31.12.2026 marktreif (Feature-Freeze, nur Fixes/Politur/Doku), ab 2027
 | D9 | **P2 – Fix** | KW51 | **Leistung der Karte** | Ladezeit auf Tablet/Handy messen, Chatliste/Galerie entschärfen | ✅ Erledigt `v2.61.12`, `v2.61.13` |
 | D10 | **P3 – Politur** | KW51 | **Barrierefreiheit** | Tastatur, Fokus, aria-Labels, Kontraste hell/dunkel | ✅ Erledigt `v2.61.14` |
 | D12 | **P1 – Doku** | KW52 | **README neu gliedern** | Was, für wen, drei Kernvorteile, Screenshots, Installation, Datenschutz (DE/EN) | ✅ Erledigt `v2.61.15` |
-| D13 | **P2 – Doku** | KW52 | **Wiki aktualisieren** | Messenger, Protokolle, Freunde, Festnetz, Türklingel auf Stand v2.6x | 🟡 Geplant |
+| D13 | **P2 – Doku** | KW52 | **Wiki aktualisieren** | Messenger, Protokolle, Freunde, Festnetz, Türklingel auf Stand v2.6x | ✅ Erledigt `v2.61.16` |
 | D14 | **P2 – Doku** | KW52 | **Screenshots & GIFs** | Hell/dunkel, Handy/Tablet; Videos nur nach Rückfrage | 🟡 Geplant |
 | D16 | **P2 – Plan** | KW52 | **A0: Modulzuschnitt festlegen** | Zuschnitt für den Umbau (Plan Abschnitt 5) als Dokument | 🟡 Geplant |
 | D17 | **P1 – Release** | KW53 | **Release-Kandidat** | RC taggen, eine Woche im echten HA beobachten | 🟡 Geplant |

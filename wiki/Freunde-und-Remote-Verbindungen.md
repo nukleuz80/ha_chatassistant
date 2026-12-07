@@ -61,7 +61,7 @@ Steht ein aktiver Raum-Partner auf der Startseite, speichert ein Klick auf **`�
 
 ## Multi-Provider Federation & TURN-Relay (optional)
 
-Für fortgeschrittene Setups oder ältere v1.1-Kopplungen steht unter *Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 📞 Anrufe, Fernzugriff & Benachrichtigungen* die direkte Instanz-Federation (`/api/chatassistant/remote_signal`) bereit:
+Für fortgeschrittene Setups oder ältere v1.1-Kopplungen steht unter *Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🌐 Fernverbindung & Raum-Code (für Fortgeschrittene)* die direkte Instanz-Federation (`/api/chatassistant/remote_signal`) bereit:
 
 * **Provider:** `Nabu Casa`, `Cloudflare Tunnel` (mit optionalem Access Service Token `CF-Access-Client-Id` / `CF-Access-Client-Secret`), `Tailscale` oder `Eigene URL`.
 * **Asymmetrische Signalisierung (Polling-Modus):** Wenn eine Seite hinter striktem CGNAT ohne eingehende URL sitzt, pollt sie aktiv die Gegenseite (`POLL_QUEUE_MAX = 100`, `POLL_QUEUE_TTL = 30s`).
@@ -80,7 +80,7 @@ Ohne eigene Domain und ohne Router-Portfreigabe verbindet Tailscale zwei Home-As
 3. **Endpunkt freigeben (Serve / Funnel oder geteiltes Tailnet):**
    * *Im selben Tailnet oder per Node-Sharing:* Die `https://<node>.<tailnet>.ts.net`-Adresse (Proxy auf `127.0.0.1:8123`) reicht direkt für Ende-zu-Ende-verschlüsselten Zugriff ohne öffentliches Internet.
    * *Für Freunde außerhalb deines Tailnets:* **Tailscale Funnel** für diesen Host freigeben – dann ist dein Home Assistant unter `https://<node>.<tailnet>.ts.net` auch per Freundes-Einladung (`CAF2.…`) erreichbar.
-4. **Adresse in ChatAssistant prüfen:** Als Administrator in der Karte auf *Einstellungen → Deine Adressen* prüfen – die erkannte Tailscale-URL erscheint dort automatisch und kann mit einem Tipp kopiert werden (alternativ unter *Konfigurieren → Remote* bei *Eigene externe URL* eintragen).
+4. **Adresse in ChatAssistant prüfen:** Als Administrator in der Karte auf *Einstellungen → Deine Adressen* prüfen – die erkannte Tailscale-URL erscheint dort automatisch und kann mit einem Tipp kopiert werden (alternativ unter *Konfigurieren → 🌐 Fernverbindung & Raum-Code → Eigene Adressen* bei *Weitere eigene Adressen* eintragen).
 5. **Freund per `CAF2.`-Code + PIN verbinden:** Unter *Freunde → Einladen* einen neuen verschlüsselten `CAF2.`-Code erzeugen und Code sowie 6-stelligen Einmal-PIN auf zwei getrennten Wegen weitergeben. ChatAssistant speichert die Adresse verschlüsselt und maskiert sie in allen Logs als `[tailscale#…]`.
 
 ---

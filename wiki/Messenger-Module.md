@@ -100,53 +100,26 @@ Discord läuft über einen **eigenen Bot** (Discord verbietet die Automatisierun
 
 ---
 
-## Türklingel direkt in ChatAssistant (v2.45.0, Mehrfachprofile seit v2.46.0)
+## 🔊 Vorlesen
 
-Unter **Konfigurieren → 🔔 Türklingel-Bild & Liveansicht** wird je Kamera ein
-eigenes Profil angelegt. Der Assistent schlägt Kameras, passende
-Klingel-Entitäten und Ereignisbilder aus Device-/Entity-Registry mit
-verständlichem Erkennungsgrund vor.
+* **Ungelesene vorlesen:** Der Knopf oben in jedem Messenger-Reiter liest alle ungelesenen Chats nacheinander vor („Burak, drei neue Nachrichten: …“). Stummgeschaltete Chats werden übersprungen. Jeder Chat mit ungelesenen Nachrichten hat zusätzlich einen eigenen 🔊 in der Chatliste.
+* **Einzelne Nachricht:** Der 🔊 neben einer empfangenen Nachricht liest sie komplett vor, lange Texte abschnittsweise. Sprachnachrichten werden über ihre Abschrift gelesen, Fotos, Dokumente und Links kurz genannt. In der Sammel-Ansage werden lange Nachrichten nur angelesen.
+* **Leiste beim Vorlesen** mit Pause, nächster Chat und Stopp. Ein fertig vorgelesener Chat gilt als gelesen.
+* **Echo und Lautsprecher:** Unter *Konfigurieren → 🔊 Vorlesen* wählst du Stimme und Lautsprecher. Dann fragt „Ungelesene vorlesen“ nach dem Ziel (dieses Gerät oder ein Echo/Lautsprecher), gemerkt pro Gerät. Für Echos und Lautsprecher gilt die Ruhezeit aus „Ansagen“.
+* **Für Automationen:** Dienst [`chatassistant.read_unread`](Dienste-und-Ereignisse#chatassistantread_unread), z. B. beim Heimkommen in der Küche.
 
-* Als Klingelsignal sind `event.*` oder `binary_sensor.*` möglich; `event.*`
-  wird bevorzugt. Beim Signal öffnen die ausgewählten verbundenen lokalen
-  ChatAssistant-Stationen sofort das Overlay.
-* Das letzte Ereignisbild bzw. der Kamera-Proxy erscheint zuerst; danach schaltet
-  der go2rtc-WebRTC/MSE-Player nach dem ersten wirklich decodierten Frame auf
-  Livevideo um.
-* Bei Eufy-Kameras wird der P2P-Stream beim Klingeln parallel gestartet, wenn
-  die Kamera gerade nicht streamt. So bleibt das Poster sofort sichtbar, während
-  die T8200 durch den Klingelimpuls aufwacht und ihre ersten Liveframes liefert.
-* Die Livequelle ist standardmäßig die Home-Assistant-`camera.*`; go2rtc bleibt
-  als optionaler Advanced-Schnellpfad verfügbar.
-* **Tür öffnen** verlangt genau eine Bestätigung und ruft anschließend nur das
-  konfigurierte `script.*` auf. Das rohe Relais bzw. `switch.*` wird an die Karte
-  nicht weitergegeben.
-* Läuft bereits eine Hauskonferenz oder ein Festnetzgespräch, erscheint die
-  Türklingel kompakt im persistenten Dock; der laufende Anruf bleibt bestehen.
-* Mehrere gleichzeitige Klingeln bleiben getrennt und erscheinen als Profil-Tabs;
-  das Öffnen bleibt immer an die gewählte Türklingel gebunden.
-* Optional kann eine bereits eingerichtete Station unter **ChatAssistant →
-  Einstellungen → Dieses Gerät → Türklingel auf allen HA-Seiten** den globalen
-  Empfang aktivieren. Dann startet dieselbe ChatAssistant-Runtime direkt nach
-  einem Seiten-Reload auch auf `/history`, `/energy`, Einstellungen oder jeder
-  anderen Home-Assistant-Seite und zeigt dort das Vollbild-Overlay.
-* Das ist bewusst pro Gerät und standardmäßig aus. Andere eingeloggte
-  HA-Benutzer oder neue Browser werden nicht automatisch zu Klingel-Stationen.
-* Wenn ein optionaler go2rtc-Stream fehlschlägt, versucht der Player nach kurzer
-  Posterphase automatisch die direkte `camera.*`-Entität.
-* Bei vollständig geschlossener Companion App gibt es kein Live-Overlay. Dafür
-  eine Push-Automation auf `chatassistant_doorbell_event` verwenden.
-* Keine zusätzliche Aufnahme und kein externer Push: Poster und Video bleiben
-  auf dem Home-Assistant-/go2rtc-Pfad.
+> [!NOTE]
+> 🌍 Verlässt das Haus: Mit Home Assistant Cloud als Stimme gehen die Texte an Nabu Casa, auf Echos an Amazon. Mit Piper bleibt alles lokal.
 
-## Türklingel-Schnappschuss-Bridges (`telegram_bot` & `notify.*`)
+## Gelesen, Lesebestätigungen und langer Druck
 
-Unabhängig von den Chat-Reitern lassen sich unter **Konfigurieren → 📞 Anrufe, Fernzugriff & Benachrichtigungen** automatische Besucherbenachrichtigungen einrichten:
+* **Lesebestätigungen sind ab Werk aus** (*Datenschutz → Messenger-Lesebestätigungen senden*). ChatAssistant merkt sich trotzdem, was du gelesen hast, und zählt nur neue Nachrichten. Liest du auf dem Handy, setzt das die Zahl wie gewohnt zurück.
+* Ein Messenger-Reiter öffnet immer bei der neuesten Nachricht. Neue Nachrichten werden unten angehängt; eine laufende Sprachnachricht oder ein Video spielt dabei weiter.
+* **Langer Druck** auf eine Nachricht öffnet ein Menü mit **🔊 Vorlesen**, **📋 Kopieren** (bei Sprachnachrichten die Abschrift) und **Merken → Brainstorm-Notiz** (mit Kategorie, ✨ automatisch per KI).
+* Chats lassen sich mit der Tastatur öffnen: Tab bis zur Zeile, dann Enter oder Leertaste.
 
-* **Telegram Bridge (`telegram_bot`):** Sendet bei Klingelereignissen ein Foto aus `/config/chatassistant/snapshots/` (erfordert `allowlist_external_dirs: [/config/chatassistant]` in `configuration.yaml`) mit Inline-Buttons:
-  * `[📦 Paket ablegen]` → Sendet Schnellantwort in den Stations-Chat
-  * `[⏳ Gleich da]` → Sendet Schnellantwort in den Stations-Chat
-  * `[🔓 Haustür öffnen]` → Löst `chatassistant_door_unlock_requested` aus *(funktioniert aus Sicherheitsgründen nur, wenn `telegram_chat_id` gesetzt ist!)*
-  * `[🚫 Beenden]` → Beendet den Rufvorgang
-  * Textantworten in Telegram erscheinen direkt im Anruf-Chat der Stationen mit blauem `✈️ Telegram`-Badge.
-* **WhatsApp & Signal Bridges (`notify.whatsapp` / `notify.signal`):** Versenden Besucher-Schnappschüsse und Benachrichtigungen an hinterlegte Rufnummern.
+---
+
+## Türklingel
+
+Kamera-Overlay, Push aufs Handy und Schnappschuss-Bridges haben eine eigene Seite: [Türklingel](Türklingel).
