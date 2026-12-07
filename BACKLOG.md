@@ -277,6 +277,10 @@ Goal: market-ready by 12/31/2026 (feature freeze: fixes, polish, docs only), fro
 | F21 | **P4 – Messenger** | 2027 · E7 | **Status/stories, channels** | Low value in a smart home | 🟡 Planned |
 | F22 | **P4 – Messenger** | 2027 · E6 | **Member tags & group events** | WhatsApp news Jan 2026 | 🟡 Planned |
 | F23 | **P4 – Messenger** | 2027 · E7 | **Calls via messengers** | Only where locally feasible | 🟡 Planned |
+| G1 | **P2 – Calls** | 2027 | **Reachable on every HA page: basics** | Idea 12/07: doorbell switch becomes “On all HA pages” with checkboxes (doorbell/calls/landline/conference/messages), station without visiting the card, unlock ringtone on first tap. Concept [`docs/PLAN_ueberall_erreichbar.md`](docs/PLAN_ueberall_erreichbar.md) (German) | 🟡 Planned |
+| G2 | **P2 – Calls** | 2027 | **Reachable: one tab takes over** | navigator.locks + BroadcastChannel against double ringing in several tabs; browser notification and tab title in the background | 🟡 Planned |
+| G3 | **P2 – Calls** | 2027 | **Ringing overlay like the doorbell** | dock.showRinging for call/landline/conference, full screen or card top right, quick replies | 🟡 Planned |
+| G4 | **P3 – Calls** | 2027 | **Reachable: messages, per user, lightweight** | New messages as toast, “for all my devices” via HA user data, admin switch, only signalling without a card | 🟡 Planned |
 
 ---
 

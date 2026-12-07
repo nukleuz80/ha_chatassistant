@@ -283,6 +283,10 @@ Ziel: bis 31.12.2026 marktreif (Feature-Freeze, nur Fixes/Politur/Doku), ab 2027
 | F21 | **P4 – Messenger** | 2027 · E7 | **Status/Stories, Kanäle** | Geringer Nutzen im Smart Home | 🟡 Geplant |
 | F22 | **P4 – Messenger** | 2027 · E6 | **Member-Tags & Gruppen-Ereignisse** | WhatsApp-Neuheit Jan. 2026 | 🟡 Geplant |
 | F23 | **P4 – Messenger** | 2027 · E7 | **Anrufe über Messenger** | Nur wo lokal machbar | 🟡 Geplant |
+| G1 | **P2 – Anrufe** | 2027 | **Auf allen HA-Seiten erreichbar: Grundlage** | Idee 07.12.: Türklingel-Schalter wird „Auf allen HA-Seiten“ mit Häkchen (Türklingel/Anrufe/Festnetz/Konferenz/Nachrichten), Station ohne Kartenbesuch, Klingelton beim ersten Tippen freischalten. Konzept [`docs/PLAN_ueberall_erreichbar.md`](docs/PLAN_ueberall_erreichbar.md) | 🟡 Geplant |
+| G2 | **P2 – Anrufe** | 2027 | **Erreichbar: ein Tab übernimmt** | navigator.locks + BroadcastChannel gegen doppeltes Klingeln in mehreren Tabs; Browser-Benachrichtigung und Tab-Titel im Hintergrund | 🟡 Geplant |
+| G3 | **P2 – Anrufe** | 2027 | **Klingel-Overlay wie Türklingel** | dock.showRinging für Anruf/Festnetz/Konferenz, Vollbild oder Karte oben rechts, Schnellantworten | 🟡 Geplant |
+| G4 | **P3 – Anrufe** | 2027 | **Erreichbar: Nachrichten, Benutzerwert, schlank** | Neue Nachrichten als Toast, „für alle meine Geräte“ über HA-Benutzerdaten, Admin-Schalter, ohne Karte nur Signalisierung laden | 🟡 Geplant |
 
 ---
 
