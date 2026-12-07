@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.63.0] - 2026-12-07
+
+### 📞 Anrufe auf jeder HA-Seite (G3)
+* **Klingelkarte:** Ist „Türklingel auf allen HA-Seiten“ an, erscheint ein Anruf auf jeder Home-Assistant-Seite als kleine Karte oben rechts, die Seite bleibt dabei bedienbar. Die Karte zeigt, wer anruft und wie (Video-Anruf, Sprachanruf, Festnetz mit Nummer, Raum), mit großen Knöpfen für Video, Annehmen und Ablehnen sowie drei Schnellantworten.
+* **Profilbild:** Als Avatar dient das Bild der HA-Person, die zum Anrufer gehört. Ohne Bild erscheinen die Initialen. Abschaltbar pro Gerät unter Einstellungen → Anrufe & Ton → „Profilbild beim Anruf“.
+* **Vollbild oder Karte:** Pro Gerät wählbar unter „Anruf auf anderen Seiten“, z. B. Vollbild fürs Wandtablet.
+* **Verkleinern:** Esc oder „−“ macht aus der Karte das kleine Fenster, ohne den Anruf abzulehnen.
+* Initialen lassen den Benutzer in Klammern weg („Küche (Jan)“ → KÜ).
+
+### ⚙️ Einstellungen in Reitern
+* Die Einstellungen sind jetzt in die Reiter **Gerät**, **Anrufe & Ton**, **Freunde & Remote** und **Datenschutz** aufgeteilt. Der zuletzt gewählte Reiter bleibt pro Gerät gespeichert, mit den Pfeiltasten lässt sich wechseln.
+* Neu für Admins: Der Knopf **Einstellungen der Integration** führt direkt zu den Optionen für alle Geräte.
+
+---
+
 ## [2.62.2] - 2026-12-07
 
 ### 🐛 Fehlerbehebung

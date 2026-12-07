@@ -4,6 +4,21 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.63.0] - 2026-12-07
+
+### 📞 Calls on every HA page (G3)
+* **Ring card:** with "Doorbell on all HA pages" on, a call shows on every Home Assistant page as a small card top right, and the page stays usable. It shows who is calling and how (video call, voice call, landline with number, room), with large buttons for video, answer and decline plus three quick replies.
+* **Profile picture:** the avatar is the picture of the caller's HA person, otherwise the initials. Can be turned off per device under Settings → Calls & sound → "Profile picture on calls".
+* **Full screen or card:** selectable per device under "Calls on other pages", e.g. full screen for a wall tablet.
+* **Minimise:** Esc or "−" turns the card into the small window without declining the call.
+* Initials leave out the user in brackets ("Kitchen (Jan)" → KI).
+
+### ⚙️ Settings in tabs
+* Settings are now split into the tabs **Device**, **Calls & sound**, **Friends & remote** and **Privacy**. The last tab is remembered per device; arrow keys switch tabs.
+* New for admins: the **Integration settings** button leads straight to the options for all devices.
+
+---
+
 ## [2.62.2] - 2026-12-07
 
 ### 🐛 Fix

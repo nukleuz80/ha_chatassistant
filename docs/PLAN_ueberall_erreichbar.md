@@ -86,7 +86,7 @@ Beim Einschalten legt die Laufzeit selbst eine Station an. Die ID wird erzeugt w
 | :--- | :--- | :--- |
 | **G1** | Schalter „Auf allen HA-Seiten“ mit Häkchen, Anrufe offiziell, Station ohne Kartenbesuch, Ton-Freischaltung, Test im Test-HA | klein |
 | **G2** | Tab-Absprache (Lock + BroadcastChannel), Hintergrund-Benachrichtigung, Tab-Titel | mittel |
-| **G3** | Klingel-Overlay verallgemeinert (Karte oben rechts, Vollbild wählbar), Festnetz und Konferenz-Einladung darin, Schnellantworten | mittel |
+| **G3** | Klingel-Overlay verallgemeinert (Karte oben rechts, Vollbild wählbar), Festnetz und Konferenz-Einladung darin, Schnellantworten | mittel | ✅ umgesetzt in v2.63.0 (07.12.), dazu Profilbild der HA-Person als Avatar (pro Gerät abschaltbar)
 | **G4** | Neue Nachrichten als Toast (optional), Admin-Schalter, schlanker Start ohne Karte | mittel |
 
 Jede Stufe ist eine eigene Minor-Version. Tests: UI-Test mit Chromium (tests/ui aus E1h) mit zwei Tabs, einer Seite ohne Karte und gesperrtem Autoplay; echte HA-Tests für die Optionen.
