@@ -230,7 +230,7 @@ Ziel: bis 31.12.2026 marktreif (Feature-Freeze, nur Fixes/Politur/Doku), ab 2027
 | D1b | **P2 – Test** | KW50 | **Node-Test Chat-E2EE reparieren** | tests/test_chat_e2ee.js erwartet alten _chatDrawerHtml-Aufbau; reparieren oder begründet entfernen | ✅ Erledigt (06.12.: Titel seit v2.51.1 anders, Node-Tests laufen jetzt mit pytest) |
 | D2 | **P1 – Fix** | KW50 | **Offene Review-Befunde schließen** | CGNAT-Pufferung, zeitlich begrenzte TURN-Zugangsdaten, remote_provider prüfen | ✅ Erledigt `v2.61.4` (alte Befunde halten; Lücke: abgeholte Signale ungeprüft) |
 | D3 | **P1 – Test** | KW50 | **Gerätetest-Runde** | Android/iPhone-App, Firefox, Wandtablet: Anruf, Konferenz, Messenger, Transkription; Befunde als Zeilen | 🟡 Geplant |
-| D4 | **P2 – Fix** | KW50 | **Log-Durchsicht echtes HA** | Eine Woche Warnungen der Integration sammeln und beheben | 🟡 Geplant |
+| D4 | **P2 – Fix** | KW50 | **Log-Durchsicht echtes HA** | Eine Woche Warnungen der Integration sammeln und beheben | 🔵 Läuft bis 14.12.; erste Runde 07.12.: 2 Befunde behoben (`v2.62.1`) |
 | D5 | **P2 – Fix** | KW50 | **KI-Assistent vorwählen** | Protokoll-Dialog wählt den Standard-Assistenten aus den Optionen vor; tote Assistenten verständlich melden | ✅ Erledigt `v2.61.6` |
 | D6 | **P1 – Politur** | KW51 | **Einrichtung von null prüfen** | Neuinstallation im Test-HA, jeden unklaren Schritt umbenennen/erklären | ✅ Erledigt `v2.61.10` |
 | D6b | **P2 – Politur** | KW51 | **KI-Assistent in eigenen Optionsschritt** | Auswahl steht heute unter „Fernverbindung“; gehört zu Protokolle/KI (Transkription oder eigener Punkt „KI-Assistent“) | ✅ Erledigt `v2.61.7` |

@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.62.1] - 2026-12-07
+
+### 🐛 Fehlerbehebungen aus der Log-Durchsicht (D4)
+* **Türklingel mit Eufy:** Lief der Livestream schon, weil eine eigene Automation ihn gestartet hatte, stand bei jedem Klingeln ein Fehler „Task exception was never retrieved“ im Log. Das Klingeln selbst ging weiter; jetzt bleibt auch das Log sauber.
+* **Hauskonferenz mit Stationen ohne Kamera:** Die Karte meldete „Kein Bild von dieser Station empfangen“ samt Warnung im Log, obwohl die Gegenstelle gar kein Bild sendet (z. B. ein PC ohne Kamera). Diese Meldung entfällt jetzt.
+
+---
+
 ## [2.62.0] - 2026-12-07
 
 ### 🧪 Release-Kandidat

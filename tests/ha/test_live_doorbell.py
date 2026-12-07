@@ -313,3 +313,42 @@ async def test_discovery_prefers_same_device_event_and_image(
     assert candidate["image_entity"] == "image.front_door_event_image"
     assert candidate["trigger_reason"] == "same device, doorbell name, event entity"
     assert candidate["confidence"] > 90
+
+
+async def test_prepare_survives_provider_exceptions(
+    hass: HomeAssistant, caplog: Any
+) -> None:
+    """A provider error (Eufy: stream already running) must not escape (v2.62.1)."""
+    from custom_components.chatassistant.doorbell import (
+        ADAPTER_EUFY,
+        DoorbellManager,
+        DoorbellProfile,
+    )
+
+    class FailedCommandException(Exception):
+        """Stand-in for eufy_security's own exception type."""
+
+    message = {"value": "{'errorCode': 'device_livestream_already_running'}"}
+
+    async def start(call: ServiceCall) -> None:
+        raise FailedCommandException(message["value"])
+
+    hass.services.async_register("eufy_security", "start_p2p_livestream", start)
+    hass.states.async_set(CAMERA, "idle")
+    manager = DoorbellManager(hass, lambda *_: None)
+    profile = DoorbellProfile(
+        id="front",
+        name="Haustür",
+        adapter=ADAPTER_EUFY,
+        trigger_entity=RING,
+        trigger_kind="binary",
+        trigger_state="on",
+        trigger_event_type="",
+        camera_entity=CAMERA,
+    )
+    await manager._async_prepare(profile)
+    assert "could not prepare" not in caplog.text
+
+    message["value"] = "{'errorCode': 'device_offline'}"
+    await manager._async_prepare(profile)
+    assert "Haustür could not prepare" in caplog.text

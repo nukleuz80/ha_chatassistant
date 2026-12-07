@@ -534,6 +534,14 @@ class DoorbellManager:
             await adapter.async_prepare(self.hass, profile)
         except (HomeAssistantError, ValueError, TypeError) as err:
             _LOGGER.warning("Doorbell %s could not prepare: %s", profile.name, err)
+        except Exception as err:  # noqa: BLE001 - provider services raise own types
+            # Eufy raises FailedCommandException (not a HomeAssistantError) when
+            # another automation already started the stream; the ring must go on
+            # and the background task must not end with an unretrieved error.
+            if "already_running" in str(err):
+                _LOGGER.debug("Doorbell %s: stream already running", profile.name)
+                return
+            _LOGGER.warning("Doorbell %s could not prepare: %s", profile.name, err)
 
     def active_payloads(self, station_id: str | None = None) -> list[dict[str, Any]]:
         """Replay rings that are still active to a station reconnecting now."""

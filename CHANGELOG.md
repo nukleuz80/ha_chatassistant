@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.62.1] - 2026-12-07
+
+### 🐛 Fixes from the log review (D4)
+* **Eufy doorbell:** if the live stream was already running because one of your own automations started it, every ring left a "Task exception was never retrieved" error in the log. The ring itself kept working; now the log stays clean too.
+* **House conference with stations without camera:** the card showed "No picture received from this station" and wrote a warning to the log although the other side sends no picture at all (e.g. a PC without camera). That message is gone.
+
+---
+
 ## [2.62.0] - 2026-12-07
 
 ### 🧪 Release candidate

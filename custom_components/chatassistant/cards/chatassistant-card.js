@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.62.0
+ * Version: 2.62.1
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.62.0';
+const CA_VERSION = '2.62.1';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -8777,6 +8777,21 @@ class ChatAssistantCard extends HTMLElement {
     }
     const info = this._remoteStreams.get(peerId) || {};
     const peer = this._webrtc && this._webrtc._peers.get(peerId);
+    // A station without camera (or listen-only) negotiates video as sendonly
+    // from our side: no picture is expected, so no overlay and no log warning
+    // (v2.62.1, seen with a PC without camera)
+    if (peer && peer.pc.signalingState === 'stable') {
+      const receivesVideo = peer.pc.getTransceivers().some((t) => {
+        const dir = t.currentDirection || t.direction;
+        return t.receiver.track && t.receiver.track.kind === 'video'
+          && (dir === 'recvonly' || dir === 'sendrecv');
+      });
+      if (!receivesVideo) {
+        const old = videoEl.parentElement.querySelector('.conf-diag');
+        if (old) old.remove();
+        return;
+      }
+    }
     const diag = {
       version: CA_VERSION,
       videoSize: `${videoEl.videoWidth}x${videoEl.videoHeight}`,
