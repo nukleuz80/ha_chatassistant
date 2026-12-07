@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.63.1] - 2026-12-07
+
+* Telefon, Signal und WAHA haben eigene Icons und Logos für die Home-Assistant-App-Übersicht.
+
+---
+
 ## [2.63.0] - 2026-12-07
 
 ### 📞 Anrufe auf jeder HA-Seite (G3)

@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.63.1] - 2026-12-07
+
+* Telephone, Signal and WAHA have their own icons and logos in Home Assistant's app store.
+
+---
+
 ## [2.63.0] - 2026-12-07
 
 ### 📞 Calls on every HA page (G3)
