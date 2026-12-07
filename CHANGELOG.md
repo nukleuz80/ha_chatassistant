@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.61.18] - 2026-12-07
+
+### 🔔 Fewer update notices
+* Small in-between versions now come out as betas (pre-releases). The Marketplace offers them only if you turned on **Show beta versions** for ChatAssistant. Everyone else gets bundled stable versions instead of a notice almost every day.
+* An update always installs the newest version, so you never need to install versions one by one.
+
+---
+
 ## [2.61.17] - 2026-12-07
 
 ### 🖼️ New pictures

@@ -2,6 +2,12 @@ name: Release ZIP & GitHub Release
 
 # Builds chatassistant.zip and attaches it to GitHub releases.
 # HACS installs and updates download this file (zip_release: true in hacs.json).
+#
+# Every tag becomes a pre-release, which the Marketplace (HACS) offers only to
+# people who turned on beta versions. A tag whose message contains "[stable]"
+# becomes a normal release that everyone is offered (v2.61.18). An existing
+# pre-release can also be promoted later:
+#   gh release edit vX.Y.Z --prerelease=false --latest
 
 on:
   push:
@@ -34,6 +40,8 @@ jobs:
 
       - name: Resolve release tag
         id: meta
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           if [ -n "${{ inputs.tag }}" ]; then
             TAG="${{ inputs.tag }}"
@@ -50,6 +58,15 @@ jobs:
           fi
           echo "skip=false" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          # checkout can leave the tag lightweight; fetch it again to read its message
+          git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG" || true
+          # Stable: "[stable]" in the tag message, or a release already promoted by hand
+          promoted=$(gh release view "$TAG" --json isPrerelease -q '.isPrerelease == false' 2>/dev/null || echo false)
+          if [ "$promoted" = "true" ] || git tag -l --format='%(contents)' "$TAG" | grep -q '\[stable\]'; then
+            echo "stable=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "stable=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Check version alignment
         if: steps.meta.outputs.skip != 'true'
@@ -75,6 +92,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.meta.outputs.tag }}
           REPO: ${{ github.repository }}
+          STABLE: ${{ steps.meta.outputs.stable }}
         run: |
           python3 - <<'PY'
           import json
@@ -128,10 +146,16 @@ jobs:
           prev_tag = ""
           try:
               out = subprocess.check_output(
-                  ["gh", "release", "list", "--limit", "20", "--json", "tagName"],
+                  ["gh", "release", "list", "--limit", "100", "--json", "tagName,isPrerelease"],
                   text=True,
               )
-              rel_tags = [r["tagName"] for r in json.loads(out) if r.get("tagName")]
+              # A normal release lists everything since the last normal release
+              stable = os.environ.get("STABLE") == "true"
+              rel_tags = [
+                  r["tagName"]
+                  for r in json.loads(out)
+                  if r.get("tagName") and not (stable and r.get("isPrerelease"))
+              ]
               for rt in rel_tags:
                   if rt != tag:
                       prev_tag = rt
@@ -159,7 +183,7 @@ jobs:
                   title = re.sub(r"^[^\w(]+", "", title).strip()
                   if title:
                       skipped.append(f"- **v{sv}:** {title}")
-                  if len(skipped) >= 6:
+                  if len(skipped) >= 12:
                       break
               if skipped:
                   lines.append("")
@@ -180,12 +204,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.meta.outputs.tag }}
+          STABLE: ${{ steps.meta.outputs.stable }}
         run: |
+          if [ "$STABLE" = "true" ]; then KIND="--prerelease=false --latest"; else KIND="--prerelease"; fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             echo "Release $TAG already exists, updating notes and asset..."
             gh release edit "$TAG" --title "ChatAssistant $TAG" --notes-file release_notes.md
             gh release upload "$TAG" chatassistant.zip --clobber
           else
-            echo "Creating GitHub Release $TAG..."
-            gh release create "$TAG" chatassistant.zip --title "ChatAssistant $TAG" --notes-file release_notes.md
+            echo "Creating GitHub Release $TAG ($KIND)..."
+            gh release create "$TAG" chatassistant.zip --title "ChatAssistant $TAG" --notes-file release_notes.md $KIND
           fi

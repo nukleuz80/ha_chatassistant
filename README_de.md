@@ -9,7 +9,7 @@
 
 [![Im Marketplace öffnen](https://img.shields.io/badge/Marketplace-Repository%20%C3%B6ffnen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Integration hinzufügen](https://img.shields.io/badge/Home%20Assistant-Integration%20hinzuf%C3%BCgen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.61.17-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.61.18-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![Datenschutz](https://img.shields.io/badge/DSGVO-Datenschutzrichtlinie-green.svg?style=flat-square)](PRIVACY_de.md)
 [![Wiki](https://img.shields.io/badge/Doku-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen)
@@ -98,6 +98,8 @@ Du rufst das Kinderzimmer vom Küchentablet an, sprichst mit allen Räumen gleic
 2. **ChatAssistant** herunterladen und Home Assistant neu starten.
 3. Integration über **Einstellungen → Geräte & Dienste → Integration hinzufügen** einrichten (oder Klick auf [![Einrichten](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)).
 4. Am Ende der Einrichtung fragt die Integration, wo die Karte hin soll: eigene Seite **ChatAssistant** in der Seitenleiste, oben in eine Ansicht eines Dashboards (Dashboard und Ansicht wählbar) oder gar nicht. Später geht das über **Optionen → 🧩 Karte anzeigen**. Von Hand: Karte `ChatAssistant` (`custom:chatassistant-card`) hinzufügen.
+
+**Updates:** Der Marketplace bietet nur stabile Versionen an, die etwa gebündelt erscheinen. Kleine Zwischenstände kommen als Beta (Pre-release). Wer sie sofort haben möchte, schaltet bei ChatAssistant im Marketplace **⋮ → Neu herunterladen → Beta-Versionen anzeigen** ein. Ein Update holt immer gleich die neueste Version, Zwischenstände muss man nicht einzeln installieren.
 
 ### 2. Manuell
 

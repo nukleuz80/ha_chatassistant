@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.61.18] - 2026-12-07
+
+### 🔔 Weniger Update-Meldungen
+* Kleine Zwischenversionen erscheinen ab jetzt als Beta (Pre-release). Der Marketplace bietet sie nur an, wenn du bei ChatAssistant **Beta-Versionen anzeigen** eingeschaltet hast. Alle anderen bekommen gebündelte stabile Versionen statt fast täglich eine Meldung.
+* Ein Update holt immer die neueste Version, Zwischenstände musst du nie einzeln installieren.
+
+---
+
 ## [2.61.17] - 2026-12-07
 
 ### 🖼️ Neue Bilder
