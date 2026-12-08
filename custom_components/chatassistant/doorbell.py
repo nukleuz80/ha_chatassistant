@@ -26,6 +26,7 @@ from .const import (
     CONF_DOORBELL_UNLOCK_SCRIPT,
     DEFAULT_DOORBELL_TIMEOUT,
 )
+from .privacy import redact_sensitive_text
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -533,7 +534,11 @@ class DoorbellManager:
         try:
             await adapter.async_prepare(self.hass, profile)
         except (HomeAssistantError, ValueError, TypeError) as err:
-            _LOGGER.warning("Doorbell %s could not prepare: %s", profile.name, err)
+            _LOGGER.warning(
+                "Doorbell %s could not prepare: %s",
+                profile.name,
+                redact_sensitive_text(err),
+            )
         except Exception as err:  # noqa: BLE001 - provider services raise own types
             # Eufy raises FailedCommandException (not a HomeAssistantError) when
             # another automation already started the stream; the ring must go on
@@ -541,7 +546,11 @@ class DoorbellManager:
             if "already_running" in str(err):
                 _LOGGER.debug("Doorbell %s: stream already running", profile.name)
                 return
-            _LOGGER.warning("Doorbell %s could not prepare: %s", profile.name, err)
+            _LOGGER.warning(
+                "Doorbell %s could not prepare: %s",
+                profile.name,
+                redact_sensitive_text(err),
+            )
 
     def active_payloads(self, station_id: str | None = None) -> list[dict[str, Any]]:
         """Replay rings that are still active to a station reconnecting now."""

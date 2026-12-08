@@ -13,6 +13,7 @@ import platform
 import time
 from typing import Any
 
+from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components import websocket_api
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
@@ -1302,23 +1303,30 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         """Retrieve station info by ID."""
         return self._stations.get(station_id)
 
-    def _user_pictures(self) -> dict[str, str]:
-        """Picture of each HA user's person entity, keyed by user id (G3).
+    def _caller_picture(
+        self, caller_id: str, connection: websocket_api.ActiveConnection
+    ) -> str | None:
+        """Return the caller's picture if the recipient can read the person."""
+        caller = self.get_station(caller_id)
+        user = connection.user
+        if caller is None or caller.is_remote or not caller.user_id or user is None:
+            return None
 
-        Only the picture path leaves the server, never the user id.
-        """
-        pictures: dict[str, str] = {}
-        for state in self.hass.states.async_all("person"):
-            uid = state.attributes.get("user_id")
-            pic = state.attributes.get("entity_picture")
-            if isinstance(uid, str) and isinstance(pic, str) and pic:
-                pictures[uid] = pic
-        return pictures
+        for person in self.hass.states.async_all("person"):
+            if person.attributes.get("user_id") != caller.user_id:
+                continue
+            picture = person.attributes.get("entity_picture")
+            if (
+                isinstance(picture, str)
+                and picture
+                and user.permissions.check_entity(person.entity_id, POLICY_READ)
+            ):
+                return picture
+        return None
 
     def list_stations(self, user_id: str | None = None) -> list[dict[str, Any]]:
         """List the stations a user may see; personal friends only for their owner."""
         out: list[dict[str, Any]] = []
-        pictures = self._user_pictures()
         for s in self._stations.values():
             if not s.visible_to(user_id):
                 continue
@@ -1327,8 +1335,6 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 "quiet": self.quiet.is_quiet(s.station_id),
                 "quiet_until": self.quiet.until(s.station_id),
             }
-            if not s.is_remote and s.user_id:
-                item["picture"] = pictures.get(s.user_id)
             if not s.is_remote:
                 eff = self.presence.effective(s.station_id)
                 item["presence"] = eff
@@ -1361,6 +1367,14 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             held.append((time.time(), event_data))
             del held[:-HELD_EVENT_MAX]
             return True
+        if (
+            event_data.get("event_type") == "incoming_call"
+            and not event_data.get("is_conference")
+        ):
+            # Check at delivery time, including replay on a new connection.
+            picture = self._caller_picture(event_data["caller_id"], station.connection)
+            if picture is not None:
+                event_data = {**event_data, "caller_picture": picture}
         station.connection.send_message(
             websocket_api.event_message(station.subscription_id, event_data)
         )
