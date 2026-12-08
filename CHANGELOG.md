@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.63.7] - 2026-12-08
+
+### 🎨 Chat readable in light themes
+* In light themes the chat partner's name and incoming messages were hard to read (dark text on a dark background). The chat window now brings its own light text. The new screenshot test found it.
+
+### 🧪 Tests
+* New UI tests with screenshot comparison (`tests/ui`): start, settings, ring card and chat, light and dark, desktop and phone – 16 tests, 28 comparisons (contributed by Codex, #13).
+
+---
+
 ## [2.63.6] - 2026-12-08
 
 ### 🔒 Friends' addresses stay private

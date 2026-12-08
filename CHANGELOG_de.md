@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.63.7] - 2026-12-08
+
+### 🎨 Chat im hellen Theme lesbar
+* Im hellen Theme waren der Name des Gesprächspartners und eingehende Nachrichten im Chatfenster kaum zu lesen (dunkle Schrift auf dunklem Grund). Das Chatfenster bringt jetzt seine eigene helle Schrift mit. Gefunden hat das der neue Bildvergleichstest.
+
+### 🧪 Tests
+* Neue UI-Tests mit Bildvergleich (`tests/ui`): Start, Einstellungen, Klingelkarte und Chat, jeweils hell und dunkel, für Desktop und Handy – 16 Tests, 28 Bildvergleiche (Beitrag von Codex, #13).
+
+---
+
 ## [2.63.6] - 2026-12-08
 
 ### 🔒 Adressen von Freunden bleiben privat

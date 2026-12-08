@@ -230,7 +230,7 @@ Aufteilung: Claude plant, baut die Karte, prüft, merged und veröffentlicht. Co
 | C1 | **P1 – Review** | Zug 1 | **Review seit v2.61.17** | [#1](https://github.com/nukleuz80/ha_chatassistant/issues/1), nur Befunde | ✅ Erledigt `v2.63.4` (Karte); Backend → [#8](https://github.com/nukleuz80/ha_chatassistant/issues/8) |
 | C2 | **P1 – Fix** | Zug 1 | **Log-Durchsicht (D4)** | [#2](https://github.com/nukleuz80/ha_chatassistant/issues/2), nur Befunde, keine Fehler | ✅ Erledigt |
 | C3 | **P2 – Test** | Zug 1 | **read_aloud-Test stabilisieren** | [#3](https://github.com/nukleuz80/ha_chatassistant/issues/3) | ✅ Erledigt `v2.63.5` |
-| C4 | **P2 – Test** | Zug 2 | **UI-Tests mit Bildvergleich (E1h)** | [#4](https://github.com/nukleuz80/ha_chatassistant/issues/4), `tests/ui` | 🟡 Geplant |
+| C4 | **P2 – Test** | Zug 2 | **UI-Tests mit Bildvergleich (E1h)** | [#4](https://github.com/nukleuz80/ha_chatassistant/issues/4), `tests/ui` | ✅ Erledigt `v2.63.7` |
 | C5 | **P3 – Funktion** | Zug 2 (Merge nach 14.12.) | **Wochenrückblick aus Protokollen** | [#5](https://github.com/nukleuz80/ha_chatassistant/issues/5), Backend + Tests, ab Werk aus | 🟡 Geplant |
 | C6 | **P1 – Recherche** | Zug 2 | **R1–R3 Messenger-Recherche** | [#6](https://github.com/nukleuz80/ha_chatassistant/issues/6), `docs/MESSENGER_FEATURES.md` | ✅ Erledigt `v2.63.6` |
 | C7 | **P1 – Datenschutz** | Zug 2 | **Nabu-Casa-URL von Freunden nirgends zeigen/loggen** | [#7](https://github.com/nukleuz80/ha_chatassistant/issues/7), Restprüfung nach v2.35.0 | ✅ Erledigt `v2.63.6` |
