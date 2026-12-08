@@ -41,6 +41,7 @@
           "remote": "🌐 Remote connection & room code (advanced)",
           "announce": "📢 Echo announcements & user names",
           "transcription": "📝 Transcription (captions & voice messages)",
+          "weekly_review": "Weekly review",
           "ai": "🤖 AI assistant (summaries & protocols)",
           "telegram": "✈️ Messenger: Telegram (your own account)",
           "whatsapp": "🟢 Messenger: WhatsApp (linked device)",
@@ -216,6 +217,16 @@
           "stt_language": "e.g. de-DE. Empty = the language of the Assist pipeline or of Home Assistant.",
           "voice_auto_transcribe": "The text appears below the voice message. Off: tap 📝 on a voice message.",
           "save_transcripts": "What was said in a call is saved as a text file in /config/chatassistant/transcripts (the newest 200), including opted-in FRITZ!Box and SIP landline calls. No call audio is stored. In the call history it opens with \"Transcript\". Off: the text is only used for the AI summary."
+        }
+      },
+      "weekly_review": {
+        "title": "Weekly review",
+        "description": "Summarises saved call transcripts from the past seven days on demand or at the selected time. With a cloud AI assistant, transcripts are sent to its provider. Choose an AI assistant with device control disabled (no Assist access), because the transcripts contain text from other participants.",
+        "data": {
+          "weekly_review_enabled": "Enable weekly review",
+          "weekly_review_day": "Day of the week",
+          "weekly_review_time": "Time",
+          "weekly_review_agent": "AI assistant"
         }
       },
       "ai": {
@@ -485,6 +496,7 @@
       }
     },
     "error": {
+      "weekly_review_agent_required": "Select an AI assistant for the weekly review.",
       "telegram_invalid_api": "Invalid API ID or API hash.",
       "telegram_invalid_phone": "Invalid phone number – use + and the country code.",
       "telegram_invalid_code": "The code is wrong.",
@@ -605,6 +617,17 @@
         "link": "Link to phone (QR code in the messenger tab)"
       }
     },
+    "weekly_review_day": {
+      "options": {
+        "monday": "Monday",
+        "tuesday": "Tuesday",
+        "wednesday": "Wednesday",
+        "thursday": "Thursday",
+        "friday": "Friday",
+        "saturday": "Saturday",
+        "sunday": "Sunday"
+      }
+    },
     "call_transcription": {
       "options": {
         "auto": "Automatic: Home Assistant, otherwise browser",
@@ -712,6 +735,18 @@
     "ai_no_list": {
       "message": "The AI assistant did not return a usable list. Try again or pick another assistant."
     },
+    "weekly_review_disabled": {
+      "message": "Weekly review is turned off in the ChatAssistant options."
+    },
+    "weekly_review_failed": {
+      "message": "The AI assistant could not produce a usable weekly review."
+    },
+    "weekly_review_read_failed": {
+      "message": "The saved call transcripts could not all be read."
+    },
+    "weekly_review_save_failed": {
+      "message": "The weekly review could not be saved."
+    },
     "brainstorm_missing": {
       "message": "Brainstorm is not installed."
     },
@@ -781,6 +816,10 @@
           "description": "Messenger shown as badge (whatsapp, signal, telegram, system)."
         }
       }
+    },
+    "weekly_review": {
+      "name": "Generate weekly review",
+      "description": "Generates and stores a weekly review and returns it as the action response."
     },
     "generate_summary": {
       "name": "Generate AI call summary",

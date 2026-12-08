@@ -64,6 +64,8 @@ generate_summary:
       selector:
         text:
 
+weekly_review: {}
+
 transcribe:
   fields:
     file:

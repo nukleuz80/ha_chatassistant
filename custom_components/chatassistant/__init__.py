@@ -52,6 +52,7 @@ from .views import (
     ChatAssistantRingtoneView,
     ChatAssistantSnapshotView,
 )
+from .weekly_review import WeeklyReview
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -196,6 +197,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         async_track_time_interval(hass, hub.stats.prune_now, timedelta(hours=6))
     )
 
+    review = WeeklyReview(hass, entry, manager.transcript_index)
+    review.async_start()
+    hass.data[DOMAIN]["weekly_review"] = review
     return True
 
 
@@ -208,6 +212,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Unload ChatAssistant config entry."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
+        hass.data[DOMAIN].pop("weekly_review").async_stop()
         hass.data[DOMAIN]["transcriber"].async_stop()
         hass.data[DOMAIN]["scheduled"].async_stop()
         await hass.data[DOMAIN]["messenger_hub"].async_stop()
