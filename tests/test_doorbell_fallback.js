@@ -16,8 +16,12 @@ const start = source.indexOf("  async _mountDoorbellPlayer(");
 const end = source.indexOf("  _setDoorbellStatus(text) {", start);
 assert.ok(start >= 0 && end > start);
 const consts = source.match(/const CA_DOORBELL_[A-Z_]+ = \d+;/g).join("\n");
+const fnStart = source.indexOf("function caDoorbellDelays(");
+const fnEnd = source.indexOf("\n}\n", fnStart) + 3;
+assert.ok(fnStart >= 0);
+const delaysFn = source.slice(fnStart, fnEnd);
 
-function makeEngine() {
+function makeEngine(timeoutSeconds = 45) {
   const clock = { now: 0 };
   const context = {
     clock,
@@ -28,7 +32,7 @@ function makeEngine() {
   };
   vm.createContext(context);
   vm.runInContext(
-    `${consts}\nDate.now = () => clock.now;\nthis.Engine = class {\n${source.slice(start, end)}\n_setDoorbellStatus(t) { this.status = t; }\n};`,
+    `${consts}\n${delaysFn}\nDate.now = () => clock.now;\nthis.Engine = class {\n${source.slice(start, end)}\n_setDoorbellStatus(t) { this.status = t; }\n};`,
     context,
   );
   const children = [];
@@ -44,6 +48,7 @@ function makeEngine() {
   engine._doorbell = { stream: "eufy_door", camera_entity: "camera.door", event_id: "e1" };
   engine._doorbellLastFrame = 0;
   engine._doorbellCameraFallback = false;
+  engine._doorbellDelays = context.caDoorbellDelays(timeoutSeconds);
   context.document = {
     createElement: () => {
       const el = {
@@ -58,7 +63,7 @@ function makeEngine() {
       return el;
     },
   };
-  return { engine, clock, children, media };
+  return { engine, clock, children, media, context };
 }
 
 test("go2rtc keeps running after 8 s and the camera joins only after 15 s", async () => {
@@ -105,4 +110,29 @@ test("without a go2rtc stream the camera player is the only one", async () => {
   clock.now = 20000;
   engine._watchDoorbellPlayer();
   assert.equal(children.length, 1);
+});
+
+test("a short ring window (12 s) still gets the camera before it closes", async () => {
+  const { engine, clock, children, context } = makeEngine(12);
+  assert.deepEqual({ ...context.caDoorbellDelays(12) }, { fallback: 7200, giveUp: 10000 });
+  assert.deepEqual({ ...context.caDoorbellDelays(10) }, { fallback: 6000, giveUp: 8000 });
+  assert.deepEqual({ ...context.caDoorbellDelays(45) }, { fallback: 15000, giveUp: 25000 });
+  await engine._mountDoorbellPlayer(false);
+  clock.now = 7500;
+  engine._watchDoorbellPlayer();
+  assert.equal(children.length, 2, "camera joins at 7.5 s in a 12 s window");
+});
+
+test("the HA camera can win and the go2rtc player is dropped", async () => {
+  const { engine, clock, children, media } = makeEngine(12);
+  await engine._mountDoorbellPlayer(false);
+  clock.now = 8000;
+  engine._watchDoorbellPlayer();
+  children[1].video.currentTime = 1;
+  children[1].video.readyState = 4;
+  engine._watchDoorbellPlayer();
+  assert.equal(media.dataset.phase, "live");
+  assert.equal(engine._doorbellPlayer, children[1]);
+  assert.equal(children[0].removed, true);
+  assert.equal(children[1].removed, false);
 });

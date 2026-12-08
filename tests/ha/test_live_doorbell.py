@@ -196,6 +196,12 @@ async def test_doorbell_options_and_frontend_contract(
     assert "HA-Kamera wird zusätzlich verbunden" in source
     assert "CA_DOORBELL_FALLBACK_MS = 15000" in source
     assert "if (other !== winner) other.remove();" in source
+    # v2.63.4: fallback follows the ring window, invites close in the dock,
+    # ring focus survives re-renders, only local avatar paths
+    assert "this._doorbellDelays = caDoorbellDelays(event.timeout_seconds);" in source
+    assert "const dialogRoot = (this._uiRoot && this._uiRoot()) || root;" in source
+    assert "this._ringFocusSet !== this._ringKey" in source
+    assert "caLocalImagePath(caller.picture)" in source
     assert "switch.tasmota_shelly_tuersummer_mama" not in source
 
 

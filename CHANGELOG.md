@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.63.4] - 2026-12-08
+
+### 🔔 Ringing and calls: findings from the first Codex review
+* Short ring windows (e.g. 12 s): the HA camera now joins in time (after 60 % of the window, at least 6 s, at most 15 s) instead of after the window has closed.
+* Conference invites on pages without a card close again when they expire or another device answers, and new invites arrive afterwards.
+* Full-screen ringing: if you tabbed to "Decline", you stay there even when a station's status changes meanwhile. Enter no longer accepts with camera by accident.
+* Profile pictures in the ring card are only loaded from your own HA instance, never from other addresses.
+* The ring card now follows the light and dark theme; "Minimise", quick replies and settings tabs are at least 44 px tall.
+
+---
+
 ## [2.63.3] - 2026-12-08
 
 ### 🔔 Doorbell live view no longer gives up

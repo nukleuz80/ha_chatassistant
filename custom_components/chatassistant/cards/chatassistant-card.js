@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.63.3
+ * Version: 2.63.4
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.63.3';
+const CA_VERSION = '2.63.4';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -165,6 +165,14 @@ const CA_CHAT_ACTIVITY_MS = 7000; // a status without refresh disappears after t
 const CA_CHAT_ACTIVITY_SEND_MS = 4000; // how often a running status is repeated
 const CA_DOORBELL_FALLBACK_MS = 15000; // slow go2rtc streams (Eufy ~6–10 s) get time before the HA camera joins
 const CA_DOORBELL_GIVE_UP_MS = 25000; // then say so, but keep both players trying
+// Short ring windows (min. 10 s) would close before the fallback starts (v2.63.4):
+// the HA camera joins after 60 % of the window, at least 6 s, at most 15 s
+function caDoorbellDelays(timeoutSeconds) {
+  const windowMs = Math.max(10, Number(timeoutSeconds) || 45) * 1000;
+  const fallback = Math.min(CA_DOORBELL_FALLBACK_MS, Math.max(6000, Math.round(windowMs * 0.6)));
+  const giveUp = Math.max(fallback + 2000, Math.min(CA_DOORBELL_GIVE_UP_MS, windowMs - 2000));
+  return { fallback, giveUp };
+}
 
 function caChatMid() {
   const bytes = new Uint8Array(8);
@@ -1104,6 +1112,12 @@ const CA_RING_STYLE_KEY = 'chatassistant_ring_style';
 
 function caRingStyle() {
   return safeGetStorage(CA_RING_STYLE_KEY, 'card') === 'full' ? 'full' : 'card';
+}
+
+// Only pictures served by this HA instance: "//host/x.jpg" also starts with
+// "/" and would make the browser fetch from elsewhere while it rings (v2.63.4)
+function caLocalImagePath(path) {
+  return typeof path === 'string' && /^\/(?![\/\\])/.test(path) ? path : '';
 }
 
 // Caller's HA profile picture as avatar in the ring card, per device (G3)
@@ -5690,9 +5704,10 @@ class ChatAssistantDock extends HTMLElement {
         .ring-panel {
           pointer-events: auto;
           border-radius: 18px;
-          background: rgba(15, 23, 42, 0.96);
-          color: #f8fafc;
-          border: 1px solid rgba(255, 255, 255, 0.16);
+          /* Theme colours, so the panel follows light and dark (v2.63.4) */
+          background: var(--card-background-color, #1e293b);
+          color: var(--primary-text-color, #f8fafc);
+          border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.3));
           box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
           backdrop-filter: blur(12px);
           overflow: hidden;
@@ -5713,16 +5728,16 @@ class ChatAssistantDock extends HTMLElement {
         .ring-avatar.photo img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
         .ring-text { flex: 1; min-width: 0; }
         .ring-name { font-size: 1rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .ring-sub { font-size: 0.8rem; color: #cbd5e1; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .ring-sub { font-size: 0.8rem; color: var(--secondary-text-color, #94a3b8); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .ring-min {
-          width: 40px; height: 40px; border: none; border-radius: 50%; flex-shrink: 0;
-          background: transparent; color: #cbd5e1; cursor: pointer;
+          width: 44px; height: 44px; border: none; border-radius: 50%; flex-shrink: 0;
+          background: transparent; color: var(--secondary-text-color, #94a3b8); cursor: pointer;
           display: inline-flex; align-items: center; justify-content: center; --mdc-icon-size: 20px;
         }
-        .ring-min:hover { background: rgba(255, 255, 255, 0.1); }
+        .ring-min:hover { background: var(--secondary-background-color, rgba(127, 127, 127, 0.15)); }
         .ring-actions { display: flex; justify-content: space-around; gap: 6px; padding: 10px 10px 12px; }
         .ring-act {
-          border: none; background: none; color: #e2e8f0; cursor: pointer; font: inherit;
+          border: none; background: none; color: var(--primary-text-color, #e2e8f0); cursor: pointer; font: inherit;
           display: inline-flex; flex-direction: column; align-items: center; gap: 4px;
           font-size: 0.72rem; min-width: 64px;
         }
@@ -5731,20 +5746,20 @@ class ChatAssistantDock extends HTMLElement {
           display: inline-flex; align-items: center; justify-content: center;
           color: #fff; --mdc-icon-size: 24px;
         }
-        .ring-act.accept .ring-round { background: #10b981; }
-        .ring-act.hangup .ring-round { background: #ef4444; }
+        .ring-act.accept .ring-round { background: var(--success-color, #10b981); }
+        .ring-act.hangup .ring-round { background: var(--error-color, #ef4444); }
         .ring-act:focus, .ring-act:focus-visible { outline: none; }
-        .ring-act:focus-visible .ring-round { outline: 3px solid #93c5fd; outline-offset: 2px; }
+        .ring-act:focus-visible .ring-round { outline: 3px solid var(--primary-color, #93c5fd); outline-offset: 2px; }
         .ring-replies {
           display: flex; gap: 6px; flex-wrap: wrap; justify-content: center;
           padding: 0 10px 12px;
         }
         .ring-reply {
-          min-height: 36px; border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 999px;
-          padding: 4px 12px; background: rgba(255, 255, 255, 0.08); color: #e2e8f0;
+          min-height: 44px; border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.3)); border-radius: 999px;
+          padding: 4px 14px; background: var(--secondary-background-color, rgba(127, 127, 127, 0.12)); color: var(--primary-text-color, #e2e8f0);
           font: inherit; font-size: 0.75rem; cursor: pointer;
         }
-        .ring-reply:hover { background: rgba(255, 255, 255, 0.16); }
+        .ring-reply:hover { filter: brightness(0.95); }
         .dock-expanded-backdrop {
           pointer-events: auto;
           position: fixed;
@@ -5858,6 +5873,7 @@ class ChatAssistantDock extends HTMLElement {
     this._doorbellUnlocking = false;
     this._doorbellLastFrame = 0;
     this._doorbellCameraFallback = false;
+    this._doorbellDelays = caDoorbellDelays(event.timeout_seconds);
     this._renderDoorbell();
     this._syncDoorbellLayout();
     this._doorbellPosterTimer = setInterval(() => this._updateDoorbellPoster(), 1800);
@@ -6037,14 +6053,15 @@ class ChatAssistantDock extends HTMLElement {
       }
     }
     const waited = Date.now() - (this._doorbellStarted || 0);
-    if (waited > CA_DOORBELL_FALLBACK_MS && this._doorbell.stream && this._doorbell.camera_entity
+    const delays = this._doorbellDelays || caDoorbellDelays();
+    if (waited > delays.fallback && this._doorbell.stream && this._doorbell.camera_entity
         && !this._doorbellCameraFallback) {
       this._doorbellCameraFallback = true;
       this._setDoorbellStatus(caT('Livebild dauert – HA-Kamera wird zusätzlich verbunden …'));
       this._mountDoorbellPlayer(true);
       return;
     }
-    if (waited > CA_DOORBELL_GIVE_UP_MS && !this._doorbellGaveUp) {
+    if (waited > delays.giveUp && !this._doorbellGaveUp) {
       // Keep both players trying: a late picture still switches to live
       this._doorbellGaveUp = true;
       this._setDoorbellStatus(caT('Livebild noch nicht verfügbar – Standbild bleibt aktiv'));
@@ -6273,7 +6290,20 @@ class ChatAssistantDock extends HTMLElement {
 
   _renderRing(layer, { st, eng, call, phoneCall, isPhone }) {
     const full = caRingStyle() === 'full';
-    const wasHidden = layer.hidden;
+    // Station updates re-render this layer: remember which control had the
+    // focus, so Tab → "Ablehnen" is not reset to "Video" (v2.63.4)
+    if (!layer._caFocusWatch) {
+      layer._caFocusWatch = true;
+      layer.addEventListener('focusin', (ev) => {
+        const el = ev.target && ev.target.closest && ev.target.closest('button');
+        this._ringFocus = el ? { key: this._ringKey, id: el.id, reply: el.dataset.ringReply } : null;
+      });
+      // Focus moved somewhere else on the page: do not pull it back
+      layer.addEventListener('focusout', (ev) => {
+        if (ev.relatedTarget && !layer.contains(ev.relatedTarget)) this._ringFocus = null;
+      });
+    }
+    const keepFocus = this._ringFocus && this._ringFocus.key === this._ringKey ? this._ringFocus : null;
     const name = isPhone ? (eng ? eng._phoneCallLabel(phoneCall) : caT('Festnetz')) : (call.peerName || caT('Anruf'));
     let sub;
     if (isPhone) {
@@ -6284,8 +6314,7 @@ class ChatAssistantDock extends HTMLElement {
       sub = call.mode === 'video' ? caT('Video-Anruf') : caT('Sprachanruf');
     }
     const caller = !isPhone ? (st._stations || []).find((x) => x.station_id === call.peerId) : null;
-    const photo = caller && caRingPhotoEnabled() && typeof caller.picture === 'string' && caller.picture.startsWith('/')
-      ? caller.picture : '';
+    const photo = caller && caRingPhotoEnabled() ? caLocalImagePath(caller.picture) : '';
     const initials = `<span class="ring-avatar" style="background:${caMsgAvatarColor(name)}">${caEscape(caMsgInitials(name))}</span>`;
     const avatar = isPhone
       ? `<span class="ring-avatar" style="background:#2563eb"><ha-icon icon="mdi:phone-classic"></ha-icon></span>`
@@ -6338,7 +6367,14 @@ class ChatAssistantDock extends HTMLElement {
     });
     // Full screen takes the focus; the small card must not steal it from
     // whatever the user is typing on the page
-    if (full && wasHidden) {
+    if (keepFocus) {
+      const again = keepFocus.id
+        ? layer.querySelector(`#${keepFocus.id}`)
+        : layer.querySelector(`[data-ring-reply="${keepFocus.reply}"]`);
+      if (again) again.focus();
+    } else if (full && this._ringFocusSet !== this._ringKey) {
+      // Starting focus only once per call
+      this._ringFocusSet = this._ringKey;
       const first = layer.querySelector('.ring-act.accept');
       if (first) first.focus();
     }
@@ -13121,7 +13157,7 @@ class ChatAssistantCard extends HTMLElement {
           }
           .ca-search:focus { outline: none; box-shadow: var(--ca-focus); }
           .ca-subtabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 12px; }
-          .ca-subtab { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--ca-border); background: var(--ca-surface-1); color: var(--ca-subtext); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; --mdc-icon-size: 18px; }
+          .ca-subtab { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--ca-border); background: var(--ca-surface-1); color: var(--ca-subtext); font: inherit; font-size: 0.85rem; font-weight: 600; cursor: pointer; --mdc-icon-size: 18px; }
           .ca-subtab:hover { color: var(--ca-text); }
           .ca-subtab.active { background: var(--ca-primary-fill, var(--ca-primary)); border-color: transparent; color: var(--text-primary-color, #fff); }
           .ca-subtab:focus-visible { outline: 2px solid var(--ca-primary); outline-offset: 2px; }
@@ -14421,7 +14457,10 @@ class ChatAssistantCard extends HTMLElement {
       confirmText: caT('Beitreten'),
       cancelText: caT('Ablehnen'),
     });
-    const backs = root.querySelectorAll('.ca-dialog-backdrop');
+    // caDialog opens in the active UI root (the dock on pages without a card),
+    // so look for the backdrop there, not in the engine's own shadow root (v2.63.4)
+    const dialogRoot = (this._uiRoot && this._uiRoot()) || root;
+    const backs = dialogRoot.querySelectorAll('.ca-dialog-backdrop');
     invite.back = backs[backs.length - 1] || null;
     // The invite runs out after 90 s on both sides
     invite.timer = setTimeout(() => this._closeConferenceInvite(event.friend_id), 85000);
@@ -14442,7 +14481,14 @@ class ChatAssistantCard extends HTMLElement {
     if (!invite || invite.friend_id !== friendId) return;
     invite.closed = true;
     const cancel = invite.back && invite.back.querySelector('[data-act="cancel"]');
-    if (cancel) cancel.click();
+    if (cancel) {
+      cancel.click();
+      return;
+    }
+    // Dialog not found: at least stop ringing and accept the next invite
+    clearTimeout(invite.timer);
+    this._audioSynth.stop();
+    if (this._confInvite === invite) this._confInvite = null;
   }
 
   _roomFriends() {

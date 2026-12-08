@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.63.4] - 2026-12-08
+
+### 🔔 Klingeln und Anrufe: Befunde aus dem ersten Codex-Review
+* Kurze Klingeldauer (z. B. 12 s): Die HA-Kamera verbindet sich jetzt rechtzeitig dazu (nach 60 % der Anzeigedauer, mindestens 6 s, höchstens 15 s), statt erst nach dem Schließen des Fensters.
+* Konferenz-Einladungen auf Seiten ohne Karte schließen sich wieder, wenn sie ablaufen oder ein anderes Gerät antwortet. Danach kommen auch neue Einladungen wieder an.
+* Vollbild-Klingeln: Wer mit Tab auf „Ablehnen“ gewechselt hat, bleibt dort, auch wenn sich zwischendurch der Status einer Station ändert. Ein Enter nimmt nicht mehr versehentlich mit Kamera an.
+* Profilbilder im Klingelfenster werden nur noch von der eigenen HA-Instanz geladen, nie von fremden Adressen.
+* Das Klingelfenster folgt jetzt dem hellen und dunklen Theme; „Verkleinern“, Schnellantworten und Einstellungsreiter sind mindestens 44 px groß.
+
+---
+
 ## [2.63.3] - 2026-12-08
 
 ### 🔔 Türklingel-Livebild bricht nicht mehr ab
