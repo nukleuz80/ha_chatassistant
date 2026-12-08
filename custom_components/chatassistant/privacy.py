@@ -7,7 +7,9 @@ import re
 from typing import Any
 from urllib.parse import urlsplit
 
+from aiohttp import ClientConnectorError
 from cryptography.fernet import Fernet, InvalidToken
+import idna
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
@@ -18,7 +20,19 @@ ENC_PREFIX = "enc:v1:"
 
 _TAILNET = ipaddress.ip_network("100.64.0.0/10")
 
-_URL_TEXT_RE = re.compile(r"(?:https?|wss?)://[^\s\"'<>)\]]+", re.IGNORECASE)
+_URL_TEXT_RE = re.compile(
+    r"(?:https?|wss?)://(?:\[[^\s\]\"'\\<>]*\])?[^\s\"'\\<>)\]]*",
+    re.IGNORECASE,
+)
+_CONNECTOR_ERROR_RE = re.compile(r"\ACannot connect to host \S+ ssl:", re.IGNORECASE)
+_CONNECTOR_DETAIL_RE = re.compile(
+    r"(?<=\bCannot connect to host )[^\r\n\"\\]+", re.IGNORECASE
+)
+_DNS_HOST_TEXT_RE = re.compile(r"[^\s:/\\@,;!?()[\]{}<>\"'=]+")
+_IPV6_HOST_TEXT_RE = re.compile(
+    r"(?<![\w:])[a-f0-9:][a-f0-9:.]*(?:%[\w.~-]+)?(?![\w:%])",
+    re.IGNORECASE,
+)
 _SENSITIVE_HOST_RE = re.compile(
     r"\b[A-Za-z0-9.-]+\.(?:ui\.nabu\.casa|ts\.net|trycloudflare\.com|"
     r"cloudflareaccess\.com|duckdns\.org)(?::\d{1,5})?\b",
@@ -45,12 +59,32 @@ def _in_tailnet(host: str) -> bool:
         return False
 
 
+def _normalize_host(host: str) -> str:
+    """Use a canonical spelling for comparisons without changing the saved URL."""
+    host = host.rstrip(".")
+    if ":" in host:
+        try:
+            return ipaddress.ip_address(host).compressed
+        except ValueError:
+            return host.lower()
+    if not host.isascii():
+        try:
+            return idna.encode(host, uts46=True).decode("ascii").rstrip(".")
+        except idna.IDNAError:
+            pass
+    return host.lower()
+
+
+def _url_host(url: str | None) -> str:
+    try:
+        return _normalize_host(urlsplit(url or "").hostname or "")
+    except ValueError:
+        return ""
+
+
 def url_provider(url: str | None) -> str:
     """Return a neutral provider category without exposing hostnames."""
-    raw = (url or "").strip()
-    if not raw:
-        return "custom"
-    host = (urlsplit(raw).hostname or "").lower()
+    host = _url_host(url)
     if host.endswith(".ui.nabu.casa"):
         return "nabu_casa"
     if host.endswith(".ts.net") or _in_tailnet(host):
@@ -92,16 +126,31 @@ def mask_host(host: str | None) -> str:
     return f"[{label}#{_short_hash(lower)}]"
 
 
-def redact_sensitive_text(text: Any) -> str:
-    """Strip URLs, sensitive remote hostnames, Tailnet IPs, invites and keys."""
+def redact_sensitive_text(text: Any, *, url: str | None = None) -> str:
+    """Strip URLs, remote hosts, invites and keys, including the host of url."""
     if text is None:
         return ""
+    if isinstance(text, ClientConnectorError):
+        return type(text).__name__
     value = str(text)
     if not value:
         return ""
+    # Signaling passes the string form. The nested OS/TLS error can repeat the
+    # target or resolved IP even after quotes, so discard the entire detail.
+    if _CONNECTOR_ERROR_RE.match(value):
+        return "Cannot connect to host [redacted]"
     value = _HEADER_SECRET_RE.sub(r"\1[redacted]", value)
     value = _INVITE_RE.sub("[invite-code]", value)
     value = _URL_TEXT_RE.sub(lambda m: mask_url(m.group(0)), value)
+    value = _CONNECTOR_DETAIL_RE.sub("[redacted]", value)
+    if host := _url_host(url):
+        pattern = _IPV6_HOST_TEXT_RE if ":" in host else _DNS_HOST_TEXT_RE
+        value = pattern.sub(
+            lambda match: (
+                "[redacted]" if _normalize_host(match[0]) == host else match[0]
+            ),
+            value,
+        )
     value = _SENSITIVE_HOST_RE.sub(
         lambda m: mask_host(m.group(0).split(":", 1)[0]), value
     )

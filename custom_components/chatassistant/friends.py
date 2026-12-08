@@ -28,7 +28,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .const import FRIEND_VISIBILITIES, FRIEND_VISIBILITY_FOLLOW
-from .privacy import ENC_PREFIX, UrlCipher, url_provider
+from .privacy import ENC_PREFIX, UrlCipher, redact_sensitive_text, url_provider
 
 FRIENDS_STORE_KEY = "chatassistant.friends"
 FRIENDS_STORE_VERSION = 1
@@ -59,11 +59,22 @@ def clean_name(value: Any, fallback: str = "Freund") -> str:
     return text or fallback
 
 
+def clean_friend_name(value: Any, url: str, fallback: str = "Freund") -> str:
+    """Keep remote addresses out of names used as public labels."""
+    text = " ".join(str(value or "").split())
+    if redact_sensitive_text(text, url=url) != text:
+        return fallback
+    return clean_name(text, fallback)
+
+
 def clean_url(value: Any) -> str | None:
     """Base URL of a Home Assistant (http or https, no path), else None."""
     if not isinstance(value, str) or len(value) > URL_MAX:
         return None
-    parsed = urlparse(value.strip())
+    try:
+        parsed = urlparse(value.strip())
+    except ValueError:
+        return None
     if parsed.scheme not in ("http", "https") or not parsed.hostname:
         return None
     if parsed.username or parsed.password or parsed.query or parsed.fragment:
@@ -119,7 +130,7 @@ def _validate_invite_dict(data: Any) -> dict[str, str] | None:
     token = data.get("t")
     if not url or not isinstance(token, str) or not 20 <= len(token) <= 100:
         return None
-    return {"url": url, "token": token, "name": clean_name(data.get("n"))}
+    return {"url": url, "token": token, "name": clean_friend_name(data.get("n"), url)}
 
 
 def decode_invite(code: Any, pin: str | None = None) -> dict[str, str] | None:
@@ -173,8 +184,8 @@ class Friend:
 
     friend_id: str
     name: str
-    url: str
-    secret: str
+    url: str = field(repr=False)
+    secret: str = field(repr=False)
     owner: str | None = None  # Home Assistant user id; None = shared
     created: float = field(default_factory=time.time)
     last_talked: float | None = None
@@ -230,6 +241,11 @@ class FriendStore:
                 if friend.url.startswith(ENC_PREFIX):
                     friend.url = self._cipher.decrypt(friend.url)
                 else:
+                    migrated = True
+            if friend.kind == "ha":
+                name = clean_friend_name(friend.name, friend.url)
+                if name != friend.name:
+                    friend.name = name
                     migrated = True
             self.friends[friend.friend_id] = friend
         self._invites = list(data.get("invites", []))
@@ -314,7 +330,7 @@ class FriendStore:
 
     # ----- changes -----
 
-    def add(self, name: str, url: str, secret: str, owner: str | None) -> Friend:
+    def add(self, name: Any, url: str, secret: str, owner: str | None) -> Friend:
         """Save a friend; the same URL for the same owner is replaced."""
         for old in list(self.friends.values()):
             if old.kind == "ha" and old.url == url and old.owner == owner:
@@ -324,7 +340,13 @@ class FriendStore:
         friend_id = secrets.token_hex(4)
         while friend_id in self.friends:
             friend_id = secrets.token_hex(4)
-        friend = Friend(friend_id=friend_id, name=clean_name(name), url=url, secret=secret, owner=owner)
+        friend = Friend(
+            friend_id=friend_id,
+            name=clean_friend_name(name, url),
+            url=url,
+            secret=secret,
+            owner=owner,
+        )
         self.friends[friend_id] = friend
         self._save()
         return friend
@@ -356,7 +378,11 @@ class FriendStore:
     ) -> None:
         """Rename a friend, move it to shared contacts, or adjust presence visibility."""
         if name is not None:
-            friend.name = clean_name(name, friend.name)
+            friend.name = (
+                clean_friend_name(name, friend.url, friend.name)
+                if friend.kind == "ha"
+                else clean_name(name, friend.name)
+            )
         if shared:
             friend.owner = None
         if visibility in FRIEND_VISIBILITIES:

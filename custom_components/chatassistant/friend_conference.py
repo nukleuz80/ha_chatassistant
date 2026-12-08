@@ -23,7 +23,7 @@ from homeassistant.core import callback
 from homeassistant.helpers.event import async_call_later
 
 from .const import STATUS_CONFERENCE, STATUS_IDLE
-from .friends import Friend, clean_name
+from .friends import Friend, clean_friend_name
 
 if TYPE_CHECKING:
     from .session_manager import SessionManager
@@ -203,7 +203,7 @@ class FriendConference:
             return {"status": "invalid"}
         if self.guest_count(conf) >= MAX_GUESTS:
             return {"status": "full"}
-        name = clean_name(data.get("from_name"), friend.name)
+        name = clean_friend_name(data.get("from_name"), friend.url, friend.name)
         if not name.endswith(f"({friend.name})") and name != friend.name:
             name = f"{name} ({friend.name})"
         vid = f"{friend.station_id}{SEP}{remote_station}"
@@ -289,7 +289,7 @@ class FriendConference:
         if not targets:
             return {"status": "busy"}
         self.invited[friend.friend_id] = time.time() + INVITE_TIMEOUT
-        inviter = clean_name(data.get("inviter_name"), friend.name)
+        inviter = clean_friend_name(data.get("inviter_name"), friend.url, friend.name)
         for s in targets:
             self.m.send_to_station(
                 s.station_id,
@@ -298,7 +298,9 @@ class FriendConference:
                     "friend_id": friend.friend_id,
                     "friend_name": friend.name,
                     "inviter_name": inviter,
-                    "conference": clean_name(data.get("conference"), "Hauskonferenz"),
+                    "conference": clean_friend_name(
+                        data.get("conference"), friend.url, "Hauskonferenz"
+                    ),
                 },
             )
         return {"status": "ok"}
@@ -345,7 +347,9 @@ class FriendConference:
             peers.append(
                 {
                     "peer_id": f"{friend.station_id}{SEP}{pid}",
-                    "peer_name": clean_name(raw.get("peer_name"), friend.name),
+                    "peer_name": clean_friend_name(
+                        raw.get("peer_name"), friend.url, friend.name
+                    ),
                 }
             )
         # the invite is taken: close it on the other devices
@@ -358,7 +362,9 @@ class FriendConference:
         self.m.broadcast_station_list()
         return {
             "peers": peers,
-            "conference": clean_name(res.get("conference"), "Hauskonferenz"),
+            "conference": clean_friend_name(
+                res.get("conference"), friend.url, "Hauskonferenz"
+            ),
             "host": friend.name,
         }
 
@@ -433,7 +439,7 @@ class FriendConference:
         vid = f"{friend.station_id}{SEP}{sender}"
         if isinstance(target, str) and self.guest_of.get(target, ("",))[0] == friend.friend_id:
             # guest side: a line from the conference at the friend
-            name = clean_name(data.get("from_name"), friend.name)
+            name = clean_friend_name(data.get("from_name"), friend.url, friend.name)
             station = self.m.get_station(target)
             self.m.send_to_station(target, self._event_for(action, vid, name, data))
             self._record(station.conference_id if station else None, action, name, text)
@@ -549,7 +555,11 @@ class FriendConference:
         station = self.m.get_station(target)
         conf = station.conference_id if station else None
         guest = self.guests.get(conf or "", {}).get(vid)
-        name = guest.name if guest else clean_name(data.get("from_name"), friend.name)
+        name = (
+            guest.name
+            if guest
+            else clean_friend_name(data.get("from_name"), friend.url, friend.name)
+        )
         if kind == "offer":
             sdp = data.get("sdp")
             if not isinstance(sdp, dict):
