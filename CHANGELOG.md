@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.64.0] - 2026-12-08
+
+### 🗓️ Weekly review of call transcripts
+* New and off by default: once a week (day and time selectable) an AI agent of your choice summarizes the saved call transcripts of the last seven days and lists what is still open. Open points are matched against Brainstorm so you see what is already there.
+* Turn it on under *Integration → Options → Weekly review*. Pick your own agent without device control, because transcript text comes from the people you talk to.
+* Run it right away with the action `chatassistant.weekly_review` (administrators only); the result comes back as the response and is stored.
+* Long weeks are analysed in parts and then merged, so things completed later do not stay open. Daylight saving time does not shift the window. Transcript contents never go to the log. (Contributed by Codex, #14)
+
+---
+
 ## [2.63.7] - 2026-12-08
 
 ### 🎨 Chat readable in light themes

@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.64.0] - 2026-12-08
+
+### 🗓️ Wochenrückblick aus Gesprächsprotokollen
+* Neu und ab Werk aus: Einmal pro Woche (Tag und Uhrzeit wählbar) fasst ein KI-Agent deiner Wahl die gespeicherten Gesprächsprotokolle der letzten sieben Tage zusammen und listet, was noch offen ist. Offene Punkte werden mit Brainstorm abgeglichen, damit du siehst, was dort schon steht.
+* Einschalten unter *Integration → Optionen → Wochenrückblick*. Wähle einen eigenen Agenten ohne Gerätesteuerung, denn die Protokolltexte stammen von deinen Gesprächspartnern.
+* Auf Wunsch sofort per Aktion `chatassistant.weekly_review` (nur Administratoren); das Ergebnis kommt als Antwort zurück und wird gespeichert.
+* Lange Wochen werden in Teilen ausgewertet und danach zusammengeführt, damit später Erledigtes nicht als offen stehen bleibt. Die Zeitumstellung verschiebt das Wochenfenster nicht. Protokollinhalte landen nicht im Log. (Beitrag von Codex, #14)
+
+---
+
 ## [2.63.7] - 2026-12-08
 
 ### 🎨 Chat im hellen Theme lesbar
