@@ -1,0 +1,33 @@
+# UI-Tests für ChatAssistant
+
+Puppeteer öffnet die echte Karte in Chromium auf einer lokalen Mock-HA-Seite. Der Mock stellt Beispielzustände, eine Signalisierung für eingehende Anrufe und einen Direktchat bereit. Der Testserver bindet sich an die Loopback-Adresse. Seitenanfragen bleiben lokal.
+
+Die 16 Tests decken Start, Einstellungen, die Klingelkarte bei einem eingehenden Videoanruf und ein Direktchatfenster ab. Jede Ansicht läuft in Hell und Dunkel bei 1200 × 900 und 390 × 844 Pixeln. In den Einstellungen prüfen die Tests alle vier Unterreiter, den Wechsel per Klick und über beide Pfeiltasten, den Tastaturfokus und die Auswahl nach einem Neuladen.
+
+## Einrichten
+
+Node.js 22 oder neuer und die Systembibliotheken für Chrome Headless Shell werden benötigt. Die Referenzbilder stammen von Linux x86-64. Chromium-Version, Schrift und Icons sind über die npm-Abhängigkeiten festgelegt.
+
+```sh
+cd tests/ui
+npm ci --ignore-scripts
+npx puppeteer browsers install
+```
+
+## Ausführen
+
+```sh
+npm test
+```
+
+Die Suite vergleicht 28 Screenshots mit `baseline/`. Pixelmatch verwendet eine Farbtoleranz von 0,1 und ignoriert als Kantenglättung erkannte Unterschiede. Bis zu 0,1 Prozent abweichende Pixel pro Bild sind erlaubt. Bei Überschreitung stehen das aktuelle Bild und das Differenzbild in `artifacts/run-…/`. Die Testausgabe enthält die Dateipfade.
+
+## Referenzbilder aktualisieren
+
+```sh
+npm run update
+```
+
+Nach einem erfolgreichen Lauf schreibt der Befehl die Referenzbilder nach `baseline/`. Prüfe die Bildänderungen vor dem Commit und führe anschließend `npm test` aus.
+
+Falls Chromium in einer isolierten Entwicklungsumgebung mit `No usable sandbox` abbricht, kann den Testbefehlen `CA_UI_NO_SANDBOX=1` vorangestellt werden.
