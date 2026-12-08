@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import logging
+from ssl import SSLCertVerificationError
 from typing import Any
 from urllib.parse import urlsplit
 
-from aiohttp import ClientConnectorError
+from aiohttp import ClientConnectorCertificateError, ClientConnectorError
 from aiohttp.client_reqrep import ConnectionKey
 import pytest
 from pytest_homeassistant_custom_component.common import (
@@ -58,6 +59,17 @@ def test_mask_and_redact_helpers() -> None:
     )
 
 
+def test_redact_idna_host_keeps_unrelated_names() -> None:
+    """The known host matches across IDNA spellings within display text."""
+    url = "https://xn--bcher-kva.example"
+    assert redact_sensitive_text("Gerät (BU\u0308CHER.example.)", url=url) == (
+        "Gerät ([redacted])"
+    )
+    assert redact_sensitive_text("Lautsprecher (wohnzimmer.example)", url=url) == (
+        "Lautsprecher (wohnzimmer.example)"
+    )
+
+
 async def test_encrypted_friend_url_storage_and_migration(hass: HomeAssistant) -> None:
     """Saved friend URLs are encrypted on disk and legacy plaintext migrates automatically."""
     store = FriendStore(hass)
@@ -92,11 +104,18 @@ async def test_encrypted_friend_url_storage_and_migration(hass: HomeAssistant) -
 
 
 @pytest.mark.parametrize(
-    ("secret_url", "provider"),
+    ("secret_url", "provider", "name_host"),
     [
-        ("https://geheim-freund.ui.nabu.casa", "nabu_casa"),
-        ("https://geheim-freund.example:8123/ha", "custom"),
+        (
+            "https://geheim-freund.ui.nabu.casa",
+            "nabu_casa",
+            "GEHEIM-FREUND.UI.NABU.CASA",
+        ),
+        ("https://geheim-freund.example:8123/ha", "custom", "GEHEIM-FREUND.EXAMPLE"),
+        ("https://bücher.example", "custom", "XN--BCHER-KVA.EXAMPLE"),
+        ("https://[2001:db8::7]", "local", "[2001:0DB8:0:0:0:0:0:0007]"),
     ],
+    ids=["nabu-casa", "custom", "idna", "ipv6"],
 )
 async def test_urls_never_leak_in_sensors_ws_logs_or_signals(
     hass: HomeAssistant,
@@ -106,6 +125,7 @@ async def test_urls_never_leak_in_sensors_ws_logs_or_signals(
     caplog: pytest.LogCaptureFixture,
     secret_url: str,
     provider: str,
+    name_host: str,
 ) -> None:
     """Cleartext URLs stay out of states, WS lists, non-admin users, routine signals and logs."""
     host = urlsplit(secret_url).hostname
@@ -151,7 +171,7 @@ async def test_urls_never_leak_in_sensors_ws_logs_or_signals(
     friend_id = acc["result"]["friend"]["friend_id"]
 
     updated = await admin_card.cmd(
-        "chatassistant/friends/update", friend_id=friend_id, name=host.upper()
+        "chatassistant/friends/update", friend_id=friend_id, name=name_host
     )
     assert updated["success"]
     assert updated["result"]["friend"]["name"] == "Freund"
@@ -162,6 +182,7 @@ async def test_urls_never_leak_in_sensors_ws_logs_or_signals(
     assert "url" not in friends_res["result"]["friends"][0]
     assert secret_url not in str(friends_res)
     assert host not in str(friends_res).lower()
+    assert name_host.lower() not in str(friends_res).lower()
 
     # Station states and sensor attributes must not expose remote_url
     await admin_card.drain()
@@ -213,20 +234,31 @@ async def test_urls_never_leak_in_sensors_ws_logs_or_signals(
     await hass.async_block_till_done()
 
 
+@pytest.mark.parametrize("tls", [False, True], ids=["tcp", "tls-certificate"])
 async def test_friend_connector_errors_hide_hosts(
     hass: HomeAssistant,
     hass_ws_client: Any,
     aioclient_mock: Any,
     caplog: pytest.LogCaptureFixture,
+    tls: bool,
 ) -> None:
-    """Both invite and signaling errors hide custom domains and their resolved IPs."""
+    """Both invite and signaling hide hosts in OS and quoted certificate errors."""
     host = "private-friend.example"
     secret_url = f"https://{host}"
     resolved_ip = "192.0.2.7"
-    error = ClientConnectorError(
-        ConnectionKey(host, 443, True, True, None, None, None),
-        OSError(111, f"Connect call failed ('{resolved_ip}', 443)"),
-    )
+    certificate_host = "unexpected-peer.example"
+    connection = ConnectionKey(host, 443, True, True, None, None, None)
+    if tls:
+        error = ClientConnectorCertificateError(
+            connection,
+            SSLCertVerificationError(
+                1, f"Hostname mismatch: '{host}' instead of '{certificate_host}'"
+            ),
+        )
+    else:
+        error = ClientConnectorError(
+            connection, OSError(111, f"Connect call failed ('{resolved_ip}', 443)")
+        )
     aioclient_mock.post(f"{secret_url}/api/chatassistant/remote_signal", exc=error)
     assert await async_setup_component(hass, "http", {})
     entry = MockConfigEntry(
@@ -251,6 +283,7 @@ async def test_friend_connector_errors_hide_hosts(
     assert "Failed to send remote signal 'ping'" in caplog.text
     assert host not in caplog.text
     assert resolved_ip not in caplog.text
+    assert certificate_host not in caplog.text
 
     await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
