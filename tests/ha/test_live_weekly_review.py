@@ -46,8 +46,10 @@ from homeassistant.exceptions import (
     Unauthorized,
 )
 from homeassistant.helpers.intent import IntentResponse
+from homeassistant.helpers.storage import Store
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
+from homeassistant.util.file import WriteError
 
 AGENT = "conversation.test_review"
 ENABLED_OPTIONS = {
@@ -77,26 +79,30 @@ async def _setup(hass: HomeAssistant, **options: str | bool) -> MockConfigEntry:
     return entry
 
 
-def _mock_agent(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+def _agent_response(summary: str, *points: str) -> conversation.ConversationResult:
     response = IntentResponse(language="de")
     response.async_set_speech(
-        "```json\n"
-        + json.dumps(
-            {
-                "summary": "Der Balkon wird neu bepflanzt.",
-                "open_points": ["Erde kaufen", "Töpfe zählen", "Erde kaufen"],
-            }
-        )
-        + "\n```"
+        "```json\n" + json.dumps({"summary": summary, "open_points": points}) + "\n```"
     )
-    process = AsyncMock(return_value=conversation.ConversationResult(response=response))
+    return conversation.ConversationResult(response=response)
+
+
+def _mock_agent(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
+    process = AsyncMock(
+        return_value=_agent_response(
+            "Der Balkon wird neu bepflanzt.",
+            "Erde kaufen",
+            "Töpfe zählen",
+            "Erde kaufen",
+        )
+    )
     agent = Mock(async_process=process)
     monkeypatch.setattr(conversation, "async_get_agent", Mock(return_value=agent))
     return process
 
 
 async def _save(hass: HomeAssistant, offset: timedelta, text: str) -> None:
-    stamp = (dt_util.now() + offset).timestamp()
+    stamp = (dt_util.utcnow() + offset).timestamp()
     transcript = format_transcript(
         "Testgespräch", [{"sender": "Station A", "text": text, "time": stamp}]
     )
@@ -215,7 +221,53 @@ async def test_service_returns_and_stores_review(
             },
         ],
     }
-    assert hass_storage[REVIEW_STORE_KEY]["data"] == result
+    stored = dict(hass_storage[REVIEW_STORE_KEY]["data"])
+    assert stored.pop("write_id")
+    assert stored == result
+
+
+@pytest.mark.parametrize(
+    ("end", "expected_start", "expected_end"),
+    [
+        (
+            "2026-03-29T16:00:00Z",
+            "2026-03-22T18:00:00+01:00",
+            "2026-03-29T18:00:00+02:00",
+        ),
+        (
+            "2026-10-25T17:00:00Z",
+            "2026-10-18T18:00:00+02:00",
+            "2026-10-25T18:00:00+01:00",
+        ),
+    ],
+)
+async def test_review_window_keeps_local_time_across_dst(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    freezer: FrozenDateTimeFactory,
+    end: str,
+    expected_start: str,
+    expected_end: str,
+) -> None:
+    freezer.move_to(end)
+    await hass.config.async_set_time_zone("Europe/Berlin")
+    await _setup(hass, **ENABLED_OPTIONS)
+    agent = _mock_agent(monkeypatch)
+    start_offset = timedelta(
+        seconds=dt_util.as_timestamp(expected_start) - dt_util.utcnow().timestamp()
+    )
+    await _save(hass, start_offset - timedelta(minutes=1), "Vor dem Fenster")
+    await _save(hass, start_offset, "Genau am Fensterstart")
+
+    result = await _call(hass)
+
+    assert result["period_start"] == expected_start
+    assert result["period_end"] == expected_end
+    assert result["transcript_count"] == 1
+    agent.assert_awaited_once()
+    prompt = agent.await_args.args[0].text
+    assert "Genau am Fensterstart" in prompt
+    assert "Vor dem Fenster" not in prompt
 
 
 @pytest.mark.freeze_time("2026-01-04T16:59:50Z")
@@ -294,24 +346,80 @@ async def test_unload_cancels_running_review(
         await task
 
 
-async def test_large_review_batches_and_keeps_last_result_on_error(
+async def test_review_merges_batches_and_keeps_last_result_on_agent_error(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, hass_storage: dict[str, Any]
 ) -> None:
     await _setup(hass, **ENABLED_OPTIONS)
     agent = _mock_agent(monkeypatch)
+    parts = [
+        _agent_response("Erde für den Balkon wurde eingeplant.", "Erde kaufen"),
+        _agent_response("Die Erde wurde schon gekauft.", "Töpfe zählen"),
+    ]
+    agent.side_effect = [
+        *parts,
+        _agent_response(
+            "Die Erde wurde gekauft. Die Töpfe fehlen noch.", "Töpfe zählen"
+        ),
+    ]
     await _save(
         hass, -timedelta(hours=1), "Anfang " + "x" * SUMMARY_TRANSCRIPT_MAX + " Ende"
     )
 
     result = await _call(hass)
     assert result["transcript_count"] == 1
-    first, last = [call.args[0].text for call in agent.await_args_list]
+    first, last, merge = [call.args[0].text for call in agent.await_args_list]
     assert "Anfang " in first
     assert last.endswith(" Ende\n")
-    agent.side_effect = RuntimeError("Private Anbietermeldung")
+    instruction, parts = merge.split("\n\n", 1)
+    assert "chronological order" in instruction
+    assert "Remove points resolved in a later part" in instruction
+    assert json.loads(parts) == [
+        {
+            "summary": "Erde für den Balkon wurde eingeplant.",
+            "open_points": ["Erde kaufen"],
+        },
+        {
+            "summary": "Die Erde wurde schon gekauft.",
+            "open_points": ["Töpfe zählen"],
+        },
+    ]
+    assert result["summary"] == "Die Erde wurde gekauft. Die Töpfe fehlen noch."
+    assert [point["text"] for point in result["open_points"]] == ["Töpfe zählen"]
+    stored = hass_storage[REVIEW_STORE_KEY]["data"]
+    agent.side_effect = [*parts, RuntimeError("Private Anbietermeldung")]
 
     with pytest.raises(HomeAssistantError) as error:
         await _call(hass)
     assert error.value.translation_key == "weekly_review_failed"
     assert "Private Anbietermeldung" not in str(error.value)
-    assert hass_storage[REVIEW_STORE_KEY]["data"] == result
+    assert hass_storage[REVIEW_STORE_KEY]["data"] == stored
+
+
+@pytest.mark.freeze_time("2026-01-05T17:00:00Z")
+async def test_review_reports_store_write_error_even_on_identical_retry(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    hass_storage: dict[str, Any],
+) -> None:
+    await _setup(hass, **ENABLED_OPTIONS)
+    agent = _mock_agent(monkeypatch)
+    await _save(hass, -timedelta(days=1), "Privates Testprotokoll")
+    result = await _call(hass)
+    stored = hass_storage[REVIEW_STORE_KEY]["data"]
+    write = Store._async_write_data
+
+    async def fail_review_write(store: Store, data: dict[str, Any]) -> None:
+        if store.key == REVIEW_STORE_KEY:
+            raise WriteError("Testfehler beim Schreiben")
+        await write(store, data)
+
+    with monkeypatch.context() as storage_patch:
+        storage_patch.setattr(Store, "_async_write_data", fail_review_write)
+        with pytest.raises(HomeAssistantError) as error:
+            await _call(hass)
+
+    assert agent.await_count == 2
+    assert error.value.translation_key == "weekly_review_save_failed"
+    assert result["summary"] not in str(error.value)
+    assert "Privates Testprotokoll" not in str(error.value)
+    assert hass_storage[REVIEW_STORE_KEY]["data"] == stored

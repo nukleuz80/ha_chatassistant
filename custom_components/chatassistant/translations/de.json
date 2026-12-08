@@ -221,7 +221,7 @@
       },
       "weekly_review": {
         "title": "Wochenrückblick",
-        "description": "Fasst die gespeicherten Gesprächsprotokolle der letzten sieben Tage auf Abruf oder zum gewählten Zeitpunkt zusammen. Bei einem Cloud-KI-Assistenten werden die Protokolle an dessen Anbieter gesendet.",
+        "description": "Fasst die gespeicherten Gesprächsprotokolle der letzten sieben Tage auf Abruf oder zum gewählten Zeitpunkt zusammen. Bei einem Cloud-KI-Assistenten werden die Protokolle an dessen Anbieter gesendet. Wähle einen KI-Assistenten ohne Gerätesteuerung (ohne Assist-Zugriff), weil die Protokolle Texte von Gesprächspartnern enthalten.",
         "data": {
           "weekly_review_enabled": "Wochenrückblick aktivieren",
           "weekly_review_day": "Wochentag",
@@ -743,6 +743,9 @@
     },
     "weekly_review_read_failed": {
       "message": "Die gespeicherten Gesprächsprotokolle konnten nicht vollständig gelesen werden."
+    },
+    "weekly_review_save_failed": {
+      "message": "Der Wochenrückblick konnte nicht gespeichert werden."
     },
     "brainstorm_missing": {
       "message": "Brainstorm ist nicht installiert."

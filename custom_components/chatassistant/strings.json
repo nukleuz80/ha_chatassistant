@@ -221,7 +221,7 @@
       },
       "weekly_review": {
         "title": "Weekly review",
-        "description": "Summarises saved call transcripts from the past seven days on demand or at the selected time. With a cloud AI assistant, transcripts are sent to its provider.",
+        "description": "Summarises saved call transcripts from the past seven days on demand or at the selected time. With a cloud AI assistant, transcripts are sent to its provider. Choose an AI assistant with device control disabled (no Assist access), because the transcripts contain text from other participants.",
         "data": {
           "weekly_review_enabled": "Enable weekly review",
           "weekly_review_day": "Day of the week",
@@ -743,6 +743,9 @@
     },
     "weekly_review_read_failed": {
       "message": "The saved call transcripts could not all be read."
+    },
+    "weekly_review_save_failed": {
+      "message": "The weekly review could not be saved."
     },
     "brainstorm_missing": {
       "message": "Brainstorm is not installed."
