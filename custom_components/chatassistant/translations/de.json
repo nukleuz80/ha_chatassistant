@@ -41,6 +41,7 @@
           "remote": "🌐 Fernverbindung & Raum-Code (für Fortgeschrittene)",
           "announce": "📢 Ansagen auf Echo & Benutzernamen",
           "transcription": "📝 Transkription (Untertitel & Sprachnachrichten)",
+          "weekly_review": "Wochenrückblick",
           "ai": "🤖 KI-Assistent (Zusammenfassung & Protokolle)",
           "telegram": "✈️ Messenger: Telegram (eigenes Konto)",
           "whatsapp": "🟢 Messenger: WhatsApp (gekoppeltes Gerät)",
@@ -216,6 +217,16 @@
           "stt_language": "z. B. de-DE. Leer = Sprache der Assist-Pipeline bzw. von Home Assistant.",
           "voice_auto_transcribe": "Der Text erscheint unter der Sprachnachricht. Aus: auf 📝 an der Sprachnachricht tippen.",
           "save_transcripts": "Was im Gespräch gesagt wurde, wird als Textdatei in /config/chatassistant/transcripts gespeichert (die neuesten 200), auch für bewusst eingeschaltete FRITZ!Box- und SIP-Festnetzgespräche. Audio wird nicht gespeichert. Im Anrufverlauf öffnet sich das Protokoll über „Protokoll“. Aus: der Text dient nur der KI-Zusammenfassung."
+        }
+      },
+      "weekly_review": {
+        "title": "Wochenrückblick",
+        "description": "Fasst die gespeicherten Gesprächsprotokolle der letzten sieben Tage auf Abruf oder zum gewählten Zeitpunkt zusammen. Bei einem Cloud-KI-Assistenten werden die Protokolle an dessen Anbieter gesendet.",
+        "data": {
+          "weekly_review_enabled": "Wochenrückblick aktivieren",
+          "weekly_review_day": "Wochentag",
+          "weekly_review_time": "Uhrzeit",
+          "weekly_review_agent": "KI-Assistent"
         }
       },
       "ai": {
@@ -485,6 +496,7 @@
       }
     },
     "error": {
+      "weekly_review_agent_required": "Wähle einen KI-Assistenten für den Wochenrückblick.",
       "telegram_invalid_api": "API-ID oder API-Hash ungültig.",
       "telegram_invalid_phone": "Telefonnummer ungültig – bitte mit + und Ländervorwahl.",
       "telegram_invalid_code": "Der Code stimmt nicht.",
@@ -605,6 +617,17 @@
         "link": "Mit Handy koppeln (QR-Code im Reiter Chats)"
       }
     },
+    "weekly_review_day": {
+      "options": {
+        "monday": "Montag",
+        "tuesday": "Dienstag",
+        "wednesday": "Mittwoch",
+        "thursday": "Donnerstag",
+        "friday": "Freitag",
+        "saturday": "Samstag",
+        "sunday": "Sonntag"
+      }
+    },
     "call_transcription": {
       "options": {
         "auto": "Automatisch: Home Assistant, sonst Browser",
@@ -712,6 +735,15 @@
     "ai_no_list": {
       "message": "Der KI-Assistent hat keine brauchbare Liste geliefert. Bitte noch einmal versuchen oder einen anderen Assistenten wählen."
     },
+    "weekly_review_disabled": {
+      "message": "Der Wochenrückblick ist in den ChatAssistant-Optionen ausgeschaltet."
+    },
+    "weekly_review_failed": {
+      "message": "Der KI-Assistent konnte keinen verwendbaren Wochenrückblick erstellen."
+    },
+    "weekly_review_read_failed": {
+      "message": "Die gespeicherten Gesprächsprotokolle konnten nicht vollständig gelesen werden."
+    },
     "brainstorm_missing": {
       "message": "Brainstorm ist nicht installiert."
     },
@@ -781,6 +813,10 @@
           "description": "Messenger für das Abzeichen (whatsapp, signal, telegram, system)."
         }
       }
+    },
+    "weekly_review": {
+      "name": "Wochenrückblick erstellen",
+      "description": "Erstellt und speichert einen Wochenrückblick und gibt ihn als Dienstantwort zurück."
     },
     "generate_summary": {
       "name": "KI-Gesprächszusammenfassung generieren",

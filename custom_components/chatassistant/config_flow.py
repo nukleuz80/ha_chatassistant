@@ -202,6 +202,16 @@ from .phonebook import (
 )
 from .push import phone_targets
 from .telephony import async_test_app
+from .weekly_review import (
+    BUILTIN_AGENTS,
+    CONF_WEEKLY_REVIEW_AGENT,
+    CONF_WEEKLY_REVIEW_DAY,
+    CONF_WEEKLY_REVIEW_ENABLED,
+    CONF_WEEKLY_REVIEW_TIME,
+    DEFAULT_REVIEW_DAY,
+    DEFAULT_REVIEW_TIME,
+    WEEKDAYS,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -435,6 +445,7 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                 "doorbell",
                 "transcription",
                 "ai",
+                "weekly_review",
                 "statistics",
                 "telegram",
                 "whatsapp",
@@ -1179,6 +1190,50 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
             }
         )
         return self.async_show_form(step_id="ai", data_schema=schema)
+
+    async def async_step_weekly_review(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Configure the opt-in review of saved call transcripts."""
+        current = {**self.config_entry.data, **self.config_entry.options}
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            agent = user_input.get(CONF_WEEKLY_REVIEW_AGENT) or ""
+            if user_input[CONF_WEEKLY_REVIEW_ENABLED] and agent in BUILTIN_AGENTS:
+                errors[CONF_WEEKLY_REVIEW_AGENT] = "weekly_review_agent_required"
+                current = user_input
+            else:
+                return self._save({**user_input, CONF_WEEKLY_REVIEW_AGENT: agent})
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_WEEKLY_REVIEW_ENABLED,
+                    default=current.get(CONF_WEEKLY_REVIEW_ENABLED, False),
+                ): bool,
+                vol.Required(
+                    CONF_WEEKLY_REVIEW_DAY,
+                    default=current.get(CONF_WEEKLY_REVIEW_DAY, DEFAULT_REVIEW_DAY),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=list(WEEKDAYS), translation_key="weekly_review_day"
+                    )
+                ),
+                vol.Required(
+                    CONF_WEEKLY_REVIEW_TIME,
+                    default=current.get(CONF_WEEKLY_REVIEW_TIME, DEFAULT_REVIEW_TIME),
+                ): TimeSelector(),
+                vol.Optional(
+                    CONF_WEEKLY_REVIEW_AGENT,
+                    description={
+                        "suggested_value": current.get(CONF_WEEKLY_REVIEW_AGENT) or None
+                    },
+                ): ConversationAgentSelector(ConversationAgentSelectorConfig()),
+            }
+        )
+        return self.async_show_form(
+            step_id="weekly_review", data_schema=schema, errors=errors
+        )
 
     async def async_step_statistics(
         self, user_input: dict[str, Any] | None = None
