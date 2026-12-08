@@ -357,6 +357,10 @@ async def test_prepare_survives_provider_exceptions(
     await manager._async_prepare(profile)
     assert "could not prepare" not in caplog.text
 
-    message["value"] = "{'errorCode': 'device_offline'}"
+    signed_url = "https://stream.example.invalid/live?sig=synthetic-signature"
+    message["value"] = f"device_offline: {signed_url}"
     await manager._async_prepare(profile)
     assert "Haustür could not prepare" in caplog.text
+    assert "device_offline" in caplog.text
+    assert "stream.example.invalid" not in caplog.text
+    assert "synthetic-signature" not in caplog.text
