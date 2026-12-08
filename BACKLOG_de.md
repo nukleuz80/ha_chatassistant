@@ -220,6 +220,21 @@ zweiten ChatAssistant-Station mit eigenem Live-WebRTC werden.
 
 ---
 
+## 🤝 Zweit-Entwickler Codex (seit 08.12.2026)
+
+Aufteilung: Claude plant, baut die Karte, prüft, merged und veröffentlicht. Codex baut Pakete aus Issues (Label `codex`), testet, reviewt und recherchiert – im eigenen Klon, Zweig `codex/<thema>`, Abgabe nur als PR. Regeln: [`AGENTS.md`](AGENTS.md). Karte nur bei Label `karte` (höchstens eines offen). Ruhezeit vor jedem Zug gilt auch für Codex-Merges.
+
+| ID | Priorität | Wann | Aufgabe | Beschreibung | Status |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| C0 | **P1 – Ablauf** | 08.12. | **Codex einrichten** | AGENTS.md, Klon, Labels `codex`/`karte`, Release-Skill prüft offene Codex-PRs | ✅ Erledigt |
+| C1 | **P1 – Review** | Zug 1 | **Review seit v2.61.17** | [#1](https://github.com/nukleuz80/ha_chatassistant/issues/1), nur Befunde | 🔵 Läuft |
+| C2 | **P1 – Fix** | Zug 1 | **Log-Durchsicht (D4)** | [#2](https://github.com/nukleuz80/ha_chatassistant/issues/2), nur Befunde | 🟡 Geplant |
+| C3 | **P2 – Test** | Zug 1 | **read_aloud-Test stabilisieren** | [#3](https://github.com/nukleuz80/ha_chatassistant/issues/3) | 🟡 Geplant |
+| C4 | **P2 – Test** | Zug 2 | **UI-Tests mit Bildvergleich (E1h)** | [#4](https://github.com/nukleuz80/ha_chatassistant/issues/4), `tests/ui` | 🟡 Geplant |
+| C5 | **P3 – Funktion** | Zug 2 (Merge nach 14.12.) | **Wochenrückblick aus Protokollen** | [#5](https://github.com/nukleuz80/ha_chatassistant/issues/5), Backend + Tests, ab Werk aus | 🟡 Geplant |
+| C6 | **P1 – Recherche** | Zug 2 | **R1–R3 Messenger-Recherche** | [#6](https://github.com/nukleuz80/ha_chatassistant/issues/6), `docs/MESSENGER_FEATURES.md` | 🟡 Geplant |
+| C7 | **P1 – Datenschutz** | Zug 2 | **Nabu-Casa-URL von Freunden nirgends zeigen/loggen** | [#7](https://github.com/nukleuz80/ha_chatassistant/issues/7), Restprüfung nach v2.35.0 | 🟡 Geplant |
+
 ## 🧭 Marktreife & Messenger-Parität (Plan 06.12.2026)
 
 Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-Freeze: Änderungen jederzeit als Pre-release, alle zwei Wochen montags stabil, drei Ruhetage vorher nur Fixes), ab 2027 alle bekannten Messenger-Funktionen lokal. Lokal zuerst; Funktionen, die Daten nach außen geben, sind aus, bis man sie einschaltet – dafür ist jeder selbst verantwortlich. Ausführlicher Plan mit Gap-Analyse und Architektur-Vorschlag: [`docs/PLAN_marktreife_messenger.md`](docs/PLAN_marktreife_messenger.md).
