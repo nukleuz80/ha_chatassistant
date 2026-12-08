@@ -50,6 +50,12 @@ async def test_diagnostics_requires_admin_and_scrubs_secrets(
         "friend-secret-token-value-12345",
         None,
     )
+    manager.friends.add(
+        "private-friend.example",
+        "https://private-friend.example:8123/ha",
+        "custom-friend-secret-token-12345",
+        None,
+    )
 
     non_admin = Card(
         await hass_ws_client(hass, hass_read_only_access_token), "st_user"
@@ -67,8 +73,8 @@ async def test_diagnostics_requires_admin_and_scrubs_secrets(
     assert diag["config_summary"]["remote_provider"] == "tailscale"
     assert diag["config_summary"]["ice_privacy_mode"] == "no_google"
     assert diag["config_summary"]["turn_auth_mode"] == "secret"
-    assert diag["runtime_counts"]["friend_count"] == 1
-    assert diag["runtime_counts"]["friends_by_provider"] == {"nabu_casa": 1}
+    assert diag["runtime_counts"]["friend_count"] == 2
+    assert diag["runtime_counts"]["friends_by_provider"] == {"nabu_casa": 1, "custom": 1}
 
     serialized = json.dumps(diag)
     for forbidden in (
@@ -77,6 +83,7 @@ async def test_diagnostics_requires_admin_and_scrubs_secrets(
         "my-secret-home",
         "nabu.casa",
         "hidden-friend-abc",
+        "private-friend.example",
         "supersecretpairingtoken",
         "turnsharedsecretvalue",
         "friend-secret-token",

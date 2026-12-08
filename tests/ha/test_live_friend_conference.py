@@ -109,11 +109,17 @@ async def test_host_with_two_guests(
     assert (await a.cmd("chatassistant/conference/invite_friend", station_id="st_a", friend_id=fc.friend_id))["success"]
     again = await a.cmd("chatassistant/conference/invite_friend", station_id="st_a", friend_id=fb.friend_id)
     assert again["error"]["code"] == "already_in_conference"
-    resp = await http.post(URL, json={"action": "conf_join", "from": "c1", "from_name": "Oma"}, headers=hc)
+    resp = await http.post(
+        URL,
+        json={"action": "conf_join", "from": "c1", "from_name": C_URL},
+        headers=hc,
+    )
     joined_c = await resp.json()
     alias_b = f"g-{fb.friend_id}-b1"
     assert {p["peer_id"] for p in joined_c["peers"]} == {"st_a", "st_x"}
     assert [g["peer_id"] for g in joined_c["guests"]] == [alias_b]
+    await a.drain()
+    assert a.of("conference_peer_joined")[-1]["peer_name"] == "Oma"
     aioclient_mock.mock_calls.clear()
     relay = {"action": "conf_signal", "kind": "offer", "from": "c1", "to": alias_b, "sdp": SDP}
     assert (await (await http.post(URL, json=relay, headers=hc)).json())["status"] == "ok"

@@ -190,9 +190,9 @@ class FriendsMixin:
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
             _LOGGER.warning(
                 "Friend invite could not be redeemed: %s",
-                redact_sensitive_text(str(err)) or type(err).__name__,
+                redact_sensitive_text(err, url=invite["url"]) or type(err).__name__,
             )
-            raise HomeAssistantError("unreachable") from err
+            raise HomeAssistantError("unreachable") from None
         secret = result.get("secret") if isinstance(result, dict) else None
         if not isinstance(secret, str) or not 32 <= len(secret) <= 200:
             raise HomeAssistantError("invite_refused")
@@ -218,7 +218,7 @@ class FriendsMixin:
             return None
         secret = secrets.token_urlsafe(32)
         try:
-            friend = self.friends.add(clean_name(data.get("name")), url, secret, invite.get("owner"))
+            friend = self.friends.add(data.get("name"), url, secret, invite.get("owner"))
         except ValueError:
             return None
         self.sync_friend_stations()
