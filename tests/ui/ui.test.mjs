@@ -133,6 +133,16 @@ async function assertSettingsTab(page, active, keyboard = false) {
   if (keyboard) assert.equal(state.focus, `setTab-${active}`);
 }
 
+async function scrollSettingsTabIntoView(page, active) {
+  const fullyVisible = await page.$eval(inCard(`#setTab-${active}`), (tab) => {
+    tab.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' });
+    const bounds = tab.getBoundingClientRect();
+    const strip = tab.closest('[role="tablist"]').getBoundingClientRect();
+    return bounds.left >= strip.left && bounds.right <= strip.right;
+  });
+  assert.ok(fullyVisible, `Einstellungsreiter ${active} muss vollständig sichtbar sein`);
+}
+
 const scenarios = [
   ['start', async (page, shot) => {
     await page.waitForSelector(inCard('#tabStations[aria-selected="true"]'), { visible: true });
@@ -149,6 +159,7 @@ const scenarios = [
 
     await page.keyboard.press('ArrowRight');
     await assertSettingsTab(page, 'remote', true);
+    await scrollSettingsTabIntoView(page, 'remote');
     await shot('einstellungen-freunde');
     await page.keyboard.press('ArrowLeft');
     await assertSettingsTab(page, 'calls', true);
@@ -160,6 +171,7 @@ const scenarios = [
     await waitForStart(page);
     await page.click(inCard('#tabSettings'));
     await assertSettingsTab(page, 'privacy');
+    await scrollSettingsTabIntoView(page, 'privacy');
     await shot('einstellungen-datenschutz');
   }],
   ['klingelkarte', async (page, shot) => {
@@ -175,18 +187,24 @@ const scenarios = [
     if (page.viewport().isMobile) await page.click(inCard(peerActions));
     await page.click(inCard(`${peerChat}:enabled`));
     await page.waitForSelector(inCard('#chatDrawer.open'), { visible: true });
-    await page.evaluate(() => window.uiMock.receiveChat('Ist das Modell fertig?', 'demochat01'));
-    await page.locator(inCard('#chatInput')).fill('Ja, es steht im Regal.');
+    const question = 'Ist das Modell fertig?';
+    const reply = 'Ja, es steht im Regal.';
+    const followUp = 'Danke! Ich hole es später ab.';
+    await page.evaluate((text) => window.uiMock.receiveChat(text, 'demochat01'), question);
+    await page.locator(inCard('#chatInput')).fill(reply);
     await page.keyboard.press('Enter');
-    // Typing presence and the chat message both reach the mock over signaling.
-    await page.waitForFunction(() => window.uiMock.sentMessages === 2);
-    await page.evaluate(() => window.uiMock.receiveChat('Danke! Ich hole es später ab.', 'demochat02'));
+    await page.waitForFunction((text) => window.uiMock.hasReceivedChat(text), {}, reply);
+    await page.evaluate((text) => window.uiMock.receiveChat(text, 'demochat02'), followUp);
     const messages = await page.$$eval(inCard('#chatList .chat-bubble'), (bubbles) =>
-      bubbles.map((bubble) => bubble.textContent.replace(/\s+/g, ' ')));
-    assert.equal(messages.length, 3);
-    assert.match(messages[0], /Ist das Modell fertig\?/);
-    assert.match(messages[1], /Ja, es steht im Regal\./);
-    assert.match(messages[2], /Danke! Ich hole es später ab\./);
+      bubbles.map((bubble) => ({
+        text: bubble.querySelector('.chat-text')?.textContent,
+        outgoing: bubble.classList.contains('outgoing'),
+      })));
+    assert.deepEqual(messages, [
+      { text: question, outgoing: false },
+      { text: reply, outgoing: true },
+      { text: followUp, outgoing: false },
+    ]);
     await shot('chat');
   }],
 ];

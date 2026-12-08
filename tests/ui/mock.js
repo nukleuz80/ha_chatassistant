@@ -36,11 +36,9 @@ const stationId = 'ui_demo_tablet';
 const peerId = 'ui_demo_workshop';
 const peerName = 'Demo-Werkstatt';
 const subscriptions = new Map();
-let sentMessages = 0;
-const { publicKey } = await crypto.subtle.generateKey(
-  { name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey'],
-);
-const peerPublicKey = await crypto.subtle.exportKey('jwk', publicKey);
+const receivedChatTexts = new Set();
+const peerCrypto = new CaChatE2ee(peerId);
+const peerPublicKey = await peerCrypto.publicKey();
 const station = (id, name, extra = {}) => ({
   station_id: id,
   name,
@@ -71,7 +69,10 @@ async function callWS(message) {
     case 'chatassistant/chat_keys':
       return { keys: { [peerId]: peerPublicKey } };
     case 'chatassistant/chat_message':
-      if (message.encrypted && message.target_id === peerId) sentMessages += 1;
+      if (message.direct && message.target_id === peerId && message.encrypted) {
+        const { payload } = await peerCrypto.open(message.encrypted, peerId);
+        if (typeof payload.text === 'string') receivedChatTexts.add(payload.text);
+      }
       return {};
     default:
       return {};
@@ -123,8 +124,8 @@ window.uiMock = {
   get connected() {
     return subscriptions.has(eventSubscription);
   },
-  get sentMessages() {
-    return sentMessages;
+  hasReceivedChat(text) {
+    return receivedChatTexts.has(text);
   },
   ring() {
     // Simulate leaving the ChatAssistant dashboard before the incoming call.
