@@ -101,13 +101,17 @@ async def test_service_reads_unread_on_echo_and_marks_read(hass: HomeAssistant) 
     assert [c["unread"] for c in chats] == [0, 0, 9]
 
 
+@pytest.mark.freeze_time("2026-01-02T12:00:00Z")
 async def test_service_speaker_uses_tts_and_quiet_time(hass: HomeAssistant) -> None:
     """Other speakers get one tts.speak with the chosen voice; quiet time refuses."""
     _mod, _echo, tts_calls = await _ready(
         hass, announce_quiet_from="00:00:00", announce_quiet_to="23:59:59"
     )
-    with pytest.raises(HomeAssistantError):
-        await hass.services.async_call(DOMAIN, "read_unread", {"target": SPEAKER}, blocking=True)
+    with pytest.raises(HomeAssistantError) as err:
+        await hass.services.async_call(
+            DOMAIN, "read_unread", {"target": SPEAKER}, blocking=True
+        )
+    assert err.value.translation_key == "read_quiet_time"
     await hass.services.async_call(
         DOMAIN, "read_unread", {"target": SPEAKER, "ignore_quiet": True, "mark_read": False}, blocking=True
     )
@@ -130,7 +134,7 @@ async def test_ws_info_and_speak_only_configured(hass: HomeAssistant, hass_ws_cl
     assert (await client.receive_json())["error"]["code"] == "not_allowed"
     await client.send_json({"id": 3, "type": "chatassistant/read/speak", "target": ECHO, "texts": ["Hallo"]})
     assert (await client.receive_json())["result"] == {"started": True}
-    await hass.async_block_till_done()
+    await hass.async_block_till_done(wait_background_tasks=True)
     assert echo_calls[-1].data["message"] == "Hallo"
 
 
@@ -146,4 +150,6 @@ async def test_options_step_read_aloud(hass: HomeAssistant) -> None:
         {"read_targets": [ECHO], "read_long_chars": 250, "read_sender": False, "read_skip_muted": True},
     )
     assert res["type"] is FlowResultType.CREATE_ENTRY
+    # Saving options schedules a config entry reload that must finish before teardown.
+    await hass.async_block_till_done()
     assert entry.options["read_targets"] == [ECHO] and entry.options["read_long_chars"] == 250
