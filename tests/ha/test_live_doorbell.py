@@ -193,7 +193,9 @@ async def test_doorbell_options_and_frontend_contract(
     assert "Türklingel auf allen HA-Seiten" in source
     assert "document.querySelector('home-assistant')" in source
     assert "this._mountDoorbellPlayer(true)" in source
-    assert "Direkte HA-Kamera wird verbunden" in source
+    assert "HA-Kamera wird zusätzlich verbunden" in source
+    assert "CA_DOORBELL_FALLBACK_MS = 15000" in source
+    assert "if (other !== winner) other.remove();" in source
     assert "switch.tasmota_shelly_tuersummer_mama" not in source
 
 

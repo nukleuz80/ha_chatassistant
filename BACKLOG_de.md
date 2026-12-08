@@ -293,6 +293,7 @@ Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-F
 | G3 | **P2 – Anrufe** | 2027 | **Klingel-Overlay wie Türklingel** | Klingelkarte im Dock (_renderRing) für Anruf/Festnetz/Raum, kleine Karte oben rechts (Standard, Jan 07.12.), Vollbild pro Gerät wählbar, Schnellantworten, Esc verkleinert, Profilbild der HA-Person als Avatar (pro Gerät abschaltbar); Dialoge/Toasts der Engine auf Seiten ohne Karte sichtbar (Konferenz-Einladung) | ✅ Erledigt `v2.63.0` |
 | G4 | **P3 – Anrufe** | 2027 | **Erreichbar: Nachrichten, schlank** | Neue Nachrichten als Toast (optional, Standard aus), Einstellung nur pro Gerät (Jan 07.12.), Admin-Schalter, ohne Karte nur Signalisierung laden | 🟡 Geplant |
 | D20 | **P2 – Politur** | KW51 | **Einstellungen in Reiter** | Idee 07.12.: Einstellungen der Karte in Reiter Gerät / Anrufe & Ton / Freunde & Remote / Datenschutz (Pillen-Reiter, Pfeiltasten, gemerkt pro Gerät), Admin-Knopf „Einstellungen der Integration“ | ✅ Erledigt `v2.63.0` |
+| – | **P2 – Fehler** | Zug 2 | **Türklingel: go2rtc-Livebild nicht nach 8 s abbrechen** | Eufy braucht 6–10 s; HA-Kamera nach 15 s parallel, das erste Bild gewinnt, spätes Bild schaltet noch auf Live | ✅ Erledigt `v2.63.3` |
 
 ---
 

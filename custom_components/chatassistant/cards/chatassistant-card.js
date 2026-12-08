@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.63.2
+ * Version: 2.63.3
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.63.2';
+const CA_VERSION = '2.63.3';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -163,6 +163,8 @@ const CA_EMOJI_PICKER = [
 const CA_EMOJI_RE = /^\p{Extended_Pictographic}[\p{Extended_Pictographic}\u200d\ufe0f\u{1F3FB}-\u{1F3FF}]{0,7}$/u;
 const CA_CHAT_ACTIVITY_MS = 7000; // a status without refresh disappears after this
 const CA_CHAT_ACTIVITY_SEND_MS = 4000; // how often a running status is repeated
+const CA_DOORBELL_FALLBACK_MS = 15000; // slow go2rtc streams (Eufy ~6–10 s) get time before the HA camera joins
+const CA_DOORBELL_GIVE_UP_MS = 25000; // then say so, but keep both players trying
 
 function caChatMid() {
   const bytes = new Uint8Array(8);
@@ -5642,7 +5644,7 @@ class ChatAssistantDock extends HTMLElement {
         }
         .doorbell-poster { object-fit: cover; transition: opacity .25s ease; }
         .doorbell-player { z-index: 1; opacity: 0; transition: opacity .25s ease; }
-        .doorbell-player webrtc-camera { display: block; width: 100%; height: 100%; }
+        .doorbell-player webrtc-camera { display: block; position: absolute; inset: 0; width: 100%; height: 100%; }
         .doorbell-media[data-phase="live"] .doorbell-player { opacity: 1; }
         .doorbell-media[data-phase="live"] .doorbell-poster { opacity: 0; }
         .doorbell-status {
@@ -5984,7 +5986,15 @@ class ChatAssistantDock extends HTMLElement {
     if (!this._doorbell) return;
     const host = this.shadowRoot.querySelector('.doorbell-player');
     if (!host) return;
-    host.replaceChildren();
+    // The camera fallback joins the go2rtc player instead of replacing it:
+    // some cameras (Eufy) need 6–10 s, and whichever shows a picture first
+    // wins (v2.63.3)
+    if (!useCameraFallback) {
+      host.replaceChildren();
+      this._doorbellPlayers = [];
+      this._doorbellStarted = Date.now();
+      this._doorbellGaveUp = false;
+    }
     const player = document.createElement('webrtc-camera');
     const streamConfig = this._doorbell.stream && !useCameraFallback
       ? { url: this._doorbell.stream }
@@ -5998,45 +6008,60 @@ class ChatAssistantDock extends HTMLElement {
       intersection: 0,
       ui: false,
     });
+    player.dataset.source = useCameraFallback ? 'camera' : 'stream';
     const hass = this._rt && this._rt.state && this._rt.state._hass;
     if (hass) player.hass = hass;
-    this._doorbellPlayer = player;
+    this._doorbellPlayers = [...(this._doorbellPlayers || []), player];
+    if (!this._doorbellPlayer) this._doorbellPlayer = player;
     host.appendChild(player);
-    this._doorbellStarted = Date.now();
-    player.addEventListener('playing', () => this._doorbellLive(), true);
-    clearInterval(this._doorbellWatch);
-    this._doorbellWatch = setInterval(() => this._watchDoorbellPlayer(), 300);
+    player.addEventListener('playing', () => this._doorbellLive(player), true);
+    if (!this._doorbellWatch) this._doorbellWatch = setInterval(() => this._watchDoorbellPlayer(), 300);
+  }
+
+  _doorbellVideo(player) {
+    return player && (player.querySelector('video') || (player.shadowRoot && player.shadowRoot.querySelector('video')));
   }
 
   _watchDoorbellPlayer() {
-    if (!this._doorbell || !this._doorbellPlayer) return;
-    const player = this._doorbellPlayer;
-    const video = player.querySelector('video') || (player.shadowRoot && player.shadowRoot.querySelector('video'));
-    const quality = video && video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null;
-    const frameCount = quality && quality.totalVideoFrames ? quality.totalVideoFrames : 0;
-    const current = video && (video.currentTime || 0);
-    if ((frameCount > 0 && frameCount !== this._doorbellLastFrame) || (current > 0.1 && video.readyState >= 2)) {
-      this._doorbellLive();
-      return;
-    }
-    if (Date.now() - (this._doorbellStarted || 0) > 8000) {
-      if (this._doorbell.stream && !this._doorbellCameraFallback) {
-        this._doorbellCameraFallback = true;
-        this._setDoorbellStatus(caT('Direkte HA-Kamera wird verbunden …'));
-        this._mountDoorbellPlayer(true);
+    if (!this._doorbell || !(this._doorbellPlayers || []).length) return;
+    const media = this.shadowRoot.querySelector('.doorbell-media');
+    if (media && media.dataset.phase === 'live') return;
+    for (const player of this._doorbellPlayers) {
+      const video = this._doorbellVideo(player);
+      const quality = video && video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null;
+      const frameCount = quality && quality.totalVideoFrames ? quality.totalVideoFrames : 0;
+      const current = video && (video.currentTime || 0);
+      if ((frameCount > 0 && frameCount !== this._doorbellLastFrame) || (current > 0.1 && video.readyState >= 2)) {
+        this._doorbellLive(player);
         return;
       }
+    }
+    const waited = Date.now() - (this._doorbellStarted || 0);
+    if (waited > CA_DOORBELL_FALLBACK_MS && this._doorbell.stream && this._doorbell.camera_entity
+        && !this._doorbellCameraFallback) {
+      this._doorbellCameraFallback = true;
+      this._setDoorbellStatus(caT('Livebild dauert – HA-Kamera wird zusätzlich verbunden …'));
+      this._mountDoorbellPlayer(true);
+      return;
+    }
+    if (waited > CA_DOORBELL_GIVE_UP_MS && !this._doorbellGaveUp) {
+      // Keep both players trying: a late picture still switches to live
+      this._doorbellGaveUp = true;
       this._setDoorbellStatus(caT('Livebild noch nicht verfügbar – Standbild bleibt aktiv'));
     }
   }
 
-  _doorbellLive() {
+  _doorbellLive(player = null) {
     const media = this.shadowRoot.querySelector('.doorbell-media');
     if (!media || (media.dataset.phase === 'live')) return;
-    const video = this._doorbellPlayer && (
-      this._doorbellPlayer.querySelector('video')
-      || (this._doorbellPlayer.shadowRoot && this._doorbellPlayer.shadowRoot.querySelector('video'))
-    );
+    const winner = player || this._doorbellPlayer;
+    // Only one picture: drop the slower player and its connection
+    for (const other of this._doorbellPlayers || []) {
+      if (other !== winner) other.remove();
+    }
+    this._doorbellPlayers = winner ? [winner] : [];
+    this._doorbellPlayer = winner;
+    const video = this._doorbellVideo(winner);
     const quality = video && video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null;
     if (quality && quality.totalVideoFrames) this._doorbellLastFrame = quality.totalVideoFrames;
     media.dataset.phase = 'live';
@@ -6108,10 +6133,10 @@ class ChatAssistantDock extends HTMLElement {
     this._doorbellWatch = null;
     this._doorbellTimer = null;
     this._doorbellCameraFallback = false;
-    if (this._doorbellPlayer) {
-      this._doorbellPlayer.remove();
-      this._doorbellPlayer = null;
-    }
+    for (const player of this._doorbellPlayers || []) player.remove();
+    if (this._doorbellPlayer) this._doorbellPlayer.remove();
+    this._doorbellPlayers = [];
+    this._doorbellPlayer = null;
   }
 
   setMode(mode) {
@@ -20020,7 +20045,7 @@ function caEnTexts() {
     'Türklingel Kamera': 'Doorbell camera',
     'Standbild – Livebild verbindet …': 'Still image – connecting live view …',
     'Tür öffnen': 'Open door',
-    'Direkte HA-Kamera wird verbunden …': 'Connecting direct HA camera …',
+    'Livebild dauert – HA-Kamera wird zusätzlich verbunden …': 'Live view is slow – also connecting the HA camera …',
     'Livebild noch nicht verfügbar – Standbild bleibt aktiv': 'Live view not available yet – still image stays on',
     'Live': 'Live',
     'Tür öffnen?': 'Open the door?',

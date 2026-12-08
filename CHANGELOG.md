@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.63.3] - 2026-12-08
+
+### 🔔 Doorbell live view no longer gives up
+* Slow go2rtc cameras (e.g. Eufy, 6–10 s) now get time: the live view is no longer dropped after 8 seconds.
+* After 15 seconds the HA camera connects as well. Whichever shows a picture first is shown; the other connection is closed.
+* Even after the "still image stays on" note, a late picture still switches to live.
+
+---
+
 ## [2.63.2] - 2026-12-07
 
 * Document the preliminary messenger feature research, gateway limitations and remaining verification; correct backlog claims about forwarding, reactions and polls.

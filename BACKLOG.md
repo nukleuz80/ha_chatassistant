@@ -287,6 +287,7 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | G3 | **P2 – Calls** | 2027 | **Ringing overlay like the doorbell** | Ring card in the dock (_renderRing) for call/landline/room, small card top right (default, Jan 12/07), full screen selectable per device, quick replies, Esc minimises, HA person picture as avatar (can be turned off per device); engine dialogs/toasts visible on pages without a card (conference invite) | ✅ Done `v2.63.0` |
 | G4 | **P3 – Calls** | 2027 | **Reachable: messages, lightweight** | New messages as toast (optional, off by default), setting per device only (Jan 12/07), admin switch, only signalling without a card | 🟡 Planned |
 | D20 | **P2 – Polish** | KW51 | **Settings in tabs** | Idea 12/07: card settings in tabs Device / Calls & sound / Friends & remote / Privacy (pill tabs, arrow keys, remembered per device), admin button “Integration settings” | ✅ Done `v2.63.0` |
+| – | **P2 – Bug** | Train 2 | **Doorbell: don't drop the go2rtc live view after 8 s** | Eufy needs 6–10 s; HA camera joins after 15 s, first picture wins, a late picture still switches to live | ✅ Done `v2.63.3` |
 
 ---
 

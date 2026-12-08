@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.63.3] - 2026-12-08
+
+### 🔔 Türklingel-Livebild bricht nicht mehr ab
+* Langsame go2rtc-Kameras (z. B. Eufy, 6–10 s) bekommen jetzt Zeit: Das Livebild wird nicht mehr nach 8 Sekunden abgebrochen.
+* Nach 15 Sekunden verbindet sich zusätzlich die HA-Kamera. Was zuerst ein Bild zeigt, wird angezeigt; die andere Verbindung wird beendet.
+* Auch nach dem Hinweis „Standbild bleibt aktiv“ schaltet ein spät kommendes Bild noch auf Live um.
+
+---
+
 ## [2.63.2] - 2026-12-07
 
 * Vorläufige Messenger-Recherche mit Gateway-Grenzen und offenen Nachweisen dokumentiert; Backlog-Aussagen zu Weiterleitung, Reaktionen und Umfragen korrigiert.
