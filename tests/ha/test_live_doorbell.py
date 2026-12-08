@@ -201,7 +201,8 @@ async def test_doorbell_options_and_frontend_contract(
     assert "this._doorbellDelays = caDoorbellDelays(event.timeout_seconds);" in source
     assert "const dialogRoot = (this._uiRoot && this._uiRoot()) || root;" in source
     assert "this._ringFocusSet !== this._ringKey" in source
-    assert "caLocalImagePath(caller.picture)" in source
+    assert "picture: caLocalImagePath(event.caller_picture)," in source
+    assert "caLocalImagePath(call.picture)" in source
     assert "switch.tasmota_shelly_tuersummer_mama" not in source
 
 

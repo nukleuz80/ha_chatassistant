@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.63.5] - 2026-12-08
+
+### 🔒 Profilbilder nur für Berechtigte
+* Das Profilbild eines Anrufers erscheint im Klingelfenster nur noch, wenn das angerufene Konto die Person in Home Assistant sehen darf. In der Stationsliste und in den Attributen der Stations- und Klingelsensoren stehen keine Bildpfade mehr (Beitrag von Codex, #9).
+* Fehlermeldungen beim Vorbereiten des Klingel-Streams werden im Log geschwärzt, falls ein Anbieter eine signierte Stream-Adresse mitschickt (#9).
+
+### 🧪 Tests
+* Die Vorlesetests laufen jetzt zuverlässig durch (20 von 20 Läufen grün, Beitrag von Codex, #10).
+
+---
+
 ## [2.63.4] - 2026-12-08
 
 ### 🔔 Klingeln und Anrufe: Befunde aus dem ersten Codex-Review

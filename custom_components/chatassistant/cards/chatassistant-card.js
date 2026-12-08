@@ -2,13 +2,13 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.63.4
+ * Version: 2.63.5
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.63.4';
+const CA_VERSION = '2.63.5';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -6313,8 +6313,7 @@ class ChatAssistantDock extends HTMLElement {
     } else {
       sub = call.mode === 'video' ? caT('Video-Anruf') : caT('Sprachanruf');
     }
-    const caller = !isPhone ? (st._stations || []).find((x) => x.station_id === call.peerId) : null;
-    const photo = caller && caRingPhotoEnabled() ? caLocalImagePath(caller.picture) : '';
+    const photo = !isPhone && caRingPhotoEnabled() ? caLocalImagePath(call.picture) : '';
     const initials = `<span class="ring-avatar" style="background:${caMsgAvatarColor(name)}">${caEscape(caMsgInitials(name))}</span>`;
     const avatar = isPhone
       ? `<span class="ring-avatar" style="background:#2563eb"><ha-icon icon="mdi:phone-classic"></ha-icon></span>`
@@ -7762,6 +7761,8 @@ class ChatAssistantCard extends HTMLElement {
       mode: event.call_mode,
       state: 'ringing',
       is_room: !!event.is_room,
+      // Only sent when this user may read the caller's person entity (v2.63.5)
+      picture: caLocalImagePath(event.caller_picture),
     };
     this._chat.activate(event.caller_id);
     this._isChatOpen = false;

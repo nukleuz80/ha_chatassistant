@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.63.5] - 2026-12-08
+
+### 🔒 Profile pictures only for those allowed to see them
+* A caller's profile picture only appears in the ring card if the called account may see that person in Home Assistant. The station list and the attributes of station and doorbell sensors no longer contain picture paths (contributed by Codex, #9).
+* Errors while preparing the doorbell stream are redacted in the log in case a provider includes a signed stream address (#9).
+
+### 🧪 Tests
+* The read-aloud tests now pass reliably (20 of 20 runs green, contributed by Codex, #10).
+
+---
+
 ## [2.63.4] - 2026-12-08
 
 ### 🔔 Ringing and calls: findings from the first Codex review

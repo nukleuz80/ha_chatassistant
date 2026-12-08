@@ -223,7 +223,7 @@ Split: Claude plans, builds the card, reviews, merges and releases. Codex builds
 | C0 | **P1 – Process** | 12/08 | **Set up Codex** | AGENTS.md, clone, labels `codex`/`karte`, release skill checks open Codex PRs | ✅ Done |
 | C1 | **P1 – Review** | Train 1 | **Review since v2.61.17** | [#1](https://github.com/nukleuz80/ha_chatassistant/issues/1), findings only | ✅ Done `v2.63.4` (card); backend → [#8](https://github.com/nukleuz80/ha_chatassistant/issues/8) |
 | C2 | **P1 – Fix** | Train 1 | **Log review (D4)** | [#2](https://github.com/nukleuz80/ha_chatassistant/issues/2), findings only, no errors | ✅ Done |
-| C3 | **P2 – Test** | Train 1 | **Stabilise read_aloud test** | [#3](https://github.com/nukleuz80/ha_chatassistant/issues/3) | 🔵 Running |
+| C3 | **P2 – Test** | Train 1 | **Stabilise read_aloud test** | [#3](https://github.com/nukleuz80/ha_chatassistant/issues/3) | ✅ Done `v2.63.5` |
 | C4 | **P2 – Test** | Train 2 | **UI tests with image diff (E1h)** | [#4](https://github.com/nukleuz80/ha_chatassistant/issues/4), `tests/ui` | 🟡 Planned |
 | C5 | **P3 – Feature** | Train 2 (merge after 12/14) | **Weekly review from transcripts** | [#5](https://github.com/nukleuz80/ha_chatassistant/issues/5), backend + tests, off by default | 🟡 Planned |
 | C6 | **P1 – Research** | Train 2 | **R1–R3 messenger research** | [#6](https://github.com/nukleuz80/ha_chatassistant/issues/6), `docs/MESSENGER_FEATURES.md` | 🟡 Planned |
