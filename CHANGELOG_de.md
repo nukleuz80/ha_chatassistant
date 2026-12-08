@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.63.6] - 2026-12-08
+
+### 🔒 Adressen von Freunden bleiben privat
+* Die Home-Assistant-Adresse eines Freundes (z. B. die Nabu-Casa-URL) erscheint nicht mehr in Namen, Freundeslisten, Diagnosedaten oder Log-Meldungen, auch nicht bei Zertifikats- und Verbindungsfehlern oder anders geschriebenen Adressen (Punycode, IPv6). Schon gespeicherte Freundesnamen, die eine Adresse enthielten, werden beim Start bereinigt (Beitrag von Codex, #12).
+* Grenze: Wer in Home Assistant selbst das Debug-Logging für WebSocket einschaltet, sieht dort weiterhin alle Eingaben.
+
+### 📚 Doku
+* Neue Übersicht `docs/MESSENGER_FEATURES.md`: welche Funktionen WhatsApp, Telegram, Signal und die Gateways tatsächlich bieten, mit Quellen (Beitrag von Codex, #11).
+
+---
+
 ## [2.63.5] - 2026-12-08
 
 ### 🔒 Profilbilder nur für Berechtigte

@@ -226,8 +226,8 @@ Split: Claude plans, builds the card, reviews, merges and releases. Codex builds
 | C3 | **P2 – Test** | Train 1 | **Stabilise read_aloud test** | [#3](https://github.com/nukleuz80/ha_chatassistant/issues/3) | ✅ Done `v2.63.5` |
 | C4 | **P2 – Test** | Train 2 | **UI tests with image diff (E1h)** | [#4](https://github.com/nukleuz80/ha_chatassistant/issues/4), `tests/ui` | 🟡 Planned |
 | C5 | **P3 – Feature** | Train 2 (merge after 12/14) | **Weekly review from transcripts** | [#5](https://github.com/nukleuz80/ha_chatassistant/issues/5), backend + tests, off by default | 🟡 Planned |
-| C6 | **P1 – Research** | Train 2 | **R1–R3 messenger research** | [#6](https://github.com/nukleuz80/ha_chatassistant/issues/6), `docs/MESSENGER_FEATURES.md` | 🟡 Planned |
-| C7 | **P1 – Privacy** | Train 2 | **Never show/log friends' Nabu Casa URL** | [#7](https://github.com/nukleuz80/ha_chatassistant/issues/7), remaining check after v2.35.0 | 🟡 Planned |
+| C6 | **P1 – Research** | Train 2 | **R1–R3 messenger research** | [#6](https://github.com/nukleuz80/ha_chatassistant/issues/6), `docs/MESSENGER_FEATURES.md` | ✅ Done `v2.63.6` |
+| C7 | **P1 – Privacy** | Train 2 | **Never show/log friends' Nabu Casa URL** | [#7](https://github.com/nukleuz80/ha_chatassistant/issues/7), remaining check after v2.35.0 | ✅ Done `v2.63.6` |
 
 ## 🧭 Market readiness & messenger parity (plan 12/06/2026)
 
