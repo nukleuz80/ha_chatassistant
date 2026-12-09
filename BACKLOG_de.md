@@ -235,6 +235,7 @@ Aufteilung: Claude plant, baut die Karte, prüft, merged und veröffentlicht. Co
 | C6 | **P1 – Recherche** | Zug 2 | **R1–R3 Messenger-Recherche** | [#6](https://github.com/nukleuz80/ha_chatassistant/issues/6), `docs/MESSENGER_FEATURES.md` | ✅ Erledigt `v2.63.6` |
 | C7 | **P1 – Datenschutz** | Zug 2 | **Nabu-Casa-URL von Freunden nirgends zeigen/loggen** | [#7](https://github.com/nukleuz80/ha_chatassistant/issues/7), Restprüfung nach v2.35.0 | ✅ Erledigt `v2.63.6` |
 | C8 | **P2 – Datenschutz** | Zug 3 | **KI-Auswertung absichern** | Aus dem Codex-Review zu PR #14: Protokolltext nicht ins Debug-Log der Agenten, Agent ohne Werkzeuge (Assist) erzwingen – für Zusammenfassung und Wochenrückblick | 🟡 Geplant |
+| C9 | **P1 – Türklingel** | Zug 2 | **Klingeln nachvollziehbar machen** | Anlass 09.12. 17:48: kein Anruf, weil keine Station verbunden war; danach nicht prüfbar, ob der Push rausging. Logbuch-Eintrag pro Klingeln (Push gesendet/fehlgeschlagen, Zahl offener Stationen) + Dienst `chatassistant.test_doorbell` | 🟡 Geplant |
 
 ## 🧭 Marktreife & Messenger-Parität (Plan 06.12.2026)
 

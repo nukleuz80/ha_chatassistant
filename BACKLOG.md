@@ -229,6 +229,7 @@ Split: Claude plans, builds the card, reviews, merges and releases. Codex builds
 | C6 | **P1 – Research** | Train 2 | **R1–R3 messenger research** | [#6](https://github.com/nukleuz80/ha_chatassistant/issues/6), `docs/MESSENGER_FEATURES.md` | ✅ Done `v2.63.6` |
 | C7 | **P1 – Privacy** | Train 2 | **Never show/log friends' Nabu Casa URL** | [#7](https://github.com/nukleuz80/ha_chatassistant/issues/7), remaining check after v2.35.0 | ✅ Done `v2.63.6` |
 | C8 | **P2 – Privacy** | Train 3 | **Harden AI analysis** | From the Codex review of PR #14: keep transcript text out of agent debug logs, enforce an agent without tools (Assist) – for summaries and the weekly review | 🟡 Planned |
+| C9 | **P1 – Doorbell** | Train 2 | **Make rings traceable** | Trigger 12/09 17:48: no call because no station was connected; afterwards impossible to tell whether the push went out. Logbook entry per ring (push sent/failed, number of open stations) + service `chatassistant.test_doorbell` | 🟡 Planned |
 
 ## 🧭 Market readiness & messenger parity (plan 12/06/2026)
 
