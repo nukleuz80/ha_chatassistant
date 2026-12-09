@@ -521,13 +521,16 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
     @callback
     def _deliver_doorbell(
         self, profile: DoorbellProfile, payload: dict[str, Any]
-    ) -> None:
-        """Send one profile event to all allowed open stations."""
+    ) -> int:
+        """Send one profile event to all allowed open stations; count them."""
         targets = set(profile.target_stations)
+        sent = 0
         for station_id in self._local_ids():
             if targets and station_id not in targets:
                 continue
-            self.send_to_station(station_id, payload)
+            if self.send_to_station(station_id, payload):
+                sent += 1
+        return sent
 
     def doorbell_payloads(self, station_id: str | None = None) -> list[dict[str, Any]]:
         """Replay each configured ring that is still actionable."""

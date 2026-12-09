@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.chatassistant.const import CONF_DOORBELL_PROFILES
+from custom_components.chatassistant.logbook import async_describe_events
 from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.setup import async_setup_component
 
 DOMAIN = "chatassistant"
@@ -86,3 +89,63 @@ async def test_push_unlock_only_while_ringing(hass: HomeAssistant) -> None:
     hass.bus.async_fire("mobile_app_notification_action", {"action": door["action"]})
     await hass.async_block_till_done()
     assert [c.data["entity_id"] for c in scripts] == [UNLOCK]
+
+
+async def test_ring_and_push_land_in_logbook(hass: HomeAssistant) -> None:
+    """C9: every ring and push result leaves a traceable bus event."""
+    events: list[dict[str, Any]] = []
+    hass.bus.async_listen(
+        "chatassistant_doorbell_event", lambda e: events.append(dict(e.data))
+    )
+    await _setup(hass, unlock=False)
+    hass.states.async_set(RING, "on")
+    await hass.async_block_till_done()
+    ring = next(e for e in events if e["action"] == "ring")
+    assert ring["stations"] == 0
+    assert ring["push_targets"] == ["mobile_app_iphonejb"]
+    push = [e for e in events if e["action"] == "push"]
+    assert [(e["target"], e["result"]) for e in push] == [
+        ("mobile_app_iphonejb", "sent")
+    ]
+
+    described: dict[str, Any] = {}
+    async_describe_events(
+        hass, lambda domain, event, fn: described.setdefault(event, fn)
+    )
+    describe = described["chatassistant_doorbell_event"]
+
+    class _Ev:
+        def __init__(self, data: dict[str, Any]) -> None:
+            self.data = data
+
+    text = describe(_Ev(ring))["message"]
+    assert "0" in text and "mobile_app_iphonejb" in text
+    assert "mobile_app_iphonejb" in describe(_Ev(push[0]))["message"]
+
+
+async def test_test_doorbell_service(hass: HomeAssistant) -> None:
+    """C9: test ring pushes "(Test)" but never fires the real ring action."""
+    events: list[dict[str, Any]] = []
+    hass.bus.async_listen(
+        "chatassistant_doorbell_event", lambda e: events.append(dict(e.data))
+    )
+    pushes, _ = await _setup(hass, unlock=False)
+    result = await hass.services.async_call(
+        DOMAIN, "test_doorbell", {}, blocking=True, return_response=True
+    )
+    assert result["profile"] == "doorbell_primary"
+    assert result["stations"] == 0
+    assert result["push"][0]["result"] == "sent"
+    assert len(pushes) == 1
+    assert pushes[0].data["title"].endswith("(Test)")
+    assert [e["action"] for e in events] == ["test_ring", "push"]
+
+    await hass.services.async_call(
+        DOMAIN, "test_doorbell", {"push": False}, blocking=True
+    )
+    assert len(pushes) == 1
+
+    with pytest.raises(ServiceValidationError):
+        await hass.services.async_call(
+            DOMAIN, "test_doorbell", {"profile_id": "nope"}, blocking=True
+        )

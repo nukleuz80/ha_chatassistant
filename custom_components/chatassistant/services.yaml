@@ -190,3 +190,14 @@ read_unread:
       default: false
       selector:
         boolean:
+
+test_doorbell:
+  fields:
+    profile_id:
+      example: 'doorbell_primary'
+      selector:
+        text:
+    push:
+      default: true
+      selector:
+        boolean:

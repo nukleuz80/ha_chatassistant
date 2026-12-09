@@ -29,6 +29,7 @@ SERVICE_BROADCAST = "send_broadcast_message"
 SERVICE_SUMMARY = "generate_summary"
 SERVICE_TRANSCRIBE = "transcribe"
 SERVICE_READ_UNREAD = "read_unread"
+SERVICE_TEST_DOORBELL = "test_doorbell"
 
 CALL_SCHEMA = vol.Schema(
     {
@@ -71,6 +72,12 @@ SUMMARY_SCHEMA = vol.Schema(
     {
         vol.Required("text"): vol.All(cv.string, vol.Length(min=1)),
         vol.Optional("caller", default="Besucher"): cv.string,
+    }
+)
+TEST_DOORBELL_SCHEMA = vol.Schema(
+    {
+        vol.Optional("profile_id"): cv.string,
+        vol.Optional("push", default=True): cv.boolean,
     }
 )
 READ_UNREAD_SCHEMA = vol.Schema(
@@ -280,6 +287,23 @@ def async_setup_services(hass: HomeAssistant) -> None:
         SERVICE_READ_UNREAD,
         handle_read_unread,
         READ_UNREAD_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
+
+    async def handle_test_doorbell(call: ServiceCall) -> ServiceResponse:
+        """Ring once without the button: shows the dock and sends the push."""
+        manager = _manager(hass)
+        return await manager.doorbells.async_test_ring(
+            call.data.get("profile_id"), push=call.data["push"]
+        )
+
+    # Admin only: it pushes to phones and rings every open page
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_TEST_DOORBELL,
+        handle_test_doorbell,
+        TEST_DOORBELL_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL,
     )
 

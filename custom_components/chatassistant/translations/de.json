@@ -764,6 +764,9 @@
     },
     "prompt_missing": {
       "message": "Bitte eine Frage oder Anweisung eingeben."
+    },
+    "doorbell_profile_missing": {
+      "message": "Kein aktives Klingelprofil {profile} gefunden."
     }
   },
   "services": {
@@ -928,6 +931,20 @@
         "ignore_quiet": {
           "name": "Ruhezeit ignorieren",
           "description": "Auch während der Ruhezeit aus „Ansagen“ vorlesen."
+        }
+      }
+    },
+    "test_doorbell": {
+      "name": "Türklingel testen",
+      "description": "Klingelt einmal ohne den echten Taster: zeigt die Klingel auf jeder offenen ChatAssistant-Seite und schickt den Handy-Push mit „(Test)“. Automationen auf das Klingel-Ereignis lösen nicht aus. Jedes Klingeln steht im Logbuch.",
+      "fields": {
+        "profile_id": {
+          "name": "Klingelprofil",
+          "description": "Profil-ID; leer = die erste aktive Klingel."
+        },
+        "push": {
+          "name": "Push senden",
+          "description": "Auch die Handy-Benachrichtigung schicken."
         }
       }
     }

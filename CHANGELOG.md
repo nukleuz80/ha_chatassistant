@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.64.1] - 2026-12-09
+
+### 🔔 Traceable rings
+* Every ring is now listed in the logbook: on how many open ChatAssistant pages the doorbell appeared and which phones the push went to. Each phone gets its own entry saying whether Home Assistant accepted the push, whether it failed (with the reason) or whether the notify service is missing. That way you can tell afterwards why a ring showed up nowhere, for example because no page was open.
+* New action `chatassistant.test_doorbell` (administrators only): rings once without the real button, shows the doorbell on all open pages and sends the push with "(Test)" in the title. The response lists the pages reached and the push result. Automations on the ring do not trigger; the Eufy camera is still woken up as for a real ring.
+* Note for your own automations: the event `chatassistant_doorbell_event` now also arrives with `action: push` and `action: test_ring`. To react only to real rings, filter on `action: ring` (the prepared ChatAssistant automation already does).
+
+---
+
 ## [2.64.0] - 2026-12-08
 
 ### 🗓️ Weekly review of call transcripts

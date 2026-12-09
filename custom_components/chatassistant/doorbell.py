@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import logging
 import time
 from typing import Any
@@ -11,7 +12,7 @@ import uuid
 
 from homeassistant.components import frontend
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 
@@ -25,10 +26,13 @@ from .const import (
     CONF_DOORBELL_TIMEOUT,
     CONF_DOORBELL_UNLOCK_SCRIPT,
     DEFAULT_DOORBELL_TIMEOUT,
+    DOMAIN,
 )
 from .privacy import redact_sensitive_text
 
 _LOGGER = logging.getLogger(__name__)
+
+EVENT_DOORBELL = "chatassistant_doorbell_event"
 
 TRIGGER_BINARY = "binary_sensor"
 TRIGGER_EVENT = "event"
@@ -366,10 +370,16 @@ def profile_payload(
 ) -> dict[str, Any]:
     """Normalized event sent to every selected ChatAssistant station."""
     changed = state.last_changed.timestamp()
+    return _payload(profile, changed, str(state.context.id or changed), adapter_action)
+
+
+def _payload(
+    profile: DoorbellProfile, changed: float, key: str, adapter_action: str
+) -> dict[str, Any]:
     return {
         "event_type": "doorbell_incoming",
         "profile_id": profile.id,
-        "event_id": f"{profile.id}:{state.context.id or changed}",
+        "event_id": f"{profile.id}:{key}",
         "title": profile.name,
         "ring_entity": profile.trigger_entity,
         "camera_entity": profile.camera_entity,
@@ -390,7 +400,7 @@ class DoorbellManager:
     def __init__(
         self,
         hass: HomeAssistant,
-        deliver: Callable[[DoorbellProfile, dict[str, Any]], None],
+        deliver: Callable[[DoorbellProfile, dict[str, Any]], int | None],
     ) -> None:
         self.hass = hass
         self._deliver = deliver
@@ -452,45 +462,123 @@ class DoorbellManager:
                 continue
             self._last_events[profile.id] = payload["event_id"]
             self._active[profile.id] = payload
-            self.hass.bus.async_fire(
-                "chatassistant_doorbell_event",
-                {
-                    "action": "ring",
-                    "profile_id": profile.id,
-                    "profile_name": profile.name,
-                    "adapter": profile.adapter,
-                    "ring_entity": profile.trigger_entity,
-                    "camera_entity": profile.camera_entity,
-                },
-            )
-            self.hass.async_create_task(
-                self._async_prepare(profile),
-                name=f"chatassistant_doorbell_prepare_{profile.id}",
-            )
-            if profile.notify_targets:
-                self.hass.async_create_task(
-                    self._async_push(profile),
-                    name=f"chatassistant_doorbell_push_{profile.id}",
-                )
-            self._deliver(profile, payload)
+            self._ring(profile, payload, test=False)
 
-    async def _async_push(self, profile: DoorbellProfile) -> None:
-        """Phone push for when no HA page is open (v2.56.0)."""
+    def _ring(
+        self, profile: DoorbellProfile, payload: dict[str, Any], *, test: bool
+    ) -> tuple[int, asyncio.Task[list[dict[str, str]]] | None]:
+        """Deliver one ring to stations and phones and log what happened.
+
+        The bus event lands in the logbook (v2.64.1, C9), so a ring that
+        showed nothing can be traced afterwards: how many ChatAssistant
+        pages were open and which phones the push went to. A test ring
+        fires action ``test_ring``, so automations on ``ring`` stay quiet.
+        """
+        stations = int(self._deliver(profile, payload) or 0)
+        self.hass.bus.async_fire(
+            EVENT_DOORBELL,
+            {
+                "action": "test_ring" if test else "ring",
+                "profile_id": profile.id,
+                "profile_name": profile.name,
+                "adapter": profile.adapter,
+                "ring_entity": profile.trigger_entity,
+                "camera_entity": profile.camera_entity,
+                "stations": stations,
+                "push_targets": list(profile.notify_targets),
+            },
+        )
+        _LOGGER.info(
+            "Doorbell %s%s: shown on %d open station(s), push to %s",
+            profile.name,
+            " (test)" if test else "",
+            stations,
+            ", ".join(profile.notify_targets) or "nobody",
+        )
+        self.hass.async_create_task(
+            self._async_prepare(profile),
+            name=f"chatassistant_doorbell_prepare_{profile.id}",
+        )
+        if not profile.notify_targets:
+            return stations, None
+        return stations, self.hass.async_create_task(
+            self._async_push(profile, test=test),
+            name=f"chatassistant_doorbell_push_{profile.id}",
+        )
+
+    async def async_test_ring(
+        self, profile_id: str | None = None, *, push: bool = True
+    ) -> dict[str, Any]:
+        """Ring once without the real button (service test_doorbell)."""
+        enabled = [p for p in self.profiles if p.enabled]
+        profile = next(
+            (p for p in enabled if not profile_id or p.id == profile_id), None
+        )
+        if profile is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="doorbell_profile_missing",
+                translation_placeholders={"profile": profile_id or "-"},
+            )
+        if not push:
+            profile = replace(profile, notify_targets=[])
+        payload = _payload(
+            profile,
+            time.time(),
+            f"test-{uuid.uuid4().hex[:8]}",
+            "wake" if profile.adapter == ADAPTER_EUFY else "none",
+        )
+        payload["test"] = True
+        stations, task = self._ring(profile, payload, test=True)
+        results = await task if task is not None else []
+        return {"profile": profile.id, "stations": stations, "push": results}
+
+    async def _async_push(
+        self, profile: DoorbellProfile, *, test: bool = False
+    ) -> list[dict[str, str]]:
+        """Phone push for when no HA page is open (v2.56.0).
+
+        Each result is fired as action ``push`` so the logbook shows whether
+        Home Assistant accepted the notification (v2.64.1).
+        """
         data = push_data(self.hass, profile)
+        if test:
+            data["title"] = f"{data['title']} (Test)"
+        results: list[dict[str, str]] = []
         for target in profile.notify_targets:
+            result, detail = "sent", ""
             if not self.hass.services.has_service("notify", target):
                 _LOGGER.warning(
                     "Doorbell %s: notify.%s does not exist", profile.name, target
                 )
-                continue
-            try:
-                await self.hass.services.async_call(
-                    "notify", target, data, blocking=True
-                )
-            except (HomeAssistantError, ValueError, TypeError) as err:
-                _LOGGER.warning(
-                    "Doorbell %s: push to %s failed: %s", profile.name, target, err
-                )
+                result = "missing"
+            else:
+                try:
+                    await self.hass.services.async_call(
+                        "notify", target, data, blocking=True
+                    )
+                except (HomeAssistantError, ValueError, TypeError) as err:
+                    _LOGGER.warning(
+                        "Doorbell %s: push to %s failed: %s",
+                        profile.name,
+                        target,
+                        err,
+                    )
+                    result, detail = "failed", str(err)[:200]
+            results.append({"target": target, "result": result, "error": detail})
+            self.hass.bus.async_fire(
+                EVENT_DOORBELL,
+                {
+                    "action": "push",
+                    "profile_id": profile.id,
+                    "profile_name": profile.name,
+                    "target": target,
+                    "result": result,
+                    "error": detail,
+                    "test": test,
+                },
+            )
+        return results
 
     @callback
     def _on_push_action(self, event: Event) -> None:

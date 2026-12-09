@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.64.1] - 2026-12-09
+
+### 🔔 Klingeln nachvollziehbar
+* Jedes Klingeln steht jetzt im Logbuch: auf wie vielen offenen ChatAssistant-Seiten die Klingel erschien und an welche Handys der Push ging. Für jedes Handy folgt ein eigener Eintrag, ob Home Assistant den Push angenommen hat, ob er fehlgeschlagen ist (mit Grund) oder ob der Notify-Dienst fehlt. So lässt sich später klären, warum ein Klingeln nirgends zu sehen war, z. B. wenn gerade keine Seite offen war.
+* Neue Aktion `chatassistant.test_doorbell` (nur Administratoren): klingelt einmal ohne den echten Taster, zeigt die Klingel auf allen offenen Seiten und schickt den Push mit „(Test)“ im Titel. Die Antwort nennt die erreichten Seiten und das Push-Ergebnis. Automationen auf das Klingeln lösen dabei nicht aus, die Eufy-Kamera wird aber wie beim echten Klingeln geweckt.
+* Hinweis für eigene Automationen: Das Ereignis `chatassistant_doorbell_event` kommt jetzt auch mit `action: push` und `action: test_ring`. Wer nur auf echtes Klingeln reagieren will, filtert auf `action: ring` (die vorbereitete ChatAssistant-Automation tut das schon).
+
+---
+
 ## [2.64.0] - 2026-12-08
 
 ### 🗓️ Wochenrückblick aus Gesprächsprotokollen

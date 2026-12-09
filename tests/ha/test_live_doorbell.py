@@ -110,6 +110,8 @@ async def test_doorbell_broadcast_replay_and_deduplication(
             "adapter": "eufy",
             "ring_entity": RING,
             "camera_entity": CAMERA,
+            "stations": 2,
+            "push_targets": [],
         }
     ]
 

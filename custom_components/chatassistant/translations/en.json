@@ -764,6 +764,9 @@
     },
     "prompt_missing": {
       "message": "Please enter a question or instruction."
+    },
+    "doorbell_profile_missing": {
+      "message": "No active doorbell profile {profile} found."
     }
   },
   "services": {
@@ -928,6 +931,20 @@
         "ignore_quiet": {
           "name": "Ignore quiet time",
           "description": "Read even during the quiet time from \"Announcements\"."
+        }
+      }
+    },
+    "test_doorbell": {
+      "name": "Test doorbell",
+      "description": "Rings once without the real button: shows the doorbell on every open ChatAssistant page and sends the phone push marked (Test). Automations on the ring event are not triggered. Every ring is listed in the logbook.",
+      "fields": {
+        "profile_id": {
+          "name": "Doorbell profile",
+          "description": "Profile ID; empty = the first active doorbell."
+        },
+        "push": {
+          "name": "Send push",
+          "description": "Also send the phone notification."
         }
       }
     }
