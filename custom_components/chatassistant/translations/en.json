@@ -51,9 +51,49 @@
           "statistics": "📊 Call log & statistics",
           "privacy": "🛡️ Privacy & data retention",
           "push": "📱 Push to phones (with reply buttons)",
+          "cameras": "Cameras",
           "doorbell": "🔔 Doorbell image & live view",
           "phone": "☎️ Landline (FRITZ!Box via the Telefon app)",
           "read_aloud": "🔊 Read aloud (voice & speakers)"
+        }
+      },
+      "cameras": {
+        "title": "Cameras",
+        "description": "Add cameras as tabs in the ChatAssistant card.",
+        "menu_options": {
+          "camera_add": "Add camera",
+          "camera_choose": "Edit or remove a camera"
+        }
+      },
+      "camera_add": {
+        "title": "Add camera",
+        "data": {
+          "camera_entity": "Camera",
+          "name": "Tab name (optional)",
+          "stream": "go2rtc stream name (optional)"
+        },
+        "data_description": {
+          "name": "Leave blank to use the camera name in Home Assistant.",
+          "stream": "Enter the local stream name or leave blank to use the Home Assistant camera directly."
+        }
+      },
+      "camera_choose": {
+        "title": "Edit or remove a camera",
+        "data": {
+          "camera_id": "Camera tab"
+        }
+      },
+      "camera_choose_edit": {
+        "title": "Edit camera tab",
+        "data": {
+          "camera_entity": "Camera",
+          "name": "Tab name (optional)",
+          "stream": "go2rtc stream name (optional)",
+          "delete": "Remove this tab"
+        },
+        "data_description": {
+          "name": "Leave blank to use the camera name in Home Assistant.",
+          "stream": "Enter the local stream name or leave blank to use the Home Assistant camera directly."
         }
       },
       "doorbell": {
@@ -527,6 +567,8 @@
       "phone_secret_short": "The secret needs at least 16 characters.",
       "phone_cannot_connect": "The app does not answer at this address and port. Is it running?",
       "phone_invalid_auth": "The app rejects the secret. It must be the same as in the app options.",
+      "camera_stream_name": "Enter a local go2rtc stream name, for example entrance_hd.",
+      "camera_entity_invalid": "Select a camera entity.",
       "doorbell_incomplete": "An enabled profile requires a name, ring entity and camera. Event image, go2rtc stream and unlock remain optional.",
       "phonebook_auth": "The FRITZ!Box rejects the user or password for the phone book.",
       "phonebook_failed": "The phone book could not be read: is the address right and TR-064 (Home Network → Network → Network Settings → Allow access for applications) switched on?",
@@ -764,6 +806,9 @@
     },
     "prompt_missing": {
       "message": "Please enter a question or instruction."
+    },
+    "camera_unlock_failed": {
+      "message": "The door release did not respond."
     },
     "doorbell_profile_missing": {
       "message": "No active doorbell profile {profile} found."

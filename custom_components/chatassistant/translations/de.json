@@ -51,9 +51,49 @@
           "statistics": "📊 Anrufbuch & Statistik",
           "privacy": "🛡️ Datenschutz & Speicherdauer",
           "push": "📱 Push aufs Handy (mit Antwort-Knöpfen)",
+          "cameras": "Kameras",
           "doorbell": "🔔 Türklingel-Bild & Liveansicht",
           "phone": "☎️ Festnetz (FRITZ!Box über die App Telefon)",
           "read_aloud": "🔊 Vorlesen (Stimme & Lautsprecher)"
+        }
+      },
+      "cameras": {
+        "title": "Kameras",
+        "description": "Füge Kameras als Reiter in der ChatAssistant-Karte hinzu.",
+        "menu_options": {
+          "camera_add": "Kamera hinzufügen",
+          "camera_choose": "Kamera bearbeiten oder entfernen"
+        }
+      },
+      "camera_add": {
+        "title": "Kamera hinzufügen",
+        "data": {
+          "camera_entity": "Kamera",
+          "name": "Name des Reiters (optional)",
+          "stream": "go2rtc-Streamname (optional)"
+        },
+        "data_description": {
+          "name": "Ohne eigenen Namen wird der Name der Kamera in Home Assistant verwendet.",
+          "stream": "Gib den lokalen Streamnamen ein oder lass das Feld leer, um die HA-Kamera direkt zu nutzen."
+        }
+      },
+      "camera_choose": {
+        "title": "Kamera bearbeiten oder entfernen",
+        "data": {
+          "camera_id": "Kamera-Reiter"
+        }
+      },
+      "camera_choose_edit": {
+        "title": "Kamera-Reiter bearbeiten",
+        "data": {
+          "camera_entity": "Kamera",
+          "name": "Name des Reiters (optional)",
+          "stream": "go2rtc-Streamname (optional)",
+          "delete": "Diesen Reiter entfernen"
+        },
+        "data_description": {
+          "name": "Ohne eigenen Namen wird der Name der Kamera in Home Assistant verwendet.",
+          "stream": "Gib den lokalen Streamnamen ein oder lass das Feld leer, um die HA-Kamera direkt zu nutzen."
         }
       },
       "doorbell": {
@@ -527,6 +567,8 @@
       "phone_secret_short": "Das Geheimnis braucht mindestens 16 Zeichen.",
       "phone_cannot_connect": "Die App antwortet unter dieser Adresse und diesem Port nicht. Läuft sie?",
       "phone_invalid_auth": "Die App lehnt das Geheimnis ab. Es muss dasselbe sein wie in den App-Optionen.",
+      "camera_stream_name": "Gib einen lokalen go2rtc-Streamnamen ein, zum Beispiel eingang_hd.",
+      "camera_entity_invalid": "Wähle eine Kamera-Entität aus.",
       "doorbell_incomplete": "Ein aktives Profil braucht mindestens Name, Klingel-Entität und Kamera. Ereignisbild, go2rtc und Öffnen bleiben optional.",
       "phonebook_auth": "Die FRITZ!Box lehnt Benutzer oder Kennwort für das Telefonbuch ab.",
       "phonebook_failed": "Das Telefonbuch ließ sich nicht lesen: Stimmt die Adresse und ist TR-064 an (Heimnetz → Netzwerk → Netzwerkeinstellungen → Zugriff für Anwendungen zulassen)?",
@@ -764,6 +806,9 @@
     },
     "prompt_missing": {
       "message": "Bitte eine Frage oder Anweisung eingeben."
+    },
+    "camera_unlock_failed": {
+      "message": "Der Türöffner hat nicht reagiert."
     },
     "doorbell_profile_missing": {
       "message": "Kein aktives Klingelprofil {profile} gefunden."

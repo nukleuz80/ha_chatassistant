@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any
 import uuid
 
 import voluptuous as vol
 
 from homeassistant import config_entries
-from homeassistant.core import callback
+from homeassistant.core import callback, valid_entity_id
 from homeassistant.data_entry_flow import FlowResult, section
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.selector import (
@@ -36,6 +37,7 @@ from .const import (
     CALL_LOG_VISIBILITIES,
     CALL_TRANSCRIPTION_HA,
     CALL_TRANSCRIPTION_MODES,
+    CAMERA_STREAM_NAME_PATTERN,
     CONF_AI_PROMPT,
     CONF_AI_SUMMARY_ENABLED,
     CONF_ANNOUNCE_CONFERENCE_TEXT,
@@ -54,6 +56,7 @@ from .const import (
     CONF_CALL_LOG_ENABLED,
     CONF_CALL_LOG_VISIBILITY,
     CONF_CALL_TRANSCRIPTION,
+    CONF_CAMERAS,
     CONF_CARDDAV_PASSWORD,
     CONF_CARDDAV_URL,
     CONF_CARDDAV_USER,
@@ -414,6 +417,7 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
         self._signal_input: dict[str, Any] = {}
         self._doorbell_profile: dict[str, Any] | None = None
         self._doorbell_suggestions: dict[str, dict[str, Any]] = {}
+        self._camera_id: str | None = None
 
     def _phonebook_status(self) -> str:
         """Phone book line for the landline form (v2.33.0)."""
@@ -443,6 +447,7 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                 "announce",
                 "read_aloud",
                 "doorbell",
+                "cameras",
                 "transcription",
                 "ai",
                 "weekly_review",
@@ -456,6 +461,110 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                 "remote",
                 "privacy",
             ],
+        )
+
+    async def async_step_cameras(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Choose whether to add or edit a camera tab."""
+        choices = ["camera_add"]
+        if self.config_entry.options.get(CONF_CAMERAS):
+            choices.append("camera_choose")
+        return self.async_show_menu(step_id="cameras", menu_options=choices)
+
+    async def async_step_camera_choose(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Select an existing camera tab to edit or delete."""
+        cameras = self.config_entry.options.get(CONF_CAMERAS, [])
+        if not cameras:
+            return await self.async_step_cameras()
+        if user_input is not None:
+            self._camera_id = user_input["camera_id"]
+            return await self._async_camera_form("camera_choose_edit", None)
+        return self.async_show_form(
+            step_id="camera_choose",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("camera_id"): SelectSelector(
+                        SelectSelectorConfig(
+                            options=[
+                                {
+                                    "value": camera["id"],
+                                    "label": camera.get("name")
+                                    or camera["camera_entity"],
+                                }
+                                for camera in cameras
+                            ],
+                            mode=SelectSelectorMode.LIST,
+                        )
+                    ),
+                }
+            ),
+        )
+
+    async def async_step_camera_add(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Add a camera tab."""
+        self._camera_id = None
+        return await self._async_camera_form("camera_add", user_input)
+
+    async def async_step_camera_choose_edit(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Save or delete the selected camera tab."""
+        return await self._async_camera_form("camera_choose_edit", user_input)
+
+    async def _async_camera_form(
+        self, step_id: str, user_input: dict[str, Any] | None
+    ) -> FlowResult:
+        cameras = list(self.config_entry.options.get(CONF_CAMERAS, []))
+        selected = next((c for c in cameras if c["id"] == self._camera_id), None)
+        if self._camera_id is not None and selected is None:
+            return await self.async_step_cameras()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if selected and user_input.get("delete"):
+                cameras.remove(selected)
+                return self._save({CONF_CAMERAS: cameras})
+            stream = user_input.get("stream", "").strip()
+            if stream and not re.fullmatch(CAMERA_STREAM_NAME_PATTERN, stream):
+                errors["stream"] = "camera_stream_name"
+            entity_id = user_input.get("camera_entity") or ""
+            if not valid_entity_id(entity_id) or not entity_id.startswith("camera."):
+                errors["camera_entity"] = "camera_entity_invalid"
+            if not errors:
+                camera = {
+                    "id": self._camera_id or f"camera_{uuid.uuid4().hex}",
+                    "camera_entity": entity_id,
+                    "name": user_input.get("name", "").strip()[:120],
+                    "stream": stream,
+                }
+                if selected:
+                    cameras[cameras.index(selected)] = camera
+                else:
+                    cameras.append(camera)
+                return self._save({CONF_CAMERAS: cameras})
+
+        suggested = user_input or selected or {}
+        camera_field = (
+            vol.Optional("camera_entity", default=selected["camera_entity"])
+            if selected
+            else vol.Required(
+                "camera_entity",
+                description={"suggested_value": suggested.get("camera_entity")},
+            )
+        )
+        fields: dict[Any, Any] = {
+            camera_field: EntitySelector(EntitySelectorConfig(domain="camera")),
+            vol.Optional("name", default=suggested.get("name", "")): str,
+            vol.Optional("stream", default=suggested.get("stream", "")): str,
+        }
+        if selected:
+            fields[vol.Optional("delete", default=False)] = bool
+        return self.async_show_form(
+            step_id=step_id, data_schema=vol.Schema(fields), errors=errors
         )
 
     async def async_step_doorbell(

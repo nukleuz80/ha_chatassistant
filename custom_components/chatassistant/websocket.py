@@ -6,22 +6,27 @@ import binascii
 from collections.abc import Awaitable, Callable
 from datetime import timedelta
 import functools
+import json
 import logging
+import re
 from typing import Any
 
 import voluptuous as vol
 
+from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components import websocket_api
 from homeassistant.components.http.auth import async_sign_path
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.recorder import DATA_INSTANCE, session_scope
 
 from . import brainstorm_bridge
 from .addresses import async_my_addresses
 from .automation_context import automation_context, set_automation_mark, starter_config
 from .call_media import CALL_MEDIA_KINDS, MEDIA_ID_RE, find_media
 from .const import (
+    CAMERA_STREAM_NAME_PATTERN,
     DOMAIN,
     FRIEND_VISIBILITIES,
     MODE_AUDIO,
@@ -31,6 +36,7 @@ from .const import (
     REMOTE_STATION_PREFIX,
     SNAPSHOT_MAX_BYTES,
 )
+from .doorbell import EVENT_DOORBELL, DoorbellProfile
 from .error_text import async_error_text
 from .friends import ROOM_ID_RE, invite_qr
 from .message_actions import (
@@ -681,6 +687,207 @@ async def ws_subscribe_events(
     connection.send_result(sub_id)
     for doorbell in manager.doorbell_payloads(station_id):
         manager.send_to_station(station_id, doorbell)
+
+
+def _camera_profiles(
+    manager: SessionManager, connection: websocket_api.ActiveConnection, station_id: str
+) -> list[DoorbellProfile]:
+    can_read = connection.user.permissions.check_entity
+    return [
+        profile
+        for profile in manager.doorbells.profiles
+        if profile.enabled
+        and (not profile.target_stations or station_id in profile.target_stations)
+        and can_read(profile.camera_entity, POLICY_READ)
+    ]
+
+
+def _camera_stream_name(stream: str) -> str:
+    # Older doorbell profiles can contain URLs. Only local stream names belong
+    # in the camera inventory, which is also available to non-admin users.
+    return stream if re.fullmatch(CAMERA_STREAM_NAME_PATTERN, stream) else ""
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "chatassistant/cameras", vol.Required("station_id"): str}
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_cameras(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """List cameras available to the authenticated station."""
+    manager = _get_manager(hass)
+    can_access = connection.user.permissions.check_entity
+    cameras = [
+        {
+            "id": profile.id,
+            "kind": "doorbell",
+            "name": profile.name,
+            "camera_entity": profile.camera_entity,
+            "image_entity": profile.image_entity
+            if profile.image_entity and can_access(profile.image_entity, POLICY_READ)
+            else "",
+            "stream": _camera_stream_name(profile.stream),
+            "has_unlock": bool(profile.unlock_script)
+            and can_access(profile.unlock_script, POLICY_CONTROL),
+        }
+        for profile in _camera_profiles(manager, connection, msg["station_id"])
+    ]
+    for camera in manager.cameras:
+        entity_id = camera["camera_entity"]
+        if not can_access(entity_id, POLICY_READ):
+            continue
+        state = hass.states.get(entity_id)
+        cameras.append(
+            {
+                "id": camera["id"],
+                "kind": "camera",
+                "name": camera.get("name") or (state.name if state else entity_id),
+                "camera_entity": entity_id,
+                "image_entity": "",
+                "stream": _camera_stream_name(camera.get("stream", "")),
+                "has_unlock": False,
+            }
+        )
+    connection.send_result(msg["id"], {"cameras": cameras})
+
+
+def _camera_profile_command(command: str) -> Callable[[_WsHandler], _WsHandler]:
+    return websocket_api.websocket_command(
+        {
+            vol.Required("type"): command,
+            vol.Required("station_id"): str,
+            vol.Required("profile_id"): str,
+        }
+    )
+
+
+def _get_camera_profile(
+    manager: SessionManager,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> DoorbellProfile | None:
+    for profile in _camera_profiles(manager, connection, msg["station_id"]):
+        if profile.id == msg["profile_id"]:
+            return profile
+    connection.send_error(msg["id"], "not_found", "Camera profile not available")
+    return None
+
+
+@_camera_profile_command("chatassistant/camera_prepare")
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_camera_prepare(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Prepare a doorbell live stream without simulating a ring."""
+    manager = _get_manager(hass)
+    if (profile := _get_camera_profile(manager, connection, msg)) is not None:
+        prepared = await manager.doorbells.async_prepare_camera(profile)
+        connection.send_result(msg["id"], {"prepared": prepared})
+
+
+@_camera_profile_command("chatassistant/camera_unlock")
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_camera_unlock(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Call the configured unlock script with the same HA user as the dock."""
+    if (profile := _get_camera_profile(_get_manager(hass), connection, msg)) is None:
+        return
+    if not profile.unlock_script or not connection.user.permissions.check_entity(
+        profile.unlock_script, POLICY_CONTROL
+    ):
+        connection.send_error(msg["id"], "unauthorized", "Unlock unavailable")
+        return
+    try:
+        await hass.services.async_call(
+            "script",
+            "turn_on",
+            {"entity_id": profile.unlock_script},
+            blocking=True,
+            context=connection.context(msg),
+        )
+    except HomeAssistantError:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="camera_unlock_failed"
+        ) from None
+    connection.send_result(msg["id"])
+
+
+def _camera_history(hass: HomeAssistant, profile_id: str) -> list[dict[str, Any]]:
+    """Read the most recent logbook events for the profile from Recorder."""
+    # Recorder is optional and its SQL dependencies are loaded on demand.
+    from sqlalchemy import JSON, cast, select, type_coerce
+
+    from homeassistant.components.recorder.db_schema import (
+        EventData,
+        Events,
+        EventTypes,
+    )
+
+    with session_scope(hass=hass, read_only=True) as session:
+        # PostgreSQL requires an explicit cast from the Recorder's text column.
+        data = (
+            cast(EventData.shared_data, JSON)
+            if session.get_bind().dialect.name == "postgresql"
+            else type_coerce(EventData.shared_data, JSON)
+        )
+        query = (
+            select(Events.time_fired_ts, EventData.shared_data)
+            .join(EventData, Events.data_id == EventData.data_id)
+            .join(EventTypes, Events.event_type_id == EventTypes.event_type_id)
+            .where(
+                EventTypes.event_type == EVENT_DOORBELL,
+                data["profile_id"].as_string() == profile_id,
+                data["action"].as_string().in_(("ring", "test_ring", "push")),
+            )
+            .order_by(Events.time_fired_ts.desc(), Events.event_id.desc())
+            .limit(10)
+        )
+        events = []
+        for timestamp, raw in session.execute(query):
+            event = json.loads(raw)
+            row = {"timestamp": timestamp, "action": event["action"]}
+            if event["action"] == "push":
+                result = event.get("result")
+                row["result"] = (
+                    result if result in ("sent", "failed", "missing") else None
+                )
+                row["test"] = bool(event.get("test"))
+            else:
+                stations = event.get("stations")
+                row["stations"] = stations if isinstance(stations, int) else 0
+            events.append(row)
+        return events
+
+
+@_camera_profile_command("chatassistant/camera_history")
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_camera_history(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Read ring, test ring and push outcomes without notification details."""
+    if (profile := _get_camera_profile(_get_manager(hass), connection, msg)) is None:
+        return
+    recorder = hass.data.get(DATA_INSTANCE)
+    events = []
+    if recorder and await recorder.async_db_ready:
+        events = await recorder.async_add_executor_job(
+            _camera_history, hass, profile.id
+        )
+    connection.send_result(msg["id"], {"events": events})
 
 
 @websocket_api.websocket_command(
@@ -2101,6 +2308,10 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_set_presence,
         ws_rename_station,
         ws_subscribe_events,
+        ws_cameras,
+        ws_camera_prepare,
+        ws_camera_unlock,
+        ws_camera_history,
         ws_call_offer,
         ws_renegotiate,
         ws_call_answer,

@@ -408,12 +408,19 @@ class DoorbellManager:
         self._unsubs: dict[str, CALLBACK_TYPE] = {}
         self._active: dict[str, dict[str, Any]] = {}
         self._last_events: dict[str, str] = {}
+        self._camera_prepared_at: dict[str, float] = {}
+        self._camera_preparing: set[str] = set()
         self._action_unsub: CALLBACK_TYPE | None = None
 
     def configure(self, options: dict[str, Any]) -> list[DoorbellProfile]:
         """Replace all profiles and listeners after a config-entry reload."""
         self.async_stop()
         self.profiles = normalize_profiles(options)
+        self._camera_prepared_at = {
+            profile.id: self._camera_prepared_at[profile.id]
+            for profile in self.profiles
+            if profile.id in self._camera_prepared_at
+        }
         for profile in self.profiles:
             if not profile.enabled:
                 continue
@@ -614,6 +621,20 @@ class DoorbellManager:
             ),
             name=f"chatassistant_doorbell_unlock_{profile.id}",
         )
+
+    async def async_prepare_camera(self, profile: DoorbellProfile) -> bool:
+        """Wake a camera for live viewing without producing a ring."""
+        now = time.monotonic()
+        previous = self._camera_prepared_at.get(profile.id, float("-inf"))
+        if profile.id in self._camera_preparing or now - previous < 30:
+            return False
+        self._camera_prepared_at[profile.id] = now
+        self._camera_preparing.add(profile.id)
+        try:
+            await self._async_prepare(profile)
+        finally:
+            self._camera_preparing.discard(profile.id)
+        return True
 
     async def _async_prepare(self, profile: DoorbellProfile) -> None:
         adapter = ADAPTER_REGISTRY.get(
