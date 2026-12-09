@@ -5536,6 +5536,13 @@ function caConfirmDoorUnlock(root) {
   });
 }
 
+function caCameraStatusHtml() {
+  return `<div class="doorbell-status" role="status">
+    <span class="doorbell-status-text">${caT('Verbindet …')}</span>
+    <button type="button" class="doorbell-play" hidden>${caT('Pausiert – tippen zum Fortsetzen')}</button>
+  </div>`;
+}
+
 class CaCameraPlayer {
   constructor(root, event, getHass, nativeCamera = false) {
     this.shadowRoot = root;
@@ -5543,14 +5550,29 @@ class CaCameraPlayer {
     this._getHass = getHass;
     this._nativeCamera = nativeCamera;
     this._doorbellDelays = caDoorbellDelays(event.timeout_seconds);
+    this._videos = new Map();
+    this._playbackListeners = new AbortController();
   }
 
   start() {
+    const media = this.shadowRoot.querySelector('.doorbell-media');
+    const signal = this._playbackListeners.signal;
+    media?.querySelector('.doorbell-play')?.addEventListener('click', () => {
+      const state = this._videos.get(this._doorbellPlayer);
+      if (state) this._resumeVideo(this._doorbellPlayer, state);
+    }, { signal });
+    media?.addEventListener('fullscreenchange', () => {
+      const state = this._videos.get(this._doorbellPlayer);
+      if (state && !media.getRootNode().fullscreenElement && !document.fullscreenElement) {
+        this._resumeAfterFullscreen(this._doorbellPlayer, state);
+      }
+    }, { signal });
+    this._setDoorbellStatus(caT('Verbindet …'));
     this._updateDoorbellPoster();
     this._doorbellPosterTimer = setInterval(() => this._updateDoorbellPoster(), 1800);
+    this._doorbellWatch = setInterval(() => this._watchDoorbellPlayer(), 300);
     if (this._nativeCamera) {
       this._doorbellStarted = Date.now();
-      this._doorbellWatch = setInterval(() => this._watchDoorbellPlayer(), 300);
       if (!this._doorbell.stream) {
         this._mountDoorbellPlayer(false).catch(() => this._showCameraUnavailable());
         return;
@@ -5571,7 +5593,7 @@ class CaCameraPlayer {
   }
 
   _showCameraUnavailable() {
-    if (!this._stopped) this._setDoorbellStatus(caT('Nur Standbild – Livebild nicht verfügbar'));
+    if (!this._stopped && !this._doorbellHasPlayed) this._setDoorbellStatus(caT('Standbild'));
   }
 
   async _mountNativeCamera() {
@@ -5587,7 +5609,7 @@ class CaCameraPlayer {
       await helpers?.createCardElement({ type: 'picture-entity', entity: this._doorbell.camera_entity });
     }
     const media = this.shadowRoot.querySelector('.doorbell-media');
-    if (this._stopped || !media || media.dataset.phase === 'live') return;
+    if (this._stopped || !media || this._doorbellHasPlayed) return;
     const hass = this._getHass();
     const state = hass?.states?.[this._doorbell.camera_entity];
     if (!state || !customElements.get('ha-camera-stream')) {
@@ -5602,9 +5624,9 @@ class CaCameraPlayer {
     player.fitMode = 'contain';
     player.muted = true;
     player.controls = false;
-    player.addEventListener('load', () => this._doorbellLive(player));
     this._doorbellPlayers = [...(this._doorbellPlayers || []), player];
     media.querySelector('.doorbell-player').appendChild(player);
+    this._observeDoorbellVideo(player);
   }
 
   setMuted(muted) {
@@ -5630,11 +5652,15 @@ class CaCameraPlayer {
 
   stop() {
     this._stopped = true;
+    this._playbackListeners.abort();
+    const media = this.shadowRoot.querySelector('.doorbell-media');
+    const video = this.video;
+    if (media && this.shadowRoot.fullscreenElement === media) document.exitFullscreen().catch(() => {});
+    if (video?.webkitDisplayingFullscreen) video.webkitExitFullscreen();
     clearInterval(this._doorbellPosterTimer);
     clearInterval(this._doorbellWatch);
     for (const player of this._doorbellPlayers || []) {
-      player.remove();
-      if (player.video) player.ondisconnect?.();
+      this._removeDoorbellPlayer(player);
     }
     this._doorbellPlayers = [];
     this._doorbellPlayer = null;
@@ -5692,9 +5718,9 @@ class CaCameraPlayer {
     if (!useCameraFallback) {
       host.replaceChildren();
       this._doorbellPlayers = [];
-      this._doorbellStarted ??= Date.now();
       this._doorbellGaveUp = false;
     }
+    this._doorbellStarted ??= Date.now();
     const player = document.createElement('webrtc-camera');
     const streamConfig = this._doorbell.stream && !useCameraFallback
       ? { url: this._doorbell.stream }
@@ -5707,6 +5733,11 @@ class CaCameraPlayer {
       background: true,
       intersection: 0,
       ui: false,
+      live_indicator: false,
+      style: `
+        .header, .status, .mode, .ui, .controls, .live-indicator { display: none !important; }
+        video::-webkit-media-controls-start-playback-button { display: none !important; }
+      `,
     });
     player.dataset.source = useCameraFallback ? 'camera' : 'stream';
     const hass = this._getHass?.();
@@ -5714,8 +5745,7 @@ class CaCameraPlayer {
     this._doorbellPlayers = [...(this._doorbellPlayers || []), player];
     if (!this._doorbellPlayer) this._doorbellPlayer = player;
     host.appendChild(player);
-    player.addEventListener('playing', () => this._doorbellLive(player), true);
-    if (!this._doorbellWatch) this._doorbellWatch = setInterval(() => this._watchDoorbellPlayer(), 300);
+    this._observeDoorbellVideo(player);
   }
 
   _doorbellVideo(player) {
@@ -5727,60 +5757,145 @@ class CaCameraPlayer {
   }
 
   _watchDoorbellPlayer() {
-    if (this._stopped || !this._doorbell) return;
-    const media = this.shadowRoot.querySelector('.doorbell-media');
-    if (media && media.dataset.phase === 'live') return;
+    if (this._stopped || this._doorbellStarted == null) return;
     for (const player of this._doorbellPlayers || []) {
-      const video = this._doorbellVideo(player);
-      const quality = video && video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null;
-      const frameCount = quality && quality.totalVideoFrames ? quality.totalVideoFrames : 0;
-      const current = video && (video.currentTime || 0);
-      if ((frameCount > 0 && frameCount !== this._doorbellLastFrame) || (current > 0.1 && video.readyState >= 2)) {
-        this._doorbellLive(player);
-        return;
-      }
+      if (!player.isConnected) continue;
+      this._observeDoorbellVideo(player);
+      const state = this._videos.get(player);
+      if (state) this._checkVideoProgress(player, state);
     }
-    const waited = Date.now() - (this._doorbellStarted || 0);
-    const delays = this._doorbellDelays || caDoorbellDelays();
+    if (this._doorbellHasPlayed) return;
+    const waited = Date.now() - this._doorbellStarted;
+    const delays = this._doorbellDelays;
     if (waited > delays.fallback && this._doorbell.stream && this._doorbell.camera_entity
         && !this._doorbellCameraFallback) {
       this._doorbellCameraFallback = true;
-      this._setDoorbellStatus(caT('Livebild dauert – HA-Kamera wird zusätzlich verbunden …'));
       this._mountDoorbellPlayer(true).catch(() => this._showCameraUnavailable());
       return;
     }
     if (waited > delays.giveUp && !this._doorbellGaveUp) {
       // Keep both players trying: a late picture still switches to live
       this._doorbellGaveUp = true;
-      this._setDoorbellStatus(caT('Livebild noch nicht verfügbar – Standbild bleibt aktiv'));
+      this._setDoorbellStatus(caT('Standbild'));
     }
   }
 
-  _doorbellLive(player = null) {
+  _observeDoorbellVideo(player) {
+    const video = this._doorbellVideo(player);
+    if (video?.controls) video.controls = false;
+    if (video && !video.playsInline) video.playsInline = true;
+    const previous = this._videos.get(player);
+    if (video === previous?.video || (!video && !previous)) return;
+    previous?.listeners.abort();
+    this._videos.delete(player);
+    if (this._doorbellHasPlayed && this._doorbellPlayer === player) {
+      this._setDoorbellStatus(caT('Verbindet …'));
+    }
+    if (!video) return;
+    const listeners = new AbortController();
+    const state = { video, listeners, time: video.currentTime };
+    this._videos.set(player, state);
+    const signal = listeners.signal;
+    video.addEventListener('playing', () => this._doorbellLive(player, state), { signal });
+    video.addEventListener('timeupdate', () => this._checkVideoProgress(player, state), { signal });
+    video.addEventListener('pause', () => {
+      if (this._doorbellPlayer !== player || !this._doorbellHasPlayed || !video.paused) return;
+      this.shadowRoot.querySelector('.doorbell-media').dataset.phase = 'poster';
+      this._setDoorbellStatus(caT('Pausiert – tippen zum Fortsetzen'), true);
+      if (performance.now() < state.fullscreenExitUntil) this._resumeVideo(player, state);
+    }, { signal });
+    for (const type of ['waiting', 'stalled', 'emptied', 'ended', 'error']) {
+      video.addEventListener(type, () => {
+        state.time = video.currentTime;
+        if (this._doorbellPlayer !== player || !this._doorbellHasPlayed) return;
+        if (type === 'waiting' || type === 'stalled') {
+          if (!video.paused) this._setDoorbellStatus(caT('Verbindet …'));
+        } else {
+          this.shadowRoot.querySelector('.doorbell-media').dataset.phase = 'poster';
+          this._setDoorbellStatus(caT('Standbild'));
+        }
+      }, { signal });
+    }
+    video.addEventListener('webkitendfullscreen', () => this._resumeAfterFullscreen(player, state), { signal });
+  }
+
+  _checkVideoProgress(player, state) {
+    const time = state.video.currentTime;
+    const advanced = time > state.time;
+    state.time = time;
+    if (advanced) this._doorbellLive(player, state);
+  }
+
+  _resumeAfterFullscreen(player, state) {
+    if (this._doorbellPlayer !== player || !this._doorbellHasPlayed) return;
+    // iOS can dispatch pause shortly after the native fullscreen exit event.
+    state.video.controls = false;
+    state.fullscreenExitUntil = performance.now() + 1000;
+    if (state.video.paused) this._resumeVideo(player, state);
+  }
+
+  async _resumeVideo(player, state) {
+    const { video, listeners } = state;
+    if (this._stopped || listeners.signal.aborted || state.resuming) return;
+    state.fullscreenExitUntil = 0;
+    state.resuming = true;
+    try {
+      await video.play();
+    } catch {
+      if (listeners.signal.aborted) return;
+      if (!video.muted) {
+        this.setMuted(true);
+        this.onAutoMute?.();
+        try {
+          await video.play();
+          return;
+        } catch {
+          if (listeners.signal.aborted) return;
+        }
+      }
+      if (this._doorbellPlayer === player && video.paused) {
+        this._setDoorbellStatus(caT('Pausiert – tippen zum Fortsetzen'), true);
+      }
+    } finally {
+      state.resuming = false;
+    }
+  }
+
+  _removeDoorbellPlayer(player) {
+    this._videos.get(player)?.listeners.abort();
+    this._videos.delete(player);
+    player.remove();
+    if (player.video) player.ondisconnect?.();
+  }
+
+  _doorbellLive(player, state) {
+    const video = state.video;
+    if (this._stopped || state.listeners.signal.aborted || video.paused || video.ended || video.readyState < 2) return;
     const media = this.shadowRoot.querySelector('.doorbell-media');
-    if (!media || (media.dataset.phase === 'live')) return;
-    const winner = player || this._doorbellPlayer;
-    // Only one picture: drop the slower player and its connection
-    for (const other of this._doorbellPlayers || []) {
-      if (other !== winner) other.remove();
-      if (other !== winner && other.video) other.ondisconnect?.();
+    if (!media) return;
+    if (!this._doorbellHasPlayed) {
+      this._doorbellHasPlayed = true;
+      // Only one picture: drop the slower player and its connection.
+      for (const other of this._doorbellPlayers) {
+        if (other !== player) this._removeDoorbellPlayer(other);
+      }
+      this._doorbellPlayers = [player];
+      this._doorbellPlayer = player;
+      if (this._nativeCamera) clearInterval(this._doorbellPosterTimer);
+      this.onLive?.();
+      if (this._doorbell.event_id) performance.mark?.(`chatassistant-doorbell-live-${this._doorbell.event_id}`);
     }
-    this._doorbellPlayers = winner ? [winner] : [];
-    this._doorbellPlayer = winner;
-    const video = this._doorbellVideo(winner);
-    const quality = video && video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality() : null;
-    if (quality && quality.totalVideoFrames) this._doorbellLastFrame = quality.totalVideoFrames;
-    media.dataset.phase = 'live';
+    if (media.dataset.phase !== 'live') media.dataset.phase = 'live';
     this._setDoorbellStatus(caT('Live'));
-    clearInterval(this._doorbellWatch);
-    if (this._nativeCamera) clearInterval(this._doorbellPosterTimer);
-    this.onLive?.();
-    if (this._doorbell.event_id) performance.mark?.(`chatassistant-doorbell-live-${this._doorbell.event_id}`);
   }
 
-  _setDoorbellStatus(text) {
-    const status = this.shadowRoot.querySelector('.doorbell-status');
-    if (status) status.textContent = text;
+  _setDoorbellStatus(text, paused = false) {
+    const status = this.shadowRoot.querySelector('.doorbell-status-text');
+    const button = this.shadowRoot.querySelector('.doorbell-play');
+    if (!status || !button) return;
+    if (status.textContent !== text) status.textContent = text;
+    if (status.hidden !== paused) status.hidden = paused;
+    if (button.hidden === paused) button.hidden = !paused;
   }
 
 }
@@ -5957,6 +6072,11 @@ class ChatAssistantDock extends HTMLElement {
           padding: 5px 9px; border-radius: 999px;
           background: rgba(0, 0, 0, 0.68); color: #fff;
           font-size: 0.75rem; font-weight: 600;
+        }
+        .doorbell-play {
+          margin: -5px -9px; padding: 5px 9px; min-height: 44px; min-width: 44px;
+          border: 0; border-radius: inherit; background: transparent; color: inherit;
+          font: inherit; text-decoration: underline; cursor: pointer;
         }
         .doorbell-actions {
           display: flex; align-items: center; justify-content: center; gap: 12px;
@@ -6188,7 +6308,7 @@ class ChatAssistantDock extends HTMLElement {
         <div class="doorbell-media" data-phase="poster">
           <img class="doorbell-poster" alt="${caT('Türklingel Kamera')}">
           <div class="doorbell-player"></div>
-          <span class="doorbell-status">${caT('Standbild – Livebild verbindet …')}</span>
+          ${caCameraStatusHtml()}
         </div>
         <div class="doorbell-actions">
           <button type="button" class="doorbell-btn open" id="doorbellOpen">
@@ -6262,7 +6382,6 @@ class ChatAssistantDock extends HTMLElement {
     try {
       await hass.callService('script', 'turn_on', { entity_id: event.unlock_script });
       caToast(this.shadowRoot, caT('Türsummer ausgelöst.'), 'success');
-      this._doorbellVideoSession?._setDoorbellStatus(caT('Türsummer ausgelöst'));
       performance.mark?.(`chatassistant-doorbell-unlock-${event.event_id}`);
       setTimeout(() => this.closeDoorbell(), 3500);
     } catch (err) {
@@ -12990,6 +13109,12 @@ class ChatAssistantCard extends HTMLElement {
             padding: 5px 9px; border-radius: var(--ca-r-md);
             background: var(--ca-bg); color: var(--ca-text); font-size: var(--ca-fs-sm);
           }
+          .ca-camera-view .doorbell-play {
+            margin: -5px -9px; padding: 5px 9px; min-height: 44px; min-width: 44px;
+            border: 0; border-radius: inherit; background: transparent; color: inherit;
+            font: inherit; text-decoration: underline; cursor: pointer;
+          }
+          .ca-camera-view .doorbell-play[hidden] { display: none; }
           .ca-camera-actions { display: flex; flex-wrap: wrap; gap: 8px; }
           .ca-camera-actions button[hidden] { display: none; }
           .ca-camera-actions button, .ca-camera-setting button { min-height: 44px; min-width: 44px; }
@@ -14154,7 +14279,7 @@ class ChatAssistantCard extends HTMLElement {
       <div class="doorbell-media" data-phase="poster">
         <img class="doorbell-poster" alt="${caEscape(camera.name)}">
         <div class="doorbell-player"></div>
-        <span class="doorbell-status" role="status">${caT('Standbild – Livebild verbindet …')}</span>
+        ${caCameraStatusHtml()}
       </div>
       <div class="ca-camera-actions">
         <button type="button" class="chip-btn" id="cameraFullscreen"><ha-icon icon="mdi:fullscreen"></ha-icon> ${caT('Vollbild')}</button>
@@ -14211,13 +14336,23 @@ class ChatAssistantCard extends HTMLElement {
     root.querySelector('#cameraResume').onclick = () => this._startCameraView(view);
     fullscreen.onclick = async () => {
       try {
-        if (document.fullscreenElement) await document.exitFullscreen();
-        else if (media.requestFullscreen) await media.requestFullscreen();
-        else if (typeof view.player?.video?.webkitEnterFullscreen === 'function') view.player.video.webkitEnterFullscreen();
-        else caToast(this.shadowRoot, caT('Vollbild ist auf diesem Gerät nicht verfügbar.'), 'info');
-      } catch {
-        caToast(this.shadowRoot, caT('Vollbild ist auf diesem Gerät nicht verfügbar.'), 'info');
-      }
+        if (document.fullscreenElement) {
+          await document.exitFullscreen();
+          return;
+        }
+        if (document.fullscreenEnabled && media.requestFullscreen) {
+          await media.requestFullscreen();
+          return;
+        }
+      } catch { /* The browser may only allow fullscreen on the video. */ }
+      try {
+        const video = view.player?.video;
+        if (typeof video?.webkitEnterFullscreen === 'function') {
+          video.webkitEnterFullscreen();
+          return;
+        }
+      } catch { /* The video may not be ready to enter fullscreen. */ }
+      caToast(this.shadowRoot, caT('Vollbild ist auf diesem Gerät nicht verfügbar.'), 'info');
     };
     sound.onclick = () => {
       const soundOn = sound.getAttribute('aria-pressed') === 'true';
@@ -14242,11 +14377,13 @@ class ChatAssistantCard extends HTMLElement {
     if (document.hidden || view !== this._cameraView || view.player) return;
     this._cameraPaused = false;
     view.root.querySelector('#cameraResume').hidden = true;
-    const media = view.root.querySelector('.doorbell-media');
-    media.dataset.phase = 'poster';
-    media.querySelector('.doorbell-status').textContent = caT('Standbild – Livebild verbindet …');
     view.player = new CaCameraPlayer(this.shadowRoot, view.camera, () => this._hass, true);
     view.player.onLive = () => { view.root.querySelector('#cameraSound').disabled = false; };
+    view.player.onAutoMute = () => {
+      const sound = view.root.querySelector('#cameraSound');
+      sound.setAttribute('aria-pressed', 'false');
+      sound.querySelector('ha-icon').setAttribute('icon', 'mdi:volume-off');
+    };
     if (view.camera.kind === 'doorbell') this._cameraCommand('prepare', view).catch((err) => {
       console.debug('[ChatAssistant] Camera prepare unavailable:', err?.code);
     });
@@ -14259,14 +14396,14 @@ class ChatAssistantCard extends HTMLElement {
     if (!view) return;
     clearTimeout(view.stopTimer);
     const media = view.root.querySelector('.doorbell-media');
-    const video = view.player?.video;
-    if (this.shadowRoot.fullscreenElement === media) document.exitFullscreen().catch(() => {});
-    if (video?.webkitDisplayingFullscreen) video.webkitExitFullscreen();
     view.player?.stop();
     view.player = null;
     this._cameraPaused = true;
     media.dataset.phase = 'poster';
-    media.querySelector('.doorbell-status').textContent = caT('Livebild pausiert');
+    const status = media.querySelector('.doorbell-status-text');
+    status.textContent = caT('Livebild pausiert');
+    status.hidden = false;
+    media.querySelector('.doorbell-play').hidden = true;
     const sound = view.root.querySelector('#cameraSound');
     sound.disabled = true;
     sound.setAttribute('aria-pressed', 'false');
@@ -14314,8 +14451,10 @@ class ChatAssistantCard extends HTMLElement {
     try {
       const { events = [] } = await this._cameraCommand('history', view);
       if (view !== this._cameraView) return;
+      const today = new Date();
       const formatTime = caFmt({ timeStyle: 'short' });
       const formatDate = caFmt({ dateStyle: 'short', timeStyle: 'short' });
+      const formatDay = caFmt({ day: '2-digit', month: '2-digit' });
       const results = {
         sent: caT('Push an Home Assistant übergeben'),
         missing: caT('Push-Dienst fehlt'),
@@ -14323,12 +14462,16 @@ class ChatAssistantCard extends HTMLElement {
       };
       list.innerHTML = events.slice(0, 10).map((event) => {
         const date = new Date(event.timestamp * 1000);
+        const time = formatTime.format(date);
+        const label = date.toDateString() === today.toDateString() ? time
+          : date.getFullYear() === today.getFullYear() ? `${formatDay.format(date)} ${time}`
+          : formatDate.format(date);
         const description = event.action === 'push'
           ? (results[event.result] || caT('Push-Ergebnis unbekannt'))
           : (event.action === 'test_ring'
             ? caT('Testklingeln · angezeigt auf {0} Geräten', event.stations)
             : caT('Angezeigt auf {0} Geräten', event.stations));
-        return `<li><time datetime="${date.toISOString()}" title="${caEscape(formatDate.format(date))}">${caEscape(formatTime.format(date))}</time>
+        return `<li><time datetime="${date.toISOString()}" title="${caEscape(formatDate.format(date))}">${caEscape(label)}</time>
           <span>${caEscape(event.action === 'push' && event.test ? caT('{0} (Test)', description) : description)}</span></li>`;
       }).join('');
       status.textContent = events.length ? '' : caT('Keine Klingel-Ereignisse im Logbuch');
@@ -20549,7 +20692,6 @@ function caEnTexts() {
     'ChatAssistant · Aktives Gespräch': 'ChatAssistant · Active call',
     'Zur Karte': 'To the card',
     'Minimieren': 'Minimize',
-    'Nur Standbild – Livebild nicht verfügbar': 'Still image only – live view not available',
     'Es klingelt': 'Someone is at the door',
     'Türklingel Kamera': 'Doorbell camera',
     'Weiter ansehen': 'Keep watching',
@@ -20570,17 +20712,15 @@ function caEnTexts() {
     '{0} klingelt': '{0} is ringing',
     'Türöffner hat nicht reagiert.': 'Door release did not respond.',
     'Ton': 'Sound',
-    'Standbild – Livebild verbindet …': 'Still image – connecting live view …',
     'Tür öffnen': 'Open door',
-    'Livebild dauert – HA-Kamera wird zusätzlich verbunden …': 'Live view is slow – also connecting the HA camera …',
-    'Livebild noch nicht verfügbar – Standbild bleibt aktiv': 'Live view not available yet – still image stays on',
+    'Standbild': 'Still image',
+    'Pausiert – tippen zum Fortsetzen': 'Paused – tap to resume',
     'Live': 'Live',
     'Tür öffnen?': 'Open the door?',
     'Der Türsummer wird jetzt für 5 Sekunden ausgelöst. Öffne nur, wenn die Person am Eingang eindeutig bekannt ist.': 'The door buzzer will now be triggered for 5 seconds. Only open if you clearly know the person at the entrance.',
     'Nicht öffnen': 'Don\'t open',
     'Türöffner-Skript ist nicht konfiguriert.': 'Door opener script is not configured.',
     'Türsummer ausgelöst.': 'Door buzzer triggered.',
-    'Türsummer ausgelöst': 'Door buzzer triggered',
     'Türöffner hat nicht reagiert: {0}': 'Door opener did not respond: {0}',
     'Hauskonferenz ({0})': 'House conference ({0})',
     'Anruf': 'Call',

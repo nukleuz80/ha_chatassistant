@@ -195,9 +195,7 @@ async def test_doorbell_options_and_frontend_contract(
     assert "Türklingel auf allen HA-Seiten" in source
     assert "document.querySelector('home-assistant')" in source
     assert "this._mountDoorbellPlayer(true)" in source
-    assert "HA-Kamera wird zusätzlich verbunden" in source
     assert "CA_DOORBELL_FALLBACK_MS = 15000" in source
-    assert "if (other !== winner) other.remove();" in source
     # v2.63.4: fallback follows the ring window, invites close in the dock,
     # ring focus survives re-renders, only local avatar paths
     assert "this._doorbellDelays = caDoorbellDelays(event.timeout_seconds);" in source
