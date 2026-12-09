@@ -2,7 +2,7 @@
 
 Puppeteer öffnet die echte Karte in Chromium auf einer lokalen Mock-HA-Seite. Der Mock stellt Beispielzustände, eine Signalisierung für eingehende Anrufe und einen Direktchat bereit. Der Testserver bindet sich an die Loopback-Adresse. Seitenanfragen bleiben lokal.
 
-Die 16 Tests decken Start, Einstellungen, die Klingelkarte bei einem eingehenden Videoanruf und ein Direktchatfenster ab. Jede Ansicht läuft in Hell und Dunkel bei 1200 × 900 und 390 × 844 Pixeln. In den Einstellungen prüfen die Tests alle vier Unterreiter, den Wechsel per Klick und über beide Pfeiltasten, den Tastaturfokus und die Auswahl nach einem Neuladen.
+Die 24 Tests decken Start, Einstellungen, die Klingelkarte bei einem eingehenden Videoanruf, das Türklingel-Dock, zwei Kamera-Reiter und ein Direktchatfenster ab. Jede Ansicht läuft in Hell und Dunkel bei 1200 × 900 und 390 × 844 Pixeln. Die Tests prüfen unter anderem die Tastaturnavigation, die Wahl des ersten Livebilds, die Akku-Pause und das gerätebezogene Ausblenden der Kamera-Reiter.
 
 ## Einrichten
 
@@ -20,7 +20,7 @@ npx puppeteer browsers install
 npm test
 ```
 
-Die Suite vergleicht 28 Screenshots mit `baseline/`. Pixelmatch verwendet eine Farbtoleranz von 0,1 und ignoriert als Kantenglättung erkannte Unterschiede. Bis zu 0,1 Prozent abweichende Pixel pro Bild sind erlaubt. Bei Überschreitung stehen das aktuelle Bild und das Differenzbild in `artifacts/run-…/`. Die Testausgabe enthält die Dateipfade.
+Die Suite vergleicht 40 Screenshots mit `baseline/`. Pixelmatch verwendet eine Farbtoleranz von 0,1 und ignoriert als Kantenglättung erkannte Unterschiede. Bis zu 0,1 Prozent abweichende Pixel pro Bild sind erlaubt. Bei Überschreitung stehen das aktuelle Bild und das Differenzbild in `artifacts/run-…/`. Die Testausgabe enthält die Dateipfade.
 
 ## Referenzbilder aktualisieren
 

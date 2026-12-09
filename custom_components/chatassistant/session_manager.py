@@ -49,6 +49,7 @@ from .const import (
     CONF_CALL_LOG_DAYS,
     CONF_CALL_LOG_ENABLED,
     CONF_CALL_LOG_VISIBILITY,
+    CONF_CAMERAS,
     CONF_CF_CLIENT_ID,
     CONF_CF_CLIENT_SECRET,
     CONF_CONVERSATION_AGENT,
@@ -285,6 +286,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self._held_events: dict[str, list[tuple[float, dict[str, Any]]]] = {}
         self._asymmetric_poll_task: asyncio.Task | None = None
         self.doorbells = DoorbellManager(hass, self._deliver_doorbell)
+        self.cameras: list[dict[str, str]] = []
 
         # Telegram Chat Bridge Config
         self.telegram_enabled: bool = False
@@ -418,6 +420,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             options.get(CONF_AUTO_SNAPSHOT_ON_CALL, False)
         )
         self.doorbells.configure(options)
+        self.cameras = list(options.get(CONF_CAMERAS) or [])
+        for station_id in self._local_ids():
+            self.send_to_station(station_id, {"event_type": "cameras_updated"})
         self.snapshot_retention_days = max(
             0,
             int(

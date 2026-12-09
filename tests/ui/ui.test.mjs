@@ -12,6 +12,7 @@ const files = new Map([
   ['/mock.js', ['mock.js', 'text/javascript; charset=utf-8']],
   ['/assets/mdi.js', ['node_modules/@mdi/js/mdi.js', 'text/javascript; charset=utf-8']],
   ['/assets/roboto.woff2', ['node_modules/@fontsource-variable/roboto/files/roboto-latin-wght-normal.woff2', 'font/woff2']],
+  ['/assets/camera-poster.png', ['camera-poster.png', 'image/png']],
   ['/chatassistant_card/chatassistant-card.js', [
     '../../custom_components/chatassistant/cards/chatassistant-card.js', 'text/javascript; charset=utf-8',
   ]],
@@ -69,7 +70,7 @@ after(async () => {
   }
 });
 
-async function openMock(page, theme, viewport) {
+async function openMock(page, theme, viewport, scene) {
   page.setDefaultTimeout(5000);
   await page.setViewport(viewport);
   const cdp = await page.createCDPSession();
@@ -85,8 +86,15 @@ async function openMock(page, theme, viewport) {
       }
 
       static now() {
-        return timestamp;
+        return timestamp + (window.uiClockOffset || 0);
       }
+    };
+    const setTimeout = window.setTimeout.bind(window);
+    window.setTimeout = (callback, delay, ...args) => {
+      if (delay === 120000 && new URLSearchParams(location.search).has('cameras')) {
+        window.uiStopCamera = () => callback(...args);
+      }
+      return setTimeout(callback, delay, ...args);
     };
   });
   await page.setRequestInterception(true);
@@ -97,8 +105,13 @@ async function openMock(page, theme, viewport) {
     }
     return request.abort();
   });
-  await page.goto(`${origin}/?theme=${theme}`);
+  const query = scene === 'kameras' ? '&cameras' : scene === 'tuerklingel-dock' ? '&doorbell' : '';
+  await page.goto(`${origin}/?theme=${theme}${query}`);
   await waitForStart(page);
+}
+
+async function waitForCard(page, selector) {
+  await page.waitForFunction((host, target) => document.querySelector(host).shadowRoot.querySelector(target), {}, card, selector);
 }
 
 async function waitForStart(page) {
@@ -183,6 +196,90 @@ const scenarios = [
     await page.waitForSelector(inDock('#ringReject'), { visible: true });
     await shot('klingelkarte');
   }],
+  ['tuerklingel-dock', async (page, shot) => {
+    await page.evaluate(() => window.uiMock.ringDoorbell());
+    await page.waitForSelector(inDock('#dockDoorbell .doorbell-panel'), { visible: true });
+    await page.waitForFunction(() => document.querySelector('chatassistant-dock').shadowRoot
+      .querySelector('.doorbell-poster')?.naturalWidth > 0);
+    assert.equal(await page.$eval(inDock('.doorbell-title'), (el) => el.textContent), 'Haustür');
+    await shot('tuerklingel-dock');
+  }],
+  ['kameras', async (page, shot) => {
+    const doorbell = '[id="cam:demo_front"]';
+    const camera = '[id="cam:demo_yard"]';
+    await page.waitForSelector(inCard(camera), { visible: true });
+    assert.deepEqual(await page.$$eval(inCard('[data-camera-tab]'), (tabs) => tabs.map((tab) => [
+      tab.title, tab.getAttribute('aria-label'), tab.querySelector('ha-icon').getAttribute('icon'),
+      tab.offsetWidth >= 44 && tab.offsetHeight >= 44,
+    ])), [['Haustür', 'Haustür', 'mdi:doorbell-video', true], ['Hof', 'Hof', 'mdi:cctv', true]]);
+
+    await page.click(inCard(doorbell));
+    await page.waitForSelector(inCard('.ca-camera-events li'), { visible: true });
+    assert.deepEqual(await page.$$eval(inCard('.ca-camera-events li span'), (rows) => rows.map((row) => row.textContent)),
+      ['Push an Home Assistant übergeben', 'Angezeigt auf 2 Geräten']);
+    await page.waitForFunction(() => document.querySelector('chatassistant-card').shadowRoot
+      .querySelector('.doorbell-poster')?.naturalWidth > 0);
+    await waitForCard(page, '.doorbell-media[data-phase="poster"] webrtc-camera');
+    await shot('kamera-haustuer');
+    assert.equal(await page.evaluate(() => window.uiMock.cameraCommands[0]?.type), 'chatassistant/camera_prepare');
+
+    await page.evaluate(() => window.uiMock.ringDoorbell());
+    await page.waitForSelector(inCard(`${doorbell}.ca-camera-ringing`));
+    await page.waitForSelector(inDock('#dockDoorbell[hidden]'));
+    await page.click(inCard('#cameraUnlock'));
+    await page.waitForSelector(inCard('.ca-dialog [data-act="cancel"]'), { visible: true });
+    await page.click(inCard('.ca-dialog [data-act="cancel"]'));
+    assert.equal(await page.evaluate(() => window.uiMock.cameraCommands.length), 1);
+
+    const first = await page.$(inCard('.doorbell-player webrtc-camera'));
+    await page.evaluate(() => { window.uiClockOffset = 16000; });
+    await waitForCard(page, '.doorbell-player ha-camera-stream');
+    await page.$eval(inCard('.doorbell-player ha-camera-stream'), (player) => player.dispatchEvent(new Event('load')));
+    await waitForCard(page, '.doorbell-media[data-phase="live"]');
+    assert.ok(await first.evaluate((el) => !el.isConnected && el.closed));
+    await page.click(inCard('#cameraSound'));
+    await waitForCard(page, '#cameraSound[aria-pressed="true"]');
+    await page.evaluate(() => window.uiStopCamera());
+    await page.waitForSelector(inCard('#cameraResume'), { visible: true });
+    await page.waitForSelector(inCard('.doorbell-player ha-camera-stream'), { hidden: true });
+    await page.click(inCard('#cameraResume'));
+    await waitForCard(page, '.doorbell-player webrtc-camera');
+
+    const second = await page.$(inCard('.doorbell-player webrtc-camera'));
+    await page.$eval(inCard(doorbell), (tab) => tab.focus());
+    await page.keyboard.press('ArrowRight');
+    await page.waitForSelector(inCard(`${camera}[aria-selected="true"]`), { visible: true });
+    assert.ok(await second.evaluate((el) => !el.isConnected && el.closed));
+    assert.equal(await page.$eval(card, (el) => el.shadowRoot.activeElement?.id), 'cam:demo_yard');
+    await page.waitForFunction(() => document.querySelector('chatassistant-card').shadowRoot
+      .querySelector('.doorbell-poster')?.naturalWidth > 0);
+    await shot('kamera-hof');
+
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { value: true, configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+      Reflect.deleteProperty(document, 'hidden');
+    });
+    await page.waitForSelector(inCard('#cameraResume'), { visible: true });
+    await page.waitForSelector(inCard('.doorbell-player ha-camera-stream'), { hidden: true });
+    await page.evaluate(() => window.uiMock.updateCameras(['demo_front']));
+    await page.waitForSelector(inCard('#tabStations[aria-selected="true"]'), { visible: true });
+    await page.waitForSelector(inCard(camera), { hidden: true });
+    await page.evaluate(() => window.uiMock.updateCameras(['demo_front', 'demo_yard'], true));
+    await page.waitForSelector(inCard(camera), { visible: true });
+
+    await page.click(inCard('#tabSettings'));
+    const toggle = '[data-camera-setting="demo_yard"]';
+    await page.click(inCard(`${toggle}[aria-checked="true"]`));
+    await page.waitForSelector(inCard(`${toggle}[aria-checked="false"]`), { visible: true });
+    await page.reload();
+    await waitForStart(page);
+    await page.waitForSelector(inCard(doorbell), { visible: true });
+    assert.equal(await page.$(inCard(camera)), null);
+    await page.click(inCard('#tabSettings'));
+    await page.click(inCard(`${toggle}[aria-checked="false"]`));
+    await page.waitForSelector(inCard(camera), { visible: true });
+  }],
   ['chat', async (page, shot) => {
     if (page.viewport().isMobile) await page.click(inCard(peerActions));
     await page.click(inCard(`${peerChat}:enabled`));
@@ -219,7 +316,7 @@ for (const [size, viewport] of Object.entries(viewports)) {
         const pageErrors = [];
         page.on('pageerror', (error) => pageErrors.push(error.message));
 
-        await openMock(page, theme, viewport);
+        await openMock(page, theme, viewport, scene);
         const comparisons = [];
         await run(page, async (view) => {
           const name = `${view}-${size}-${theme}`;

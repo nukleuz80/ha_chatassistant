@@ -1,6 +1,7 @@
 import * as mdi from '/assets/mdi.js';
 
-const darkMode = new URLSearchParams(location.search).get('theme') === 'dark';
+const params = new URLSearchParams(location.search);
+const darkMode = params.get('theme') === 'dark';
 document.documentElement.classList.toggle('dark', darkMode);
 
 customElements.define('ha-icon', class extends HTMLElement {
@@ -36,6 +37,7 @@ const stationId = 'ui_demo_tablet';
 const peerId = 'ui_demo_workshop';
 const peerName = 'Demo-Werkstatt';
 const subscriptions = new Map();
+const cameraCommands = [];
 const receivedChatTexts = new Set();
 const peerCrypto = new CaChatE2ee(peerId);
 const peerPublicKey = await peerCrypto.publicKey();
@@ -54,6 +56,34 @@ const stations = [
   station(peerId, peerName, { public_key: peerPublicKey }),
   station('ui_demo_studio', 'Demo-Atelier', { presence: 'away' }),
 ];
+const doorbell = {
+  id: 'demo_front', kind: 'doorbell', name: 'Haustür', camera_entity: 'camera.demo_front',
+  image_entity: 'image.demo_ring', stream: 'demo_front', has_unlock: true,
+};
+const yard = { id: 'demo_yard', kind: 'camera', name: 'Hof', camera_entity: 'camera.demo_yard' };
+let cameras = params.has('cameras') ? [doorbell, yard] : [];
+let ringCount = 0;
+
+if (params.has('cameras') || params.has('doorbell')) {
+  customElements.define('webrtc-camera', class extends HTMLElement {
+    setConfig(config) { this.config = config; }
+    connectedCallback() {
+      this.video = this.appendChild(document.createElement('video'));
+    }
+    ondisconnect() { this.closed = true; }
+  });
+  customElements.define('partial-panel-resolver', class extends HTMLElement {
+    _getRoutes() {
+      return { routes: { lovelace: { load: () => {
+        window.loadCardHelpers = async () => ({ createCardElement() {
+          customElements.define('ha-camera-stream', class extends HTMLElement {
+            connectedCallback() { this.append(document.createElement('video')); }
+          });
+        } });
+      } } } };
+    }
+  });
+}
 
 async function callWS(message) {
   switch (message.type) {
@@ -68,6 +98,17 @@ async function callWS(message) {
       };
     case 'chatassistant/chat_keys':
       return { keys: { [peerId]: peerPublicKey } };
+    case 'chatassistant/cameras':
+      return { cameras };
+    case 'chatassistant/camera_history':
+      return { events: [
+        { timestamp: Date.UTC(2026, 0, 15, 8, 24) / 1000, action: 'push', result: 'sent' },
+        { timestamp: Date.UTC(2026, 0, 15, 8, 24) / 1000, action: 'ring', stations: 2 },
+      ] };
+    case 'chatassistant/camera_prepare':
+    case 'chatassistant/camera_unlock':
+      cameraCommands.push(message);
+      return {};
     case 'chatassistant/chat_message':
       if (message.direct && message.target_id === peerId && message.encrypted) {
         const { payload } = await peerCrypto.open(message.encrypted, peerId);
@@ -105,6 +146,11 @@ const hass = {
     },
   }),
 };
+if (params.has('cameras') || params.has('doorbell')) {
+  for (const entity of [doorbell.camera_entity, doorbell.image_entity, yard.camera_entity]) {
+    hass.states[entity] = { state: 'idle', attributes: { entity_picture: '/assets/camera-poster.png' } };
+  }
+}
 
 const eventSubscription = 'chatassistant/subscribe_events';
 function emit(event) {
@@ -126,6 +172,23 @@ window.uiMock = {
   },
   hasReceivedChat(text) {
     return receivedChatTexts.has(text);
+  },
+  cameraCommands,
+  updateCameras(ids, reconnect = false) {
+    cameras = [doorbell, yard].filter((item) => ids.includes(item.id));
+    if (reconnect) hass.connection.dispatchEvent(new Event('ready'));
+    else emit({ event_type: 'cameras_updated' });
+  },
+  ringDoorbell() {
+    emit({
+      ...doorbell,
+      title: doorbell.name,
+      event_type: 'doorbell_incoming',
+      event_id: `demo_front:ring-${++ringCount}`,
+      profile_id: doorbell.id,
+      timeout_seconds: 45,
+      unlock_script: 'script.demo_unlock',
+    });
   },
   ring() {
     // Simulate leaving the ChatAssistant dashboard before the incoming call.
