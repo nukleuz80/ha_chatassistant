@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.0] - 2026-12-09
+
+### 📹 Kamera-Reiter mit Livebild
+- Jede Türklingel und jede Kamera bekommt oben einen eigenen Reiter mit Kamerasymbol. Beim Öffnen erscheint sofort das letzte Bild, danach das Livebild wie im Klingel-Overlay.
+- Neuer Optionsschritt **„Kameras“**: weitere Kameras (mit optionalem go2rtc-Stream und Namen) hinzufügen – der Reiter erscheint sofort.
+- Bei Klingeln: **Tür öffnen** und die letzten Klingel-Ereignisse direkt im Reiter; Vollbild und Ton an/aus für alle Kameras.
+- Akku-Schutz: Livebild stoppt nach 2 Minuten („Weiter ansehen“) und sofort beim Reiterwechsel; die Kamera wird höchstens alle 30 s geweckt.
+- Kamera-Reiter lassen sich pro Gerät in den Karten-Einstellungen ausblenden.
+
+---
+
 ## [2.64.1] - 2026-12-09
 
 ### 🔔 Klingeln nachvollziehbar

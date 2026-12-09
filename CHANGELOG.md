@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.0] - 2026-12-09
+
+### 📹 Camera tabs with live view
+- Every doorbell and camera gets its own tab with a camera icon. Opening it shows the last picture at once, then the live view just like the doorbell overlay.
+- New options step **"Cameras"**: add more cameras (optional go2rtc stream and name) – the tab appears right away.
+- Doorbells: **open door** and the latest ring events right in the tab; fullscreen and sound on/off for all cameras.
+- Battery protection: live view stops after 2 minutes ("Keep watching") and immediately on tab change; the camera is woken at most every 30 s.
+- Camera tabs can be hidden per device in the card settings.
+
+---
+
 ## [2.64.1] - 2026-12-09
 
 ### 🔔 Traceable rings
