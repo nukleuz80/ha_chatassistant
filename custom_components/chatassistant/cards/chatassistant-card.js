@@ -18044,6 +18044,12 @@ class ChatAssistantMessenger extends HTMLElement {
     return this._only ? this._modules.filter((m) => m.key === this._only) : this._modules;
   }
 
+  _supports(capability) {
+    const capabilities = this._modules.find((m) => m.key === this._open?.module)?.capabilities;
+    // Older backends omit capabilities and keep the previous controls.
+    return !Array.isArray(capabilities) || capabilities.includes(capability);
+  }
+
   set hass(hass) {
     caSetLang(hass);
     const first = !this._hass;
@@ -18159,9 +18165,14 @@ class ChatAssistantMessenger extends HTMLElement {
     }
     if (event.type === 'status') {
       const idx = this._modules.findIndex((m) => m.key === event.key);
-      const mod = { key: event.key, name: event.name, status: event.status, error: event.error, new_chat: !!event.new_chat };
+      const mod = {
+        key: event.key, name: event.name, status: event.status, error: event.error,
+        new_chat: !!event.new_chat,
+        capabilities: event.capabilities ?? this._modules[idx]?.capabilities,
+      };
       if (idx >= 0) this._modules[idx] = mod; else this._modules.push(mod);
       if (mod.status === 'pairing' && this._qrTimer) this._fetchQr();
+      if (this._open?.module === mod.key) this._renderComposer();
       this._loadChats();
       return;
     }
@@ -18597,7 +18608,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   async _upload(file, { caption = '', voice = false } = {}) {
     const chat = this._open;
-    if (!chat || !file) return false;
+    if (!chat || !file || !this._supports(voice ? 'voice_send' : 'media_send')) return false;
     if (file.size > CA_MSG_UPLOAD_MAX) {
       this._toast(caT('Die Datei ist zu groß (höchstens 15 MB).'));
       return false;
@@ -18660,6 +18671,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _setAttach(file) {
+    if (file && !this._supports('media_send')) return;
     if (this._attachUrl) { URL.revokeObjectURL(this._attachUrl); this._attachUrl = null; }
     this._attach = file || null;
     const bar = this.shadowRoot.querySelector('.attach-bar');
@@ -18691,12 +18703,14 @@ class ChatAssistantMessenger extends HTMLElement {
     const recording = !readOnly && !!this._rec;
     recBar.hidden = !recording;
     composer.classList.toggle('recording', recording);
-    const mic = !this._attach && !(input.value || '').trim() && this._canRecord();
+    const mic = !this._attach && !(input.value || '').trim() && this._supports('voice_send') && this._canRecord();
     send.dataset.mode = mic ? 'mic' : 'send';
     send.innerHTML = this._sending ? '…' : `<ha-icon icon="mdi:${mic ? 'microphone' : 'send'}"></ha-icon>`;
     send.setAttribute('aria-label', mic ? caT('Sprachnachricht aufnehmen') : caT('Senden'));
     send.disabled = this._sending || readOnly;
-    root.querySelector('.attach').disabled = this._sending || readOnly;
+    const attach = root.querySelector('.attach');
+    attach.hidden = !this._supports('media_send');
+    attach.disabled = this._sending || readOnly;
     const sched = root.querySelector('.schedule');
     if (sched) sched.hidden = readOnly || recording || !!this._attach || !(input.value || '').trim();
     if (sched && sched.hidden && this._schedPop) this._closeSchedPop();
@@ -18818,7 +18832,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   async _startRec() {
-    if (this._rec || this._sending || !this._open) return;
+    if (this._rec || this._sending || !this._open || !this._supports('voice_send')) return;
     if (!this._canRecord()) { this._toast(caT('Aufnehmen wird von diesem Browser nicht unterstützt.')); return; }
     let stream;
     try {
@@ -19590,6 +19604,7 @@ class ChatAssistantMessenger extends HTMLElement {
         .rec-bar .rec-send { width: 44px; height: 44px; border: none; border-radius: 50%; background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff); font-size: var(--ca-fs-lg); cursor: pointer; }
         .composer.recording { display: none !important; }
         .composer .attach { flex: none; }
+        .composer .attach[hidden] { display: none; }
         .to-latest { position: absolute; right: 14px; bottom: 76px; z-index: 2; padding: 8px 14px; border: none; border-radius: var(--ca-r-lg); cursor: pointer;
           background: var(--card-background-color, #2a2a2a); color: var(--primary-text-color); box-shadow: 0 2px 6px rgba(0,0,0,.3); font: inherit; font-size: var(--ca-fs-sm); }
         .to-latest.new::after { content: ' •'; color: var(--ca-primary-text, var(--primary-color)); font-weight: 700; }
@@ -19851,6 +19866,7 @@ class ChatAssistantMessenger extends HTMLElement {
       if (file) this._setAttach(file);
     });
     input.addEventListener('paste', (ev) => {
+      if (!this._supports('media_send')) return;
       const file = Array.from((ev.clipboardData && ev.clipboardData.files) || []).find((f) => f.type.startsWith('image/'));
       if (file) { ev.preventDefault(); this._setAttach(file); }
     });

@@ -105,8 +105,8 @@ async function openMock(page, theme, viewport, scene) {
     }
     return request.abort();
   });
-  const query = scene === 'kameras' ? '&cameras' : scene === 'tuerklingel-dock' ? '&doorbell' : '';
-  await page.goto(`${origin}/?theme=${theme}${query}`);
+  const sceneQuery = { kameras: '&cameras', 'tuerklingel-dock': '&doorbell', messenger: '&messengers' };
+  await page.goto(`${origin}/?theme=${theme}${sceneQuery[scene] || ''}`);
   await waitForStart(page);
 }
 
@@ -383,6 +383,24 @@ const scenarios = [
     await shot('chat');
   }],
 ];
+
+test('Messenger blendet das Mikrofon ohne voice_send aus', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.desktop, 'messenger');
+  const inMessenger = (selector) => inCard(`chatassistant-messenger >>> ${selector}`);
+
+  await page.click(inCard('#tabChat_discord'));
+  await page.click(inMessenger('.chat[data-module="discord"]'));
+  await page.waitForSelector(inMessenger('.send[data-mode="send"]'), { visible: true });
+  assert.equal(await page.$(inMessenger('.send[data-mode="mic"]')), null);
+  await page.waitForSelector(inMessenger('.attach'), { visible: true });
+
+  await page.click(inCard('#tabChat_telegram'));
+  await page.click(inMessenger('.chat[data-module="telegram"]'));
+  await page.waitForSelector(inMessenger('.send[data-mode="mic"]'), { visible: true });
+});
 
 for (const [size, viewport] of Object.entries(viewports)) {
   for (const theme of themes) {

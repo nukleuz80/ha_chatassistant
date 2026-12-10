@@ -384,6 +384,7 @@ class MatrixModule(MessengerModule):
 
     key = KEY
     name = "Matrix"
+    capabilities = frozenset({"media_send", "read_receipts", "voice_send"})
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, session: dict[str, Any]) -> None:
         """Initialize the module."""

@@ -214,6 +214,7 @@ class WahaWhatsAppModule(MessengerModule):
 
     key = KEY
     name = "WhatsApp"
+    capabilities = frozenset({"media_send", "read_receipts", "voice_send"})
 
     def __init__(
         self,

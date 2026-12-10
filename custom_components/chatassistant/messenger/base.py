@@ -4,7 +4,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 import re
-from typing import Any
+from typing import Any, ClassVar, Literal
 
 STATUS_STARTING = "starting"
 STATUS_PAIRING = "pairing"
@@ -12,6 +12,19 @@ STATUS_CONNECTED = "connected"
 STATUS_UNAUTHORIZED = "unauthorized"
 STATUS_ERROR = "error"
 STATUS_STOPPED = "stopped"
+
+MessengerCapability = Literal[
+    "reactions",
+    "edit",
+    "delete_all",
+    "typing",
+    "read_receipts",
+    "polls",
+    "location",
+    "forward",
+    "media_send",
+    "voice_send",
+]
 
 
 # Shared media view of a chat (v2.21.0), like "Media, links and docs" in WhatsApp
@@ -171,6 +184,7 @@ class MessengerModule(ABC):
 
     key: str
     name: str
+    capabilities: ClassVar[frozenset[MessengerCapability]] = frozenset()
 
     def __init__(self) -> None:
         """Initialize the module state."""
@@ -185,6 +199,7 @@ class MessengerModule(ABC):
             "status": self.status,
             "error": self.error,
             "new_chat": self.can_new_chat and self.status == STATUS_CONNECTED,
+            "capabilities": sorted(self.capabilities),
         }
 
     async def async_unread_count(self, chat_id: str) -> int | None:

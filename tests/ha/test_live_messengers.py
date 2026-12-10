@@ -17,13 +17,17 @@ from unittest.mock import patch
 
 from aiohttp import web
 from aiohttp.test_utils import TestServer
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.chatassistant.messenger import MessengerHub
 from custom_components.chatassistant.messenger.base import (
     MessageMedia,
     MessengerMessage,
+    MessengerModule,
 )
+from custom_components.chatassistant.messenger.discord import DiscordModule
+from custom_components.chatassistant.messenger.matrix import MatrixModule
 from custom_components.chatassistant.messenger.signal_cli import SignalModule
 from custom_components.chatassistant.messenger.telegram_user import TelegramUserModule
 from custom_components.chatassistant.messenger.whatsapp_waha import WahaWhatsAppModule
@@ -31,6 +35,23 @@ from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
 NOW = 1764680000
+
+
+@pytest.mark.parametrize(
+    ("module", "expected"),
+    [
+        (DiscordModule, {"media_send"}),
+        (MatrixModule, {"media_send", "read_receipts", "voice_send"}),
+        (SignalModule, {"media_send", "read_receipts", "voice_send"}),
+        (TelegramUserModule, {"media_send", "read_receipts", "voice_send"}),
+        (WahaWhatsAppModule, {"media_send", "read_receipts", "voice_send"}),
+    ],
+)
+def test_module_capabilities(
+    module: type[MessengerModule], expected: set[str]
+) -> None:
+    assert isinstance(module.capabilities, frozenset)
+    assert module.capabilities == expected
 
 
 def test_message_model_to_dict() -> None:
@@ -280,6 +301,9 @@ async def test_whatsapp_and_signal(hass: HomeAssistant, hass_ws_client: Any) -> 
         modules = {m["key"]: m for m in (await ws.receive_json())["result"]}
         assert modules["whatsapp"]["status"] == "connected", modules
         assert modules["signal"]["status"] == "connected", modules
+        expected_capabilities = ["media_send", "read_receipts", "voice_send"]
+        assert modules["whatsapp"]["capabilities"] == expected_capabilities
+        assert modules["signal"]["capabilities"] == expected_capabilities
         assert ("ws", {"session": "default", "x-api-key": "geheim"}) == (
             waha_log[0][0],
             {k: v for k, v in waha_log[0][1].items() if k in ("session", "x-api-key")},
@@ -288,6 +312,10 @@ async def test_whatsapp_and_signal(hass: HomeAssistant, hass_ws_client: Any) -> 
         await ws.send_json({"id": 2, "type": "chatassistant/messenger/chats"})
         chats = (await ws.receive_json())["result"]
         assert chats["errors"] == {}, chats
+        assert chats["capabilities"] == {
+            "signal": expected_capabilities,
+            "whatsapp": expected_capabilities,
+        }
         by_id = {c["id"]: c for c in chats["chats"]}
         assert by_id["4915112345678@c.us"]["name"] == "Oma"
         assert by_id["4915112345678@c.us"]["unread"] == 2

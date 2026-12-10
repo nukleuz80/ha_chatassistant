@@ -240,6 +240,7 @@ class SignalModule(MessengerModule):
 
     key = KEY
     name = "Signal"
+    capabilities = frozenset({"media_send", "read_receipts", "voice_send"})
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, url: str, number: str) -> None:
         """Initialize the module."""

@@ -259,6 +259,7 @@ class TelegramUserModule(MessengerModule):
 
     key = KEY
     name = "Telegram"
+    capabilities = frozenset({"media_send", "read_receipts", "voice_send"})
 
     def __init__(
         self,

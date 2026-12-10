@@ -250,6 +250,7 @@ class DiscordModule(MessengerModule):
 
     key = KEY
     name = "Discord"
+    capabilities = frozenset({"media_send"})
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, session: dict[str, Any]) -> None:
         """Initialize the module."""
