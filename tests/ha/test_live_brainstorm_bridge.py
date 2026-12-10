@@ -10,12 +10,17 @@ from __future__ import annotations
 
 import json
 from typing import Any
+from unittest.mock import AsyncMock
 
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from test_live_transcripts import DOMAIN, _card
+from test_live_weekly_review import _ReviewAgent
 
+from homeassistant.components import conversation
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.intent import IntentResponse
 from homeassistant.setup import async_setup_component
 
 CATS = ["Inbox", "Einkauf", "Haus & Garten", "Familie"]
@@ -35,7 +40,9 @@ ANSWER = json.dumps(
 )
 
 
-async def test_brainstorm_bridge(hass: HomeAssistant, hass_ws_client: Any) -> None:
+async def test_brainstorm_bridge(
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
     added: list[dict[str, Any]] = []
     prompts: list[str] = []
     answer = {"text": f"Hier ist die Liste:\n```json\n{ANSWER}\n```"}
@@ -51,6 +58,24 @@ async def test_brainstorm_bridge(hass: HomeAssistant, hass_ws_client: Any) -> No
         return {"response": {"response_type": "action_done",
                              "speech": {"plain": {"speech": answer["text"]}}}}
 
+    async def transcript_agent(
+        request: conversation.ConversationInput,
+    ) -> conversation.ConversationResult:
+        prompts.append(request.text)
+        response = IntentResponse(language="de")
+        response.async_set_speech(answer["text"])
+        return conversation.ConversationResult(response=response)
+
+    assert await async_setup_component(hass, "http", {})
+    assert await async_setup_component(hass, "homeassistant", {})
+    assert await async_setup_component(hass, "conversation", {})
+    monkeypatch.setattr(
+        _ReviewAgent._async_handle_message,
+        "__module__",
+        "homeassistant.components.ollama.conversation",
+    )
+    agent = _ReviewAgent(AsyncMock(side_effect=transcript_agent))
+    monkeypatch.setattr(conversation, "async_get_agent", lambda *_: agent)
     hass.services.async_register("brainstorm", "add_idea", add_idea)
     hass.services.async_register("brainstorm", "get_ideas", get_ideas, supports_response=SupportsResponse.ONLY)
     hass.services.async_register("conversation", "process", fake_agent, supports_response=SupportsResponse.ONLY)
@@ -59,7 +84,6 @@ async def test_brainstorm_bridge(hass: HomeAssistant, hass_ws_client: Any) -> No
     hass.states.async_set(ov.entity_id, "3", {"categories": CATS})
     hass.states.async_set("person.lenja", "home", {"friendly_name": "Lenja"})
     hass.states.async_set("person.jonathan", "home", {"friendly_name": "Jonathan"})
-    assert await async_setup_component(hass, "http", {})
     entry = MockConfigEntry(
         domain=DOMAIN, data={},
         options={"ai_summary": False, "conversation_agent": "conversation.claude",

@@ -1,19 +1,206 @@
 """Call transcript files for ChatAssistant (blocking helpers, run in executor)."""
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime
 import logging
 from pathlib import Path
 import re
 import secrets
 import time
-from typing import Any
+from typing import Any, TypeGuard
+from uuid import uuid4
 
-from homeassistant.core import HomeAssistant
+from homeassistant.components import conversation
+from homeassistant.const import CONF_LLM_HASS_API
+from homeassistant.core import Context, HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
+from homeassistant.helpers import llm
 
-from .const import TRANSCRIPT_DIR, TRANSCRIPT_FILENAME_RE, TRANSCRIPT_MAX_FILES
+from .const import DOMAIN, TRANSCRIPT_DIR, TRANSCRIPT_FILENAME_RE, TRANSCRIPT_MAX_FILES
 
 _LOGGER = logging.getLogger(__name__)
+
+BUILTIN_AGENTS = ("", "homeassistant", "conversation.home_assistant")
+# These HA providers route device access through ChatLog's LLM API.
+_ANALYSIS_PROVIDERS = frozenset(
+    {
+        "anthropic",
+        "google_generative_ai_conversation",
+        "litellm",
+        "llama_cpp",
+        "ollama",
+        "open_router",
+        "openai_conversation",
+        "ovhcloud_ai_endpoints",
+    }
+)
+_PRIVATE_ANALYSIS: ContextVar[bool] = ContextVar("private_analysis", default=False)
+
+
+@callback
+def get_transcript_agent(hass: HomeAssistant, agent_id: str) -> object | None:
+    """Look up an agent when the HA conversation component is loaded."""
+    if agent_id in BUILTIN_AGENTS or conversation.DOMAIN not in hass.config.components:
+        return None
+    return conversation.async_get_agent(hass, agent_id)
+
+
+@callback
+def transcript_agent_supported(
+    agent: object,
+) -> TypeGuard[conversation.ConversationEntity]:
+    """Check whether HA can run the provider with a private tool-free chat log."""
+    if not isinstance(agent, conversation.ConversationEntity):
+        return False
+    handler = agent._async_handle_message
+    module = handler.__module__.split(".")
+    can_control_devices = (
+        agent.supported_features & conversation.ConversationEntityFeature.CONTROL
+    )
+    supported = (
+        len(module) == 4
+        and module[:2] == ["homeassistant", "components"]
+        and module[2] in _ANALYSIS_PROVIDERS
+        and module[3] == "conversation"
+        and not can_control_devices
+    )
+    if not supported:
+        return False
+    if module[2] == "ollama" and (entry := getattr(agent, "entry", None)):
+        # Ollama also accepts the API setting at entry level, whereas
+        # ConversationEntityFeature.CONTROL only reflects the subentry.
+        subentry = agent.subentry  # type: ignore[attr-defined]
+        return not subentry.data.get(CONF_LLM_HASS_API, entry.data.get(CONF_LLM_HASS_API))
+    return True
+
+
+class _TranscriptToolsRequested(Exception):
+    """The provider requested a Home Assistant LLM API."""
+
+
+class _TranscriptChatLog(conversation.ChatLog):
+    """Keep the transcript out of shared HA conversation sessions."""
+
+    def as_dict(self) -> dict[str, Any]:
+        """Expose metadata only to conversation log subscribers."""
+        return {**super().as_dict(), "content": []}
+
+    def async_trace(self, agent_details: dict[str, Any]) -> None:
+        """Keep the transcript out of any active HA conversation trace."""
+
+    async def async_provide_llm_data(
+        self,
+        llm_context: llm.LLMContext,
+        user_llm_hass_api: str | list[str] | llm.API | None = None,
+        user_llm_prompt: str | None = None,
+        user_extra_system_prompt: str | None = None,
+    ) -> None:
+        """Validate the live configuration before the provider runs inference."""
+        if user_llm_hass_api:
+            raise _TranscriptToolsRequested
+        await super().async_provide_llm_data(
+            llm_context,
+            user_llm_prompt=user_llm_prompt,
+            user_extra_system_prompt=user_extra_system_prompt,
+        )
+
+
+@contextmanager
+def _private_analysis_logs() -> Iterator[None]:
+    """Suppress provider and HA payload logging for this task and its children."""
+    # HA and provider SDKs may log payloads through root or dedicated handlers.
+    # The task context leaves unrelated HA conversations visible.
+    def allow_log(_: logging.LogRecord) -> bool:
+        return not _PRIVATE_ANALYSIS.get()
+
+    root = logging.getLogger()
+    handlers = set(root.handlers)
+    for logger in root.manager.loggerDict.copy().values():
+        if isinstance(logger, logging.Logger):
+            handlers.update(logger.handlers)
+    if logging.lastResort is not None:
+        handlers.add(logging.lastResort)
+    for handler in handlers:
+        handler.addFilter(allow_log)
+    token = _PRIVATE_ANALYSIS.set(True)
+    try:
+        yield
+    finally:
+        _PRIVATE_ANALYSIS.reset(token)
+        for handler in handlers:
+            handler.removeFilter(allow_log)
+
+
+async def async_analyze_transcript(
+    hass: HomeAssistant,
+    agent_id: str,
+    text: str,
+    context: Context,
+    *,
+    failure_key: str = "ai_analysis_failed",
+    require_answer: bool = False,
+    extra_system_prompt: str | None = None,
+) -> str:
+    """Send text to an eligible agent and expose only local, translated errors."""
+    if agent_id in BUILTIN_AGENTS:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="ai_agent_builtin"
+        )
+    agent = get_transcript_agent(hass, agent_id)
+    if agent is None:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="ai_agent_missing",
+            translation_placeholders={"agent": agent_id},
+        )
+    if not transcript_agent_supported(agent):
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="ai_agent_unsafe"
+        )
+
+    request = conversation.ConversationInput(
+        text=text,
+        context=context,
+        conversation_id=None,
+        device_id=None,
+        satellite_id=None,
+        language=hass.config.language,
+        agent_id=agent_id,
+        extra_system_prompt=extra_system_prompt,
+    )
+    chat_log = _TranscriptChatLog(
+        hass,
+        uuid4().hex,
+        content=[conversation.SystemContent(""), conversation.UserContent(text)],
+    )
+    try:
+        with _private_analysis_logs():
+            result = await agent._async_handle_message(request, chat_log)
+            response = result.response.as_dict()
+    except _TranscriptToolsRequested:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="ai_agent_unsafe"
+        ) from None
+    except Exception:  # noqa: BLE001 - provider errors can contain private text
+        response = {"response_type": "error"}
+
+    if response.get("response_type") == "error":
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key=failure_key,
+            translation_placeholders={"agent": agent.name or agent_id},
+        )
+    answer = response.get("speech", {}).get("plain", {}).get("speech", "")
+    if require_answer and not answer.strip():
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="ai_agent_empty",
+            translation_placeholders={"agent": agent.name or agent_id},
+        )
+    return answer
 
 
 def transcript_dir(hass: HomeAssistant) -> Path:
@@ -59,8 +246,8 @@ def save_transcript(hass: HomeAssistant, text: str) -> str:
     for old in files[:-TRANSCRIPT_MAX_FILES]:
         try:
             old.unlink()
-        except OSError as err:
-            _LOGGER.warning("Could not prune transcript %s: %s", old, err)
+        except OSError:
+            _LOGGER.warning("Could not prune a transcript file")
     return filename
 
 
@@ -79,8 +266,8 @@ def delete_transcript(hass: HomeAssistant, filename: str) -> bool:
         return False
     try:
         path.unlink()
-    except OSError as err:
-        _LOGGER.warning("Could not delete transcript %s: %s", path, err)
+    except OSError:
+        _LOGGER.warning("Could not delete transcript %s", filename)
         return False
     return True
 
@@ -103,15 +290,15 @@ def prune_transcripts(
                     path.unlink()
                     removed.append(path.name)
                     continue
-            except OSError as err:
-                _LOGGER.warning("Could not prune transcript %s: %s", path.name, err)
+            except OSError:
+                _LOGGER.warning("Could not prune a transcript file")
         kept.append(path)
     for old in kept[:-TRANSCRIPT_MAX_FILES]:
         try:
             old.unlink()
             removed.append(old.name)
-        except OSError as err:
-            _LOGGER.warning("Could not prune transcript %s: %s", old.name, err)
+        except OSError:
+            _LOGGER.warning("Could not prune a transcript file")
     return removed
 
 
@@ -125,6 +312,6 @@ def clear_transcripts(hass: HomeAssistant) -> int:
         try:
             path.unlink()
             removed += 1
-        except OSError as err:
-            _LOGGER.warning("Could not delete transcript %s: %s", path.name, err)
+        except OSError:
+            _LOGGER.warning("Could not delete a transcript file")
     return removed

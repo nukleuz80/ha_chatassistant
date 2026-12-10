@@ -15,7 +15,7 @@ from typing import Any
 
 from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components import websocket_api
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Context, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -155,6 +155,7 @@ from .snapshots import clear_snapshots, prune_snapshots
 from .telephony import PhoneManager
 from .transcript_index import PREVIEW_LINES, TranscriptIndex
 from .transcripts import (
+    async_analyze_transcript,
     clear_transcripts,
     format_transcript,
     prune_transcripts,
@@ -341,7 +342,6 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         # Landline through the Asterisk app (v2.32.0)
         self.phone = PhoneManager(hass, self)
         self.call_log.stations_lookup = self.get_station
-        self._warned_builtin_agent = False
         self.save_transcripts: bool = True
         # Everyone who took part in a conference, to hand them its transcript
         self._conference_members: dict[str, set[str]] = {}
@@ -820,55 +820,22 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             if "{transcript}" in self.ai_prompt
             else f"{self.ai_prompt}\n\n{transcript}"
         )
-        if self.conversation_agent in (
-            "",
-            "homeassistant",
-            "conversation.home_assistant",
-        ):
-            # The built-in agent only knows device commands and answers
-            # "Kein Bereich mit dem Namen …"; better no summary than that
-            if not self._warned_builtin_agent:
-                self._warned_builtin_agent = True
-                _LOGGER.warning(
-                    "AI call summaries need an AI conversation agent; the built-in "
-                    "Home Assistant agent is selected. Choose one under ChatAssistant "
-                    "→ Configure → AI"
-                )
-            return None
-        service_data: dict[str, Any] = {
-            "text": prompt,
-            "agent_id": self.conversation_agent,
-        }
-
         try:
-            res = await self.hass.services.async_call(
-                "conversation",
-                "process",
-                service_data,
-                blocking=True,
-                return_response=True,
+            summary = await async_analyze_transcript(
+                self.hass, self.conversation_agent, prompt, Context()
             )
-            summary = ""
-            if isinstance(res, dict):
-                response_block = res.get("response", {})
-                speech_block = response_block.get("speech", {})
-                plain_block = speech_block.get("plain", {})
-                summary = plain_block.get("speech", "")
-
             if summary and not summary.startswith("Sorry, I had a problem"):
-                _LOGGER.debug("AI call summary generated for %s", caller_name)
+                _LOGGER.debug("AI call summary generated (%d characters)", len(summary))
                 self.last_call_summary = {
                     "summary": summary,
                     "caller": caller_name,
                     "timestamp": time.time(),
-                    "transcript": transcript,
                     "agent_used": self.conversation_agent or "default",
                 }
                 async_dispatcher_send(self.hass, SIGNAL_SUMMARY_UPDATED)
 
-                # Fire bus event for automations. The recorder stores events, so
-                # the transcript stays out; it is in the sensor's unrecorded
-                # attribute "transcript"
+                # Only publish the generated result. The source stays with the
+                # transcript, outside the event and sensor state.
                 self.hass.bus.async_fire(
                     f"{DOMAIN}_ai_summary_ready",
                     {
@@ -919,8 +886,12 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     )
 
                 return summary
-        except Exception as err:
-            _LOGGER.warning("Could not generate AI call summary: %s", err)
+        except HomeAssistantError as err:
+            _LOGGER.warning(
+                "Could not generate AI call summary (%s)", err.translation_key
+            )
+        except Exception:  # noqa: BLE001 - outgoing text may be present in exceptions
+            _LOGGER.warning("Could not publish AI call summary")
         return None
 
     def _partner_polling(self) -> bool:
@@ -2262,25 +2233,6 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         key = self._transcript_key(station_id, station.current_peer_id or "all")
         return [dict(entry) for entry in self._session_transcripts.get(key, [])]
 
-    def _agent_name(self, agent_id: str) -> str:
-        """Display name of a conversation agent; raises if it is gone (D5)."""
-        if "conversation" not in self.hass.config.components:
-            # Nothing to look up; the service call below reports the problem
-            return agent_id
-        from homeassistant.components import conversation
-
-        try:
-            info = conversation.async_get_agent_info(self.hass, agent_id)
-        except HomeAssistantError:
-            info = None
-        if info is None:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="ai_agent_missing",
-                translation_placeholders={"agent": agent_id},
-            )
-        return info.name
-
     async def async_process_transcript(
         self, transcript: str, action: str, prompt: str = "", agent_id: str = ""
     ) -> str:
@@ -2296,47 +2248,17 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 raise HomeAssistantError(translation_domain=DOMAIN, translation_key="prompt_missing")
         else:
             task = TRANSCRIPT_ACTIONS[action]
-        service_data: dict[str, Any] = {
-            "text": (
-                f"{task}\n\nAntworte nur mit dem Ergebnis, ohne Rückfragen."
-                f"\n\nGesprächsprotokoll:\n{transcript}"
-            )
-        }
-        agent = agent_id.strip() or self.conversation_agent
-        if agent in ("", "homeassistant", "conversation.home_assistant"):
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="ai_agent_builtin"
-            )
-        name = self._agent_name(agent)
-        service_data["agent_id"] = agent
-        try:
-            res = await self.hass.services.async_call(
-                "conversation",
-                "process",
-                service_data,
-                blocking=True,
-                return_response=True,
-            )
-        except HomeAssistantError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="ai_agent_failed",
-                translation_placeholders={"agent": name, "detail": str(err)[:300]},
-            ) from err
-        response = res.get("response", {}) if isinstance(res, dict) else {}
-        answer = str(response.get("speech", {}).get("plain", {}).get("speech", ""))
-        if response.get("response_type") == "error":
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="ai_agent_failed",
-                translation_placeholders={"agent": name, "detail": answer[:300]},
-            )
-        if not answer.strip():
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="ai_agent_empty",
-                translation_placeholders={"agent": name},
-            )
+        text = (
+            f"{task}\n\nAntworte nur mit dem Ergebnis, ohne Rückfragen."
+            f"\n\nGesprächsprotokoll:\n{transcript}"
+        )
+        answer = await async_analyze_transcript(
+            self.hass,
+            agent_id.strip() or self.conversation_agent,
+            text,
+            Context(),
+            require_answer=True,
+        )
         return answer.strip()
 
     async def async_brainstorm_extract(

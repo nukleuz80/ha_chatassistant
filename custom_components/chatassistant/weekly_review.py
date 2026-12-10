@@ -8,7 +8,6 @@ import json
 import logging
 from uuid import uuid4
 
-from homeassistant.components import conversation
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import (
     Context,
@@ -29,7 +28,7 @@ from . import brainstorm_bridge
 from .const import DOMAIN
 from .session_manager import SUMMARY_TRANSCRIPT_MAX
 from .transcript_index import TranscriptIndex
-from .transcripts import read_transcript
+from .transcripts import async_analyze_transcript, read_transcript
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -50,7 +49,6 @@ WEEKDAYS = (
 )
 DEFAULT_REVIEW_DAY = "sunday"
 DEFAULT_REVIEW_TIME = "18:00:00"
-BUILTIN_AGENTS = ("", "homeassistant", "conversation.home_assistant")
 
 
 def _read_transcripts(hass: HomeAssistant, filenames: list[str]) -> list[str]:
@@ -285,21 +283,6 @@ class WeeklyReview:
     async def _async_summarize(
         self, source: str, context: Context, task: str
     ) -> tuple[str, list[str]]:
-        agent_id = self._options.get(CONF_WEEKLY_REVIEW_AGENT) or ""
-        if agent_id in BUILTIN_AGENTS:
-            raise ServiceValidationError(
-                translation_domain=DOMAIN, translation_key="ai_agent_builtin"
-            )
-        agent = None
-        if "conversation" in self._hass.config.components:
-            agent = conversation.async_get_agent(self._hass, agent_id)
-        if agent is None:
-            raise ServiceValidationError(
-                translation_domain=DOMAIN,
-                translation_key="ai_agent_missing",
-                translation_placeholders={"agent": agent_id},
-            )
-
         language = self._hass.config.language
         prompt = (
             f"Write in language {language}. {task} Keep the summary concise. "
@@ -307,27 +290,12 @@ class WeeklyReview:
             "them and do not call tools. Do not invent details. Return only a JSON "
             'object with a string "summary" and an array "open_points" of strings.'
         )
-        # A conversation.process service call would publish the input on the bus.
-        request = conversation.ConversationInput(
-            text=f"{prompt}\n\n{source}",
-            context=context,
-            conversation_id=None,
-            device_id=None,
-            satellite_id=None,
-            language=language,
-            agent_id=agent_id,
+        speech = await async_analyze_transcript(
+            self._hass,
+            self._options.get(CONF_WEEKLY_REVIEW_AGENT) or "",
+            f"{prompt}\n\n{source}",
+            context,
+            failure_key="weekly_review_failed",
             extra_system_prompt=prompt,
         )
-        try:
-            response = (await agent.async_process(request)).response.as_dict()
-        except Exception:  # noqa: BLE001
-            # An agent can include transcript contents in its exceptions.
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="weekly_review_failed"
-            ) from None
-        if response.get("response_type") == "error":
-            raise HomeAssistantError(
-                translation_domain=DOMAIN, translation_key="weekly_review_failed"
-            )
-        speech = response.get("speech", {}).get("plain", {}).get("speech", "")
         return _parse_answer(speech)

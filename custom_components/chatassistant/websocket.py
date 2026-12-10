@@ -1443,8 +1443,8 @@ async def ws_transcript_get(
         return
     try:
         text = await hass.async_add_executor_job(read_transcript, hass, filename)
-    except (OSError, UnicodeDecodeError) as err:
-        _LOGGER.warning("Could not read transcript %s: %s", filename, err)
+    except (OSError, UnicodeDecodeError):
+        _LOGGER.warning("Could not read transcript %s", filename)
         text = None
     if text is None:
         connection.send_error(msg["id"], "not_found", "Transcript not found")
@@ -1778,8 +1778,8 @@ async def ws_transcript_process(
             return
         try:
             text = await hass.async_add_executor_job(read_transcript, hass, filename)
-        except (OSError, UnicodeDecodeError) as err:
-            _LOGGER.warning("Could not read transcript %s: %s", filename, err)
+        except (OSError, UnicodeDecodeError):
+            _LOGGER.warning("Could not read transcript %s", filename)
             text = None
         if text is None:
             connection.send_error(msg["id"], "not_found", "Transcript not found")
