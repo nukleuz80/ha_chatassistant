@@ -203,6 +203,15 @@ const scenarios = [
       .querySelector('.doorbell-poster')?.naturalWidth > 0);
     assert.equal(await page.$eval(inDock('.doorbell-title'), (el) => el.textContent), 'Haustür');
     await shot('tuerklingel-dock');
+    const player = inDock('.doorbell-player webrtc-camera');
+    await page.$eval(player, (el) => el.video.mock.playing());
+    assert.equal(await page.$eval(inDock('.doorbell-status-text'), (el) => el.textContent), 'Live');
+    await page.$eval(player, (el) => el.video.dispatchEvent(new Event('waiting')));
+    assert.equal(await page.$eval(inDock('.doorbell-status-text'), (el) => el.textContent), 'Verbindet …');
+    await page.$eval(player, (el) => el.video.mock.pause());
+    await page.waitForSelector(inDock('.doorbell-play'), { visible: true });
+    await page.click(inDock('.doorbell-play'));
+    assert.equal(await page.$eval(inDock('.doorbell-status-text'), (el) => el.textContent), 'Live');
   }],
   ['kameras', async (page, shot) => {
     const doorbell = '[id="cam:demo_front"]';
@@ -217,6 +226,8 @@ const scenarios = [
     await page.waitForSelector(inCard('.ca-camera-events li'), { visible: true });
     assert.deepEqual(await page.$$eval(inCard('.ca-camera-events li span'), (rows) => rows.map((row) => row.textContent)),
       ['Push an Home Assistant übergeben', 'Angezeigt auf 2 Geräten']);
+    assert.deepEqual(await page.$$eval(inCard('.ca-camera-events time'), (times) => times.map((time) => time.textContent)),
+      ['00:24', '14.01. 18:24']);
     await page.waitForFunction(() => document.querySelector('chatassistant-card').shadowRoot
       .querySelector('.doorbell-poster')?.naturalWidth > 0);
     await waitForCard(page, '.doorbell-media[data-phase="poster"] webrtc-camera');
@@ -235,8 +246,16 @@ const scenarios = [
     await page.evaluate(() => { window.uiClockOffset = 16000; });
     await waitForCard(page, '.doorbell-player ha-camera-stream');
     await page.$eval(inCard('.doorbell-player ha-camera-stream'), (player) => player.dispatchEvent(new Event('load')));
+    assert.ok(await page.$(inCard('.doorbell-media[data-phase="poster"]')));
+    const nativeVideo = inCard('.doorbell-player ha-camera-stream >>> video');
+    await page.$eval(nativeVideo, (video) => video.mock.playing());
     await waitForCard(page, '.doorbell-media[data-phase="live"]');
     assert.ok(await first.evaluate((el) => !el.isConnected && el.closed));
+    await page.$eval(nativeVideo, (video) => video.mock.pause());
+    await page.waitForSelector(inCard('.doorbell-play'), { visible: true });
+    await page.$eval(inCard('.doorbell-media'), (media) => media.dispatchEvent(new Event('fullscreenchange')));
+    assert.deepEqual(await page.$eval(nativeVideo, (video) => video.mock.playCalls), [true]);
+    assert.equal(await page.$eval(inCard('.doorbell-status-text'), (el) => el.textContent), 'Live');
     await page.click(inCard('#cameraSound'));
     await waitForCard(page, '#cameraSound[aria-pressed="true"]');
     await page.evaluate(() => window.uiStopCamera());
@@ -246,6 +265,65 @@ const scenarios = [
     await waitForCard(page, '.doorbell-player webrtc-camera');
 
     const second = await page.$(inCard('.doorbell-player webrtc-camera'));
+    await second.evaluate((player) => player.video.mock.playing());
+    assert.deepEqual(await second.evaluate((player) => ({
+      overlays: [...player.shadowRoot.querySelectorAll('.status, .mode, .controls, .live-indicator')]
+        .filter((el) => el.getClientRects().length > 0).length,
+      nativeControls: player.video.controls,
+      inline: player.video.playsInline,
+    })), { overlays: 0, nativeControls: false, inline: true });
+    assert.equal(await page.$eval(inCard('.doorbell-status-text'), (el) => el.textContent), 'Live');
+
+    await second.evaluate((player) => player.video.mock.tick(1));
+    await second.evaluate((player) => {
+      player.video.dispatchEvent(new Event('stalled'));
+      player.video.mock.tick(0);
+    });
+    assert.equal(await page.$eval(inCard('.doorbell-status-text'), (el) => el.textContent), 'Verbindet …');
+    await second.evaluate((player) => player.video.mock.tick(0.5));
+    assert.equal(await page.$eval(inCard('.doorbell-status-text'), (el) => el.textContent), 'Live');
+
+    await page.click(inCard('#cameraSound'));
+    await page.$eval(inCard('.doorbell-media'), (media) => {
+      media.requestFullscreen = async () => { throw new DOMException('Use native video fullscreen'); };
+    });
+    await second.evaluate((player) => {
+      player.video.webkitEnterFullscreen = () => { player.video.mock.enteredFullscreen = true; };
+    });
+    await page.click(inCard('#cameraFullscreen'));
+    assert.equal(await second.evaluate((player) => player.video.mock.enteredFullscreen), true);
+    await second.evaluate(async (player) => {
+      const { video } = player;
+      video.mock.block = 'unmuted';
+      video.dispatchEvent(new Event('webkitendfullscreen'));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      video.mock.pause();
+    });
+    assert.deepEqual(await second.evaluate((player) => player.video.mock.playCalls), [false, true]);
+    await waitForCard(page, '#cameraSound[aria-pressed="false"]');
+    assert.equal(await page.$eval(inCard('.doorbell-status-text'), (el) => el.textContent), 'Live');
+    const play = inCard('.doorbell-play');
+    assert.equal(await page.$eval(play, (el) => el.getClientRects().length), 0);
+    if (page.viewport().isMobile) await shot('kamera-haustuer-live');
+
+    await second.evaluate(async (player) => {
+      const { video } = player;
+      video.mock.block = 'all';
+      video.dispatchEvent(new Event('webkitendfullscreen'));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      video.mock.pause();
+      video.mock.tick(1);
+    });
+    await page.waitForSelector(play, { visible: true });
+    assert.equal(await page.$eval(play, (el) => el.textContent), 'Pausiert – tippen zum Fortsetzen');
+    await page.waitForSelector(inCard('.doorbell-status-text'), { hidden: true });
+    if (page.viewport().isMobile) await shot('kamera-haustuer-pausiert');
+    await second.evaluate((player) => { player.video.mock.block = undefined; });
+    await page.focus(play);
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await second.evaluate((player) => player.video.mock.playCalls), [false, true, true, true]);
+    assert.equal(await page.$eval(inCard('.doorbell-status-text'), (el) => el.textContent), 'Live');
+
     await page.$eval(inCard(doorbell), (tab) => tab.focus());
     await page.keyboard.press('ArrowRight');
     await page.waitForSelector(inCard(`${camera}[aria-selected="true"]`), { visible: true });

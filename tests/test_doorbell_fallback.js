@@ -12,8 +12,8 @@ const source = fs.readFileSync(
   path.join(__dirname, "../custom_components/chatassistant/cards/chatassistant-card.js"),
   "utf8",
 );
-const start = source.indexOf("  async _mountDoorbellPlayer(");
-const end = source.indexOf("  _setDoorbellStatus(text) {", start);
+const start = source.indexOf("class CaCameraPlayer {");
+const end = source.indexOf("\n}\n", start) + 2;
 assert.ok(start >= 0 && end > start);
 const consts = source.match(/const CA_DOORBELL_[A-Z_]+ = \d+;/g).join("\n");
 const fnStart = source.indexOf("function caDoorbellDelays(");
@@ -24,6 +24,7 @@ const delaysFn = source.slice(fnStart, fnEnd);
 function makeEngine(timeoutSeconds = 45) {
   const clock = { now: 0 };
   const context = {
+    AbortController,
     clock,
     caT: (text) => text,
     performance: {},
@@ -32,7 +33,7 @@ function makeEngine(timeoutSeconds = 45) {
   };
   vm.createContext(context);
   vm.runInContext(
-    `${consts}\n${delaysFn}\nDate.now = () => clock.now;\nthis.Engine = class {\n${source.slice(start, end)}\n_setDoorbellStatus(t) { this.status = t; }\n};`,
+    `${consts}\n${delaysFn}\nDate.now = () => clock.now;\n${source.slice(start, end)}\nthis.Engine = CaCameraPlayer;`,
     context,
   );
   const children = [];
@@ -41,29 +42,29 @@ function makeEngine(timeoutSeconds = 45) {
     replaceChildren() { children.length = 0; },
     appendChild(el) { children.push(el); },
   };
-  const engine = new context.Engine();
-  engine.shadowRoot = {
-    querySelector: (sel) => (sel === ".doorbell-player" ? host : sel === ".doorbell-media" ? media : null),
+  const status = {};
+  const nodes = {
+    ".doorbell-player": host, ".doorbell-media": media,
+    ".doorbell-status-text": status, ".doorbell-play": {},
   };
-  engine._doorbell = { stream: "eufy_door", camera_entity: "camera.door", event_id: "e1" };
-  engine._doorbellLastFrame = 0;
-  engine._doorbellCameraFallback = false;
-  engine._doorbellDelays = context.caDoorbellDelays(timeoutSeconds);
+  const engine = new context.Engine({ querySelector: (sel) => nodes[sel] }, {
+    stream: "eufy_door", camera_entity: "camera.door", event_id: "e1", timeout_seconds: timeoutSeconds,
+  });
   context.document = {
     createElement: () => {
       const el = {
         dataset: {},
-        video: { currentTime: 0, readyState: 0 },
+        video: Object.assign(new EventTarget(), { currentTime: 0, readyState: 0, paused: true }),
+        isConnected: true,
         removed: false,
         setConfig(cfg) { this.config = cfg; },
-        addEventListener() {},
         querySelector() { return this.video; },
-        remove() { this.removed = true; },
+        remove() { this.removed = true; this.isConnected = false; },
       };
       return el;
     },
   };
-  return { engine, clock, children, media, context };
+  return { engine, clock, children, media, status, context };
 }
 
 test("go2rtc keeps running after 8 s and the camera joins only after 15 s", async () => {
@@ -85,16 +86,21 @@ test("go2rtc keeps running after 8 s and the camera joins only after 15 s", asyn
 });
 
 test("a late go2rtc picture still wins and drops the camera player", async () => {
-  const { engine, clock, children, media } = makeEngine();
+  const { engine, clock, children, media, status } = makeEngine();
   await engine._mountDoorbellPlayer(false);
   clock.now = 16000;
   engine._watchDoorbellPlayer();
   clock.now = 30000;
   engine._watchDoorbellPlayer();
-  assert.match(engine.status, /Standbild bleibt aktiv/);
+  assert.equal(status.textContent, "Standbild");
 
   children[0].video.currentTime = 1;
   children[0].video.readyState = 4;
+  engine._watchDoorbellPlayer();
+  assert.equal(status.textContent, "Standbild", "a paused video cannot win");
+
+  children[0].video.paused = false;
+  children[0].video.currentTime = 2;
   engine._watchDoorbellPlayer();
   assert.equal(media.dataset.phase, "live");
   assert.equal(engine._doorbellPlayer, children[0]);
@@ -130,6 +136,7 @@ test("the HA camera can win and the go2rtc player is dropped", async () => {
   engine._watchDoorbellPlayer();
   children[1].video.currentTime = 1;
   children[1].video.readyState = 4;
+  children[1].video.paused = false;
   engine._watchDoorbellPlayer();
   assert.equal(media.dataset.phase, "live");
   assert.equal(engine._doorbellPlayer, children[1]);

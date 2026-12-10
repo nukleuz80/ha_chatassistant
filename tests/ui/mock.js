@@ -64,11 +64,66 @@ const yard = { id: 'demo_yard', kind: 'camera', name: 'Hof', camera_entity: 'cam
 let cameras = params.has('cameras') ? [doorbell, yard] : [];
 let ringCount = 0;
 
+function mockCameraVideo() {
+  const video = document.createElement('video');
+  video.controls = true;
+  video.muted = true;
+  video.poster = '/assets/camera-poster.png';
+  video.style.cssText = 'display:block;width:100%;height:100%;object-fit:contain';
+  let paused = true;
+  let readyState = 0;
+  let currentTime = 0;
+  Object.defineProperties(video, {
+    paused: { get: () => paused },
+    readyState: { get: () => readyState },
+    currentTime: { get: () => currentTime },
+  });
+  video.mock = {
+    playCalls: [],
+    playing() {
+      paused = false;
+      readyState = 3;
+      video.dispatchEvent(new Event('playing'));
+    },
+    pause() {
+      paused = true;
+      video.dispatchEvent(new Event('pause'));
+    },
+    tick(seconds) {
+      currentTime += seconds;
+      video.dispatchEvent(new Event('timeupdate'));
+    },
+  };
+  video.play = async () => {
+    video.mock.playCalls.push(video.muted);
+    if (video.mock.block === 'all' || (video.mock.block === 'unmuted' && !video.muted)) {
+      throw new DOMException('Playback blocked', 'NotAllowedError');
+    }
+    video.mock.playing();
+  };
+  return video;
+}
+
 if (params.has('cameras') || params.has('doorbell')) {
   customElements.define('webrtc-camera', class extends HTMLElement {
     setConfig(config) { this.config = config; }
     connectedCallback() {
-      this.video = this.appendChild(document.createElement('video'));
+      const root = this.attachShadow({ mode: 'open' });
+      root.innerHTML = `
+        <style>
+          .status, .mode, .controls, .live-indicator { position: absolute; color: white; background: black; }
+          .status { bottom: 8px; left: 8px; }
+          .mode { top: 8px; right: 8px; }
+          .controls { top: 8px; left: 8px; }
+          .live-indicator { bottom: 8px; left: 80px; }
+        </style>
+        <div class="header"><span class="status">Übertragung</span><span class="mode">RTC</span></div>
+        <div class="controls"><button>Vollbild</button><button>Bild-in-Bild</button><button>Ton aus</button></div>
+        <span class="live-indicator">LIVE</span>`;
+      const style = document.createElement('style');
+      style.textContent = this.config.style;
+      root.append(style);
+      this.video = root.appendChild(mockCameraVideo());
     }
     ondisconnect() { this.closed = true; }
   });
@@ -77,7 +132,12 @@ if (params.has('cameras') || params.has('doorbell')) {
       return { routes: { lovelace: { load: () => {
         window.loadCardHelpers = async () => ({ createCardElement() {
           customElements.define('ha-camera-stream', class extends HTMLElement {
-            connectedCallback() { this.append(document.createElement('video')); }
+            connectedCallback() {
+              const root = this.attachShadow({ mode: 'open' });
+              const player = root.appendChild(document.createElement('ha-web-rtc-player'));
+              player.style.display = 'contents';
+              player.attachShadow({ mode: 'open' }).appendChild(mockCameraVideo());
+            }
           });
         } });
       } } } };
@@ -102,8 +162,8 @@ async function callWS(message) {
       return { cameras };
     case 'chatassistant/camera_history':
       return { events: [
-        { timestamp: Date.UTC(2026, 0, 15, 8, 24) / 1000, action: 'push', result: 'sent' },
-        { timestamp: Date.UTC(2026, 0, 15, 8, 24) / 1000, action: 'ring', stations: 2 },
+        { timestamp: Date.UTC(2026, 0, 14, 23, 24) / 1000, action: 'push', result: 'sent' },
+        { timestamp: Date.UTC(2026, 0, 14, 17, 24) / 1000, action: 'ring', stations: 2 },
       ] };
     case 'chatassistant/camera_prepare':
     case 'chatassistant/camera_unlock':
