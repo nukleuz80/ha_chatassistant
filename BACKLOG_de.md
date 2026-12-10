@@ -271,8 +271,8 @@ Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-F
 | R1 | **P1 – Recherche** | KW51 | **Recherche WhatsApp** | Funktionsliste aus Blog/Hilfe 2024–2026: können wir / Gateway kann / geht nicht | 🟡 Geplant |
 | R2 | **P1 – Recherche** | KW51 | **Recherche WAHA-Engines** | WEBJS/NOWEB/GOWS gegen die Liste; Engine-Empfehlung | 🟡 Geplant |
 | R3 | **P1 – Recherche** | KW51 | **Recherche Telegram/Signal/Discord/Matrix** | Je eine Spalte in docs/MESSENGER_FEATURES.md | 🟡 Geplant |
-| R4 | **P2 – Recherche** | KW52 | **Vergleichbare Projekte** | Beeper/mautrix, Ferdium: Lösungen und Abgrenzung fürs Marketing | 🟡 Geplant |
-| R5 | **P1 – Recherche** | KW52 | **Lücken bewerten** | Nutzen, Aufwand, Datenschutz, Machbarkeit je Gateway → Prio P1–P4 | 🟡 Geplant |
+| R4 | **P2 – Recherche** | KW52 | **Vergleichbare Projekte** | Beeper/mautrix, Ferdium: Lösungen und Abgrenzung fürs Marketing | ✅ Erledigt (Doku, 10.12.) |
+| R5 | **P1 – Recherche** | KW52 | **Lücken bewerten** | Nutzen, Aufwand, Datenschutz, Machbarkeit je Gateway → Prio P1–P4 | ✅ Erledigt (Doku, 10.12.) |
 | R6 | **P2 – Recherche** | KW52 | **Backlog aufräumen** | Doppeltes zusammenlegen, Veraltetes schließen | 🟡 Geplant |
 | E1a | **P1 – Architektur** | Jan 27 | **Build-Schritt für die Karte** | frontend/src + esbuild → eine Datei cards/chatassistant-card.js, Bundle eingecheckt, Test prüft Gleichstand | 🟡 Geplant |
 | E1b | **P1 – Architektur** | Jan 27 | **Karte zerlegen (je Klasse eine Version)** | WebRTC, Signalisierung, Transkription, Telefon, Dock, Messenger, Panel, Dialoge, Styles; Verhalten unverändert | 🟡 Geplant |

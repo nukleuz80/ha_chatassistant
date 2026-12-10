@@ -265,8 +265,8 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | R1 | **P1 – Research** | KW51 | **Research WhatsApp** | Feature list from blog/help 2024–2026: we can / gateway can / impossible | 🟡 Planned |
 | R2 | **P1 – Research** | KW51 | **Research WAHA engines** | WEBJS/NOWEB/GOWS vs. the list; engine recommendation | 🟡 Planned |
 | R3 | **P1 – Research** | KW51 | **Research Telegram/Signal/Discord/Matrix** | One column each in docs/MESSENGER_FEATURES.md | 🟡 Planned |
-| R4 | **P2 – Research** | KW52 | **Comparable projects** | Beeper/mautrix, Ferdium: approaches and positioning | 🟡 Planned |
-| R5 | **P1 – Research** | KW52 | **Rate the gaps** | Benefit, effort, privacy, feasibility per gateway → P1–P4 | 🟡 Planned |
+| R4 | **P2 – Research** | KW52 | **Comparable projects** | Beeper/mautrix, Ferdium: approaches and positioning | ✅ Done (docs, 12/10) |
+| R5 | **P1 – Research** | KW52 | **Rate the gaps** | Benefit, effort, privacy, feasibility per gateway → P1–P4 | ✅ Done (docs, 12/10) |
 | R6 | **P2 – Research** | KW52 | **Tidy the backlog** | Merge duplicates, close stale items | 🟡 Planned |
 | E1a | **P1 – Architecture** | Jan 2027 | **Build step for the card** | frontend/src + esbuild → single cards/chatassistant-card.js, bundle committed, test checks sync | 🟡 Planned |
 | E1b | **P1 – Architecture** | Jan 2027 | **Split the card (one class per version)** | WebRTC, signaling, transcription, phone, dock, messenger, panel, dialogs, styles; behaviour unchanged | 🟡 Planned |
