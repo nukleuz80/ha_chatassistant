@@ -223,6 +223,8 @@ const scenarios = [
     ])), [['Haustür', 'Haustür', 'mdi:doorbell-video', true], ['Hof', 'Hof', 'mdi:cctv', true]]);
 
     await page.click(inCard(doorbell));
+    assert.equal(await page.$eval(inCard(doorbell), (tab) => tab.getAttribute('aria-controls')), 'caHomePanel');
+    assert.equal(await page.$eval(inCard('#caHomePanel'), (pane) => pane.getAttribute('aria-labelledby')), 'cam:demo_front');
     await page.waitForSelector(inCard('.ca-camera-events li'), { visible: true });
     assert.deepEqual(await page.$$eval(inCard('.ca-camera-events li span'), (rows) => rows.map((row) => row.textContent)),
       ['Push an Home Assistant übergeben', 'Angezeigt auf 2 Geräten']);
@@ -258,6 +260,10 @@ const scenarios = [
     assert.equal(await page.$eval(inCard('.doorbell-status-text'), (el) => el.textContent), 'Live');
     await page.click(inCard('#cameraSound'));
     await waitForCard(page, '#cameraSound[aria-pressed="true"]');
+    await page.$eval(nativeVideo, (video) => {
+      video.webkitDisplayingFullscreen = true;
+      video.webkitExitFullscreen = () => { throw new DOMException('Fullscreen already ending'); };
+    });
     await page.evaluate(() => window.uiStopCamera());
     await page.waitForSelector(inCard('#cameraResume'), { visible: true });
     await page.waitForSelector(inCard('.doorbell-player ha-camera-stream'), { hidden: true });
@@ -271,7 +277,8 @@ const scenarios = [
         .filter((el) => el.getClientRects().length > 0).length,
       nativeControls: player.video.controls,
       inline: player.video.playsInline,
-    })), { overlays: 0, nativeControls: false, inline: true });
+      muted: player.video.muted,
+    })), { overlays: 0, nativeControls: false, inline: true, muted: true });
     assert.equal(await page.$eval(inCard('.doorbell-status-text'), (el) => el.textContent), 'Live');
 
     await second.evaluate((player) => player.video.mock.tick(1));
@@ -340,9 +347,14 @@ const scenarios = [
     });
     await page.waitForSelector(inCard('#cameraResume'), { visible: true });
     await page.waitForSelector(inCard('.doorbell-player ha-camera-stream'), { hidden: true });
+    await page.click(inCard('#cameraResume'));
+    const yardPlayer = await page.waitForSelector(inCard('.doorbell-player ha-camera-stream'));
+    await page.focus(inCard(camera));
     await page.evaluate(() => window.uiMock.updateCameras(['demo_front']));
     await page.waitForSelector(inCard('#tabStations[aria-selected="true"]'), { visible: true });
     await page.waitForSelector(inCard(camera), { hidden: true });
+    assert.ok(await yardPlayer.evaluate((player) => !player.isConnected));
+    assert.equal(await page.$eval(card, (el) => el.shadowRoot.activeElement?.id), 'tabStations');
     await page.evaluate(() => window.uiMock.updateCameras(['demo_front', 'demo_yard'], true));
     await page.waitForSelector(inCard(camera), { visible: true });
 
@@ -357,6 +369,17 @@ const scenarios = [
     await page.click(inCard('#tabSettings'));
     await page.click(inCard(`${toggle}[aria-checked="false"]`));
     await page.waitForSelector(inCard(camera), { visible: true });
+
+    await page.evaluate(() => window.uiMock.ringDoorbell());
+    const dockPlayer = await page.waitForSelector(inDock('#dockDoorbell webrtc-camera'));
+    await page.focus(inCard(doorbell));
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(inCard(`${doorbell}.ca-camera-ringing`));
+    await page.waitForSelector(inDock('#dockDoorbell[hidden]'));
+    assert.ok(await dockPlayer.evaluate((player) => !player.isConnected && player.closed));
+    const tabPlayer = await page.waitForSelector(inCard('.doorbell-player webrtc-camera'));
+    await page.$eval(card, (el) => el.remove());
+    assert.ok(await tabPlayer.evaluate((player) => !player.isConnected && player.closed));
   }],
   ['chat', async (page, shot) => {
     if (page.viewport().isMobile) await page.click(inCard(peerActions));

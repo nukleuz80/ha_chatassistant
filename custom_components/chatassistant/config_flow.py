@@ -558,8 +558,12 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
         )
         fields: dict[Any, Any] = {
             camera_field: EntitySelector(EntitySelectorConfig(domain="camera")),
-            vol.Optional("name", default=suggested.get("name", "")): str,
-            vol.Optional("stream", default=suggested.get("stream", "")): str,
+            vol.Optional(
+                "name", description={"suggested_value": suggested.get("name", "")}
+            ): str,
+            vol.Optional(
+                "stream", description={"suggested_value": suggested.get("stream", "")}
+            ): str,
         }
         if selected:
             fields[vol.Optional("delete", default=False)] = bool
