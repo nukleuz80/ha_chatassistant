@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import re
 from typing import Any
 
@@ -40,6 +40,91 @@ class MessengerError(Exception):
 
 
 @dataclass(slots=True)
+class MessageMedia:
+    """An attachment and the file details known to the module."""
+
+    kind: str | None
+    file: dict[str, Any] | None = None
+
+
+def single_message_media(
+    kind: str | None, file: dict[str, Any] | None
+) -> list[MessageMedia]:
+    """Convert a module's primary attachment into the message media list."""
+    return [MessageMedia(kind, file)] if kind is not None or file is not None else []
+
+
+@dataclass(slots=True, kw_only=True)
+class MessengerMessage:
+    """A message normalized by a messenger module before delivery to the card."""
+
+    module: str
+    chat_id: str
+    id: int | str | None
+    text: str
+    out: bool
+    sender: str = ""
+    ts: str | None = None
+    media: list[MessageMedia] = field(default_factory=list)
+    reply: dict[str, Any] | None = None
+    forwarded: bool | None = None
+    edited_at: str | None = None
+    deleted: bool | None = None
+    reactions: dict[str, list[str]] | None = None
+    location: dict[str, float] | None = None
+    read: bool = False
+    sort: int = 0
+    cursor: int | str | None = None
+    anchor: int | str | None = None
+    link: dict[str, Any] | None = None
+    links: list[dict[str, Any]] | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize with the existing card keys and the primary attachment."""
+        message: dict[str, Any] = {
+            "module": self.module,
+            "chat_id": self.chat_id,
+            "id": self.id,
+            "text": self.text,
+            "out": self.out,
+        }
+        if self.id is None:
+            # Some gateways acknowledge a send before its message is available.
+            return message
+
+        primary = self.media[0] if self.media else None
+        message.update(
+            {
+                "ts": self.ts,
+                "sender": self.sender,
+                "media": primary.kind if primary else None,
+                "file": primary.file if primary else None,
+                "read": self.read,
+                "sort": self.sort,
+                "cursor": self.cursor,
+                "anchor": self.anchor,
+                "reply": self.reply,
+            }
+        )
+        if self.links is not None or self.link is not None:
+            # Telegram includes both keys even when there are no links.
+            message.update(
+                link=self.link, links=self.links if self.links is not None else []
+            )
+        optional = {
+            "forwarded": self.forwarded,
+            "edited_at": self.edited_at,
+            "deleted": self.deleted,
+            "reactions": self.reactions,
+            "location": self.location,
+        }
+        message.update(
+            {key: value for key, value in optional.items() if value is not None}
+        )
+        return message
+
+
+@dataclass(slots=True)
 class OutgoingMedia:
     """A file the user sends from the card."""
 
@@ -69,8 +154,8 @@ def text_matches(text: str | None, query: str) -> bool:
 class MessengerModule(ABC):
     """A messenger account that ChatAssistant shows as a normal chat app.
 
-    Chats and messages are exchanged as plain dicts so the websocket layer and
-    the card do not depend on a messenger library:
+    Modules return plain dicts to existing callers. Message dicts come from
+    MessengerMessage.to_dict() so callers do not depend on a messenger library:
 
     chat:    {"module", "id", "name", "unread", "last_text", "last_ts",
               "kind" (user/group/channel/bot), "pinned", "muted"}
