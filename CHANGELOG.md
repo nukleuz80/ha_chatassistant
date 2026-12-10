@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.1] - 2026-12-10
+
+### 🐛 Camera tabs: live view after fullscreen
+- After leaving fullscreen (iPhone) the live view keeps playing; if that is blocked, a clear "Paused – tap to resume" is shown.
+- One status indicator only (Connecting… / Live / Paused / Still image) – "Live" only while the picture is really playing. Also in the doorbell overlay.
+- No more overlapping labels or duplicate icons on the picture.
+- Ring events from earlier days show the date.
+
+---
+
 ## [2.65.0] - 2026-12-09
 
 ### 📹 Camera tabs with live view

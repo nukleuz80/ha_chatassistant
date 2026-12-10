@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.1] - 2026-12-10
+
+### 🐛 Kamera-Reiter: Livebild nach Vollbild
+- Nach dem Verlassen des Vollbilds (iPhone) läuft das Livebild von selbst weiter; geht das nicht, steht klar „Pausiert – tippen zum Fortsetzen“ da.
+- Nur noch eine Statusanzeige (Verbinde… / Live / Pausiert / Standbild) – „Live“ erscheint nur, wenn das Bild wirklich läuft. Gilt auch im Klingel-Overlay.
+- Keine überlappenden Beschriftungen und doppelten Symbole mehr im Bild.
+- Klingel-Ereignisse von früheren Tagen zeigen das Datum.
+
+---
+
 ## [2.65.0] - 2026-12-09
 
 ### 📹 Kamera-Reiter mit Livebild
