@@ -219,55 +219,77 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         <style>
           :host { display: block; color: var(--primary-text-color); }
           [hidden] { display: none !important; }
-          header, form { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; }
-          header label { flex: 1; min-inline-size: 0; }
-          .watch-label { display: block; margin-block-end: .25rem; }
+          header, form { display: flex; align-items: end; gap: .75rem; }
+          header { flex-wrap: wrap; }
+          header label { flex: 1 1 12rem; min-inline-size: 0; }
+          .watch-label { display: block; margin-block-end: .375rem; font-size: .875rem; font-weight: 600; }
           button, textarea, select {
             box-sizing: border-box;
             min-block-size: 44px;
             padding: .5rem .75rem;
             border: 1px solid var(--divider-color);
-            border-radius: .5rem;
+            border-radius: .75rem;
             background: var(--card-background-color);
             color: inherit;
             font: inherit;
           }
           select { inline-size: 100%; }
-          textarea { flex: 1; min-inline-size: 12rem; resize: vertical; }
+          textarea { flex: 1; min-inline-size: 0; resize: vertical; }
           button:not(:disabled) { cursor: pointer; }
+          button:not(:disabled):hover { filter: brightness(.92); }
           button:disabled { opacity: .6; }
           button[type=submit] {
             color: var(--text-primary-color);
             background: var(--primary-color);
+            border-color: transparent;
+            font-weight: 600;
           }
           :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
           ol {
             display: flex;
             flex-direction: column;
-            gap: .5rem;
-            block-size: clamp(12rem, 42vh, 30rem);
+            gap: .625rem;
+            block-size: clamp(14rem, 50vh, 34rem);
             overflow: auto;
-            padding: .5rem;
-            margin: .5rem 0;
+            padding: clamp(.625rem, 2vw, 1.25rem);
+            margin: .75rem 0 0;
             list-style: none;
             border: 1px solid var(--divider-color);
-            border-radius: .5rem;
+            border-radius: 1rem;
+            background: var(--secondary-background-color, var(--card-background-color));
           }
+          form { padding-block-start: .75rem; }
           li {
             align-self: flex-start;
-            max-inline-size: 85%;
-            padding: .5rem .75rem;
-            border-radius: .75rem;
-            background: var(--secondary-background-color);
+            max-inline-size: min(80%, 48ch);
+            padding: .625rem .875rem;
+            border-radius: 1rem 1rem 1rem .25rem;
+            background: var(--card-background-color);
+            line-height: 1.45;
             white-space: pre-wrap;
             overflow-wrap: anywhere;
           }
-          li.outgoing { align-self: flex-end; background: var(--primary-color); color: var(--text-primary-color); }
+          li.outgoing {
+            align-self: flex-end;
+            border-radius: 1rem 1rem .25rem 1rem;
+            background: var(--primary-color);
+            color: var(--text-primary-color);
+          }
           li.pending { border: 1px dashed currentColor; }
-          li small, li time { display: block; margin-block-start: .25rem; }
+          li small, li time {
+            display: block;
+            margin-block-start: .25rem;
+            font-size: .75rem;
+            text-align: end;
+          }
           .direction { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
           [role=status] { color: var(--secondary-text-color); margin: .5rem 0; }
-          @media (max-width: 380px) { textarea { flex-basis: 100%; } }
+          [role=status]:empty { margin: 0; }
+          @media (max-width: 420px) {
+            header { gap: .5rem; }
+            header label { flex-basis: 100%; }
+            li { max-inline-size: 88%; }
+          }
         </style>
         <header>
           <label><span class="watch-label"></span><select></select></label>

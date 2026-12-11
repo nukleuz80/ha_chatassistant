@@ -353,6 +353,7 @@ const CA_AUTOMATION_GROUPS = caTable({
   phone: { label: caK('Festnetz'), icon: 'mdi:phone-classic' },
   doorbell: { label: caK('Türklingel & Tür'), icon: 'mdi:doorbell-video' },
   ai: { label: caK('KI & Protokolle'), icon: 'mdi:text-box-search-outline' },
+  xplora: { label: 'Xplora', icon: 'mdi:watch' },
   other: { label: caK('Weitere ChatAssistant-Regeln'), icon: 'mdi:robot-outline' },
 });
 const CA_AUTOMATION_STARTERS = caTable([
@@ -365,6 +366,10 @@ const CA_AUTOMATION_STARTERS = caTable([
   { id: 'transcript_saved', name: caK('Gesprächsprotokoll gespeichert'), description: caK('Startet nach dem sicheren Speichern eines Protokolls.'), icon: 'mdi:file-document-check-outline' },
   { id: 'doorbell_ring', name: caK('ChatAssistant-Türklingel klingelt'), description: caK('Reagiert auf jedes konfigurierte Türklingelprofil oder ein Profil.'), icon: 'mdi:doorbell-video' },
   { id: 'door_unlock', name: caK('Telegram-Türöffnung angefordert'), description: caK('Reagiert auf den bereits absendergeprüften /ca_door-Impuls.'), icon: 'mdi:door-open' },
+  { id: 'xplora_sos', name: caK('Xplora-SOS'), description: caK('Reagiert auf einen SOS-Alarm der Uhr.'), icon: 'mdi:alarm-light-outline', group: 'xplora' },
+  { id: 'xplora_missed_call', name: caK('Xplora-Anruf verpasst'), description: caK('Reagiert auf einen verpassten Anruf der Uhr.'), icon: 'mdi:phone-missed-outline', group: 'xplora' },
+  { id: 'xplora_low_power', name: caK('Xplora-Akku schwach'), description: caK('Reagiert auf die Akkuwarnung von Xplora.'), icon: 'mdi:battery-alert-variant-outline', group: 'xplora' },
+  { id: 'xplora_power_off', name: caK('Xplora-Uhr ausgeschaltet'), description: caK('Reagiert, wenn die Uhr das Ausschalten meldet.'), icon: 'mdi:power', group: 'xplora' },
   { id: 'blank', name: caK('Leere ChatAssistant-Automation'), description: caK('Öffnet eine leere native Automation im ChatAssistant-Kontext.'), icon: 'mdi:robot-outline' },
 ]);
 // Room codes are the only secret of a room: ~59 random bits from the
@@ -14724,7 +14729,9 @@ class ChatAssistantCard extends HTMLElement {
   _automationsTabHtml() {
     const loading = Boolean(this._automationsLoading);
     const list = Array.isArray(this._automations) ? this._automations : [];
-    const starters = Array.isArray(this._automationStarters) ? this._automationStarters : [];
+    const starters = (this._automationStarters || []).filter((starter) =>
+      starter.group !== 'xplora' || this._hass.services?.xplora_watch?.refresh_notifications,
+    );
     const groups = list.reduce((out, item) => {
       const key = CA_AUTOMATION_GROUPS[item.group] ? item.group : 'other';
       if (!out[key]) out[key] = [];
@@ -14761,8 +14768,8 @@ class ChatAssistantCard extends HTMLElement {
     const listBlock = list.length ? rows : `<div class="ca-empty"><ha-icon icon="${loading ? 'mdi:progress-clock' : 'mdi:robot-off-outline'}"></ha-icon><strong>${loading ? caT('Automationen werden geprüft …') : caT('Noch keine ChatAssistant-Automationen erkannt')}</strong><small>${caT('Bestehende Regeln werden über Label, Kategorie, HA-Beziehungen und exakte ChatAssistant-Trigger/Dienste gefunden.')}</small></div>`;
     const starterBlock = starters.map((starter) => `<button type="button" class="ca-automation-starter" data-auto-starter="${caEscape(starter.id)}" ${this._automationCreating ? 'disabled' : ''}>
       <ha-icon icon="${caEscape(starter.icon || 'mdi:robot-outline')}"></ha-icon>
-      <strong>${caEscape(starter.name)}</strong>
-      <small>${caEscape(starter.description)}</small>
+      <strong>${caEscape(caT(starter.name))}</strong>
+      <small>${caEscape(caT(starter.description))}</small>
     </button>`).join('');
     const allHref = `/config/automation/dashboard${this._automationLabelId ? `?historyBack=1&label=${encodeURIComponent(this._automationLabelId)}` : ''}`;
     return `
@@ -14806,7 +14813,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   async _loadAutomationsFallback() {
-    const events = new Set(['chatassistant_ai_summary_ready', 'chatassistant_call_event', 'chatassistant_door_unlock_requested', 'chatassistant_doorbell_event', 'chatassistant_phone_event']);
+    const events = new Set(['chatassistant_ai_summary_ready', 'chatassistant_call_event', 'chatassistant_door_unlock_requested', 'chatassistant_doorbell_event', 'chatassistant_phone_event', 'xplora_watch_sos', 'xplora_watch_call', 'xplora_watch_low_power', 'xplora_watch_power']);
     const services = new Set(['chatassistant.call', 'chatassistant.generate_summary', 'chatassistant.send_broadcast_message', 'chatassistant.set_dnd', 'chatassistant.set_presence', 'chatassistant.set_quiet', 'chatassistant.transcribe']);
     const registry = this._hass.entities || {};
     const devices = this._hass.devices || {};
@@ -14870,7 +14877,8 @@ class ChatAssistantCard extends HTMLElement {
         if (category && regEntry.categories && regEntry.categories.automation === category.category_id) matchedBy.add('category');
         if (!matchedBy.size) return null;
         let group = 'other';
-        if ([...matched].some((item) => String(item).includes('phone'))) group = 'phone';
+        if ([...matched].some((item) => item.startsWith('xplora_watch_'))) group = 'xplora';
+        else if ([...matched].some((item) => String(item).includes('phone'))) group = 'phone';
         else if ([...matched].some((item) => item.includes('ai_summary') || item.includes('generate_summary') || item.includes('transcribe') || item.includes('transcript'))) group = 'ai';
         else if ([...matched].some((item) => item.includes('door'))) group = 'doorbell';
         else if ([...matched].some((item) => item.includes('call') || item.includes('broadcast'))) group = 'calls';
@@ -14912,6 +14920,10 @@ class ChatAssistantCard extends HTMLElement {
     else if (starter === 'transcript_saved') triggers = [event('chatassistant_call_event', { action: 'transcript_saved' })];
     else if (starter === 'doorbell_ring') triggers = [event('chatassistant_doorbell_event', profileId ? { action: 'ring', profile_id: profileId } : { action: 'ring' })];
     else if (starter === 'door_unlock') triggers = [event('chatassistant_door_unlock_requested')];
+    else if (starter === 'xplora_sos') triggers = [event('xplora_watch_sos')];
+    else if (starter === 'xplora_missed_call') triggers = [event('xplora_watch_call', {"missed": true})];
+    else if (starter === 'xplora_low_power') triggers = [event('xplora_watch_low_power')];
+    else if (starter === 'xplora_power_off') triggers = [event('xplora_watch_power', {"state": "off"})];
     const id = `chatassistant_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     return {
       id,
@@ -21441,6 +21453,14 @@ function caEnTexts() {
     'Alle ChatAssistant-Automationen in HA': 'All ChatAssistant automations in HA',
     'Automationen konnten nicht geladen werden: {0}': 'Automations could not be loaded: {0}',
     'Automationen konnten nicht geladen werden.': 'Automations could not be loaded.',
+    'Xplora-SOS': 'Xplora SOS',
+    'Reagiert auf einen SOS-Alarm der Uhr.': 'Responds to an SOS alert from the watch.',
+    'Xplora-Anruf verpasst': 'Missed Xplora call',
+    'Reagiert auf einen verpassten Anruf der Uhr.': 'Responds to a missed call reported by the watch.',
+    'Xplora-Akku schwach': 'Xplora battery low',
+    'Reagiert auf die Akkuwarnung von Xplora.': 'Responds to a low battery alert from Xplora.',
+    'Xplora-Uhr ausgeschaltet': 'Xplora watch powered off',
+    'Reagiert, wenn die Uhr das Ausschalten meldet.': 'Responds when the watch reports that it powered off.',
     'Unbekannter Automation-Schnellstart.': 'Unknown automation quick start.',
     'Von ChatAssistant vorbereitet. Bedingungen und Aktionen im Home-Assistant-Automation-Editor ergänzen.': 'Prepared by ChatAssistant. Add conditions and actions in the Home Assistant automation editor.',
     'Automation wurde erstellt, Label oder Kategorie konnten aber nicht gesetzt werden.': 'The automation was created, but the label or category could not be set.',

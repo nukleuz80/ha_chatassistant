@@ -21,6 +21,36 @@ Neue Regeln erhalten Label und Kategorie `ChatAssistant`; vorhandene lassen sich
 direkt in der Liste markieren. Das Entfernen der Markierung löscht oder verändert
 die Automation nicht.
 
+## Xplora-Uhr als Auslöser
+
+Mit **HA Xplora Watch** stehen unter **ChatAssistant → Automationen → Neue Automation starten** vier Vorlagen zur Verfügung. Beim Öffnen der Vorlage kannst du im Home-Assistant-Editor Bedingungen und Aktionen ergänzen.
+
+| Vorlage | Ereignis | Filter |
+| --- | --- | --- |
+| Xplora-SOS | `xplora_watch_sos` | |
+| Xplora-Anruf verpasst | `xplora_watch_call` | `missed: true` |
+| Xplora-Akku schwach | `xplora_watch_low_power` | |
+| Xplora-Uhr ausgeschaltet | `xplora_watch_power` | `state: "off"` |
+
+Aktiviere die jeweilige Benachrichtigungskategorie in **HA Xplora Watch**. Die Integration liest den Benachrichtigungsverlauf im eingestellten Intervall oder über die Aktion `xplora_watch.refresh_notifications`. Die erste Abfrage setzt den Ausgangspunkt. Automationen reagieren anschließend auf neu erkannte Ereignisse. Der Zeitpunkt hängt vom Abrufintervall ab. [Xplora-Dokumentation](https://github.com/distante/ha-xplora-watch/blob/main/docs/services.md#notifications)
+
+Bei mehreren Uhren kannst du im Ereignisfilter zusätzlich die Home-Assistant-Geräte-ID als `device_id` angeben. Beispiel für einen verpassten Anruf mit einer Meldung in Home Assistant.
+
+```yaml
+alias: Xplora-Anruf verpasst
+mode: single
+triggers:
+  - trigger: event
+    event_type: xplora_watch_call
+    event_data:
+      missed: true
+actions:
+  - action: persistent_notification.create
+    data:
+      title: Xplora
+      message: Die Xplora-Uhr meldet einen verpassten Anruf.
+```
+
 ## Schnellstart: Türklingel-Ereignis
 
 ```yaml
