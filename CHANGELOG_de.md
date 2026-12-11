@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.7] - 2026-12-11
+
+### Xplora-Chat direkt öffnen
+- Für Administratoren öffnet der Xplora-Reiter direkt den Chat, wenn genau eine Uhr mit aktivem Nachrichtensensor verbunden ist.
+- Eine gespeicherte Auswahl hat Vorrang. Bei mehreren Uhren gibt es weiterhin eine Auswahl, und deaktivierte Sensoren müssen ausdrücklich aktiviert werden.
+
+---
+
 ## [2.65.6] - 2026-12-11
 
 ### Xplora-Chat freigeben

@@ -227,3 +227,36 @@ test('a read-only Xplora grant reads the cache without refreshing or sending', a
     { action: 'messages', entity_id: first },
   ]);
 });
+
+
+test('admin direct access opens exactly one ready watch without an existing preference', async () => {
+  const calls = [];
+  const controller = chat((action, data) => {
+    calls.push({ action, ...data });
+    if (action === 'threads') return { threads: [threadList[0]] };
+    return { messages: [] };
+  });
+  controller.autoOpenSingle = true;
+  await controller.open();
+  assert.equal(controller.selected, first);
+  assert.deepEqual(calls, [
+    { action: 'threads' },
+    { action: 'messages', entity_id: first },
+    { action: 'messages', entity_id: first, refresh: true },
+  ]);
+});
+
+test('admin direct access leaves multiple watches or a disabled sensor as suggestions', async () => {
+  for (const threads of [threadList, [{ ...threadList[0], status: 'disabled' }]]) {
+    const calls = [];
+    const controller = chat((action) => {
+      calls.push(action);
+      return { threads };
+    });
+    controller.autoOpenSingle = true;
+    await controller.open();
+    assert.equal(controller.suggestion.entity_id, first);
+    assert.equal(controller.room, undefined);
+    assert.deepEqual(calls, ['threads']);
+  }
+});
