@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 import re
 from typing import Any, ClassVar, Literal
@@ -25,6 +26,42 @@ MessengerCapability = Literal[
     "media_send",
     "voice_send",
 ]
+REACTION_EMOJIS = ("👍", "❤️", "😂", "😮", "😢", "🙏")
+
+
+def reaction_emoji(emoji: str) -> str:
+    """Use one key for both forms of the heart emoji."""
+    return "❤️" if emoji == "❤" else emoji
+
+
+@dataclass(slots=True)
+class ReactionState:
+    """Names, totals and the account's own reactions on one message."""
+
+    names: dict[str, list[str]] = field(default_factory=dict)
+    counts: dict[str, int] = field(default_factory=dict)
+    mine: list[str] = field(default_factory=list)
+
+    @classmethod
+    def from_actors(cls, actors: Iterable[tuple[str, str, bool]]) -> ReactionState:
+        """Build the full snapshot when individual reactions are available."""
+        state = cls()
+        for emoji, name, own in actors:
+            emoji = reaction_emoji(emoji)
+            state.counts[emoji] = state.counts.get(emoji, 0) + 1
+            if name and not own:
+                state.names.setdefault(emoji, []).append(name)
+            if own and emoji not in state.mine:
+                state.mine.append(emoji)
+        return state
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize the reaction fields of a messenger message."""
+        return {
+            "reactions": self.names,
+            "reaction_counts": self.counts,
+            "own_reactions": self.mine,
+        }
 
 
 # Shared media view of a chat (v2.21.0), like "Media, links and docs" in WhatsApp
@@ -84,6 +121,8 @@ class MessengerMessage:
     edited_at: str | None = None
     deleted: bool | None = None
     reactions: dict[str, list[str]] | None = None
+    reaction_state: ReactionState | None = None
+    reaction_allowed: bool | None = None
     location: dict[str, float] | None = None
     read: bool = False
     sort: int = 0
@@ -129,11 +168,14 @@ class MessengerMessage:
             "edited_at": self.edited_at,
             "deleted": self.deleted,
             "reactions": self.reactions,
+            "reaction_allowed": self.reaction_allowed,
             "location": self.location,
         }
         message.update(
             {key: value for key, value in optional.items() if value is not None}
         )
+        if self.reaction_state is not None:
+            message.update(self.reaction_state.to_dict())
         return message
 
 
@@ -244,6 +286,18 @@ class MessengerModule(ABC):
     ) -> dict[str, Any]:
         """Send a photo, video, voice message or file and return it."""
         raise MessengerError(f"{self.name} cannot send files")
+
+    async def async_react(
+        self, chat_id: str, message_id: str, emoji: str, *, remove: bool
+    ) -> None:
+        """Set or remove the account's reaction to a message."""
+        raise MessengerError
+
+    async def async_reaction_details(
+        self, chat_id: str, message_id: str, emoji: str | None
+    ) -> ReactionState:
+        """Fetch current totals or the reactors for a particular emoji."""
+        raise MessengerError
 
     async def async_search(
         self, chat_id: str, query: str, limit: int

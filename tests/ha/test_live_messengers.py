@@ -13,7 +13,7 @@ import json
 import sys
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import AsyncMock, Mock, patch
 
 from aiohttp import web
 from aiohttp.test_utils import TestServer
@@ -22,6 +22,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.chatassistant.messenger import MessengerHub
 from custom_components.chatassistant.messenger.base import (
+    STATUS_CONNECTED,
     MessageMedia,
     MessengerMessage,
     MessengerModule,
@@ -31,6 +32,9 @@ from custom_components.chatassistant.messenger.matrix import MatrixModule
 from custom_components.chatassistant.messenger.signal_cli import SignalModule
 from custom_components.chatassistant.messenger.telegram_user import TelegramUserModule
 from custom_components.chatassistant.messenger.whatsapp_waha import WahaWhatsAppModule
+from custom_components.chatassistant.websocket_messenger import (
+    async_setup_messenger_websocket,
+)
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
@@ -40,11 +44,11 @@ NOW = 1764680000
 @pytest.mark.parametrize(
     ("module", "expected"),
     [
-        (DiscordModule, {"media_send", "voice_send"}),
-        (MatrixModule, {"media_send", "read_receipts", "voice_send"}),
-        (SignalModule, {"media_send", "read_receipts", "voice_send"}),
-        (TelegramUserModule, {"media_send", "read_receipts", "voice_send"}),
-        (WahaWhatsAppModule, {"media_send", "read_receipts", "voice_send"}),
+        (DiscordModule, {"media_send", "reactions", "voice_send"}),
+        (MatrixModule, {"media_send", "reactions", "read_receipts", "voice_send"}),
+        (SignalModule, {"media_send", "reactions", "read_receipts", "voice_send"}),
+        (TelegramUserModule, {"media_send", "reactions", "read_receipts", "voice_send"}),
+        (WahaWhatsAppModule, {"media_send", "reactions", "read_receipts", "voice_send"}),
     ],
 )
 def test_module_capabilities(
@@ -178,6 +182,203 @@ def test_telegram_message_to_dict(hass: HomeAssistant) -> None:
     }
 
 
+async def test_whatsapp_reactions(hass: HomeAssistant) -> None:
+    hub = Mock(spec=MessengerHub)
+    module = WahaWhatsAppModule(hass, hub, "http://example.org", "", "default")
+    module.status = STATUS_CONNECTED
+    chat_id = "demo@g.us"
+    message_id = f"true_{chat_id}_demo"
+    payload = {
+        "from": chat_id,
+        "participant": "contact@c.us",
+        "pushName": "Kontakt",
+        "reaction": {"messageId": message_id, "text": "❤️"},
+    }
+    await module._handle_event({"event": "message.reaction", "payload": payload})
+    state = module._message({"id": message_id}, chat_id).to_dict()
+    assert state["reactions"] == {"❤️": ["Kontakt"]}
+    assert state["reaction_counts"] == {"❤️": 1}
+    assert hub.emit_reactions.call_args.args[1:3] == (chat_id, message_id)
+    with patch.object(module._client, "request", new_callable=AsyncMock) as gateway:
+        await module.async_react(chat_id, message_id, "❤️", remove=False)
+        gateway.assert_awaited_once_with(
+            "PUT", "/api/reaction",
+            json_body={"session": "default", "messageId": message_id, "reaction": "❤️"},
+        )
+        assert module._message({"id": message_id}, chat_id).to_dict()["own_reactions"] == [
+            "❤️"
+        ]
+        await module.async_react(chat_id, message_id, "❤️", remove=True)
+        assert gateway.call_args.kwargs["json_body"]["reaction"] == ""
+    payload["reaction"]["text"] = ""
+    await module._handle_event({"event": "message.reaction", "payload": payload})
+    assert module._message({"id": message_id}, chat_id).to_dict()["reaction_counts"] == {}
+
+
+async def test_signal_reactions(hass: HomeAssistant) -> None:
+    hub = Mock(spec=MessengerHub)
+    account = "+12025550101"
+    module = SignalModule(hass, hub, "http://example.org", account)
+    module.status = STATUS_CONNECTED
+    module.account = account
+    chat_id = "g:64656d6f"
+    group = {"groupId": "ZGVtbw=="}
+    stamp = NOW * 1000
+    message = module._add_message(
+        chat_id, "group", ts=stamp, text="Nachricht", out=True,
+        author=None, sender="", attachments=[],
+    )
+    reaction = {"emoji": "👍", "targetAuthorNumber": account, "targetSentTimestamp": stamp}
+    await module._handle({
+        "envelope": {
+            "sourceUuid": "contact", "sourceName": "Kontakt",
+            "dataMessage": {"groupInfo": group, "reaction": reaction},
+        },
+    })
+    assert module._message(message).to_dict()["reactions"] == {"👍": ["Kontakt"]}
+    hub.emit_reactions.assert_called_once()
+    await module._handle({"envelope": {"syncMessage": {"sentMessage": {
+        "groupInfo": group, "reaction": {**reaction, "emoji": "🙏"},
+    }}}})
+    assert module._message(message).to_dict()["own_reactions"] == ["🙏"]
+    with patch.object(module._client, "request", new_callable=AsyncMock) as gateway:
+        await module.async_react(chat_id, message["id"], "👍", remove=False)
+        assert gateway.call_args.args[0] == "POST"
+        assert gateway.call_args.kwargs["json_body"] == {
+            "recipient": "group.WkdWdGJ3PT0=",
+            "reaction": "👍", "target_author": account, "timestamp": stamp,
+        }
+        assert module._message(message).to_dict()["reaction_counts"] == {"👍": 2}
+        await module.async_react(chat_id, message["id"], "👍", remove=True)
+        assert gateway.call_args.args[0] == "DELETE"
+    assert module._message(message).to_dict()["own_reactions"] == []
+
+
+async def test_telegram_reactions(hass: HomeAssistant) -> None:
+    hub = Mock(spec=MessengerHub)
+    module = TelegramUserModule(hass, hub, 1, "hash", "session")
+    module.status = STATUS_CONNECTED
+    own = SimpleNamespace(emoticon="❤")
+    other = SimpleNamespace(emoticon="😂")
+    state = SimpleNamespace(
+        results=[
+            SimpleNamespace(reaction=own, count=2, chosen_order=0),
+            SimpleNamespace(reaction=other, count=1, chosen_order=1),
+        ],
+        recent_reactions=[SimpleNamespace(reaction=own, peer_id=44, my=False)],
+    )
+    utils = SimpleNamespace(get_peer_id=lambda peer: peer, get_display_name=lambda e: e.name)
+    send = Mock(side_effect=SimpleNamespace)
+    types = SimpleNamespace(ReactionEmoji=SimpleNamespace, UpdateMessageReactions=SimpleNamespace)
+    telegram = SimpleNamespace(
+        types=types, functions=SimpleNamespace(messages=SimpleNamespace(SendReactionRequest=send))
+    )
+    client = AsyncMock(return_value=SimpleNamespace(updates=[]))
+    client.get_input_entity.return_value = "peer"
+    client.get_messages.return_value = SimpleNamespace(reactions=state)
+    module._client = client
+    with patch.dict(sys.modules, {"telethon": SimpleNamespace(utils=utils), "telethon.tl": telegram}):
+        await module._on_reactions(SimpleNamespace(
+            peer=123, msg_id=42, reactions=state, _entities={44: SimpleNamespace(name="Kontakt")},
+        ))
+        snapshot = hub.emit_reactions.call_args.args[3].to_dict()
+        assert snapshot["reactions"] == {"❤️": ["Kontakt"]}
+        assert snapshot["reaction_counts"] == {"❤️": 2, "😂": 1}
+        await module.async_react("123", "42", "❤️", remove=False)
+        assert send.call_args.kwargs["reaction"][0].emoticon == "❤"
+        await module.async_react("123", "42", "❤️", remove=True)
+        assert send.call_args.kwargs["reaction"] == [other]
+
+
+async def test_discord_reactions(hass: HomeAssistant) -> None:
+    hub = Mock(spec=MessengerHub)
+    module = DiscordModule(hass, hub, {"token": "token", "bot_id": "bot"})
+    module.status = STATUS_CONNECTED
+    chat_id, message_id = "111111111111111111", "222222222222222222"
+    module._add_channel({"type": 0, "id": chat_id, "name": "demo"})
+    data = {"id": message_id, "reactions": [
+        {"emoji": {"name": "❤", "id": None}, "count": 2, "me": True},
+    ]}
+    state = module._message(data, chat_id).to_dict()
+    assert state["reaction_counts"] == {"❤️": 2}
+    assert state["own_reactions"] == ["❤️"]
+    module._dispatch("MESSAGE_REACTION_ADD", {"channel_id": chat_id, "message_id": message_id})
+    hub.emit_reactions.assert_called_once_with("discord", chat_id, message_id)
+    with patch.object(module._client, "request", new_callable=AsyncMock) as gateway:
+        gateway.side_effect = [data, [{"id": "bot"}, {"id": "other", "username": "Kontakt"}], None, None]
+        details = await module.async_reaction_details(chat_id, message_id, "❤️")
+        assert details.names == {"❤️": ["Kontakt"]}
+        assert gateway.call_args.args[1].endswith("/reactions/%E2%9D%A4")
+        await module.async_react(chat_id, message_id, "👍", remove=False)
+        assert gateway.call_args.args[0] == "PUT"
+        await module.async_react(chat_id, message_id, "👍", remove=True)
+        assert gateway.call_args.args[0] == "DELETE"
+        assert gateway.call_args.args[1].endswith("/reactions/%F0%9F%91%8D/@me")
+
+
+async def test_matrix_reactions(hass: HomeAssistant) -> None:
+    hub = Mock(spec=MessengerHub)
+    own, other = "@me:example.org", "@other:example.org"
+    module = MatrixModule(hass, hub, {
+        "homeserver": "http://example.org", "access_token": "token", "user_id": own,
+    })
+    module.status = STATUS_CONNECTED
+    chat_id, message_id = "!demo:example.org", "$message"
+    event = {
+        "type": "m.room.message", "event_id": message_id, "sender": other,
+        "content": {"msgtype": "m.text", "body": "Nachricht"},
+    }
+    relation = {"rel_type": "m.annotation", "event_id": message_id, "key": "👍"}
+    reaction = {
+        "type": "m.reaction", "event_id": "$reaction", "sender": other,
+        "content": {"m.relates_to": relation},
+    }
+    module._apply_joined(chat_id, {"timeline": {"events": [event, reaction]}}, True, set())
+    assert hub.emit.call_count == 1
+    assert hub.emit_reactions.call_args.args[3].names == {"👍": ["other"]}
+    redaction = {"type": "m.room.redaction", "content": {"redacts": "$reaction"}}
+    module._apply_joined(chat_id, {"timeline": {"events": [redaction]}}, True, set())
+    assert hub.emit_reactions.call_args.args[3].counts == {}
+    with patch.object(module._client, "request", new_callable=AsyncMock) as gateway:
+        gateway.return_value = {"event_id": "$own"}
+        await module.async_react(chat_id, message_id, "👍", remove=False)
+        assert gateway.call_args.kwargs["json_body"] == {"m.relates_to": relation}
+        assert hub.emit_reactions.call_args.args[3].mine == ["👍"]
+        gateway.side_effect = [{"chunk": []}, {"event_id": "$redacted"}]
+        await module.async_react(chat_id, message_id, "👍", remove=True)
+        assert "/redact/%24own/" in gateway.call_args.args[1]
+        assert hub.emit_reactions.call_args.args[3].counts == {}
+
+
+async def test_react_websocket_permissions(
+    hass: HomeAssistant, hass_ws_client: Any, hass_read_only_access_token: str
+) -> None:
+    assert await async_setup_component(hass, "websocket_api", {})
+    hub = MessengerHub(hass)
+    module = Mock(spec=WahaWhatsAppModule)
+    module.capabilities = frozenset({"reactions"})
+    module.key = "whatsapp"
+    hub.modules["whatsapp"] = module
+    hass.data["chatassistant"] = {"messenger_hub": hub}
+    async_setup_messenger_websocket(hass)
+    guest = await hass_ws_client(hass, hass_read_only_access_token)
+    admin = await hass_ws_client(hass)
+    request = {
+        "id": 1, "type": "chatassistant/messenger/react", "module": "whatsapp",
+        "chat_id": "example@c.us", "message_id": "demo", "emoji": "👍",
+    }
+    await guest.send_json(request)
+    assert (await guest.receive_json())["error"]["code"] == "unauthorized"
+    module.async_react.assert_not_awaited()
+    await admin.send_json(request)
+    assert (await admin.receive_json())["success"]
+    module.async_react.assert_awaited_once_with("example@c.us", "demo", "👍", remove=False)
+    module.capabilities = frozenset()
+    await admin.send_json({**request, "id": 2})
+    assert (await admin.receive_json())["error"]["code"] == "messenger_error"
+    module.async_react.assert_awaited_once()
+
+
 def _waha_app(log: list[Any], sockets: list[web.WebSocketResponse]) -> web.Application:
     async def session(request: web.Request) -> web.Response:
         return web.json_response({"name": "default", "status": "WORKING"})
@@ -301,7 +502,7 @@ async def test_whatsapp_and_signal(hass: HomeAssistant, hass_ws_client: Any) -> 
         modules = {m["key"]: m for m in (await ws.receive_json())["result"]}
         assert modules["whatsapp"]["status"] == "connected", modules
         assert modules["signal"]["status"] == "connected", modules
-        expected_capabilities = ["media_send", "read_receipts", "voice_send"]
+        expected_capabilities = ["media_send", "reactions", "read_receipts", "voice_send"]
         assert modules["whatsapp"]["capabilities"] == expected_capabilities
         assert modules["signal"]["capabilities"] == expected_capabilities
         assert ("ws", {"session": "default", "x-api-key": "geheim"}) == (

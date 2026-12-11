@@ -106,7 +106,10 @@ async function openMock(page, theme, viewport, scene) {
     }
     return request.abort();
   });
-  const sceneQuery = { kameras: '&cameras', 'tuerklingel-dock': '&doorbell', messenger: '&messengers' };
+  const sceneQuery = {
+    kameras: '&cameras', 'tuerklingel-dock': '&doorbell',
+    messenger: '&messengers', reactions: '&messengers&reactions',
+  };
   await page.goto(`${origin}/?theme=${theme}${sceneQuery[scene] || ''}`);
   await waitForStart(page);
 }
@@ -385,11 +388,11 @@ const scenarios = [
   }],
 ];
 
-async function openMessengerChat(t, module) {
+async function openMessengerChat(t, module, theme = 'light', viewport = viewports.desktop, scene = 'messenger') {
   const context = await browser.createBrowserContext();
   t.after(() => context.close());
   const page = await context.newPage();
-  await openMock(page, 'light', viewports.desktop, 'messenger');
+  await openMock(page, theme, viewport, scene);
   await page.locator(inCard(`#tabChat_${module}`)).click();
   await page.locator(inMessenger(`.chat[data-module="${module}"]`)).click();
   return page;
@@ -448,6 +451,74 @@ test('Alter Modulstatus ohne capabilities zeigt Anhang und Mikrofon', async (t) 
   await page.waitForSelector(inMessenger('.attach'), { visible: true });
   await page.waitForSelector(inMessenger('.send[data-mode="mic"]'), { visible: true });
 });
+
+test('Messenger ohne Reaktionsfähigkeit blendet die Schnellauswahl aus', async (t) => {
+  const page = await openMessengerChat(t, 'text_only', 'light', viewports.desktop, 'reactions');
+  const message = await page.waitForSelector(inMessenger('.msg[data-id]'), { visible: true });
+  await message.click({ button: 'right' });
+  await page.waitForSelector(inMessenger('.msg-menu-box'), { visible: true });
+  assert.equal(await page.$(inMessenger('.msg-reaction-picker')), null);
+});
+
+for (const [size, viewport] of Object.entries(viewports)) {
+  for (const theme of themes) {
+    test(`Messenger-Reaktionen / ${size} / ${theme}`, async (t) => {
+      const page = await openMessengerChat(t, 'whatsapp', theme, viewport, 'reactions');
+      const message = await page.waitForSelector(inMessenger('.msg[data-id]'), { visible: true });
+      const chipSelector = inMessenger('[data-reaction="👍"]');
+      const chip = await page.waitForSelector(chipSelector, { visible: true });
+      await chip.evaluate((el) => { window.demoMessageNode = el.closest('.msg'); });
+      assert.match(await chip.evaluate((el) => el.title), /Mika <Demo>, Noah/);
+      assert.equal(await chip.$eval('.msg-reaction-count', (el) => el.textContent), '2');
+      const color = await chip.evaluate((el) => getComputedStyle(el).backgroundColor);
+      assert.equal(color, theme === 'dark' ? 'rgb(28, 28, 28)' : 'rgb(255, 255, 255)');
+
+      if (viewport.hasTouch) {
+        await chip.tap();
+        await page.waitForSelector(inMessenger('.msg-reaction-info'), { visible: true });
+        const text = await message.$('span:not([class])');
+        const point = await text.clickablePoint();
+        await page.touchscreen.touchStart(point.x, point.y);
+        await page.waitForSelector(inMessenger('.msg.pressing'), { visible: true });
+        await page.touchscreen.touchEnd();
+      } else {
+        await message.click({ button: 'right' });
+      }
+      const picker = await page.waitForSelector(inMessenger('.msg-reaction-picker'), { visible: true });
+      const options = await picker.$$eval('button', (buttons) => buttons.map((button) => ({
+        emoji: button.textContent, width: button.offsetWidth, height: button.offsetHeight,
+      })));
+      assert.deepEqual(options.map((option) => option.emoji), ['👍', '❤️', '😂', '😮', '😢', '🙏']);
+      assert.ok(options.every(({ width, height }) => width >= 44 && height >= 44));
+      const heartChoice = await picker.$('[data-choose-reaction="❤️"]');
+      if (viewport.hasTouch) await heartChoice.tap();
+      else await heartChoice.click();
+      const own = await page.waitForSelector(inMessenger('button[data-reaction="❤️"].mine'), { visible: true });
+      assert.equal(await own.evaluate((button) => button.getAttribute('aria-pressed')), 'true');
+      if (viewport.hasTouch) await own.tap();
+      else await own.click();
+      await page.waitForSelector(inMessenger('[data-reaction="❤️"]'), { hidden: true });
+      assert.deepEqual(await page.evaluate(() => window.uiMock.reactionCommands.map(({ emoji, remove }) => [emoji, remove])), [
+        ['❤️', false], ['❤️', true],
+      ]);
+
+      await page.evaluate(() => window.uiMock.emitReactions({ '👍': 3 }, [], { '👍': ['Mika', 'Noah', 'Kim'] }));
+      await page.waitForSelector(inMessenger('[data-reaction="👍"][title*="Kim"]'), { visible: true });
+      const rendered = await page.$eval(chipSelector, (el) => ({
+        count: el.querySelector('.msg-reaction-count').textContent,
+        sameMessage: el.closest('.msg') === window.demoMessageNode,
+      }));
+      assert.deepEqual(rendered, { count: '3', sameMessage: true });
+      if (!viewport.hasTouch) {
+        await message.focus();
+        await page.keyboard.press('Enter');
+        await page.waitForSelector(inMessenger('.msg-reaction-picker'), { visible: true });
+        await page.keyboard.press('Escape');
+        await page.waitForSelector(inMessenger('.msg-menu'), { hidden: true });
+      }
+    });
+  }
+}
 
 for (const [size, viewport] of Object.entries(viewports)) {
   for (const theme of themes) {

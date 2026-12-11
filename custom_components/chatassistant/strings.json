@@ -729,6 +729,18 @@
     }
   },
   "exceptions": {
+    "messenger_reactions_unavailable": {
+      "message": "This conversation does not support messenger reactions."
+    },
+    "messenger_reaction_unsupported": {
+      "message": "This emoji is unavailable in the quick picker."
+    },
+    "messenger_reaction_failed": {
+      "message": "The reaction could not be updated."
+    },
+    "messenger_reaction_details_failed": {
+      "message": "The reactions could not be loaded."
+    },
     "unknown_station": {
       "message": "Station {station_id} is not connected."
     },

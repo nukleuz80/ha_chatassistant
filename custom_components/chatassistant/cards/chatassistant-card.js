@@ -17969,6 +17969,10 @@ class ChatAssistantMessenger extends HTMLElement {
     this._errors = {};
     this._open = null;
     this._messages = [];
+    this._reactionWrites = new Set();
+    this._reactionRefreshes = new WeakMap();
+    this._reactionUpdates = new Map();
+    this._reactionRevision = 0;
     this._filter = '';
     this._mediaUrls = new Map();
     this._unsub = null;
@@ -18217,6 +18221,17 @@ class ChatAssistantMessenger extends HTMLElement {
       }
       return;
     }
+    if (event.type === 'reactions' && this._isOpen(event.module, event.chat_id)) {
+      const id = String(event.message_id);
+      this._reactionUpdates.delete(id);
+      this._reactionUpdates.set(id, { event, revision: ++this._reactionRevision });
+      if (this._reactionUpdates.size > 200) {
+        this._reactionUpdates.delete(this._reactionUpdates.keys().next().value);
+      }
+      const message = this._msgById(id);
+      if (message) this._applyReactionEvent(message, event);
+      return;
+    }
     if (event.type === 'read') {
       if (event.outbox) {
         const ids = Array.isArray(event.ids) ? event.ids.map(String) : null;
@@ -18346,10 +18361,16 @@ class ChatAssistantMessenger extends HTMLElement {
     if (!m) return;
     const canRead = !m.out && !!caReadDescribe(m, 0);
     const canCopy = !!this._messageText(m);
-    if (!canRead && !canCopy) return;
+    const canReact = this._canReact(m);
+    if (!canRead && !canCopy && !canReact) return;
     this._menuMsg = m;
     const menu = this.shadowRoot.querySelector('.msg-menu');
     menu.innerHTML = `<div class="msg-menu-box" role="menu">
+      ${canReact ? `<div class="msg-reaction-picker" role="group" aria-label="${caT('Reaktion wählen')}">${CA_REACTIONS.map((emoji) => {
+        const own = (m.own_reactions || []).includes(emoji);
+        const label = own ? caT('Reaktion {0} entfernen', emoji) : caT('Mit {0} reagieren', emoji);
+        return `<button type="button" role="menuitemcheckbox" aria-checked="${own}" aria-label="${caEscape(label)}" data-choose-reaction="${emoji}">${emoji}</button>`;
+      }).join('')}</div>` : ''}
       ${canRead ? `<button type="button" role="menuitem" data-act="read"><ha-icon icon="mdi:volume-high"></ha-icon>${caT('Vorlesen')}</button>` : ''}
       ${canCopy ? `<button type="button" role="menuitem" data-act="copy"><ha-icon icon="mdi:content-copy"></ha-icon>${caT('Kopieren')}</button>` : ''}
     </div>`;
@@ -18490,6 +18511,8 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _resetChatState() {
     this._stopRec(true);
+    this._closeMsgMenu();
+    this._reactionUpdates.clear();
     this._closeSchedPop();
     this._schedOpen = false;
     this._reply = null;
@@ -18516,6 +18539,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const chat = this._open;
     if (!chat) return;
     const box = this.shadowRoot.querySelector('.msgs');
+    const revision = this._reactionRevision;
     box.dataset.loading = '1';
     try {
       const res = await this._hass.callWS({
@@ -18529,6 +18553,7 @@ class ChatAssistantMessenger extends HTMLElement {
       this._noMore = this._messages.length < 40;
       this._setJumped(false);
       this._renderMessages(scrollToEnd);
+      this._applyReactionUpdates(this._messages, revision);
     } catch (err) {
       this._toast(caT('Nachrichten konnten nicht geladen werden: {0}', (err && err.message) || ''));
     } finally {
@@ -18542,6 +18567,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._loadingOlder = true;
     const box = this.shadowRoot.querySelector('.msgs');
     const prevHeight = box.scrollHeight;
+    const revision = this._reactionRevision;
     try {
       const res = await this._hass.callWS({
         type: 'chatassistant/messenger/messages',
@@ -18555,6 +18581,7 @@ class ChatAssistantMessenger extends HTMLElement {
       this._noMore = (res.messages || []).length < 40 || !older.length;
       this._messages = older.concat(this._messages);
       this._renderMessages(false);
+      this._applyReactionUpdates(older, revision);
       box.scrollTop = box.scrollHeight - prevHeight;
     } catch (err) {
       /* try again on next scroll */
@@ -19282,6 +19309,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._renderResults();
     if (this._msgById(hit.id)) { this._highlight(hit.id); return; }
     const box = this.shadowRoot.querySelector('.msgs');
+    const revision = this._reactionRevision;
     box.dataset.loading = '1';
     try {
       const res = await this._hass.callWS({
@@ -19296,6 +19324,7 @@ class ChatAssistantMessenger extends HTMLElement {
       this._noMore = this._messages.length < 40;
       this._setJumped(true);
       this._renderMessages(false);
+      this._applyReactionUpdates(this._messages, revision);
       this._highlight(hit.id);
     } catch (err) {
       this._toast(caT('Die Nachricht konnte nicht geladen werden.'));
@@ -19552,6 +19581,25 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg-menu-box button { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border: none; border-radius: var(--ca-r-sm);
           background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
         .msg-menu-box button:hover, .msg-menu-box button:focus-visible { background: rgba(127,127,127,.15); }
+        .msg-reaction-picker { display: flex; flex-wrap: wrap; }
+        .msg-reaction-picker button { justify-content: center; min-width: 44px; min-height: 44px; padding: 0; font-size: 1.15rem; }
+        .msg-reaction-picker button[aria-checked="true"],
+        .msg-reaction.mine { border-color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 18%, var(--card-background-color)); }
+        .msg-reactions { display: flex; flex-wrap: wrap; gap: 4px; clear: both; margin-top: 4px; }
+        .msg-reactions:empty { display: none; }
+        .msg-reaction { display: inline-flex; gap: 4px; justify-content: center; align-items: center; max-width: 100%;
+          padding: 2px 6px; border: 1px solid var(--divider-color); border-radius: var(--ca-r-md);
+          background: var(--card-background-color); color: var(--primary-text-color); font: inherit; }
+        button.msg-reaction { min-width: 44px; min-height: 44px; cursor: pointer; }
+        .msg-reaction-count { color: var(--secondary-text-color); font-size: var(--ca-fs-xs); }
+        .msg-reaction-info { display: none; position: absolute; z-index: 1; bottom: calc(100% + 4px);
+          left: 0; max-width: 100%; padding: 4px 8px; border: 1px solid var(--divider-color); border-radius: var(--ca-r-sm);
+          background: var(--card-background-color); color: var(--primary-text-color); font-size: var(--ca-fs-xs); }
+        .msg.out .msg-reaction-info { left: auto; right: 0; }
+        @media (pointer: coarse) {
+          .msg-reaction { min-width: 44px; min-height: 44px; }
+          .msg-reaction:focus + .msg-reaction-info { display: block; }
+        }
         .msg.pressing { transform: scale(.98); box-shadow: 0 0 0 2px var(--primary-color); transition: transform .12s; }
         .quote { margin: 2px 0 4px; padding: 4px 8px; border-left: 3px solid var(--primary-color); border-radius: var(--ca-r-sm); background: rgba(127,127,127,.14);
           font-size: var(--ca-fs-xs); cursor: pointer; display: flex; flex-direction: column; overflow: hidden; }
@@ -19885,6 +19933,15 @@ class ChatAssistantMessenger extends HTMLElement {
       if (msgs.scrollTop < 60 && msgs.scrollHeight > msgs.clientHeight + 60) this._loadOlder();
     });
     msgs.addEventListener('click', (ev) => {
+      const reaction = ev.target.closest('.msg-reaction');
+      if (reaction) {
+        if (reaction.matches('button')) {
+          this._setReaction(this._msgById(reaction.closest('.msg').dataset.id), reaction.dataset.reaction);
+        } else {
+          reaction.focus({ preventScroll: true });
+        }
+        return;
+      }
       const img = ev.target.closest('img.photo');
       if (img && img.src) { window.open(img.src, '_blank', 'noopener'); return; }
       const speakBtn = ev.target.closest('.speak-btn');
@@ -19903,6 +19960,7 @@ class ChatAssistantMessenger extends HTMLElement {
     // Long press on a message opens a small menu: read aloud, copy (v2.58.2).
     // Opens on release; the menu taps are real gestures, so iOS plays audio.
     const press = { timer: 0, el: null, x: 0, y: 0, armed: false, swallow: false };
+    root.addEventListener('pointerdown', () => { press.swallow = false; }, true);
     const pressEnd = () => {
       clearTimeout(press.timer);
       if (press.el) press.el.classList.remove('pressing');
@@ -19913,7 +19971,7 @@ class ChatAssistantMessenger extends HTMLElement {
       pressEnd();
       if (ev.pointerType === 'mouse' && ev.button !== 0) return;
       const el = ev.target.closest('.msg[data-id]');
-      if (!el || ev.target.closest('a, button, audio, video, img.photo')) return;
+      if (!el || ev.target.closest('a, button, audio, video, img.photo, .msg-reaction')) return;
       press.el = el; press.x = ev.clientX; press.y = ev.clientY;
       press.timer = setTimeout(() => {
         press.armed = true;
@@ -19935,19 +19993,53 @@ class ChatAssistantMessenger extends HTMLElement {
     msgs.addEventListener('pointercancel', pressEnd);
     msgs.addEventListener('scroll', () => { pressEnd(); this._closeMsgMenu(); }, { passive: true });
     root.querySelector('.msg-menu').addEventListener('click', (ev) => {
+      const reaction = ev.target.closest('button[data-choose-reaction]');
+      if (reaction) {
+        const message = this._menuMsg;
+        this._menuEl?.focus({ preventScroll: true });
+        this._closeMsgMenu();
+        this._setReaction(message, reaction.dataset.chooseReaction);
+        return;
+      }
       const btn = ev.target.closest('button[data-act]');
       if (btn) this._msgMenuAction(btn.dataset.act);
       else if (ev.target.classList.contains('msg-menu')) this._closeMsgMenu();
     });
     msgs.addEventListener('contextmenu', (ev) => {
       if (press.el || press.swallow) ev.preventDefault();
+      const el = ev.target.closest('.msg[data-id]');
+      if (ev.button !== 2 || !el || ev.target.closest('a, button, audio, video, img.photo, .msg-reaction')) return;
+      ev.preventDefault();
+      this._openMsgMenu(el);
     });
-    msgs.addEventListener('click', (ev) => {
+    msgs.addEventListener('keydown', (ev) => {
+      const el = ev.target;
+      if (!el.matches('.msg[aria-haspopup]')) return;
+      if (ev.key !== 'Enter' && ev.key !== 'ContextMenu' && !(ev.shiftKey && ev.key === 'F10')) return;
+      ev.preventDefault();
+      this._openMsgMenu(el);
+      root.querySelector('.msg-menu button')?.focus({ preventScroll: true });
+    });
+    root.querySelector('.msg-menu').addEventListener('keydown', (ev) => {
+      if (ev.key !== 'Escape') return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      this._menuEl?.focus({ preventScroll: true });
+      this._closeMsgMenu();
+    });
+    for (const event of ['pointerover', 'focusin']) {
+      msgs.addEventListener(event, (ev) => {
+        const chip = ev.target.closest('.msg-reaction');
+        if (chip) this._reactionSenders(chip);
+      });
+    }
+    // A touch-generated click can land on the newly opened menu backdrop.
+    root.addEventListener('click', (ev) => {
       if (press.swallow) { ev.stopPropagation(); ev.preventDefault(); press.swallow = false; }
     }, true);
     msgs.addEventListener('dblclick', (ev) => {
       const el = ev.target.closest('.msg[data-id]');
-      if (el && !ev.target.closest('a, button, audio, video') && this._open && this._open.kind !== 'channel') {
+      if (el && !ev.target.closest('a, button, audio, video, .msg-reaction') && this._open && this._open.kind !== 'channel') {
         this._setReply(this._msgById(el.dataset.id));
       }
     });
@@ -20266,6 +20358,130 @@ class ChatAssistantMessenger extends HTMLElement {
     return `<a class="file" href="#" data-media="${path}" data-name="${caEscape(file.name || 'datei')}"><ha-icon class="ca-i" icon="mdi:paperclip"></ha-icon> <span>${caEscape(name)}</span>${size ? ` <small>${caEscape(size)}</small>` : ''} <ha-icon class="ca-i" icon="mdi:download"></ha-icon></a>`;
   }
 
+  _canReact(m) {
+    const module = this._modules.find((mod) => mod.key === this._open?.module);
+    return module?.status === 'connected' && module.capabilities?.includes('reactions')
+      && !String(this._open.id).startsWith('import_') && !String(m.cursor).startsWith('arch:')
+      && m.reaction_allowed !== false && !m.deleted;
+  }
+
+  _reactionLabel(m, emoji, count, own) {
+    const display = m.module === 'discord' && /^\w*:\d+$/.test(emoji) ? `:${emoji.split(':')[0]}:` : emoji;
+    const names = m.reactions?.[emoji] || [];
+    const senders = (own ? [caT('Du'), ...names] : names).join(', ');
+    const summary = senders ? `${display} ${count} · ${senders}` : `${display} ${count}`;
+    return [display, own && this._canReact(m)
+      ? `${summary} · ${caT('Deine Reaktion – antippen zum Entfernen')}` : summary];
+  }
+
+  _reactionBar(m) {
+    const counts = m.reaction_counts || Object.fromEntries(
+      Object.entries(m.reactions || {}).map(([emoji, names]) => [emoji, names.length])
+    );
+    return Object.entries(counts).filter(([, count]) => count > 0).map(([emoji, count]) => {
+      const own = (m.own_reactions || []).includes(emoji);
+      const removable = own && this._canReact(m);
+      const [display, label] = this._reactionLabel(m, emoji, count, own);
+      const tag = removable ? 'button' : 'span';
+      return `<${tag} class="msg-reaction${own ? ' mine' : ''}" ${removable ? 'type="button" aria-pressed="true"' : 'tabindex="0"'}
+        data-reaction="${caEscape(emoji)}" title="${caEscape(label)}" aria-label="${caEscape(label)}">
+        ${caEscape(display)} <span class="msg-reaction-count">${count}</span></${tag}>
+        <span class="msg-reaction-info" aria-hidden="true">${caEscape(label)}</span>`;
+    }).join('');
+  }
+
+  _updateReactionBar(m) {
+    const bar = this.shadowRoot.querySelector(`.msg[data-id="${CSS.escape(String(m.id))}"] .msg-reactions`);
+    if (!bar) return;
+    const focus = bar.contains(this.shadowRoot.activeElement) ? this.shadowRoot.activeElement.dataset.reaction : null;
+    bar.innerHTML = this._reactionBar(m);
+    if (focus) {
+      (bar.querySelector(`[data-reaction="${CSS.escape(focus)}"]`) || bar.closest('.msg')).focus({ preventScroll: true });
+    }
+    if (this._stick && !this._jumped) this._scrollEnd();
+  }
+
+  _applyReactionUpdates(messages, revision) {
+    for (const message of messages) {
+      const update = this._reactionUpdates.get(String(message.id));
+      if (update?.revision > revision) this._applyReactionEvent(message, update.event);
+    }
+  }
+
+  _applyReactionEvent(m, event) {
+    if (!event.reaction_counts) {
+      this._refreshReactions(m);
+      return;
+    }
+    m.reactions = event.reactions;
+    m.reaction_counts = event.reaction_counts;
+    m.own_reactions = event.own_reactions;
+    this._updateReactionBar(m);
+  }
+
+  async _refreshReactions(m) {
+    if (this._reactionRefreshes.has(m)) {
+      this._reactionRefreshes.set(m, true);
+      return;
+    }
+    this._reactionRefreshes.set(m, false);
+    try {
+      const details = await this._reactionDetails(m);
+      if (this._msgById(m.id) === m) this._applyReactionEvent(m, details);
+    } catch (err) {
+      // The next gateway update or history load can refresh the display.
+    } finally {
+      const refreshAgain = this._reactionRefreshes.get(m);
+      this._reactionRefreshes.delete(m);
+      if (refreshAgain && this._msgById(m.id) === m) this._refreshReactions(m);
+    }
+  }
+
+  _reactionDetails(m, emoji) {
+    return this._hass.callWS({
+      type: 'chatassistant/messenger/reaction_details', module: m.module,
+      chat_id: String(m.chat_id), message_id: String(m.id),
+      ...(emoji ? { emoji } : {}),
+    });
+  }
+
+  async _reactionSenders(chip) {
+    const m = this._msgById(chip.closest('.msg').dataset.id);
+    if (!m || m.module !== 'discord' || chip.dataset.senders) return;
+    const emoji = chip.dataset.reaction;
+    chip.dataset.senders = 'loading';
+    try {
+      const res = await this._reactionDetails(m, emoji);
+      if (!chip.isConnected) return;
+      m.reactions = { ...m.reactions, [emoji]: res.reactions[emoji] || [] };
+      const [, label] = this._reactionLabel(m, emoji, m.reaction_counts[emoji], m.own_reactions.includes(emoji));
+      chip.title = label;
+      chip.setAttribute('aria-label', label);
+      chip.nextElementSibling.textContent = label;
+      chip.dataset.senders = 'loaded';
+    } catch (err) {
+      delete chip.dataset.senders;
+    }
+  }
+
+  async _setReaction(m, emoji) {
+    if (!m || !this._canReact(m)) return;
+    const chat = this._open;
+    const key = JSON.stringify([chat.module, chat.id, m.id]);
+    if (this._reactionWrites.has(key)) return;
+    this._reactionWrites.add(key);
+    try {
+      await this._hass.callWS({
+        type: 'chatassistant/messenger/react', module: chat.module, chat_id: String(chat.id),
+        message_id: String(m.id), emoji, remove: (m.own_reactions || []).includes(emoji),
+      });
+    } catch (err) {
+      this._toast((err && err.message) || caT('Die Reaktion konnte nicht aktualisiert werden.'));
+    } finally {
+      this._reactionWrites.delete(key);
+    }
+  }
+
   // One message bubble; shared by the full render and by appending (D9)
   _msgHtml(m, showSender) {
     const media = this._mediaHtml(m);
@@ -20284,13 +20500,14 @@ class ChatAssistantMessenger extends HTMLElement {
           ${link.description ? `<span class="preview-desc">${caEscape(link.description)}</span>` : ''}
         </a>` : '';
     return `
-        <div class="msg ${m.out ? 'out' : ''}" data-id="${caEscape(String(m.id))}">
+        <div class="msg ${m.out ? 'out' : ''}" data-id="${caEscape(String(m.id))}"${this._canReact(m) ? ' tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10"' : ''}>
           ${showSender && !m.out && m.sender ? `<div class="sender" style="color:color-mix(in srgb, ${caMsgAvatarColor(m.sender)} 70%, var(--primary-text-color))">${caEscape(m.sender)}</div>` : ''}
           ${quote}
           ${media}
           ${m.text ? `<span>${caMsgFormatText(m.text, m.links)}</span>` : ''}
           ${preview}
           <span class="meta">${caEscape(caMsgTime(m.ts, false))}${ticks}</span>
+          <div class="msg-reactions">${this._reactionBar(m)}</div>
           ${(() => {
             const acts = (canReply ? `<button type="button" class="reply-btn" title="${caT('Antworten')}" aria-label="${caT('Antworten')}"><ha-icon icon="mdi:reply"></ha-icon></button>` : '')
               + (!m.out && caReadDescribe(m, 0) ? `<button type="button" class="reply-btn speak-btn" title="${caT('Vorlesen')}" aria-label="${caT('Vorlesen')}"><ha-icon icon="mdi:volume-high"></ha-icon></button>` : '');
@@ -20680,6 +20897,10 @@ function caEnTexts() {
     'Für alle löschen': 'Delete for everyone',
     'Löschen für mich': 'Delete for me',
     'Reaktion wählen': 'Choose reaction',
+    'Du': 'You',
+    'Reaktion {0} entfernen': 'Remove {0} reaction',
+    'Mit {0} reagieren': 'React with {0}',
+    'Die Reaktion konnte nicht aktualisiert werden.': 'The reaction could not be updated.',
     'Deine Reaktion – antippen zum Entfernen': 'Your reaction – tap to remove',
     'Reaktion': 'Reaction',
     'Gesprochen (diktiert)': 'Spoken (dictated)',

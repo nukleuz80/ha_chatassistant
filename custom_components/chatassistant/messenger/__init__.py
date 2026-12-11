@@ -25,7 +25,7 @@ from ..const import (
     SIGNAL_MESSENGER_EVENT,
 )
 from ..message_stats import MessageStats
-from .base import STATUS_ERROR, MessengerError, MessengerModule
+from .base import STATUS_ERROR, MessengerError, MessengerModule, ReactionState
 from .read_markers import ReadMarkers
 
 _LOGGER = logging.getLogger(__name__)
@@ -59,6 +59,22 @@ class MessengerHub:
                 name="chatassistant_archive_msg",
             )
         async_dispatcher_send(self.hass, SIGNAL_MESSENGER_EVENT, event)
+
+    @callback
+    def emit_reactions(
+        self, module: str, chat_id: str, message_id: int | str,
+        state: ReactionState | None = None,
+    ) -> None:
+        """Update subscribed cards without treating a reaction as a new message."""
+        self.emit(
+            {
+                "type": "reactions",
+                "module": module,
+                "chat_id": chat_id,
+                "message_id": message_id,
+                **(state.to_dict() if state is not None else {}),
+            }
+        )
 
     def get(self, key: str) -> MessengerModule:
         """Return an enabled module or raise."""

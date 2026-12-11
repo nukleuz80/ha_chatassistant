@@ -17,7 +17,7 @@ import logging
 import random
 import re
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import aiohttp
 
@@ -40,6 +40,8 @@ from .base import (
     MessengerMessage,
     MessengerModule,
     OutgoingMedia,
+    ReactionState,
+    reaction_emoji,
     single_message_media,
     text_matches,
 )
@@ -52,7 +54,7 @@ _LOGGER = logging.getLogger(__name__)
 KEY = "discord"
 API = "https://discord.com/api/v10"
 # Guilds, guild messages, direct messages, message content
-INTENTS = 1 | 512 | 4096 | 32768
+INTENTS = 1 | 512 | 1024 | 4096 | 8192 | 32768
 DISCORD_EPOCH = 1420070400000
 MAX_TEXT = 2000
 UPLOAD_MAX = 10 * 1024 * 1024
@@ -251,7 +253,7 @@ class DiscordModule(MessengerModule):
     key = KEY
     name = "Discord"
     # Discord sends the card's recordings as audio attachments.
-    capabilities = frozenset({"media_send", "voice_send"})
+    capabilities = frozenset({"media_send", "reactions", "voice_send"})
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, session: dict[str, Any]) -> None:
         """Initialize the module."""
@@ -439,6 +441,14 @@ class DiscordModule(MessengerModule):
             self._channels.pop(str(data.get("id") or ""), None)
         elif kind == "MESSAGE_CREATE":
             self._on_message(data)
+        elif kind in (
+            "MESSAGE_REACTION_ADD", "MESSAGE_REACTION_REMOVE",
+            "MESSAGE_REACTION_REMOVE_ALL", "MESSAGE_REACTION_REMOVE_EMOJI",
+        ):
+            chat_id = str(data.get("channel_id") or "")
+            message_id = str(data.get("message_id") or "")
+            if chat_id in self._channels and SNOWFLAKE_RE.fullmatch(message_id):
+                self._hub.emit_reactions(KEY, chat_id, message_id)
 
     def _chats_changed(self) -> None:
         """A server came or went: the card reloads its chat list."""
@@ -571,7 +581,26 @@ class DiscordModule(MessengerModule):
             cursor=mid,
             anchor=str(sort + 1),
             reply=reply,
+            reaction_state=self._reaction_state(message),
         )
+
+    @staticmethod
+    def _reaction_key(reaction: dict[str, Any]) -> str:
+        emoji = reaction.get("emoji") or {}
+        name = str(emoji.get("name") or "")
+        return f"{name}:{emoji['id']}" if emoji.get("id") else reaction_emoji(name)
+
+    def _reaction_state(self, message: dict[str, Any]) -> ReactionState | None:
+        if "reactions" not in message:
+            return None
+        state = ReactionState()
+        for reaction in message["reactions"] or []:
+            key = self._reaction_key(reaction)
+            if key and (count := int(reaction.get("count") or 0)) > 0:
+                state.counts[key] = count
+                if reaction.get("me"):
+                    state.mine.append(key)
+        return state
 
     # --------------------------------------------------------- interface
 
@@ -584,6 +613,54 @@ class DiscordModule(MessengerModule):
         if channel is None or not SNOWFLAKE_RE.match(chat_id):
             raise MessengerError("Unknown Discord channel")
         return channel
+
+    def _reaction_path(self, chat_id: str, message_id: str) -> str:
+        self._require_connected()
+        self._require_channel(chat_id)
+        if not SNOWFLAKE_RE.fullmatch(message_id):
+            raise MessengerError
+        return f"/channels/{chat_id}/messages/{message_id}"
+
+    async def async_react(
+        self, chat_id: str, message_id: str, emoji: str, *, remove: bool
+    ) -> None:
+        """Set or remove the bot's own reaction."""
+        path = self._reaction_path(chat_id, message_id)
+        await self._client.request(
+            "DELETE" if remove else "PUT",
+            f"{path}/reactions/{quote(emoji, safe='')}/@me",
+        )
+        self._hub.emit_reactions(KEY, chat_id, message_id)
+
+    async def async_reaction_details(
+        self, chat_id: str, message_id: str, emoji: str | None
+    ) -> ReactionState:
+        """Read current totals, resolving users only for the requested emoji."""
+        path = self._reaction_path(chat_id, message_id)
+        message = await self._client.request("GET", path)
+        state = self._reaction_state(message) or ReactionState()
+        if emoji is None or emoji not in state.counts:
+            return state
+        reaction = next(
+            item for item in message["reactions"] if self._reaction_key(item) == emoji
+        )
+        native = emoji if ":" in emoji else reaction["emoji"]["name"]
+        counts = reaction.get("count_details") or {}
+        for reaction_type in (0, 1):
+            kind = "burst" if reaction_type else "normal"
+            if counts.get(kind, 0 if reaction_type else state.counts[emoji]) <= 0:
+                continue
+            users = await self._client.request(
+                "GET", f"{path}/reactions/{quote(native, safe='')}",
+                params={"limit": 100, "type": reaction_type},
+            )
+            for user in users or []:
+                if str(user.get("id")) == self.bot_id and reaction_type == 0:
+                    continue
+                name = str(user.get("global_name") or user.get("username") or "")
+                if name:
+                    state.names.setdefault(emoji, []).append(name)
+        return state
 
     async def async_list_chats(self, limit: int) -> list[dict[str, Any]]:
         """Channels and direct messages, most recent activity first."""

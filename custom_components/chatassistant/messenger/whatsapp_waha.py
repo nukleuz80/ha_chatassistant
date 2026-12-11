@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+from collections import OrderedDict
 from dataclasses import replace
 from datetime import UTC, datetime
 import json
@@ -27,6 +28,8 @@ from .base import (
     MessengerMessage,
     MessengerModule,
     OutgoingMedia,
+    ReactionState,
+    reaction_emoji,
     single_message_media,
     text_matches,
 )
@@ -38,7 +41,8 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 KEY = "whatsapp"
-EVENTS = ("session.status", "message.any", "message.ack")
+EVENTS = ("session.status", "message.any", "message.ack", "message.reaction")
+REACTION_CACHE = 2000
 ACK_READ = 3
 SEARCH_SCAN = 1000
 _SEND_PATHS = {
@@ -214,7 +218,7 @@ class WahaWhatsAppModule(MessengerModule):
 
     key = KEY
     name = "WhatsApp"
-    capabilities = frozenset({"media_send", "read_receipts", "voice_send"})
+    capabilities = frozenset({"media_send", "reactions", "read_receipts", "voice_send"})
 
     def __init__(
         self,
@@ -231,6 +235,7 @@ class WahaWhatsAppModule(MessengerModule):
         self._client = WahaClient(hass, url, api_key)
         self._session = session
         self._names: dict[str, str] = {}
+        self._reactions: OrderedDict[str, dict[str, tuple[str, str]]] = OrderedDict()
         self._task: asyncio.Task[None] | None = None
         self._stopping = False
         self._restarted_failed = False
@@ -331,6 +336,21 @@ class WahaWhatsAppModule(MessengerModule):
         payload = event.get("payload") or {}
         if name == "session.status":
             self._set_status(payload.get("status"))
+        elif name == "message.reaction":
+            reaction = payload.get("reaction") or {}
+            message_id = str(reaction.get("messageId") or "")
+            # The target ID contains the chat, including the group for reactions
+            # whose sender is a participant.
+            parts = message_id.split("_", 2)
+            chat_id = parts[1] if len(parts) == 3 else ""
+            own = payload.get("fromMe")
+            actor = str(payload.get("participant") or payload.get("from") or "")
+            if chat_id and not _skip_chat(chat_id) and (own or actor):
+                self._apply_reaction(
+                    chat_id, message_id, "" if own else actor,
+                    str(reaction.get("text") or ""),
+                    self._names.get(actor) or _sender_name(payload) or actor.split("@")[0],
+                )
         elif name == "message.any":
             chat_id = str(payload.get("to") if payload.get("fromMe") else payload.get("from") or "")
             if _skip_chat(chat_id):
@@ -384,7 +404,48 @@ class WahaWhatsAppModule(MessengerModule):
             cursor=timestamp,
             anchor=timestamp,
             reply=_reply(payload),
+            reaction_state=self._reaction_state(str(payload.get("id"))),
         )
+
+    def _reaction_state(self, message_id: str) -> ReactionState | None:
+        actors = self._reactions.get(message_id)
+        if actors is None:
+            return None
+        return ReactionState.from_actors(
+            (emoji, name, actor == "") for actor, (emoji, name) in actors.items()
+        )
+
+    def _apply_reaction(
+        self, chat_id: str, message_id: str, actor: str, emoji: str, name: str
+    ) -> None:
+        # WAHA exposes reactions as events. Retain the ones seen this session
+        # so they are also available when the user opens a chat later.
+        actors = self._reactions.setdefault(message_id, {})
+        previous = actors.get(actor)
+        if emoji:
+            actors[actor] = (emoji, name)
+        else:
+            actors.pop(actor, None)
+        self._reactions.move_to_end(message_id)
+        if len(self._reactions) > REACTION_CACHE:
+            self._reactions.popitem(last=False)
+        if previous != actors.get(actor):
+            self._hub.emit_reactions(KEY, chat_id, message_id, self._reaction_state(message_id))
+
+    async def async_react(
+        self, chat_id: str, message_id: str, emoji: str, *, remove: bool
+    ) -> None:
+        """Set a WAHA reaction, with an empty reaction removing it."""
+        self._require_connected()
+        own = self._reactions.get(message_id, {}).get("")
+        if remove and own and reaction_emoji(own[0]) != emoji:
+            return
+        value = "" if remove else emoji
+        await self._client.request(
+            "PUT", "/api/reaction",
+            json_body={"session": self._session, "messageId": message_id, "reaction": value},
+        )
+        self._apply_reaction(chat_id, message_id, "", value, "")
 
     def _require_connected(self) -> None:
         if self.status != STATUS_CONNECTED:
