@@ -6,8 +6,8 @@ const first = 'sensor.first_watch_message';
 const second = 'sensor.second_watch_message';
 const now = 1_780_000_000_000;
 const threadList = [
-  { entity_id: first, name: 'First watch' },
-  { entity_id: second, name: 'Second watch' },
+  { entity_id: first, name: 'First watch', status: 'ready' },
+  { entity_id: second, name: 'Second watch', status: 'ready' },
 ];
 
 function message(id, text, { timestamp = now, outgoing = false } = {}) {
@@ -77,7 +77,7 @@ test('keeps an outgoing draft on error and an accepted message pending until it 
     return { messages: [previous, ...outgoing] };
   });
 
-  await controller.open();
+  await controller.open(first);
   controller.setDraft('  Hello  ');
   await controller.send();
   assert.equal(controller.room.draft, '  Hello  ');
@@ -108,7 +108,7 @@ test('one echo only confirms one of two identical outgoing texts', async () => {
     if (action === 'send') return { submitted: true };
     return { messages };
   });
-  await controller.open();
+  await controller.open(first);
   for (let count = 0; count < 2; count++) {
     controller.setDraft('Again');
     await controller.send();
@@ -136,7 +136,7 @@ test('keeps the active watch and its draft when another watch refresh finishes l
     return { messages: data.entity_id === second ? [message('second', 'Second watch reply')] : [] };
   });
 
-  const opening = controller.open();
+  const opening = controller.open(first);
   await new Promise(setImmediate);
   assert.equal(controller.room.refreshing, true);
   await controller.refresh();
@@ -151,4 +151,57 @@ test('keeps the active watch and its draft when another watch refresh finishes l
   assert.equal(controller.room.draft, 'Second watch draft');
   assert.equal(controller.room.messages[0].id, 'second');
   assert.equal(controller.rooms.get(first).draft, 'First watch draft');
+});
+
+test('suggests a discovered watch before reading its messages', async () => {
+  const calls = [];
+  const controller = chat((action, data) => {
+    calls.push({ action, ...data });
+    if (action === 'threads') return { threads: threadList };
+    return { messages: [] };
+  });
+  await controller.open();
+  assert.equal(controller.suggestion.entity_id, first);
+  assert.equal(controller.room, undefined);
+  assert.deepEqual(calls, [{ action: 'threads' }]);
+  assert.equal(await controller.add(), first);
+  assert.equal(controller.selected, first);
+  assert.deepEqual(calls.slice(1), [
+    { action: 'messages', entity_id: first },
+    { action: 'messages', entity_id: first, refresh: true },
+  ]);
+});
+
+test('enables a default-disabled sensor after Add and waits for Home Assistant', async () => {
+  let phase = 'disabled';
+  const calls = [];
+  const controller = chat((action, data) => {
+    calls.push({ action, ...data });
+    if (action === 'threads') return { threads: [{ ...threadList[0], status: phase }] };
+    if (action === 'enable') {
+      phase = 'unavailable';
+      return { enabled: true };
+    }
+    return { messages: [] };
+  });
+
+  await controller.open();
+  assert.equal(controller.suggestion.status, 'disabled');
+  assert.deepEqual(calls, [{ action: 'threads' }]);
+  assert.equal(await controller.add(), first);
+  assert.equal(controller.awaitingSensor, first);
+  assert.equal(controller.room, undefined);
+  assert.deepEqual(calls.slice(1), [
+    { action: 'enable', entity_id: first }, { action: 'threads' },
+  ]);
+
+  phase = 'ready';
+  await controller.open();
+  assert.equal(controller.awaitingSensor, '');
+  assert.equal(controller.selected, first);
+  assert.deepEqual(calls.slice(3), [
+    { action: 'threads' },
+    { action: 'messages', entity_id: first },
+    { action: 'messages', entity_id: first, refresh: true },
+  ]);
 });

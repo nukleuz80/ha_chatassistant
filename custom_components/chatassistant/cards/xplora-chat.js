@@ -2,6 +2,8 @@
 
 const MAX_TEXT_LENGTH = 4096;
 const CLOCK_TOLERANCE_MS = 15_000;
+const ACTIVATION_CHECK_MS = 3000;
+const ACTIVATION_WINDOW_MS = 60_000;
 
 export class XploraChatController {
   constructor(callWS, onChange, now = Date.now) {
@@ -11,6 +13,10 @@ export class XploraChatController {
     this.threads = [];
     this.rooms = new Map();
     this.selected = '';
+    this.suggested = '';
+    this.activating = '';
+    this.awaitingSensor = '';
+    this.activationError = false;
     this.loading = false;
     this.discoveryError = false;
   }
@@ -19,11 +25,22 @@ export class XploraChatController {
     return this.rooms.get(this.selected);
   }
 
+  get suggestion() {
+    return this.threads.find((thread) => thread.entity_id === this.suggested);
+  }
+
+  suggest(entityId) {
+    this.suggested = entityId;
+    if (this.awaitingSensor !== entityId) this.awaitingSensor = '';
+    this.activationError = false;
+    this.onChange();
+  }
+
   command(action, fields = {}) {
     return this.callWS({ type: `chatassistant/xplora/${action}`, ...fields });
   }
 
-  async open(preferred = this.selected) {
+  async open(preferred = this.awaitingSensor || this.selected) {
     if (this.loading) return;
     this.loading = true;
     this.discoveryError = false;
@@ -41,11 +58,52 @@ export class XploraChatController {
       return;
     }
     const requested = this.threads.find((thread) => thread.entity_id === preferred);
-    await this.select((requested || this.threads[0])?.entity_id || '');
+    const suggestion = requested || this.suggestion || this.threads[0];
+    this.suggested = suggestion?.entity_id || '';
+    if (requested?.status === 'ready') {
+      this.awaitingSensor = '';
+      await this.select(requested.entity_id);
+      return;
+    }
+    if (!this.threads.some((thread) => thread.entity_id === this.selected && thread.status === 'ready')) {
+      this.selected = '';
+    }
+    this.onChange();
+  }
+
+  async add() {
+    const thread = this.suggestion;
+    if (!thread || this.activating || this.loading) return;
+    const entityId = thread.entity_id;
+    if (thread.status === 'ready') {
+      this.awaitingSensor = '';
+      await this.select(entityId);
+      return entityId;
+    }
+    if (thread.status !== 'disabled') return;
+
+    this.activating = entityId;
+    this.activationError = false;
+    this.onChange();
+    try {
+      const result = await this.command('enable', { entity_id: entityId });
+      if (!result.enabled) {
+        this.activationError = true;
+        return;
+      }
+      this.awaitingSensor = entityId;
+      await this.open(entityId);
+      return entityId;
+    } catch {
+      this.activationError = true;
+    } finally {
+      this.activating = '';
+      this.onChange();
+    }
   }
 
   async select(entityId) {
-    if (!this.threads.some((thread) => thread.entity_id === entityId)) {
+    if (!this.threads.some((thread) => thread.entity_id === entityId && thread.status === 'ready')) {
       this.selected = '';
       this.onChange();
       return;
@@ -207,6 +265,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         </style>
         <header>
           <label><span class="watch-label"></span><select></select></label>
+          <button type="button" class="add" hidden></button>
           <button type="button" class="refresh"></button>
         </header>
         <p role="status"></p>
@@ -217,14 +276,23 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         </form>`;
       this.watch = this.shadowRoot.querySelector('select');
       this.refreshButton = this.shadowRoot.querySelector('.refresh');
+      this.addButton = this.shadowRoot.querySelector('.add');
       this.status = this.shadowRoot.querySelector('[role=status]');
       this.history = this.shadowRoot.querySelector('ol');
       this.input = this.shadowRoot.querySelector('textarea');
       this.form = this.shadowRoot.querySelector('form');
       this.sendButton = this.form.querySelector('button');
-      this.watch.addEventListener('change', () => void this.controller.select(this.watch.value));
+      this.watch.addEventListener('change', () => this.controller.suggest(this.watch.value));
+      this.addButton.addEventListener('click', async () => {
+        const entityId = await this.controller.add();
+        if (!entityId) return;
+        this.onAdd?.(entityId);
+        this.activationDeadline = Date.now() + ACTIVATION_WINDOW_MS;
+        this.scheduleActivationCheck();
+      });
       this.refreshButton.addEventListener('click', () => {
-        if (this.controller.room) void this.controller.refresh();
+        const { room, awaitingSensor } = this.controller;
+        if (room && !awaitingSensor) void this.controller.refresh();
         else void this.controller.open();
       });
       this.input.addEventListener('input', () => {
@@ -237,9 +305,31 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       });
     }
 
+    connectedCallback() {
+      this.scheduleActivationCheck();
+    }
+
+    disconnectedCallback() {
+      clearTimeout(this.activationTimer);
+      this.activationTimer = null;
+    }
+
+    scheduleActivationCheck() {
+      if (
+        !this.isConnected || this.activationTimer || !this.controller?.awaitingSensor ||
+        this.controller.loading || this.controller.activating || !this.activationDeadline || Date.now() >= this.activationDeadline
+      ) return;
+      this.activationTimer = setTimeout(async () => {
+        this.activationTimer = null;
+        if (this.controller.awaitingSensor) await this.controller.open();
+        this.scheduleActivationCheck();
+      }, ACTIVATION_CHECK_MS);
+    }
+
     /** Mount with the parent card's localized labels and authenticated connection. */
-    configure({ callWS, texts, locale, preferredEntityId }) {
+    configure({ callWS, texts, locale, preferredEntityId, onAdd }) {
       this.texts = texts;
+      this.onAdd = onAdd;
       if (!this.times || locale !== this.locale) {
         this.locale = locale;
         this.times = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' });
@@ -265,27 +355,38 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
     }
 
     render() {
-      const { threads, selected, room, loading, discoveryError } = this.controller;
+      const {
+        threads, selected, suggested, suggestion, room, loading, discoveryError,
+        activating, awaitingSensor, activationError,
+      } = this.controller;
       const t = this.texts;
       if (this.renderedThreads !== threads) {
         this.watch.replaceChildren(...threads.map((thread) => new Option(thread.name, thread.entity_id)));
         this.renderedThreads = threads;
       }
-      this.watch.value = selected;
-      this.watch.disabled = loading || !threads.length;
-      this.refreshButton.disabled = loading || !!(room?.refreshing || room?.sending);
+      this.watch.value = suggested;
+      this.watch.disabled = loading || !!activating || !threads.length;
+      this.addButton.hidden = !suggestion || suggested === selected;
+      this.addButton.textContent = suggestion?.status === 'disabled' ? t.enableAndAdd : t.add;
+      this.addButton.disabled = loading || !!activating || suggestion?.status === 'unavailable';
+      this.refreshButton.disabled = loading || !!(activating || room?.refreshing || room?.sending);
       this.form.hidden = this.history.hidden = !room;
       if (this.input.value !== (room?.draft || '')) this.input.value = room?.draft || '';
       this.updateSendButton();
 
       let status = '';
-      if (loading || room?.refreshing) status = t.loading;
+      if (loading || room?.refreshing || activating) status = t.loading;
+      else if (activationError) status = t.activationFailed;
       else if (room?.sending) status = t.sending;
       else if (room?.sendError) status = t.sendFailed;
       else if (discoveryError || room?.refreshError) status = t.refreshFailed;
+      else if (awaitingSensor && suggested === awaitingSensor) status = t.activationPending;
+      else if (suggestion?.status === 'unavailable' && suggested !== selected) status = t.watchUnavailable;
+      else if (suggestion && suggested !== selected) status = t.watchFound;
       else if (!room) status = t.noWatches;
       else if (!room.messages.length && !room.pending.length) status = t.empty;
       this.status.textContent = status;
+      this.scheduleActivationCheck();
 
       const messages = room?.messages || [];
       const pending = room?.pending || [];
