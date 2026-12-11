@@ -829,7 +829,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             # "Kein Bereich mit dem Namen …"; better no summary than that
             if not self._warned_builtin_agent:
                 self._warned_builtin_agent = True
-                _LOGGER.warning(
+                _LOGGER.info(
                     "AI call summaries need an AI conversation agent; the built-in "
                     "Home Assistant agent is selected. Choose one under ChatAssistant "
                     "→ Configure → AI"
@@ -919,8 +919,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     )
 
                 return summary
-        except Exception as err:
-            _LOGGER.warning("Could not generate AI call summary: %s", err)
+        except Exception:  # noqa: BLE001 - errors may contain private content
+            _LOGGER.warning("Could not generate AI call summary")
         return None
 
     def _partner_polling(self) -> bool:
@@ -2317,20 +2317,18 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 blocking=True,
                 return_response=True,
             )
-        except HomeAssistantError as err:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="ai_agent_failed",
-                translation_placeholders={"agent": name, "detail": str(err)[:300]},
-            ) from err
-        response = res.get("response", {}) if isinstance(res, dict) else {}
-        answer = str(response.get("speech", {}).get("plain", {}).get("speech", ""))
+        except Exception:  # noqa: BLE001 - provider errors may contain private content
+            response = {"response_type": "error"}
+        else:
+            response = res.get("response", {}) if isinstance(res, dict) else {}
         if response.get("response_type") == "error":
+            # Provider errors can contain account identifiers or request content.
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="ai_agent_failed",
-                translation_placeholders={"agent": name, "detail": answer[:300]},
+                translation_placeholders={"agent": name},
             )
+        answer = str(response.get("speech", {}).get("plain", {}).get("speech", ""))
         if not answer.strip():
             raise HomeAssistantError(
                 translation_domain=DOMAIN,

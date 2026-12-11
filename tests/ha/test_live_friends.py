@@ -1,8 +1,10 @@
 """Friends (other Home Assistants saved by invite code) in a real Home Assistant (v2.14.0)."""
 from __future__ import annotations
 
+import logging
 from typing import Any
 
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from test_live_transcripts import DOMAIN, Card, _card
 
@@ -48,6 +50,7 @@ async def test_invite_personal_friend(
     hass_client_no_auth: Any,
     hass_read_only_access_token: str,
     aioclient_mock: Any,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     aioclient_mock.post(f"{B_URL}/api/chatassistant/remote_signal", json={"status": "ok"})
     await _setup(hass)
@@ -84,7 +87,22 @@ async def test_invite_personal_friend(
     assert (await b.cmd("chatassistant/friends/list"))["result"]["friends"] == []
 
     # signals need the friend's secret
-    assert (await http.post(url, json={"action": "ping"}, headers={KEY: "x" * 40})).status == 401
+    logger = "custom_components.chatassistant.views"
+    caplog.clear()
+    with caplog.at_level(logging.DEBUG, logger=logger):
+        response = await http.post(url, json={"action": "ping"}, headers={KEY: "x" * 40})
+    assert response.status == 401
+    assert (
+        logger,
+        logging.DEBUG,
+        "ChatAssistant remote signaling rejected: invalid shared secret",
+    ) in caplog.record_tuples
+    assert any(
+        record.name == "homeassistant.components.http.ban"
+        and record.levelno == logging.WARNING
+        and "invalid authentication" in record.message
+        for record in caplog.records
+    )
     ping = await http.post(url, json={"action": "ping"}, headers={KEY: secret})
     assert ping.status == 200 and (await ping.json())["status"] == "ok"
 

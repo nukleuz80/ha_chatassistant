@@ -769,7 +769,7 @@
       "message": "The AI assistant {agent} is no longer installed. Pick another one in the dialog or under ChatAssistant options."
     },
     "ai_agent_failed": {
-      "message": "The AI assistant {agent} did not answer: {detail}. Pick another one in the dialog or check it under Settings → Devices & services."
+      "message": "The AI assistant {agent} could not complete the request. Pick another one in the dialog or check it under Settings → Devices & services."
     },
     "ai_agent_empty": {
       "message": "The AI assistant {agent} returned no answer. Try again or pick another one."

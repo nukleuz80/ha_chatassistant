@@ -769,7 +769,7 @@
       "message": "Der KI-Assistent {agent} ist nicht mehr installiert. Bitte im Dialog oder in den ChatAssistant-Optionen einen anderen wählen."
     },
     "ai_agent_failed": {
-      "message": "Der KI-Assistent {agent} hat nicht geantwortet: {detail}. Bitte im Dialog einen anderen wählen oder ihn unter Einstellungen → Geräte & Dienste prüfen."
+      "message": "Der KI-Assistent {agent} konnte die Anfrage nicht abschließen. Bitte im Dialog einen anderen wählen oder ihn unter Einstellungen → Geräte & Dienste prüfen."
     },
     "ai_agent_empty": {
       "message": "Der KI-Assistent {agent} hat keine Antwort geliefert. Bitte noch einmal versuchen oder einen anderen wählen."

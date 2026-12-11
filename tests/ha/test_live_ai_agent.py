@@ -1,6 +1,7 @@
 """Default AI assistant preselected, dead assistants named clearly (D5, 06.12.2026)."""
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -16,12 +17,14 @@ from homeassistant.setup import async_setup_component
 CARD = Path(__file__).parents[2] / "custom_components/chatassistant/cards/chatassistant-card.js"
 
 
-async def _setup(hass: HomeAssistant, agent: str) -> MockConfigEntry:
+async def _setup(
+    hass: HomeAssistant, agent: str, *, summary_enabled: bool = False
+) -> MockConfigEntry:
     assert await async_setup_component(hass, "http", {})
     entry = MockConfigEntry(
         domain=DOMAIN,
         data={},
-        options={"ai_summary": False, "conversation_agent": agent},
+        options={"ai_summary_enabled": summary_enabled, "conversation_agent": agent},
         unique_id=DOMAIN,
     )
     entry.add_to_hass(hass)
@@ -54,27 +57,103 @@ async def test_builtin_default_is_not_offered(hass: HomeAssistant, hass_ws_clien
         await hass.async_block_till_done()
 
 
-async def test_error_answer_names_the_assistant(hass: HomeAssistant) -> None:
-    """An error from the assistant becomes ai_agent_failed with its detail."""
+async def test_builtin_agent_summary_skip_logs_once(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Skipping automatic summaries with the built-in agent is informational."""
+    entry = await _setup(hass, "homeassistant", summary_enabled=True)
+    manager = hass.data[DOMAIN]["session_manager"]
+    logger = "custom_components.chatassistant.session_manager"
+    try:
+        with caplog.at_level(logging.INFO, logger=logger):
+            assert await manager.async_generate_call_summary("Test transcript") is None
+            assert await manager.async_generate_call_summary("Another transcript") is None
+        records = [
+            record
+            for record in caplog.records
+            if record.name == logger and "AI call summaries need" in record.message
+        ]
+        assert [record.levelno for record in records] == [logging.INFO]
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+
+
+async def test_summary_provider_failure_logs_only_a_generic_warning(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Automatic summaries keep provider exceptions out of the log."""
+    marker = "D4-automatic-provider-detail"
 
     async def dead_agent(call: ServiceCall) -> dict[str, Any]:
-        return {"response": {"response_type": "error",
-                             "speech": {"plain": {"speech": "404 model not found"}}}}
+        raise RuntimeError(marker)
 
     hass.services.async_register(
         "conversation", "process", dead_agent, supports_response=SupportsResponse.ONLY
     )
-    entry = await _setup(hass, "conversation.openrouter")
+    entry = await _setup(hass, "conversation.test_agent", summary_enabled=True)
     manager = hass.data[DOMAIN]["session_manager"]
     try:
-        with pytest.raises(HomeAssistantError) as err:
-            await manager.async_process_transcript("A: Hallo", "summary")
-        assert err.value.translation_key == "ai_agent_failed"
-        assert err.value.translation_placeholders == {
-            "agent": "conversation.openrouter",
-            "detail": "404 model not found",
+        assert await manager.async_generate_call_summary("Test transcript") is None
+        assert (
+            "custom_components.chatassistant.session_manager",
+            logging.WARNING,
+            "Could not generate AI call summary",
+        ) in caplog.record_tuples
+        assert marker not in caplog.text
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize("exception_type", [None, HomeAssistantError, RuntimeError])
+async def test_agent_failure_reports_only_the_assistant(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    caplog: pytest.LogCaptureFixture,
+    exception_type: type[Exception] | None,
+) -> None:
+    """Both transcript commands omit provider details from WebSocket errors."""
+    marker = "D4-manual-provider-detail"
+
+    async def dead_agent(call: ServiceCall) -> dict[str, Any]:
+        if exception_type is not None:
+            raise exception_type(marker)
+        return {
+            "response": {
+                "response_type": "error",
+                "speech": {"plain": {"speech": marker}},
+            }
         }
-        assert "404 model not found" in str(err.value)
+
+    async def add_idea(call: ServiceCall) -> None:
+        pass
+
+    hass.config.language = "de"
+    hass.services.async_register("brainstorm", "add_idea", add_idea)
+    hass.services.async_register(
+        "conversation", "process", dead_agent, supports_response=SupportsResponse.ONLY
+    )
+    agent = "conversation.test_agent"
+    entry = await _setup(hass, agent)
+    try:
+        card = await _card(hass_ws_client, "test_station", "Test station")
+        for result in (
+            await card.cmd(
+                "chatassistant/transcript/process",
+                text="Test transcript",
+                action="summary",
+            ),
+            await card.cmd("chatassistant/brainstorm/extract", text="Test transcript"),
+        ):
+            assert not result["success"]
+            assert result["error"]["code"] == "ai_failed"
+            assert result["error"]["message"] == (
+                f"Der KI-Assistent {agent} konnte die Anfrage nicht abschließen. "
+                "Bitte im Dialog einen anderen wählen oder ihn unter Einstellungen "
+                "→ Geräte & Dienste prüfen."
+            )
+        assert marker not in caplog.text
     finally:
         await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()

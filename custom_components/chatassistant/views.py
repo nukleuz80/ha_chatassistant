@@ -169,7 +169,7 @@ class ChatAssistantRemoteSignalView(HomeAssistantView):
             if not configured_secret or not secrets.compare_digest(
                 provided.encode("utf-8"), configured_secret.encode("utf-8")
             ):
-                _LOGGER.warning(
+                _LOGGER.debug(
                     "ChatAssistant remote signaling rejected: invalid shared secret"
                 )
                 self._limiter.record_failure(client_ip)
