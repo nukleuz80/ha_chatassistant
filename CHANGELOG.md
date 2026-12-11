@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.4] - 2026-12-11
+
+### 🌐 Translations completed
+- Remaining German texts in the backend and the card now have an English version.
+- Quick replies and quotes show up in the recipient's language and with the correct sender instead of "You".
+- English Echo announcement help and transcript status fixed.
+
+---
+
 ## [2.65.3] - 2026-12-11
 
 ### 🧹 Quieter log

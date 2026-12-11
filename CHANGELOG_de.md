@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.4] - 2026-12-11
+
+### 🌐 Übersetzungen vervollständigt
+- Restliche deutsche Texte im Backend und in der Karte haben jetzt eine englische Fassung.
+- Schnellantworten und Zitate erscheinen beim Empfänger in seiner Sprache und mit dem richtigen Absender statt „You“.
+- Englische Hilfe zur Echo-Ansage und Mitschrift-Status korrigiert.
+
+---
+
 ## [2.65.3] - 2026-12-11
 
 ### 🧹 Ruhigeres Log

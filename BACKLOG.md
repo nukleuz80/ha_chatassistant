@@ -251,7 +251,7 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | D6 | **P1 – Polish** | KW51 | **Check setup from scratch** | Fresh install on test HA, rename/explain every unclear step | ✅ Done `v2.61.10` |
 | D6b | **P2 – Polish** | KW51 | **AI assistant in its own options step** | Picker sits under "Remote link" today; belongs with transcripts/AI (transcription or its own "AI assistant" step) | ✅ Done `v2.61.7` |
 | D7 | **P2 – Polish** | KW51 | **Complete translations (backend)** | Translate hard-coded backend texts, card errors in system language | ✅ Done `v2.61.8` |
-| D7b | **P2 – Polish** | KW51/2027 | **Translatable card** | The card (~19,000 lines) is German only with no translation system; move texts into a DE/EN table chosen by hass.locale; several hundred texts | ✅ Done `v2.61.9` (about 1,200 texts, caT() + caEnTexts table) |
+| D7b | **P2 – Polish** | KW51/2027 | **Translatable card** | The card (~19,000 lines) is German only with no translation system; move texts into a DE/EN table chosen by hass.locale; several hundred texts | ✅ Done `v2.61.9` (about 1,200 texts, caT() + caEnTexts table); remaining texts completed `v2.65.4` |
 | D8 | **P1 – Privacy** | KW51 | **Explain privacy switches** | Every feature that sends data out: off by default, one sentence on what leaves the house | ✅ Done `v2.61.11` |
 | D9 | **P2 – Fix** | KW51 | **Card performance** | Measure load time on tablet/phone, lighten chat list/gallery | ✅ Done `v2.61.12`, `v2.61.13` |
 | D10 | **P3 – Polish** | KW51 | **Accessibility** | Keyboard, focus, aria labels, contrast light/dark | ✅ Done `v2.61.14` |
