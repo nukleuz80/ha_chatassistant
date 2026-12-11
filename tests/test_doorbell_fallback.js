@@ -37,11 +37,13 @@ function makeEngine(timeoutSeconds = 45) {
     context,
   );
   const children = [];
-  const media = { dataset: {} };
   const host = {
-    replaceChildren() { children.length = 0; },
     appendChild(el) { children.push(el); },
   };
+  const media = Object.assign(new EventTarget(), {
+    dataset: {},
+    querySelector: (selector) => selector === ".doorbell-player" ? host : null,
+  });
   const status = {};
   const nodes = {
     ".doorbell-player": host, ".doorbell-media": media,
@@ -51,8 +53,9 @@ function makeEngine(timeoutSeconds = 45) {
     stream: "eufy_door", camera_entity: "camera.door", event_id: "e1", timeout_seconds: timeoutSeconds,
   });
   context.document = {
-    createElement: () => {
+    createElement: (localName) => {
       const el = {
+        localName,
         dataset: {},
         video: Object.assign(new EventTarget(), { currentTime: 0, readyState: 0, paused: true }),
         isConnected: true,
@@ -142,4 +145,30 @@ test("the HA camera can win and the go2rtc player is dropped", async () => {
   assert.equal(engine._doorbellPlayer, children[1]);
   assert.equal(children[0].removed, true);
   assert.equal(children[1].removed, false);
+});
+
+test("go2rtc can still win when its module loads after the HA fallback mounts", async () => {
+  const { engine, clock, children, context } = makeEngine();
+  const load = Promise.withResolvers();
+  context.caLoadWebRtcCamera = () => load.promise;
+  context.caLocalImagePath = () => "";
+  context.customElements = { get: () => true };
+  engine._nativeCamera = true;
+  engine._getHass = () => ({ states: { "camera.door": { state: "idle" } } });
+  engine.start();
+
+  clock.now = 16000;
+  engine._watchDoorbellPlayer();
+  assert.equal(children[0].localName, "ha-camera-stream");
+  load.resolve();
+  await load.promise;
+  assert.equal(children[1].localName, "webrtc-camera");
+  assert.equal(children[0].removed, false);
+
+  children[1].video.paused = false;
+  children[1].video.readyState = 4;
+  children[1].video.currentTime = 1;
+  engine._watchDoorbellPlayer();
+  assert.equal(engine._doorbellPlayer, children[1]);
+  assert.equal(children[0].removed, true);
 });

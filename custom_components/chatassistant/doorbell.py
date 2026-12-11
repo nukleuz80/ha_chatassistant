@@ -11,7 +11,7 @@ from typing import Any
 import uuid
 
 from homeassistant.components import frontend
-from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Context, Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
@@ -218,7 +218,11 @@ class DoorbellAdapter:
         return 0
 
     async def async_prepare(
-        self, hass: HomeAssistant, profile: DoorbellProfile
+        self,
+        hass: HomeAssistant,
+        profile: DoorbellProfile,
+        *,
+        context: Context | None = None,
     ) -> None:
         """Prepare a sleeping provider without opening any lock."""
         if profile.prepare_script:
@@ -227,6 +231,7 @@ class DoorbellAdapter:
                 "turn_on",
                 {"entity_id": profile.prepare_script},
                 blocking=True,
+                context=context,
             )
 
 
@@ -245,10 +250,14 @@ class EufyDoorbellAdapter(DoorbellAdapter):
         return 100 if camera_platform == "eufy_security" else 0
 
     async def async_prepare(
-        self, hass: HomeAssistant, profile: DoorbellProfile
+        self,
+        hass: HomeAssistant,
+        profile: DoorbellProfile,
+        *,
+        context: Context | None = None,
     ) -> None:
         if profile.prepare_script:
-            await super().async_prepare(hass, profile)
+            await super().async_prepare(hass, profile, context=context)
             return
         service = ("eufy_security", "start_p2p_livestream")
         if not hass.services.has_service(*service):
@@ -262,6 +271,7 @@ class EufyDoorbellAdapter(DoorbellAdapter):
             {},
             target={"entity_id": profile.camera_entity},
             blocking=True,
+            context=context,
         )
 
 
@@ -622,26 +632,28 @@ class DoorbellManager:
             name=f"chatassistant_doorbell_unlock_{profile.id}",
         )
 
-    async def async_prepare_camera(self, profile: DoorbellProfile) -> bool:
+    async def async_prepare_camera(
+        self, profile: DoorbellProfile, *, context: Context
+    ) -> bool:
         """Wake a camera for live viewing without producing a ring."""
         now = time.monotonic()
         previous = self._camera_prepared_at.get(profile.id, float("-inf"))
-        if profile.id in self._camera_preparing or now - previous < 30:
+        if now - previous < 30:
             return False
-        self._camera_prepared_at[profile.id] = now
-        self._camera_preparing.add(profile.id)
-        try:
-            await self._async_prepare(profile)
-        finally:
-            self._camera_preparing.discard(profile.id)
-        return True
+        return await self._async_prepare(profile, context=context)
 
-    async def _async_prepare(self, profile: DoorbellProfile) -> None:
+    async def _async_prepare(
+        self, profile: DoorbellProfile, *, context: Context | None = None
+    ) -> bool:
+        if profile.id in self._camera_preparing:
+            return False
+        self._camera_prepared_at[profile.id] = time.monotonic()
+        self._camera_preparing.add(profile.id)
         adapter = ADAPTER_REGISTRY.get(
             profile.adapter, ADAPTER_REGISTRY[ADAPTER_GENERIC]
         )
         try:
-            await adapter.async_prepare(self.hass, profile)
+            await adapter.async_prepare(self.hass, profile, context=context)
         except (HomeAssistantError, ValueError, TypeError) as err:
             _LOGGER.warning(
                 "Doorbell %s could not prepare: %s",
@@ -654,12 +666,15 @@ class DoorbellManager:
             # and the background task must not end with an unretrieved error.
             if "already_running" in str(err):
                 _LOGGER.debug("Doorbell %s: stream already running", profile.name)
-                return
-            _LOGGER.warning(
-                "Doorbell %s could not prepare: %s",
-                profile.name,
-                redact_sensitive_text(err),
-            )
+            else:
+                _LOGGER.warning(
+                    "Doorbell %s could not prepare: %s",
+                    profile.name,
+                    redact_sensitive_text(err),
+                )
+        finally:
+            self._camera_preparing.discard(profile.id)
+        return True
 
     def active_payloads(self, station_id: str | None = None) -> list[dict[str, Any]]:
         """Replay rings that are still active to a station reconnecting now."""

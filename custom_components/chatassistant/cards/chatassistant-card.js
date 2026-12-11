@@ -5253,6 +5253,13 @@ class ChatAssistantRuntime {
     if (this.dock) this.dock.showDoorbell({ ...event, received_at: Date.now() });
   }
 
+  transferDoorbellToCamera(card, profileId) {
+    const event = this.state._doorbell;
+    if (event?.profile_id !== profileId || !card._showCameraRing(event)) return;
+    this._lastCameraRing = event.event_id;
+    this.dock?.closeDoorbell();
+  }
+
   async refreshCameras() {
     const request = ++this._cameraListRequest;
     const connection = this.state._hass?.connection;
@@ -5549,6 +5556,7 @@ class CaCameraPlayer {
     this._doorbell = event;
     this._getHass = getHass;
     this._nativeCamera = nativeCamera;
+    this._muted = true;
     this._doorbellDelays = caDoorbellDelays(event.timeout_seconds);
     this._videos = new Map();
     this._playbackListeners = new AbortController();
@@ -5580,7 +5588,7 @@ class CaCameraPlayer {
     }
     caLoadWebRtcCamera()
       .then(() => {
-        if (this._doorbellPlayers?.length) return;
+        if (this._doorbellHasPlayed) return;
         return this._mountDoorbellPlayer(false);
       })
       .catch(() => {
@@ -5630,6 +5638,7 @@ class CaCameraPlayer {
   }
 
   setMuted(muted) {
+    this._muted = muted;
     const player = this._doorbellPlayer;
     if (!player) return;
     if (player.localName === 'ha-camera-stream') player.muted = muted;
@@ -5655,8 +5664,10 @@ class CaCameraPlayer {
     this._playbackListeners.abort();
     const media = this.shadowRoot.querySelector('.doorbell-media');
     const video = this.video;
-    if (media && this.shadowRoot.fullscreenElement === media) document.exitFullscreen().catch(() => {});
-    if (video?.webkitDisplayingFullscreen) video.webkitExitFullscreen();
+    if (media && media.getRootNode().fullscreenElement === media) document.exitFullscreen().catch(() => {});
+    try {
+      if (video?.webkitDisplayingFullscreen) video.webkitExitFullscreen?.();
+    } catch { /* Safari may already be dismissing the video. */ }
     clearInterval(this._doorbellPosterTimer);
     clearInterval(this._doorbellWatch);
     for (const player of this._doorbellPlayers || []) {
@@ -5715,11 +5726,6 @@ class CaCameraPlayer {
     // The camera fallback joins the go2rtc player instead of replacing it:
     // some cameras (Eufy) need 6–10 s, and whichever shows a picture first
     // wins (v2.63.3)
-    if (!useCameraFallback) {
-      host.replaceChildren();
-      this._doorbellPlayers = [];
-      this._doorbellGaveUp = false;
-    }
     this._doorbellStarted ??= Date.now();
     const player = document.createElement('webrtc-camera');
     const streamConfig = this._doorbell.stream && !useCameraFallback
@@ -5792,6 +5798,7 @@ class CaCameraPlayer {
       this._setDoorbellStatus(caT('Verbindet …'));
     }
     if (!video) return;
+    video.muted = this._muted;
     const listeners = new AbortController();
     const state = { video, listeners, time: video.currentTime };
     this._videos.set(player, state);
@@ -14298,29 +14305,29 @@ class ChatAssistantCard extends HTMLElement {
   _setHomeContent(container, html) {
     const camera = this._cameraForTab();
     const view = this._cameraView;
+    const previousTabs = container.querySelector('.ca-tabs');
+    const focusedTab = previousTabs?.contains(this.shadowRoot.activeElement)
+      ? this.shadowRoot.activeElement.id : null;
     if (!view || view.key !== JSON.stringify(camera) || !view.root.isConnected) {
       this._disposeCameraView();
       container.innerHTML = html;
-      return;
+    } else {
+      // Keep the live player connected while the surrounding home view updates.
+      const pane = view.root.parentElement;
+      const template = document.createElement('template');
+      template.innerHTML = html;
+      const tabs = template.content.firstElementChild;
+      const intactPane = tabs.nextElementSibling;
+      const scrollLeft = previousTabs.scrollLeft;
+      previousTabs.replaceWith(tabs);
+      tabs.scrollLeft = scrollLeft;
+      while (pane.nextSibling) pane.nextSibling.remove();
+      intactPane.remove();
+      container.append(template.content);
     }
-    // Keep the live player connected while the surrounding home view updates.
-    const pane = view.root.parentElement;
-    const template = document.createElement('template');
-    template.innerHTML = html;
-    const tabs = template.content.firstElementChild;
-    const intactPane = tabs.nextElementSibling;
-    const previousTabs = pane.previousElementSibling;
-    const focusedTab = previousTabs.contains(this.shadowRoot.activeElement)
-      ? this.shadowRoot.activeElement.id : null;
-    const scrollLeft = previousTabs.scrollLeft;
-    previousTabs.replaceWith(tabs);
-    tabs.scrollLeft = scrollLeft;
-    while (pane.nextSibling) pane.nextSibling.remove();
-    intactPane.remove();
-    container.append(template.content);
     if (focusedTab) {
-      const focus = this.shadowRoot.getElementById(focusedTab) || tabs.querySelector('.active');
-      focus?.focus({ preventScroll: true });
+      const focus = this.shadowRoot.getElementById(focusedTab) || container.querySelector('.ca-tab.active');
+      focus?.focus();
     }
   }
 
@@ -14362,6 +14369,7 @@ class ChatAssistantCard extends HTMLElement {
     };
     const unlock = root.querySelector('#cameraUnlock');
     if (unlock) unlock.onclick = () => this._unlockCameraView(view, unlock);
+    if (camera.kind === 'doorbell') this._rt?.transferDoorbellToCamera(this, camera.id);
     if (this._cameraPaused || document.hidden) this._pauseCameraView();
     else this._startCameraView(view);
     if (camera.kind === 'doorbell') this._loadCameraHistory(view);
@@ -14377,7 +14385,7 @@ class ChatAssistantCard extends HTMLElement {
     if (document.hidden || view !== this._cameraView || view.player) return;
     this._cameraPaused = false;
     view.root.querySelector('#cameraResume').hidden = true;
-    view.player = new CaCameraPlayer(this.shadowRoot, view.camera, () => this._hass, true);
+    view.player = new CaCameraPlayer(view.root, view.camera, () => this._hass, true);
     view.player.onLive = () => { view.root.querySelector('#cameraSound').disabled = false; };
     view.player.onAutoMute = () => {
       const sound = view.root.querySelector('#cameraSound');
@@ -14521,7 +14529,7 @@ class ChatAssistantCard extends HTMLElement {
         const selected = this._currentTab === t.id;
         const ringing = t.camera && this._cameraView?.camera.id === t.camera.id && this._cameraView.ringing;
         return `<button type="button" class="ca-tab ${selected ? 'active' : ''}${t.id === 'settings' ? ' ca-tab-icon' : ''}${ringing ? ' ca-camera-ringing' : ''}"
-          id="${caEscape(t.el)}" data-home-tab="${caEscape(t.id)}" ${t.camera ? 'data-camera-tab' : ''} role="tab" aria-selected="${selected}" tabindex="${selected ? 0 : -1}"
+          id="${caEscape(t.el)}" data-home-tab="${caEscape(t.id)}" ${t.camera ? 'data-camera-tab' : ''} role="tab" aria-selected="${selected}" aria-controls="caHomePanel" tabindex="${selected ? 0 : -1}"
           title="${caEscape(t.label)}" aria-label="${caEscape(ringing ? caT('{0} klingelt', t.label) : t.label)}"><ha-icon icon="${t.icon}"></ha-icon>${t.id === 'settings' ? '' : `<span class="tab-label">${caEscape(t.label)}</span><span class="tab-count" aria-hidden="true">${caEscape(String(t.count || ''))}</span>`}</button>`;
       }).join('')}
     </div>`;
@@ -14547,7 +14555,7 @@ class ChatAssistantCard extends HTMLElement {
     else if (tab === 'settings') body = this._settingsTabHtml(remoteStations);
     else if (camera) body = this._cameraTabHtml(camera);
     else body = this._startTabHtml(localStations);
-    return `${this._homeTabs()}<div class="ca-pane" role="tabpanel"${camera ? ` aria-labelledby="${caEscape(tab)}"` : ''}>${body}</div>`;
+    return `${this._homeTabs()}<div class="ca-pane" id="caHomePanel" role="tabpanel" tabindex="0">${body}</div>`;
   }
 
   _automationRelativeTime(value) {
@@ -16136,6 +16144,8 @@ class ChatAssistantCard extends HTMLElement {
     if (this._currentTab === 'phone') this._bindPhoneTab(container);
     const tabList = container.querySelector('.ca-tabs');
     const tabs = Array.from(tabList.querySelectorAll('[data-home-tab]'));
+    const selected = tabList.querySelector('[aria-selected="true"]');
+    if (selected) container.querySelector('#caHomePanel').setAttribute('aria-labelledby', selected.id);
     for (const tab of tabs) tab.onclick = () => go(tab.dataset.homeTab);
     tabList.onkeydown = (ev) => {
       const current = tabs.indexOf(ev.target);
@@ -16145,7 +16155,7 @@ class ChatAssistantCard extends HTMLElement {
       ev.preventDefault();
       const next = tabs[(offsets[ev.key] + tabs.length) % tabs.length];
       go(next.dataset.homeTab);
-      this.shadowRoot.getElementById(next.id)?.focus({ preventScroll: true });
+      this.shadowRoot.getElementById(next.id)?.focus();
     };
     this._bindCameraView(container);
     container.querySelectorAll('[data-camera-setting]').forEach((button) => {
