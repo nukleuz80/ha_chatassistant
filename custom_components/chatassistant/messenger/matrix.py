@@ -38,8 +38,10 @@ from .base import (
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
     MessengerError,
+    MessengerMessage,
     MessengerModule,
     OutgoingMedia,
+    single_message_media,
     text_matches,
 )
 from .media import async_convert_voice
@@ -382,6 +384,7 @@ class MatrixModule(MessengerModule):
 
     key = KEY
     name = "Matrix"
+    capabilities = frozenset({"media_send", "read_receipts", "voice_send"})
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, session: dict[str, Any]) -> None:
         """Initialize the module."""
@@ -547,13 +550,13 @@ class MatrixModule(MessengerModule):
             self._remember(event, room_id)
             room.last_event = event
             if emit:
-                message = self._message_dict(event, room_id)
+                message = self._message(event, room_id)
                 self._hub.emit(
                     {
                         "type": "message",
                         "module": KEY,
                         "chat": self._chat_dict(room_id, room),
-                        "message": message,
+                        "message": message.to_dict(),
                     }
                 )
 
@@ -664,9 +667,9 @@ class MatrixModule(MessengerModule):
             return str(reply["event_id"])
         return None
 
-    def _message_dict(
+    def _message(
         self, event: dict[str, Any], room_id: str, cursor: str | None = None
-    ) -> dict[str, Any]:
+    ) -> MessengerMessage:
         room = self._rooms.get(room_id)
         content = event.get("content") or {}
         sender = str(event.get("sender") or "")
@@ -693,22 +696,21 @@ class MatrixModule(MessengerModule):
                 ),
             }
         event_id = str(event.get("event_id") or "")
-        return {
-            "module": KEY,
-            "chat_id": room_id,
-            "id": event_id,
-            "text": text,
-            "ts": _iso(stamp),
-            "out": out,
-            "sender": "" if out else self._sender_name(room, sender),
-            "media": kind,
-            "read": bool(out and room and stamp <= room.read_ts),
-            "sort": stamp,
-            "cursor": cursor,
-            "anchor": f"ev:{event_id}",
-            "reply": reply,
-            "file": _file_info(event, kind),
-        }
+        return MessengerMessage(
+            module=KEY,
+            chat_id=room_id,
+            id=event_id,
+            text=text,
+            ts=_iso(stamp),
+            out=out,
+            sender="" if out else self._sender_name(room, sender),
+            media=single_message_media(kind, _file_info(event, kind)),
+            read=bool(out and room and stamp <= room.read_ts),
+            sort=stamp,
+            cursor=cursor,
+            anchor=f"ev:{event_id}",
+            reply=reply,
+        )
 
     # ------------------------------------------------------------ interface
 
@@ -804,11 +806,11 @@ class MatrixModule(MessengerModule):
             self._remember(event, chat_id)
         await self._fetch_quotes(chat_id, events)
         cursor = str(token) if token else None
-        messages = [self._message_dict(e, chat_id, cursor) for e in events]
-        messages.sort(key=lambda m: m["sort"])
+        messages = [self._message(e, chat_id, cursor) for e in events]
+        messages.sort(key=lambda m: m.sort)
         if messages and cursor is None:
-            messages[0]["cursor"] = messages[0]["id"]  # "$…": nothing older
-        return messages
+            messages[0].cursor = messages[0].id  # "$…": nothing older
+        return [message.to_dict() for message in messages]
 
     def _apply_members(self, room_id: str, events: list[Any]) -> None:
         self._apply_state(self._room(room_id), events)
@@ -842,7 +844,7 @@ class MatrixModule(MessengerModule):
             "content": content,
         }
         self._remember(event, chat_id)
-        return self._message_dict(event, chat_id)
+        return self._message(event, chat_id).to_dict()
 
     async def async_send_text(
         self, chat_id: str, text: str, reply_to: str | None = None
@@ -919,9 +921,9 @@ class MatrixModule(MessengerModule):
             events = await self._scan(chat_id, query, limit)
         for event in events:
             self._remember(event, chat_id)
-        hits = [self._message_dict(e, chat_id) for e in events]
-        hits.sort(key=lambda m: m["sort"], reverse=True)
-        return hits[:limit]
+        hits = [self._message(e, chat_id) for e in events]
+        hits.sort(key=lambda m: m.sort, reverse=True)
+        return [message.to_dict() for message in hits[:limit]]
 
     async def _scan(self, chat_id: str, query: str, limit: int) -> list[dict[str, Any]]:
         base = f"/_matrix/client/v3/rooms/{self._r(chat_id)}/messages"

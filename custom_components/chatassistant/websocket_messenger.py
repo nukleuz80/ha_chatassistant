@@ -133,7 +133,17 @@ async def ws_chats(
         item["ca_muted"] = ca_muted
         item["muted"] = bool(item.get("muted")) or ca_muted
         enriched.append(item)
-    connection.send_result(msg["id"], {"chats": enriched, "errors": errors})
+    connection.send_result(
+        msg["id"],
+        {
+            "chats": enriched,
+            "errors": errors,
+            "capabilities": {
+                module.key: sorted(getattr(module, "capabilities", ()))
+                for module in modules
+            },
+        },
+    )
 
 
 @websocket_api.websocket_command(

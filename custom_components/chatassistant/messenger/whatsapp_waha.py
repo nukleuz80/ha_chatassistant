@@ -24,8 +24,10 @@ from .base import (
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
     MessengerError,
+    MessengerMessage,
     MessengerModule,
     OutgoingMedia,
+    single_message_media,
     text_matches,
 )
 from .media import async_convert_voice
@@ -212,6 +214,7 @@ class WahaWhatsAppModule(MessengerModule):
 
     key = KEY
     name = "WhatsApp"
+    capabilities = frozenset({"media_send", "read_receipts", "voice_send"})
 
     def __init__(
         self,
@@ -332,9 +335,9 @@ class WahaWhatsAppModule(MessengerModule):
             chat_id = str(payload.get("to") if payload.get("fromMe") else payload.get("from") or "")
             if _skip_chat(chat_id):
                 return
-            message = self._message_dict(payload, chat_id)
+            message = self._message(payload, chat_id)
             if not payload.get("fromMe") and _chat_kind(chat_id) == "user" and chat_id not in self._names:
-                self._names[chat_id] = message["sender"] or chat_id.split("@")[0]
+                self._names[chat_id] = message.sender or chat_id.split("@")[0]
             self._hub.emit(
                 {
                     "type": "message",
@@ -346,9 +349,9 @@ class WahaWhatsAppModule(MessengerModule):
                         "kind": _chat_kind(chat_id),
                         "last_text": _preview(payload),
                         "last_out": bool(payload.get("fromMe")),
-                        "last_ts": message["ts"],
+                        "last_ts": message.ts,
                     },
-                    "message": message,
+                    "message": message.to_dict(),
                 }
             )
         elif name == "message.ack":
@@ -363,26 +366,25 @@ class WahaWhatsAppModule(MessengerModule):
                     }
                 )
 
-    def _message_dict(self, payload: dict[str, Any], chat_id: str) -> dict[str, Any]:
+    def _message(self, payload: dict[str, Any], chat_id: str) -> MessengerMessage:
         timestamp = int(payload.get("timestamp") or 0)
         out = bool(payload.get("fromMe"))
         ack = payload.get("ack")
-        return {
-            "module": KEY,
-            "chat_id": chat_id,
-            "id": str(payload.get("id")),
-            "text": str(payload.get("body") or ""),
-            "ts": _iso(timestamp),
-            "out": out,
-            "sender": "" if out else _sender_name(payload),
-            "media": _media_kind(payload),
-            "read": bool(out and isinstance(ack, int) and ack >= ACK_READ),
-            "sort": timestamp * 1000,
-            "cursor": timestamp,
-            "anchor": timestamp,
-            "reply": _reply(payload),
-            "file": _file_info(payload),
-        }
+        return MessengerMessage(
+            module=KEY,
+            chat_id=chat_id,
+            id=str(payload.get("id")),
+            text=str(payload.get("body") or ""),
+            ts=_iso(timestamp),
+            out=out,
+            sender="" if out else _sender_name(payload),
+            media=single_message_media(_media_kind(payload), _file_info(payload)),
+            read=bool(out and isinstance(ack, int) and ack >= ACK_READ),
+            sort=timestamp * 1000,
+            cursor=timestamp,
+            anchor=timestamp,
+            reply=_reply(payload),
+        )
 
     def _require_connected(self) -> None:
         if self.status != STATUS_CONNECTED:
@@ -434,19 +436,22 @@ class WahaWhatsAppModule(MessengerModule):
         items = await self._client.request(
             "GET", f"/api/{self._s}/chats/{self._chat_path(chat_id)}/messages", params=params
         )
-        messages = [self._message_dict(m, chat_id) for m in items or []]
-        messages.sort(key=lambda m: m["sort"])
-        return messages
+        messages = [self._message(m, chat_id) for m in items or []]
+        messages.sort(key=lambda m: m.sort)
+        return [message.to_dict() for message in messages]
 
     def _sent(
         self, result: Any, chat_id: str, text: str, reply_to: str | None
     ) -> dict[str, Any]:
         if isinstance(result, dict) and result.get("id") and result.get("timestamp"):
-            message = self._message_dict({**result, "fromMe": True}, chat_id)
-            if reply_to and not message["reply"]:
-                message["reply"] = {"id": reply_to, "text": "", "sender": ""}
-            return message
-        return {"module": KEY, "chat_id": chat_id, "id": None, "text": text, "out": True}
+            message = self._message({**result, "fromMe": True}, chat_id)
+            if reply_to and not message.reply:
+                message.reply = {"id": reply_to, "text": "", "sender": ""}
+        else:
+            message = MessengerMessage(
+                module=KEY, chat_id=chat_id, id=None, text=text, out=True
+            )
+        return message.to_dict()
 
     async def async_send_text(
         self, chat_id: str, text: str, reply_to: str | None = None
@@ -504,12 +509,12 @@ class WahaWhatsAppModule(MessengerModule):
             timeout=60,
         )
         hits = [
-            self._message_dict(m, chat_id)
+            self._message(m, chat_id)
             for m in items or []
             if isinstance(m, dict) and text_matches(m.get("body"), query)
         ]
-        hits.sort(key=lambda m: m["sort"], reverse=True)
-        return hits[:limit]
+        hits.sort(key=lambda m: m.sort, reverse=True)
+        return [message.to_dict() for message in hits[:limit]]
 
     async def async_mark_read(self, chat_id: str) -> None:
         """Mark the chat read (also on the phone)."""

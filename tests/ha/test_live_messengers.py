@@ -8,17 +8,174 @@ sending a text (request body as the gateway expects it).
 from __future__ import annotations
 
 import asyncio
+from datetime import UTC, datetime
 import json
+import sys
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import patch
 
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-
-from homeassistant.core import HomeAssistant
-from homeassistant.setup import async_setup_component
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.chatassistant.messenger import MessengerHub
+from custom_components.chatassistant.messenger.base import (
+    MessageMedia,
+    MessengerMessage,
+    MessengerModule,
+)
+from custom_components.chatassistant.messenger.discord import DiscordModule
+from custom_components.chatassistant.messenger.matrix import MatrixModule
+from custom_components.chatassistant.messenger.signal_cli import SignalModule
+from custom_components.chatassistant.messenger.telegram_user import TelegramUserModule
+from custom_components.chatassistant.messenger.whatsapp_waha import WahaWhatsAppModule
+from homeassistant.core import HomeAssistant
+from homeassistant.setup import async_setup_component
+
 NOW = 1764680000
+
+
+@pytest.mark.parametrize(
+    ("module", "expected"),
+    [
+        (DiscordModule, {"media_send", "voice_send"}),
+        (MatrixModule, {"media_send", "read_receipts", "voice_send"}),
+        (SignalModule, {"media_send", "read_receipts", "voice_send"}),
+        (TelegramUserModule, {"media_send", "read_receipts", "voice_send"}),
+        (WahaWhatsAppModule, {"media_send", "read_receipts", "voice_send"}),
+    ],
+)
+def test_module_capabilities(
+    module: type[MessengerModule], expected: set[str]
+) -> None:
+    assert isinstance(module.capabilities, frozenset)
+    assert module.capabilities == expected
+
+
+def test_message_model_to_dict() -> None:
+    message = MessengerMessage(
+        module="signal",
+        chat_id="group",
+        id="msg",
+        text="Dateien",
+        out=False,
+        media=[
+            MessageMedia("document", {"name": "a.txt", "size": 1, "mime": "text/plain"}),
+            MessageMedia("photo"),
+        ],
+        forwarded=True,
+        edited_at="2025-12-02T13:00:00+00:00",
+        deleted=False,
+        reactions={"👍": ["Kontakt"]},
+        location={"latitude": 10.0, "longitude": 20.0},
+    )
+    assert message.to_dict() == {
+        "module": "signal",
+        "chat_id": "group",
+        "id": "msg",
+        "text": "Dateien",
+        "out": False,
+        "sender": "",
+        "ts": None,
+        "media": "document",
+        "file": {"name": "a.txt", "size": 1, "mime": "text/plain"},
+        "reply": None,
+        "read": False,
+        "sort": 0,
+        "cursor": None,
+        "anchor": None,
+        "forwarded": True,
+        "edited_at": "2025-12-02T13:00:00+00:00",
+        "deleted": False,
+        "reactions": {"👍": ["Kontakt"]},
+        "location": {"latitude": 10.0, "longitude": 20.0},
+    }
+
+
+def test_signal_stored_message_to_dict() -> None:
+    stored = {
+        "module": "signal",
+        "chat_id": "g:test",
+        "id": "1764680000000-contact",
+        "text": "Datei",
+        "ts": "2025-12-02T12:53:20+00:00",
+        "out": False,
+        "sender": "Kontakt",
+        "media": "document",
+        "read": False,
+        "sort": NOW * 1000,
+        "cursor": NOW * 1000,
+        "author": "contact",
+        "att": {"id": "attachment", "name": "a.txt", "size": 1, "type": "text/plain"},
+        "expires": NOW + 60,
+    }
+    assert SignalModule._message(stored).to_dict() == {
+        "module": "signal",
+        "chat_id": "g:test",
+        "id": "1764680000000-contact",
+        "text": "Datei",
+        "ts": "2025-12-02T12:53:20+00:00",
+        "out": False,
+        "sender": "Kontakt",
+        "media": "document",
+        "read": False,
+        "sort": NOW * 1000,
+        "cursor": NOW * 1000,
+        "anchor": NOW * 1000 + 1,
+        "reply": None,
+        "file": {"name": "a.txt", "size": 1, "mime": "text/plain"},
+    }
+
+
+def test_whatsapp_send_ack_to_dict(hass: HomeAssistant) -> None:
+    module = WahaWhatsAppModule(hass, MessengerHub(hass), "http://example.org", "", "default")
+    assert module._sent({}, "123@c.us", "Hallo", None) == {
+        "module": "whatsapp",
+        "chat_id": "123@c.us",
+        "id": None,
+        "text": "Hallo",
+        "out": True,
+    }
+
+
+def test_telegram_message_to_dict(hass: HomeAssistant) -> None:
+    module = TelegramUserModule(hass, MessengerHub(hass), 1, "hash", "session")
+    msg = SimpleNamespace(
+        id=42,
+        message="Info",
+        date=datetime.fromtimestamp(NOW, UTC),
+        action=None,
+        out=True,
+        media=None,
+        document=None,
+        web_preview=None,
+        entities=[SimpleNamespace(offset=0, length=4, url="https://example.org")],
+        reply_to=SimpleNamespace(reply_to_msg_id=41),
+    )
+    tl = SimpleNamespace(types=SimpleNamespace(MessageEntityTextUrl=SimpleNamespace))
+    with patch.dict(sys.modules, {"telethon.tl": tl}):
+        message = module._message(msg, "123")
+
+    assert message.to_dict() == {
+        "module": "telegram",
+        "chat_id": "123",
+        "id": 42,
+        "text": "Info",
+        "ts": "2025-12-02T12:53:20+00:00",
+        "out": True,
+        "sender": "",
+        "media": None,
+        "link": None,
+        "links": [{"offset": 0, "length": 4, "url": "https://example.org"}],
+        "read": False,
+        "sort": 42,
+        "cursor": 42,
+        "anchor": 43,
+        "reply": {"id": 41, "text": "", "sender": ""},
+        "file": None,
+    }
 
 
 def _waha_app(log: list[Any], sockets: list[web.WebSocketResponse]) -> web.Application:
@@ -144,6 +301,9 @@ async def test_whatsapp_and_signal(hass: HomeAssistant, hass_ws_client: Any) -> 
         modules = {m["key"]: m for m in (await ws.receive_json())["result"]}
         assert modules["whatsapp"]["status"] == "connected", modules
         assert modules["signal"]["status"] == "connected", modules
+        expected_capabilities = ["media_send", "read_receipts", "voice_send"]
+        assert modules["whatsapp"]["capabilities"] == expected_capabilities
+        assert modules["signal"]["capabilities"] == expected_capabilities
         assert ("ws", {"session": "default", "x-api-key": "geheim"}) == (
             waha_log[0][0],
             {k: v for k, v in waha_log[0][1].items() if k in ("session", "x-api-key")},
@@ -152,6 +312,10 @@ async def test_whatsapp_and_signal(hass: HomeAssistant, hass_ws_client: Any) -> 
         await ws.send_json({"id": 2, "type": "chatassistant/messenger/chats"})
         chats = (await ws.receive_json())["result"]
         assert chats["errors"] == {}, chats
+        assert chats["capabilities"] == {
+            "signal": expected_capabilities,
+            "whatsapp": expected_capabilities,
+        }
         by_id = {c["id"]: c for c in chats["chats"]}
         assert by_id["4915112345678@c.us"]["name"] == "Oma"
         assert by_id["4915112345678@c.us"]["unread"] == 2
@@ -167,16 +331,47 @@ async def test_whatsapp_and_signal(hass: HomeAssistant, hass_ws_client: Any) -> 
         await sig_ws[0].send_str(json.dumps({"envelope": {
             "sourceUuid": "2f1c6a0e-7b3d-4c9a-9e51-0d8f4b6a1c22", "sourceNumber": "+491709999999", "sourceName": "Anna",
             "timestamp": NOW * 1000 + 20, "dataMessage": {"timestamp": NOW * 1000 + 20, "message": "Bin gleich da"}}}))
-        got: dict[str, str] = {}
+        got: dict[str, dict[str, Any]] = {}
         anna: dict[str, Any] = {}
         while len(got) < 2:
             event = (await asyncio.wait_for(ws.receive_json(), 5))["event"]
             if event.get("type") == "message":
-                got[event["module"]] = event["message"]["text"]
+                got[event["module"]] = event["message"]
                 if event["module"] == "signal":
                     anna = event["chat"]
         assert anna["name"] == "Anna", anna  # name from the contact list
-        assert got == {"whatsapp": "Essen ist fertig", "signal": "Bin gleich da"}, got
+        assert got["whatsapp"] == {
+            "module": "whatsapp",
+            "chat_id": "4915112345678@c.us",
+            "id": "m9",
+            "text": "Essen ist fertig",
+            "ts": "2025-12-02T12:53:30+00:00",
+            "out": False,
+            "sender": "Oma",
+            "media": None,
+            "read": False,
+            "sort": (NOW + 10) * 1000,
+            "cursor": NOW + 10,
+            "anchor": NOW + 10,
+            "reply": None,
+            "file": None,
+        }
+        assert got["signal"] == {
+            "module": "signal",
+            "chat_id": anna["id"],
+            "id": str(NOW * 1000 + 20),
+            "text": "Bin gleich da",
+            "ts": "2025-12-02T12:53:20.020000+00:00",
+            "out": False,
+            "sender": "",
+            "media": None,
+            "read": False,
+            "sort": NOW * 1000 + 20,
+            "cursor": NOW * 1000 + 20,
+            "anchor": NOW * 1000 + 21,
+            "reply": None,
+            "file": None,
+        }
 
         await ws.send_json({"id": 4, "type": "chatassistant/messenger/messages", "module": "whatsapp", "chat_id": "4915112345678@c.us"})
         msg = await ws.receive_json()

@@ -11,10 +11,10 @@ from typing import Any
 
 from aiohttp import web
 from aiohttp.test_utils import TestServer
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 ROOM = "!kueche:example.org"
 NOW = 1764680000000
@@ -103,7 +103,22 @@ async def test_matrix(hass: HomeAssistant, hass_ws_client: Any, hass_storage: di
         while True:
             event = (await asyncio.wait_for(ws.receive_json(), 5)).get("event") or {}
             if event.get("type") == "message" and event.get("message"):
-                assert event["message"]["text"] == "Essen!", event
+                assert event["message"] == {
+                    "module": "matrix",
+                    "chat_id": ROOM,
+                    "id": "$e2",
+                    "text": "Essen!",
+                    "ts": "2025-12-02T12:53:21+00:00",
+                    "out": False,
+                    "sender": "oma",
+                    "media": None,
+                    "read": False,
+                    "sort": NOW + 1000,
+                    "cursor": None,
+                    "anchor": "ev:$e2",
+                    "reply": None,
+                    "file": None,
+                }
                 break
 
         await ws.send_json({"id": 203, "type": "chatassistant/messenger/send", "module": "matrix", "chat_id": ROOM, "text": "Komme"})

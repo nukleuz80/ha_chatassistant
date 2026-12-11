@@ -15,12 +15,12 @@ from unittest.mock import patch
 
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.chatassistant.messenger import discord as dc
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.setup import async_setup_component
 
 BOT = "900000000000000001"
 GUILD = "800000000000000001"
@@ -168,7 +168,23 @@ async def test_discord(hass: HomeAssistant, hass_ws_client: Any, hass_storage: d
             res = await _result(ws)
             assert res["success"], res
             msgs = res["result"]["messages"]
-            assert [m["text"] for m in msgs] == ["Bild", "Hallo"] and msgs[0]["media"] == "photo", msgs
+            assert [m["text"] for m in msgs] == ["Bild", "Hallo"], msgs
+            assert msgs[0] == {
+                "module": "discord",
+                "chat_id": CHANNEL,
+                "id": "1299999999999999999",
+                "text": "Bild",
+                "ts": "2024-10-27T07:35:52.832000+00:00",
+                "out": False,
+                "sender": "Oma",
+                "media": "photo",
+                "read": False,
+                "sort": 1299999999999999999,
+                "cursor": "1299999999999999999",
+                "anchor": "1300000000000000000",
+                "reply": None,
+                "file": None,
+            }
             assert msgs[1]["sender"] == "Oma" and not msgs[1]["out"]
 
             await ws.send_json({"id": 203, "type": "chatassistant/messenger/subscribe"})

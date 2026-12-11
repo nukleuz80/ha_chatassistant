@@ -9,17 +9,18 @@ here; search scans the recent messages because bots cannot use Discord search.
 from __future__ import annotations
 
 import asyncio
+from collections import OrderedDict
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 import json
 import logging
 import random
 import re
-from collections import OrderedDict
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 from urllib.parse import urlparse
 
 import aiohttp
+
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
@@ -36,8 +37,10 @@ from .base import (
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
     MessengerError,
+    MessengerMessage,
     MessengerModule,
     OutgoingMedia,
+    single_message_media,
     text_matches,
 )
 
@@ -247,6 +250,8 @@ class DiscordModule(MessengerModule):
 
     key = KEY
     name = "Discord"
+    # Discord sends the card's recordings as audio attachments.
+    capabilities = frozenset({"media_send", "voice_send"})
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, session: dict[str, Any]) -> None:
         """Initialize the module."""
@@ -479,12 +484,19 @@ class DiscordModule(MessengerModule):
             channel = _Channel(name=_display_name(data), kind="user", recipients=[str(author.get("username") or "")])
             self._channels[cid] = channel
         self._remember(data)
-        message = self._message_dict(data, cid)
-        channel.last_id = max(channel.last_id, int(message["sort"]))
+        message = self._message(data, cid)
+        channel.last_id = max(channel.last_id, message.sort)
         channel.last = data
-        if not message["out"]:
+        if not message.out:
             channel.unread += 1
-        self._hub.emit({"type": "message", "module": KEY, "chat": self._chat_dict(cid, channel), "message": message})
+        self._hub.emit(
+            {
+                "type": "message",
+                "module": KEY,
+                "chat": self._chat_dict(cid, channel),
+                "message": message.to_dict(),
+            }
+        )
 
     def _remember(self, message: dict[str, Any]) -> None:
         mid = str(message.get("id") or "")
@@ -522,7 +534,7 @@ class DiscordModule(MessengerModule):
             "muted": False,
         }
 
-    def _message_dict(self, message: dict[str, Any], cid: str) -> dict[str, Any]:
+    def _message(self, message: dict[str, Any], cid: str) -> MessengerMessage:
         mid = str(message.get("id") or "0")
         author = message.get("author") or {}
         out = str(author.get("id") or "") == self.bot_id
@@ -546,22 +558,20 @@ class DiscordModule(MessengerModule):
             text = str(message.get("content") or "")
         else:
             text = _text_of(message)
-        return {
-            "module": KEY,
-            "chat_id": cid,
-            "id": mid,
-            "text": text,
-            "ts": _iso_ms(snowflake_time(mid)),
-            "out": out,
-            "sender": "" if out else _display_name(message),
-            "media": kind if kind != "sticker" else None,
-            "read": False,
-            "sort": sort,
-            "cursor": mid,
-            "anchor": str(sort + 1),
-            "reply": reply,
-            "file": file_info,
-        }
+        return MessengerMessage(
+            module=KEY,
+            chat_id=cid,
+            id=mid,
+            text=text,
+            ts=_iso_ms(snowflake_time(mid)),
+            out=out,
+            sender="" if out else _display_name(message),
+            media=single_message_media(kind if kind != "sticker" else None, file_info),
+            sort=sort,
+            cursor=mid,
+            anchor=str(sort + 1),
+            reply=reply,
+        )
 
     # --------------------------------------------------------- interface
 
@@ -599,7 +609,7 @@ class DiscordModule(MessengerModule):
             self._remember(message)
         if messages and before is None and channel.last is None:
             channel.last = messages[0]
-        return [self._message_dict(m, chat_id) for m in reversed(messages)]
+        return [self._message(m, chat_id).to_dict() for m in reversed(messages)]
 
     async def _post(self, chat_id: str, body: dict[str, Any], form: aiohttp.FormData | None = None) -> dict[str, Any]:
         try:
@@ -616,7 +626,7 @@ class DiscordModule(MessengerModule):
         if channel is not None:
             channel.last = result
             channel.last_id = max(channel.last_id, int(result.get("id") or 0))
-        return self._message_dict(result, chat_id)
+        return self._message(result, chat_id).to_dict()
 
     @staticmethod
     def _base_body(reply_to: str | None) -> dict[str, Any]:
@@ -658,7 +668,7 @@ class DiscordModule(MessengerModule):
         """Scan the last messages of the channel (bots cannot use Discord search)."""
         self._require_connected()
         self._require_channel(chat_id)
-        found: list[dict[str, Any]] = []
+        found: list[MessengerMessage] = []
         before: str | None = None
         scanned = 0
         while scanned < SEARCH_SCAN and len(found) < limit:
@@ -673,12 +683,12 @@ class DiscordModule(MessengerModule):
             for message in chunk:
                 if text_matches(_text_of(message), query):
                     self._remember(message)
-                    found.append(self._message_dict(message, chat_id))
+                    found.append(self._message(message, chat_id))
             before = str(chunk[-1].get("id") or "")
             if len(chunk) < 100:
                 break
-        found.sort(key=lambda m: m["sort"], reverse=True)
-        return found[:limit]
+        found.sort(key=lambda m: m.sort, reverse=True)
+        return [message.to_dict() for message in found[:limit]]
 
     async def async_mark_read(self, chat_id: str) -> None:
         """Discord keeps no read state for bots: reset the counter here."""

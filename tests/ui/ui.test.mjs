@@ -26,6 +26,7 @@ const viewports = {
 const card = 'home-assistant chatassistant-card';
 const inCard = (selector) => `${card} >>> ${selector}`;
 const inDock = (selector) => `chatassistant-dock >>> ${selector}`;
+const inMessenger = (selector) => inCard(`chatassistant-messenger >>> ${selector}`);
 const peerChat = '[data-chat="ui_demo_workshop"]';
 const peerActions = '[data-row-more="ui_demo_workshop"]';
 const update = process.argv.includes('--update');
@@ -105,8 +106,8 @@ async function openMock(page, theme, viewport, scene) {
     }
     return request.abort();
   });
-  const query = scene === 'kameras' ? '&cameras' : scene === 'tuerklingel-dock' ? '&doorbell' : '';
-  await page.goto(`${origin}/?theme=${theme}${query}`);
+  const sceneQuery = { kameras: '&cameras', 'tuerklingel-dock': '&doorbell', messenger: '&messengers' };
+  await page.goto(`${origin}/?theme=${theme}${sceneQuery[scene] || ''}`);
   await waitForStart(page);
 }
 
@@ -406,6 +407,70 @@ const scenarios = [
     await shot('chat');
   }],
 ];
+
+async function openMessengerChat(t, module) {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.desktop, 'messenger');
+  await page.locator(inCard(`#tabChat_${module}`)).click();
+  await page.locator(inMessenger(`.chat[data-module="${module}"]`)).click();
+  return page;
+}
+
+test('Discord sendet eine Mikrofonaufnahme als Audioanhang', async (t) => {
+  const page = await openMessengerChat(t, 'discord');
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+    window.MediaRecorder = class {
+      static isTypeSupported(type) {
+        return type.startsWith('audio/webm');
+      }
+
+      state = 'inactive';
+      mimeType = 'audio/webm';
+
+      start() {
+        this.state = 'recording';
+      }
+
+      stop() {
+        this.state = 'inactive';
+        this.ondataavailable({ data: new Blob(['Testaufnahme'], { type: this.mimeType }) });
+        this.onstop();
+      }
+    };
+    document.querySelector('home-assistant').hass.fetchWithAuth = async (path, { method, body }) => {
+      const file = body.get('file');
+      window.uiMessengerUpload = { path, method, voice: body.get('voice'), type: file.type, size: file.size };
+      return Response.json({});
+    };
+  });
+
+  await page.waitForSelector(inMessenger('.attach'), { visible: true });
+  await page.locator(inMessenger('.send[data-mode="mic"]')).click();
+  await page.locator(inMessenger('.rec-send')).click();
+  await page.waitForFunction(() => window.uiMessengerUpload);
+  const { path, method, voice, type, size } = await page.evaluate(() => window.uiMessengerUpload);
+  assert.equal(path, '/api/chatassistant/messenger/upload/discord/demo-chat');
+  assert.equal(method, 'POST');
+  assert.equal(voice, '1');
+  assert.match(type, /^audio\//);
+  assert.ok(size > 0);
+});
+
+test('Messenger ohne Medienversand zeigt weder Anhang noch Mikrofon', async (t) => {
+  const page = await openMessengerChat(t, 'text_only');
+  await page.waitForSelector(inMessenger('.send[data-mode="send"]'), { visible: true });
+  await page.waitForSelector(inMessenger('.attach'), { hidden: true });
+  assert.equal(await page.$(inMessenger('.send[data-mode="mic"]')), null);
+});
+
+test('Alter Modulstatus ohne capabilities zeigt Anhang und Mikrofon', async (t) => {
+  const page = await openMessengerChat(t, 'telegram');
+  await page.waitForSelector(inMessenger('.attach'), { visible: true });
+  await page.waitForSelector(inMessenger('.send[data-mode="mic"]'), { visible: true });
+});
 
 for (const [size, viewport] of Object.entries(viewports)) {
   for (const theme of themes) {

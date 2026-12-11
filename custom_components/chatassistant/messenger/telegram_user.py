@@ -21,8 +21,10 @@ from .base import (
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
     MessengerError,
+    MessengerMessage,
     MessengerModule,
     OutgoingMedia,
+    single_message_media,
 )
 from .media import async_convert_voice
 
@@ -257,6 +259,7 @@ class TelegramUserModule(MessengerModule):
 
     key = KEY
     name = "Telegram"
+    capabilities = frozenset({"media_send", "read_receipts", "voice_send"})
 
     def __init__(
         self,
@@ -346,31 +349,30 @@ class TelegramUserModule(MessengerModule):
             "sender": "Du" if quoted.out else _display_name(quoted.sender),
         }
 
-    def _message_dict(
+    def _message(
         self, msg: Any, chat_id: str, quoted: Any = None
-    ) -> dict[str, Any]:
+    ) -> MessengerMessage:
         read_max = self._read_outbox.get(chat_id, 0)
         text = msg.message or ""
         if msg.action is not None and not text:
             text = "ℹ️"
-        return {
-            "module": KEY,
-            "chat_id": chat_id,
-            "id": msg.id,
-            "text": text,
-            "ts": _iso(msg.date),
-            "out": bool(msg.out),
-            "sender": "" if msg.out else _display_name(msg.sender),
-            "media": _media_kind(msg),
-            "link": _link_preview(msg),
-            "links": _text_links(msg),
-            "read": bool(msg.out and msg.id <= read_max),
-            "sort": msg.id,
-            "cursor": msg.id,
-            "anchor": msg.id + 1,
-            "reply": self._reply_dict(_reply_id(msg), quoted),
-            "file": _file_info(msg),
-        }
+        return MessengerMessage(
+            module=KEY,
+            chat_id=chat_id,
+            id=msg.id,
+            text=text,
+            ts=_iso(msg.date),
+            out=bool(msg.out),
+            sender="" if msg.out else _display_name(msg.sender),
+            media=single_message_media(_media_kind(msg), _file_info(msg)),
+            link=_link_preview(msg),
+            links=_text_links(msg),
+            read=bool(msg.out and msg.id <= read_max),
+            sort=msg.id,
+            cursor=msg.id,
+            anchor=msg.id + 1,
+            reply=self._reply_dict(_reply_id(msg), quoted),
+        )
 
     async def _quoted(self, entity: Any, messages: list[Any]) -> dict[int, Any]:
         """Fetch the messages that the given ones answer, in one request."""
@@ -391,7 +393,7 @@ class TelegramUserModule(MessengerModule):
     ) -> list[dict[str, Any]]:
         quoted = await self._quoted(entity, messages)
         return [
-            self._message_dict(m, chat_id, quoted.get(_reply_id(m) or 0))
+            self._message(m, chat_id, quoted.get(_reply_id(m) or 0)).to_dict()
             for m in messages
         ]
 
@@ -604,7 +606,7 @@ class TelegramUserModule(MessengerModule):
                     "last_out": bool(msg.out),
                     "last_ts": _iso(msg.date),
                 },
-                "message": self._message_dict(msg, chat_id, quoted),
+                "message": self._message(msg, chat_id, quoted).to_dict(),
             }
         )
 

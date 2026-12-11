@@ -4,6 +4,12 @@ const params = new URLSearchParams(location.search);
 const darkMode = params.get('theme') === 'dark';
 document.documentElement.classList.toggle('dark', darkMode);
 
+const messengers = params.has('messengers') ? [
+  { key: 'discord', name: 'Discord', status: 'connected', capabilities: ['media_send', 'voice_send'] },
+  { key: 'text_only', name: 'Textchat', status: 'connected', capabilities: [] },
+  { key: 'telegram', name: 'Telegram', status: 'connected' },
+] : [];
+
 customElements.define('ha-icon', class extends HTMLElement {
   static observedAttributes = ['icon'];
 
@@ -160,6 +166,14 @@ async function callWS(message) {
       return { keys: { [peerId]: peerPublicKey } };
     case 'chatassistant/cameras':
       return { cameras };
+    case 'chatassistant/messenger/modules':
+      return messengers;
+    case 'chatassistant/messenger/chats':
+      return { chats: messengers.map(({ key, name }) => ({
+        module: key, id: 'demo-chat', name, kind: 'user', unread: 0,
+      })) };
+    case 'chatassistant/messenger/messages':
+      return { messages: [] };
     case 'chatassistant/camera_history':
       return { events: [
         { timestamp: Date.UTC(2026, 0, 14, 23, 24) / 1000, action: 'push', result: 'sent' },

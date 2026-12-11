@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 import aiohttp
+
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
@@ -38,8 +39,10 @@ from .base import (
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
     MessengerError,
+    MessengerMessage,
     MessengerModule,
     OutgoingMedia,
+    single_message_media,
     text_matches,
 )
 from .media import async_convert_voice
@@ -237,6 +240,7 @@ class SignalModule(MessengerModule):
 
     key = KEY
     name = "Signal"
+    capabilities = frozenset({"media_send", "read_receipts", "voice_send"})
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, url: str, number: str) -> None:
         """Initialize the module."""
@@ -526,20 +530,31 @@ class SignalModule(MessengerModule):
         return self._names.get(chat_id or "", "")
 
     @staticmethod
-    def _public(message: dict[str, Any]) -> dict[str, Any]:
-        public = {
-            k: v for k, v in message.items() if k not in ("author", "att", "expires")
-        }
+    def _message(message: dict[str, Any]) -> MessengerMessage:
+        """Normalize an entry from Signal's existing local history."""
         att = message.get("att") or {}
-        sort = int(message.get("sort") or 0)
-        public["anchor"] = sort + 1
-        public.setdefault("reply", None)
-        public["file"] = (
-            {"name": att.get("name", ""), "size": att.get("size", 0), "mime": att.get("type", "")}
-            if att and not str(att.get("type", "")).startswith("image/")
-            else None
+        file_info = None
+        if att and not str(att.get("type", "")).startswith("image/"):
+            file_info = {
+                "name": att.get("name", ""),
+                "size": att.get("size", 0),
+                "mime": att.get("type", ""),
+            }
+        return MessengerMessage(
+            module=message["module"],
+            chat_id=message["chat_id"],
+            id=message["id"],
+            text=message["text"],
+            ts=message["ts"],
+            out=message["out"],
+            sender=message["sender"],
+            media=single_message_media(message.get("media"), file_info),
+            read=message["read"],
+            sort=message["sort"],
+            cursor=message["cursor"],
+            anchor=int(message.get("sort") or 0) + 1,
+            reply=message.get("reply"),
         )
-        return public
 
     def _prune_expired(self) -> None:
         now = time.time()
@@ -558,7 +573,7 @@ class SignalModule(MessengerModule):
                 "type": "message",
                 "module": KEY,
                 "chat": self._chat_dict(chat_id),
-                "message": self._public(message),
+                "message": self._message(message).to_dict(),
             }
         )
 
@@ -725,7 +740,7 @@ class SignalModule(MessengerModule):
             except (TypeError, ValueError) as err:
                 raise MessengerError("Invalid cursor") from err
             messages = [m for m in messages if m["sort"] < limit_sort]
-        return [self._public(m) for m in messages[-limit:]]
+        return [self._message(m).to_dict() for m in messages[-limit:]]
 
     def _quote_fields(
         self, chat_id: str, reply_to: str | None
@@ -793,8 +808,10 @@ class SignalModule(MessengerModule):
             quote_info=quote_info,
         )
         if message is None:
-            return {"module": KEY, "chat_id": chat_id, "id": None, "text": text, "out": True}
-        return self._public(message)
+            return MessengerMessage(
+                module=KEY, chat_id=chat_id, id=None, text=text, out=True
+            ).to_dict()
+        return self._message(message).to_dict()
 
     async def async_send_text(
         self, chat_id: str, text: str, reply_to: str | None = None
@@ -834,7 +851,7 @@ class SignalModule(MessengerModule):
             if text_matches(m.get("text"), query)
             or text_matches((m.get("att") or {}).get("name"), query)
         ]
-        return [self._public(m) for m in hits[:limit]]
+        return [self._message(m).to_dict() for m in hits[:limit]]
 
     def _media_dir(self) -> Path:
         return Path(self.hass.config.path(*SENT_MEDIA_DIR))
