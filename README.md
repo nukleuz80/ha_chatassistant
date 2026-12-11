@@ -9,7 +9,7 @@
 
 [![Open in the Marketplace](https://img.shields.io/badge/Marketplace-Open%20Repository-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Add Integration](https://img.shields.io/badge/Home%20Assistant-Add%20Integration-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.65.7-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.65.8-blue.svg?style=flat-square)](CHANGELOG.md)
 [![Privacy](https://img.shields.io/badge/GDPR-Privacy%20Policy-green.svg?style=flat-square)](PRIVACY.md)
 [![Wiki](https://img.shields.io/badge/Docs-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections)
@@ -226,6 +226,8 @@ When a profile rings, every selected connected station opens an immediate camera
 Additionally, under *Configure → 🌐 Remote connection & room code → Call alerts via Home Assistant services*, ChatAssistant can dispatch incoming doorbell snapshots to `telegram_bot` (with interactive inline buttons `[📦 Leave package]`, `[⏳ Coming soon]`, `[🔓 Open door]`, `[🚫 Dismiss]` and bidirectional text replies), `notify.whatsapp`, or `notify.signal`.
 
 → Full guide in the Wiki: [Messenger Modules](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Modules)
+
+**Matrix avatars and groups:** The chat list shows the room picture or the other person's profile picture for a direct chat. Initials remain visible when an image is missing or fails to load. Enter a Matrix ID under **New chat** to start a direct conversation. Create group rooms in a Matrix client and invite the connected account. ChatAssistant cannot read end-to-end encrypted Matrix messages.
 
 ---
 

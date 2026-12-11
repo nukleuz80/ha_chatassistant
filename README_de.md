@@ -9,7 +9,7 @@
 
 [![Im Marketplace öffnen](https://img.shields.io/badge/Marketplace-Repository%20%C3%B6ffnen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Integration hinzufügen](https://img.shields.io/badge/Home%20Assistant-Integration%20hinzuf%C3%BCgen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.65.7-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.65.8-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![Datenschutz](https://img.shields.io/badge/DSGVO-Datenschutzrichtlinie-green.svg?style=flat-square)](PRIVACY_de.md)
 [![Wiki](https://img.shields.io/badge/Doku-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen)
@@ -226,6 +226,8 @@ Beim Klingeln öffnet jede ausgewählte verbundene Station sofort das Kamera-Ove
 Zusätzlich sendet ChatAssistant unter *Konfigurieren → 🌐 Fernverbindung & Raum-Code → Anruf-Meldungen über Home-Assistant-Dienste* bei eingehenden Rufen Besucher-Schnappschüsse an `telegram_bot` (mit Inline-Buttons `[📦 Paket ablegen]`, `[⏳ Gleich da]`, `[🔓 Haustür öffnen]`, `[🚫 Beenden]` und bidirektionalem Text-Rückkanal), `notify.whatsapp` oder `notify.signal`.
 
 → Ausführlich im Wiki: [Messenger-Module](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module)
+
+**Matrix-Bilder und Gruppen:** Die Chatliste zeigt das Raumbild oder bei Einzelchats das Profilbild des Gegenübers. Fehlt ein Bild oder lässt es sich nicht laden, bleiben die Initialen sichtbar. Einzelchats startest du mit der Matrix-ID über **Neuer Chat**. Gruppenräume erstellst du in einem Matrix-Client und lädst das verbundene Konto ein. Ende-zu-Ende-verschlüsselte Matrix-Nachrichten sind in ChatAssistant nicht lesbar.
 
 ---
 

@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.8] - 2026-12-11
+
+### Matrix chat pictures
+- The chat list and header show the Matrix room picture or the other person's profile picture for a direct chat.
+- ChatAssistant loads images through the authenticated media endpoint and keeps the initials when an image is unavailable.
+
+---
+
 ## [2.65.7] - 2026-12-11
 
 ### Open an Xplora chat directly
