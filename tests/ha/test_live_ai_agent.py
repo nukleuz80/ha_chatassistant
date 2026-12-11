@@ -79,19 +79,50 @@ async def test_builtin_agent_summary_skip_logs_once(
         await hass.async_block_till_done()
 
 
-@pytest.mark.parametrize("raise_error", [False, True])
+async def test_summary_provider_failure_logs_only_a_generic_warning(
+    hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Automatic summaries keep provider exceptions out of the log."""
+    marker = "D4-automatic-provider-detail"
+
+    async def dead_agent(call: ServiceCall) -> dict[str, Any]:
+        raise RuntimeError(marker)
+
+    hass.services.async_register(
+        "conversation", "process", dead_agent, supports_response=SupportsResponse.ONLY
+    )
+    entry = await _setup(hass, "conversation.test_agent", summary_enabled=True)
+    manager = hass.data[DOMAIN]["session_manager"]
+    try:
+        assert await manager.async_generate_call_summary("Test transcript") is None
+        assert (
+            "custom_components.chatassistant.session_manager",
+            logging.WARNING,
+            "Could not generate AI call summary",
+        ) in caplog.record_tuples
+        assert marker not in caplog.text
+    finally:
+        await hass.config_entries.async_unload(entry.entry_id)
+        await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize("exception_type", [None, HomeAssistantError, RuntimeError])
 async def test_agent_failure_reports_only_the_assistant(
-    hass: HomeAssistant, hass_ws_client: Any, raise_error: bool
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    caplog: pytest.LogCaptureFixture,
+    exception_type: type[Exception] | None,
 ) -> None:
     """Both transcript commands omit provider details from WebSocket errors."""
+    marker = "D4-manual-provider-detail"
+
     async def dead_agent(call: ServiceCall) -> dict[str, Any]:
-        detail = "Provider failed for private-account-id at https://provider.example/"
-        if raise_error:
-            raise HomeAssistantError(detail)
+        if exception_type is not None:
+            raise exception_type(marker)
         return {
             "response": {
                 "response_type": "error",
-                "speech": {"plain": {"speech": detail}},
+                "speech": {"plain": {"speech": marker}},
             }
         }
 
@@ -122,6 +153,7 @@ async def test_agent_failure_reports_only_the_assistant(
                 "Bitte im Dialog einen anderen wählen oder ihn unter Einstellungen "
                 "→ Geräte & Dienste prüfen."
             )
+        assert marker not in caplog.text
     finally:
         await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()

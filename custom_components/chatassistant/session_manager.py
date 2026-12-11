@@ -919,8 +919,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     )
 
                 return summary
-        except Exception as err:
-            _LOGGER.warning("Could not generate AI call summary: %s", err)
+        except Exception:  # noqa: BLE001 - errors may contain private content
+            _LOGGER.warning("Could not generate AI call summary")
         return None
 
     def _partner_polling(self) -> bool:
@@ -2317,7 +2317,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 blocking=True,
                 return_response=True,
             )
-        except HomeAssistantError:
+        except Exception:  # noqa: BLE001 - provider errors may contain private content
             response = {"response_type": "error"}
         else:
             response = res.get("response", {}) if isinstance(res, dict) else {}
