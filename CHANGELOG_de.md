@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.3] - 2026-12-11
+
+### 🧹 Ruhigeres Log
+- Harmlose, häufige Meldungen der Integration erscheinen nicht mehr als Warnung im Log.
+- Fehler der KI-Anbieter werden gefiltert protokolliert – ohne Gesprächstext und ohne interne Details in der Antwort an die Karte.
+
+---
+
 ## [2.65.2] - 2026-12-11
 
 ### 🐛 Kamera-Reiter zuverlässiger

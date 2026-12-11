@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.3] - 2026-12-11
+
+### 🧹 Quieter log
+- Harmless, frequent messages of the integration no longer show up as warnings in the log.
+- AI provider errors are logged filtered – without conversation text and without internal details in the reply to the card.
+
+---
+
 ## [2.65.2] - 2026-12-11
 
 ### 🐛 More reliable camera tabs
