@@ -729,6 +729,18 @@
     }
   },
   "exceptions": {
+    "messenger_reactions_unavailable": {
+      "message": "In diesem Chat sind Messenger-Reaktionen nicht verfügbar."
+    },
+    "messenger_reaction_unsupported": {
+      "message": "Dieses Emoji ist in der Schnellauswahl nicht verfügbar."
+    },
+    "messenger_reaction_failed": {
+      "message": "Die Reaktion konnte nicht aktualisiert werden."
+    },
+    "messenger_reaction_details_failed": {
+      "message": "Die Reaktionen konnten nicht geladen werden."
+    },
     "unknown_station": {
       "message": "Station {station_id} ist nicht verbunden."
     },

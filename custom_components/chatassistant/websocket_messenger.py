@@ -18,7 +18,12 @@ from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from .const import DOMAIN, SIGNAL_MESSENGER_EVENT
 from .error_text import async_error_text
 from .messenger import MessengerHub
-from .messenger.base import MEDIA_KINDS, MessengerError
+from .messenger.base import (
+    MEDIA_KINDS,
+    REACTION_EMOJIS,
+    MessengerError,
+    MessengerModule,
+)
 from .mute_store import MUTE_KIND_CHATS
 from .read_aloud import (
     MAX_TEXT_CHARS,
@@ -62,6 +67,10 @@ def _messenger_errors(
     ) -> None:
         try:
             await func(hass, connection, msg)
+        except HomeAssistantError as err:
+            connection.send_error(
+                msg["id"], "messenger_error", await async_error_text(hass, err)
+            )
         except MessengerError as err:
             connection.send_error(msg["id"], "messenger_error", str(err))
         except TimeoutError:
@@ -133,7 +142,17 @@ async def ws_chats(
         item["ca_muted"] = ca_muted
         item["muted"] = bool(item.get("muted")) or ca_muted
         enriched.append(item)
-    connection.send_result(msg["id"], {"chats": enriched, "errors": errors})
+    connection.send_result(
+        msg["id"],
+        {
+            "chats": enriched,
+            "errors": errors,
+            "capabilities": {
+                module.key: sorted(getattr(module, "capabilities", ()))
+                for module in modules
+            },
+        },
+    )
 
 
 @websocket_api.websocket_command(
@@ -210,6 +229,123 @@ async def ws_send(
     if sent.get("id") is not None:
         hub.emit({"type": "sent", "module": module.key, "message": sent})
     connection.send_result(msg["id"], {"message": sent})
+
+
+def _reaction_module(hass: HomeAssistant, msg: dict[str, Any]) -> MessengerModule:
+    module = _hub(hass).modules.get(msg["module"])
+    if (
+        module is None
+        or "reactions" not in module.capabilities
+        or msg["chat_id"].startswith("import_")
+    ):
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_reactions_unavailable"
+        )
+    return module
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/react",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("message_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("emoji"): vol.All(str, vol.Length(min=1, max=128)),
+        vol.Optional("remove", default=False): bool,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_react(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Set or remove a reaction on the connected messenger account."""
+    module = _reaction_module(hass, msg)
+    if not msg["remove"] and msg["emoji"] not in REACTION_EMOJIS:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_reaction_unsupported"
+        )
+    try:
+        await asyncio.wait_for(
+            module.async_react(
+                msg["chat_id"], msg["message_id"], msg["emoji"], remove=msg["remove"]
+            ),
+            30,
+        )
+    except Exception as err:  # gateway error bodies can contain chat data
+        _LOGGER.debug("Reaction failed for %s (%s)", module.key, type(err).__name__)
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_reaction_failed"
+        ) from err
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/reaction_details",
+        vol.Required("module"): vol.In(("discord",)),
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("message_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Optional("emoji"): vol.All(str, vol.Length(min=1, max=128)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_reaction_details(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Read Discord's current reactions or resolve the senders for one emoji."""
+    module = _reaction_module(hass, msg)
+    try:
+        reactions = await asyncio.wait_for(
+            module.async_reaction_details(msg["chat_id"], msg["message_id"], msg.get("emoji")),
+            30,
+        )
+    except Exception as err:  # gateway error bodies can contain chat data
+        _LOGGER.debug("Reaction details failed for %s (%s)", module.key, type(err).__name__)
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_reaction_details_failed"
+        ) from err
+    connection.send_result(msg["id"], reactions.to_dict())
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/poll_reactions",
+        vol.Required("module"): vol.In(("telegram",)),
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("message_ids"): vol.All(
+            [vol.All(int, vol.Range(min=1, max=2**31 - 1))],
+            vol.Length(min=1, max=40),
+        ),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_poll_reactions(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Refresh Telegram reactions only for the card's visible messages."""
+    module = _reaction_module(hass, msg)
+    try:
+        reactions = await asyncio.wait_for(
+            module.async_poll_reactions(msg["chat_id"], msg["message_ids"]), 15
+        )
+    except Exception as err:  # gateway error bodies can contain chat data
+        _LOGGER.debug(
+            "Reaction refresh failed for %s (%s)", module.key, type(err).__name__
+        )
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="messenger_reaction_details_failed",
+        ) from err
+    snapshots = {
+        str(message_id): state.to_dict() for message_id, state in reactions.items()
+    }
+    connection.send_result(msg["id"], snapshots)
 
 
 @websocket_api.websocket_command(
@@ -620,6 +756,9 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_chats,
         ws_messages,
         ws_send,
+        ws_react,
+        ws_reaction_details,
+        ws_poll_reactions,
         ws_search,
         ws_media,
         ws_mark_read,

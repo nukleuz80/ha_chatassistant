@@ -19,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 import aiohttp
+
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
@@ -38,8 +39,12 @@ from .base import (
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
     MessengerError,
+    MessengerMessage,
     MessengerModule,
     OutgoingMedia,
+    ReactionState,
+    reaction_emoji,
+    single_message_media,
     text_matches,
 )
 from .media import async_convert_voice
@@ -188,8 +193,22 @@ class SignalClient:
 
     async def accounts(self) -> list[str]:
         """Return the registered or linked phone numbers."""
+        return list(await self.account_identities())
+
+    async def account_identities(self) -> dict[str, str | None]:
+        """Return each phone number and the linked account identifier (ACI)."""
         result = await self.request("GET", "/v1/accounts", timeout=10)
-        return [str(n) for n in result or [] if isinstance(n, str)]
+        accounts: dict[str, str | None] = {}
+        for item in result or []:
+            if isinstance(item, str):
+                # Older gateways returned only the phone number.
+                accounts[item] = None
+            elif isinstance(item, dict):
+                number = item.get("number")
+                aci = item.get("aci")
+                if isinstance(number, str) and number:
+                    accounts[number] = aci if isinstance(aci, str) and aci else None
+        return accounts
 
     async def register(self, number: str, captcha: str, use_voice: bool) -> None:
         """Ask Signal to send a verification code to a new number."""
@@ -237,6 +256,7 @@ class SignalModule(MessengerModule):
 
     key = KEY
     name = "Signal"
+    capabilities = frozenset({"media_send", "reactions", "read_receipts", "voice_send"})
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, url: str, number: str) -> None:
         """Initialize the module."""
@@ -303,10 +323,13 @@ class SignalModule(MessengerModule):
         self._hub.emit({"type": "status", **self.as_dict()})
 
     async def _find_account(self) -> str | None:
-        accounts = await self._client.accounts()
-        if self._number:
-            return self._number if self._number in accounts else None
-        return accounts[0] if accounts else None
+        accounts = await self._client.account_identities()
+        number = self._number or next(iter(accounts), None)
+        if number is None or number not in accounts:
+            return None
+        if aci := accounts[number]:
+            self._by_number[number] = aci
+        return number
 
     async def _run(self) -> None:
         backoff = 2
@@ -526,20 +549,83 @@ class SignalModule(MessengerModule):
         return self._names.get(chat_id or "", "")
 
     @staticmethod
-    def _public(message: dict[str, Any]) -> dict[str, Any]:
-        public = {
-            k: v for k, v in message.items() if k not in ("author", "att", "expires")
-        }
+    def _message(message: dict[str, Any]) -> MessengerMessage:
+        """Normalize an entry from Signal's existing local history."""
         att = message.get("att") or {}
-        sort = int(message.get("sort") or 0)
-        public["anchor"] = sort + 1
-        public.setdefault("reply", None)
-        public["file"] = (
-            {"name": att.get("name", ""), "size": att.get("size", 0), "mime": att.get("type", "")}
-            if att and not str(att.get("type", "")).startswith("image/")
-            else None
+        file_info = None
+        if att and not str(att.get("type", "")).startswith("image/"):
+            file_info = {
+                "name": att.get("name", ""),
+                "size": att.get("size", 0),
+                "mime": att.get("type", ""),
+            }
+        return MessengerMessage(
+            module=message["module"],
+            chat_id=message["chat_id"],
+            id=message["id"],
+            text=message["text"],
+            ts=message["ts"],
+            out=message["out"],
+            sender=message["sender"],
+            media=single_message_media(message.get("media"), file_info),
+            read=message["read"],
+            sort=message["sort"],
+            cursor=message["cursor"],
+            anchor=int(message.get("sort") or 0) + 1,
+            reply=message.get("reply"),
+            reaction_state=(
+                SignalModule._reaction_state(message) if "reaction_actors" in message else None
+            ),
         )
-        return public
+
+    @staticmethod
+    def _reaction_state(message: dict[str, Any]) -> ReactionState:
+        return ReactionState.from_actors(
+            (emoji, name, actor == "")
+            for actor, (emoji, name) in message.get("reaction_actors", {}).items()
+        )
+
+    def _apply_reaction(
+        self, message: dict[str, Any], actor: str, emoji: str, name: str, *, remove: bool
+    ) -> None:
+        actors = message.setdefault("reaction_actors", {})
+        previous = actors.get(actor)
+        if remove:
+            if not previous or (emoji and previous[0] != emoji):
+                return
+            del actors[actor]
+        else:
+            if not emoji or list(previous or ()) == [emoji, name]:
+                return
+            actors[actor] = [emoji, name]
+        self._save()
+        self._hub.emit_reactions(
+            KEY, message["chat_id"], message["id"], self._reaction_state(message)
+        )
+
+    def _actor_id(self, author: str) -> str:
+        return self._by_number.get(author, author)
+
+    def _incoming_reaction(
+        self, chat_id: str, reaction: dict[str, Any], actor: str, name: str
+    ) -> None:
+        targets = {
+            self._actor_id(value)
+            for key in ("targetAuthorUuid", "targetAuthorNumber", "targetAuthor")
+            if isinstance(value := reaction.get(key), str) and value
+        }
+        account = self.account or ""
+        for message in reversed(self._chats.get(chat_id, {}).get("messages", [])):
+            author = account if message["out"] else message.get("author") or ""
+            if (
+                message["sort"] == reaction.get("targetSentTimestamp")
+                and self._actor_id(author) in targets
+            ):
+                self._apply_reaction(
+                    message, actor, str(reaction.get("emoji") or ""), name,
+                    remove=bool(reaction.get("isRemove")),
+                )
+                break
 
     def _prune_expired(self) -> None:
         now = time.time()
@@ -558,7 +644,7 @@ class SignalModule(MessengerModule):
                 "type": "message",
                 "module": KEY,
                 "chat": self._chat_dict(chat_id),
-                "message": self._public(message),
+                "message": self._message(message).to_dict(),
             }
         )
 
@@ -584,6 +670,8 @@ class SignalModule(MessengerModule):
         if isinstance(data_message, dict):
             self._handle_data(data_message, envelope, source_chat, source_name, uuid or number)
         elif isinstance(sync, dict):
+            if self.account and uuid:
+                self._by_number[self.account] = uuid
             self._handle_sync(sync)
         elif isinstance(receipt, dict) and receipt.get("isRead"):
             self._handle_read_receipt(receipt, source_chat)
@@ -601,11 +689,20 @@ class SignalModule(MessengerModule):
         if data_message.get("viewOnce"):
             # View-once media is only meant for the phone
             attachments, text = [], text or "👁️ Einmal-Ansicht (nur am Handy)"
-        if not text and not attachments:
-            return  # reactions, typing, group updates …
         group = data_message.get("groupInfo") or {}
         chat_id = group_chat_id(str(group.get("groupId") or "")) if group else source_chat
         if not chat_id:
+            return
+        reaction = data_message.get("reaction")
+        if isinstance(reaction, dict) and author:
+            actor = self._actor_id(author)
+            own = actor == self._actor_id(self.account or "")
+            self._incoming_reaction(
+                chat_id, reaction, "" if own else actor,
+                source_name or self._author_name(author) or author,
+            )
+            return
+        if not text and not attachments:
             return
         kind = "group" if chat_id.startswith("g:") else "user"
         if kind == "group" and group.get("groupName") and chat_id not in self._names:
@@ -640,7 +737,10 @@ class SignalModule(MessengerModule):
                     sent.get("destinationNumber") or sent.get("destination"),
                 )
             )
-            if chat_id and (text or attachments):
+            reaction = sent.get("reaction")
+            if chat_id and isinstance(reaction, dict):
+                self._incoming_reaction(chat_id, reaction, "", "")
+            elif chat_id and (text or attachments):
                 message = self._add_message(
                     chat_id,
                     "group" if chat_id.startswith("g:") else "user",
@@ -725,7 +825,7 @@ class SignalModule(MessengerModule):
             except (TypeError, ValueError) as err:
                 raise MessengerError("Invalid cursor") from err
             messages = [m for m in messages if m["sort"] < limit_sort]
-        return [self._public(m) for m in messages[-limit:]]
+        return [self._message(m).to_dict() for m in messages[-limit:]]
 
     def _quote_fields(
         self, chat_id: str, reply_to: str | None
@@ -793,14 +893,45 @@ class SignalModule(MessengerModule):
             quote_info=quote_info,
         )
         if message is None:
-            return {"module": KEY, "chat_id": chat_id, "id": None, "text": text, "out": True}
-        return self._public(message)
+            return MessengerMessage(
+                module=KEY, chat_id=chat_id, id=None, text=text, out=True
+            ).to_dict()
+        return self._message(message).to_dict()
 
     async def async_send_text(
         self, chat_id: str, text: str, reply_to: str | None = None
     ) -> dict[str, Any]:
         """Send a message as the account."""
         return await self._async_send(chat_id, text, reply_to)
+
+    async def async_react(
+        self, chat_id: str, message_id: str, emoji: str, *, remove: bool
+    ) -> None:
+        """React to the stored message using its author and send timestamp."""
+        account = self._require_connected()
+        self._prune_expired()
+        messages = self._chats.get(chat_id, {}).get("messages", [])
+        message = next((item for item in messages if item["id"] == message_id), None)
+        if message is None:
+            raise MessengerError
+        author = account if message["out"] else message.get("author")
+        if not author:
+            raise MessengerError
+        own = message.get("reaction_actors", {}).get("")
+        if remove and (not own or reaction_emoji(own[0]) != emoji):
+            return
+        value = own[0] if remove else emoji
+        await self._client.request(
+            "DELETE" if remove else "POST",
+            f"/v1/reactions/{SignalClient.num(account)}",
+            json_body={
+                "recipient": recipient_for(chat_id),
+                "reaction": value,
+                "target_author": author,
+                "timestamp": message["sort"],
+            },
+        )
+        self._apply_reaction(message, "", value, "", remove=remove)
 
     async def async_send_media(
         self,
@@ -834,7 +965,7 @@ class SignalModule(MessengerModule):
             if text_matches(m.get("text"), query)
             or text_matches((m.get("att") or {}).get("name"), query)
         ]
-        return [self._public(m) for m in hits[:limit]]
+        return [self._message(m).to_dict() for m in hits[:limit]]
 
     def _media_dir(self) -> Path:
         return Path(self.hass.config.path(*SENT_MEDIA_DIR))

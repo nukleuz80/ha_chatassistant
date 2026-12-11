@@ -9,17 +9,18 @@ here; search scans the recent messages because bots cannot use Discord search.
 from __future__ import annotations
 
 import asyncio
+from collections import OrderedDict
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 import json
 import logging
 import random
 import re
-from collections import OrderedDict
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse
 
 import aiohttp
+
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.storage import Store
@@ -36,8 +37,12 @@ from .base import (
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
     MessengerError,
+    MessengerMessage,
     MessengerModule,
     OutgoingMedia,
+    ReactionState,
+    reaction_emoji,
+    single_message_media,
     text_matches,
 )
 
@@ -49,7 +54,7 @@ _LOGGER = logging.getLogger(__name__)
 KEY = "discord"
 API = "https://discord.com/api/v10"
 # Guilds, guild messages, direct messages, message content
-INTENTS = 1 | 512 | 4096 | 32768
+INTENTS = 1 | 512 | 1024 | 4096 | 8192 | 32768
 DISCORD_EPOCH = 1420070400000
 MAX_TEXT = 2000
 UPLOAD_MAX = 10 * 1024 * 1024
@@ -247,6 +252,8 @@ class DiscordModule(MessengerModule):
 
     key = KEY
     name = "Discord"
+    # Discord sends the card's recordings as audio attachments.
+    capabilities = frozenset({"media_send", "reactions", "voice_send"})
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, session: dict[str, Any]) -> None:
         """Initialize the module."""
@@ -434,6 +441,14 @@ class DiscordModule(MessengerModule):
             self._channels.pop(str(data.get("id") or ""), None)
         elif kind == "MESSAGE_CREATE":
             self._on_message(data)
+        elif kind in (
+            "MESSAGE_REACTION_ADD", "MESSAGE_REACTION_REMOVE",
+            "MESSAGE_REACTION_REMOVE_ALL", "MESSAGE_REACTION_REMOVE_EMOJI",
+        ):
+            chat_id = str(data.get("channel_id") or "")
+            message_id = str(data.get("message_id") or "")
+            if chat_id in self._channels and SNOWFLAKE_RE.fullmatch(message_id):
+                self._hub.emit_reactions(KEY, chat_id, message_id)
 
     def _chats_changed(self) -> None:
         """A server came or went: the card reloads its chat list."""
@@ -479,12 +494,19 @@ class DiscordModule(MessengerModule):
             channel = _Channel(name=_display_name(data), kind="user", recipients=[str(author.get("username") or "")])
             self._channels[cid] = channel
         self._remember(data)
-        message = self._message_dict(data, cid)
-        channel.last_id = max(channel.last_id, int(message["sort"]))
+        message = self._message(data, cid)
+        channel.last_id = max(channel.last_id, message.sort)
         channel.last = data
-        if not message["out"]:
+        if not message.out:
             channel.unread += 1
-        self._hub.emit({"type": "message", "module": KEY, "chat": self._chat_dict(cid, channel), "message": message})
+        self._hub.emit(
+            {
+                "type": "message",
+                "module": KEY,
+                "chat": self._chat_dict(cid, channel),
+                "message": message.to_dict(),
+            }
+        )
 
     def _remember(self, message: dict[str, Any]) -> None:
         mid = str(message.get("id") or "")
@@ -522,7 +544,7 @@ class DiscordModule(MessengerModule):
             "muted": False,
         }
 
-    def _message_dict(self, message: dict[str, Any], cid: str) -> dict[str, Any]:
+    def _message(self, message: dict[str, Any], cid: str) -> MessengerMessage:
         mid = str(message.get("id") or "0")
         author = message.get("author") or {}
         out = str(author.get("id") or "") == self.bot_id
@@ -546,22 +568,39 @@ class DiscordModule(MessengerModule):
             text = str(message.get("content") or "")
         else:
             text = _text_of(message)
-        return {
-            "module": KEY,
-            "chat_id": cid,
-            "id": mid,
-            "text": text,
-            "ts": _iso_ms(snowflake_time(mid)),
-            "out": out,
-            "sender": "" if out else _display_name(message),
-            "media": kind if kind != "sticker" else None,
-            "read": False,
-            "sort": sort,
-            "cursor": mid,
-            "anchor": str(sort + 1),
-            "reply": reply,
-            "file": file_info,
-        }
+        return MessengerMessage(
+            module=KEY,
+            chat_id=cid,
+            id=mid,
+            text=text,
+            ts=_iso_ms(snowflake_time(mid)),
+            out=out,
+            sender="" if out else _display_name(message),
+            media=single_message_media(kind if kind != "sticker" else None, file_info),
+            sort=sort,
+            cursor=mid,
+            anchor=str(sort + 1),
+            reply=reply,
+            reaction_state=self._reaction_state(message),
+        )
+
+    @staticmethod
+    def _reaction_key(reaction: dict[str, Any]) -> str:
+        emoji = reaction.get("emoji") or {}
+        name = str(emoji.get("name") or "")
+        return f"{name}:{emoji['id']}" if emoji.get("id") else reaction_emoji(name)
+
+    def _reaction_state(self, message: dict[str, Any]) -> ReactionState | None:
+        if "reactions" not in message:
+            return None
+        state = ReactionState()
+        for reaction in message["reactions"] or []:
+            key = self._reaction_key(reaction)
+            if key and (count := int(reaction.get("count") or 0)) > 0:
+                state.counts[key] = count
+                if reaction.get("me"):
+                    state.mine.append(key)
+        return state
 
     # --------------------------------------------------------- interface
 
@@ -574,6 +613,62 @@ class DiscordModule(MessengerModule):
         if channel is None or not SNOWFLAKE_RE.match(chat_id):
             raise MessengerError("Unknown Discord channel")
         return channel
+
+    def _reaction_path(self, chat_id: str, message_id: str) -> str:
+        self._require_connected()
+        self._require_channel(chat_id)
+        if not SNOWFLAKE_RE.fullmatch(message_id):
+            raise MessengerError
+        return f"/channels/{chat_id}/messages/{message_id}"
+
+    async def async_react(
+        self, chat_id: str, message_id: str, emoji: str, *, remove: bool
+    ) -> None:
+        """Set or remove the bot's own reaction."""
+        path = self._reaction_path(chat_id, message_id)
+        await self._client.request(
+            "DELETE" if remove else "PUT",
+            f"{path}/reactions/{quote(emoji, safe='')}/@me",
+        )
+        self._hub.emit_reactions(KEY, chat_id, message_id)
+
+    async def async_reaction_details(
+        self, chat_id: str, message_id: str, emoji: str | None
+    ) -> ReactionState:
+        """Read current totals, resolving users only for the requested emoji."""
+        path = self._reaction_path(chat_id, message_id)
+        message = await self._client.request("GET", path)
+        state = self._reaction_state(message) or ReactionState()
+        if emoji is None or emoji not in state.counts:
+            return state
+        reaction = next(
+            item for item in message["reactions"] if self._reaction_key(item) == emoji
+        )
+        native = emoji if ":" in emoji else reaction["emoji"]["name"]
+        reaction_path = f"{path}/reactions/{quote(native, safe='')}"
+        counts = reaction.get("count_details") or {}
+        for reaction_type in (0, 1):
+            kind = "burst" if reaction_type else "normal"
+            remaining = counts.get(kind, 0 if reaction_type else state.counts[emoji])
+            params: dict[str, Any] = {"limit": 100, "type": reaction_type}
+            while remaining > 0:
+                users = await self._client.request(
+                    "GET", reaction_path, params=params
+                ) or []
+                for user in users:
+                    if str(user.get("id")) == self.bot_id and reaction_type == 0:
+                        continue
+                    name = user.get("global_name") or user.get("username")
+                    if name:
+                        state.names.setdefault(emoji, []).append(str(name))
+                remaining -= len(users)
+                if len(users) < 100:
+                    break
+                cursor = str(users[-1].get("id") or "")
+                if not SNOWFLAKE_RE.fullmatch(cursor) or cursor == params.get("after"):
+                    break
+                params = {**params, "after": cursor}
+        return state
 
     async def async_list_chats(self, limit: int) -> list[dict[str, Any]]:
         """Channels and direct messages, most recent activity first."""
@@ -599,7 +694,7 @@ class DiscordModule(MessengerModule):
             self._remember(message)
         if messages and before is None and channel.last is None:
             channel.last = messages[0]
-        return [self._message_dict(m, chat_id) for m in reversed(messages)]
+        return [self._message(m, chat_id).to_dict() for m in reversed(messages)]
 
     async def _post(self, chat_id: str, body: dict[str, Any], form: aiohttp.FormData | None = None) -> dict[str, Any]:
         try:
@@ -616,7 +711,7 @@ class DiscordModule(MessengerModule):
         if channel is not None:
             channel.last = result
             channel.last_id = max(channel.last_id, int(result.get("id") or 0))
-        return self._message_dict(result, chat_id)
+        return self._message(result, chat_id).to_dict()
 
     @staticmethod
     def _base_body(reply_to: str | None) -> dict[str, Any]:
@@ -658,7 +753,7 @@ class DiscordModule(MessengerModule):
         """Scan the last messages of the channel (bots cannot use Discord search)."""
         self._require_connected()
         self._require_channel(chat_id)
-        found: list[dict[str, Any]] = []
+        found: list[MessengerMessage] = []
         before: str | None = None
         scanned = 0
         while scanned < SEARCH_SCAN and len(found) < limit:
@@ -673,12 +768,12 @@ class DiscordModule(MessengerModule):
             for message in chunk:
                 if text_matches(_text_of(message), query):
                     self._remember(message)
-                    found.append(self._message_dict(message, chat_id))
+                    found.append(self._message(message, chat_id))
             before = str(chunk[-1].get("id") or "")
             if len(chunk) < 100:
                 break
-        found.sort(key=lambda m: m["sort"], reverse=True)
-        return found[:limit]
+        found.sort(key=lambda m: m.sort, reverse=True)
+        return [message.to_dict() for message in found[:limit]]
 
     async def async_mark_read(self, chat_id: str) -> None:
         """Discord keeps no read state for bots: reset the counter here."""
