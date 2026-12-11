@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.2] - 2026-12-11
+
+### 🐛 Kamera-Reiter zuverlässiger
+- Livebild, Verbindungen und Zeitgeber werden beim Reiterwechsel, Verlassen der Ansicht und Auto-Stopp sauber beendet – keine doppelten Streams mehr.
+- Strengere Rechteprüfung für Kameraliste, Kamera-Wecken und Tür öffnen.
+- Optionsschritt „Kameras“: Bearbeiten und Entfernen korrigiert.
+- Reiterleiste besser bedienbar mit Tastatur und Screenreader.
+
+---
+
 ## [2.65.1] - 2026-12-10
 
 ### 🐛 Kamera-Reiter: Livebild nach Vollbild

@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.2] - 2026-12-11
+
+### 🐛 More reliable camera tabs
+- Live view, connections and timers are cleaned up properly on tab change, leaving the view and auto stop – no more duplicate streams.
+- Stricter permission checks for the camera list, camera wake-up and door opening.
+- Options step "Cameras": editing and removing fixed.
+- Tab bar works better with keyboard and screen readers.
+
+---
+
 ## [2.65.1] - 2026-12-10
 
 ### 🐛 Camera tabs: live view after fullscreen

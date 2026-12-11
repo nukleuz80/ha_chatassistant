@@ -244,7 +244,7 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | D1 | **P1 – Test** | KW50 | **Fix failing legacy tests** | Repair or justify removing archive, privacy_v3, mutes_conf, presence | ✅ Done (12/06: test bugs, all 127 green) |
 | D1b | **P2 – Test** | KW50 | **Fix chat E2EE node test** | tests/test_chat_e2ee.js expects the old _chatDrawerHtml layout; repair or justify removal | ✅ Done (12/06: title changed in v2.51.1, node tests now run with pytest) |
 | D2 | **P1 – Fix** | KW50 | **Close open review findings** | CGNAT buffering, time-limited TURN credentials, validate remote_provider | ✅ Done `v2.61.4` (old findings hold; gap: polled signals unchecked) |
-| D3 | **P1 – Test** | KW50 | **Device test round** | Android/iPhone app, Firefox, wall tablet: call, conference, messenger, transcription; findings as rows; checklist: [`docs/GERAETETEST.md`](docs/GERAETETEST.md) | 🔵 Running (until 12/13) |
+| D3 | **P1 – Test** | KW50 | **Device test round** | Android/iPhone app, Firefox, wall tablet: call, conference, messenger, transcription; findings as rows; checklist: [`docs/GERAETETEST.md`](docs/GERAETETEST.md) | 🔵 Running (until 12/13; checklist in docs/GERAETETEST.md since 12/11) |
 | D4 | **P2 – Fix** | KW50 | **Log review on live HA** | Collect and fix a week of integration warnings | 🔵 Running until 12/14; first pass 12/7: 2 findings fixed (`v2.62.1`) |
 | D4b | **P1 – Fix** | KW50 | **Conference invite invisible without card** | Found during G3: dialogs and notices of the call engine went to a hidden slot on pages without a card | ✅ Done `v2.62.2` |
 | D5 | **P2 – Fix** | KW50 | **Preselect AI assistant** | Protocol dialog preselects the configured agent; explain dead agents clearly | ✅ Done `v2.61.6` |
@@ -267,7 +267,7 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | R3 | **P1 – Research** | KW51 | **Research Telegram/Signal/Discord/Matrix** | One column each in docs/MESSENGER_FEATURES.md | 🟡 Planned |
 | R4 | **P2 – Research** | KW52 | **Comparable projects** | Beeper/mautrix, Ferdium: approaches and positioning | ✅ Done (docs, 12/10) |
 | R5 | **P1 – Research** | KW52 | **Rate the gaps** | Benefit, effort, privacy, feasibility per gateway → P1–P4 | ✅ Done (docs, 12/10) |
-| R6 | **P2 – Research** | KW52 | **Tidy the backlog** | Merge duplicates, close stale items | 🟡 Planned |
+| R6 | **P2 – Research** | KW52 | **Tidy the backlog** | Merge duplicates, close stale items | 🔵 Proposal in docs/BACKLOG_AUFRAEUMEN.md (12/11), to apply |
 | E1a | **P1 – Architecture** | Jan 2027 | **Build step for the card** | frontend/src + esbuild → single cards/chatassistant-card.js, bundle committed, test checks sync | 🟡 Planned |
 | E1b | **P1 – Architecture** | Jan 2027 | **Split the card (one class per version)** | WebRTC, signaling, transcription, phone, dock, messenger, panel, dialogs, styles; behaviour unchanged | 🟡 Planned |
 | E1c | **P1 – Architecture** | Jan 2027 | **Messenger capability flags** | MessengerModule.capabilities (reactions, edit, delete_all, typing, polls, location …), card shows accordingly | 🟡 Planned |
