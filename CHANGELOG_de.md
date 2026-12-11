@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.6] - 2026-12-11
+
+### Xplora-Chat freigeben
+- Administratoren können einzelne Xplora-Chats in den Integrationsoptionen für ausgewählte Home-Assistant-Benutzer freigeben.
+- Eingeladene Benutzer sehen in Chat Assistant ihre zugewiesenen Chats. Die Lese- und Steuerungsrechte von Home Assistant gelten auch für Chat-Aktionen.
+- Freigaben lassen sich durch Entfernen des Benutzers aus der Auswahl widerrufen.
+
+---
+
 ## [2.65.5] - 2026-12-11
 
 ### Xplora-Uhr im Chat

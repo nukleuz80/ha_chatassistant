@@ -52,9 +52,24 @@
           "privacy": "🛡️ Datenschutz & Speicherdauer",
           "push": "📱 Push aufs Handy (mit Antwort-Knöpfen)",
           "cameras": "Kameras",
+          "xplora_access": "Xplora-Freigaben",
           "doorbell": "🔔 Türklingel-Bild & Liveansicht",
           "phone": "☎️ Festnetz (FRITZ!Box über die App Telefon)",
           "read_aloud": "🔊 Vorlesen (Stimme & Lautsprecher)"
+        }
+      },
+      "xplora_access": {
+        "title": "Xplora-Freigaben",
+        "description": "Wähle die Xplora-Uhr und das Konto, deren Chat du freigeben möchtest.",
+        "data": {
+          "watch": "Uhr und Xplora-Konto"
+        }
+      },
+      "xplora_users": {
+        "title": "Benutzer für {watch}",
+        "description": "Ausgewählte Benutzer sehen den Chat dieser Uhr. Der Xplora-Nachrichtensensor muss aktiv sein. Die Entitätsrechte von Home Assistant gelten weiterhin.",
+        "data": {
+          "users": "Home-Assistant-Benutzer"
         }
       },
       "cameras": {
@@ -582,6 +597,7 @@
       "dashboard_gone": "Dieses Dashboard lässt sich nicht mehr ändern."
     },
     "abort": {
+      "xplora_no_watches": "Home Assistant hat noch keine Xplora-Uhr mit Nachrichtensensor registriert.",
       "card_added": "Die Karte ist eingefügt. Lade das Dashboard neu, dann ist sie da.",
       "card_unchanged": "Es wurde nichts geändert.",
       "dashboard_gone": "Dieses Dashboard hat keine Ansicht, in die eine Karte passt."

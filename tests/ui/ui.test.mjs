@@ -111,6 +111,7 @@ async function openMock(page, theme, viewport, scene) {
   const query = {
     kameras: '&cameras', 'tuerklingel-dock': '&doorbell',
     xplora: '&xplora', 'xplora-viewer': '&xplora&xplora_viewer',
+    'xplora-shared': '&xplora&xplora_viewer&xplora_shared',
   }[scene] || '';
   await page.goto(`${origin}/?theme=${theme}${query}`);
   await waitForStart(page);
@@ -485,7 +486,7 @@ test('Xplora tab offers an administrator the detected watch before reading chats
   }
 });
 
-test('Xplora tab is hidden without a watch and from a non-admin user', async () => {
+test('Xplora tab is hidden without a watch or grant', async () => {
   for (const scene of ['start', 'xplora-viewer']) {
     const page = await browser.newPage();
     try {
@@ -493,10 +494,32 @@ test('Xplora tab is hidden without a watch and from a non-admin user', async () 
       await page.evaluate(() => Promise.resolve());
       assert.equal(await page.$(inCard('#tabXplora')), null);
       if (scene === 'xplora-viewer') {
-        assert.deepEqual(await page.evaluate(() => window.uiMock.xploraCalls), []);
+        assert.deepEqual(await page.evaluate(() => window.uiMock.xploraCalls), [
+          { type: 'chatassistant/xplora/threads' },
+        ]);
       }
     } finally {
       await page.close();
     }
+  }
+});
+
+
+test('a normal Home Assistant user can open the shared Xplora chat', async () => {
+  const page = await browser.newPage();
+  const view = (selector) => inCard(`chatassistant-xplora-chat >>> ${selector}`);
+  try {
+    await openMock(page, 'light', viewports.mobile, 'xplora-shared');
+    await page.click(inCard('#tabXplora'));
+    await page.waitForSelector(view('.add'), { visible: true });
+    await page.click(view('.add'));
+    await page.waitForSelector(view('ol li'), { visible: true });
+    await page.locator(view('textarea')).fill('Testnachricht');
+    await page.waitForSelector(view('button[type=submit]:enabled'), { visible: true });
+    await page.click(view('button[type=submit]'));
+    await page.waitForSelector(view('li.outgoing:not(.pending)'), { visible: true });
+    assert.equal(await page.$(inCard('#tabAutomations')), null);
+  } finally {
+    await page.close();
   }
 });

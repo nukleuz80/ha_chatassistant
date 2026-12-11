@@ -155,7 +155,8 @@ async function callWS(message) {
   switch (message.type) {
     case 'chatassistant/xplora/threads':
       xploraCalls.push(message);
-      return { threads: params.has('xplora') ? [
+      return { threads: params.has('xplora') &&
+        (!params.has('xplora_viewer') || params.has('xplora_shared')) ? [
         { entity_id: xploraEntity, name: 'Testuhr', status: 'ready' },
       ] : [] };
     case 'chatassistant/xplora/messages':
@@ -209,7 +210,10 @@ const hass = {
       attributes: { friendly_name: 'Demo-Luftfeuchtigkeit', unit_of_measurement: '%' },
     },
   },
-  user: { is_admin: !params.has('xplora_viewer'), name: 'Demo-Nutzer', id: 'ui_demo_user' },
+  user: {
+    is_admin: !params.has('xplora_viewer'), name: 'Demo-Nutzer',
+    id: params.has('xplora_viewer') ? 'ui_demo_member' : 'ui_demo_user',
+  },
   language: 'de',
   locale: { language: 'de', time_format: '24' },
   themes: { darkMode },

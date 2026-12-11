@@ -52,9 +52,24 @@
           "privacy": "🛡️ Privacy & data retention",
           "push": "📱 Push to phones (with reply buttons)",
           "cameras": "Cameras",
+          "xplora_access": "Xplora sharing",
           "doorbell": "🔔 Doorbell image & live view",
           "phone": "☎️ Landline (FRITZ!Box via the Telefon app)",
           "read_aloud": "🔊 Read aloud (voice & speakers)"
+        }
+      },
+      "xplora_access": {
+        "title": "Xplora sharing",
+        "description": "Choose the Xplora watch and account whose chat you want to share.",
+        "data": {
+          "watch": "Watch and Xplora account"
+        }
+      },
+      "xplora_users": {
+        "title": "Users for {watch}",
+        "description": "Selected users can see this watch chat. Its Xplora message sensor must be enabled. Home Assistant entity permissions still apply.",
+        "data": {
+          "users": "Home Assistant users"
         }
       },
       "cameras": {
@@ -582,6 +597,7 @@
       "dashboard_gone": "This dashboard can no longer be changed."
     },
     "abort": {
+      "xplora_no_watches": "Home Assistant has not registered a Xplora watch with a message sensor.",
       "card_added": "The card has been added. Reload the dashboard to see it.",
       "card_unchanged": "Nothing was changed.",
       "dashboard_gone": "This dashboard has no view that can take a card."

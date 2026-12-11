@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.6] - 2026-12-11
+
+### Xplora chat sharing
+- Administrators can share individual Xplora chats with selected Home Assistant users in the integration options.
+- Shared users see only their assigned conversations in Chat Assistant. Home Assistant read and control permissions also apply to chat actions.
+- Administrators can revoke a grant by removing the user from the watch's selection.
+
+---
+
 ## [2.65.5] - 2026-12-11
 
 ### Xplora Watch chat

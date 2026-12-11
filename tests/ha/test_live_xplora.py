@@ -7,6 +7,7 @@ from typing import Any
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from homeassistant.auth.const import GROUP_ID_USER
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
@@ -135,10 +136,10 @@ async def test_xplora_chat(hass: HomeAssistant, hass_ws_client: Any) -> None:
     }
 
 
-async def test_xplora_requires_admin(
+async def test_xplora_rejects_users_without_grants(
     hass: HomeAssistant, hass_ws_client: Any, hass_read_only_access_token: str
 ) -> None:
-    """Prevent users outside the Messenger admin boundary from using the bridge."""
+    """Check that unassigned users cannot discover, activate, read or send chats."""
     assert await async_setup_component(hass, "http", {})
     assistant = MockConfigEntry(
         domain="chatassistant", data={}, unique_id="chatassistant"
@@ -159,7 +160,10 @@ async def test_xplora_requires_admin(
     ):
         await ws.send_json({"id": next(request_ids), **command})
         result = await ws.receive_json()
-        assert result["error"]["code"] == "unauthorized"
+        if command["type"].endswith("/threads"):
+            assert result["result"] == {"threads": []}
+        else:
+            assert result["error"]["code"] == "unauthorized"
 
 
 async def test_discovers_default_disabled_message_sensor(
@@ -258,3 +262,116 @@ async def test_discovers_default_disabled_message_sensor(
     assert {item["entity_id"]: item["status"] for item in found}[
         sensor.entity_id
     ] == "ready"
+
+
+async def test_xplora_per_watch_sharing(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_read_only_user: Any,
+    hass_read_only_access_token: str,
+) -> None:
+    """Grant and revoke one watch without revealing the other conversation."""
+    assert await async_setup_component(hass, "http", {})
+    assistant = MockConfigEntry(
+        domain="chatassistant", data={}, unique_id="chatassistant"
+    )
+    assistant.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(assistant.entry_id)
+
+    member = await hass.auth.async_create_user("Recipient", group_ids=[GROUP_ID_USER])
+    refresh_token = await hass.auth.async_create_refresh_token(
+        member, "http://example.test/"
+    )
+    token = hass.auth.async_create_access_token(refresh_token)
+    member_ws = await hass_ws_client(access_token=token)
+    read_ws = await hass_ws_client(access_token=hass_read_only_access_token)
+    normal_ids, read_ids = count(1), count(1)
+
+    async def command(
+        kind: str, *, read_only: bool = False, **fields: Any
+    ) -> dict[str, Any]:
+        ws, request_ids = (read_ws, read_ids) if read_only else (member_ws, normal_ids)
+        await ws.send_json(
+            {"id": next(request_ids), "type": f"chatassistant/xplora/{kind}", **fields}
+        )
+        return await ws.receive_json()
+
+    xplora = MockConfigEntry(domain="xplora_watch", data={})
+    xplora.add_to_hass(hass)
+    registry = er.async_get(hass)
+    entries = []
+    for name in ("shared", "private"):
+        sensor = registry.async_get_or_create(
+            "sensor",
+            "xplora_watch",
+            f"{name}_watch_message_{name}_account",
+            config_entry=xplora,
+            original_name="Message",
+        )
+        entries.append(sensor)
+        hass.states.async_set(
+            sensor.entity_id,
+            "1",
+            {
+                "entry_id": xplora.entry_id,
+                "wuid": name,
+                "account_user_id": "test-account",
+                "list": [{"msgId": name, "type": "TEXT", "data": {"text": name}}],
+            },
+        )
+    shared, private = entries
+    calls: list[ServiceCall] = []
+
+    async def record(call: ServiceCall) -> None:
+        calls.append(call)
+
+    hass.services.async_register("xplora_watch", "read_message", record)
+    hass.services.async_register("xplora_watch", "send_message", record)
+
+    async def share_with(users: list[str]) -> None:
+        flow = await hass.config_entries.options.async_init(assistant.entry_id)
+        configure = hass.config_entries.options.async_configure
+        form = await configure(flow["flow_id"], {"next_step_id": "xplora_access"})
+        assert form["step_id"] == "xplora_access"
+        form = await configure(flow["flow_id"], {"watch": shared.id})
+        assert form["step_id"] == "xplora_users"
+        saved = await configure(flow["flow_id"], {"users": users})
+        expected = {shared.id: users} if users else {}
+        assert saved["data"]["xplora_access"] == expected
+        await hass.async_block_till_done()
+
+    assert (await command("threads"))["result"] == {"threads": []}
+    await share_with([member.id, hass_read_only_user.id])
+    assert [
+        item["entity_id"] for item in (await command("threads"))["result"]["threads"]
+    ] == [shared.entity_id]
+    listed = (await command("threads", read_only=True))["result"]["threads"]
+    assert [(item["entity_id"], item["read_only"]) for item in listed] == [
+        (shared.entity_id, True)
+    ]
+    for kind, fields in [
+        ("messages", {"refresh": True}),
+        ("send", {"text": "No access"}),
+    ]:
+        assert not (await command(kind, entity_id=private.entity_id, **fields))[
+            "success"
+        ]
+        assert not (
+            await command(kind, entity_id=shared.entity_id, read_only=True, **fields)
+        )["success"]
+    assert not calls
+
+    result = await command("messages", entity_id=shared.entity_id, read_only=True)
+    assert [message["text"] for message in result["result"]["messages"]] == ["shared"]
+    assert (await command("messages", entity_id=shared.entity_id, refresh=True))[
+        "success"
+    ]
+    assert (await command("send", entity_id=shared.entity_id, text="Hello"))["success"]
+    assert [call.service for call in calls] == ["read_message", "send_message"]
+    assert all(call.context.user_id == member.id for call in calls)
+    assert all(call.data["entity_id"] == [shared.entity_id] for call in calls)
+    assert not (await command("enable", entity_id=shared.entity_id))["success"]
+
+    await share_with([])
+    assert (await command("threads"))["result"] == {"threads": []}
+    assert not (await command("messages", entity_id=shared.entity_id))["success"]

@@ -6,6 +6,8 @@ from typing import Any
 
 import voluptuous as vol
 
+from homeassistant.auth.models import User
+from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components import websocket_api
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant, State, callback
@@ -15,6 +17,8 @@ from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
 )
+
+from .const import CONF_XPLORA_ACCESS, DOMAIN
 
 _XPLORA = "xplora_watch"
 _MAX_MESSAGES = 100
@@ -121,38 +125,75 @@ def _thread_status(hass: HomeAssistant, entry: er.RegistryEntry) -> str:
     return "ready" if _message_sensor(hass, entry) is not None else "unavailable"
 
 
+@callback
+def async_xplora_message_entries(hass: HomeAssistant) -> list[er.RegistryEntry]:
+    """Find Xplora message sensors, including entries without a live state."""
+    registry = er.async_get(hass)
+    return [
+        entry
+        for account in hass.config_entries.async_entries(_XPLORA)
+        for entry in er.async_entries_for_config_entry(registry, account.entry_id)
+        if _is_message_entry(entry) or _message_sensor(hass, entry) is not None
+    ]
+
+
+@callback
+def async_xplora_thread_name(hass: HomeAssistant, entry: er.RegistryEntry) -> str:
+    """Return the watch display name, including an Xplora account alias."""
+    device = dr.async_get(hass).async_get(entry.device_id) if entry.device_id else None
+    label = (device.name_by_user or device.name) if device else None
+    state = hass.states.get(entry.entity_id)
+    return label or (state.name if state else entry.entity_id)
+
+
+@callback
+def _can_access(
+    hass: HomeAssistant,
+    user: User | None,
+    entry: er.RegistryEntry | None,
+    permission: str,
+) -> bool:
+    """Check the watch grant and the authenticated user's HA entity permission."""
+    if user is None:
+        return False
+    if user.is_admin:
+        return True
+    if entry is None or not user.permissions.check_entity(entry.entity_id, permission):
+        return False
+    hub = next(iter(hass.config_entries.async_entries(DOMAIN)), None)
+    if hub is None:
+        return False
+    grants = hub.options.get(CONF_XPLORA_ACCESS) or {}
+    return user.id in grants.get(entry.id, [])
+
+
 @websocket_api.websocket_command({vol.Required("type"): "chatassistant/xplora/threads"})
-@websocket_api.require_admin
 @callback
 def ws_threads(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """List Xplora watches and whether their message sensor is ready."""
-    threads = []
-    if hass.services.has_service(_XPLORA, "read_message") and hass.services.has_service(
-        _XPLORA, "send_message"
+    """List the watch conversations visible to the authenticated user."""
+    threads: list[dict[str, Any]] = []
+    user = connection.user
+    if (
+        user
+        and hass.services.has_service(_XPLORA, "read_message")
+        and hass.services.has_service(_XPLORA, "send_message")
     ):
-        registry = er.async_get(hass)
-        devices = dr.async_get(hass)
-        for config_entry in hass.config_entries.async_entries(_XPLORA):
-            for entry in er.async_entries_for_config_entry(
-                registry, config_entry.entry_id
-            ):
-                if (
-                    not _is_message_entry(entry)
-                    and _message_sensor(hass, entry) is None
-                ):
-                    continue
-                device = devices.async_get(entry.device_id) if entry.device_id else None
-                label = (device.name_by_user or device.name) if device else None
-                state = hass.states.get(entry.entity_id)
-                threads.append(
-                    {
-                        "entity_id": entry.entity_id,
-                        "name": label or (state.name if state else entry.entity_id),
-                        "status": _thread_status(hass, entry),
-                    }
-                )
+        for entry in async_xplora_message_entries(hass):
+            if not _can_access(hass, user, entry, POLICY_READ):
+                continue
+            status = _thread_status(hass, entry)
+            if status != "ready" and not user.is_admin:
+                continue
+            thread = {
+                "entity_id": entry.entity_id,
+                "name": async_xplora_thread_name(hass, entry),
+                "status": status,
+            }
+            if not _can_access(hass, user, entry, POLICY_CONTROL):
+                thread["read_only"] = True
+            threads.append(thread)
     connection.send_result(msg["id"], {"threads": threads})
 
 
@@ -195,7 +236,6 @@ def ws_enable(
         vol.Optional("refresh", default=False): bool,
     }
 )
-@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_messages(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
@@ -203,7 +243,14 @@ async def ws_messages(
     """Return the cached text history or request one targeted refresh."""
     entity_id = msg["entity_id"]
     registry = er.async_get(hass)
-    state = _message_sensor(hass, registry.async_get(entity_id))
+    entry = registry.async_get(entity_id)
+    user = connection.user
+    if not _can_access(hass, user, entry, POLICY_READ) or (
+        msg["refresh"] and not _can_access(hass, user, entry, POLICY_CONTROL)
+    ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    state = _message_sensor(hass, entry)
     if state is None:
         connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
         return
@@ -222,7 +269,11 @@ async def ws_messages(
                 msg["id"], "xplora_refresh_failed", "xplora_refresh_failed"
             )
             return
-        state = _message_sensor(hass, registry.async_get(entity_id))
+        entry = registry.async_get(entity_id)
+        if not _can_access(hass, user, entry, POLICY_READ):
+            connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+            return
+        state = _message_sensor(hass, entry)
         if state is None:
             connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
             return
@@ -239,14 +290,20 @@ async def ws_messages(
         ),
     }
 )
-@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_send(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Submit text to the watch. The Xplora action does not confirm delivery."""
     entity_id = msg["entity_id"]
-    if _message_sensor(hass, er.async_get(hass).async_get(entity_id)) is None:
+    entry = er.async_get(hass).async_get(entity_id)
+    user = connection.user
+    if not _can_access(hass, user, entry, POLICY_READ) or not _can_access(
+        hass, user, entry, POLICY_CONTROL
+    ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    if _message_sensor(hass, entry) is None:
         connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
         return
 
