@@ -458,7 +458,9 @@ function caRejectText(reason) {
     no_answer: caT('Niemand hat abgenommen.'),
   };
   if (texts[reason]) return texts[reason];
-  if (reason.startsWith('Schnellantwort: ') || reason.startsWith('Quick reply: ')) return reason.replace(': ', ':\n');
+  if (reason.startsWith('Schnellantwort: ') || reason.startsWith('Quick reply: ')) {
+    return caT('Schnellantwort: {0}', reason.slice(reason.indexOf(': ') + 2)).replace(': ', ':\n');
+  }
   return reason ? caT('Anruf abgelehnt ({0}).', reason.slice(0, 80)) : caT('Anruf abgelehnt.');
 }
 
@@ -3273,7 +3275,7 @@ class ConsentDialog {
           ${caT('Eingehender {0}!', isVideo ? caT('Videoanruf') : caT('Sprachanruf'))}
         </div>
         <div class="call-modal-caller" id="callModalCaller">
-          von <strong>${callerName}</strong>
+          ${caT('von {0}', `<strong>${caEscape(callerName)}</strong>`)}
         </div>
         <div class="consent-buttons">
           ${isVideo ? `
@@ -3294,13 +3296,13 @@ class ConsentDialog {
             ${caT('⚡ Schnellantwort an Besucher senden:')}
           </div>
           <div style="display: flex; gap: 6px; justify-content: center; flex-wrap: wrap;">
-            <button class="chip-btn" data-reply="Bitte legen Sie das Paket vor die Haustür. Danke!">
+            <button class="chip-btn" data-reply="${caEscape(caT('Bitte legen Sie das Paket vor die Haustür. Danke!'))}">
               <ha-icon icon="mdi:package-variant-closed"></ha-icon> ${caT('Paket ablegen')}
             </button>
-            <button class="chip-btn" data-reply="Einen Moment bitte, ich komme gleich zur Tür!">
+            <button class="chip-btn" data-reply="${caEscape(caT('Einen Moment bitte, ich komme gleich zur Tür!'))}">
               <ha-icon icon="mdi:timer-sand"></ha-icon> ${caT('Komme gleich')}
             </button>
-            <button class="chip-btn" data-reply="Wir haben gerade keine Zeit, bitte versuchen Sie es später.">
+            <button class="chip-btn" data-reply="${caEscape(caT('Wir haben gerade keine Zeit, bitte versuchen Sie es später.'))}">
               <ha-icon icon="mdi:cancel"></ha-icon> ${caT('Später')}
             </button>
           </div>
@@ -4071,7 +4073,7 @@ class TranscriptionEngine {
       ? `<div class="transcript-status ${this.status}"><ha-icon class="ca-i" icon="mdi:text-box-outline"></ha-icon> ${this._escape(this.statusText)}</div>` : '';
     container.innerHTML = status + this._lines.map((t) => `
       <div class="transcript-line ${t.sender === 'Ich' ? 'me' : 'peer'}${t.final ? '' : ' live'}">
-        <span class="transcript-sender">${this._escape(t.sender)}:</span>
+        <span class="transcript-sender">${this._escape(t.sender === 'Ich' ? caT('Ich') : t.sender)}:</span>
         <span class="transcript-text">${this._escape(t.text)}</span>
       </div>
     `).join('');
@@ -4437,7 +4439,7 @@ class ChatOverlay {
     const meta = `<div class="chat-media-meta">${label}${dur}${md.size ? ` · ${caMsgSize(md.size)}` : ''}</div>`;
     if (md.error) return `${meta}<div class="chat-media-note">${caT('Nicht mehr verfügbar')}</div>`;
     if (!src) return `${meta}<div class="chat-media-note">${m.isMe ? caT('Wird gesendet …') : caT('Wird geladen …')}</div>`;
-    const name = md.name || (md.kind === 'video' ? 'video' : 'sprachnachricht');
+    const name = md.name || (md.kind === 'video' ? 'video' : caT('sprachnachricht'));
     const player = md.kind === 'video'
       ? `<video class="chat-video" data-key="${m.key}" controls playsinline preload="metadata" src="${this._escape(src)}"></video>`
       : `<audio class="chat-audio" data-key="${m.key}" controls preload="metadata" src="${this._escape(src)}"></audio>`;
@@ -4458,7 +4460,7 @@ class ChatOverlay {
     const pinMid = this.pinned();
     const pinMsg = pinMid ? this._messages.find((x) => x.mid === pinMid && !x.deleted) : null;
     const pinBar = pinMsg
-      ? `<div class="chat-pinned" data-jump="${this._escape(pinMid)}" role="button" tabindex="0" title="${caT('Zur angehefteten Nachricht')}"><ha-icon class="ca-i" icon="mdi:pin"></ha-icon><span><b>${this._escape(pinMsg.isMe ? 'Du' : pinMsg.senderName)}</b> ${this._escape(caMessagePreview(pinMsg))}</span></div>`
+      ? `<div class="chat-pinned" data-jump="${this._escape(pinMid)}" role="button" tabindex="0" title="${caT('Zur angehefteten Nachricht')}"><ha-icon class="ca-i" icon="mdi:pin"></ha-icon><span><b>${this._escape(pinMsg.isMe ? caT('Du') : pinMsg.senderName)}</b> ${this._escape(caMessagePreview(pinMsg))}</span></div>`
       : '';
     listElement.innerHTML = pinBar + this._messages.map((m) => {
       let badge = '';
@@ -4473,7 +4475,7 @@ class ChatOverlay {
       }
       const hasMenu = Boolean(this.onAction);
       const quote = m.reply
-        ? `<div class="chat-quote"${m.reply.mid ? ` data-jump="${this._escape(m.reply.mid)}" role="button" tabindex="0" title="Zur Nachricht springen"` : ''}><b>${this._escape(m.reply.name || '')}</b><span>${this._escape(m.reply.text || '')}</span></div>`
+        ? `<div class="chat-quote"${m.reply.mid ? ` data-jump="${this._escape(m.reply.mid)}" role="button" tabindex="0" title="${caT('Zur Nachricht springen')}"` : ''}><b>${this._escape(m.reply.name || '')}</b><span>${this._escape(m.reply.text || '')}</span></div>`
         : '';
       return `
         <div class="chat-bubble ${m.isMe ? 'outgoing' : 'incoming'}${hasMenu ? ' can-react' : ''}" data-key="${m.key}"${m.mid ? ` data-mid="${this._escape(m.mid)}"` : ''}>
@@ -4481,7 +4483,7 @@ class ChatOverlay {
           ${m.fwd ? `<div class="chat-fwd"><ha-icon class="ca-i" icon="mdi:share"></ha-icon> ${caT('Weitergeleitet')}</div>` : ''}
           <div class="chat-sender">
             ${badge}
-            ${this._escape(m.senderName)} • ${m.time}${this._viaHtml(m)}${m.edited && !m.deleted ? ' · <i>bearbeitet</i>' : ''}
+            ${this._escape(m.isMe && m.senderName === 'Ich' ? caT('Ich') : m.senderName)} • ${m.time}${this._viaHtml(m)}${m.edited && !m.deleted ? ` · <i>${caT('bearbeitet')}</i>` : ''}
           </div>
           ${m.deleted ? `<div class="chat-text chat-deleted"><ha-icon class="ca-i" icon="mdi:cancel"></ha-icon> ${m.isMe ? caT('Du hast diese Nachricht gelöscht') : caT('Diese Nachricht wurde gelöscht')}</div>` : ''}
           ${quote}
@@ -6785,8 +6787,8 @@ class ChatAssistantDock extends HTMLElement {
         ` : `
           <button type="button" class="dock-btn ${muted ? 'off' : ''}" id="dockMute" title="${muted ? caT('Mikrofon einschalten') : caT('Stummschalten')}" aria-label="${caT('Stummschalten')}"><ha-icon icon="mdi:${muted ? 'microphone-off' : 'microphone'}"></ha-icon></button>
           ${isPhone && phoneCall.state === 'active' ? `<button type="button" class="dock-btn ${held ? 'off' : ''}" id="dockHold" title="${held ? caT('Gespräch fortsetzen') : caT('Halten')}" aria-label="${caT('Halten')}"><ha-icon icon="mdi:${held ? 'play' : 'pause'}"></ha-icon></button>` : ''}
-          ${hasSpeakerMute ? `<button type="button" class="dock-btn ${this._speakerMuted ? 'off' : ''}" id="dockSpeaker" title="${this._speakerMuted ? caT('Ton einschalten') : caT('Ton stumm')}" aria-label="Ton"><ha-icon icon="mdi:${this._speakerMuted ? 'volume-off' : 'volume-high'}"></ha-icon></button>` : ''}
-          ${browserPipOk ? `<button type="button" class="dock-btn" id="dockBrowserPip" title="${caT('Browser Picture-in-Picture')}" aria-label="Picture-in-Picture"><ha-icon icon="mdi:picture-in-picture-bottom-right"></ha-icon></button>` : ''}
+          ${hasSpeakerMute ? `<button type="button" class="dock-btn ${this._speakerMuted ? 'off' : ''}" id="dockSpeaker" title="${this._speakerMuted ? caT('Ton einschalten') : caT('Ton stumm')}" aria-label="${caT('Ton')}"><ha-icon icon="mdi:${this._speakerMuted ? 'volume-off' : 'volume-high'}"></ha-icon></button>` : ''}
+          ${browserPipOk ? `<button type="button" class="dock-btn" id="dockBrowserPip" title="${caT('Browser Picture-in-Picture')}" aria-label="${caT('Browser Picture-in-Picture')}"><ha-icon icon="mdi:picture-in-picture-bottom-right"></ha-icon></button>` : ''}
           <button type="button" class="dock-btn" id="dockExpand" title="${caT('Vergrößern')}" aria-label="${caT('Vergrößern')}"><ha-icon icon="mdi:arrow-expand"></ha-icon></button>
           ${st._originPath ? `<button type="button" class="dock-btn" id="dockOrigin" title="${caT('Zurück zur Karte')}" aria-label="${caT('Zur Karte')}"><ha-icon icon="mdi:home-outline"></ha-icon></button>` : ''}
           <button type="button" class="dock-btn hangup" id="dockHangup" title="${caT('Auflegen')}" aria-label="${caT('Auflegen')}"><ha-icon icon="mdi:phone-hangup"></ha-icon></button>
@@ -8257,7 +8259,7 @@ class ChatAssistantCard extends HTMLElement {
   // Protokolle with preview and download like every other call (v2.11.56)
   _saveRoomTranscript(partnerName) {
     if (!this._transcription || !this._hass) return;
-    const me = this._myLabel || this._stationName || 'Ich';
+    const me = this._myLabel || this._stationName || caT('Ich');
     const lines = this._transcription.log.map((l) => ({
       sender: l.sender === 'Ich' ? me : l.sender,
       text: l.text,
@@ -8592,7 +8594,7 @@ class ChatAssistantCard extends HTMLElement {
     const root = (this._uiRoot && this._uiRoot()) || this.shadowRoot;
     if (!root || !this._hass) return;
     caUiStyle(root);
-    const names = ['Ich', caT('Person 2'), caT('Person 3')];
+    const names = [caT('Ich'), caT('Person 2'), caT('Person 3')];
     try {
       const own = (this._hass.user && this._hass.user.name) || '';
       if (own) names[0] = own.split(' ')[0];
@@ -8692,7 +8694,7 @@ class ChatAssistantCard extends HTMLElement {
       status.textContent = engine.mode === 'ha'
         ? caT('Erkennung: {0}', engine.statusText.replace(/^Untertitel:\s*/, '') || 'Home Assistant')
         : caT('Erkennung: Spracherkennung des Browsers');
-      btn.innerHTML = '<ha-icon icon="mdi:stop"></ha-icon><span>Stopp</span>';
+      btn.innerHTML = `<ha-icon icon="mdi:stop"></ha-icon><span>${caT('Stopp')}</span>`;
       btn.classList.add('danger');
     };
     const close = () => { stopMic(); back.remove(); };
@@ -8862,7 +8864,7 @@ class ChatAssistantCard extends HTMLElement {
     const show = (value) => {
       current = value;
       const atBottom = textEl.scrollHeight - textEl.scrollTop - textEl.clientHeight < 24;
-      textEl.textContent = value || (live ? caT('Noch nichts mitgeschrieben – sobald jemand spricht, erscheint es hier.') : '(leer)');
+      textEl.textContent = value || (live ? caT('Noch nichts mitgeschrieben – sobald jemand spricht, erscheint es hier.') : caT('(leer)'));
       if (live && atBottom) textEl.scrollTop = textEl.scrollHeight;
     };
     const close = () => {
@@ -9144,7 +9146,7 @@ class ChatAssistantCard extends HTMLElement {
     return `
                 <div class="conf-tile" id="tile-${this._escape(pid)}">
                   <video class="conf-video" id="video-${this._escape(pid)}" autoplay playsinline></video>
-                  <div class="conf-tile-badge"><ha-icon class="ca-i" icon="mdi:account"></ha-icon> ${this._escape(info.peerName || pid)}${caVersionChip(this._peerVersionCompat(pid))}<ha-icon class="ca-i ca-tile-mute" icon="mdi:microphone-off"${this._peerMutes.get(pid) ? '' : ' hidden'} title="stumm"></ha-icon></div>
+                  <div class="conf-tile-badge"><ha-icon class="ca-i" icon="mdi:account"></ha-icon> ${this._escape(info.peerName || pid)}${caVersionChip(this._peerVersionCompat(pid))}<ha-icon class="ca-i ca-tile-mute" icon="mdi:microphone-off"${this._peerMutes.get(pid) ? '' : ' hidden'} title="${caT('Stumm')}"></ha-icon></div>
                   <div class="conf-tile-audio" data-pid="${this._escape(pid)}">
                     <button type="button" class="conf-tile-vol-btn" data-pid="${this._escape(pid)}" title="${localMuted ? caT('Für mich laut schalten') : caT('Für mich stummschalten')}" aria-label="${caT('Teilnehmer stummschalten')}"><ha-icon icon="mdi:${localMuted ? 'volume-off' : 'volume-high'}"></ha-icon></button>
                     <input type="range" class="conf-tile-slider" data-pid="${this._escape(pid)}" min="0" max="100" value="${volPct}" aria-label="${caT('Lautstärke für {0}', this._escape(info.peerName || pid))}" />
@@ -9391,10 +9393,10 @@ class ChatAssistantCard extends HTMLElement {
       const head = videoEl.videoWidth > 0
         ? caT('Bild {0} wird geliefert', diag.videoSize)
         : (iv.bytes > 0 ? caT('Bild kommt an, wird aber nicht angezeigt') : caT('Kein Bild von dieser Station empfangen'));
-      el.textContent = `${head}\nv${diag.version} · ${diag.conn}/${diag.ice} · Stream ${diag.hasStream ? 'ja' : 'nein'}`
+      el.textContent = `${head}\nv${diag.version} · ${diag.conn}/${diag.ice} · ${caT('Stream {0}', diag.hasStream ? caT('ja') : caT('nein'))}`
         + caT(' · Spuren {0} · Video ein: {1} B, {2} Bilder', diag.tracks.join(', ') || '–', iv.bytes || 0, iv.decoded || 0)
-        + ` ${iv.codec || ''} ${iv.w ? `${iv.w}x${iv.h}` : ''} · aus: ${diag.outVideoBytes || 0} B`
-        + ` · ${diag.paused ? 'pausiert' : caT('läuft')} rs${diag.readyState} · ${diag.transceivers.join(', ')}`;
+        + ` ${iv.codec || ''} ${iv.w ? `${iv.w}x${iv.h}` : ''}` + caT(' · aus: {0} B', diag.outVideoBytes || 0)
+        + ` · ${diag.paused ? caT('pausiert') : caT('läuft')} rs${diag.readyState} · ${diag.transceivers.join(', ')}`;
     }
     // Look again: the numbers show whether data keeps coming
     if (round < 3) {
@@ -9860,7 +9862,7 @@ class ChatAssistantCard extends HTMLElement {
     this._snapshotDevices();
     const missing = this._webrtc && this._webrtc.deviceFallback;
     if (missing && missing.length) {
-      caToast(this.shadowRoot, caT('{0} nicht angeschlossen – Standardgerät wird benutzt', missing.join(' und ')), 'info', 8000);
+      caToast(this.shadowRoot, caT('{0} nicht angeschlossen – Standardgerät wird benutzt', missing.join(caT(' und '))), 'info', 8000);
     }
   }
 
@@ -10156,7 +10158,7 @@ class ChatAssistantCard extends HTMLElement {
         const tone = (this._ringtones || []).find((t) => t.id === btn.dataset.ringDel);
         const ok = await caDialog(root, {
           title: caT('Klingelton löschen?'),
-          message: caT('„{0}“ verschwindet auf allen Geräten. Wo er gewählt ist, klingelt es danach klassisch.', tone ? tone.name : 'Ton'),
+          message: caT('„{0}“ verschwindet auf allen Geräten. Wo er gewählt ist, klingelt es danach klassisch.', tone ? tone.name : caT('Ton')),
           confirmText: caT('Löschen'),
           danger: true,
         });
@@ -10670,7 +10672,7 @@ class ChatAssistantCard extends HTMLElement {
       return;
     }
     const kind = voice ? 'voice' : (mime.startsWith('video/') ? 'video' : 'audio');
-    const name = blob.name || (voice ? 'sprachnachricht' : kind);
+    const name = blob.name || (voice ? caT('sprachnachricht') : kind);
     const meta = { mid: caChatMid(), ...(voice && !fwd ? { via: 'voice' } : {}) };
     if (fwd) meta.fwd = true;
     else if (this._chatReply) meta.reply = this._chatReply;
@@ -11036,7 +11038,7 @@ class ChatAssistantCard extends HTMLElement {
     if (m.media && m.media.src) {
       try {
         const blob = await (await fetch(m.media.src)).blob();
-        file = new File([blob], m.media.name || m.media.kind || 'medien', { type: m.media.mime || blob.type });
+        file = new File([blob], m.media.name || m.media.kind || caT('medien'), { type: m.media.mime || blob.type });
       } catch (err) {
         caToast(this.shadowRoot, caT('Die Datei ist nicht mehr verfügbar und kann nicht weitergeleitet werden.'), 'error');
         return;
@@ -11107,7 +11109,7 @@ class ChatAssistantCard extends HTMLElement {
       const day = caFmt({ weekday: 'short', day: 'numeric', month: 'numeric' }).format(d);
       return due.length <= 10 ? day : `${day} ${caFmt({ hour: '2-digit', minute: '2-digit' }).format(d)}`;
     };
-    const prio = { low: 'niedrig', medium: 'mittel', high: 'hoch', urgent: 'dringend' };
+    const prio = { low: caT('niedrig'), medium: caT('mittel'), high: caT('hoch'), urgent: caT('dringend') };
     const catOptions = (sel) => cats.map((c) => `<option value="${caEscape(c)}" ${c === sel ? 'selected' : ''}>${caEscape(c)}</option>`).join('');
     const unsure = items.filter((it) => it.unsure).length;
     body.innerHTML = (unsure ? `<p class="ca-bs-note">${unsure === 1 ? caT('Ein Eintrag ist keiner Kategorie sicher zuzuordnen und steht auf Inbox.') : caT('{0} Einträge sind keiner Kategorie sicher zuzuordnen und stehen auf Inbox.', unsure)} ${caT('Bei Bedarf unten umstellen.')}</p>` : '') + groups.map(([kind, icon, label]) => {
@@ -11272,7 +11274,7 @@ class ChatAssistantCard extends HTMLElement {
         });
         const label = (items.find((x) => x.value === where) || {}).label || '';
         const cat = (res && res.category) || (category !== 'auto' ? category : '');
-        caToast(root, `Gemerkt: ${label.replace(/^\S+\s/, '')}${cat ? ` → ${cat}` : ''}`, 'success');
+        caToast(root, caT('Gemerkt: {0}', `${label.replace(/^\S+\s/, '')}${cat ? ` → ${cat}` : ''}`), 'success');
       } else if (act === 'ai') {
         const kind = await caDialog(root, {
           title: caT('KI-Assistent'),
@@ -11321,7 +11323,7 @@ class ChatAssistantCard extends HTMLElement {
       return;
     }
     if (act === 'reply') {
-      this._chatReply = { mid: m.mid || null, name: m.isMe ? 'Du' : (m.senderName || caT('Partner')), text: caMessagePreview(m) };
+      this._chatReply = { mid: m.mid || null, name: m.isMe ? caT('Du') : (m.senderName || caT('Partner')), text: caMessagePreview(m) };
       this._renderReplyBar();
       const input = this._uiRoot() && this._uiRoot().getElementById('chatInput');
       if (input) input.focus({ preventScroll: true });
@@ -11339,8 +11341,8 @@ class ChatAssistantCard extends HTMLElement {
       const how = m.via === 'voice' ? caT('Gesprochen (diktiert)') : (m.via === 'typed' ? caT('Geschrieben') : (m.via === 'camera' ? caT('Live-Kamerabild') : (m.media ? caT('Medien') : '–')));
       const lines = [
         `${m.isMe ? caT('Gesendet') : caT('Empfangen')}: ${when}`,
-        `Von: ${m.isMe ? 'dir' : (m.senderName || caT('Partner'))}`,
-        `Art: ${how}${m.fwd ? caT(' · weitergeleitet') : ''}`,
+        caT('Von: {0}', m.isMe ? caT('dir') : (m.senderName || caT('Partner'))),
+        `${caT('Art: {0}', how)}${m.fwd ? caT(' · weitergeleitet') : ''}`,
         caT('Verschlüsselung: {0}', m.secure ? caT('Ende-zu-Ende (nur ihr beide könnt sie lesen)') : caT('über Home Assistant (Hauskonferenz)')),
         caT('Status: {0}', m.failed ? caT('Nicht zugestellt') : (m.isMe ? caT('Abgeschickt') : caT('Erhalten'))),
       ];
@@ -11474,7 +11476,7 @@ class ChatAssistantCard extends HTMLElement {
     if (!target || !this._chatActivity || !this._chatActivity.size) return '';
     const items = [...this._chatActivity.values()].filter((a) => a.threadId === String(target.id) && a.until >= Date.now());
     if (!items.length) return '';
-    return items.map((a) => `<span class="chat-activity-item ${a.state}"><ha-icon class="ca-i" icon="mdi:${a.state === 'speaking' ? 'microphone' : 'pencil'}"></ha-icon> ${this._escape(a.name)} ${a.state === 'speaking' ? 'spricht' : 'schreibt'}<span class="chat-dots"><i></i><i></i><i></i></span></span>`).join('');
+    return items.map((a) => `<span class="chat-activity-item ${a.state}"><ha-icon class="ca-i" icon="mdi:${a.state === 'speaking' ? 'microphone' : 'pencil'}"></ha-icon> ${a.state === 'speaking' ? caT('{0} spricht', this._escape(a.name)) : caT('{0} schreibt', this._escape(a.name))}<span class="chat-dots"><i></i><i></i><i></i></span></span>`).join('');
   }
 
   _renderChatActivity() {
@@ -13978,9 +13980,9 @@ class ChatAssistantCard extends HTMLElement {
         ${sub ? `<div class="ph-sub">${caEscape(sub)}</div>` : ''}
         ${(call.held || call.remoteHeld) ? `<div class="ph-hold-badge"><ha-icon icon="mdi:pause"></ha-icon> ${call.held ? caT('Gehalten') : caT('Gegenstelle hält')}</div>` : ''}
         <div class="ph-state">${state || `<span id="phTimer">${caDuration(Math.round((Date.now() - (call.answered || Date.now())) / 1000))}</span>`}</div>
-        ${call.state === 'active' && (txActive || txFinished) ? `<div class="ph-state tx-phone-state">${txActive ? caT('Text-Mitschrift aktiv') : caT('Text-Mitschrift beendet')} · ${txCount} Satz${txCount === 1 ? '' : 'e'}</div>` : ''}
+        ${call.state === 'active' && (txActive || txFinished) ? `<div class="ph-state tx-phone-state">${txActive ? caT('Text-Mitschrift aktiv') : caT('Text-Mitschrift beendet')} · ${txCount === 1 ? caT('1 Satz') : caT('{0} Sätze', txCount)}</div>` : ''}
         ${call.state === 'active' && this._phoneKeypadOpen ? `
-          <div class="ph-keys small">${keys.map((k) => `<button class="ph-key" data-dtmf="${k}" aria-label="Taste ${k}">${k}</button>`).join('')}</div>` : ''}
+          <div class="ph-keys small">${keys.map((k) => `<button class="ph-key" data-dtmf="${k}" aria-label="${caT('Taste {0}', k)}">${k}</button>`).join('')}</div>` : ''}
         ${call.state === 'active' && this._phoneTransferOpen ? `
           <div class="ph-transfer-box">
             <div class="ph-transfer-title">${caT('An Station weiterleiten')}</div>
@@ -15285,7 +15287,7 @@ class ChatAssistantCard extends HTMLElement {
             title: caT('Einmal-PIN eingeben'),
             message: caT('Dieser Einladungscode schützt die Verbindungsadresse. Gib den 6-stelligen PIN deines Freundes ein:'),
             confirmText: caT('Freund speichern'),
-            input: { placeholder: '6-stelliger PIN' },
+            input: { placeholder: caT('6-stelliger PIN') },
           });
           if (!pin) return;
         }
@@ -15374,7 +15376,7 @@ class ChatAssistantCard extends HTMLElement {
           <span class="ca-tx-icon"><ha-icon icon="${item.conference ? 'mdi:account-group' : 'mdi:text-box-outline'}"></ha-icon></span>
           <div class="ca-tx-titles">
             <div class="ca-tx-title">${this._escape(this._txTitle(item))}</div>
-            <div class="ca-tx-meta">${item.partial ? '<span class="ca-tag">Teil</span> ' : ''}${item.test ? '<span class="ca-tag">Test</span> ' : ''}${item.brainstorm ? `<span class="ca-tag" title="${caT('In Brainstorm übernommen')}">💡 ${Number(item.brainstorm)}</span> ` : ''}${this._escape(meta)}</div>
+            <div class="ca-tx-meta">${item.partial ? `<span class="ca-tag">${caT('Teil')}</span> ` : ''}${item.test ? '<span class="ca-tag">Test</span> ' : ''}${item.brainstorm ? `<span class="ca-tag" title="${caT('In Brainstorm übernommen')}">💡 ${Number(item.brainstorm)}</span> ` : ''}${this._escape(meta)}</div>
           </div>
           <button class="ca-icon-btn ghost ca-tx-dl" data-file="${this._escape(item.filename)}" title="${caT('Herunterladen')}" aria-label="${caT('Protokoll herunterladen')}"><ha-icon icon="mdi:download"></ha-icon></button>
           ${!compact && this._hass && this._hass.user && this._hass.user.is_admin ? `<button class="ca-icon-btn ghost ca-tx-del" data-file="${this._escape(item.filename)}" title="${caT('Löschen')}" aria-label="${caT('Protokoll löschen')}"><ha-icon icon="mdi:delete-outline"></ha-icon></button>` : ''}
@@ -15462,7 +15464,7 @@ class ChatAssistantCard extends HTMLElement {
                       </span>
                       ${h.transcriptFile ? `
                         <button class="chip-btn btn-transcript" data-id="${this._escape(h.id)}" title="${caT('Gesprächsprotokoll öffnen')}">
-                          <ha-icon icon="mdi:text-box-outline"></ha-icon> ${caT('Protokoll{0}', h.transcriptPartial ? ' (Teil)' : '')}
+                          <ha-icon icon="mdi:text-box-outline"></ha-icon> ${caT('Protokoll{0}', h.transcriptPartial ? caT(' (Teil)') : '')}
                         </button>
                       ` : ''}
                       ${hasSnap ? `
@@ -15585,7 +15587,7 @@ class ChatAssistantCard extends HTMLElement {
       <div class="ca-set-group">
         <div class="ca-set-row">
           <ha-icon icon="mdi:shield-key-outline"></ha-icon>
-          <div class="ca-set-text"><div>${caT('Raum-Code')}</div><small>${this._roomId ? `${this._escape(this._roomName || caT('Kumpel'))} · ${this._roomPartnerOnline ? 'verbunden' : (this._roomRelayBroken ? caT('Vermittlung gestört') : 'wartet')}` : caT('Anonym mit Freunden verbinden, ohne URL oder IP')}</small></div>
+          <div class="ca-set-text"><div>${caT('Raum-Code')}</div><small>${this._roomId ? `${this._escape(this._roomName || caT('Kumpel'))} · ${this._roomPartnerOnline ? caT('verbunden') : (this._roomRelayBroken ? caT('Vermittlung gestört') : caT('wartet'))}` : caT('Anonym mit Freunden verbinden, ohne URL oder IP')}</small></div>
           <button class="chip-btn" id="btnOpenRoomModal">${this._roomId ? caT('Verwalten') : caT('Einrichten')}</button>
         </div>
         ${remote ? `
@@ -15720,7 +15722,7 @@ class ChatAssistantCard extends HTMLElement {
                 ${caT('• WebRTC ICE/STUN:')} <b>${this._escape(iceLabels[ov.ice_privacy_mode] || ov.ice_privacy_mode)}</b><br>
                 ${caT('• Präsenz (Hub / Abwesend):')} <b>${this._escape(ov.presence_mode || 'online')}</b> (${this._escape(ov.away_behavior || 'ring_silent')})<br>
                 ${caT('• Anrufbuch:')} <b>${days(ret.call_log_days ?? 90)}</b> ${caT('· Schnappschüsse:')} <b>${days(ret.snapshot_retention_days ?? 14)}</b> ${caT('· Protokolle:')} <b>${days(ret.transcript_retention_days ?? 30)}</b><br>
-                ${caT('• Auto-Schnappschuss:')} <b>${ret.auto_snapshot_on_call ? caT('An') : caT('Aus')}</b> ${caT('· Lesebestätigungen:')} <b>${tog.messenger_send_read_receipts ? caT('An') : caT('Aus')}</b> · Sensor-Schutz: <b>${tog.summary_sensor_privacy ? caT('An') : caT('Aus')}</b> · Anonymisierte Hinweise: <b>${tog.anonymize_notifications ? caT('An') : caT('Aus')}</b>
+                ${caT('• Auto-Schnappschuss:')} <b>${ret.auto_snapshot_on_call ? caT('An') : caT('Aus')}</b> ${caT('· Lesebestätigungen:')} <b>${tog.messenger_send_read_receipts ? caT('An') : caT('Aus')}</b> ${caT('· Sensor-Schutz:')} <b>${tog.summary_sensor_privacy ? caT('An') : caT('Aus')}</b> ${caT('· Anonymisierte Hinweise:')} <b>${tog.anonymize_notifications ? caT('An') : caT('Aus')}</b>
               </div>
             </div>
             <div class="ca-dev-box">
@@ -15957,7 +15959,7 @@ class ChatAssistantCard extends HTMLElement {
     const callable = (id) => this._stations.some((s) => s.station_id === id && s.status !== 'offline');
     const periodBtns = CA_STATS_PERIODS.map((p) => `<button class="st-seg ${p.id === st.period.id ? 'on' : ''}" data-period="${p.id}" aria-pressed="${p.id === st.period.id}">${p.label}</button>`).join('');
     const scopeBtns = me.everything ? `<div class="st-segs st-scope">
-        <button class="st-seg ${scope === 'me' ? 'on' : ''}" data-scope="me" aria-pressed="${scope === 'me'}">Ich</button>
+        <button class="st-seg ${scope === 'me' ? 'on' : ''}" data-scope="me" aria-pressed="${scope === 'me'}">${caT('Ich')}</button>
         <button class="st-seg ${scope === 'house' ? 'on' : ''}" data-scope="house" aria-pressed="${scope === 'house'}">${caT('Haushalt')}</button>
       </div>` : '';
     const head = `<div class="st-toolbar"><div class="st-segs" role="group" aria-label="${caT('Zeitraum')}">${periodBtns}</div>${scopeBtns}</div>`;
@@ -15991,7 +15993,7 @@ class ChatAssistantCard extends HTMLElement {
         <div class="st-col" title="${this._escape(b.title || b.key)}: ${caTalk(b.seconds)}"><div class="st-colbar" style="height:${b.seconds ? Math.max(4, Math.round((b.seconds / maxB) * 100)) : 0}%"></div><div class="st-collabel">${this._escape(b.label)}</div></div>`).join('')}
       </div>`;
     const maxH = Math.max(1, ...st.heat.flat());
-    const dayNames = caIsGerman() ? ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    const dayNames = [caT('Mo'), caT('Di'), caT('Mi'), caT('Do'), caT('Fr'), caT('Sa'), caT('So')];
     const heat = `<div class="ca-section-title"><span>${caT('Wann telefoniert wird')}</span></div>
       <div class="st-heat" role="img" aria-label="${caT('Gesprächszeit nach Wochentag und Uhrzeit')}">
         ${st.heat.map((row, d) => `<div class="st-hlabel">${dayNames[d]}</div>${row.map((sec, h) => `<div class="st-hcell" style="opacity:${sec ? 0.25 + 0.75 * (sec / maxH) : 0.07}" title="${caT('{0} {1}–{2} Uhr: {3}', dayNames[d], h, h + 1, caTalk(sec))}"></div>`).join('')}`).join('')}
@@ -15999,13 +16001,13 @@ class ChatAssistantCard extends HTMLElement {
       </div>`;
     const kindLabels = { video: ['mdi:video', caT('Video')], audio: ['mdi:phone', caT('Audio')], conference: ['mdi:account-group', caT('Konferenz')], broadcast: ['mdi:bullhorn-outline', caT('Rundumruf')], remote: ['mdi:web', caT('Freunde & Remote')] };
     const kindTotal = Object.values(st.kinds).reduce((a, b) => a + b, 0) || 1;
-    const kinds = `<div class="ca-section-title"><span>Anrufarten</span></div><div class="st-chips">${Object.entries(st.kinds).filter(([, n]) => n).map(([k, n]) => `<span class="st-chip"><ha-icon icon="${kindLabels[k][0]}"></ha-icon>${kindLabels[k][1]} <b>${Math.round((n / kindTotal) * 100)} %</b></span>`).join('')}</div>`;
+    const kinds = `<div class="ca-section-title"><span>${caT('Anrufarten')}</span></div><div class="st-chips">${Object.entries(st.kinds).filter(([, n]) => n).map(([k, n]) => `<span class="st-chip"><ha-icon icon="${kindLabels[k][0]}"></ha-icon>${kindLabels[k][1]} <b>${Math.round((n / kindTotal) * 100)} %</b></span>`).join('')}</div>`;
     const devices = st.stations.length > 1 ? `<div class="ca-section-title"><span>${caT('Geräte')}</span></div><div class="st-chips">${st.stations.map((s) => `<span class="st-chip"><ha-icon icon="mdi:tablet"></ha-icon>${this._escape(s.name)} <b>${caTalk(s.seconds)}</b></span>`).join('')}</div>` : '';
     const records = [];
-    if (st.longest) records.push(['mdi:trophy-outline', caT('Längstes Gespräch'), `${caTalk(st.longest.duration)} mit ${this._escape(st.longest.peerName)}`, new Date(st.longest.timestamp).toLocaleDateString(caLocale())]);
+    if (st.longest) records.push(['mdi:trophy-outline', caT('Längstes Gespräch'), caT('{0} mit {1}', caTalk(st.longest.duration), this._escape(st.longest.peerName)), new Date(st.longest.timestamp).toLocaleDateString(caLocale())]);
     if (st.streak > 1) records.push(['mdi:fire', caT('Längste Serie'), caT('{0} Tage am Stück telefoniert', st.streak), '']);
     if (st.biggest) records.push(['mdi:account-group', caT('Größte Konferenz'), caT('{0} Teilnehmer', st.biggest.record.participants.length), new Date(st.biggest.timestamp).toLocaleDateString(caLocale())]);
-    const recordsHtml = records.length ? `<div class="ca-section-title"><span>Rekorde</span></div><div class="ca-set-group">${records.map(([icon, title, text, when]) => `
+    const recordsHtml = records.length ? `<div class="ca-section-title"><span>${caT('Rekorde')}</span></div><div class="ca-set-group">${records.map(([icon, title, text, when]) => `
         <div class="ca-set-row"><ha-icon icon="${icon}"></ha-icon><div class="ca-set-text"><div>${title}</div><small>${text}${when ? ` · ${when}` : ''}</small></div></div>`).join('')}</div>` : '';
     return `${head}${kpis}${this._statsQuietHtml(st, callable)}${partners}${chart}${heat}${kinds}${devices}${messages}${recordsHtml}
       <div class="st-foot">${caT('Gespeichert in Home Assistant{0}.', this._callLog.retention_days ? caT(' für {0} Tage', this._callLog.retention_days) : '')}</div>`;
@@ -16045,7 +16047,7 @@ class ChatAssistantCard extends HTMLElement {
     return `<div class="ca-section-title"><span>${caT('Lange nicht gesprochen')}</span></div><div class="ca-set-group">${st.quiet.slice(0, 5).map((p) => `
       <div class="ca-set-row">
         <ha-icon icon="mdi:account-clock-outline"></ha-icon>
-        <div class="ca-set-text"><div>${this._escape(p.name)}</div><small>Zuletzt vor ${days(p.last)} Tagen</small></div>
+        <div class="ca-set-text"><div>${this._escape(p.name)}</div><small>${caT('Zuletzt vor {0} Tagen', days(p.last))}</small></div>
         ${callable(p.id) ? `<button class="chip-btn" data-call="${this._escape(p.id)}" data-name="${this._escape(p.name)}"><ha-icon class="ca-i" icon="mdi:phone"></ha-icon> ${caT('Anrufen')}</button>` : ''}
       </div>`).join('')}</div>`;
   }
@@ -16387,7 +16389,7 @@ class ChatAssistantCard extends HTMLElement {
                 <label class="form-label">${caT('Geheimer Raum-Code:')}</label>
                 <div style="display: flex; gap: 6px;">
                   <input type="text" id="inputRoomId" class="form-input" style="flex: 1;" placeholder="${caT('z. B. kumpel-chat-2026')}" value="${this._escape(this._roomId)}" />
-                  <button id="btnGenerateRoomId" class="chip-btn" style="padding: 6px 10px;" title="${caT('Zufälligen Code generieren')}"><ha-icon icon="mdi:dice-5-outline"></ha-icon> Neu</button>
+                  <button id="btnGenerateRoomId" class="chip-btn" style="padding: 6px 10px;" title="${caT('Zufälligen Code generieren')}"><ha-icon icon="mdi:dice-5-outline"></ha-icon> ${caT('Neu')}</button>
                 </div>
               </div>
 
@@ -17016,7 +17018,7 @@ class ChatAssistantCard extends HTMLElement {
       if (cancelBtn) cancelBtn.onclick = () => this._terminateCall();
 
     } else if (this._call.state === 'ringing') {
-      container.innerHTML = ConsentDialog.renderIncomingCall(this._escape(this._call.peerName), this._call.mode);
+      container.innerHTML = ConsentDialog.renderIncomingCall(this._call.peerName, this._call.mode);
       const vBtn = this.shadowRoot.getElementById('btnAcceptVideo');
       if (vBtn) vBtn.onclick = () => this._acceptCall(true);
       const aBtn = this.shadowRoot.getElementById('btnAcceptAudio');
@@ -17051,7 +17053,7 @@ class ChatAssistantCard extends HTMLElement {
             <div class="conference-grid count-${Math.min(this._remoteStreams.size + 1, 6)}" id="conferenceGrid">
               <div class="conf-tile conf-local-tile">
                 <video class="conf-video" id="localVideo" autoplay playsinline muted></video>
-                <div class="conf-tile-badge"><ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._shownName())} (Ich)<ha-icon class="ca-i ca-tile-mute" id="selfTileMute" icon="mdi:microphone-off"${this._isMuted ? '' : ' hidden'}></ha-icon></div>
+                <div class="conf-tile-badge"><ha-icon class="ca-i" icon="mdi:map-marker"></ha-icon> ${this._escape(this._shownName())} (${caT('Ich')})<ha-icon class="ca-i ca-tile-mute" id="selfTileMute" icon="mdi:microphone-off"${this._isMuted ? '' : ' hidden'}></ha-icon></div>
               </div>
               ${Array.from(this._remoteStreams.entries()).map(([pid, info]) => this._confTileHtml(pid, info)).join('')}
             </div>
@@ -17085,7 +17087,7 @@ class ChatAssistantCard extends HTMLElement {
       } else {
         container.innerHTML = `
           <div class="stage">
-            <div class="e2ee-tag"><ha-icon class="ca-i" icon="mdi:lock"></ha-icon> DTLS-SRTP E2EE ${this._call.is_room ? caT('(Raum-P2P)') : '(Lokal)'}</div>
+            <div class="e2ee-tag"><ha-icon class="ca-i" icon="mdi:lock"></ha-icon> DTLS-SRTP E2EE ${this._call.is_room ? caT('(Raum-P2P)') : caT('(Lokal)')}</div>
             <div class="call-peer"><span class="call-peer-name">${this._escape(this._call.peerName || '')}</span>${caVersionChip(this._peerVersionCompat(this._call.peerId, this._call.is_room))}<span class="call-clock" id="callClock">${this._callClockText()}</span></div>
             ${this._call.mode !== 'video' ? `
               <div class="audio-avatar"><div class="audio-avatar-circle" style="background: ${caMsgAvatarColor(this._call.peerName || '')};">${this._escape(caMsgInitials(this._call.peerName))}</div></div>
@@ -17372,8 +17374,8 @@ function caDuration(seconds) {
   const h = Math.floor(t / 3600);
   const m = Math.floor((t % 3600) / 60);
   const s = String(t % 60).padStart(2, '0');
-  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${s} ${caIsGerman() ? 'Std.' : 'h'}`;
-  if (m > 0) return `${m}:${s} ${caIsGerman() ? 'Min.' : 'min'}`;
+  if (h > 0) return `${h}:${String(m).padStart(2, '0')}:${s} ${caT('Std.')}`;
+  if (m > 0) return `${m}:${s} ${caT('Min.')}`;
   return `${t} s`;
 }
 
@@ -18616,7 +18618,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._renderComposer();
     this._toast(voice ? caT('Sprachnachricht wird gesendet …') : caT('Wird gesendet …'), true);
     const form = new FormData();
-    form.append('file', file, file.name || (voice ? 'voice.webm' : 'datei'));
+    form.append('file', file, file.name || (voice ? 'voice.webm' : caT('datei')));
     if (caption) form.append('caption', caption);
     if (this._reply) form.append('reply_to', String(this._reply.id));
     if (voice) form.append('voice', '1');
@@ -18657,7 +18659,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _setReply(m) {
-    this._reply = m ? { id: m.id, text: this._msgPreview(m).slice(0, 200), sender: m.out ? 'Du' : (m.sender || this._open?.name || '') } : null;
+    this._reply = m ? { id: m.id, text: this._msgPreview(m).slice(0, 200), sender: m.out ? caT('Du') : (m.sender || this._open?.name || '') } : null;
     const bar = this.shadowRoot.querySelector('.reply-bar');
     bar.hidden = !this._reply;
     bar.innerHTML = this._reply ? `
@@ -18743,7 +18745,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const list = this._schedOpen ? `<div class="sched-list">${items.map((i) => `
         <div class="sched-item ${i.status === 'failed' ? 'failed' : ''}">
           <div class="sched-main">
-            <div class="sched-when">${i.status === 'failed' ? caT('Nicht gesendet{0} · ', i.error === 'missed' ? ' (HA war aus)' : '') : ''}${caSchedLabel(i.due * 1000)}</div>
+            <div class="sched-when">${i.status === 'failed' ? caT('Nicht gesendet{0} · ', i.error === 'missed' ? caT(' (HA war aus)') : '') : ''}${caSchedLabel(i.due * 1000)}</div>
             <div class="sched-text">${caEscape(i.text)}</div>
           </div>
           <button type="button" class="icon-btn" data-act="sched-now" data-id="${caEscape(i.id)}" title="${caT('Jetzt senden')}" aria-label="${caT('Jetzt senden')}"><ha-icon icon="mdi:send"></ha-icon></button>
@@ -18931,7 +18933,7 @@ class ChatAssistantMessenger extends HTMLElement {
       const url = await this._signedMedia(link.dataset.media);
       const a = document.createElement('a');
       a.href = url;
-      a.download = link.dataset.name || 'datei';
+      a.download = link.dataset.name || caT('datei');
       a.rel = 'noopener';
       document.body.appendChild(a);
       a.click();
@@ -19037,10 +19039,10 @@ class ChatAssistantMessenger extends HTMLElement {
   _galleryDocHtml(m, idx) {
     const file = m.file || {};
     const name = file.name || (m.media === 'audio' ? caT('Audio') : caT('Datei'));
-    const meta = [caMsgSize(file.size), caMsgTime(m.ts, true), m.out ? 'Du' : (m.sender || '')].filter(Boolean).join(' · ');
+    const meta = [caMsgSize(file.size), caMsgTime(m.ts, true), m.out ? caT('Du') : (m.sender || '')].filter(Boolean).join(' · ');
     return `<div class="g-row" data-idx="${idx}">
         <div class="g-ico"><ha-icon icon="${caMsgFileIcon(m)}"></ha-icon></div>
-        <a class="g-main" href="#" data-g="file" data-media="${caEscape(this._mediaPath(m))}" data-name="${caEscape(file.name || 'datei')}">
+        <a class="g-main" href="#" data-g="file" data-media="${caEscape(this._mediaPath(m))}" data-name="${caEscape(file.name || caT('datei'))}">
           <span class="g-name">${caEscape(name)}</span><span class="g-meta">${caEscape(meta)}</span>
         </a>
         <button type="button" class="icon-btn" data-g="jump" title="${caT('Im Chat zeigen')}" aria-label="${caT('Im Chat zeigen')}"><ha-icon icon="mdi:message-arrow-left-outline"></ha-icon></button>
@@ -19060,7 +19062,7 @@ class ChatAssistantMessenger extends HTMLElement {
           <span class="g-name">${caEscape(title)}</span>
           <span class="g-url">${caEscape(url)}${caEscape(extra)}</span>
           ${snip && snip !== url ? `<span class="g-snip">${caEscape(snip)}</span>` : ''}
-          <span class="g-meta">${caEscape([caMsgTime(m.ts, true), m.out ? 'Du' : (m.sender || '')].filter(Boolean).join(' · '))}</span>
+          <span class="g-meta">${caEscape([caMsgTime(m.ts, true), m.out ? caT('Du') : (m.sender || '')].filter(Boolean).join(' · '))}</span>
         </a>
         <button type="button" class="icon-btn" data-g="jump" title="${caT('Im Chat zeigen')}" aria-label="${caT('Im Chat zeigen')}"><ha-icon icon="mdi:message-arrow-left-outline"></ha-icon></button>
       </div>`;
@@ -19104,7 +19106,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const stage = viewer.querySelector('.g-stage');
     this._viewerIdx = idx;
     viewer.hidden = false;
-    viewer.querySelector('.g-vinfo').innerHTML = `<strong>${caEscape(m.out ? 'Du' : (m.sender || g.chat.name || ''))}</strong><span>${caEscape(new Date(m.ts).toLocaleString(caLocale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</span>`;
+    viewer.querySelector('.g-vinfo').innerHTML = `<strong>${caEscape(m.out ? caT('Du') : (m.sender || g.chat.name || ''))}</strong><span>${caEscape(new Date(m.ts).toLocaleString(caLocale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}</span>`;
     viewer.querySelector('.g-nav.prev').disabled = idx <= 0;
     viewer.querySelector('.g-nav.next').disabled = idx >= g.items.length - 1 && g.done;
     stage.innerHTML = '<div class="hint">…</div>';
@@ -19258,7 +19260,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const note = isImported ? `<div class="hint small">${caT('SQLite-Archiv: durchsucht den importierten Chatverlauf.')}</div>` : (this._open && this._open.module === 'whatsapp' ? `<div class="hint small">${caT('WhatsApp: durchsucht die letzten 1000 Nachrichten sowie gespeichertes SQLite-Archiv.')}</div>` : (this._open && this._open.module === 'signal' ? `<div class="hint small">${caT('Signal: durchsucht den hier gespeicherten Verlauf.')}</div>` : (this._open && this._open.module === 'matrix' ? `<div class="hint small">${caT('Matrix: Suche auf dem Server &amp; SQLite-Archiv; verschlüsselte Räume lassen sich nicht auf dem Server durchsuchen.')}</div>` : (this._open && this._open.module === 'discord' ? `<div class="hint small">${caT('Discord: durchsucht die letzten 1000 Nachrichten &amp; SQLite-Archiv.')}</div>` : ''))));
     box.innerHTML = `<div class="hits-count">${caT('{0} Treffer', search.results.length)}</div>` + search.results.map((m, i) => `
       <div class="hit" data-idx="${i}" role="button" tabindex="0">
-        <div class="row"><span class="name">${caEscape(m.out ? 'Du' : (m.sender || this._open.name || ''))}</span><span class="time">${caEscape(caMsgTime(m.ts, true))}</span></div>
+        <div class="row"><span class="name">${caEscape(m.out ? caT('Du') : (m.sender || this._open.name || ''))}</span><span class="time">${caEscape(caMsgTime(m.ts, true))}</span></div>
         <div class="hit-text">${caMsgHighlight(this._msgPreview(m), search.query)}</div>
       </div>`).join('') + note;
   }
@@ -19385,7 +19387,7 @@ class ChatAssistantMessenger extends HTMLElement {
       else if (m.status === 'unauthorized') lines.push(caT('{0}: bitte in den ChatAssistant-Optionen anmelden.', name));
       else if (m.status === 'pairing') {
         const qr = this._qr[m.key];
-        lines.push(`<div class="pair"><strong>${caT('{0} koppeln', name)}</strong><br>${caEscape(CA_MESSENGER_PAIR_HINT[m.key] || caT('Am Handy: {0} → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen, dann diesen Code scannen.', m.name || m.key))}${qr ? `<img class="qr" alt="QR-Code" src="${caEscape(qr)}">` : `<br>${caT('QR-Code wird geladen …')}`}</div>`);
+        lines.push(`<div class="pair"><strong>${caT('{0} koppeln', name)}</strong><br>${caEscape(CA_MESSENGER_PAIR_HINT[m.key] || caT('Am Handy: {0} → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen, dann diesen Code scannen.', m.name || m.key))}${qr ? `<img class="qr" alt="${caT('QR-Code')}" src="${caEscape(qr)}">` : `<br>${caT('QR-Code wird geladen …')}`}</div>`);
       }
       else if (m.status === 'error') lines.push(caT('{0}: Verbindung fehlgeschlagen ({1}).', name, caEscape(m.error || '')));
     }
@@ -19757,7 +19759,7 @@ class ChatAssistantMessenger extends HTMLElement {
               </div>
             </div>
             <div class="arch-card">
-              <div class="arch-sec-title">Archivierte &amp; importierte Chats</div>
+              <div class="arch-sec-title">${caEscape(caT('Archivierte & importierte Chats'))}</div>
               <div class="arch-chats"><div class="hint">${caT('Lade …')}</div></div>
             </div>
           </div>
@@ -20003,7 +20005,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const isDiscord = module.key === 'discord';
     const address = await caDialog(this.shadowRoot, {
       title: caT('Neuer {0}-Chat', module.name || module.key),
-      message: isMatrix ? 'Matrix-ID, z. B. @name:matrix.org' : (isDiscord ? caT('Benutzer-ID (Discord: Entwicklermodus an, Rechtsklick auf die Person → „ID kopieren“). Die Person muss einen Server mit dem Bot teilen.') : caT('Telefonnummer mit Ländervorwahl')),
+      message: isMatrix ? caT('Matrix-ID, z. B. @name:matrix.org') : (isDiscord ? caT('Benutzer-ID (Discord: Entwicklermodus an, Rechtsklick auf die Person → „ID kopieren“). Die Person muss einen Server mit dem Bot teilen.') : caT('Telefonnummer mit Ländervorwahl')),
       confirmText: caT('Chat starten'),
       input: { type: isMatrix ? 'text' : (isDiscord ? 'text' : 'tel'), value: isMatrix ? '@' : (isDiscord ? '' : '+49') },
     });
@@ -20257,7 +20259,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const file = m.file || {};
     const name = file.name || label;
     const size = caMsgSize(file.size);
-    return `<a class="file" href="#" data-media="${path}" data-name="${caEscape(file.name || 'datei')}"><ha-icon class="ca-i" icon="mdi:paperclip"></ha-icon> <span>${caEscape(name)}</span>${size ? ` <small>${caEscape(size)}</small>` : ''} <ha-icon class="ca-i" icon="mdi:download"></ha-icon></a>`;
+    return `<a class="file" href="#" data-media="${path}" data-name="${caEscape(file.name || caT('datei'))}"><ha-icon class="ca-i" icon="mdi:paperclip"></ha-icon> <span>${caEscape(name)}</span>${size ? ` <small>${caEscape(size)}</small>` : ''} <ha-icon class="ca-i" icon="mdi:download"></ha-icon></a>`;
   }
 
   // One message bubble; shared by the full render and by appending (D9)
@@ -20646,6 +20648,63 @@ function caEnTexts() {
     'Mit Video annehmen': 'Answer with video',
     'Nur Audio annehmen': 'Answer audio only',
     'Ablehnen': 'Decline',
+    'von {0}': 'from {0}',
+    'Bitte legen Sie das Paket vor die Haustür. Danke!': 'Please leave the parcel at the front door. Thank you!',
+    'Einen Moment bitte, ich komme gleich zur Tür!': 'One moment please, I’ll be right there!',
+    'Wir haben gerade keine Zeit, bitte versuchen Sie es später.': 'We’re unavailable right now. Please try again later.',
+    'Du': 'You',
+    'Ich': 'Me',
+    'Zur Nachricht springen': 'Jump to message',
+    'bearbeitet': 'edited',
+    'Stopp': 'Stop',
+    '(leer)': '(empty)',
+    'ja': 'yes',
+    'nein': 'no',
+    'pausiert': 'paused',
+    'Stream {0}': 'Stream {0}',
+    ' · aus: {0} B': ' · out: {0} B',
+    ' und ': ' and ',
+    'Von: {0}': 'From: {0}',
+    'Art: {0}': 'Type: {0}',
+    'dir': 'you',
+    'niedrig': 'low',
+    'mittel': 'medium',
+    'hoch': 'high',
+    'dringend': 'urgent',
+    'Gemerkt: {0}': 'Saved: {0}',
+    '{0} schreibt': '{0} is typing',
+    '1 Satz': '1 sentence',
+    '{0} Sätze': '{0} sentences',
+    'Taste {0}': 'Key {0}',
+    '6-stelliger PIN': '6-digit PIN',
+    'verbunden': 'connected',
+    'wartet': 'waiting',
+    'Teil': 'Partial',
+    ' (Teil)': ' (partial)',
+    '· Sensor-Schutz:': '· Sensor privacy:',
+    '· Anonymisierte Hinweise:': '· Anonymised notifications:',
+    'Anrufarten': 'Call types',
+    'Rekorde': 'Records',
+    '{0} mit {1}': '{0} with {1}',
+    'Zuletzt vor {0} Tagen': 'Last spoke {0} days ago',
+    'Neu': 'New',
+    '(Lokal)': '(Local)',
+    'Mo': 'Mon',
+    'Di': 'Tue',
+    'Mi': 'Wed',
+    'Do': 'Thu',
+    'Fr': 'Fri',
+    'Sa': 'Sat',
+    'So': 'Sun',
+    'Std.': 'h',
+    'Min.': 'min',
+    ' (HA war aus)': ' (Home Assistant was offline)',
+    'QR-Code': 'QR code',
+    'Archivierte & importierte Chats': 'Archived & imported chats',
+    'Matrix-ID, z. B. @name:matrix.org': 'Matrix ID, e.g. @name:matrix.org',
+    'datei': 'file',
+    'medien': 'media',
+    'sprachnachricht': 'voice-message',
     '⚡ Schnellantwort an Besucher senden:': '⚡ Send a quick reply to the visitor:',
     'Paket ablegen': 'Leave the parcel',
     'Komme gleich': 'Coming right away',
