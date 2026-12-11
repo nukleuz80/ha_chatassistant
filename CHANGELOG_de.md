@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.5] - 2026-12-11
+
+### Xplora-Uhr im Chat
+- Schlägt Uhren aus der optionalen Integration HA Xplora Watch automatisch vor.
+- Der Xplora-Reiter für Home-Assistant-Administratoren lädt den Textverlauf und sendet Antworten über das ausgewählte Xplora-Konto.
+- Beim Hinzufügen lässt sich der standardmäßig deaktivierte Nachrichtensensor aktivieren. Mehrere Konten behalten getrennte Verläufe.
+
+---
+
 ## [2.65.4] - 2026-12-11
 
 ### 🌐 Übersetzungen vervollständigt

@@ -2,13 +2,15 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.65.4
+ * Version: 2.65.5
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
+const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
+const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.65.4';
+const CA_VERSION = '2.65.5';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -5422,12 +5424,44 @@ class ChatAssistantRuntime {
   setHass(hass) {
     if (!hass) return;
     this.state._hass = hass;
+    this._discoverXplora(hass);
     if (this.state._signaling) this.state._signaling._hass = hass;
     if (this.state._messengerEl) this.state._messengerEl.hass = hass;
     if (this.state._phone) this.state._phone.hass = hass;
     if (this.booted && this.engine && !this.state._modulesReady && hass.connection) {
       this.engine._initModules();
     }
+  }
+
+  _discoverXplora(hass) {
+    const owner = hass.user?.is_admin ? hass.user.id : null;
+    if (this._xploraOwner !== owner || this._xploraConnection !== hass.connection) {
+      this._xploraOwner = owner;
+      this._xploraConnection = hass.connection;
+      this._xploraDiscovery = null;
+      this._xploraNextCheck = 0;
+      const wasAvailable = this.xploraAvailable;
+      this.xploraAvailable = false;
+      this.broadcastUi('_clearXploraChat');
+      if (wasAvailable) this.broadcastUi('_updateView');
+    }
+    if (!owner || !hass.connection || typeof hass.callWS !== 'function' ||
+        this._xploraDiscovery || Date.now() < this._xploraNextCheck) return;
+    this._xploraNextCheck = Date.now() + CA_XPLORA_DISCOVERY_INTERVAL;
+    const discovery = hass.callWS({ type: 'chatassistant/xplora/threads' });
+    this._xploraDiscovery = discovery;
+    void discovery.then(({ threads }) => {
+      if (this._xploraDiscovery !== discovery) return;
+      const available = Array.isArray(threads) && threads.length > 0;
+      if (available === this.xploraAvailable) return;
+      this.xploraAvailable = available;
+      if (!available) this.broadcastUi('_clearXploraChat');
+      this.broadcastUi('_updateView');
+    }).catch(() => {
+      // The card can be loaded on an older backend or during a reload.
+    }).finally(() => {
+      if (this._xploraDiscovery === discovery) this._xploraDiscovery = null;
+    });
   }
 
   attachCard(card, hass, config) {
@@ -14536,6 +14570,76 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
+  _xploraTabAvailable() {
+    return Boolean(this._rt?.xploraAvailable && this._hass?.user?.is_admin &&
+      this._config.show_chats !== false && !this._isPreviewMode());
+  }
+
+  _clearXploraChat() {
+    this._xploraChat?.remove();
+    this._xploraChat = null;
+    this._xploraChatFocus = null;
+  }
+
+  async _mountXploraChat() {
+    if (!this.shadowRoot.getElementById('caXploraSlot') || !this._xploraTabAvailable()) return;
+    const owner = this._hass.user.id;
+    const connection = this._hass.connection;
+    if (!this._xploraChat) {
+      try {
+        await import(`${CA_XPLORA_CHAT_URL}?v=${CA_VERSION}`);
+      } catch {
+        const failed = this.shadowRoot.getElementById('caXploraSlot');
+        if (failed) failed.textContent = caT('Xplora-Chat konnte nicht geladen werden.');
+        return;
+      }
+    }
+    const slot = this.shadowRoot.getElementById('caXploraSlot');
+    if (!slot || this._hass?.user?.id !== owner || this._hass?.connection !== connection ||
+        !this._xploraTabAvailable()) return;
+    const reopening = this._xploraChat && this._xploraRefreshOnMount;
+    this._xploraRefreshOnMount = false;
+    this._xploraChat ||= document.createElement('chatassistant-xplora-chat');
+    const storageKey = `chatassistant_xplora_watch_${owner}`;
+    slot.replaceWith(this._xploraChat);
+    const ready = this._xploraChat.configure({
+      callWS: (command) => {
+        if (this._hass?.user?.id !== owner || this._hass?.connection !== connection ||
+            !this._hass?.user?.is_admin) return Promise.reject(new Error('unauthorized'));
+        return this._hass.callWS(command);
+      },
+      preferredEntityId: safeGetStorage(storageKey, ''),
+      onAdd: (entityId) => safeSetStorage(storageKey, entityId),
+      locale: caLocale(),
+      texts: {
+        watch: caT('Xplora-Uhr'),
+        refresh: caT('Aktualisieren'),
+        history: caT('Xplora-Nachrichtenverlauf'),
+        draft: caT('Nachricht'),
+        send: caT('Senden'),
+        loading: caT('Xplora wird geladen …'),
+        refreshFailed: caT('Xplora konnte nicht aktualisiert werden.'),
+        noWatches: caT('Keine Xplora-Uhr gefunden.'),
+        sendFailed: caT('Xplora-Nachricht konnte nicht gesendet werden.'),
+        sending: caT('Nachricht wird gesendet …'),
+        empty: caT('Noch keine Textnachrichten.'),
+        outgoing: caT('Gesendet'),
+        incoming: caT('Empfangen'),
+        unconfirmed: caT('Noch nicht im Verlauf bestätigt'),
+        add: caT('Zum Chat hinzufügen'),
+        enableAndAdd: caT('Nachrichtensensor aktivieren und Chat hinzufügen'),
+        activationPending: caT('Home Assistant aktiviert den Nachrichtensensor …'),
+        activationFailed: caT('Nachrichtensensor konnte nicht aktiviert werden.'),
+        watchUnavailable: caT('Der Nachrichtensensor ist derzeit nicht verfügbar.'),
+        watchFound: caT('Xplora-Uhr gefunden.'),
+      },
+    });
+    this._xploraChatFocus?.focus();
+    this._xploraChatFocus = null;
+    if (reopening) await this._xploraChat.controller.open();
+    await ready;
+  }
+
   _homeTabs() {
     const txCount = (this._transcripts || []).length;
     const isAdmin = Boolean(this._hass && this._hass.user && this._hass.user.is_admin);
@@ -14552,6 +14656,9 @@ class ChatAssistantCard extends HTMLElement {
         tabs.push({ id: `chat:${t.key}`, el: this._chatTabEl(t.key), icon: CA_MESSENGER_TAB_ICONS[t.key] || 'mdi:chat-outline', label: this._chatsTabLabel(t), count: (this._messengerUnread || {})[t.key] || 0 });
       }
     }
+    if (this._xploraTabAvailable()) tabs.push({
+      id: 'xplora', el: 'tabXplora', icon: 'mdi:watch-variant', label: 'Xplora',
+    });
     for (const camera of this._rt?.cameras || []) {
       if (this._cameraHidden(camera)) continue;
       const id = `cam:${camera.id}`;
@@ -14572,6 +14679,7 @@ class ChatAssistantCard extends HTMLElement {
   _homeHtml(localStations, remoteStations) {
     const camera = this._cameraForTab();
     if (this._currentTab.startsWith('cam:') && !camera) this._currentTab = 'stations';
+    if (this._currentTab === 'xplora' && !this._xploraTabAvailable()) this._currentTab = 'stations';
     const tab = this._currentTab;
     if (tab === 'automations' && (!this._hass || !this._hass.user || !this._hass.user.is_admin)) {
       this._currentTab = 'stations';
@@ -14581,6 +14689,7 @@ class ChatAssistantCard extends HTMLElement {
       if (this._messengerEl) this._messengerEl.module = tab.slice(5);
       body = '<div id="caMessengerSlot"></div>';
     }
+    else if (tab === 'xplora') body = '<div id="caXploraSlot"></div>';
     else if (tab === 'transcripts') body = this._transcriptsTabHtml();
     else if (tab === 'history') body = this._historyTabHtml();
     else if (tab === 'phone' && this._phoneEnabled()) body = this._phoneTabHtml();
@@ -16164,6 +16273,7 @@ class ChatAssistantCard extends HTMLElement {
     if (this._currentTab === 'stats') this._bindStats(container);
     const go = (tab) => {
       if (this._currentTab !== tab) {
+        this._xploraRefreshOnMount = tab === 'xplora';
         this._disposeCameraView();
         this._cameraPaused = false;
       }
@@ -16292,6 +16402,8 @@ class ChatAssistantCard extends HTMLElement {
     this._messengerFocus = this._messengerEl && this._messengerEl.isConnected
       ? this._messengerEl.shadowRoot.activeElement
       : null;
+    this._xploraChatFocus = this._xploraChat?.isConnected
+      ? this._xploraChat.shadowRoot.activeElement : null;
 
     const cardBox = this.shadowRoot.querySelector('.card-box');
     const isTileMode = this._layout === 'tile' && !this._isTileExpanded && (!this._call || this._tileCollapsedInCall);
@@ -16585,6 +16697,7 @@ class ChatAssistantCard extends HTMLElement {
         if (this._messengerFocus) this._messengerFocus.focus();
       }
       this._messengerFocus = null;
+      void this._mountXploraChat();
       this._bindHome(container);
       // Keep the active tab visible in the scrolling tab row, without moving the page
       const activeTab = this.shadowRoot.querySelector('.ca-tab.active');
@@ -20555,6 +20668,22 @@ caScheduleGlobalDoorbellRuntime();
 // English texts for caT() (v2.61.9); generated, keep keys identical to the German source.
 function caEnTexts() {
   return {
+    'Xplora-Chat konnte nicht geladen werden.': 'Could not load Xplora chat.',
+    'Xplora-Uhr': 'Xplora watch',
+    'Xplora-Nachrichtenverlauf': 'Xplora message history',
+    'Xplora wird geladen …': 'Loading Xplora …',
+    'Xplora konnte nicht aktualisiert werden.': 'Could not refresh Xplora.',
+    'Keine Xplora-Uhr gefunden.': 'No Xplora watch found.',
+    'Xplora-Nachricht konnte nicht gesendet werden.': 'Could not send the Xplora message.',
+    'Nachricht wird gesendet …': 'Sending message …',
+    'Noch keine Textnachrichten.': 'No text messages yet.',
+    'Noch nicht im Verlauf bestätigt': 'Awaiting confirmation in history',
+    'Zum Chat hinzufügen': 'Add to chat',
+    'Nachrichtensensor aktivieren und Chat hinzufügen': 'Enable message sensor and add chat',
+    'Home Assistant aktiviert den Nachrichtensensor …': 'Home Assistant is enabling the message sensor …',
+    'Nachrichtensensor konnte nicht aktiviert werden.': 'Could not enable the message sensor.',
+    'Der Nachrichtensensor ist derzeit nicht verfügbar.': 'The message sensor is currently unavailable.',
+    'Xplora-Uhr gefunden.': 'Xplora watch found.',
     'verschlüsselter Chat': 'encrypted chat',
     '{0} Nachr.': '{0} msgs',
     'unbegrenzt': 'unlimited',
