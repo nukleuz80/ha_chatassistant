@@ -9,7 +9,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
 
 
@@ -82,7 +82,13 @@ async def test_xplora_chat(hass: HomeAssistant, hass_ws_client: Any) -> None:
     hass.services.async_register("xplora_watch", "send_message", send)
 
     assert (await command("threads"))["result"] == {
-        "threads": [{"entity_id": sensor.entity_id, "name": "Test watch messages"}]
+        "threads": [
+            {
+                "entity_id": sensor.entity_id,
+                "name": "Test watch messages",
+                "status": "ready",
+            }
+        ]
     }
     assert (await command("messages", entity_id=sensor.entity_id))["result"] == {
         "messages": []
@@ -143,6 +149,7 @@ async def test_xplora_requires_admin(
     request_ids = count(1)
     for command in (
         {"type": "chatassistant/xplora/threads"},
+        {"type": "chatassistant/xplora/enable", "entity_id": "sensor.watch"},
         {"type": "chatassistant/xplora/messages", "entity_id": "sensor.watch"},
         {
             "type": "chatassistant/xplora/send",
@@ -153,3 +160,101 @@ async def test_xplora_requires_admin(
         await ws.send_json({"id": next(request_ids), **command})
         result = await ws.receive_json()
         assert result["error"]["code"] == "unauthorized"
+
+
+async def test_discovers_default_disabled_message_sensor(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """Only explicit selection enables a default-disabled Xplora message sensor."""
+    assert await async_setup_component(hass, "http", {})
+    assistant = MockConfigEntry(
+        domain="chatassistant", data={}, unique_id="chatassistant"
+    )
+    assistant.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(assistant.entry_id)
+
+    xplora = MockConfigEntry(domain="xplora_watch", data={})
+    xplora.add_to_hass(hass)
+    devices = dr.async_get(hass)
+    watch = devices.async_get_or_create(
+        config_entry_id=xplora.entry_id,
+        identifiers={("xplora_watch", "test-watch")},
+        name="Test watch",
+    )
+    devices.async_update_device(watch.id, name_by_user="Renamed watch")
+    registry = er.async_get(hass)
+    sensor = registry.async_get_or_create(
+        "sensor",
+        "xplora_watch",
+        "test_watch_message_watch_account",
+        config_entry=xplora,
+        device_id=watch.id,
+        original_name="Message",
+        disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+    )
+    manually_disabled = registry.async_get_or_create(
+        "sensor",
+        "xplora_watch",
+        "second_watch_message_watch_account",
+        config_entry=xplora,
+        original_name="Message",
+        disabled_by=er.RegistryEntryDisabler.USER,
+    )
+    unrelated = registry.async_get_or_create(
+        "sensor",
+        "xplora_watch",
+        "test_watch_battery_watch_account",
+        config_entry=xplora,
+        original_name="Battery",
+        disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+    )
+
+    async def unexpected_provider_call(call: ServiceCall) -> None:
+        raise AssertionError(f"Unexpected Xplora request: {call.service}")
+
+    hass.services.async_register(
+        "xplora_watch", "read_message", unexpected_provider_call
+    )
+    hass.services.async_register(
+        "xplora_watch", "send_message", unexpected_provider_call
+    )
+    ws = await hass_ws_client()
+    request_ids = count(1)
+
+    async def command(kind: str, **fields: Any) -> dict[str, Any]:
+        await ws.send_json(
+            {"id": next(request_ids), "type": f"chatassistant/xplora/{kind}", **fields}
+        )
+        return await ws.receive_json()
+
+    found = (await command("threads"))["result"]["threads"]
+    assert {item["entity_id"]: item["status"] for item in found} == {
+        sensor.entity_id: "disabled",
+        manually_disabled.entity_id: "unavailable",
+    }
+    assert next(
+        item["name"] for item in found if item["entity_id"] == sensor.entity_id
+    ) == ("Renamed watch")
+    assert registry.async_get(sensor.entity_id).disabled
+    assert not (await command("enable", entity_id=unrelated.entity_id))["success"]
+    assert not (await command("enable", entity_id=manually_disabled.entity_id))[
+        "success"
+    ]
+    assert (await command("enable", entity_id=sensor.entity_id))["result"] == {
+        "enabled": True
+    }
+    assert not registry.async_get(sensor.entity_id).disabled
+
+    hass.states.async_set(
+        sensor.entity_id,
+        "0",
+        {
+            "entry_id": xplora.entry_id,
+            "wuid": "test-watch",
+            "account_user_id": "test-account",
+        },
+    )
+    found = (await command("threads"))["result"]["threads"]
+    assert {item["entity_id"]: item["status"] for item in found}[
+        sensor.entity_id
+    ] == "ready"
