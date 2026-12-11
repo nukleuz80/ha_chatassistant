@@ -528,6 +528,11 @@ class SignalModule(MessengerModule):
             else None,
             "reply": self._reply_from_quote(chat, quote_info),
         }
+        if (
+            out and isinstance(quote_info, dict)
+            and (quote := self._quote_snapshot(quote_info))
+        ):
+            message["edit_quote"] = quote
         if expires_in > 0:
             # Disappearing messages are removed here as well
             message["expires"] = time.time() + expires_in
@@ -539,6 +544,20 @@ class SignalModule(MessengerModule):
             chat["unread"] = int(chat.get("unread") or 0) + 1
         self._save()
         return message
+
+    @staticmethod
+    def _quote_snapshot(info: dict[str, Any]) -> dict[str, Any] | None:
+        author = (
+            info.get("authorUuid") or info.get("authorNumber") or info.get("author")
+        )
+        stamp = info.get("id")
+        if not isinstance(author, str) or not author or not stamp:
+            return None
+        return {
+            "quote_timestamp": int(stamp),
+            "quote_author": author,
+            "quote_message": str(info.get("text") or ""),
+        }
 
     def _reply_from_quote(
         self, chat: dict[str, Any], info: dict[str, Any] | None
@@ -578,6 +597,7 @@ class SignalModule(MessengerModule):
             "edit" not in self.capabilities or not message["out"]
             or not message["text"] or message.get("att")
             or message.get("expires", float("inf")) <= time.time()
+            or self._edit_quote_fields(message) is None
         ):
             return False, None
         account = self._actor_id(self.account or "")
@@ -971,7 +991,22 @@ class SignalModule(MessengerModule):
             "quote_author": author,
             "quote_message": str(quoted.get("text") or ""),
         }
-        return fields, {"id": quoted["sort"], "author": author}
+        return fields, {
+            "id": quoted["sort"], "author": author, "text": fields["quote_message"],
+        }
+
+    def _edit_quote_fields(self, message: dict[str, Any]) -> dict[str, Any] | None:
+        reply = message.get("reply")
+        if not reply:
+            return {}
+        if snapshot := message.get("edit_quote"):
+            return snapshot
+        # Older stored messages only have the display quote and the source ID.
+        try:
+            fields, _ = self._quote_fields(message["chat_id"], reply["id"])
+        except MessengerError:
+            return None
+        return fields
 
     async def _async_send(
         self,
@@ -1046,10 +1081,9 @@ class SignalModule(MessengerModule):
             allowed, deadline = self._editability(original)
             if not allowed or not edit_window_open(deadline):
                 raise MessageEditNotAllowed
-            quote = original.get("reply")
-            quote_fields, _ = (
-                self._quote_fields(chat_id, quote["id"]) if quote else ({}, None)
-            )
+            quote_fields = self._edit_quote_fields(original)
+            if quote_fields is None:
+                raise MessageEditNotAllowed
             result = await self._client.request(
                 "POST", "/v2/send",
                 json_body={

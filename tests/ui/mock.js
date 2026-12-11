@@ -31,6 +31,7 @@ const reactionCommands = [];
 const reactionPolls = [];
 const typingCommands = [];
 const editCommands = [];
+const searchQueries = [];
 const editMessages = [
   { id: 'foreign', text: 'Fremder Text', out: false },
   { id: 'expired', text: 'Alte eigene Nachricht', out: true, edit_allowed: true,
@@ -228,6 +229,7 @@ async function callWS(message) {
       }
       return { messages: reactionsEnabled ? [{ ...reactionMessage, module: message.module }] : [] };
     case 'chatassistant/messenger/search':
+      searchQueries.push(message.query);
       return { messages: editMessages.filter(({ text }) => text.includes(message.query)) };
     case 'chatassistant/messenger/edit':
       editCommands.push(message);
@@ -314,11 +316,13 @@ function emitReactions(counts, own = [], names = reactionMessage.reactions) {
   });
 }
 
-function emitEdit(id, text) {
+function emitEdit(id, text, { updateIndex = true, ...fields } = {}) {
   const edited_at = '2026-01-15T09:32:00Z';
-  Object.assign(editMessages.find((message) => message.id === id), { text, edited_at });
+  if (updateIndex) {
+    Object.assign(editMessages.find((message) => message.id === id), { text, edited_at, ...fields });
+  }
   subscriptions.get('chatassistant/messenger/subscribe')({
-    type: 'edited', module: 'telegram', chat_id: 'demo-chat', message_id: id, text, edited_at,
+    type: 'edited', module: 'telegram', chat_id: 'demo-chat', message_id: id, text, edited_at, ...fields,
   });
 }
 
@@ -343,6 +347,7 @@ window.uiMock = {
   typingCommands,
   editCommands,
   emitEdit,
+  searchQueries,
   emitActivity(event) {
     subscriptions.get('chatassistant/messenger/subscribe')({
       module: 'telegram', chat_id: 'demo-chat', ...event,

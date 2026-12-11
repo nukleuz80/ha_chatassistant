@@ -144,6 +144,7 @@ class MessengerMessage:
     reply: dict[str, Any] | None = None
     forwarded: bool | None = None
     edited_at: str | None = None
+    edit_updated_at: str | None = None
     edit_allowed: bool = False
     edit_until: int | None = None
     deleted: bool | None = None
@@ -193,6 +194,7 @@ class MessengerMessage:
         optional = {
             "forwarded": self.forwarded,
             "edited_at": self.edited_at,
+            "edit_updated_at": self.edit_updated_at,
             "edit_allowed": True if self.edit_allowed else None,
             "edit_until": self.edit_until if self.edit_allowed else None,
             "deleted": self.deleted,

@@ -752,6 +752,55 @@ test('Messenger-Suche aktualisiert sich nach einer Bearbeitung', async (t) => {
   await page.waitForSelector(inMessenger('.results .hit'), { hidden: true });
 });
 
+test('Messenger-Suche gleicht beide Trefferrichtungen bei verzögertem Index ab', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, 'edits');
+  await page.waitForSelector(inMessenger('.msg[data-id="foreign"]'), { visible: true });
+  await page.locator(inMessenger('.search-toggle')).click();
+  const input = inMessenger('.search-bar input');
+  await page.locator(input).fill('Fremder Text');
+  await page.keyboard.press('Enter');
+  const selector = inMessenger('.results .hit[data-message-id="foreign"]');
+  await page.waitForSelector(selector, { visible: true });
+  await page.evaluate(() => window.uiMock.emitEdit('foreign', 'Korrigiert', { updateIndex: false }));
+  await page.waitForFunction(() => window.uiMock.searchQueries.length >= 2);
+  assert.equal(await page.$(selector), null);
+
+  await page.locator(input).fill('Korrigiert');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.uiMock.searchQueries.length >= 3);
+  assert.equal(await page.$eval(`${selector} .hit-text`, (el) => el.textContent), 'Korrigiert');
+
+  await page.evaluate(() => window.uiMock.emitEdit('foreign', 'Fremder Text', {
+    updateIndex: false, edited_at: null, edit_updated_at: '2026-01-15T09:33:00Z',
+  }));
+  await page.waitForFunction(() => window.uiMock.searchQueries.length >= 4);
+  assert.equal(await page.$(selector), null);
+  await page.locator(input).fill('Fremder Text');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(selector, { visible: true });
+  assert.equal(await page.$(`${selector} .edited`), null);
+});
+
+test('Messenger-Livesuche erhält den Tastaturfokus oder setzt ihn ins Suchfeld', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, 'edits');
+  await page.locator(inMessenger('.search-toggle')).click();
+  const input = inMessenger('.search-bar input');
+  await page.locator(input).fill('Text');
+  await page.keyboard.press('Enter');
+  const selector = inMessenger('.results .hit[data-message-id="foreign"]');
+  const hit = await page.waitForSelector(selector, { visible: true });
+  await hit.focus();
+  await page.evaluate(() => window.uiMock.emitEdit('foreign', 'Geänderter Text', { updateIndex: false }));
+  await page.waitForFunction(() => window.uiMock.searchQueries.length >= 2);
+  assert.equal(await page.$eval(`${selector} .hit-text`, (el) => el.textContent), 'Geänderter Text');
+  assert.equal(await page.$eval(selector, (el) => el.getRootNode().activeElement === el), true);
+
+  await page.evaluate(() => window.uiMock.emitEdit('foreign', 'Korrektur', { updateIndex: false }));
+  await page.waitForFunction(() => window.uiMock.searchQueries.length >= 3);
+  assert.equal(await page.$(selector), null);
+  assert.equal(await page.$eval(input, (el) => el.getRootNode().activeElement === el), true);
+});
+
 for (const [size, viewport] of Object.entries(viewports)) {
   for (const theme of themes) {
     for (const [scene, run] of scenarios) {

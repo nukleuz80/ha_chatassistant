@@ -19487,20 +19487,46 @@ class ChatAssistantMessenger extends HTMLElement {
     const q = String(query || '').trim();
     if (!chat) return;
     if (q.length < 2) { this._toast(caT('Bitte mindestens 2 Zeichen eingeben.')); return; }
-    const search = { query: q, results: refresh ? this._search?.results : null };
+    const previous = refresh ? this._search : null;
+    const search = { query: q, indexResults: previous?.indexResults, results: previous?.results ?? null };
     this._search = search;
-    this._renderResults();
+    if (!refresh) this._renderResults();
     try {
       const res = await this._hass.callWS({ type: 'chatassistant/messenger/search', module: chat.module, chat_id: String(chat.id), query: q, limit: 50 });
       if (this._open !== chat || this._search !== search) return;
-      search.results = res.messages || [];
-      this._applyMessageEdits(search.results);
+      search.indexResults = res.messages || [];
+      this._updateSearchResults(search);
     } catch (err) {
       if (this._open !== chat || this._search !== search) return;
+      if (refresh && search.indexResults) return;
       search.results = [];
       search.error = (err && err.message) || caT('Fehler');
     }
     this._renderResults();
+  }
+
+  _updateSearchResults(search) {
+    const query = search.query.toLocaleLowerCase();
+    const matches = (m) => [m.text, m.sender, m.file?.name].some((value) =>
+      typeof value === 'string' && value.toLocaleLowerCase().includes(query));
+    const hits = new Map();
+    for (const hit of search.indexResults) {
+      const id = String(hit.id);
+      const edit = this._messageEdits.get(id);
+      const message = { ...hit };
+      if (edit && this._mergeMessageEdit(message, edit) && message.text !== hit.text && !matches(message)) continue;
+      hits.set(id, message);
+    }
+    const editedMessages = [...this._messageEdits.values()].flatMap((edit) => edit.message ? [edit.message] : []);
+    for (const candidate of [...this._messages, ...editedMessages, ...(search.results || [])]) {
+      const id = String(candidate.id);
+      const edit = this._messageEdits.get(id);
+      if (!edit || hits.has(id)) continue;
+      const message = { ...candidate };
+      if (this._mergeMessageEdit(message, edit) && matches(message)) hits.set(id, message);
+    }
+    const timestamp = (m) => (typeof m.ts === 'number' ? m.ts * 1000 : Date.parse(m.ts)) || 0;
+    search.results = [...hits.values()].sort((a, b) => timestamp(b) - timestamp(a) || this._msgSort(b) - this._msgSort(a)).slice(0, 50);
   }
 
   _renderResults() {
@@ -19511,13 +19537,24 @@ class ChatAssistantMessenger extends HTMLElement {
     box.hidden = !search;
     msgs.hidden = !!search;
     if (!search) return;
-    if (!search.results) { box.innerHTML = `<div class="hint">${caT('Suche läuft …')}</div>`; return; }
-    if (search.error) { box.innerHTML = `<div class="hint">${caT('Suche fehlgeschlagen: {0}', caEscape(search.error))}</div>`; return; }
-    if (!search.results.length) { box.innerHTML = `<div class="hint">${caT('Nichts gefunden für „{0}“.', caEscape(search.query))}</div>`; return; }
+    const focused = box.contains(root.activeElement) ? root.activeElement.closest('.hit[data-message-id]') : null;
+    const id = focused?.dataset.messageId;
+    box.innerHTML = this._searchResultsHtml(search);
+    if (id !== undefined) {
+      const target = box.querySelector(`.hit[data-message-id="${CSS.escape(id)}"]`)
+        || root.querySelector('.search-bar input');
+      target.focus({ preventScroll: true });
+    }
+  }
+
+  _searchResultsHtml(search) {
+    if (!search.results) return `<div class="hint">${caT('Suche läuft …')}</div>`;
+    if (search.error) return `<div class="hint">${caT('Suche fehlgeschlagen: {0}', caEscape(search.error))}</div>`;
+    if (!search.results.length) return `<div class="hint">${caT('Nichts gefunden für „{0}“.', caEscape(search.query))}</div>`;
     const isImported = !!(this._open && String(this._open.id || '').startsWith('import_'));
     const note = isImported ? `<div class="hint small">${caT('SQLite-Archiv: durchsucht den importierten Chatverlauf.')}</div>` : (this._open && this._open.module === 'whatsapp' ? `<div class="hint small">${caT('WhatsApp: durchsucht die letzten 1000 Nachrichten sowie gespeichertes SQLite-Archiv.')}</div>` : (this._open && this._open.module === 'signal' ? `<div class="hint small">${caT('Signal: durchsucht den hier gespeicherten Verlauf.')}</div>` : (this._open && this._open.module === 'matrix' ? `<div class="hint small">${caT('Matrix: Suche auf dem Server &amp; SQLite-Archiv; verschlüsselte Räume lassen sich nicht auf dem Server durchsuchen.')}</div>` : (this._open && this._open.module === 'discord' ? `<div class="hint small">${caT('Discord: durchsucht die letzten 1000 Nachrichten &amp; SQLite-Archiv.')}</div>` : ''))));
-    box.innerHTML = `<div class="hits-count">${caT('{0} Treffer', search.results.length)}</div>` + search.results.map((m, i) => `
-      <div class="hit" data-idx="${i}" role="button" tabindex="0">
+    return `<div class="hits-count">${caT('{0} Treffer', search.results.length)}</div>` + search.results.map((m, i) => `
+      <div class="hit" data-idx="${i}" data-message-id="${caEscape(String(m.id))}" role="button" tabindex="0">
         <div class="row"><span class="name">${caEscape(m.out ? 'Du' : (m.sender || this._open.name || ''))}</span><span class="time">${this._editedLabel(m)}${caEscape(caMsgTime(m.ts, true))}</span></div>
         <div class="hit-text">${caMsgHighlight(this._msgPreview(m), search.query)}</div>
       </div>`).join('') + note;
@@ -20607,9 +20644,10 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _mergeMessageEdit(m, event) {
-    if (m.edited_at && Date.parse(m.edited_at) > Date.parse(event.edited_at)) return false;
+    if (Date.parse(m.edit_updated_at || m.edited_at) > Date.parse(event.edit_updated_at || event.edited_at)) return false;
     m.text = event.text;
     m.edited_at = event.edited_at;
+    m.edit_updated_at = event.edit_updated_at;
     if ('link' in event) m.link = event.link;
     if ('links' in event) m.links = event.links;
     if ('edit_allowed' in event && !m.archived) m.edit_allowed = event.edit_allowed;
@@ -20629,7 +20667,8 @@ class ChatAssistantMessenger extends HTMLElement {
     let updated = null;
     if (this._isOpen(event.module, event.chat_id)) {
       const previous = this._messageEdits.get(id);
-      if (previous && Date.parse(previous.edited_at) > Date.parse(event.edited_at)) return;
+      if (previous && Date.parse(previous.edit_updated_at || previous.edited_at)
+        > Date.parse(event.edit_updated_at || event.edited_at)) return;
       this._messageEdits.delete(id);
       this._messageEdits.set(id, event);
       if (this._messageEdits.size > 200) {
@@ -20653,6 +20692,10 @@ class ChatAssistantMessenger extends HTMLElement {
       }
       if (this._search) {
         const search = this._search;
+        if (search.indexResults) {
+          this._updateSearchResults(search);
+          this._renderResults();
+        }
         clearTimeout(this._searchRefresh);
         this._searchRefresh = setTimeout(() => {
           if (this._search === search) this._runSearch(search.query, true);

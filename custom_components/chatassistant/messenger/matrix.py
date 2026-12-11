@@ -61,6 +61,7 @@ DEVICE_NAME = "Home Assistant (ChatAssistant)"
 SYNC_TIMEOUT_MS = 30000
 SEARCH_SCAN = 1000
 EVENT_CACHE = 2000
+EDIT_HISTORY_LIMIT = 20
 MESSAGE_TYPES = ["m.room.message", "m.room.encrypted", "m.sticker"]
 ENCRYPTED_TEXT = "🔒 Verschlüsselte Nachricht – in ChatAssistant nicht lesbar"
 INVITE_TEXT = "📩 Einladung – Öffnen nimmt sie an"
@@ -106,9 +107,6 @@ def _filter(timeline_limit: int) -> str:
 
 INITIAL_FILTER = _filter(1)
 LIVE_FILTER = _filter(30)
-HISTORY_FILTER = json.dumps(
-    {"types": MESSAGE_TYPES, "lazy_load_members": True}, separators=(",", ":")
-)
 TIMELINE_FILTER = json.dumps(
     {"types": [*MESSAGE_TYPES, "m.reaction", "m.room.redaction"], "lazy_load_members": True},
     separators=(",", ":"),
@@ -174,6 +172,18 @@ def _edit_target(event: Any) -> str | None:
 
 def _edit_order(event: dict[str, Any]) -> tuple[int, str]:
     return int(event.get("origin_server_ts") or 0), str(event.get("event_id") or "")
+
+
+def _edit_redaction(event: Any) -> tuple[str | None, int]:
+    if not isinstance(event, dict):
+        return None, 0
+    if event.get("type") == "m.room.redaction":
+        target = (event.get("content") or {}).get("redacts") or event.get("redacts")
+        return target, _edit_order(event)[0]
+    cause = (event.get("unsigned") or {}).get("redacted_because")
+    if event.get("type") == "m.room.message" and isinstance(cause, dict):
+        return event.get("event_id"), _edit_order(cause)[0]
+    return None, 0
 
 
 def _media_kind(event: dict[str, Any]) -> str | None:
@@ -429,7 +439,11 @@ class MatrixModule(MessengerModule):
         self._rooms: dict[str, _Room] = {}
         self._direct: dict[str, list[str]] = {}
         self._events: OrderedDict[str, dict[str, Any]] = OrderedDict()
-        self._edits: OrderedDict[tuple[str, str, str], dict[str, Any]] = OrderedDict()
+        self._edits: OrderedDict[
+            tuple[str, str, str], dict[str, dict[str, Any]]
+        ] = OrderedDict()
+        self._redacted_edits: OrderedDict[tuple[str, str], None] = OrderedDict()
+        self._edit_restorations: OrderedDict[tuple[str, str], int] = OrderedDict()
         self._reaction_events: OrderedDict[str, tuple[str, str, str, str] | None] = (
             OrderedDict()
         )
@@ -489,7 +503,7 @@ class MatrixModule(MessengerModule):
                     timeout=SYNC_TIMEOUT_MS / 1000 + 30 if self._since else 120,
                 )
                 initial = self._since is None
-                if self._hub.archive.enabled:
+                if not initial or self._hub.archive.enabled:
                     await self._fetch_edit_targets(data)
                 self._since = str(data.get("next_batch") or self._since or "")
                 self._apply_sync(data, emit=not initial)
@@ -664,24 +678,72 @@ class MatrixModule(MessengerModule):
     def _apply_edits(self, room_id: str, events: list[Any]) -> set[str]:
         changed: set[str] = set()
         for event in events:
-            target = _edit_target(event)
-            if not isinstance(target, str) or not event.get("sender"):
-                continue
-            if event.get("room_id", room_id) != room_id:
-                continue
-            original = self._events.get(target)
-            if original and original.get("sender") != event["sender"]:
-                continue
-            key = room_id, target, event["sender"]
-            previous = self._edits.get(key)
-            if previous is not None and _edit_order(previous) >= _edit_order(event):
-                continue
-            self._edits[key] = event
-            self._edits.move_to_end(key)
-            if len(self._edits) > EVENT_CACHE:
-                self._edits.popitem(last=False)
-            changed.add(target)
+            if target := self._cache_edit(room_id, event):
+                changed.add(target)
+        for event in events:
+            redacted, stamp = _edit_redaction(event)
+            if isinstance(redacted, str) and (
+                target := self._redact_edit(room_id, redacted, stamp)
+            ):
+                changed.add(target)
         return changed
+
+    def _cache_edit(self, room_id: str, event: Any) -> str | None:
+        target = _edit_target(event)
+        if not isinstance(target, str):
+            return None
+        edit_id = event.get("event_id")
+        sender = event.get("sender")
+        if (
+            not isinstance(edit_id, str) or not sender
+            or event.get("room_id", room_id) != room_id
+            or (room_id, edit_id) in self._redacted_edits
+        ):
+            return None
+        original = self._events.get(target)
+        if original and original.get("sender") != sender:
+            return None
+        key = room_id, target, sender
+        revisions = self._edits.setdefault(key, {})
+        if edit_id in revisions:
+            return None
+        revisions[edit_id] = event
+        if len(revisions) > EDIT_HISTORY_LIMIT:
+            oldest = min(
+                revisions, key=lambda candidate: _edit_order(revisions[candidate])
+            )
+            del revisions[oldest]
+        self._edits.move_to_end(key)
+        if len(self._edits) > EVENT_CACHE:
+            self._edits.popitem(last=False)
+        return target
+
+    def _edit_key(self, room_id: str, edit_id: str) -> tuple[str, str, str] | None:
+        return next(
+            (key for key, revisions in self._edits.items()
+             if key[0] == room_id and edit_id in revisions),
+            None,
+        )
+
+    def _redact_edit(self, room_id: str, edit_id: str, stamp: int) -> str | None:
+        redaction = room_id, edit_id
+        self._redacted_edits[redaction] = None
+        self._redacted_edits.move_to_end(redaction)
+        if len(self._redacted_edits) > EVENT_CACHE:
+            self._redacted_edits.popitem(last=False)
+        key = self._edit_key(room_id, edit_id)
+        if key is None:
+            return None
+        revisions = self._edits[key]
+        removed = revisions.pop(edit_id)
+        target = room_id, key[1]
+        self._edit_restorations[target] = max(
+            self._edit_restorations.get(target, 0), stamp, _edit_order(removed)[0] + 1,
+        )
+        self._edit_restorations.move_to_end(target)
+        if len(self._edit_restorations) > EVENT_CACHE:
+            self._edit_restorations.popitem(last=False)
+        return key[1]
 
     def _replacement(
         self, event: dict[str, Any], room_id: str
@@ -695,12 +757,14 @@ class MatrixModule(MessengerModule):
         sender = event.get("sender")
         if not target or not sender:
             return None
-        cached = self._edits.get((room_id, target, sender))
+        revisions = self._edits.get((room_id, target, sender), {})
+        cached = max(revisions.values(), key=_edit_order, default=None)
         relations = (event.get("unsigned") or {}).get("m.relations") or {}
         bundled = relations.get("m.replace")
         if (
             _edit_target(bundled) == target and bundled.get("sender") == sender
             and bundled.get("room_id", room_id) == room_id
+            and (room_id, bundled.get("event_id")) not in self._redacted_edits
             and (cached is None or _edit_order(bundled) > _edit_order(cached))
         ):
             return bundled
@@ -708,13 +772,15 @@ class MatrixModule(MessengerModule):
 
     def _emit_edit(self, room_id: str, target: str) -> None:
         original = self._events.get(target)
-        if original is None:
+        if original is None or _is_edit_or_redacted(original):
             return
+        self._remember(original, room_id)
         message = self._message(original, room_id)
-        if message.edited_at is not None:
+        if message.edited_at is not None or message.edit_updated_at is not None:
             self._hub.emit_edit(
                 KEY, room_id, target, message.text, message.edited_at,
-                edit_allowed=message.edit_allowed,
+                edit_updated_at=message.edit_updated_at,
+                edit_allowed=message.edit_allowed, message=message.to_dict(),
             )
 
     def _apply_reactions(self, room_id: str, events: list[Any]) -> set[str]:
@@ -828,11 +894,18 @@ class MatrixModule(MessengerModule):
                     {"type": "read", "module": KEY, "chat_id": room_id, "ids": ids, "outbox": True}
                 )
 
-    def _remember(self, event: dict[str, Any], room_id: str) -> None:
+    def _remember(
+        self, event: dict[str, Any], room_id: str, *, index_bundle: bool = True
+    ) -> None:
         event_id = event.get("event_id")
         if not event_id:
             return
         self._events[str(event_id)] = {**event, "room_id": room_id}
+        if index_bundle:
+            relations = (event.get("unsigned") or {}).get("m.relations") or {}
+            bundled = relations.get("m.replace")
+            if _edit_target(bundled) == event_id:
+                self._cache_edit(room_id, bundled)
         self._events.move_to_end(str(event_id))
         while len(self._events) > EVENT_CACHE:
             self._events.popitem(last=False)
@@ -935,6 +1008,8 @@ class MatrixModule(MessengerModule):
                 ),
             }
         event_id = str(event.get("event_id") or "")
+        edit_stamp = _edit_order(replacement)[0] if replacement else 0
+        restoration = self._edit_restorations.get((room_id, event_id))
         return MessengerMessage(
             module=KEY,
             chat_id=room_id,
@@ -944,7 +1019,8 @@ class MatrixModule(MessengerModule):
             out=out,
             sender="" if out else self._sender_name(room, sender),
             media=single_message_media(kind, _file_info(effective, kind)),
-            edited_at=_iso(replacement["origin_server_ts"]) if replacement else None,
+            edited_at=_iso(edit_stamp) if replacement else None,
+            edit_updated_at=_iso(max(restoration, edit_stamp)) if restoration else None,
             edit_allowed=bool(
                 out and self.user_id and room and not room.encrypted and not room.invite
                 and event.get("type") == "m.room.message"
@@ -1000,7 +1076,9 @@ class MatrixModule(MessengerModule):
 
         await asyncio.gather(*(self._fetch_event(room_id, e) for e in missing[:10]))
 
-    async def _fetch_event(self, room_id: str, event_id: str) -> None:
+    async def _fetch_event(
+        self, room_id: str, event_id: str, *, index_bundle: bool = True
+    ) -> None:
         try:
             event = await self._client.request(
                 "GET",
@@ -1014,7 +1092,7 @@ class MatrixModule(MessengerModule):
             isinstance(event, dict) and event.get("event_id") == event_id
             and event.get("room_id", room_id) == room_id
         ):
-            self._remember(event, room_id)
+            self._remember(event, room_id, index_bundle=index_bundle)
 
     async def _fetch_edit_targets(self, sync: dict[str, Any]) -> None:
         missing: dict[tuple[str, str], None] = {}
@@ -1027,7 +1105,19 @@ class MatrixModule(MessengerModule):
                 target = _edit_target(event)
                 if target and target not in existing and target not in self._events:
                     missing[room_id, target] = None
-        await asyncio.gather(*(self._fetch_event(*key) for key in list(missing)[:10]))
+                redacted, _ = _edit_redaction(event)
+                if (
+                    isinstance(redacted, str)
+                    and (key := self._edit_key(room_id, redacted))
+                    and key[1] not in existing
+                ):
+                    missing[room_id, key[1]] = None
+        targets = list(missing)
+        for offset in range(0, len(targets), 10):
+            await asyncio.gather(*(
+                self._fetch_event(*key, index_bundle=False)
+                for key in targets[offset:offset + 10]
+            ))
 
     def _usable(self, events: list[Any]) -> list[dict[str, Any]]:
         return [
@@ -1305,7 +1395,9 @@ class MatrixModule(MessengerModule):
         hits = {}
         for event in events:
             message = self._message(event, chat_id)
-            if not message.edited_at or text_matches(message.text, query):
+            if (not message.edited_at and not message.edit_updated_at) or text_matches(
+                message.text, query
+            ):
                 hits[message.id] = message
         # A recently edited message can be visible before the search index catches up.
         for room, target, _ in self._edits:
@@ -1313,7 +1405,9 @@ class MatrixModule(MessengerModule):
             if room != chat_id or target in hits or event is None:
                 continue
             message = self._message(event, chat_id)
-            if message.edited_at and text_matches(message.text, query):
+            if (message.edited_at or message.edit_updated_at) and text_matches(
+                message.text, query
+            ):
                 hits[target] = message
         ordered = sorted(hits.values(), key=lambda message: message.sort, reverse=True)
         return [message.to_dict() for message in ordered[:limit]]
@@ -1324,7 +1418,9 @@ class MatrixModule(MessengerModule):
         found: list[dict[str, Any]] = []
         scanned = 0
         while scanned < SEARCH_SCAN and len(found) < limit:
-            params: dict[str, Any] = {"dir": "b", "limit": 100, "filter": HISTORY_FILTER}
+            params: dict[str, Any] = {
+                "dir": "b", "limit": 100, "filter": TIMELINE_FILTER,
+            }
             if token:
                 params["from"] = token
             data = await self._client.request("GET", base, params=params, timeout=60)

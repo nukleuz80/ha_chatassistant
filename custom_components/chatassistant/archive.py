@@ -168,9 +168,9 @@ class MessageArchive:
         self._hass = hass
         self._path = Path(hass.config.path(".storage", ARCHIVE_DB_NAME))
         self._lock = threading.RLock()
-        self._pending_edits: OrderedDict[tuple[str, str, str], tuple[str, str]] = (
-            OrderedDict()
-        )
+        self._pending_edits: OrderedDict[
+            tuple[str, str, str], tuple[str, str | None, str]
+        ] = OrderedDict()
         self.enabled = False
         self.retention_days = 0
 
@@ -200,6 +200,7 @@ class MessageArchive:
                 file_name TEXT DEFAULT '',
                 sort_key INTEGER NOT NULL DEFAULT 0,
                 edited_at TEXT,
+                edit_updated_at TEXT,
                 UNIQUE(module, chat_id, msg_id)
             )
             """
@@ -207,6 +208,8 @@ class MessageArchive:
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(messages)")}
         if "edited_at" not in columns:
             conn.execute("ALTER TABLE messages ADD COLUMN edited_at TEXT")
+        if "edit_updated_at" not in columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN edit_updated_at TEXT")
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_arch_chat_ts ON messages(module, chat_id, ts DESC, pk DESC)"
         )
@@ -226,6 +229,7 @@ class MessageArchive:
             "sender": row["sender"] or "",
             "text": row["text"] or "",
             "edited_at": row["edited_at"],
+            "edit_updated_at": row["edit_updated_at"],
             "media": row["media"] or None,
             "read": True,
             "sort": int(row["sort_key"] or ts),
@@ -250,20 +254,21 @@ class MessageArchive:
                 ts = int(message_timestamp(m.get("ts")))
                 text = str(m.get("text") or "")
                 edited_at = m.get("edited_at")
+                updated_at = m.get("edit_updated_at") or edited_at
                 key = mod, cid, mid
                 pending = self._pending_edits.get(key)
                 if (
                     pending
-                    and message_timestamp(pending[1]) >= message_timestamp(edited_at)
+                    and message_timestamp(pending[2]) >= message_timestamp(updated_at)
                 ):
-                    text, edited_at = pending
+                    text, edited_at, updated_at = pending
                 file_info = m.get("file") if isinstance(m.get("file"), dict) else {}
                 cur = conn.execute(
                     """
                     INSERT OR IGNORE INTO messages
                     (module, chat_id, chat_name, msg_id, ts, out, sender, text,
-                     media, file_name, sort_key, edited_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     media, file_name, sort_key, edited_at, edit_updated_at)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
                         mod,
@@ -278,50 +283,57 @@ class MessageArchive:
                         str(file_info.get("name") or "")[:200],
                         int(m.get("sort") or ts),
                         edited_at,
+                        updated_at,
                     ),
                 )
                 inserted += cur.rowcount
-                if not cur.rowcount and edited_at:
-                    self._update_edit(conn, key, text, edited_at)
+                if not cur.rowcount and updated_at:
+                    self._update_edit(conn, key, text, edited_at, updated_at)
             return inserted
 
     @staticmethod
     def _update_edit(
-        conn: sqlite3.Connection, key: tuple[str, str, str], text: str, edited_at: str
+        conn: sqlite3.Connection, key: tuple[str, str, str], text: str,
+        edited_at: str | None, updated_at: str,
     ) -> int:
         return conn.execute(
             """
-            UPDATE messages SET text = ?, edited_at = ?
+            UPDATE messages SET text = ?, edited_at = ?, edit_updated_at = ?
             WHERE module = ? AND chat_id = ? AND msg_id = ?
-              AND (edited_at IS NULL OR julianday(edited_at) <= julianday(?))
+              AND (COALESCE(edit_updated_at, edited_at) IS NULL
+                   OR julianday(COALESCE(edit_updated_at, edited_at)) <= julianday(?))
             """,
-            (text, edited_at, *key, edited_at),
+            (text, edited_at, updated_at, *key, updated_at),
         ).rowcount
 
     def _edit_sync(
-        self, key: tuple[str, str, str], text: str, edited_at: str
+        self, key: tuple[str, str, str], text: str,
+        edited_at: str | None, updated_at: str,
     ) -> None:
         with self._lock, self._connect() as conn:
-            if self._update_edit(conn, key, text, edited_at):
+            if self._update_edit(conn, key, text, edited_at, updated_at):
                 return
             # The edit can arrive before an in-flight history or message insert.
             previous = self._pending_edits.get(key)
             if (
                 previous is None
-                or message_timestamp(previous[1]) < message_timestamp(edited_at)
+                or message_timestamp(previous[2]) <= message_timestamp(updated_at)
             ):
-                self._pending_edits[key] = (text, edited_at)
+                self._pending_edits[key] = (text, edited_at, updated_at)
                 self._pending_edits.move_to_end(key)
                 if len(self._pending_edits) > 2000:
                     self._pending_edits.popitem(last=False)
 
     async def async_edit(
-        self, module: str, chat_id: str, message_id: str, text: str, edited_at: str
+        self, module: str, chat_id: str, message_id: str,
+        text: str, edited_at: str | None, edit_updated_at: str | None = None,
     ) -> None:
         """Refresh an archived message without inserting a second message."""
-        await self._hass.async_add_executor_job(
-            self._edit_sync, (module, chat_id, message_id), text, edited_at
-        )
+        if updated_at := edit_updated_at or edited_at:
+            await self._hass.async_add_executor_job(
+                self._edit_sync,
+                (module, chat_id, message_id), text, edited_at, updated_at,
+            )
 
     async def async_record(self, message: dict[str, Any], chat_name: str = "") -> int:
         """Persist a single message dict into SQLite."""

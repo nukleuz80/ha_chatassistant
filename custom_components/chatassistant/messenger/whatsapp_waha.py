@@ -795,14 +795,32 @@ class WahaWhatsAppModule(MessengerModule):
         message = self._message(original, chat_id)
         if not message.edit_allowed or not edit_window_open(message.edit_until):
             raise MessageEditNotAllowed
+        key = chat_id, parts[0], parts[2]
+        previous = self._edits.get(key)
         result = await self._client.request("PUT", path, json_body={"text": text})
-        edited_at = (
-            self._edit_timestamp(result, result.get("_data"))
-            if isinstance(result, dict)
-            else 0
-        )
-        self._apply_edit(
-            (chat_id, parts[0], parts[2]), message_id, text, edited_at or time()
+        observed = self._edits.get(key)
+        if observed != previous and observed is not None and observed[1] == text:
+            return
+        if not self._confirms_edit(result, message_id, text):
+            # Some engines return no message. WEBJS can also return null on refusal.
+            result = await self._client.request(
+                "GET", path, params={"downloadMedia": "false"}
+            )
+            observed = self._edits.get(key)
+            if observed != previous and observed is not None and observed[1] == text:
+                return
+            if message.text == text or not self._confirms_edit(
+                result, message_id, text
+            ):
+                raise MessageEditNotAllowed
+        edited_at = self._edit_timestamp(result, result.get("_data"))
+        self._apply_edit(key, message_id, text, edited_at or time())
+
+    @staticmethod
+    def _confirms_edit(result: Any, message_id: str, text: str) -> bool:
+        return (
+            isinstance(result, dict) and result.get("id") == message_id
+            and result.get("body") == text
         )
 
     async def async_send_typing(self, chat_id: str) -> None:

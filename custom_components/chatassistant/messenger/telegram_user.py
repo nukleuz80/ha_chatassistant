@@ -400,13 +400,14 @@ class TelegramUserModule(MessengerModule):
     def _message(
         self, msg: Any, chat_id: str, quoted: Any = None,
         reaction_peers: dict[int, Any] | None = None,
+        *, channel: Any = None,
     ) -> MessengerMessage:
         read_max = self._read_outbox.get(chat_id, 0)
         text = msg.message or ""
         if msg.action is not None and not text:
             text = "ℹ️"
         edited_at = getattr(msg, "edit_date", None)
-        edit_allowed, deadline = self._editability(msg, chat_id)
+        edit_allowed, deadline = self._editability(msg, chat_id, channel)
         return MessengerMessage(
             module=KEY,
             chat_id=chat_id,
@@ -431,7 +432,9 @@ class TelegramUserModule(MessengerModule):
             ),
         )
 
-    def _editability(self, msg: Any, chat_id: str) -> tuple[bool, int | None]:
+    def _editability(
+        self, msg: Any, chat_id: str, channel: Any = None
+    ) -> tuple[bool, int | None]:
         if (
             not msg.out or not msg.message or msg.action is not None
             or getattr(msg, "fwd_from", None) or getattr(msg, "via_bot_id", None)
@@ -439,7 +442,43 @@ class TelegramUserModule(MessengerModule):
             return False, None
         if self._user_id is not None and chat_id == str(self._user_id):
             return True, None
+        channel = channel or getattr(msg, "chat", None)
+        if channel is not None and not getattr(channel, "min", False):
+            creator = getattr(channel, "creator", False)
+            admin = getattr(channel, "admin_rights", None)
+            if getattr(channel, "broadcast", False):
+                if creator or getattr(admin, "edit_messages", False):
+                    return True, None
+                if not getattr(admin, "post_messages", False):
+                    return False, None
+            if getattr(channel, "megagroup", False):
+                default = getattr(channel, "default_banned_rights", None)
+                personal = getattr(channel, "banned_rights", None)
+                members_can_pin = (
+                    not getattr(channel, "left", False)
+                    and not getattr(default, "pin_messages", False)
+                    and not getattr(personal, "pin_messages", False)
+                )
+                if creator or getattr(admin, "pin_messages", False) or members_can_pin:
+                    return True, None
         return True, int((msg.date.timestamp() + self._edit_window) * 1000)
+
+    async def _edit_channel(self, entity: Any, messages: list[Any]) -> Any:
+        """Resolve full channel permissions once if the message entities are partial."""
+        for msg in messages:
+            if msg is None or not msg.out or not getattr(msg, "is_channel", False):
+                continue
+            chat = getattr(msg, "chat", None)
+            if chat is not None and not getattr(chat, "min", False):
+                return chat
+            try:
+                return await self._require_client().get_entity(entity)
+            except Exception as err:  # noqa: BLE001 - MTProto error types vary
+                _LOGGER.debug(
+                    "Could not read Telegram channel rights (%s)", type(err).__name__
+                )
+            break
+        return None
 
     @staticmethod
     def _reaction_state(
@@ -557,8 +596,12 @@ class TelegramUserModule(MessengerModule):
     ) -> list[dict[str, Any]]:
         quoted = await self._quoted(entity, messages)
         reaction_peers = await self._reaction_peers(messages)
+        channel = await self._edit_channel(entity, messages)
         return [
-            self._message(m, chat_id, quoted.get(_reply_id(m) or 0), reaction_peers).to_dict()
+            self._message(
+                m, chat_id, quoted.get(_reply_id(m) or 0), reaction_peers,
+                channel=channel,
+            ).to_dict()
             for m in messages
         ]
 
@@ -698,18 +741,20 @@ class TelegramUserModule(MessengerModule):
         original = await client.get_messages(entity, ids=msg_id)
         if original is None:
             raise MessageEditNotAllowed
-        allowed, deadline = self._editability(original, chat_id)
+        channel = await self._edit_channel(entity, [original])
+        allowed, deadline = self._editability(original, chat_id, channel)
         if not allowed or not edit_window_open(deadline):
             raise MessageEditNotAllowed
         msg = await client.edit_message(entity, msg_id, text, parse_mode=None)
-        self._emit_edit(msg, chat_id)
+        self._emit_edit(msg, chat_id, channel)
 
-    def _emit_edit(self, msg: Any, chat_id: str) -> None:
+    def _emit_edit(self, msg: Any, chat_id: str, channel: Any = None) -> None:
         edited_at = _iso(getattr(msg, "edit_date", None))
         if edited_at is not None:
+            message = self._message(msg, chat_id, channel=channel)
             self._hub.emit_edit(
-                KEY, chat_id, msg.id, msg.message or "", edited_at,
-                link=_link_preview(msg), links=_text_links(msg),
+                KEY, chat_id, msg.id, message.text, edited_at,
+                link=message.link, links=message.links, message=message.to_dict(),
             )
 
     async def _on_edit(self, event: Any) -> None:
@@ -889,7 +934,8 @@ class TelegramUserModule(MessengerModule):
                     "last_ts": _iso(msg.date),
                 },
                 "message": self._message(
-                    msg, chat_id, quoted, getattr(event, "_entities", None)
+                    msg, chat_id, quoted, getattr(event, "_entities", None),
+                    channel=chat,
                 ).to_dict(),
             }
         )
