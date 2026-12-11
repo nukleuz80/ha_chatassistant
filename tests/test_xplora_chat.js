@@ -1,0 +1,154 @@
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const { XploraChatController } = require('../custom_components/chatassistant/cards/xplora-chat.js');
+
+const first = 'sensor.first_watch_message';
+const second = 'sensor.second_watch_message';
+const now = 1_780_000_000_000;
+const threadList = [
+  { entity_id: first, name: 'First watch' },
+  { entity_id: second, name: 'Second watch' },
+];
+
+function message(id, text, { timestamp = now, outgoing = false } = {}) {
+  return { id, text, timestamp_ms: timestamp, outgoing };
+}
+
+function chat(handler, onChange = () => {}) {
+  return new XploraChatController(async ({ type, ...data }) => {
+    return handler(type.split('/').at(-1), data);
+  }, onChange, () => now);
+}
+
+test('opens the preferred watch, shows its cache, then refreshes', async () => {
+  const calls = [];
+  const cached = message('cached', 'Earlier');
+  const reply = message('reply', 'New reply');
+  const rendered = [];
+  const controller = chat((action, data) => {
+    calls.push({ action, ...data });
+    if (action === 'threads') return { threads: threadList };
+    return { messages: data.refresh ? [cached, reply] : [cached] };
+  }, () => rendered.push(controller.room?.messages));
+
+  await controller.open(second);
+  assert.deepEqual(calls, [
+    { action: 'threads' },
+    { action: 'messages', entity_id: second },
+    { action: 'messages', entity_id: second, refresh: true },
+  ]);
+  assert.ok(rendered.some((messages) => messages?.length === 1));
+  assert.deepEqual(controller.room.messages, [cached, reply]);
+});
+
+test('shows no selected room without an available watch and can retry discovery', async () => {
+  let unavailable = true;
+  const controller = chat((action) => {
+    assert.equal(action, 'threads');
+    if (unavailable) throw new Error('Unavailable');
+    return { threads: [] };
+  });
+
+  await controller.open();
+  assert.equal(controller.discoveryError, true);
+  assert.equal(controller.room, undefined);
+
+  unavailable = false;
+  await controller.open();
+  assert.equal(controller.discoveryError, false);
+  assert.equal(controller.selected, '');
+  assert.equal(controller.room, undefined);
+});
+
+test('keeps an outgoing draft on error and an accepted message pending until it appears', async () => {
+  let sendFails = true;
+  let refreshFails = false;
+  let outgoing = [];
+  const previous = message('old', 'Hello', { outgoing: true });
+  const commands = [];
+  const controller = chat((action, data) => {
+    commands.push({ action, ...data });
+    if (action === 'threads') return { threads: threadList };
+    if (action === 'send') {
+      if (sendFails) throw new Error('No response');
+      return { submitted: true };
+    }
+    if (refreshFails) throw new Error('No messages');
+    return { messages: [previous, ...outgoing] };
+  });
+
+  await controller.open();
+  controller.setDraft('  Hello  ');
+  await controller.send();
+  assert.equal(controller.room.draft, '  Hello  ');
+  assert.equal(controller.room.sendError, true);
+
+  sendFails = false;
+  refreshFails = true;
+  await controller.send();
+  assert.equal(controller.room.draft, '');
+  assert.equal(controller.room.sendError, false);
+  assert.equal(controller.room.refreshError, true);
+  assert.deepEqual(controller.room.pending.map((pending) => pending.text), ['Hello']);
+  assert.deepEqual(commands.at(-2), { action: 'send', entity_id: first, text: 'Hello' });
+
+  refreshFails = false;
+  await controller.refresh();
+  assert.equal(controller.room.pending.length, 1, 'older identical text does not confirm the send');
+  outgoing = [message('new', 'Hello', { outgoing: true })];
+  await controller.refresh();
+  assert.equal(controller.room.refreshError, false);
+  assert.equal(controller.room.pending.length, 0);
+});
+
+test('one echo only confirms one of two identical outgoing texts', async () => {
+  let messages = [];
+  const controller = chat((action) => {
+    if (action === 'threads') return { threads: threadList };
+    if (action === 'send') return { submitted: true };
+    return { messages };
+  });
+  await controller.open();
+  for (let count = 0; count < 2; count++) {
+    controller.setDraft('Again');
+    await controller.send();
+  }
+  assert.equal(controller.room.pending.length, 2);
+  messages = [message('one', 'Again', { outgoing: true })];
+  await controller.refresh();
+  assert.equal(controller.room.pending.length, 1);
+  await controller.refresh();
+  assert.equal(controller.room.pending.length, 1);
+  messages = [...messages, message('two', 'Again', { outgoing: true })];
+  await controller.refresh();
+  assert.equal(controller.room.pending.length, 0);
+});
+
+test('keeps the active watch and its draft when another watch refresh finishes late', async () => {
+  let completeFirst;
+  let firstRefreshes = 0;
+  const controller = chat((action, data) => {
+    if (action === 'threads') return { threads: threadList };
+    if (data.entity_id === first && data.refresh) {
+      firstRefreshes++;
+      return new Promise((resolve) => { completeFirst = resolve; });
+    }
+    return { messages: data.entity_id === second ? [message('second', 'Second watch reply')] : [] };
+  });
+
+  const opening = controller.open();
+  await new Promise(setImmediate);
+  assert.equal(controller.room.refreshing, true);
+  await controller.refresh();
+  assert.equal(firstRefreshes, 1, 'duplicate refresh is ignored');
+  controller.setDraft('First watch draft');
+
+  await controller.select(second);
+  controller.setDraft('Second watch draft');
+  completeFirst({ messages: [message('first', 'First watch reply')] });
+  await opening;
+  assert.equal(controller.selected, second);
+  assert.equal(controller.room.draft, 'Second watch draft');
+  assert.equal(controller.room.messages[0].id, 'second');
+  assert.equal(controller.rooms.get(first).draft, 'First watch draft');
+});
