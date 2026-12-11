@@ -13,7 +13,7 @@ import json
 import sys
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 from aiohttp import web
 from aiohttp.test_utils import TestServer
@@ -26,9 +26,13 @@ from custom_components.chatassistant.messenger.base import (
     MessageMedia,
     MessengerMessage,
     MessengerModule,
+    MessengerPresence,
     ReactionState,
 )
-from custom_components.chatassistant.messenger.discord import DiscordModule
+from custom_components.chatassistant.messenger.discord import (
+    PRESENCE_INTENT,
+    DiscordModule,
+)
 from custom_components.chatassistant.messenger.matrix import MatrixModule
 from custom_components.chatassistant.messenger.signal_cli import SignalModule
 from custom_components.chatassistant.messenger.telegram_user import TelegramUserModule
@@ -45,11 +49,47 @@ NOW = 1764680000
 @pytest.mark.parametrize(
     ("module", "expected"),
     [
-        (DiscordModule, {"media_send", "reactions", "voice_send"}),
-        (MatrixModule, {"media_send", "reactions", "read_receipts", "voice_send"}),
-        (SignalModule, {"media_send", "reactions", "read_receipts", "voice_send"}),
-        (TelegramUserModule, {"media_send", "reactions", "read_receipts", "voice_send"}),
-        (WahaWhatsAppModule, {"media_send", "reactions", "read_receipts", "voice_send"}),
+        (
+            DiscordModule,
+            {"media_send", "presence", "reactions", "typing", "voice_send"},
+        ),
+        (
+            MatrixModule,
+            {
+                "media_send",
+                "presence",
+                "reactions",
+                "read_receipts",
+                "typing",
+                "voice_send",
+            },
+        ),
+        (
+            SignalModule,
+            {"media_send", "reactions", "read_receipts", "typing", "voice_send"},
+        ),
+        (
+            TelegramUserModule,
+            {
+                "media_send",
+                "presence",
+                "reactions",
+                "read_receipts",
+                "typing",
+                "voice_send",
+            },
+        ),
+        (
+            WahaWhatsAppModule,
+            {
+                "media_send",
+                "presence",
+                "reactions",
+                "read_receipts",
+                "typing",
+                "voice_send",
+            },
+        ),
     ],
 )
 def test_module_capabilities(
@@ -620,6 +660,313 @@ async def test_reaction_reads_require_admin(
     gateway.assert_awaited_once_with("123", *arguments.values())
 
 
+def _activity(hub: MessengerHub, module: str, chat_id: str) -> dict[str, Any]:
+    chat = {"module": module, "id": chat_id, "kind": "user"}
+    hub.enrich_chat_activity(chat)
+    return chat
+
+
+async def test_typing_expiry_and_concurrent_actors(hass: HomeAssistant) -> None:
+    hub = MessengerHub(hass)
+    with patch(
+        "custom_components.chatassistant.messenger.time", return_value=NOW
+    ) as clock:
+        hub.emit_typing("signal", "group", {"one": True, "two": True})
+        hub.emit_typing("signal", "group", {"one": False})
+        assert _activity(hub, "signal", "group")["typing_until"] == (NOW + 8) * 1000
+        assert "typing_until" not in _activity(hub, "matrix", "group")
+        clock.return_value += 6
+        hub.emit_typing("signal", "group", {"three": True})
+        clock.return_value += 3
+        hub.emit_typing("signal", "group", {"three": False})
+        assert "typing_until" not in _activity(hub, "signal", "group")
+        hub.emit_typing("signal", "group", {"one": True})
+        clock.return_value += 8
+        assert "typing_until" not in _activity(hub, "signal", "group")
+
+
+async def test_typing_requires_admin_and_opt_in(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_read_only_access_token: str,
+) -> None:
+    assert await async_setup_component(hass, "websocket_api", {})
+    hub = MessengerHub(hass)
+    await hub.async_start({})
+    module = Mock(spec=WahaWhatsAppModule)
+    module.key = "whatsapp"
+    module.status = STATUS_CONNECTED
+    module.capabilities = frozenset({"typing"})
+    hub.modules[module.key] = module
+    hass.data["chatassistant"] = {"messenger_hub": hub}
+    async_setup_messenger_websocket(hass)
+    admin = await hass_ws_client(hass)
+    guest = await hass_ws_client(hass, hass_read_only_access_token)
+    request = {
+        "id": 1,
+        "type": "chatassistant/messenger/typing",
+        "module": module.key,
+        "chat_id": "example@c.us",
+    }
+    await guest.send_json({"id": 1, "type": "chatassistant/messenger/subscribe"})
+    assert (await guest.receive_json())["error"]["code"] == "unauthorized"
+    await admin.send_json(request)
+    assert (await admin.receive_json())["result"] == {"sent": False}
+    module.async_send_typing.assert_not_awaited()
+
+    await hub.async_stop()
+    await hub.async_start({"messenger_send_typing": True})
+    hub.modules[module.key] = module
+    await guest.send_json({**request, "id": 2})
+    assert (await guest.receive_json())["error"]["code"] == "unauthorized"
+    module.async_send_typing.assert_not_awaited()
+    with patch(
+        "custom_components.chatassistant.messenger.monotonic", return_value=100
+    ) as clock:
+        await admin.send_json({**request, "id": 2})
+        assert (await admin.receive_json())["result"] == {"sent": True}
+        await admin.send_json({**request, "id": 3})
+        assert (await admin.receive_json())["result"] == {"sent": False}
+        module.async_send_typing.assert_awaited_once_with(request["chat_id"])
+        clock.return_value += 4
+        await admin.send_json({**request, "id": 4})
+        assert (await admin.receive_json())["result"] == {"sent": True}
+        module.capabilities = frozenset()
+        clock.return_value += 4
+        await admin.send_json({**request, "id": 5})
+        assert (await admin.receive_json())["result"] == {"sent": False}
+    assert module.async_send_typing.await_count == 2
+
+
+async def test_waha_typing_and_presence(hass: HomeAssistant) -> None:
+    hub = MessengerHub(hass)
+    module = WahaWhatsAppModule(hass, hub, "http://example.org", "", "default")
+    module.status = STATUS_CONNECTED
+    chat = "contact@lid"
+    payload = {
+        "id": chat,
+        "presences": [{"participant": chat, "lastKnownPresence": "online"}],
+    }
+    event = {"event": "presence.update", "session": "default", "payload": payload}
+    await module._handle_event(event)
+    assert (
+        _activity(hub, module.key, chat)["presence"]
+        == MessengerPresence(True).to_dict()
+    )
+    payload["presences"][0]["lastKnownPresence"] = "typing"
+    await module._handle_event(event)
+    assert "typing_until" in _activity(hub, module.key, chat)
+    payload["presences"][0].update(lastKnownPresence="offline", lastSeen=NOW)
+    await module._handle_event(event)
+    snapshot = _activity(hub, module.key, chat)
+    assert "typing_until" not in snapshot
+    assert (
+        snapshot["presence"]
+        == MessengerPresence(
+            False, datetime.fromtimestamp(NOW, UTC).isoformat()
+        ).to_dict()
+    )
+    with patch.object(module._client, "request", new_callable=AsyncMock) as gateway:
+        await module.async_send_typing(chat)
+        gateway.assert_awaited_once_with(
+            "POST",
+            "/api/default/presence",
+            json_body={"chatId": chat, "presence": "typing"},
+        )
+
+
+async def test_signal_typing(hass: HomeAssistant) -> None:
+    hub = MessengerHub(hass)
+    module = SignalModule(hass, hub, "http://example.org", "")
+    module.status = STATUS_CONNECTED
+    module.account = "+12025550101"
+    typing = {"action": "STARTED", "groupId": "ZGVtbw=="}
+    envelope = {"sourceUuid": "contact", "typingMessage": typing}
+    await module._handle({"envelope": envelope})
+    chat = "g:64656d6f"
+    assert "typing_until" in _activity(hub, module.key, chat)
+    typing["action"] = "STOPPED"
+    await module._handle({"envelope": envelope})
+    assert "typing_until" not in _activity(hub, module.key, chat)
+    await module._handle(
+        {
+            "envelope": {
+                **envelope,
+                "sourceNumber": module.account,
+                "typingMessage": {**typing, "action": "STARTED"},
+            }
+        }
+    )
+    assert "typing_until" not in _activity(hub, module.key, chat)
+    assert module._chats == {}
+    with patch.object(module._client, "request", new_callable=AsyncMock) as gateway:
+        await module.async_send_typing("n:12025550102")
+        gateway.assert_awaited_once_with(
+            "PUT",
+            "/v1/typing-indicator/+12025550101",
+            json_body={"recipient": "+12025550102"},
+        )
+
+
+async def test_telegram_typing_and_presence(hass: HomeAssistant) -> None:
+    hub = MessengerHub(hass)
+    module = TelegramUserModule(hass, hub, 1, "hash", "session")
+    module.status = STATUS_CONNECTED
+    module._user_id = 1
+    client = AsyncMock()
+    client.get_input_entity.return_value = "peer"
+    module._client = client
+    contexts = (
+        "UpdateUserStatus",
+        "UserStatusOnline",
+        "UserStatusOffline",
+        "UpdateUserTyping",
+        "UpdateChatUserTyping",
+        "UpdateChannelUserTyping",
+        "SendMessageTypingAction",
+    )
+    types = SimpleNamespace(
+        **{name: type(name, (SimpleNamespace,), {}) for name in contexts}
+    )
+    types.PeerChat = lambda chat: -chat
+    utils = SimpleNamespace(get_peer_id=lambda peer: peer)
+    send = Mock(side_effect=SimpleNamespace)
+    tl = SimpleNamespace(
+        types=types,
+        functions=SimpleNamespace(messages=SimpleNamespace(SetTypingRequest=send)),
+    )
+    with patch.dict(
+        sys.modules, {"telethon": SimpleNamespace(utils=utils), "telethon.tl": tl}
+    ):
+        started = types.SendMessageTypingAction()
+        await module._on_activity(
+            types.UpdateChatUserTyping(chat_id=8, from_id=2, action=started)
+        )
+        assert "typing_until" in _activity(hub, module.key, "-8")
+        await module._on_activity(types.UpdateUserTyping(user_id=1, action=started))
+        assert "typing_until" not in _activity(hub, module.key, "1")
+        await module._on_activity(
+            types.UpdateUserStatus(user_id=2, status=types.UserStatusOnline())
+        )
+        assert _activity(hub, module.key, "2")["presence"]["online"]
+        stamp = datetime.fromtimestamp(NOW, UTC)
+        await module._on_activity(
+            types.UpdateUserStatus(
+                user_id=2,
+                status=types.UserStatusOffline(was_online=stamp),
+            )
+        )
+        assert (
+            _activity(hub, module.key, "2")["presence"]["last_seen"]
+            == stamp.isoformat()
+        )
+        await module._on_activity(types.UpdateUserStatus(user_id=2, status=None))
+        assert _activity(hub, module.key, "2")["presence"] is None
+        await module.async_send_typing("2")
+        assert send.call_args.kwargs["peer"] == "peer"
+        assert isinstance(
+            send.call_args.kwargs["action"], types.SendMessageTypingAction
+        )
+        client.assert_awaited_once()
+
+
+async def test_discord_typing_and_presence(hass: HomeAssistant) -> None:
+    hub = MessengerHub(hass)
+    module = DiscordModule(hass, hub, {"token": "test", "bot_id": "1"})
+    module.status = STATUS_CONNECTED
+    chat = "123456789012345"
+    module._add_channel({"id": chat, "type": 1, "recipients": [{"id": "2"}]})
+    module._dispatch("TYPING_START", {"channel_id": chat, "user_id": "1"})
+    assert "typing_until" not in _activity(hub, module.key, chat)
+    module._dispatch("TYPING_START", {"channel_id": chat, "user_id": "2"})
+    assert "typing_until" in _activity(hub, module.key, chat)
+    module._dispatch(
+        "PRESENCE_UPDATE", {"guild_id": "3", "user": {"id": "2"}, "status": "online"}
+    )
+    assert _activity(hub, module.key, chat)["presence"]["online"]
+    module._dispatch("GUILD_DELETE", {"id": "3"})
+    assert _activity(hub, module.key, chat)["presence"] is None
+    with patch.object(module._client, "request", new_callable=AsyncMock) as gateway:
+        await module.async_send_typing(chat)
+        gateway.assert_awaited_once_with("POST", f"/channels/{chat}/typing")
+
+
+async def test_discord_connects_without_privileged_presence(
+    hass: HomeAssistant,
+) -> None:
+    module = DiscordModule(hass, MessengerHub(hass), {"token": "test"})
+    assert module._hello_answer()["d"]["intents"] & PRESENCE_INTENT
+    gateway = MagicMock(close_code=4014)
+    assert await module._session(gateway) is None
+    assert not module._hello_answer()["d"]["intents"] & PRESENCE_INTENT
+    assert await module._session(gateway) == "intents_disallowed"
+
+
+async def test_matrix_typing_and_presence(hass: HomeAssistant) -> None:
+    hub = MessengerHub(hass)
+    user, peer = "@self:example.org", "@peer:example.org"
+    room = "!direct:example.org"
+    module = MatrixModule(
+        hass,
+        hub,
+        {
+            "homeserver": "http://example.org",
+            "access_token": "test",
+            "user_id": user,
+        },
+    )
+    module.status = STATUS_CONNECTED
+    typing = {"type": "m.typing", "content": {"user_ids": [user, peer]}}
+    module._apply_sync(
+        {
+            "rooms": {
+                "join": {
+                    room: {
+                        "summary": {"m.heroes": [peer], "m.joined_member_count": 2},
+                        "ephemeral": {"events": [typing]},
+                    }
+                }
+            },
+            "presence": {
+                "events": [
+                    {
+                        "type": "m.presence",
+                        "sender": peer,
+                        "content": {"presence": "offline", "last_active_ago": 3600000},
+                    }
+                ]
+            },
+        },
+        emit=False,
+    )
+    snapshot = _activity(hub, module.key, room)
+    assert "typing_until" in snapshot
+    assert not snapshot["presence"]["online"]
+    assert snapshot["presence"]["last_seen"]
+    typing["content"]["user_ids"] = [user]
+    module._apply_sync(
+        {
+            "rooms": {
+                "join": {
+                    room: {
+                        "ephemeral": {"events": [typing]},
+                    }
+                }
+            }
+        },
+        emit=True,
+    )
+    assert "typing_until" not in _activity(hub, module.key, room)
+    with patch.object(module._client, "request", new_callable=AsyncMock) as gateway:
+        await module.async_send_typing(room)
+        gateway.assert_awaited_once_with(
+            "PUT",
+            "/_matrix/client/v3/rooms/%21direct%3Aexample.org"
+            "/typing/%40self%3Aexample.org",
+            json_body={"typing": True, "timeout": 8000},
+        )
+
+
 def _waha_app(log: list[Any], sockets: list[web.WebSocketResponse]) -> web.Application:
     async def session(request: web.Request) -> web.Response:
         return web.json_response({"name": "default", "status": "WORKING"})
@@ -743,8 +1090,11 @@ async def test_whatsapp_and_signal(hass: HomeAssistant, hass_ws_client: Any) -> 
         modules = {m["key"]: m for m in (await ws.receive_json())["result"]}
         assert modules["whatsapp"]["status"] == "connected", modules
         assert modules["signal"]["status"] == "connected", modules
-        expected_capabilities = ["media_send", "reactions", "read_receipts", "voice_send"]
-        assert modules["whatsapp"]["capabilities"] == expected_capabilities
+        expected_capabilities = [
+            "media_send", "reactions", "read_receipts", "typing", "voice_send",
+        ]
+        whatsapp_capabilities = sorted([*expected_capabilities, "presence"])
+        assert modules["whatsapp"]["capabilities"] == whatsapp_capabilities
         assert modules["signal"]["capabilities"] == expected_capabilities
         assert ("ws", {"session": "default", "x-api-key": "geheim"}) == (
             waha_log[0][0],
@@ -756,7 +1106,7 @@ async def test_whatsapp_and_signal(hass: HomeAssistant, hass_ws_client: Any) -> 
         assert chats["errors"] == {}, chats
         assert chats["capabilities"] == {
             "signal": expected_capabilities,
-            "whatsapp": expected_capabilities,
+            "whatsapp": whatsapp_capabilities,
         }
         by_id = {c["id"]: c for c in chats["chats"]}
         assert by_id["4915112345678@c.us"]["name"] == "Oma"
@@ -765,6 +1115,31 @@ async def test_whatsapp_and_signal(hass: HomeAssistant, hass_ws_client: Any) -> 
 
         await ws.send_json({"id": 3, "type": "chatassistant/messenger/subscribe"})
         assert (await ws.receive_json())["success"]
+
+        chat_id = "4915112345678@c.us"
+        for state in ("online", "typing"):
+            await waha_ws[0].send_json(
+                {
+                    "event": "presence.update",
+                    "session": "default",
+                    "payload": {
+                        "id": chat_id,
+                        "presences": [
+                            {"participant": chat_id, "lastKnownPresence": state}
+                        ],
+                    },
+                }
+            )
+        presence = (await asyncio.wait_for(ws.receive_json(), 5))["event"]
+        typing = (await asyncio.wait_for(ws.receive_json(), 5))["event"]
+        assert presence == {
+            "type": "presence",
+            "module": "whatsapp",
+            "chat_id": chat_id,
+            "presence": {"online": True, "last_seen": None},
+        }
+        assert typing["chat_id"] == chat_id and typing["type"] == "typing"
+        assert typing["typing_until"] > 0
 
         # incoming messages from both gateways reach the card
         await waha_ws[0].send_str(json.dumps({"event": "message.any", "payload": {

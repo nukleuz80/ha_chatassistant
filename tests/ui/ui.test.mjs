@@ -116,7 +116,7 @@ async function openMock(page, theme, viewport, scene) {
   const sceneQuery = {
     kameras: '&cameras', 'tuerklingel-dock': '&doorbell',
     messenger: '&messengers', reactions: '&messengers&reactions',
-    'reaction-poll': '&messengers&reaction_poll',
+    'reaction-poll': '&messengers&reaction_poll', activity: '&messengers&activity',
   };
   await page.goto(`${origin}/?theme=${theme}${sceneQuery[scene] || ''}`);
   await waitForStart(page);
@@ -553,6 +553,46 @@ test('Tastatur navigiert, aktiviert und verlässt das Reaktionsmenü', async (t)
 
 for (const [size, viewport] of Object.entries(viewports)) {
   for (const theme of themes) {
+    test(`Messenger-Tipp-Anzeige und Präsenz / ${size} / ${theme}`, async (t) => {
+      const page = await openMessengerChat(t, 'telegram', theme, viewport, 'activity');
+      const head = await page.waitForSelector(inMessenger('.chat-head [role="status"]'));
+      const input = await page.waitForSelector(inMessenger('textarea'), { visible: true });
+      assert.equal(await head.evaluate((el) => el.textContent), 'Online');
+      await input.type('Lokal');
+      assert.deepEqual(await page.evaluate(() => window.uiMock.typingCommands), []);
+      await page.evaluate(() => {
+        window.uiMock.enableTyping();
+        window.uiMock.emitActivity({ type: 'typing', module: 'discord', typing_until: Date.now() + 9000 });
+      });
+      assert.equal(await head.evaluate((el) => el.textContent), 'Online');
+      await page.evaluate(() => window.uiMock.emitActivity({
+        type: 'typing', typing_until: Date.now() + 9000,
+      }));
+      assert.equal(await head.evaluate((el) => el.textContent), 'Schreibt … · Online');
+      assert.equal(await page.$eval(inMessenger('.chat[data-module="telegram"] .preview.typing'),
+        (el) => !el.hidden && el.textContent === 'Schreibt …'), true);
+      assert.equal(await input.evaluate((el) => el.value), 'Lokal');
+      await input.type('er Entwurf');
+      assert.deepEqual(await page.evaluate(() => window.uiMock.typingCommands), [{
+        type: 'chatassistant/messenger/typing', module: 'telegram', chat_id: 'demo-chat',
+      }]);
+
+      await page.evaluate(() => {
+        window.uiMock.emitActivity({ type: 'typing', typing_until: Date.now() + 150 });
+        window.uiMock.emitActivity({
+          type: 'presence', presence: { online: false, last_seen: '2026-01-15T09:30:00Z' },
+        });
+      });
+      await page.waitForFunction(() => {
+        const card = document.querySelector('chatassistant-card').shadowRoot;
+        const head = card.querySelector('chatassistant-messenger').shadowRoot.querySelector('.chat-head .sub');
+        return head.textContent.startsWith('Zuletzt online: ');
+      });
+      assert.equal(await page.$eval(inMessenger('.chat[data-module="telegram"] .preview:not(.typing)'),
+        (el) => !el.hidden && el.textContent === 'Demo-Vorschau'), true);
+      assert.equal(await input.evaluate((el) => el.getRootNode().activeElement === el), true);
+    });
+
     test(`Messenger-Reaktionen / ${size} / ${theme}`, async (t) => {
       const page = await openMessengerChat(t, 'whatsapp', theme, viewport, 'reactions');
       const message = await page.waitForSelector(inMessenger('.msg[data-id]'), { visible: true });

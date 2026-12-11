@@ -24,6 +24,7 @@ from .base import (
     MessengerError,
     MessengerMessage,
     MessengerModule,
+    MessengerPresence,
     OutgoingMedia,
     ReactionState,
     reaction_emoji,
@@ -88,6 +89,16 @@ def _new_client(session: str, api_id: int, api_hash: str) -> Any:
 
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
+
+
+def _presence(status: Any) -> MessengerPresence | None:
+    from telethon.tl import types
+
+    if isinstance(status, types.UserStatusOnline):
+        return MessengerPresence(True)
+    if isinstance(status, types.UserStatusOffline):
+        return MessengerPresence(False, _iso(status.was_online))
+    return None
 
 
 IMAGE_MIMES = ("image/jpeg", "image/png", "image/webp")
@@ -262,7 +273,9 @@ class TelegramUserModule(MessengerModule):
 
     key = KEY
     name = "Telegram"
-    capabilities = frozenset({"media_send", "reactions", "read_receipts", "voice_send"})
+    capabilities = frozenset(
+        {"media_send", "presence", "reactions", "read_receipts", "typing", "voice_send"}
+    )
 
     def __init__(
         self,
@@ -281,6 +294,7 @@ class TelegramUserModule(MessengerModule):
         self._session = session
         self._client: Any = None
         self._read_outbox: dict[str, int] = {}
+        self._user_id: int | None = None
 
     async def async_start(self) -> None:
         """Connect with the saved session and listen for messages."""
@@ -292,7 +306,7 @@ class TelegramUserModule(MessengerModule):
             return
         await async_import_telethon(self.hass)
         from telethon import events
-        from telethon.tl.types import UpdateMessageReactions
+        from telethon.tl import types
 
         self._client = _new_client(self._session, self._api_id, self._api_hash)
         await self._client.connect()
@@ -307,7 +321,15 @@ class TelegramUserModule(MessengerModule):
         self._client.add_event_handler(self._on_read, events.MessageRead())
         self._client.add_event_handler(self._on_read_inbox, events.MessageRead(inbox=True))
         self._client.add_event_handler(
-            self._on_reactions, events.Raw(types=UpdateMessageReactions)
+            self._on_reactions, events.Raw(types=types.UpdateMessageReactions)
+        )
+        self._user_id = (await self._client.get_me()).id
+        self._client.add_event_handler(
+            self._on_activity,
+            events.Raw(types=(
+                types.UpdateUserTyping, types.UpdateChatUserTyping,
+                types.UpdateChannelUserTyping, types.UpdateUserStatus,
+            )),
         )
         # Fill the entity cache so chats can be addressed by id
         await self._client.get_dialogs(limit=100)
@@ -419,6 +441,33 @@ class TelegramUserModule(MessengerModule):
             or ReactionState(),
         )
 
+    async def _on_activity(self, update: Any) -> None:
+        from telethon import utils
+        from telethon.tl import types
+
+        if isinstance(update, types.UpdateUserStatus):
+            if update.user_id != self._user_id:
+                self._hub.emit_presence(
+                    KEY, str(update.user_id), _presence(update.status)
+                )
+            return
+        if isinstance(update, types.UpdateUserTyping):
+            actor = chat = update.user_id
+        else:
+            actor = utils.get_peer_id(update.from_id)
+            peer = (
+                types.PeerChat(update.chat_id)
+                if isinstance(update, types.UpdateChatUserTyping)
+                else types.PeerChannel(update.channel_id)
+            )
+            chat = utils.get_peer_id(peer)
+        if actor != self._user_id:
+            self._hub.emit_typing(
+                KEY, str(chat),
+                {str(actor): isinstance(update.action, types.SendMessageTypingAction)},
+                timeout=6,
+            )
+
     async def async_poll_reactions(
         self, chat_id: str, message_ids: list[int]
     ) -> dict[int, ReactionState]:
@@ -511,6 +560,8 @@ class TelegramUserModule(MessengerModule):
             self._read_outbox[chat_id] = dialog.dialog.read_outbox_max_id or 0
             mute_until = getattr(dialog.dialog.notify_settings, "mute_until", None)
             last = dialog.message
+            presence = _presence(getattr(dialog.entity, "status", None))
+            activity = {"presence": presence.to_dict()} if presence is not None else {}
             chats.append(
                 {
                     "module": KEY,
@@ -523,6 +574,7 @@ class TelegramUserModule(MessengerModule):
                     "kind": _chat_kind(dialog.entity),
                     "pinned": bool(dialog.pinned),
                     "muted": bool(mute_until and mute_until > now),
+                    **activity,
                 }
             )
         return chats
@@ -595,6 +647,15 @@ class TelegramUserModule(MessengerModule):
         entity = await self._entity(chat_id)
         msg = await client.send_message(entity, text, reply_to=self._reply_int(reply_to))
         return (await self._dicts(entity, [msg], chat_id))[0]
+
+    async def async_send_typing(self, chat_id: str) -> None:
+        """Send a single MTProto typing action."""
+        from telethon.tl import functions, types
+
+        client = self._require_client()
+        await client(functions.messages.SetTypingRequest(
+            peer=await self._entity(chat_id), action=types.SendMessageTypingAction()
+        ))
 
     async def async_react(
         self, chat_id: str, message_id: str, emoji: str, *, remove: bool

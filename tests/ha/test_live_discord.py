@@ -154,7 +154,8 @@ async def test_discord(hass: HomeAssistant, hass_ws_client: Any, hass_storage: d
             entry = await _setup(hass, hass_storage, "tok")
             ws = await hass_ws_client()
             assert await _status(ws, "connected", 100) == "connected"
-            assert state["identify"]["op"] == 2 and state["identify"]["d"]["intents"] == dc.INTENTS
+            assert state["identify"]["op"] == 2
+            assert state["identify"]["d"]["intents"] == dc.INTENTS | dc.PRESENCE_INTENT
 
             await ws.send_json({"id": 201, "type": "chatassistant/messenger/chats"})
             res = await _result(ws)

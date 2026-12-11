@@ -27,6 +27,7 @@ from .base import (
     MessengerError,
     MessengerMessage,
     MessengerModule,
+    MessengerPresence,
     OutgoingMedia,
     ReactionState,
     reaction_emoji,
@@ -41,7 +42,13 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 KEY = "whatsapp"
-EVENTS = ("session.status", "message.any", "message.ack", "message.reaction")
+EVENTS = (
+    "session.status",
+    "message.any",
+    "message.ack",
+    "message.reaction",
+    "presence.update",
+)
 REACTION_CACHE = 2000
 ACK_READ = 3
 SEARCH_SCAN = 1000
@@ -231,7 +238,9 @@ class WahaWhatsAppModule(MessengerModule):
 
     key = KEY
     name = "WhatsApp"
-    capabilities = frozenset({"media_send", "reactions", "read_receipts", "voice_send"})
+    capabilities = frozenset(
+        {"media_send", "presence", "reactions", "read_receipts", "typing", "voice_send"}
+    )
 
     def __init__(
         self,
@@ -248,6 +257,7 @@ class WahaWhatsAppModule(MessengerModule):
         self._client = WahaClient(hass, url, api_key)
         self._session = session
         self._names: dict[str, str] = {}
+        self._own_jids: set[str] = set()
         self._reactions: OrderedDict[str, dict[str, _WahaReaction]] = OrderedDict()
         self._reaction_revision = 0
         self._task: asyncio.Task[None] | None = None
@@ -307,6 +317,12 @@ class WahaWhatsAppModule(MessengerModule):
             await self._client.request("POST", f"/api/sessions/{self._s}/{action}")
             info = await self._client.request("GET", f"/api/sessions/{self._s}")
             status = info.get("status") if isinstance(info, dict) else None
+        me = info.get("me") if isinstance(info, dict) else None
+        if isinstance(me, dict):
+            self._own_jids = {
+                _reactor_id(jid) for key in ("id", "lid")
+                if isinstance(jid := me.get(key), str) and jid
+            }
         self._set_status(status)
 
     async def _run(self) -> None:
@@ -350,6 +366,9 @@ class WahaWhatsAppModule(MessengerModule):
         payload = event.get("payload") or {}
         if name == "session.status":
             self._set_status(payload.get("status"))
+        elif name == "presence.update":
+            if event.get("session", self._session) == self._session:
+                self._handle_presence(payload)
         elif name == "message.reaction":
             reaction = payload.get("reaction") or {}
             message_id = str(reaction.get("messageId") or "")
@@ -401,6 +420,32 @@ class WahaWhatsAppModule(MessengerModule):
                         "outbox": True,
                     }
                 )
+
+    def _handle_presence(self, payload: dict[str, Any]) -> None:
+        chat_id = str(payload.get("id") or "")
+        if _skip_chat(chat_id) or _chat_kind(chat_id) == "channel":
+            return
+        direct = _chat_kind(chat_id) == "user"
+        actors = {}
+        for item in payload.get("presences") or []:
+            if not isinstance(item, dict):
+                continue
+            participant = _reactor_id(str(item.get("participant") or ""))
+            status = item.get("lastKnownPresence")
+            if not participant or participant in self._own_jids or item.get("fromMe"):
+                continue
+            if status in ("typing", "recording", "paused", "online", "offline"):
+                actors[participant] = status == "typing"
+            if direct and status in ("online", "offline"):
+                stamp = item.get("lastSeen")
+                last_seen = (
+                    _iso(stamp) if type(stamp) is int and stamp > 0 else None
+                )
+                self._hub.emit_presence(
+                    KEY, chat_id, MessengerPresence(status == "online", last_seen)
+                )
+        if actors:
+            self._hub.emit_typing(KEY, chat_id, actors)
 
     def _message(
         self,
@@ -592,6 +637,16 @@ class WahaWhatsAppModule(MessengerModule):
             body["reply_to"] = reply_to
         result = await self._client.request("POST", "/api/sendText", json_body=body)
         return self._sent(result, chat_id, text, reply_to)
+
+    async def async_send_typing(self, chat_id: str) -> None:
+        """Send a WAHA chat presence update for typing."""
+        self._require_connected()
+        if _skip_chat(chat_id) or _chat_kind(chat_id) == "channel":
+            raise MessengerError
+        await self._client.request(
+            "POST", f"/api/{self._s}/presence",
+            json_body={"chatId": chat_id, "presence": "typing"},
+        )
 
     async def async_send_media(
         self,

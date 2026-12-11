@@ -70,6 +70,7 @@ from .const import (
     CONF_MATRIX_USER,
     CONF_MESSAGE_STATS_ENABLED,
     CONF_MESSENGER_READ_RECEIPTS,
+    CONF_MESSENGER_SEND_TYPING,
     CONF_MSG_DISCORD_ENABLED,
     CONF_MSG_MATRIX_ENABLED,
     CONF_MSG_SIGNAL_ENABLED,
@@ -1445,6 +1446,9 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                     CONF_MESSENGER_READ_RECEIPTS: bool(
                         user_input[CONF_MESSENGER_READ_RECEIPTS]
                     ),
+                    CONF_MESSENGER_SEND_TYPING: bool(
+                        user_input[CONF_MESSENGER_SEND_TYPING]
+                    ),
                     CONF_ARCHIVE_ENABLED: bool(user_input[CONF_ARCHIVE_ENABLED]),
                     CONF_ARCHIVE_RETENTION_DAYS: int(
                         user_input[CONF_ARCHIVE_RETENTION_DAYS]
@@ -1522,6 +1526,10 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                 vol.Required(
                     CONF_MESSENGER_READ_RECEIPTS,
                     default=bool(current.get(CONF_MESSENGER_READ_RECEIPTS, False)),
+                ): bool,
+                vol.Required(
+                    CONF_MESSENGER_SEND_TYPING,
+                    default=bool(current.get(CONF_MESSENGER_SEND_TYPING, False)),
                 ): bool,
                 vol.Required(
                     CONF_ARCHIVE_ENABLED,

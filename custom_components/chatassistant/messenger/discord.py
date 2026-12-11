@@ -16,6 +16,7 @@ import json
 import logging
 import random
 import re
+import time
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlparse
 
@@ -39,6 +40,7 @@ from .base import (
     MessengerError,
     MessengerMessage,
     MessengerModule,
+    MessengerPresence,
     OutgoingMedia,
     ReactionState,
     reaction_emoji,
@@ -53,8 +55,9 @@ _LOGGER = logging.getLogger(__name__)
 
 KEY = "discord"
 API = "https://discord.com/api/v10"
-# Guilds, guild messages, direct messages, message content
-INTENTS = 1 | 512 | 1024 | 4096 | 8192 | 32768
+# Guilds, messages, reactions, typing and message content
+INTENTS = 1 | 512 | 1024 | 2048 | 4096 | 8192 | 16384 | 32768
+PRESENCE_INTENT = 1 << 8
 DISCORD_EPOCH = 1420070400000
 MAX_TEXT = 2000
 UPLOAD_MAX = 10 * 1024 * 1024
@@ -245,6 +248,7 @@ class _Channel:
     unread: int = 0
     last: dict[str, Any] | None = None
     recipients: list[str] = field(default_factory=list)
+    peer_id: str = ""
 
 
 class DiscordModule(MessengerModule):
@@ -253,7 +257,9 @@ class DiscordModule(MessengerModule):
     key = KEY
     name = "Discord"
     # Discord sends the card's recordings as audio attachments.
-    capabilities = frozenset({"media_send", "reactions", "voice_send"})
+    capabilities = frozenset(
+        {"media_send", "presence", "reactions", "typing", "voice_send"}
+    )
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, session: dict[str, Any]) -> None:
         """Initialize the module."""
@@ -263,6 +269,7 @@ class DiscordModule(MessengerModule):
         self._client = DiscordClient(hass, str(session["token"]))
         self.bot_id = str(session.get("bot_id") or "")
         self._channels: dict[str, _Channel] = {}
+        self._dm_channels: dict[str, str] = {}
         self._guilds: dict[str, str] = {}
         self._messages: OrderedDict[str, dict[str, Any]] = OrderedDict()
         self._task: asyncio.Task[None] | None = None
@@ -271,6 +278,8 @@ class DiscordModule(MessengerModule):
         self._session_id: str | None = None
         self._resume_url: str | None = None
         self._acked = True
+        self._presence_intent = True
+        self._presences: OrderedDict[str, tuple[str, MessengerPresence]] = OrderedDict()
 
     @property
     def can_new_chat(self) -> bool:
@@ -379,6 +388,11 @@ class DiscordModule(MessengerModule):
             if heartbeat is not None:
                 heartbeat.cancel()
         code = getattr(ws, "close_code", None)
+        if code == 4014 and self._presence_intent:
+            # Bots without the privileged presence intent still receive typing.
+            self._presence_intent = False
+            self._session_id = self._resume_url = self._seq = None
+            return None
         if code in FATAL_CLOSE:
             return FATAL_CLOSE[code]
         if code in (4007, 4009):  # bad sequence or session timed out
@@ -393,7 +407,7 @@ class DiscordModule(MessengerModule):
             "op": 2,
             "d": {
                 "token": self._client.token,
-                "intents": INTENTS,
+                "intents": INTENTS | (PRESENCE_INTENT if self._presence_intent else 0),
                 "properties": {"os": "linux", "browser": "ChatAssistant", "device": "ChatAssistant"},
             },
         }
@@ -413,6 +427,9 @@ class DiscordModule(MessengerModule):
 
     def _dispatch(self, kind: str, data: dict[str, Any]) -> None:
         if kind == "READY":
+            for user in self._presences:
+                self._emit_presence(user, None)
+            self._presences.clear()
             self._session_id = data.get("session_id")
             resume = data.get("resume_gateway_url")
             self._resume_url = str(resume).rstrip("/") if resume else None
@@ -428,19 +445,38 @@ class DiscordModule(MessengerModule):
             self._guilds[gid] = str(data.get("name") or "Server")
             for channel in data.get("channels") or []:
                 self._add_channel({**channel, "guild_id": gid})
+            for presence in data.get("presences") or []:
+                self._on_presence(presence, gid)
             self._chats_changed()
         elif kind == "GUILD_DELETE":
             gid = str(data.get("id") or "")
             self._guilds.pop(gid, None)
             for cid in [c for c, ch in self._channels.items() if ch.guild == gid]:
                 self._channels.pop(cid, None)
+            for user, (guild, _) in list(self._presences.items()):
+                if guild == gid:
+                    del self._presences[user]
+                    self._emit_presence(user, None)
             self._chats_changed()
         elif kind in ("CHANNEL_CREATE", "CHANNEL_UPDATE"):
             self._add_channel(data)
         elif kind == "CHANNEL_DELETE":
-            self._channels.pop(str(data.get("id") or ""), None)
+            channel = self._channels.pop(str(data.get("id") or ""), None)
+            if channel and channel.peer_id:
+                self._dm_channels.pop(channel.peer_id, None)
         elif kind == "MESSAGE_CREATE":
             self._on_message(data)
+        elif kind == "TYPING_START":
+            chat_id = str(data.get("channel_id") or "")
+            actor = str(data.get("user_id") or "")
+            stamp = data.get("timestamp")
+            if (
+                chat_id in self._channels and actor and actor != self.bot_id
+                and (not isinstance(stamp, int) or stamp > time.time() - 10)
+            ):
+                self._hub.emit_typing(KEY, chat_id, {actor: True}, timeout=10)
+        elif kind == "PRESENCE_UPDATE":
+            self._on_presence(data, str(data.get("guild_id") or ""))
         elif kind in (
             "MESSAGE_REACTION_ADD", "MESSAGE_REACTION_REMOVE",
             "MESSAGE_REACTION_REMOVE_ALL", "MESSAGE_REACTION_REMOVE_EMOJI",
@@ -449,6 +485,25 @@ class DiscordModule(MessengerModule):
             message_id = str(data.get("message_id") or "")
             if chat_id in self._channels and SNOWFLAKE_RE.fullmatch(message_id):
                 self._hub.emit_reactions(KEY, chat_id, message_id)
+
+    def _on_presence(self, data: dict[str, Any], guild: str) -> None:
+        user = str((data.get("user") or {}).get("id") or "")
+        status = data.get("status")
+        if (
+            not user or user == self.bot_id
+            or status not in ("online", "idle", "dnd", "offline")
+        ):
+            return
+        presence = MessengerPresence(status != "offline")
+        self._presences[user] = (guild, presence)
+        self._presences.move_to_end(user)
+        if len(self._presences) > MESSAGE_CACHE:
+            self._presences.popitem(last=False)
+        self._emit_presence(user, presence)
+
+    def _emit_presence(self, user: str, presence: MessengerPresence | None) -> None:
+        if chat_id := self._dm_channels.get(user):
+            self._hub.emit_presence(KEY, chat_id, presence)
 
     def _chats_changed(self) -> None:
         """A server came or went: the card reloads its chat list."""
@@ -467,15 +522,23 @@ class DiscordModule(MessengerModule):
             entry = existing or _Channel(name=name, kind="group", guild=gid)
             entry.name, entry.guild = name, gid
         elif ctype in DM_TYPES:
+            recipients = [
+                r for r in channel.get("recipients") or [] if isinstance(r, dict)
+            ]
             people = [
                 str(r.get("global_name") or r.get("username") or "?")
-                for r in channel.get("recipients") or []
-                if isinstance(r, dict)
+                for r in recipients
             ]
             name = str(channel.get("name") or ", ".join(people) or "Direktnachricht")
             entry = existing or _Channel(name=name, kind="user" if ctype == 1 else "group")
             entry.name = name
             entry.recipients = people
+            if ctype == 1 and len(recipients) == 1:
+                peer = str(recipients[0].get("id") or "")
+                if peer and peer != self.bot_id:
+                    self._dm_channels.pop(entry.peer_id, None)
+                    entry.peer_id = peer
+                    self._dm_channels[peer] = cid
         else:
             return None
         last = channel.get("last_message_id")
@@ -491,7 +554,14 @@ class DiscordModule(MessengerModule):
             if data.get("guild_id"):
                 return  # thread or a channel we do not show
             author = data.get("author") or {}
-            channel = _Channel(name=_display_name(data), kind="user", recipients=[str(author.get("username") or "")])
+            channel = _Channel(
+                name=_display_name(data), kind="user",
+                recipients=[str(author.get("username") or "")],
+            )
+            peer = str(author.get("id") or "")
+            if peer and peer != self.bot_id:
+                channel.peer_id = peer
+                self._dm_channels[peer] = cid
             self._channels[cid] = channel
         self._remember(data)
         message = self._message(data, cid)
@@ -531,6 +601,7 @@ class DiscordModule(MessengerModule):
     def _chat_dict(self, cid: str, channel: _Channel) -> dict[str, Any]:
         guild = self._guilds.get(channel.guild, "")
         last = channel.last
+        known_presence = self._presences.get(channel.peer_id)
         return {
             "module": KEY,
             "id": cid,
@@ -542,6 +613,7 @@ class DiscordModule(MessengerModule):
             "kind": channel.kind,
             "pinned": False,
             "muted": False,
+            **({"presence": known_presence[1].to_dict()} if known_presence else {}),
         }
 
     def _message(self, message: dict[str, Any], cid: str) -> MessengerMessage:
@@ -620,6 +692,13 @@ class DiscordModule(MessengerModule):
         if not SNOWFLAKE_RE.fullmatch(message_id):
             raise MessengerError
         return f"/channels/{chat_id}/messages/{message_id}"
+
+    async def async_send_typing(self, chat_id: str) -> None:
+        """Trigger Discord's short-lived typing indicator."""
+        self._require_connected()
+        if chat_id not in self._channels or not SNOWFLAKE_RE.fullmatch(chat_id):
+            raise MessengerError
+        await self._client.request("POST", f"/channels/{chat_id}/typing")
 
     async def async_react(
         self, chat_id: str, message_id: str, emoji: str, *, remove: bool

@@ -242,6 +242,7 @@ DEFAULT_TRANSCRIPT_RETENTION_DAYS = 30
 CONF_SUMMARY_SENSOR_PRIVACY = "summary_sensor_privacy"
 CONF_ANONYMIZE_NOTIFICATIONS = "anonymize_notifications"
 CONF_MESSENGER_READ_RECEIPTS = "messenger_send_read_receipts"
+CONF_MESSENGER_SEND_TYPING = "messenger_send_typing"
 # Local SQLite message archive (v2.43.0)
 CONF_ARCHIVE_ENABLED = "messenger_archive_enabled"
 CONF_ARCHIVE_RETENTION_DAYS = "archive_retention_days"

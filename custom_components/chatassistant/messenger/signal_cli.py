@@ -256,7 +256,9 @@ class SignalModule(MessengerModule):
 
     key = KEY
     name = "Signal"
-    capabilities = frozenset({"media_send", "reactions", "read_receipts", "voice_send"})
+    capabilities = frozenset(
+        {"media_send", "reactions", "read_receipts", "typing", "voice_send"}
+    )
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, url: str, number: str) -> None:
         """Initialize the module."""
@@ -656,6 +658,10 @@ class SignalModule(MessengerModule):
         number = envelope.get("sourceNumber") or envelope.get("source")
         if isinstance(number, str) and not number.startswith("+"):
             number = None
+        typing = envelope.get("typingMessage")
+        if isinstance(typing, dict):
+            self._handle_typing(typing, uuid, number)
+            return
         self._merge_number_chat(uuid, number)
         if uuid and number:
             self._by_number[number] = uuid
@@ -675,6 +681,32 @@ class SignalModule(MessengerModule):
             self._handle_sync(sync)
         elif isinstance(receipt, dict) and receipt.get("isRead"):
             self._handle_read_receipt(receipt, source_chat)
+
+    def _handle_typing(
+        self, typing: dict[str, Any], uuid: str | None, number: str | None
+    ) -> None:
+        action = typing.get("action")
+        if action not in ("STARTED", "STOPPED") or not (uuid or number):
+            return
+        actor = self._actor_id(uuid or number or "")
+        account = self.account
+        if account and (number == account or actor == self._actor_id(account)):
+            return
+        stamp = typing.get("timestamp")
+        if isinstance(stamp, int) and stamp < (time.time() - 15) * 1000:
+            return
+        group = typing.get("groupId")
+        if isinstance(group, str) and group:
+            chat_id = group_chat_id(group)
+        else:
+            chat_id = user_chat_id(uuid, number)
+            number_chat = user_chat_id(None, number)
+            if chat_id not in self._chats and number_chat in self._chats:
+                chat_id = number_chat
+        if chat_id:
+            self._hub.emit_typing(
+                KEY, chat_id, {actor: action == "STARTED"}, timeout=15
+            )
 
     def _handle_data(
         self,
@@ -903,6 +935,15 @@ class SignalModule(MessengerModule):
     ) -> dict[str, Any]:
         """Send a message as the account."""
         return await self._async_send(chat_id, text, reply_to)
+
+    async def async_send_typing(self, chat_id: str) -> None:
+        """Send a typing indicator through signal-cli-rest-api."""
+        account = self._require_connected()
+        await self._client.request(
+            "PUT",
+            f"/v1/typing-indicator/{SignalClient.num(account)}",
+            json_body={"recipient": recipient_for(chat_id)},
+        )
 
     async def async_react(
         self, chat_id: str, message_id: str, emoji: str, *, remove: bool

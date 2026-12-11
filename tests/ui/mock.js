@@ -11,14 +11,21 @@ const messengers = params.has('messengers') ? [
 ] : [];
 const reactionsEnabled = params.has('reactions');
 const reactionPollEnabled = params.has('reaction_poll');
+const activityEnabled = params.has('activity');
 if (reactionsEnabled) {
   messengers.push({ key: 'whatsapp', name: 'WhatsApp', status: 'connected', capabilities: ['reactions'] });
 }
 if (reactionPollEnabled) {
   messengers.find(({ key }) => key === 'telegram').capabilities = ['reactions'];
 }
+if (activityEnabled) {
+  const module = messengers.find(({ key }) => key === 'telegram');
+  module.capabilities = ['typing', 'presence'];
+  module.send_typing = false;
+}
 const reactionCommands = [];
 const reactionPolls = [];
+const typingCommands = [];
 const reactionMessage = {
   id: 'demo-message', module: 'whatsapp', chat_id: 'demo-chat', text: 'Nachricht mit Reaktionen',
   ts: '2026-01-15T09:30:00Z', reactions: { '👍': ['Mika <Demo>', 'Noah'] },
@@ -186,6 +193,9 @@ async function callWS(message) {
     case 'chatassistant/messenger/chats':
       return { chats: messengers.map(({ key, name }) => ({
         module: key, id: 'demo-chat', name, kind: 'user', unread: 0,
+        ...(activityEnabled && key === 'telegram' ? {
+          last_text: 'Demo-Vorschau', presence: { online: true },
+        } : {}),
       })) };
     case 'chatassistant/messenger/messages':
       if (reactionPollEnabled && message.module === 'telegram') {
@@ -209,6 +219,9 @@ async function callWS(message) {
         message.remove ? [] : [message.emoji],
       );
       return {};
+    case 'chatassistant/messenger/typing':
+      typingCommands.push(message);
+      return { sent: true };
     case 'chatassistant/messenger/poll_reactions':
       reactionPolls.push(message);
       return {
@@ -298,6 +311,17 @@ window.uiMock = {
   reactionCommands,
   reactionPolls,
   emitReactions,
+  typingCommands,
+  emitActivity(event) {
+    subscriptions.get('chatassistant/messenger/subscribe')({
+      module: 'telegram', chat_id: 'demo-chat', ...event,
+    });
+  },
+  enableTyping() {
+    const module = messengers.find(({ key }) => key === 'telegram');
+    module.send_typing = true;
+    this.emitActivity({ type: 'status', ...module });
+  },
   updateCameras(ids, reconnect = false) {
     cameras = [doorbell, yard].filter((item) => ids.includes(item.id));
     if (reconnect) hass.connection.dispatchEvent(new Event('ready'));

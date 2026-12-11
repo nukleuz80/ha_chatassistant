@@ -41,6 +41,7 @@ from .base import (
     MessengerError,
     MessengerMessage,
     MessengerModule,
+    MessengerPresence,
     OutgoingMedia,
     ReactionState,
     reaction_emoji,
@@ -89,12 +90,12 @@ _KIND_MSGTYPE = {
 def _filter(timeline_limit: int) -> str:
     return json.dumps(
         {
-            "presence": {"types": []},
+            "presence": {"types": ["m.presence"]},
             "account_data": {"types": ["m.direct"]},
             "room": {
                 "state": {"lazy_load_members": True},
                 "timeline": {"limit": timeline_limit, "lazy_load_members": True},
-                "ephemeral": {"types": ["m.receipt"]},
+                "ephemeral": {"types": ["m.receipt", "m.typing"]},
                 "account_data": {"types": []},
             },
         },
@@ -391,7 +392,9 @@ class MatrixModule(MessengerModule):
 
     key = KEY
     name = "Matrix"
-    capabilities = frozenset({"media_send", "reactions", "read_receipts", "voice_send"})
+    capabilities = frozenset(
+        {"media_send", "presence", "reactions", "read_receipts", "typing", "voice_send"}
+    )
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, session: dict[str, Any]) -> None:
         """Initialize the module."""
@@ -450,6 +453,7 @@ class MatrixModule(MessengerModule):
             try:
                 params: dict[str, Any] = {
                     "filter": LIVE_FILTER if self._since else INITIAL_FILTER,
+                    "set_presence": "offline",
                     "timeout": SYNC_TIMEOUT_MS if self._since else 0,
                 }
                 if self._since:
@@ -527,14 +531,56 @@ class MatrixModule(MessengerModule):
                 )
         for room_id in (rooms.get("leave") or {}):
             self._rooms.pop(room_id, None)
+            self._hub.emit_typing(KEY, room_id, {}, replace=True)
+            self._hub.emit_presence(KEY, room_id, None)
         direct_rooms = {r for rooms_ in self._direct.values() for r in rooms_}
         for room_id, info in (rooms.get("join") or {}).items():
             self._apply_joined(room_id, info, emit, direct_rooms)
+        self._apply_presence((data.get("presence") or {}).get("events") or [])
+
+    def _apply_presence(self, events: list[dict[str, Any]]) -> None:
+        contacts: dict[str, MessengerPresence] = {}
+        now = time.time() * 1000
+        for event in events:
+            if not isinstance(event, dict) or event.get("type") != "m.presence":
+                continue
+            sender = event.get("sender")
+            content = event.get("content")
+            if (
+                not isinstance(content, dict)
+                or not isinstance(sender, str) or sender == self.user_id
+            ):
+                continue
+            status = content.get("presence")
+            if status in ("online", "offline", "unavailable"):
+                ago = content.get("last_active_ago")
+                last_seen = (
+                    _iso(now - ago) if type(ago) is int and 0 <= ago < now else None
+                )
+                contacts[sender] = MessengerPresence(status == "online", last_seen)
+        if not contacts:
+            return
+        for room_id, room in self._rooms.items():
+            peer = self._presence_peer(room_id, room)
+            if peer in contacts:
+                self._hub.emit_presence(KEY, room_id, contacts[peer])
+
+    def _presence_peer(self, room_id: str, room: _Room) -> str:
+        if room.invite or room.joined > 2 or self._kind(room) != "user":
+            return ""
+        peers = [user for user in room.heroes if user != self.user_id]
+        if not peers and room.direct:
+            peers = [
+                user for user, rooms in self._direct.items()
+                if user != self.user_id and room_id in rooms
+            ]
+        return peers[0] if len(peers) == 1 else ""
 
     def _apply_joined(
         self, room_id: str, info: dict[str, Any], emit: bool, direct_rooms: set[str]
     ) -> None:
         room = self._room(room_id)
+        previous_peer = self._presence_peer(room_id, room)
         room.invite = False
         room.direct = room.direct or room_id in direct_rooms
         summary = info.get("summary") or {}
@@ -545,13 +591,15 @@ class MatrixModule(MessengerModule):
         self._apply_state(room, (info.get("state") or {}).get("events") or [])
         timeline = (info.get("timeline") or {}).get("events") or []
         self._apply_state(room, [e for e in timeline if isinstance(e, dict) and "state_key" in e])
+        if previous_peer and previous_peer != self._presence_peer(room_id, room):
+            self._hub.emit_presence(KEY, room_id, None)
         notifications = info.get("unread_notifications") or {}
         if "notification_count" in notifications:
             unread = int(notifications.get("notification_count") or 0)
             if emit and room.unread and not unread:
                 self._hub.emit({"type": "read", "module": KEY, "chat_id": room_id})
             room.unread = unread
-        self._apply_receipts(room_id, room, info, emit)
+        self._apply_ephemeral(room_id, room, info, emit)
         changed = self._apply_reactions(room_id, timeline)
         for event in timeline:
             if not isinstance(event, dict) or event.get("type") not in MESSAGE_TYPES:
@@ -642,14 +690,24 @@ class MatrixModule(MessengerModule):
             if item is not None and item[:2] == (room_id, event_id)
         )
 
-    def _apply_receipts(
+    def _apply_ephemeral(
         self, room_id: str, room: _Room, info: dict[str, Any], emit: bool
     ) -> None:
         newest = room.read_ts
         for event in (info.get("ephemeral") or {}).get("events") or []:
-            if not isinstance(event, dict) or event.get("type") != "m.receipt":
+            if not isinstance(event, dict):
                 continue
-            for event_id, receipts in (event.get("content") or {}).items():
+            content = event.get("content") or {}
+            if event.get("type") == "m.typing":
+                actors = {
+                    user: True for user in content.get("user_ids") or []
+                    if isinstance(user, str) and user != self.user_id
+                }
+                self._hub.emit_typing(KEY, room_id, actors, timeout=30, replace=True)
+                continue
+            if event.get("type") != "m.receipt":
+                continue
+            for event_id, receipts in content.items():
                 readers = {
                     **((receipts or {}).get("m.read") or {}),
                     **((receipts or {}).get("m.read.private") or {}),
@@ -949,6 +1007,18 @@ class MatrixModule(MessengerModule):
         await self._ensure_joined(chat_id)
         self._check_writable(chat_id)
         return await self._send_event(chat_id, {"msgtype": "m.text", "body": text}, reply_to)
+
+    async def async_send_typing(self, chat_id: str) -> None:
+        """Renew typing in an already joined Matrix room."""
+        self._require_connected()
+        room = self._rooms.get(chat_id)
+        if room is None or room.invite or room.encrypted:
+            raise MessengerError
+        user = quote(self.user_id, safe="")
+        await self._client.request(
+            "PUT", f"/_matrix/client/v3/rooms/{self._r(chat_id)}/typing/{user}",
+            json_body={"typing": True, "timeout": 8000},
+        )
 
     async def async_react(
         self, chat_id: str, message_id: str, emoji: str, *, remove: bool

@@ -19,6 +19,7 @@ MessengerCapability = Literal[
     "edit",
     "delete_all",
     "typing",
+    "presence",
     "read_receipts",
     "polls",
     "location",
@@ -87,6 +88,18 @@ def message_in_media_kind(message: dict[str, Any], kind: str) -> bool:
 
 class MessengerError(Exception):
     """Raised when a messenger action fails."""
+
+
+@dataclass(frozen=True, slots=True)
+class MessengerPresence:
+    """A contact's availability, with a gateway-provided last-seen timestamp."""
+
+    online: bool
+    last_seen: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize the presence for the messenger card."""
+        return {"online": self.online, "last_seen": self.last_seen}
 
 
 @dataclass(slots=True)
@@ -303,6 +316,10 @@ class MessengerModule(ABC):
         self, chat_id: str, message_ids: list[int]
     ) -> dict[int, ReactionState]:
         """Fetch current reactions on a batch of visible messages."""
+        raise MessengerError
+
+    async def async_send_typing(self, chat_id: str) -> None:
+        """Renew the account's typing indicator in this chat."""
         raise MessengerError
 
     async def async_search(

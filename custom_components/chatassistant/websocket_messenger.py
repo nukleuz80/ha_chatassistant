@@ -90,7 +90,10 @@ def ws_modules(
 ) -> None:
     """List the enabled messenger modules and their status."""
     hub = _hub(hass)
-    connection.send_result(msg["id"], [m.as_dict() for m in hub.modules.values()])
+    connection.send_result(
+        msg["id"],
+        [{**m.as_dict(), "send_typing": hub.send_typing} for m in hub.modules.values()],
+    )
 
 
 @websocket_api.websocket_command(
@@ -141,6 +144,7 @@ async def ws_chats(
         )
         item["ca_muted"] = ca_muted
         item["muted"] = bool(item.get("muted")) or ca_muted
+        hub.enrich_chat_activity(item)
         enriched.append(item)
     connection.send_result(
         msg["id"],
@@ -472,7 +476,7 @@ async def ws_new_chat(
 def ws_subscribe(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Stream new messages, read receipts and module status."""
+    """Stream messenger messages, activity, read receipts and module status."""
 
     @callback
     def forward(event: dict[str, Any]) -> None:
@@ -482,6 +486,32 @@ def ws_subscribe(
         hass, SIGNAL_MESSENGER_EVENT, forward
     )
     connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/typing",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=255)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_typing(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Send an optional typing indicator without transmitting draft text."""
+    hub = _hub(hass)
+    module = hub.modules.get(msg["module"])
+    sent = False
+    if module is not None:
+        try:
+            sent = await hub.async_send_typing(module, msg["chat_id"])
+        except Exception as err:  # noqa: BLE001 - optional gateway request
+            _LOGGER.debug(
+                "Could not send %s typing indicator: %s", module.key, type(err).__name__
+            )
+    connection.send_result(msg["id"], {"sent": sent})
 
 
 def _scheduled(hass: HomeAssistant) -> ScheduledMessages:
@@ -765,6 +795,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_qr,
         ws_new_chat,
         ws_subscribe,
+        ws_typing,
         ws_schedule,
         ws_scheduled,
         ws_schedule_update,
