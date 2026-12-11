@@ -1305,7 +1305,7 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
         choices = _transcript_agent_choices(self.hass)
         errors: dict[str, str] = {}
         if user_input is not None:
-            agent = user_input.get(CONF_CONVERSATION_AGENT)
+            agent = user_input.get(CONF_CONVERSATION_AGENT) or ""
             if (agent or user_input[CONF_AI_SUMMARY_ENABLED]) and agent not in choices:
                 errors[CONF_CONVERSATION_AGENT] = "ai_analysis_agent_required"
                 current = {**current, **user_input}
@@ -1313,6 +1313,7 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                 return self._save(
                     {
                         **user_input,
+                        CONF_CONVERSATION_AGENT: agent,
                         CONF_AI_PROMPT: (
                             user_input.get(CONF_AI_PROMPT) or DEFAULT_AI_PROMPT
                         ),

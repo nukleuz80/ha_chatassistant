@@ -1,7 +1,8 @@
 """Call transcript files for ChatAssistant (blocking helpers, run in executor)."""
 from __future__ import annotations
 
-from collections.abc import Iterator
+import asyncio
+from collections.abc import AsyncGenerator, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from datetime import datetime
@@ -37,6 +38,12 @@ _ANALYSIS_PROVIDERS = frozenset(
         "ovhcloud_ai_endpoints",
     }
 )
+# These options supply provider tools independently of the HA LLM API.
+_PROVIDER_TOOL_OPTIONS = {
+    "anthropic": ("code_execution", "web_fetch", "web_search"),
+    "google_generative_ai_conversation": ("enable_google_search_tool",),
+    "openai_conversation": ("code_interpreter", "web_search"),
+}
 _PRIVATE_ANALYSIS: ContextVar[bool] = ContextVar("private_analysis", default=False)
 
 
@@ -69,16 +76,27 @@ def transcript_agent_supported(
     )
     if not supported:
         return False
-    if module[2] == "ollama" and (entry := getattr(agent, "entry", None)):
+
+    provider = module[2]
+    options = getattr(getattr(agent, "subentry", None), "data", None)
+    if provider == "open_router":
+        if options is None or options.get("web_search") not in (None, False, "off"):
+            return False
+        model = getattr(agent, "model", options.get("model", ""))
+        return isinstance(model, str) and "online" not in model.split(":")[1:]
+    if tool_options := _PROVIDER_TOOL_OPTIONS.get(provider):
+        return options is not None and not any(options.get(key) for key in tool_options)
+    if provider == "ollama" and (entry := getattr(agent, "entry", None)):
         # Ollama also accepts the API setting at entry level, whereas
         # ConversationEntityFeature.CONTROL only reflects the subentry.
-        subentry = agent.subentry  # type: ignore[attr-defined]
-        return not subentry.data.get(CONF_LLM_HASS_API, entry.data.get(CONF_LLM_HASS_API))
+        return options is not None and not options.get(
+            CONF_LLM_HASS_API, entry.data.get(CONF_LLM_HASS_API)
+        )
     return True
 
 
 class _TranscriptToolsRequested(Exception):
-    """The provider requested a Home Assistant LLM API."""
+    """The provider requested a tool or tried to add a tool result."""
 
 
 class _TranscriptChatLog(conversation.ChatLog):
@@ -86,7 +104,40 @@ class _TranscriptChatLog(conversation.ChatLog):
 
     def as_dict(self) -> dict[str, Any]:
         """Expose metadata only to conversation log subscribers."""
-        return {**super().as_dict(), "content": []}
+        return {
+            "conversation_id": self.conversation_id,
+            "continue_conversation": False,
+            "content": [],
+            "created": self.created,
+        }
+
+    @callback
+    def async_add_user_content(self, content: conversation.UserContent) -> None:
+        """Append user content only to the private log."""
+        self.content.append(content)
+
+    @callback
+    def async_add_assistant_content_without_tools(
+        self, content: conversation.AssistantContent | conversation.ToolResultContent
+    ) -> None:
+        """Append a reply locally, without notifying HA chat log subscribers."""
+        if not isinstance(content, conversation.AssistantContent) or content.tool_calls:
+            raise _TranscriptToolsRequested
+        self.content.append(content)
+
+    async def async_add_assistant_content(
+        self,
+        content: conversation.AssistantContent | conversation.ToolResultContent,
+        /,
+        tool_call_tasks: dict[str, asyncio.Task] | None = None,
+    ) -> AsyncGenerator[conversation.ToolResultContent]:
+        """Keep streamed replies local and yield no tool results."""
+        if tool_call_tasks:
+            raise _TranscriptToolsRequested
+        self.async_add_assistant_content_without_tools(content)
+        # Core consumes this method as an async generator of tool results.
+        for tool_result in ():
+            yield tool_result
 
     def async_trace(self, agent_details: dict[str, Any]) -> None:
         """Keep the transcript out of any active HA conversation trace."""

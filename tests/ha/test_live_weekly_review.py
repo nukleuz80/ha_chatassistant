@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator
 from datetime import timedelta
 import io
 import json
@@ -34,6 +35,7 @@ from custom_components.chatassistant.weekly_review import (
     SERVICE_WEEKLY_REVIEW,
 )
 from homeassistant.components import conversation
+from homeassistant.components.conversation.chat_log import async_subscribe_chat_logs
 from homeassistant.const import EVENT_CALL_SERVICE
 from homeassistant.core import (
     Context,
@@ -48,7 +50,7 @@ from homeassistant.exceptions import (
     ServiceValidationError,
     Unauthorized,
 )
-from homeassistant.helpers.intent import IntentResponse
+from homeassistant.helpers.intent import IntentResponse, IntentResponseErrorCode
 from homeassistant.helpers.storage import Store
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
@@ -96,6 +98,7 @@ class _ReviewAgent(conversation.ConversationEntity):
     supported_languages = "*"
     _attr_name = "Test review"
     llm_api: str | None = None
+    stream_reply = False
 
     def __init__(self, process: AsyncMock) -> None:
         self.process = process
@@ -108,7 +111,21 @@ class _ReviewAgent(conversation.ConversationEntity):
         )
         assert chat_log.llm_api is None
         assert chat_log.content[-1].content == user_input.text
-        return await self.process(user_input)
+        result = await self.process(user_input)
+        reply = result.response.speech.get("plain", {}).get("speech")
+        if self.stream_reply:
+
+            async def deltas() -> AsyncIterator[conversation.AssistantContentDeltaDict]:
+                yield {"role": "assistant", "content": reply}
+
+            async for _ in chat_log.async_add_delta_content_stream(AGENT, deltas()):
+                pass
+        else:
+            chat_log.async_add_assistant_content_without_tools(
+                conversation.AssistantContent(agent_id=AGENT, content=reply)
+            )
+        assert chat_log.content[-1].content == reply
+        return result
 
 
 def _mock_agent(
@@ -116,6 +133,7 @@ def _mock_agent(
     *,
     control: bool = False,
     llm_api: str | None = None,
+    stream_reply: bool = False,
 ) -> AsyncMock:
     process = AsyncMock(
         return_value=_agent_response(
@@ -134,6 +152,7 @@ def _mock_agent(
     if control:
         agent._attr_supported_features = conversation.ConversationEntityFeature.CONTROL
     agent.llm_api = llm_api
+    agent.stream_reply = stream_reply
     monkeypatch.setattr(conversation, "async_get_agent", Mock(return_value=agent))
     return process
 
@@ -316,6 +335,57 @@ async def test_review_keeps_provider_logs_and_errors_private(
     assert "Summarize these call transcripts" not in caplog.text
     assert private_text not in dedicated_log.getvalue()
     assert "Other conversation still logs" in dedicated_log.getvalue()
+
+
+@pytest.mark.parametrize("stream_reply", [False, True])
+@pytest.mark.parametrize("provider_error", [False, True])
+async def test_review_chat_log_keeps_echoed_transcript_private(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    stream_reply: bool,
+    provider_error: bool,
+) -> None:
+    await _setup(hass, **ENABLED_OPTIONS)
+    process = _mock_agent(monkeypatch, stream_reply=stream_reply)
+    # Core 2026.11 also publishes replies from the async append method.
+    core_append = Mock(side_effect=AssertionError("Core append publishes content"))
+    monkeypatch.setattr(
+        conversation.ChatLog, "async_add_assistant_content", core_append
+    )
+    private_text = "Privates Testprotokoll mit Markierung"
+    await _save(hass, -timedelta(days=1), private_text)
+    process.return_value = _agent_response(private_text)
+    if provider_error:
+        process.return_value.response.async_set_error(
+            IntentResponseErrorCode.UNKNOWN, private_text
+        )
+    caplog.set_level(logging.DEBUG)
+    published: list[dict[str, Any]] = []
+    unsubscribe = async_subscribe_chat_logs(
+        hass, lambda _id, _type, data: published.append(data)
+    )
+    try:
+        if provider_error:
+            with pytest.raises(HomeAssistantError) as error:
+                await _call(hass)
+            assert error.value.translation_key == "weekly_review_failed"
+            assert private_text not in str(error.value)
+        else:
+            assert (await _call(hass))["summary"] == private_text
+    finally:
+        unsubscribe()
+
+    process.assert_awaited_once()
+    core_append.assert_not_called()
+    assert private_text in process.await_args.args[0].text
+    assert private_text not in repr(published)
+    # The test harness prints its in-memory Store contents while saving a result.
+    assert all(
+        private_text not in record.getMessage()
+        for record in caplog.records
+        if record.name != "pytest_homeassistant_custom_component.common"
+    )
 
 
 async def test_review_logs_only_file_id_when_index_cannot_read_transcript(

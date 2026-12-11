@@ -155,6 +155,7 @@ from .snapshots import clear_snapshots, prune_snapshots
 from .telephony import PhoneManager
 from .transcript_index import PREVIEW_LINES, TranscriptIndex
 from .transcripts import (
+    BUILTIN_AGENTS,
     async_analyze_transcript,
     clear_transcripts,
     format_transcript,
@@ -342,6 +343,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         # Landline through the Asterisk app (v2.32.0)
         self.phone = PhoneManager(hass, self)
         self.call_log.stations_lookup = self.get_station
+        self._warned_builtin_agent = False
         self.save_transcripts: bool = True
         # Everyone who took part in a conference, to hand them its transcript
         self._conference_members: dict[str, set[str]] = {}
@@ -810,6 +812,14 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         """Generate an AI summary of a conversation using Home Assistant conversation agent."""
         if not self.ai_summary_enabled or not transcript.strip():
             return None
+        if self.conversation_agent in BUILTIN_AGENTS:
+            if not self._warned_builtin_agent:
+                self._warned_builtin_agent = True
+                _LOGGER.info(
+                    "AI call summaries need a text assistant. "
+                    "Choose one under ChatAssistant → Configure → AI"
+                )
+            return None
         if len(transcript) > SUMMARY_TRANSCRIPT_MAX:
             # Very long calls: keep the start and the end for the language model
             half = SUMMARY_TRANSCRIPT_MAX // 2
@@ -834,14 +844,12 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 }
                 async_dispatcher_send(self.hass, SIGNAL_SUMMARY_UPDATED)
 
-                # Only publish the generated result. The source stays with the
-                # transcript, outside the event and sensor state.
+                # The automation event can be recorded. Its payload is metadata.
                 self.hass.bus.async_fire(
                     f"{DOMAIN}_ai_summary_ready",
                     {
-                        "summary": summary,
                         "caller": caller_name,
-                        "timestamp": time.time(),
+                        "timestamp": self.last_call_summary["timestamp"],
                     },
                 )
 
