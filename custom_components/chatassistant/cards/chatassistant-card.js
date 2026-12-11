@@ -5372,6 +5372,7 @@ class ChatAssistantRuntime {
         });
         window.addEventListener('beforeunload', () => this.shutdownOnTabClose());
         window.addEventListener('location-changed', () => {
+          this.broadcastUi('_refreshXploraLink');
           if (!this.engine) return;
           if (this.state._stations && this.state._stations.length) this.engine._handleCallbackLink();
           this.engine._handleDialLink();
@@ -14575,6 +14576,17 @@ class ChatAssistantCard extends HTMLElement {
       this._config.show_chats !== false && !this._isPreviewMode());
   }
 
+  _xploraLinkPath() {
+    const { pathname, search } = window.location;
+    return new URLSearchParams(search).get('ca_tab') === 'xplora' ? pathname + search : null;
+  }
+
+  _refreshXploraLink() {
+    const path = this._xploraLinkPath();
+    if (!path) this._openedXploraLink = null;
+    else if (path !== this._openedXploraLink && this._xploraTabAvailable()) this._updateView();
+  }
+
   _clearXploraChat() {
     this._xploraChat?.remove();
     this._xploraChat = null;
@@ -14679,6 +14691,16 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _homeHtml(localStations, remoteStations) {
+    const xploraLink = this._xploraLinkPath();
+    if (xploraLink && xploraLink !== this._openedXploraLink && this._xploraTabAvailable()) {
+      this._openedXploraLink = xploraLink;
+      if (this._currentTab !== 'xplora') {
+        this._disposeCameraView();
+        this._cameraPaused = false;
+        this._xploraRefreshOnMount = true;
+        this._currentTab = 'xplora';
+      }
+    }
     const camera = this._cameraForTab();
     if (this._currentTab.startsWith('cam:') && !camera) this._currentTab = 'stations';
     if (this._currentTab === 'xplora' && !this._xploraTabAvailable()) this._currentTab = 'stations';

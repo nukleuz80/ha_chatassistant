@@ -199,6 +199,8 @@ Every ChatAssistant card doubles as a landline phone: the local add-on **Telefon
 
 ### Xplora Watch chat
 
+Append `?ca_tab=xplora` to your ChatAssistant view URL (for example `/chatassistant/home?ca_tab=xplora`) to open the **Xplora** tab directly when the signed-in user has access.
+
 With [HA Xplora Watch](https://github.com/distante/ha-xplora-watch) v1.6.0 installed and connected, Home Assistant administrators can open the **Xplora** tab and add a detected watch. If its message sensor is disabled by default, select **Enable message sensor and add chat**. The tab opens the conversation when Home Assistant has loaded the sensor. Use **Refresh** to fetch replies. Separate Xplora accounts appear as separate conversations.
 
 If exactly one watch is available and its message sensor is enabled, opening **Xplora** as an administrator goes directly to that chat. A watch you previously selected takes priority.

@@ -73,7 +73,7 @@ after(async () => {
   }
 });
 
-async function openMock(page, theme, viewport, scene) {
+async function openMock(page, theme, viewport, scene, { linkToXplora = false } = {}) {
   page.setDefaultTimeout(5000);
   await page.setViewport(viewport);
   const cdp = await page.createCDPSession();
@@ -114,8 +114,9 @@ async function openMock(page, theme, viewport, scene) {
     'xplora-viewer': '&xplora&xplora_viewer',
     'xplora-shared': '&xplora&xplora_viewer&xplora_shared',
   }[scene] || '';
-  await page.goto(`${origin}/?theme=${theme}${query}`);
-  await waitForStart(page);
+  const tab = linkToXplora ? '&ca_tab=xplora' : '';
+  await page.goto(`${origin}/?theme=${theme}${query}${tab}`);
+  if (!linkToXplora) await waitForStart(page);
 }
 
 async function waitForCard(page, selector) {
@@ -539,6 +540,45 @@ test('an administrator opens a single ready Xplora chat directly from the tab', 
     await page.waitForSelector(view('ol li'), { visible: true });
     assert.equal(await page.$eval(view('.add'), (el) => el.hidden), true);
     assert.equal(await page.$eval(view('select'), (el) => el.selectedOptions[0].textContent), 'Testuhr');
+  } finally {
+    await page.close();
+  }
+});
+
+test('Xplora direct link opens for a shared user and leaves other tabs selectable', async () => {
+  const page = await browser.newPage();
+  const selected = inCard('#tabXplora[aria-selected="true"]');
+  try {
+    await openMock(page, 'light', viewports.mobile, 'xplora-shared', { linkToXplora: true });
+    await page.waitForSelector(selected, { visible: true });
+    await page.click(inCard('#tabStations'));
+    await waitForStart(page);
+    await page.evaluate(() => {
+      const url = new URL(location.href);
+      url.searchParams.delete('ca_tab');
+      history.pushState({}, '', url);
+      window.dispatchEvent(new Event('location-changed'));
+      url.searchParams.set('ca_tab', 'xplora');
+      history.pushState({}, '', url);
+      window.dispatchEvent(new Event('location-changed'));
+    });
+    await page.waitForSelector(selected, { visible: true });
+  } finally {
+    await page.close();
+  }
+});
+
+test('Xplora direct link keeps the start tab for a user without a share', async () => {
+  const page = await browser.newPage();
+  try {
+    await openMock(page, 'light', viewports.mobile, 'xplora-viewer', { linkToXplora: true });
+    await waitForStart(page);
+    await page.waitForFunction(() => window.uiMock.xploraCalls.length > 0);
+    assert.equal(await page.$(inCard('#tabXplora')), null);
+    assert.ok(await page.$(inCard('#tabStations[aria-selected="true"]')));
+    assert.deepEqual(await page.evaluate(() => window.uiMock.xploraCalls), [
+      { type: 'chatassistant/xplora/threads' },
+    ]);
   } finally {
     await page.close();
   }

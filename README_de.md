@@ -203,6 +203,8 @@ Mit installierter und verbundener [HA Xplora Watch](https://github.com/distante/
 
 Ist genau eine Uhr mit aktivem Nachrichtensensor verfügbar, öffnet der Reiter **Xplora** für Administratoren direkt ihren Chat. Eine zuvor gespeicherte Auswahl hat Vorrang.
 
+Mit `?ca_tab=xplora` an der URL deiner ChatAssistant-Ansicht (zum Beispiel `/chatassistant/home?ca_tab=xplora`) öffnet ein Dashboard-Link direkt den Reiter **Xplora**, wenn der angemeldete Benutzer Zugriff hat.
+
 Zum Teilen öffne **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Xplora-Freigaben**. Wähle die Uhr mit dem gewünschten Xplora-Konto und danach die Home-Assistant-Benutzer aus. Falls der Nachrichtensensor deaktiviert ist, aktiviere ihn als Administrator. Benutzer mit reinen Leserechten in Home Assistant können den zuletzt geladenen Verlauf sehen.
 
 ### Eigene Messenger-Reiter in der Karte
