@@ -25,6 +25,7 @@ from custom_components.chatassistant.messenger import MessengerHub
 from custom_components.chatassistant.messenger.base import (
     STATUS_CONNECTED,
     STATUS_STARTING,
+    MessageEditNotAllowed,
     MessageMedia,
     MessengerMessage,
     MessengerModule,
@@ -53,11 +54,12 @@ NOW = 1764680000
     [
         (
             DiscordModule,
-            {"media_send", "presence", "reactions", "typing", "voice_send"},
+            {"edit", "media_send", "presence", "reactions", "typing", "voice_send"},
         ),
         (
             MatrixModule,
             {
+                "edit",
                 "media_send",
                 "presence",
                 "reactions",
@@ -73,6 +75,7 @@ NOW = 1764680000
         (
             TelegramUserModule,
             {
+                "edit",
                 "media_send",
                 "presence",
                 "reactions",
@@ -84,6 +87,7 @@ NOW = 1764680000
         (
             WahaWhatsAppModule,
             {
+                "edit",
                 "media_send",
                 "presence",
                 "reactions",
@@ -101,6 +105,443 @@ def test_module_capabilities(
     assert module.capabilities == expected
 
 
+async def test_waha_message_edit(hass: HomeAssistant) -> None:
+    hub = MessengerHub(hass)
+    module = WahaWhatsAppModule(hass, hub, "http://example.org", "", "default")
+    module.status = STATUS_CONNECTED
+    chat_id = "123@g.us"
+    incoming = {
+        "id": f"false_{chat_id}_ORIGINAL_456@lid",
+        "body": "Alter Text",
+        "timestamp": NOW - 10,
+        "fromMe": False,
+    }
+    edit = {
+        "id": f"false_{chat_id}_ACTION",
+        "editedMessageId": "ORIGINAL",
+        "timestamp": NOW,
+        "body": "Neuer Text",
+    }
+    outgoing = {
+        "id": f"true_{chat_id}_OWN",
+        "body": "Entwurf",
+        "timestamp": NOW - 899,
+        "fromMe": True,
+    }
+    with (
+        patch.object(hub, "emit", wraps=hub.emit) as dispatch,
+        patch.object(module._client, "request", new_callable=AsyncMock) as gateway,
+        patch("custom_components.chatassistant.messenger.base.time", return_value=NOW),
+    ):
+        await module._handle_event(
+            {"event": "message.edited", "session": "other", "payload": edit}
+        )
+        dispatch.assert_not_called()
+        module._message(incoming, chat_id)
+        await module._handle_event({"event": "message.edited", "payload": edit})
+        event = dispatch.call_args.args[0]
+        assert event["type"] == "edited"
+        assert event["message_id"] == incoming["id"]
+        gateway.return_value = [incoming]
+        [message] = await module.async_get_messages(chat_id, 40, None)
+        assert message["text"] == "Neuer Text"
+        assert message["edited_at"] == event["edited_at"]
+        assert not await module.async_search(chat_id, "Alter", 10)
+        assert (await module.async_search(chat_id, "Neuer", 10))[0]["id"] == incoming[
+            "id"
+        ]
+        gateway.reset_mock()
+        with pytest.raises(MessageEditNotAllowed):
+            await module.async_edit_message(chat_id, incoming["id"], "Text")
+        gateway.assert_not_awaited()
+
+        gateway.return_value = {**outgoing, "timestamp": NOW - 900}
+        with pytest.raises(MessageEditNotAllowed):
+            await module.async_edit_message(chat_id, outgoing["id"], "Text")
+        assert gateway.await_count == 1
+        gateway.reset_mock()
+        gateway.side_effect = [outgoing, {}]
+        await module.async_edit_message(chat_id, outgoing["id"], "Veröffentlicht")
+        method, path = gateway.await_args.args
+        assert method == "PUT"
+        assert path.endswith("/123%40g.us/messages/true_123%40g.us_OWN")
+        assert gateway.await_args.kwargs["json_body"] == {"text": "Veröffentlicht"}
+        assert dispatch.call_args.args[0]["text"] == "Veröffentlicht"
+
+
+async def test_telegram_message_edit(hass: HomeAssistant) -> None:
+    hub = MessengerHub(hass)
+    module = TelegramUserModule(hass, hub, 1, "hash", "session")
+    module.status = STATUS_CONNECTED
+    module._user_id = 1
+    module._edit_window = 100
+    client = module._client = AsyncMock()
+    stamp = datetime.fromtimestamp(NOW, UTC)
+    original = SimpleNamespace(
+        id=42,
+        out=True,
+        message="Entwurf",
+        action=None,
+        date=stamp - timedelta(seconds=99),
+        sender=None,
+        media=None,
+        document=None,
+        web_preview=None,
+        entities=[],
+        reply_to=None,
+    )
+    changed = SimpleNamespace(
+        **{**vars(original), "edit_date": stamp, "message": "Korrektur"}
+    )
+    with (
+        patch.object(hub, "emit", wraps=hub.emit) as dispatch,
+        patch.object(module, "_entity", AsyncMock(return_value="entity")),
+        patch.dict(
+            sys.modules, {"telethon.tl": SimpleNamespace(types=SimpleNamespace())}
+        ),
+        patch("custom_components.chatassistant.messenger.base.time", return_value=NOW),
+    ):
+        client.get_messages.return_value = original
+        client.edit_message.return_value = changed
+        await module.async_edit_message("2", "42", "Korrektur")
+        client.edit_message.assert_awaited_once_with(
+            "entity", 42, "Korrektur", parse_mode=None
+        )
+        assert dispatch.call_args.args[0]["edited_at"] == stamp.isoformat()
+
+        await module._on_edit(SimpleNamespace(chat_id=2, message=changed))
+        assert dispatch.call_args.args[0]["message_id"] == 42
+        client.get_messages.return_value = [changed]
+        [message] = await module.async_get_messages("2", 40, None)
+        assert message["edited_at"] == stamp.isoformat()
+        assert message["edit_until"] == (NOW + 1) * 1000
+        assert (await module.async_search("2", "Korrektur", 10))[0][
+            "text"
+        ] == "Korrektur"
+
+        client.edit_message.reset_mock()
+        client.get_messages.return_value = original
+        original.out = False
+        with pytest.raises(MessageEditNotAllowed):
+            await module.async_edit_message("2", "42", "Text")
+        original.out = True
+        original.date = stamp - timedelta(seconds=100)
+        with pytest.raises(MessageEditNotAllowed):
+            await module.async_edit_message("2", "42", "Text")
+        client.edit_message.assert_not_awaited()
+        await module.async_edit_message("1", "42", "Korrektur")
+        client.edit_message.assert_awaited_once()
+
+
+async def test_signal_message_edit(hass: HomeAssistant) -> None:
+    hub = MessengerHub(hass)
+    module = SignalModule(hass, hub, "http://example.org", "")
+    module.status = STATUS_CONNECTED
+    module.account = "+12025550101"
+    contact = "+12025550102"
+    chat_id = "n:12025550102"
+    now_ms = NOW * 1000
+    source = {"sourceNumber": contact, "timestamp": now_ms}
+    await module._handle(
+        {
+            "envelope": {
+                **source,
+                "dataMessage": {"message": "Alter Text", "timestamp": now_ms},
+            },
+        }
+    )
+    with patch.object(hub, "emit", wraps=hub.emit) as dispatch:
+        await module._handle(
+            {
+                "envelope": {
+                    **source,
+                    "timestamp": now_ms + 1000,
+                    "editMessage": {
+                        "targetSentTimestamp": now_ms,
+                        "dataMessage": {
+                            "message": "Neuer Text",
+                            "timestamp": now_ms + 1000,
+                        },
+                    },
+                },
+            }
+        )
+        assert dispatch.call_args.args[0]["type"] == "edited"
+    [message] = await module.async_get_messages(chat_id, 40, None)
+    assert message["text"] == "Neuer Text"
+    assert (await module.async_search(chat_id, "Neuer", 10))[0]["id"] == str(now_ms)
+    assert not await module.async_search(chat_id, "Alter", 10)
+    assert module._chats[chat_id]["unread"] == 1
+
+    sent_ms = now_ms - 1000
+    original = module._add_message(
+        chat_id,
+        "user",
+        ts=sent_ms,
+        text="Entwurf",
+        out=True,
+        author=None,
+        sender="",
+        attachments=[],
+    )
+    with (
+        patch.object(
+            module._client,
+            "about",
+            AsyncMock(
+                side_effect=[
+                    {"version": "0.81"},
+                    {"version": "0.82"},
+                ]
+            ),
+        ),
+        patch.object(module._client, "request", new_callable=AsyncMock) as gateway,
+        patch("custom_components.chatassistant.messenger.base.time", return_value=NOW),
+    ):
+        await module._refresh_edit_capability()
+        assert "edit" not in module.capabilities
+        with pytest.raises(MessageEditNotAllowed):
+            await module.async_edit_message(chat_id, str(sent_ms), "Text")
+        await module._refresh_edit_capability()
+        assert "edit" in module.capabilities
+        with pytest.raises(MessageEditNotAllowed):
+            await module.async_edit_message(chat_id, str(now_ms), "Text")
+        gateway.assert_not_awaited()
+        gateway.return_value = {"timestamp": now_ms + 1000}
+        await module.async_edit_message(chat_id, str(sent_ms), "Erste Fassung")
+        assert gateway.await_args.kwargs["json_body"]["edit_timestamp"] == sent_ms
+        assert original["edit_count"] == 1
+
+        await module._handle(
+            {
+                "envelope": {
+                    "syncMessage": {
+                        "sentMessage": {
+                            "destinationNumber": contact,
+                            "editMessage": {
+                                "targetSentTimestamp": sent_ms,
+                                "dataMessage": {
+                                    "message": "Zweite Fassung",
+                                    "timestamp": now_ms + 2000,
+                                },
+                            },
+                        }
+                    }
+                }
+            }
+        )
+        assert original["text"] == "Zweite Fassung"
+        assert original["edit_count"] == 2
+        original["edit_count"] = 10
+        with pytest.raises(MessageEditNotAllowed):
+            await module.async_edit_message(chat_id, str(sent_ms), "Text")
+        original["edit_count"] = 2
+        original["sort"] = now_ms - 24 * 60 * 60 * 1000
+        with pytest.raises(MessageEditNotAllowed):
+            await module.async_edit_message(chat_id, str(sent_ms), "Text")
+        assert gateway.await_count == 1
+    await module.async_stop()
+
+
+async def test_discord_message_edit(hass: HomeAssistant) -> None:
+    hub = MessengerHub(hass)
+    module = DiscordModule(hass, hub, {"token": "test", "bot_id": "1"})
+    module.status = STATUS_CONNECTED
+    chat_id, message_id = "123456789012345", "123456789012346"
+    module._add_channel({"id": chat_id, "type": 1, "recipients": [{"id": "2"}]})
+    original = {
+        "channel_id": chat_id,
+        "id": message_id,
+        "author": {"id": "2"},
+        "content": "Alter Text",
+    }
+    module._dispatch("MESSAGE_CREATE", original)
+    stamp = datetime.fromtimestamp(NOW, UTC).isoformat()
+    with (
+        patch.object(hub, "emit", wraps=hub.emit) as dispatch,
+        patch.object(module._client, "request", new_callable=AsyncMock) as gateway,
+    ):
+        module._dispatch(
+            "MESSAGE_UPDATE",
+            {
+                "channel_id": chat_id,
+                "id": message_id,
+                "content": "Neuer Text",
+                "edited_timestamp": stamp,
+            },
+        )
+        assert dispatch.call_args.args[0]["message_id"] == message_id
+        assert module._channels[chat_id].unread == 1
+        gateway.return_value = [original]  # A history response can be in flight.
+        [message] = await module.async_get_messages(chat_id, 40, None)
+        assert message["text"] == "Neuer Text"
+        assert message["edited_at"] == stamp
+        assert not await module.async_search(chat_id, "Alter", 10)
+        assert (await module.async_search(chat_id, "Neuer", 10))[0]["id"] == message_id
+        gateway.reset_mock()
+        gateway.return_value = original
+        with pytest.raises(MessageEditNotAllowed):
+            await module.async_edit_message(chat_id, message_id, "Text")
+        assert gateway.await_count == 1
+
+        own = {**original, "id": "123456789012347", "author": {"id": "1"}}
+        result = {**own, "edited_timestamp": stamp, "content": "Korrigiert"}
+        gateway.side_effect = [own, result]
+        await module.async_edit_message(chat_id, own["id"], "Korrigiert")
+        assert gateway.await_args.args[0] == "PATCH"
+        assert gateway.await_args.kwargs["json_body"] == {
+            "content": "Korrigiert",
+            "allowed_mentions": {"parse": []},
+        }
+        assert dispatch.call_args.args[0]["text"] == "Korrigiert"
+
+
+async def test_matrix_message_edit(hass: HomeAssistant) -> None:
+    hub = MessengerHub(hass)
+    user, peer = "@self:example.org", "@peer:example.org"
+    chat_id = "!room:example.org"
+    module = MatrixModule(
+        hass,
+        hub,
+        {
+            "homeserver": "http://example.org",
+            "access_token": "test",
+            "user_id": user,
+        },
+    )
+    module.status = STATUS_CONNECTED
+    module._room(chat_id)
+    original = {
+        "event_id": "$original",
+        "type": "m.room.message",
+        "sender": peer,
+        "origin_server_ts": NOW * 1000,
+        "content": {"msgtype": "m.text", "body": "Alter Text"},
+    }
+    edit = {
+        **original,
+        "event_id": "$edit",
+        "origin_server_ts": NOW * 1000 + 500,
+        "content": {
+            "msgtype": "m.text",
+            "body": "* Neuer Text",
+            "m.new_content": {"msgtype": "m.text", "body": "Neuer Text"},
+            "m.relates_to": {"rel_type": "m.replace", "event_id": "$original"},
+        },
+    }
+    module._apply_joined(chat_id, {"timeline": {"events": [original]}}, False, set())
+    with (
+        patch.object(hub, "emit", wraps=hub.emit) as dispatch,
+        patch.object(module._client, "request", new_callable=AsyncMock) as gateway,
+    ):
+        module._apply_joined(
+            chat_id,
+            {
+                "timeline": {
+                    "events": [
+                        {**edit, "sender": user},
+                    ]
+                }
+            },
+            True,
+            set(),
+        )
+        dispatch.assert_not_called()
+        module._apply_joined(chat_id, {"timeline": {"events": [edit]}}, True, set())
+        event = dispatch.call_args.args[0]
+        assert (event["type"], event["message_id"], event["text"]) == (
+            "edited",
+            "$original",
+            "Neuer Text",
+        )
+        module._edits.clear()
+        bundled = {**original, "unsigned": {"m.relations": {"m.replace": edit}}}
+        gateway.return_value = {"chunk": [bundled]}
+        [message] = await module.async_get_messages(chat_id, 40, None)
+        assert message["text"] == "Neuer Text"
+        assert message["edited_at"] == event["edited_at"]
+        gateway.return_value = {
+            "search_categories": {"room_events": {"results": [{"result": bundled}]}},
+        }
+        assert not await module.async_search(chat_id, "Alter", 10)
+        gateway.return_value = {
+            "search_categories": {"room_events": {"results": [{"result": edit}]}},
+        }
+        assert (await module.async_search(chat_id, "Neuer", 10))[0]["id"] == "$original"
+        gateway.return_value = {"search_categories": {"room_events": {"results": []}}}
+        assert (await module.async_search(chat_id, "Neuer", 10))[0]["id"] == "$original"
+
+        gateway.return_value = original
+        with pytest.raises(MessageEditNotAllowed):
+            await module.async_edit_message(chat_id, "$original", "Text")
+        own = {**original, "event_id": "$own", "sender": user}
+        gateway.side_effect = [own, {"event_id": "$own-edit"}]
+        await module.async_edit_message(chat_id, "$own", "Eigene Änderung")
+        body = gateway.await_args.kwargs["json_body"]
+        assert body["m.relates_to"] == {"rel_type": "m.replace", "event_id": "$own"}
+        assert body["m.new_content"]["body"] == "Eigene Änderung"
+        assert dispatch.call_args.args[0]["text"] == "Eigene Änderung"
+
+
+async def test_edit_websocket_permissions(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_read_only_access_token: str,
+) -> None:
+    assert await async_setup_component(hass, "websocket_api", {})
+    hub = MessengerHub(hass)
+    module = Mock(spec=WahaWhatsAppModule)
+    module.key = "whatsapp"
+    module.status = STATUS_CONNECTED
+    hub.modules[module.key] = module
+    hass.data["chatassistant"] = {"messenger_hub": hub}
+    async_setup_messenger_websocket(hass)
+    admin = await hass_ws_client(hass)
+    guest = await hass_ws_client(hass, hass_read_only_access_token)
+    request = {
+        "id": 1,
+        "type": "chatassistant/messenger/edit",
+        "module": module.key,
+        "chat_id": "123@c.us",
+        "message_id": "42",
+        "text": "Korrektur",
+    }
+    await guest.send_json(request)
+    assert (await guest.receive_json())["error"]["code"] == "unauthorized"
+    for ident, flags, chat in ((1, set(), "123@c.us"), (2, {"edit"}, "import_demo")):
+        module.capabilities = frozenset(flags)
+        await admin.send_json({**request, "id": ident, "chat_id": chat})
+        assert (await admin.receive_json())["error"]["code"] == "messenger_error"
+    module.async_edit_message.assert_not_awaited()
+    await admin.send_json({**request, "id": 3})
+    assert (await admin.receive_json())["success"]
+    module.async_edit_message.assert_awaited_once_with("123@c.us", "42", "Korrektur")
+
+
+async def test_archive_updates_edits_in_history_and_search(
+    hass: HomeAssistant,
+    tmp_path: Any,
+) -> None:
+    archive = MessengerHub(hass).archive
+    archive._path = tmp_path / "archive.sqlite3"
+    key = ("telegram", "123", "42")
+    later = "2025-12-02T13:02:00+00:00"
+    earlier = "2025-12-02T13:01:00+00:00"
+    message = dict(zip(("module", "chat_id", "id"), key, strict=True))
+    message.update(ts="2025-12-02T13:00:00+00:00", out=True, text="Alte Fassung")
+    await archive.async_edit(*key, "Vorläufige Fassung", earlier)
+    assert await archive.async_record(message) == 1
+    await archive.async_edit(*key, "Neue Fassung", later)
+    await archive.async_edit(*key, "Vorläufige Fassung", earlier)
+    assert await archive.async_record(message) == 0
+    [stored] = await archive.async_get_messages("telegram", "123")
+    assert stored["text"] == "Neue Fassung"
+    assert stored["edited_at"] == later
+    assert not await archive.async_search("Alte")
+    assert not await archive.async_search("Vorläufige")
+    assert await archive.async_search("Neue") == [stored]
+
+
 def test_message_model_to_dict() -> None:
     message = MessengerMessage(
         module="signal",
@@ -109,7 +550,9 @@ def test_message_model_to_dict() -> None:
         text="Dateien",
         out=False,
         media=[
-            MessageMedia("document", {"name": "a.txt", "size": 1, "mime": "text/plain"}),
+            MessageMedia(
+                "document", {"name": "a.txt", "size": 1, "mime": "text/plain"}
+            ),
             MessageMedia("photo"),
         ],
         forwarded=True,
@@ -141,7 +584,8 @@ def test_message_model_to_dict() -> None:
     }
 
 
-def test_signal_stored_message_to_dict() -> None:
+def test_signal_stored_message_to_dict(hass: HomeAssistant) -> None:
+    module = SignalModule(hass, MessengerHub(hass), "http://example.org", "")
     stored = {
         "module": "signal",
         "chat_id": "g:test",
@@ -158,7 +602,7 @@ def test_signal_stored_message_to_dict() -> None:
         "att": {"id": "attachment", "name": "a.txt", "size": 1, "type": "text/plain"},
         "expires": NOW + 60,
     }
-    assert SignalModule._message(stored).to_dict() == {
+    assert module._message(stored).to_dict() == {
         "module": "signal",
         "chat_id": "g:test",
         "id": "1764680000000-contact",
@@ -214,6 +658,8 @@ def test_telegram_message_to_dict(hass: HomeAssistant) -> None:
         "out": True,
         "sender": "",
         "media": None,
+        "edit_allowed": True,
+        "edit_until": (NOW + 48 * 60 * 60) * 1000,
         "link": None,
         "links": [{"offset": 0, "length": 4, "url": "https://example.org"}],
         "read": False,
@@ -1314,7 +1760,7 @@ async def test_whatsapp_and_signal(
         expected_capabilities = [
             "media_send", "reactions", "read_receipts", "typing", "voice_send",
         ]
-        whatsapp_capabilities = sorted([*expected_capabilities, "presence"])
+        whatsapp_capabilities = sorted([*expected_capabilities, "edit", "presence"])
         assert modules["whatsapp"]["capabilities"] == whatsapp_capabilities
         assert modules["signal"]["capabilities"] == expected_capabilities
         assert ("ws", {"session": "default", "x-api-key": "geheim"}) == (

@@ -650,10 +650,12 @@ const CA_UI_CSS = `
     padding: 20px; box-shadow: 0 12px 40px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 14px; }
   .ca-dialog h3 { margin: 0; font-size: var(--ca-fs-md); font-weight: 700; }
   .ca-dialog p { margin: 0; font-size: var(--ca-fs-sm); color: var(--ca-subtext, var(--secondary-text-color)); }
-  .ca-dialog input, .ca-dialog select { width: 100%; box-sizing: border-box; padding: 10px 12px;
+  .ca-dialog input, .ca-dialog select, .ca-dialog textarea { width: 100%; box-sizing: border-box; padding: 10px 12px;
     border-radius: var(--ca-r-sm); border: 1px solid var(--ca-border); background: var(--ca-surface-1);
     color: inherit; font-size: var(--ca-fs-md); font-family: inherit; }
-  .ca-dialog input:focus, .ca-dialog select:focus { outline: none; box-shadow: var(--ca-focus); }
+  .ca-dialog input:focus, .ca-dialog select:focus, .ca-dialog textarea:focus { outline: none; box-shadow: var(--ca-focus); }
+  .ca-dialog textarea { resize: vertical; }
+  .ca-dialog[data-multiline] .ca-dialog-actions button { min-height: 44px; }
   .ca-dialog:has(.ca-dialog-pre) { width: min(100%, 560px); }
   .ca-dialog:has(.ca-dialog-img) { width: min(100%, 720px); }
   .ca-dialog-img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 8px; object-fit: contain; }
@@ -990,18 +992,28 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
     caUiStyle(root);
     const back = document.createElement('div');
     back.className = 'ca-dialog-backdrop';
-    back.innerHTML = `<div class="ca-dialog" role="dialog" aria-modal="true" aria-label="${caEscape(title || caT('Dialog'))}" tabindex="-1">
+    back.innerHTML = `<div class="ca-dialog" role="dialog" aria-modal="true" aria-label="${caEscape(title || caT('Dialog'))}" tabindex="-1"${input?.multiline ? ' data-multiline' : ''}>
       ${title ? `<h3>${caEscape(title)}</h3>` : ''}
       ${message ? `<p>${caEscape(message)}</p>` : ''}
       ${pre !== null ? `<pre class="ca-dialog-pre" tabindex="0">${caEscape(pre)}</pre>` : ''}
       ${image ? `<img class="ca-dialog-img" src="${caEscape(image)}" alt="${caEscape(title || caT('Bild'))}" />` : ''}
       ${options ? `<select>${options.map((o) => `<option value="${caEscape(o.value)}">${caEscape(o.label)}</option>`).join('')}</select>` : ''}
-      ${input ? `<input type="${caEscape(input.type || 'text')}" placeholder="${caEscape(input.placeholder || '')}" value="${caEscape(input.value || '')}" />` : ''}
+      ${input?.multiline
+        ? `<textarea rows="4" aria-label="${caEscape(input.label)}" maxlength="${input.maxLength}"></textarea>`
+        : (input ? `<input type="${caEscape(input.type || 'text')}" placeholder="${caEscape(input.placeholder || '')}" value="${caEscape(input.value || '')}" />` : '')}
       <div class="ca-dialog-actions">
         ${cancelText ? `<button type="button" class="ca-btn-text" data-act="cancel">${caEscape(cancelText)}</button>` : ''}
         <button type="button" class="ca-btn-filled ${danger ? 'danger' : ''}" data-act="ok">${caEscape(confirmText)}</button>
       </div></div>`;
-    const field = back.querySelector('input') || back.querySelector('select');
+    const field = input?.multiline ? back.querySelector('textarea')
+      : (back.querySelector('input') || back.querySelector('select'));
+    const confirm = back.querySelector('[data-act="ok"]');
+    if (input?.multiline) {
+      field.value = input.value || '';
+      const validate = () => { confirm.disabled = !field.value.trim(); };
+      field.addEventListener('input', validate);
+      validate();
+    }
     const finish = (ok) => {
       back.remove();
       if (!ok) resolve(input || options ? null : false);
@@ -1014,8 +1026,23 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
       if (act) finish(act.dataset.act === 'ok');
     });
     back.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Escape') finish(false);
-      if (ev.key === 'Enter' && !ev.isComposing && ev.target.tagName !== 'BUTTON') finish(true);
+      if (ev.key === 'Escape') {
+        if (input?.multiline) ev.stopPropagation();
+        finish(false);
+      }
+      if (input?.multiline && ev.key === 'Tab') {
+        const enabled = [...back.querySelectorAll('textarea, button:not(:disabled)')];
+        const boundary = ev.shiftKey ? enabled[0] : enabled.at(-1);
+        if (ev.target === boundary) {
+          ev.preventDefault();
+          (ev.shiftKey ? enabled.at(-1) : enabled[0]).focus();
+        }
+      }
+      if (ev.key === 'Enter' && !ev.isComposing && ev.target.tagName !== 'BUTTON'
+        && (!input?.multiline || ((ev.ctrlKey || ev.metaKey) && !confirm.disabled))) {
+        if (input?.multiline) ev.preventDefault();
+        finish(true);
+      }
     });
     root.appendChild(back);
     (input ? field : options ? back.querySelector('.ca-dialog') : back.querySelector('[data-act="ok"]')).focus();
@@ -17977,6 +18004,9 @@ class ChatAssistantMessenger extends HTMLElement {
     this._reactionRevision = 0;
     this._reactionPollTimer = null;
     this._reactionPollPending = false;
+    this._messageEdits = new Map();
+    this._editingMessage = false;
+    this._searchRefresh = null;
     this._typing = new Map();
     this._lastTyping = null;
     this._filter = '';
@@ -18294,6 +18324,7 @@ class ChatAssistantMessenger extends HTMLElement {
       chat.last_text = (event.chat && event.chat.last_text) || msg.text || chat.last_text;
       chat.last_out = !!msg.out;
       chat.last_ts = msg.ts || chat.last_ts;
+      chat.last_message_id = msg.id;
       const open = this._isOpen(module, msg.chat_id);
       if (open) {
         this._appendMessage(msg);
@@ -18332,6 +18363,10 @@ class ChatAssistantMessenger extends HTMLElement {
       if (message) this._applyReactionEvent(message, event);
       return;
     }
+    if (event.type === 'edited') {
+      this._onMessageEdit(event);
+      return;
+    }
     if (event.type === 'read') {
       if (event.outbox) {
         const ids = Array.isArray(event.ids) ? event.ids.map(String) : null;
@@ -18363,6 +18398,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _appendMessage(msg) {
     if (msg.id === null || msg.id === undefined) return;
+    this._applyMessageEdits([msg]);
     if (this._jumped) {
       // An older part of the chat is shown; the new message waits behind ↓
       this.shadowRoot.querySelector('.to-latest').classList.add('new');
@@ -18462,7 +18498,8 @@ class ChatAssistantMessenger extends HTMLElement {
     const canRead = !m.out && !!caReadDescribe(m, 0);
     const canCopy = !!this._messageText(m);
     const canReact = this._canReact(m);
-    if (!canRead && !canCopy && !canReact) return;
+    const canEdit = this._canEdit(m);
+    if (!canRead && !canCopy && !canReact && !canEdit) return;
     this._menuMsg = m;
     const menu = this.shadowRoot.querySelector('.msg-menu');
     menu.innerHTML = `<div class="msg-menu-box" role="menu">
@@ -18472,6 +18509,7 @@ class ChatAssistantMessenger extends HTMLElement {
         return `<button type="button" tabindex="-1" role="menuitemcheckbox" aria-checked="${own}" aria-label="${caEscape(label)}" data-choose-reaction="${emoji}">${emoji}</button>`;
       }).join('')}</div>` : ''}
       ${canRead ? `<button type="button" tabindex="-1" role="menuitem" data-act="read"><ha-icon icon="mdi:volume-high"></ha-icon>${caT('Vorlesen')}</button>` : ''}
+      ${canEdit ? `<button type="button" tabindex="-1" role="menuitem" data-act="edit"><ha-icon icon="mdi:pencil-outline"></ha-icon>${caT('Bearbeiten')}</button>` : ''}
       ${canCopy ? `<button type="button" tabindex="-1" role="menuitem" data-act="copy"><ha-icon icon="mdi:content-copy"></ha-icon>${caT('Kopieren')}</button>` : ''}
     </div>`;
     menu.hidden = false;
@@ -18548,9 +18586,45 @@ class ChatAssistantMessenger extends HTMLElement {
     this._closeMsgMenu(true);
     if (!m) return;
     if (act === 'read') this._readMessage(m);
+    else if (act === 'edit') await this._editMessage(m);
     else if (act === 'copy') {
       const ok = await caCopyText(this._messageText(m));
       this._toast(ok ? caT('Nachricht kopiert.') : caT('Kopieren ging nicht.'), ok);
+    }
+  }
+
+  async _editMessage(m) {
+    if (!this._canEdit(m) || this._editingMessage) return;
+    const chat = this._open;
+    const target = this.shadowRoot.activeElement;
+    this._editingMessage = true;
+    let value = m.text;
+    let message = '';
+    try {
+      while (this._open === chat && this._canEdit(m)) {
+        const text = await caDialog(this.shadowRoot, {
+          title: caT('Nachricht bearbeiten'), message, confirmText: caT('Speichern'),
+          input: { multiline: true, label: caT('Nachricht'), value, maxLength: CA_MSG_TEXT_MAX },
+        });
+        if (text == null || text === m.text || this._open !== chat) return;
+        if (!this._canEdit(m)) {
+          this._toast(caT('Diese Nachricht kann nicht mehr bearbeitet werden.'));
+          return;
+        }
+        try {
+          await this._hass.callWS({
+            type: 'chatassistant/messenger/edit', module: chat.module, chat_id: String(chat.id),
+            message_id: String(m.id), text,
+          });
+          return;
+        } catch (err) {
+          message = err?.message || caT('Die Nachricht konnte nicht bearbeitet werden.');
+          value = text;
+        }
+      }
+    } finally {
+      this._editingMessage = false;
+      if (target?.isConnected && this._open === chat) target.focus({ preventScroll: true });
     }
   }
 
@@ -18662,6 +18736,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._stopRec(true);
     this._closeMsgMenu();
     this._reactionUpdates.clear();
+    this._messageEdits.clear();
     this._closeSchedPop();
     this._schedOpen = false;
     this._reply = null;
@@ -18699,6 +18774,7 @@ class ChatAssistantMessenger extends HTMLElement {
       });
       if (this._open !== chat) return;
       this._messages = res.messages || [];
+      this._applyMessageEdits(this._messages);
       this._noMore = this._messages.length < 40;
       this._setJumped(false);
       this._renderMessages(scrollToEnd);
@@ -18727,6 +18803,7 @@ class ChatAssistantMessenger extends HTMLElement {
       });
       if (this._open !== chat) return;
       const older = (res.messages || []).filter((m) => !this._messages.some((x) => String(x.id) === String(m.id)));
+      this._applyMessageEdits(older);
       this._noMore = (res.messages || []).length < 40 || !older.length;
       this._messages = older.concat(this._messages);
       this._renderMessages(false);
@@ -19395,6 +19472,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _closeSearch() {
+    clearTimeout(this._searchRefresh);
     this._search = null;
     const root = this.shadowRoot;
     const bar = root.querySelector('.search-bar');
@@ -19404,21 +19482,23 @@ class ChatAssistantMessenger extends HTMLElement {
     root.querySelector('.msgs').hidden = false;
   }
 
-  async _runSearch(query) {
+  async _runSearch(query, refresh = false) {
     const chat = this._open;
     const q = String(query || '').trim();
     if (!chat) return;
     if (q.length < 2) { this._toast(caT('Bitte mindestens 2 Zeichen eingeben.')); return; }
-    this._search = { query: q, results: null };
+    const search = { query: q, results: refresh ? this._search?.results : null };
+    this._search = search;
     this._renderResults();
     try {
       const res = await this._hass.callWS({ type: 'chatassistant/messenger/search', module: chat.module, chat_id: String(chat.id), query: q, limit: 50 });
-      if (this._open !== chat || !this._search || this._search.query !== q) return;
-      this._search.results = res.messages || [];
+      if (this._open !== chat || this._search !== search) return;
+      search.results = res.messages || [];
+      this._applyMessageEdits(search.results);
     } catch (err) {
-      if (!this._search) return;
-      this._search.results = [];
-      this._search.error = (err && err.message) || caT('Fehler');
+      if (this._open !== chat || this._search !== search) return;
+      search.results = [];
+      search.error = (err && err.message) || caT('Fehler');
     }
     this._renderResults();
   }
@@ -19438,7 +19518,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const note = isImported ? `<div class="hint small">${caT('SQLite-Archiv: durchsucht den importierten Chatverlauf.')}</div>` : (this._open && this._open.module === 'whatsapp' ? `<div class="hint small">${caT('WhatsApp: durchsucht die letzten 1000 Nachrichten sowie gespeichertes SQLite-Archiv.')}</div>` : (this._open && this._open.module === 'signal' ? `<div class="hint small">${caT('Signal: durchsucht den hier gespeicherten Verlauf.')}</div>` : (this._open && this._open.module === 'matrix' ? `<div class="hint small">${caT('Matrix: Suche auf dem Server &amp; SQLite-Archiv; verschlüsselte Räume lassen sich nicht auf dem Server durchsuchen.')}</div>` : (this._open && this._open.module === 'discord' ? `<div class="hint small">${caT('Discord: durchsucht die letzten 1000 Nachrichten &amp; SQLite-Archiv.')}</div>` : ''))));
     box.innerHTML = `<div class="hits-count">${caT('{0} Treffer', search.results.length)}</div>` + search.results.map((m, i) => `
       <div class="hit" data-idx="${i}" role="button" tabindex="0">
-        <div class="row"><span class="name">${caEscape(m.out ? 'Du' : (m.sender || this._open.name || ''))}</span><span class="time">${caEscape(caMsgTime(m.ts, true))}</span></div>
+        <div class="row"><span class="name">${caEscape(m.out ? 'Du' : (m.sender || this._open.name || ''))}</span><span class="time">${this._editedLabel(m)}${caEscape(caMsgTime(m.ts, true))}</span></div>
         <div class="hit-text">${caMsgHighlight(this._msgPreview(m), search.query)}</div>
       </div>`).join('') + note;
   }
@@ -19470,6 +19550,7 @@ class ChatAssistantMessenger extends HTMLElement {
       });
       if (this._open !== chat) return;
       this._messages = res.messages || [];
+      this._applyMessageEdits(this._messages);
       this._noMore = this._messages.length < 40;
       this._setJumped(true);
       this._renderMessages(false);
@@ -19731,6 +19812,8 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg-menu-box button { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border: none; border-radius: var(--ca-r-sm);
           background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
         .msg-menu-box button:hover, .msg-menu-box button:focus-visible { background: rgba(127,127,127,.15); }
+        .msg-link { display: contents; }
+        .edited { color: var(--secondary-text-color); margin-inline-end: 4px; }
         .msg-reaction-picker { display: flex; flex-wrap: wrap; }
         .msg-reaction-picker button { justify-content: center; min-width: 44px; min-height: 44px; padding: 0; font-size: 1.15rem; }
         .msg-reaction-picker button[aria-checked="true"],
@@ -20515,6 +20598,75 @@ class ChatAssistantMessenger extends HTMLElement {
       && m.reaction_allowed !== false && !m.deleted;
   }
 
+  _canEdit(m) {
+    const module = this._modules.find((mod) => mod.key === this._open?.module);
+    return module?.status === 'connected' && module.capabilities?.includes('edit')
+      && m.out && !!m.text && m.edit_allowed === true && !m.deleted && !m.archived
+      && !String(this._open.id).startsWith('import_')
+      && (m.edit_until == null || Date.now() < m.edit_until);
+  }
+
+  _mergeMessageEdit(m, event) {
+    if (m.edited_at && Date.parse(m.edited_at) > Date.parse(event.edited_at)) return false;
+    m.text = event.text;
+    m.edited_at = event.edited_at;
+    if ('link' in event) m.link = event.link;
+    if ('links' in event) m.links = event.links;
+    if ('edit_allowed' in event && !m.archived) m.edit_allowed = event.edit_allowed;
+    return true;
+  }
+
+  _applyMessageEdits(messages) {
+    for (const message of messages) {
+      const event = this._messageEdits.get(String(message.id));
+      if (event) this._mergeMessageEdit(message, event);
+    }
+  }
+
+  _onMessageEdit(event) {
+    const id = String(event.message_id);
+    const chat = this._findChat(event.module, event.chat_id);
+    let updated = null;
+    if (this._isOpen(event.module, event.chat_id)) {
+      const previous = this._messageEdits.get(id);
+      if (previous && Date.parse(previous.edited_at) > Date.parse(event.edited_at)) return;
+      this._messageEdits.delete(id);
+      this._messageEdits.set(id, event);
+      if (this._messageEdits.size > 200) {
+        this._messageEdits.delete(this._messageEdits.keys().next().value);
+      }
+      const m = this._msgById(id);
+      if (m && this._mergeMessageEdit(m, event)) {
+        updated = m;
+        const row = this.shadowRoot.querySelector(`.msg[data-id="${CSS.escape(id)}"]`);
+        if (row) {
+          const body = row.querySelector('.msg-text');
+          body.innerHTML = caMsgFormatText(m.text, m.links);
+          body.hidden = !m.text;
+          const preview = row.querySelector('.msg-link');
+          preview.innerHTML = this._msgLinkHtml(m);
+          const image = preview.querySelector('img');
+          if (image) this._loadMedia(image);
+          row.querySelector('.msg-edit-info').innerHTML = this._editedLabel(m);
+          if (this._stick && !this._jumped && !this._menuMsg) this._scrollEnd();
+        }
+      }
+      if (this._search) {
+        const search = this._search;
+        clearTimeout(this._searchRefresh);
+        this._searchRefresh = setTimeout(() => {
+          if (this._search === search) this._runSearch(search.query, true);
+        }, 150);
+      }
+    }
+    if (chat && (String(chat.last_message_id) === id
+      || (updated && !this._jumped && updated === this._messages.at(-1)
+        && updated.ts === chat.last_ts))) {
+      chat.last_text = updated ? this._msgPreview(updated) : event.text;
+      this._renderList();
+    }
+  }
+
   _reactionLabel(m, emoji, count, own) {
     const display = m.module === 'discord' && /^\w*:\d+$/.test(emoji) ? `:${emoji.split(':')[0]}:` : emoji;
     const names = m.reactions?.[emoji] || [];
@@ -20670,6 +20822,27 @@ class ChatAssistantMessenger extends HTMLElement {
     }
   }
 
+  _editedLabel(m) {
+    if (!m.edited_at) return '';
+    const stamp = new Date(m.edited_at);
+    const label = caT('bearbeitet');
+    const title = Number.isNaN(stamp.getTime()) ? label : caT('Bearbeitet am {0}', caFmt({
+      dateStyle: 'medium', timeStyle: 'short',
+    }).format(stamp));
+    return `<span class="edited" title="${caEscape(title)}">${caEscape(label)}</span>`;
+  }
+
+  _msgLinkHtml(m) {
+    const link = m.link && caMsgSafeUrl(m.link.url) ? m.link : null;
+    return link ? `
+        <a class="preview" href="${caEscape(link.url)}" target="_blank" rel="noopener noreferrer">
+          ${link.image ? `<img class="preview-img" alt="" loading="lazy" data-media="${caEscape(`/api/chatassistant/messenger/media/${m.module}/${m.chat_id}/${m.id}`)}">` : ''}
+          ${link.site ? `<span class="preview-site">${caEscape(link.site)}</span>` : ''}
+          ${link.title ? `<span class="preview-title">${caEscape(link.title)}</span>` : ''}
+          ${link.description ? `<span class="preview-desc">${caEscape(link.description)}</span>` : ''}
+        </a>` : '';
+  }
+
   // One message bubble; shared by the full render and by appending (D9)
   _msgHtml(m, showSender) {
     const media = this._mediaHtml(m);
@@ -20679,22 +20852,14 @@ class ChatAssistantMessenger extends HTMLElement {
         </div>` : '';
     const canReply = this._open.kind !== 'channel';
     const ticks = m.out ? (m.read ? ' <span class="read">✓✓</span>' : ' ✓') : '';
-    const link = m.link && caMsgSafeUrl(m.link.url) ? m.link : null;
-    const preview = link ? `
-        <a class="preview" href="${caEscape(link.url)}" target="_blank" rel="noopener noreferrer">
-          ${link.image ? `<img class="preview-img" alt="" loading="lazy" data-media="${caEscape(`/api/chatassistant/messenger/media/${m.module}/${m.chat_id}/${m.id}`)}">` : ''}
-          ${link.site ? `<span class="preview-site">${caEscape(link.site)}</span>` : ''}
-          ${link.title ? `<span class="preview-title">${caEscape(link.title)}</span>` : ''}
-          ${link.description ? `<span class="preview-desc">${caEscape(link.description)}</span>` : ''}
-        </a>` : '';
     return `
-        <div class="msg ${m.out ? 'out' : ''}" data-id="${caEscape(String(m.id))}"${this._canReact(m) ? ' tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10"' : ''}>
+        <div class="msg ${m.out ? 'out' : ''}" data-id="${caEscape(String(m.id))}"${this._canReact(m) || this._canEdit(m) ? ' tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10"' : ''}>
           ${showSender && !m.out && m.sender ? `<div class="sender" style="color:color-mix(in srgb, ${caMsgAvatarColor(m.sender)} 70%, var(--primary-text-color))">${caEscape(m.sender)}</div>` : ''}
           ${quote}
           ${media}
-          ${m.text ? `<span>${caMsgFormatText(m.text, m.links)}</span>` : ''}
-          ${preview}
-          <span class="meta">${caEscape(caMsgTime(m.ts, false))}${ticks}</span>
+          <span class="msg-text"${m.text ? '' : ' hidden'}>${caMsgFormatText(m.text, m.links)}</span>
+          <span class="msg-link">${this._msgLinkHtml(m)}</span>
+          <span class="meta"><span class="msg-edit-info">${this._editedLabel(m)}</span>${caEscape(caMsgTime(m.ts, false))}${ticks}</span>
           <div class="msg-reactions">${this._reactionBar(m)}</div>
           ${(() => {
             const acts = (canReply ? `<button type="button" class="reply-btn" title="${caT('Antworten')}" aria-label="${caT('Antworten')}"><ha-icon icon="mdi:reply"></ha-icon></button>` : '')
@@ -21079,6 +21244,10 @@ function caEnTexts() {
     'Weiterleiten': 'Forward',
     'Speichern': 'Save',
     'Bearbeiten': 'Edit',
+    'bearbeitet': 'edited',
+    'Bearbeitet am {0}': 'Edited on {0}',
+    'Diese Nachricht kann nicht mehr bearbeitet werden.': 'This message can no longer be edited.',
+    'Die Nachricht konnte nicht bearbeitet werden.': 'The message could not be edited.',
     'Loslösen': 'Unpin',
     'Anheften': 'Pin',
     'Info': 'Info',

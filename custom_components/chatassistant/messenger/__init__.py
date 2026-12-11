@@ -310,6 +310,24 @@ class MessengerHub:
             }
         )
 
+    @callback
+    def emit_edit(
+        self, module: str, chat_id: str, message_id: int | str,
+        text: str, edited_at: str, **fields: Any,
+    ) -> None:
+        """Send an edit to subscribed cards and update an archived original."""
+        if self.archive.enabled:
+            self.hass.async_create_background_task(
+                self.archive.async_edit(
+                    module, chat_id, str(message_id), text, edited_at
+                ),
+                name="chatassistant_archive_edit",
+            )
+        self.emit({
+            "type": "edited", "module": module, "chat_id": chat_id,
+            "message_id": message_id, "text": text, "edited_at": edited_at, **fields,
+        })
+
     def get(self, key: str) -> MessengerModule:
         """Return an enabled module or raise."""
         module = self.modules.get(key)

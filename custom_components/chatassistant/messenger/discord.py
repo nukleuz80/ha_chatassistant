@@ -37,6 +37,7 @@ from .base import (
     STATUS_STARTING,
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
+    MessageEditNotAllowed,
     MessengerError,
     MessengerMessage,
     MessengerModule,
@@ -258,7 +259,7 @@ class DiscordModule(MessengerModule):
     name = "Discord"
     # Discord sends the card's recordings as audio attachments.
     capabilities = frozenset(
-        {"media_send", "presence", "reactions", "typing", "voice_send"}
+        {"edit", "media_send", "presence", "reactions", "typing", "voice_send"}
     )
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, session: dict[str, Any]) -> None:
@@ -467,6 +468,8 @@ class DiscordModule(MessengerModule):
                 self._dm_channels.pop(channel.peer_id, None)
         elif kind == "MESSAGE_CREATE":
             self._on_message(data)
+        elif kind == "MESSAGE_UPDATE":
+            self._on_edit(data)
         elif kind == "TYPING_START":
             chat_id = str(data.get("channel_id") or "")
             actor = str(data.get("user_id") or "")
@@ -581,14 +584,39 @@ class DiscordModule(MessengerModule):
             }
         )
 
-    def _remember(self, message: dict[str, Any]) -> None:
+    def _on_edit(self, data: dict[str, Any]) -> None:
+        cid = str(data.get("channel_id") or "")
+        mid = str(data.get("id") or "")
+        stamp = data.get("edited_timestamp")
+        if cid not in self._channels or not mid or not stamp or "content" not in data:
+            return
+        previous = self._messages.get(mid, {})
+        if (
+            previous.get("edited_timestamp") == stamp
+            and previous.get("content") == data["content"]
+        ):
+            return
+        edited = self._remember({**previous, **data})
+        if edited.get("edited_timestamp") != stamp:
+            return
+        channel = self._channels[cid]
+        if str(channel.last_id) == mid:
+            channel.last = edited
+        self._hub.emit_edit(KEY, cid, mid, self._message(edited, cid).text, stamp)
+
+    def _remember(self, message: dict[str, Any]) -> dict[str, Any]:
         mid = str(message.get("id") or "")
         if not mid:
-            return
+            return message
+        old = self._messages.get(mid, {})
+        edited = old.get("edited_timestamp")
+        if edited and edited > (message.get("edited_timestamp") or ""):
+            message = {**message, "content": old["content"], "edited_timestamp": edited}
         self._messages[mid] = message
         self._messages.move_to_end(mid)
         while len(self._messages) > MESSAGE_CACHE:
             self._messages.popitem(last=False)
+        return message
 
     # ------------------------------------------------------------- dicts
 
@@ -653,6 +681,12 @@ class DiscordModule(MessengerModule):
             out=out,
             sender="" if out else _display_name(message),
             media=single_message_media(kind if kind != "sticker" else None, file_info),
+            edited_at=message.get("edited_timestamp"),
+            edit_allowed=bool(
+                self.bot_id and out and message.get("content")
+                and message.get("type", 0) in (0, 19)
+                and not (int(message.get("flags") or 0) & FLAG_VOICE_MESSAGE)
+            ),
             sort=sort,
             cursor=mid,
             anchor=str(sort + 1),
@@ -772,9 +806,7 @@ class DiscordModule(MessengerModule):
             if err.status == 403:
                 raise MessengerError("Der Bot darf diesen Kanal nicht lesen (Berechtigung „Nachrichtenverlauf lesen“).") from err
             raise
-        messages = [m for m in (data or []) if isinstance(m, dict)]
-        for message in messages:
-            self._remember(message)
+        messages = [self._remember(m) for m in (data or []) if isinstance(m, dict)]
         if messages and before is None and channel.last is None:
             channel.last = messages[0]
         return [self._message(m, chat_id).to_dict() for m in reversed(messages)]
@@ -815,6 +847,29 @@ class DiscordModule(MessengerModule):
             result = await self._post(chat_id, body)
         return result
 
+    async def async_edit_message(
+        self, chat_id: str, message_id: str, text: str
+    ) -> None:
+        """Replace an outgoing message's content without sending new mentions."""
+        self._require_connected()
+        self._require_channel(chat_id)
+        if not SNOWFLAKE_RE.fullmatch(message_id) or len(text) > MAX_TEXT:
+            raise MessageEditNotAllowed
+        path = f"/channels/{chat_id}/messages/{message_id}"
+        original = await self._client.request("GET", path)
+        if (
+            not isinstance(original, dict) or str(original.get("id")) != message_id
+            or str(original.get("channel_id")) != chat_id
+            or not self._message(original, chat_id).edit_allowed
+        ):
+            raise MessageEditNotAllowed
+        edited = await self._client.request(
+            "PATCH",
+            path,
+            json_body={"content": text, "allowed_mentions": {"parse": []}},
+        )
+        self._on_edit(edited)
+
     async def async_send_media(
         self, chat_id: str, media: OutgoingMedia, caption: str, reply_to: str | None = None
     ) -> dict[str, Any]:
@@ -848,9 +903,9 @@ class DiscordModule(MessengerModule):
             if not chunk:
                 break
             scanned += len(chunk)
-            for message in chunk:
+            for item in chunk:
+                message = self._remember(item)
                 if text_matches(_text_of(message), query):
-                    self._remember(message)
                     found.append(self._message(message, chat_id))
             before = str(chunk[-1].get("id") or "")
             if len(chunk) < 100:

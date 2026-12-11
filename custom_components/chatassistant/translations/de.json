@@ -733,6 +733,15 @@
     }
   },
   "exceptions": {
+    "messenger_edit_unavailable": {
+      "message": "In diesem Chat können Nachrichten nicht bearbeitet werden."
+    },
+    "messenger_edit_not_allowed": {
+      "message": "Diese Nachricht kann nicht mehr bearbeitet werden."
+    },
+    "messenger_edit_failed": {
+      "message": "Die Nachricht konnte nicht bearbeitet werden."
+    },
     "messenger_reactions_unavailable": {
       "message": "In diesem Chat sind Messenger-Reaktionen nicht verfügbar."
     },

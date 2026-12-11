@@ -15,12 +15,15 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
+from .archive import message_timestamp
 from .const import DOMAIN, SIGNAL_MESSENGER_EVENT
 from .error_text import async_error_text
 from .messenger import MessengerHub
 from .messenger.base import (
     MEDIA_KINDS,
     REACTION_EMOJIS,
+    STATUS_CONNECTED,
+    MessageEditNotAllowed,
     MessengerError,
     MessengerModule,
 )
@@ -199,7 +202,7 @@ async def ws_messages(
             )
     if len(messages) < limit and (hub.archive.enabled or str(chat_id).startswith("import_")):
         need = limit - len(messages)
-        cutoff = messages[0].get("ts") if messages else before
+        cutoff = message_timestamp(messages[0].get("ts")) if messages else before
         archived = await hub.archive.async_get_messages(mod_name, chat_id, need, cutoff)
         seen_ids = {str(m.get("id")) for m in messages}
         older = [m for m in archived if str(m.get("id")) not in seen_ids]
@@ -281,6 +284,49 @@ async def ws_react(
         _LOGGER.debug("Reaction failed for %s (%s)", module.key, type(err).__name__)
         raise HomeAssistantError(
             translation_domain=DOMAIN, translation_key="messenger_reaction_failed"
+        ) from err
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/edit",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("message_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("text"): vol.All(str, vol.Strip, vol.Length(min=1, max=MAX_TEXT)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_edit(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Edit a message authored by the connected messenger account."""
+    module = _hub(hass).modules.get(msg["module"])
+    if (
+        module is None
+        or module.status != STATUS_CONNECTED
+        or "edit" not in module.capabilities
+        or msg["chat_id"].startswith("import_")
+    ):
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_edit_unavailable"
+        )
+    try:
+        await asyncio.wait_for(
+            module.async_edit_message(msg["chat_id"], msg["message_id"], msg["text"]),
+            30,
+        )
+    except MessageEditNotAllowed as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_edit_not_allowed"
+        ) from err
+    except Exception as err:  # gateway exceptions may contain chat data
+        _LOGGER.debug("Edit failed for %s (%s)", module.key, type(err).__name__)
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_edit_failed"
         ) from err
     connection.send_result(msg["id"])
 
@@ -380,7 +426,7 @@ async def ws_search(
     archived = await hub.archive.async_search(query, module=mod_name, chat_id=chat_id, limit=limit)
     seen = {str(m.get("id")) for m in live}
     merged = list(live) + [m for m in archived if str(m.get("id")) not in seen]
-    merged.sort(key=lambda m: float(m.get("ts") or 0), reverse=True)
+    merged.sort(key=lambda m: message_timestamp(m.get("ts")), reverse=True)
     connection.send_result(msg["id"], {"messages": merged[:limit]})
 
 
@@ -787,6 +833,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_messages,
         ws_send,
         ws_react,
+        ws_edit,
         ws_reaction_details,
         ws_poll_reactions,
         ws_search,

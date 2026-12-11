@@ -38,11 +38,13 @@ from .base import (
     STATUS_STARTING,
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
+    MessageEditNotAllowed,
     MessengerError,
     MessengerMessage,
     MessengerModule,
     OutgoingMedia,
     ReactionState,
+    edit_window_open,
     reaction_emoji,
     single_message_media,
     text_matches,
@@ -64,6 +66,8 @@ RECEIPT_BATCH = 30
 SENT_MEDIA_DIR = (".storage", "chatassistant.signal_media")
 SENT_MEDIA_KEEP = 200
 LOCAL_ATT_RE = re.compile(r"^local:[0-9]{1,16}$")
+EDIT_WINDOW_MS = 24 * 60 * 60 * 1000
+MAX_EDITS = 10
 _MEDIA_LABELS = {
     "photo": "📷",
     "sticker": "🙂",
@@ -126,6 +130,12 @@ def recipient_for(chat_id: str) -> str:
         internal = base64.b64encode(bytes.fromhex(value)).decode()
         return "group." + base64.b64encode(internal.encode()).decode()
     raise MessengerError("Unknown chat")
+
+
+def _message_id(chat_id: str, stamp: int, author: str | None, *, out: bool) -> str:
+    if not out and chat_id.startswith("g:"):
+        return f"{stamp}-{(author or '')[:8]}"
+    return str(stamp)
 
 
 class SignalClient:
@@ -278,6 +288,18 @@ class SignalModule(MessengerModule):
         self._task: asyncio.Task[None] | None = None
         self._stopping = False
         self._qr: tuple[float, str] | None = None
+        self._edit_lock = asyncio.Lock()
+
+    async def _refresh_edit_capability(self) -> None:
+        # Older gateways can silently drop edit_timestamp and send a new message.
+        try:
+            about = await self._client.about()
+        except MessengerError:
+            about = {}
+        version = re.match(r"^(\d+)\.(\d+)(?:[.\-]|$)", str(about.get("version") or ""))
+        supported = bool(version and tuple(map(int, version.groups())) >= (0, 82))
+        flags = type(self).capabilities
+        self.capabilities = flags | {"edit"} if supported else flags
 
     @property
     def can_new_chat(self) -> bool:
@@ -350,6 +372,7 @@ class SignalModule(MessengerModule):
                     continue
                 self.account = account
                 self._qr = None
+                await self._refresh_edit_capability()
                 await self._refresh_directory()
                 ws_url = self._client.url.replace("http", "ws", 1)
                 ws_url += f"/v1/receive/{SignalClient.num(account)}"
@@ -477,7 +500,7 @@ class SignalModule(MessengerModule):
         quote_info: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
         chat = self._chat(chat_id, kind)
-        msg_id = str(ts) if out or kind == "user" else f"{ts}-{(author or '')[:8]}"
+        msg_id = _message_id(chat_id, ts, author, out=out)
         if any(m["id"] == msg_id for m in chat["messages"][-50:]):
             return None
         attachment = attachments[0] if attachments else None
@@ -550,8 +573,24 @@ class SignalModule(MessengerModule):
         )
         return self._names.get(chat_id or "", "")
 
-    @staticmethod
-    def _message(message: dict[str, Any]) -> MessengerMessage:
+    def _editability(self, message: dict[str, Any]) -> tuple[bool, int | None]:
+        if (
+            "edit" not in self.capabilities or not message["out"]
+            or not message["text"] or message.get("att")
+            or message.get("expires", float("inf")) <= time.time()
+        ):
+            return False, None
+        account = self._actor_id(self.account or "")
+        kind, _, peer = message["chat_id"].partition(":")
+        notes = kind != "g" and (
+            peer == account or (self.account and f"+{peer}" == self.account)
+        )
+        if notes:
+            return True, None
+        deadline = message["sort"] + EDIT_WINDOW_MS
+        return message.get("edit_count", 0) < MAX_EDITS, deadline
+
+    def _message(self, message: dict[str, Any]) -> MessengerMessage:
         """Normalize an entry from Signal's existing local history."""
         att = message.get("att") or {}
         file_info = None
@@ -561,6 +600,8 @@ class SignalModule(MessengerModule):
                 "size": att.get("size", 0),
                 "mime": att.get("type", ""),
             }
+        edit_allowed, deadline = self._editability(message)
+        edit_stamp = message.get("edit_stamp")
         return MessengerMessage(
             module=message["module"],
             chat_id=message["chat_id"],
@@ -570,6 +611,9 @@ class SignalModule(MessengerModule):
             out=message["out"],
             sender=message["sender"],
             media=single_message_media(message.get("media"), file_info),
+            edited_at=_iso(edit_stamp) if edit_stamp is not None else None,
+            edit_allowed=edit_allowed,
+            edit_until=deadline,
             read=message["read"],
             sort=message["sort"],
             cursor=message["cursor"],
@@ -671,9 +715,12 @@ class SignalModule(MessengerModule):
             self._names[source_chat] = source_name
 
         data_message = envelope.get("dataMessage")
+        edit = envelope.get("editMessage")
         sync = envelope.get("syncMessage")
         receipt = envelope.get("receiptMessage")
-        if isinstance(data_message, dict):
+        if isinstance(edit, dict) and (uuid or number):
+            self._receive_edit(edit, envelope, source_chat, uuid or number, out=False)
+        elif isinstance(data_message, dict):
             self._handle_data(data_message, envelope, source_chat, source_name, uuid or number)
         elif isinstance(sync, dict):
             if self.account and uuid:
@@ -681,6 +728,50 @@ class SignalModule(MessengerModule):
             self._handle_sync(sync)
         elif isinstance(receipt, dict) and receipt.get("isRead"):
             self._handle_read_receipt(receipt, source_chat)
+
+    def _receive_edit(
+        self, edit: dict[str, Any], envelope: dict[str, Any], chat_id: str | None,
+        author: str, *, out: bool,
+    ) -> None:
+        data = edit.get("dataMessage") or {}
+        group = (data.get("groupInfo") or {}).get("groupId")
+        if group:
+            chat_id = group_chat_id(str(group))
+        text = data.get("message")
+        stamp = data.get("timestamp") or envelope.get("timestamp")
+        target = edit.get("targetSentTimestamp")
+        if (
+            not chat_id or not isinstance(text, str) or not isinstance(stamp, int)
+            or not isinstance(target, int) or stamp <= target
+        ):
+            return
+        actor = self._actor_id(author)
+        for message in reversed(self._chats.get(chat_id, {}).get("messages", [])):
+            if (
+                message["sort"] == target and message["out"] == out
+                and (out or self._actor_id(message.get("author") or "") == actor)
+            ):
+                self._apply_edit(message, text, stamp)
+                return
+        if edited_at := _iso(stamp):
+            self._hub.emit_edit(
+                KEY, chat_id, _message_id(chat_id, target, author, out=out),
+                text, edited_at,
+            )
+
+    def _apply_edit(self, message: dict[str, Any], text: str, stamp: int) -> None:
+        edited_at = _iso(stamp)
+        if edited_at is None or stamp <= message.get("edit_stamp", message["sort"]):
+            return
+        message["text"] = text
+        message["edit_stamp"] = stamp
+        message["edit_count"] = message.get("edit_count", 0) + 1
+        allowed, _ = self._editability(message)
+        self._save()
+        self._hub.emit_edit(
+            KEY, message["chat_id"], message["id"], text, edited_at,
+            edit_allowed=allowed,
+        )
 
     def _handle_typing(
         self, typing: dict[str, Any], uuid: str | None, number: str | None
@@ -769,8 +860,11 @@ class SignalModule(MessengerModule):
                     sent.get("destinationNumber") or sent.get("destination"),
                 )
             )
+            edit = sent.get("editMessage")
             reaction = sent.get("reaction")
-            if chat_id and isinstance(reaction, dict):
+            if isinstance(edit, dict):
+                self._receive_edit(edit, sent, chat_id, self.account or "", out=True)
+            elif chat_id and isinstance(reaction, dict):
                 self._incoming_reaction(chat_id, reaction, "", "")
             elif chat_id and (text or attachments):
                 message = self._add_message(
@@ -935,6 +1029,36 @@ class SignalModule(MessengerModule):
     ) -> dict[str, Any]:
         """Send a message as the account."""
         return await self._async_send(chat_id, text, reply_to)
+
+    async def async_edit_message(
+        self, chat_id: str, message_id: str, text: str
+    ) -> None:
+        """Use the original Signal timestamp to edit an outgoing message."""
+        async with self._edit_lock:
+            account = self._require_connected()
+            messages = self._chats.get(chat_id, {}).get("messages", [])
+            original = next(
+                (message for message in messages if message["id"] == message_id),
+                None,
+            )
+            if original is None:
+                raise MessageEditNotAllowed
+            allowed, deadline = self._editability(original)
+            if not allowed or not edit_window_open(deadline):
+                raise MessageEditNotAllowed
+            quote = original.get("reply")
+            quote_fields, _ = (
+                self._quote_fields(chat_id, quote["id"]) if quote else ({}, None)
+            )
+            result = await self._client.request(
+                "POST", "/v2/send",
+                json_body={
+                    "number": account, "recipients": [recipient_for(chat_id)],
+                    "message": text, "edit_timestamp": original["sort"], **quote_fields,
+                },
+            )
+            stamp = int((result or {}).get("timestamp") or time.time() * 1000)
+            self._apply_edit(original, text, stamp)
 
     async def async_send_typing(self, chat_id: str) -> None:
         """Send a typing indicator through signal-cli-rest-api."""

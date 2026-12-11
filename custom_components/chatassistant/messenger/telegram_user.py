@@ -22,12 +22,14 @@ from .base import (
     STATUS_STARTING,
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
+    MessageEditNotAllowed,
     MessengerError,
     MessengerMessage,
     MessengerModule,
     MessengerPresence,
     OutgoingMedia,
     ReactionState,
+    edit_window_open,
     reaction_emoji,
     single_message_media,
 )
@@ -41,6 +43,7 @@ _LOGGER = logging.getLogger(__name__)
 KEY = "telegram"
 DEVICE_MODEL = "Home Assistant"
 APP_NAME = "ChatAssistant"
+DEFAULT_EDIT_WINDOW = 48 * 60 * 60
 
 
 def _store(hass: HomeAssistant) -> Store[dict[str, Any]]:
@@ -277,7 +280,8 @@ class TelegramUserModule(MessengerModule):
     key = KEY
     name = "Telegram"
     capabilities = frozenset(
-        {"media_send", "presence", "reactions", "read_receipts", "typing", "voice_send"}
+        {"edit", "media_send", "presence", "reactions", "read_receipts", "typing",
+         "voice_send"}
     )
 
     def __init__(
@@ -298,6 +302,7 @@ class TelegramUserModule(MessengerModule):
         self._client: Any = None
         self._read_outbox: dict[str, int] = {}
         self._user_id: int | None = None
+        self._edit_window = DEFAULT_EDIT_WINDOW
 
     async def async_start(self) -> None:
         """Connect with the saved session and listen for messages."""
@@ -309,7 +314,7 @@ class TelegramUserModule(MessengerModule):
             return
         await async_import_telethon(self.hass)
         from telethon import events
-        from telethon.tl import types
+        from telethon.tl import functions, types
 
         self._client = _new_client(self._session, self._api_id, self._api_hash)
         await self._client.connect()
@@ -321,12 +326,23 @@ class TelegramUserModule(MessengerModule):
             return
 
         self._client.add_event_handler(self._on_new_message, events.NewMessage())
+        self._client.add_event_handler(self._on_edit, events.MessageEdited())
         self._client.add_event_handler(self._on_read, events.MessageRead())
         self._client.add_event_handler(self._on_read_inbox, events.MessageRead(inbox=True))
         self._client.add_event_handler(
             self._on_reactions, events.Raw(types=types.UpdateMessageReactions)
         )
         self._user_id = (await self._client.get_me()).id
+        try:
+            config = await asyncio.wait_for(
+                self._client(functions.help.GetConfigRequest()), 10
+            )
+            if isinstance(config.edit_time_limit, int):
+                self._edit_window = config.edit_time_limit
+        except Exception as err:  # noqa: BLE001 - MTProto error types vary
+            _LOGGER.debug(
+                "Could not read the Telegram edit window (%s)", type(err).__name__
+            )
         self._client.add_event_handler(
             self._on_activity,
             events.Raw(types=(
@@ -389,6 +405,8 @@ class TelegramUserModule(MessengerModule):
         text = msg.message or ""
         if msg.action is not None and not text:
             text = "ℹ️"
+        edited_at = getattr(msg, "edit_date", None)
+        edit_allowed, deadline = self._editability(msg, chat_id)
         return MessengerMessage(
             module=KEY,
             chat_id=chat_id,
@@ -398,6 +416,9 @@ class TelegramUserModule(MessengerModule):
             out=bool(msg.out),
             sender="" if msg.out else _display_name(msg.sender),
             media=single_message_media(_media_kind(msg), _file_info(msg)),
+            edited_at=_iso(edited_at) if isinstance(edited_at, datetime) else None,
+            edit_allowed=edit_allowed,
+            edit_until=deadline,
             link=_link_preview(msg),
             links=_text_links(msg),
             read=bool(msg.out and msg.id <= read_max),
@@ -409,6 +430,16 @@ class TelegramUserModule(MessengerModule):
                 getattr(msg, "reactions", None), reaction_peers
             ),
         )
+
+    def _editability(self, msg: Any, chat_id: str) -> tuple[bool, int | None]:
+        if (
+            not msg.out or not msg.message or msg.action is not None
+            or getattr(msg, "fwd_from", None) or getattr(msg, "via_bot_id", None)
+        ):
+            return False, None
+        if self._user_id is not None and chat_id == str(self._user_id):
+            return True, None
+        return True, int((msg.date.timestamp() + self._edit_window) * 1000)
 
     @staticmethod
     def _reaction_state(
@@ -654,6 +685,36 @@ class TelegramUserModule(MessengerModule):
         entity = await self._entity(chat_id)
         msg = await client.send_message(entity, text, reply_to=self._reply_int(reply_to))
         return (await self._dicts(entity, [msg], chat_id))[0]
+
+    async def async_edit_message(
+        self, chat_id: str, message_id: str, text: str
+    ) -> None:
+        """Check the original and edit it via MTProto."""
+        client = self._require_client()
+        msg_id = self._reply_int(message_id)
+        if msg_id is None:
+            raise MessageEditNotAllowed
+        entity = await self._entity(chat_id)
+        original = await client.get_messages(entity, ids=msg_id)
+        if original is None:
+            raise MessageEditNotAllowed
+        allowed, deadline = self._editability(original, chat_id)
+        if not allowed or not edit_window_open(deadline):
+            raise MessageEditNotAllowed
+        msg = await client.edit_message(entity, msg_id, text, parse_mode=None)
+        self._emit_edit(msg, chat_id)
+
+    def _emit_edit(self, msg: Any, chat_id: str) -> None:
+        edited_at = _iso(getattr(msg, "edit_date", None))
+        if edited_at is not None:
+            self._hub.emit_edit(
+                KEY, chat_id, msg.id, msg.message or "", edited_at,
+                link=_link_preview(msg), links=_text_links(msg),
+            )
+
+    async def _on_edit(self, event: Any) -> None:
+        if event.chat_id is not None:
+            self._emit_edit(event.message, str(event.chat_id))
 
     async def async_send_typing(self, chat_id: str) -> None:
         """Send a single MTProto typing action."""

@@ -9,6 +9,7 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 import json
 import logging
+from time import time
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlparse
 
@@ -25,12 +26,14 @@ from .base import (
     STATUS_STARTING,
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
+    MessageEditNotAllowed,
     MessengerError,
     MessengerMessage,
     MessengerModule,
     MessengerPresence,
     OutgoingMedia,
     ReactionState,
+    edit_window_open,
     reaction_emoji,
     single_message_media,
     text_matches,
@@ -48,9 +51,11 @@ EVENTS = (
     "message.any",
     "message.ack",
     "message.reaction",
+    "message.edited",
     "presence.update",
 )
 REACTION_CACHE = 2000
+EDIT_WINDOW = 15 * 60
 PRESENCE_CACHE = 512
 ACK_READ = 3
 SEARCH_SCAN = 1000
@@ -83,7 +88,7 @@ class WahaNotFoundError(MessengerError):
 
 def _iso(timestamp: Any) -> str | None:
     try:
-        return datetime.fromtimestamp(int(timestamp), UTC).isoformat()
+        return datetime.fromtimestamp(float(timestamp), UTC).isoformat()
     except (TypeError, ValueError, OverflowError, OSError):
         return None
 
@@ -241,7 +246,8 @@ class WahaWhatsAppModule(MessengerModule):
     key = KEY
     name = "WhatsApp"
     capabilities = frozenset(
-        {"media_send", "presence", "reactions", "read_receipts", "typing", "voice_send"}
+        {"edit", "media_send", "presence", "reactions", "read_receipts", "typing",
+         "voice_send"}
     )
 
     def __init__(
@@ -268,6 +274,10 @@ class WahaWhatsAppModule(MessengerModule):
         self._own_jids: set[str] = set()
         self._reactions: OrderedDict[str, dict[str, _WahaReaction]] = OrderedDict()
         self._reaction_revision = 0
+        self._edits: OrderedDict[tuple[str, str, str], tuple[float, str]] = (
+            OrderedDict()
+        )
+        self._message_ids: OrderedDict[tuple[str, str, str], str] = OrderedDict()
         self._task: asyncio.Task[None] | None = None
         self._stopping = False
         self._restarted_failed = False
@@ -426,6 +436,9 @@ class WahaWhatsAppModule(MessengerModule):
         elif name == "presence.update":
             if event.get("session", self._session) == self._session:
                 self._handle_presence(payload)
+        elif name == "message.edited":
+            if event.get("session", self._session) == self._session:
+                self._handle_edit(payload)
         elif name == "message.reaction":
             reaction = payload.get("reaction") or {}
             message_id = str(reaction.get("messageId") or "")
@@ -444,6 +457,10 @@ class WahaWhatsAppModule(MessengerModule):
                     self._names.get(actor) or _sender_name(payload) or actor.split("@")[0],
                 )
         elif name == "message.any":
+            if "editedMessageId" in payload:
+                if event.get("session", self._session) == self._session:
+                    self._handle_edit(payload)
+                return
             chat_id = str(payload.get("to") if payload.get("fromMe") else payload.get("from") or "")
             if _skip_chat(chat_id):
                 return
@@ -504,6 +521,48 @@ class WahaWhatsAppModule(MessengerModule):
         if actors:
             self._hub.emit_typing(KEY, chat_id, actors)
 
+    def _handle_edit(self, payload: dict[str, Any]) -> None:
+        parts = str(payload.get("id") or "").split("_", 3)
+        target = payload.get("editedMessageId")
+        text = payload.get("body")
+        if (
+            len(parts) < 3 or _skip_chat(parts[1])
+            or not isinstance(target, str) or not target or not isinstance(text, str)
+        ):
+            return
+        key = (parts[1], parts[0], target)
+        message_id = self._message_ids.get(key) or "_".join(
+            [*parts[:2], target, *parts[3:]]
+        )
+        raw = payload.get("_data") or {}
+        edit_stamp = self._edit_timestamp(payload, raw)
+        action_stamp = payload.get("timestamp") if parts[2] != target else None
+        stamp = edit_stamp or float(action_stamp or time())
+        self._apply_edit(key, message_id, text, stamp)
+
+    @staticmethod
+    def _edit_timestamp(payload: dict[str, Any], raw: Any) -> float:
+        edited = payload.get("editedAt") or payload.get("editTimestamp")
+        if isinstance(raw, dict):
+            edited = edited or raw.get("latestEditSenderTimestampMs")
+        stamp = int(edited) if str(edited).isdigit() else 0
+        return stamp / 1000 if stamp > 10**12 else stamp
+
+    def _apply_edit(
+        self, key: tuple[str, str, str], message_id: str, text: str, stamp: float
+    ) -> None:
+        edited_at = _iso(stamp)
+        if edited_at is None:
+            return
+        previous = self._edits.get(key)
+        if previous is not None and (stamp < previous[0] or (stamp, text) == previous):
+            return
+        self._edits[key] = (stamp, text)
+        self._edits.move_to_end(key)
+        if len(self._edits) > REACTION_CACHE:
+            self._edits.popitem(last=False)
+        self._hub.emit_edit(KEY, key[0], message_id, text, edited_at)
+
     def _message(
         self,
         payload: dict[str, Any],
@@ -515,6 +574,19 @@ class WahaWhatsAppModule(MessengerModule):
         ack = payload.get("ack")
         message_id = str(payload.get("id"))
         raw = payload.get("_data")
+        parts = message_id.split("_", 3)
+        text = str(payload.get("body") or "")
+        edited_stamp = self._edit_timestamp(payload, raw)
+        if len(parts) >= 3:
+            key = (chat_id, parts[0], parts[2])
+            self._message_ids[key] = message_id
+            self._message_ids.move_to_end(key)
+            if len(self._message_ids) > REACTION_CACHE:
+                self._message_ids.popitem(last=False)
+            cached = self._edits.get(key)
+            if cached is not None and cached[0] >= edited_stamp:
+                edited_stamp, text = cached
+        kind = _media_kind(payload)
         history = raw.get("reactions") if isinstance(raw, dict) else None
         if isinstance(history, list):
             self._load_reactions(message_id, history, reaction_revision)
@@ -522,11 +594,16 @@ class WahaWhatsAppModule(MessengerModule):
             module=KEY,
             chat_id=chat_id,
             id=message_id,
-            text=str(payload.get("body") or ""),
+            text=text,
             ts=_iso(timestamp),
             out=out,
             sender="" if out else _sender_name(payload),
-            media=single_message_media(_media_kind(payload), _file_info(payload)),
+            media=single_message_media(kind, _file_info(payload)),
+            edited_at=_iso(edited_stamp) if edited_stamp else None,
+            edit_allowed=bool(
+                out and text and kind in (None, "photo", "video", "document")
+            ),
+            edit_until=(timestamp + EDIT_WINDOW) * 1000,
             read=bool(out and isinstance(ack, int) and ack >= ACK_READ),
             sort=timestamp * 1000,
             cursor=timestamp,
@@ -700,6 +777,34 @@ class WahaWhatsAppModule(MessengerModule):
         result = await self._client.request("POST", "/api/sendText", json_body=body)
         return self._sent(result, chat_id, text, reply_to)
 
+    async def async_edit_message(
+        self, chat_id: str, message_id: str, text: str
+    ) -> None:
+        """Edit a verified outgoing WAHA message within WhatsApp's window."""
+        self._require_connected()
+        parts = message_id.split("_", 3)
+        if len(parts) < 3 or parts[:2] != ["true", chat_id] or _skip_chat(chat_id):
+            raise MessageEditNotAllowed
+        path = f"/api/{self._s}/chats/{quote(chat_id, safe='')}/messages"
+        path += f"/{quote(message_id, safe='')}"
+        original = await self._client.request(
+            "GET", path, params={"downloadMedia": "false"}
+        )
+        if not isinstance(original, dict) or original.get("id") != message_id:
+            raise MessageEditNotAllowed
+        message = self._message(original, chat_id)
+        if not message.edit_allowed or not edit_window_open(message.edit_until):
+            raise MessageEditNotAllowed
+        result = await self._client.request("PUT", path, json_body={"text": text})
+        edited_at = (
+            self._edit_timestamp(result, result.get("_data"))
+            if isinstance(result, dict)
+            else 0
+        )
+        self._apply_edit(
+            (chat_id, parts[0], parts[2]), message_id, text, edited_at or time()
+        )
+
     async def async_send_typing(self, chat_id: str) -> None:
         """Send a WAHA chat presence update for typing."""
         self._require_connected()
@@ -755,11 +860,12 @@ class WahaWhatsAppModule(MessengerModule):
             params={"limit": SEARCH_SCAN, "downloadMedia": "false"},
             timeout=60,
         )
-        hits = [
+        messages = [
             self._message(m, chat_id, reaction_revision)
             for m in items or []
-            if isinstance(m, dict) and text_matches(m.get("body"), query)
+            if isinstance(m, dict)
         ]
+        hits = [message for message in messages if text_matches(message.text, query)]
         hits.sort(key=lambda m: m.sort, reverse=True)
         return [message.to_dict() for message in hits[:limit]]
 

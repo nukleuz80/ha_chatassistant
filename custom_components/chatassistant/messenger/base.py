@@ -6,6 +6,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 import re
+from time import time
 from typing import Any, ClassVar, Literal
 
 STATUS_STARTING = "starting"
@@ -91,6 +92,15 @@ class MessengerError(Exception):
     """Raised when a messenger action fails."""
 
 
+class MessageEditNotAllowed(MessengerError):
+    """The message cannot be edited by this account."""
+
+
+def edit_window_open(deadline: int | None) -> bool:
+    """Check a messenger's edit deadline, in Unix milliseconds."""
+    return deadline is None or time() * 1000 < deadline
+
+
 @dataclass(frozen=True, slots=True)
 class MessengerPresence:
     """A contact's availability, with a gateway-provided last-seen timestamp."""
@@ -134,6 +144,8 @@ class MessengerMessage:
     reply: dict[str, Any] | None = None
     forwarded: bool | None = None
     edited_at: str | None = None
+    edit_allowed: bool = False
+    edit_until: int | None = None
     deleted: bool | None = None
     reactions: dict[str, list[str]] | None = None
     reaction_state: ReactionState | None = None
@@ -181,6 +193,8 @@ class MessengerMessage:
         optional = {
             "forwarded": self.forwarded,
             "edited_at": self.edited_at,
+            "edit_allowed": True if self.edit_allowed else None,
+            "edit_until": self.edit_until if self.edit_allowed else None,
             "deleted": self.deleted,
             "reactions": self.reactions,
             "reaction_allowed": self.reaction_allowed,
@@ -307,6 +321,12 @@ class MessengerModule(ABC):
     ) -> None:
         """Set or remove the account's reaction to a message."""
         raise MessengerError
+
+    async def async_edit_message(
+        self, chat_id: str, message_id: str, text: str
+    ) -> None:
+        """Validate ownership and editability, then replace the account's text."""
+        raise MessageEditNotAllowed
 
     async def async_reaction_details(
         self, chat_id: str, message_id: str, emoji: str | None

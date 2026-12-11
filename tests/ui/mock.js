@@ -12,6 +12,7 @@ const messengers = params.has('messengers') ? [
 const reactionsEnabled = params.has('reactions');
 const reactionPollEnabled = params.has('reaction_poll');
 const activityEnabled = params.has('activity');
+const editsEnabled = params.has('edits');
 if (reactionsEnabled) {
   messengers.push({ key: 'whatsapp', name: 'WhatsApp', status: 'connected', capabilities: ['reactions'] });
 }
@@ -23,9 +24,22 @@ if (activityEnabled) {
   module.capabilities = ['typing', 'presence'];
   module.send_typing = false;
 }
+if (editsEnabled) {
+  messengers.find(({ key }) => key === 'telegram').capabilities = ['edit'];
+}
 const reactionCommands = [];
 const reactionPolls = [];
 const typingCommands = [];
+const editCommands = [];
+const editMessages = [
+  { id: 'foreign', text: 'Fremder Text', out: false },
+  { id: 'expired', text: 'Alte eigene Nachricht', out: true, edit_allowed: true,
+    edit_until: Date.UTC(2026, 0, 15, 9, 29) },
+  { id: 'own', text: 'Eigener Entwurf', out: true, edit_allowed: true,
+    edit_until: Date.UTC(2026, 0, 15, 9, 40) },
+].map((message) => ({
+  ...message, module: 'telegram', chat_id: 'demo-chat', ts: '2026-01-15T09:30:00Z',
+}));
 const reactionMessage = {
   id: 'demo-message', module: 'whatsapp', chat_id: 'demo-chat', text: 'Nachricht mit Reaktionen',
   ts: '2026-01-15T09:30:00Z', reactions: { '👍': ['Mika <Demo>', 'Noah'] },
@@ -198,6 +212,7 @@ async function callWS(message) {
         } : {}),
       })) };
     case 'chatassistant/messenger/messages':
+      if (editsEnabled) return { messages: editMessages.map((item) => ({ ...item, module: message.module })) };
       if (reactionPollEnabled && message.module === 'telegram') {
         const fixture = { ...reactionMessage, module: 'telegram' };
         if (message.before) return { messages: [] };
@@ -212,6 +227,12 @@ async function callWS(message) {
         ] };
       }
       return { messages: reactionsEnabled ? [{ ...reactionMessage, module: message.module }] : [] };
+    case 'chatassistant/messenger/search':
+      return { messages: editMessages.filter(({ text }) => text.includes(message.query)) };
+    case 'chatassistant/messenger/edit':
+      editCommands.push(message);
+      emitEdit(message.message_id, message.text);
+      return {};
     case 'chatassistant/messenger/react':
       reactionCommands.push(message);
       emitReactions(
@@ -293,6 +314,14 @@ function emitReactions(counts, own = [], names = reactionMessage.reactions) {
   });
 }
 
+function emitEdit(id, text) {
+  const edited_at = '2026-01-15T09:32:00Z';
+  Object.assign(editMessages.find((message) => message.id === id), { text, edited_at });
+  subscriptions.get('chatassistant/messenger/subscribe')({
+    type: 'edited', module: 'telegram', chat_id: 'demo-chat', message_id: id, text, edited_at,
+  });
+}
+
 const host = document.querySelector('home-assistant');
 host.hass = hass;
 const card = document.createElement('chatassistant-card');
@@ -312,6 +341,8 @@ window.uiMock = {
   reactionPolls,
   emitReactions,
   typingCommands,
+  editCommands,
+  emitEdit,
   emitActivity(event) {
     subscriptions.get('chatassistant/messenger/subscribe')({
       module: 'telegram', chat_id: 'demo-chat', ...event,
