@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.5] - 2026-12-11
+
+### Xplora Watch chat
+- Automatically offers watches connected through the optional HA Xplora Watch integration.
+- The Xplora tab for Home Assistant administrators loads text history and sends replies through the selected Xplora account.
+- Adding a watch can enable its default-disabled message sensor. Separate accounts keep separate conversations.
+
+---
+
 ## [2.65.4] - 2026-12-11
 
 ### 🌐 Translations completed

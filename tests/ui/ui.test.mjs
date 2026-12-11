@@ -16,6 +16,9 @@ const files = new Map([
   ['/chatassistant_card/chatassistant-card.js', [
     '../../custom_components/chatassistant/cards/chatassistant-card.js', 'text/javascript; charset=utf-8',
   ]],
+  ['/chatassistant_card/xplora-chat.js', [
+    '../../custom_components/chatassistant/cards/xplora-chat.js', 'text/javascript; charset=utf-8',
+  ]],
   ['/chatassistant_card/icon.svg', ['../../custom_components/chatassistant/cards/icon.svg', 'image/svg+xml']],
 ]);
 const themes = ['light', 'dark'];
@@ -105,7 +108,10 @@ async function openMock(page, theme, viewport, scene) {
     }
     return request.abort();
   });
-  const query = scene === 'kameras' ? '&cameras' : scene === 'tuerklingel-dock' ? '&doorbell' : '';
+  const query = {
+    kameras: '&cameras', 'tuerklingel-dock': '&doorbell',
+    xplora: '&xplora', 'xplora-viewer': '&xplora&xplora_viewer',
+  }[scene] || '';
   await page.goto(`${origin}/?theme=${theme}${query}`);
   await waitForStart(page);
 }
@@ -439,3 +445,58 @@ for (const [size, viewport] of Object.entries(viewports)) {
     }
   }
 }
+
+
+test('Xplora tab offers an administrator the detected watch before reading chats', async () => {
+  const page = await browser.newPage();
+  const view = (selector) => inCard(`chatassistant-xplora-chat >>> ${selector}`);
+  try {
+    await openMock(page, 'dark', viewports.mobile, 'xplora');
+    await page.click(inCard('#tabXplora'));
+    await page.waitForSelector(view('.add'), { visible: true });
+    assert.equal(await page.$eval(view('select'), (el) => el.selectedOptions[0].textContent), 'Testuhr');
+    assert.ok(await page.evaluate(() => window.uiMock.xploraCalls.every(
+      ({ type }) => type === 'chatassistant/xplora/threads'
+    )));
+    await page.click(view('.add'));
+    await page.waitForSelector(view('ol li'), { visible: true });
+    await page.locator(view('textarea')).fill('Hallo Testuhr');
+    await page.waitForSelector(view('button[type=submit]:enabled'), { visible: true });
+    await page.click(view('button[type=submit]'));
+    await page.waitForSelector(view('li.outgoing:not(.pending)'), { visible: true });
+    assert.deepEqual(await page.evaluate(() => window.uiMock.xploraCalls.filter(
+      ({ type }) => type === 'chatassistant/xplora/send'
+    )), [{
+      type: 'chatassistant/xplora/send', entity_id: 'sensor.ui_demo_watch_message', text: 'Hallo Testuhr',
+    }]);
+
+    await page.locator(view('textarea')).fill('Entwurf');
+    await page.click(inCard('#tabStations'));
+    await page.click(inCard('#tabXplora'));
+    assert.equal(await page.$eval(view('textarea'), (el) => el.value), 'Entwurf');
+
+    await page.reload();
+    await waitForStart(page);
+    await page.click(inCard('#tabXplora'));
+    await page.waitForSelector(view('ol li'), { visible: true });
+    assert.equal(await page.$eval(view('.add'), (el) => el.hidden), true);
+  } finally {
+    await page.close();
+  }
+});
+
+test('Xplora tab is hidden without a watch and from a non-admin user', async () => {
+  for (const scene of ['start', 'xplora-viewer']) {
+    const page = await browser.newPage();
+    try {
+      await openMock(page, 'light', viewports.desktop, scene);
+      await page.evaluate(() => Promise.resolve());
+      assert.equal(await page.$(inCard('#tabXplora')), null);
+      if (scene === 'xplora-viewer') {
+        assert.deepEqual(await page.evaluate(() => window.uiMock.xploraCalls), []);
+      }
+    } finally {
+      await page.close();
+    }
+  }
+});

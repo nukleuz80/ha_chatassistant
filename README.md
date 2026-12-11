@@ -9,7 +9,7 @@
 
 [![Open in the Marketplace](https://img.shields.io/badge/Marketplace-Open%20Repository-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Add Integration](https://img.shields.io/badge/Home%20Assistant-Add%20Integration-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.65.4-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.65.5-blue.svg?style=flat-square)](CHANGELOG.md)
 [![Privacy](https://img.shields.io/badge/GDPR-Privacy%20Policy-green.svg?style=flat-square)](PRIVACY.md)
 [![Wiki](https://img.shields.io/badge/Docs-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections)
@@ -196,6 +196,10 @@ Every ChatAssistant card doubles as a landline phone: the local add-on **Telefon
 ---
 
 ## 💬 Messenger Modules & Doorbell Bridges
+
+### Xplora Watch chat
+
+With [HA Xplora Watch](https://github.com/distante/ha-xplora-watch) v1.6.0 installed and connected, Home Assistant administrators can open the **Xplora** tab and add a detected watch. If its message sensor is disabled by default, select **Enable message sensor and add chat**. The tab opens the conversation when Home Assistant has loaded the sensor. Use **Refresh** to fetch replies. Separate Xplora accounts appear as separate conversations.
 
 ### Dedicated Messenger Tabs in the Card
 Each messenger is an independent, toggleable module with its own tab (visible to administrators only):
