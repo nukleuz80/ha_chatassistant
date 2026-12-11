@@ -113,6 +113,14 @@ def deletion_id(module: str, message_id: int | str) -> str:
     return "_".join(mid.split("_", 3)[:3]) if module == "whatsapp" else mid
 
 
+def deletion_ids(module: str, message_id: int | str) -> tuple[str, str]:
+    """Include the WAHA target without a direction when the gateway omitted it."""
+    mid = deletion_id(module, message_id)
+    if module == "whatsapp" and mid.startswith(("true_", "false_")):
+        return mid, "_" + mid.partition("_")[2]
+    return mid, mid
+
+
 def telegram_channel(chat_id: str) -> bool:
     """Recognize Telethon's marked IDs for channels and supergroups."""
     return chat_id.removeprefix("-").isdigit() and int(chat_id) < -10**12
@@ -375,6 +383,10 @@ class MessengerModule(ABC):
     async def async_delete_message(self, chat_id: str, message_id: str) -> None:
         """Validate ownership and delete the message for everyone."""
         raise MessageDeleteNotAllowed
+
+    async def async_missing_messages(self, chat_id: str, ids: list[str]) -> set[str]:
+        """Return archived IDs whose removal the gateway confirms."""
+        return set()
 
     async def async_reaction_details(
         self, chat_id: str, message_id: str, emoji: str | None

@@ -68,6 +68,7 @@ RECEIPT_BATCH = 30
 SENT_MEDIA_DIR = (".storage", "chatassistant.signal_media")
 SENT_MEDIA_KEEP = 200
 LOCAL_ATT_RE = re.compile(r"^local:[0-9]{1,16}$")
+GATEWAY_ATT_RE = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.=+-]{0,255}")
 EDIT_WINDOW_MS = 24 * 60 * 60 * 1000
 DELETE_WINDOW_MS = 24 * 60 * 60 * 1000
 MAX_EDITS = 10
@@ -158,6 +159,7 @@ class SignalClient:
         json_body: Any = None,
         timeout: float = 20,
         raw: bool = False,
+        missing_ok: bool = False,
     ) -> Any:
         """Call the gateway and return JSON (or bytes and content type)."""
         session = async_get_clientsession(self.hass)
@@ -169,6 +171,8 @@ class SignalClient:
                 json=json_body,
                 timeout=aiohttp.ClientTimeout(total=timeout),
             ) as resp:
+                if missing_ok and resp.status == 404:
+                    return None
                 if resp.status >= 400:
                     text = await resp.text()
                     try:
@@ -292,6 +296,8 @@ class SignalModule(MessengerModule):
         self._stopping = False
         self._qr: tuple[float, str] | None = None
         self._edit_lock = asyncio.Lock()
+        self._attachment_cleanup: set[str] = set()
+        self._attachment_task: asyncio.Task[None] | None = None
 
     async def _refresh_edit_capability(self) -> None:
         # Older gateways can silently drop edit_timestamp and send a new message.
@@ -319,6 +325,7 @@ class SignalModule(MessengerModule):
         data = await self._store.async_load() or {}
         self._chats = data.get("chats") or {}
         self._names = data.get("names") or {}
+        self._attachment_cleanup = set(data.get("attachment_cleanup") or [])
         self._prune_expired()
         for chat_id, chat in self._chats.items():
             for message in chat.get("messages", []):
@@ -326,6 +333,8 @@ class SignalModule(MessengerModule):
                     KEY, chat_id, message["id"]
                 ):
                     self._mark_deleted(chat_id, message["id"], message)
+                elif self._scrub_quote(message):
+                    self._save()
         self.status = STATUS_STARTING
         self._stopping = False
         self._task = self.hass.async_create_background_task(
@@ -343,10 +352,19 @@ class SignalModule(MessengerModule):
             except asyncio.CancelledError:
                 pass
             self._task = None
+        if self._attachment_task is not None and not self._attachment_task.done():
+            self._attachment_task.cancel()
+            try:
+                await self._attachment_task
+            except asyncio.CancelledError:
+                pass
         await self._store.async_save(self._data())
 
     def _data(self) -> dict[str, Any]:
-        return {"chats": self._chats, "names": self._names}
+        return {
+            "chats": self._chats, "names": self._names,
+            "attachment_cleanup": sorted(self._attachment_cleanup),
+        }
 
     def _save(self) -> None:
         self._store.async_delay_save(self._data, 5)
@@ -391,6 +409,7 @@ class SignalModule(MessengerModule):
                 async with session.ws_connect(ws_url, heartbeat=30) as ws:
                     backoff = 2
                     self._set_status(STATUS_CONNECTED)
+                    self._schedule_attachment_cleanup()
                     async for msg in ws:
                         if msg.type == aiohttp.WSMsgType.TEXT:
                             try:
@@ -539,10 +558,16 @@ class SignalModule(MessengerModule):
             }
             if attachment
             else None,
-            "reply": self._reply_from_quote(chat, quote_info),
+            "reply": self._reply_from_quote(chat_id, chat, quote_info),
         }
+        if len(attachments) > 1:
+            message["extra_attachment_ids"] = [
+                attachment["id"]
+                for attachment in attachments[1:] if attachment.get("id")
+            ]
         if (
             out and isinstance(quote_info, dict)
+            and not (message["reply"] or {}).get("deleted")
             and (quote := self._quote_snapshot(quote_info))
         ):
             message["edit_quote"] = quote
@@ -550,6 +575,7 @@ class SignalModule(MessengerModule):
             # Disappearing messages are removed here as well
             message["expires"] = time.time() + expires_in
         if self._hub.is_deleted(KEY, chat_id, msg_id):
+            self._forget_attachments(message)
             message = deleted_message(message)
         chat["messages"].append(message)
         chat["messages"].sort(key=lambda m: m["sort"])
@@ -575,26 +601,35 @@ class SignalModule(MessengerModule):
         }
 
     def _reply_from_quote(
-        self, chat: dict[str, Any], info: dict[str, Any] | None
+        self, chat_id: str, chat: dict[str, Any], info: dict[str, Any] | None
     ) -> dict[str, Any] | None:
         """Link a quote (timestamp + author) to the stored message it answers."""
         if not isinstance(info, dict) or not info.get("id"):
             return None
+        if not str(info["id"]).isdigit():
+            return None
         ts = int(info["id"])
         author = info.get("authorUuid") or info.get("authorNumber") or info.get("author")
-        own = author in (self.account, None) or (
-            self.account is not None and self._by_number.get(self.account) == author
-        )
-        candidates = [m for m in chat["messages"] if m.get("sort") == ts]
+        own = author is None or self._is_own_author(author)
+        actor = self._actor_id(author or "")
+        ids = self._target_ids(chat_id, ts, author or "", out=own)
         match = next(
-            (m for m in candidates if m["out"] == own or m.get("author") == author),
-            candidates[0] if candidates else None,
+            (m for m in chat["messages"] if m["sort"] == ts and m["out"] == own
+             and (own or m["id"] in ids
+                  or self._actor_id(m.get("author") or "") == actor)),
+            None,
         )
+        message_id = match["id"] if match else ids[0]
+        deleted = bool(match and match.get("deleted")) or any(
+            self._hub.is_deleted(KEY, chat_id, mid) for mid in ids
+        )
+        if deleted:
+            return {"id": message_id, "text": "", "sender": "", "deleted": True}
         if match is not None:
             sender = "Du" if match["out"] else match.get("sender") or self._author_name(author)
             return {"id": match["id"], "text": self._preview(match)[:200], "sender": sender}
         return {
-            "id": str(ts),
+            "id": message_id,
             "text": str(info.get("text") or "")[:200],
             "sender": "Du" if own else self._author_name(author),
         }
@@ -694,6 +729,23 @@ class SignalModule(MessengerModule):
 
     def _actor_id(self, author: str) -> str:
         return self._by_number.get(author, author)
+
+    def _is_own_author(self, author: str) -> bool:
+        return bool(
+            self.account and self._actor_id(author) == self._actor_id(self.account)
+        )
+
+    def _target_ids(
+        self, chat_id: str, stamp: int, author: str, *, out: bool,
+    ) -> tuple[str, ...]:
+        if out or not chat_id.startswith("g:"):
+            return (_message_id(chat_id, stamp, author, out=out),)
+        actor = self._actor_id(author)
+        numbers = (n for n, uuid in self._by_number.items() if uuid == actor)
+        aliases = [author, actor, *numbers]
+        return tuple(dict.fromkeys(
+            _message_id(chat_id, stamp, alias, out=False) for alias in aliases
+        ))
 
     def _incoming_reaction(
         self, chat_id: str, reaction: dict[str, Any], actor: str, name: str
@@ -866,6 +918,8 @@ class SignalModule(MessengerModule):
         if isinstance(deletion, dict) and author:
             self._receive_delete(chat_id, deletion, author, out=False)
             return
+        if self._receive_admin_delete(chat_id, data_message.get("adminDelete")):
+            return
         reaction = data_message.get("reaction")
         if isinstance(reaction, dict) and author:
             actor = self._actor_id(author)
@@ -917,6 +971,10 @@ class SignalModule(MessengerModule):
                 self._receive_edit(edit, sent, chat_id, self.account or "", out=True)
             elif chat_id and isinstance(deletion, dict):
                 self._receive_delete(chat_id, deletion, self.account or "", out=True)
+            elif chat_id and self._receive_admin_delete(
+                chat_id, sent.get("adminDelete")
+            ):
+                pass
             elif chat_id and isinstance(reaction, dict):
                 self._incoming_reaction(chat_id, reaction, "", "")
             elif chat_id and (text or attachments):
@@ -1032,6 +1090,10 @@ class SignalModule(MessengerModule):
         reply = message.get("reply")
         if not reply:
             return {}
+        if reply.get("deleted") or self._hub.is_deleted(
+            KEY, message["chat_id"], reply["id"],
+        ):
+            return None
         if snapshot := message.get("edit_quote"):
             return snapshot
         # Older stored messages only have the display quote and the source ID.
@@ -1129,45 +1191,76 @@ class SignalModule(MessengerModule):
             stamp = int((result or {}).get("timestamp") or time.time() * 1000)
             self._apply_edit(original, text, stamp)
 
+    def _receive_admin_delete(self, chat_id: str, deletion: Any) -> bool:
+        if not isinstance(deletion, dict) or not chat_id.startswith("g:"):
+            return False
+        uuid = deletion.get("targetAuthorUuid")
+        number = deletion.get("targetAuthorNumber")
+        if isinstance(uuid, str) and isinstance(number, str) and valid_phone(number):
+            self._by_number[number] = uuid
+        author = uuid or number or deletion.get("targetAuthor")
+        if isinstance(author, str) and author:
+            self._receive_delete(
+                chat_id, deletion, author, out=self._is_own_author(author)
+            )
+        return True
+
     def _receive_delete(
         self, chat_id: str, deletion: dict[str, Any], author: str, *, out: bool
     ) -> None:
-        target = deletion.get("targetTimestamp", deletion.get("timestamp"))
+        target = deletion.get("targetTimestamp", deletion.get(
+            "targetSentTimestamp", deletion.get("timestamp"),
+        ))
         if type(target) is not int or target <= 0:
             return
-        message_id = _message_id(chat_id, target, author, out=out)
-        actor = self._actor_id(author)
+        ids = self._target_ids(chat_id, target, author, out=out)
         for original in reversed(self._chats.get(chat_id, {}).get("messages", [])):
-            if original["sort"] != target:
+            if original["sort"] != target or original["id"] not in ids:
                 continue
-            if original["out"] == out and (
-                out or self._actor_id(original.get("author") or "") == actor
-            ):
+            if original["out"] == out:
                 self._mark_deleted(chat_id, original["id"], original)
-                return
-            if original["id"] == message_id:
-                return
-        self._mark_deleted(chat_id, message_id)
+            elif not chat_id.startswith("g:"):
+                return  # A direct-chat timestamp may also belong to the other author.
+        for mid in ids:
+            self._mark_deleted(chat_id, mid)
+
+    def _scrub_quote(self, message: dict[str, Any], target_id: str = "") -> bool:
+        reply = message.get("reply")
+        if not reply or reply.get("deleted"):
+            return False
+        chat_id = message["chat_id"]
+        mid = str(reply["id"])
+        deleted = self._hub.is_deleted(KEY, chat_id, mid)
+        if not deleted and chat_id.startswith("g:") and mid.isdigit():
+            # Older fallbacks saved only the timestamp, even for group messages.
+            if snapshot := message.get("edit_quote"):
+                author = snapshot["quote_author"]
+                ids = self._target_ids(
+                    chat_id, int(mid), author, out=self._is_own_author(author),
+                )
+                deleted = any(self._hub.is_deleted(KEY, chat_id, mid) for mid in ids)
+            else:
+                deleted = bool(target_id and target_id.partition("-")[0] == mid)
+        if not deleted:
+            return False
+        message["reply"] = {**reply, "text": "", "deleted": True}
+        message.pop("edit_quote", None)
+        return True
 
     def _mark_deleted(
         self, chat_id: str, message_id: str, original: dict[str, Any] | None = None
     ) -> None:
+        changed = original is not None and not original.get("deleted")
         if original is not None:
-            attachment = str((original.get("att") or {}).get("id") or "")
+            self._forget_attachments(original)
             sanitized = deleted_message(original)
             original.clear()
             original.update(sanitized)
-            if LOCAL_ATT_RE.fullmatch(attachment):
-                self.hass.async_create_background_task(
-                    self._async_remove_sent(attachment[6:]),
-                    "chatassistant_signal_delete_media",
-                )
-            for message in self._chats[chat_id]["messages"]:
-                if str((message.get("reply") or {}).get("id")) == message_id:
-                    message["reply"] = {**message["reply"], "text": "", "deleted": True}
-                    message.pop("edit_quote", None)
-            self._save()
         self._hub.emit_deleted(KEY, chat_id, message_id, original)
+        for message in self._chats.get(chat_id, {}).get("messages", []):
+            changed = self._scrub_quote(message, message_id) or changed
+        if changed:
+            self._save()
         kind, _, peer = chat_id.partition(":")
         if kind == "u":
             for number, uuid in self._by_number.items():
@@ -1198,8 +1291,48 @@ class SignalModule(MessengerModule):
             )
             self._mark_deleted(chat_id, message_id, original)
 
-    async def _async_remove_sent(self, stamp: str) -> None:
-        await self.hass.async_add_executor_job(self._remove_sent, stamp)
+    def _forget_attachments(self, message: dict[str, Any]) -> None:
+        primary = (message.get("att") or {}).get("id")
+        for attachment in [primary, *message.get("extra_attachment_ids", [])]:
+            if isinstance(attachment, str) and (
+                LOCAL_ATT_RE.fullmatch(attachment)
+                or GATEWAY_ATT_RE.fullmatch(attachment)
+            ):
+                self._attachment_cleanup.add(attachment)
+        self._schedule_attachment_cleanup()
+
+    def _schedule_attachment_cleanup(self) -> None:
+        if not self._attachment_cleanup or self.status != STATUS_CONNECTED:
+            return
+        if self._attachment_task is None or self._attachment_task.done():
+            self._attachment_task = self.hass.async_create_background_task(
+                self._async_clear_attachments(), "chatassistant_signal_delete_media"
+            )
+
+    async def _async_clear_attachments(self) -> None:
+        attempted: set[str] = set()
+        while pending := self._attachment_cleanup - attempted:
+            # Keep retryable IDs in the store even after deleting the message locally.
+            await self._store.async_save(self._data())
+            for attachment in pending:
+                try:
+                    if LOCAL_ATT_RE.fullmatch(attachment):
+                        await self.hass.async_add_executor_job(
+                            self._remove_sent, attachment[6:]
+                        )
+                    else:
+                        await self._client.request(
+                            "DELETE", f"/v1/attachments/{quote(attachment, safe='')}",
+                            missing_ok=True,
+                        )
+                except (MessengerError, OSError) as err:
+                    _LOGGER.debug(
+                        "Signal attachment cleanup failed (%s)", type(err).__name__
+                    )
+                else:
+                    self._attachment_cleanup.discard(attachment)
+            attempted.update(pending)
+        self._save()
 
     def _remove_sent(self, stamp: str) -> None:
         (self._media_dir() / stamp).unlink(missing_ok=True)

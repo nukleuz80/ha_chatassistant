@@ -41,6 +41,7 @@ from .base import (
     ReactionState,
     deleted_message,
     deletion_id,
+    deletion_ids,
     telegram_channel,
 )
 from .read_markers import ReadMarkers
@@ -89,6 +90,8 @@ class MessengerHub:
         self._last_typing: OrderedDict[tuple[str, str], float] = OrderedDict()
         self._typing_requests: set[tuple[str, str]] = set()
         self._deleted: set[tuple[str, str, str]] = set()
+        self._deletions_loaded = False
+        self._deletions_lock = asyncio.Lock()
         self._recent: OrderedDict[tuple[str, str, str], dict[str, Any]] = OrderedDict()
 
     @callback
@@ -349,8 +352,11 @@ class MessengerHub:
     @callback
     def is_deleted(self, module: str, chat_id: str, message_id: int | str) -> bool:
         """Check a revocation, including account-wide Telegram message IDs."""
-        mid = deletion_id(module, message_id)
-        return (module, chat_id, mid) in self._deleted or (
+        mid, target = deletion_ids(module, message_id)
+        return (
+            (module, chat_id, mid) in self._deleted
+            or (module, chat_id, target) in self._deleted
+        ) or (
             module == "telegram" and not telegram_channel(chat_id)
             and (module, "", mid) in self._deleted
         )
@@ -407,6 +413,11 @@ class MessengerHub:
         if message is not None:
             snapshots = [deleted_message(message)]
             self._remember_message(key, message)
+        elif module == "whatsapp" and key[2].startswith("_"):
+            snapshots = [
+                msg for (mod, chat, mid), msg in self._recent.items()
+                if mod == module and chat == cid and key[2] in deletion_ids(mod, mid)
+            ]
         elif cid:
             snapshots = [self._recent[key]] if key in self._recent else []
         else:
@@ -434,6 +445,43 @@ class MessengerHub:
         if self.is_deleted(module, chat_id, message_id):
             raise MessengerError
         return result
+
+    async def async_recheck_archive(self, messages: list[dict[str, Any]]) -> None:
+        """Pick up deletions for archive rows when a gateway update was missed."""
+        candidates: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        for item in messages:
+            module, chat_id, mid = item["module"], item["chat_id"], item["id"]
+            adapter = self.modules.get(module)
+            if (
+                adapter and adapter.status == STATUS_CONNECTED
+                and not chat_id.startswith("import_") and not item.get("deleted")
+                and not self.is_deleted(module, chat_id, mid)
+            ):
+                candidates.setdefault((module, chat_id), []).append(item)
+
+        async def check(module: str, chat_id: str, items: list[dict[str, Any]]) -> None:
+            try:
+                missing = await self.modules[module].async_missing_messages(
+                    chat_id, [str(item["id"]) for item in items]
+                )
+            except Exception as err:  # noqa: BLE001 - gateway and MTProto errors vary
+                _LOGGER.debug(
+                    "Archive check failed for %s (%s)", module, type(err).__name__
+                )
+                return
+            for item in items:
+                if str(item["id"]) in missing:
+                    self.emit_deleted(module, chat_id, item["id"], item)
+
+        try:
+            async with asyncio.timeout(12):
+                groups = list(candidates.items())
+                for offset in range(0, len(groups), 4):
+                    await asyncio.gather(*(
+                        check(*key, items) for key, items in groups[offset:offset + 4]
+                    ))
+        except TimeoutError:
+            _LOGGER.debug("Messenger archive check timed out")
 
     async def async_deleted_history(
         self, module: str, chat_id: str, limit: int, before: str | int | None,
@@ -473,9 +521,16 @@ class MessengerHub:
             raise MessengerError(f"Messenger {key} is not enabled")
         return module
 
+    async def async_load_deletions(self) -> None:
+        """Restore persisted marks before reading any messenger caches."""
+        async with self._deletions_lock:
+            if not self._deletions_loaded:
+                self._deleted.update(await self.archive.async_deletions())
+                self._deletions_loaded = True
+
     async def async_start(self, options: dict[str, Any]) -> None:
         """Create and start every enabled module."""
-        self._deleted.update(await self.archive.async_deletions())
+        await self.async_load_deletions()
         self.send_typing = bool(options.get(CONF_MESSENGER_SEND_TYPING, False))
         if (
             options.get(CONF_MSG_TELEGRAM_ENABLED)

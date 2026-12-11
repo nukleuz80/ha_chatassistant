@@ -317,7 +317,7 @@ class MessageArchive:
 
     @staticmethod
     def _was_deleted(conn: sqlite3.Connection, key: tuple[str, str, str]) -> bool:
-        from .messenger.base import deletion_id, telegram_channel
+        from .messenger.base import deletion_ids, telegram_channel
 
         module, chat_id, message_id = key
         scope = chat_id
@@ -325,8 +325,8 @@ class MessageArchive:
             scope = ""
         return conn.execute(
             """SELECT 1 FROM message_deletions
-               WHERE module = ? AND chat_id IN (?, ?) AND msg_id = ?""",
-            (module, chat_id, scope, deletion_id(module, message_id)),
+               WHERE module = ? AND chat_id IN (?, ?) AND msg_id IN (?, ?)""",
+            (module, chat_id, scope, *deletion_ids(module, message_id)),
         ).fetchone() is not None
 
     @staticmethod
@@ -337,6 +337,11 @@ class MessageArchive:
 
         target = deletion_id(module, message_id)
 
+        candidates = (
+            ("true" + target, "false" + target)
+            if module == "whatsapp" and target.startswith("_")
+            else (target, target)
+        )
         # A channel-less Telegram deletion only addresses account-wide IDs.
         conn.execute(
             """UPDATE messages
@@ -345,17 +350,19 @@ class MessageArchive:
                WHERE module = ? AND (
                    chat_id = ? OR (? = 'telegram' AND ? = ''
                        AND CAST(chat_id AS INTEGER) >= -1000000000000)
-               ) AND (msg_id = ? OR (? = 'whatsapp'
-                   AND substr(msg_id, 1, length(?) + 1) = ? || '_'))""",
+               ) AND (msg_id IN (?, ?) OR (? = 'whatsapp' AND (
+                   substr(msg_id, 1, length(?) + 1) = ? || '_'
+                   OR substr(msg_id, 1, length(?) + 1) = ? || '_')))""",
             (
-                module, chat_id, module, chat_id, target, module, target, target,
+                module, chat_id, module, chat_id, *candidates, module,
+                candidates[0], candidates[0], candidates[1], candidates[1],
             ),
         )
 
     def _delete_sync(
         self, module: str, chat_id: str, message_id: str, messages: list[dict[str, Any]]
     ) -> None:
-        from .messenger.base import deletion_id, telegram_channel
+        from .messenger.base import deletion_id, deletion_ids, telegram_channel
 
         with self._lock, self._connect() as conn:
             target = deletion_id(module, message_id)
@@ -366,7 +373,7 @@ class MessageArchive:
             self._clear_messages(conn, module, chat_id, message_id)
             for key in list(self._pending_edits):
                 mod, cid, mid = key
-                if mod == module and deletion_id(mod, mid) == target and (
+                if mod == module and target in deletion_ids(mod, mid) and (
                     cid == chat_id
                     or (module == "telegram" and not chat_id and not telegram_channel(cid))
                 ):

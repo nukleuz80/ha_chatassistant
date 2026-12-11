@@ -35,13 +35,17 @@ from custom_components.chatassistant.messenger.base import (
 )
 from custom_components.chatassistant.messenger.discord import (
     PRESENCE_INTENT,
+    DiscordApiError,
     DiscordModule,
 )
 from custom_components.chatassistant.messenger.matrix import MatrixModule
 from custom_components.chatassistant.messenger.signal_cli import SignalModule
 from custom_components.chatassistant.messenger.telegram_user import TelegramUserModule
 from custom_components.chatassistant.messenger.whatsapp_waha import WahaWhatsAppModule
-from custom_components.chatassistant.transcription import Transcriber
+from custom_components.chatassistant.transcription import (
+    Transcriber,
+    TranscriptionError,
+)
 from custom_components.chatassistant.views import ChatAssistantMessengerMediaView
 from custom_components.chatassistant.websocket_messenger import (
     async_setup_messenger_websocket,
@@ -2395,12 +2399,14 @@ async def test_signal_delete_for_all(
             "DELETE", "/v1/remote-delete/+12025550100",
             json_body={"recipient": peer, "timestamp": own},
         )
-    await module._handle({"envelope": {"sourceNumber": peer, "dataMessage": {
-        "remoteDelete": {"timestamp": incoming},
-    }}})
-    await module._handle({"envelope": {"syncMessage": {"sentMessage": {
-        "destinationNumber": peer, "remoteDelete": {"targetTimestamp": old},
-    }}}})
+        await module._handle({"envelope": {"sourceNumber": peer, "dataMessage": {
+            "remoteDelete": {"timestamp": incoming},
+        }}})
+        await module._handle({"envelope": {"syncMessage": {"sentMessage": {
+            "destinationNumber": peer, "remoteDelete": {"targetTimestamp": old},
+        }}}})
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert gateway.await_args.args == ("DELETE", "/v1/attachments/received")
     assert not await module.async_search(chat, "Audiodatei", 10)
     history = await module.async_get_messages(chat, 10, None)
     assert len(history) == 3 and all(m["deleted"] and not m["media"] for m in history)
@@ -2598,3 +2604,211 @@ async def test_delete_websocket_permissions_and_stale_gateway_responses(
     })
     response = await admin.receive_json()
     assert response["result"]["messages"][0]["deleted"]
+
+
+@pytest.mark.parametrize("payload_kind", ["fallback", "own_action", "foreign_action"])
+async def test_waha_admin_revocation_of_archived_message(
+    hass: HomeAssistant, deletion_hub: MessengerHub, payload_kind: str,
+) -> None:
+    hub = deletion_hub
+    module = WahaWhatsAppModule(hass, hub, "http://example.org", "", "default")
+    chat = "123@g.us"
+    mid = f"false_{chat}_ORIGINAL_456@lid"
+    archived = {
+        "module": "whatsapp", "chat_id": chat, "id": mid, "ts": NOW,
+        "text": "Geheimer Bildtitel", "media": "photo",
+    }
+    await hub.archive.async_record(archived)
+    outgoing_action = payload_kind != "foreign_action"
+    direction = str(outgoing_action).lower()
+    payload = {
+        "before": None, "after": {"id": f"{direction}_{chat}_ADMIN_ACTION"},
+        "revokedMessageId": "ORIGINAL",
+    }
+    if payload_kind != "fallback":
+        payload["_data"] = {"message": {"protocolMessage": {
+            "key": {"id": "ORIGINAL", "fromMe": not outgoing_action},
+        }}}
+    if payload_kind == "own_action":
+        await hub.archive.async_record({
+            **archived, "id": f"true_{chat}_ORIGINAL", "text": "Eigener Text",
+        })
+    await module._handle_event({"event": "message.revoked", "payload": payload})
+    assert hub.is_deleted("whatsapp", chat, mid)
+    reply = module._message({
+        "id": f"false_{chat}_REPLY", "timestamp": NOW + 1,
+        "replyTo": {"id": "ORIGINAL", "body": "Geheimer Bildtitel"},
+    }, chat).to_dict()["reply"]
+    assert reply["deleted"] and not reply["text"]
+    await hass.async_block_till_done(wait_background_tasks=True)
+    await hub.archive.async_record(archived)
+    assert not await hub.archive.async_search("Geheimer")
+    if payload_kind == "own_action":
+        assert len(await hub.archive.async_search("Eigener Text")) == 1
+    restarted = MessengerHub(hass)
+    await restarted.async_load_deletions()
+    assert restarted.is_deleted("whatsapp", chat, mid)
+    assert not restarted.is_deleted("whatsapp", "456@g.us", mid)
+
+
+async def test_matrix_redaction_found_while_fetching_a_quote(
+    hass: HomeAssistant, deletion_hub: MessengerHub,
+) -> None:
+    hub = deletion_hub
+    room = "!room:example.org"
+    module = MatrixModule(hass, hub, {
+        "homeserver": "http://example.org", "access_token": "test",
+        "user_id": "@self:example.org",
+    })
+    module.status = STATUS_CONNECTED
+    module._room(room)
+    original = {
+        "event_id": "$original", "type": "m.room.message", "room_id": room,
+        "sender": "@peer:example.org", "origin_server_ts": NOW * 1000,
+        "content": {"msgtype": "m.text", "body": "Alter Zitattext"},
+    }
+    await hub.archive.async_record(module._message(original, room).to_dict())
+    reply = {**original, "event_id": "$reply", "content": {
+        "msgtype": "m.text", "body": "> <@peer:example.org> Alter Zitattext\n\nAntwort",
+        "m.relates_to": {"m.in_reply_to": {"event_id": "$original"}},
+    }}
+    redacted = {**original, "content": {}, "unsigned": {
+        "redacted_because": {"type": "m.room.redaction", "redacts": "$original"},
+    }}
+    with patch.object(module._client, "request", AsyncMock(side_effect=[
+        {"chunk": [reply]}, redacted,
+    ])) as gateway:
+        [result] = await module.async_get_messages(room, 10, None)
+        assert gateway.await_args.args[1].endswith("/event/%24original")
+    assert result["text"] == "Antwort"
+    assert result["reply"]["deleted"] and not result["reply"]["text"]
+    assert hub.is_deleted("matrix", room, "$original")
+    search = {"search_categories": {"room_events": {"results": [{"result": reply}]}}}
+    with patch.object(module._client, "request", AsyncMock(return_value=search)):
+        assert not await module.async_search(room, "Alter Zitattext", 10)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not await hub.archive.async_search("Alter Zitattext")
+
+
+async def test_signal_admin_delete_and_late_group_quotes_and_attachments(
+    hass: HomeAssistant, deletion_hub: MessengerHub,
+) -> None:
+    module = SignalModule(hass, deletion_hub, "http://example.org", "+12025550100")
+    module.status = STATUS_CONNECTED
+    module.account = "+12025550100"
+    author = "12345678-4321-1234-4321-123456789012"
+    admin = "87654321-4321-1234-4321-123456789012"
+    group = {"groupId": "ZGVtby1ncm91cA=="}
+    chat = "g:64656d6f2d67726f7570"
+    stamp = NOW * 1000
+
+    async def receive(actor: str, data: dict[str, Any]) -> None:
+        await module._handle({"envelope": {"sourceUuid": actor, "dataMessage": {
+            "groupInfo": group, **data,
+        }}})
+
+    with patch.object(module._client, "request", new_callable=AsyncMock) as gateway:
+        await receive(author, {
+            "timestamp": stamp, "message": "Alter Inhalt",
+            "attachments": [
+                {"id": "primary", "contentType": "image/jpeg"}, {"id": "extra"},
+            ],
+        })
+        await receive(admin, {"timestamp": stamp, "message": "Anderer Absender"})
+        await receive(admin, {"adminDelete": {
+            "targetAuthorUuid": author, "targetTimestamp": stamp,
+        }})
+        assert not await module.async_search(chat, "Alter Inhalt", 10)
+        assert len(await module.async_search(chat, "Anderer Absender", 10)) == 1
+        await receive(author, {"remoteDelete": {"timestamp": stamp + 1}})
+        await module._handle({"envelope": {"syncMessage": {"sentMessage": {
+            "groupInfo": group, "timestamp": stamp + 2, "message": "Neue Antwort",
+            "quote": {
+                "id": stamp + 1, "authorUuid": author, "text": "Vorheriges Zitat",
+            },
+        }}}})
+        reply = module._chats[chat]["messages"][-1]
+        assert reply["reply"] == {
+            "id": f"{stamp + 1}-12345678", "text": "", "sender": "", "deleted": True,
+        }
+        assert "edit_quote" not in reply
+        assert module._edit_quote_fields(reply) is None
+        await receive(author, {"timestamp": stamp + 1, "message": "Vorheriges Zitat",
+                              "attachments": [{"id": "late"}]})
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert {call.args for call in gateway.await_args_list} == {
+            ("DELETE", "/v1/attachments/primary"), ("DELETE", "/v1/attachments/extra"),
+            ("DELETE", "/v1/attachments/late"),
+        }
+        assert not await module.async_search(chat, "Vorheriges Zitat", 10)
+    await module.async_stop()
+
+
+async def test_transcript_cache_scrubs_persisted_deletions_on_restart(
+    hass: HomeAssistant, deletion_hub: MessengerHub,
+) -> None:
+    await deletion_hub.archive.async_delete("whatsapp", "1@g.us", "_1@g.us_TARGET", [])
+    transcriber = Transcriber(hass)
+    restarted = MessengerHub(hass)
+    hass.data["chatassistant"] = {
+        "messenger_hub": restarted, "transcriber": transcriber,
+    }
+    dead = transcriber.key("whatsapp", "1@g.us", "false_1@g.us_TARGET_A")
+    good = transcriber.key("whatsapp", "1@g.us", "false_1@g.us_KEPT_A")
+    retained = {good: {"text": "Bleibt erhalten"}}
+    await transcriber._store.async_save({
+        "items": {dead: {"text": "Alter Text"}, **retained},
+    })
+    transcriber.async_start()
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert await transcriber._async_cache() == retained
+    assert await Transcriber(hass)._store.async_load() == {"items": retained}
+    with pytest.raises(TranscriptionError, match="not_found"):
+        await transcriber.async_transcribe_message(
+            "whatsapp", "1@g.us", "false_1@g.us_TARGET_A",
+        )
+    transcriber.async_stop()
+
+
+@pytest.mark.parametrize("native", ["discord", "telegram"])
+async def test_archive_search_checks_ids_after_a_missed_gateway_delete(
+    hass: HomeAssistant, deletion_hub: MessengerHub, hass_ws_client: Any, native: str,
+) -> None:
+    assert await async_setup_component(hass, "websocket_api", {})
+    async_setup_messenger_websocket(hass)
+    hub = deletion_hub
+    hass.data["chatassistant"] = {"messenger_hub": hub}
+    if native == "discord":
+        module = DiscordModule(hass, hub, {"token": "test", "bot_id": "1"})
+        chat, dead, kept = "123456789012345", "123456789012346", "123456789012347"
+        module._add_channel({"id": chat, "type": 1})
+
+        async def lookup(_method: str, path: str, **_kwargs: Any) -> None:
+            if path.endswith(dead):
+                raise DiscordApiError(404, 10008, "Unknown Message")
+            raise DiscordApiError(403, 50013, "Missing Permissions")
+
+        module._client.request = AsyncMock(side_effect=lookup)
+    else:
+        module = TelegramUserModule(hass, hub, 1, "", "test")
+        chat, dead, kept = "12", "21", "22"
+        module._entity = AsyncMock(return_value="peer")
+        module._client = AsyncMock()
+        module._client.get_messages.return_value = [SimpleNamespace(id=22), None]
+    module.status = STATUS_CONNECTED
+    hub.modules[native] = module
+    for mid in (dead, kept):
+        await hub.archive.async_record({
+            "module": native, "chat_id": chat, "id": mid, "ts": NOW, "text": "Suchtext",
+        })
+    admin = await hass_ws_client(hass)
+    await admin.send_json({
+        "id": 1, "type": "chatassistant/messenger/archive/search", "query": "Suchtext",
+    })
+    result = await admin.receive_json()
+    assert result["success"]
+    assert [item["id"] for item in result["result"]["messages"]] == [kept]
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert hub.is_deleted(native, chat, dead)
+    assert not hub.is_deleted(native, chat, kept)
+    assert [item["id"] for item in await hub.archive.async_search("Suchtext")] == [kept]

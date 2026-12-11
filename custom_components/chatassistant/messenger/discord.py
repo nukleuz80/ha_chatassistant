@@ -926,6 +926,27 @@ class DiscordModule(MessengerModule):
         await self._client.request("DELETE", path)
         self._on_delete(chat_id, message_id, original)
 
+    async def async_missing_messages(self, chat_id: str, ids: list[str]) -> set[str]:
+        """Check for deleted messages after a missed gateway update."""
+        self._require_connected()
+        self._require_channel(chat_id)
+        missing: set[str] = set()
+
+        async def check(message_id: str) -> None:
+            try:
+                await self._client.request(
+                    "GET", f"/channels/{chat_id}/messages/{message_id}", timeout=5,
+                )
+            except DiscordApiError as err:
+                if err.status == 404 and err.code == 10008:  # Unknown Message
+                    missing.add(message_id)
+                    self._on_delete(chat_id, message_id)
+
+        native_ids = [mid for mid in ids if SNOWFLAKE_RE.fullmatch(mid)]
+        for offset in range(0, len(native_ids), 5):
+            await asyncio.gather(*(check(mid) for mid in native_ids[offset:offset + 5]))
+        return missing
+
     async def async_send_media(
         self, chat_id: str, media: OutgoingMedia, caption: str, reply_to: str | None = None
     ) -> dict[str, Any]:

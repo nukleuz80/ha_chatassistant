@@ -543,26 +543,35 @@ class WahaWhatsAppModule(MessengerModule):
             or not target
         ):
             return
-        chat_id, direction = parts[1], parts[0]
-        key = chat_id, direction, target
-        cached = self._message_ids.get(key)
-        if cached is None and not original:
-            opposite = "false" if direction == "true" else "true"
-            cached = self._message_ids.get((chat_id, opposite, target))
-        message_id = cached or "_".join(
-            [direction, chat_id, target, *parts[3:]]
+        chat_id = parts[1]
+        if original and parts[2] == target:
+            snapshot = self._message(before, chat_id).to_dict()
+            self._mark_deleted(chat_id, original, snapshot)
+            return
+        # NOWEB exposes the original key from the action sender's perspective.
+        protocol = ((payload.get("_data") or {}).get("message") or {}).get(
+            "protocolMessage"
+        ) or {}
+        key = protocol.get("key") or {}
+        from_me = (
+            key.get("fromMe") if parts[0] == "true" and key.get("id") == target else None
         )
-        snapshot = (
-            self._message(before, chat_id).to_dict() if original == message_id else None
-        )
-        self._mark_deleted(chat_id, message_id, snapshot)
+        if isinstance(from_me, bool):
+            direction = str(from_me).lower()
+            message_id = self._message_ids.get((chat_id, direction, target))
+            self._mark_deleted(chat_id, message_id or f"{direction}_{chat_id}_{target}")
+        else:
+            # after.id belongs to the revocation and can have the opposite direction.
+            self._mark_deleted(chat_id, f"_{chat_id}_{target}")
 
     def _mark_deleted(
         self, chat_id: str, message_id: str, snapshot: dict[str, Any] | None = None
     ) -> None:
         parts = message_id.split("_", 3)
-        self._edits.pop((chat_id, parts[0], parts[2]), None)
-        self._reactions.pop(message_id, None)
+        for direction in (parts[0],) if parts[0] else ("false", "true"):
+            key = chat_id, direction, parts[2]
+            self._edits.pop(key, None)
+            self._reactions.pop(self._message_ids.get(key, message_id), None)
         self._hub.emit_deleted(KEY, chat_id, message_id, snapshot)
 
     def _handle_edit(self, payload: dict[str, Any]) -> None:
@@ -659,12 +668,27 @@ class WahaWhatsAppModule(MessengerModule):
             sort=timestamp * 1000,
             cursor=timestamp,
             anchor=timestamp,
-            reply=_reply(payload),
+            reply=self._visible_reply(payload, chat_id),
             reaction_state=self._reaction_state(message_id),
         )
         if revoked and len(parts) >= 3:
             self._mark_deleted(chat_id, message_id, message.to_dict())
         return message
+
+    def _visible_reply(
+        self, payload: dict[str, Any], chat_id: str,
+    ) -> dict[str, Any] | None:
+        reply = _reply(payload)
+        if not reply:
+            return None
+        target = reply["id"]
+        ids = (
+            (target,) if target.startswith(("true_", "false_")) else
+            (f"true_{chat_id}_{target}", f"false_{chat_id}_{target}")
+        )
+        if any(self._hub.is_deleted(KEY, chat_id, candidate) for candidate in ids):
+            reply.update(text="", deleted=True)
+        return reply
 
     def _load_reactions(
         self, message_id: str, history: list[Any], reaction_revision: int | None

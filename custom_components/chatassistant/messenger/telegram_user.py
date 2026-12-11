@@ -828,6 +828,18 @@ class TelegramUserModule(MessengerModule):
         for message_id in event.deleted_ids:
             self._hub.emit_deleted(KEY, chat_id, message_id)
 
+    async def async_missing_messages(self, chat_id: str, ids: list[str]) -> set[str]:
+        """Look up archived IDs in one MTProto request."""
+        client = self._require_client()
+        numeric = [int(mid) for mid in ids if mid.isdigit()]
+        if not numeric:
+            return set()
+        entity = await self._entity(chat_id)
+        messages = await client.get_messages(entity, ids=numeric)
+        return {
+            str(mid) for mid, original in zip(numeric, messages) if original is None
+        }
+
     async def async_send_typing(self, chat_id: str) -> None:
         """Send a single MTProto typing action."""
         from telethon.tl import functions, types

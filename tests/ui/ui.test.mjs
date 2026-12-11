@@ -867,13 +867,35 @@ for (const [size, viewport] of Object.entries(viewports)) {
       assert.equal(await dialog.evaluate((el) => el.getAttribute('aria-label')), 'Nachricht für alle löschen?');
       assert.equal(await dialog.evaluate((el) => getComputedStyle(el).backgroundColor),
         theme === 'dark' ? 'rgb(28, 28, 28)' : 'rgb(255, 255, 255)');
+      const focused = () => dialog.evaluate((el) => {
+        const active = el.getRootNode().activeElement;
+        return el.contains(active) && active.dataset.act;
+      });
+      assert.equal(await focused(), 'cancel');
       if (viewport.hasTouch) await (await dialog.$('[data-act="cancel"]')).tap();
-      else await page.keyboard.press('Escape');
+      else {
+        await page.keyboard.press('Tab');
+        assert.equal(await focused(), 'ok');
+        await page.keyboard.press('Tab');
+        assert.equal(await focused(), 'cancel');
+        await page.keyboard.down('Shift');
+        await page.keyboard.press('Tab');
+        assert.equal(await focused(), 'ok');
+        await page.keyboard.press('Tab');
+        await page.keyboard.up('Shift');
+        assert.equal(await focused(), 'cancel');
+        await page.keyboard.press('Enter');
+      }
       await page.waitForSelector(inMessenger('.ca-dialog'), { hidden: true });
       assert.deepEqual(await page.evaluate(() => window.uiMock.deleteCommands), []);
       dialog = await openMenu();
       if (viewport.hasTouch) await (await dialog.$('[data-act="ok"]')).tap();
-      else await page.keyboard.press('Enter');
+      else {
+        assert.equal(await focused(), 'cancel');
+        await page.keyboard.press('Tab');
+        assert.equal(await focused(), 'ok');
+        await page.keyboard.press('Enter');
+      }
       const deleted = await page.waitForSelector(`${own}.deleted`, { visible: true });
       assert.equal(await deleted.$eval('.msg-text', (el) => el.textContent), 'Nachricht gelöscht');
       assert.equal(await deleted.$('.file, .reply-btn'), null);
@@ -906,4 +928,34 @@ test('Messenger-Löschung entfernt Suchtreffer und ignoriert alte Antworten', as
   await page.locator(inMessenger('.search-close')).click();
   const deleted = await page.waitForSelector(inMessenger('.msg[data-id="foreign"].deleted'), { visible: true });
   assert.equal(await deleted.$('.photo'), null);
+});
+
+test('Messenger-Löschung stoppt den Vorleser und entfernt gelöschte Warteschlangeneinträge', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, 'deletions');
+  const result = await page.evaluate(async () => {
+    const messenger = document.querySelector('chatassistant-card').shadowRoot.querySelector('chatassistant-messenger');
+    const reader = messenger._reader;
+    const played = [];
+    let paused = 0;
+    let settleCurrent;
+    const pending = new Promise((resolve) => { settleCurrent = resolve; });
+    reader._audio = {
+      src: '', pause() { paused++; }, play() { played.push(this.src); },
+      removeAttribute() { this.src = ''; }, load() {},
+    };
+    reader.start({
+      callApi: (_method, _url, { message }) => message === 'Aktuell' ? pending : Promise.resolve({ url: message }),
+    }, [
+      { msg: 'foreign', text: 'Aktuell' }, { msg: 'expired', text: 'Vorgemerkt' },
+      { msg: 'own', text: 'Bleibt erhalten' },
+    ].map((item) => ({ ...item, module: 'telegram', chatId: 'demo-chat', group: 'demo' })), { engine: 'test' });
+    window.uiMock.emitDelete('expired');
+    window.uiMock.emitDelete('foreign');
+    settleCurrent({ url: 'Aktuell' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return { played, paused, cached: [...reader._urls.keys()], current: reader._current.msg };
+  });
+  assert.deepEqual(result, {
+    played: ['Bleibt erhalten'], paused: 2, cached: ['Bleibt erhalten'], current: 'own',
+  });
 });

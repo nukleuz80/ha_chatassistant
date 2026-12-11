@@ -233,6 +233,7 @@ class Transcriber:
             hass, TRANSCRIPT_STORE_VERSION, TRANSCRIPT_STORE_KEY, private=True
         )
         self._cache: dict[str, dict[str, Any]] | None = None
+        self._cache_lock = asyncio.Lock()
         self._pending: dict[str, asyncio.Future[str]] = {}
         self._streams: dict[int, int] = {}
         self._unsub_messages: CALLBACK_TYPE | None = None
@@ -404,8 +405,14 @@ class Transcriber:
 
     async def _async_cache(self) -> dict[str, dict[str, Any]]:
         if self._cache is None:
-            data = await self._store.async_load() or {}
-            self._cache = dict(data.get("items", {}))
+            hub = self.hass.data[DOMAIN]["messenger_hub"]
+            await hub.async_load_deletions()
+            async with self._cache_lock:
+                if self._cache is None:
+                    data = await self._store.async_load() or {}
+                    self._cache = dict(data.get("items", {}))
+                    if self._discard_deleted(self._cache):
+                        await self._store.async_save({"items": self._cache})
         return self._cache
 
     @staticmethod
@@ -415,7 +422,9 @@ class Transcriber:
 
     def cached(self, module: str, chat_id: str, message_id: str | int) -> str | None:
         """Text of an already transcribed message (None if not done yet)."""
-        if self._cache is None:
+        if self._cache is None or self.hass.data[DOMAIN]["messenger_hub"].is_deleted(
+            module, chat_id, message_id
+        ):
             return None
         entry = self._cache.get(self.key(module, chat_id, message_id))
         return entry["text"] if entry else None
@@ -423,12 +432,16 @@ class Transcriber:
     async def async_attach(self, messages: list[dict[str, Any]]) -> None:
         """Add known transcripts to messages before they go to the card."""
         cache = await self._async_cache()
+        hub = self.hass.data[DOMAIN]["messenger_hub"]
         for message in messages:
             if message.get("media") not in TRANSCRIBE_KINDS:
                 continue
-            entry = cache.get(
-                self.key(message.get("module", ""), str(message.get("chat_id")), message.get("id"))
+            target = (
+                message.get("module", ""), str(message.get("chat_id")), message.get("id"),
             )
+            if hub.is_deleted(*target):
+                continue
+            entry = cache.get(self.key(*target))
             if entry is not None:
                 message["transcript"] = entry["text"]
 
@@ -500,6 +513,9 @@ class Transcriber:
             self._unsub_messages = async_dispatcher_connect(
                 self.hass, SIGNAL_MESSENGER_EVENT, self._on_messenger_event
             )
+            self.hass.async_create_background_task(
+                self._async_forget_deleted(), "chatassistant_voice_cache_start"
+            )
 
     @callback
     def async_stop(self) -> None:
@@ -512,7 +528,7 @@ class Transcriber:
     def _on_messenger_event(self, event: dict[str, Any]) -> None:
         if event.get("type") == "deleted":
             self.hass.async_create_background_task(
-                self._async_forget_deleted(event), "chatassistant_voice_delete"
+                self._async_forget_deleted(), "chatassistant_voice_delete"
             )
             return
         if not self.voice_auto or event.get("type") != "message":
@@ -531,18 +547,20 @@ class Transcriber:
             "chatassistant_voice_transcription",
         )
 
-    async def _async_forget_deleted(self, event: dict[str, Any]) -> None:
+    async def _async_forget_deleted(self) -> None:
         cache = await self._async_cache()
+        if self._discard_deleted(cache):
+            await self._store.async_save({"items": cache})
+
+    def _discard_deleted(self, cache: dict[str, dict[str, Any]]) -> bool:
         hub = self.hass.data[DOMAIN]["messenger_hub"]
         keys = [
             key for key in cache
-            if len(parts := key.split("|", 2)) == 3 and parts[0] == event["module"]
-            and hub.is_deleted(*parts)
+            if len(parts := key.split("|", 2)) == 3 and hub.is_deleted(*parts)
         ]
-        if keys:
-            for key in keys:
-                cache.pop(key, None)
-            self._store.async_delay_save(lambda: {"items": cache}, 5)
+        for key in keys:
+            cache.pop(key, None)
+        return bool(keys)
 
     async def _async_auto(self, module: str, chat_id: str, message_id: str | int) -> None:
         try:

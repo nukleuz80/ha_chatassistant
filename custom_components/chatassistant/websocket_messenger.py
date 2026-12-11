@@ -193,6 +193,7 @@ async def ws_messages(
     mod_name = msg["module"]
     if isinstance(before, str) and before.startswith("arch:"):
         messages = await hub.archive.async_get_messages(mod_name, chat_id, limit, before)
+        await hub.async_recheck_archive(messages)
         messages = [hub.visible_message(m) for m in messages]
         connection.send_result(msg["id"], {"messages": messages})
         return
@@ -214,6 +215,7 @@ async def ws_messages(
         archived = await hub.archive.async_get_messages(mod_name, chat_id, need, cutoff)
         seen_ids = {deletion_id(mod_name, m["id"]) for m in messages}
         older = [m for m in archived if deletion_id(mod_name, m["id"]) not in seen_ids]
+        await hub.async_recheck_archive(older)
         messages = older + messages
     if not chat_id.startswith("import_"):
         deleted = await hub.async_deleted_history(
@@ -486,7 +488,9 @@ async def ws_search(
         live = await asyncio.wait_for(module.async_search(chat_id, query, limit), 60)
     archived = await hub.archive.async_search(query, module=mod_name, chat_id=chat_id, limit=limit)
     seen = {deletion_id(mod_name, m["id"]) for m in live}
-    merged = live + [m for m in archived if deletion_id(mod_name, m["id"]) not in seen]
+    archived = [m for m in archived if deletion_id(mod_name, m["id"]) not in seen]
+    await hub.async_recheck_archive(archived)
+    merged = live + archived
     merged = [hub.visible_message(m, remember=True) for m in merged]
     merged = [m for m in merged if not m.get("deleted")]
     merged.sort(key=lambda m: message_timestamp(m.get("ts")), reverse=True)
@@ -765,6 +769,7 @@ async def ws_archive_search(
         chat_id=msg.get("chat_id"),
         limit=msg["limit"],
     )
+    await hub.async_recheck_archive(hits)
     connection.send_result(msg["id"], {"messages": [
         m for m in hits if not hub.is_deleted(m["module"], m["chat_id"], m["id"])
     ]})

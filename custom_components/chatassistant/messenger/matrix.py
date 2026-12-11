@@ -1050,13 +1050,16 @@ class MatrixModule(MessengerModule):
         reply = None
         if reply_id:
             quoted = self._events.get(reply_id)
+            deleted = self._hub.is_deleted(KEY, room_id, reply_id)
             reply = {
                 "id": reply_id,
-                "text": self._preview(quoted) if quoted else "",
+                "text": self._preview(quoted) if quoted and not deleted else "",
                 "sender": (
                     self._sender_name(room, str(quoted.get("sender") or "")) if quoted else ""
                 ),
             }
+            if deleted:
+                reply["deleted"] = True
         event_id = str(event.get("event_id") or "")
         edit_stamp = _edit_order(replacement)[0] if replacement else 0
         restoration = self._edit_restorations.get((room_id, event_id))
@@ -1144,6 +1147,9 @@ class MatrixModule(MessengerModule):
             isinstance(event, dict) and event.get("event_id") == event_id
             and event.get("room_id", room_id) == room_id
         ):
+            if _edit_redaction(event)[0]:
+                for target in self._apply_edits(room_id, [event]):
+                    self._emit_edit(room_id, target)
             self._remember(event, room_id, index_bundle=index_bundle)
 
     async def _fetch_edit_targets(self, sync: dict[str, Any]) -> None:
@@ -1490,9 +1496,11 @@ class MatrixModule(MessengerModule):
         hits = {}
         for event in events:
             message = self._message(event, chat_id)
+            revised = message.edited_at or message.edit_updated_at or (
+                message.reply and message.reply.get("deleted")
+            )
             if not message.deleted and (
-                (not message.edited_at and not message.edit_updated_at)
-                or text_matches(message.text, query)
+                not revised or text_matches(message.text, query)
             ):
                 hits[message.id] = message
         # A recently edited message can be visible before the search index catches up.
