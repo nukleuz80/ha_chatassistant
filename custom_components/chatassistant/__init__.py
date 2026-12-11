@@ -16,7 +16,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
-from . import websocket, websocket_messenger, websocket_stt
+from . import websocket, websocket_messenger, websocket_stt, websocket_xplora
 from .const import (
     CALL_TRANSCRIPTION_AUTO,
     CARD_URL_BASE,
@@ -81,6 +81,7 @@ def _ensure_data(hass: HomeAssistant) -> None:
     websocket.async_setup_websocket(hass)
     websocket_messenger.async_setup_messenger_websocket(hass)
     websocket_stt.async_setup_stt_websocket(hass)
+    websocket_xplora.async_setup_xplora_websocket(hass)
     hass.http.register_view(ChatAssistantRemoteSignalView(hass, manager))
     hass.http.register_view(ChatAssistantSnapshotView(hass))
     hass.http.register_view(ChatAssistantMessengerMediaView(hass))
