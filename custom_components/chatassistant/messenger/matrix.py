@@ -368,6 +368,7 @@ class _Room:
         "members",
         "name",
         "alias",
+        "presence",
         "read_ts",
         "unread",
     )
@@ -384,6 +385,7 @@ class _Room:
         self.inviter = ""
         self.last_event: dict[str, Any] | None = None
         self.members: dict[str, str] = {}
+        self.presence: tuple[str, MessengerPresence] | None = None
         self.read_ts = 0  # newest message someone else has read
 
 
@@ -520,11 +522,13 @@ class MatrixModule(MessengerModule):
                 direct_rooms = {r for rooms in self._direct.values() for r in rooms}
                 for room_id, room in self._rooms.items():
                     room.direct = room_id in direct_rooms or room.direct
+                    self._clear_changed_presence(room_id, room)
         rooms = data.get("rooms") or {}
         for room_id, info in (rooms.get("invite") or {}).items():
             room = self._room(room_id)
             room.invite = True
             self._apply_state(room, (info.get("invite_state") or {}).get("events") or [])
+            self._clear_changed_presence(room_id, room)
             if emit:
                 self._hub.emit(
                     {"type": "message", "module": KEY, "chat": self._chat_dict(room_id, room)}
@@ -563,7 +567,13 @@ class MatrixModule(MessengerModule):
         for room_id, room in self._rooms.items():
             peer = self._presence_peer(room_id, room)
             if peer in contacts:
+                room.presence = (peer, contacts[peer])
                 self._hub.emit_presence(KEY, room_id, contacts[peer])
+
+    def _clear_changed_presence(self, room_id: str, room: _Room) -> None:
+        if room.presence and room.presence[0] != self._presence_peer(room_id, room):
+            room.presence = None
+            self._hub.emit_presence(KEY, room_id, None)
 
     def _presence_peer(self, room_id: str, room: _Room) -> str:
         if room.invite or room.joined > 2 or self._kind(room) != "user":
@@ -580,7 +590,6 @@ class MatrixModule(MessengerModule):
         self, room_id: str, info: dict[str, Any], emit: bool, direct_rooms: set[str]
     ) -> None:
         room = self._room(room_id)
-        previous_peer = self._presence_peer(room_id, room)
         room.invite = False
         room.direct = room.direct or room_id in direct_rooms
         summary = info.get("summary") or {}
@@ -591,8 +600,7 @@ class MatrixModule(MessengerModule):
         self._apply_state(room, (info.get("state") or {}).get("events") or [])
         timeline = (info.get("timeline") or {}).get("events") or []
         self._apply_state(room, [e for e in timeline if isinstance(e, dict) and "state_key" in e])
-        if previous_peer and previous_peer != self._presence_peer(room_id, room):
-            self._hub.emit_presence(KEY, room_id, None)
+        self._clear_changed_presence(room_id, room)
         notifications = info.get("unread_notifications") or {}
         if "notification_count" in notifications:
             unread = int(notifications.get("notification_count") or 0)
@@ -785,6 +793,7 @@ class MatrixModule(MessengerModule):
         name = self._room_name(room_id, room)
         if room.encrypted:
             name = f"🔒 {name}"
+        presence = room.presence[1].to_dict() if room.presence else None
         return {
             "module": KEY,
             "id": room_id,
@@ -796,6 +805,7 @@ class MatrixModule(MessengerModule):
             "kind": self._kind(room),
             "pinned": False,
             "muted": False,
+            **({"presence": presence} if presence is not None else {}),
         }
 
     def _reply_ref(self, content: dict[str, Any]) -> str | None:

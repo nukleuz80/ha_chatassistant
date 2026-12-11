@@ -6,6 +6,7 @@ from dataclasses import replace
 from datetime import datetime
 import io
 import logging
+from time import monotonic
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
@@ -94,8 +95,10 @@ def _iso(value: datetime | None) -> str | None:
 def _presence(status: Any) -> MessengerPresence | None:
     from telethon.tl import types
 
-    if isinstance(status, types.UserStatusOnline):
-        return MessengerPresence(True)
+    if isinstance(status, types.UserStatusOnline) and isinstance(
+        status.expires, datetime
+    ):
+        return MessengerPresence(True, online_until=status.expires)
     if isinstance(status, types.UserStatusOffline):
         return MessengerPresence(False, _iso(status.was_online))
     return None
@@ -554,14 +557,19 @@ class TelegramUserModule(MessengerModule):
         """Return the newest dialogs."""
         client = self._require_client()
         now = datetime.now().astimezone()
+        observed_at = monotonic()
         chats: list[dict[str, Any]] = []
         async for dialog in client.iter_dialogs(limit=limit):
             chat_id = str(dialog.id)
             self._read_outbox[chat_id] = dialog.dialog.read_outbox_max_id or 0
             mute_until = getattr(dialog.dialog.notify_settings, "mute_until", None)
             last = dialog.message
-            presence = _presence(getattr(dialog.entity, "status", None))
-            activity = {"presence": presence.to_dict()} if presence is not None else {}
+            kind = _chat_kind(dialog.entity)
+            if kind == "user":
+                self._hub.emit_presence(
+                    KEY, chat_id, _presence(getattr(dialog.entity, "status", None)),
+                    observed_at=observed_at,
+                )
             chats.append(
                 {
                     "module": KEY,
@@ -571,10 +579,9 @@ class TelegramUserModule(MessengerModule):
                     "last_text": _preview(last),
                     "last_out": bool(last and last.out),
                     "last_ts": _iso(dialog.date),
-                    "kind": _chat_kind(dialog.entity),
+                    "kind": kind,
                     "pinned": bool(dialog.pinned),
                     "muted": bool(mute_until and mute_until > now),
-                    **activity,
                 }
             )
         return chats

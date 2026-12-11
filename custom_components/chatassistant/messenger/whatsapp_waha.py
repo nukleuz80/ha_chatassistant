@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import base64
 from collections import OrderedDict
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 import json
@@ -50,6 +51,7 @@ EVENTS = (
     "presence.update",
 )
 REACTION_CACHE = 2000
+PRESENCE_CACHE = 512
 ACK_READ = 3
 SEARCH_SCAN = 1000
 _SEND_PATHS = {
@@ -249,6 +251,8 @@ class WahaWhatsAppModule(MessengerModule):
         url: str,
         api_key: str,
         session: str,
+        *,
+        subscribe_presence: bool = False,
     ) -> None:
         """Initialize the module."""
         super().__init__()
@@ -256,6 +260,10 @@ class WahaWhatsAppModule(MessengerModule):
         self._hub = hub
         self._client = WahaClient(hass, url, api_key)
         self._session = session
+        self._subscribe_presence = subscribe_presence
+        self._presence_chats: tuple[str, ...] = ()
+        self._presence_wakeup = asyncio.Event()
+        self._presence_generation = 0
         self._names: dict[str, str] = {}
         self._own_jids: set[str] = set()
         self._reactions: OrderedDict[str, dict[str, _WahaReaction]] = OrderedDict()
@@ -301,6 +309,9 @@ class WahaWhatsAppModule(MessengerModule):
         self.error = error
         if status == STATUS_CONNECTED:
             self._restarted_failed = False
+            self._presence_wakeup.set()
+        else:
+            self._presence_generation += 1
         self._hub.emit({"type": "status", **self.as_dict()})
 
     async def _ensure_session(self) -> None:
@@ -336,11 +347,9 @@ class WahaWhatsAppModule(MessengerModule):
                 await self._ensure_session()
                 async with session.ws_connect(ws_url, params=params, heartbeat=30) as ws:
                     backoff = 2
-                    async for msg in ws:
-                        if msg.type == aiohttp.WSMsgType.TEXT:
-                            await self._handle_event(json.loads(msg.data))
-                        elif msg.type in (aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR):
-                            break
+                    await self._listen(ws)
+                if self.status == STATUS_CONNECTED:
+                    self._set_status("STARTING")
             except asyncio.CancelledError:
                 raise
             except MessengerError as err:
@@ -360,6 +369,54 @@ class WahaWhatsAppModule(MessengerModule):
                 break
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 60)
+
+    async def _listen(self, ws: aiohttp.ClientWebSocketResponse) -> None:
+        task = None
+        if self._subscribe_presence:
+            self._presence_wakeup.set()
+            task = self.hass.async_create_background_task(
+                self._async_subscribe_presences(), name="chatassistant_waha_presence"
+            )
+        try:
+            async for msg in ws:
+                if msg.type == aiohttp.WSMsgType.TEXT:
+                    await self._handle_event(json.loads(msg.data))
+                elif msg.type in (aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR):
+                    break
+        finally:
+            if task is not None:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+
+    async def _async_subscribe_presences(self) -> None:
+        """Subscribe once per contact and gateway connection."""
+        subscribed: OrderedDict[str, None] = OrderedDict()
+        generation = self._presence_generation
+        while True:
+            await self._presence_wakeup.wait()
+            self._presence_wakeup.clear()
+            if generation != self._presence_generation:
+                subscribed.clear()
+                generation = self._presence_generation
+            for chat_id in self._presence_chats:
+                if (
+                    self.status != STATUS_CONNECTED
+                    or generation != self._presence_generation
+                ):
+                    break
+                if chat_id in subscribed:
+                    subscribed.move_to_end(chat_id)
+                    continue
+                path = f"/api/{self._s}/presence/{self._chat_path(chat_id)}/subscribe"
+                try:
+                    await self._client.request("POST", path, timeout=5)
+                except (MessengerError, TimeoutError):
+                    _LOGGER.debug("Could not subscribe to WAHA contact presence")
+                else:
+                    subscribed[chat_id] = None
+                    if len(subscribed) > PRESENCE_CACHE:
+                        subscribed.popitem(last=False)
 
     async def _handle_event(self, event: dict[str, Any]) -> None:
         name = event.get("event")
@@ -593,6 +650,11 @@ class WahaWhatsAppModule(MessengerModule):
                     "muted": bool(isinstance(raw, dict) and raw.get("isMuted")),
                 }
             )
+        if self._subscribe_presence:
+            self._presence_chats = tuple(
+                dict.fromkeys(chat["id"] for chat in chats if chat["kind"] != "channel")
+            )
+            self._presence_wakeup.set()
         return chats
 
     async def async_get_messages(

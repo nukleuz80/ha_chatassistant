@@ -318,10 +318,12 @@
           "messenger_whatsapp_enabled": "WhatsApp-Modul aktiv",
           "waha_url": "Adresse der WAHA-App",
           "waha_api_key": "API-Key der WAHA-App",
+          "waha_subscribe_presence": "Tipp-Anzeige und Präsenz von Kontakten abonnieren",
           "wa_logout": "WhatsApp abmelden (Kopplung aufheben)"
         },
         "data_description": {
-          "waha_url": "Lokale App: http://local-waha:3000"
+          "waha_url": "Lokale App: http://local-waha:3000",
+          "waha_subscribe_presence": "Ab Werk aus. WAHA fragt die Präsenz der zuletzt angezeigten Chats bei WhatsApp an. Dabei kann dein Konto als online angezeigt werden."
         }
       },
       "signal": {

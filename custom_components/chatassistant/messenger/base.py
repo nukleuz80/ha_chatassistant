@@ -4,6 +4,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from datetime import datetime
 import re
 from typing import Any, ClassVar, Literal
 
@@ -96,6 +97,7 @@ class MessengerPresence:
 
     online: bool
     last_seen: str | None = None
+    online_until: datetime | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize the presence for the messenger card."""

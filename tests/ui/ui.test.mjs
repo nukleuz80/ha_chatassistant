@@ -560,13 +560,15 @@ for (const [size, viewport] of Object.entries(viewports)) {
       assert.equal(await head.evaluate((el) => el.textContent), 'Online');
       await input.type('Lokal');
       assert.deepEqual(await page.evaluate(() => window.uiMock.typingCommands), []);
-      await page.evaluate(() => {
+      await page.evaluate((offset) => {
         window.uiMock.enableTyping();
-        window.uiMock.emitActivity({ type: 'typing', module: 'discord', typing_until: Date.now() + 9000 });
-      });
+        const now = Date.now.bind(Date);
+        Date.now = () => now() + offset;
+        window.uiMock.emitActivity({ type: 'typing', module: 'discord', typing_remaining_ms: 6000 });
+      }, theme === 'light' ? 7000 : -7000);
       assert.equal(await head.evaluate((el) => el.textContent), 'Online');
       await page.evaluate(() => window.uiMock.emitActivity({
-        type: 'typing', typing_until: Date.now() + 9000,
+        type: 'typing', typing_remaining_ms: 6000,
       }));
       assert.equal(await head.evaluate((el) => el.textContent), 'Schreibt … · Online');
       assert.equal(await page.$eval(inMessenger('.chat[data-module="telegram"] .preview.typing'),
@@ -578,7 +580,7 @@ for (const [size, viewport] of Object.entries(viewports)) {
       }]);
 
       await page.evaluate(() => {
-        window.uiMock.emitActivity({ type: 'typing', typing_until: Date.now() + 150 });
+        window.uiMock.emitActivity({ type: 'typing', typing_remaining_ms: 150 });
         window.uiMock.emitActivity({
           type: 'presence', presence: { online: false, last_seen: '2026-01-15T09:30:00Z' },
         });

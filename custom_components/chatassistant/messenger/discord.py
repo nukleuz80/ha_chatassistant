@@ -279,7 +279,7 @@ class DiscordModule(MessengerModule):
         self._resume_url: str | None = None
         self._acked = True
         self._presence_intent = True
-        self._presences: OrderedDict[str, tuple[str, MessengerPresence]] = OrderedDict()
+        self._presences: OrderedDict[str, dict[str, MessengerPresence]] = OrderedDict()
 
     @property
     def can_new_chat(self) -> bool:
@@ -453,10 +453,11 @@ class DiscordModule(MessengerModule):
             self._guilds.pop(gid, None)
             for cid in [c for c, ch in self._channels.items() if ch.guild == gid]:
                 self._channels.pop(cid, None)
-            for user, (guild, _) in list(self._presences.items()):
-                if guild == gid:
-                    del self._presences[user]
-                    self._emit_presence(user, None)
+            for user, sources in list(self._presences.items()):
+                if sources.pop(gid, None) is not None:
+                    if not sources:
+                        del self._presences[user]
+                    self._emit_presence(user, next(reversed(sources.values()), None))
             self._chats_changed()
         elif kind in ("CHANNEL_CREATE", "CHANNEL_UPDATE"):
             self._add_channel(data)
@@ -495,7 +496,9 @@ class DiscordModule(MessengerModule):
         ):
             return
         presence = MessengerPresence(status != "offline")
-        self._presences[user] = (guild, presence)
+        sources = self._presences.setdefault(user, {})
+        sources.pop(guild, None)
+        sources[guild] = presence
         self._presences.move_to_end(user)
         if len(self._presences) > MESSAGE_CACHE:
             self._presences.popitem(last=False)
@@ -601,7 +604,8 @@ class DiscordModule(MessengerModule):
     def _chat_dict(self, cid: str, channel: _Channel) -> dict[str, Any]:
         guild = self._guilds.get(channel.guild, "")
         last = channel.last
-        known_presence = self._presences.get(channel.peer_id)
+        sources = self._presences.get(channel.peer_id)
+        presence = next(reversed(sources.values())).to_dict() if sources else None
         return {
             "module": KEY,
             "id": cid,
@@ -613,7 +617,7 @@ class DiscordModule(MessengerModule):
             "kind": channel.kind,
             "pinned": False,
             "muted": False,
-            **({"presence": known_presence[1].to_dict()} if known_presence else {}),
+            **({"presence": presence} if presence is not None else {}),
         }
 
     def _message(self, message: dict[str, Any], cid: str) -> MessengerMessage:

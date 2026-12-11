@@ -18141,7 +18141,7 @@ class ChatAssistantMessenger extends HTMLElement {
       this._chats = res.chats || [];
       this._errors = res.errors || {};
       for (const chat of this._chats) {
-        this._setTyping(chat.module, chat.id, chat.typing_until);
+        this._setTyping(chat.module, chat.id, chat.typing_remaining_ms);
         if (this._isOpen(chat.module, chat.id)) this._open.presence = chat.presence;
       }
     } catch (err) {
@@ -18179,16 +18179,18 @@ class ChatAssistantMessenger extends HTMLElement {
     return this.isConnected && document.visibilityState === 'visible';
   }
 
-  _setTyping(module, id, until) {
+  _setTyping(module, id, remaining) {
     const key = this._chatKey(module, id);
     const timer = this._typing.get(key);
-    const remaining = until - Date.now();
-    if (timer === undefined && !(remaining > 0)) return;
+    const wasTyping = timer !== undefined;
+    const typing = remaining > 0;
+    if (!wasTyping && !typing) return;
     clearTimeout(timer);
     this._typing.delete(key);
-    if (remaining > 0) {
+    if (typing) {
       this._typing.set(key, setTimeout(() => this._setTyping(module, id, 0), Math.min(remaining, 30000)));
     }
+    if (wasTyping === typing) return;
     const row = this.shadowRoot.querySelector(
       `.chat[data-module="${CSS.escape(module)}"][data-id="${CSS.escape(String(id))}"]`
     );
@@ -18268,7 +18270,7 @@ class ChatAssistantMessenger extends HTMLElement {
       const chat = this._findChat(event.module, event.chat_id);
       const open = this._isOpen(event.module, event.chat_id);
       if (!chat && !open) return;
-      if (event.type === 'typing') this._setTyping(event.module, event.chat_id, event.typing_until);
+      if (event.type === 'typing') this._setTyping(event.module, event.chat_id, event.typing_remaining_ms);
       else {
         if (chat) chat.presence = event.presence;
         if (open) {

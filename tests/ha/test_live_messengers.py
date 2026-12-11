@@ -8,7 +8,8 @@ sending a text (request body as the gateway expects it).
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
 import json
 import sys
 from types import SimpleNamespace
@@ -23,6 +24,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.chatassistant.messenger import MessengerHub
 from custom_components.chatassistant.messenger.base import (
     STATUS_CONNECTED,
+    STATUS_STARTING,
     MessageMedia,
     MessengerMessage,
     MessengerModule,
@@ -669,20 +671,55 @@ def _activity(hub: MessengerHub, module: str, chat_id: str) -> dict[str, Any]:
 async def test_typing_expiry_and_concurrent_actors(hass: HomeAssistant) -> None:
     hub = MessengerHub(hass)
     with patch(
-        "custom_components.chatassistant.messenger.time", return_value=NOW
+        "custom_components.chatassistant.messenger.monotonic", return_value=NOW
     ) as clock:
         hub.emit_typing("signal", "group", {"one": True, "two": True})
         hub.emit_typing("signal", "group", {"one": False})
-        assert _activity(hub, "signal", "group")["typing_until"] == (NOW + 8) * 1000
-        assert "typing_until" not in _activity(hub, "matrix", "group")
+        assert _activity(hub, "signal", "group")["typing_remaining_ms"] == 8000
+        assert "typing_remaining_ms" not in _activity(hub, "matrix", "group")
         clock.return_value += 6
         hub.emit_typing("signal", "group", {"three": True})
         clock.return_value += 3
         hub.emit_typing("signal", "group", {"three": False})
-        assert "typing_until" not in _activity(hub, "signal", "group")
+        assert "typing_remaining_ms" not in _activity(hub, "signal", "group")
         hub.emit_typing("signal", "group", {"one": True})
         clock.return_value += 8
-        assert "typing_until" not in _activity(hub, "signal", "group")
+        assert "typing_remaining_ms" not in _activity(hub, "signal", "group")
+
+
+async def test_typing_heartbeats_coalesce_per_chat(hass: HomeAssistant) -> None:
+    hub = MessengerHub(hass)
+    typing_field = "typing_remaining_ms"
+    with (
+        patch.object(hub, "emit", wraps=hub.emit) as dispatch,
+        patch("custom_components.chatassistant.messenger.TYPING_UPDATE_INTERVAL", 0.05),
+        patch(
+            "custom_components.chatassistant.messenger.monotonic", return_value=10
+        ) as clock,
+    ):
+        hub.emit_typing("telegram", "one", {"contact": True}, timeout=6)
+        assert dispatch.call_args.args[0][typing_field] == 6000
+        for _ in range(50):
+            clock.return_value += 0.0005
+            hub.emit_typing("telegram", "one", {"contact": True}, timeout=6)
+        dispatch.assert_called_once()
+        hub.emit_typing("telegram", "two", {"contact": True}, timeout=6)
+        assert dispatch.call_count == 2  # A separate chat starts immediately.
+        clock.return_value = 10.05
+        await _wait(lambda: dispatch.call_count >= 3, "coalesced typing heartbeat")
+        latest = dispatch.call_args.args[0]
+        assert latest["chat_id"] == "one"
+        assert 5950 < latest[typing_field] <= 6000
+
+        clock.return_value += 0.01
+        hub.emit_typing("telegram", "one", {"contact": True}, timeout=6)
+        assert dispatch.call_count == 3
+        hub.emit_typing("telegram", "one", {"contact": False})
+        assert dispatch.call_count == 4
+        assert dispatch.call_args.args[0][typing_field] == 0
+        await asyncio.sleep(0.06)
+        assert dispatch.call_count == 4
+    await hub.async_stop()
 
 
 async def test_typing_requires_admin_and_opt_in(
@@ -755,11 +792,11 @@ async def test_waha_typing_and_presence(hass: HomeAssistant) -> None:
     )
     payload["presences"][0]["lastKnownPresence"] = "typing"
     await module._handle_event(event)
-    assert "typing_until" in _activity(hub, module.key, chat)
+    assert "typing_remaining_ms" in _activity(hub, module.key, chat)
     payload["presences"][0].update(lastKnownPresence="offline", lastSeen=NOW)
     await module._handle_event(event)
     snapshot = _activity(hub, module.key, chat)
-    assert "typing_until" not in snapshot
+    assert "typing_remaining_ms" not in snapshot
     assert (
         snapshot["presence"]
         == MessengerPresence(
@@ -784,10 +821,10 @@ async def test_signal_typing(hass: HomeAssistant) -> None:
     envelope = {"sourceUuid": "contact", "typingMessage": typing}
     await module._handle({"envelope": envelope})
     chat = "g:64656d6f"
-    assert "typing_until" in _activity(hub, module.key, chat)
+    assert "typing_remaining_ms" in _activity(hub, module.key, chat)
     typing["action"] = "STOPPED"
     await module._handle({"envelope": envelope})
-    assert "typing_until" not in _activity(hub, module.key, chat)
+    assert "typing_remaining_ms" not in _activity(hub, module.key, chat)
     await module._handle(
         {
             "envelope": {
@@ -797,7 +834,7 @@ async def test_signal_typing(hass: HomeAssistant) -> None:
             }
         }
     )
-    assert "typing_until" not in _activity(hub, module.key, chat)
+    assert "typing_remaining_ms" not in _activity(hub, module.key, chat)
     assert module._chats == {}
     with patch.object(module._client, "request", new_callable=AsyncMock) as gateway:
         await module.async_send_typing("n:12025550102")
@@ -820,6 +857,7 @@ async def test_telegram_typing_and_presence(hass: HomeAssistant) -> None:
         "UpdateUserStatus",
         "UserStatusOnline",
         "UserStatusOffline",
+        "User",
         "UpdateUserTyping",
         "UpdateChatUserTyping",
         "UpdateChannelUserTyping",
@@ -842,11 +880,15 @@ async def test_telegram_typing_and_presence(hass: HomeAssistant) -> None:
         await module._on_activity(
             types.UpdateChatUserTyping(chat_id=8, from_id=2, action=started)
         )
-        assert "typing_until" in _activity(hub, module.key, "-8")
+        assert "typing_remaining_ms" in _activity(hub, module.key, "-8")
         await module._on_activity(types.UpdateUserTyping(user_id=1, action=started))
-        assert "typing_until" not in _activity(hub, module.key, "1")
+        assert "typing_remaining_ms" not in _activity(hub, module.key, "1")
         await module._on_activity(
-            types.UpdateUserStatus(user_id=2, status=types.UserStatusOnline())
+            types.UpdateUserStatus(
+                user_id=2, status=types.UserStatusOnline(
+                    expires=datetime.now(UTC) + timedelta(seconds=30),
+                ),
+            )
         )
         assert _activity(hub, module.key, "2")["presence"]["online"]
         stamp = datetime.fromtimestamp(NOW, UTC)
@@ -870,6 +912,93 @@ async def test_telegram_typing_and_presence(hass: HomeAssistant) -> None:
         client.assert_awaited_once()
 
 
+async def test_telegram_presence_expires_and_reconciles_dialogs(
+    hass: HomeAssistant,
+) -> None:
+    hub = MessengerHub(hass)
+    module = TelegramUserModule(hass, hub, 1, "hash", "session")
+    module.status = STATUS_CONNECTED
+    module._client = Mock()
+    types = SimpleNamespace(
+        **{
+            name: type(name, (SimpleNamespace,), {})
+            for name in (
+                "UpdateUserStatus",
+                "UserStatusOnline",
+                "UserStatusOffline",
+                "User",
+            )
+        }
+    )
+    stamp = datetime.fromtimestamp(NOW, UTC)
+    offline = types.UserStatusOffline(was_online=stamp)
+    dialog = SimpleNamespace(
+        id=2,
+        entity=types.User(bot=False, status=offline),
+        message=None,
+        date=None,
+        name="Kontakt",
+        unread_count=0,
+        pinned=False,
+        dialog=SimpleNamespace(read_outbox_max_id=0, notify_settings=None),
+    )
+
+    async def push_online(seconds: float) -> None:
+        await module._on_activity(
+            types.UpdateUserStatus(
+                user_id=2,
+                status=types.UserStatusOnline(
+                    expires=stamp + timedelta(seconds=seconds)
+                ),
+            )
+        )
+
+    async def dialogs(*, limit: int) -> AsyncIterator[SimpleNamespace]:
+        yield dialog
+
+    async def dialogs_with_newer_event(*, limit: int) -> AsyncIterator[SimpleNamespace]:
+        await push_online(30)
+        yield dialog
+
+    with (
+        patch.dict(
+            sys.modules,
+            {
+                "telethon": SimpleNamespace(utils=SimpleNamespace()),
+                "telethon.tl": SimpleNamespace(types=types),
+            },
+        ),
+        patch("custom_components.chatassistant.messenger.time", return_value=NOW),
+        patch.object(hub, "emit", wraps=hub.emit) as dispatch,
+    ):
+        await push_online(0.03)
+        assert _activity(hub, module.key, "2")["presence"]["online"]
+        await _wait(lambda: dispatch.call_count == 2, "expiry presence event")
+        assert dispatch.call_args.args[0]["presence"] is None
+        assert _activity(hub, module.key, "2")["presence"] is None
+
+        await push_online(30)
+        module._client.iter_dialogs.side_effect = dialogs
+        # A fresh snapshot replaces an earlier push and cancels its expiry.
+        [chat] = await module.async_list_chats(10)
+        hub.enrich_chat_activity(chat)
+        assert chat["presence"] == {"online": False, "last_seen": stamp.isoformat()}
+
+        module._client.iter_dialogs.side_effect = dialogs_with_newer_event
+        [chat] = await module.async_list_chats(10)
+        hub.enrich_chat_activity(chat)
+        assert chat["presence"]["online"]
+
+        with patch("custom_components.chatassistant.messenger.ACTIVITY_CACHE", 1):
+            dispatch.reset_mock()
+            hub.emit_presence(module.key, "3", MessengerPresence(True))
+            assert dispatch.call_args_list[0].args[0] == {
+                "type": "presence", "module": module.key, "chat_id": "2",
+                "presence": None,
+            }
+    await hub.async_stop()
+
+
 async def test_discord_typing_and_presence(hass: HomeAssistant) -> None:
     hub = MessengerHub(hass)
     module = DiscordModule(hass, hub, {"token": "test", "bot_id": "1"})
@@ -877,13 +1006,20 @@ async def test_discord_typing_and_presence(hass: HomeAssistant) -> None:
     chat = "123456789012345"
     module._add_channel({"id": chat, "type": 1, "recipients": [{"id": "2"}]})
     module._dispatch("TYPING_START", {"channel_id": chat, "user_id": "1"})
-    assert "typing_until" not in _activity(hub, module.key, chat)
+    assert "typing_remaining_ms" not in _activity(hub, module.key, chat)
     module._dispatch("TYPING_START", {"channel_id": chat, "user_id": "2"})
-    assert "typing_until" in _activity(hub, module.key, chat)
+    assert "typing_remaining_ms" in _activity(hub, module.key, chat)
     module._dispatch(
         "PRESENCE_UPDATE", {"guild_id": "3", "user": {"id": "2"}, "status": "online"}
     )
     assert _activity(hub, module.key, chat)["presence"]["online"]
+    module._dispatch(
+        "PRESENCE_UPDATE", {"guild_id": "4", "user": {"id": "2"}, "status": "online"}
+    )
+    module._dispatch("GUILD_DELETE", {"id": "4"})
+    assert _activity(hub, module.key, chat)["presence"]["online"]
+    [snapshot] = await module.async_list_chats(10)
+    assert snapshot["presence"]["online"]
     module._dispatch("GUILD_DELETE", {"id": "3"})
     assert _activity(hub, module.key, chat)["presence"] is None
     with patch.object(module._client, "request", new_callable=AsyncMock) as gateway:
@@ -940,7 +1076,7 @@ async def test_matrix_typing_and_presence(hass: HomeAssistant) -> None:
         emit=False,
     )
     snapshot = _activity(hub, module.key, room)
-    assert "typing_until" in snapshot
+    assert "typing_remaining_ms" in snapshot
     assert not snapshot["presence"]["online"]
     assert snapshot["presence"]["last_seen"]
     typing["content"]["user_ids"] = [user]
@@ -956,7 +1092,7 @@ async def test_matrix_typing_and_presence(hass: HomeAssistant) -> None:
         },
         emit=True,
     )
-    assert "typing_until" not in _activity(hub, module.key, room)
+    assert "typing_remaining_ms" not in _activity(hub, module.key, room)
     with patch.object(module._client, "request", new_callable=AsyncMock) as gateway:
         await module.async_send_typing(room)
         gateway.assert_awaited_once_with(
@@ -965,6 +1101,68 @@ async def test_matrix_typing_and_presence(hass: HomeAssistant) -> None:
             "/typing/%40self%3Aexample.org",
             json_body={"typing": True, "timeout": 8000},
         )
+
+
+async def test_matrix_presence_survives_incremental_reconnect(
+    hass: HomeAssistant,
+) -> None:
+    hub = MessengerHub(hass)
+    room, peer = "!direct:example.org", "@peer:example.org"
+    module = MatrixModule(
+        hass,
+        hub,
+        {
+            "homeserver": "http://example.org",
+            "access_token": "test",
+            "user_id": "@self:example.org",
+        },
+    )
+    initial = {
+        "next_batch": "initial",
+        "rooms": {
+            "join": {
+                room: {
+                    "summary": {"m.heroes": [peer], "m.joined_member_count": 2},
+                }
+            }
+        },
+        "presence": {
+            "events": [
+                {
+                    "type": "m.presence",
+                    "sender": peer,
+                    "content": {"presence": "online"},
+                }
+            ]
+        },
+    }
+    calls = []
+
+    async def sync(
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any],
+        timeout: float,
+    ) -> dict[str, Any]:
+        calls.append(params)
+        if len(calls) == 1:
+            return initial
+        if len(calls) == 2:
+            assert _activity(hub, module.key, room)["presence"]["online"]
+            raise TimeoutError
+        assert module.status == STATUS_STARTING
+        assert "presence" not in _activity(hub, module.key, room)
+        assert params["since"] == "initial"
+        module._stopping = True
+        return {"next_batch": "resumed"}
+
+    with patch.object(module._client, "request", side_effect=sync):
+        await module._run()
+    assert len(calls) == 3
+    [chat] = await module.async_list_chats(10)
+    hub.enrich_chat_activity(chat)
+    assert chat["presence"] == {"online": True, "last_seen": None}
 
 
 def _waha_app(log: list[Any], sockets: list[web.WebSocketResponse]) -> web.Application:
@@ -1006,10 +1204,29 @@ def _waha_app(log: list[Any], sockets: list[web.WebSocketResponse]) -> web.Appli
             pass
         return sock
 
+    async def subscribe_presence(request: web.Request) -> web.Response:
+        chat = request.match_info["chat"]
+        log.append(("subscribe_presence", chat))
+        for state in ("online", "typing"):
+            await sockets[-1].send_json(
+                {
+                    "event": "presence.update",
+                    "session": "default",
+                    "payload": {
+                        "id": chat,
+                        "presences": [
+                            {"participant": chat, "lastKnownPresence": state}
+                        ],
+                    },
+                }
+            )
+        return web.Response(status=204)
+
     app = web.Application()
     app.router.add_get("/api/sessions/default", session)
     app.router.add_get("/api/default/chats/overview", overview)
     app.router.add_get("/api/default/chats/{chat}/messages", messages)
+    app.router.add_post("/api/default/presence/{chat}/subscribe", subscribe_presence)
     app.router.add_post("/api/sendText", send_text)
     app.router.add_get("/ws", ws)
     return app
@@ -1057,7 +1274,10 @@ async def _wait(cond: Any, what: str) -> None:
     raise AssertionError(f"timeout waiting for {what}")
 
 
-async def test_whatsapp_and_signal(hass: HomeAssistant, hass_ws_client: Any) -> None:
+@pytest.mark.parametrize("subscribe_presence", [False, True])
+async def test_whatsapp_and_signal(
+    hass: HomeAssistant, hass_ws_client: Any, subscribe_presence: bool,
+) -> None:
     waha_log: list[Any] = []
     waha_ws: list[web.WebSocketResponse] = []
     sig_log: list[Any] = []
@@ -1075,6 +1295,7 @@ async def test_whatsapp_and_signal(hass: HomeAssistant, hass_ws_client: Any) -> 
                 "messenger_whatsapp_enabled": True,
                 "waha_url": f"http://127.0.0.1:{waha.port}",
                 "waha_api_key": "geheim",
+                **({"waha_subscribe_presence": True} if subscribe_presence else {}),
                 "messenger_signal_enabled": True,
                 "signal_url": f"http://127.0.0.1:{signal.port}",
             },
@@ -1101,6 +1322,11 @@ async def test_whatsapp_and_signal(hass: HomeAssistant, hass_ws_client: Any) -> 
             {k: v for k, v in waha_log[0][1].items() if k in ("session", "x-api-key")},
         )
 
+        presence_ws = await hass_ws_client()
+        await presence_ws.send_json(
+            {"id": 1, "type": "chatassistant/messenger/subscribe"}
+        )
+        assert (await presence_ws.receive_json())["success"]
         await ws.send_json({"id": 2, "type": "chatassistant/messenger/chats"})
         chats = (await ws.receive_json())["result"]
         assert chats["errors"] == {}, chats
@@ -1113,33 +1339,21 @@ async def test_whatsapp_and_signal(hass: HomeAssistant, hass_ws_client: Any) -> 
         assert by_id["4915112345678@c.us"]["unread"] == 2
         assert "status@broadcast" not in by_id
 
+        chat_id = "4915112345678@c.us"
+        if subscribe_presence:
+            presence = (await asyncio.wait_for(presence_ws.receive_json(), 5))["event"]
+            typing = (await asyncio.wait_for(presence_ws.receive_json(), 5))["event"]
+            assert presence == {
+                "type": "presence",
+                "module": "whatsapp",
+                "chat_id": chat_id,
+                "presence": {"online": True, "last_seen": None},
+            }
+            assert typing["chat_id"] == chat_id and typing["type"] == "typing"
+            assert 0 < typing["typing_remaining_ms"] <= 8000
+
         await ws.send_json({"id": 3, "type": "chatassistant/messenger/subscribe"})
         assert (await ws.receive_json())["success"]
-
-        chat_id = "4915112345678@c.us"
-        for state in ("online", "typing"):
-            await waha_ws[0].send_json(
-                {
-                    "event": "presence.update",
-                    "session": "default",
-                    "payload": {
-                        "id": chat_id,
-                        "presences": [
-                            {"participant": chat_id, "lastKnownPresence": state}
-                        ],
-                    },
-                }
-            )
-        presence = (await asyncio.wait_for(ws.receive_json(), 5))["event"]
-        typing = (await asyncio.wait_for(ws.receive_json(), 5))["event"]
-        assert presence == {
-            "type": "presence",
-            "module": "whatsapp",
-            "chat_id": chat_id,
-            "presence": {"online": True, "last_seen": None},
-        }
-        assert typing["chat_id"] == chat_id and typing["type"] == "typing"
-        assert typing["typing_until"] > 0
 
         # incoming messages from both gateways reach the card
         await waha_ws[0].send_str(json.dumps({"event": "message.any", "payload": {
@@ -1222,6 +1436,11 @@ async def test_whatsapp_and_signal(hass: HomeAssistant, hass_ws_client: Any) -> 
 
         assert await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()
+        subscriptions = [
+            record for record in waha_log if record[0] == "subscribe_presence"
+        ]
+        expected = [("subscribe_presence", chat_id)] if subscribe_presence else []
+        assert subscriptions == expected
     finally:
         for sock in waha_ws + sig_ws:
             await sock.close()

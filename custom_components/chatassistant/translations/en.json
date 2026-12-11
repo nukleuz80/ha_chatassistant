@@ -318,10 +318,12 @@
           "messenger_whatsapp_enabled": "WhatsApp module enabled",
           "waha_url": "WAHA app address",
           "waha_api_key": "WAHA app API key",
+          "waha_subscribe_presence": "Subscribe to contact typing and presence",
           "wa_logout": "Log out of WhatsApp (unlink)"
         },
         "data_description": {
-          "waha_url": "Local app: http://local-waha:3000"
+          "waha_url": "Local app: http://local-waha:3000",
+          "waha_subscribe_presence": "Off by default. WAHA requests presence for recently displayed chats from WhatsApp. This can show your account as online."
         }
       },
       "signal": {
