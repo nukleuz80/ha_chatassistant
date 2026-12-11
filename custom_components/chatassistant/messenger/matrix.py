@@ -875,7 +875,7 @@ class MatrixModule(MessengerModule):
             )
             self._apply_members(chat_id, data.get("state") or [])
             events = list(reversed(data.get("events_before") or [])) + [data.get("event")]
-            self._apply_reactions(chat_id, events)
+            self._apply_reactions(chat_id, [*events, *(data.get("events_after") or [])])
             events = self._usable(events)
             token = data.get("start")
         else:

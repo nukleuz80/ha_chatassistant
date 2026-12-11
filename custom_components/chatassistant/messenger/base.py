@@ -299,6 +299,12 @@ class MessengerModule(ABC):
         """Fetch current totals or the reactors for a particular emoji."""
         raise MessengerError
 
+    async def async_poll_reactions(
+        self, chat_id: str, message_ids: list[int]
+    ) -> dict[int, ReactionState]:
+        """Fetch current reactions on a batch of visible messages."""
+        raise MessengerError
+
     async def async_search(
         self, chat_id: str, query: str, limit: int
     ) -> list[dict[str, Any]]:

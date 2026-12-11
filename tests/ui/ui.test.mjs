@@ -97,6 +97,13 @@ async function openMock(page, theme, viewport, scene) {
       }
       return setTimeout(callback, delay, ...args);
     };
+    const setInterval = window.setInterval.bind(window);
+    window.setInterval = (callback, delay, ...args) => {
+      if (delay === 20000 && new URLSearchParams(location.search).has('reaction_poll')) {
+        window.uiReactionPoll = () => callback(...args);
+      }
+      return setInterval(callback, delay, ...args);
+    };
   });
   await page.setRequestInterception(true);
   page.on('request', (request) => {
@@ -109,6 +116,7 @@ async function openMock(page, theme, viewport, scene) {
   const sceneQuery = {
     kameras: '&cameras', 'tuerklingel-dock': '&doorbell',
     messenger: '&messengers', reactions: '&messengers&reactions',
+    'reaction-poll': '&messengers&reaction_poll',
   };
   await page.goto(`${origin}/?theme=${theme}${sceneQuery[scene] || ''}`);
   await waitForStart(page);
@@ -458,6 +466,89 @@ test('Messenger ohne Reaktionsfähigkeit blendet die Schnellauswahl aus', async 
   await message.click({ button: 'right' });
   await page.waitForSelector(inMessenger('.msg-menu-box'), { visible: true });
   assert.equal(await page.$(inMessenger('.msg-reaction-picker')), null);
+});
+
+test('Telegram fragt sichtbare fremde Reaktionen auch ohne Live-Ereignis ab', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, 'reaction-poll');
+  const selector = (id) => inMessenger(`.msg[data-id="${id}"] [data-reaction="👍"]`);
+  const before = await page.waitForSelector(selector(42), { visible: true });
+  assert.equal(await before.$eval('.msg-reaction-count', (el) => el.textContent), '2');
+  await page.$eval(inMessenger('.msgs'), (box) => { box.scrollTop = box.scrollHeight; });
+  await page.evaluate(() => window.uiReactionPoll());
+  assert.deepEqual(await page.evaluate(() => window.uiMock.reactionPolls), [{
+    type: 'chatassistant/messenger/poll_reactions', module: 'telegram',
+    chat_id: 'demo-chat', message_ids: [42],
+  }]);
+  const updated = await page.waitForSelector(`${selector(42)}[title*="Kim"]`, { visible: true });
+  assert.equal(await updated.$eval('.msg-reaction-count', (el) => el.textContent), '3');
+  assert.equal(await page.$eval(selector(1), (el) => el.querySelector('.msg-reaction-count').textContent), '2');
+  assert.equal(await page.$eval(selector(43), (el) => el.querySelector('.msg-reaction-count').textContent), '2');
+});
+
+test('Geöffnete Schnellauswahl hält Auswahlstatus, Beschriftung und Fokus aktuell', async (t) => {
+  const page = await openMessengerChat(t, 'whatsapp', 'light', viewports.desktop, 'reactions');
+  const message = await page.waitForSelector(inMessenger('.msg[data-id]'), { visible: true });
+  await message.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  const heart = await page.waitForSelector(inMessenger('[data-choose-reaction="❤️"]'), { visible: true });
+  const button = () => heart.evaluate((el) => ({
+    own: el.getAttribute('aria-checked'), label: el.getAttribute('aria-label'),
+    focused: el.getRootNode().activeElement === el,
+  }));
+  assert.deepEqual(await button(), { own: 'false', label: 'Mit ❤️ reagieren', focused: true });
+  await page.evaluate(() => window.uiMock.emitReactions({ '👍': 2, '❤️': 1 }, ['❤️']));
+  await page.waitForSelector(inMessenger('button[data-reaction="❤️"].mine'), { visible: true });
+  assert.deepEqual(await button(), { own: 'true', label: 'Reaktion ❤️ entfernen', focused: true });
+  await page.keyboard.press('Space');
+  await page.waitForSelector(inMessenger('.msg-menu'), { hidden: true });
+  assert.deepEqual(await page.evaluate(() => window.uiMock.reactionCommands.map(({ emoji, remove }) => [emoji, remove])), [
+    ['❤️', true],
+  ]);
+});
+
+test('Tastatur navigiert, aktiviert und verlässt das Reaktionsmenü', async (t) => {
+  const page = await openMessengerChat(t, 'whatsapp', 'light', viewports.desktop, 'reactions');
+  const message = await page.waitForSelector(inMessenger('.msg[data-id]'), { visible: true });
+  const focus = () => message.evaluate((el) => {
+    const active = el.getRootNode().activeElement;
+    return active === el ? 'message' : active?.dataset.chooseReaction || active?.dataset.act;
+  });
+  const pressWithShift = async (key) => {
+    await page.keyboard.down('Shift');
+    await page.keyboard.press(key);
+    await page.keyboard.up('Shift');
+  };
+  await message.focus();
+  await pressWithShift('F10');
+  assert.equal(await focus(), '👍');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await focus(), '❤️');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await focus(), '😂');
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await focus(), '❤️');
+  await page.keyboard.press('End');
+  assert.equal(await focus(), 'copy');
+  await page.keyboard.press('Home');
+  assert.equal(await focus(), '👍');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(inMessenger('[data-reaction="❤️"].mine'), { visible: true });
+  assert.equal(await focus(), 'message');
+  for (const key of ['Tab', 'Shift+Tab', 'Escape']) {
+    await message.focus();
+    await page.keyboard.press('Enter');
+    if (key === 'Shift+Tab') await pressWithShift('Tab');
+    else await page.keyboard.press(key);
+    await page.waitForSelector(inMessenger('.msg-menu'), { hidden: true });
+    const menuHasFocus = await message.evaluate((el) => {
+      const active = el.getRootNode().activeElement;
+      return !!active?.closest('.msg-menu');
+    });
+    assert.equal(menuHasFocus, false);
+    assert.equal(await focus() === 'message', key === 'Escape');
+  }
 });
 
 for (const [size, viewport] of Object.entries(viewports)) {

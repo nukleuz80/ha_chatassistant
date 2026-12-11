@@ -419,6 +419,42 @@ class TelegramUserModule(MessengerModule):
             or ReactionState(),
         )
 
+    async def async_poll_reactions(
+        self, chat_id: str, message_ids: list[int]
+    ) -> dict[int, ReactionState]:
+        """Refresh visible messages whose reactions may not be pushed to us."""
+        from telethon import utils
+        from telethon.tl import functions, types
+
+        client = self._require_client()
+        entity = await self._entity(chat_id)
+        ids = set(message_ids)
+        result = await client(
+            functions.messages.GetMessagesReactionsRequest(
+                peer=entity, id=list(dict.fromkeys(message_ids))
+            )
+        )
+        peers = {
+            utils.get_peer_id(peer): peer
+            for peer in [*getattr(result, "users", []), *getattr(result, "chats", [])]
+        }
+        updates = getattr(result, "updates", None)
+        states: dict[int, ReactionState] = {}
+        if updates is None:
+            updates = [getattr(result, "update", None)]
+        else:
+            # A complete response can omit messages whose last reaction was removed.
+            states = {message_id: ReactionState() for message_id in message_ids}
+        for update in updates:
+            if (
+                isinstance(update, types.UpdateMessageReactions)
+                and update.msg_id in ids
+                and str(utils.get_peer_id(update.peer)) == chat_id
+            ):
+                state = self._reaction_state(update.reactions, peers)
+                states[update.msg_id] = state or ReactionState()
+        return states
+
     async def _quoted(self, entity: Any, messages: list[Any]) -> dict[int, Any]:
         """Fetch the messages that the given ones answer, in one request."""
         known = {m.id: m for m in messages if m is not None}

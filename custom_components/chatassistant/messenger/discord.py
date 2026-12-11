@@ -645,21 +645,29 @@ class DiscordModule(MessengerModule):
             item for item in message["reactions"] if self._reaction_key(item) == emoji
         )
         native = emoji if ":" in emoji else reaction["emoji"]["name"]
+        reaction_path = f"{path}/reactions/{quote(native, safe='')}"
         counts = reaction.get("count_details") or {}
         for reaction_type in (0, 1):
             kind = "burst" if reaction_type else "normal"
-            if counts.get(kind, 0 if reaction_type else state.counts[emoji]) <= 0:
-                continue
-            users = await self._client.request(
-                "GET", f"{path}/reactions/{quote(native, safe='')}",
-                params={"limit": 100, "type": reaction_type},
-            )
-            for user in users or []:
-                if str(user.get("id")) == self.bot_id and reaction_type == 0:
-                    continue
-                name = str(user.get("global_name") or user.get("username") or "")
-                if name:
-                    state.names.setdefault(emoji, []).append(name)
+            remaining = counts.get(kind, 0 if reaction_type else state.counts[emoji])
+            params: dict[str, Any] = {"limit": 100, "type": reaction_type}
+            while remaining > 0:
+                users = await self._client.request(
+                    "GET", reaction_path, params=params
+                ) or []
+                for user in users:
+                    if str(user.get("id")) == self.bot_id and reaction_type == 0:
+                        continue
+                    name = user.get("global_name") or user.get("username")
+                    if name:
+                        state.names.setdefault(emoji, []).append(str(name))
+                remaining -= len(users)
+                if len(users) < 100:
+                    break
+                cursor = str(users[-1].get("id") or "")
+                if not SNOWFLAKE_RE.fullmatch(cursor) or cursor == params.get("after"):
+                    break
+                params = {**params, "after": cursor}
         return state
 
     async def async_list_chats(self, limit: int) -> list[dict[str, Any]]:

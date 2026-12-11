@@ -10,10 +10,15 @@ const messengers = params.has('messengers') ? [
   { key: 'telegram', name: 'Telegram', status: 'connected' },
 ] : [];
 const reactionsEnabled = params.has('reactions');
+const reactionPollEnabled = params.has('reaction_poll');
 if (reactionsEnabled) {
   messengers.push({ key: 'whatsapp', name: 'WhatsApp', status: 'connected', capabilities: ['reactions'] });
 }
+if (reactionPollEnabled) {
+  messengers.find(({ key }) => key === 'telegram').capabilities = ['reactions'];
+}
 const reactionCommands = [];
+const reactionPolls = [];
 const reactionMessage = {
   id: 'demo-message', module: 'whatsapp', chat_id: 'demo-chat', text: 'Nachricht mit Reaktionen',
   ts: '2026-01-15T09:30:00Z', reactions: { '👍': ['Mika <Demo>', 'Noah'] },
@@ -183,6 +188,19 @@ async function callWS(message) {
         module: key, id: 'demo-chat', name, kind: 'user', unread: 0,
       })) };
     case 'chatassistant/messenger/messages':
+      if (reactionPollEnabled && message.module === 'telegram') {
+        const fixture = { ...reactionMessage, module: 'telegram' };
+        if (message.before) return { messages: [] };
+        return { messages: [
+          { ...fixture, id: 1, text: 'Oben im Verlauf' },
+          ...Array.from({ length: 28 }, (_, index) => ({
+            ...fixture, id: index + 10, text: 'Ohne Reaktionen', reaction_counts: undefined,
+            reactions: undefined,
+          })),
+          { ...fixture, id: 42, text: 'Sichtbare fremde Nachricht' },
+          { ...fixture, id: 43, text: 'Sichtbare eigene Nachricht', out: true },
+        ] };
+      }
       return { messages: reactionsEnabled ? [{ ...reactionMessage, module: message.module }] : [] };
     case 'chatassistant/messenger/react':
       reactionCommands.push(message);
@@ -191,6 +209,11 @@ async function callWS(message) {
         message.remove ? [] : [message.emoji],
       );
       return {};
+    case 'chatassistant/messenger/poll_reactions':
+      reactionPolls.push(message);
+      return {
+        42: { reactions: { '👍': ['Mika', 'Noah', 'Kim'] }, reaction_counts: { '👍': 3 }, own_reactions: [] },
+      };
     case 'chatassistant/camera_history':
       return { events: [
         { timestamp: Date.UTC(2026, 0, 14, 23, 24) / 1000, action: 'push', result: 'sent' },
@@ -273,6 +296,7 @@ window.uiMock = {
   },
   cameraCommands,
   reactionCommands,
+  reactionPolls,
   emitReactions,
   updateCameras(ids, reconnect = false) {
     cameras = [doorbell, yard].filter((item) => ids.includes(item.id));

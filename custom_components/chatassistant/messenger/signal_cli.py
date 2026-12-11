@@ -193,8 +193,22 @@ class SignalClient:
 
     async def accounts(self) -> list[str]:
         """Return the registered or linked phone numbers."""
+        return list(await self.account_identities())
+
+    async def account_identities(self) -> dict[str, str | None]:
+        """Return each phone number and the linked account identifier (ACI)."""
         result = await self.request("GET", "/v1/accounts", timeout=10)
-        return [str(n) for n in result or [] if isinstance(n, str)]
+        accounts: dict[str, str | None] = {}
+        for item in result or []:
+            if isinstance(item, str):
+                # Older gateways returned only the phone number.
+                accounts[item] = None
+            elif isinstance(item, dict):
+                number = item.get("number")
+                aci = item.get("aci")
+                if isinstance(number, str) and number:
+                    accounts[number] = aci if isinstance(aci, str) and aci else None
+        return accounts
 
     async def register(self, number: str, captcha: str, use_voice: bool) -> None:
         """Ask Signal to send a verification code to a new number."""
@@ -309,10 +323,13 @@ class SignalModule(MessengerModule):
         self._hub.emit({"type": "status", **self.as_dict()})
 
     async def _find_account(self) -> str | None:
-        accounts = await self._client.accounts()
-        if self._number:
-            return self._number if self._number in accounts else None
-        return accounts[0] if accounts else None
+        accounts = await self._client.account_identities()
+        number = self._number or next(iter(accounts), None)
+        if number is None or number not in accounts:
+            return None
+        if aci := accounts[number]:
+            self._by_number[number] = aci
+        return number
 
     async def _run(self) -> None:
         backoff = 2
