@@ -18335,6 +18335,10 @@ class ChatAssistantMessenger extends HTMLElement {
       } else if (event.chat && event.chat.name && !chat.name) {
         chat.name = event.chat.name;
       }
+      if (event.chat && Object.hasOwn(event.chat, 'avatar_id') && chat.avatar_id !== event.chat.avatar_id) {
+        chat.avatar_id = event.chat.avatar_id;
+        if (this._isOpen(module, msg.chat_id)) this._renderHeader();
+      }
       chat.last_text = (event.chat && event.chat.last_text) || msg.text || chat.last_text;
       chat.last_out = !!msg.out;
       chat.last_ts = msg.ts || chat.last_ts;
@@ -19493,23 +19497,20 @@ class ChatAssistantMessenger extends HTMLElement {
     const path = img.dataset.media;
     if (!path || !this._hass) return;
     // Pictures arrive after the first scroll; stay at the end if we were there
-    img.addEventListener('load', () => { if (this._stick && !this._jumped) this._scrollEnd(); }, { once: true });
-    if (this._mediaUrls.has(path)) {
-      img.src = this._mediaUrls.get(path);
-      return;
+    const avatar = img.classList.contains('chat-avatar-photo');
+    if (!avatar) {
+      img.addEventListener('load', () => { if (this._stick && !this._jumped) this._scrollEnd(); }, { once: true });
     }
     img.onerror = () => {
       this._mediaUrls.delete(path);
-      if (img.classList.contains('preview-img')) { img.remove(); return; }
+      if (avatar || img.classList.contains('preview-img')) { img.remove(); return; }
       const note = document.createElement('div');
       note.className = 'media';
       note.textContent = caT('📷 Foto nicht verfügbar');
       img.replaceWith(note);
     };
     try {
-      const res = await this._hass.callWS({ type: 'auth/sign_path', path, expires: 86400 });
-      this._mediaUrls.set(path, res.path);
-      img.src = res.path;
+      img.src = await this._signedMedia(path);
     } catch (err) {
       img.onerror();
     }
@@ -19518,6 +19519,15 @@ class ChatAssistantMessenger extends HTMLElement {
   _moduleBadge(module) {
     const info = CA_MESSENGER_MODULES[module] || { label: module, icon: '💬', color: 'var(--primary-color)' };
     return `<span class="badge" style="background:${info.color}" title="${caEscape(info.label)}">${info.icon}</span>`;
+  }
+
+  _chatAvatar(chat, withBadge = false) {
+    const id = chat.avatar_id;
+    const path = chat.module === 'matrix' && /^avatar-[a-f0-9]{24}$/.test(id || '')
+      ? this._mediaPath({ module: chat.module, chat_id: chat.id, id })
+      : '';
+    const photo = path ? `<img class="chat-avatar-photo" alt="" loading="lazy" data-media="${caEscape(path)}">` : '';
+    return `<div class="avatar" aria-hidden="true" style="background:${caMsgAvatarColor(chat.name)}">${caEscape(caMsgInitials(chat.name))}${photo}${withBadge ? this._moduleBadge(chat.module) : ''}</div>`;
   }
 
   _statusHtml() {
@@ -19586,6 +19596,8 @@ class ChatAssistantMessenger extends HTMLElement {
         .chat.active { background: rgba(127,127,127,.16); }
         .avatar { position: relative; flex: none; width: 46px; height: 46px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
           color: #fff; font-weight: 600; font-size: var(--ca-fs-md); }
+        .avatar .chat-avatar-photo { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: inherit; object-fit: cover; }
+        .avatar .chat-avatar-photo[src] { background: inherit; }
         .avatar .badge { position: absolute; right: -3px; bottom: -3px; width: 18px; height: 18px; border-radius: 50%; font-size: 10px;
           display: flex; align-items: center; justify-content: center; border: 2px solid var(--card-background-color, #1c1c1c); }
         .chat-main { flex: 1; min-width: 0; }
@@ -20197,7 +20209,7 @@ class ChatAssistantMessenger extends HTMLElement {
       const prefix = c.last_out ? caT('Du: ') : '';
       return `
         <div class="chat ${active ? 'active' : ''} ${reading ? 'reading' : ''}" data-module="${caEscape(c.module)}" data-id="${caEscape(c.id)}">
-          <div class="avatar" aria-hidden="true" style="background:${caMsgAvatarColor(c.name)}">${caEscape(caMsgInitials(c.name))}${this._moduleBadge(c.module)}</div>
+          ${this._chatAvatar(c, true)}
           <div class="chat-main" role="button" tabindex="0">
             <div class="row">
               <span class="name">${c.pinned ? '<ha-icon class="ca-i" icon="mdi:pin"></ha-icon> ' : ''}${caEscape(c.name || caT('Unbekannt'))}${c.muted ? ' <ha-icon class="ca-i" icon="mdi:bell-off-outline"></ha-icon>' : ''}</span>
@@ -20225,6 +20237,11 @@ class ChatAssistantMessenger extends HTMLElement {
     for (const el of nodes) {
       if (el === cur) cur = cur.nextElementSibling;
       else list.insertBefore(el, cur);
+      const avatar = el.querySelector('.chat-avatar-photo[data-media]');
+      if (avatar) {
+        this._loadMedia(avatar);
+        avatar.removeAttribute('data-media');
+      }
     }
     while (cur) {
       const next = cur.nextElementSibling;
@@ -20245,7 +20262,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const kind = isImported ? caT('Archiv (nur Lesen)') : ({ group: caT('Gruppe'), channel: caT('Kanal'), bot: 'Bot', user: '' }[chat.kind] || '');
     head.innerHTML = `
       <button class="icon-btn back" aria-label="${caT('Zurück')}"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
-      <div class="avatar" style="background:${caMsgAvatarColor(chat.name)}">${caEscape(caMsgInitials(chat.name))}</div>
+      ${this._chatAvatar(chat)}
       <div class="head-main">
         <div class="name">${caEscape(chat.name || caT('Unbekannt'))}</div>
         <div class="sub">${caEscape([info.label, kind].filter(Boolean).join(' · '))}</div>
@@ -20253,6 +20270,8 @@ class ChatAssistantMessenger extends HTMLElement {
       ${isImported ? '' : `<button class="icon-btn mute-toggle" title="${chat.muted ? caT('Stummschaltung aufheben') : caT('Chat stummschalten')}" aria-label="${caT('Chat stummschalten')}"><ha-icon icon="mdi:${chat.muted ? 'bell-off-outline' : 'bell-outline'}"></ha-icon></button>
       <button class="icon-btn gallery-toggle" title="${caT('Medien, Links und Dokumente')}" aria-label="${caT('Medien, Links und Dokumente')}"><ha-icon icon="mdi:image-multiple-outline"></ha-icon></button>`}
       <button class="icon-btn search-toggle" title="${caT('Im Chat suchen')}" aria-label="${caT('Im Chat suchen')}"><ha-icon icon="mdi:magnify"></ha-icon></button>`;
+    const avatar = head.querySelector('.chat-avatar-photo');
+    if (avatar) this._loadMedia(avatar);
   }
 
   _openArchive() {

@@ -44,6 +44,11 @@ before(async () => {
     assets.set(url, { contentType, data: await readFile(join(import.meta.dirname, path)) });
   }
   server = createServer((request, response) => {
+    if (request.url === '/matrix-avatar-test') {
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      response.end('<!doctype html><main></main>');
+      return;
+    }
     const asset = assets.get(new URL(request.url, 'http://localhost').pathname);
     if (!asset) {
       response.writeHead(404).end();
@@ -539,6 +544,57 @@ test('an administrator opens a single ready Xplora chat directly from the tab', 
     await page.waitForSelector(view('ol li'), { visible: true });
     assert.equal(await page.$eval(view('.add'), (el) => el.hidden), true);
     assert.equal(await page.$eval(view('select'), (el) => el.selectedOptions[0].textContent), 'Testuhr');
+  } finally {
+    await page.close();
+  }
+});
+
+test('Matrix shows chat photos and retains initials when an image fails', async () => {
+  const page = await browser.newPage();
+  const messenger = (selector) => `main > chatassistant-messenger >>> ${selector}`;
+  const chat = '.chat[data-id="!room:example.org"]';
+  try {
+    await page.setViewport(viewports.mobile);
+    await page.goto(`${origin}/matrix-avatar-test`);
+    await page.addScriptTag({ url: `${origin}/chatassistant_card/chatassistant-card.js` });
+    await page.evaluate(() => {
+      const main = document.querySelector('main');
+      const element = document.createElement('chatassistant-messenger');
+      main.append(element);
+      element.hass = {
+        language: 'de',
+        connection: Object.assign(new EventTarget(), { subscribeMessage: async () => () => {} }),
+        async callWS(message) {
+          if (message.type === 'chatassistant/messenger/modules') {
+            return [{ key: 'matrix', name: 'Matrix', status: 'connected' }];
+          }
+          if (message.type === 'chatassistant/messenger/chats') {
+            return { chats: [
+              { module: 'matrix', id: '!room:example.org', name: 'Küche', avatar_id: 'avatar-0123456789abcdef01234567' },
+              { module: 'matrix', id: '!empty:example.org', name: 'Ohne Bild', avatar_id: 'avatar-aaaaaaaaaaaaaaaaaaaaaaaa' },
+            ] };
+          }
+          if (message.type === 'auth/sign_path') {
+            return { path: message.path.includes('!room:') ? '/assets/camera-poster.png' : '/missing-avatar.png' };
+          }
+          return {};
+        },
+      };
+      element.module = 'matrix';
+    });
+    const photo = await page.waitForSelector(messenger(`${chat} img.chat-avatar-photo`));
+    await photo.evaluate((img) => img.scrollIntoView({ block: 'center' }));
+    await page.waitForFunction(() => {
+      const root = document.querySelector('main > chatassistant-messenger').shadowRoot;
+      return root.querySelector('.chat[data-id="!room:example.org"] img')?.naturalWidth > 0;
+    });
+    const empty = messenger('.chat[data-id="!empty:example.org"] .avatar');
+    const emptyRow = await page.waitForSelector(empty);
+    await emptyRow.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await page.waitForSelector(`${empty} img`, { hidden: true });
+    assert.match(await page.$eval(empty, (el) => el.textContent), /OB/);
+    await page.click(messenger(`${chat} .chat-main`));
+    await page.waitForSelector(messenger('.chat-head img.chat-avatar-photo'), { visible: true });
   } finally {
     await page.close();
   }

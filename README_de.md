@@ -227,6 +227,8 @@ Zusätzlich sendet ChatAssistant unter *Konfigurieren → 🌐 Fernverbindung & 
 
 → Ausführlich im Wiki: [Messenger-Module](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module)
 
+**Matrix-Bilder und Gruppen:** Die Chatliste zeigt das Raumbild oder bei Einzelchats das Profilbild des Gegenübers. Fehlt ein Bild oder lässt es sich nicht laden, bleiben die Initialen sichtbar. Einzelchats startest du mit der Matrix-ID über **Neuer Chat**. Gruppenräume erstellst du in einem Matrix-Client und lädst das verbundene Konto ein. Ende-zu-Ende-verschlüsselte Matrix-Nachrichten sind in ChatAssistant nicht lesbar.
+
 ---
 
 ## 🎙️ Transkription, Protokolle & KI

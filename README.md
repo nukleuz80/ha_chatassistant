@@ -227,6 +227,8 @@ Additionally, under *Configure → 🌐 Remote connection & room code → Call a
 
 → Full guide in the Wiki: [Messenger Modules](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Modules)
 
+**Matrix avatars and groups:** The chat list shows the room picture or the other person's profile picture for a direct chat. Initials remain visible when an image is missing or fails to load. Enter a Matrix ID under **New chat** to start a direct conversation. Create group rooms in a Matrix client and invite the connected account. ChatAssistant cannot read end-to-end encrypted Matrix messages.
+
 ---
 
 ## 🎙️ Transcription, Transcripts & AI
