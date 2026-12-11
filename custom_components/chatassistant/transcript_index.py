@@ -47,8 +47,8 @@ def _scan_files(directory: Path) -> list[dict[str, Any]]:
         try:
             lines = path.read_text(encoding="utf-8").splitlines()
             mtime = path.stat().st_mtime
-        except (OSError, UnicodeDecodeError) as err:
-            _LOGGER.debug("Skipping transcript %s: %s", path.name, err)
+        except (OSError, UnicodeDecodeError):
+            _LOGGER.debug("Could not read transcript %s while indexing", path.name)
             continue
         head = lines[0] if lines else ""
         started = mtime

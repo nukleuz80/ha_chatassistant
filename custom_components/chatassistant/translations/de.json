@@ -536,7 +536,8 @@
       }
     },
     "error": {
-      "weekly_review_agent_required": "Wähle einen KI-Assistenten für den Wochenrückblick.",
+      "ai_analysis_agent_required": "Wähle einen unterstützten KI-Assistenten mit deaktivierter Home-Assistant-Steuerung und deaktivierten Anbieterwerkzeugen.",
+      "weekly_review_agent_required": "Wähle einen unterstützten KI-Assistenten mit deaktivierter Home-Assistant-Steuerung und deaktivierten Anbieterwerkzeugen.",
       "telegram_invalid_api": "API-ID oder API-Hash ungültig.",
       "telegram_invalid_phone": "Telefonnummer ungültig – bitte mit + und Ländervorwahl.",
       "telegram_invalid_code": "Der Code stimmt nicht.",
@@ -767,6 +768,12 @@
     },
     "ai_agent_missing": {
       "message": "Der KI-Assistent {agent} ist nicht mehr installiert. Bitte im Dialog oder in den ChatAssistant-Optionen einen anderen wählen."
+    },
+    "ai_agent_unsafe": {
+      "message": "Dieser KI-Assistent kann Protokolle nicht ohne Werkzeuge auswerten. Wähle einen unterstützten KI-Assistenten mit deaktivierter Home-Assistant-Steuerung und deaktivierten Anbieterwerkzeugen."
+    },
+    "ai_analysis_failed": {
+      "message": "Der KI-Assistent {agent} konnte das Protokoll nicht auswerten. Prüfe den Assistenten unter Einstellungen → Geräte & Dienste oder wähle einen anderen."
     },
     "ai_agent_failed": {
       "message": "Der KI-Assistent {agent} hat nicht geantwortet: {detail}. Bitte im Dialog einen anderen wählen oder ihn unter Einstellungen → Geräte & Dienste prüfen."

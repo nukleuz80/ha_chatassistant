@@ -536,7 +536,8 @@
       }
     },
     "error": {
-      "weekly_review_agent_required": "Select an AI assistant for the weekly review.",
+      "ai_analysis_agent_required": "Select a supported AI assistant with Home Assistant control and provider tools turned off.",
+      "weekly_review_agent_required": "Select a supported AI assistant with Home Assistant control and provider tools turned off.",
       "telegram_invalid_api": "Invalid API ID or API hash.",
       "telegram_invalid_phone": "Invalid phone number – use + and the country code.",
       "telegram_invalid_code": "The code is wrong.",
@@ -767,6 +768,12 @@
     },
     "ai_agent_missing": {
       "message": "The AI assistant {agent} is no longer installed. Pick another one in the dialog or under ChatAssistant options."
+    },
+    "ai_agent_unsafe": {
+      "message": "This AI assistant cannot analyse transcripts without tools. Choose a supported AI assistant with Home Assistant control and provider tools turned off."
+    },
+    "ai_analysis_failed": {
+      "message": "The AI assistant {agent} could not analyse the transcript. Check it under Settings → Devices & services or select another assistant."
     },
     "ai_agent_failed": {
       "message": "The AI assistant {agent} did not answer: {detail}. Pick another one in the dialog or check it under Settings → Devices & services."

@@ -10,12 +10,11 @@ import uuid
 import voluptuous as vol
 
 from homeassistant import config_entries
-from homeassistant.core import callback, valid_entity_id
+from homeassistant.components import conversation
+from homeassistant.core import HomeAssistant, callback, valid_entity_id
 from homeassistant.data_entry_flow import FlowResult, section
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.selector import (
-    ConversationAgentSelector,
-    ConversationAgentSelectorConfig,
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
@@ -205,8 +204,8 @@ from .phonebook import (
 )
 from .push import phone_targets
 from .telephony import async_test_app
+from .transcripts import get_transcript_agent, transcript_agent_supported
 from .weekly_review import (
-    BUILTIN_AGENTS,
     CONF_WEEKLY_REVIEW_AGENT,
     CONF_WEEKLY_REVIEW_DAY,
     CONF_WEEKLY_REVIEW_ENABLED,
@@ -221,6 +220,38 @@ _LOGGER = logging.getLogger(__name__)
 _PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 PHONEBOOK_OFF = "off"
 PHONEBOOK_MANUAL = "manual"
+
+
+@callback
+def _transcript_agent_choices(hass: HomeAssistant) -> dict[str, str]:
+    """List the installed conversation entities eligible for transcript analysis."""
+    choices: dict[str, str] = {}
+    for entity_id in hass.states.async_entity_ids(conversation.DOMAIN):
+        agent = get_transcript_agent(hass, entity_id)
+        if transcript_agent_supported(agent):
+            choices[entity_id] = agent.name or entity_id
+    return choices
+
+
+def _transcript_agent_field(
+    key: str, agent_id: str, choices: dict[str, str]
+) -> dict[vol.Optional, SelectSelector]:
+    """Build an optional dropdown that omits an obsolete selection."""
+    return {
+        vol.Optional(
+            key,
+            description={"suggested_value": agent_id if agent_id in choices else None},
+        ): SelectSelector(
+            SelectSelectorConfig(
+                options=[
+                    SelectOptionDict(value=entity_id, label=name)
+                    for entity_id, name in choices.items()
+                ],
+                mode=SelectSelectorMode.DROPDOWN,
+                sort=True,
+            )
+        )
+    }
 
 
 def _telegram_error(err: Exception) -> str:
@@ -1274,24 +1305,31 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
         """AI assistant for summaries and protocol actions (D6b, v2.61.7)."""
-        if user_input is not None:
-            return self._save(
-                {
-                    CONF_AI_SUMMARY_ENABLED: user_input[CONF_AI_SUMMARY_ENABLED],
-                    CONF_CONVERSATION_AGENT: user_input.get(CONF_CONVERSATION_AGENT)
-                    or "conversation.home_assistant",
-                    CONF_AI_PROMPT: user_input.get(CONF_AI_PROMPT) or DEFAULT_AI_PROMPT,
-                }
-            )
         current = {**self.config_entry.data, **self.config_entry.options}
+        choices = _transcript_agent_choices(self.hass)
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            agent = user_input.get(CONF_CONVERSATION_AGENT) or ""
+            if (agent or user_input[CONF_AI_SUMMARY_ENABLED]) and agent not in choices:
+                errors[CONF_CONVERSATION_AGENT] = "ai_analysis_agent_required"
+                current = {**current, **user_input}
+            else:
+                return self._save(
+                    {
+                        **user_input,
+                        CONF_CONVERSATION_AGENT: agent,
+                        CONF_AI_PROMPT: (
+                            user_input.get(CONF_AI_PROMPT) or DEFAULT_AI_PROMPT
+                        ),
+                    }
+                )
         schema = vol.Schema(
             {
-                vol.Required(
+                **_transcript_agent_field(
                     CONF_CONVERSATION_AGENT,
-                    default=current.get(
-                        CONF_CONVERSATION_AGENT, "conversation.home_assistant"
-                    ),
-                ): ConversationAgentSelector(ConversationAgentSelectorConfig()),
+                    current.get(CONF_CONVERSATION_AGENT) or "",
+                    choices,
+                ),
                 vol.Required(
                     CONF_AI_SUMMARY_ENABLED,
                     default=current.get(CONF_AI_SUMMARY_ENABLED, False),
@@ -1302,17 +1340,18 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                 ): TextSelector(TextSelectorConfig(multiline=True)),
             }
         )
-        return self.async_show_form(step_id="ai", data_schema=schema)
+        return self.async_show_form(step_id="ai", data_schema=schema, errors=errors)
 
     async def async_step_weekly_review(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
         """Configure the opt-in review of saved call transcripts."""
         current = {**self.config_entry.data, **self.config_entry.options}
+        choices = _transcript_agent_choices(self.hass)
         errors: dict[str, str] = {}
         if user_input is not None:
             agent = user_input.get(CONF_WEEKLY_REVIEW_AGENT) or ""
-            if user_input[CONF_WEEKLY_REVIEW_ENABLED] and agent in BUILTIN_AGENTS:
+            if (agent or user_input[CONF_WEEKLY_REVIEW_ENABLED]) and agent not in choices:
                 errors[CONF_WEEKLY_REVIEW_AGENT] = "weekly_review_agent_required"
                 current = user_input
             else:
@@ -1336,12 +1375,11 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                     CONF_WEEKLY_REVIEW_TIME,
                     default=current.get(CONF_WEEKLY_REVIEW_TIME, DEFAULT_REVIEW_TIME),
                 ): TimeSelector(),
-                vol.Optional(
+                **_transcript_agent_field(
                     CONF_WEEKLY_REVIEW_AGENT,
-                    description={
-                        "suggested_value": current.get(CONF_WEEKLY_REVIEW_AGENT) or None
-                    },
-                ): ConversationAgentSelector(ConversationAgentSelectorConfig()),
+                    current.get(CONF_WEEKLY_REVIEW_AGENT) or "",
+                    choices,
+                ),
             }
         )
         return self.async_show_form(
