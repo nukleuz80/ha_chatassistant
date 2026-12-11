@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.7] - 2026-12-11
+
+### Open an Xplora chat directly
+- Opening the Xplora tab as an administrator goes straight to the conversation when exactly one watch has an active message sensor.
+- A saved selection still takes priority. Multiple watches remain selectable, and disabled sensors still need explicit activation.
+
+---
+
 ## [2.65.6] - 2026-12-11
 
 ### Xplora chat sharing

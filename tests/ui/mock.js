@@ -158,6 +158,9 @@ async function callWS(message) {
       return { threads: params.has('xplora') &&
         (!params.has('xplora_viewer') || params.has('xplora_shared')) ? [
         { entity_id: xploraEntity, name: 'Testuhr', status: 'ready' },
+        ...(params.has('xplora_multiple') ? [
+          { entity_id: 'sensor.ui_demo_second_watch_message', name: 'Weitere Testuhr', status: 'ready' },
+        ] : []),
       ] : [] };
     case 'chatassistant/xplora/messages':
       xploraCalls.push(message);

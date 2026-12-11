@@ -110,7 +110,8 @@ async function openMock(page, theme, viewport, scene) {
   });
   const query = {
     kameras: '&cameras', 'tuerklingel-dock': '&doorbell',
-    xplora: '&xplora', 'xplora-viewer': '&xplora&xplora_viewer',
+    xplora: '&xplora', 'xplora-choice': '&xplora&xplora_multiple',
+    'xplora-viewer': '&xplora&xplora_viewer',
     'xplora-shared': '&xplora&xplora_viewer&xplora_shared',
   }[scene] || '';
   await page.goto(`${origin}/?theme=${theme}${query}`);
@@ -448,11 +449,11 @@ for (const [size, viewport] of Object.entries(viewports)) {
 }
 
 
-test('Xplora tab offers an administrator the detected watch before reading chats', async () => {
+test('Xplora tab lets an administrator choose among multiple watches before reading chats', async () => {
   const page = await browser.newPage();
   const view = (selector) => inCard(`chatassistant-xplora-chat >>> ${selector}`);
   try {
-    await openMock(page, 'dark', viewports.mobile, 'xplora');
+    await openMock(page, 'dark', viewports.mobile, 'xplora-choice');
     await page.click(inCard('#tabXplora'));
     await page.waitForSelector(view('.add'), { visible: true });
     assert.equal(await page.$eval(view('select'), (el) => el.selectedOptions[0].textContent), 'Testuhr');
@@ -519,6 +520,25 @@ test('a normal Home Assistant user can open the shared Xplora chat', async () =>
     await page.click(view('button[type=submit]'));
     await page.waitForSelector(view('li.outgoing:not(.pending)'), { visible: true });
     assert.equal(await page.$(inCard('#tabAutomations')), null);
+  } finally {
+    await page.close();
+  }
+});
+
+
+test('an administrator opens a single ready Xplora chat directly from the tab', async () => {
+  const page = await browser.newPage();
+  const view = (selector) => inCard(`chatassistant-xplora-chat >>> ${selector}`);
+  try {
+    await openMock(page, 'dark', viewports.mobile, 'xplora');
+    await page.evaluate(() => localStorage.removeItem('chatassistant_xplora_watch_ui_demo_user'));
+    assert.ok(await page.evaluate(() => window.uiMock.xploraCalls.every(
+      ({ type }) => type === 'chatassistant/xplora/threads'
+    )));
+    await page.click(inCard('#tabXplora'));
+    await page.waitForSelector(view('ol li'), { visible: true });
+    assert.equal(await page.$eval(view('.add'), (el) => el.hidden), true);
+    assert.equal(await page.$eval(view('select'), (el) => el.selectedOptions[0].textContent), 'Testuhr');
   } finally {
     await page.close();
   }
