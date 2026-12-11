@@ -38,6 +38,7 @@ from .base import (
     STATUS_STARTING,
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
+    MessageDeleteNotAllowed,
     MessageEditNotAllowed,
     MessengerError,
     MessengerMessage,
@@ -181,7 +182,7 @@ def _edit_redaction(event: Any) -> tuple[str | None, int]:
         target = (event.get("content") or {}).get("redacts") or event.get("redacts")
         return target, _edit_order(event)[0]
     cause = (event.get("unsigned") or {}).get("redacted_because")
-    if event.get("type") == "m.room.message" and isinstance(cause, dict):
+    if event.get("type") in MESSAGE_TYPES and isinstance(cause, dict):
         return event.get("event_id"), _edit_order(cause)[0]
     return None, 0
 
@@ -388,6 +389,7 @@ class _Room:
     """What we know about a room from /sync."""
 
     __slots__ = (
+        "alias",
         "direct",
         "encrypted",
         "heroes",
@@ -397,7 +399,7 @@ class _Room:
         "last_event",
         "members",
         "name",
-        "alias",
+        "power_levels",
         "presence",
         "read_ts",
         "unread",
@@ -416,6 +418,7 @@ class _Room:
         self.last_event: dict[str, Any] | None = None
         self.members: dict[str, str] = {}
         self.presence: tuple[str, MessengerPresence] | None = None
+        self.power_levels: dict[str, Any] = {}
         self.read_ts = 0  # newest message someone else has read
 
 
@@ -425,7 +428,8 @@ class MatrixModule(MessengerModule):
     key = KEY
     name = "Matrix"
     capabilities = frozenset(
-        {"edit", "media_send", "presence", "reactions", "read_receipts", "typing",
+        {"delete_for_all", "edit", "media_send", "presence", "reactions",
+         "read_receipts", "typing",
          "voice_send"}
     )
 
@@ -442,7 +446,7 @@ class MatrixModule(MessengerModule):
         self._edits: OrderedDict[
             tuple[str, str, str], dict[str, dict[str, Any]]
         ] = OrderedDict()
-        self._redacted_edits: OrderedDict[tuple[str, str], None] = OrderedDict()
+        self._redacted_edits: OrderedDict[tuple[str, str], bool] = OrderedDict()
         self._edit_restorations: OrderedDict[tuple[str, str], int] = OrderedDict()
         self._reaction_events: OrderedDict[str, tuple[str, str, str, str] | None] = (
             OrderedDict()
@@ -544,6 +548,8 @@ class MatrixModule(MessengerModule):
                 room.alias = str(content.get("alias") or "")
             elif etype == "m.room.encryption":
                 room.encrypted = True
+            elif etype == "m.room.power_levels":
+                room.power_levels = content
             elif etype == "m.room.member" and event.get("state_key"):
                 user = str(event["state_key"])
                 if content.get("displayname"):
@@ -646,17 +652,15 @@ class MatrixModule(MessengerModule):
                 self._hub.emit({"type": "read", "module": KEY, "chat_id": room_id})
             room.unread = unread
         self._apply_ephemeral(room_id, room, info, emit)
-        changed = self._apply_reactions(room_id, timeline)
         edited = self._apply_edits(room_id, timeline)
-        for event in timeline:
-            if not isinstance(event, dict) or event.get("type") not in MESSAGE_TYPES:
-                continue
-            if _is_edit_or_redacted(event):
-                continue
+        changed = self._apply_reactions(room_id, timeline)
+        for event in self._usable(timeline, room_id):
             self._remember(event, room_id)
-            room.last_event = event
+            room.last_event = self._events.get(event.get("event_id"), event)
             if emit:
                 message = self._message(event, room_id)
+                if message.deleted:
+                    continue
                 self._hub.emit(
                     {
                         "type": "message",
@@ -686,7 +690,43 @@ class MatrixModule(MessengerModule):
                 target := self._redact_edit(room_id, redacted, stamp)
             ):
                 changed.add(target)
+        self._apply_deletions(room_id, events)
         return changed
+
+    def _apply_deletions(self, room_id: str, events: list[Any]) -> None:
+        known = {
+            event.get("event_id"): event for event in events
+            if isinstance(event, dict) and event.get("event_id")
+        }
+        for event in events:
+            target, _ = _edit_redaction(event)
+            if (
+                not isinstance(target, str) or not target
+                or self._redacted_edits.get((room_id, target))
+                or self._reaction_events.get(target) is not None
+            ):
+                continue
+            original = known.get(target) or self._events.get(target)
+            if original and (
+                original.get("type") not in MESSAGE_TYPES or "state_key" in original
+                or original.get("room_id", room_id) != room_id
+            ):
+                continue
+            self._mark_deleted(room_id, target, original)
+
+    def _mark_deleted(
+        self, room_id: str, target: str, original: dict[str, Any] | None
+    ) -> None:
+        snapshot = self._message(original, room_id).to_dict() if original else None
+        for key in [key for key in self._edits if key[:2] == (room_id, target)]:
+            del self._edits[key]
+        self._edit_restorations.pop((room_id, target), None)
+        self._hub.emit_deleted(KEY, room_id, target, snapshot)
+        if original:
+            self._remember(original, room_id)
+            room = self._rooms.get(room_id)
+            if room and (room.last_event or {}).get("event_id") == target:
+                room.last_event = self._events.get(target)
 
     def _cache_edit(self, room_id: str, event: Any) -> str | None:
         target = _edit_target(event)
@@ -698,6 +738,7 @@ class MatrixModule(MessengerModule):
             not isinstance(edit_id, str) or not sender
             or event.get("room_id", room_id) != room_id
             or (room_id, edit_id) in self._redacted_edits
+            or self._hub.is_deleted(KEY, room_id, target)
         ):
             return None
         original = self._events.get(target)
@@ -727,11 +768,13 @@ class MatrixModule(MessengerModule):
 
     def _redact_edit(self, room_id: str, edit_id: str, stamp: int) -> str | None:
         redaction = room_id, edit_id
-        self._redacted_edits[redaction] = None
+        key = self._edit_key(room_id, edit_id)
+        self._redacted_edits[redaction] = key is not None or self._redacted_edits.get(
+            redaction, False
+        )
         self._redacted_edits.move_to_end(redaction)
         if len(self._redacted_edits) > EVENT_CACHE:
             self._redacted_edits.popitem(last=False)
-        key = self._edit_key(room_id, edit_id)
         if key is None:
             return None
         revisions = self._edits[key]
@@ -900,6 +943,12 @@ class MatrixModule(MessengerModule):
         event_id = event.get("event_id")
         if not event_id:
             return
+        if self._hub.is_deleted(KEY, room_id, event_id):
+            event = {
+                key: event[key]
+                for key in ("event_id", "sender", "type", "origin_server_ts")
+                if key in event
+            }
         self._events[str(event_id)] = {**event, "room_id": room_id}
         if index_bundle:
             relations = (event.get("unsigned") or {}).get("m.relations") or {}
@@ -959,6 +1008,7 @@ class MatrixModule(MessengerModule):
             "last_text": INVITE_TEXT if room.invite else self._preview(last),
             "last_out": bool(last and last.get("sender") == self.user_id),
             "last_ts": _iso(last.get("origin_server_ts")) if last else None,
+            "last_message_id": last.get("event_id") if last else None,
             "kind": self._kind(room),
             "pinned": False,
             "muted": False,
@@ -1021,6 +1071,8 @@ class MatrixModule(MessengerModule):
             media=single_message_media(kind, _file_info(effective, kind)),
             edited_at=_iso(edit_stamp) if replacement else None,
             edit_updated_at=_iso(max(restoration, edit_stamp)) if restoration else None,
+            delete_allowed=self._can_delete(event, room),
+            deleted=self._hub.is_deleted(KEY, room_id, event_id) or None,
             edit_allowed=bool(
                 out and self.user_id and room and not room.encrypted and not room.invite
                 and event.get("type") == "m.room.message"
@@ -1119,13 +1171,20 @@ class MatrixModule(MessengerModule):
                 for key in targets[offset:offset + 10]
             ))
 
-    def _usable(self, events: list[Any]) -> list[dict[str, Any]]:
+    def _usable(self, events: list[Any], room_id: str) -> list[dict[str, Any]]:
         return [
             e
             for e in events
             if isinstance(e, dict)
             and e.get("type") in MESSAGE_TYPES
-            and not _is_edit_or_redacted(e)
+            and "state_key" not in e
+            and (
+                not _is_edit_or_redacted(e) or (
+                    self._hub.is_deleted(KEY, room_id, e.get("event_id", ""))
+                    and not self._redacted_edits.get((room_id, e.get("event_id")))
+                    and not _edit_target(e)
+                )
+            )
         ]
 
     async def async_get_messages(
@@ -1147,9 +1206,9 @@ class MatrixModule(MessengerModule):
             self._apply_members(chat_id, data.get("state") or [])
             events = list(reversed(data.get("events_before") or [])) + [data.get("event")]
             related = [*events, *(data.get("events_after") or [])]
-            self._apply_reactions(chat_id, related)
             self._apply_edits(chat_id, related)
-            events = self._usable(events)
+            self._apply_reactions(chat_id, related)
+            events = self._usable(events, chat_id)
             token = data.get("start")
         else:
             events, token = [], before
@@ -1162,9 +1221,9 @@ class MatrixModule(MessengerModule):
                 data = await self._client.request("GET", f"{base}/messages", params=params)
                 self._apply_members(chat_id, data.get("state") or [])
                 chunk = data.get("chunk") or []
-                self._apply_reactions(chat_id, chunk)
                 self._apply_edits(chat_id, chunk)
-                events.extend(self._usable(chunk))
+                self._apply_reactions(chat_id, chunk)
+                events.extend(self._usable(chunk, chat_id))
                 next_token = data.get("end")
                 if len(events) >= limit or not next_token or next_token == token:
                     token = next_token
@@ -1255,6 +1314,41 @@ class MatrixModule(MessengerModule):
         })
         if self._apply_edits(chat_id, [event]):
             self._emit_edit(chat_id, message_id)
+
+    def _can_delete(self, event: dict[str, Any], room: _Room | None) -> bool:
+        if (
+            not self.user_id or event.get("sender") != self.user_id or room is None
+            or room.invite or event.get("type") not in MESSAGE_TYPES
+            or "state_key" in event or _is_edit_or_redacted(event)
+        ):
+            return False
+        levels = room.power_levels
+        users = levels.get("users") or {}
+        events = levels.get("events") or {}
+        return users.get(self.user_id, levels.get("users_default", 0)) >= events.get(
+            "m.room.redaction", levels.get("events_default", 0)
+        )
+
+    async def async_delete_message(self, chat_id: str, message_id: str) -> None:
+        """Redact one message sent by the connected Matrix user."""
+        self._require_connected()
+        if not message_id.startswith("$") or self._hub.is_deleted(
+            KEY, chat_id, message_id
+        ):
+            raise MessageDeleteNotAllowed
+        base = f"/_matrix/client/v3/rooms/{self._r(chat_id)}"
+        target = self._r(message_id)
+        original = await self._client.request("GET", f"{base}/event/{target}")
+        if (
+            not isinstance(original, dict) or original.get("event_id") != message_id
+            or original.get("room_id", chat_id) != chat_id
+            or not self._can_delete(original, self._rooms.get(chat_id))
+        ):
+            raise MessageDeleteNotAllowed
+        await self._client.request(
+            "PUT", f"{base}/redact/{target}/{uuid.uuid4().hex}", json_body={}
+        )
+        self._mark_deleted(chat_id, message_id, original)
 
     async def async_send_typing(self, chat_id: str) -> None:
         """Renew typing in an already joined Matrix room."""
@@ -1376,7 +1470,8 @@ class MatrixModule(MessengerModule):
                 (data.get("search_categories") or {}).get("room_events") or {}
             ).get("results") or []
             raw = [r.get("result") for r in results if isinstance(r, dict)]
-            events = self._usable(raw)
+            self._apply_deletions(chat_id, raw)
+            events = self._usable(raw, chat_id)
             original_ids = {event["event_id"] for event in events}
             edited_ids = {target for event in raw if (target := _edit_target(event))}
             missing = edited_ids - original_ids - self._events.keys()
@@ -1395,8 +1490,9 @@ class MatrixModule(MessengerModule):
         hits = {}
         for event in events:
             message = self._message(event, chat_id)
-            if (not message.edited_at and not message.edit_updated_at) or text_matches(
-                message.text, query
+            if not message.deleted and (
+                (not message.edited_at and not message.edit_updated_at)
+                or text_matches(message.text, query)
             ):
                 hits[message.id] = message
         # A recently edited message can be visible before the search index catches up.
@@ -1429,7 +1525,7 @@ class MatrixModule(MessengerModule):
             scanned += len(chunk)
             found += [
                 e
-                for e in self._usable(chunk)
+                for e in self._usable(chunk, chat_id)
                 if text_matches(self._message(e, chat_id).text, query)
             ]
             token = data.get("end")
@@ -1456,12 +1552,17 @@ class MatrixModule(MessengerModule):
     async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
         """Download the attachment of a message (authenticated media)."""
         self._require_connected()
+        if self._hub.is_deleted(KEY, chat_id, message_id):
+            raise MessengerError
         event = self._events.get(message_id)
         if event is None:
             event = await self._client.request(
                 "GET",
                 f"/_matrix/client/v3/rooms/{self._r(chat_id)}/event/{quote(message_id, safe='')}",
             )
+        if event.get("room_id", chat_id) != chat_id or _is_edit_or_redacted(event):
+            self._apply_deletions(chat_id, [event])
+            raise MessengerError
         content = (event or {}).get("content") or {}
         server, media_id = _mxc_parts(content.get("url"))
         path = f"{quote(server, safe='')}/{quote(media_id, safe='')}"

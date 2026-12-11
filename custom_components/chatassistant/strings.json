@@ -733,6 +733,15 @@
     }
   },
   "exceptions": {
+    "messenger_delete_unavailable": {
+      "message": "Deleting messages for everyone is unavailable in this conversation."
+    },
+    "messenger_delete_not_allowed": {
+      "message": "You can no longer delete this message for everyone."
+    },
+    "messenger_delete_failed": {
+      "message": "The message could not be deleted for everyone."
+    },
     "messenger_edit_unavailable": {
       "message": "This conversation does not support editing messages."
     },

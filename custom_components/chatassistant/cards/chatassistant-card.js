@@ -18005,6 +18005,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._reactionPollTimer = null;
     this._reactionPollPending = false;
     this._messageEdits = new Map();
+    this._messageDeletions = new Set();
     this._editingMessage = false;
     this._searchRefresh = null;
     this._typing = new Map();
@@ -18314,6 +18315,10 @@ class ChatAssistantMessenger extends HTMLElement {
       const msg = event.message;
       if (!msg) return;
       const module = msg.module || event.module;
+      if (msg.deleted || this._isMessageDeleted(module, msg.chat_id, msg.id)) {
+        this._messageDeletions.add(this._deletionKey(module, msg.chat_id, msg.id));
+        this._clearDeletedMessage(msg);
+      }
       let chat = this._findChat(module, msg.chat_id);
       if (!chat) {
         chat = Object.assign({ module, id: msg.chat_id, name: '', unread: 0, kind: 'user' }, event.chat || {});
@@ -18321,7 +18326,8 @@ class ChatAssistantMessenger extends HTMLElement {
       } else if (event.chat && event.chat.name && !chat.name) {
         chat.name = event.chat.name;
       }
-      chat.last_text = (event.chat && event.chat.last_text) || msg.text || chat.last_text;
+      chat.last_deleted = !!msg.deleted;
+      chat.last_text = msg.deleted ? '' : (event.chat && event.chat.last_text) || msg.text || chat.last_text;
       chat.last_out = !!msg.out;
       chat.last_ts = msg.ts || chat.last_ts;
       chat.last_message_id = msg.id;
@@ -18346,7 +18352,7 @@ class ChatAssistantMessenger extends HTMLElement {
       this._trPending.delete(key);
       delete this._trErrors[key];
       const m = this._messages.find((x) => this._trKey(x.module, x.chat_id, x.id) === key);
-      if (m) {
+      if (m && !m.deleted) {
         m.transcript = event.text || '';
         this._updateTranscript(m);
       }
@@ -18365,6 +18371,10 @@ class ChatAssistantMessenger extends HTMLElement {
     }
     if (event.type === 'edited') {
       this._onMessageEdit(event);
+      return;
+    }
+    if (event.type === 'deleted') {
+      this._onMessageDelete(event);
       return;
     }
     if (event.type === 'read') {
@@ -18398,7 +18408,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _appendMessage(msg) {
     if (msg.id === null || msg.id === undefined) return;
-    this._applyMessageEdits([msg]);
+    this._applyMessageUpdates([msg]);
     if (this._jumped) {
       // An older part of the chat is shown; the new message waits behind ↓
       this.shadowRoot.querySelector('.to-latest').classList.add('new');
@@ -18494,12 +18504,13 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _openMsgMenu(el) {
     const m = this._msgById(el.dataset.id);
-    if (!m) return;
+    if (!m || m.deleted) return;
     const canRead = !m.out && !!caReadDescribe(m, 0);
     const canCopy = !!this._messageText(m);
     const canReact = this._canReact(m);
     const canEdit = this._canEdit(m);
-    if (!canRead && !canCopy && !canReact && !canEdit) return;
+    const canDelete = this._canDelete(m);
+    if (!canRead && !canCopy && !canReact && !canEdit && !canDelete) return;
     this._menuMsg = m;
     const menu = this.shadowRoot.querySelector('.msg-menu');
     menu.innerHTML = `<div class="msg-menu-box" role="menu">
@@ -18511,6 +18522,7 @@ class ChatAssistantMessenger extends HTMLElement {
       ${canRead ? `<button type="button" tabindex="-1" role="menuitem" data-act="read"><ha-icon icon="mdi:volume-high"></ha-icon>${caT('Vorlesen')}</button>` : ''}
       ${canEdit ? `<button type="button" tabindex="-1" role="menuitem" data-act="edit"><ha-icon icon="mdi:pencil-outline"></ha-icon>${caT('Bearbeiten')}</button>` : ''}
       ${canCopy ? `<button type="button" tabindex="-1" role="menuitem" data-act="copy"><ha-icon icon="mdi:content-copy"></ha-icon>${caT('Kopieren')}</button>` : ''}
+      ${canDelete ? `<button type="button" tabindex="-1" role="menuitem" data-act="delete"><ha-icon icon="mdi:delete-outline"></ha-icon>${caT('Für alle löschen')}</button>` : ''}
     </div>`;
     menu.hidden = false;
     const box = menu.querySelector('.msg-menu-box');
@@ -18587,9 +18599,43 @@ class ChatAssistantMessenger extends HTMLElement {
     if (!m) return;
     if (act === 'read') this._readMessage(m);
     else if (act === 'edit') await this._editMessage(m);
+    else if (act === 'delete') await this._deleteMessage(m);
     else if (act === 'copy') {
       const ok = await caCopyText(this._messageText(m));
       this._toast(ok ? caT('Nachricht kopiert.') : caT('Kopieren ging nicht.'), ok);
+    }
+  }
+
+  async _deleteMessage(m) {
+    if (!this._canDelete(m) || this._deletingMessage) return;
+    const chat = this._open;
+    const target = this.shadowRoot.activeElement;
+    this._deletingMessage = true;
+    try {
+      const confirmed = await caDialog(this.shadowRoot, {
+        title: caT('Nachricht für alle löschen?'),
+        confirmText: caT('Für alle löschen'),
+        danger: true,
+      });
+      if (!confirmed || this._open !== chat || m.deleted) return;
+      if (!this._canDelete(m)) {
+        this._toast(caT('Diese Nachricht kann nicht mehr für alle gelöscht werden.'));
+        return;
+      }
+      await this._hass.callWS({
+        type: 'chatassistant/messenger/delete_for_all', module: chat.module,
+        chat_id: String(chat.id), message_id: String(m.id),
+      });
+      this._onMessageDelete({ module: chat.module, chat_id: String(chat.id), message_id: m.id });
+    } catch (err) {
+      this._toast(err?.message || caT('Die Nachricht konnte nicht für alle gelöscht werden.'));
+    } finally {
+      this._deletingMessage = false;
+      if (this._open === chat) {
+        const row = target?.isConnected ? target
+          : this.shadowRoot.querySelector(`.msg[data-id="${CSS.escape(String(m.id))}"]`);
+        row?.focus({ preventScroll: true });
+      }
     }
   }
 
@@ -18774,7 +18820,7 @@ class ChatAssistantMessenger extends HTMLElement {
       });
       if (this._open !== chat) return;
       this._messages = res.messages || [];
-      this._applyMessageEdits(this._messages);
+      this._applyMessageUpdates(this._messages);
       this._noMore = this._messages.length < 40;
       this._setJumped(false);
       this._renderMessages(scrollToEnd);
@@ -18803,7 +18849,7 @@ class ChatAssistantMessenger extends HTMLElement {
       });
       if (this._open !== chat) return;
       const older = (res.messages || []).filter((m) => !this._messages.some((x) => String(x.id) === String(m.id)));
-      this._applyMessageEdits(older);
+      this._applyMessageUpdates(older);
       this._noMore = (res.messages || []).length < 40 || !older.length;
       this._messages = older.concat(this._messages);
       this._renderMessages(false);
@@ -18905,6 +18951,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _msgPreview(m) {
     if (!m) return '';
+    if (m.deleted) return caT('Nachricht gelöscht');
     const label = m.media ? (CA_MSG_MEDIA_LABELS[m.media] || '📎') : '';
     if (m.file && m.file.name && m.media === 'document') return `📎 ${m.file.name}${m.text ? ` ${m.text}` : ''}`;
     return [label, m.text || ''].filter(Boolean).join(' ');
@@ -19152,8 +19199,11 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   async _signedMedia(path) {
+    const target = path.split('/').slice(-3);
+    if (this._isMessageDeleted(...target)) throw new Error();
     if (this._mediaUrls.has(path)) return this._mediaUrls.get(path);
     const res = await this._hass.callWS({ type: 'auth/sign_path', path, expires: 86400 });
+    if (this._isMessageDeleted(...target)) throw new Error();
     this._mediaUrls.set(path, res.path);
     return res.path;
   }
@@ -19163,6 +19213,7 @@ class ChatAssistantMessenger extends HTMLElement {
     button.disabled = true;
     try {
       const url = await this._signedMedia(path);
+      if (!button.isConnected) return;
       const el = document.createElement(button.dataset.kind === 'video' ? 'video' : 'audio');
       el.controls = true;
       el.autoplay = true;
@@ -19186,6 +19237,7 @@ class ChatAssistantMessenger extends HTMLElement {
   async _download(link) {
     try {
       const url = await this._signedMedia(link.dataset.media);
+      if (link.isConnected === false) return;
       const a = document.createElement('a');
       a.href = url;
       a.download = link.dataset.name || 'datei';
@@ -19245,7 +19297,9 @@ class ChatAssistantMessenger extends HTMLElement {
       const res = await this._hass.callWS(req);
       if (this._gallery !== g) return;
       const known = new Set(g.items.map((m) => String(m.id)));
-      (res.items || []).forEach((m) => { if (!known.has(String(m.id))) g.items.push(m); });
+      (res.items || []).forEach((m) => {
+        if (!known.has(String(m.id)) && !m.deleted && !this._isMessageDeleted(m.module, m.chat_id, m.id)) g.items.push(m);
+      });
       g.next = res.next ?? null;
       g.done = g.next === null;
       g.scanned += Number(res.scanned) || 0;
@@ -19511,6 +19565,7 @@ class ChatAssistantMessenger extends HTMLElement {
       typeof value === 'string' && value.toLocaleLowerCase().includes(query));
     const hits = new Map();
     for (const hit of search.indexResults) {
+      if (hit.deleted || this._isMessageDeleted(hit.module, hit.chat_id, hit.id)) continue;
       const id = String(hit.id);
       const edit = this._messageEdits.get(id);
       const message = { ...hit };
@@ -19519,6 +19574,7 @@ class ChatAssistantMessenger extends HTMLElement {
     }
     const editedMessages = [...this._messageEdits.values()].flatMap((edit) => edit.message ? [edit.message] : []);
     for (const candidate of [...this._messages, ...editedMessages, ...(search.results || [])]) {
+      if (candidate.deleted || this._isMessageDeleted(candidate.module, candidate.chat_id, candidate.id)) continue;
       const id = String(candidate.id);
       const edit = this._messageEdits.get(id);
       if (!edit || hits.has(id)) continue;
@@ -19587,7 +19643,7 @@ class ChatAssistantMessenger extends HTMLElement {
       });
       if (this._open !== chat) return;
       this._messages = res.messages || [];
-      this._applyMessageEdits(this._messages);
+      this._applyMessageUpdates(this._messages);
       this._noMore = this._messages.length < 40;
       this._setJumped(true);
       this._renderMessages(false);
@@ -19658,9 +19714,8 @@ class ChatAssistantMessenger extends HTMLElement {
       img.replaceWith(note);
     };
     try {
-      const res = await this._hass.callWS({ type: 'auth/sign_path', path, expires: 86400 });
-      this._mediaUrls.set(path, res.path);
-      img.src = res.path;
+      const url = await this._signedMedia(path);
+      if (img.isConnected) img.src = url;
     } catch (err) {
       img.onerror();
     }
@@ -19851,6 +19906,7 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg-menu-box button:hover, .msg-menu-box button:focus-visible { background: rgba(127,127,127,.15); }
         .msg-link { display: contents; }
         .edited { color: var(--secondary-text-color); margin-inline-end: 4px; }
+        .msg.deleted .msg-text { color: var(--secondary-text-color); font-style: italic; }
         .msg-reaction-picker { display: flex; flex-wrap: wrap; }
         .msg-reaction-picker button { justify-content: center; min-width: 44px; min-height: 44px; padding: 0; font-size: 1.15rem; }
         .msg-reaction-picker button[aria-checked="true"],
@@ -20419,7 +20475,7 @@ class ChatAssistantMessenger extends HTMLElement {
               <span class="time ${unread && !c.muted ? 'unread' : ''}">${caEscape(caMsgTime(c.last_ts, true))}</span>
             </div>
             <div class="row">
-              <span class="preview">${caEscape(prefix + (c.last_text || ''))}</span>
+              <span class="preview">${caEscape(prefix + (c.last_deleted || this._isMessageDeleted(c.module, c.id, c.last_message_id) ? caT('Nachricht gelöscht') : (c.last_text || '')))}</span>
               <span class="preview typing" hidden>${caT('Schreibt …')}</span>
               ${unread ? `<span class="count ${c.muted ? 'muted' : ''}">${unread > 999 ? '999+' : unread}</span>` : ''}
             </div>
@@ -20523,10 +20579,10 @@ class ChatAssistantMessenger extends HTMLElement {
     resEl.innerHTML = `<div class="hint">${caT('Suche …')}</div>`;
     try {
       const res = await this._hass.callWS({ type: 'chatassistant/messenger/archive/search', query: q, limit: 50 });
-      const msgs = (res && res.messages) || [];
+      const msgs = (res?.messages || []).filter((m) => !m.deleted && !this._isMessageDeleted(m.module, m.chat_id, m.id));
       resEl.innerHTML = msgs.length ? msgs.map((m) => {
         const title = m.chat_name || m.chat_id;
-        return `<div class="arch-hit" data-module="${caEscape(m.module)}" data-id="${caEscape(m.chat_id)}" data-name="${caEscape(title)}" role="button" tabindex="0">
+        return `<div class="arch-hit" data-module="${caEscape(m.module)}" data-id="${caEscape(m.chat_id)}" data-message-id="${caEscape(String(m.id))}" data-name="${caEscape(title)}" role="button" tabindex="0">
           <div class="arch-meta"><strong>${caEscape(title)}${m.sender ? ` · ${caEscape(m.sender)}` : ''}</strong><span>${caEscape(caMsgTime(m.ts, true))}</span></div>
           <div class="arch-snip">${caMsgHighlight(this._msgPreview(m), q)}</div>
         </div>`;
@@ -20643,7 +20699,99 @@ class ChatAssistantMessenger extends HTMLElement {
       && (m.edit_until == null || Date.now() < m.edit_until);
   }
 
+  _canDelete(m) {
+    const module = this._modules.find((mod) => mod.key === this._open?.module);
+    return module?.status === 'connected' && module.capabilities?.includes('delete_for_all')
+      && m.out && m.delete_allowed === true && !m.deleted && !m.archived
+      && !String(this._open.id).startsWith('import_')
+      && (m.delete_until == null || Date.now() < m.delete_until);
+  }
+
+  _deletionKey(module, chat, id) {
+    const mid = module === 'whatsapp' ? String(id).split('_', 3).join('_') : String(id);
+    return this._trKey(module, chat ?? '', mid);
+  }
+
+  _isMessageDeleted(module, chat, id) {
+    return id != null && (this._messageDeletions.has(this._deletionKey(module, chat, id))
+      || (module === 'telegram' && Number(chat) >= -1e12
+        && this._messageDeletions.has(this._deletionKey(module, '', id))));
+  }
+
+  _clearDeletedMessage(m) {
+    for (const key of Object.keys(m)) {
+      if (!['module', 'chat_id', 'id', 'ts', 'out', 'sender', 'read', 'sort', 'cursor', 'anchor', 'archived'].includes(key)) {
+        delete m[key];
+      }
+    }
+    m.deleted = true;
+  }
+
+  _onMessageDelete(event) {
+    const { module, chat_id: chat, message_id: id } = event;
+    const key = this._deletionKey(module, chat, id);
+    this._messageDeletions.add(key);
+    const deleted = (m) => this._isMessageDeleted(m.module, m.chat_id, m.id);
+    for (const path of this._mediaUrls.keys()) {
+      if (this._isMessageDeleted(...path.split('/').slice(-3))) this._mediaUrls.delete(path);
+    }
+    const root = this.shadowRoot;
+    const open = this._open;
+    if (open && this._isMessageDeleted(open.module, open.id, id)) {
+      for (const [mid] of this._messageEdits) {
+        if (this._isMessageDeleted(open.module, open.id, mid)) this._messageEdits.delete(mid);
+      }
+      if (this._menuMsg && deleted(this._menuMsg)) this._closeMsgMenu(true);
+      if (this._reply && this._isMessageDeleted(open.module, open.id, this._reply.id)) this._setReply(null);
+      for (const m of this._messages) {
+        const row = root.querySelector(`.msg[data-id="${CSS.escape(String(m.id))}"]`);
+        if (deleted(m)) {
+          const tr = this._trKey(m.module, m.chat_id, m.id);
+          this._trPending.delete(tr);
+          delete this._trErrors[tr];
+          this._reactionUpdates.delete(String(m.id));
+          this._clearDeletedMessage(m);
+          if (!row) continue;
+          const focused = row.contains(root.activeElement);
+          row.querySelectorAll('audio, video').forEach((el) => el.pause());
+          row.outerHTML = this._msgHtml(m, open.kind === 'group');
+          if (focused) root.querySelector(`.msg[data-id="${CSS.escape(String(m.id))}"]`)?.focus({ preventScroll: true });
+        } else if (m.reply && this._isMessageDeleted(m.module, m.chat_id, m.reply.id)) {
+          m.reply = { ...m.reply, deleted: true, text: '' };
+          const text = row?.querySelector('.quote span');
+          if (text) text.textContent = caT('Nachricht gelöscht');
+        }
+      }
+      this._trQueue = this._trQueue.filter((m) => !m.deleted);
+      if (this._search?.indexResults) {
+        this._search.indexResults = this._search.indexResults.filter((m) => !deleted(m));
+        this._updateSearchResults(this._search);
+        this._renderResults();
+      }
+      if (this._gallery?.items.some(deleted)) {
+        root.querySelector('.g-stage video')?.pause();
+        this._closeViewer();
+        this._gallery.items = this._gallery.items.filter((m) => !deleted(m));
+        this._renderGallery();
+      }
+    }
+    const archived = [...root.querySelectorAll('.arch-hit')].filter((el) =>
+      this._isMessageDeleted(el.dataset.module, el.dataset.id, el.dataset.messageId));
+    if (archived.length) {
+      archived.forEach((el) => el.remove());
+      if (!root.querySelector('.arch-hit')) this._runArchiveSearch();
+    }
+    for (const c of this._chats) {
+      if (this._isMessageDeleted(c.module, c.id, c.last_message_id)) {
+        c.last_text = '';
+        c.last_deleted = true;
+      }
+    }
+    this._renderList();
+  }
+
   _mergeMessageEdit(m, event) {
+    if (m.deleted) return false;
     if (Date.parse(m.edit_updated_at || m.edited_at) > Date.parse(event.edit_updated_at || event.edited_at)) return false;
     m.text = event.text;
     m.edited_at = event.edited_at;
@@ -20654,8 +20802,17 @@ class ChatAssistantMessenger extends HTMLElement {
     return true;
   }
 
-  _applyMessageEdits(messages) {
+  _applyMessageUpdates(messages) {
     for (const message of messages) {
+      const { module, chat_id: chat, id, reply } = message;
+      if (message.deleted || this._isMessageDeleted(module, chat, id)) {
+        this._messageDeletions.add(this._deletionKey(module, chat, id));
+        this._clearDeletedMessage(message);
+        continue;
+      }
+      if (reply && this._isMessageDeleted(module, chat, reply.id)) {
+        message.reply = { ...reply, deleted: true, text: '' };
+      }
       const event = this._messageEdits.get(String(message.id));
       if (event) this._mergeMessageEdit(message, event);
     }
@@ -20663,6 +20820,7 @@ class ChatAssistantMessenger extends HTMLElement {
 
   _onMessageEdit(event) {
     const id = String(event.message_id);
+    if (this._isMessageDeleted(event.module, event.chat_id, id)) return;
     const chat = this._findChat(event.module, event.chat_id);
     let updated = null;
     if (this._isOpen(event.module, event.chat_id)) {
@@ -20754,6 +20912,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _applyReactionEvent(m, event) {
+    if (m.deleted) return;
     if (!event.reaction_counts) {
       this._refreshReactions(m);
       return;
@@ -20891,22 +21050,22 @@ class ChatAssistantMessenger extends HTMLElement {
     const media = this._mediaHtml(m);
     const quote = m.reply && m.reply.id != null ? `
         <div class="quote" data-reply="${caEscape(String(m.reply.id))}" role="button" tabindex="0">
-          <strong>${caEscape(m.reply.sender || caT('Antwort auf'))}</strong><span>${caEscape(m.reply.text || caT('Nachricht'))}</span>
+          <strong>${caEscape(m.reply.sender || caT('Antwort auf'))}</strong><span>${caEscape(m.reply.deleted ? caT('Nachricht gelöscht') : m.reply.text || caT('Nachricht'))}</span>
         </div>` : '';
-    const canReply = this._open.kind !== 'channel';
+    const canReply = !m.deleted && this._open.kind !== 'channel';
     const ticks = m.out ? (m.read ? ' <span class="read">✓✓</span>' : ' ✓') : '';
     return `
-        <div class="msg ${m.out ? 'out' : ''}" data-id="${caEscape(String(m.id))}"${this._canReact(m) || this._canEdit(m) ? ' tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10"' : ''}>
+        <div class="msg ${m.out ? 'out' : ''}${m.deleted ? ' deleted' : ''}" data-id="${caEscape(String(m.id))}"${m.deleted ? ' tabindex="-1"' : this._canReact(m) || this._canEdit(m) || this._canDelete(m) ? ' tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10"' : ''}>
           ${showSender && !m.out && m.sender ? `<div class="sender" style="color:color-mix(in srgb, ${caMsgAvatarColor(m.sender)} 70%, var(--primary-text-color))">${caEscape(m.sender)}</div>` : ''}
           ${quote}
           ${media}
-          <span class="msg-text"${m.text ? '' : ' hidden'}>${caMsgFormatText(m.text, m.links)}</span>
+          <span class="msg-text"${m.text || m.deleted ? '' : ' hidden'}>${m.deleted ? caEscape(caT('Nachricht gelöscht')) : caMsgFormatText(m.text, m.links)}</span>
           <span class="msg-link">${this._msgLinkHtml(m)}</span>
           <span class="meta"><span class="msg-edit-info">${this._editedLabel(m)}</span>${caEscape(caMsgTime(m.ts, false))}${ticks}</span>
           <div class="msg-reactions">${this._reactionBar(m)}</div>
           ${(() => {
             const acts = (canReply ? `<button type="button" class="reply-btn" title="${caT('Antworten')}" aria-label="${caT('Antworten')}"><ha-icon icon="mdi:reply"></ha-icon></button>` : '')
-              + (!m.out && caReadDescribe(m, 0) ? `<button type="button" class="reply-btn speak-btn" title="${caT('Vorlesen')}" aria-label="${caT('Vorlesen')}"><ha-icon icon="mdi:volume-high"></ha-icon></button>` : '');
+              + (!m.out && !m.deleted && caReadDescribe(m, 0) ? `<button type="button" class="reply-btn speak-btn" title="${caT('Vorlesen')}" aria-label="${caT('Vorlesen')}"><ha-icon icon="mdi:volume-high"></ha-icon></button>` : '');
             return acts ? `<span class="msg-acts">${acts}</span>` : '';
           })()}
         </div>`;
@@ -20995,7 +21154,7 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   async _transcribe(m) {
-    if (!m) return;
+    if (!m || m.deleted) return;
     const key = this._trKey(m.module, m.chat_id, m.id);
     if (this._trPending.has(key)) return;
     this._trPending.add(key);
@@ -21008,10 +21167,9 @@ class ChatAssistantMessenger extends HTMLElement {
         chat_id: String(m.chat_id),
         message_id: m.id,
       });
-      m.transcript = (res && res.text) || '';
+      if (!m.deleted) m.transcript = (res && res.text) || '';
     } catch (err) {
-      this._trErrors[key] = (err && err.code) || 'error';
-      console.warn('[ChatAssistant] Transcription failed:', err);
+      if (!m.deleted) this._trErrors[key] = (err && err.code) || 'error';
     } finally {
       this._trPending.delete(key);
       this._updateTranscript(m);
@@ -21291,6 +21449,11 @@ function caEnTexts() {
     'Bearbeitet am {0}': 'Edited on {0}',
     'Diese Nachricht kann nicht mehr bearbeitet werden.': 'This message can no longer be edited.',
     'Die Nachricht konnte nicht bearbeitet werden.': 'The message could not be edited.',
+    'Für alle löschen': 'Delete for everyone',
+    'Nachricht für alle löschen?': 'Delete this message for everyone?',
+    'Nachricht gelöscht': 'Message deleted',
+    'Diese Nachricht kann nicht mehr für alle gelöscht werden.': 'You can no longer delete this message for everyone.',
+    'Die Nachricht konnte nicht für alle gelöscht werden.': 'The message could not be deleted for everyone.',
     'Loslösen': 'Unpin',
     'Anheften': 'Pin',
     'Info': 'Info',

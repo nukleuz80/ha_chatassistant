@@ -118,6 +118,7 @@ async function openMock(page, theme, viewport, scene) {
     messenger: '&messengers', reactions: '&messengers&reactions',
     'reaction-poll': '&messengers&reaction_poll', activity: '&messengers&activity',
     edits: '&messengers&edits',
+    deletions: '&messengers&deletions',
   };
   await page.goto(`${origin}/?theme=${theme}${sceneQuery[scene] || ''}`);
   await waitForStart(page);
@@ -833,3 +834,76 @@ for (const [size, viewport] of Object.entries(viewports)) {
     }
   }
 }
+
+for (const [size, viewport] of Object.entries(viewports)) {
+  for (const theme of themes) {
+    test(`Messenger-Nachricht für alle löschen / ${size} / ${theme}`, async (t) => {
+      const page = await openMessengerChat(t, 'telegram', theme, viewport, 'deletions');
+      const own = inMessenger('.msg[data-id="own"]');
+      const row = await page.waitForSelector(own, { visible: true });
+      assert.equal(await row.$eval('.file', (el) => el.dataset.name), 'Entwurf.pdf');
+      const openMenu = async () => {
+        if (viewport.hasTouch) {
+          const point = await (await row.$('.msg-text')).clickablePoint();
+          await page.touchscreen.touchStart(point.x, point.y);
+          await page.waitForSelector(inMessenger('.msg.pressing'), { visible: true });
+          await page.touchscreen.touchEnd();
+        } else {
+          await row.focus();
+          await page.keyboard.down('Shift');
+          await page.keyboard.press('F10');
+          await page.keyboard.up('Shift');
+        }
+        const action = await page.waitForSelector(inMessenger('.msg-menu [data-act="delete"]'), { visible: true });
+        assert.ok(await action.evaluate((el) => el.offsetHeight >= 44 && el.offsetWidth >= 44));
+        if (viewport.hasTouch) await action.tap();
+        else {
+          await page.keyboard.press('End');
+          await page.keyboard.press('Enter');
+        }
+        return page.waitForSelector(inMessenger('.ca-dialog'), { visible: true });
+      };
+      let dialog = await openMenu();
+      assert.equal(await dialog.evaluate((el) => el.getAttribute('aria-label')), 'Nachricht für alle löschen?');
+      assert.equal(await dialog.evaluate((el) => getComputedStyle(el).backgroundColor),
+        theme === 'dark' ? 'rgb(28, 28, 28)' : 'rgb(255, 255, 255)');
+      if (viewport.hasTouch) await (await dialog.$('[data-act="cancel"]')).tap();
+      else await page.keyboard.press('Escape');
+      await page.waitForSelector(inMessenger('.ca-dialog'), { hidden: true });
+      assert.deepEqual(await page.evaluate(() => window.uiMock.deleteCommands), []);
+      dialog = await openMenu();
+      if (viewport.hasTouch) await (await dialog.$('[data-act="ok"]')).tap();
+      else await page.keyboard.press('Enter');
+      const deleted = await page.waitForSelector(`${own}.deleted`, { visible: true });
+      assert.equal(await deleted.$eval('.msg-text', (el) => el.textContent), 'Nachricht gelöscht');
+      assert.equal(await deleted.$('.file, .reply-btn'), null);
+      if (!viewport.hasTouch) assert.equal(await deleted.evaluate((el) => el.getRootNode().activeElement === el), true);
+      assert.deepEqual(await page.evaluate(() => window.uiMock.deleteCommands), [{
+        type: 'chatassistant/messenger/delete_for_all', module: 'telegram', chat_id: 'demo-chat', message_id: 'own',
+      }]);
+    });
+  }
+}
+
+test('Messenger-Löschung entfernt Suchtreffer und ignoriert alte Antworten', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, 'deletions');
+  for (const id of ['foreign', 'expired']) {
+    await page.locator(inMessenger(`.msg[data-id="${id}"] .msg-text`)).click({ button: 'right' });
+    await page.waitForSelector(inMessenger('.msg-menu [data-act="copy"]'), { visible: true });
+    assert.equal(await page.$(inMessenger('.msg-menu [data-act="delete"]')), null);
+    await page.keyboard.press('Escape');
+  }
+  await page.locator(inMessenger('.search-toggle')).click();
+  const field = await page.$(inMessenger('.msg-search'));
+  await field.type('Fremder');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(inMessenger('.hit[data-message-id="foreign"]'), { visible: true });
+  await page.evaluate(() => window.uiMock.emitDelete('foreign'));
+  await page.waitForSelector(inMessenger('.hit[data-message-id="foreign"]'), { hidden: true });
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.uiMock.searchQueries.length === 2);
+  assert.equal(await page.$(inMessenger('.hit[data-message-id="foreign"]')), null);
+  await page.locator(inMessenger('.search-close')).click();
+  const deleted = await page.waitForSelector(inMessenger('.msg[data-id="foreign"].deleted'), { visible: true });
+  assert.equal(await deleted.$('.photo'), null);
+});

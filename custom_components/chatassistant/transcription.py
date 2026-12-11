@@ -436,16 +436,24 @@ class Transcriber:
         self, module: str, chat_id: str, message_id: str | int
     ) -> str:
         """Transcribe a messenger voice message once and remember the text."""
+        hub = self.hass.data[DOMAIN]["messenger_hub"]
         cache = await self._async_cache()
+        if hub.is_deleted(module, chat_id, message_id):
+            raise TranscriptionError("not_found")
         key = self.key(module, chat_id, message_id)
         if key in cache:
             return cache[key]["text"]
         if key in self._pending:
-            return await asyncio.shield(self._pending[key])
+            text = await asyncio.shield(self._pending[key])
+            if hub.is_deleted(module, chat_id, message_id):
+                raise TranscriptionError("not_found")
+            return text
         future: asyncio.Future[str] = self.hass.loop.create_future()
         self._pending[key] = future
         try:
             text = await self._async_do_transcribe_message(module, chat_id, message_id)
+            if hub.is_deleted(module, chat_id, message_id):
+                raise TranscriptionError("not_found")
         except asyncio.CancelledError:
             future.cancel()
             raise
@@ -462,7 +470,6 @@ class Transcriber:
         while len(cache) > CACHE_MAX_ENTRIES:
             cache.pop(next(iter(cache)))
         self._store.async_delay_save(lambda: {"items": cache}, 5)
-        hub = self.hass.data[DOMAIN]["messenger_hub"]
         hub.emit(
             {
                 "type": "transcript",
@@ -478,8 +485,8 @@ class Transcriber:
         self, module: str, chat_id: str, message_id: str | int
     ) -> str:
         hub = self.hass.data[DOMAIN]["messenger_hub"]
-        data, _content_type = await hub.get(module).async_get_media(
-            chat_id, str(message_id)
+        data, _content_type = await hub.async_get_media(
+            module, chat_id, str(message_id)
         )
         text, _choice = await self.async_transcribe_file(data)
         return text
@@ -503,6 +510,11 @@ class Transcriber:
 
     @callback
     def _on_messenger_event(self, event: dict[str, Any]) -> None:
+        if event.get("type") == "deleted":
+            self.hass.async_create_background_task(
+                self._async_forget_deleted(event), "chatassistant_voice_delete"
+            )
+            return
         if not self.voice_auto or event.get("type") != "message":
             return
         message = event.get("message") or {}
@@ -518,6 +530,19 @@ class Transcriber:
             ),
             "chatassistant_voice_transcription",
         )
+
+    async def _async_forget_deleted(self, event: dict[str, Any]) -> None:
+        cache = await self._async_cache()
+        hub = self.hass.data[DOMAIN]["messenger_hub"]
+        keys = [
+            key for key in cache
+            if len(parts := key.split("|", 2)) == 3 and parts[0] == event["module"]
+            and hub.is_deleted(*parts)
+        ]
+        if keys:
+            for key in keys:
+                cache.pop(key, None)
+            self._store.async_delay_save(lambda: {"items": cache}, 5)
 
     async def _async_auto(self, module: str, chat_id: str, message_id: str | int) -> None:
         try:

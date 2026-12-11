@@ -37,6 +37,7 @@ from .base import (
     STATUS_STARTING,
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
+    MessageDeleteNotAllowed,
     MessageEditNotAllowed,
     MessengerError,
     MessengerMessage,
@@ -259,7 +260,8 @@ class DiscordModule(MessengerModule):
     name = "Discord"
     # Discord sends the card's recordings as audio attachments.
     capabilities = frozenset(
-        {"edit", "media_send", "presence", "reactions", "typing", "voice_send"}
+        {"delete_for_all", "edit", "media_send", "presence", "reactions", "typing",
+         "voice_send"}
     )
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, session: dict[str, Any]) -> None:
@@ -470,6 +472,15 @@ class DiscordModule(MessengerModule):
             self._on_message(data)
         elif kind == "MESSAGE_UPDATE":
             self._on_edit(data)
+        elif kind in ("MESSAGE_DELETE", "MESSAGE_DELETE_BULK"):
+            chat_id = str(data.get("channel_id") or "")
+            ids = (
+                [data.get("id")] if kind == "MESSAGE_DELETE" else data.get("ids") or []
+            )
+            if SNOWFLAKE_RE.fullmatch(chat_id):
+                for message_id in ids:
+                    if SNOWFLAKE_RE.fullmatch(str(message_id)):
+                        self._on_delete(chat_id, str(message_id))
         elif kind == "TYPING_START":
             chat_id = str(data.get("channel_id") or "")
             actor = str(data.get("user_id") or "")
@@ -555,6 +566,8 @@ class DiscordModule(MessengerModule):
 
     def _on_message(self, data: dict[str, Any]) -> None:
         cid = str(data.get("channel_id") or "")
+        if self._hub.is_deleted(KEY, cid, str(data.get("id") or "")):
+            return
         channel = self._channels.get(cid)
         if channel is None:
             if data.get("guild_id"):
@@ -588,7 +601,10 @@ class DiscordModule(MessengerModule):
         cid = str(data.get("channel_id") or "")
         mid = str(data.get("id") or "")
         stamp = data.get("edited_timestamp")
-        if cid not in self._channels or not mid or not stamp or "content" not in data:
+        if (
+            cid not in self._channels or not mid or not stamp or "content" not in data
+            or self._hub.is_deleted(KEY, cid, mid)
+        ):
             return
         previous = self._messages.get(mid, {})
         if (
@@ -604,9 +620,22 @@ class DiscordModule(MessengerModule):
             channel.last = edited
         self._hub.emit_edit(KEY, cid, mid, self._message(edited, cid).text, stamp)
 
+    def _on_delete(
+        self, chat_id: str, message_id: str, original: dict[str, Any] | None = None
+    ) -> None:
+        cached = self._messages.pop(message_id, None)
+        original = original or cached
+        channel = self._channels.get(chat_id)
+        if channel and str((channel.last or {}).get("id")) == message_id:
+            original = original or channel.last
+            channel.last = None
+        snapshot = self._message(original, chat_id).to_dict() if original else None
+        self._hub.emit_deleted(KEY, chat_id, message_id, snapshot)
+
     def _remember(self, message: dict[str, Any]) -> dict[str, Any]:
         mid = str(message.get("id") or "")
-        if not mid:
+        cid = str(message.get("channel_id") or "")
+        if not mid or self._hub.is_deleted(KEY, cid, mid):
             return message
         old = self._messages.get(mid, {})
         edited = old.get("edited_timestamp")
@@ -642,6 +671,7 @@ class DiscordModule(MessengerModule):
             "last_text": self._preview(last),
             "last_out": bool(last and str((last.get("author") or {}).get("id")) == self.bot_id),
             "last_ts": _iso_ms(snowflake_time(channel.last_id)) if channel.last_id else None,
+            "last_message_id": str(channel.last_id) if channel.last_id else None,
             "kind": channel.kind,
             "pinned": False,
             "muted": False,
@@ -682,6 +712,10 @@ class DiscordModule(MessengerModule):
             sender="" if out else _display_name(message),
             media=single_message_media(kind if kind != "sticker" else None, file_info),
             edited_at=message.get("edited_timestamp"),
+            delete_allowed=bool(
+                self.bot_id and out and message.get("type", 0) in (0, 19, 20, 23)
+            ),
+            deleted=self._hub.is_deleted(KEY, cid, mid) or None,
             edit_allowed=bool(
                 self.bot_id and out and message.get("content")
                 and message.get("type", 0) in (0, 19)
@@ -807,7 +841,10 @@ class DiscordModule(MessengerModule):
                 raise MessengerError("Der Bot darf diesen Kanal nicht lesen (Berechtigung „Nachrichtenverlauf lesen“).") from err
             raise
         messages = [self._remember(m) for m in (data or []) if isinstance(m, dict)]
-        if messages and before is None and channel.last is None:
+        if (
+            messages and before is None and channel.last is None
+            and not self._hub.is_deleted(KEY, chat_id, messages[0]["id"])
+        ):
             channel.last = messages[0]
         return [self._message(m, chat_id).to_dict() for m in reversed(messages)]
 
@@ -870,6 +907,25 @@ class DiscordModule(MessengerModule):
         )
         self._on_edit(edited)
 
+    async def async_delete_message(self, chat_id: str, message_id: str) -> None:
+        """Delete a message sent by the bot through Discord's single-message API."""
+        self._require_connected()
+        self._require_channel(chat_id)
+        if not SNOWFLAKE_RE.fullmatch(message_id):
+            raise MessageDeleteNotAllowed
+        path = f"/channels/{chat_id}/messages/{message_id}"
+        original = await self._client.request("GET", path)
+        if (
+            not isinstance(original, dict) or str(original.get("id")) != message_id
+            or str(original.get("channel_id")) != chat_id
+        ):
+            raise MessageDeleteNotAllowed
+        message = self._message(original, chat_id)
+        if message.deleted or not message.delete_allowed:
+            raise MessageDeleteNotAllowed
+        await self._client.request("DELETE", path)
+        self._on_delete(chat_id, message_id, original)
+
     async def async_send_media(
         self, chat_id: str, media: OutgoingMedia, caption: str, reply_to: str | None = None
     ) -> dict[str, Any]:
@@ -905,8 +961,9 @@ class DiscordModule(MessengerModule):
             scanned += len(chunk)
             for item in chunk:
                 message = self._remember(item)
-                if text_matches(_text_of(message), query):
-                    found.append(self._message(message, chat_id))
+                normalized = self._message(message, chat_id)
+                if not normalized.deleted and text_matches(_text_of(message), query):
+                    found.append(normalized)
             before = str(chunk[-1].get("id") or "")
             if len(chunk) < 100:
                 break
@@ -924,13 +981,17 @@ class DiscordModule(MessengerModule):
         """Download the first attachment of a message from the Discord CDN."""
         self._require_connected()
         self._require_channel(chat_id)
-        if not SNOWFLAKE_RE.match(str(message_id)):
+        if not SNOWFLAKE_RE.match(str(message_id)) or self._hub.is_deleted(
+            KEY, chat_id, message_id
+        ):
             raise MessengerError("No attachment")
         message = self._messages.get(str(message_id))
         if message is None:
             message = await self._client.request("GET", f"/channels/{chat_id}/messages/{message_id}")
             self._remember(message)
         attachments = (message or {}).get("attachments") or []
+        if str((message or {}).get("channel_id")) != chat_id:
+            raise MessengerError("No attachment")
         if not attachments:
             raise MessengerError("No attachment")
         url = str(attachments[0].get("url") or "")

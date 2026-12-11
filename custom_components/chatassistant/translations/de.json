@@ -733,6 +733,15 @@
     }
   },
   "exceptions": {
+    "messenger_delete_unavailable": {
+      "message": "In diesem Chat ist das Löschen für alle nicht verfügbar."
+    },
+    "messenger_delete_not_allowed": {
+      "message": "Diese Nachricht kann nicht mehr für alle gelöscht werden."
+    },
+    "messenger_delete_failed": {
+      "message": "Die Nachricht konnte nicht für alle gelöscht werden."
+    },
     "messenger_edit_unavailable": {
       "message": "In diesem Chat können Nachrichten nicht bearbeitet werden."
     },

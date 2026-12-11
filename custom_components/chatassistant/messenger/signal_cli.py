@@ -38,13 +38,15 @@ from .base import (
     STATUS_STARTING,
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
+    MessageDeleteNotAllowed,
     MessageEditNotAllowed,
     MessengerError,
     MessengerMessage,
     MessengerModule,
     OutgoingMedia,
     ReactionState,
-    edit_window_open,
+    deleted_message,
+    message_window_open,
     reaction_emoji,
     single_message_media,
     text_matches,
@@ -67,6 +69,7 @@ SENT_MEDIA_DIR = (".storage", "chatassistant.signal_media")
 SENT_MEDIA_KEEP = 200
 LOCAL_ATT_RE = re.compile(r"^local:[0-9]{1,16}$")
 EDIT_WINDOW_MS = 24 * 60 * 60 * 1000
+DELETE_WINDOW_MS = 24 * 60 * 60 * 1000
 MAX_EDITS = 10
 _MEDIA_LABELS = {
     "photo": "📷",
@@ -297,9 +300,12 @@ class SignalModule(MessengerModule):
         except MessengerError:
             about = {}
         version = re.match(r"^(\d+)\.(\d+)(?:[.\-]|$)", str(about.get("version") or ""))
-        supported = bool(version and tuple(map(int, version.groups())) >= (0, 82))
-        flags = type(self).capabilities
-        self.capabilities = flags | {"edit"} if supported else flags
+        gateway_version = tuple(map(int, version.groups())) if version else (0, 0)
+        self.capabilities = type(self).capabilities
+        if gateway_version >= (0, 82):
+            self.capabilities |= {"edit"}
+        if gateway_version >= (0, 95):
+            self.capabilities |= {"delete_for_all"}
 
     @property
     def can_new_chat(self) -> bool:
@@ -314,6 +320,12 @@ class SignalModule(MessengerModule):
         self._chats = data.get("chats") or {}
         self._names = data.get("names") or {}
         self._prune_expired()
+        for chat_id, chat in self._chats.items():
+            for message in chat.get("messages", []):
+                if not message.get("deleted") and self._hub.is_deleted(
+                    KEY, chat_id, message["id"]
+                ):
+                    self._mark_deleted(chat_id, message["id"], message)
         self.status = STATUS_STARTING
         self._stopping = False
         self._task = self.hass.async_create_background_task(
@@ -464,6 +476,7 @@ class SignalModule(MessengerModule):
             "last_text": self._preview(last),
             "last_out": bool(last and last.get("out")),
             "last_ts": last.get("ts") if last else None,
+            "last_message_id": last["id"] if last else None,
             "kind": chat.get("kind", "user"),
             "pinned": False,
             "muted": False,
@@ -536,6 +549,8 @@ class SignalModule(MessengerModule):
         if expires_in > 0:
             # Disappearing messages are removed here as well
             message["expires"] = time.time() + expires_in
+        if self._hub.is_deleted(KEY, chat_id, msg_id):
+            message = deleted_message(message)
         chat["messages"].append(message)
         chat["messages"].sort(key=lambda m: m["sort"])
         del chat["messages"][:-SIGNAL_HISTORY_MAX_MESSAGES]
@@ -634,6 +649,12 @@ class SignalModule(MessengerModule):
             edited_at=_iso(edit_stamp) if edit_stamp is not None else None,
             edit_allowed=edit_allowed,
             edit_until=deadline,
+            delete_allowed=bool(
+                "delete_for_all" in self.capabilities and message["out"]
+                and not message.get("deleted")
+            ),
+            delete_until=message["sort"] + DELETE_WINDOW_MS,
+            deleted=message.get("deleted"),
             read=message["read"],
             sort=message["sort"],
             cursor=message["cursor"],
@@ -654,6 +675,8 @@ class SignalModule(MessengerModule):
     def _apply_reaction(
         self, message: dict[str, Any], actor: str, emoji: str, name: str, *, remove: bool
     ) -> None:
+        if message.get("deleted"):
+            return
         actors = message.setdefault("reaction_actors", {})
         previous = actors.get(actor)
         if remove:
@@ -781,7 +804,10 @@ class SignalModule(MessengerModule):
 
     def _apply_edit(self, message: dict[str, Any], text: str, stamp: int) -> None:
         edited_at = _iso(stamp)
-        if edited_at is None or stamp <= message.get("edit_stamp", message["sort"]):
+        if (
+            message.get("deleted") or edited_at is None
+            or stamp <= message.get("edit_stamp", message["sort"])
+        ):
             return
         message["text"] = text
         message["edit_stamp"] = stamp
@@ -836,6 +862,10 @@ class SignalModule(MessengerModule):
         chat_id = group_chat_id(str(group.get("groupId") or "")) if group else source_chat
         if not chat_id:
             return
+        deletion = data_message.get("remoteDelete")
+        if isinstance(deletion, dict) and author:
+            self._receive_delete(chat_id, deletion, author, out=False)
+            return
         reaction = data_message.get("reaction")
         if isinstance(reaction, dict) and author:
             actor = self._actor_id(author)
@@ -882,8 +912,11 @@ class SignalModule(MessengerModule):
             )
             edit = sent.get("editMessage")
             reaction = sent.get("reaction")
+            deletion = sent.get("remoteDelete")
             if isinstance(edit, dict):
                 self._receive_edit(edit, sent, chat_id, self.account or "", out=True)
+            elif chat_id and isinstance(deletion, dict):
+                self._receive_delete(chat_id, deletion, self.account or "", out=True)
             elif chat_id and isinstance(reaction, dict):
                 self._incoming_reaction(chat_id, reaction, "", "")
             elif chat_id and (text or attachments):
@@ -981,7 +1014,7 @@ class SignalModule(MessengerModule):
             return {}, None
         messages = (self._chats.get(chat_id) or {}).get("messages") or []
         quoted = next((m for m in messages if m["id"] == reply_to), None)
-        if quoted is None:
+        if quoted is None or quoted.get("deleted"):
             raise MessengerError("Message not found")
         author = self.account if quoted["out"] else quoted.get("author")
         if not author:
@@ -1034,6 +1067,8 @@ class SignalModule(MessengerModule):
         if attachment is not None:
             media = attachment[0]
             await self.hass.async_add_executor_job(self._write_sent, ts, media.data)
+            if self._hub.is_deleted(KEY, chat_id, ts):
+                await self.hass.async_add_executor_job(self._remove_sent, str(ts))
             attachments = [
                 {
                     "id": f"local:{ts}",
@@ -1079,7 +1114,7 @@ class SignalModule(MessengerModule):
             if original is None:
                 raise MessageEditNotAllowed
             allowed, deadline = self._editability(original)
-            if not allowed or not edit_window_open(deadline):
+            if not allowed or not message_window_open(deadline):
                 raise MessageEditNotAllowed
             quote_fields = self._edit_quote_fields(original)
             if quote_fields is None:
@@ -1093,6 +1128,81 @@ class SignalModule(MessengerModule):
             )
             stamp = int((result or {}).get("timestamp") or time.time() * 1000)
             self._apply_edit(original, text, stamp)
+
+    def _receive_delete(
+        self, chat_id: str, deletion: dict[str, Any], author: str, *, out: bool
+    ) -> None:
+        target = deletion.get("targetTimestamp", deletion.get("timestamp"))
+        if type(target) is not int or target <= 0:
+            return
+        message_id = _message_id(chat_id, target, author, out=out)
+        actor = self._actor_id(author)
+        for original in reversed(self._chats.get(chat_id, {}).get("messages", [])):
+            if original["sort"] != target:
+                continue
+            if original["out"] == out and (
+                out or self._actor_id(original.get("author") or "") == actor
+            ):
+                self._mark_deleted(chat_id, original["id"], original)
+                return
+            if original["id"] == message_id:
+                return
+        self._mark_deleted(chat_id, message_id)
+
+    def _mark_deleted(
+        self, chat_id: str, message_id: str, original: dict[str, Any] | None = None
+    ) -> None:
+        if original is not None:
+            attachment = str((original.get("att") or {}).get("id") or "")
+            sanitized = deleted_message(original)
+            original.clear()
+            original.update(sanitized)
+            if LOCAL_ATT_RE.fullmatch(attachment):
+                self.hass.async_create_background_task(
+                    self._async_remove_sent(attachment[6:]),
+                    "chatassistant_signal_delete_media",
+                )
+            for message in self._chats[chat_id]["messages"]:
+                if str((message.get("reply") or {}).get("id")) == message_id:
+                    message["reply"] = {**message["reply"], "text": "", "deleted": True}
+                    message.pop("edit_quote", None)
+            self._save()
+        self._hub.emit_deleted(KEY, chat_id, message_id, original)
+        kind, _, peer = chat_id.partition(":")
+        if kind == "u":
+            for number, uuid in self._by_number.items():
+                if uuid == peer:
+                    self._hub.emit_deleted(KEY, f"n:{number[1:]}", message_id)
+        elif kind == "n" and (uuid := self._by_number.get(f"+{peer}")):
+            self._hub.emit_deleted(KEY, f"u:{uuid}", message_id)
+
+    async def async_delete_message(self, chat_id: str, message_id: str) -> None:
+        """Check author and age before requesting a Signal remote deletion."""
+        async with self._edit_lock:
+            account = self._require_connected()
+            self._prune_expired()
+            messages = self._chats.get(chat_id, {}).get("messages", [])
+            original = next((m for m in messages if m["id"] == message_id), None)
+            if original is None:
+                raise MessageDeleteNotAllowed
+            message = self._message(original)
+            if not message.delete_allowed or not message_window_open(
+                message.delete_until
+            ):
+                raise MessageDeleteNotAllowed
+            await self._client.request(
+                "DELETE", f"/v1/remote-delete/{SignalClient.num(account)}",
+                json_body={
+                    "recipient": recipient_for(chat_id), "timestamp": original["sort"],
+                },
+            )
+            self._mark_deleted(chat_id, message_id, original)
+
+    async def _async_remove_sent(self, stamp: str) -> None:
+        await self.hass.async_add_executor_job(self._remove_sent, stamp)
+
+    def _remove_sent(self, stamp: str) -> None:
+        (self._media_dir() / stamp).unlink(missing_ok=True)
 
     async def async_send_typing(self, chat_id: str) -> None:
         """Send a typing indicator through signal-cli-rest-api."""
@@ -1161,8 +1271,10 @@ class SignalModule(MessengerModule):
         hits = [
             m
             for m in reversed(messages)
-            if text_matches(m.get("text"), query)
-            or text_matches((m.get("att") or {}).get("name"), query)
+            if not m.get("deleted") and (
+                text_matches(m.get("text"), query)
+                or text_matches((m.get("att") or {}).get("name"), query)
+            )
         ]
         return [self._message(m).to_dict() for m in hits[:limit]]
 

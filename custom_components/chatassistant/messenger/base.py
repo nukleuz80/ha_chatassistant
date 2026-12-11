@@ -19,7 +19,7 @@ STATUS_STOPPED = "stopped"
 MessengerCapability = Literal[
     "reactions",
     "edit",
-    "delete_all",
+    "delete_for_all",
     "typing",
     "presence",
     "read_receipts",
@@ -76,6 +76,8 @@ _URL_RE = re.compile(r"https?://[^\s<>\"]+")
 
 def message_in_media_kind(message: dict[str, Any], kind: str) -> bool:
     """Whether a message belongs to the media, docs or links view."""
+    if message.get("deleted"):
+        return False
     media = message.get("media")
     if kind == "media":
         return media in ("photo", "video")
@@ -96,9 +98,43 @@ class MessageEditNotAllowed(MessengerError):
     """The message cannot be edited by this account."""
 
 
-def edit_window_open(deadline: int | None) -> bool:
-    """Check a messenger's edit deadline, in Unix milliseconds."""
+class MessageDeleteNotAllowed(MessengerError):
+    """The message cannot be deleted for everyone by this account."""
+
+
+def message_window_open(deadline: int | None) -> bool:
+    """Check a messenger's action deadline, in Unix milliseconds."""
     return deadline is None or time() * 1000 < deadline
+
+
+def deletion_id(module: str, message_id: int | str) -> str:
+    """Normalize WAHA IDs whose optional participant suffix varies by engine."""
+    mid = str(message_id)
+    return "_".join(mid.split("_", 3)[:3]) if module == "whatsapp" else mid
+
+
+def telegram_channel(chat_id: str) -> bool:
+    """Recognize Telethon's marked IDs for channels and supergroups."""
+    return chat_id.removeprefix("-").isdigit() and int(chat_id) < -10**12
+
+
+def deleted_message(message: dict[str, Any]) -> dict[str, Any]:
+    """Keep only the metadata needed to position a deleted message."""
+    return {
+        **{
+            key: message[key]
+            for key in (
+                "module", "chat_id", "chat_name", "id", "ts", "out", "sender",
+                "read", "sort", "cursor", "anchor", "archived",
+            )
+            if key in message
+        },
+        "deleted": True,
+        "text": "",
+        "media": None,
+        "file": None,
+        "reply": None,
+    }
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,6 +183,8 @@ class MessengerMessage:
     edit_updated_at: str | None = None
     edit_allowed: bool = False
     edit_until: int | None = None
+    delete_allowed: bool = False
+    delete_until: int | None = None
     deleted: bool | None = None
     reactions: dict[str, list[str]] | None = None
     reaction_state: ReactionState | None = None
@@ -186,6 +224,8 @@ class MessengerMessage:
                 "reply": self.reply,
             }
         )
+        if self.deleted:
+            return deleted_message(message)
         if self.links is not None or self.link is not None:
             # Telegram includes both keys even when there are no links.
             message.update(
@@ -197,6 +237,8 @@ class MessengerMessage:
             "edit_updated_at": self.edit_updated_at,
             "edit_allowed": True if self.edit_allowed else None,
             "edit_until": self.edit_until if self.edit_allowed else None,
+            "delete_allowed": True if self.delete_allowed else None,
+            "delete_until": self.delete_until if self.delete_allowed else None,
             "deleted": self.deleted,
             "reactions": self.reactions,
             "reaction_allowed": self.reaction_allowed,
@@ -329,6 +371,10 @@ class MessengerModule(ABC):
     ) -> None:
         """Validate ownership and editability, then replace the account's text."""
         raise MessageEditNotAllowed
+
+    async def async_delete_message(self, chat_id: str, message_id: str) -> None:
+        """Validate ownership and delete the message for everyone."""
+        raise MessageDeleteNotAllowed
 
     async def async_reaction_details(
         self, chat_id: str, message_id: str, emoji: str | None

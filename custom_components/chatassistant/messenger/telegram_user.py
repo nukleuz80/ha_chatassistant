@@ -22,6 +22,7 @@ from .base import (
     STATUS_STARTING,
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
+    MessageDeleteNotAllowed,
     MessageEditNotAllowed,
     MessengerError,
     MessengerMessage,
@@ -29,9 +30,10 @@ from .base import (
     MessengerPresence,
     OutgoingMedia,
     ReactionState,
-    edit_window_open,
+    message_window_open,
     reaction_emoji,
     single_message_media,
+    telegram_channel,
 )
 from .media import async_convert_voice
 
@@ -280,7 +282,8 @@ class TelegramUserModule(MessengerModule):
     key = KEY
     name = "Telegram"
     capabilities = frozenset(
-        {"edit", "media_send", "presence", "reactions", "read_receipts", "typing",
+        {"delete_for_all", "edit", "media_send", "presence", "reactions",
+         "read_receipts", "typing",
          "voice_send"}
     )
 
@@ -303,6 +306,8 @@ class TelegramUserModule(MessengerModule):
         self._read_outbox: dict[str, int] = {}
         self._user_id: int | None = None
         self._edit_window = DEFAULT_EDIT_WINDOW
+        self._delete_window = 2 * 24 * 60 * 60
+        self._delete_private_window: int | None = None
 
     async def async_start(self) -> None:
         """Connect with the saved session and listen for messages."""
@@ -327,6 +332,7 @@ class TelegramUserModule(MessengerModule):
 
         self._client.add_event_handler(self._on_new_message, events.NewMessage())
         self._client.add_event_handler(self._on_edit, events.MessageEdited())
+        self._client.add_event_handler(self._on_delete, events.MessageDeleted())
         self._client.add_event_handler(self._on_read, events.MessageRead())
         self._client.add_event_handler(self._on_read_inbox, events.MessageRead(inbox=True))
         self._client.add_event_handler(
@@ -339,6 +345,10 @@ class TelegramUserModule(MessengerModule):
             )
             if isinstance(config.edit_time_limit, int):
                 self._edit_window = config.edit_time_limit
+            if isinstance(config.revoke_time_limit, int):
+                self._delete_window = config.revoke_time_limit
+            if isinstance(config.revoke_pm_time_limit, int):
+                self._delete_private_window = config.revoke_pm_time_limit
         except Exception as err:  # noqa: BLE001 - MTProto error types vary
             _LOGGER.debug(
                 "Could not read the Telegram edit window (%s)", type(err).__name__
@@ -408,6 +418,7 @@ class TelegramUserModule(MessengerModule):
             text = "ℹ️"
         edited_at = getattr(msg, "edit_date", None)
         edit_allowed, deadline = self._editability(msg, chat_id, channel)
+        delete_allowed, delete_deadline = self._deleteability(msg, chat_id, channel)
         return MessengerMessage(
             module=KEY,
             chat_id=chat_id,
@@ -420,6 +431,9 @@ class TelegramUserModule(MessengerModule):
             edited_at=_iso(edited_at) if isinstance(edited_at, datetime) else None,
             edit_allowed=edit_allowed,
             edit_until=deadline,
+            delete_allowed=delete_allowed,
+            delete_until=delete_deadline,
+            deleted=self._hub.is_deleted(KEY, chat_id, msg.id) or None,
             link=_link_preview(msg),
             links=_text_links(msg),
             read=bool(msg.out and msg.id <= read_max),
@@ -431,6 +445,29 @@ class TelegramUserModule(MessengerModule):
                 getattr(msg, "reactions", None), reaction_peers
             ),
         )
+
+    def _deleteability(
+        self, msg: Any, chat_id: str, channel: Any = None
+    ) -> tuple[bool, int | None]:
+        if not msg.out or msg.action is not None or not isinstance(msg.date, datetime):
+            return False, None
+        if chat_id == str(self._user_id):
+            return False, None  # Saved Messages has no other recipient.
+        if telegram_channel(chat_id):
+            channel = channel or getattr(msg, "chat", None)
+            admin = getattr(channel, "admin_rights", None)
+            if getattr(msg, "post", False) and not (
+                getattr(channel, "creator", False)
+                or getattr(admin, "post_messages", False)
+                or getattr(admin, "delete_messages", False)
+            ):
+                return False, None
+            return msg.id != 1, None
+        window = (
+            self._delete_window if chat_id.startswith("-") else self._delete_private_window
+        )
+        deadline = int((msg.date.timestamp() + window) * 1000) if window is not None else None
+        return True, deadline
 
     def _editability(
         self, msg: Any, chat_id: str, channel: Any = None
@@ -653,6 +690,7 @@ class TelegramUserModule(MessengerModule):
                     "last_text": _preview(last),
                     "last_out": bool(last and last.out),
                     "last_ts": _iso(dialog.date),
+                    "last_message_id": last.id if last else None,
                     "kind": kind,
                     "pinned": bool(dialog.pinned),
                     "muted": bool(mute_until and mute_until > now),
@@ -710,7 +748,10 @@ class TelegramUserModule(MessengerModule):
         client = self._require_client()
         entity = await self._entity(chat_id)
         messages = await client.get_messages(entity, search=query, limit=limit)
-        return await self._dicts(entity, list(messages), chat_id)
+        return [
+            message for message in await self._dicts(entity, list(messages), chat_id)
+            if not message.get("deleted")
+        ]
 
     @staticmethod
     def _reply_int(reply_to: str | None) -> int | None:
@@ -743,7 +784,7 @@ class TelegramUserModule(MessengerModule):
             raise MessageEditNotAllowed
         channel = await self._edit_channel(entity, [original])
         allowed, deadline = self._editability(original, chat_id, channel)
-        if not allowed or not edit_window_open(deadline):
+        if not allowed or not message_window_open(deadline):
             raise MessageEditNotAllowed
         msg = await client.edit_message(entity, msg_id, text, parse_mode=None)
         self._emit_edit(msg, chat_id, channel)
@@ -760,6 +801,32 @@ class TelegramUserModule(MessengerModule):
     async def _on_edit(self, event: Any) -> None:
         if event.chat_id is not None:
             self._emit_edit(event.message, str(event.chat_id))
+
+    async def async_delete_message(self, chat_id: str, message_id: str) -> None:
+        """Check the target peer before using Telegram's account-wide delete API."""
+        client = self._require_client()
+        if not message_id.isdigit() or not (msg_id := int(message_id)):
+            raise MessageDeleteNotAllowed
+        entity = await self._entity(chat_id)
+        original = await client.get_messages(entity, ids=msg_id)
+        if (
+            original is None or original.id != msg_id
+            or str(original.chat_id) != chat_id
+            or self._hub.is_deleted(KEY, chat_id, msg_id)
+        ):
+            raise MessageDeleteNotAllowed
+        channel = await self._edit_channel(entity, [original])
+        allowed, deadline = self._deleteability(original, chat_id, channel)
+        if not allowed or not message_window_open(deadline):
+            raise MessageDeleteNotAllowed
+        snapshot = self._message(original, chat_id, channel=channel).to_dict()
+        await client.delete_messages(entity, [msg_id], revoke=True)
+        self._hub.emit_deleted(KEY, chat_id, msg_id, snapshot)
+
+    async def _on_delete(self, event: Any) -> None:
+        chat_id = str(event.chat_id) if event.chat_id is not None else None
+        for message_id in event.deleted_ids:
+            self._hub.emit_deleted(KEY, chat_id, message_id)
 
     async def async_send_typing(self, chat_id: str) -> None:
         """Send a single MTProto typing action."""
@@ -873,7 +940,9 @@ class TelegramUserModule(MessengerModule):
     async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
         """Download the photo, voice message, video or file of a message."""
         client = self._require_client()
-        if not str(message_id).isdigit():
+        if not str(message_id).isdigit() or self._hub.is_deleted(
+            KEY, chat_id, message_id
+        ):
             raise MessengerError("Invalid message id")
         entity = await self._entity(chat_id)
         msg = await client.get_messages(entity, ids=int(message_id))
@@ -932,6 +1001,7 @@ class TelegramUserModule(MessengerModule):
                     "last_text": _preview(msg),
                     "last_out": bool(msg.out),
                     "last_ts": _iso(msg.date),
+                    "last_message_id": msg.id,
                 },
                 "message": self._message(
                     msg, chat_id, quoted, getattr(event, "_entities", None),

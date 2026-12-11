@@ -12,7 +12,7 @@ from typing import Any
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
-from ..archive import MessageArchive
+from ..archive import MessageArchive, message_timestamp
 from ..const import (
     CONF_MESSENGER_SEND_TYPING,
     CONF_MSG_DISCORD_ENABLED,
@@ -39,6 +39,9 @@ from .base import (
     MessengerModule,
     MessengerPresence,
     ReactionState,
+    deleted_message,
+    deletion_id,
+    telegram_channel,
 )
 from .read_markers import ReadMarkers
 
@@ -48,6 +51,7 @@ ACTIVITY_CACHE = 512
 TYPING_INTERVAL = 4
 TYPING_ACTORS = 64
 TYPING_UPDATE_INTERVAL = 1
+RECENT_MESSAGES = 2000
 
 
 @dataclass(slots=True)
@@ -84,6 +88,8 @@ class MessengerHub:
         self._presence: OrderedDict[tuple[str, str], _PresenceActivity] = OrderedDict()
         self._last_typing: OrderedDict[tuple[str, str], float] = OrderedDict()
         self._typing_requests: set[tuple[str, str]] = set()
+        self._deleted: set[tuple[str, str, str]] = set()
+        self._recent: OrderedDict[tuple[str, str, str], dict[str, Any]] = OrderedDict()
 
     @callback
     def emit(self, event: dict[str, Any]) -> None:
@@ -92,19 +98,25 @@ class MessengerHub:
             event = {**event, "send_typing": self.send_typing}
             if event.get("status") != STATUS_CONNECTED:
                 self._clear_activity(event["key"])
-        self.stats.observe(event)
-        if (
-            self.archive.enabled
-            and event.get("type") in ("message", "sent")
-            and isinstance(event.get("message"), dict)
+        if event.get("type") in ("message", "sent") and isinstance(
+            event.get("message"), dict
         ):
             msg = event["message"]
             if "module" not in msg and event.get("module"):
                 msg = {**msg, "module": event["module"]}
-            self.hass.async_create_background_task(
-                self.archive.async_record(msg),
-                name="chatassistant_archive_msg",
-            )
+            chat = event.get("chat")
+            if "chat_id" not in msg and isinstance(chat, dict) and "id" in chat:
+                msg = {**msg, "chat_id": chat["id"]}
+            msg = self.visible_message(msg, remember=True)
+            event = {**event, "message": msg}
+            if msg.get("deleted") and isinstance(chat, dict):
+                event["chat"] = {**chat, "last_text": "", "last_deleted": True}
+            if self.archive.enabled:
+                self.hass.async_create_background_task(
+                    self.archive.async_record(msg),
+                    name="chatassistant_archive_msg",
+                )
+        self.stats.observe(event)
         async_dispatcher_send(self.hass, SIGNAL_MESSENGER_EVENT, event)
 
     @callback
@@ -300,6 +312,8 @@ class MessengerHub:
         state: ReactionState | None = None,
     ) -> None:
         """Update subscribed cards without treating a reaction as a new message."""
+        if self.is_deleted(module, chat_id, message_id):
+            return
         self.emit(
             {
                 "type": "reactions",
@@ -317,6 +331,8 @@ class MessengerHub:
         **fields: Any,
     ) -> None:
         """Send an edit to subscribed cards and update an archived original."""
+        if self.is_deleted(module, chat_id, message_id):
+            return
         if self.archive.enabled:
             self.hass.async_create_background_task(
                 self.archive.async_edit(
@@ -330,6 +346,126 @@ class MessengerHub:
             **({"edit_updated_at": edit_updated_at} if edit_updated_at else {}),
         })
 
+    @callback
+    def is_deleted(self, module: str, chat_id: str, message_id: int | str) -> bool:
+        """Check a revocation, including account-wide Telegram message IDs."""
+        mid = deletion_id(module, message_id)
+        return (module, chat_id, mid) in self._deleted or (
+            module == "telegram" and not telegram_channel(chat_id)
+            and (module, "", mid) in self._deleted
+        )
+
+    @callback
+    def visible_message(
+        self, message: dict[str, Any], *, remember: bool = False
+    ) -> dict[str, Any]:
+        """Sanitize messages and quoted previews during concurrent gateway reads."""
+        module, chat = message.get("module"), message.get("chat_id")
+        if not module or chat is None:
+            return message
+        chat_id = str(chat)
+        mid = message.get("id")
+        revoked = mid is not None and self.is_deleted(module, chat_id, mid)
+        if mid is not None and remember:
+            key = module, chat_id, deletion_id(module, mid)
+            if revoked and key not in self._recent:
+                self.emit_deleted(module, chat_id, mid, message)
+            self._remember_message(key, message)
+        if message.get("deleted") or revoked:
+            return deleted_message(message)
+        reply = message.get("reply")
+        if reply and reply.get("id") is not None and self.is_deleted(
+            module, chat_id, reply["id"]
+        ):
+            return {**message, "reply": {**reply, "text": "", "deleted": True}}
+        return message
+
+    @callback
+    def _remember_message(
+        self, key: tuple[str, str, str], message: dict[str, Any]
+    ) -> None:
+        recent = self._recent.get(key)
+        has_live_cursor = message.get("cursor") is not None and not message.get("archived")
+        if recent is None or has_live_cursor:
+            self._recent[key] = deleted_message(message)
+        self._recent.move_to_end(key)
+        if len(self._recent) > RECENT_MESSAGES:
+            self._recent.popitem(last=False)
+
+    @callback
+    def emit_deleted(
+        self, module: str, chat_id: str | None, message_id: int | str,
+        message: dict[str, Any] | None = None,
+    ) -> None:
+        """Hide a revoked message immediately and persist the deletion."""
+        cid = chat_id or ""
+        key = module, cid, deletion_id(module, message_id)
+        newly_deleted = key not in self._deleted
+        if not newly_deleted and (message is None or key in self._recent):
+            return
+        self._deleted.add(key)
+        if message is not None:
+            snapshots = [deleted_message(message)]
+            self._remember_message(key, message)
+        elif cid:
+            snapshots = [self._recent[key]] if key in self._recent else []
+        else:
+            snapshots = [
+                msg for (mod, chat, mid), msg in self._recent.items()
+                if mod == module and mid == key[2] and not telegram_channel(chat)
+            ]
+        self.hass.async_create_background_task(
+            self.archive.async_delete(module, cid, str(message_id), snapshots),
+            name="chatassistant_archive_delete",
+        )
+        if newly_deleted:
+            self.emit({
+                "type": "deleted", "module": module, "chat_id": chat_id,
+                "message_id": message_id,
+            })
+
+    async def async_get_media(
+        self, module: str, chat_id: str, message_id: str
+    ) -> tuple[bytes, str]:
+        """Serve media only while the message is still available."""
+        if self.is_deleted(module, chat_id, message_id):
+            raise MessengerError
+        result = await self.get(module).async_get_media(chat_id, message_id)
+        if self.is_deleted(module, chat_id, message_id):
+            raise MessengerError
+        return result
+
+    async def async_deleted_history(
+        self, module: str, chat_id: str, limit: int, before: str | int | None,
+        messages: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """Fill gaps left by gateways which omit deleted messages from history."""
+        if not self._deleted:
+            return []
+        cutoff = None
+        if before is not None:
+            stamps = [
+                message_timestamp(m.get("ts"))
+                for (mod, cid, _), m in self._recent.items()
+                if mod == module and cid == chat_id
+                and str(m.get("cursor")) == str(before)
+            ]
+            if not stamps:
+                # Opaque or jump cursors cannot bound a deleted-only archive query.
+                return []
+            cutoff = int(min(stamps)) + 1
+        rows = await self.archive.async_get_messages(
+            module, chat_id, limit, cutoff, deleted_only=True,
+        )
+        seen = {deletion_id(module, m["id"]) for m in messages}
+        oldest = (
+            int(message_timestamp(messages[0].get("ts"))) if len(messages) >= limit else 0
+        )
+        return [
+            m for m in rows if deletion_id(module, m["id"]) not in seen
+            and message_timestamp(m.get("ts")) >= oldest
+        ]
+
     def get(self, key: str) -> MessengerModule:
         """Return an enabled module or raise."""
         module = self.modules.get(key)
@@ -339,6 +475,7 @@ class MessengerHub:
 
     async def async_start(self, options: dict[str, Any]) -> None:
         """Create and start every enabled module."""
+        self._deleted.update(await self.archive.async_deletions())
         self.send_typing = bool(options.get(CONF_MESSENGER_SEND_TYPING, False))
         if (
             options.get(CONF_MSG_TELEGRAM_ENABLED)

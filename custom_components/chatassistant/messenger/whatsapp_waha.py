@@ -26,6 +26,7 @@ from .base import (
     STATUS_STARTING,
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
+    MessageDeleteNotAllowed,
     MessageEditNotAllowed,
     MessengerError,
     MessengerMessage,
@@ -33,7 +34,7 @@ from .base import (
     MessengerPresence,
     OutgoingMedia,
     ReactionState,
-    edit_window_open,
+    message_window_open,
     reaction_emoji,
     single_message_media,
     text_matches,
@@ -52,10 +53,12 @@ EVENTS = (
     "message.ack",
     "message.reaction",
     "message.edited",
+    "message.revoked",
     "presence.update",
 )
 REACTION_CACHE = 2000
 EDIT_WINDOW = 15 * 60
+DELETE_WINDOW = 2 * 24 * 60 * 60
 PRESENCE_CACHE = 512
 ACK_READ = 3
 SEARCH_SCAN = 1000
@@ -246,7 +249,8 @@ class WahaWhatsAppModule(MessengerModule):
     key = KEY
     name = "WhatsApp"
     capabilities = frozenset(
-        {"edit", "media_send", "presence", "reactions", "read_receipts", "typing",
+        {"delete_for_all", "edit", "media_send", "presence", "reactions",
+         "read_receipts", "typing",
          "voice_send"}
     )
 
@@ -439,6 +443,9 @@ class WahaWhatsAppModule(MessengerModule):
         elif name == "message.edited":
             if event.get("session", self._session) == self._session:
                 self._handle_edit(payload)
+        elif name == "message.revoked":
+            if event.get("session", self._session) == self._session:
+                self._handle_revoked(payload)
         elif name == "message.reaction":
             reaction = payload.get("reaction") or {}
             message_id = str(reaction.get("messageId") or "")
@@ -461,6 +468,10 @@ class WahaWhatsAppModule(MessengerModule):
                 if event.get("session", self._session) == self._session:
                     self._handle_edit(payload)
                 return
+            if "revokedMessageId" in payload:
+                if event.get("session", self._session) == self._session:
+                    self._handle_revoked({"after": payload, **payload})
+                return
             chat_id = str(payload.get("to") if payload.get("fromMe") else payload.get("from") or "")
             if _skip_chat(chat_id):
                 return
@@ -479,6 +490,7 @@ class WahaWhatsAppModule(MessengerModule):
                         "last_text": _preview(payload),
                         "last_out": bool(payload.get("fromMe")),
                         "last_ts": message.ts,
+                        "last_message_id": message.id,
                     },
                     "message": message.to_dict(),
                 }
@@ -521,6 +533,38 @@ class WahaWhatsAppModule(MessengerModule):
         if actors:
             self._hub.emit_typing(KEY, chat_id, actors)
 
+    def _handle_revoked(self, payload: dict[str, Any]) -> None:
+        before, after = payload.get("before") or {}, payload.get("after") or {}
+        target = payload.get("revokedMessageId")
+        original = str(before.get("id") or "")
+        parts = (original or str(after.get("id") or "")).split("_", 3)
+        if (
+            len(parts) < 3 or _skip_chat(parts[1]) or not isinstance(target, str)
+            or not target
+        ):
+            return
+        chat_id, direction = parts[1], parts[0]
+        key = chat_id, direction, target
+        cached = self._message_ids.get(key)
+        if cached is None and not original:
+            opposite = "false" if direction == "true" else "true"
+            cached = self._message_ids.get((chat_id, opposite, target))
+        message_id = cached or "_".join(
+            [direction, chat_id, target, *parts[3:]]
+        )
+        snapshot = (
+            self._message(before, chat_id).to_dict() if original == message_id else None
+        )
+        self._mark_deleted(chat_id, message_id, snapshot)
+
+    def _mark_deleted(
+        self, chat_id: str, message_id: str, snapshot: dict[str, Any] | None = None
+    ) -> None:
+        parts = message_id.split("_", 3)
+        self._edits.pop((chat_id, parts[0], parts[2]), None)
+        self._reactions.pop(message_id, None)
+        self._hub.emit_deleted(KEY, chat_id, message_id, snapshot)
+
     def _handle_edit(self, payload: dict[str, Any]) -> None:
         parts = str(payload.get("id") or "").split("_", 3)
         target = payload.get("editedMessageId")
@@ -552,7 +596,7 @@ class WahaWhatsAppModule(MessengerModule):
         self, key: tuple[str, str, str], message_id: str, text: str, stamp: float
     ) -> None:
         edited_at = _iso(stamp)
-        if edited_at is None:
+        if edited_at is None or self._hub.is_deleted(KEY, key[0], message_id):
             return
         previous = self._edits.get(key)
         if previous is not None and (stamp < previous[0] or (stamp, text) == previous):
@@ -577,6 +621,8 @@ class WahaWhatsAppModule(MessengerModule):
         parts = message_id.split("_", 3)
         text = str(payload.get("body") or "")
         edited_stamp = self._edit_timestamp(payload, raw)
+        revoked = payload.get("type") == "revoked"
+        deleted = revoked or self._hub.is_deleted(KEY, chat_id, message_id)
         if len(parts) >= 3:
             key = (chat_id, parts[0], parts[2])
             self._message_ids[key] = message_id
@@ -588,9 +634,9 @@ class WahaWhatsAppModule(MessengerModule):
                 edited_stamp, text = cached
         kind = _media_kind(payload)
         history = raw.get("reactions") if isinstance(raw, dict) else None
-        if isinstance(history, list):
+        if not deleted and isinstance(history, list):
             self._load_reactions(message_id, history, reaction_revision)
-        return MessengerMessage(
+        message = MessengerMessage(
             module=KEY,
             chat_id=chat_id,
             id=message_id,
@@ -604,6 +650,11 @@ class WahaWhatsAppModule(MessengerModule):
                 out and text and kind in (None, "photo", "video", "document")
             ),
             edit_until=(timestamp + EDIT_WINDOW) * 1000,
+            delete_allowed=bool(
+                out and timestamp and len(parts) >= 3 and parts[:2] == ["true", chat_id]
+            ),
+            delete_until=(timestamp + DELETE_WINDOW) * 1000,
+            deleted=deleted or None,
             read=bool(out and isinstance(ack, int) and ack >= ACK_READ),
             sort=timestamp * 1000,
             cursor=timestamp,
@@ -611,6 +662,9 @@ class WahaWhatsAppModule(MessengerModule):
             reply=_reply(payload),
             reaction_state=self._reaction_state(message_id),
         )
+        if revoked and len(parts) >= 3:
+            self._mark_deleted(chat_id, message_id, message.to_dict())
+        return message
 
     def _load_reactions(
         self, message_id: str, history: list[Any], reaction_revision: int | None
@@ -722,6 +776,7 @@ class WahaWhatsAppModule(MessengerModule):
                     "last_text": _preview(last),
                     "last_out": bool(last and last.get("fromMe")),
                     "last_ts": _iso(last.get("timestamp")) if last else None,
+                    "last_message_id": last.get("id") if last else None,
                     "kind": _chat_kind(chat_id),
                     "pinned": bool(isinstance(raw, dict) and raw.get("pinned")),
                     "muted": bool(isinstance(raw, dict) and raw.get("isMuted")),
@@ -793,7 +848,7 @@ class WahaWhatsAppModule(MessengerModule):
         if not isinstance(original, dict) or original.get("id") != message_id:
             raise MessageEditNotAllowed
         message = self._message(original, chat_id)
-        if not message.edit_allowed or not edit_window_open(message.edit_until):
+        if not message.edit_allowed or not message_window_open(message.edit_until):
             raise MessageEditNotAllowed
         key = chat_id, parts[0], parts[2]
         previous = self._edits.get(key)
@@ -822,6 +877,29 @@ class WahaWhatsAppModule(MessengerModule):
             isinstance(result, dict) and result.get("id") == message_id
             and result.get("body") == text
         )
+
+    async def async_delete_message(self, chat_id: str, message_id: str) -> None:
+        """Revoke a verified outgoing message within WhatsApp's window."""
+        self._require_connected()
+        parts = message_id.split("_", 3)
+        if len(parts) < 3 or parts[:2] != ["true", chat_id] or _skip_chat(chat_id):
+            raise MessageDeleteNotAllowed
+        path = f"/api/{self._s}/chats/{quote(chat_id, safe='')}/messages"
+        path += f"/{quote(message_id, safe='')}"
+        original = await self._client.request(
+            "GET", path, params={"downloadMedia": "false"}
+        )
+        if not isinstance(original, dict) or original.get("id") != message_id:
+            raise MessageDeleteNotAllowed
+        message = self._message(original, chat_id)
+        if (
+            message.deleted or not message.delete_allowed
+            or not message_window_open(message.delete_until)
+        ):
+            raise MessageDeleteNotAllowed
+        if await self._client.request("DELETE", path) is False:
+            raise MessageDeleteNotAllowed
+        self._mark_deleted(chat_id, message_id, message.to_dict())
 
     async def async_send_typing(self, chat_id: str) -> None:
         """Send a WAHA chat presence update for typing."""
@@ -883,7 +961,10 @@ class WahaWhatsAppModule(MessengerModule):
             for m in items or []
             if isinstance(m, dict)
         ]
-        hits = [message for message in messages if text_matches(message.text, query)]
+        hits = [
+            message for message in messages
+            if not message.deleted and text_matches(message.text, query)
+        ]
         hits.sort(key=lambda m: m.sort, reverse=True)
         return [message.to_dict() for message in hits[:limit]]
 
@@ -897,12 +978,21 @@ class WahaWhatsAppModule(MessengerModule):
     async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
         """Download the attachment of a message through the gateway."""
         self._require_connected()
+        if self._hub.is_deleted(KEY, chat_id, message_id):
+            raise MessengerError
         msg = await self._client.request(
             "GET",
             f"/api/{self._s}/chats/{self._chat_path(chat_id)}/messages/{quote(message_id, safe='@._')}",
             params={"downloadMedia": "true"},
             timeout=60,
         )
+        if not isinstance(msg, dict) or not str(msg.get("id", "")).startswith(
+            (f"true_{chat_id}_", f"false_{chat_id}_")
+        ):
+            raise MessengerError
+        if (msg or {}).get("type") == "revoked":
+            self._message(msg, chat_id)
+            raise MessengerError
         media = (msg or {}).get("media") or {}
         mime = str(media.get("mimetype") or "")
         url = media.get("url")
