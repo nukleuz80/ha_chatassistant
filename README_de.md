@@ -9,7 +9,7 @@
 
 [![Im Marketplace öffnen](https://img.shields.io/badge/Marketplace-Repository%20%C3%B6ffnen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Integration hinzufügen](https://img.shields.io/badge/Home%20Assistant-Integration%20hinzuf%C3%BCgen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.65.5-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.65.6-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![Datenschutz](https://img.shields.io/badge/DSGVO-Datenschutzrichtlinie-green.svg?style=flat-square)](PRIVACY_de.md)
 [![Wiki](https://img.shields.io/badge/Doku-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen)
@@ -200,6 +200,8 @@ Jede ChatAssistant-Karte wird zum Festnetztelefon: Das lokale Add-on **Telefon (
 ### Chat mit einer Xplora-Uhr
 
 Mit installierter und verbundener [HA Xplora Watch](https://github.com/distante/ha-xplora-watch) ab v1.6.0 können Home-Assistant-Administratoren im Reiter **Xplora** eine erkannte Uhr hinzufügen. Falls der Nachrichtensensor standardmäßig deaktiviert ist, wähle **Nachrichtensensor aktivieren und Chat hinzufügen**. Der Chat öffnet sich, sobald Home Assistant den Sensor geladen hat. Über **Aktualisieren** rufst du Antworten ab. Mehrere Xplora-Konten erscheinen als getrennte Chats.
+
+Zum Teilen öffne **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Xplora-Freigaben**. Wähle die Uhr mit dem gewünschten Xplora-Konto und danach die Home-Assistant-Benutzer aus. Falls der Nachrichtensensor deaktiviert ist, aktiviere ihn als Administrator. Benutzer mit reinen Leserechten in Home Assistant können den zuletzt geladenen Verlauf sehen.
 
 ### Eigene Messenger-Reiter in der Karte
 Jeder Messenger ist ein eigenes, einzeln schaltbares Modul mit eigenem Reiter (nur für Administratoren sichtbar):

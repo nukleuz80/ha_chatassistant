@@ -135,6 +135,7 @@ from .const import (
     CONF_WHATSAPP_NOTIFY_SERVICE,
     CONF_WHATSAPP_RECIPIENT,
     CONF_WHATSAPP_SEND_SNAPSHOT,
+    CONF_XPLORA_ACCESS,
     DEFAULT_AI_PROMPT,
     DEFAULT_ANNOUNCE_CONFERENCE_TEXT,
     DEFAULT_ANNOUNCE_TEXT,
@@ -205,6 +206,7 @@ from .phonebook import (
 )
 from .push import phone_targets
 from .telephony import async_test_app
+from .websocket_xplora import async_xplora_message_entries, async_xplora_thread_name
 from .weekly_review import (
     BUILTIN_AGENTS,
     CONF_WEEKLY_REVIEW_AGENT,
@@ -418,6 +420,7 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
         self._doorbell_profile: dict[str, Any] | None = None
         self._doorbell_suggestions: dict[str, dict[str, Any]] = {}
         self._camera_id: str | None = None
+        self._xplora_entry_id: str | None = None
 
     def _phonebook_status(self) -> str:
         """Phone book line for the landline form (v2.33.0)."""
@@ -457,10 +460,86 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                 "signal",
                 "matrix",
                 "discord",
+                "xplora_access",
                 "phone",
                 "remote",
                 "privacy",
             ],
+        )
+
+    async def async_step_xplora_access(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Choose the Xplora conversation to share."""
+        entries = async_xplora_message_entries(self.hass)
+        if not entries:
+            return self.async_abort(reason="xplora_no_watches")
+        if user_input is not None:
+            self._xplora_entry_id = user_input["watch"]
+            return await self.async_step_xplora_users()
+        choices = [
+            {"value": entry.id, "label": async_xplora_thread_name(self.hass, entry)}
+            for entry in entries
+        ]
+        return self.async_show_form(
+            step_id="xplora_access",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("watch"): SelectSelector(
+                        SelectSelectorConfig(options=choices)
+                    )
+                }
+            ),
+        )
+
+    async def async_step_xplora_users(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Set the permitted Home Assistant users for the selected watch."""
+        entry = next(
+            (
+                entry
+                for entry in async_xplora_message_entries(self.hass)
+                if entry.id == self._xplora_entry_id
+            ),
+            None,
+        )
+        if entry is None:
+            return self.async_abort(reason="xplora_no_watches")
+
+        users = {
+            user.id: user.name or user.id
+            for user in await self.hass.auth.async_get_users()
+            if user.is_active and not user.system_generated and not user.is_admin
+        }
+        grants = dict(self.config_entry.options.get(CONF_XPLORA_ACCESS) or {})
+        if user_input is not None:
+            permitted = [user_id for user_id in user_input["users"] if user_id in users]
+            if permitted:
+                grants[entry.id] = permitted
+            else:
+                grants.pop(entry.id, None)
+            return self._save({CONF_XPLORA_ACCESS: grants})
+
+        selected = [user_id for user_id in grants.get(entry.id, []) if user_id in users]
+        choices = [
+            {"value": user_id, "label": name}
+            for user_id, name in sorted(
+                users.items(), key=lambda item: item[1].casefold()
+            )
+        ]
+        return self.async_show_form(
+            step_id="xplora_users",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("users", default=selected): SelectSelector(
+                        SelectSelectorConfig(options=choices, multiple=True)
+                    ),
+                }
+            ),
+            description_placeholders={
+                "watch": async_xplora_thread_name(self.hass, entry)
+            },
         )
 
     async def async_step_cameras(

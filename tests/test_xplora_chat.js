@@ -205,3 +205,25 @@ test('enables a default-disabled sensor after Add and waits for Home Assistant',
     { action: 'messages', entity_id: first, refresh: true },
   ]);
 });
+
+
+test('a read-only Xplora grant reads the cache without refreshing or sending', async () => {
+  const calls = [];
+  const controller = chat((action, data) => {
+    calls.push({ action, ...data });
+    if (action === 'threads') return { threads: [{ ...threadList[0], read_only: true }] };
+    return { messages: [message('cached', 'Incoming')] };
+  });
+
+  await controller.open(first);
+  controller.setDraft('Do not send');
+  await controller.send();
+  await controller.refresh();
+  assert.equal(controller.room.readOnly, true);
+  assert.equal(controller.room.messages[0].id, 'cached');
+  assert.deepEqual(calls, [
+    { action: 'threads' },
+    { action: 'messages', entity_id: first },
+    { action: 'messages', entity_id: first },
+  ]);
+});

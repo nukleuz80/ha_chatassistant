@@ -103,7 +103,8 @@ export class XploraChatController {
   }
 
   async select(entityId) {
-    if (!this.threads.some((thread) => thread.entity_id === entityId && thread.status === 'ready')) {
+    const thread = this.threads.find((item) => item.entity_id === entityId && item.status === 'ready');
+    if (!thread) {
       this.selected = '';
       this.onChange();
       return;
@@ -120,6 +121,7 @@ export class XploraChatController {
         sendError: false,
       });
     }
+    this.room.readOnly = thread.read_only === true;
     this.onChange();
     await this.refresh({ showCache: true });
   }
@@ -136,12 +138,12 @@ export class XploraChatController {
     room.refreshError = false;
     this.onChange();
     try {
-      if (showCache) {
+      if (showCache || room.readOnly) {
         const cached = await this.command('messages', { entity_id: entityId });
         room.messages = cached.messages;
         this.onChange();
       }
-      await this.fetchFresh(entityId, room);
+      if (!room.readOnly) await this.fetchFresh(entityId, room);
     } catch {
       room.refreshError = true;
     } finally {
@@ -170,7 +172,7 @@ export class XploraChatController {
     const entityId = this.selected;
     const room = this.room;
     const text = room?.draft.trim();
-    if (!text || text.length > MAX_TEXT_LENGTH || room.sending || room.refreshing) return;
+    if (!text || text.length > MAX_TEXT_LENGTH || room.readOnly || room.sending || room.refreshing) return;
     const originalDraft = room.draft;
     const pending = {
       text,
@@ -370,7 +372,8 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.addButton.textContent = suggestion?.status === 'disabled' ? t.enableAndAdd : t.add;
       this.addButton.disabled = loading || !!activating || suggestion?.status === 'unavailable';
       this.refreshButton.disabled = loading || !!(activating || room?.refreshing || room?.sending);
-      this.form.hidden = this.history.hidden = !room;
+      this.history.hidden = !room;
+      this.form.hidden = !room || room.readOnly;
       if (this.input.value !== (room?.draft || '')) this.input.value = room?.draft || '';
       this.updateSendButton();
 
