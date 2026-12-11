@@ -1,10 +1,12 @@
 """Telegram as the user's own account (like the phone app), via Telethon."""
 from __future__ import annotations
 
+import asyncio
 from dataclasses import replace
 from datetime import datetime
 import io
 import logging
+from time import monotonic
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant
@@ -21,8 +23,13 @@ from .base import (
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
     MessengerError,
+    MessengerMessage,
     MessengerModule,
+    MessengerPresence,
     OutgoingMedia,
+    ReactionState,
+    reaction_emoji,
+    single_message_media,
 )
 from .media import async_convert_voice
 
@@ -83,6 +90,18 @@ def _new_client(session: str, api_id: int, api_hash: str) -> Any:
 
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
+
+
+def _presence(status: Any) -> MessengerPresence | None:
+    from telethon.tl import types
+
+    if isinstance(status, types.UserStatusOnline) and isinstance(
+        status.expires, datetime
+    ):
+        return MessengerPresence(True, online_until=status.expires)
+    if isinstance(status, types.UserStatusOffline):
+        return MessengerPresence(False, _iso(status.was_online))
+    return None
 
 
 IMAGE_MIMES = ("image/jpeg", "image/png", "image/webp")
@@ -257,6 +276,9 @@ class TelegramUserModule(MessengerModule):
 
     key = KEY
     name = "Telegram"
+    capabilities = frozenset(
+        {"media_send", "presence", "reactions", "read_receipts", "typing", "voice_send"}
+    )
 
     def __init__(
         self,
@@ -275,6 +297,7 @@ class TelegramUserModule(MessengerModule):
         self._session = session
         self._client: Any = None
         self._read_outbox: dict[str, int] = {}
+        self._user_id: int | None = None
 
     async def async_start(self) -> None:
         """Connect with the saved session and listen for messages."""
@@ -286,6 +309,7 @@ class TelegramUserModule(MessengerModule):
             return
         await async_import_telethon(self.hass)
         from telethon import events
+        from telethon.tl import types
 
         self._client = _new_client(self._session, self._api_id, self._api_hash)
         await self._client.connect()
@@ -299,6 +323,17 @@ class TelegramUserModule(MessengerModule):
         self._client.add_event_handler(self._on_new_message, events.NewMessage())
         self._client.add_event_handler(self._on_read, events.MessageRead())
         self._client.add_event_handler(self._on_read_inbox, events.MessageRead(inbox=True))
+        self._client.add_event_handler(
+            self._on_reactions, events.Raw(types=types.UpdateMessageReactions)
+        )
+        self._user_id = (await self._client.get_me()).id
+        self._client.add_event_handler(
+            self._on_activity,
+            events.Raw(types=(
+                types.UpdateUserTyping, types.UpdateChatUserTyping,
+                types.UpdateChannelUserTyping, types.UpdateUserStatus,
+            )),
+        )
         # Fill the entity cache so chats can be addressed by id
         await self._client.get_dialogs(limit=100)
 
@@ -346,31 +381,131 @@ class TelegramUserModule(MessengerModule):
             "sender": "Du" if quoted.out else _display_name(quoted.sender),
         }
 
-    def _message_dict(
-        self, msg: Any, chat_id: str, quoted: Any = None
-    ) -> dict[str, Any]:
+    def _message(
+        self, msg: Any, chat_id: str, quoted: Any = None,
+        reaction_peers: dict[int, Any] | None = None,
+    ) -> MessengerMessage:
         read_max = self._read_outbox.get(chat_id, 0)
         text = msg.message or ""
         if msg.action is not None and not text:
             text = "ℹ️"
-        return {
-            "module": KEY,
-            "chat_id": chat_id,
-            "id": msg.id,
-            "text": text,
-            "ts": _iso(msg.date),
-            "out": bool(msg.out),
-            "sender": "" if msg.out else _display_name(msg.sender),
-            "media": _media_kind(msg),
-            "link": _link_preview(msg),
-            "links": _text_links(msg),
-            "read": bool(msg.out and msg.id <= read_max),
-            "sort": msg.id,
-            "cursor": msg.id,
-            "anchor": msg.id + 1,
-            "reply": self._reply_dict(_reply_id(msg), quoted),
-            "file": _file_info(msg),
+        return MessengerMessage(
+            module=KEY,
+            chat_id=chat_id,
+            id=msg.id,
+            text=text,
+            ts=_iso(msg.date),
+            out=bool(msg.out),
+            sender="" if msg.out else _display_name(msg.sender),
+            media=single_message_media(_media_kind(msg), _file_info(msg)),
+            link=_link_preview(msg),
+            links=_text_links(msg),
+            read=bool(msg.out and msg.id <= read_max),
+            sort=msg.id,
+            cursor=msg.id,
+            anchor=msg.id + 1,
+            reply=self._reply_dict(_reply_id(msg), quoted),
+            reaction_state=self._reaction_state(
+                getattr(msg, "reactions", None), reaction_peers
+            ),
+        )
+
+    @staticmethod
+    def _reaction_state(
+        reactions: Any, entities: dict[int, Any] | None = None
+    ) -> ReactionState | None:
+        if reactions is None:
+            return None
+        from telethon import utils
+
+        state = ReactionState()
+        for result in reactions.results:
+            if emoji := getattr(result.reaction, "emoticon", None):
+                emoji = reaction_emoji(emoji)
+                state.counts[emoji] = result.count
+                if getattr(result, "chosen_order", None) is not None:
+                    state.mine.append(emoji)
+        for recent in reactions.recent_reactions or []:
+            emoji = reaction_emoji(getattr(recent.reaction, "emoticon", ""))
+            if emoji not in state.counts or getattr(recent, "my", False):
+                continue
+            peer = utils.get_peer_id(recent.peer_id)
+            entity = (entities or {}).get(peer)
+            name = utils.get_display_name(entity) if entity else str(peer)
+            state.names.setdefault(emoji, []).append(name)
+        return state
+
+    async def _on_reactions(self, update: Any) -> None:
+        from telethon import utils
+
+        self._hub.emit_reactions(
+            KEY, str(utils.get_peer_id(update.peer)), update.msg_id,
+            self._reaction_state(update.reactions, getattr(update, "_entities", None))
+            or ReactionState(),
+        )
+
+    async def _on_activity(self, update: Any) -> None:
+        from telethon import utils
+        from telethon.tl import types
+
+        if isinstance(update, types.UpdateUserStatus):
+            if update.user_id != self._user_id:
+                self._hub.emit_presence(
+                    KEY, str(update.user_id), _presence(update.status)
+                )
+            return
+        if isinstance(update, types.UpdateUserTyping):
+            actor = chat = update.user_id
+        else:
+            actor = utils.get_peer_id(update.from_id)
+            peer = (
+                types.PeerChat(update.chat_id)
+                if isinstance(update, types.UpdateChatUserTyping)
+                else types.PeerChannel(update.channel_id)
+            )
+            chat = utils.get_peer_id(peer)
+        if actor != self._user_id:
+            self._hub.emit_typing(
+                KEY, str(chat),
+                {str(actor): isinstance(update.action, types.SendMessageTypingAction)},
+                timeout=6,
+            )
+
+    async def async_poll_reactions(
+        self, chat_id: str, message_ids: list[int]
+    ) -> dict[int, ReactionState]:
+        """Refresh visible messages whose reactions may not be pushed to us."""
+        from telethon import utils
+        from telethon.tl import functions, types
+
+        client = self._require_client()
+        entity = await self._entity(chat_id)
+        ids = set(message_ids)
+        result = await client(
+            functions.messages.GetMessagesReactionsRequest(
+                peer=entity, id=list(dict.fromkeys(message_ids))
+            )
+        )
+        peers = {
+            utils.get_peer_id(peer): peer
+            for peer in [*getattr(result, "users", []), *getattr(result, "chats", [])]
         }
+        updates = getattr(result, "updates", None)
+        states: dict[int, ReactionState] = {}
+        if updates is None:
+            updates = [getattr(result, "update", None)]
+        else:
+            # A complete response can omit messages whose last reaction was removed.
+            states = {message_id: ReactionState() for message_id in message_ids}
+        for update in updates:
+            if (
+                isinstance(update, types.UpdateMessageReactions)
+                and update.msg_id in ids
+                and str(utils.get_peer_id(update.peer)) == chat_id
+            ):
+                state = self._reaction_state(update.reactions, peers)
+                states[update.msg_id] = state or ReactionState()
+        return states
 
     async def _quoted(self, entity: Any, messages: list[Any]) -> dict[int, Any]:
         """Fetch the messages that the given ones answer, in one request."""
@@ -390,21 +525,51 @@ class TelegramUserModule(MessengerModule):
         self, entity: Any, messages: list[Any], chat_id: str
     ) -> list[dict[str, Any]]:
         quoted = await self._quoted(entity, messages)
+        reaction_peers = await self._reaction_peers(messages)
         return [
-            self._message_dict(m, chat_id, quoted.get(_reply_id(m) or 0))
+            self._message(m, chat_id, quoted.get(_reply_id(m) or 0), reaction_peers).to_dict()
             for m in messages
         ]
+
+    async def _reaction_peers(self, messages: list[Any]) -> dict[int, Any]:
+        recent = [
+            item
+            for message in messages
+            for item in (getattr(getattr(message, "reactions", None), "recent_reactions", None) or [])
+            if not item.my
+        ]
+        if not recent:
+            return {}
+        from telethon import utils
+        from telethon.errors import RPCError
+
+        peers = {utils.get_peer_id(item.peer_id): item.peer_id for item in recent}
+        try:
+            entities = await asyncio.wait_for(
+                self._require_client().get_entity(list(peers.values())), 5
+            )
+        except (RPCError, TimeoutError, ValueError):
+            _LOGGER.debug("Telegram reaction sender names could not be resolved")
+            return {}
+        return {utils.get_peer_id(peer): peer for peer in entities}
 
     async def async_list_chats(self, limit: int) -> list[dict[str, Any]]:
         """Return the newest dialogs."""
         client = self._require_client()
         now = datetime.now().astimezone()
+        observed_at = monotonic()
         chats: list[dict[str, Any]] = []
         async for dialog in client.iter_dialogs(limit=limit):
             chat_id = str(dialog.id)
             self._read_outbox[chat_id] = dialog.dialog.read_outbox_max_id or 0
             mute_until = getattr(dialog.dialog.notify_settings, "mute_until", None)
             last = dialog.message
+            kind = _chat_kind(dialog.entity)
+            if kind == "user":
+                self._hub.emit_presence(
+                    KEY, chat_id, _presence(getattr(dialog.entity, "status", None)),
+                    observed_at=observed_at,
+                )
             chats.append(
                 {
                     "module": KEY,
@@ -414,7 +579,7 @@ class TelegramUserModule(MessengerModule):
                     "last_text": _preview(last),
                     "last_out": bool(last and last.out),
                     "last_ts": _iso(dialog.date),
-                    "kind": _chat_kind(dialog.entity),
+                    "kind": kind,
                     "pinned": bool(dialog.pinned),
                     "muted": bool(mute_until and mute_until > now),
                 }
@@ -489,6 +654,64 @@ class TelegramUserModule(MessengerModule):
         entity = await self._entity(chat_id)
         msg = await client.send_message(entity, text, reply_to=self._reply_int(reply_to))
         return (await self._dicts(entity, [msg], chat_id))[0]
+
+    async def async_send_typing(self, chat_id: str) -> None:
+        """Send a single MTProto typing action."""
+        from telethon.tl import functions, types
+
+        client = self._require_client()
+        await client(functions.messages.SetTypingRequest(
+            peer=await self._entity(chat_id), action=types.SendMessageTypingAction()
+        ))
+
+    async def async_react(
+        self, chat_id: str, message_id: str, emoji: str, *, remove: bool
+    ) -> None:
+        """Set a Telegram reaction through MTProto."""
+        from telethon.tl import functions, types
+
+        client = self._require_client()
+        entity = await self._entity(chat_id)
+        msg_id = self._reply_int(message_id)
+        if msg_id is None:
+            raise MessengerError
+        native_emoji = "❤" if emoji == "❤️" else emoji
+        if remove:
+            message = await client.get_messages(entity, ids=msg_id)
+            if message is None:
+                raise MessengerError
+            # Keep other chosen reactions in Telegram's required order.
+            chosen = sorted(
+                (item for item in getattr(message.reactions, "results", [])
+                 if item.chosen_order is not None),
+                key=lambda item: item.chosen_order,
+            )
+            reactions = [
+                item.reaction for item in chosen
+                if reaction_emoji(getattr(item.reaction, "emoticon", "")) != emoji
+            ]
+        else:
+            # Use a single quick reaction, compatible with non-Premium accounts.
+            reactions = [types.ReactionEmoji(emoticon=native_emoji)]
+        result = await client(
+            functions.messages.SendReactionRequest(
+                peer=entity, msg_id=msg_id, reaction=reactions,
+            )
+        )
+        for update in getattr(result, "updates", []):
+            if isinstance(update, types.UpdateMessageReactions) and update.msg_id == msg_id:
+                from telethon import utils
+
+                peers = {
+                    utils.get_peer_id(peer): peer
+                    for peer in [*result.users, *result.chats]
+                }
+                state = self._reaction_state(update.reactions, peers)
+                self._hub.emit_reactions(KEY, chat_id, msg_id, state or ReactionState())
+                return
+        refreshed = await client.get_messages(entity, ids=msg_id)
+        state = self._reaction_state(getattr(refreshed, "reactions", None))
+        self._hub.emit_reactions(KEY, chat_id, msg_id, state or ReactionState())
 
     async def async_send_media(
         self,
@@ -604,7 +827,9 @@ class TelegramUserModule(MessengerModule):
                     "last_out": bool(msg.out),
                     "last_ts": _iso(msg.date),
                 },
-                "message": self._message_dict(msg, chat_id, quoted),
+                "message": self._message(
+                    msg, chat_id, quoted, getattr(event, "_entities", None)
+                ).to_dict(),
             }
         )
 

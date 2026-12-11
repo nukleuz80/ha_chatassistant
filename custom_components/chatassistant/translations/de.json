@@ -318,10 +318,12 @@
           "messenger_whatsapp_enabled": "WhatsApp-Modul aktiv",
           "waha_url": "Adresse der WAHA-App",
           "waha_api_key": "API-Key der WAHA-App",
+          "waha_subscribe_presence": "Tipp-Anzeige und Präsenz von Kontakten abonnieren",
           "wa_logout": "WhatsApp abmelden (Kopplung aufheben)"
         },
         "data_description": {
-          "waha_url": "Lokale App: http://local-waha:3000"
+          "waha_url": "Lokale App: http://local-waha:3000",
+          "waha_subscribe_presence": "Ab Werk aus. WAHA fragt die Präsenz der zuletzt angezeigten Chats bei WhatsApp an. Dabei kann dein Konto als online angezeigt werden."
         }
       },
       "signal": {
@@ -437,6 +439,7 @@
           "summary_sensor_privacy": "Zusammenfassung im HA-Sensor verbergen",
           "anonymize_notifications": "Echo-Ansagen & Push-Nachrichten anonymisieren",
           "messenger_send_read_receipts": "Messenger-Lesebestätigungen senden",
+          "messenger_send_typing": "Messenger-Tipp-Anzeige senden",
           "messenger_archive_enabled": "Messenger-Chats in eigener SQLite-Datenbank archivieren",
           "archive_retention_days": "Nachrichtenarchiv aufbewahren",
           "clear_snapshots_now": "Alle gespeicherten Schnappschüsse jetzt löschen",
@@ -452,6 +455,7 @@
           "summary_sensor_privacy": "Verhindert, dass Anrufernamen und KI-Zusammenfassungen im HA-Sensor und den Attributen angezeigt werden.",
           "anonymize_notifications": "Lässt Anrufer- und Zielnamen in Echo-Durchsagen sowie Push-Mitteilungen weg, damit sie nicht bei Amazon, Apple oder Google landen.",
           "messenger_send_read_receipts": "Ab Werk aus. 🌍 Verlässt das Haus: Eingeschaltet erfährt der Absender, wann du seinen Chat geöffnet hast.",
+          "messenger_send_typing": "Ab Werk aus. 🌍 Verlässt das Haus: Eingeschaltet sehen Chatpartner, wenn du in der Karte eine Nachricht tippst. Der Entwurf bleibt lokal.",
           "messenger_archive_enabled": "Speichert ein-/ausgehende und angesehene Nachrichten lokal in .storage/chatassistant_archive.sqlite3 für unbegrenzten Verlauf & Suche.",
           "archive_retention_days": "0 = unbegrenzter Verlauf; >0 löscht archivierte Nachrichten nach Ablauf dieser Tage.",
           "clear_snapshots_now": "Löscht beim Speichern sofort alle gespeicherten Besucher-Schnappschüsse.",
@@ -729,6 +733,18 @@
     }
   },
   "exceptions": {
+    "messenger_reactions_unavailable": {
+      "message": "In diesem Chat sind Messenger-Reaktionen nicht verfügbar."
+    },
+    "messenger_reaction_unsupported": {
+      "message": "Dieses Emoji ist in der Schnellauswahl nicht verfügbar."
+    },
+    "messenger_reaction_failed": {
+      "message": "Die Reaktion konnte nicht aktualisiert werden."
+    },
+    "messenger_reaction_details_failed": {
+      "message": "Die Reaktionen konnten nicht geladen werden."
+    },
     "unknown_station": {
       "message": "Station {station_id} ist nicht verbunden."
     },

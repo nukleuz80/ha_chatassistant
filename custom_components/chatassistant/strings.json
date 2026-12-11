@@ -318,10 +318,12 @@
           "messenger_whatsapp_enabled": "WhatsApp module enabled",
           "waha_url": "WAHA app address",
           "waha_api_key": "WAHA app API key",
+          "waha_subscribe_presence": "Subscribe to contact typing and presence",
           "wa_logout": "Log out of WhatsApp (unlink)"
         },
         "data_description": {
-          "waha_url": "Local app: http://local-waha:3000"
+          "waha_url": "Local app: http://local-waha:3000",
+          "waha_subscribe_presence": "Off by default. WAHA requests presence for recently displayed chats from WhatsApp. This can show your account as online."
         }
       },
       "signal": {
@@ -437,6 +439,7 @@
           "summary_sensor_privacy": "Hide call summaries in HA sensor",
           "anonymize_notifications": "Anonymize Echo announcements & push notifications",
           "messenger_send_read_receipts": "Send messenger read receipts",
+          "messenger_send_typing": "Send messenger typing indicators",
           "messenger_archive_enabled": "Archive messenger chats in SQLite database",
           "archive_retention_days": "Keep archived messenger history for",
           "clear_snapshots_now": "Delete all saved snapshots now",
@@ -452,6 +455,7 @@
           "summary_sensor_privacy": "Keeps caller names and AI summaries out of Home Assistant sensor states/attributes.",
           "anonymize_notifications": "Leaves caller and target names out of Echo announcements and push notifications, so they do not end up at Amazon, Apple or Google.",
           "messenger_send_read_receipts": "Off by default. 🌍 Leaves your home: when on, the sender learns when you opened their chat.",
+          "messenger_send_typing": "Off by default. 🌍 Leaves your home: when enabled, contacts can see when you type a message in the card. The draft stays local.",
           "messenger_archive_enabled": "Stores incoming, outgoing, and viewed messenger messages locally in .storage/chatassistant_archive.sqlite3 for unlimited scrolling and search.",
           "archive_retention_days": "0 = unlimited history; >0 deletes archived messages older than that many days.",
           "clear_snapshots_now": "Deletes every saved visitor snapshot immediately when saving.",
@@ -729,6 +733,18 @@
     }
   },
   "exceptions": {
+    "messenger_reactions_unavailable": {
+      "message": "This conversation does not support messenger reactions."
+    },
+    "messenger_reaction_unsupported": {
+      "message": "This emoji is unavailable in the quick picker."
+    },
+    "messenger_reaction_failed": {
+      "message": "The reaction could not be updated."
+    },
+    "messenger_reaction_details_failed": {
+      "message": "The reactions could not be loaded."
+    },
     "unknown_station": {
       "message": "Station {station_id} is not connected."
     },
