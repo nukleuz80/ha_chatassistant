@@ -450,6 +450,21 @@ async function caCopy(root, text, what = caT('Text')) {
 // Same as CALL_RING_TIMEOUT in Home Assistant (const.py)
 const CA_ROOM_RING_TIMEOUT_MS = 45000;
 
+// Keep the wire prefix used by older cards and phone push replies.
+const CA_QUICK_REPLY_PREFIX = 'Schnellantwort: ';
+
+function caQuickReplyBody(text) {
+  const prefix = [CA_QUICK_REPLY_PREFIX, 'Quick reply: '].find((candidate) => text.startsWith(candidate));
+  return prefix ? text.slice(prefix.length) : null;
+}
+
+function caChatDisplayText({ text, mid }) {
+  // Standard chat messages have an ID, even if they start with the same words.
+  if (mid || typeof text !== 'string' || !text.startsWith('⚡ ')) return text;
+  const reply = caQuickReplyBody(text.slice('⚡ '.length));
+  return reply === null ? text : caT('⚡ Schnellantwort: {0}', reply);
+}
+
 function caRejectText(reason) {
   const texts = {
     declined: caT('Anruf abgelehnt.'),
@@ -458,10 +473,10 @@ function caRejectText(reason) {
     no_answer: caT('Niemand hat abgenommen.'),
   };
   if (texts[reason]) return texts[reason];
-  if (reason.startsWith('Schnellantwort: ') || reason.startsWith('Quick reply: ')) {
-    return caT('Schnellantwort: {0}', reason.slice(reason.indexOf(': ') + 2)).replace(': ', ':\n');
-  }
-  return reason ? caT('Anruf abgelehnt ({0}).', reason.slice(0, 80)) : caT('Anruf abgelehnt.');
+  if (!reason) return texts.declined;
+  const reply = caQuickReplyBody(reason);
+  if (reply !== null) return caT('Schnellantwort: {0}', reply).replace(': ', ':\n');
+  return caT('Anruf abgelehnt ({0}).', reason.slice(0, 80));
 }
 
 function caEscape(value) {
@@ -3640,6 +3655,10 @@ class TranscriptionEngine {
     return this._info;
   }
 
+  get engineName() {
+    return this._info?.engine_name || 'Home Assistant';
+  }
+
   _language() {
     const info = this._info || {};
     if (info.language) return info.language;
@@ -3687,7 +3706,7 @@ class TranscriptionEngine {
     this._haOnly = this._requireHa || wanted === 'ha';
     this._sweep = setInterval(() => this._expire(), 2000);
     if (mode === 'ha') {
-      this._setStatus('listening', caT('Untertitel: {0}', info.engine_name || 'Home Assistant'));
+      this._setStatus('listening', caT('Untertitel: {0}', this.engineName));
       await this._startHa(stream, runId);
     } else if (mode === 'browser') {
       this._setStatus('listening', caT('Untertitel: Browser-Spracherkennung'));
@@ -4457,6 +4476,7 @@ class ChatOverlay {
       listElement.innerHTML = `<div class="chat-empty">${caT('Noch keine Nachrichten. Schreib etwas oder schick ein Foto, Video oder eine Sprachnachricht.')}</div>`;
       return;
     }
+    const messagesById = new Map(this._messages.map((m) => [m.mid, m]));
     const pinMid = this.pinned();
     const pinMsg = pinMid ? this._messages.find((x) => x.mid === pinMid && !x.deleted) : null;
     const pinBar = pinMsg
@@ -4474,8 +4494,10 @@ class ChatOverlay {
         badge = '<span class="ca-msg-badge ca-badge-system"><ha-icon class="ca-i" icon="mdi:home-assistant"></ha-icon> System</span>';
       }
       const hasMenu = Boolean(this.onAction);
+      const quotedMessage = m.reply?.mid ? messagesById.get(m.reply.mid) : null;
+      const quoteAuthor = (quotedMessage && !quotedMessage.isMe && quotedMessage.senderName) || m.reply?.name || '';
       const quote = m.reply
-        ? `<div class="chat-quote"${m.reply.mid ? ` data-jump="${this._escape(m.reply.mid)}" role="button" tabindex="0" title="${caT('Zur Nachricht springen')}"` : ''}><b>${this._escape(m.reply.name || '')}</b><span>${this._escape(m.reply.text || '')}</span></div>`
+        ? `<div class="chat-quote"${m.reply.mid ? ` data-jump="${this._escape(m.reply.mid)}" role="button" tabindex="0" title="${caT('Zur Nachricht springen')}"` : ''}><b>${this._escape(quoteAuthor)}</b><span>${this._escape(caChatDisplayText(m.reply))}</span></div>`
         : '';
       return `
         <div class="chat-bubble ${m.isMe ? 'outgoing' : 'incoming'}${hasMenu ? ' can-react' : ''}" data-key="${m.key}"${m.mid ? ` data-mid="${this._escape(m.mid)}"` : ''}>
@@ -4487,7 +4509,7 @@ class ChatOverlay {
           </div>
           ${m.deleted ? `<div class="chat-text chat-deleted"><ha-icon class="ca-i" icon="mdi:cancel"></ha-icon> ${m.isMe ? caT('Du hast diese Nachricht gelöscht') : caT('Diese Nachricht wurde gelöscht')}</div>` : ''}
           ${quote}
-          ${m.text ? `<div class="chat-text">${this._escape(m.text)}</div>` : ''}
+          ${m.text ? `<div class="chat-text">${this._escape(caChatDisplayText(m))}</div>` : ''}
           ${caSafeImageSrc(m.image) ? `<img class="chat-img" src="${caSafeImageSrc(m.image)}" alt="${caT('Foto von {0} – antippen zum Vergrößern', this._escape(m.senderName))}" role="button" tabindex="0" />` : ''}
           ${m.media ? this._mediaHtml(m) : ''}
           ${m.failed ? `<div class="chat-failed">${caT('Nicht zugestellt')}</div>` : ''}
@@ -8692,7 +8714,7 @@ class ChatAssistantCard extends HTMLElement {
         return;
       }
       status.textContent = engine.mode === 'ha'
-        ? caT('Erkennung: {0}', engine.statusText.replace(/^Untertitel:\s*/, '') || 'Home Assistant')
+        ? caT('Erkennung: {0}', engine.engineName)
         : caT('Erkennung: Spracherkennung des Browsers');
       btn.innerHTML = `<ha-icon icon="mdi:stop"></ha-icon><span>${caT('Stopp')}</span>`;
       btn.classList.add('danger');
@@ -9100,12 +9122,14 @@ class ChatAssistantCard extends HTMLElement {
     if (!this._call) return;
     this._audioSynth.stop();
     const peerId = this._call.peerId;
+    const reason = `${CA_QUICK_REPLY_PREFIX}${text}`;
+    const chatText = `⚡ ${reason}`;
     if (this._call.is_room && this._roomClient) {
-      this._roomClient.sendSignal('CHAT', { text: caT('⚡ Schnellantwort: {0}', text), timestamp: Date.now() });
-      this._roomClient.sendSignal('REJECT', { reason: caT('Schnellantwort: {0}', text) });
+      this._roomClient.sendSignal('CHAT', { text: chatText, timestamp: Date.now() });
+      this._roomClient.sendSignal('REJECT', { reason });
     } else if (this._signaling) {
-      Promise.resolve(this._signaling.sendChatMessage(peerId, caT('⚡ Schnellantwort: {0}', text))).catch(() => {});
-      this._signaling.sendReject(peerId, caT('Schnellantwort: {0}', text)).catch(() => {});
+      Promise.resolve(this._signaling.sendChatMessage(peerId, chatText)).catch(() => {});
+      this._signaling.sendReject(peerId, reason).catch(() => {});
     }
     this._addCallHistory(
       this._call.peerName,
@@ -10631,7 +10655,7 @@ class ChatAssistantCard extends HTMLElement {
     // Id for reactions and whether it was typed or dictated (v2.50.0)
     const meta = { mid: caChatMid(), via: extra.fwd ? undefined : (extra.via || (text ? (this._chatDictated ? 'voice' : 'typed') : undefined)) };
     if (extra.fwd) meta.fwd = true;
-    else if (this._chatReply) meta.reply = this._chatReply;
+    else if (this._chatReply) meta.reply = this._chatReply.quote;
     this._clearChatReply();
     const secure = Boolean(target.direct || !this._isConference);
     const message = this._chat.addMessage('Ich', text, imageBase64, true, 'intercom', null, target.id, { ...meta, secure });
@@ -10675,7 +10699,7 @@ class ChatAssistantCard extends HTMLElement {
     const name = blob.name || (voice ? caT('sprachnachricht') : kind);
     const meta = { mid: caChatMid(), ...(voice && !fwd ? { via: 'voice' } : {}) };
     if (fwd) meta.fwd = true;
-    else if (this._chatReply) meta.reply = this._chatReply;
+    else if (this._chatReply) meta.reply = this._chatReply.quote;
     this._clearChatReply();
     const message = this._chat.addMessage('Ich', null, null, true, 'intercom', {
       kind, mime, name, size: blob.size, duration, src: URL.createObjectURL(blob),
@@ -10855,7 +10879,7 @@ class ChatAssistantCard extends HTMLElement {
       if (message && contentKey) message.contentKey = contentKey;
       if (event.media && message) this._resolveChatMedia(message);
       this._updateChatList();
-      this._noteIncomingChat(threadId, senderName, text);
+      this._noteIncomingChat(threadId, senderName, caChatDisplayText(message));
     } catch (err) {
       console.warn('[ChatAssistant] Encrypted chat could not be opened:', err);
       caToast(this.shadowRoot, caT('Eine verschlüsselte Nachricht konnte nicht geöffnet werden.'), 'error', 7000);
@@ -10959,9 +10983,10 @@ class ChatAssistantCard extends HTMLElement {
     if (this._chatEdit) {
       return `<ha-icon class="ca-i" icon="mdi:pencil"></ha-icon><div class="chat-reply-text"><b>${caT('Nachricht bearbeiten')}</b><span>${this._escape(this._chatEdit.text)}</span></div><button type="button" data-reply-cancel title="${caT('Bearbeiten abbrechen')}" aria-label="${caT('Bearbeiten abbrechen')}"><ha-icon icon="mdi:close"></ha-icon></button>`;
     }
-    const r = this._chatReply;
-    if (!r) return '';
-    return `<ha-icon class="ca-i" icon="mdi:reply"></ha-icon><div class="chat-reply-text"><b>${this._escape(r.name)}</b><span>${this._escape(r.text)}</span></div><button type="button" data-reply-cancel title="${caT('Antwort abbrechen')}" aria-label="${caT('Antwort abbrechen')}"><ha-icon icon="mdi:close"></ha-icon></button>`;
+    if (!this._chatReply) return '';
+    const { quote, isMe } = this._chatReply;
+    const author = isMe ? caT('Du') : quote.name || caT('Partner');
+    return `<ha-icon class="ca-i" icon="mdi:reply"></ha-icon><div class="chat-reply-text"><b>${this._escape(author)}</b><span>${this._escape(caChatDisplayText(quote))}</span></div><button type="button" data-reply-cancel title="${caT('Antwort abbrechen')}" aria-label="${caT('Antwort abbrechen')}"><ha-icon icon="mdi:close"></ha-icon></button>`;
   }
 
   _renderReplyBar() {
@@ -11323,7 +11348,14 @@ class ChatAssistantCard extends HTMLElement {
       return;
     }
     if (act === 'reply') {
-      this._chatReply = { mid: m.mid || null, name: m.isMe ? caT('Du') : (m.senderName || caT('Partner')), text: caMessagePreview(m) };
+      this._chatReply = {
+        quote: {
+          mid: m.mid || null,
+          name: m.isMe ? this._shownName() : m.senderName || '',
+          text: caMessagePreview(m),
+        },
+        isMe: m.isMe,
+      };
       this._renderReplyBar();
       const input = this._uiRoot() && this._uiRoot().getElementById('chatInput');
       if (input) input.focus({ preventScroll: true });
@@ -11346,7 +11378,7 @@ class ChatAssistantCard extends HTMLElement {
         caT('Verschlüsselung: {0}', m.secure ? caT('Ende-zu-Ende (nur ihr beide könnt sie lesen)') : caT('über Home Assistant (Hauskonferenz)')),
         caT('Status: {0}', m.failed ? caT('Nicht zugestellt') : (m.isMe ? caT('Abgeschickt') : caT('Erhalten'))),
       ];
-      if (m.reply) lines.push(caT('Antwort auf: {0}: {1}', m.reply.name, m.reply.text));
+      if (m.reply) lines.push(caT('Antwort auf: {0}: {1}', m.reply.name, caChatDisplayText(m.reply)));
       const reacts = Object.entries(m.reactions || {});
       if (reacts.length) lines.push(caT('Reaktionen: {0}', reacts.map(([who, e]) => `${e} ${who === 'me' ? caT('du') : who}`).join(', ')));
       caDialog(root, { title: caT('Nachricht'), pre: lines.join('\n'), confirmText: caT('Schließen'), cancelText: '' });

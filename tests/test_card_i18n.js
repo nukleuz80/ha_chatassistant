@@ -2,6 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
+const { webcrypto } = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -19,27 +20,27 @@ function keys() {
   return new Set(vm.runInNewContext(`[${literals.join(', ')}]`));
 }
 
-function declaration(signature) {
-  const start = source.indexOf(signature);
-  const end = source.indexOf('\n}\n', start) + 2;
-  assert.ok(start >= 0 && end > start, signature);
-  return source.slice(start, end);
+const cardScript = new vm.Script(`${source}
+  Object.assign(this, { ChatAssistantCard, ChatOverlay, ConsentDialog, TranscriptionEngine });
+`);
+
+function loadTranslations(language = 'de-DE', globals = {}) {
+  const context = {
+    localStorage: { getItem: () => null },
+    navigator: { language },
+    customElements: { get: () => true },
+    HTMLElement: class {},
+    crypto: webcrypto,
+    ...globals,
+  };
+  cardScript.runInNewContext(context);
+  return context;
 }
 
-function loadTranslations() {
-  const context = { localStorage: { getItem: () => null }, navigator: { language: 'de-DE' } };
-  const helperStart = source.indexOf('let caLangCode');
-  const helperEnd = source.indexOf('// Building an Intl.DateTimeFormat', helperStart);
-  vm.runInNewContext(`
-    ${source.slice(helperStart, helperEnd)}
-    ${tableSource}
-    ${source.match(/^const CA_ESCAPE_MAP = .*;$/m)[0]}
-    ${declaration('function caEscape(')}
-    ${declaration('function caRejectText(')}
-    ${declaration('class ConsentDialog {')}
-    Object.assign(this, { caT, caSetLang, caRejectText, ConsentDialog });
-  `, context);
-  return context;
+function renderChat(chat) {
+  const list = { querySelectorAll: () => [], addEventListener() {} };
+  chat.renderMessages(list);
+  return list.innerHTML;
 }
 
 const placeholders = (s) => (s.match(/\{\d+\}/g) || []).sort().join(',');
@@ -82,4 +83,145 @@ test('incoming call names are escaped and quick replies follow the card language
     'We’re unavailable right now. Please try again later.',
   ]);
   assert.equal(caRejectText('Schnellantwort: Hallo: zusammen'), 'Quick reply:\nHallo: zusammen');
+});
+
+test('quick replies travel in the compatible format and render in the recipient language', async () => {
+  const reply = 'Bin gleich da. <5 min & anrufen: ja';
+  const chatText = `⚡ Schnellantwort: ${reply}`;
+  const reason = `Schnellantwort: ${reply}`;
+  for (const [from, to, room] of [['de', 'en', false], ['en', 'de', true]]) {
+    const sender = loadTranslations(from);
+    const recipient = loadTranslations(to);
+    const sent = {};
+    const peerId = room ? 'room_partner' : 'station_a';
+    sender.ChatAssistantCard.prototype._sendQuickReply.call({
+      _call: { peerId, is_room: room },
+      _audioSynth: { stop() {} },
+      _signaling: {
+        sendChatMessage(id, text) { assert.equal(id, peerId); sent.text = text; },
+        async sendReject(id, value) { assert.equal(id, peerId); sent.reason = value; },
+      },
+      _roomClient: {
+        sendSignal(type, payload) { sent[type] = payload; },
+      },
+      _addCallHistory() {},
+      _terminateCall() {},
+    }, reply);
+
+    assert.equal(room ? sent.CHAT.text : sent.text, chatText);
+    assert.equal(room ? sent.REJECT.reason : sent.reason, reason);
+    const chat = new recipient.ChatOverlay();
+    chat.activate(peerId);
+    const previews = [];
+    const card = {
+      _stations: [],
+      _chat: chat,
+      _setChatActivity() {},
+      _updateChatList() {},
+      _noteIncomingChat(_id, _name, text) { previews.push(text); },
+    };
+    const receive = (text, meta) => recipient.ChatAssistantCard.prototype._receiveChatMessage.call(
+      card, { sender_id: peerId, sender_name: 'Station A', text, meta },
+    );
+
+    await receive(room ? sent.CHAT.text : sent.text);
+    await receive('⚡ Schnellantwort: Push vom Handy');
+    await receive('⚡ Quick reply: Older English card');
+    await receive('⚡ Schnellantwort: Ordinary text', { mid: 'normal123' });
+    const label = to === 'en' ? 'Quick reply' : 'Schnellantwort';
+    assert.deepEqual(previews, [
+      `⚡ ${label}: ${reply}`,
+      `⚡ ${label}: Push vom Handy`,
+      `⚡ ${label}: Older English card`,
+      '⚡ Schnellantwort: Ordinary text',
+    ]);
+    const rendered = [...renderChat(chat).matchAll(/<div class="chat-text">([^<]+)<\/div>/g)];
+    assert.deepEqual(rendered.map(([, text]) => text), previews.map(recipient.caEscape));
+    assert.equal(chat._messages[0].text, chatText);
+    assert.equal(recipient.caRejectText(reason), `${label}:\n${reply}`);
+  }
+});
+
+test('a reply to an own message shows You locally and transmits the station name', async () => {
+  const english = loadTranslations('en');
+  const german = loadTranslations('de');
+  const sender = english.ChatAssistantCard.prototype;
+  const chat = new english.ChatOverlay();
+  const original = chat.addMessage('Ich', 'First line', null, true, 'intercom', null, 'station_b', { mid: 'original123' });
+  let delivered;
+  const card = {
+    _chat: chat,
+    _stationName: 'Station A',
+    _myLabel: 'Station A (Test)',
+    _shownName: sender._shownName,
+    _escape: english.caEscape,
+    _uiRoot: () => null,
+    _renderReplyBar() {},
+    _chatTarget: () => ({ id: 'station_b', direct: true }),
+    _clearChatReply() { this._chatReply = null; },
+    _updateChatList() {},
+    _deliverChatPayload(payload) { delivered = payload; },
+  };
+  await sender._chatMessageAction.call(card, 'reply', original);
+  assert.match(sender._replyBarInner.call(card), /<b>You<\/b><span>First line<\/span>/);
+  sender._sendChatMessage.call(card, 'Follow-up');
+  assert.deepEqual({ ...delivered.reply }, { mid: 'original123', name: 'Station A (Test)', text: 'First line' });
+
+  const received = new german.ChatOverlay();
+  received.activate('station_a');
+  const receiver = {
+    _chat: received,
+    _setChatActivity() {},
+    _updateChatList() {},
+    _noteIncomingChat() {},
+  };
+  const receive = (text, meta) => german.ChatAssistantCard.prototype._receiveChatMessage.call(
+    receiver, { sender_id: 'station_a', sender_name: 'Station A (Test)', text, meta, direct: true },
+  );
+  // The actual author is available from the payload even if the original is absent.
+  await receive(delivered.text, delivered);
+  assert.match(renderChat(received), /<b>Station A \(Test\)<\/b><span>First line<\/span>/);
+  // A legacy self-label can be resolved when the original is available.
+  await receive('First line', { mid: 'original123' });
+  await receive('Old follow-up', { reply: { ...delivered.reply, name: 'You' } });
+  assert.doesNotMatch(renderChat(received), /<b>You<\/b>/);
+});
+
+test('transcription test dialog shows the raw recognition service name', async () => {
+  const button = { dataset: { act: 'mic' }, classList: { add() {} } };
+  const elements = new Map([
+    ['[data-act="mic"]', button],
+    ['.ca-txt-status', {}],
+    ['.ca-txt-people', {}],
+    ['.ca-txt-lines', {}],
+    ['.ca-txt-input', { focus() {} }],
+    ['[data-act="save"]', {}],
+  ]);
+  let click;
+  const dialog = {
+    querySelector: (selector) => elements.get(selector),
+    addEventListener(event, handler) { if (event === 'click') click = handler; },
+  };
+  const { ChatAssistantCard, TranscriptionEngine } = loadTranslations('en', {
+    document: { createElement: () => dialog },
+    window: { AudioContext: class { state = 'running'; } },
+    navigator: {
+      language: 'en',
+      mediaDevices: { getUserMedia: async () => ({ getAudioTracks: () => [{}] }) },
+    },
+    setInterval: () => 1,
+  });
+  TranscriptionEngine.prototype._startHa = async () => {};
+  const root = { querySelector: () => ({}), appendChild() {} };
+  const hass = {
+    connection: {
+      sendMessagePromise: async () => ({ available: true, engine_name: 'Local speech engine' }),
+    },
+  };
+  await ChatAssistantCard.prototype._openTxTest.call({
+    shadowRoot: root, _hass: hass, _config: { transcription: 'ha' },
+  });
+  await click({ target: { closest: (selector) => selector === '[data-act]' ? button : null } });
+  await new Promise(setImmediate);
+  assert.equal(elements.get('.ca-txt-status').textContent, 'Recognition: Local speech engine');
 });

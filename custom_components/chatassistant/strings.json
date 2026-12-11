@@ -375,7 +375,7 @@
       },
       "announce": {
         "title": "Announcements & names",
-        "description": "When a call comes in, ChatAssistant can say who is calling on selected Echo devices (through the Alexa Media Player integration).\n\nPlaceholders in the text: **{anrufer}** (caller, e.g. \"Windows-PC (Alex)\"), **{ziel}** (the device called or all stations), **{art}** (voice or video call).",
+        "description": "When a call comes in, ChatAssistant can say who is calling on selected Echo devices (through the Alexa Media Player integration).\n\nPlaceholders in the text: **{anrufer}** (caller, e.g. \"Windows-PC (Alex)\"), **{ziel}** (the device called or `alle` when calling all stations), **{art}** (`Anruf` for voice or `Videoanruf` for video).",
         "data": {
           "show_user_name": "Show the user name next to the device name",
           "announce_echos": "Echo devices for announcements",
@@ -387,7 +387,7 @@
         "data_description": {
           "show_user_name": "Shows e.g. \"Windows-PC (Alex)\" in the station list, on calls, in the chat and in transcripts. The name is the logged-in Home Assistant user.",
           "announce_echos": "Empty = no announcements. Announced while ringing; answering or declining earlier interrupts nothing. 🌍 Leaves your home: the announcement text with the caller's name goes to Amazon.",
-          "announce_text": "Example: {art} from {anrufer} for {ziel}",
+          "announce_text": "Built-in German template: `{art} von {anrufer} für {ziel}`",
           "announce_conference_text": "Said when someone starts the house conference as the first one.",
           "announce_quiet_from": "No announcements in this window. Empty = no quiet time.",
           "announce_quiet_to": "May run past midnight, e.g. 22:00 to 07:00."

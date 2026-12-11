@@ -8,6 +8,8 @@ from typing import Any
 import pytest
 import yaml
 
+from custom_components.chatassistant.const import DEFAULT_ANNOUNCE_TEXT
+
 _INTEGRATION = Path(__file__).resolve().parents[2] / "custom_components" / "chatassistant"
 _CATALOGS = ("strings.json", "translations/en.json", "translations/de.json")
 _PLACEHOLDER = re.compile(r"\{(\w+)\}")
@@ -71,3 +73,13 @@ def test_service_translations(catalogs: dict[str, dict[str, Any]]) -> None:
                     assert set(catalog["selector"][key]["options"]) == set(
                         select["options"]
                     ), f"{name}: selector.{key}.options"
+
+
+def test_english_echo_help_describes_builtin_values(
+    catalogs: dict[str, dict[str, Any]],
+) -> None:
+    for name in _CATALOGS[:2]:
+        announce = catalogs[name]["options"]["step"]["announce"]
+        for value in ("Anruf", "Videoanruf", "alle"):
+            assert f"`{value}`" in announce["description"], name
+        assert DEFAULT_ANNOUNCE_TEXT in announce["data_description"]["announce_text"]
