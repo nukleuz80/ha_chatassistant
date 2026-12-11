@@ -250,7 +250,8 @@ class DiscordModule(MessengerModule):
 
     key = KEY
     name = "Discord"
-    capabilities = frozenset({"media_send"})
+    # Discord sends the card's recordings as audio attachments.
+    capabilities = frozenset({"media_send", "voice_send"})
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, session: dict[str, Any]) -> None:
         """Initialize the module."""

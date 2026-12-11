@@ -40,7 +40,7 @@ NOW = 1764680000
 @pytest.mark.parametrize(
     ("module", "expected"),
     [
-        (DiscordModule, {"media_send"}),
+        (DiscordModule, {"media_send", "voice_send"}),
         (MatrixModule, {"media_send", "read_receipts", "voice_send"}),
         (SignalModule, {"media_send", "read_receipts", "voice_send"}),
         (TelegramUserModule, {"media_send", "read_receipts", "voice_send"}),

@@ -5,8 +5,9 @@ const darkMode = params.get('theme') === 'dark';
 document.documentElement.classList.toggle('dark', darkMode);
 
 const messengers = params.has('messengers') ? [
-  { key: 'discord', name: 'Discord', status: 'connected', capabilities: ['media_send'] },
-  { key: 'telegram', name: 'Telegram', status: 'connected', capabilities: ['media_send', 'read_receipts', 'voice_send'] },
+  { key: 'discord', name: 'Discord', status: 'connected', capabilities: ['media_send', 'voice_send'] },
+  { key: 'text_only', name: 'Textchat', status: 'connected', capabilities: [] },
+  { key: 'telegram', name: 'Telegram', status: 'connected' },
 ] : [];
 
 customElements.define('ha-icon', class extends HTMLElement {
