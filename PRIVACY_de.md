@@ -86,6 +86,7 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
 | **Gesprächsprotokolle** | `/config/chatassistant/transcripts/` + `.storage/chatassistant.transcript_index` | Max. 200 Dateien | Nur beteiligte Stationen / Admins |
 | **Sprachnachrichten-Abschriften** | `.storage/chatassistant.transcripts` | Max. 3.000 Einträge (Cache) | Nur Admins (Messenger-Reiter) |
 | **Verschlüsselte Chatmedien** | `/config/chatassistant/call_media/` | Nur Ciphertext; automatische Löschung nach **24 Stunden** | Nur angemeldete Benutzer mit unerratbarer ID; Klartext erst nach Browser-Entschlüsselung |
+| **Direkt-Chat-Verlauf (optional)** | `.storage/chatassistant.direct_chats` | Max. 200 Nachrichten pro Thread; geschützt via `privacy_key` (oder reiner Browser-E2EE-Ciphertext nach beidseitigem Einverständnis) | Nur eigener HA-Benutzer; pro Thread oder in den Datenschutz-Optionen löschbar |
 | **Anrufbuch** | `.storage/chatassistant.call_log` | Max. 10.000 Einträge; konfigurierbare Aufbewahrungsfrist | Konfigurierbar (`own` / `all`); Löschung durch Admin |
 | **Messenger-Verlauf / Sessions** | `.storage/chatassistant.telegram_session`, `.matrix_session`, `.discord_session`, `.signal_history`, `.scheduled` | Signal-Cache max. 500 Nachrichten / 300 Chats | Ausschließlich Home-Assistant-Administratoren |
 | **Lautlos-Status** | `.storage/chatassistant.quiet` | Stationen ohne Aktivität > 30 Tage werden vergessen | Haushalt |

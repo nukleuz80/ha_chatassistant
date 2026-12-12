@@ -32,6 +32,10 @@ CHATASSISTANT_EVENTS = frozenset(
         "chatassistant_door_unlock_requested",
         "chatassistant_doorbell_event",
         "chatassistant_phone_event",
+        "xplora_watch_sos",
+        "xplora_watch_call",
+        "xplora_watch_low_power",
+        "xplora_watch_power",
     }
 )
 CHATASSISTANT_SERVICES = frozenset(
@@ -46,6 +50,13 @@ CHATASSISTANT_SERVICES = frozenset(
     }
 )
 
+
+_XPLORA_STARTER_EVENTS = {
+    "xplora_sos": ("xplora_watch_sos", {}),
+    "xplora_missed_call": ("xplora_watch_call", {"missed": True}),
+    "xplora_low_power": ("xplora_watch_low_power", {}),
+    "xplora_power_off": ("xplora_watch_power", {"state": "off"}),
+}
 
 STARTERS: tuple[dict[str, Any], ...] = (
     {
@@ -112,6 +123,34 @@ STARTERS: tuple[dict[str, Any], ...] = (
         "group": "doorbell",
     },
     {
+        "id": "xplora_sos",
+        "name": "Xplora-SOS",
+        "description": "Reagiert auf einen SOS-Alarm der Uhr.",
+        "icon": "mdi:alarm-light-outline",
+        "group": "xplora",
+    },
+    {
+        "id": "xplora_missed_call",
+        "name": "Xplora-Anruf verpasst",
+        "description": "Reagiert auf einen verpassten Anruf der Uhr.",
+        "icon": "mdi:phone-missed-outline",
+        "group": "xplora",
+    },
+    {
+        "id": "xplora_low_power",
+        "name": "Xplora-Akku schwach",
+        "description": "Reagiert auf die Akkuwarnung von Xplora.",
+        "icon": "mdi:battery-alert-variant-outline",
+        "group": "xplora",
+    },
+    {
+        "id": "xplora_power_off",
+        "name": "Xplora-Uhr ausgeschaltet",
+        "description": "Reagiert, wenn die Uhr das Ausschalten meldet.",
+        "icon": "mdi:power",
+        "group": "xplora",
+    },
+    {
         "id": "blank",
         "name": "Leere ChatAssistant-Automation",
         "description": "Öffnet eine leere native Automation im ChatAssistant-Kontext.",
@@ -170,6 +209,8 @@ def detect_signatures(
 
 def _group_for_matches(matches: set[str]) -> str:
     """Choose the UI group for exact ChatAssistant references."""
+    if any(item.startswith("xplora_watch_") for item in matches):
+        return "xplora"
     if any("phone" in item for item in matches):
         return "phone"
     if any(
@@ -301,14 +342,19 @@ def automation_context(hass: HomeAssistant) -> dict[str, Any]:
         ]
     return {
         "automations": result,
-        "starters": [dict(item) for item in STARTERS],
+        "starters": [
+            dict(item)
+            for item in STARTERS
+            if item["group"] != "xplora"
+            or hass.services.has_service("xplora_watch", "refresh_notifications")
+        ],
         "doorbell_profiles": profiles,
         "label_id": label_id,
         "category_id": category_id,
     }
 
 
-def _event_trigger(event_type: str, **event_data: str) -> dict[str, Any]:
+def _event_trigger(event_type: str, **event_data: str | bool) -> dict[str, Any]:
     """Build one native Home Assistant event trigger."""
     trigger: dict[str, Any] = {"trigger": "event", "event_type": event_type}
     if event_data:
@@ -362,6 +408,9 @@ def starter_config(
         triggers = [_event_trigger("chatassistant_doorbell_event", **event_data)]
     elif starter_id == "door_unlock":
         triggers = [_event_trigger("chatassistant_door_unlock_requested")]
+    elif starter_id in _XPLORA_STARTER_EVENTS:
+        event_type, event_data = _XPLORA_STARTER_EVENTS[starter_id]
+        triggers = [_event_trigger(event_type, **event_data)]
     else:
         triggers = []
 

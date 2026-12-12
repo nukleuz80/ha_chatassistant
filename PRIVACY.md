@@ -74,6 +74,7 @@ Depending on configuration, the following external services may be involved:
 | **Call Transcripts** | `/config/chatassistant/transcripts/` + `.storage/chatassistant.transcript_index` | Max. 200 files | Participating stations / admins |
 | **Voice Message Transcripts** | `.storage/chatassistant.transcripts` | Max. 3,000 cached entries | Admins only (messenger tab) |
 | **Encrypted Chat Media** | `/config/chatassistant/call_media/` | Ciphertext only; auto-deleted after **24 hours** | Authenticated users via unguessable ID; plaintext only after browser-side decryption |
+| **Direct Chat History (optional)** | `.storage/chatassistant.direct_chats` | Max. 200 messages per thread; protected via `privacy_key` (or browser-only E2EE ciphertext after mutual consent) | Owning HA user only; clearable per thread or in Privacy options |
 | **Call Log** | `.storage/chatassistant.call_log` | Max. 10,000 records; configurable retention days | Configurable (`own` / `all`); admin clear |
 | **Messenger Sessions & History** | `.storage/chatassistant.telegram_session`, `.matrix_session`, `.discord_session`, `.signal_history`, `.scheduled` | Signal cache max. 500 messages / 300 chats | Home Assistant admins only |
 | **Quiet Mode** | `.storage/chatassistant.quiet` | Inactive stations pruned after 30 days | Household |

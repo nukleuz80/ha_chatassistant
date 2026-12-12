@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.9-beta.10] - 2026-12-12
+
+### Optional Direct Chat History on Home Assistant & Mutual-Consent E2EE
+- **Home-Assistant-only storage:** Direct chat histories are now optionally stored exclusively on your Home Assistant instance (`.storage/chatassistant.direct_chats`, max. 200 messages per thread) – never in the browser – so messages survive restarts and stay available across your own devices.
+- **Privacy options:** Configurable under *Configure → Privacy* (`direct_chat_history` enabled by default; `direct_chat_e2ee_default` disabled by default so chats start without strict history encryption), plus immediate clear action.
+- **Mutual-consent strict E2EE:** Use the lock icon (`🔒`) in the direct chat header to request strict end-to-end encryption. Only after both sides consent does Home Assistant store browser-encrypted ciphertext exclusively.
+
+---
+
 ## [2.65.8] - 2026-12-11
 
 ### Matrix chat pictures
