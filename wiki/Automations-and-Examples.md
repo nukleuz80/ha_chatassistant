@@ -22,6 +22,36 @@ Newly created rules receive the `ChatAssistant` label and category. Existing rul
 can be marked from the list. Removing the mark does not delete or modify the
 automation itself.
 
+## Xplora watch triggers
+
+With **HA Xplora Watch** installed, **ChatAssistant → Automations → Start a new automation** offers four starters. Open a starter and add conditions and actions in the Home Assistant editor.
+
+| Starter | Event | Filter |
+| --- | --- | --- |
+| Xplora SOS | `xplora_watch_sos` | |
+| Missed Xplora call | `xplora_watch_call` | `missed: true` |
+| Xplora battery low | `xplora_watch_low_power` | |
+| Xplora watch powered off | `xplora_watch_power` | `state: "off"` |
+
+Enable the corresponding notification category in **HA Xplora Watch**. The integration checks the notification feed on its configured schedule or through `xplora_watch.refresh_notifications`. The first check establishes a baseline. Automations respond to newly detected events on subsequent checks. Timing depends on how often the feed is checked. [Xplora documentation](https://github.com/distante/ha-xplora-watch/blob/main/docs/services.md#notifications)
+
+If you have multiple watches, add your Home Assistant device ID as `device_id` in the event filter to target one watch. This example creates a Home Assistant notification for a missed call.
+
+```yaml
+alias: Missed Xplora call
+mode: single
+triggers:
+  - trigger: event
+    event_type: xplora_watch_call
+    event_data:
+      missed: true
+actions:
+  - action: persistent_notification.create
+    data:
+      title: Xplora
+      message: The Xplora watch reported a missed call.
+```
+
 ## Doorbell Event Starter
 
 ```yaml

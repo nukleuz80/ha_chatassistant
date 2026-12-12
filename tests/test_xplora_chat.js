@@ -10,6 +10,43 @@ const threadList = [
   { entity_id: second, name: 'Second watch', status: 'ready' },
 ];
 
+test('loads cloud phrases and sends a quick text without clearing the draft', async () => {
+  const calls = [];
+  const controller = chat((action, data) => {
+    calls.push({ action, ...data });
+    if (action === 'threads') return { threads: [{ ...threadList[0], chat_actions: true }] };
+    if (action === 'phrases') return { phrases: ['Kurzer Test'] };
+    if (action === 'send') return { submitted: true };
+    return { messages: [] };
+  });
+  await controller.open(first);
+  assert.deepEqual(controller.room.phrases, ['Kurzer Test']);
+  controller.setDraft('Keep this draft');
+  await controller.send('Kurzer Test');
+  assert.equal(controller.room.draft, 'Keep this draft');
+  assert.deepEqual(calls.find((item) => item.action === 'send'), {
+    action: 'send', entity_id: first, text: 'Kurzer Test',
+  });
+});
+
+test('attaches media only to the watch selected when the file was prepared', async () => {
+  const sent = [];
+  const controller = chat((action, data) => {
+    if (action === 'threads') return { threads: threadList.map((thread) => ({ ...thread, chat_actions: true })) };
+    if (action === 'phrases') return { phrases: [] };
+    if (action === 'send_media') {
+      sent.push(data);
+      return { submitted: true };
+    }
+    return { messages: [] };
+  });
+  await controller.open(first);
+  await controller.select(second);
+  assert.equal(await controller.sendMedia(first, 'image/jpeg', 'AAA='), false);
+  assert.equal(await controller.sendMedia(second, 'image/jpeg', 'AAA='), true);
+  assert.deepEqual(sent, [{ entity_id: second, mime_type: 'image/jpeg', content_base64: 'AAA=' }]);
+});
+
 function message(id, text, { timestamp = now, outgoing = false } = {}) {
   return { id, text, timestamp_ms: timestamp, outgoing };
 }

@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.65.8
+ * Version: 2.65.9-beta.6
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -10,7 +10,7 @@ const CA_ICON_URL = '/chatassistant_card/icon.svg';
 const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.65.8';
+const CA_VERSION = '2.65.9-beta.6';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -353,6 +353,7 @@ const CA_AUTOMATION_GROUPS = caTable({
   phone: { label: caK('Festnetz'), icon: 'mdi:phone-classic' },
   doorbell: { label: caK('Türklingel & Tür'), icon: 'mdi:doorbell-video' },
   ai: { label: caK('KI & Protokolle'), icon: 'mdi:text-box-search-outline' },
+  xplora: { label: 'Xplora', icon: 'mdi:watch' },
   other: { label: caK('Weitere ChatAssistant-Regeln'), icon: 'mdi:robot-outline' },
 });
 const CA_AUTOMATION_STARTERS = caTable([
@@ -365,6 +366,10 @@ const CA_AUTOMATION_STARTERS = caTable([
   { id: 'transcript_saved', name: caK('Gesprächsprotokoll gespeichert'), description: caK('Startet nach dem sicheren Speichern eines Protokolls.'), icon: 'mdi:file-document-check-outline' },
   { id: 'doorbell_ring', name: caK('ChatAssistant-Türklingel klingelt'), description: caK('Reagiert auf jedes konfigurierte Türklingelprofil oder ein Profil.'), icon: 'mdi:doorbell-video' },
   { id: 'door_unlock', name: caK('Telegram-Türöffnung angefordert'), description: caK('Reagiert auf den bereits absendergeprüften /ca_door-Impuls.'), icon: 'mdi:door-open' },
+  { id: 'xplora_sos', name: caK('Xplora-SOS'), description: caK('Reagiert auf einen SOS-Alarm der Uhr.'), icon: 'mdi:alarm-light-outline', group: 'xplora' },
+  { id: 'xplora_missed_call', name: caK('Xplora-Anruf verpasst'), description: caK('Reagiert auf einen verpassten Anruf der Uhr.'), icon: 'mdi:phone-missed-outline', group: 'xplora' },
+  { id: 'xplora_low_power', name: caK('Xplora-Akku schwach'), description: caK('Reagiert auf die Akkuwarnung von Xplora.'), icon: 'mdi:battery-alert-variant-outline', group: 'xplora' },
+  { id: 'xplora_power_off', name: caK('Xplora-Uhr ausgeschaltet'), description: caK('Reagiert, wenn die Uhr das Ausschalten meldet.'), icon: 'mdi:power', group: 'xplora' },
   { id: 'blank', name: caK('Leere ChatAssistant-Automation'), description: caK('Öffnet eine leere native Automation im ChatAssistant-Kontext.'), icon: 'mdi:robot-outline' },
 ]);
 // Room codes are the only secret of a room: ~59 random bits from the
@@ -14088,7 +14093,7 @@ class ChatAssistantCard extends HTMLElement {
     });
   }
 
-  async _phoneDial(number) {
+  async _phoneDial(number, line = this._phoneSelectedLine()) {
     if (!this._phone) return;
     const clean = caPhoneNumber(number);
     if (!CA_PHONE_NUMBER_RE.test(clean)) {
@@ -14102,7 +14107,6 @@ class ChatAssistantCard extends HTMLElement {
     if (!this._isDockExpanded && !this._isEngine() && !this._isPreviewMode() && this._rt) {
       this._rt.captureConfig(this._config, true);
     }
-    const line = this._phoneSelectedLine();
     try {
       await this._hass.callWS({ type: 'chatassistant/phone/dialing', station_id: this._stationId, number: clean, line });
     } catch (_err) { /* the call log just lacks the station */ }
@@ -14113,6 +14117,18 @@ class ChatAssistantCard extends HTMLElement {
       const text = { offline: caT('Das Telefon ist gerade nicht verbunden.'), busy: caT('Es läuft schon ein Telefonat.') }[err.message] || caT('Wählen ging nicht.');
       caToast(this.shadowRoot, text, 'error');
     }
+  }
+
+  _xploraPhoneLines() {
+    // The existing telephone module uses shared trunks. A watch chat share does not grant those lines.
+    if (!this._hass?.user?.is_admin || !this._phoneEnabled()) return [];
+    const config = this._phone.config;
+    const ready = Boolean(this._phone.registered && config.connected);
+    const lines = this._phoneLines();
+    return lines.length ? lines.map((line) => ({
+      id: line.id, label: line.label || this._phoneLineLabel(line.id),
+      ready: ready && line.registered === true,
+    })) : [{ id: '', label: caT('Telefon'), ready: ready && config.registered === true }];
   }
 
   _phoneRecent() {
@@ -14610,8 +14626,36 @@ class ChatAssistantCard extends HTMLElement {
         return this._hass.callWS(command);
       },
       preferredEntityId: safeGetStorage(storageKey, ''),
+      getHass: () => this._hass,
+      getCallLines: () => this._xploraPhoneLines(),
+      dialWatch: (number, line) => {
+        if (this._hass?.user?.id !== owner || this._hass.connection !== connection) return;
+        if (this._xploraPhoneLines().some((option) => option.id === line && option.ready)) {
+          void this._phoneDial(number, line);
+        } else {
+          caToast(this.shadowRoot, caT('Das Telefon ist gerade nicht verbunden.'), 'error');
+        }
+      },
+      formatEntity: (entityId, state) => {
+        const hass = this._hass;
+        const entity = hass?.states?.[entityId];
+        return entity?.state === state ? hass.formatEntityState?.(entity) : '';
+      },
       autoOpenSingle: this._hass.user.is_admin === true,
       onAdd: (entityId) => safeSetStorage(storageKey, entityId),
+      phraseStore: {
+        read: (entityId) => {
+          try {
+            const values = JSON.parse(safeGetStorage(`${storageKey}_phrases_${entityId}`, '[]'));
+            return Array.isArray(values) ? values.filter((value) =>
+              typeof value === 'string' && value.trim() && value.length <= 120,
+            ).slice(0, 10) : [];
+          } catch { return []; }
+        },
+        write: (entityId, values) => safeSetStorage(
+          `${storageKey}_phrases_${entityId}`, JSON.stringify(values),
+        ),
+      },
       locale: caLocale(),
       texts: {
         watch: caT('Xplora-Uhr'),
@@ -14634,6 +14678,77 @@ class ChatAssistantCard extends HTMLElement {
         activationFailed: caT('Nachrichtensensor konnte nicht aktiviert werden.'),
         watchUnavailable: caT('Der Nachrichtensensor ist derzeit nicht verfügbar.'),
         watchFound: caT('Xplora-Uhr gefunden.'),
+        defaultPhrases: [caT('Bin gleich da.'), caT('Ist alles in Ordnung?'), caT('Bitte ruf mich an.')],
+        ownPhrases: caT('Eigene Kurztexte'),
+        suggestedPhrases: caT('Vorschläge'),
+        noOwnPhrases: caT('Noch keine eigenen Kurztexte.'),
+        createPhrase: caT('Kurztext hinzufügen'),
+        managePhrases: caT('Kurztexte bearbeiten'),
+        finishPhrases: caT('Fertig'),
+        writeMessage: caT('Nachricht schreiben …'),
+        integrationLink: caT('Xplora-Integration öffnen'),
+        newPhrase: caT('Neuer Kurztext'),
+        addPhrase: caT('Kurztext speichern'),
+        removePhrase: (phrase) => caT('Kurztext „{0}“ entfernen', phrase),
+        pickImage: caT('Bild auswählen'),
+        imagePreview: caT('Vorschau des ausgewählten Bildes'),
+        recordVoice: caT('Sprachnachricht aufnehmen'),
+        stopVoice: caT('Aufnahme beenden'),
+        removeAttachment: caT('Anhang entfernen'),
+        audioEncoder: caT('Home Assistant konnte die Aufnahme nicht umwandeln.'),
+        recordingFailed: caT('Die Sprachaufnahme konnte nicht erstellt werden.'),
+        pickAudio: caT('Audiodatei auswählen'),
+        microphoneHttps: caT('Öffne Home Assistant über HTTPS, um das Mikrofon zu verwenden.'),
+        microphoneUnsupported: caT('Dieser Browser unterstützt hier keine Mikrofonaufnahme.'),
+        microphoneDenied: caT('Erlaube den Mikrofonzugriff in den Browser- oder App-Einstellungen.'),
+        audioFileFailed: caT('Wähle eine M4A-, MP4-, WebM- oder OGG-Datei bis 1,5 MB.'),
+        mediaFailed: caT('Anhang erneut laden'),
+        phrasesFailed: caT('Gespeicherte Xplora-Kurztexte konnten nicht geladen werden.'),
+        imageMessage: caT('Bild'),
+        voiceMessage: caT('Sprachnachricht'),
+        chatTab: caT('Chat'),
+        statsTab: caT('Statistik'),
+        callWatch: caT('Anrufen'),
+        callOptions: caT('Anrufweg auswählen'),
+        callDevice: caT('Telefon-App auf diesem Gerät'),
+        callLine: (line) => caT('ChatAssistant-Telefon · {0}', line),
+        callMissing: caT('Für diese Uhr ist keine Rufnummer verfügbar.'),
+        callFailed: caT('Die Rufnummer konnte nicht abgerufen werden.'),
+        closeCall: caT('Schließen'),
+        schoolTab: caT('Schulzeiten'),
+        schoolOn: caT('An'),
+        schoolOff: caT('Aus'),
+        schoolEmpty: caT('Für diese Uhr sind keine Schulzeiten hinterlegt.'),
+        schoolUnavailable: caT('Schulzeiten sind für diese Uhr nicht verfügbar.'),
+        schoolReadFailed: caT('Die Schulzeiten konnten nicht geladen werden.'),
+        schoolWriteFailed: caT('Xplora hat die Änderung nicht bestätigt.'),
+        mapTab: caT('Map'),
+        mapDay: caT('Tag auswählen'),
+        mapToday: caT('Heute'),
+        mapLatest: caT('Zuletzt gemeldeter Standort'),
+        mapLastOfDay: caT('Letzter Standort des Tages'),
+        mapPoints: (count) => caT('Standortpunkte: {0}', count),
+        mapEmpty: caT('Für diesen Tag liegen keine Standortdaten vor.'),
+        mapUnavailable: caT('Die Karte konnte nicht geladen werden.'),
+        mapDenied: caT('Für diese Uhr fehlen die Leserechte für den Standort.'),
+        mapNoAccess: caT('Für diese Uhr ist kein Standortverlauf verfügbar.'),
+        mapFailed: caT('Der Standortverlauf konnte nicht geladen werden.'),
+        otherEntities: caT('Weitere Entitäten'),
+        noEntities: caT('Für diese Uhr sind keine aktiven Entitäten verfügbar.'),
+        statsFailed: caT('Die Uhrendaten konnten nicht geladen werden.'),
+        firmware: caT('Firmware'),
+        battery: caT('Akku'),
+        charging: caT('Ladestatus'),
+        chargingOn: caT('Lädt'),
+        chargingOff: caT('Lädt nicht'),
+        connection: caT('Erreichbarkeit'),
+        online: caT('Online'),
+        offline: caT('Offline'),
+        stepsToday: caT('Schritte heute'),
+        lastUpdate: caT('Letzte Aktualisierung'),
+        unknown: caT('Unbekannt'),
+        unavailable: caT('Nicht verfügbar'),
+        updateStates: { ok: caT('Erfolgreich'), no_response: caT('Keine Antwort'), error: caT('Fehler') },
       },
     });
     this._xploraChatFocus?.focus();
@@ -14724,7 +14839,9 @@ class ChatAssistantCard extends HTMLElement {
   _automationsTabHtml() {
     const loading = Boolean(this._automationsLoading);
     const list = Array.isArray(this._automations) ? this._automations : [];
-    const starters = Array.isArray(this._automationStarters) ? this._automationStarters : [];
+    const starters = (this._automationStarters || []).filter((starter) =>
+      starter.group !== 'xplora' || this._hass.services?.xplora_watch?.refresh_notifications,
+    );
     const groups = list.reduce((out, item) => {
       const key = CA_AUTOMATION_GROUPS[item.group] ? item.group : 'other';
       if (!out[key]) out[key] = [];
@@ -14761,8 +14878,8 @@ class ChatAssistantCard extends HTMLElement {
     const listBlock = list.length ? rows : `<div class="ca-empty"><ha-icon icon="${loading ? 'mdi:progress-clock' : 'mdi:robot-off-outline'}"></ha-icon><strong>${loading ? caT('Automationen werden geprüft …') : caT('Noch keine ChatAssistant-Automationen erkannt')}</strong><small>${caT('Bestehende Regeln werden über Label, Kategorie, HA-Beziehungen und exakte ChatAssistant-Trigger/Dienste gefunden.')}</small></div>`;
     const starterBlock = starters.map((starter) => `<button type="button" class="ca-automation-starter" data-auto-starter="${caEscape(starter.id)}" ${this._automationCreating ? 'disabled' : ''}>
       <ha-icon icon="${caEscape(starter.icon || 'mdi:robot-outline')}"></ha-icon>
-      <strong>${caEscape(starter.name)}</strong>
-      <small>${caEscape(starter.description)}</small>
+      <strong>${caEscape(caT(starter.name))}</strong>
+      <small>${caEscape(caT(starter.description))}</small>
     </button>`).join('');
     const allHref = `/config/automation/dashboard${this._automationLabelId ? `?historyBack=1&label=${encodeURIComponent(this._automationLabelId)}` : ''}`;
     return `
@@ -14806,7 +14923,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   async _loadAutomationsFallback() {
-    const events = new Set(['chatassistant_ai_summary_ready', 'chatassistant_call_event', 'chatassistant_door_unlock_requested', 'chatassistant_doorbell_event', 'chatassistant_phone_event']);
+    const events = new Set(['chatassistant_ai_summary_ready', 'chatassistant_call_event', 'chatassistant_door_unlock_requested', 'chatassistant_doorbell_event', 'chatassistant_phone_event', 'xplora_watch_sos', 'xplora_watch_call', 'xplora_watch_low_power', 'xplora_watch_power']);
     const services = new Set(['chatassistant.call', 'chatassistant.generate_summary', 'chatassistant.send_broadcast_message', 'chatassistant.set_dnd', 'chatassistant.set_presence', 'chatassistant.set_quiet', 'chatassistant.transcribe']);
     const registry = this._hass.entities || {};
     const devices = this._hass.devices || {};
@@ -14870,7 +14987,8 @@ class ChatAssistantCard extends HTMLElement {
         if (category && regEntry.categories && regEntry.categories.automation === category.category_id) matchedBy.add('category');
         if (!matchedBy.size) return null;
         let group = 'other';
-        if ([...matched].some((item) => String(item).includes('phone'))) group = 'phone';
+        if ([...matched].some((item) => item.startsWith('xplora_watch_'))) group = 'xplora';
+        else if ([...matched].some((item) => String(item).includes('phone'))) group = 'phone';
         else if ([...matched].some((item) => item.includes('ai_summary') || item.includes('generate_summary') || item.includes('transcribe') || item.includes('transcript'))) group = 'ai';
         else if ([...matched].some((item) => item.includes('door'))) group = 'doorbell';
         else if ([...matched].some((item) => item.includes('call') || item.includes('broadcast'))) group = 'calls';
@@ -14912,6 +15030,10 @@ class ChatAssistantCard extends HTMLElement {
     else if (starter === 'transcript_saved') triggers = [event('chatassistant_call_event', { action: 'transcript_saved' })];
     else if (starter === 'doorbell_ring') triggers = [event('chatassistant_doorbell_event', profileId ? { action: 'ring', profile_id: profileId } : { action: 'ring' })];
     else if (starter === 'door_unlock') triggers = [event('chatassistant_door_unlock_requested')];
+    else if (starter === 'xplora_sos') triggers = [event('xplora_watch_sos')];
+    else if (starter === 'xplora_missed_call') triggers = [event('xplora_watch_call', {"missed": true})];
+    else if (starter === 'xplora_low_power') triggers = [event('xplora_watch_low_power')];
+    else if (starter === 'xplora_power_off') triggers = [event('xplora_watch_power', {"state": "off"})];
     const id = `chatassistant_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
     return {
       id,
@@ -20690,6 +20812,67 @@ caScheduleGlobalDoorbellRuntime();
 function caEnTexts() {
   return {
     'Xplora-Chat konnte nicht geladen werden.': 'Could not load Xplora chat.',
+    'Bin gleich da.': 'I’ll be there soon.',
+    'Ist alles in Ordnung?': 'Is everything OK?',
+    'Bitte ruf mich an.': 'Please call me.',
+    'Eigene Kurztexte': 'My quick messages',
+    'Vorschläge': 'Suggestions',
+    'Noch keine eigenen Kurztexte.': 'No personal quick messages yet.',
+    'Kurztext hinzufügen': 'Add a quick message',
+    'Kurztexte bearbeiten': 'Edit quick messages',
+    'Nachricht schreiben …': 'Write a message …',
+    'Xplora-Integration öffnen': 'Open Xplora integration',
+    'Schulzeiten': 'School times',
+    'Für diese Uhr sind keine Schulzeiten hinterlegt.': 'There are no school schedules for this watch.',
+    'Schulzeiten sind für diese Uhr nicht verfügbar.': 'School schedules are not available for this watch.',
+    'Die Schulzeiten konnten nicht geladen werden.': 'Could not load school schedules.',
+    'Xplora hat die Änderung nicht bestätigt.': 'Xplora did not confirm the change.',
+    'Anrufweg auswählen': 'Select calling method',
+    'Telefon-App auf diesem Gerät': 'Phone app on this device',
+    'ChatAssistant-Telefon · {0}': 'ChatAssistant Phone · {0}',
+    'Für diese Uhr ist keine Rufnummer verfügbar.': 'No phone number is available for this watch.',
+    'Die Rufnummer konnte nicht abgerufen werden.': 'Could not retrieve the phone number.',
+    'Neuer Kurztext': 'New quick message',
+    'Kurztext speichern': 'Save quick message',
+    'Kurztext „{0}“ entfernen': 'Remove quick message “{0}”',
+    'Bild auswählen': 'Choose image',
+    'Vorschau des ausgewählten Bildes': 'Preview of the selected image',
+    'Sprachnachricht aufnehmen': 'Record voice message',
+    'Aufnahme beenden': 'Stop recording',
+    'Anhang entfernen': 'Remove attachment',
+    'Home Assistant konnte die Aufnahme nicht umwandeln.': 'Home Assistant could not convert the recording.',
+    'Die Sprachaufnahme konnte nicht erstellt werden.': 'Could not create the voice recording.',
+    'Audiodatei auswählen': 'Choose audio file',
+    'Öffne Home Assistant über HTTPS, um das Mikrofon zu verwenden.': 'Open Home Assistant over HTTPS to use the microphone.',
+    'Dieser Browser unterstützt hier keine Mikrofonaufnahme.': 'This browser cannot record from the microphone here.',
+    'Erlaube den Mikrofonzugriff in den Browser- oder App-Einstellungen.': 'Allow microphone access in your browser or app settings.',
+    'Wähle eine M4A-, MP4-, WebM- oder OGG-Datei bis 1,5 MB.': 'Choose an M4A, MP4, WebM, or OGG file up to 1.5 MB.',
+    'Anhang erneut laden': 'Retry loading attachment',
+    'Weitere Entitäten': 'More entities',
+    'Map': 'Map',
+    'Tag auswählen': 'Select day',
+    'Zuletzt gemeldeter Standort': 'Last reported location',
+    'Letzter Standort des Tages': 'Last location of the day',
+    'Standortpunkte: {0}': 'Location points: {0}',
+    'Für diesen Tag liegen keine Standortdaten vor.': 'No location data for this day.',
+    'Die Karte konnte nicht geladen werden.': 'Could not load the map.',
+    'Für diese Uhr fehlen die Leserechte für den Standort.': 'You do not have permission to read this watch’s location.',
+    'Für diese Uhr ist kein Standortverlauf verfügbar.': 'Location history is unavailable for this watch.',
+    'Der Standortverlauf konnte nicht geladen werden.': 'Could not load the location history.',
+    'Für diese Uhr sind keine aktiven Entitäten verfügbar.': 'No active entities are available for this watch.',
+    'Die Uhrendaten konnten nicht geladen werden.': 'Could not load watch data.',
+    'Firmware': 'Firmware',
+    'Akku': 'Battery',
+    'Ladestatus': 'Charging status',
+    'Lädt': 'Charging',
+    'Lädt nicht': 'Not charging',
+    'Erreichbarkeit': 'Connectivity',
+    'Schritte heute': 'Steps today',
+    'Letzte Aktualisierung': 'Last update',
+    'Nicht verfügbar': 'Unavailable',
+    'Erfolgreich': 'Successful',
+    'Keine Antwort': 'No response',
+    'Gespeicherte Xplora-Kurztexte konnten nicht geladen werden.': 'Could not load saved Xplora quick messages.',
     'Xplora-Uhr': 'Xplora watch',
     'Xplora-Nachrichtenverlauf': 'Xplora message history',
     'Xplora wird geladen …': 'Loading Xplora …',
@@ -21441,6 +21624,14 @@ function caEnTexts() {
     'Alle ChatAssistant-Automationen in HA': 'All ChatAssistant automations in HA',
     'Automationen konnten nicht geladen werden: {0}': 'Automations could not be loaded: {0}',
     'Automationen konnten nicht geladen werden.': 'Automations could not be loaded.',
+    'Xplora-SOS': 'Xplora SOS',
+    'Reagiert auf einen SOS-Alarm der Uhr.': 'Responds to an SOS alert from the watch.',
+    'Xplora-Anruf verpasst': 'Missed Xplora call',
+    'Reagiert auf einen verpassten Anruf der Uhr.': 'Responds to a missed call reported by the watch.',
+    'Xplora-Akku schwach': 'Xplora battery low',
+    'Reagiert auf die Akkuwarnung von Xplora.': 'Responds to a low battery alert from Xplora.',
+    'Xplora-Uhr ausgeschaltet': 'Xplora watch powered off',
+    'Reagiert, wenn die Uhr das Ausschalten meldet.': 'Responds when the watch reports that it powered off.',
     'Unbekannter Automation-Schnellstart.': 'Unknown automation quick start.',
     'Von ChatAssistant vorbereitet. Bedingungen und Aktionen im Home-Assistant-Automation-Editor ergänzen.': 'Prepared by ChatAssistant. Add conditions and actions in the Home Assistant automation editor.',
     'Automation wurde erstellt, Label oder Kategorie konnten aber nicht gesetzt werden.': 'The automation was created, but the label or category could not be set.',

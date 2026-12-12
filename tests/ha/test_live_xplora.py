@@ -2,8 +2,15 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from itertools import count
+import sys
+from types import SimpleNamespace
 from typing import Any
+from unittest.mock import AsyncMock
+from zoneinfo import ZoneInfo
+
+import pytest
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -69,7 +76,7 @@ async def test_xplora_chat(hass: HomeAssistant, hass_ws_client: Any) -> None:
                 "sender": {"userId": "test-watch"},
                 "data": {"Text": "Test message", "tm": 1_780_000_000},
             },
-            {"msgId": "attachment", "type": "VOICE"},
+            {"msgId": "attachment", "type": "VOICE", "create": 1_779_999_999},
             {"msgId": "malformed", "type": "TEXT", "data": []},
         ]
         hass.states.async_set(sensor.entity_id, "1", {**attributes, "list": rows})
@@ -98,6 +105,13 @@ async def test_xplora_chat(hass: HomeAssistant, hass_ws_client: Any) -> None:
 
     result = await command("messages", entity_id=sensor.entity_id, refresh=True)
     assert result["result"]["messages"] == [
+        {
+            "id": "attachment",
+            "text": "",
+            "timestamp_ms": 1_779_999_999_000,
+            "outgoing": False,
+            "kind": "voice",
+        },
         {
             "id": "received",
             "text": "Test message",
@@ -135,6 +149,33 @@ async def test_xplora_chat(hass: HomeAssistant, hass_ws_client: Any) -> None:
         "message": "xplora_send_failed",
     }
 
+    phrases = AsyncMock(return_value=["Test phrase"])
+    media = AsyncMock()
+    downloaded = {"mime_type": "audio/mpeg", "content_base64": "AAA="}
+    get_media = AsyncMock(return_value=downloaded)
+    hass.data["xplora_watch_chat_actions"] = {
+        "get_phrases": phrases, "send_media": media, "get_media": get_media,
+    }
+    assert (await command("threads"))["result"]["threads"][0]["chat_actions"] is True
+    result = await command("phrases", entity_id=sensor.entity_id)
+    assert result["result"] == {"phrases": ["Test phrase"]}
+    phrases.assert_awaited_once_with(sensor.entity_id, calls[0].context.user_id)
+    result = await command("send_media", entity_id=sensor.entity_id, mime_type="image/jpeg", content_base64="AAA=")
+    assert result["result"] == {"submitted": True}
+    media.assert_awaited_once_with(sensor.entity_id, calls[0].context.user_id, "image/jpeg", "AAA=")
+    denied = await command("send_media", entity_id=battery.entity_id, mime_type="image/jpeg", content_base64="AAA=")
+    assert denied["error"]["code"] == "not_found"
+    assert media.await_count == 1
+    result = await command("get_media", entity_id=sensor.entity_id, message_id="attachment")
+    assert result["result"] == downloaded
+    get_media.assert_awaited_once_with(
+        sensor.entity_id, calls[0].context.user_id, "attachment", "VOICE"
+    )
+    for unknown in ("another-watch", "sent"):
+        result = await command("get_media", entity_id=sensor.entity_id, message_id=unknown)
+        assert result["error"]["code"] == "not_found"
+    assert get_media.await_count == 1
+
 
 async def test_xplora_rejects_users_without_grants(
     hass: HomeAssistant, hass_ws_client: Any, hass_read_only_access_token: str
@@ -152,6 +193,7 @@ async def test_xplora_rejects_users_without_grants(
         {"type": "chatassistant/xplora/threads"},
         {"type": "chatassistant/xplora/enable", "entity_id": "sensor.watch"},
         {"type": "chatassistant/xplora/messages", "entity_id": "sensor.watch"},
+        {"type": "chatassistant/xplora/get_media", "entity_id": "sensor.watch", "message_id": "attachment"},
         {
             "type": "chatassistant/xplora/send",
             "entity_id": "sensor.watch",
@@ -269,6 +311,7 @@ async def test_xplora_per_watch_sharing(
     hass_ws_client: Any,
     hass_read_only_user: Any,
     hass_read_only_access_token: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Grant and revoke one watch without revealing the other conversation."""
     assert await async_setup_component(hass, "http", {})
@@ -300,12 +343,19 @@ async def test_xplora_per_watch_sharing(
     xplora.add_to_hass(hass)
     registry = er.async_get(hass)
     entries = []
+    overview_entities = {}
     for name in ("shared", "private"):
+        device = dr.async_get(hass).async_get_or_create(
+            config_entry_id=xplora.entry_id,
+            identifiers={("xplora_watch", name)},
+            sw_version="test-firmware",
+        )
         sensor = registry.async_get_or_create(
             "sensor",
             "xplora_watch",
             f"{name}_watch_message_{name}_account",
             config_entry=xplora,
+            device_id=device.id,
             original_name="Message",
         )
         entries.append(sensor)
@@ -319,6 +369,22 @@ async def test_xplora_per_watch_sharing(
                 "list": [{"msgId": name, "type": "TEXT", "data": {"text": name}}],
             },
         )
+        battery = registry.async_get_or_create(
+            "sensor", "xplora_watch", f"{name}_watch_battery_{name}_account",
+            config_entry=xplora, device_id=device.id, original_name="Battery",
+        )
+        disabled = registry.async_get_or_create(
+            "sensor", "xplora_watch", f"{name}_watch_step_day_{name}_account",
+            config_entry=xplora, device_id=device.id,
+            disabled_by=er.RegistryEntryDisabler.USER, original_name="Steps",
+        )
+        wearable_button = registry.async_get_or_create(
+            "button", "xplora_watch", f"{name}_test_button",
+            config_entry=xplora, device_id=device.id, original_name="Refresh watch",
+        )
+        hass.states.async_set(battery.entity_id, "72", {"unit_of_measurement": "%"})
+        hass.states.async_set(disabled.entity_id, "1000")
+        overview_entities[name] = {sensor.entity_id, battery.entity_id, wearable_button.entity_id}
     shared, private = entries
     calls: list[ServiceCall] = []
 
@@ -342,6 +408,117 @@ async def test_xplora_per_watch_sharing(
 
     assert (await command("threads"))["result"] == {"threads": []}
     await share_with([member.id, hass_read_only_user.id])
+    unauthorized = await command("overview", entity_id=private.entity_id)
+    assert unauthorized["error"]["code"] == "unauthorized"
+    overview = (await command("overview", entity_id=shared.entity_id, read_only=True))["result"]
+    assert overview["firmware"] == "test-firmware"
+    assert {row["entity_id"] for row in overview["entities"]} == overview_entities["shared"]
+    battery_row = next(row for row in overview["entities"] if row["metric"] == "battery")
+    assert battery_row["state"] == "72"
+    assert battery_row["unit"] == "%"
+    shared_tracker = registry.async_get_or_create(
+        "device_tracker", "xplora_watch", "shared_watch_tracker_shared_account",
+        config_entry=xplora, device_id=shared.device_id,
+    )
+    registry.async_get_or_create(
+        "sensor", "xplora_watch", "shared_watch_location_history_shared_account",
+        config_entry=xplora, device_id=shared.device_id,
+        disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+    )
+    hass.states.async_set(
+        shared_tracker.entity_id, "not_home",
+        {"latitude": 13.0, "longitude": 23.0, "last tracking": "2026-03-01T10:00:00Z"},
+    )
+    fake_errors = SimpleNamespace(
+        AuthError=type("AuthError", (Exception,), {}),
+        ConnectionError=type("ConnectionError", (Exception,), {}),
+        RateLimitError=type("RateLimitError", (Exception,), {}),
+    )
+    monkeypatch.setitem(
+        sys.modules, "custom_components.xplora_watch.pyxplora_api.exception_classes", fake_errors
+    )
+    points = [
+        {"lat": 12.0, "lng": 22.0, "tm": 1_767_225_600_000, "addr": "private label"},
+        {"lat": 91.0, "lng": 22.0, "tm": 1_767_225_600_001},
+    ]
+    fetch_day = AsyncMock(return_value=points)
+    hass.data["xplora_watch"] = {
+        xplora.entry_id: SimpleNamespace(
+            async_fetch_history_day=fetch_day, cached_history_days=lambda _: ["2026-01-01"]
+        )
+    }
+    unauthorized = await command("movement", entity_id=private.entity_id)
+    assert unauthorized["error"]["code"] == "unauthorized"
+    fetch_day.assert_not_awaited()
+    overview = (await command("movement", entity_id=shared.entity_id, read_only=True))["result"]
+    today = datetime.now(ZoneInfo(hass.config.time_zone)).date().isoformat()
+    fetch_day.assert_awaited_once_with("shared", today)
+    assert overview["day"] == today
+    assert overview["points"] == [{"lat": 12, "lng": 22, "tm": 1_767_225_600_000}]
+    assert overview["fix"]["lat"] == 13
+    archived = (await command("movement", entity_id=shared.entity_id, day="2026-01-01"))["result"]
+    assert archived["day"] == "2026-01-01"
+    assert archived["fix"] is None
+
+    registry.async_get_or_create(
+        "sensor", "xplora_watch", "shared_watch_silents_shared_account",
+        config_entry=xplora, device_id=shared.device_id,
+        disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+    )
+    schedules = [{
+        "id": "test-schedule", "start": "08:00", "end": "13:00",
+        "weekRepeat": "0111110", "status": "DISABLE",
+    }]
+    async def recover(callback):
+        return await callback()
+
+    coordinator = hass.data["xplora_watch"][xplora.entry_id]
+    coordinator.controller = SimpleNamespace(
+        getSilentTime=AsyncMock(return_value=schedules),
+        getWatchUserPhoneNumbers=lambda uid, ignoreError: "0049 (30) 555-0101",
+    )
+    coordinator.is_confirmed_contact = lambda _: False
+    coordinator._with_recovery = recover
+    coordinator.data = {"shared": {"silent": schedules}}
+
+    async def change_schedule(call: ServiceCall) -> None:
+        calls.append(call)
+        coordinator.data["shared"]["silent"] = [{**schedules[0], "status": "ENABLE"}]
+
+    hass.services.async_register("xplora_watch", "set_silent_enabled", change_schedule)
+    forbidden = await command("school_times", entity_id=private.entity_id)
+    assert forbidden["error"]["code"] == "unauthorized"
+    read = await command("school_times", entity_id=shared.entity_id, read_only=True)
+    assert read["result"] == {
+        "can_control": False,
+        "schedules": [{
+            "id": "test-schedule", "start": "08:00", "end": "13:00",
+            "week": "0111110", "enabled": False,
+        }],
+    }
+    for candidate in ("school_times", "call_target"):
+        fields = {"silent_id": "test-schedule", "enabled": True} if candidate == "school_times" else {}
+        denied = await command(candidate, entity_id=shared.entity_id, read_only=True, **fields)
+        assert denied["error"]["code"] == "unauthorized"
+    missing = await command("school_times", entity_id=shared.entity_id, silent_id="elsewhere", enabled=True)
+    assert missing["error"]["code"] == "not_found"
+    changed = await command("school_times", entity_id=shared.entity_id, silent_id="test-schedule", enabled=True)
+    assert changed["result"]["schedules"][0]["enabled"] is True
+    assert calls.pop().data == {"entity_id": [shared.entity_id], "silent_id": "test-schedule", "enabled": True}
+    dial = await command("call_target", entity_id=shared.entity_id)
+    assert dial["result"] == {"number": "+49305550101"}
+    rejected = await command("call_target", entity_id=private.entity_id)
+    assert rejected["error"]["code"] == "unauthorized"
+    media = AsyncMock()
+    hass.data["xplora_watch_chat_actions"] = {
+        "get_phrases": AsyncMock(return_value=["Test phrase"]),
+        "send_media": media,
+    }
+    for entity_id, read_only in ((private.entity_id, False), (shared.entity_id, True)):
+        denied = await command("send_media", read_only=read_only, entity_id=entity_id,
+                               mime_type="image/jpeg", content_base64="AAA=")
+        assert denied["error"]["code"] == "unauthorized"
+    media.assert_not_awaited()
     assert [
         item["entity_id"] for item in (await command("threads"))["result"]["threads"]
     ] == [shared.entity_id]

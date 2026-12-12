@@ -9,7 +9,7 @@
 
 [![Open in the Marketplace](https://img.shields.io/badge/Marketplace-Open%20Repository-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Add Integration](https://img.shields.io/badge/Home%20Assistant-Add%20Integration-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.65.8-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.65.9--beta.6-blue.svg?style=flat-square)](CHANGELOG.md)
 [![Privacy](https://img.shields.io/badge/GDPR-Privacy%20Policy-green.svg?style=flat-square)](PRIVACY.md)
 [![Wiki](https://img.shields.io/badge/Docs-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections)
@@ -204,6 +204,8 @@ With [HA Xplora Watch](https://github.com/distante/ha-xplora-watch) v1.6.0 insta
 If exactly one watch is available and its message sensor is enabled, opening **Xplora** as an administrator goes directly to that chat. A watch you previously selected takes priority.
 
 To share a chat, open **Settings → Devices & services → ChatAssistant → Configure → Xplora sharing**. Select the watch and Xplora account, then select the Home Assistant users who may use that chat. Enable the Xplora message sensor as an administrator if it is still disabled. Users with read-only Home Assistant permissions can see the cached history.
+
+The tab offers quick-message buttons, image previews, and a voice recorder. Cloud presets and media sending require a compatible build of the Xplora integration. [Xplora chat guide](docs/XPLORA_CHAT.md)
 
 ### Dedicated Messenger Tabs in the Card
 Each messenger is an independent, toggleable module with its own tab (visible to administrators only):

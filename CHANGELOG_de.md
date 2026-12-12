@@ -4,6 +4,48 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.9-beta.6] - 2026-12-12
+
+- Eigener Reiter „Schulzeiten“ zum Anzeigen und Umschalten der gespeicherten Xplora-Zeitpläne.
+- Anruf zur Uhr wahlweise über die Telefon-App des Geräts oder eine konfigurierte ChatAssistant-Telefonleitung.
+
+---
+
+## [2.65.9-beta.5] - 2026-12-12
+
+- Eigene Xplora-Kurztexte oberhalb der Vorschläge anzeigen und direkt hinzufügen oder bearbeiten.
+- Eingabebereich mit Anhängen, Mikrofon und Senden neu gestalten. Die Integration für Administratoren direkt verlinken.
+
+---
+
+## [2.65.9-beta.4] - 2026-12-12
+
+- Unterreiter „Map“ mit Tagesauswahl, aufgezeichneter Strecke und pulsierendem Marker für den zuletzt gemeldeten Standort.
+
+---
+
+## [2.65.9-beta.3] - 2026-12-12
+
+- Unterreiter „Chat“ und „Statistik“ unter der Xplora-Uhrauswahl.
+- Akku, Ladestatus, Erreichbarkeit und Schritte hervorheben und alle aktiven, für den Benutzer lesbaren Entitäten dieser Uhr anzeigen.
+
+---
+
+## [2.65.9-beta.2] - 2026-12-12
+
+- Bilder und abspielbare Sprachnachrichten im Xplora-Verlauf anzeigen.
+- Mikrofon sichtbar lassen und bei blockierter Aufnahme eine Audiodatei anbieten.
+
+---
+
+## [2.65.9-beta.1] - 2026-12-12
+
+### Xplora-Chat
+- Bilder und Sprachaufnahmen senden und gespeicherte oder eigene Kurztexte per Tipp verschicken.
+- Uhrenmodell anzeigen und Vorlagen für Xplora-Automationen anbieten.
+
+---
+
 ## [2.65.8] - 2026-12-11
 
 ### Matrix-Bilder in Chats

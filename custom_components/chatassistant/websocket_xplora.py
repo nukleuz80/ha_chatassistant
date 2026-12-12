@@ -1,15 +1,18 @@
-"""WebSocket commands for the optional Xplora Watch text chat."""
+"""WebSocket commands for the optional Xplora Watch chat."""
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
+import re
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import voluptuous as vol
 
 from homeassistant.auth.models import User
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components import websocket_api
-from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.const import ATTR_LATITUDE, ATTR_LONGITUDE, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import (
@@ -17,21 +20,38 @@ from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
 )
+from homeassistant.util import dt as dt_util
 
 from .const import CONF_XPLORA_ACCESS, DOMAIN
 
 _XPLORA = "xplora_watch"
 _MAX_MESSAGES = 100
 _MAX_TEXT_LENGTH = 4096
+_CHAT_ACTIONS_KEY = "xplora_watch_chat_actions"
+_MAX_MEDIA_BASE64 = 2_000_000
+_OVERVIEW_METRICS = {
+    ("sensor", "battery"),
+    ("binary_sensor", "charging"),
+    ("binary_sensor", "state"),
+    ("sensor", "step_day"),
+    ("sensor", "last_update"),
+}
 
 
 @callback
 def async_setup_xplora_websocket(hass: HomeAssistant) -> None:
     """Register commands regardless of whether Xplora is installed."""
     websocket_api.async_register_command(hass, ws_threads)
+    websocket_api.async_register_command(hass, ws_overview)
+    websocket_api.async_register_command(hass, ws_movement)
+    websocket_api.async_register_command(hass, ws_school_times)
+    websocket_api.async_register_command(hass, ws_call_target)
     websocket_api.async_register_command(hass, ws_enable)
     websocket_api.async_register_command(hass, ws_messages)
     websocket_api.async_register_command(hass, ws_send)
+    websocket_api.async_register_command(hass, ws_phrases)
+    websocket_api.async_register_command(hass, ws_get_media)
+    websocket_api.async_register_command(hass, ws_send_media)
 
 
 @callback
@@ -60,8 +80,10 @@ def _message_sensor(
     return None
 
 
-def _text_messages(state: State) -> list[dict[str, Any]]:
-    """Return a bounded chronological view of the Xplora text messages."""
+def _chat_messages(
+    state: State, *, media_types: dict[str, str] | None = None
+) -> list[dict[str, Any]]:
+    """Return text and attachment indicators from the Xplora history."""
     rows = state.attributes.get("list")
     if not isinstance(rows, (list, tuple)):
         return []
@@ -69,18 +91,19 @@ def _text_messages(state: State) -> list[dict[str, Any]]:
     account_id = state.attributes["account_user_id"]
     messages: dict[str, dict[str, Any]] = {}
     for row in rows:
-        if not isinstance(row, dict) or row.get("type") != "TEXT":
+        if not isinstance(row, dict) or row.get("type") not in {"TEXT", "IMAGE", "VOICE", "MP3"}:
             continue
         data = row.get("data")
         message_id = row.get("msgId") or row.get("id")
-        if (
-            not isinstance(message_id, str)
-            or not message_id
-            or not isinstance(data, dict)
-        ):
+        if not isinstance(message_id, str) or not message_id:
             continue
-        text = data.get("text") or data.get("Text")
-        if not isinstance(text, str) or not text:
+        kind = row["type"]
+        if not isinstance(data, dict):
+            if kind == "TEXT":
+                continue
+            data = {}
+        text = (data.get("text") or data.get("Text")) if kind == "TEXT" else ""
+        if kind == "TEXT" and (not isinstance(text, str) or not text):
             continue
         timestamp = row.get("create") or data.get("tm")
         if type(timestamp) is int and timestamp > 0:
@@ -99,6 +122,10 @@ def _text_messages(state: State) -> list[dict[str, Any]]:
             "timestamp_ms": timestamp_ms,
             "outgoing": sender_id == account_id,
         }
+        if kind != "TEXT":
+            messages[message_id]["kind"] = "image" if kind == "IMAGE" else "voice"
+            if media_types is not None:
+                media_types[message_id] = kind
     return sorted(messages.values(), key=lambda message: message["timestamp_ms"] or 0)[
         -_MAX_MESSAGES:
     ]
@@ -191,10 +218,332 @@ def ws_threads(
                 "name": async_xplora_thread_name(hass, entry),
                 "status": status,
             }
+            if entry.device_id:
+                device = dr.async_get(hass).async_get(entry.device_id)
+                if device and device.model:
+                    thread["model"] = device.model
             if not _can_access(hass, user, entry, POLICY_CONTROL):
                 thread["read_only"] = True
+            elif status == "ready" and hass.data.get(_CHAT_ACTIONS_KEY):
+                thread["chat_actions"] = True
             threads.append(thread)
     connection.send_result(msg["id"], {"threads": threads})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/xplora/overview",
+        vol.Required("entity_id"): cv.entity_id,
+    }
+)
+@callback
+def ws_overview(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Return a restricted snapshot of the selected watch's existing HA sensors."""
+    registry = er.async_get(hass)
+    entry = registry.async_get(msg["entity_id"])
+    user = connection.user
+    if user is None or not _can_access(hass, user, entry, POLICY_READ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    if entry is None or not _is_message_entry(entry) or _message_sensor(hass, entry) is None:
+        connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
+        return
+
+    fields: dict[str, Any] = {"entities": []}
+    if entry.device_id:
+        device = dr.async_get(hass).async_get(entry.device_id)
+        if device and device.sw_version:
+            fields["firmware"] = device.sw_version
+        prefix, _, suffix = entry.unique_id.rpartition("_watch_message_")
+        metric_ids = {
+            (domain, f"{prefix}_watch_{key}_{suffix}"): key
+            for domain, key in _OVERVIEW_METRICS
+        }
+        for peer in er.async_entries_for_device(registry, entry.device_id):
+            if (
+                peer.disabled or peer.platform != _XPLORA
+                or peer.config_entry_id != entry.config_entry_id
+                or not user.permissions.check_entity(peer.entity_id, POLICY_READ)
+            ):
+                continue
+            state = hass.states.get(peer.entity_id)
+            key = metric_ids.get((peer.domain, peer.unique_id))
+            entity = {
+                "entity_id": peer.entity_id,
+                "name": peer.name or peer.original_name or (state.name if state else peer.entity_id),
+                "state": state.state if state else STATE_UNAVAILABLE,
+                "unit": state.attributes.get("unit_of_measurement") if state else None,
+                "icon": peer.icon or (state.attributes.get("icon") if state else None),
+                "metric": key,
+            }
+            if key == "last_update" and state:
+                timestamp = state.attributes.get("last_update_time")
+                if isinstance(timestamp, str):
+                    entity["last_update_time"] = timestamp
+            fields["entities"].append(entity)
+    connection.send_result(msg["id"], fields)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/xplora/movement",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Optional("day"): vol.Match(r"^\d{4}-\d{2}-\d{2}$"),
+    }
+)
+@websocket_api.async_response
+async def ws_movement(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Read one day's track from the selected account's Xplora history."""
+    registry = er.async_get(hass)
+    user = connection.user
+    entry = registry.async_get(msg["entity_id"])
+    if user is None or not _can_access(hass, user, entry, POLICY_READ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    state = _message_sensor(hass, entry)
+    if entry is None or not _is_message_entry(entry) or state is None:
+        connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
+        return
+    tracker = _watch_peer(registry, entry, "device_tracker", "tracker")
+    history = _watch_peer(registry, entry, "sensor", "location_history")
+    if tracker is None or tracker.disabled or history is None:
+        connection.send_error(msg["id"], "not_found", "xplora_movement_unavailable")
+        return
+    if not all(user.permissions.check_entity(peer.entity_id, POLICY_READ) for peer in (tracker, history)):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    account = hass.config_entries.async_get_entry(entry.config_entry_id)
+    coordinator = hass.data.get(_XPLORA, {}).get(entry.config_entry_id)
+    fetch_day = getattr(coordinator, "async_fetch_history_day", None)
+    if account is None or fetch_day is None:
+        connection.send_error(msg["id"], "not_found", "xplora_movement_unavailable")
+        return
+
+    try:
+        tz = ZoneInfo(account.data.get("timezone") or hass.config.time_zone)
+    except (ValueError, ZoneInfoNotFoundError):
+        tz = ZoneInfo(hass.config.time_zone)
+    today = datetime.now(tz).date()
+    watch_id = state.attributes["wuid"]
+    days = {
+        *(coordinator.cached_history_days(watch_id)),
+        *((today - timedelta(days=offset)).isoformat() for offset in range(3)),
+    }
+    today_key = today.isoformat()
+    day = msg.get("day", today_key)
+    if day not in days or day > today_key:
+        connection.send_error(msg["id"], "not_found", "xplora_movement_day_unavailable")
+        return
+
+    # Xplora is optional. Its provider errors apply only once its coordinator is loaded.
+    from custom_components.xplora_watch.pyxplora_api.exception_classes import (  # noqa: PLC0415
+        AuthError,
+        ConnectionError as XploraConnectionError,
+        RateLimitError,
+    )
+
+    try:
+        rows = await fetch_day(watch_id, day)
+    except (AuthError, RateLimitError, XploraConnectionError, TimeoutError, ValueError):
+        connection.send_error(msg["id"], "xplora_movement_failed", "xplora_movement_failed")
+        return
+    if (
+        not _can_access(hass, user, registry.async_get(entry.entity_id), POLICY_READ)
+        or registry.async_get(tracker.entity_id) != tracker
+        or registry.async_get(history.entity_id) != history
+        or not all(user.permissions.check_entity(peer.entity_id, POLICY_READ) for peer in (tracker, history))
+    ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+
+    points = []
+    for row in rows:
+        point = _map_point(row.get("lat"), row.get("lng"), row.get("tm"))
+        if point and "tm" in point:
+            points.append(point)
+    fix = None
+    if day == today_key:
+        position = hass.states.get(tracker.entity_id)
+        if position and position.state != STATE_UNAVAILABLE:
+            attrs = position.attributes
+            reported = attrs.get("last tracking")
+            if isinstance(reported, str):
+                timestamp = dt_util.parse_datetime(reported)
+                reported = timestamp.timestamp() * 1000 if timestamp else None
+            fix = _map_point(attrs.get(ATTR_LATITUDE), attrs.get(ATTR_LONGITUDE), reported)
+        if points and (fix is None or points[-1]["tm"] > fix.get("tm", 0)):
+            fix = points[-1]
+    connection.send_result(msg["id"], {
+        "day": day, "today": today_key, "timezone": tz.key,
+        "days": sorted((key for key in days if key <= today_key), reverse=True),
+        "points": points, "fix": fix,
+    })
+
+
+@callback
+def _watch_peer(
+    registry: er.EntityRegistry, entry: er.RegistryEntry, domain: str, role: str
+) -> er.RegistryEntry | None:
+    prefix, _, suffix = entry.unique_id.rpartition("_watch_message_")
+    entity_id = registry.async_get_entity_id(domain, _XPLORA, f"{prefix}_watch_{role}_{suffix}")
+    peer = registry.async_get(entity_id) if entity_id else None
+    if peer and entry.device_id and peer.device_id == entry.device_id and peer.config_entry_id == entry.config_entry_id:
+        return peer
+    return None
+
+
+def _school_times(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [
+        {
+            "id": row["id"], "start": row["start"], "end": row["end"],
+            "week": row["weekRepeat"], "enabled": row["status"] == "ENABLE",
+        }
+        for row in rows
+        if isinstance(row, dict)
+        and all(isinstance(row.get(key), str) for key in ("id", "start", "end", "weekRepeat"))
+        and row.get("status") in ("ENABLE", "DISABLE")
+    ]
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/xplora/school_times",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Inclusive("silent_id", "write"): vol.All(str, vol.Length(min=1, max=160)),
+        vol.Inclusive("enabled", "write"): bool,
+    }
+)
+@websocket_api.async_response
+async def ws_school_times(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Read or toggle a saved school time for the authorized watch."""
+    registry = er.async_get(hass)
+    entry = registry.async_get(msg["entity_id"])
+    user = connection.user
+    if user is None or not _can_access(hass, user, entry, POLICY_READ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    state = _message_sensor(hass, entry)
+    if entry is None or not _is_message_entry(entry) or state is None:
+        connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
+        return
+    sensor = _watch_peer(registry, entry, "sensor", "silents")
+    coordinator = hass.data.get(_XPLORA, {}).get(entry.config_entry_id)
+    if sensor is None or coordinator is None:
+        connection.send_error(msg["id"], "not_found", "xplora_school_times_unavailable")
+        return
+    if not user.permissions.check_entity(sensor.entity_id, POLICY_READ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    wuid = state.attributes["wuid"]
+    if coordinator.is_confirmed_contact(wuid):
+        connection.send_error(msg["id"], "not_found", "xplora_school_times_unavailable")
+        return
+    can_control = (
+        _can_access(hass, user, entry, POLICY_CONTROL)
+        and user.permissions.check_entity(sensor.entity_id, POLICY_CONTROL)
+        and hass.services.has_service(_XPLORA, "set_silent_enabled")
+    )
+    silent_id = msg.get("silent_id")
+    if silent_id and not can_control:
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+
+    from custom_components.xplora_watch.pyxplora_api.exception_classes import (  # noqa: PLC0415
+        AuthError,
+        ConnectionError as XploraConnectionError,
+        RateLimitError,
+    )
+
+    try:
+        rows = await coordinator._with_recovery(lambda: coordinator.controller.getSilentTime(wuid))
+        if not isinstance(rows, list):
+            raise HomeAssistantError("School time list unavailable")
+        schedules = _school_times(rows)
+        if not _can_access(hass, user, registry.async_get(entry.entity_id), POLICY_READ):
+            connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+            return
+        if silent_id:
+            if (
+                not _can_access(hass, user, registry.async_get(entry.entity_id), POLICY_CONTROL)
+                or not user.permissions.check_entity(sensor.entity_id, POLICY_CONTROL)
+            ):
+                connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+                return
+            current = next((row for row in schedules if row["id"] == silent_id), None)
+            if current is None:
+                connection.send_error(msg["id"], "not_found", "xplora_school_time_missing")
+                return
+            if current["enabled"] != msg["enabled"]:
+                await hass.services.async_call(
+                    _XPLORA, "set_silent_enabled",
+                    {"entity_id": [entry.entity_id], "silent_id": silent_id, "enabled": msg["enabled"]},
+                    blocking=True, context=connection.context(msg),
+                )
+                updated = (coordinator.data or {}).get(wuid, {}).get("silent")
+                if not isinstance(updated, list):
+                    raise HomeAssistantError("School time change could not be verified")
+                schedules = _school_times(updated)
+                if not any(row["id"] == silent_id and row["enabled"] == msg["enabled"] for row in schedules):
+                    raise HomeAssistantError("School time change could not be verified")
+    except (HomeAssistantError, AuthError, RateLimitError, XploraConnectionError, TimeoutError, ValueError):
+        connection.send_error(msg["id"], "xplora_school_times_failed", "xplora_school_times_failed")
+        return
+    if (
+        not _can_access(hass, user, registry.async_get(entry.entity_id), POLICY_READ)
+        or not user.permissions.check_entity(sensor.entity_id, POLICY_READ)
+    ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    connection.send_result(msg["id"], {"schedules": schedules, "can_control": can_control})
+
+
+def _map_point(lat: Any, lng: Any, tm: Any) -> dict[str, float] | None:
+    if (
+        type(lat) not in (int, float) or not -90 <= lat <= 90
+        or type(lng) not in (int, float) or not -180 <= lng <= 180
+    ):
+        return None
+    point = {"lat": lat, "lng": lng}
+    if type(tm) in (int, float) and 0 < tm < 4102444800000:
+        point["tm"] = tm * 1000 if tm < 10**12 else tm
+    return point
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/xplora/call_target",
+        vol.Required("entity_id"): cv.entity_id,
+    }
+)
+@callback
+def ws_call_target(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Resolve the selected watch's SIM on demand for a user allowed to contact it."""
+    entry = er.async_get(hass).async_get(msg["entity_id"])
+    if not all(_can_access(hass, connection.user, entry, policy) for policy in (POLICY_READ, POLICY_CONTROL)):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    state = _message_sensor(hass, entry)
+    if entry is None or not _is_message_entry(entry) or state is None:
+        connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
+        return
+    coordinator = hass.data.get(_XPLORA, {}).get(entry.config_entry_id)
+    lookup = getattr(getattr(coordinator, "controller", None), "getWatchUserPhoneNumbers", None)
+    raw = lookup(state.attributes["wuid"], ignoreError=True) if lookup else None
+    number = re.sub(r"[\s().-]", "", raw) if isinstance(raw, str) else ""
+    if number.startswith("00"):
+        number = "+" + number[2:]
+    if not re.fullmatch(r"\+?[0-9]{5,15}", number):
+        connection.send_error(msg["id"], "not_found", "xplora_call_number_missing")
+        return
+    connection.send_result(msg["id"], {"number": number})
 
 
 @websocket_api.websocket_command(
@@ -278,7 +627,7 @@ async def ws_messages(
             connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
             return
 
-    connection.send_result(msg["id"], {"messages": _text_messages(state)})
+    connection.send_result(msg["id"], {"messages": _chat_messages(state)})
 
 
 @websocket_api.websocket_command(
@@ -316,6 +665,120 @@ async def ws_send(
             context=connection.context(msg),
         )
     except HomeAssistantError:
+        connection.send_error(msg["id"], "xplora_send_failed", "xplora_send_failed")
+        return
+    connection.send_result(msg["id"], {"submitted": True})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/xplora/phrases",
+        vol.Required("entity_id"): cv.entity_id,
+    }
+)
+@websocket_api.async_response
+async def ws_phrases(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Fetch the cloud templates only for a watch that the user can read."""
+    entity_id = msg["entity_id"]
+    entry = er.async_get(hass).async_get(entity_id)
+    user = connection.user
+    if user is None or not _can_access(hass, user, entry, POLICY_READ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    action = hass.data.get(_CHAT_ACTIONS_KEY, {}).get("get_phrases")
+    if _message_sensor(hass, entry) is None or action is None:
+        connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
+        return
+    try:
+        phrases = await action(entity_id, user.id)
+    except HomeAssistantError:
+        connection.send_error(msg["id"], "xplora_phrases_failed", "xplora_phrases_failed")
+        return
+    connection.send_result(msg["id"], {"phrases": phrases})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/xplora/get_media",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Required("message_id"): vol.All(str, vol.Length(min=1, max=160)),
+    }
+)
+@websocket_api.async_response
+async def ws_get_media(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Return one attachment from the permitted watch's current history."""
+    entity_id = msg["entity_id"]
+    entry = er.async_get(hass).async_get(entity_id)
+    user = connection.user
+    if user is None or not _can_access(hass, user, entry, POLICY_READ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    state = _message_sensor(hass, entry)
+    action = hass.data.get(_CHAT_ACTIONS_KEY, {}).get("get_media")
+    if state is None or action is None:
+        connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
+        return
+    media_types: dict[str, str] = {}
+    messages = _chat_messages(state, media_types=media_types)
+    message_id = msg["message_id"]
+    if message_id not in media_types or not any(
+        row["id"] == message_id and "kind" in row for row in messages
+    ):
+        connection.send_error(msg["id"], "not_found", "xplora_media_unavailable")
+        return
+    try:
+        result = await action(entity_id, user.id, message_id, media_types[message_id])
+    except HomeAssistantError:
+        connection.send_error(msg["id"], "xplora_media_failed", "xplora_media_unavailable")
+        return
+    if not _can_access(hass, user, er.async_get(hass).async_get(entity_id), POLICY_READ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/xplora/send_media",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Required("mime_type"): vol.In(
+            ("image/jpeg", "audio/amr", "audio/webm", "audio/ogg", "audio/mp4")
+        ),
+        vol.Required("content_base64"): vol.All(
+            str, vol.Length(min=1, max=_MAX_MEDIA_BASE64)
+        ),
+    }
+)
+@websocket_api.async_response
+async def ws_send_media(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Send an attachment through the existing Xplora account and watch grant."""
+    entity_id = msg["entity_id"]
+    entry = er.async_get(hass).async_get(entity_id)
+    user = connection.user
+    if (
+        user is None
+        or not _can_access(hass, user, entry, POLICY_READ)
+        or not _can_access(hass, user, entry, POLICY_CONTROL)
+    ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    action = hass.data.get(_CHAT_ACTIONS_KEY, {}).get("send_media")
+    if _message_sensor(hass, entry) is None or action is None:
+        connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
+        return
+    try:
+        await action(entity_id, user.id, msg["mime_type"], msg["content_base64"])
+    except HomeAssistantError as error:
+        code = getattr(error, "translation_key", None)
+        if code == "chat_audio_encoder":
+            connection.send_error(msg["id"], "xplora_audio_encoder", "xplora_audio_encoder")
+            return
         connection.send_error(msg["id"], "xplora_send_failed", "xplora_send_failed")
         return
     connection.send_result(msg["id"], {"submitted": True})

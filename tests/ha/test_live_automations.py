@@ -87,6 +87,10 @@ def test_starter_catalog_is_native_and_bounded() -> None:
         "transcript_saved",
         "doorbell_ring",
         "door_unlock",
+        "xplora_sos",
+        "xplora_missed_call",
+        "xplora_low_power",
+        "xplora_power_off",
     ):
         automation_id, config = starter_config(starter)
         assert automation_id.startswith("chatassistant_")
@@ -98,6 +102,16 @@ def test_starter_catalog_is_native_and_bounded() -> None:
         for trigger in config["triggers"]:
             assert trigger["trigger"] == "event"
             assert trigger["event_type"] in CHATASSISTANT_EVENTS
+
+    _, missed_call = starter_config("xplora_missed_call")
+    assert missed_call["triggers"] == [
+        {
+            "trigger": "event",
+            "event_type": "xplora_watch_call",
+            "event_data": {"missed": True},
+        }
+    ]
+    assert detect_signatures(missed_call, set()) == ({"event"}, {"xplora_watch_call"})
 
     _, profile_config = starter_config("doorbell_ring", "front")
     assert profile_config["triggers"][0]["event_data"] == {
@@ -121,6 +135,10 @@ async def test_every_starter_passes_home_assistant_validation(
         "transcript_saved",
         "doorbell_ring",
         "door_unlock",
+        "xplora_sos",
+        "xplora_missed_call",
+        "xplora_low_power",
+        "xplora_power_off",
     ):
         automation_id, config = starter_config(starter)
         assert await async_validate_config_item(hass, automation_id, config)
