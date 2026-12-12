@@ -5069,7 +5069,7 @@ const CA_SHARED_PROPS = [
   '_remoteStreams', '_peerMutes', '_peerMuted', '_peerVolumes', '_peerLocalMuted',
   '_callStartTime', '_callClockTimer', '_activeCallHistoryId',
   '_currentCallSnapshot', '_currentCallSnapshotUrl',
-  '_callHistory', '_callLog', '_callLogLoading', '_callLogTimer',
+  '_callHistory', '_callLog', '_callLogLoading', '_callLogTimer', '_missedCalls',
   '_transcripts', '_transcriptsLoaded', '_txState', '_txAskers', '_txLog',
   '_isMuted', '_isVideoDisabled', '_isChatOpen', '_chatUnread', '_moreOpen',
   '_faceFx', '_faceEffect', '_isFaceFxOpen', '_faceFxLoading',
@@ -5165,6 +5165,7 @@ function caMakeInitialState() {
     _callLog: null,
     _callLogLoading: false,
     _callLogTimer: null,
+    _missedCalls: new Map(),
     _transcripts: [],
     _transcriptsLoaded: false,
     _txState: 'off',
@@ -8036,6 +8037,7 @@ class ChatAssistantCard extends HTMLElement {
 
   async _startCall(targetId, targetName, callMode) {
     if (this._call) return;
+    this._clearMissedCalls(targetId, callMode);
     this._directChat = null;
     if (!this._isDockExpanded && !this._isEngine() && !this._isPreviewMode() && this._rt) {
       this._rt.captureConfig(this._config, true);
@@ -8265,12 +8267,18 @@ class ChatAssistantCard extends HTMLElement {
 
     if (this._call) {
       const duration = this._callStartTime ? Math.round((Date.now() - this._callStartTime) / 1000) : 0;
+      const callStatus = this._call.state === 'connected' ? 'connected'
+        : (this._call.state === 'calling' ? 'no_answer' : 'missed');
+      if (callStatus === 'missed' && this._call.peerId) {
+        this._noteMissedCall(this._call.peerId, this._call.mode === 'video' ? 'video' : 'audio');
+      } else if (callStatus === 'connected' && this._call.peerId) {
+        this._clearMissedCalls(this._call.peerId);
+      }
       this._addCallHistory(
         this._call.peerName || caT('Station'),
         this._call.mode,
         // Unanswered: missed when it rang here, "not reached" when we called
-        this._call.state === 'connected' ? 'connected'
-          : (this._call.state === 'calling' ? 'no_answer' : 'missed'),
+        callStatus,
         duration,
         this._currentCallSnapshotUrl,
         this._currentCallSnapshot
@@ -10642,6 +10650,36 @@ class ChatAssistantCard extends HTMLElement {
     this._rt && this._rt.syncDock(true);
   }
 
+  _missedCallCount(targetId, mode) {
+    if (!this._missedCalls || !targetId) return 0;
+    const entry = this._missedCalls.get(String(targetId));
+    return entry ? Number(entry[mode] || 0) : 0;
+  }
+
+  _noteMissedCall(targetId, mode) {
+    if (!targetId) return;
+    if (!this._missedCalls) this._missedCalls = new Map();
+    const key = String(targetId);
+    const cur = this._missedCalls.get(key) || { audio: 0, video: 0 };
+    const m = mode === 'video' ? 'video' : 'audio';
+    this._missedCalls.set(key, { ...cur, [m]: Number(cur[m] || 0) + 1 });
+  }
+
+  _clearMissedCalls(targetId, mode = null) {
+    if (!this._missedCalls || !targetId) return;
+    const key = String(targetId);
+    if (!mode) {
+      this._missedCalls.delete(key);
+      return;
+    }
+    const cur = this._missedCalls.get(key);
+    if (!cur) return;
+    const m = mode === 'video' ? 'video' : 'audio';
+    const next = { ...cur, [m]: 0 };
+    if (!next.audio && !next.video) this._missedCalls.delete(key);
+    else this._missedCalls.set(key, next);
+  }
+
   _chatThreadUnread(threadId) {
     return this._chat ? this._chat.unread(threadId) : 0;
   }
@@ -12647,7 +12685,17 @@ class ChatAssistantCard extends HTMLElement {
 
           .circle-btn.off { background: var(--ca-amber); color: black; }
           .circle-btn.chat-btn { position: relative; }
-          .chat-contact-btn { position: relative; }
+          .chat-contact-btn, .ca-notify-btn { position: relative; }
+          .ca-notify-btn.ca-btn-pulse {
+            animation: ca-btn-pulse 1.8s ease-in-out infinite;
+          }
+          @keyframes ca-btn-pulse {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.55); }
+            50% { box-shadow: 0 0 0 6px rgba(239, 68, 68, 0); }
+          }
+          @media (prefers-reduced-motion: reduce) {
+            .ca-notify-btn.ca-btn-pulse { animation: none; box-shadow: 0 0 0 2px var(--ca-red); }
+          }
           .chat-badge {
             position: absolute;
             top: -3px;
@@ -15049,7 +15097,25 @@ class ChatAssistantCard extends HTMLElement {
     const label = unread
       ? (unread > 1 ? caT('Chat mit {0} – {1} neue Nachrichten', name, unread) : caT('Chat mit {0} – 1 neue Nachricht', name))
       : caT('Chat mit {0}', name);
-    return `<button class="ca-icon-btn chat-contact-btn${unread ? ' has-unread' : ''}" data-chat="${this._escape(targetId)}" data-name="${this._escape(name)}" data-chat-room="${room ? '1' : '0'}" ${disabled ? 'disabled' : ''} title="${this._escape(label)}" aria-label="${this._escape(label)}"><ha-icon icon="mdi:chat-outline"></ha-icon>${unread ? `<span class="chat-badge" aria-hidden="true">${unread > 9 ? '9+' : unread}</span>` : ''}</button>`;
+    return `<button class="ca-icon-btn ca-notify-btn chat-contact-btn${unread ? ' has-unread ca-btn-pulse' : ''}" data-chat="${this._escape(targetId)}" data-name="${this._escape(name)}" data-chat-room="${room ? '1' : '0'}" ${disabled ? 'disabled' : ''} title="${this._escape(label)}" aria-label="${this._escape(label)}"><ha-icon icon="mdi:chat-outline"></ha-icon>${unread ? `<span class="chat-badge" aria-hidden="true">${unread > 9 ? '9+' : unread}</span>` : ''}</button>`;
+  }
+
+  _contactCallBtn(targetId, name, mode, { room = false, disabled = false, id = '' } = {}) {
+    const isVideo = mode === 'video';
+    const missed = this._missedCallCount(targetId, isVideo ? 'video' : 'audio');
+    const base = isVideo ? caT('Videoanruf') : caT('Sprachanruf');
+    const aria = missed
+      ? (isVideo
+        ? caT('Videoanruf an {0} – {1} verpasst', name, missed)
+        : caT('Sprachanruf an {0} – {1} verpasst', name, missed))
+      : (isVideo ? caT('Videoanruf an {0}', name) : caT('Sprachanruf an {0}', name));
+    const title = missed ? `${base} (${caT('{0} verpasst', missed)})` : base;
+    const attr = id
+      ? `id="${this._escape(id)}"`
+      : (room
+        ? `data-room-call="${isVideo ? 'video' : 'audio'}" data-name="${this._escape(name)}"`
+        : `data-${isVideo ? 'video' : 'audio'}="${this._escape(targetId)}" data-name="${this._escape(name)}"`);
+    return `<button class="ca-icon-btn ca-notify-btn${missed ? ' ca-btn-pulse' : ''}" ${attr} ${disabled ? 'disabled' : ''} title="${this._escape(title)}" aria-label="${this._escape(aria)}"><ha-icon icon="mdi:${isVideo ? 'video' : 'phone'}"></ha-icon>${missed ? `<span class="chat-badge" aria-hidden="true">${missed > 9 ? '9+' : missed}</span>` : ''}</button>`;
   }
 
   _startTabHtml(localStations) {
@@ -15068,8 +15134,8 @@ class ChatAssistantCard extends HTMLElement {
         </div>
         <div class="ca-row-actions${this._rowMoreCls('room')}">${this._rowMoreBtn('room', this._roomName || caT('Kumpel (Raum)'))}
           ${this._contactChatBtn('room_partner', this._roomName || caT('Kumpel (Raum)'), { room: true, disabled: !this._roomPartnerOnline || !(this._roomClient && this._roomClient._partnerPublicKey) })}
-          <button class="ca-icon-btn" id="btnCallRoomAudio" ${roomCrit ? 'disabled' : ''} title="${caT('Sprachanruf')}" aria-label="${caT('Sprachanruf an {0}', this._escape(this._roomName || caT('Kumpel')))}"><ha-icon icon="mdi:phone"></ha-icon></button>
-          <button class="ca-icon-btn primary" id="btnCallRoomVideo" ${roomCrit ? 'disabled' : ''} title="${caT('Videoanruf')}" aria-label="${caT('Videoanruf an {0}', this._escape(this._roomName || caT('Kumpel')))}"><ha-icon icon="mdi:video"></ha-icon></button>
+          ${this._contactCallBtn('room_partner', this._roomName || caT('Kumpel'), 'audio', { disabled: roomCrit, id: 'btnCallRoomAudio' })}
+          ${this._contactCallBtn('room_partner', this._roomName || caT('Kumpel'), 'video', { disabled: roomCrit, id: 'btnCallRoomVideo' })}
           <button class="ca-icon-btn" id="btnSaveRoomFriend" title="${caT('Als Freund speichern')}" aria-label="${caT('{0} als Freund speichern', this._escape(this._roomName || caT('Kumpel')))}"><ha-icon icon="mdi:star-outline"></ha-icon></button>
         </div>
       </div>` : '';
@@ -15128,8 +15194,8 @@ class ChatAssistantCard extends HTMLElement {
             <div class="ca-row-actions${this._rowMoreCls(s.station_id)}">${this._rowMoreBtn(s.station_id, s.name)}
               <button class="ca-icon-btn" data-contact-mute="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" title="${muted ? caT('Stummschaltung bearbeiten') : caT('Kontakt stummschalten')}" aria-label="${caT('Stummschaltung für {0}', this._escape(s.name))}"><ha-icon icon="mdi:${muted ? 'bell-off-outline' : 'bell-outline'}"></ha-icon></button>
               ${this._contactChatBtn(s.station_id, s.name, { disabled: !s.public_key })}
-              <button class="ca-icon-btn" data-audio="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" ${busy ? 'disabled' : ''} title="${caT('Sprachanruf')}" aria-label="${caT('Sprachanruf an {0}', this._escape(s.name))}"><ha-icon icon="mdi:phone"></ha-icon></button>
-              <button class="ca-icon-btn primary" data-video="${this._escape(s.station_id)}" data-name="${this._escape(s.name)}" ${busy ? 'disabled' : ''} title="${caT('Videoanruf')}" aria-label="${caT('Videoanruf an {0}', this._escape(s.name))}"><ha-icon icon="mdi:video"></ha-icon></button>
+              ${this._contactCallBtn(s.station_id, s.name, 'audio', { disabled: busy })}
+              ${this._contactCallBtn(s.station_id, s.name, 'video', { disabled: busy })}
             </div>
           </div>`;
         }).join('')}
@@ -15247,8 +15313,8 @@ class ChatAssistantCard extends HTMLElement {
     }
     const actions = active ? `
       ${this._contactChatBtn('room_partner', f.name, { room: true, disabled: !this._roomPartnerOnline || !(this._roomClient && this._roomClient._partnerPublicKey) })}
-      <button class="ca-icon-btn" data-room-call="audio" data-name="${name}" ${crit ? 'disabled' : ''} title="${caT('Sprachanruf')}" aria-label="${caT('Sprachanruf an {0}', name)}"><ha-icon icon="mdi:phone"></ha-icon></button>
-      <button class="ca-icon-btn primary" data-room-call="video" data-name="${name}" ${crit ? 'disabled' : ''} title="${caT('Videoanruf')}" aria-label="${caT('Videoanruf an {0}', name)}"><ha-icon icon="mdi:video"></ha-icon></button>`
+      ${this._contactCallBtn('room_partner', f.name, 'audio', { room: true, disabled: crit })}
+      ${this._contactCallBtn('room_partner', f.name, 'video', { room: true, disabled: crit })}`
       : `<button class="ca-icon-btn" data-room-connect="${this._escape(f.friend_id)}" title="${caT('Verbinden')}" aria-label="${caT('Mit {0} verbinden', name)}"><ha-icon icon="mdi:link-variant"></ha-icon></button>`;
     return `
       <div class="ca-row room">
@@ -15363,8 +15429,8 @@ class ChatAssistantCard extends HTMLElement {
           </div>
           <div class="ca-row-actions${this._rowMoreCls(s.station_id)}">${this._rowMoreBtn(s.station_id, s.name)}
             ${this._contactChatBtn(s.station_id, s.name, { disabled: !s.online })}
-            <button class="ca-icon-btn" data-audio="${this._escape(s.station_id)}" data-name="${name}" ${off ? 'disabled' : ''} title="${caT('Sprachanruf')}" aria-label="${caT('Sprachanruf an {0}', name)}"><ha-icon icon="mdi:phone"></ha-icon></button>
-            <button class="ca-icon-btn primary" data-video="${this._escape(s.station_id)}" data-name="${name}" ${off ? 'disabled' : ''} title="${caT('Videoanruf')}" aria-label="${caT('Videoanruf an {0}', name)}"><ha-icon icon="mdi:video"></ha-icon></button>
+            ${this._contactCallBtn(s.station_id, s.name, 'audio', { disabled: off })}
+            ${this._contactCallBtn(s.station_id, s.name, 'video', { disabled: off })}
             <button class="ca-icon-btn" data-friend-menu="${this._escape(s.friend_id)}" title="${caT('Mehr')}" aria-label="${caT('Mehr zu {0}', name)}"><ha-icon icon="mdi:dots-vertical"></ha-icon></button>
           </div>
         </div>`;
@@ -21997,5 +22063,8 @@ function caEnTexts() {
     'Kleine Karte oben rechts – die Seite bleibt bedienbar': 'Small card top right – the page stays usable',
     'Kleine Karte': 'Small card',
     'Vollbild': 'Full screen',
+    'Videoanruf an {0} – {1} verpasst': 'Video call to {0} – {1} missed',
+    'Sprachanruf an {0} – {1} verpasst': 'Voice call to {0} – {1} missed',
+    '{0} verpasst': '{0} missed',
   };
 }
