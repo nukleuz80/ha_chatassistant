@@ -179,7 +179,10 @@ async def test_matrix(
         assert sent["success"] and sent["result"]["message"]["text"] == "Komme", sent
         assert log[-1] == (ROOM, {"msgtype": "m.text", "body": "Komme"}), log
 
-        request = {"type": "chatassistant/messenger/messages", "module": "matrix", "chat_id": ROOM}
+        request = {
+            "type": "chatassistant/messenger/messages", "module": "matrix",
+            "chat_id": ROOM, "limit": 1,
+        }
         await ws.send_json({"id": 204, **request})
         page = await _result(ws)
         assert page["success"]
