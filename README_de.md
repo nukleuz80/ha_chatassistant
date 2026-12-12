@@ -205,6 +205,8 @@ Ist genau eine Uhr mit aktivem Nachrichtensensor verfügbar, öffnet der Reiter 
 
 Zum Teilen öffne **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Xplora-Freigaben**. Wähle die Uhr mit dem gewünschten Xplora-Konto und danach die Home-Assistant-Benutzer aus. Falls der Nachrichtensensor deaktiviert ist, aktiviere ihn als Administrator. Benutzer mit reinen Leserechten in Home Assistant können den zuletzt geladenen Verlauf sehen.
 
+Kurztexte, Bildvorschau und Sprachaufnahme sind im Xplora-Tab verfügbar. Cloud-Vorlagen und Medienversand benötigen eine passende Version der Xplora-Integration. [Xplora-Chat-Anleitung](docs/XPLORA_CHAT.md)
+
 ### Eigene Messenger-Reiter in der Karte
 Jeder Messenger ist ein eigenes, einzeln schaltbares Modul mit eigenem Reiter (nur für Administratoren sichtbar):
 

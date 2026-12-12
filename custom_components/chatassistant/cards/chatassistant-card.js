@@ -14617,6 +14617,19 @@ class ChatAssistantCard extends HTMLElement {
       preferredEntityId: safeGetStorage(storageKey, ''),
       autoOpenSingle: this._hass.user.is_admin === true,
       onAdd: (entityId) => safeSetStorage(storageKey, entityId),
+      phraseStore: {
+        read: (entityId) => {
+          try {
+            const values = JSON.parse(safeGetStorage(`${storageKey}_phrases_${entityId}`, '[]'));
+            return Array.isArray(values) ? values.filter((value) =>
+              typeof value === 'string' && value.trim() && value.length <= 120,
+            ).slice(0, 10) : [];
+          } catch { return []; }
+        },
+        write: (entityId, values) => safeSetStorage(
+          `${storageKey}_phrases_${entityId}`, JSON.stringify(values),
+        ),
+      },
       locale: caLocale(),
       texts: {
         watch: caT('Xplora-Uhr'),
@@ -14639,6 +14652,21 @@ class ChatAssistantCard extends HTMLElement {
         activationFailed: caT('Nachrichtensensor konnte nicht aktiviert werden.'),
         watchUnavailable: caT('Der Nachrichtensensor ist derzeit nicht verfügbar.'),
         watchFound: caT('Xplora-Uhr gefunden.'),
+        defaultPhrases: [caT('Bin gleich da.'), caT('Ist alles in Ordnung?'), caT('Bitte ruf mich an.')],
+        editPhrases: caT('Eigene Kurztexte'),
+        newPhrase: caT('Neuer Kurztext'),
+        addPhrase: caT('Kurztext speichern'),
+        removePhrase: (phrase) => caT('Kurztext „{0}“ entfernen', phrase),
+        pickImage: caT('Bild auswählen'),
+        imagePreview: caT('Vorschau des ausgewählten Bildes'),
+        recordVoice: caT('Sprachnachricht aufnehmen'),
+        stopVoice: caT('Aufnahme beenden'),
+        removeAttachment: caT('Anhang entfernen'),
+        audioEncoder: caT('Home Assistant konnte die Aufnahme nicht umwandeln.'),
+        recordingFailed: caT('Die Sprachaufnahme konnte nicht erstellt werden.'),
+        phrasesFailed: caT('Gespeicherte Xplora-Kurztexte konnten nicht geladen werden.'),
+        imageMessage: caT('Bild'),
+        voiceMessage: caT('Sprachnachricht'),
       },
     });
     this._xploraChatFocus?.focus();
@@ -20702,6 +20730,21 @@ caScheduleGlobalDoorbellRuntime();
 function caEnTexts() {
   return {
     'Xplora-Chat konnte nicht geladen werden.': 'Could not load Xplora chat.',
+    'Bin gleich da.': 'I’ll be there soon.',
+    'Ist alles in Ordnung?': 'Is everything OK?',
+    'Bitte ruf mich an.': 'Please call me.',
+    'Eigene Kurztexte': 'My quick messages',
+    'Neuer Kurztext': 'New quick message',
+    'Kurztext speichern': 'Save quick message',
+    'Kurztext „{0}“ entfernen': 'Remove quick message “{0}”',
+    'Bild auswählen': 'Choose image',
+    'Vorschau des ausgewählten Bildes': 'Preview of the selected image',
+    'Sprachnachricht aufnehmen': 'Record voice message',
+    'Aufnahme beenden': 'Stop recording',
+    'Anhang entfernen': 'Remove attachment',
+    'Home Assistant konnte die Aufnahme nicht umwandeln.': 'Home Assistant could not convert the recording.',
+    'Die Sprachaufnahme konnte nicht erstellt werden.': 'Could not create the voice recording.',
+    'Gespeicherte Xplora-Kurztexte konnten nicht geladen werden.': 'Could not load saved Xplora quick messages.',
     'Xplora-Uhr': 'Xplora watch',
     'Xplora-Nachrichtenverlauf': 'Xplora message history',
     'Xplora wird geladen …': 'Loading Xplora …',

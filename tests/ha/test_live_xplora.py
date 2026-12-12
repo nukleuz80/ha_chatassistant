@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from itertools import count
 from typing import Any
+from unittest.mock import AsyncMock
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -134,6 +135,20 @@ async def test_xplora_chat(hass: HomeAssistant, hass_ws_client: Any) -> None:
         "code": "xplora_send_failed",
         "message": "xplora_send_failed",
     }
+
+    phrases = AsyncMock(return_value=["Test phrase"])
+    media = AsyncMock()
+    hass.data["xplora_watch_chat_actions"] = {"get_phrases": phrases, "send_media": media}
+    assert (await command("threads"))["result"]["threads"][0]["chat_actions"] is True
+    result = await command("phrases", entity_id=sensor.entity_id)
+    assert result["result"] == {"phrases": ["Test phrase"]}
+    phrases.assert_awaited_once_with(sensor.entity_id, calls[0].context.user_id)
+    result = await command("send_media", entity_id=sensor.entity_id, mime_type="image/jpeg", content_base64="AAA=")
+    assert result["result"] == {"submitted": True}
+    media.assert_awaited_once_with(sensor.entity_id, calls[0].context.user_id, "image/jpeg", "AAA=")
+    denied = await command("send_media", entity_id=battery.entity_id, mime_type="image/jpeg", content_base64="AAA=")
+    assert denied["error"]["code"] == "not_found"
+    assert media.await_count == 1
 
 
 async def test_xplora_rejects_users_without_grants(
@@ -342,6 +357,16 @@ async def test_xplora_per_watch_sharing(
 
     assert (await command("threads"))["result"] == {"threads": []}
     await share_with([member.id, hass_read_only_user.id])
+    media = AsyncMock()
+    hass.data["xplora_watch_chat_actions"] = {
+        "get_phrases": AsyncMock(return_value=["Test phrase"]),
+        "send_media": media,
+    }
+    for entity_id, read_only in ((private.entity_id, False), (shared.entity_id, True)):
+        denied = await command("send_media", read_only=read_only, entity_id=entity_id,
+                               mime_type="image/jpeg", content_base64="AAA=")
+        assert denied["error"]["code"] == "unauthorized"
+    media.assert_not_awaited()
     assert [
         item["entity_id"] for item in (await command("threads"))["result"]["threads"]
     ] == [shared.entity_id]

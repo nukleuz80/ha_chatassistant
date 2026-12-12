@@ -1,9 +1,43 @@
-/** Text chat for one of the configured Xplora watches. */
+/** Chat for one of the configured Xplora watches. */
 
 const MAX_TEXT_LENGTH = 4096;
+const MAX_PHRASE_LENGTH = 120;
+const MAX_OWN_PHRASES = 10;
+const MAX_MEDIA_BYTES = 1_500_000;
 const CLOCK_TOLERANCE_MS = 15_000;
 const ACTIVATION_CHECK_MS = 3000;
 const ACTIVATION_WINDOW_MS = 60_000;
+
+async function prepareImage(file) {
+  if (!file.type.startsWith('image/') || file.size > 12_000_000) throw new Error('image');
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await image.decode();
+    if (!image.naturalWidth || !image.naturalHeight) throw new Error('image');
+    const scale = Math.min(1, 640 / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    const context = canvas.getContext('2d', { alpha: false });
+    context.fillStyle = '#fff';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(image, 0, 0, canvas.width, canvas.height);
+    return await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.8));
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+function blobBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result.split(',', 2)[1]);
+    reader.onerror = reject;
+    reader.readAsDataURL(blob);
+  });
+}
 
 export class XploraChatController {
   constructor(callWS, onChange, now = Date.now) {
@@ -126,8 +160,9 @@ export class XploraChatController {
       });
     }
     this.room.readOnly = thread.read_only === true;
+    this.room.chatActions = thread.chat_actions === true && !this.room.readOnly;
     this.onChange();
-    await this.refresh({ showCache: true });
+    await Promise.all([this.refresh({ showCache: true }), this.loadPhrases(entityId, this.room)]);
   }
 
   setDraft(text) {
@@ -172,11 +207,26 @@ export class XploraChatController {
     });
   }
 
-  async send() {
+  async loadPhrases(entityId, room, force = false) {
+    if (!room?.chatActions || room.loadingPhrases || (!force && room.phrases)) return;
+    room.loadingPhrases = true;
+    try {
+      const { phrases } = await this.command('phrases', { entity_id: entityId });
+      room.phrases = Array.isArray(phrases) ? phrases.filter((text) => typeof text === 'string') : [];
+      room.phrasesError = false;
+    } catch {
+      room.phrasesError = true;
+    } finally {
+      room.loadingPhrases = false;
+      this.onChange();
+    }
+  }
+
+  async send(quickText) {
     const entityId = this.selected;
     const room = this.room;
-    const text = room?.draft.trim();
-    if (!text || text.length > MAX_TEXT_LENGTH || room.readOnly || room.sending || room.refreshing) return;
+    const text = (quickText ?? room?.draft)?.trim();
+    if (!room || !text || text.length > MAX_TEXT_LENGTH || room.readOnly || room.sending || room.refreshing) return;
     const originalDraft = room.draft;
     const pending = {
       text,
@@ -193,7 +243,7 @@ export class XploraChatController {
         return;
       }
       room.pending = [...room.pending, pending];
-      if (room.draft === originalDraft) room.draft = '';
+      if (quickText === undefined && room.draft === originalDraft) room.draft = '';
       this.onChange();
       room.refreshError = false;
       try {
@@ -203,6 +253,34 @@ export class XploraChatController {
       }
     } catch {
       room.sendError = true;
+    } finally {
+      room.sending = false;
+      this.onChange();
+    }
+  }
+
+  async sendMedia(entityId, mimeType, content) {
+    const room = this.room;
+    if (entityId !== this.selected || !room?.chatActions || room.sending || room.refreshing) return false;
+    room.sending = true;
+    room.sendError = false;
+    this.onChange();
+    try {
+      const result = await this.command('send_media', {
+        entity_id: entityId, mime_type: mimeType, content_base64: content,
+      });
+      room.sendError = !result.submitted;
+      if (result.submitted) {
+        try {
+          await this.fetchFresh(entityId, room);
+        } catch {
+          room.refreshError = true;
+        }
+      }
+      return result.submitted === true;
+    } catch (error) {
+      room.sendError = error?.code === 'xplora_audio_encoder' ? 'audio' : true;
+      return false;
     } finally {
       room.sending = false;
       this.onChange();
@@ -259,6 +337,15 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             background: var(--secondary-background-color, var(--card-background-color));
           }
           form { padding-block-start: .75rem; }
+          .chat-tools, .phrase-list, .phrase-editor, .attachment { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+          .phrase-panel { margin-block-start: .75rem; }
+          .phrase-list { margin-block: .5rem; }
+          .phrase-list button { max-inline-size: 100%; overflow-wrap: anywhere; }
+          .phrase-editor input { min-block-size: 44px; min-inline-size: 0; flex: 1 1 12rem; font: inherit; }
+          .phrase-editor details { inline-size: 100%; }
+          .attachment { margin-block-start: .75rem; }
+          .attachment img { max-inline-size: min(12rem, 70%); max-block-size: 10rem; border-radius: .75rem; }
+          .attachment audio { max-inline-size: 100%; }
           li {
             align-self: flex-start;
             max-inline-size: min(80%, 48ch);
@@ -298,6 +385,23 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         </header>
         <p role="status"></p>
         <ol tabindex="0" role="log" aria-live="polite" aria-relevant="additions"></ol>
+        <section class="phrase-panel" hidden>
+          <div class="phrase-list"></div>
+          <details>
+            <summary></summary>
+            <div class="phrase-editor">
+              <input type="text" maxlength="${MAX_PHRASE_LENGTH}">
+              <button type="button" class="save-phrase"></button>
+            </div>
+            <div class="own-phrases phrase-list"></div>
+          </details>
+        </section>
+        <div class="chat-tools" hidden>
+          <button type="button" class="pick-image"></button>
+          <input type="file" accept="image/*" hidden>
+          <button type="button" class="record-voice"></button>
+        </div>
+        <div class="attachment" hidden></div>
         <form>
           <textarea rows="2" maxlength="${MAX_TEXT_LENGTH}"></textarea>
           <button type="submit"></button>
@@ -310,6 +414,33 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.input = this.shadowRoot.querySelector('textarea');
       this.form = this.shadowRoot.querySelector('form');
       this.sendButton = this.form.querySelector('button');
+      this.phrasePanel = this.shadowRoot.querySelector('.phrase-panel');
+      this.phraseList = this.phrasePanel.querySelector('.phrase-list');
+      this.ownList = this.phrasePanel.querySelector('.own-phrases');
+      this.phraseInput = this.phrasePanel.querySelector('input');
+      this.savePhrase = this.phrasePanel.querySelector('.save-phrase');
+      this.chatTools = this.shadowRoot.querySelector('.chat-tools');
+      this.pickImage = this.chatTools.querySelector('.pick-image');
+      this.fileInput = this.chatTools.querySelector('input');
+      this.voiceButton = this.chatTools.querySelector('.record-voice');
+      this.attachmentSlot = this.shadowRoot.querySelector('.attachment');
+      this.savePhrase.addEventListener('click', () => this.storePhrase());
+      this.phraseInput.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' && !event.isComposing) {
+          event.preventDefault();
+          this.storePhrase();
+        }
+      });
+      this.pickImage.addEventListener('click', () => this.fileInput.click());
+      this.fileInput.addEventListener('change', () => {
+        const file = this.fileInput.files[0];
+        this.fileInput.value = '';
+        if (file) void this.attachImage(file);
+      });
+      this.voiceButton.addEventListener('click', () => {
+        if (this.recording?.recorder) this.stopRecording();
+        else if (!this.recording) void this.recordVoice();
+      });
       this.watch.addEventListener('change', () => this.controller.suggest(this.watch.value));
       this.addButton.addEventListener('click', async () => {
         const entityId = await this.controller.add();
@@ -320,7 +451,10 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       });
       this.refreshButton.addEventListener('click', () => {
         const { room, awaitingSensor } = this.controller;
-        if (room && !awaitingSensor) void this.controller.refresh();
+        if (room && !awaitingSensor) {
+          void this.controller.refresh();
+          void this.controller.loadPhrases(this.controller.selected, room, true);
+        }
         else void this.controller.open();
       });
       this.input.addEventListener('input', () => {
@@ -329,17 +463,23 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       });
       this.form.addEventListener('submit', (event) => {
         event.preventDefault();
-        void this.controller.send();
+        if (this.attachment) void this.sendAttachment();
+        else void this.controller.send();
       });
     }
 
     connectedCallback() {
+      clearTimeout(this.detachTimer);
       this.scheduleActivationCheck();
     }
 
     disconnectedCallback() {
       clearTimeout(this.activationTimer);
       this.activationTimer = null;
+      this.detachTimer = setTimeout(() => {
+        this.stopRecording(true);
+        this.clearAttachment();
+      }, 0);
     }
 
     scheduleActivationCheck() {
@@ -355,9 +495,10 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
     }
 
     /** Mount with the parent card's localized labels and authenticated connection. */
-    configure({ callWS, texts, locale, preferredEntityId, onAdd, autoOpenSingle = false }) {
+    configure({ callWS, texts, locale, preferredEntityId, onAdd, phraseStore, autoOpenSingle = false }) {
       this.texts = texts;
       this.onAdd = onAdd;
+      this.phraseStore = phraseStore;
       if (!this.times || locale !== this.locale) {
         this.locale = locale;
         this.times = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' });
@@ -368,6 +509,11 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.history.setAttribute('aria-label', texts.history);
       this.input.setAttribute('aria-label', texts.draft);
       this.sendButton.textContent = texts.send;
+      this.phrasePanel.querySelector('summary').textContent = texts.editPhrases;
+      this.phraseInput.setAttribute('aria-label', texts.newPhrase);
+      this.phraseInput.placeholder = texts.newPhrase;
+      this.savePhrase.textContent = texts.addPhrase;
+      this.pickImage.textContent = texts.pickImage;
       const firstOpen = !this.controller;
       this.controller ||= new XploraChatController(callWS, () => this.render());
       this.controller.callWS = callWS;
@@ -379,7 +525,167 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
 
     updateSendButton() {
       const room = this.controller.room;
-      this.sendButton.disabled = !room || !room.draft.trim() || room.sending || room.refreshing;
+      this.sendButton.disabled = !room || !(room.draft.trim() || this.attachment) ||
+        this.controller.suggested !== this.controller.selected ||
+        room.sending || room.refreshing || !!this.recording || !!this.preparing;
+    }
+
+    ownPhrases() {
+      return this.phraseStore?.read(this.controller.selected) || [];
+    }
+
+    storePhrase() {
+      const { room, selected } = this.controller;
+      const current = this.ownPhrases();
+      const value = this.phraseInput.value.trim();
+      if (!this.phraseStore || !room || room.readOnly || !value || value.length > MAX_PHRASE_LENGTH ||
+          current.length >= MAX_OWN_PHRASES || current.includes(value)) return;
+      this.phraseStore.write(selected, [...current, value]);
+      this.phraseInput.value = '';
+      this.render();
+    }
+
+    renderPhrases(room, blocked) {
+      this.phrasePanel.hidden = !room || room.readOnly;
+      if (this.phrasePanel.hidden) return;
+      const own = this.ownPhrases();
+      const options = [...new Set([...(room.phrases || []), ...own, ...(this.texts.defaultPhrases || [])])];
+      this.phraseList.replaceChildren(...options.map((phrase) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = phrase;
+        button.disabled = blocked;
+        button.onclick = () => void this.controller.send(phrase);
+        return button;
+      }));
+      this.savePhrase.disabled = own.length >= MAX_OWN_PHRASES;
+      this.ownList.replaceChildren(...own.map((phrase) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.textContent = this.texts.removePhrase(phrase);
+        button.onclick = () => {
+          this.phraseStore.write(this.controller.selected, own.filter((value) => value !== phrase));
+          this.render();
+        };
+        return button;
+      }));
+    }
+
+    clearAttachment() {
+      if (this.attachment) URL.revokeObjectURL(this.attachment.url);
+      this.attachment = null;
+      this.attachmentSlot.replaceChildren();
+    }
+
+    setAttachment(entityId, blob) {
+      if (!blob?.size || blob.size > MAX_MEDIA_BYTES) throw new Error('attachment');
+      if (this.controller.selected !== entityId || !this.isConnected) return;
+      this.clearAttachment();
+      const url = URL.createObjectURL(blob);
+      this.attachment = { entityId, blob, url };
+      const preview = document.createElement(blob.type === 'image/jpeg' ? 'img' : 'audio');
+      if (preview.localName === 'img') preview.alt = this.texts.imagePreview;
+      else preview.controls = true;
+      preview.src = url;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = this.texts.removeAttachment;
+      remove.onclick = () => {
+        this.clearAttachment();
+        this.render();
+      };
+      this.attachmentSlot.replaceChildren(preview, remove);
+    }
+
+    async attachImage(file) {
+      const { selected, room } = this.controller;
+      if (!room?.chatActions || this.preparing || this.recording) return;
+      this.preparing = true;
+      room.sendError = false;
+      this.render();
+      try {
+        this.setAttachment(selected, await prepareImage(file));
+      } catch {
+        room.sendError = true;
+      } finally {
+        this.preparing = false;
+        this.render();
+      }
+    }
+
+    async recordVoice() {
+      const { selected, room } = this.controller;
+      if (!room?.chatActions || this.recording || this.preparing) return;
+      const recording = { entityId: selected, chunks: [] };
+      this.recording = recording;
+      room.sendError = false;
+      this.render();
+      try {
+        recording.stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        if (this.recording !== recording || !this.isConnected || selected !== this.controller.selected) {
+          recording.stream.getTracks().forEach((track) => track.stop());
+          return;
+        }
+        const mimeType = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4']
+          .find((type) => MediaRecorder.isTypeSupported(type));
+        if (!mimeType) throw new Error('audio');
+        const recorder = new MediaRecorder(recording.stream, { mimeType });
+        recording.recorder = recorder;
+        recorder.ondataavailable = (event) => {
+          if (event.data.size) recording.chunks.push(event.data);
+        };
+        recorder.onerror = () => {
+          room.sendError = 'recording';
+          this.stopRecording(true);
+          this.render();
+        };
+        recorder.onstop = () => {
+          if (this.recording !== recording) return;
+          this.stopRecording(true);
+          try {
+            this.setAttachment(selected, new Blob(recording.chunks, { type: mimeType.split(';', 1)[0] }));
+          } catch {
+            room.sendError = 'recording';
+          }
+          this.render();
+        };
+        recorder.start();
+        recording.timer = setTimeout(() => this.stopRecording(), 15_000);
+        this.render();
+      } catch {
+        if (this.recording !== recording) return;
+        this.stopRecording(true);
+        room.sendError = 'recording';
+        this.render();
+      }
+    }
+
+    stopRecording(cancel = false) {
+      const active = this.recording;
+      if (!active) return;
+      clearTimeout(active.timer);
+      if (cancel) this.recording = null;
+      if (active.recorder?.state === 'recording') active.recorder.stop();
+      active.stream?.getTracks().forEach((track) => track.stop());
+    }
+
+    async sendAttachment() {
+      const attachment = this.attachment;
+      const room = this.controller.room;
+      if (!attachment || !room?.chatActions || this.preparing || this.recording) return;
+      this.preparing = true;
+      this.render();
+      try {
+        const content = await blobBase64(attachment.blob);
+        if (this.attachment !== attachment) return;
+        const sent = await this.controller.sendMedia(attachment.entityId, attachment.blob.type, content);
+        if (sent && this.attachment === attachment) this.clearAttachment();
+      } catch {
+        room.sendError = true;
+      } finally {
+        this.preparing = false;
+        this.render();
+      }
     }
 
     render() {
@@ -389,7 +695,10 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       } = this.controller;
       const t = this.texts;
       if (this.renderedThreads !== threads) {
-        this.watch.replaceChildren(...threads.map((thread) => new Option(thread.name, thread.entity_id)));
+        this.watch.replaceChildren(...threads.map((thread) => new Option(
+          thread.model && thread.model !== thread.name ? `${thread.name} · ${thread.model}` : thread.name,
+          thread.entity_id,
+        )));
         this.renderedThreads = threads;
       }
       this.watch.value = suggested;
@@ -400,6 +709,16 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.refreshButton.disabled = loading || !!(activating || room?.refreshing || room?.sending);
       this.history.hidden = !room;
       this.form.hidden = !room || room.readOnly;
+      if (this.recording && this.recording.entityId !== selected) this.stopRecording(true);
+      if (this.attachment && this.attachment.entityId !== selected) this.clearAttachment();
+      const blocked = suggested !== selected || !!(room?.sending || room?.refreshing || this.preparing || this.recording);
+      this.renderPhrases(room, blocked);
+      this.chatTools.hidden = !room?.chatActions;
+      this.pickImage.disabled = blocked;
+      this.voiceButton.hidden = !globalThis.MediaRecorder || !navigator.mediaDevices?.getUserMedia;
+      this.voiceButton.disabled = blocked && !this.recording?.recorder;
+      this.voiceButton.textContent = this.recording ? t.stopVoice : t.recordVoice;
+      this.attachmentSlot.hidden = !this.attachment;
       if (this.input.value !== (room?.draft || '')) this.input.value = room?.draft || '';
       this.updateSendButton();
 
@@ -407,8 +726,11 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       if (loading || room?.refreshing || activating) status = t.loading;
       else if (activationError) status = t.activationFailed;
       else if (room?.sending) status = t.sending;
+      else if (room?.sendError === 'audio') status = t.audioEncoder;
+      else if (room?.sendError === 'recording') status = t.recordingFailed;
       else if (room?.sendError) status = t.sendFailed;
       else if (discoveryError || room?.refreshError) status = t.refreshFailed;
+      else if (room?.phrasesError) status = t.phrasesFailed;
       else if (awaitingSensor && suggested === awaitingSensor) status = t.activationPending;
       else if (suggestion?.status === 'unavailable' && suggested !== selected) status = t.watchUnavailable;
       else if (suggestion && suggested !== selected) status = t.watchFound;
@@ -439,7 +761,8 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       const direction = document.createElement('span');
       direction.className = 'direction';
       direction.textContent = message.outgoing ? this.texts.outgoing : this.texts.incoming;
-      entry.append(direction, message.text);
+      entry.append(direction, message.kind === 'image' ? this.texts.imageMessage :
+        message.kind === 'voice' ? this.texts.voiceMessage : message.text);
       if (pending) {
         entry.classList.add('pending');
         const badge = document.createElement('small');

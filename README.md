@@ -205,6 +205,8 @@ If exactly one watch is available and its message sensor is enabled, opening **X
 
 To share a chat, open **Settings → Devices & services → ChatAssistant → Configure → Xplora sharing**. Select the watch and Xplora account, then select the Home Assistant users who may use that chat. Enable the Xplora message sensor as an administrator if it is still disabled. Users with read-only Home Assistant permissions can see the cached history.
 
+The tab offers quick-message buttons, image previews, and a voice recorder. Cloud presets and media sending require a compatible build of the Xplora integration. [Xplora chat guide](docs/XPLORA_CHAT.md)
+
 ### Dedicated Messenger Tabs in the Card
 Each messenger is an independent, toggleable module with its own tab (visible to administrators only):
 

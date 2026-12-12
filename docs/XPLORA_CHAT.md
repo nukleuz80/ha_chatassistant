@@ -1,0 +1,19 @@
+# Xplora im ChatAssistant
+
+Im **Xplora-Tab** wählst du die Uhr aus. Ist das Modell in Home Assistant hinterlegt, steht es neben dem Namen der Uhr.
+
+## Kurztexte
+
+Über dem Eingabefeld stehen drei mitgelieferte Standardtexte, die in Xplora für die Uhr gespeicherten Phrasen und deine eigenen Kurztexte. Tippe auf einen Text, um ihn direkt zu senden. Ein angefangener Entwurf bleibt im Eingabefeld.
+
+Unter **Eigene Kurztexte** kannst du bis zu zehn Texte pro Uhr speichern oder entfernen. Diese Texte hängen am Home-Assistant-Benutzer und werden im aktuellen Browser gespeichert. In Xplora gespeicherte Vorlagen werden beim Öffnen des Chats und über **Aktualisieren** aus der Xplora-Cloud gelesen. Die fest in manchen Uhrmodellen eingebauten Texte werden vom bestätigten Vorlagenabruf nur erfasst, wenn Xplora sie für die Uhr zurückliefert.
+
+## Bilder und Sprachnachrichten
+
+1. **Bild auswählen** öffnet die Dateiauswahl. ChatAssistant verkleinert das Bild und zeigt die JPEG-Vorschau.
+2. **Sprachnachricht aufnehmen** benötigt Mikrofonzugriff über einen sicheren Browserkontext. Die Aufnahme endet spätestens nach 15 Sekunden. Du kannst sie vor dem Versand anhören.
+3. **Senden** übermittelt den Anhang an die ausgewählte Uhr. **Anhang entfernen** verwirft die Vorschau.
+
+Die beiden Medienfunktionen und der Abruf der Cloud-Vorlagen benötigen die passende Version der Xplora-Integration. Die bestehende Freigabe und die Home-Assistant-Berechtigungen gelten für die ausgewählte Uhr. Leseberechtigte Nutzer können den Verlauf lesen. Der Versand erfordert zusätzlich Steuerungsrechte.
+
+Die Xplora-Integration wandelt Browseraufnahmen mit FFmpeg je nach verfügbaren Encodern in AMR-NB oder MP3 um. Das JPEG und der AMR-NB-Versand wurden auf einer Uhr bestätigt. Der MP3-Pfad stammt aus der Xplora-App und wurde lokal geprüft.
