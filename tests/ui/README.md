@@ -31,3 +31,12 @@ npm run update
 Nach einem erfolgreichen Lauf schreibt der Befehl die Referenzbilder nach `baseline/`. Prüfe die Bildänderungen vor dem Commit und führe anschließend `npm test` aus.
 
 Falls Chromium in einer isolierten Entwicklungsumgebung mit `No usable sandbox` abbricht, kann den Testbefehlen `CA_UI_NO_SANDBOX=1` vorangestellt werden.
+
+## Doku-Screenshots (Start, Direktchat, Anruf) reproduzieren
+
+Erzeugt die 6 Demo-Screenshots unter `images/doc_*.png` (jeweils Desktop 1200 × 900 und Handy 390 × 844) und prüft dabei, dass auf schmalen Bildschirmen kein horizontaler Überlauf entsteht:
+
+```sh
+cd tests/ui
+node capture-doc-screenshots.mjs
+```

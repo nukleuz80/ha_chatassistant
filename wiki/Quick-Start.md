@@ -29,13 +29,29 @@ Use `layout: tile` for a compact single-row card on main dashboards, or `layout:
    * Verify the live preview, audio level meter, test tone, and **4-second loopback test**.
    * Choose your ringtone separately for **Calls** and **Landline**.
 
-## 4. Start Your First Call or House Conference
+## 4. Start Your First Call, Direct Chat or House Conference
 
 <div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/ha_start_friends.png" alt="ChatAssistant Start Tab with House Conference, Stations and Friends" width="760">
+
+| Start view (Desktop) | Start view (Mobile) |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_start_desktop.png" alt="Desktop start view showing house conference, stations, and chat, audio, and video actions per contact" width="520"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_start_mobile.png" alt="Mobile start view showing compact contact rows with action menu for chat and calls" width="240"> |
+| <sub>Start a house conference, ring all stations, or tap to open a direct chat or call</sub> | <sub>Compact mobile layout: open ⋮ to start a chat, voice call, or video call</sub> |
+
+| E2EE Direct Chat (Desktop) | E2EE Direct Chat (Mobile) |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_direct_chat_desktop.png" alt="End-to-end encrypted direct chat on desktop with message input, media attachment, emoji, and voice message buttons" width="520"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_direct_chat_mobile.png" alt="End-to-end encrypted direct chat on mobile with message input and send button" width="240"> |
+| <sub>Chat without a call: send encrypted text, photos/videos, voice messages, or emoji</sub> | <sub>Narrow mobile view: read messages, reply, and send attachments</sub> |
+
+| Active Call / Conference (Desktop) | Active Call / Conference (Mobile) |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_call_desktop.png" alt="Active call on desktop with call bar to mute, toggle camera, open chat, switch options, and hang up" width="520"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_call_mobile.png" alt="Active call on mobile with accessible controls to mute, toggle camera, and hang up" width="240"> |
+| <sub>In call: mute, toggle camera, open in-call chat, switch devices, or hang up</sub> | <sub>All call controls remain reachable on narrow mobile screens</sub> |
+
 </div>
 
 * **1:1 Call:** On the **Start** tab, all connected stations appear with a green dot. Tap **📹 Video** or **🎙️ Audio**. The remote side chooses *Accept with Video* or *Accept Audio Only* (mutual consent).
+* **Direct Chat without a Call:** Tap the **💬 Chat** icon next to a contact to exchange encrypted messages or media without requesting camera/microphone access.
 * **House Conference:** Tap **👥 House Conference** — additional stations can join the same dynamic multi-video grid with one tap.
 * **Ring-All:** Tap **📢 Ring All** to ring every available station (skipping stations in *Do Not Disturb*).
 
