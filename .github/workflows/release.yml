@@ -86,6 +86,15 @@ jobs:
           zip -r -X "$GITHUB_WORKSPACE/chatassistant.zip" . -x "*/__pycache__/*" "*.pyc"
           unzip -l "$GITHUB_WORKSPACE/chatassistant.zip" | tail -n 5
 
+      - name: Verify release tag, card version and chatassistant.zip
+        if: steps.meta.outputs.skip != 'true'
+        run: |
+          python3 scripts/verify_release.py \
+            --tag "${{ steps.meta.outputs.tag }}" \
+            --zip "$GITHUB_WORKSPACE/chatassistant.zip" \
+            --repo "$GITHUB_WORKSPACE" \
+            --ref "${{ steps.meta.outputs.tag }}"
+
       - name: Build concise release notes from CHANGELOG_de.md
         if: steps.meta.outputs.skip != 'true'
         env:
