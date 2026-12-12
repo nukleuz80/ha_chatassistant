@@ -12,6 +12,7 @@ import logging
 import platform
 import time
 from typing import Any
+from uuid import uuid4
 
 from homeassistant.auth.permissions.const import POLICY_READ
 from homeassistant.components import websocket_api
@@ -348,6 +349,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.save_transcripts: bool = True
         # Direct chat history on HA (optional, default: on without strict E2EE)
         self.direct_chats = DirectChatStore(hass, UrlCipher(hass))
+        self._chat_consent_requests: dict[tuple[str, str], tuple[float, str]] = {}
         self.direct_chat_history: bool = True
         self.direct_chat_e2ee_default: bool = False
         # Everyone who took part in a conference, to hand them its transcript
@@ -1474,7 +1476,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         timeout: float = 12,
     ) -> dict[str, Any] | None:
         """Deliver signaling event via HTTPS to remote endpoint (Nabu Casa, Cloudflare, Tailscale)."""
-        queueable = action not in ("ping", "poll_signals")
+        queueable = action not in ("ping", "poll_signals", "chat_e2ee_consent")
         url_base = (target_url or self.remote_url).rstrip("/")
         friend = self.friends.by_url(url_base) if url_base else None
         if friend is not None:
@@ -2882,36 +2884,68 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             keys[item.station_id] = item.public_key
         return keys
 
+    def _chat_consent_pending(self) -> dict[tuple[str, str], tuple[float, str]]:
+        """Get live consent requests, dropping unanswered requests after ten minutes."""
+        now = time.monotonic()
+        for pair, (expiry, _) in list(self._chat_consent_requests.items()):
+            if expiry <= now:
+                self._chat_consent_requests.pop(pair, None)
+        return self._chat_consent_requests
+
     async def async_forward_chat_e2ee_consent(
         self, sender_id: str, target_id: str, action: str
     ) -> bool:
-        """Send or answer a mutual-consent request for strict chat E2EE."""
-        if action not in ("request", "accept", "decline", "disable"):
-            return False
+        """Deliver a consent decision and persist the accepted state."""
         if not self.can_direct_chat(sender_id, target_id):
             return False
         sender = self.get_station(sender_id)
         target = self.get_station(target_id)
         if sender is None or target is None:
             return False
-        owner_key = self.owner_key_for_station(sender_id)
-        if action == "accept":
-            await self.direct_chats.async_set_e2ee(owner_key, target_id, True)
-        elif action == "disable":
-            await self.direct_chats.async_set_e2ee(owner_key, target_id, False)
+
+        outgoing = (sender_id, target_id)
+        incoming = (target_id, sender_id)
+        pending = self._chat_consent_pending()
+        request = pending.get(incoming)
+        if action in ("accept", "decline") and request is None:
+            return False
+        if action == "request":
+            request = (time.monotonic() + 600, uuid4().hex)
+            pending[outgoing] = request
+        request_id = request[1] if request else None
+
         if target.is_remote:
             result = await self.async_send_to_remote(
                 "chat_e2ee_consent",
-                {
-                    "sender_id": sender_id,
-                    "sender_name": sender.label,
-                    "consent": action,
-                },
+                {"sender_name": sender.label, "consent": action, "request_id": request_id},
                 target_url=target.remote_url,
                 timeout=12,
             )
-            return result is not None
-        return self.send_to_station(
+            if not isinstance(result, dict) or result.get("status") != "ok":
+                if action == "request" and pending.get(outgoing) == request:
+                    pending.pop(outgoing, None)
+                return False
+            if action in ("accept", "decline"):
+                # The remote friend is one thread, even when several local
+                # stations were notified of its request.
+                for pair, (_, correlation) in list(pending.items()):
+                    if pair[0] == target_id and correlation == request_id:
+                        pending.pop(pair, None)
+        elif action in ("accept", "decline"):
+            pending.pop(incoming, None)
+
+        if action in ("accept", "disable"):
+            threads = [(self.owner_key_for_station(sender_id), target_id)]
+            if not target.is_remote:
+                threads.append((self.owner_key_for_station(target_id), sender_id))
+            await self.direct_chats.async_set_e2ee(threads, action == "accept")
+        if action == "disable":
+            pending.pop(outgoing, None)
+            pending.pop(incoming, None)
+        if target.is_remote:
+            return True
+
+        delivered = self.send_to_station(
             target_id,
             {
                 "event_type": "chat_e2ee_consent",
@@ -2920,6 +2954,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 "action": action,
             },
         )
+        if action == "request" and not delivered:
+            pending.pop(outgoing, None)
+        return delivered or action in ("accept", "disable")
 
     def forward_transcript_consent(self, sender_id: str, action: str) -> int:
         """Pass a transcription consent step to the other side(s) of the call.
@@ -3568,37 +3605,55 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             consent = data.get("consent")
             if consent not in ("request", "accept", "decline", "disable"):
                 return {"error": "bad_request"}
+            request_id = data.get("request_id")
+            if consent != "disable" and (
+                not isinstance(request_id, str) or len(request_id) != 32
+            ):
+                return {"error": "bad_request"}
             remote = self.get_station(rid)
-            sender_name = str(data.get("sender_name") or "")[:80] or (
-                remote.label if remote else partner_name
-            )
-            for station in list(self._stations.values()):
-                if (
-                    station.is_remote
-                    or remote is None
-                    or not remote.visible_to(station.user_id)
-                    or station.connection is None
-                    or station.subscription_id is None
-                ):
-                    continue
-                if consent == "accept":
-                    self.hass.async_create_task(
-                        self.direct_chats.async_set_e2ee(
-                            self.owner_key_for_station(station.station_id),
-                            rid,
-                            True,
-                        )
+            if remote is None:
+                return {"error": "unavailable"}
+            sender_name = str(data.get("sender_name") or "")[:80] or remote.label
+            pending = self._chat_consent_pending()
+            await self.direct_chats.async_load()
+            stations = [
+                station for station in self._stations.values()
+                if not station.is_remote
+                and remote.visible_to(station.user_id)
+                and station.connection is not None
+                and station.subscription_id is not None
+            ]
+            if consent in ("accept", "decline"):
+                stations = [
+                    station for station in stations
+                    if pending.get((station.station_id, rid), (0, ""))[1] == request_id
+                ]
+            elif consent == "disable":
+                stations = [
+                    station for station in stations
+                    if self.direct_chats.is_e2ee_enabled(
+                        self.owner_key_for_station(station.station_id), rid
                     )
-                elif consent == "disable":
-                    self.hass.async_create_task(
-                        self.direct_chats.async_set_e2ee(
-                            self.owner_key_for_station(station.station_id),
-                            rid,
-                            False,
-                        )
-                    )
+                ]
+            if not stations:
+                return {"error": "unavailable"}
+
+            if consent in ("accept", "disable"):
+                await self.direct_chats.async_set_e2ee(
+                    [(self.owner_key_for_station(station.station_id), rid)
+                     for station in stations],
+                    consent == "accept",
+                )
+            for station in stations:
+                station_id = station.station_id
+                if consent == "request":
+                    pending[rid, station_id] = (time.monotonic() + 600, request_id)
+                else:
+                    pending.pop((station_id, rid), None)
+                    if consent == "disable":
+                        pending.pop((rid, station_id), None)
                 self.send_to_station(
-                    station.station_id,
+                    station_id,
                     {
                         "event_type": "chat_e2ee_consent",
                         "sender_id": rid,

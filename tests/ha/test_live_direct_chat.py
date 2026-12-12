@@ -9,7 +9,10 @@ import aiohttp
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from test_live_transcripts import DOMAIN, _card
 
+from custom_components.chatassistant.direct_chat_store import DirectChatStore
 from custom_components.chatassistant.models import StationInfo
+from custom_components.chatassistant.privacy import UrlCipher
+from custom_components.chatassistant.session_manager import REMOTE_PARTNER_ID
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
@@ -161,6 +164,103 @@ async def test_direct_chat_requires_encryption_and_not_a_call(
     forwarded = [payload for action, payload in sent if action == "chat_message"]
     assert forwarded[-1]["direct"] is True
     assert forwarded[-1]["encrypted"] == envelope
+
+
+async def test_direct_chat_consent_persists_both_sides(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    await _setup(hass)
+    a = await _card(hass_ws_client, "st_a", "Tablet")
+    b = await _card(hass_ws_client, "st_b", "Wall station")
+    manager = hass.data[DOMAIN]["session_manager"]
+
+    async def consent(card: Any, sender: str, target: str, action: str) -> bool:
+        result = await card.cmd(
+            "chatassistant/direct_chat_consent",
+            sender_id=sender,
+            target_id=target,
+            action=action,
+        )
+        return result["result"]["delivered"]
+
+    async def history(card: Any, station: str, thread: str) -> dict[str, Any]:
+        result = await card.cmd(
+            "chatassistant/direct_chat_history", station_id=station, thread_id=thread,
+        )
+        return result["result"]
+
+    assert await consent(a, "st_a", "st_b", "request")
+    assert await consent(b, "st_b", "st_a", "decline")
+    assert not (await history(a, "st_a", "st_b"))["e2ee_enabled"]
+    assert not (await history(b, "st_b", "st_a"))["e2ee_enabled"]
+    assert await consent(a, "st_a", "st_b", "request")
+    assert await consent(b, "st_b", "st_a", "accept")
+    assert (await history(a, "st_a", "st_b"))["e2ee_enabled"]
+    assert (await history(b, "st_b", "st_a"))["e2ee_enabled"]
+
+    # Recreate the store as on restart, then save before opening either history.
+    manager.direct_chats = DirectChatStore(hass, UrlCipher(hass))
+    rejected = await a.cmd(
+        "chatassistant/direct_chat_save", station_id="st_a", thread_id="st_b",
+        entry={"mid": "test1", "text": "Test message"},
+    )
+    assert rejected["error"]["code"] == "e2ee_required"
+    encrypted = await a.cmd(
+        "chatassistant/direct_chat_save", station_id="st_a", thread_id="st_b",
+        entry={"mid": "test2", "encrypted": {"ciphertext": "fixture"}},
+    )
+    assert encrypted["result"]["saved"] is True
+    thread = await history(a, "st_a", "st_b")
+    assert thread["e2ee_enabled"] and len(thread["messages"]) == 1
+    assert thread["messages"][0]["mid"] == "test2"
+
+    assert await consent(b, "st_b", "st_a", "disable")
+    assert not (await history(a, "st_a", "st_b"))["e2ee_enabled"]
+    assert not (await history(b, "st_b", "st_a"))["e2ee_enabled"]
+
+
+async def test_remote_chat_consent_requires_delivered_request(
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any
+) -> None:
+    await _setup(hass)
+    await _card(hass_ws_client, "st_a", "Tablet")
+    manager = hass.data[DOMAIN]["session_manager"]
+    manager._stations[REMOTE_PARTNER_ID] = StationInfo(
+        station_id=REMOTE_PARTNER_ID,
+        name="Remote",
+        is_remote=True,
+        online=True,
+        remote_url="https://remote.example",
+    )
+    remote_response = {"error": "unavailable"}
+
+    sent: list[dict[str, Any]] = []
+
+    async def send_remote(
+        action: str, payload: dict[str, Any], **kwargs: Any,
+    ) -> dict[str, str]:
+        sent.append(payload)
+        return remote_response
+
+    monkeypatch.setattr(manager, "async_send_to_remote", send_remote)
+    assert not await manager.async_forward_chat_e2ee_consent(
+        "st_a", REMOTE_PARTNER_ID, "request",
+    )
+    assert not (await manager.direct_chats.async_get_thread(
+        manager.owner_key_for_station("st_a"), REMOTE_PARTNER_ID,
+    ))["e2ee_enabled"]
+
+    remote_response = {"status": "ok"}
+    assert await manager.async_forward_chat_e2ee_consent(
+        "st_a", REMOTE_PARTNER_ID, "request",
+    )
+    assert await manager.async_handle_remote_signal({
+        "action": "chat_e2ee_consent", "consent": "accept",
+        "request_id": sent[-1]["request_id"],
+    }) == {"status": "ok"}
+    assert (await manager.direct_chats.async_get_thread(
+        manager.owner_key_for_station("st_a"), REMOTE_PARTNER_ID,
+    ))["e2ee_enabled"]
 
 
 async def test_direct_encrypted_media_upload(

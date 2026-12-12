@@ -10845,8 +10845,12 @@ class ChatAssistantCard extends HTMLElement {
         danger: true,
       });
       if (!ok) return;
+      const response = await this._signaling.sendDirectChatConsent(targetId, 'disable').catch(() => null);
+      if (!response?.delivered) {
+        caToast(this.shadowRoot, caT('Änderung der Verschlüsselung nicht bestätigt.'), 'error', 5000);
+        return;
+      }
       this._directChatE2ee.set(targetId, false);
-      await this._signaling.sendDirectChatConsent(targetId, 'disable').catch(() => {});
       this._updateView();
       caToast(this.shadowRoot, caT('Strikte Verschlüsselung beendet.'), 'info', 4000);
       return;
@@ -10882,8 +10886,12 @@ class ChatAssistantCard extends HTMLElement {
         cancelText: caT('Ablehnen'),
       });
       if (accept) {
+        const response = await this._signaling.sendDirectChatConsent(senderId, 'accept').catch(() => null);
+        if (!response?.delivered) {
+          caToast(this.shadowRoot, caT('Änderung der Verschlüsselung nicht bestätigt.'), 'error', 5000);
+          return;
+        }
         this._directChatE2ee.set(senderId, true);
-        await this._signaling.sendDirectChatConsent(senderId, 'accept').catch(() => {});
         caToast(this.shadowRoot, caT('Strikte Verschlüsselung für {0} aktiviert.', senderName), 'success', 4500);
       } else {
         await this._signaling.sendDirectChatConsent(senderId, 'decline').catch(() => {});
@@ -21197,6 +21205,7 @@ function caEnTexts() {
     'Schulzeiten sind für diese Uhr nicht verfügbar.': 'School schedules are not available for this watch.',
     'Die Schulzeiten konnten nicht geladen werden.': 'Could not load school schedules.',
     'Xplora hat die Änderung nicht bestätigt.': 'Xplora did not confirm the change.',
+    'Änderung der Verschlüsselung nicht bestätigt.': 'The encryption change was not confirmed.',
     'Schulzeit hinzufügen': 'Add school schedule',
     'Erinnerung hinzufügen': 'Add reminder',
     'Das Anlegen konnte nicht bestätigt werden. Aktualisiere vor einem erneuten Versuch die Liste.': 'Creation could not be confirmed. Refresh the list before trying again.',
