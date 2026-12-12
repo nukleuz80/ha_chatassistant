@@ -703,7 +703,7 @@ class DiscordModule(MessengerModule):
         content = _message_content(message)
         kind = _media_kind(content)
         file_info = None
-        if kind not in (None, "sticker"):
+        if kind not in (None, "photo", "sticker"):
             att = (content.get("attachments") or [{}])[0]
             file_info = {
                 "name": str(att.get("filename") or ""),
@@ -984,7 +984,14 @@ class DiscordModule(MessengerModule):
         attachments = content.get("attachments") or []
         if len(attachments) > 1 or content.get("sticker_items") or content.get("poll"):
             raise MessageForwardNotAllowed
-        return self._message(self._remember(original), chat_id)
+        message = self._message(self._remember(original), chat_id)
+        if attachments and message.media and message.media[0].file is None:
+            attachment = attachments[0]
+            message.media[0].file = {
+                "name": attachment.get("filename"),
+                "size": attachment.get("size"),
+            }
+        return message
 
     async def async_missing_messages(self, chat_id: str, ids: list[str]) -> set[str]:
         """Check for deleted messages after a missed gateway update."""

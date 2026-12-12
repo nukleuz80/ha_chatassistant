@@ -2342,7 +2342,13 @@ async def test_telegram_forward(hass: HomeAssistant) -> None:
             await module.async_get_forward_source("-2", "42")
 
 
-async def test_discord_forward(hass: HomeAssistant) -> None:
+@pytest.mark.parametrize(
+    ("name", "mime", "kind"),
+    [("demo.pdf", "application/pdf", "document"), ("demo.png", "image/png", "photo")],
+)
+async def test_discord_forward(
+    hass: HomeAssistant, name: str, mime: str, kind: str
+) -> None:
     module = DiscordModule(hass, MessengerHub(hass), {"token": "test", "bot_id": "1"})
     module.status = STATUS_CONNECTED
     source, target, original_id, sent_id = (
@@ -2356,7 +2362,7 @@ async def test_discord_forward(hass: HomeAssistant) -> None:
         "message_reference": reference,
         "message_snapshots": [{"message": {
             "content": "Original", "attachments": [{
-                "filename": "demo.pdf", "size": 20, "content_type": "application/pdf",
+                "filename": name, "size": 20, "content_type": mime,
             }],
         }}],
     }
@@ -2371,9 +2377,13 @@ async def test_discord_forward(hass: HomeAssistant) -> None:
             },
         )
         assert sent["forwarded"] and sent["text"] == "Original"
-        assert sent["file"]["name"] == "demo.pdf"
+        assert sent["media"] == kind
+        if kind == "photo":
+            assert sent["file"] is None
         source_message = await module.async_get_forward_source(target, sent_id)
-        assert source_message.media[0].kind == "document"
+        [attachment] = source_message.media
+        assert attachment.kind == kind
+        assert attachment.file and attachment.file["name"] == name
 
 
 @pytest.mark.parametrize("source_key", ["signal", "matrix"])
