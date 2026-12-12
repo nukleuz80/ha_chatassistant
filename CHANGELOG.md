@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.69.0] - 2026-12-13
+
+### ⌚ New Xplora triggers for automations
+- Four new templates in the automations view: new chat message from the watch, battery below an adjustable threshold, charging starts, charging stops.
+- New messages fire the `chatassistant_xplora_message` event when the history refreshes. It only contains watch, direction, media type and time, never the message text, and does not repeat after a restart.
+- The wiki lists all ten Xplora triggers with YAML examples.
+
+### 🔒 AI analysis without tools
+- Summaries, call analysis and the weekly review now only run with an AI assistant that has Home Assistant control and provider tools (e.g. web search) turned off, so call content can never switch devices.
+- Call text no longer ends up in debug logs or the Assist history.
+- **Migration:** if ChatAssistant reports "This AI assistant cannot analyze transcripts without tools", pick an assistant without HA control in the ChatAssistant options (or turn control off for the current one).
+
+---
+
 ## [2.68.0] - 2026-12-12
 
 ### 💬 Messengers like in the app

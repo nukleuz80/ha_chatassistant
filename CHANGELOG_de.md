@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.69.0] - 2026-12-13
+
+### ⌚ Neue Xplora-Auslöser für Automationen
+- Vier neue Vorlagen in der Automationen-Ansicht: neue Chat-Nachricht von der Uhr, Akkustand unter einer frei wählbaren Schwelle, Laden beginnt, Laden endet.
+- Neue Nachrichten lösen das Ereignis `chatassistant_xplora_message` aus, wenn der Verlauf aktualisiert wird. Es enthält nur Uhr, Richtung, Medientyp und Zeit, nie den Nachrichtentext, und kommt nach einem Neustart nicht doppelt.
+- Das Wiki zeigt alle zehn Xplora-Auslöser mit YAML-Beispielen.
+
+### 🔒 KI-Auswertung ohne Werkzeuge
+- Zusammenfassungen, Gesprächsauswertung und Wochenrückblick laufen nur noch mit einem KI-Assistenten, bei dem die Home-Assistant-Steuerung und Anbieterwerkzeuge (z. B. Websuche) ausgeschaltet sind. So kann ein Gesprächsinhalt nie Geräte schalten.
+- Der Gesprächstext landet nicht mehr in Debug-Logs oder im Assist-Verlauf.
+- **Umstellung:** Meldet ChatAssistant „Dieser KI-Assistent kann Protokolle nicht ohne Werkzeuge auswerten“, in den ChatAssistant-Optionen einen Assistenten ohne HA-Steuerung wählen (oder beim bisherigen die Steuerung ausschalten).
+
+---
+
 ## [2.68.0] - 2026-12-12
 
 ### 💬 Messenger wie in der App
