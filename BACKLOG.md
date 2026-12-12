@@ -280,7 +280,7 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | F2 | **P1 – Messenger** | 2027 · E2 | **Typing & online** | Typing indicator and online/last seen | ✅ Done `v2.68.0` |
 | F3 | **P1 – Messenger** | 2027 · E2 | **Edit** | Show “edited”, edit own messages | ✅ Done `v2.68.0` |
 | F4 | **P1 – Messenger** | 2027 · E2 | **Delete for everyone** | Delete for all + show deleted messages | ✅ Done `v2.68.0` |
-| F5 | **P1 – Messenger** | 2027 · E2 | **Forward** | Native where supported; across messengers as a new send | 🟡 Planned |
+| F5 | **P1 – Messenger** | 2027 · E2 | **Forward** | Native where supported; across messengers as a new send | ✅ Done `v2.70.0` |
 | F6 | **P1 – Messenger** | 2027 · E3 | **Global search** | Across all chats and messengers, tabs messages/media/links/documents, term highlighted, jump to position | 🟡 Planned |
 | F7 | **P1 – Messenger** | 2027 · E3 | **Chat info page** | Tabs info, media, documents, links, members; mute, pin | 🟡 Planned |
 | F8 | **P2 – Messenger** | 2027 · E4 | **Emoji picker** | Emoji picker in the composer | 🟡 Planned |

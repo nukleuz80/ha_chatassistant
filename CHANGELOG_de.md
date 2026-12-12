@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.70.0] - 2026-12-13
+
+### ↪️ Nachrichten weiterleiten
+- Im Nachrichtenmenü gibt es jetzt **Weiterleiten**. Du wählst einen Chat aus allen Messengern, mit Suche.
+- WhatsApp, Telegram und Discord leiten innerhalb des eigenen Netzes direkt weiter, so wie in der App.
+- Bei Signal, Matrix und zwischen verschiedenen Messengern wird die Nachricht als **neue Nachricht** gesendet (Text und ein Anhang). Vor dem Senden steht dabei, welcher Weg genommen wird.
+- Weitergeleitete Nachrichten, die bei dir ankommen, sind mit „Weitergeleitet“ gekennzeichnet, soweit der Messenger das meldet.
+- Nur für Administratoren, wie Bearbeiten und Löschen.
+
+---
+
 ## [2.69.0] - 2026-12-13
 
 ### ⌚ Neue Xplora-Auslöser für Automationen

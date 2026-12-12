@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.70.0] - 2026-12-13
+
+### ↪️ Forward messages
+- The message menu now has **Forward**. Pick a chat from all messengers, with search.
+- WhatsApp, Telegram and Discord forward natively inside their own network, like the app.
+- Signal, Matrix and forwarding between messengers send it as a **new message** (text and one attachment); the dialog shows which way is used before sending.
+- Incoming forwarded messages are marked "Forwarded" where the messenger reports it.
+- Admins only, like edit and delete.
+
+---
+
 ## [2.69.0] - 2026-12-13
 
 ### ⌚ New Xplora triggers for automations
