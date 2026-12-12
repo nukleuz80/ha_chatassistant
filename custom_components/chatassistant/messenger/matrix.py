@@ -13,6 +13,7 @@ from collections import OrderedDict
 from collections.abc import Iterator
 from dataclasses import replace
 from datetime import UTC, datetime
+from hashlib import sha256
 import json
 import logging
 import re
@@ -62,6 +63,9 @@ EVENT_CACHE = 2000
 MESSAGE_TYPES = ["m.room.message", "m.room.encrypted", "m.sticker"]
 ENCRYPTED_TEXT = "🔒 Verschlüsselte Nachricht – in ChatAssistant nicht lesbar"
 INVITE_TEXT = "📩 Einladung – Öffnen nimmt sie an"
+AVATAR_PREFIX = "avatar-"
+AVATAR_MAX_BYTES = 2 * 1024 * 1024
+AVATAR_TYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/gif"})
 USER_ID_RE = re.compile(r"^@[^:\s]{1,200}:[A-Za-z0-9.:\-\[\]]{1,250}$")
 _MEDIA_LABELS = {
     "photo": "📷",
@@ -220,6 +224,7 @@ class MatrixClient:
         content_type: str | None = None,
         timeout: float = 30,
         raw: bool = False,
+        max_bytes: int = MESSENGER_MEDIA_MAX_BYTES,
     ) -> Any:
         """Call the homeserver and return JSON (or bytes and content type)."""
         headers = {"Accept": "application/json"}
@@ -247,15 +252,18 @@ class MatrixClient:
                     text = str(err.get("error") or "") if isinstance(err, dict) else ""
                     raise MatrixApiError(resp.status, code, text or f"HTTP {resp.status}")
                 if raw:
-                    if (getattr(resp, "content_length", None) or 0) > MESSENGER_MEDIA_MAX_BYTES:
+                    if (getattr(resp, "content_length", None) or 0) > max_bytes:
                         raise MessengerError("File too large")
                     reader = getattr(resp, "content", None)
                     if isinstance(reader, aiohttp.StreamReader):
                         # Bounded read: chunked answers carry no length
-                        body = await reader.read(MESSENGER_MEDIA_MAX_BYTES + 1)
+                        try:
+                            body = await reader.readexactly(max_bytes + 1)
+                        except asyncio.IncompleteReadError as err:
+                            body = err.partial
                     else:
                         body = await resp.read()
-                    if len(body) > MESSENGER_MEDIA_MAX_BYTES:
+                    if len(body) > max_bytes:
                         raise MessengerError("File too large")
                     return body, resp.content_type
                 return await resp.json(content_type=None)
@@ -357,6 +365,7 @@ class _Room:
     """What we know about a room from /sync."""
 
     __slots__ = (
+        "avatar",
         "direct",
         "encrypted",
         "heroes",
@@ -364,6 +373,7 @@ class _Room:
         "inviter",
         "joined",
         "last_event",
+        "member_avatars",
         "members",
         "name",
         "alias",
@@ -373,6 +383,7 @@ class _Room:
 
     def __init__(self) -> None:
         self.name = ""
+        self.avatar = ""
         self.alias = ""
         self.heroes: list[str] = []
         self.joined = 0
@@ -383,6 +394,7 @@ class _Room:
         self.inviter = ""
         self.last_event: dict[str, Any] | None = None
         self.members: dict[str, str] = {}
+        self.member_avatars: dict[str, str] = {}
         self.read_ts = 0  # newest message someone else has read
 
 
@@ -496,6 +508,8 @@ class MatrixModule(MessengerModule):
             content = event.get("content") or {}
             if etype == "m.room.name":
                 room.name = str(content.get("name") or "")
+            elif etype == "m.room.avatar" and event.get("state_key") == "":
+                room.avatar = str(content.get("url") or "")
             elif etype == "m.room.canonical_alias":
                 room.alias = str(content.get("alias") or "")
             elif etype == "m.room.encryption":
@@ -504,6 +518,15 @@ class MatrixModule(MessengerModule):
                 user = str(event["state_key"])
                 if content.get("displayname"):
                     room.members[user] = str(content["displayname"])
+                avatar = content.get("avatar_url")
+                if (
+                    isinstance(avatar, str)
+                    and avatar
+                    and content.get("membership") == "join"
+                ):
+                    room.member_avatars[user] = avatar
+                else:
+                    room.member_avatars.pop(user, None)
                 if user == self.user_id and content.get("membership") == "invite":
                     room.inviter = str(event.get("sender") or "")
                     room.direct = room.direct or bool(content.get("is_direct"))
@@ -711,6 +734,30 @@ class MatrixModule(MessengerModule):
             return "user"
         return "group"
 
+    def _avatar_source(self, room_id: str, room: _Room) -> str:
+        if room.avatar.startswith("mxc://"):
+            return room.avatar
+        if self._kind(room) != "user":
+            return ""
+        peer = next(
+            (
+                user
+                for user, rooms in self._direct.items()
+                if user != self.user_id and room_id in rooms
+            ),
+            "",
+        )
+        if not peer:
+            peer = next((user for user in room.heroes if user != self.user_id), room.inviter)
+        avatar = room.member_avatars.get(peer, "")
+        if avatar.startswith("mxc://"):
+            return avatar
+        return peer if USER_ID_RE.fullmatch(peer) else ""
+
+    @staticmethod
+    def _avatar_id(source: str) -> str:
+        return AVATAR_PREFIX + sha256(source.encode()).hexdigest()[:24] if source else ""
+
     def _preview(self, event: dict[str, Any] | None) -> str:
         if not event:
             return ""
@@ -736,6 +783,7 @@ class MatrixModule(MessengerModule):
             "last_out": bool(last and last.get("sender") == self.user_id),
             "last_ts": _iso(last.get("origin_server_ts")) if last else None,
             "kind": self._kind(room),
+            "avatar_id": self._avatar_id(self._avatar_source(room_id, room)),
             "pinned": False,
             "muted": False,
         }
@@ -1108,6 +1156,20 @@ class MatrixModule(MessengerModule):
     async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
         """Download the attachment of a message (authenticated media)."""
         self._require_connected()
+        if message_id.startswith(AVATAR_PREFIX):
+            room = self._rooms.get(chat_id)
+            source = self._avatar_source(chat_id, room) if room else ""
+            if not source or self._avatar_id(source) != message_id:
+                raise MessengerError("No avatar")
+            if source.startswith("@"):
+                profile = await self._client.request(
+                    "GET", f"/_matrix/client/v3/profile/{quote(source, safe='')}/avatar_url"
+                )
+                source = profile.get("avatar_url", "")
+            data, mime = await self._download_media(source, AVATAR_MAX_BYTES)
+            if mime not in AVATAR_TYPES:
+                raise MessengerError("Unsupported avatar image")
+            return data, mime
         event = self._events.get(message_id)
         if event is None:
             event = await self._client.request(
@@ -1115,22 +1177,30 @@ class MatrixModule(MessengerModule):
                 f"/_matrix/client/v3/rooms/{self._r(chat_id)}/event/{quote(message_id, safe='')}",
             )
         content = (event or {}).get("content") or {}
-        server, media_id = _mxc_parts(content.get("url"))
+        data, content_type = await self._download_media(content.get("url"))
+        info = content.get("info") if isinstance(content.get("info"), dict) else {}
+        mime = str(info.get("mimetype") or "").split(";")[0].strip()
+        return data, mime or content_type
+
+    async def _download_media(
+        self, url: Any, max_bytes: int = MESSENGER_MEDIA_MAX_BYTES
+    ) -> tuple[bytes, str]:
+        server, media_id = _mxc_parts(url)
         path = f"{quote(server, safe='')}/{quote(media_id, safe='')}"
         try:
             data, content_type = await self._client.request(
-                "GET", f"/_matrix/client/v1/media/download/{path}", raw=True, timeout=60
+                "GET", f"/_matrix/client/v1/media/download/{path}",
+                raw=True, timeout=60, max_bytes=max_bytes,
             )
         except MatrixApiError as err:
             if err.status not in (400, 404, 405):
                 raise
             # Servers before Matrix 1.11 only have the unauthenticated endpoint
             data, content_type = await self._client.request(
-                "GET", f"/_matrix/media/v3/download/{path}", raw=True, timeout=60
+                "GET", f"/_matrix/media/v3/download/{path}",
+                raw=True, timeout=60, max_bytes=max_bytes,
             )
-        info = content.get("info") if isinstance(content.get("info"), dict) else {}
-        mime = str(info.get("mimetype") or "").split(";")[0].strip()
-        return data, mime or content_type
+        return data, content_type
 
     async def _add_direct(self, user_id: str, room_id: str) -> None:
         rooms = self._direct.setdefault(user_id, [])
