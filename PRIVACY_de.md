@@ -92,6 +92,8 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
 | **Lautlos-Status** | `.storage/chatassistant.quiet` | Stationen ohne Aktivität > 30 Tage werden vergessen | Haushalt |
 | **Browser-Speicher (Karte)** | `window.localStorage` (`chatassistant_*`) | Gerätename, lokale ID, privater P-256-Chatschlüssel, Audio-Gerätewahl, lokaler Fallback-Verlauf | Nur jeweiliges Endgerät; der private Schlüssel wird nie hochgeladen |
 
+Beide Beteiligten stimmen der strikten Verschlüsselung neu gespeicherter Direktchat-Nachrichten zu. Bei zwei Home-Assistant-Instanzen sind dafür eine bestätigte Verbindung und die aktualisierte Integration auf beiden Seiten erforderlich.
+
 ---
 
 ## 6. Rechte der betroffenen Personen (Art. 15–21 DSGVO)

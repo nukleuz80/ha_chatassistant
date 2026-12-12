@@ -1102,28 +1102,16 @@ async def ws_direct_chat_history(
 ) -> None:
     """Return HA-stored direct chat history and E2EE status for one thread."""
     manager = _get_manager(hass)
-    if not manager.direct_chat_history:
-        connection.send_result(
-            msg["id"],
-            {
-                "enabled": False,
-                "e2ee_enabled": False,
-                "e2ee_default": manager.direct_chat_e2ee_default,
-                "pin": None,
-                "messages": [],
-            },
-        )
-        return
     owner_key = manager.owner_key_for_station(msg["station_id"])
     thread = await manager.direct_chats.async_get_thread(owner_key, msg["thread_id"])
     connection.send_result(
         msg["id"],
         {
-            "enabled": True,
+            "enabled": manager.direct_chat_history,
             "e2ee_enabled": thread["e2ee_enabled"],
             "e2ee_default": manager.direct_chat_e2ee_default,
-            "pin": thread["pin"],
-            "messages": thread["messages"],
+            "pin": thread["pin"] if manager.direct_chat_history else None,
+            "messages": thread["messages"] if manager.direct_chat_history else [],
         },
     )
 
@@ -1150,15 +1138,13 @@ async def ws_direct_chat_save(
         return
     owner_key = manager.owner_key_for_station(msg["station_id"])
     entry = dict(msg["entry"])
-    # In strict E2EE mode, refuse plaintext entries; only browser-encrypted envelopes are stored
-    if manager.direct_chats.is_e2ee_enabled(owner_key, msg["thread_id"]) and not entry.get("encrypted"):
+    if not await manager.direct_chats.async_append(owner_key, msg["thread_id"], entry):
         connection.send_error(
             msg["id"],
             "e2ee_required",
             "Strict E2EE is active for this thread; plaintext cannot be stored",
         )
         return
-    await manager.direct_chats.async_append(owner_key, msg["thread_id"], entry)
     connection.send_result(msg["id"], {"saved": True})
 
 

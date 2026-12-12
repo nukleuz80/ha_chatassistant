@@ -1,6 +1,7 @@
 """Optional encrypted direct-chat history stored exclusively on Home Assistant."""
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 from typing import Any
@@ -40,18 +41,21 @@ class DirectChatStore:
         # Structure: {owner_key: {thread_id: {"e2ee_enabled": bool, "pin": str|None, "messages": [...]}}}
         self._data: dict[str, dict[str, dict[str, Any]]] = {}
         self._loaded = False
+        self._load_lock = asyncio.Lock()
 
     async def async_load(self) -> None:
         """Load persisted threads from .storage."""
-        if self._loaded:
-            return
-        await self._cipher.async_load()
-        raw = await self._store.async_load()
-        if isinstance(raw, dict) and isinstance(raw.get("owners"), dict):
-            self._data = raw["owners"]
-        else:
-            self._data = {}
-        self._loaded = True
+        async with self._load_lock:
+            if self._loaded:
+                return
+            await self._cipher.async_load()
+            raw = await self._store.async_load()
+            self._data = (
+                raw["owners"]
+                if isinstance(raw, dict) and isinstance(raw.get("owners"), dict)
+                else {}
+            )
+            self._loaded = True
 
     async def _async_save(self) -> None:
         """Persist current threads to .storage."""
@@ -123,32 +127,37 @@ class DirectChatStore:
         return bool(thread and thread.get("e2ee_enabled"))
 
     async def async_set_e2ee(
-        self, owner_key: str, thread_id: str, enabled: bool
+        self, threads: list[tuple[str, str]], enabled: bool
     ) -> None:
-        """Enable or disable strict E2EE for a thread."""
+        """Save the consent state for all affected local threads together."""
         await self.async_load()
-        thread = self._thread(owner_key, thread_id, create=True)
-        assert thread is not None
-        if bool(thread.get("e2ee_enabled")) == bool(enabled):
-            return
-        thread["e2ee_enabled"] = bool(enabled)
-        await self._async_save()
+        changed = False
+        for owner_key, thread_id in threads:
+            thread = self._thread(owner_key, thread_id, create=enabled)
+            if thread is not None and bool(thread.get("e2ee_enabled")) != enabled:
+                thread["e2ee_enabled"] = enabled
+                changed = True
+        if changed:
+            await self._async_save()
 
     async def async_append(
         self, owner_key: str, thread_id: str, entry: dict[str, Any]
-    ) -> None:
-        """Append a message to the owner's thread (capped at DIRECT_CHAT_MAX_MESSAGES)."""
+    ) -> bool:
+        """Append one message if its storage format matches the loaded consent state."""
         await self.async_load()
+        if self.is_e2ee_enabled(owner_key, thread_id) and not entry.get("encrypted"):
+            return False
         thread = self._thread(owner_key, thread_id, create=True)
         assert thread is not None
         messages: list[dict[str, Any]] = thread.setdefault("messages", [])
         mid = entry.get("mid")
         if mid and any(isinstance(m, dict) and m.get("mid") == mid for m in messages):
-            return
+            return True
         messages.append(self._seal_entry(entry))
         if len(messages) > DIRECT_CHAT_MAX_MESSAGES:
             del messages[: len(messages) - DIRECT_CHAT_MAX_MESSAGES]
         await self._async_save()
+        return True
 
     async def async_apply_meta(
         self,
