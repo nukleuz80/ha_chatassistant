@@ -456,7 +456,10 @@
           "archive_retention_days": "Nachrichtenarchiv aufbewahren",
           "clear_snapshots_now": "Alle gespeicherten Schnappschüsse jetzt löschen",
           "clear_transcripts_now": "Alle gespeicherten Protokolle jetzt löschen",
-          "clear_archive_now": "SQLite-Nachrichtenarchiv jetzt leeren"
+          "clear_archive_now": "SQLite-Nachrichtenarchiv jetzt leeren",
+          "direct_chat_history": "Direkt-Chat-Verlauf auf Home Assistant speichern",
+          "direct_chat_e2ee_default": "Strikte Ende-zu-Ende-Verschlüsselung standardmäßig anfragen",
+          "clear_direct_chats_now": "Alle gespeicherten Direkt-Chat-Verläufe jetzt löschen"
         },
         "data_description": {
           "ice_privacy_mode": "🌍 Verlässt das Haus: Für Anrufe übers Internet erfahren STUN-Server deine öffentliche IP-Adresse, sonst nichts. Standard nutzt Cloudflare statt Google. „Nur lokal / eigener TURN“ nutzt keine öffentlichen Server; Anrufe von außen klappen dann nur mit eigenem TURN-Server.",
@@ -471,7 +474,10 @@
           "archive_retention_days": "0 = unbegrenzter Verlauf; >0 löscht archivierte Nachrichten nach Ablauf dieser Tage.",
           "clear_snapshots_now": "Löscht beim Speichern sofort alle gespeicherten Besucher-Schnappschüsse.",
           "clear_transcripts_now": "Löscht beim Speichern sofort alle gespeicherten Gesprächsprotokolle.",
-          "clear_archive_now": "Löscht beim Speichern sofort alle Nachrichten aus dem lokalen SQLite-Archiv."
+          "clear_archive_now": "Löscht beim Speichern sofort alle Nachrichten aus dem lokalen SQLite-Archiv.",
+          "direct_chat_history": "Speichert Direkt-Chat-Nachrichten ausschließlich auf deiner Home-Assistant-Instanz (nicht im Browser), damit sie Neustarts überstehen und auf all deinen Geräten sichtbar bleiben.",
+          "direct_chat_e2ee_default": "Startet deaktiviert. Bei Aktivierung oder per Klick im Chat wird strikte Browser-E2EE-Verschlüsselung erst nach Einverständnis beider Seiten eingeschaltet.",
+          "clear_direct_chats_now": "Löscht beim Speichern sofort alle auf Home Assistant gespeicherten Direkt-Chat-Verläufe."
         }
       },
       "push": {

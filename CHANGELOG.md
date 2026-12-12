@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.11] - 2026-12-12
+
+- Restores the Add reminder button for the selected Xplora watch, including an empty list. Includes the existing Home Assistant direct chat history and consent-based encryption options.
+
+---
+
 ## [2.65.9-beta.10] - 2026-12-12
 
 - Add reminders for the selected Xplora watch directly from the Reminders tab, including when its list is empty.

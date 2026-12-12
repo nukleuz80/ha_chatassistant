@@ -63,6 +63,8 @@ from .const import (
     CONF_CF_CLIENT_ID,
     CONF_CF_CLIENT_SECRET,
     CONF_CONVERSATION_AGENT,
+    CONF_DIRECT_CHAT_E2EE_DEFAULT,
+    CONF_DIRECT_CHAT_HISTORY,
     CONF_DOORBELL_CAMERA_ENTITY,
     CONF_DOORBELL_PROFILES,
     CONF_ICE_PRIVACY_MODE,
@@ -1506,6 +1508,8 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                     await manager.async_clear_transcripts()
                 if user_input.get("clear_archive_now"):
                     await manager.async_clear_archive()
+                if user_input.get("clear_direct_chats_now"):
+                    await manager.async_clear_direct_chats()
             return self._save(
                 {
                     CONF_ICE_PRIVACY_MODE: user_input[CONF_ICE_PRIVACY_MODE],
@@ -1531,6 +1535,12 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                     CONF_ARCHIVE_ENABLED: bool(user_input[CONF_ARCHIVE_ENABLED]),
                     CONF_ARCHIVE_RETENTION_DAYS: int(
                         user_input[CONF_ARCHIVE_RETENTION_DAYS]
+                    ),
+                    CONF_DIRECT_CHAT_HISTORY: bool(
+                        user_input[CONF_DIRECT_CHAT_HISTORY]
+                    ),
+                    CONF_DIRECT_CHAT_E2EE_DEFAULT: bool(
+                        user_input[CONF_DIRECT_CHAT_E2EE_DEFAULT]
                     ),
                 }
             )
@@ -1627,9 +1637,18 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                         unit_of_measurement="d",
                     )
                 ),
+                vol.Required(
+                    CONF_DIRECT_CHAT_HISTORY,
+                    default=bool(current.get(CONF_DIRECT_CHAT_HISTORY, True)),
+                ): bool,
+                vol.Required(
+                    CONF_DIRECT_CHAT_E2EE_DEFAULT,
+                    default=bool(current.get(CONF_DIRECT_CHAT_E2EE_DEFAULT, False)),
+                ): bool,
                 vol.Optional("clear_snapshots_now", default=False): bool,
                 vol.Optional("clear_transcripts_now", default=False): bool,
                 vol.Optional("clear_archive_now", default=False): bool,
+                vol.Optional("clear_direct_chats_now", default=False): bool,
             }
         )
         return self.async_show_form(step_id="privacy", data_schema=schema)

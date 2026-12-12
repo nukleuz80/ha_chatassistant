@@ -456,7 +456,10 @@
           "archive_retention_days": "Keep archived messenger history for",
           "clear_snapshots_now": "Delete all saved snapshots now",
           "clear_transcripts_now": "Delete all saved transcripts now",
-          "clear_archive_now": "Clear SQLite message archive now"
+          "clear_archive_now": "Clear SQLite message archive now",
+          "direct_chat_history": "Save direct chat history on Home Assistant",
+          "direct_chat_e2ee_default": "Request strict end-to-end encryption by default",
+          "clear_direct_chats_now": "Delete all saved direct chat histories now"
         },
         "data_description": {
           "ice_privacy_mode": "🌍 Leaves your home: for calls over the internet, STUN servers learn your public IP address, nothing else. Default uses Cloudflare instead of Google. “Local only / own TURN” uses no public servers; calls from outside then only work with your own TURN server.",
@@ -471,7 +474,10 @@
           "archive_retention_days": "0 = unlimited history; >0 deletes archived messages older than that many days.",
           "clear_snapshots_now": "Deletes every saved visitor snapshot immediately when saving.",
           "clear_transcripts_now": "Deletes every saved call transcript immediately when saving.",
-          "clear_archive_now": "Deletes all messages stored in the local SQLite archive immediately when saving."
+          "clear_archive_now": "Deletes all messages stored in the local SQLite archive immediately when saving.",
+          "direct_chat_history": "Stores direct chat messages exclusively on your Home Assistant instance (never in the browser) so they survive restarts and work across devices.",
+          "direct_chat_e2ee_default": "Starts disabled. When enabled or requested in chat, strict browser-only end-to-end encryption activates only after both sides consent.",
+          "clear_direct_chats_now": "Deletes all direct chat histories stored on Home Assistant immediately when saving."
         }
       },
       "push": {

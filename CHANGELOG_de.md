@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.11] - 2026-12-12
+
+- Der Button „Erinnerung hinzufügen“ ist wieder für die ausgewählte Xplora-Uhr verfügbar, auch bei leerer Liste. Der Direktchat-Verlauf auf Home Assistant und die Verschlüsselungsoption nach Zustimmung bleiben verfügbar.
+
+---
+
 ## [2.65.9-beta.10] - 2026-12-12
 
 - Im Xplora-Reiter „Erinnerungen“ lassen sich Erinnerungen für die ausgewählte Uhr anlegen, auch bei leerer Liste.

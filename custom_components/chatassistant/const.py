@@ -315,3 +315,10 @@ CONF_READ_LONG = "read_long_chars"
 CONF_READ_SENDER = "read_sender"
 CONF_READ_SKIP_MUTED = "read_skip_muted"
 DEFAULT_READ_LONG = 300
+
+# Direct chat history on Home Assistant (optional, encrypted with privacy_key or E2EE consent)
+CONF_DIRECT_CHAT_HISTORY = "direct_chat_history"
+CONF_DIRECT_CHAT_E2EE_DEFAULT = "direct_chat_e2ee_default"
+DIRECT_CHAT_STORE_KEY = f"{DOMAIN}.direct_chats"
+DIRECT_CHAT_STORE_VERSION = 1
+DIRECT_CHAT_MAX_MESSAGES = 200

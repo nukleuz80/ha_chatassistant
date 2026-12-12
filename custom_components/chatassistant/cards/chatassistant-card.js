@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.65.9-beta.10
+ * Version: 2.65.11
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -10,7 +10,7 @@ const CA_ICON_URL = '/chatassistant_card/icon.svg';
 const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.65.9-beta.10';
+const CA_VERSION = '2.65.11';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -1593,6 +1593,50 @@ class SignalingClient {
       type: 'chatassistant/chat_keys',
       sender_id: this._stationId,
       target_id: targetId,
+    });
+  }
+
+  async getDirectChatHistory(threadId) {
+    return this._hass.connection.sendMessagePromise({
+      type: 'chatassistant/direct_chat_history',
+      station_id: this._stationId,
+      thread_id: String(threadId),
+    });
+  }
+
+  async saveDirectChatEntry(threadId, entry) {
+    return this._hass.connection.sendMessagePromise({
+      type: 'chatassistant/direct_chat_save',
+      station_id: this._stationId,
+      thread_id: String(threadId),
+      entry,
+    });
+  }
+
+  async saveDirectChatMeta(threadId, meta, who = 'me') {
+    return this._hass.connection.sendMessagePromise({
+      type: 'chatassistant/direct_chat_meta',
+      station_id: this._stationId,
+      thread_id: String(threadId),
+      meta,
+      who: String(who || 'me'),
+    });
+  }
+
+  async sendDirectChatConsent(targetId, action) {
+    return this._hass.connection.sendMessagePromise({
+      type: 'chatassistant/direct_chat_consent',
+      sender_id: this._stationId,
+      target_id: String(targetId),
+      action,
+    });
+  }
+
+  async clearDirectChat(threadId) {
+    return this._hass.connection.sendMessagePromise({
+      type: 'chatassistant/direct_chat_clear',
+      station_id: this._stationId,
+      thread_id: String(threadId),
     });
   }
 
@@ -4266,6 +4310,63 @@ class ChatOverlay {
     this._activeThread = 'default';
     this._unread = new Map();
     this._messages = [];
+  }
+
+  restoreMessages(threadId, items, pin = null) {
+    const key = String(threadId || 'default');
+    const existing = this._threadMessages(key);
+    const seenMids = new Set(existing.map((m) => m.mid).filter(Boolean));
+    const restored = [];
+    for (const raw of (items || [])) {
+      if (!raw || typeof raw !== 'object') continue;
+      if (raw.mid && seenMids.has(raw.mid)) continue;
+      this._seq = (this._seq || 0) + 1;
+      const ts = Number(raw.ts) || Date.now();
+      restored.push({
+        key: this._seq,
+        senderName: raw.senderName || (raw.isMe ? 'Ich' : 'Partner'),
+        text: raw.text || null,
+        image: raw.image || null,
+        media: raw.media || null,
+        isMe: Boolean(raw.isMe),
+        platform: raw.platform || 'intercom',
+        mid: raw.mid || null,
+        via: raw.via || null,
+        reactions: raw.reactions && typeof raw.reactions === 'object' ? { ...raw.reactions } : {},
+        reply: raw.reply || null,
+        fwd: Boolean(raw.fwd),
+        secure: Boolean(raw.secure),
+        from: raw.from || null,
+        edited: Boolean(raw.edited),
+        deleted: Boolean(raw.deleted),
+        ts,
+        failed: Boolean(raw.failed),
+        time: raw.time || new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+        ...(raw.contentKey ? { contentKey: raw.contentKey } : {}),
+      });
+    }
+    if (restored.length) {
+      const merged = [...restored, ...existing];
+      this._threads.set(key, merged);
+      if (key === this._activeThread) this._messages = merged;
+    }
+    if (pin && !this.pinned(key)) {
+      if (!this._pins) this._pins = new Map();
+      this._pins.set(key, pin);
+    }
+    return restored.length > 0 || Boolean(pin);
+  }
+
+  clearThread(threadId = this._activeThread) {
+    const key = String(threadId || 'default');
+    const list = this._threadMessages(key);
+    list.forEach((m) => {
+      if (m.media && m.media.src && m.media.src.startsWith('blob:')) URL.revokeObjectURL(m.media.src);
+    });
+    this._threads.delete(key);
+    this._unread.delete(key);
+    if (this._pins) this._pins.delete(key);
+    if (key === this._activeThread) this._messages = [];
   }
 
   _threadMessages(threadId = this._activeThread) {
@@ -7263,6 +7364,8 @@ class ChatAssistantCard extends HTMLElement {
     this._chat.onAction = (act, message) => this._chatMessageAction(act, message);
     this._chat.canReply = () => Boolean(this._chatTarget());
     this._chat.extraActs = (m) => this._homeActs(m);
+    if (!this._directChatE2ee) this._directChatE2ee = new Map();
+    if (!this._directChatLoaded) this._directChatLoaded = new Set();
 
     this._signaling.init().catch((err) => console.error('[ChatAssistant] Connect error:', err));
     this._startIceRefresh();
@@ -7672,6 +7775,10 @@ class ChatAssistantCard extends HTMLElement {
         this._onTranscriptConsent(event);
         break;
 
+      case 'chat_e2ee_consent':
+        this._onChatE2eeConsent(event);
+        break;
+
       case 'peer_muted':
         this._onPeerMuted(event);
         break;
@@ -7932,6 +8039,10 @@ class ChatAssistantCard extends HTMLElement {
 
       case 'transcript_consent':
         this._onTranscriptConsent(event);
+        break;
+
+      case 'chat_e2ee_consent':
+        this._onChatE2eeConsent(event);
         break;
 
       case 'peer_muted':
@@ -10438,8 +10549,12 @@ class ChatAssistantCard extends HTMLElement {
           <button id="btnCloseChat" class="chat-back" title="${caT('Zurück')}" aria-label="${caT('Chat schließen')}"><ha-icon icon="mdi:arrow-left"></ha-icon></button>
           <div class="chat-top-title">
             <div class="chat-top-name">${this._escape(title)}</div>
-            <div class="chat-top-sub"><ha-icon class="ca-i" icon="mdi:lock-check"></ha-icon> ${caT('Ende-zu-Ende-verschlüsselt')}</div>
+            <div class="chat-top-sub"><ha-icon class="ca-i" icon="${this._isDirectChatE2ee(this._directChat && this._directChat.id) ? 'mdi:lock-check' : 'mdi:database-lock-outline'}"></ha-icon> ${this._isDirectChatE2ee(this._directChat && this._directChat.id) ? caT('Strikte Ende-zu-Ende-Verschlüsselung aktiv') : caT('Auf Home Assistant gespeichert (Transport E2EE)')}</div>
           </div>
+          ${this._directChat && !this._directChat.room ? `
+            <button type="button" id="btnChatE2ee" class="chat-round ghost" title="${this._isDirectChatE2ee(this._directChat.id) ? caT('Strikte Verschlüsselung beenden') : caT('Strikte E2EE-Verschlüsselung anfragen')}" aria-label="${caT('Chat-Verschlüsselung')}"><ha-icon icon="${this._isDirectChatE2ee(this._directChat.id) ? 'mdi:lock-check' : 'mdi:lock-open-outline'}"></ha-icon></button>
+            <button type="button" id="btnClearDirectChat" class="chat-round ghost" title="${caT('Chatverlauf auf Home Assistant löschen')}" aria-label="${caT('Chatverlauf löschen')}"><ha-icon icon="mdi:delete-sweep-outline"></ha-icon></button>
+          ` : ''}
         </div>` : `
         <div class="chat-top">
           <span><ha-icon class="ca-i" icon="${secure ? 'mdi:lock-check' : 'mdi:chat-outline'}"></ha-icon> ${this._escape(title)}</span>
@@ -10478,6 +10593,14 @@ class ChatAssistantCard extends HTMLElement {
     const closeBtn = root.getElementById('btnCloseChat');
     if (closeBtn) {
       closeBtn.onclick = () => this._directChat ? this._closeDirectChat() : this._toggleChat();
+    }
+    const e2eeBtn = root.getElementById('btnChatE2ee');
+    if (e2eeBtn) {
+      e2eeBtn.onclick = () => this._toggleDirectChatE2ee();
+    }
+    const clearChatBtn = root.getElementById('btnClearDirectChat');
+    if (clearChatBtn) {
+      clearChatBtn.onclick = () => this._clearDirectChatHistory();
     }
     const input = root.getElementById('chatInput');
     const sendBtn = root.getElementById('btnSend');
@@ -10630,10 +10753,168 @@ class ChatAssistantCard extends HTMLElement {
     this._chatUnread = this._chat.unreadTotal();
     this._updateView();
     this._rt && this._rt.syncDock(true);
+    if (!room) void this._loadDirectChatHistory(this._directChat.id);
     setTimeout(() => {
       const input = this._uiRoot() && this._uiRoot().getElementById('chatInput');
       if (input) input.focus({ preventScroll: true });
     }, 0);
+  }
+
+  _isDirectChatE2ee(threadId) {
+    if (!threadId || !this._directChatE2ee) return false;
+    return Boolean(this._directChatE2ee.get(String(threadId)));
+  }
+
+  async _loadDirectChatHistory(threadId) {
+    const key = String(threadId || '');
+    if (!key || !this._signaling || !this._stationId) return;
+    if (this._directChatLoaded && this._directChatLoaded.has(key)) return;
+    try {
+      const res = await this._signaling.getDirectChatHistory(key);
+      if (!res) return;
+      if (!this._directChatE2ee) this._directChatE2ee = new Map();
+      this._directChatE2ee.set(key, Boolean(res.e2ee_enabled));
+      if (!this._directChatLoaded) this._directChatLoaded = new Set();
+      this._directChatLoaded.add(key);
+      const restored = [];
+      for (const item of (res.messages || [])) {
+        if (!item || typeof item !== 'object') continue;
+        if (item.encrypted) {
+          if (!this._chatCrypto) continue;
+          try {
+            const opened = await this._chatCrypto.open(item.encrypted, this._stationId, null);
+            const p = opened.payload || {};
+            restored.push({
+              senderName: item.is_me ? 'Ich' : (item.sender_name || caT('Partner')),
+              text: item.deleted ? null : (p.text || null),
+              image: item.deleted ? null : (p.image || null),
+              media: item.deleted ? null : (p.media ? { ...p.media, error: Boolean(p.media.encrypted && !p.media.data) } : null),
+              isMe: Boolean(item.is_me),
+              mid: item.mid || p.mid || null,
+              via: p.via || null,
+              reply: item.deleted ? null : (p.reply || null),
+              fwd: Boolean(p.fwd),
+              secure: true,
+              reactions: item.reactions || {},
+              edited: Boolean(item.edited),
+              deleted: Boolean(item.deleted),
+              ts: item.ts || Date.now(),
+              contentKey: opened.contentKey,
+            });
+          } catch (_err) {
+            /* encrypted for another device key */
+          }
+        } else {
+          restored.push({
+            senderName: item.is_me ? 'Ich' : (item.sender_name || caT('Partner')),
+            text: item.text || null,
+            image: item.image || null,
+            media: item.media || null,
+            isMe: Boolean(item.is_me),
+            mid: item.mid || null,
+            via: item.via || null,
+            reply: item.reply || null,
+            fwd: Boolean(item.fwd),
+            secure: Boolean(item.secure),
+            reactions: item.reactions || {},
+            edited: Boolean(item.edited),
+            deleted: Boolean(item.deleted),
+            ts: item.ts || Date.now(),
+          });
+        }
+      }
+      const changed = this._chat.restoreMessages(key, restored, res.pin || null);
+      if (changed || this._directChat && this._directChat.id === key) {
+        this._updateView();
+        this._updateChatList();
+      }
+    } catch (err) {
+      console.warn('[ChatAssistant] Direct chat history load failed:', err);
+    }
+  }
+
+  async _toggleDirectChatE2ee() {
+    if (!this._directChat || this._directChat.room || !this._signaling) return;
+    const targetId = this._directChat.id;
+    const active = this._isDirectChatE2ee(targetId);
+    if (active) {
+      const ok = await caDialog(this.shadowRoot, {
+        title: caT('Strikte Verschlüsselung beenden?'),
+        message: caT('Neue Nachrichten werden dann wieder normal über Home Assistant gespeichert.'),
+        confirmText: caT('Beenden'),
+        danger: true,
+      });
+      if (!ok) return;
+      this._directChatE2ee.set(targetId, false);
+      await this._signaling.sendDirectChatConsent(targetId, 'disable').catch(() => {});
+      this._updateView();
+      caToast(this.shadowRoot, caT('Strikte Verschlüsselung beendet.'), 'info', 4000);
+      return;
+    }
+    const ok = await caDialog(this.shadowRoot, {
+      title: caT('Strikte E2EE-Verschlüsselung anfragen?'),
+      message: caT('Nach Zustimmung beider Seiten speichert Home Assistant nur noch Browser-verschlüsselte Nachrichten (für HA selbst nicht lesbar).'),
+      confirmText: caT('Anfragen'),
+    });
+    if (!ok) return;
+    const res = await this._signaling.sendDirectChatConsent(targetId, 'request').catch(() => null);
+    caToast(
+      this.shadowRoot,
+      res && res.delivered
+        ? caT('Anfrage zur strikten Verschlüsselung gesendet – wird erst nach Zustimmung aktiv.')
+        : caT('Gegenstelle ist gerade offline.'),
+      res && res.delivered ? 'info' : 'error',
+      5000
+    );
+  }
+
+  async _onChatE2eeConsent(event) {
+    const senderId = String(event.sender_id || '');
+    const senderName = event.sender_name || caT('Partner');
+    const action = event.action;
+    if (!senderId || !this._signaling) return;
+    if (!this._directChatE2ee) this._directChatE2ee = new Map();
+    if (action === 'request') {
+      const accept = await caDialog(this.shadowRoot, {
+        title: caT('Strikte Chat-Verschlüsselung'),
+        message: caT('{0} möchte den gemeinsamen Chatverlauf strikt Ende-zu-Ende verschlüsseln. Home Assistant speichert dann nur noch unlesbaren Ciphertext. Zustimmen?', senderName),
+        confirmText: caT('Zustimmen'),
+        cancelText: caT('Ablehnen'),
+      });
+      if (accept) {
+        this._directChatE2ee.set(senderId, true);
+        await this._signaling.sendDirectChatConsent(senderId, 'accept').catch(() => {});
+        caToast(this.shadowRoot, caT('Strikte Verschlüsselung für {0} aktiviert.', senderName), 'success', 4500);
+      } else {
+        await this._signaling.sendDirectChatConsent(senderId, 'decline').catch(() => {});
+      }
+      this._updateView();
+    } else if (action === 'accept') {
+      this._directChatE2ee.set(senderId, true);
+      this._updateView();
+      caToast(this.shadowRoot, caT('{0} hat zugestimmt – strikte Verschlüsselung ist jetzt aktiv.', senderName), 'success', 5000);
+    } else if (action === 'decline') {
+      caToast(this.shadowRoot, caT('{0} hat die strikte Verschlüsselung abgelehnt.', senderName), 'info', 4500);
+    } else if (action === 'disable') {
+      this._directChatE2ee.set(senderId, false);
+      this._updateView();
+      caToast(this.shadowRoot, caT('{0} hat die strikte Verschlüsselung beendet.', senderName), 'info', 4500);
+    }
+  }
+
+  async _clearDirectChatHistory() {
+    if (!this._directChat || this._directChat.room || !this._signaling) return;
+    const ok = await caDialog(this.shadowRoot, {
+      title: caT('Chatverlauf auf Home Assistant löschen?'),
+      message: caT('Entfernt den gespeicherten Verlauf mit {0} von deinem Home Assistant.', this._directChat.name),
+      confirmText: caT('Löschen'),
+      danger: true,
+    });
+    if (!ok) return;
+    await this._signaling.clearDirectChat(this._directChat.id).catch(() => {});
+    this._chat.clearThread(this._directChat.id);
+    this._updateChatList();
+    caToast(this.shadowRoot, caT('Chatverlauf gelöscht.'), 'success', 3500);
   }
 
   _closeDirectChat() {
@@ -10799,7 +11080,7 @@ class ChatAssistantCard extends HTMLElement {
     } else {
       if (!this._signaling) throw new Error(caT('Chat-Verbindung ist nicht bereit.'));
       const response = await this._signaling.getChatKeys(target.id);
-      keys = response && response.keys;
+      keys = { ...(response && response.keys ? response.keys : {}), ...(response && response.own_keys ? response.own_keys : {}) };
     }
     return this._chatCrypto.prepare(keys);
   }
@@ -10820,7 +11101,7 @@ class ChatAssistantCard extends HTMLElement {
         });
         return;
       }
-      return this._signaling.sendChatMessage(
+      const sendRes = await this._signaling.sendChatMessage(
         target.id,
         null,
         null,
@@ -10828,6 +11109,38 @@ class ChatAssistantCard extends HTMLElement {
         Boolean(target.direct),
         encrypted
       );
+      if (target.direct && !target.room) {
+        const extra = caCleanChatExtra(payload);
+        if (extra.edit || extra.del || extra.react || extra.pin) {
+          this._signaling.saveDirectChatMeta(target.id, extra, 'me').catch(() => {});
+        } else if (payload.text || payload.image || payload.media) {
+          const entry = this._isDirectChatE2ee(target.id)
+            ? {
+                mid: payload.mid || null,
+                ts: Date.now(),
+                is_me: true,
+                sender_id: this._stationId,
+                sender_name: 'Ich',
+                target_id: target.id,
+                encrypted,
+              }
+            : {
+                mid: payload.mid || null,
+                ts: Date.now(),
+                is_me: true,
+                sender_name: 'Ich',
+                text: payload.text || null,
+                image: payload.image || null,
+                media: mediaReference || payload.media || null,
+                via: payload.via || null,
+                reply: payload.reply || null,
+                fwd: Boolean(payload.fwd),
+                secure: true,
+              };
+          this._signaling.saveDirectChatEntry(target.id, entry).catch(() => {});
+        }
+      }
+      return sendRes;
     }
     if (this._isConference && this._signaling) {
       const extra = caCleanChatExtra(payload);
@@ -10883,6 +11196,9 @@ class ChatAssistantCard extends HTMLElement {
       const who = String(event.sender_id || senderName);
       if (extra.react) {
         if (this._chat.applyReaction(threadId, extra.react.mid, who, extra.react.emoji)) this._updateChatList();
+        if (direct && event.sender_id !== 'room_partner' && this._signaling) {
+          this._signaling.saveDirectChatMeta(threadId, { react: extra.react }, who).catch(() => {});
+        }
         return;
       }
       if (extra.act) {
@@ -10892,15 +11208,24 @@ class ChatAssistantCard extends HTMLElement {
       // Stage 2 (v2.52.0): only the original sender may change their message
       if (extra.edit) {
         if (this._chat.applyEdit(threadId, extra.edit.mid, who, extra.edit.text)) this._updateChatList();
+        if (direct && event.sender_id !== 'room_partner' && this._signaling) {
+          this._signaling.saveDirectChatMeta(threadId, { edit: extra.edit }, who).catch(() => {});
+        }
         return;
       }
       if (extra.del) {
         if (this._chat.applyDelete(threadId, extra.del.mid, who)) this._updateChatList();
+        if (direct && event.sender_id !== 'room_partner' && this._signaling) {
+          this._signaling.saveDirectChatMeta(threadId, { del: extra.del }, who).catch(() => {});
+        }
         return;
       }
       if (extra.pin) {
         this._chat.setPin(threadId, extra.pin.mid || null);
         this._updateChatList();
+        if (direct && event.sender_id !== 'room_partner' && this._signaling) {
+          this._signaling.saveDirectChatMeta(threadId, { pin: extra.pin }, who).catch(() => {});
+        }
         return;
       }
       // Something from a newer version we do not know: no empty bubble
@@ -10918,6 +11243,32 @@ class ChatAssistantCard extends HTMLElement {
       );
       if (message && contentKey) message.contentKey = contentKey;
       if (event.media && message) this._resolveChatMedia(message);
+      if (direct && event.sender_id !== 'room_partner' && this._signaling) {
+        const entry = this._isDirectChatE2ee(threadId) && event.encrypted
+          ? {
+              mid: extra.mid || null,
+              ts: event.timestamp || Date.now(),
+              is_me: false,
+              sender_id: who,
+              sender_name: senderName,
+              target_id: this._stationId,
+              encrypted: event.encrypted,
+            }
+          : {
+              mid: extra.mid || null,
+              ts: event.timestamp || Date.now(),
+              is_me: false,
+              sender_name: senderName,
+              text: text || null,
+              image: image || null,
+              media: event.media || media || null,
+              via: extra.via || null,
+              reply: extra.reply || null,
+              fwd: Boolean(extra.fwd),
+              secure: Boolean(event.encrypted),
+            };
+        this._signaling.saveDirectChatEntry(threadId, entry).catch(() => {});
+      }
       this._updateChatList();
       this._noteIncomingChat(threadId, senderName, caChatDisplayText(message));
     } catch (err) {
@@ -22216,5 +22567,31 @@ function caEnTexts() {
     'Kleine Karte oben rechts – die Seite bleibt bedienbar': 'Small card top right – the page stays usable',
     'Kleine Karte': 'Small card',
     'Vollbild': 'Full screen',
+    'Strikte Ende-zu-Ende-Verschlüsselung aktiv': 'Strict end-to-end encryption active',
+    'Auf Home Assistant gespeichert (Transport E2EE)': 'Saved on Home Assistant (transport E2EE)',
+    'Strikte Verschlüsselung beenden': 'End strict encryption',
+    'Strikte E2EE-Verschlüsselung anfragen': 'Request strict E2EE encryption',
+    'Chat-Verschlüsselung': 'Chat encryption',
+    'Chatverlauf auf Home Assistant löschen': 'Delete chat history on Home Assistant',
+    'Chatverlauf löschen': 'Delete chat history',
+    'Strikte Verschlüsselung beenden?': 'End strict encryption?',
+    'Neue Nachrichten werden dann wieder normal über Home Assistant gespeichert.': 'New messages will then be stored normally via Home Assistant again.',
+    'Beenden': 'End',
+    'Strikte Verschlüsselung beendet.': 'Strict encryption ended.',
+    'Strikte E2EE-Verschlüsselung anfragen?': 'Request strict E2EE encryption?',
+    'Nach Zustimmung beider Seiten speichert Home Assistant nur noch Browser-verschlüsselte Nachrichten (für HA selbst nicht lesbar).': 'Once both sides consent, Home Assistant only stores browser-encrypted messages (unreadable to HA itself).',
+    'Anfragen': 'Request',
+    'Anfrage zur strikten Verschlüsselung gesendet – wird erst nach Zustimmung aktiv.': 'Strict encryption request sent – activates only after consent.',
+    'Gegenstelle ist gerade offline.': 'The other side is currently offline.',
+    'Strikte Chat-Verschlüsselung': 'Strict chat encryption',
+    '{0} möchte den gemeinsamen Chatverlauf strikt Ende-zu-Ende verschlüsseln. Home Assistant speichert dann nur noch unlesbaren Ciphertext. Zustimmen?': '{0} wants to strictly end-to-end encrypt the shared chat history. Home Assistant will then only store unreadable ciphertext. Agree?',
+    'Zustimmen': 'Agree',
+    'Strikte Verschlüsselung für {0} aktiviert.': 'Strict encryption enabled for {0}.',
+    '{0} hat zugestimmt – strikte Verschlüsselung ist jetzt aktiv.': '{0} agreed – strict encryption is now active.',
+    '{0} hat die strikte Verschlüsselung abgelehnt.': '{0} declined strict encryption.',
+    '{0} hat die strikte Verschlüsselung beendet.': '{0} ended strict encryption.',
+    'Chatverlauf auf Home Assistant löschen?': 'Delete chat history on Home Assistant?',
+    'Entfernt den gespeicherten Verlauf mit {0} von deinem Home Assistant.': 'Removes the saved history with {0} from your Home Assistant.',
+    'Chatverlauf gelöscht.': 'Chat history deleted.',
   };
 }
