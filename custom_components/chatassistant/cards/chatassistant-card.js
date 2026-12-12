@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.65.9-beta.8
+ * Version: 2.65.9-beta.9
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -10,7 +10,7 @@ const CA_ICON_URL = '/chatassistant_card/icon.svg';
 const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.65.9-beta.8';
+const CA_VERSION = '2.65.9-beta.9';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -14726,6 +14726,18 @@ class ChatAssistantCard extends HTMLElement {
         schoolUnavailable: caT('Schulzeiten sind für diese Uhr nicht verfügbar.'),
         schoolReadFailed: caT('Die Schulzeiten konnten nicht geladen werden.'),
         schoolWriteFailed: caT('Xplora hat die Änderung nicht bestätigt.'),
+        remindersTab: caT('Erinnerungen'),
+        remindersEmpty: caT('Für diese Uhr sind keine Erinnerungen hinterlegt.'),
+        remindersUnavailable: caT('Erinnerungen sind für diese Uhr nicht verfügbar.'),
+        remindersReadFailed: caT('Die Erinnerungen konnten nicht geladen werden.'),
+        scheduleEdit: caT('Bearbeiten'),
+        scheduleSave: caT('Speichern'),
+        scheduleCancel: caT('Abbrechen'),
+        scheduleName: caT('Name'),
+        scheduleTime: caT('Uhrzeit'),
+        scheduleStart: caT('Beginn'),
+        scheduleEnd: caT('Ende'),
+        scheduleDays: caT('Wochentage'),
         mapTab: caT('Map'),
         mapDay: caT('Tag auswählen'),
         mapToday: caT('Heute'),
@@ -20831,6 +20843,14 @@ function caEnTexts() {
     'Schulzeiten sind für diese Uhr nicht verfügbar.': 'School schedules are not available for this watch.',
     'Die Schulzeiten konnten nicht geladen werden.': 'Could not load school schedules.',
     'Xplora hat die Änderung nicht bestätigt.': 'Xplora did not confirm the change.',
+    'Erinnerungen': 'Reminders',
+    'Für diese Uhr sind keine Erinnerungen hinterlegt.': 'There are no reminders for this watch.',
+    'Erinnerungen sind für diese Uhr nicht verfügbar.': 'Reminders are not available for this watch.',
+    'Die Erinnerungen konnten nicht geladen werden.': 'Could not load reminders.',
+    'Uhrzeit': 'Time',
+    'Beginn': 'Start',
+    'Ende': 'End',
+    'Wochentage': 'Days of the week',
     'Anrufweg auswählen': 'Select calling method',
     'Telefon-App auf diesem Gerät': 'Phone app on this device',
     'ChatAssistant-Telefon · {0}': 'ChatAssistant Phone · {0}',

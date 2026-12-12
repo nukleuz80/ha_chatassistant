@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.9-beta.9] - 2026-12-12
+
+- Xplora chat scrolls to the latest message on open, refresh and new messages. The green reachability dot is larger.
+- Added a Reminders tab for existing Xplora alarms and editing for saved school times.
+
+---
+
 ## [2.65.9-beta.8] - 2026-12-12
 
 - Show battery percentage, reachability and elapsed time since the last update next to the Xplora watch selector.

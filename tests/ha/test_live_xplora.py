@@ -465,6 +465,15 @@ async def test_xplora_per_watch_sharing(
         config_entry=xplora, device_id=shared.device_id,
         disabled_by=er.RegistryEntryDisabler.INTEGRATION,
     )
+    registry.async_get_or_create(
+        "sensor", "xplora_watch", "shared_watch_alarms_shared_account",
+        config_entry=xplora, device_id=shared.device_id,
+        disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+    )
+    alarms = [{
+        "id": "test-alarm", "name": "Pack sports bag", "start": "07:00",
+        "weekRepeat": "0010000", "status": "ENABLE",
+    }]
     schedules = [{
         "id": "test-schedule", "start": "08:00", "end": "13:00",
         "weekRepeat": "0111110", "status": "DISABLE",
@@ -475,11 +484,12 @@ async def test_xplora_per_watch_sharing(
     coordinator = hass.data["xplora_watch"][xplora.entry_id]
     coordinator.controller = SimpleNamespace(
         getSilentTime=AsyncMock(return_value=schedules),
+        getWatchAlarm=AsyncMock(return_value=alarms),
         getWatchUserPhoneNumbers=lambda uid, ignoreError: "0049 (30) 555-0101",
     )
     coordinator.is_confirmed_contact = lambda _: False
     coordinator._with_recovery = recover
-    coordinator.data = {"shared": {"silent": schedules}}
+    coordinator.data = {"shared": {"silent": schedules, "alarm": alarms}}
 
     async def change_schedule(call: ServiceCall) -> None:
         calls.append(call)
@@ -491,6 +501,7 @@ async def test_xplora_per_watch_sharing(
     read = await command("school_times", entity_id=shared.entity_id, read_only=True)
     assert read["result"] == {
         "can_control": False,
+        "can_edit": False,
         "schedules": [{
             "id": "test-schedule", "start": "08:00", "end": "13:00",
             "week": "0111110", "enabled": False,
@@ -505,6 +516,52 @@ async def test_xplora_per_watch_sharing(
     changed = await command("school_times", entity_id=shared.entity_id, silent_id="test-schedule", enabled=True)
     assert changed["result"]["schedules"][0]["enabled"] is True
     assert calls.pop().data == {"entity_id": [shared.entity_id], "silent_id": "test-schedule", "enabled": True}
+    async def edit_schedule(call: ServiceCall) -> None:
+        calls.append(call)
+        coordinator.data["shared"]["silent"] = [{
+            **coordinator.data["shared"]["silent"][0],
+            "start": call.data["start"], "end": call.data["end"], "weekRepeat": "0100001",
+        }]
+
+    async def edit_alarm(call: ServiceCall) -> None:
+        calls.append(call)
+        coordinator.data["shared"]["alarm"] = [{
+            **alarms[0], "name": call.data["name"],
+            "start": call.data["start"], "weekRepeat": "0100001",
+        }]
+
+    hass.services.async_register("xplora_watch", "update_silent", edit_schedule)
+    hass.services.async_register("xplora_watch", "update_alarm", edit_alarm)
+    school_edit = {"start": "08:15", "end": "13:45", "weekdays": ["mon", "sat"]}
+    alarm_edit = {"name": "Take lunch", "start": "07:30", "weekdays": ["mon", "sat"]}
+    read_alarm = (await command("reminders", entity_id=shared.entity_id, read_only=True))["result"]
+    assert read_alarm == {
+        "can_control": False, "can_edit": False,
+        "schedules": [{
+            "id": "test-alarm", "name": "Pack sports bag", "start": "07:00",
+            "week": "0010000", "enabled": True,
+        }],
+    }
+    for candidate, id_key, row_id, edit in (
+        ("school_times", "silent_id", "test-schedule", school_edit),
+        ("reminders", "alarm_id", "test-alarm", alarm_edit),
+    ):
+        fields = {id_key: row_id, "edit": edit}
+        denied = await command(candidate, entity_id=shared.entity_id, read_only=True, **fields)
+        assert denied["error"]["code"] == "unauthorized"
+        denied = await command(candidate, entity_id=private.entity_id, **fields)
+        assert denied["error"]["code"] == "unauthorized"
+        missing = await command(candidate, entity_id=shared.entity_id, **{**fields, id_key: "elsewhere"})
+        assert missing["error"]["code"] == "not_found"
+        invalid = await command(candidate, entity_id=shared.entity_id, enabled=True, **fields)
+        assert invalid["error"]["code"] == "invalid_format"
+        updated = (await command(candidate, entity_id=shared.entity_id, **fields))["result"]
+        assert updated["can_edit"] is True
+        assert updated["schedules"] == [{
+            "id": row_id, "enabled": True, "week": "0100001",
+            **{key: value for key, value in edit.items() if key != "weekdays"},
+        }]
+        assert calls.pop().data == {"entity_id": [shared.entity_id], id_key: row_id, **edit}
     dial = await command("call_target", entity_id=shared.entity_id)
     assert dial["result"] == {"number": "+49305550101"}
     rejected = await command("call_target", entity_id=private.entity_id)

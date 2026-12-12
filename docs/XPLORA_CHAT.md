@@ -7,9 +7,11 @@ Uhr im Auswahlfeld. Der Punkt ist grün, wenn die Uhr erreichbar ist.
 Als Administrator kannst du von dort direkt **Xplora-Integration öffnen**. Die
 Integration öffnet sich in einem neuen Tab, sodass der Chatentwurf erhalten bleibt.
 
-Unter der Uhrauswahl wechselst du zwischen **Chat**, **Statistik**, **Map** und
-**Schulzeiten**. Die
-Statistik zeigt für die ausgewählte Uhr zuerst Akku, Ladestatus, Erreichbarkeit,
+Unter der Uhrauswahl wechselst du zwischen **Chat**, **Statistik**, **Map**,
+**Schulzeiten** und **Erinnerungen**. Der Chat springt beim Öffnen, beim
+Aktualisieren und bei neuen Nachrichten zum neuesten Eintrag.
+
+Die Statistik zeigt für die ausgewählte Uhr zuerst Akku, Ladestatus, Erreichbarkeit,
 heutige Schritte und den letzten Abruf, soweit diese Entitäten aktiviert sind.
 Darunter findest du alle weiteren aktiven Xplora-Entitäten dieser Uhr.
 Auf schmalen Ansichten rücken Symbol, Name und Wert in kompaktere Karten zusammen.
@@ -24,12 +26,22 @@ der jeweiligen Entität.
 Der eigene Reiter **Schulzeiten** lädt die in Xplora gespeicherten Zeitfenster
 mit Uhrzeiten und Wochentagen. Schalte jedes Zeitfenster einzeln an oder aus.
 **An** aktiviert den gespeicherten Zeitplan. Die Uhr wechselt zu den angegebenen
-Zeiten in den Schulmodus.
+Zeiten in den Schulmodus. Über **Bearbeiten** änderst du Beginn, Ende und
+Wochentage eines vorhandenen Zeitfensters.
 
 Der Reiter verwendet die bestehende Xplora-Schulzeitenfunktion auch bei
 deaktiviertem Silents-Sensor. Ein Xplora-Verwaltungskonto und die
 ChatAssistant-Freigabe der Uhr sind erforderlich. Mit Home-Assistant-Leserechten
-kannst du die Zeitfenster sehen. Zum Umschalten brauchst du Steuerungsrechte.
+kannst du die Zeitfenster sehen. Zum Umschalten und Bearbeiten brauchst du
+Steuerungsrechte.
+
+## Erinnerungen
+
+Im Reiter **Erinnerungen** siehst du die für die ausgewählte Uhr gespeicherten
+Xplora-Alarme. Über **Bearbeiten** änderst du einen vorhandenen Namen, die
+Uhrzeit und die Wochentage. Jeder Eintrag lässt sich einzeln ein- oder
+ausschalten. Auch bei deaktiviertem Alarms-Sensor gelten dieselben Lese- und
+Steuerungsrechte wie bei den Schulzeiten.
 
 ## Uhr anrufen
 

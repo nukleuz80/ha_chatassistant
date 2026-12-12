@@ -330,6 +330,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           }
           .watch-summary { gap: .625rem; color: var(--secondary-text-color); font-size: .8125rem; }
           .watch-summary ha-icon { --mdc-icon-size: 17px; }
+          .watch-online ha-icon { --mdc-icon-size: 13px; }
           .watch-summary [data-reachable] { color: var(--success-color, #369968); }
           .watch-battery, .watch-updated { white-space: nowrap; font-variant-numeric: tabular-nums; }
           button, textarea, select {
@@ -375,11 +376,11 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           .watch-tabs {
             display: flex; margin-block: .875rem .625rem; gap: .25rem;
             padding: .25rem; border: 1px solid var(--divider-color);
-            border-radius: 1rem; background: var(--chat-surface);
+            border-radius: 1rem; background: var(--chat-surface); overflow-x: auto;
           }
           .watch-tabs button {
             display: inline-flex; gap: .375rem; align-items: center; justify-content: center;
-            flex: 1; min-inline-size: 0;
+            flex: 1 0 auto;
             padding-inline: .35rem; border: 1px solid transparent;
             border-radius: .7rem; background: transparent;
           }
@@ -453,18 +454,34 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           .map-body ha-map { display: block; block-size: clamp(18rem, 52dvh, 39rem); }
           .school-times { margin-block: .875rem; display: grid; gap: .625rem; }
           .school-time {
-            display: flex; justify-content: space-between; align-items: center; gap: .625rem;
+            display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .625rem;
             padding: .75rem; border: 1px solid var(--divider-color);
             border-radius: .875rem; background: var(--chat-surface);
           }
           .school-time[data-enabled] { border-color: var(--chat-edge); background: var(--chat-tint); }
-          .school-time-details { min-inline-size: 0; }
+          .school-time-details { min-inline-size: 0; overflow-wrap: anywhere; }
           .school-time-details strong { display: block; font-size: 1.075rem; font-variant-numeric: tabular-nums; }
           .school-time-details small { color: var(--secondary-text-color); }
           .school-time button { flex: 0 0 auto; min-inline-size: 4.25rem; }
           .school-time button[aria-checked=true] {
             background: var(--primary-color); border-color: transparent; color: var(--text-primary-color, white);
           }
+          .schedule-actions, .schedule-fields, .schedule-days {
+            display: flex; align-items: center; flex-wrap: wrap; gap: .375rem;
+          }
+          .schedule-editor { flex-basis: 100%; display: grid; gap: .625rem; }
+          .schedule-fields label { display: grid; gap: .25rem; min-inline-size: 0; }
+          .schedule-fields input {
+            box-sizing: border-box; max-inline-size: 100%; min-block-size: 2.75rem;
+            padding: .375rem .625rem; border-radius: .625rem; border: 1px solid var(--divider-color);
+            background: var(--chat-surface); color: var(--primary-text-color); font: inherit;
+          }
+          .schedule-days { min-inline-size: 0; margin: 0; border: 0; padding: 0; }
+          .schedule-days label {
+            display: inline-flex; gap: .25rem; align-items: center; min-block-size: 2.75rem;
+            padding-inline: .375rem; cursor: pointer;
+          }
+          .schedule-days input { accent-color: var(--primary-color); }
           ol {
             display: flex;
             flex-direction: column;
@@ -611,6 +628,9 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           <button type="button" id="watch-school-tab" role="tab" aria-controls="watch-school">
             <ha-icon icon="mdi:school-outline" aria-hidden="true"></ha-icon><span></span>
           </button>
+          <button type="button" id="watch-reminders-tab" role="tab" aria-controls="watch-reminders">
+            <ha-icon icon="mdi:bell-outline" aria-hidden="true"></ha-icon><span></span>
+          </button>
         </div>
         <div id="watch-chat" role="tabpanel" aria-labelledby="watch-chat-tab">
         <p role="status"></p>
@@ -669,6 +689,10 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         <div id="watch-school" role="tabpanel" aria-labelledby="watch-school-tab" hidden>
           <p role="status"></p>
           <div class="school-times"></div>
+        </div>
+        <div id="watch-reminders" role="tabpanel" aria-labelledby="watch-reminders-tab" hidden>
+          <p role="status"></p>
+          <div class="school-times"></div>
         </div>`;
       this.watch = this.shadowRoot.querySelector('select');
       this.watchBattery = this.shadowRoot.querySelector('.watch-battery');
@@ -691,13 +715,13 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.statsPanel = this.shadowRoot.getElementById('watch-stats');
       this.mapPanel = this.shadowRoot.getElementById('watch-map');
       this.schoolPanel = this.shadowRoot.getElementById('watch-school');
-      this.schoolStatus = this.schoolPanel.querySelector('[role=status]');
-      this.schoolList = this.schoolPanel.querySelector('.school-times');
+      this.remindersTab = this.shadowRoot.getElementById('watch-reminders-tab');
       this.tabPanels = new Map([
         ['chat', [this.chatTab, this.chatPanel]],
         ['stats', [this.statsTab, this.statsPanel]],
         ['map', [this.mapTab, this.mapPanel]],
         ['school', [this.schoolTab, this.schoolPanel]],
+        ['reminders', [this.remindersTab, this.shadowRoot.getElementById('watch-reminders')]],
       ]);
       this.mapDate = this.mapPanel.querySelector('select');
       this.mapBody = this.mapPanel.querySelector('.map-body');
@@ -810,8 +834,8 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         this.scheduleActivationCheck();
       });
       this.refreshButton.addEventListener('click', () => {
-        if (this.activeTab === 'school') {
-          void this.loadSchoolTimes();
+        if (['school', 'reminders'].includes(this.activeTab)) {
+          void this.loadSchedules();
           return;
         }
         if (this.activeTab === 'map') {
@@ -859,7 +883,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         this.renderedMedia = null;
         this.overview = null;
         this.clearMovement();
-        this.clearSchoolTimes();
+        this.clearSchedules();
         if (this.callDialog.open) this.callDialog.close();
       }, 0);
     }
@@ -907,6 +931,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.statsTab.querySelector('span').textContent = texts.statsTab;
       this.mapTab.querySelector('span').textContent = texts.mapTab;
       this.schoolTab.querySelector('span').textContent = texts.schoolTab;
+      this.remindersTab.querySelector('span').textContent = texts.remindersTab;
       this.mapPanel.querySelector('label span').textContent = texts.mapDay;
       this.statsPanel.querySelector('.other-heading').textContent = texts.otherEntities;
       this.history.setAttribute('aria-label', texts.history);
@@ -929,7 +954,9 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.controller.autoOpenSingle = autoOpenSingle;
       if (firstOpen) return this.controller.open(preferredEntityId);
       this.render();
-      if (this.activeTab === 'school' && !this.school) return this.loadSchoolTimes();
+      if (['school', 'reminders'].includes(this.activeTab) && !this.scheduleView) {
+        return this.loadSchedules();
+      }
       return Promise.resolve();
     }
 
@@ -1174,10 +1201,11 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.statsTab.disabled = !canShowStats;
       this.mapTab.disabled = !canShowStats;
       this.schoolTab.disabled = !canShowStats;
+      this.remindersTab.disabled = !canShowStats;
       if (!canShowStats) {
         this.activeTab = 'chat';
         if (this.movement) this.clearMovement();
-        if (this.school) this.clearSchoolTimes();
+        if (this.scheduleView) this.clearSchedules();
       }
       for (const [tab, [button, panel]] of this.tabPanels) {
         const active = this.activeTab === tab;
@@ -1187,7 +1215,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       }
       const updating = {
         chat: room?.refreshing || room?.sending, stats: this.overview?.loading, map: this.movement?.loading,
-        school: this.school?.loading,
+        school: this.scheduleView?.loading, reminders: this.scheduleView?.loading,
       };
       this.refreshButton.disabled = loading || !!activating || !!updating[this.activeTab];
       this.history.hidden = !room;
@@ -1234,9 +1262,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       const messages = room?.messages || [];
       const pending = room?.pending || [];
       if (this.renderedMessages === messages && this.renderedPending === pending) return;
-      const atEnd = this.history.scrollHeight - this.history.scrollTop - this.history.clientHeight < 48;
       const newRoom = this.renderedRoom !== room;
-      const oldTop = this.history.scrollTop;
       this.mediaObserver.disconnect();
       const previous = newRoom ? null : this.renderedMedia;
       this.renderedMedia = new Map();
@@ -1248,13 +1274,17 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         }),
         ...pending.map((message) => this.bubble({ ...message, outgoing: true }, true)),
       );
-      this.history.scrollTop = newRoom || atEnd ? this.history.scrollHeight : oldTop;
+      this.scrollToLatest();
       this.renderedMessages = messages;
       this.renderedPending = pending;
       this.renderedRoom = room;
       for (const button of this.history.querySelectorAll('.load-media[data-auto]')) {
         this.mediaObserver.observe(button);
       }
+    }
+
+    scrollToLatest() {
+      if (this.activeTab === 'chat') this.history.scrollTop = this.history.scrollHeight;
     }
 
     updateWatchSummary(hass = this.getHass?.()) {
@@ -1276,7 +1306,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       if (!this.watchOnline.hidden) {
         this.watchOnline.toggleAttribute('data-reachable', online === 'on');
         this.watchOnline.querySelector('ha-icon').setAttribute('icon', online === 'on'
-          ? 'mdi:circle-small' : 'mdi:checkbox-blank-circle-outline');
+          ? 'mdi:circle' : 'mdi:checkbox-blank-circle-outline');
         const status = online === 'on' ? this.texts.online : this.texts.offline;
         this.watchOnline.setAttribute('aria-label', status);
         this.watchOnline.title = status;
@@ -1298,24 +1328,29 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
     }
 
     showWatchTab(tab) {
-      if (tab === this.activeTab || this.tabPanels.get(tab)[0].disabled) return;
+      if (tab === this.activeTab) {
+        this.scrollToLatest();
+        return;
+      }
+      if (this.tabPanels.get(tab)[0].disabled) return;
       this.activeTab = tab;
       if (tab !== 'chat') {
         this.stopRecording();
         for (const player of this.chatPanel.querySelectorAll('audio')) player.pause();
       }
-      if (tab !== 'school') this.clearSchoolTimes();
+      this.clearSchedules();
       if (tab === 'stats') {
         this.clearMovement();
         void this.loadOverview();
       } else if (tab === 'map') {
         void this.loadMovement();
-      } else if (tab === 'school') {
+      } else if (tab === 'school' || tab === 'reminders') {
         this.clearMovement();
-        void this.loadSchoolTimes();
+        void this.loadSchedules();
       } else {
         this.clearMovement();
         this.render();
+        this.scrollToLatest();
       }
     }
 
@@ -1361,45 +1396,60 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       }
     }
 
-    clearSchoolTimes() {
-      this.school = null;
-      this.schoolStatus.textContent = '';
-      this.schoolList.replaceChildren();
+    clearSchedules() {
+      if (!this.scheduleView) return;
+      const panel = this.tabPanels.get(this.scheduleView.tab)[1];
+      panel.querySelector('[role=status]').textContent = '';
+      panel.querySelector('.school-times').replaceChildren();
+      this.scheduleView = null;
     }
 
-    async loadSchoolTimes(change) {
+    async loadSchedules(change) {
       const { selected, suggested } = this.controller;
-      if (!selected || selected !== suggested || this.school?.loading) return;
+      const tab = this.activeTab;
+      if (!selected || selected !== suggested || this.scheduleView?.loading) return;
       const state = {
-        data: this.school?.data, loading: true,
-        focus: this.shadowRoot.activeElement?.dataset.schoolId,
+        tab, data: this.scheduleView?.data, draft: this.scheduleView?.draft, loading: true,
+        focus: this.shadowRoot.activeElement?.dataset.scheduleAction,
       };
-      this.school = state;
-      this.renderSchoolTimes();
+      this.scheduleView = state;
+      this.renderSchedules();
       this.render();
       try {
-        state.data = await this.controller.command('school_times', {
+        state.data = await this.controller.command(tab === 'school' ? 'school_times' : 'reminders', {
           entity_id: selected, ...change,
         });
+        if (!state.data.can_edit || change?.edit) state.draft = null;
+        if (change?.edit) state.focus = `edit:${change.silent_id ?? change.alarm_id}`;
       } catch (error) {
+        const prefix = tab === 'school' ? 'school' : 'reminders';
         state.error = change ? this.texts.schoolWriteFailed :
-          error?.code === 'not_found' ? this.texts.schoolUnavailable : this.texts.schoolReadFailed;
+          this.texts[prefix + (error?.code === 'not_found' ? 'Unavailable' : 'ReadFailed')];
         if (!change) state.data = null;
       } finally {
         state.loading = false;
-        if (this.school === state && this.controller.selected === selected) {
-          this.renderSchoolTimes();
+        if (this.scheduleView === state && this.controller.selected === selected) {
+          this.renderSchedules();
           this.render();
         }
       }
     }
 
-    renderSchoolTimes() {
-      const { data, loading, error, focus } = this.school;
+    renderSchedules(focusEditor = false) {
+      const { tab, data, draft, loading, error, focus } = this.scheduleView;
       const t = this.texts;
-      this.schoolStatus.textContent = loading ? t.loading : error ||
-        (!data?.schedules?.length ? t.schoolEmpty : '');
+      const reminder = tab === 'reminders';
+      const idKey = reminder ? 'alarm_id' : 'silent_id';
+      const panel = this.tabPanels.get(tab)[1];
+      const list = panel.querySelector('.school-times');
+      panel.querySelector('[role=status]').textContent = loading ? t.loading : error ||
+        (!data?.schedules?.length ? t[reminder ? 'remindersEmpty' : 'schoolEmpty'] : '');
       const weekdays = new Intl.DateTimeFormat(this.locale, { weekday: 'short', timeZone: 'UTC' });
+      const dayLabels = [1, 2, 3, 4, 5, 6, 0].map((day) => ({
+        index: day,
+        key: ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][day],
+        label: weekdays.format(new Date(Date.UTC(2021, 7, 1 + day))),
+      }));
       const rows = (data?.schedules || []).map((schedule) => {
         const row = document.createElement('div');
         row.className = 'school-time';
@@ -1407,33 +1457,127 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         const details = document.createElement('div');
         details.className = 'school-time-details';
         const hours = document.createElement('strong');
-        hours.textContent = `${schedule.start} – ${schedule.end}`;
+        hours.textContent = reminder
+          ? [schedule.name, schedule.start].filter(Boolean).join(' · ')
+          : `${schedule.start} – ${schedule.end}`;
         const days = document.createElement('small');
-        days.textContent = [1, 2, 3, 4, 5, 6, 0].filter((day) => schedule.week[day] === '1')
-          .map((day) => weekdays.format(new Date(Date.UTC(2021, 7, 1 + day))))
-          .join(' · ');
+        days.textContent = dayLabels.filter(({ index }) => schedule.week[index] === '1')
+          .map(({ label }) => label).join(' · ');
         details.append(hours, days);
-        const status = schedule.enabled ? t.schoolOn : t.schoolOff;
+        const actions = document.createElement('div');
+        actions.className = 'schedule-actions';
         const toggle = document.createElement(data.can_control ? 'button' : 'span');
-        toggle.textContent = status;
+        toggle.textContent = schedule.enabled ? t.schoolOn : t.schoolOff;
         if (data.can_control) {
           toggle.type = 'button';
-          toggle.dataset.schoolId = schedule.id;
+          toggle.dataset.scheduleAction = `toggle:${schedule.id}`;
           toggle.setAttribute('role', 'switch');
           toggle.setAttribute('aria-checked', String(schedule.enabled));
-          toggle.setAttribute('aria-label', [t.schoolTab, hours.textContent, days.textContent].filter(Boolean).join(' · '));
+          toggle.setAttribute('aria-label', [hours.textContent, days.textContent].filter(Boolean).join(' · '));
           toggle.disabled = loading;
-          toggle.addEventListener('click', () => void this.loadSchoolTimes({
-            silent_id: schedule.id, enabled: !schedule.enabled,
+          toggle.addEventListener('click', () => void this.loadSchedules({
+            [idKey]: schedule.id, enabled: !schedule.enabled,
           }));
         }
-        row.append(details, toggle);
+        actions.append(toggle);
+        if (data.can_edit) {
+          const edit = document.createElement('button');
+          edit.type = 'button';
+          edit.dataset.scheduleAction = `edit:${schedule.id}`;
+          edit.textContent = t.scheduleEdit;
+          edit.setAttribute('aria-label', `${t.scheduleEdit} · ${hours.textContent}`);
+          edit.setAttribute('aria-expanded', String(draft?.id === schedule.id));
+          edit.disabled = loading;
+          edit.addEventListener('click', () => {
+            this.scheduleView.draft = {
+              id: schedule.id, start: schedule.start,
+              ...(reminder ? { name: schedule.name } : { end: schedule.end }),
+              weekdays: dayLabels.filter(({ index }) => schedule.week[index] === '1').map(({ key }) => key),
+            };
+            this.scheduleView.error = null;
+            this.scheduleView.focus = edit.dataset.scheduleAction;
+            this.renderSchedules(true);
+          });
+          actions.append(edit);
+        }
+        row.append(details, actions);
+        if (data.can_edit && draft?.id === schedule.id) {
+          row.append(this.makeScheduleEditor(draft, reminder, dayLabels, loading));
+        }
         return row;
       });
-      this.schoolList.replaceChildren(...rows);
-      if (!loading && focus) {
-        [...this.schoolList.querySelectorAll('button')].find((button) => button.dataset.schoolId === focus)?.focus();
+      list.replaceChildren(...rows);
+      if (focusEditor) list.querySelector('.schedule-editor input')?.focus();
+      else if (!loading && focus) {
+        [...list.querySelectorAll('button')].find((button) => button.dataset.scheduleAction === focus)?.focus();
       }
+    }
+
+    makeScheduleEditor(draft, reminder, dayLabels, loading) {
+      const t = this.texts;
+      const form = document.createElement('form');
+      form.className = 'schedule-editor';
+      const fields = document.createElement('div');
+      fields.className = 'schedule-fields';
+      const inputs = reminder
+        ? [['name', t.scheduleName, 'text'], ['start', t.scheduleTime, 'time']]
+        : [['start', t.scheduleStart, 'time'], ['end', t.scheduleEnd, 'time']];
+      for (const [key, caption, type] of inputs) {
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        input.type = type;
+        input.value = draft[key];
+        input.disabled = loading;
+        input.required = type === 'time';
+        if (key === 'name') input.maxLength = 120;
+        input.addEventListener('input', () => { draft[key] = input.value; });
+        label.append(caption, input);
+        fields.append(label);
+      }
+      const days = document.createElement('fieldset');
+      days.disabled = loading;
+      days.className = 'schedule-days';
+      const legend = document.createElement('legend');
+      legend.textContent = t.scheduleDays;
+      days.append(legend);
+      for (const { key, label: caption } of dayLabels) {
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        input.type = 'checkbox';
+        input.value = key;
+        input.checked = draft.weekdays.includes(key);
+        input.addEventListener('change', () => {
+          draft.weekdays = Array.from(days.querySelectorAll(':checked'), (item) => item.value);
+        });
+        label.append(input, caption);
+        days.append(label);
+      }
+      const actions = document.createElement('div');
+      actions.className = 'schedule-actions';
+      const save = document.createElement('button');
+      save.type = 'submit';
+      save.textContent = t.scheduleSave;
+      save.dataset.scheduleAction = `save:${draft.id}`;
+      save.disabled = loading;
+      const cancel = document.createElement('button');
+      cancel.type = 'button';
+      cancel.textContent = t.scheduleCancel;
+      cancel.disabled = loading;
+      cancel.addEventListener('click', () => {
+        this.scheduleView.draft = null;
+        this.scheduleView.error = null;
+        this.scheduleView.focus = `edit:${draft.id}`;
+        this.renderSchedules();
+      });
+      actions.append(save, cancel);
+      form.append(fields, days, actions);
+      form.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const { id, ...edit } = draft;
+        if (reminder) edit.name = edit.name.trim();
+        void this.loadSchedules({ [reminder ? 'alarm_id' : 'silent_id']: id, edit });
+      });
+      return form;
     }
 
     clearMovement() {
@@ -1650,7 +1794,12 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             if (!button.isConnected || entityId !== this.controller.selected) return;
             if (result.mime_type !== mimeType || !result.content_base64) throw new Error('media');
             const media = document.createElement(isImage ? 'img' : 'audio');
-            if (isImage) media.alt = label;
+            if (isImage) {
+              media.alt = label;
+              if (this.history.scrollHeight - this.history.scrollTop - this.history.clientHeight < 32) {
+                media.addEventListener('load', () => this.scrollToLatest(), { once: true });
+              }
+            }
             else {
               media.controls = true;
               media.preload = 'metadata';

@@ -41,6 +41,10 @@ _HEADER_METRICS = (
     ("binary_sensor", "state"),
     ("sensor", "last_update"),
 )
+_WEEKDAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
+_SCHEDULE_TIME = vol.Match(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]\Z")
+_SCHEDULE_DAYS = vol.All([vol.In(_WEEKDAYS)], vol.Length(max=7))
+_SCHEDULE_ID = vol.All(str, vol.Length(min=1, max=160))
 
 
 @callback
@@ -50,6 +54,7 @@ def async_setup_xplora_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_overview)
     websocket_api.async_register_command(hass, ws_movement)
     websocket_api.async_register_command(hass, ws_school_times)
+    websocket_api.async_register_command(hass, ws_reminders)
     websocket_api.async_register_command(hass, ws_call_target)
     websocket_api.async_register_command(hass, ws_enable)
     websocket_api.async_register_command(hass, ws_messages)
@@ -411,32 +416,83 @@ def _watch_peer(
     return None
 
 
-def _school_times(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [
-        {
-            "id": row["id"], "start": row["start"], "end": row["end"],
-            "week": row["weekRepeat"], "enabled": row["status"] == "ENABLE",
+def _schedule_rows(rows: list[dict[str, Any]], *, reminder: bool) -> list[dict[str, Any]]:
+    result: list[dict[str, Any]] = []
+    for row in rows:
+        if (
+            not isinstance(row, dict)
+            or not all(isinstance(row.get(key), str) for key in ("id", "start", "weekRepeat"))
+            or row.get("status") not in ("ENABLE", "DISABLE")
+            or (not reminder and not isinstance(row.get("end"), str))
+        ):
+            continue
+        schedule = {
+            "id": row["id"], "start": row["start"], "week": row["weekRepeat"],
+            "enabled": row["status"] == "ENABLE",
         }
-        for row in rows
-        if isinstance(row, dict)
-        and all(isinstance(row.get(key), str) for key in ("id", "start", "end", "weekRepeat"))
-        and row.get("status") in ("ENABLE", "DISABLE")
-    ]
+        if reminder:
+            schedule["name"] = row["name"] if isinstance(row.get("name"), str) else ""
+        else:
+            schedule["end"] = row["end"]
+        result.append(schedule)
+    return result
 
 
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "chatassistant/xplora/school_times",
         vol.Required("entity_id"): cv.entity_id,
-        vol.Inclusive("silent_id", "write"): vol.All(str, vol.Length(min=1, max=160)),
-        vol.Inclusive("enabled", "write"): bool,
+        vol.Optional("silent_id"): _SCHEDULE_ID,
+        vol.Optional("enabled"): bool,
+        vol.Optional("edit"): {
+            vol.Required("start"): _SCHEDULE_TIME,
+            vol.Required("end"): _SCHEDULE_TIME,
+            vol.Required("weekdays"): _SCHEDULE_DAYS,
+        },
     }
 )
 @websocket_api.async_response
 async def ws_school_times(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Read or toggle a saved school time for the authorized watch."""
+    """Read, toggle or edit a saved school time."""
+    await _async_watch_schedules(hass, connection, msg, reminder=False)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/xplora/reminders",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Optional("alarm_id"): _SCHEDULE_ID,
+        vol.Optional("enabled"): bool,
+        vol.Optional("edit"): {
+            vol.Required("start"): _SCHEDULE_TIME,
+            vol.Required("name"): vol.All(str, vol.Length(max=120)),
+            vol.Required("weekdays"): _SCHEDULE_DAYS,
+        },
+    }
+)
+@websocket_api.async_response
+async def ws_reminders(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Read, toggle or edit a saved reminder alarm."""
+    await _async_watch_schedules(hass, connection, msg, reminder=True)
+
+
+async def _async_watch_schedules(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any], *, reminder: bool,
+) -> None:
+    """Use Xplora's watch-scoped alarm and school time actions."""
+    kind, sensor_role = ("alarm", "alarms") if reminder else ("silent", "silents")
+    id_key = f"{kind}_id"
+    schedule_id = msg.get(id_key)
+    edit = msg.get("edit")
+    toggle = "enabled" in msg
+    if (edit is not None and toggle) or bool(schedule_id) != (edit is not None or toggle):
+        connection.send_error(msg["id"], "invalid_format", "xplora_schedule_invalid")
+        return
     registry = er.async_get(hass)
     entry = registry.async_get(msg["entity_id"])
     user = connection.user
@@ -447,25 +503,27 @@ async def ws_school_times(
     if entry is None or not _is_message_entry(entry) or state is None:
         connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
         return
-    sensor = _watch_peer(registry, entry, "sensor", "silents")
+    sensor = _watch_peer(registry, entry, "sensor", sensor_role)
     coordinator = hass.data.get(_XPLORA, {}).get(entry.config_entry_id)
     if sensor is None or coordinator is None:
-        connection.send_error(msg["id"], "not_found", "xplora_school_times_unavailable")
+        connection.send_error(msg["id"], "not_found", "xplora_schedules_unavailable")
         return
     if not user.permissions.check_entity(sensor.entity_id, POLICY_READ):
         connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
         return
     wuid = state.attributes["wuid"]
     if coordinator.is_confirmed_contact(wuid):
-        connection.send_error(msg["id"], "not_found", "xplora_school_times_unavailable")
+        connection.send_error(msg["id"], "not_found", "xplora_schedules_unavailable")
         return
-    can_control = (
+    may_write = (
         _can_access(hass, user, entry, POLICY_CONTROL)
         and user.permissions.check_entity(sensor.entity_id, POLICY_CONTROL)
-        and hass.services.has_service(_XPLORA, "set_silent_enabled")
     )
-    silent_id = msg.get("silent_id")
-    if silent_id and not can_control:
+    toggle_service = f"set_{kind}_enabled"
+    edit_service = f"update_{kind}"
+    can_control = may_write and hass.services.has_service(_XPLORA, toggle_service)
+    can_edit = may_write and hass.services.has_service(_XPLORA, edit_service)
+    if (toggle and not can_control) or (edit is not None and not can_edit):
         connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
         return
 
@@ -476,38 +534,47 @@ async def ws_school_times(
     )
 
     try:
-        rows = await coordinator._with_recovery(lambda: coordinator.controller.getSilentTime(wuid))
+        fetch = coordinator.controller.getWatchAlarm if reminder else coordinator.controller.getSilentTime
+        rows = await coordinator._with_recovery(lambda: fetch(wuid))
         if not isinstance(rows, list):
-            raise HomeAssistantError("School time list unavailable")
-        schedules = _school_times(rows)
+            raise HomeAssistantError("Schedule list unavailable")
+        schedules = _schedule_rows(rows, reminder=reminder)
         if not _can_access(hass, user, registry.async_get(entry.entity_id), POLICY_READ):
             connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
             return
-        if silent_id:
+        if schedule_id:
             if (
                 not _can_access(hass, user, registry.async_get(entry.entity_id), POLICY_CONTROL)
                 or not user.permissions.check_entity(sensor.entity_id, POLICY_CONTROL)
             ):
                 connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
                 return
-            current = next((row for row in schedules if row["id"] == silent_id), None)
+            current = next((row for row in schedules if row["id"] == schedule_id), None)
             if current is None:
-                connection.send_error(msg["id"], "not_found", "xplora_school_time_missing")
+                connection.send_error(msg["id"], "not_found", "xplora_schedule_missing")
                 return
-            if current["enabled"] != msg["enabled"]:
+            changes = dict(edit) if edit is not None else {"enabled": msg["enabled"]}
+            expected = dict(changes)
+            if edit is not None:
+                days = expected.pop("weekdays")
+                expected["week"] = "".join("1" if weekday in days else "0" for weekday in _WEEKDAYS)
+            if any(current[key] != value for key, value in expected.items()):
                 await hass.services.async_call(
-                    _XPLORA, "set_silent_enabled",
-                    {"entity_id": [entry.entity_id], "silent_id": silent_id, "enabled": msg["enabled"]},
+                    _XPLORA, toggle_service if toggle else edit_service,
+                    {"entity_id": [entry.entity_id], id_key: schedule_id, **changes},
                     blocking=True, context=connection.context(msg),
                 )
-                updated = (coordinator.data or {}).get(wuid, {}).get("silent")
+                updated = (coordinator.data or {}).get(wuid, {}).get(kind)
                 if not isinstance(updated, list):
-                    raise HomeAssistantError("School time change could not be verified")
-                schedules = _school_times(updated)
-                if not any(row["id"] == silent_id and row["enabled"] == msg["enabled"] for row in schedules):
-                    raise HomeAssistantError("School time change could not be verified")
+                    raise HomeAssistantError("Schedule change could not be verified")
+                schedules = _schedule_rows(updated, reminder=reminder)
+                if not any(
+                    row["id"] == schedule_id and all(row[key] == value for key, value in expected.items())
+                    for row in schedules
+                ):
+                    raise HomeAssistantError("Schedule change could not be verified")
     except (HomeAssistantError, AuthError, RateLimitError, XploraConnectionError, TimeoutError, ValueError):
-        connection.send_error(msg["id"], "xplora_school_times_failed", "xplora_school_times_failed")
+        connection.send_error(msg["id"], "xplora_schedules_failed", "xplora_schedules_failed")
         return
     if (
         not _can_access(hass, user, registry.async_get(entry.entity_id), POLICY_READ)
@@ -515,7 +582,9 @@ async def ws_school_times(
     ):
         connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
         return
-    connection.send_result(msg["id"], {"schedules": schedules, "can_control": can_control})
+    connection.send_result(msg["id"], {
+        "schedules": schedules, "can_control": can_control, "can_edit": can_edit,
+    })
 
 
 def _map_point(lat: Any, lng: Any, tm: Any) -> dict[str, float] | None:

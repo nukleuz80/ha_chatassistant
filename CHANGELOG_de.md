@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.9-beta.9] - 2026-12-12
+
+- Der Xplora-Chat zeigt beim Öffnen, Aktualisieren und bei neuen Nachrichten den neuesten Eintrag. Der grüne Erreichbarkeitspunkt ist größer.
+- Neuer Reiter „Erinnerungen“ für gespeicherte Xplora-Alarme. Auch bestehende Schulzeiten lassen sich bearbeiten.
+
+---
+
 ## [2.65.9-beta.8] - 2026-12-12
 
 - Akku in Prozent, Erreichbarkeit und Zeit seit der letzten Aktualisierung direkt an der Xplora-Uhrauswahl anzeigen.
