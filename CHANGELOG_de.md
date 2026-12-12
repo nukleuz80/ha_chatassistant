@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.66.0] - 2026-12-12
+
+### ⌚ Xplora-Uhr steuern und mehr im Chat
+- Uhr-Aktionen im Xplora-Chat: orten, aktualisieren, Meldungen abrufen. Neustart und Ausschalten der Uhr nur für Administratoren.
+- Nachrichten lassen sich löschen; Emojis und kurze Videos werden im Chat angezeigt, Medien haben einen Download-Knopf.
+- Die Übersicht zeigt Sicherheitszone, Entfernung, XCoins und den letzten Anruf.
+- Schulzeiten und Erinnerungen: Einträge löschen, alle an- oder ausschalten, Vorlagen für Wochentage.
+- Automationen können auf „Uhr eingeschaltet“ und „Anruf“ der Xplora-Uhr reagieren.
+- Die Bewegungskarte zeigt die Tagesspur auch dann, wenn der Xplora-Sensor „Standortverlauf“ deaktiviert ist (Standard).
+
+---
+
 ## [2.65.13] - 2026-12-12
 
 - Beim Wiederverbinden mit Home Assistant bleiben ungesendete Direktchat-Entwürfe, Fokus und Textauswahl erhalten.

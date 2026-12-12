@@ -340,6 +340,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Bug** | Asymmetrischer Modus im CGNAT-Fall: erreichbare Seite puffert nur nach gescheitertem Versand, ohne `remote_url` keine Partner-Station; HTTP-Fehler (502/530) werden nicht gepuffert | `session_manager.py` (`async_send_to_remote`, `sync_remote_station`) | ✅ Erledigt (v2.7.0) |
 | **P2 – Sicherheit** | TURN-Zugangsdaten statisch und an jeden angemeldeten Nutzer; besser zeitlich begrenzte Credentials (coturn `use-auth-secret`) | `websocket.py:91`, `session_manager.py` (`get_ice_servers`) | ✅ Erledigt (v2.7.0) |
 | **P3 – Standard** | `remote_provider` vom Partner ungeprüft übernommen; ungenutzte Importe; `cards/` landet im Deploy; Commits unter `root` statt Repo-Identität | `session_manager.py`, `config_flow.py`, `sync_to_ha.sh` | ✅ Erledigt (v2.7.0; `cards/` war schon ausgenommen) |
+| **P2 – Funktion** | Xplora: Uhr-Aktionen, Nachrichten löschen, Emojis/Videos, Zonen/XCoins, Zeitplan-Sammelaktionen, Automations-Auslöser (live in HA gebaut, gesichert in PR #74) | `websocket_xplora.py`, `xplora-chat.js`, `automation_context.py` | ✅ Erledigt `v2.66.0` |
 ---
 
 ## 🚀 Detaillierte Feature-Spezifikationen

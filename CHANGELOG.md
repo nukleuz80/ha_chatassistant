@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.66.0] - 2026-12-12
+
+### ⌚ Control the Xplora watch and more in the chat
+- Watch actions in the Xplora chat: locate, refresh, fetch notifications. Rebooting and switching off the watch is admin-only.
+- Messages can be deleted; emoticons and short videos show in the chat, media has a download button.
+- The overview shows safe zone, distance, XCoins and the last call.
+- School times and reminders: delete entries, switch all on or off, weekday presets.
+- Automations can react to the Xplora watch powering on and to calls.
+- The movement map shows the day's track even when Xplora's "location history" sensor is disabled (its default).
+
+---
+
 ## [2.65.13] - 2026-12-12
 
 - Keep unsent direct-chat drafts, focus and text selection when the browser reconnects to Home Assistant.
