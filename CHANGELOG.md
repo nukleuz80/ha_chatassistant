@@ -4,6 +4,67 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.8] - 2026-12-11
+
+### Matrix chat pictures
+- The chat list and header show the Matrix room picture or the other person's profile picture for a direct chat.
+- ChatAssistant loads images through the authenticated media endpoint and keeps the initials when an image is unavailable.
+
+---
+
+## [2.65.7] - 2026-12-11
+
+### Open an Xplora chat directly
+- Opening the Xplora tab as an administrator goes straight to the conversation when exactly one watch has an active message sensor.
+- A saved selection still takes priority. Multiple watches remain selectable, and disabled sensors still need explicit activation.
+
+---
+
+## [2.65.6] - 2026-12-11
+
+### Xplora chat sharing
+- Administrators can share individual Xplora chats with selected Home Assistant users in the integration options.
+- Shared users see only their assigned conversations in Chat Assistant. Home Assistant read and control permissions also apply to chat actions.
+- Administrators can revoke a grant by removing the user from the watch's selection.
+
+---
+
+## [2.65.5] - 2026-12-11
+
+### Xplora Watch chat
+- Automatically offers watches connected through the optional HA Xplora Watch integration.
+- The Xplora tab for Home Assistant administrators loads text history and sends replies through the selected Xplora account.
+- Adding a watch can enable its default-disabled message sensor. Separate accounts keep separate conversations.
+
+---
+
+## [2.65.4] - 2026-12-11
+
+### 🌐 Translations completed
+- Remaining German texts in the backend and the card now have an English version.
+- Quick replies and quotes show up in the recipient's language and with the correct sender instead of "You".
+- English Echo announcement help and transcript status fixed.
+
+---
+
+## [2.65.3] - 2026-12-11
+
+### 🧹 Quieter log
+- Harmless, frequent messages of the integration no longer show up as warnings in the log.
+- AI provider errors are logged filtered – without conversation text and without internal details in the reply to the card.
+
+---
+
+## [2.65.2] - 2026-12-11
+
+### 🐛 More reliable camera tabs
+- Live view, connections and timers are cleaned up properly on tab change, leaving the view and auto stop – no more duplicate streams.
+- Stricter permission checks for the camera list, camera wake-up and door opening.
+- Options step "Cameras": editing and removing fixed.
+- Tab bar works better with keyboard and screen readers.
+
+---
+
 ## [2.65.1] - 2026-12-10
 
 ### 🐛 Camera tabs: live view after fullscreen
