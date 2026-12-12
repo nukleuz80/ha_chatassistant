@@ -80,6 +80,8 @@ Depending on configuration, the following external services may be involved:
 | **Quiet Mode** | `.storage/chatassistant.quiet` | Inactive stations pruned after 30 days | Household |
 | **Browser Storage (Card)** | `window.localStorage` (`chatassistant_*`) | Device name, local ID, P-256 private chat key, audio device choices, fallback history | Local browser only; private key is never uploaded |
 
+Both participants confirm strict storage encryption for new direct-chat messages. Consent between two Home Assistant instances requires an acknowledged connection and the updated integration on both sides.
+
 ---
 
 ## 6. Data Subject Rights (Art. 15–21 GDPR)
