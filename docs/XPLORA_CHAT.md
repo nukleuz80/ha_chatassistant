@@ -38,7 +38,10 @@ Steuerungsrechte.
 ## Erinnerungen
 
 Im Reiter **Erinnerungen** siehst du die für die ausgewählte Uhr gespeicherten
-Xplora-Alarme. Über **Bearbeiten** änderst du einen vorhandenen Namen, die
+Xplora-Alarme. Mit **Erinnerung hinzufügen** legst du einen Alarm mit Uhrzeit,
+optionalem Namen und Wochentagen an. Die Schaltfläche erscheint auch bei
+leerer Liste, sofern du die Uhr steuern darfst und die Xplora-Integration
+das Anlegen unterstützt. Über **Bearbeiten** änderst du einen vorhandenen Namen, die
 Uhrzeit und die Wochentage. Jeder Eintrag lässt sich einzeln ein- oder
 ausschalten. Auch bei deaktiviertem Alarms-Sensor gelten dieselben Lese- und
 Steuerungsrechte wie bei den Schulzeiten.

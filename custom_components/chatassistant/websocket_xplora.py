@@ -44,6 +44,11 @@ _HEADER_METRICS = (
 _WEEKDAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
 _SCHEDULE_TIME = vol.Match(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]\Z")
 _SCHEDULE_DAYS = vol.All([vol.In(_WEEKDAYS)], vol.Length(max=7))
+_ALARM_FIELDS = {
+    vol.Required("start"): _SCHEDULE_TIME,
+    vol.Required("name"): vol.All(str, vol.Length(max=120)),
+    vol.Required("weekdays"): _SCHEDULE_DAYS,
+}
 _SCHEDULE_ID = vol.All(str, vol.Length(min=1, max=160))
 
 
@@ -465,18 +470,15 @@ async def ws_school_times(
         vol.Required("entity_id"): cv.entity_id,
         vol.Optional("alarm_id"): _SCHEDULE_ID,
         vol.Optional("enabled"): bool,
-        vol.Optional("edit"): {
-            vol.Required("start"): _SCHEDULE_TIME,
-            vol.Required("name"): vol.All(str, vol.Length(max=120)),
-            vol.Required("weekdays"): _SCHEDULE_DAYS,
-        },
+        vol.Optional("edit"): _ALARM_FIELDS,
+        vol.Optional("create"): _ALARM_FIELDS,
     }
 )
 @websocket_api.async_response
 async def ws_reminders(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Read, toggle or edit a saved reminder alarm."""
+    """Read, create, toggle or edit a reminder alarm."""
     await _async_watch_schedules(hass, connection, msg, reminder=True)
 
 
@@ -489,8 +491,13 @@ async def _async_watch_schedules(
     id_key = f"{kind}_id"
     schedule_id = msg.get(id_key)
     edit = msg.get("edit")
+    create = msg.get("create")
     toggle = "enabled" in msg
-    if (edit is not None and toggle) or bool(schedule_id) != (edit is not None or toggle):
+    if (
+        (edit is not None and toggle)
+        or bool(schedule_id) != (edit is not None or toggle)
+        or (create is not None and schedule_id)
+    ):
         connection.send_error(msg["id"], "invalid_format", "xplora_schedule_invalid")
         return
     registry = er.async_get(hass)
@@ -523,7 +530,12 @@ async def _async_watch_schedules(
     edit_service = f"update_{kind}"
     can_control = may_write and hass.services.has_service(_XPLORA, toggle_service)
     can_edit = may_write and hass.services.has_service(_XPLORA, edit_service)
-    if (toggle and not can_control) or (edit is not None and not can_edit):
+    can_create = reminder and may_write and hass.services.has_service(_XPLORA, "create_alarm")
+    if (
+        (toggle and not can_control)
+        or (edit is not None and not can_edit)
+        or (create is not None and not can_create)
+    ):
         connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
         return
 
@@ -542,7 +554,7 @@ async def _async_watch_schedules(
         if not _can_access(hass, user, registry.async_get(entry.entity_id), POLICY_READ):
             connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
             return
-        if schedule_id:
+        if schedule_id or create is not None:
             if (
                 not _can_access(hass, user, registry.async_get(entry.entity_id), POLICY_CONTROL)
                 or not user.permissions.check_entity(sensor.entity_id, POLICY_CONTROL)
@@ -550,28 +562,43 @@ async def _async_watch_schedules(
                 connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
                 return
             current = next((row for row in schedules if row["id"] == schedule_id), None)
-            if current is None:
+            if create is None and current is None:
                 connection.send_error(msg["id"], "not_found", "xplora_schedule_missing")
                 return
-            changes = dict(edit) if edit is not None else {"enabled": msg["enabled"]}
-            expected = dict(changes)
-            if edit is not None:
+
+            expected = dict(create if create is not None else edit or {"enabled": msg["enabled"]})
+            changes = dict(expected)
+            if "weekdays" in expected:
                 days = expected.pop("weekdays")
-                expected["week"] = "".join("1" if weekday in days else "0" for weekday in _WEEKDAYS)
-            if any(current[key] != value for key, value in expected.items()):
+                expected["week"] = "".join(
+                    "1" if weekday in days else "0" for weekday in _WEEKDAYS
+                )
+            if current is None or any(current[key] != value for key, value in expected.items()):
+                targets: dict[str, Any] = {"entity_id": [entry.entity_id]}
+                if create is not None:
+                    service = "create_alarm"
+                else:
+                    service = toggle_service if toggle else edit_service
+                    targets[id_key] = schedule_id
                 await hass.services.async_call(
-                    _XPLORA, toggle_service if toggle else edit_service,
-                    {"entity_id": [entry.entity_id], id_key: schedule_id, **changes},
+                    _XPLORA, service, {**targets, **changes},
                     blocking=True, context=connection.context(msg),
                 )
                 updated = (coordinator.data or {}).get(wuid, {}).get(kind)
                 if not isinstance(updated, list):
                     raise HomeAssistantError("Schedule change could not be verified")
+                previous_ids = {row["id"] for row in schedules}
                 schedules = _schedule_rows(updated, reminder=reminder)
-                if not any(
-                    row["id"] == schedule_id and all(row[key] == value for key, value in expected.items())
-                    for row in schedules
-                ):
+                confirmed = [
+                    row for row in schedules
+                    if all(row[key] == value for key, value in expected.items())
+                ]
+                matching_ids = {row["id"] for row in confirmed}
+                verified = (
+                    bool(matching_ids - previous_ids) if create is not None
+                    else schedule_id in matching_ids
+                )
+                if not verified:
                     raise HomeAssistantError("Schedule change could not be verified")
     except (HomeAssistantError, AuthError, RateLimitError, XploraConnectionError, TimeoutError, ValueError):
         connection.send_error(msg["id"], "xplora_schedules_failed", "xplora_schedules_failed")
@@ -584,6 +611,7 @@ async def _async_watch_schedules(
         return
     connection.send_result(msg["id"], {
         "schedules": schedules, "can_control": can_control, "can_edit": can_edit,
+        **({"can_create": can_create} if reminder else {}),
     })
 
 

@@ -469,6 +469,11 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           .schedule-actions, .schedule-fields, .schedule-days {
             display: flex; align-items: center; flex-wrap: wrap; gap: .375rem;
           }
+          .schedule-add {
+            justify-self: start; display: inline-flex; align-items: center; gap: .375rem;
+            min-block-size: 2.75rem;
+          }
+          .schedule-add ha-icon { --mdc-icon-size: 1.125rem; }
           .schedule-editor { flex-basis: 100%; display: grid; gap: .625rem; }
           .schedule-fields label { display: grid; gap: .25rem; min-inline-size: 0; }
           .schedule-fields input {
@@ -1419,12 +1424,15 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         state.data = await this.controller.command(tab === 'school' ? 'school_times' : 'reminders', {
           entity_id: selected, ...change,
         });
-        if (!state.data.can_edit || change?.edit) state.draft = null;
+        const canKeepDraft = state.draft?.id == null ? state.data.can_create : state.data.can_edit;
+        if (!canKeepDraft || change?.edit || change?.create) state.draft = null;
+        if (change?.create) state.focus = 'add';
         if (change?.edit) state.focus = `edit:${change.silent_id ?? change.alarm_id}`;
       } catch (error) {
         const prefix = tab === 'school' ? 'school' : 'reminders';
-        state.error = change ? this.texts.schoolWriteFailed :
-          this.texts[prefix + (error?.code === 'not_found' ? 'Unavailable' : 'ReadFailed')];
+        state.error = change
+          ? this.texts[change.create ? 'reminderCreateFailed' : 'schoolWriteFailed']
+          : this.texts[prefix + (error?.code === 'not_found' ? 'Unavailable' : 'ReadFailed')];
         if (!change) state.data = null;
       } finally {
         state.loading = false;
@@ -1506,6 +1514,29 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         }
         return row;
       });
+      if (reminder && data?.can_create) {
+        const creating = Boolean(draft && draft.id == null);
+        const add = document.createElement('button');
+        add.type = 'button';
+        add.className = 'schedule-add';
+        add.dataset.scheduleAction = 'add';
+        add.setAttribute('aria-expanded', String(creating));
+        add.innerHTML = '<ha-icon icon="mdi:plus" aria-hidden="true"></ha-icon>';
+        add.append(t.reminderAdd);
+        add.disabled = loading || creating;
+        add.addEventListener('click', () => {
+          this.scheduleView.draft = { name: '', start: '', weekdays: [] };
+          this.scheduleView.error = null;
+          this.renderSchedules(true);
+        });
+        rows.unshift(add);
+        if (creating) {
+          const container = document.createElement('div');
+          container.className = 'school-time';
+          container.append(this.makeScheduleEditor(draft, reminder, dayLabels, loading));
+          rows.splice(1, 0, container);
+        }
+      }
       list.replaceChildren(...rows);
       if (focusEditor) list.querySelector('.schedule-editor input')?.focus();
       else if (!loading && focus) {
@@ -1557,7 +1588,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       const save = document.createElement('button');
       save.type = 'submit';
       save.textContent = t.scheduleSave;
-      save.dataset.scheduleAction = `save:${draft.id}`;
+      save.dataset.scheduleAction = `save:${draft.id ?? 'new'}`;
       save.disabled = loading;
       const cancel = document.createElement('button');
       cancel.type = 'button';
@@ -1566,16 +1597,18 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       cancel.addEventListener('click', () => {
         this.scheduleView.draft = null;
         this.scheduleView.error = null;
-        this.scheduleView.focus = `edit:${draft.id}`;
+        this.scheduleView.focus = draft.id == null ? 'add' : `edit:${draft.id}`;
         this.renderSchedules();
       });
       actions.append(save, cancel);
       form.append(fields, days, actions);
       form.addEventListener('submit', (event) => {
         event.preventDefault();
-        const { id, ...edit } = draft;
-        if (reminder) edit.name = edit.name.trim();
-        void this.loadSchedules({ [reminder ? 'alarm_id' : 'silent_id']: id, edit });
+        const { id, ...fields } = draft;
+        if (reminder) fields.name = fields.name.trim();
+        void this.loadSchedules(id == null
+          ? { create: fields }
+          : { [reminder ? 'alarm_id' : 'silent_id']: id, edit: fields });
       });
       return form;
     }

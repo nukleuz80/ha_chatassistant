@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.9-beta.10] - 2026-12-12
+
+- Im Xplora-Reiter „Erinnerungen“ lassen sich Erinnerungen für die ausgewählte Uhr anlegen, auch bei leerer Liste.
+
+---
+
 ## [2.65.9-beta.9] - 2026-12-12
 
 - Der Xplora-Chat zeigt beim Öffnen, Aktualisieren und bei neuen Nachrichten den neuesten Eintrag. Der grüne Erreichbarkeitspunkt ist größer.

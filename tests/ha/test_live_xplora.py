@@ -536,7 +536,7 @@ async def test_xplora_per_watch_sharing(
     alarm_edit = {"name": "Take lunch", "start": "07:30", "weekdays": ["mon", "sat"]}
     read_alarm = (await command("reminders", entity_id=shared.entity_id, read_only=True))["result"]
     assert read_alarm == {
-        "can_control": False, "can_edit": False,
+        "can_control": False, "can_edit": False, "can_create": False,
         "schedules": [{
             "id": "test-alarm", "name": "Pack sports bag", "start": "07:00",
             "week": "0010000", "enabled": True,
@@ -562,6 +562,45 @@ async def test_xplora_per_watch_sharing(
             **{key: value for key, value in edit.items() if key != "weekdays"},
         }]
         assert calls.pop().data == {"entity_id": [shared.entity_id], id_key: row_id, **edit}
+    coordinator.controller.getWatchAlarm.return_value = []
+    coordinator.data["shared"]["alarm"] = []
+    empty = (await command("reminders", entity_id=shared.entity_id))["result"]
+    assert empty["schedules"] == []
+    assert empty["can_create"] is False
+
+    async def create_alarm(call: ServiceCall) -> None:
+        calls.append(call)
+        coordinator.data["shared"]["alarm"] = [{
+            "id": "new-alarm", "name": call.data["name"],
+            "start": call.data["start"], "weekRepeat": "0100001", "status": "ENABLE",
+        }]
+
+    hass.services.async_register("xplora_watch", "create_alarm", create_alarm)
+    empty = (await command("reminders", entity_id=shared.entity_id))["result"]
+    assert empty["schedules"] == []
+    assert empty["can_create"] is True
+    denied = await command("reminders", entity_id=shared.entity_id, read_only=True, create=alarm_edit)
+    assert denied["error"]["code"] == "unauthorized"
+    denied = await command("reminders", entity_id=private.entity_id, create=alarm_edit)
+    assert denied["error"]["code"] == "unauthorized"
+    mixed = await command(
+        "reminders", entity_id=shared.entity_id, create=alarm_edit, alarm_id="test-alarm",
+    )
+    assert mixed["error"]["code"] == "invalid_format"
+    assert not calls
+    added = (await command("reminders", entity_id=shared.entity_id, create=alarm_edit))["result"]
+    assert calls.pop().data == {"entity_id": [shared.entity_id], **alarm_edit}
+    assert added["schedules"] == [{
+        "id": "new-alarm", "name": "Take lunch", "start": "07:30",
+        "week": "0100001", "enabled": True,
+    }]
+
+    # An existing matching row alone cannot confirm a successful creation.
+    coordinator.controller.getWatchAlarm.return_value = coordinator.data["shared"]["alarm"]
+    unconfirmed = await command("reminders", entity_id=shared.entity_id, create=alarm_edit)
+    assert unconfirmed["error"]["code"] == "xplora_schedules_failed"
+    assert calls.pop().data == {"entity_id": [shared.entity_id], **alarm_edit}
+
     dial = await command("call_target", entity_id=shared.entity_id)
     assert dial["result"] == {"number": "+49305550101"}
     rejected = await command("call_target", entity_id=private.entity_id)

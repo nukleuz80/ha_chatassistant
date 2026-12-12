@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.9-beta.10] - 2026-12-12
+
+- Add reminders for the selected Xplora watch directly from the Reminders tab, including when its list is empty.
+
+---
+
 ## [2.65.9-beta.9] - 2026-12-12
 
 - Xplora chat scrolls to the latest message on open, refresh and new messages. The green reachability dot is larger.
