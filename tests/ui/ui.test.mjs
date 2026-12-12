@@ -29,6 +29,7 @@ const viewports = {
 const card = 'home-assistant chatassistant-card';
 const inCard = (selector) => `${card} >>> ${selector}`;
 const inDock = (selector) => `chatassistant-dock >>> ${selector}`;
+const inMessenger = (selector) => inCard(`chatassistant-messenger >>> ${selector}`);
 const peerChat = '[data-chat="ui_demo_workshop"]';
 const peerActions = '[data-row-more="ui_demo_workshop"]';
 const update = process.argv.includes('--update');
@@ -104,6 +105,13 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false } =
       }
       return setTimeout(callback, delay, ...args);
     };
+    const setInterval = window.setInterval.bind(window);
+    window.setInterval = (callback, delay, ...args) => {
+      if (delay === 20000 && new URLSearchParams(location.search).has('reaction_poll')) {
+        window.uiReactionPoll = () => callback(...args);
+      }
+      return setInterval(callback, delay, ...args);
+    };
   });
   await page.setRequestInterception(true);
   page.on('request', (request) => {
@@ -113,14 +121,18 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false } =
     }
     return request.abort();
   });
-  const query = {
+  const sceneQuery = {
     kameras: '&cameras', 'tuerklingel-dock': '&doorbell',
+    messenger: '&messengers', reactions: '&messengers&reactions',
+    'reaction-poll': '&messengers&reaction_poll', activity: '&messengers&activity',
+    edits: '&messengers&edits',
+    deletions: '&messengers&deletions',
     xplora: '&xplora', 'xplora-choice': '&xplora&xplora_multiple',
     'xplora-viewer': '&xplora&xplora_viewer',
     'xplora-shared': '&xplora&xplora_viewer&xplora_shared',
-  }[scene] || '';
+  };
   const tab = linkToXplora ? '&ca_tab=xplora' : '';
-  await page.goto(`${origin}/?theme=${theme}${query}${tab}`);
+  await page.goto(`${origin}/?theme=${theme}${sceneQuery[scene] || ''}${tab}`);
   if (!linkToXplora) await waitForStart(page);
 }
 
@@ -421,6 +433,410 @@ const scenarios = [
   }],
 ];
 
+async function openMessengerChat(t, module, theme = 'light', viewport = viewports.desktop, scene = 'messenger') {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, theme, viewport, scene);
+  await page.locator(inCard(`#tabChat_${module}`)).click();
+  await page.locator(inMessenger(`.chat[data-module="${module}"]`)).click();
+  return page;
+}
+
+test('Discord sendet eine Mikrofonaufnahme als Audioanhang', async (t) => {
+  const page = await openMessengerChat(t, 'discord');
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = async () => new MediaStream();
+    window.MediaRecorder = class {
+      static isTypeSupported(type) {
+        return type.startsWith('audio/webm');
+      }
+
+      state = 'inactive';
+      mimeType = 'audio/webm';
+
+      start() {
+        this.state = 'recording';
+      }
+
+      stop() {
+        this.state = 'inactive';
+        this.ondataavailable({ data: new Blob(['Testaufnahme'], { type: this.mimeType }) });
+        this.onstop();
+      }
+    };
+    document.querySelector('home-assistant').hass.fetchWithAuth = async (path, { method, body }) => {
+      const file = body.get('file');
+      window.uiMessengerUpload = { path, method, voice: body.get('voice'), type: file.type, size: file.size };
+      return Response.json({});
+    };
+  });
+
+  await page.waitForSelector(inMessenger('.attach'), { visible: true });
+  await page.locator(inMessenger('.send[data-mode="mic"]')).click();
+  await page.locator(inMessenger('.rec-send')).click();
+  await page.waitForFunction(() => window.uiMessengerUpload);
+  const { path, method, voice, type, size } = await page.evaluate(() => window.uiMessengerUpload);
+  assert.equal(path, '/api/chatassistant/messenger/upload/discord/demo-chat');
+  assert.equal(method, 'POST');
+  assert.equal(voice, '1');
+  assert.match(type, /^audio\//);
+  assert.ok(size > 0);
+});
+
+test('Messenger ohne Medienversand zeigt weder Anhang noch Mikrofon', async (t) => {
+  const page = await openMessengerChat(t, 'text_only');
+  await page.waitForSelector(inMessenger('.send[data-mode="send"]'), { visible: true });
+  await page.waitForSelector(inMessenger('.attach'), { hidden: true });
+  assert.equal(await page.$(inMessenger('.send[data-mode="mic"]')), null);
+});
+
+test('Alter Modulstatus ohne capabilities zeigt Anhang und Mikrofon', async (t) => {
+  const page = await openMessengerChat(t, 'telegram');
+  await page.waitForSelector(inMessenger('.attach'), { visible: true });
+  await page.waitForSelector(inMessenger('.send[data-mode="mic"]'), { visible: true });
+});
+
+test('Messenger ohne Reaktionsfähigkeit blendet die Schnellauswahl aus', async (t) => {
+  const page = await openMessengerChat(t, 'text_only', 'light', viewports.desktop, 'reactions');
+  const message = await page.waitForSelector(inMessenger('.msg[data-id]'), { visible: true });
+  await message.click({ button: 'right' });
+  await page.waitForSelector(inMessenger('.msg-menu-box'), { visible: true });
+  assert.equal(await page.$(inMessenger('.msg-reaction-picker')), null);
+});
+
+test('Telegram fragt sichtbare fremde Reaktionen auch ohne Live-Ereignis ab', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, 'reaction-poll');
+  const selector = (id) => inMessenger(`.msg[data-id="${id}"] [data-reaction="👍"]`);
+  const before = await page.waitForSelector(selector(42), { visible: true });
+  assert.equal(await before.$eval('.msg-reaction-count', (el) => el.textContent), '2');
+  await page.$eval(inMessenger('.msgs'), (box) => { box.scrollTop = box.scrollHeight; });
+  await page.evaluate(() => window.uiReactionPoll());
+  assert.deepEqual(await page.evaluate(() => window.uiMock.reactionPolls), [{
+    type: 'chatassistant/messenger/poll_reactions', module: 'telegram',
+    chat_id: 'demo-chat', message_ids: [42],
+  }]);
+  const updated = await page.waitForSelector(`${selector(42)}[title*="Kim"]`, { visible: true });
+  assert.equal(await updated.$eval('.msg-reaction-count', (el) => el.textContent), '3');
+  assert.equal(await page.$eval(selector(1), (el) => el.querySelector('.msg-reaction-count').textContent), '2');
+  assert.equal(await page.$eval(selector(43), (el) => el.querySelector('.msg-reaction-count').textContent), '2');
+});
+
+test('Geöffnete Schnellauswahl hält Auswahlstatus, Beschriftung und Fokus aktuell', async (t) => {
+  const page = await openMessengerChat(t, 'whatsapp', 'light', viewports.desktop, 'reactions');
+  const message = await page.waitForSelector(inMessenger('.msg[data-id]'), { visible: true });
+  await message.focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('ArrowDown');
+  const heart = await page.waitForSelector(inMessenger('[data-choose-reaction="❤️"]'), { visible: true });
+  const button = () => heart.evaluate((el) => ({
+    own: el.getAttribute('aria-checked'), label: el.getAttribute('aria-label'),
+    focused: el.getRootNode().activeElement === el,
+  }));
+  assert.deepEqual(await button(), { own: 'false', label: 'Mit ❤️ reagieren', focused: true });
+  await page.evaluate(() => window.uiMock.emitReactions({ '👍': 2, '❤️': 1 }, ['❤️']));
+  await page.waitForSelector(inMessenger('button[data-reaction="❤️"].mine'), { visible: true });
+  assert.deepEqual(await button(), { own: 'true', label: 'Reaktion ❤️ entfernen', focused: true });
+  await page.keyboard.press('Space');
+  await page.waitForSelector(inMessenger('.msg-menu'), { hidden: true });
+  assert.deepEqual(await page.evaluate(() => window.uiMock.reactionCommands.map(({ emoji, remove }) => [emoji, remove])), [
+    ['❤️', true],
+  ]);
+});
+
+test('Tastatur navigiert, aktiviert und verlässt das Reaktionsmenü', async (t) => {
+  const page = await openMessengerChat(t, 'whatsapp', 'light', viewports.desktop, 'reactions');
+  const message = await page.waitForSelector(inMessenger('.msg[data-id]'), { visible: true });
+  const focus = () => message.evaluate((el) => {
+    const active = el.getRootNode().activeElement;
+    return active === el ? 'message' : active?.dataset.chooseReaction || active?.dataset.act;
+  });
+  const pressWithShift = async (key) => {
+    await page.keyboard.down('Shift');
+    await page.keyboard.press(key);
+    await page.keyboard.up('Shift');
+  };
+  await message.focus();
+  await pressWithShift('F10');
+  assert.equal(await focus(), '👍');
+  await page.keyboard.press('ArrowRight');
+  assert.equal(await focus(), '❤️');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await focus(), '😂');
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await focus(), '❤️');
+  await page.keyboard.press('End');
+  assert.equal(await focus(), 'copy');
+  await page.keyboard.press('Home');
+  assert.equal(await focus(), '👍');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(inMessenger('[data-reaction="❤️"].mine'), { visible: true });
+  assert.equal(await focus(), 'message');
+  for (const key of ['Tab', 'Shift+Tab', 'Escape']) {
+    await message.focus();
+    await page.keyboard.press('Enter');
+    if (key === 'Shift+Tab') await pressWithShift('Tab');
+    else await page.keyboard.press(key);
+    await page.waitForSelector(inMessenger('.msg-menu'), { hidden: true });
+    const menuHasFocus = await message.evaluate((el) => {
+      const active = el.getRootNode().activeElement;
+      return !!active?.closest('.msg-menu');
+    });
+    assert.equal(menuHasFocus, false);
+    assert.equal(await focus() === 'message', key === 'Escape');
+  }
+});
+
+for (const [size, viewport] of Object.entries(viewports)) {
+  for (const theme of themes) {
+    test(`Messenger-Tipp-Anzeige und Präsenz / ${size} / ${theme}`, async (t) => {
+      const page = await openMessengerChat(t, 'telegram', theme, viewport, 'activity');
+      const head = await page.waitForSelector(inMessenger('.chat-head [role="status"]'));
+      const input = await page.waitForSelector(inMessenger('textarea'), { visible: true });
+      assert.equal(await head.evaluate((el) => el.textContent), 'Online');
+      await input.type('Lokal');
+      assert.deepEqual(await page.evaluate(() => window.uiMock.typingCommands), []);
+      await page.evaluate((offset) => {
+        window.uiMock.enableTyping();
+        const now = Date.now.bind(Date);
+        Date.now = () => now() + offset;
+        window.uiMock.emitActivity({ type: 'typing', module: 'discord', typing_remaining_ms: 6000 });
+      }, theme === 'light' ? 7000 : -7000);
+      assert.equal(await head.evaluate((el) => el.textContent), 'Online');
+      await page.evaluate(() => window.uiMock.emitActivity({
+        type: 'typing', typing_remaining_ms: 6000,
+      }));
+      assert.equal(await head.evaluate((el) => el.textContent), 'Schreibt … · Online');
+      assert.equal(await page.$eval(inMessenger('.chat[data-module="telegram"] .preview.typing'),
+        (el) => !el.hidden && el.textContent === 'Schreibt …'), true);
+      assert.equal(await input.evaluate((el) => el.value), 'Lokal');
+      await input.type('er Entwurf');
+      assert.deepEqual(await page.evaluate(() => window.uiMock.typingCommands), [{
+        type: 'chatassistant/messenger/typing', module: 'telegram', chat_id: 'demo-chat',
+      }]);
+
+      await page.evaluate(() => {
+        window.uiMock.emitActivity({ type: 'typing', typing_remaining_ms: 150 });
+        window.uiMock.emitActivity({
+          type: 'presence', presence: { online: false, last_seen: '2026-01-15T09:30:00Z' },
+        });
+      });
+      await page.waitForFunction(() => {
+        const card = document.querySelector('chatassistant-card').shadowRoot;
+        const head = card.querySelector('chatassistant-messenger').shadowRoot.querySelector('.chat-head .sub');
+        return head.textContent.startsWith('Zuletzt online: ');
+      });
+      assert.equal(await page.$eval(inMessenger('.chat[data-module="telegram"] .preview:not(.typing)'),
+        (el) => !el.hidden && el.textContent === 'Demo-Vorschau'), true);
+      assert.equal(await input.evaluate((el) => el.getRootNode().activeElement === el), true);
+    });
+
+    test(`Messenger-Reaktionen / ${size} / ${theme}`, async (t) => {
+      const page = await openMessengerChat(t, 'whatsapp', theme, viewport, 'reactions');
+      const message = await page.waitForSelector(inMessenger('.msg[data-id]'), { visible: true });
+      const chipSelector = inMessenger('[data-reaction="👍"]');
+      const chip = await page.waitForSelector(chipSelector, { visible: true });
+      await chip.evaluate((el) => { window.demoMessageNode = el.closest('.msg'); });
+      assert.match(await chip.evaluate((el) => el.title), /Mika <Demo>, Noah/);
+      assert.equal(await chip.$eval('.msg-reaction-count', (el) => el.textContent), '2');
+      const color = await chip.evaluate((el) => getComputedStyle(el).backgroundColor);
+      assert.equal(color, theme === 'dark' ? 'rgb(28, 28, 28)' : 'rgb(255, 255, 255)');
+
+      if (viewport.hasTouch) {
+        await chip.tap();
+        await page.waitForSelector(inMessenger('.msg-reaction-info'), { visible: true });
+        const text = await message.$('.msg-text');
+        const point = await text.clickablePoint();
+        await page.touchscreen.touchStart(point.x, point.y);
+        await page.waitForSelector(inMessenger('.msg.pressing'), { visible: true });
+        await page.touchscreen.touchEnd();
+      } else {
+        await message.click({ button: 'right' });
+      }
+      const picker = await page.waitForSelector(inMessenger('.msg-reaction-picker'), { visible: true });
+      const options = await picker.$$eval('button', (buttons) => buttons.map((button) => ({
+        emoji: button.textContent, width: button.offsetWidth, height: button.offsetHeight,
+      })));
+      assert.deepEqual(options.map((option) => option.emoji), ['👍', '❤️', '😂', '😮', '😢', '🙏']);
+      assert.ok(options.every(({ width, height }) => width >= 44 && height >= 44));
+      const heartChoice = await picker.$('[data-choose-reaction="❤️"]');
+      if (viewport.hasTouch) await heartChoice.tap();
+      else await heartChoice.click();
+      const own = await page.waitForSelector(inMessenger('button[data-reaction="❤️"].mine'), { visible: true });
+      assert.equal(await own.evaluate((button) => button.getAttribute('aria-pressed')), 'true');
+      if (viewport.hasTouch) await own.tap();
+      else await own.click();
+      await page.waitForSelector(inMessenger('[data-reaction="❤️"]'), { hidden: true });
+      assert.deepEqual(await page.evaluate(() => window.uiMock.reactionCommands.map(({ emoji, remove }) => [emoji, remove])), [
+        ['❤️', false], ['❤️', true],
+      ]);
+
+      await page.evaluate(() => window.uiMock.emitReactions({ '👍': 3 }, [], { '👍': ['Mika', 'Noah', 'Kim'] }));
+      await page.waitForSelector(inMessenger('[data-reaction="👍"][title*="Kim"]'), { visible: true });
+      const rendered = await page.$eval(chipSelector, (el) => ({
+        count: el.querySelector('.msg-reaction-count').textContent,
+        sameMessage: el.closest('.msg') === window.demoMessageNode,
+      }));
+      assert.deepEqual(rendered, { count: '3', sameMessage: true });
+      if (!viewport.hasTouch) {
+        await message.focus();
+        await page.keyboard.press('Enter');
+        await page.waitForSelector(inMessenger('.msg-reaction-picker'), { visible: true });
+        await page.keyboard.press('Escape');
+        await page.waitForSelector(inMessenger('.msg-menu'), { hidden: true });
+      }
+    });
+
+    test(`Messenger-Nachricht bearbeiten / ${size} / ${theme}`, async (t) => {
+      const page = await openMessengerChat(t, 'telegram', theme, viewport, 'edits');
+      const own = inMessenger('.msg[data-id="own"]');
+      const row = await page.waitForSelector(own, { visible: true });
+      const foreign = inMessenger('.msg[data-id="foreign"]');
+      await page.evaluate(() => window.uiMock.emitEdit('foreign', 'Fremde Korrektur'));
+      const badge = await page.waitForSelector(`${foreign} .edited`, { visible: true });
+      assert.equal(await badge.evaluate((el) => el.textContent), 'bearbeitet');
+      assert.match(await badge.evaluate((el) => el.title), /10:32/);
+      assert.equal(await page.$eval(`${foreign} .msg-text`, (el) => el.textContent), 'Fremde Korrektur');
+
+      const composer = await page.$(inMessenger('.composer textarea'));
+      await composer.type('Entwurf im Chat');
+      if (viewport.hasTouch) {
+        const body = await row.$('.msg-text');
+        const point = await body.clickablePoint();
+        await page.touchscreen.touchStart(point.x, point.y);
+        await page.waitForSelector(inMessenger('.msg.pressing'), { visible: true });
+        await page.touchscreen.touchEnd();
+      } else {
+        await row.focus();
+        await page.keyboard.down('Shift');
+        await page.keyboard.press('F10');
+        await page.keyboard.up('Shift');
+      }
+      const edit = await page.waitForSelector(inMessenger('.msg-menu [data-act="edit"]'), { visible: true });
+      assert.ok(await edit.evaluate((el) => el.offsetHeight >= 44 && el.offsetWidth >= 44));
+      if (viewport.hasTouch) await edit.tap();
+      else await page.keyboard.press('Enter');
+      const modal = await page.waitForSelector(inMessenger('.ca-dialog[data-multiline]'), { visible: true });
+      assert.equal(await modal.evaluate((el) => el.getAttribute('aria-label')), 'Nachricht bearbeiten');
+      assert.equal(await modal.evaluate((el) => getComputedStyle(el).backgroundColor),
+        theme === 'dark' ? 'rgb(28, 28, 28)' : 'rgb(255, 255, 255)');
+      const field = await modal.$('textarea');
+      assert.equal(await field.evaluate((el) => el.value), 'Eigener Entwurf');
+      assert.equal(await field.evaluate((el) => el.getRootNode().activeElement === el), true);
+      await field.evaluate((el) => el.select());
+      await page.keyboard.type('Eigene Korrektur');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('Zweite Zeile');
+      if (viewport.hasTouch) {
+        const save = await modal.$('[data-act="ok"]');
+        await save.tap();
+      } else {
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Tab');
+        await page.keyboard.press('Enter');
+      }
+      await page.waitForSelector(`${own} .edited`, { visible: true });
+      assert.equal(await row.$eval('.msg-text', (el) => el.innerHTML), 'Eigene Korrektur<br>Zweite Zeile');
+      assert.equal(await composer.evaluate((el) => el.value), 'Entwurf im Chat');
+      assert.deepEqual(await page.evaluate(() => window.uiMock.editCommands), [{
+        type: 'chatassistant/messenger/edit', module: 'telegram', chat_id: 'demo-chat',
+        message_id: 'own', text: 'Eigene Korrektur\nZweite Zeile',
+      }]);
+      assert.equal(await row.evaluate((el) => el.getRootNode().activeElement === el), true);
+    });
+  }
+}
+
+test('Messenger-Menü prüft eigene Nachricht, Fähigkeit und Zeitfenster', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, 'edits');
+  for (const id of ['foreign', 'expired']) {
+    await page.locator(inMessenger(`.msg[data-id="${id}"] .msg-text`)).click({ button: 'right' });
+    await page.waitForSelector(inMessenger('.msg-menu [data-act="copy"]'), { visible: true });
+    assert.equal(await page.$(inMessenger('.msg-menu [data-act="edit"]')), null);
+    await page.keyboard.press('Escape');
+  }
+  const row = await page.waitForSelector(inMessenger('.msg[data-id="own"]'), { visible: true });
+  await row.focus();
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(inMessenger('.msg-menu [data-act="edit"]'), { visible: true });
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(inMessenger('.ca-dialog textarea'), { visible: true });
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(inMessenger('.ca-dialog textarea'), { hidden: true });
+  assert.equal(await row.evaluate((el) => el.getRootNode().activeElement === el), true);
+  assert.deepEqual(await page.evaluate(() => window.uiMock.editCommands), []);
+
+  const unsupported = await openMessengerChat(t, 'text_only', 'light', viewports.desktop, 'edits');
+  await unsupported.locator(inMessenger('.msg[data-id="own"] .msg-text')).click({ button: 'right' });
+  await unsupported.waitForSelector(inMessenger('.msg-menu [data-act="copy"]'), { visible: true });
+  assert.equal(await unsupported.$(inMessenger('.msg-menu [data-act="edit"]')), null);
+});
+
+test('Messenger-Suche aktualisiert sich nach einer Bearbeitung', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, 'edits');
+  await page.locator(inMessenger('.search-toggle')).click();
+  const search = await page.waitForSelector(inMessenger('.search-bar input'), { visible: true });
+  await search.type('Korrektur');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(inMessenger('.results .hint'), { visible: true });
+  await page.evaluate(() => window.uiMock.emitEdit('foreign', 'Fremde Korrektur'));
+  const hit = await page.waitForSelector(inMessenger('.results .hit'), { visible: true });
+  assert.equal(await hit.$eval('.hit-text', (el) => el.textContent), 'Fremde Korrektur');
+  assert.equal(await hit.$eval('.edited', (el) => el.textContent), 'bearbeitet');
+  await page.evaluate(() => window.uiMock.emitEdit('foreign', 'Anderer Text'));
+  await page.waitForSelector(inMessenger('.results .hit'), { hidden: true });
+});
+
+test('Messenger-Suche gleicht beide Trefferrichtungen bei verzögertem Index ab', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, 'edits');
+  await page.waitForSelector(inMessenger('.msg[data-id="foreign"]'), { visible: true });
+  await page.locator(inMessenger('.search-toggle')).click();
+  const input = inMessenger('.search-bar input');
+  await page.locator(input).fill('Fremder Text');
+  await page.keyboard.press('Enter');
+  const selector = inMessenger('.results .hit[data-message-id="foreign"]');
+  await page.waitForSelector(selector, { visible: true });
+  await page.evaluate(() => window.uiMock.emitEdit('foreign', 'Korrigiert', { updateIndex: false }));
+  await page.waitForFunction(() => window.uiMock.searchQueries.length >= 2);
+  assert.equal(await page.$(selector), null);
+
+  await page.locator(input).fill('Korrigiert');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.uiMock.searchQueries.length >= 3);
+  assert.equal(await page.$eval(`${selector} .hit-text`, (el) => el.textContent), 'Korrigiert');
+
+  await page.evaluate(() => window.uiMock.emitEdit('foreign', 'Fremder Text', {
+    updateIndex: false, edited_at: null, edit_updated_at: '2026-01-15T09:33:00Z',
+  }));
+  await page.waitForFunction(() => window.uiMock.searchQueries.length >= 4);
+  assert.equal(await page.$(selector), null);
+  await page.locator(input).fill('Fremder Text');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(selector, { visible: true });
+  assert.equal(await page.$(`${selector} .edited`), null);
+});
+
+test('Messenger-Livesuche erhält den Tastaturfokus oder setzt ihn ins Suchfeld', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, 'edits');
+  await page.locator(inMessenger('.search-toggle')).click();
+  const input = inMessenger('.search-bar input');
+  await page.locator(input).fill('Text');
+  await page.keyboard.press('Enter');
+  const selector = inMessenger('.results .hit[data-message-id="foreign"]');
+  const hit = await page.waitForSelector(selector, { visible: true });
+  await hit.focus();
+  await page.evaluate(() => window.uiMock.emitEdit('foreign', 'Geänderter Text', { updateIndex: false }));
+  await page.waitForFunction(() => window.uiMock.searchQueries.length >= 2);
+  assert.equal(await page.$eval(`${selector} .hit-text`, (el) => el.textContent), 'Geänderter Text');
+  assert.equal(await page.$eval(selector, (el) => el.getRootNode().activeElement === el), true);
+
+  await page.evaluate(() => window.uiMock.emitEdit('foreign', 'Korrektur', { updateIndex: false }));
+  await page.waitForFunction(() => window.uiMock.searchQueries.length >= 3);
+  assert.equal(await page.$(selector), null);
+  assert.equal(await page.$eval(input, (el) => el.getRootNode().activeElement === el), true);
+});
+
 for (const [size, viewport] of Object.entries(viewports)) {
   for (const theme of themes) {
     for (const [scene, run] of scenarios) {
@@ -454,6 +870,130 @@ for (const [size, viewport] of Object.entries(viewports)) {
   }
 }
 
+for (const [size, viewport] of Object.entries(viewports)) {
+  for (const theme of themes) {
+    test(`Messenger-Nachricht für alle löschen / ${size} / ${theme}`, async (t) => {
+      const page = await openMessengerChat(t, 'telegram', theme, viewport, 'deletions');
+      const own = inMessenger('.msg[data-id="own"]');
+      const row = await page.waitForSelector(own, { visible: true });
+      assert.equal(await row.$eval('.file', (el) => el.dataset.name), 'Entwurf.pdf');
+      const openMenu = async () => {
+        if (viewport.hasTouch) {
+          const point = await (await row.$('.msg-text')).clickablePoint();
+          await page.touchscreen.touchStart(point.x, point.y);
+          await page.waitForSelector(inMessenger('.msg.pressing'), { visible: true });
+          await page.touchscreen.touchEnd();
+        } else {
+          await row.focus();
+          await page.keyboard.down('Shift');
+          await page.keyboard.press('F10');
+          await page.keyboard.up('Shift');
+        }
+        const action = await page.waitForSelector(inMessenger('.msg-menu [data-act="delete"]'), { visible: true });
+        assert.ok(await action.evaluate((el) => el.offsetHeight >= 44 && el.offsetWidth >= 44));
+        if (viewport.hasTouch) await action.tap();
+        else {
+          await page.keyboard.press('End');
+          await page.keyboard.press('Enter');
+        }
+        return page.waitForSelector(inMessenger('.ca-dialog'), { visible: true });
+      };
+      let dialog = await openMenu();
+      assert.equal(await dialog.evaluate((el) => el.getAttribute('aria-label')), 'Nachricht für alle löschen?');
+      assert.equal(await dialog.evaluate((el) => getComputedStyle(el).backgroundColor),
+        theme === 'dark' ? 'rgb(28, 28, 28)' : 'rgb(255, 255, 255)');
+      const focused = () => dialog.evaluate((el) => {
+        const active = el.getRootNode().activeElement;
+        return el.contains(active) && active.dataset.act;
+      });
+      assert.equal(await focused(), 'cancel');
+      if (viewport.hasTouch) await (await dialog.$('[data-act="cancel"]')).tap();
+      else {
+        await page.keyboard.press('Tab');
+        assert.equal(await focused(), 'ok');
+        await page.keyboard.press('Tab');
+        assert.equal(await focused(), 'cancel');
+        await page.keyboard.down('Shift');
+        await page.keyboard.press('Tab');
+        assert.equal(await focused(), 'ok');
+        await page.keyboard.press('Tab');
+        await page.keyboard.up('Shift');
+        assert.equal(await focused(), 'cancel');
+        await page.keyboard.press('Enter');
+      }
+      await page.waitForSelector(inMessenger('.ca-dialog'), { hidden: true });
+      assert.deepEqual(await page.evaluate(() => window.uiMock.deleteCommands), []);
+      dialog = await openMenu();
+      if (viewport.hasTouch) await (await dialog.$('[data-act="ok"]')).tap();
+      else {
+        assert.equal(await focused(), 'cancel');
+        await page.keyboard.press('Tab');
+        assert.equal(await focused(), 'ok');
+        await page.keyboard.press('Enter');
+      }
+      const deleted = await page.waitForSelector(`${own}.deleted`, { visible: true });
+      assert.equal(await deleted.$eval('.msg-text', (el) => el.textContent), 'Nachricht gelöscht');
+      assert.equal(await deleted.$('.file, .reply-btn'), null);
+      if (!viewport.hasTouch) assert.equal(await deleted.evaluate((el) => el.getRootNode().activeElement === el), true);
+      assert.deepEqual(await page.evaluate(() => window.uiMock.deleteCommands), [{
+        type: 'chatassistant/messenger/delete_for_all', module: 'telegram', chat_id: 'demo-chat', message_id: 'own',
+      }]);
+    });
+  }
+}
+
+test('Messenger-Löschung entfernt Suchtreffer und ignoriert alte Antworten', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, 'deletions');
+  for (const id of ['foreign', 'expired']) {
+    await page.locator(inMessenger(`.msg[data-id="${id}"] .msg-text`)).click({ button: 'right' });
+    await page.waitForSelector(inMessenger('.msg-menu [data-act="copy"]'), { visible: true });
+    assert.equal(await page.$(inMessenger('.msg-menu [data-act="delete"]')), null);
+    await page.keyboard.press('Escape');
+  }
+  await page.locator(inMessenger('.search-toggle')).click();
+  const field = await page.$(inMessenger('.msg-search'));
+  await field.type('Fremder');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(inMessenger('.hit[data-message-id="foreign"]'), { visible: true });
+  await page.evaluate(() => window.uiMock.emitDelete('foreign'));
+  await page.waitForSelector(inMessenger('.hit[data-message-id="foreign"]'), { hidden: true });
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.uiMock.searchQueries.length === 2);
+  assert.equal(await page.$(inMessenger('.hit[data-message-id="foreign"]')), null);
+  await page.locator(inMessenger('.search-close')).click();
+  const deleted = await page.waitForSelector(inMessenger('.msg[data-id="foreign"].deleted'), { visible: true });
+  assert.equal(await deleted.$('.photo'), null);
+});
+
+test('Messenger-Löschung stoppt den Vorleser und entfernt gelöschte Warteschlangeneinträge', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, 'deletions');
+  const result = await page.evaluate(async () => {
+    const messenger = document.querySelector('chatassistant-card').shadowRoot.querySelector('chatassistant-messenger');
+    const reader = messenger._reader;
+    const played = [];
+    let paused = 0;
+    let settleCurrent;
+    const pending = new Promise((resolve) => { settleCurrent = resolve; });
+    reader._audio = {
+      src: '', pause() { paused++; }, play() { played.push(this.src); },
+      removeAttribute() { this.src = ''; }, load() {},
+    };
+    reader.start({
+      callApi: (_method, _url, { message }) => message === 'Aktuell' ? pending : Promise.resolve({ url: message }),
+    }, [
+      { msg: 'foreign', text: 'Aktuell' }, { msg: 'expired', text: 'Vorgemerkt' },
+      { msg: 'own', text: 'Bleibt erhalten' },
+    ].map((item) => ({ ...item, module: 'telegram', chatId: 'demo-chat', group: 'demo' })), { engine: 'test' });
+    window.uiMock.emitDelete('expired');
+    window.uiMock.emitDelete('foreign');
+    settleCurrent({ url: 'Aktuell' });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    return { played, paused, cached: [...reader._urls.keys()], current: reader._current.msg };
+  });
+  assert.deepEqual(result, {
+    played: ['Bleibt erhalten'], paused: 2, cached: ['Bleibt erhalten'], current: 'own',
+  });
+});
 
 test('Xplora tab lets an administrator choose among multiple watches before reading chats', async () => {
   const page = await browser.newPage();

@@ -3,10 +3,13 @@ from __future__ import annotations
 
 import asyncio
 import base64
-from dataclasses import replace
+from collections import OrderedDict
+from contextlib import suppress
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 import json
 import logging
+from time import time
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote, urlparse
 
@@ -23,9 +26,17 @@ from .base import (
     STATUS_STARTING,
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
+    MessageDeleteNotAllowed,
+    MessageEditNotAllowed,
     MessengerError,
+    MessengerMessage,
     MessengerModule,
+    MessengerPresence,
     OutgoingMedia,
+    ReactionState,
+    message_window_open,
+    reaction_emoji,
+    single_message_media,
     text_matches,
 )
 from .media import async_convert_voice
@@ -36,7 +47,19 @@ if TYPE_CHECKING:
 _LOGGER = logging.getLogger(__name__)
 
 KEY = "whatsapp"
-EVENTS = ("session.status", "message.any", "message.ack")
+EVENTS = (
+    "session.status",
+    "message.any",
+    "message.ack",
+    "message.reaction",
+    "message.edited",
+    "message.revoked",
+    "presence.update",
+)
+REACTION_CACHE = 2000
+EDIT_WINDOW = 15 * 60
+DELETE_WINDOW = 2 * 24 * 60 * 60
+PRESENCE_CACHE = 512
 ACK_READ = 3
 SEARCH_SCAN = 1000
 _SEND_PATHS = {
@@ -68,7 +91,7 @@ class WahaNotFoundError(MessengerError):
 
 def _iso(timestamp: Any) -> str | None:
     try:
-        return datetime.fromtimestamp(int(timestamp), UTC).isoformat()
+        return datetime.fromtimestamp(float(timestamp), UTC).isoformat()
     except (TypeError, ValueError, OverflowError, OSError):
         return None
 
@@ -142,6 +165,19 @@ def _sender_name(payload: dict[str, Any]) -> str:
     return str(author).split("@")[0]
 
 
+def _reactor_id(jid: str) -> str:
+    """Use the same phone JID for history and live reactions."""
+    number, _, server = jid.partition("@")
+    return f"{number}@c.us" if server == "s.whatsapp.net" else jid
+
+
+@dataclass(frozen=True, slots=True)
+class _WahaReaction:
+    emoji: str = ""
+    name: str = ""
+    revision: int = 0
+
+
 def _preview(payload: dict[str, Any] | None) -> str:
     if not payload:
         return ""
@@ -212,6 +248,11 @@ class WahaWhatsAppModule(MessengerModule):
 
     key = KEY
     name = "WhatsApp"
+    capabilities = frozenset(
+        {"delete_for_all", "edit", "media_send", "presence", "reactions",
+         "read_receipts", "typing",
+         "voice_send"}
+    )
 
     def __init__(
         self,
@@ -220,6 +261,8 @@ class WahaWhatsAppModule(MessengerModule):
         url: str,
         api_key: str,
         session: str,
+        *,
+        subscribe_presence: bool = False,
     ) -> None:
         """Initialize the module."""
         super().__init__()
@@ -227,7 +270,18 @@ class WahaWhatsAppModule(MessengerModule):
         self._hub = hub
         self._client = WahaClient(hass, url, api_key)
         self._session = session
+        self._subscribe_presence = subscribe_presence
+        self._presence_chats: tuple[str, ...] = ()
+        self._presence_wakeup = asyncio.Event()
+        self._presence_generation = 0
         self._names: dict[str, str] = {}
+        self._own_jids: set[str] = set()
+        self._reactions: OrderedDict[str, dict[str, _WahaReaction]] = OrderedDict()
+        self._reaction_revision = 0
+        self._edits: OrderedDict[tuple[str, str, str], tuple[float, str]] = (
+            OrderedDict()
+        )
+        self._message_ids: OrderedDict[tuple[str, str, str], str] = OrderedDict()
         self._task: asyncio.Task[None] | None = None
         self._stopping = False
         self._restarted_failed = False
@@ -269,6 +323,9 @@ class WahaWhatsAppModule(MessengerModule):
         self.error = error
         if status == STATUS_CONNECTED:
             self._restarted_failed = False
+            self._presence_wakeup.set()
+        else:
+            self._presence_generation += 1
         self._hub.emit({"type": "status", **self.as_dict()})
 
     async def _ensure_session(self) -> None:
@@ -285,6 +342,12 @@ class WahaWhatsAppModule(MessengerModule):
             await self._client.request("POST", f"/api/sessions/{self._s}/{action}")
             info = await self._client.request("GET", f"/api/sessions/{self._s}")
             status = info.get("status") if isinstance(info, dict) else None
+        me = info.get("me") if isinstance(info, dict) else None
+        if isinstance(me, dict):
+            self._own_jids = {
+                _reactor_id(jid) for key in ("id", "lid")
+                if isinstance(jid := me.get(key), str) and jid
+            }
         self._set_status(status)
 
     async def _run(self) -> None:
@@ -298,11 +361,9 @@ class WahaWhatsAppModule(MessengerModule):
                 await self._ensure_session()
                 async with session.ws_connect(ws_url, params=params, heartbeat=30) as ws:
                     backoff = 2
-                    async for msg in ws:
-                        if msg.type == aiohttp.WSMsgType.TEXT:
-                            await self._handle_event(json.loads(msg.data))
-                        elif msg.type in (aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR):
-                            break
+                    await self._listen(ws)
+                if self.status == STATUS_CONNECTED:
+                    self._set_status("STARTING")
             except asyncio.CancelledError:
                 raise
             except MessengerError as err:
@@ -323,18 +384,100 @@ class WahaWhatsAppModule(MessengerModule):
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 60)
 
+    async def _listen(self, ws: aiohttp.ClientWebSocketResponse) -> None:
+        task = None
+        if self._subscribe_presence:
+            self._presence_wakeup.set()
+            task = self.hass.async_create_background_task(
+                self._async_subscribe_presences(), name="chatassistant_waha_presence"
+            )
+        try:
+            async for msg in ws:
+                if msg.type == aiohttp.WSMsgType.TEXT:
+                    await self._handle_event(json.loads(msg.data))
+                elif msg.type in (aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR):
+                    break
+        finally:
+            if task is not None:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+
+    async def _async_subscribe_presences(self) -> None:
+        """Subscribe once per contact and gateway connection."""
+        subscribed: OrderedDict[str, None] = OrderedDict()
+        generation = self._presence_generation
+        while True:
+            await self._presence_wakeup.wait()
+            self._presence_wakeup.clear()
+            if generation != self._presence_generation:
+                subscribed.clear()
+                generation = self._presence_generation
+            for chat_id in self._presence_chats:
+                if (
+                    self.status != STATUS_CONNECTED
+                    or generation != self._presence_generation
+                ):
+                    break
+                if chat_id in subscribed:
+                    subscribed.move_to_end(chat_id)
+                    continue
+                path = f"/api/{self._s}/presence/{self._chat_path(chat_id)}/subscribe"
+                try:
+                    await self._client.request("POST", path, timeout=5)
+                except (MessengerError, TimeoutError):
+                    _LOGGER.debug("Could not subscribe to WAHA contact presence")
+                else:
+                    subscribed[chat_id] = None
+                    if len(subscribed) > PRESENCE_CACHE:
+                        subscribed.popitem(last=False)
+
     async def _handle_event(self, event: dict[str, Any]) -> None:
         name = event.get("event")
         payload = event.get("payload") or {}
         if name == "session.status":
             self._set_status(payload.get("status"))
+        elif name == "presence.update":
+            if event.get("session", self._session) == self._session:
+                self._handle_presence(payload)
+        elif name == "message.edited":
+            if event.get("session", self._session) == self._session:
+                self._handle_edit(payload)
+        elif name == "message.revoked":
+            if event.get("session", self._session) == self._session:
+                self._handle_revoked(payload)
+        elif name == "message.reaction":
+            reaction = payload.get("reaction") or {}
+            message_id = str(reaction.get("messageId") or "")
+            # The target ID contains the chat, including the group for reactions
+            # whose sender is a participant.
+            parts = message_id.split("_", 2)
+            chat_id = parts[1] if len(parts) == 3 else ""
+            own = payload.get("fromMe")
+            actor = _reactor_id(
+                str(payload.get("participant") or payload.get("from") or "")
+            )
+            if chat_id and not _skip_chat(chat_id) and (own or actor):
+                self._apply_reaction(
+                    chat_id, message_id, "" if own else actor,
+                    str(reaction.get("text") or ""),
+                    self._names.get(actor) or _sender_name(payload) or actor.split("@")[0],
+                )
         elif name == "message.any":
+            if "editedMessageId" in payload:
+                if event.get("session", self._session) == self._session:
+                    self._handle_edit(payload)
+                return
+            if "revokedMessageId" in payload:
+                if event.get("session", self._session) == self._session:
+                    self._handle_revoked({"after": payload, **payload})
+                return
             chat_id = str(payload.get("to") if payload.get("fromMe") else payload.get("from") or "")
             if _skip_chat(chat_id):
                 return
-            message = self._message_dict(payload, chat_id)
+            message = self._message(payload, chat_id)
             if not payload.get("fromMe") and _chat_kind(chat_id) == "user" and chat_id not in self._names:
-                self._names[chat_id] = message["sender"] or chat_id.split("@")[0]
+                self._names[chat_id] = message.sender or chat_id.split("@")[0]
             self._hub.emit(
                 {
                     "type": "message",
@@ -346,9 +489,10 @@ class WahaWhatsAppModule(MessengerModule):
                         "kind": _chat_kind(chat_id),
                         "last_text": _preview(payload),
                         "last_out": bool(payload.get("fromMe")),
-                        "last_ts": message["ts"],
+                        "last_ts": message.ts,
+                        "last_message_id": message.id,
                     },
-                    "message": message,
+                    "message": message.to_dict(),
                 }
             )
         elif name == "message.ack":
@@ -363,26 +507,269 @@ class WahaWhatsAppModule(MessengerModule):
                     }
                 )
 
-    def _message_dict(self, payload: dict[str, Any], chat_id: str) -> dict[str, Any]:
+    def _handle_presence(self, payload: dict[str, Any]) -> None:
+        chat_id = str(payload.get("id") or "")
+        if _skip_chat(chat_id) or _chat_kind(chat_id) == "channel":
+            return
+        direct = _chat_kind(chat_id) == "user"
+        actors = {}
+        for item in payload.get("presences") or []:
+            if not isinstance(item, dict):
+                continue
+            participant = _reactor_id(str(item.get("participant") or ""))
+            status = item.get("lastKnownPresence")
+            if not participant or participant in self._own_jids or item.get("fromMe"):
+                continue
+            if status in ("typing", "recording", "paused", "online", "offline"):
+                actors[participant] = status == "typing"
+            if direct and status in ("online", "offline"):
+                stamp = item.get("lastSeen")
+                last_seen = (
+                    _iso(stamp) if type(stamp) is int and stamp > 0 else None
+                )
+                self._hub.emit_presence(
+                    KEY, chat_id, MessengerPresence(status == "online", last_seen)
+                )
+        if actors:
+            self._hub.emit_typing(KEY, chat_id, actors)
+
+    def _handle_revoked(self, payload: dict[str, Any]) -> None:
+        before, after = payload.get("before") or {}, payload.get("after") or {}
+        target = payload.get("revokedMessageId")
+        original = str(before.get("id") or "")
+        parts = (original or str(after.get("id") or "")).split("_", 3)
+        if (
+            len(parts) < 3 or _skip_chat(parts[1]) or not isinstance(target, str)
+            or not target
+        ):
+            return
+        chat_id = parts[1]
+        if original and parts[2] == target:
+            snapshot = self._message(before, chat_id).to_dict()
+            self._mark_deleted(chat_id, original, snapshot)
+            return
+        # NOWEB exposes the original key from the action sender's perspective.
+        protocol = ((payload.get("_data") or {}).get("message") or {}).get(
+            "protocolMessage"
+        ) or {}
+        key = protocol.get("key") or {}
+        from_me = (
+            key.get("fromMe") if parts[0] == "true" and key.get("id") == target else None
+        )
+        if isinstance(from_me, bool):
+            direction = str(from_me).lower()
+            message_id = self._message_ids.get((chat_id, direction, target))
+            self._mark_deleted(chat_id, message_id or f"{direction}_{chat_id}_{target}")
+        else:
+            # after.id belongs to the revocation and can have the opposite direction.
+            self._mark_deleted(chat_id, f"_{chat_id}_{target}")
+
+    def _mark_deleted(
+        self, chat_id: str, message_id: str, snapshot: dict[str, Any] | None = None
+    ) -> None:
+        parts = message_id.split("_", 3)
+        for direction in (parts[0],) if parts[0] else ("false", "true"):
+            key = chat_id, direction, parts[2]
+            self._edits.pop(key, None)
+            self._reactions.pop(self._message_ids.get(key, message_id), None)
+        self._hub.emit_deleted(KEY, chat_id, message_id, snapshot)
+
+    def _handle_edit(self, payload: dict[str, Any]) -> None:
+        parts = str(payload.get("id") or "").split("_", 3)
+        target = payload.get("editedMessageId")
+        text = payload.get("body")
+        if (
+            len(parts) < 3 or _skip_chat(parts[1])
+            or not isinstance(target, str) or not target or not isinstance(text, str)
+        ):
+            return
+        key = (parts[1], parts[0], target)
+        message_id = self._message_ids.get(key) or "_".join(
+            [*parts[:2], target, *parts[3:]]
+        )
+        raw = payload.get("_data") or {}
+        edit_stamp = self._edit_timestamp(payload, raw)
+        action_stamp = payload.get("timestamp") if parts[2] != target else None
+        stamp = edit_stamp or float(action_stamp or time())
+        self._apply_edit(key, message_id, text, stamp)
+
+    @staticmethod
+    def _edit_timestamp(payload: dict[str, Any], raw: Any) -> float:
+        edited = payload.get("editedAt") or payload.get("editTimestamp")
+        if isinstance(raw, dict):
+            edited = edited or raw.get("latestEditSenderTimestampMs")
+        stamp = int(edited) if str(edited).isdigit() else 0
+        return stamp / 1000 if stamp > 10**12 else stamp
+
+    def _apply_edit(
+        self, key: tuple[str, str, str], message_id: str, text: str, stamp: float
+    ) -> None:
+        edited_at = _iso(stamp)
+        if edited_at is None or self._hub.is_deleted(KEY, key[0], message_id):
+            return
+        previous = self._edits.get(key)
+        if previous is not None and (stamp < previous[0] or (stamp, text) == previous):
+            return
+        self._edits[key] = (stamp, text)
+        self._edits.move_to_end(key)
+        if len(self._edits) > REACTION_CACHE:
+            self._edits.popitem(last=False)
+        self._hub.emit_edit(KEY, key[0], message_id, text, edited_at)
+
+    def _message(
+        self,
+        payload: dict[str, Any],
+        chat_id: str,
+        reaction_revision: int | None = None,
+    ) -> MessengerMessage:
         timestamp = int(payload.get("timestamp") or 0)
         out = bool(payload.get("fromMe"))
         ack = payload.get("ack")
-        return {
-            "module": KEY,
-            "chat_id": chat_id,
-            "id": str(payload.get("id")),
-            "text": str(payload.get("body") or ""),
-            "ts": _iso(timestamp),
-            "out": out,
-            "sender": "" if out else _sender_name(payload),
-            "media": _media_kind(payload),
-            "read": bool(out and isinstance(ack, int) and ack >= ACK_READ),
-            "sort": timestamp * 1000,
-            "cursor": timestamp,
-            "anchor": timestamp,
-            "reply": _reply(payload),
-            "file": _file_info(payload),
-        }
+        message_id = str(payload.get("id"))
+        raw = payload.get("_data")
+        parts = message_id.split("_", 3)
+        text = str(payload.get("body") or "")
+        edited_stamp = self._edit_timestamp(payload, raw)
+        revoked = payload.get("type") == "revoked"
+        deleted = revoked or self._hub.is_deleted(KEY, chat_id, message_id)
+        if len(parts) >= 3:
+            key = (chat_id, parts[0], parts[2])
+            self._message_ids[key] = message_id
+            self._message_ids.move_to_end(key)
+            if len(self._message_ids) > REACTION_CACHE:
+                self._message_ids.popitem(last=False)
+            cached = self._edits.get(key)
+            if cached is not None and cached[0] >= edited_stamp:
+                edited_stamp, text = cached
+        kind = _media_kind(payload)
+        history = raw.get("reactions") if isinstance(raw, dict) else None
+        if not deleted and isinstance(history, list):
+            self._load_reactions(message_id, history, reaction_revision)
+        message = MessengerMessage(
+            module=KEY,
+            chat_id=chat_id,
+            id=message_id,
+            text=text,
+            ts=_iso(timestamp),
+            out=out,
+            sender="" if out else _sender_name(payload),
+            media=single_message_media(kind, _file_info(payload)),
+            edited_at=_iso(edited_stamp) if edited_stamp else None,
+            edit_allowed=bool(
+                out and text and kind in (None, "photo", "video", "document")
+            ),
+            edit_until=(timestamp + EDIT_WINDOW) * 1000,
+            delete_allowed=bool(
+                out and timestamp and len(parts) >= 3 and parts[:2] == ["true", chat_id]
+            ),
+            delete_until=(timestamp + DELETE_WINDOW) * 1000,
+            deleted=deleted or None,
+            read=bool(out and isinstance(ack, int) and ack >= ACK_READ),
+            sort=timestamp * 1000,
+            cursor=timestamp,
+            anchor=timestamp,
+            reply=self._visible_reply(payload, chat_id),
+            reaction_state=self._reaction_state(message_id),
+        )
+        if revoked and len(parts) >= 3:
+            self._mark_deleted(chat_id, message_id, message.to_dict())
+        return message
+
+    def _visible_reply(
+        self, payload: dict[str, Any], chat_id: str,
+    ) -> dict[str, Any] | None:
+        reply = _reply(payload)
+        if not reply:
+            return None
+        target = reply["id"]
+        ids = (
+            (target,) if target.startswith(("true_", "false_")) else
+            (f"true_{chat_id}_{target}", f"false_{chat_id}_{target}")
+        )
+        if any(self._hub.is_deleted(KEY, chat_id, candidate) for candidate in ids):
+            reply.update(text="", deleted=True)
+        return reply
+
+    def _load_reactions(
+        self, message_id: str, history: list[Any], reaction_revision: int | None
+    ) -> None:
+        """Seed the cache from NOWEB's stored reactions, including removals."""
+        cached = self._reactions.get(message_id, {})
+        actors: dict[str, _WahaReaction] = {}
+        for reaction in history:
+            if not isinstance(reaction, dict):
+                continue
+            key = reaction.get("key")
+            if not isinstance(key, dict):
+                continue
+            jid = key.get("participant") or key.get("remoteJid") or ""
+            actor = _reactor_id(str(jid))
+            if key.get("fromMe"):
+                actor = ""
+            elif not actor:
+                continue
+            if emoji := reaction.get("text"):
+                previous = cached.get(actor)
+                name = self._names.get(actor) or (previous.name if previous else "")
+                actors[actor] = _WahaReaction(
+                    reaction_emoji(str(emoji)), name or actor.split("@")[0]
+                )
+            else:
+                actors.pop(actor, None)
+        if reaction_revision is not None:
+            # A live update can arrive while the history request is in flight.
+            actors.update(
+                (actor, reaction)
+                for actor, reaction in cached.items()
+                if reaction.revision > reaction_revision
+            )
+        self._remember_reactions(message_id, actors)
+
+    def _reaction_state(self, message_id: str) -> ReactionState | None:
+        cached = self._reactions.get(message_id)
+        if cached is None:
+            return None
+        return ReactionState.from_actors(
+            (reaction.emoji, reaction.name, actor == "")
+            for actor, reaction in cached.items() if reaction.emoji
+        )
+
+    def _remember_reactions(
+        self, message_id: str, actors: dict[str, _WahaReaction]
+    ) -> None:
+        self._reactions[message_id] = actors
+        self._reactions.move_to_end(message_id)
+        if len(self._reactions) > REACTION_CACHE:
+            self._reactions.popitem(last=False)
+
+    def _apply_reaction(
+        self, chat_id: str, message_id: str, actor: str, emoji: str, name: str
+    ) -> None:
+        actors = self._reactions.get(message_id, {})
+        previous = actors.get(actor, _WahaReaction())
+        emoji = reaction_emoji(emoji)
+        self._reaction_revision += 1
+        actors[actor] = _WahaReaction(
+            emoji, name if emoji else "", self._reaction_revision
+        )
+        self._remember_reactions(message_id, actors)
+        if previous.emoji != emoji or (emoji and previous.name != name):
+            self._hub.emit_reactions(KEY, chat_id, message_id, self._reaction_state(message_id))
+
+    async def async_react(
+        self, chat_id: str, message_id: str, emoji: str, *, remove: bool
+    ) -> None:
+        """Set a WAHA reaction, with an empty reaction removing it."""
+        self._require_connected()
+        own = self._reactions.get(message_id, {}).get("")
+        if remove and own is not None and own.emoji != emoji:
+            return
+        value = "" if remove else emoji
+        await self._client.request(
+            "PUT", "/api/reaction",
+            json_body={"session": self._session, "messageId": message_id, "reaction": value},
+        )
+        self._apply_reaction(chat_id, message_id, "", value, "")
 
     def _require_connected(self) -> None:
         if self.status != STATUS_CONNECTED:
@@ -413,11 +800,17 @@ class WahaWhatsAppModule(MessengerModule):
                     "last_text": _preview(last),
                     "last_out": bool(last and last.get("fromMe")),
                     "last_ts": _iso(last.get("timestamp")) if last else None,
+                    "last_message_id": last.get("id") if last else None,
                     "kind": _chat_kind(chat_id),
                     "pinned": bool(isinstance(raw, dict) and raw.get("pinned")),
                     "muted": bool(isinstance(raw, dict) and raw.get("isMuted")),
                 }
             )
+        if self._subscribe_presence:
+            self._presence_chats = tuple(
+                dict.fromkeys(chat["id"] for chat in chats if chat["kind"] != "channel")
+            )
+            self._presence_wakeup.set()
         return chats
 
     async def async_get_messages(
@@ -431,22 +824,26 @@ class WahaWhatsAppModule(MessengerModule):
                 params["filter.timestamp.lte"] = int(before)
             except (TypeError, ValueError) as err:
                 raise MessengerError("Invalid cursor") from err
+        reaction_revision = self._reaction_revision
         items = await self._client.request(
             "GET", f"/api/{self._s}/chats/{self._chat_path(chat_id)}/messages", params=params
         )
-        messages = [self._message_dict(m, chat_id) for m in items or []]
-        messages.sort(key=lambda m: m["sort"])
-        return messages
+        messages = [self._message(m, chat_id, reaction_revision) for m in items or []]
+        messages.sort(key=lambda m: m.sort)
+        return [message.to_dict() for message in messages]
 
     def _sent(
         self, result: Any, chat_id: str, text: str, reply_to: str | None
     ) -> dict[str, Any]:
         if isinstance(result, dict) and result.get("id") and result.get("timestamp"):
-            message = self._message_dict({**result, "fromMe": True}, chat_id)
-            if reply_to and not message["reply"]:
-                message["reply"] = {"id": reply_to, "text": "", "sender": ""}
-            return message
-        return {"module": KEY, "chat_id": chat_id, "id": None, "text": text, "out": True}
+            message = self._message({**result, "fromMe": True}, chat_id)
+            if reply_to and not message.reply:
+                message.reply = {"id": reply_to, "text": "", "sender": ""}
+        else:
+            message = MessengerMessage(
+                module=KEY, chat_id=chat_id, id=None, text=text, out=True
+            )
+        return message.to_dict()
 
     async def async_send_text(
         self, chat_id: str, text: str, reply_to: str | None = None
@@ -458,6 +855,85 @@ class WahaWhatsAppModule(MessengerModule):
             body["reply_to"] = reply_to
         result = await self._client.request("POST", "/api/sendText", json_body=body)
         return self._sent(result, chat_id, text, reply_to)
+
+    async def async_edit_message(
+        self, chat_id: str, message_id: str, text: str
+    ) -> None:
+        """Edit a verified outgoing WAHA message within WhatsApp's window."""
+        self._require_connected()
+        parts = message_id.split("_", 3)
+        if len(parts) < 3 or parts[:2] != ["true", chat_id] or _skip_chat(chat_id):
+            raise MessageEditNotAllowed
+        path = f"/api/{self._s}/chats/{quote(chat_id, safe='')}/messages"
+        path += f"/{quote(message_id, safe='')}"
+        original = await self._client.request(
+            "GET", path, params={"downloadMedia": "false"}
+        )
+        if not isinstance(original, dict) or original.get("id") != message_id:
+            raise MessageEditNotAllowed
+        message = self._message(original, chat_id)
+        if not message.edit_allowed or not message_window_open(message.edit_until):
+            raise MessageEditNotAllowed
+        key = chat_id, parts[0], parts[2]
+        previous = self._edits.get(key)
+        result = await self._client.request("PUT", path, json_body={"text": text})
+        observed = self._edits.get(key)
+        if observed != previous and observed is not None and observed[1] == text:
+            return
+        if not self._confirms_edit(result, message_id, text):
+            # Some engines return no message. WEBJS can also return null on refusal.
+            result = await self._client.request(
+                "GET", path, params={"downloadMedia": "false"}
+            )
+            observed = self._edits.get(key)
+            if observed != previous and observed is not None and observed[1] == text:
+                return
+            if message.text == text or not self._confirms_edit(
+                result, message_id, text
+            ):
+                raise MessageEditNotAllowed
+        edited_at = self._edit_timestamp(result, result.get("_data"))
+        self._apply_edit(key, message_id, text, edited_at or time())
+
+    @staticmethod
+    def _confirms_edit(result: Any, message_id: str, text: str) -> bool:
+        return (
+            isinstance(result, dict) and result.get("id") == message_id
+            and result.get("body") == text
+        )
+
+    async def async_delete_message(self, chat_id: str, message_id: str) -> None:
+        """Revoke a verified outgoing message within WhatsApp's window."""
+        self._require_connected()
+        parts = message_id.split("_", 3)
+        if len(parts) < 3 or parts[:2] != ["true", chat_id] or _skip_chat(chat_id):
+            raise MessageDeleteNotAllowed
+        path = f"/api/{self._s}/chats/{quote(chat_id, safe='')}/messages"
+        path += f"/{quote(message_id, safe='')}"
+        original = await self._client.request(
+            "GET", path, params={"downloadMedia": "false"}
+        )
+        if not isinstance(original, dict) or original.get("id") != message_id:
+            raise MessageDeleteNotAllowed
+        message = self._message(original, chat_id)
+        if (
+            message.deleted or not message.delete_allowed
+            or not message_window_open(message.delete_until)
+        ):
+            raise MessageDeleteNotAllowed
+        if await self._client.request("DELETE", path) is False:
+            raise MessageDeleteNotAllowed
+        self._mark_deleted(chat_id, message_id, message.to_dict())
+
+    async def async_send_typing(self, chat_id: str) -> None:
+        """Send a WAHA chat presence update for typing."""
+        self._require_connected()
+        if _skip_chat(chat_id) or _chat_kind(chat_id) == "channel":
+            raise MessengerError
+        await self._client.request(
+            "POST", f"/api/{self._s}/presence",
+            json_body={"chatId": chat_id, "presence": "typing"},
+        )
 
     async def async_send_media(
         self,
@@ -497,19 +973,24 @@ class WahaWhatsAppModule(MessengerModule):
     ) -> list[dict[str, Any]]:
         """Search the recent messages of a chat (WAHA has no text search)."""
         self._require_connected()
+        reaction_revision = self._reaction_revision
         items = await self._client.request(
             "GET",
             f"/api/{self._s}/chats/{self._chat_path(chat_id)}/messages",
             params={"limit": SEARCH_SCAN, "downloadMedia": "false"},
             timeout=60,
         )
-        hits = [
-            self._message_dict(m, chat_id)
+        messages = [
+            self._message(m, chat_id, reaction_revision)
             for m in items or []
-            if isinstance(m, dict) and text_matches(m.get("body"), query)
+            if isinstance(m, dict)
         ]
-        hits.sort(key=lambda m: m["sort"], reverse=True)
-        return hits[:limit]
+        hits = [
+            message for message in messages
+            if not message.deleted and text_matches(message.text, query)
+        ]
+        hits.sort(key=lambda m: m.sort, reverse=True)
+        return [message.to_dict() for message in hits[:limit]]
 
     async def async_mark_read(self, chat_id: str) -> None:
         """Mark the chat read (also on the phone)."""
@@ -521,12 +1002,21 @@ class WahaWhatsAppModule(MessengerModule):
     async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
         """Download the attachment of a message through the gateway."""
         self._require_connected()
+        if self._hub.is_deleted(KEY, chat_id, message_id):
+            raise MessengerError
         msg = await self._client.request(
             "GET",
             f"/api/{self._s}/chats/{self._chat_path(chat_id)}/messages/{quote(message_id, safe='@._')}",
             params={"downloadMedia": "true"},
             timeout=60,
         )
+        if not isinstance(msg, dict) or not str(msg.get("id", "")).startswith(
+            (f"true_{chat_id}_", f"false_{chat_id}_")
+        ):
+            raise MessengerError
+        if (msg or {}).get("type") == "revoked":
+            self._message(msg, chat_id)
+            raise MessengerError
         media = (msg or {}).get("media") or {}
         mime = str(media.get("mimetype") or "")
         url = media.get("url")

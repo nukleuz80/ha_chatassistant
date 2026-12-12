@@ -243,15 +243,13 @@ class ChatAssistantMessengerMediaView(HomeAssistantView):
             return web.Response(status=404)
         hub = self.hass.data[DOMAIN]["messenger_hub"]
         try:
-            data, content_type = await hub.get(module).async_get_media(
-                chat_id, message_id
-            )
+            data, content_type = await hub.async_get_media(module, chat_id, message_id)
         except Exception as err:  # noqa: BLE001 - not found / not connected
-            _LOGGER.debug("Messenger media not available: %s", err)
-            return web.Response(status=404)
+            _LOGGER.debug("Messenger media not available (%s)", type(err).__name__)
+            return web.Response(status=404, headers={"Cache-Control": "no-store"})
         content_type = (content_type or "").split(";")[0].strip().lower()
         headers = {
-            "Cache-Control": "private, max-age=86400",
+            "Cache-Control": "private, no-store",
             "X-Content-Type-Options": "nosniff",
             "Content-Security-Policy": "default-src 'none'; sandbox",
         }
@@ -333,6 +331,9 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
             return self.json_message(type(err).__name__, status_code=502)
         if sent.get("id") is not None:
             hub.emit({"type": "sent", "module": target.key, "message": sent})
+            sent = hub.visible_message({
+                "module": target.key, "chat_id": chat_id, **sent,
+            })
         return self.json({"message": sent})
 
 

@@ -4,6 +4,61 @@ const params = new URLSearchParams(location.search);
 const darkMode = params.get('theme') === 'dark';
 document.documentElement.classList.toggle('dark', darkMode);
 
+const messengers = params.has('messengers') ? [
+  { key: 'discord', name: 'Discord', status: 'connected', capabilities: ['media_send', 'voice_send'] },
+  { key: 'text_only', name: 'Textchat', status: 'connected', capabilities: [] },
+  { key: 'telegram', name: 'Telegram', status: 'connected' },
+] : [];
+const reactionsEnabled = params.has('reactions');
+const reactionPollEnabled = params.has('reaction_poll');
+const activityEnabled = params.has('activity');
+const editsEnabled = params.has('edits');
+const deletionsEnabled = params.has('deletions');
+if (reactionsEnabled) {
+  messengers.push({ key: 'whatsapp', name: 'WhatsApp', status: 'connected', capabilities: ['reactions'] });
+}
+if (reactionPollEnabled) {
+  messengers.find(({ key }) => key === 'telegram').capabilities = ['reactions'];
+}
+if (activityEnabled) {
+  const module = messengers.find(({ key }) => key === 'telegram');
+  module.capabilities = ['typing', 'presence'];
+  module.send_typing = false;
+}
+if (editsEnabled) {
+  messengers.find(({ key }) => key === 'telegram').capabilities = ['edit'];
+}
+if (deletionsEnabled) {
+  messengers.find(({ key }) => key === 'telegram').capabilities = ['delete_for_all'];
+}
+const reactionCommands = [];
+const reactionPolls = [];
+const typingCommands = [];
+const editCommands = [];
+const deleteCommands = [];
+const searchQueries = [];
+const editMessages = [
+  { id: 'foreign', text: 'Fremder Text', out: false },
+  { id: 'expired', text: 'Alte eigene Nachricht', out: true, edit_allowed: true,
+    edit_until: Date.UTC(2026, 0, 15, 9, 29) },
+  { id: 'own', text: 'Eigener Entwurf', out: true, edit_allowed: true,
+    edit_until: Date.UTC(2026, 0, 15, 9, 40) },
+].map((message) => ({
+  ...message, module: 'telegram', chat_id: 'demo-chat', ts: '2026-01-15T09:30:00Z',
+}));
+const deletionMessages = editMessages.map((message) => ({
+  ...message,
+  delete_allowed: message.out,
+  delete_until: message.edit_until,
+  ...(message.id === 'own' ? { media: 'document', file: { name: 'Entwurf.pdf' } } : {}),
+  ...(message.id === 'foreign' ? { media: 'photo' } : {}),
+}));
+const reactionMessage = {
+  id: 'demo-message', module: 'whatsapp', chat_id: 'demo-chat', text: 'Nachricht mit Reaktionen',
+  ts: '2026-01-15T09:30:00Z', reactions: { '👍': ['Mika <Demo>', 'Noah'] },
+  reaction_counts: { '👍': 2 }, own_reactions: [],
+};
+
 customElements.define('ha-icon', class extends HTMLElement {
   static observedAttributes = ['icon'];
 
@@ -182,6 +237,64 @@ async function callWS(message) {
       return { keys: { [peerId]: peerPublicKey } };
     case 'chatassistant/cameras':
       return { cameras };
+    case 'chatassistant/messenger/modules':
+      return messengers;
+    case 'chatassistant/messenger/chats':
+      return { chats: messengers.map(({ key, name }) => ({
+        module: key, id: 'demo-chat', name, kind: 'user', unread: 0,
+        ...(deletionsEnabled ? { last_message_id: 'own', last_text: 'Eigener Entwurf' } : {}),
+        ...(activityEnabled && key === 'telegram' ? {
+          last_text: 'Demo-Vorschau', presence: { online: true },
+        } : {}),
+      })) };
+    case 'chatassistant/messenger/messages':
+      if (deletionsEnabled) return { messages: deletionMessages.map((item) => ({ ...item, module: message.module })) };
+      if (editsEnabled) return { messages: editMessages.map((item) => ({ ...item, module: message.module })) };
+      if (reactionPollEnabled && message.module === 'telegram') {
+        const fixture = { ...reactionMessage, module: 'telegram' };
+        if (message.before) return { messages: [] };
+        return { messages: [
+          { ...fixture, id: 1, text: 'Oben im Verlauf' },
+          ...Array.from({ length: 28 }, (_, index) => ({
+            ...fixture, id: index + 10, text: 'Ohne Reaktionen', reaction_counts: undefined,
+            reactions: undefined,
+          })),
+          { ...fixture, id: 42, text: 'Sichtbare fremde Nachricht' },
+          { ...fixture, id: 43, text: 'Sichtbare eigene Nachricht', out: true },
+        ] };
+      }
+      return { messages: reactionsEnabled ? [{ ...reactionMessage, module: message.module }] : [] };
+    case 'chatassistant/messenger/search':
+      searchQueries.push(message.query);
+      return { messages: (deletionsEnabled ? deletionMessages : editMessages)
+        .filter(({ text }) => text.includes(message.query)) };
+    case 'chatassistant/messenger/media':
+      return { items: deletionMessages.filter(({ media }) => media === 'photo'), next: null };
+    case 'auth/sign_path':
+      return { path: '/mock-media' };
+    case 'chatassistant/messenger/delete_for_all':
+      deleteCommands.push(message);
+      emitDelete(message.message_id);
+      return {};
+    case 'chatassistant/messenger/edit':
+      editCommands.push(message);
+      emitEdit(message.message_id, message.text);
+      return {};
+    case 'chatassistant/messenger/react':
+      reactionCommands.push(message);
+      emitReactions(
+        message.remove ? { '👍': 2 } : { '👍': 2, [message.emoji]: 1 },
+        message.remove ? [] : [message.emoji],
+      );
+      return {};
+    case 'chatassistant/messenger/typing':
+      typingCommands.push(message);
+      return { sent: true };
+    case 'chatassistant/messenger/poll_reactions':
+      reactionPolls.push(message);
+      return {
+        42: { reactions: { '👍': ['Mika', 'Noah', 'Kim'] }, reaction_counts: { '👍': 3 }, own_reactions: [] },
+      };
     case 'chatassistant/camera_history':
       return { events: [
         { timestamp: Date.UTC(2026, 0, 14, 23, 24) / 1000, action: 'push', result: 'sent' },
@@ -244,6 +357,30 @@ function emit(event) {
   callback(event);
 }
 
+function emitReactions(counts, own = [], names = reactionMessage.reactions) {
+  subscriptions.get('chatassistant/messenger/subscribe')({
+    type: 'reactions', module: 'whatsapp', chat_id: 'demo-chat', message_id: reactionMessage.id,
+    reaction_counts: counts, own_reactions: own, reactions: names,
+  });
+}
+
+function emitEdit(id, text, { updateIndex = true, ...fields } = {}) {
+  const edited_at = '2026-01-15T09:32:00Z';
+  if (updateIndex) {
+    Object.assign(editMessages.find((message) => message.id === id), { text, edited_at, ...fields });
+  }
+  subscriptions.get('chatassistant/messenger/subscribe')({
+    type: 'edited', module: 'telegram', chat_id: 'demo-chat', message_id: id, text, edited_at, ...fields,
+  });
+}
+
+function emitDelete(id) {
+  // Deliberately keep stale responses from the gateway.
+  subscriptions.get('chatassistant/messenger/subscribe')({
+    type: 'deleted', module: 'telegram', chat_id: 'demo-chat', message_id: id,
+  });
+}
+
 const host = document.querySelector('home-assistant');
 host.hass = hass;
 const card = document.createElement('chatassistant-card');
@@ -259,6 +396,25 @@ window.uiMock = {
     return receivedChatTexts.has(text);
   },
   cameraCommands,
+  reactionCommands,
+  reactionPolls,
+  emitReactions,
+  typingCommands,
+  editCommands,
+  emitEdit,
+  deleteCommands,
+  emitDelete,
+  searchQueries,
+  emitActivity(event) {
+    subscriptions.get('chatassistant/messenger/subscribe')({
+      module: 'telegram', chat_id: 'demo-chat', ...event,
+    });
+  },
+  enableTyping() {
+    const module = messengers.find(({ key }) => key === 'telegram');
+    module.send_typing = true;
+    this.emitActivity({ type: 'status', ...module });
+  },
   xploraCalls,
   updateCameras(ids, reconnect = false) {
     cameras = [doorbell, yard].filter((item) => ids.includes(item.id));

@@ -1,14 +1,20 @@
 """Messenger hub: runs the enabled messenger modules."""
 from __future__ import annotations
 
+import asyncio
+from collections import OrderedDict
+from dataclasses import dataclass, field
 import logging
+from math import ceil
+from time import monotonic, time
 from typing import Any
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
-from ..archive import MessageArchive
+from ..archive import MessageArchive, message_timestamp
 from ..const import (
+    CONF_MESSENGER_SEND_TYPING,
     CONF_MSG_DISCORD_ENABLED,
     CONF_MSG_MATRIX_ENABLED,
     CONF_MSG_SIGNAL_ENABLED,
@@ -20,15 +26,52 @@ from ..const import (
     CONF_TG_API_ID,
     CONF_WAHA_API_KEY,
     CONF_WAHA_SESSION,
+    CONF_WAHA_SUBSCRIBE_PRESENCE,
     CONF_WAHA_URL,
     DEFAULT_WAHA_SESSION,
     SIGNAL_MESSENGER_EVENT,
 )
 from ..message_stats import MessageStats
-from .base import STATUS_ERROR, MessengerError, MessengerModule
+from .base import (
+    STATUS_CONNECTED,
+    STATUS_ERROR,
+    MessengerError,
+    MessengerModule,
+    MessengerPresence,
+    ReactionState,
+    deleted_message,
+    deletion_id,
+    deletion_ids,
+    telegram_channel,
+)
 from .read_markers import ReadMarkers
 
 _LOGGER = logging.getLogger(__name__)
+
+ACTIVITY_CACHE = 512
+TYPING_INTERVAL = 4
+TYPING_ACTORS = 64
+TYPING_UPDATE_INTERVAL = 1
+RECENT_MESSAGES = 2000
+
+
+@dataclass(slots=True)
+class _TypingActivity:
+    actors: dict[str, float] = field(default_factory=dict)
+    last_event: float = 0
+    published_until: float = 0
+    pending: asyncio.TimerHandle | None = None
+
+    @property
+    def until(self) -> float:
+        return max(self.actors.values(), default=0)
+
+
+@dataclass(slots=True)
+class _PresenceActivity:
+    value: MessengerPresence | None
+    observed_at: float
+    expiry: asyncio.TimerHandle | None = None
 
 
 class MessengerHub:
@@ -41,24 +84,435 @@ class MessengerHub:
         self.stats = MessageStats(hass)
         self.archive = MessageArchive(hass)
         self.read_markers = ReadMarkers(hass)
+        self.send_typing = False
+        self._typing: OrderedDict[tuple[str, str], _TypingActivity] = OrderedDict()
+        self._presence: OrderedDict[tuple[str, str], _PresenceActivity] = OrderedDict()
+        self._last_typing: OrderedDict[tuple[str, str], float] = OrderedDict()
+        self._typing_requests: set[tuple[str, str]] = set()
+        self._deleted: set[tuple[str, str, str]] = set()
+        self._deletions_loaded = False
+        self._deletions_lock = asyncio.Lock()
+        self._recent: OrderedDict[tuple[str, str, str], dict[str, Any]] = OrderedDict()
 
     @callback
     def emit(self, event: dict[str, Any]) -> None:
         """Forward a module event to subscribed cards and archive if enabled."""
-        self.stats.observe(event)
-        if (
-            self.archive.enabled
-            and event.get("type") in ("message", "sent")
-            and isinstance(event.get("message"), dict)
+        if event.get("type") == "status":
+            event = {**event, "send_typing": self.send_typing}
+            if event.get("status") != STATUS_CONNECTED:
+                self._clear_activity(event["key"])
+        if event.get("type") in ("message", "sent") and isinstance(
+            event.get("message"), dict
         ):
             msg = event["message"]
             if "module" not in msg and event.get("module"):
                 msg = {**msg, "module": event["module"]}
-            self.hass.async_create_background_task(
-                self.archive.async_record(msg),
-                name="chatassistant_archive_msg",
-            )
+            chat = event.get("chat")
+            if "chat_id" not in msg and isinstance(chat, dict) and "id" in chat:
+                msg = {**msg, "chat_id": chat["id"]}
+            msg = self.visible_message(msg, remember=True)
+            event = {**event, "message": msg}
+            if msg.get("deleted") and isinstance(chat, dict):
+                event["chat"] = {**chat, "last_text": "", "last_deleted": True}
+            if self.archive.enabled:
+                self.hass.async_create_background_task(
+                    self.archive.async_record(msg),
+                    name="chatassistant_archive_msg",
+                )
+        self.stats.observe(event)
         async_dispatcher_send(self.hass, SIGNAL_MESSENGER_EVENT, event)
+
+    @callback
+    def emit_typing(
+        self,
+        module: str,
+        chat_id: str,
+        actors: dict[str, bool],
+        *,
+        timeout: int = 8,
+        replace: bool = False,
+    ) -> None:
+        """Apply changes to the actors typing in a chat and publish its expiry."""
+        key = (module, chat_id)
+        activity = self._typing.pop(key, None)
+        if activity is None:
+            activity = _TypingActivity()
+        now = monotonic()
+        was_typing = activity.until > now
+        actors_after = {
+            actor: until for actor, until in activity.actors.items()
+            if not replace and until > now
+        }
+        for actor, typing in actors.items():
+            actors_after.pop(actor, None)
+            if typing:
+                actors_after[actor] = now + timeout
+        if not actors_after:
+            if activity.pending is not None:
+                activity.pending.cancel()
+            if was_typing:
+                self._emit_typing_event(key, 0)
+            return
+
+        activity.actors = dict(list(actors_after.items())[-TYPING_ACTORS:])
+        self._typing[key] = activity
+        if len(self._typing) > ACTIVITY_CACHE:
+            _, oldest = self._typing.popitem(last=False)
+            if oldest.pending is not None:
+                oldest.pending.cancel()
+
+        if activity.until == activity.published_until and was_typing:
+            if activity.pending is not None:
+                activity.pending.cancel()
+                activity.pending = None
+            return
+        delay = activity.last_event + TYPING_UPDATE_INTERVAL - now
+        if not was_typing or delay <= 0 or activity.published_until <= now + delay:
+            self._publish_typing(key)
+        elif activity.pending is None:
+            activity.pending = self.hass.loop.call_later(
+                delay, self._publish_typing, key
+            )
+
+    @callback
+    def _publish_typing(self, key: tuple[str, str]) -> None:
+        activity = self._typing[key]
+        if activity.pending is not None:
+            activity.pending.cancel()
+            activity.pending = None
+        activity.last_event = monotonic()
+        activity.published_until = activity.until
+        remaining = max(0, ceil((activity.until - activity.last_event) * 1000))
+        self._emit_typing_event(key, remaining)
+
+    @callback
+    def _emit_typing_event(self, key: tuple[str, str], remaining: int) -> None:
+        module, chat_id = key
+        self.emit(
+            {"type": "typing", "module": module, "chat_id": chat_id,
+             "typing_remaining_ms": remaining}
+        )
+
+    @callback
+    def emit_presence(
+        self,
+        module: str,
+        chat_id: str,
+        presence: MessengerPresence | None,
+        *,
+        observed_at: float | None = None,
+    ) -> None:
+        """Publish the contact's current presence, including a withdrawn status."""
+        key = (module, chat_id)
+        observed_at = monotonic() if observed_at is None else observed_at
+        existing = self._presence.get(key)
+        if existing is not None:
+            if observed_at < existing.observed_at:
+                return
+            if existing.value == presence:
+                existing.observed_at = observed_at
+                self._presence.move_to_end(key)
+                return
+            if existing.expiry is not None:
+                existing.expiry.cancel()
+        activity = self._presence[key] = _PresenceActivity(presence, observed_at)
+        if presence is not None and presence.online_until is not None:
+            remaining = presence.online_until.timestamp() - time()
+            if remaining <= 0:
+                activity.value = None
+            else:
+                activity.expiry = self.hass.loop.call_later(
+                    remaining, self._expire_presence, key, activity
+                )
+        self._presence.move_to_end(key)
+        if len(self._presence) > ACTIVITY_CACHE:
+            oldest_key, oldest = self._presence.popitem(last=False)
+            if oldest.expiry is not None:
+                oldest.expiry.cancel()
+                self._emit_presence_event(oldest_key, None)
+        before = existing.value.to_dict() if existing and existing.value else None
+        after = activity.value.to_dict() if activity.value else None
+        if before != after:
+            self._emit_presence_event(key, after)
+
+    @callback
+    def _emit_presence_event(
+        self, key: tuple[str, str], presence: dict[str, Any] | None
+    ) -> None:
+        module, chat_id = key
+        self.emit(
+            {"type": "presence", "module": module, "chat_id": chat_id,
+             "presence": presence}
+        )
+
+    @callback
+    def _expire_presence(
+        self, key: tuple[str, str], activity: _PresenceActivity
+    ) -> None:
+        if self._presence.get(key) is activity:
+            self.emit_presence(*key, None, observed_at=activity.observed_at)
+
+    @callback
+    def _clear_activity(self, module: str | None = None) -> None:
+        for key in list(self._typing):
+            if module is not None and key[0] != module:
+                continue
+            if (timer := self._typing.pop(key).pending) is not None:
+                timer.cancel()
+        for key in list(self._presence):
+            if module is not None and key[0] != module:
+                continue
+            if (timer := self._presence.pop(key).expiry) is not None:
+                timer.cancel()
+
+    @callback
+    def enrich_chat_activity(self, chat: dict[str, Any]) -> None:
+        """Include recent gateway activity in a chat snapshot."""
+        key = (chat["module"], str(chat["id"]))
+        if (typing := self._typing.get(key)) is not None:
+            remaining = ceil((typing.until - monotonic()) * 1000)
+            if remaining > 0:
+                chat["typing_remaining_ms"] = remaining
+        if key in self._presence:
+            presence = self._presence[key].value
+            if (
+                presence and presence.online_until
+                and presence.online_until.timestamp() <= time()
+            ):
+                presence = None
+            chat["presence"] = presence.to_dict() if presence is not None else None
+
+    async def async_send_typing(self, module: MessengerModule, chat_id: str) -> bool:
+        """Send a heartbeat only with consent and throttle it across cards."""
+        if (
+            not self.send_typing
+            or module.status != STATUS_CONNECTED
+            or "typing" not in module.capabilities
+            or chat_id.startswith("import_")
+        ):
+            return False
+        key = (module.key, chat_id)
+        now = monotonic()
+        if (
+            key in self._typing_requests
+            or now - self._last_typing.get(key, -TYPING_INTERVAL) < TYPING_INTERVAL
+        ):
+            return False
+        self._last_typing[key] = now
+        self._last_typing.move_to_end(key)
+        if len(self._last_typing) > ACTIVITY_CACHE:
+            self._last_typing.popitem(last=False)
+        self._typing_requests.add(key)
+        try:
+            await asyncio.wait_for(module.async_send_typing(chat_id), 10)
+        finally:
+            self._typing_requests.discard(key)
+        return True
+
+    @callback
+    def emit_reactions(
+        self, module: str, chat_id: str, message_id: int | str,
+        state: ReactionState | None = None,
+    ) -> None:
+        """Update subscribed cards without treating a reaction as a new message."""
+        if self.is_deleted(module, chat_id, message_id):
+            return
+        self.emit(
+            {
+                "type": "reactions",
+                "module": module,
+                "chat_id": chat_id,
+                "message_id": message_id,
+                **(state.to_dict() if state is not None else {}),
+            }
+        )
+
+    @callback
+    def emit_edit(
+        self, module: str, chat_id: str, message_id: int | str,
+        text: str, edited_at: str | None, *, edit_updated_at: str | None = None,
+        **fields: Any,
+    ) -> None:
+        """Send an edit to subscribed cards and update an archived original."""
+        if self.is_deleted(module, chat_id, message_id):
+            return
+        if self.archive.enabled:
+            self.hass.async_create_background_task(
+                self.archive.async_edit(
+                    module, chat_id, str(message_id), text, edited_at, edit_updated_at
+                ),
+                name="chatassistant_archive_edit",
+            )
+        self.emit({
+            "type": "edited", "module": module, "chat_id": chat_id,
+            "message_id": message_id, "text": text, "edited_at": edited_at, **fields,
+            **({"edit_updated_at": edit_updated_at} if edit_updated_at else {}),
+        })
+
+    @callback
+    def is_deleted(self, module: str, chat_id: str, message_id: int | str) -> bool:
+        """Check a revocation, including account-wide Telegram message IDs."""
+        mid, target = deletion_ids(module, message_id)
+        return (
+            (module, chat_id, mid) in self._deleted
+            or (module, chat_id, target) in self._deleted
+        ) or (
+            module == "telegram" and not telegram_channel(chat_id)
+            and (module, "", mid) in self._deleted
+        )
+
+    @callback
+    def visible_message(
+        self, message: dict[str, Any], *, remember: bool = False
+    ) -> dict[str, Any]:
+        """Sanitize messages and quoted previews during concurrent gateway reads."""
+        module, chat = message.get("module"), message.get("chat_id")
+        if not module or chat is None:
+            return message
+        chat_id = str(chat)
+        mid = message.get("id")
+        revoked = mid is not None and self.is_deleted(module, chat_id, mid)
+        if mid is not None and remember:
+            key = module, chat_id, deletion_id(module, mid)
+            if revoked and key not in self._recent:
+                self.emit_deleted(module, chat_id, mid, message)
+            self._remember_message(key, message)
+        if message.get("deleted") or revoked:
+            return deleted_message(message)
+        reply = message.get("reply")
+        if reply and reply.get("id") is not None and self.is_deleted(
+            module, chat_id, reply["id"]
+        ):
+            return {**message, "reply": {**reply, "text": "", "deleted": True}}
+        return message
+
+    @callback
+    def _remember_message(
+        self, key: tuple[str, str, str], message: dict[str, Any]
+    ) -> None:
+        recent = self._recent.get(key)
+        has_live_cursor = message.get("cursor") is not None and not message.get("archived")
+        if recent is None or has_live_cursor:
+            self._recent[key] = deleted_message(message)
+        self._recent.move_to_end(key)
+        if len(self._recent) > RECENT_MESSAGES:
+            self._recent.popitem(last=False)
+
+    @callback
+    def emit_deleted(
+        self, module: str, chat_id: str | None, message_id: int | str,
+        message: dict[str, Any] | None = None,
+    ) -> None:
+        """Hide a revoked message immediately and persist the deletion."""
+        cid = chat_id or ""
+        key = module, cid, deletion_id(module, message_id)
+        newly_deleted = key not in self._deleted
+        if not newly_deleted and (message is None or key in self._recent):
+            return
+        self._deleted.add(key)
+        if message is not None:
+            snapshots = [deleted_message(message)]
+            self._remember_message(key, message)
+        elif module == "whatsapp" and key[2].startswith("_"):
+            snapshots = [
+                msg for (mod, chat, mid), msg in self._recent.items()
+                if mod == module and chat == cid and key[2] in deletion_ids(mod, mid)
+            ]
+        elif cid:
+            snapshots = [self._recent[key]] if key in self._recent else []
+        else:
+            snapshots = [
+                msg for (mod, chat, mid), msg in self._recent.items()
+                if mod == module and mid == key[2] and not telegram_channel(chat)
+            ]
+        self.hass.async_create_background_task(
+            self.archive.async_delete(module, cid, str(message_id), snapshots),
+            name="chatassistant_archive_delete",
+        )
+        if newly_deleted:
+            self.emit({
+                "type": "deleted", "module": module, "chat_id": chat_id,
+                "message_id": message_id,
+            })
+
+    async def async_get_media(
+        self, module: str, chat_id: str, message_id: str
+    ) -> tuple[bytes, str]:
+        """Serve media only while the message is still available."""
+        if self.is_deleted(module, chat_id, message_id):
+            raise MessengerError
+        result = await self.get(module).async_get_media(chat_id, message_id)
+        if self.is_deleted(module, chat_id, message_id):
+            raise MessengerError
+        return result
+
+    async def async_recheck_archive(self, messages: list[dict[str, Any]]) -> None:
+        """Pick up deletions for archive rows when a gateway update was missed."""
+        candidates: dict[tuple[str, str], list[dict[str, Any]]] = {}
+        for item in messages:
+            module, chat_id, mid = item["module"], item["chat_id"], item["id"]
+            adapter = self.modules.get(module)
+            if (
+                adapter and adapter.status == STATUS_CONNECTED
+                and not chat_id.startswith("import_") and not item.get("deleted")
+                and not self.is_deleted(module, chat_id, mid)
+            ):
+                candidates.setdefault((module, chat_id), []).append(item)
+
+        async def check(module: str, chat_id: str, items: list[dict[str, Any]]) -> None:
+            try:
+                missing = await self.modules[module].async_missing_messages(
+                    chat_id, [str(item["id"]) for item in items]
+                )
+            except Exception as err:  # noqa: BLE001 - gateway and MTProto errors vary
+                _LOGGER.debug(
+                    "Archive check failed for %s (%s)", module, type(err).__name__
+                )
+                return
+            for item in items:
+                if str(item["id"]) in missing:
+                    self.emit_deleted(module, chat_id, item["id"], item)
+
+        try:
+            async with asyncio.timeout(12):
+                groups = list(candidates.items())
+                for offset in range(0, len(groups), 4):
+                    await asyncio.gather(*(
+                        check(*key, items) for key, items in groups[offset:offset + 4]
+                    ))
+        except TimeoutError:
+            _LOGGER.debug("Messenger archive check timed out")
+
+    async def async_deleted_history(
+        self, module: str, chat_id: str, limit: int, before: str | int | None,
+        messages: list[dict[str, Any]],
+    ) -> list[dict[str, Any]]:
+        """Fill gaps left by gateways which omit deleted messages from history."""
+        if not self._deleted:
+            return []
+        cutoff = None
+        if before is not None:
+            stamps = [
+                message_timestamp(m.get("ts"))
+                for (mod, cid, _), m in self._recent.items()
+                if mod == module and cid == chat_id
+                and str(m.get("cursor")) == str(before)
+            ]
+            if not stamps:
+                # Opaque or jump cursors cannot bound a deleted-only archive query.
+                return []
+            cutoff = int(min(stamps)) + 1
+        rows = await self.archive.async_get_messages(
+            module, chat_id, limit, cutoff, deleted_only=True,
+        )
+        seen = {deletion_id(module, m["id"]) for m in messages}
+        oldest = (
+            int(message_timestamp(messages[0].get("ts"))) if len(messages) >= limit else 0
+        )
+        return [
+            m for m in rows if deletion_id(module, m["id"]) not in seen
+            and message_timestamp(m.get("ts")) >= oldest
+        ]
 
     def get(self, key: str) -> MessengerModule:
         """Return an enabled module or raise."""
@@ -67,8 +521,17 @@ class MessengerHub:
             raise MessengerError(f"Messenger {key} is not enabled")
         return module
 
+    async def async_load_deletions(self) -> None:
+        """Restore persisted marks before reading any messenger caches."""
+        async with self._deletions_lock:
+            if not self._deletions_loaded:
+                self._deleted.update(await self.archive.async_deletions())
+                self._deletions_loaded = True
+
     async def async_start(self, options: dict[str, Any]) -> None:
         """Create and start every enabled module."""
+        await self.async_load_deletions()
+        self.send_typing = bool(options.get(CONF_MESSENGER_SEND_TYPING, False))
         if (
             options.get(CONF_MSG_TELEGRAM_ENABLED)
             and options.get(CONF_TG_API_ID)
@@ -94,6 +557,9 @@ class MessengerHub:
                 str(options[CONF_WAHA_URL]),
                 str(options.get(CONF_WAHA_API_KEY, "")),
                 str(options.get(CONF_WAHA_SESSION) or DEFAULT_WAHA_SESSION),
+                subscribe_presence=bool(
+                    options.get(CONF_WAHA_SUBSCRIBE_PRESENCE, False)
+                ),
             )
 
         if options.get(CONF_MSG_SIGNAL_ENABLED) and options.get(CONF_SIGNAL_URL):
@@ -138,9 +604,12 @@ class MessengerHub:
 
     async def async_stop(self) -> None:
         """Stop all modules."""
+        self.send_typing = False
         for module in list(self.modules.values()):
             try:
                 await module.async_stop()
             except Exception:
                 _LOGGER.exception("Messenger %s did not stop cleanly", module.key)
         self.modules.clear()
+        self._clear_activity()
+        self._last_typing.clear()

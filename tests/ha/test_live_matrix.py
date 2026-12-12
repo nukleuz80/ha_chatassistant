@@ -11,10 +11,10 @@ from typing import Any
 
 from aiohttp import web
 from aiohttp.test_utils import TestServer
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 ROOM = "!kueche:example.org"
 DIRECT_ROOM = "!direct:example.org"
@@ -49,6 +49,25 @@ def _app(log: list[Any], push: asyncio.Queue[dict[str, Any]], token: str) -> web
             return web.json_response({"next_batch": request.query["since"]})
         return web.json_response({"next_batch": "s2", "rooms": {"join": {ROOM: {"timeline": {"events": [event]}}}}})
 
+    async def history(request: web.Request) -> web.Response:
+        auth(request)
+        assert request.match_info["room"] == ROOM
+        assert request.query["dir"] == "b"
+        cursor = request.query.get("from")
+        assert cursor in (None, "history-cursor")
+        event_id = "$oldest" if cursor else "$recent"
+        event = {
+            "type": "m.room.message",
+            "event_id": event_id,
+            "sender": "@oma:example.org",
+            "origin_server_ts": NOW - (2000 if cursor else 1000),
+            "content": {"msgtype": "m.text", "body": "History"},
+        }
+        page = {"chunk": [event]}
+        if cursor is None:
+            page["end"] = "history-cursor"
+        return web.json_response(page)
+
     async def send(request: web.Request) -> web.Response:
         auth(request)
         log.append((request.match_info["room"], await request.json()))
@@ -66,6 +85,7 @@ def _app(log: list[Any], push: asyncio.Queue[dict[str, Any]], token: str) -> web
 
     app = web.Application()
     app.router.add_get("/_matrix/client/v3/sync", sync)
+    app.router.add_get("/_matrix/client/v3/rooms/{room}/messages", history)
     app.router.add_put("/_matrix/client/v3/rooms/{room}/send/m.room.message/{txn}", send)
     app.router.add_get("/_matrix/client/v1/media/download/{server}/{media}", avatar)
     app.router.add_get("/_matrix/client/v3/profile/{user}/avatar_url", profile)
@@ -136,13 +156,48 @@ async def test_matrix(
         while True:
             event = (await asyncio.wait_for(ws.receive_json(), 5)).get("event") or {}
             if event.get("type") == "message" and event.get("message"):
-                assert event["message"]["text"] == "Essen!", event
+                assert event["message"] == {
+                    "module": "matrix",
+                    "chat_id": ROOM,
+                    "id": "$e2",
+                    "text": "Essen!",
+                    "ts": "2025-12-02T12:53:21+00:00",
+                    "out": False,
+                    "sender": "oma",
+                    "media": None,
+                    "read": False,
+                    "sort": NOW + 1000,
+                    "cursor": None,
+                    "anchor": "ev:$e2",
+                    "reply": None,
+                    "file": None,
+                }
                 break
 
         await ws.send_json({"id": 203, "type": "chatassistant/messenger/send", "module": "matrix", "chat_id": ROOM, "text": "Komme"})
         sent = await _result(ws)
         assert sent["success"] and sent["result"]["message"]["text"] == "Komme", sent
         assert log[-1] == (ROOM, {"msgtype": "m.text", "body": "Komme"}), log
+
+        request = {
+            "type": "chatassistant/messenger/messages", "module": "matrix",
+            "chat_id": ROOM, "limit": 1,
+        }
+        await ws.send_json({"id": 204, **request})
+        page = await _result(ws)
+        assert page["success"]
+        message, = page["result"]["messages"]
+        assert (message["id"], message["cursor"], message["anchor"]) == (
+            "$recent", "history-cursor", "ev:$recent",
+        )
+
+        await ws.send_json({"id": 205, **request, "before": message["cursor"]})
+        page = await _result(ws)
+        assert page["success"]
+        message, = page["result"]["messages"]
+        assert (message["id"], message["cursor"], message["anchor"]) == (
+            "$oldest", "$oldest", "ev:$oldest",
+        )
 
         assert await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()

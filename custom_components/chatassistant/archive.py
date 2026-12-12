@@ -7,6 +7,7 @@ importing exported WhatsApp ``.txt`` / ``.zip`` chats without cloud storage.
 from __future__ import annotations
 
 import base64
+from collections import OrderedDict
 from datetime import datetime
 import hashlib
 import io
@@ -25,6 +26,16 @@ _LOGGER = logging.getLogger(__name__)
 
 ARCHIVE_DB_NAME = "chatassistant_archive.sqlite3"
 MAX_IMPORT_BYTES = 20 * 1024 * 1024  # 20 MB cap on uploaded export payload
+
+
+def message_timestamp(value: float | str | None) -> float:
+    """Read both gateway ISO timestamps and the archive's Unix seconds."""
+    if not value:
+        return 0
+    try:
+        return float(value)
+    except ValueError:
+        return datetime.fromisoformat(value).timestamp()
 
 # WhatsApp export line patterns:
 # iOS:     [04.12.26, 14:23:05] Max: Hallo   or  [12/4/26, 2:23:05 PM] Max: Hi
@@ -157,6 +168,9 @@ class MessageArchive:
         self._hass = hass
         self._path = Path(hass.config.path(".storage", ARCHIVE_DB_NAME))
         self._lock = threading.RLock()
+        self._pending_edits: OrderedDict[
+            tuple[str, str, str], tuple[str, str | None, str]
+        ] = OrderedDict()
         self.enabled = False
         self.retention_days = 0
 
@@ -185,9 +199,25 @@ class MessageArchive:
                 media TEXT DEFAULT '',
                 file_name TEXT DEFAULT '',
                 sort_key INTEGER NOT NULL DEFAULT 0,
+                edited_at TEXT,
+                edit_updated_at TEXT,
+                deleted INTEGER NOT NULL DEFAULT 0,
                 UNIQUE(module, chat_id, msg_id)
             )
             """
+        )
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(messages)")}
+        if "edited_at" not in columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN edited_at TEXT")
+        if "edit_updated_at" not in columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN edit_updated_at TEXT")
+        if "deleted" not in columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN deleted INTEGER DEFAULT 0")
+        conn.execute(
+            """CREATE TABLE IF NOT EXISTS message_deletions (
+                module TEXT NOT NULL, chat_id TEXT NOT NULL, msg_id TEXT NOT NULL,
+                PRIMARY KEY (module, chat_id, msg_id)
+            ) WITHOUT ROWID"""
         )
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_arch_chat_ts ON messages(module, chat_id, ts DESC, pk DESC)"
@@ -207,6 +237,9 @@ class MessageArchive:
             "out": bool(row["out"]),
             "sender": row["sender"] or "",
             "text": row["text"] or "",
+            "deleted": bool(row["deleted"]),
+            "edited_at": row["edited_at"],
+            "edit_updated_at": row["edit_updated_at"],
             "media": row["media"] or None,
             "read": True,
             "sort": int(row["sort_key"] or ts),
@@ -221,37 +254,197 @@ class MessageArchive:
         if not messages:
             return 0
         with self._lock, self._connect() as conn:
-            inserted = 0
-            for m in messages:
-                mod = str(m.get("module") or "").strip()
-                cid = str(m.get("chat_id") or "").strip()
-                mid = str(m.get("id") or "").strip()
-                if not mod or not cid or not mid:
-                    continue
-                ts = int(float(m.get("ts") or 0))
-                file_info = m.get("file") if isinstance(m.get("file"), dict) else {}
-                cur = conn.execute(
-                    """
-                    INSERT OR IGNORE INTO messages
-                    (module, chat_id, chat_name, msg_id, ts, out, sender, text, media, file_name, sort_key)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """,
-                    (
-                        mod,
-                        cid,
-                        str(chat_name or m.get("chat_name") or ""),
-                        mid,
-                        ts,
-                        1 if m.get("out") else 0,
-                        str(m.get("sender") or "")[:120],
-                        str(m.get("text") or ""),
-                        str(m.get("media") or ""),
-                        str(file_info.get("name") or "")[:200],
-                        int(m.get("sort") or ts),
-                    ),
-                )
-                inserted += cur.rowcount
-            return inserted
+            return self._record(conn, messages, chat_name)
+
+    def _record(
+        self, conn: sqlite3.Connection, messages: list[dict[str, Any]],
+        chat_name: str = "",
+    ) -> int:
+        from .messenger.base import deleted_message
+
+        inserted = 0
+        for m in messages:
+            mod = str(m.get("module") or "").strip()
+            cid = str(m.get("chat_id") or "").strip()
+            mid = str(m.get("id") or "").strip()
+            if not mod or not cid or not mid:
+                continue
+            key = mod, cid, mid
+            deleted = bool(m.get("deleted")) or self._was_deleted(conn, key)
+            if deleted:
+                m = deleted_message(m)
+            ts = int(message_timestamp(m.get("ts")))
+            text = str(m.get("text") or "")
+            edited_at = m.get("edited_at")
+            updated_at = m.get("edit_updated_at") or edited_at
+            pending = self._pending_edits.get(key)
+            if (
+                not deleted and pending
+                and message_timestamp(pending[2]) >= message_timestamp(updated_at)
+            ):
+                text, edited_at, updated_at = pending
+            file_info = m.get("file") if isinstance(m.get("file"), dict) else {}
+            cur = conn.execute(
+                """
+                INSERT OR IGNORE INTO messages
+                (module, chat_id, chat_name, msg_id, ts, out, sender, text,
+                 media, file_name, sort_key, edited_at, edit_updated_at, deleted)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    mod,
+                    cid,
+                    str(chat_name or m.get("chat_name") or ""),
+                    mid,
+                    ts,
+                    1 if m.get("out") else 0,
+                    str(m.get("sender") or "")[:120],
+                    text,
+                    str(m.get("media") or ""),
+                    str(file_info.get("name") or "")[:200],
+                    int(m.get("sort") or ts),
+                    edited_at,
+                    updated_at,
+                    int(deleted),
+                ),
+            )
+            inserted += cur.rowcount
+            if not cur.rowcount and deleted:
+                self._clear_messages(conn, mod, cid, mid)
+            elif not cur.rowcount and updated_at:
+                self._update_edit(conn, key, text, edited_at, updated_at)
+        return inserted
+
+    @staticmethod
+    def _was_deleted(conn: sqlite3.Connection, key: tuple[str, str, str]) -> bool:
+        from .messenger.base import deletion_ids, telegram_channel
+
+        module, chat_id, message_id = key
+        scope = chat_id
+        if module == "telegram" and not telegram_channel(chat_id):
+            scope = ""
+        return conn.execute(
+            """SELECT 1 FROM message_deletions
+               WHERE module = ? AND chat_id IN (?, ?) AND msg_id IN (?, ?)""",
+            (module, chat_id, scope, *deletion_ids(module, message_id)),
+        ).fetchone() is not None
+
+    @staticmethod
+    def _clear_messages(
+        conn: sqlite3.Connection, module: str, chat_id: str, message_id: str
+    ) -> None:
+        from .messenger.base import deletion_id
+
+        target = deletion_id(module, message_id)
+
+        candidates = (
+            ("true" + target, "false" + target)
+            if module == "whatsapp" and target.startswith("_")
+            else (target, target)
+        )
+        # A channel-less Telegram deletion only addresses account-wide IDs.
+        conn.execute(
+            """UPDATE messages
+               SET deleted = 1, text = '', media = '', file_name = '',
+                   edited_at = NULL, edit_updated_at = NULL
+               WHERE module = ? AND (
+                   chat_id = ? OR (? = 'telegram' AND ? = ''
+                       AND CAST(chat_id AS INTEGER) >= -1000000000000)
+               ) AND (msg_id IN (?, ?) OR (? = 'whatsapp' AND (
+                   substr(msg_id, 1, length(?) + 1) = ? || '_'
+                   OR substr(msg_id, 1, length(?) + 1) = ? || '_')))""",
+            (
+                module, chat_id, module, chat_id, *candidates, module,
+                candidates[0], candidates[0], candidates[1], candidates[1],
+            ),
+        )
+
+    def _delete_sync(
+        self, module: str, chat_id: str, message_id: str, messages: list[dict[str, Any]]
+    ) -> None:
+        from .messenger.base import deletion_id, deletion_ids, telegram_channel
+
+        with self._lock, self._connect() as conn:
+            target = deletion_id(module, message_id)
+            conn.execute(
+                "INSERT OR IGNORE INTO message_deletions VALUES (?, ?, ?)",
+                (module, chat_id, target),
+            )
+            self._clear_messages(conn, module, chat_id, message_id)
+            for key in list(self._pending_edits):
+                mod, cid, mid = key
+                if mod == module and target in deletion_ids(mod, mid) and (
+                    cid == chat_id
+                    or (module == "telegram" and not chat_id and not telegram_channel(cid))
+                ):
+                    del self._pending_edits[key]
+            self._record(conn, messages)
+
+    async def async_delete(
+        self, module: str, chat_id: str, message_id: str, messages: list[dict[str, Any]]
+    ) -> None:
+        """Store a deletion and clear the archived content in one transaction."""
+        await self._hass.async_add_executor_job(
+            self._delete_sync, module, chat_id, message_id, messages
+        )
+
+    def _deletions_sync(self) -> set[tuple[str, str, str]]:
+        if not self._path.exists():
+            return set()
+        with self._lock, self._connect() as conn:
+            return {tuple(row) for row in conn.execute(
+                "SELECT module, chat_id, msg_id FROM message_deletions"
+            )}
+
+    async def async_deletions(self) -> set[tuple[str, str, str]]:
+        """Read stored deletions before connecting the gateways."""
+        return await self._hass.async_add_executor_job(self._deletions_sync)
+
+    @staticmethod
+    def _update_edit(
+        conn: sqlite3.Connection, key: tuple[str, str, str], text: str,
+        edited_at: str | None, updated_at: str,
+    ) -> int:
+        return conn.execute(
+            """
+            UPDATE messages SET text = ?, edited_at = ?, edit_updated_at = ?
+            WHERE module = ? AND chat_id = ? AND msg_id = ? AND deleted = 0
+              AND (COALESCE(edit_updated_at, edited_at) IS NULL
+                   OR julianday(COALESCE(edit_updated_at, edited_at)) <= julianday(?))
+            """,
+            (text, edited_at, updated_at, *key, updated_at),
+        ).rowcount
+
+    def _edit_sync(
+        self, key: tuple[str, str, str], text: str,
+        edited_at: str | None, updated_at: str,
+    ) -> None:
+        with self._lock, self._connect() as conn:
+            if self._was_deleted(conn, key):
+                return
+            if self._update_edit(conn, key, text, edited_at, updated_at):
+                return
+            # The edit can arrive before an in-flight history or message insert.
+            previous = self._pending_edits.get(key)
+            if (
+                previous is None
+                or message_timestamp(previous[2]) <= message_timestamp(updated_at)
+            ):
+                self._pending_edits[key] = (text, edited_at, updated_at)
+                self._pending_edits.move_to_end(key)
+                if len(self._pending_edits) > 2000:
+                    self._pending_edits.popitem(last=False)
+
+    async def async_edit(
+        self, module: str, chat_id: str, message_id: str,
+        text: str, edited_at: str | None, edit_updated_at: str | None = None,
+    ) -> None:
+        """Refresh an archived message without inserting a second message."""
+        if updated_at := edit_updated_at or edited_at:
+            await self._hass.async_add_executor_job(
+                self._edit_sync,
+                (module, chat_id, message_id), text, edited_at, updated_at,
+            )
 
     async def async_record(self, message: dict[str, Any], chat_name: str = "") -> int:
         """Persist a single message dict into SQLite."""
@@ -262,7 +455,8 @@ class MessageArchive:
         return await self._hass.async_add_executor_job(self._record_sync, messages, chat_name)
 
     def _get_messages_sync(
-        self, module: str, chat_id: str, limit: int, before: str | int | None
+        self, module: str, chat_id: str, limit: int, before: str | int | None,
+        deleted_only: bool = False,
     ) -> list[dict[str, Any]]:
         if not self._path.exists():
             return []
@@ -278,11 +472,13 @@ class MessageArchive:
             before_ts = int(before)
 
         with self._lock, self._connect() as conn:
+            deletion_filter = "AND deleted = 1" if deleted_only else ""
             if before_ts is not None and before_pk is not None:
                 rows = conn.execute(
-                    """
+                    f"""
                     SELECT * FROM messages
                     WHERE module = ? AND chat_id = ?
+                      {deletion_filter}
                       AND (ts < ? OR (ts = ? AND pk < ?))
                     ORDER BY ts DESC, pk DESC
                     LIMIT ?
@@ -291,9 +487,10 @@ class MessageArchive:
                 ).fetchall()
             elif before_ts is not None:
                 rows = conn.execute(
-                    """
+                    f"""
                     SELECT * FROM messages
                     WHERE module = ? AND chat_id = ? AND ts < ?
+                      {deletion_filter}
                     ORDER BY ts DESC, pk DESC
                     LIMIT ?
                     """,
@@ -301,9 +498,10 @@ class MessageArchive:
                 ).fetchall()
             else:
                 rows = conn.execute(
-                    """
+                    f"""
                     SELECT * FROM messages
                     WHERE module = ? AND chat_id = ?
+                      {deletion_filter}
                     ORDER BY ts DESC, pk DESC
                     LIMIT ?
                     """,
@@ -318,10 +516,12 @@ class MessageArchive:
         chat_id: str,
         limit: int = 40,
         before: str | int | None = None,
+        *,
+        deleted_only: bool = False,
     ) -> list[dict[str, Any]]:
         """Read archived messages of a chat, oldest first."""
         return await self._hass.async_add_executor_job(
-            self._get_messages_sync, module, str(chat_id), limit, before
+            self._get_messages_sync, module, str(chat_id), limit, before, deleted_only
         )
 
     def _search_sync(
@@ -335,6 +535,7 @@ class MessageArchive:
         escaped = q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
         pattern = f"%{escaped}%"
         clauses = ["(LOWER(text) LIKE LOWER(?) ESCAPE '\\' OR LOWER(sender) LIKE LOWER(?) ESCAPE '\\')"]
+        clauses.append("deleted = 0")
         params: list[Any] = [pattern, pattern]
         if module:
             clauses.append("module = ?")

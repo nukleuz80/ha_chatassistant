@@ -15,10 +15,20 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
+from .archive import message_timestamp
 from .const import DOMAIN, SIGNAL_MESSENGER_EVENT
 from .error_text import async_error_text
 from .messenger import MessengerHub
-from .messenger.base import MEDIA_KINDS, MessengerError
+from .messenger.base import (
+    MEDIA_KINDS,
+    REACTION_EMOJIS,
+    STATUS_CONNECTED,
+    MessageDeleteNotAllowed,
+    MessageEditNotAllowed,
+    MessengerError,
+    MessengerModule,
+    deletion_id,
+)
 from .mute_store import MUTE_KIND_CHATS
 from .read_aloud import (
     MAX_TEXT_CHARS,
@@ -62,6 +72,10 @@ def _messenger_errors(
     ) -> None:
         try:
             await func(hass, connection, msg)
+        except HomeAssistantError as err:
+            connection.send_error(
+                msg["id"], "messenger_error", await async_error_text(hass, err)
+            )
         except MessengerError as err:
             connection.send_error(msg["id"], "messenger_error", str(err))
         except TimeoutError:
@@ -81,7 +95,10 @@ def ws_modules(
 ) -> None:
     """List the enabled messenger modules and their status."""
     hub = _hub(hass)
-    connection.send_result(msg["id"], [m.as_dict() for m in hub.modules.values()])
+    connection.send_result(
+        msg["id"],
+        [{**m.as_dict(), "send_typing": hub.send_typing} for m in hub.modules.values()],
+    )
 
 
 @websocket_api.websocket_command(
@@ -132,8 +149,23 @@ async def ws_chats(
         )
         item["ca_muted"] = ca_muted
         item["muted"] = bool(item.get("muted")) or ca_muted
+        hub.enrich_chat_activity(item)
+        if (last_id := item.get("last_message_id")) is not None and hub.is_deleted(
+            item["module"], str(item["id"]), last_id
+        ):
+            item.update(last_text="", last_deleted=True)
         enriched.append(item)
-    connection.send_result(msg["id"], {"chats": enriched, "errors": errors})
+    connection.send_result(
+        msg["id"],
+        {
+            "chats": enriched,
+            "errors": errors,
+            "capabilities": {
+                module.key: sorted(getattr(module, "capabilities", ()))
+                for module in modules
+            },
+        },
+    )
 
 
 @websocket_api.websocket_command(
@@ -161,6 +193,8 @@ async def ws_messages(
     mod_name = msg["module"]
     if isinstance(before, str) and before.startswith("arch:"):
         messages = await hub.archive.async_get_messages(mod_name, chat_id, limit, before)
+        await hub.async_recheck_archive(messages)
+        messages = [hub.visible_message(m) for m in messages]
         connection.send_result(msg["id"], {"messages": messages})
         return
     messages: list[dict[str, Any]] = []
@@ -169,6 +203,7 @@ async def ws_messages(
         messages = await asyncio.wait_for(
             module.async_get_messages(chat_id, limit, before), 30
         )
+        messages = [hub.visible_message(m, remember=True) for m in messages]
         await hass.data[DOMAIN]["transcriber"].async_attach(messages)
         if hub.archive.enabled and messages:
             hass.async_create_background_task(
@@ -176,11 +211,21 @@ async def ws_messages(
             )
     if len(messages) < limit and (hub.archive.enabled or str(chat_id).startswith("import_")):
         need = limit - len(messages)
-        cutoff = messages[0].get("ts") if messages else before
+        cutoff = message_timestamp(messages[0].get("ts")) if messages else before
         archived = await hub.archive.async_get_messages(mod_name, chat_id, need, cutoff)
-        seen_ids = {str(m.get("id")) for m in messages}
-        older = [m for m in archived if str(m.get("id")) not in seen_ids]
+        seen_ids = {deletion_id(mod_name, m["id"]) for m in messages}
+        older = [m for m in archived if deletion_id(mod_name, m["id"]) not in seen_ids]
+        await hub.async_recheck_archive(older)
         messages = older + messages
+    if not chat_id.startswith("import_"):
+        deleted = await hub.async_deleted_history(
+            mod_name, chat_id, limit, before, messages
+        )
+        if deleted:
+            messages = sorted(
+                [*messages, *deleted], key=lambda m: int(message_timestamp(m.get("ts")))
+            )
+    messages = [hub.visible_message(m) for m in messages]
     connection.send_result(msg["id"], {"messages": messages})
 
 
@@ -209,7 +254,211 @@ async def ws_send(
     # its own event when the gateway returns no message id)
     if sent.get("id") is not None:
         hub.emit({"type": "sent", "module": module.key, "message": sent})
+        sent = hub.visible_message({
+            "module": module.key, "chat_id": msg["chat_id"], **sent,
+        })
     connection.send_result(msg["id"], {"message": sent})
+
+
+def _reaction_module(hass: HomeAssistant, msg: dict[str, Any]) -> MessengerModule:
+    module = _hub(hass).modules.get(msg["module"])
+    if (
+        module is None
+        or "reactions" not in module.capabilities
+        or msg["chat_id"].startswith("import_")
+    ):
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_reactions_unavailable"
+        )
+    return module
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/react",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("message_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("emoji"): vol.All(str, vol.Length(min=1, max=128)),
+        vol.Optional("remove", default=False): bool,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_react(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Set or remove a reaction on the connected messenger account."""
+    module = _reaction_module(hass, msg)
+    if not msg["remove"] and msg["emoji"] not in REACTION_EMOJIS:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_reaction_unsupported"
+        )
+    try:
+        await asyncio.wait_for(
+            module.async_react(
+                msg["chat_id"], msg["message_id"], msg["emoji"], remove=msg["remove"]
+            ),
+            30,
+        )
+    except Exception as err:  # gateway error bodies can contain chat data
+        _LOGGER.debug("Reaction failed for %s (%s)", module.key, type(err).__name__)
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_reaction_failed"
+        ) from err
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/edit",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("message_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("text"): vol.All(str, vol.Strip, vol.Length(min=1, max=MAX_TEXT)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_edit(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Edit a message authored by the connected messenger account."""
+    module = _hub(hass).modules.get(msg["module"])
+    if (
+        module is None
+        or module.status != STATUS_CONNECTED
+        or "edit" not in module.capabilities
+        or msg["chat_id"].startswith("import_")
+    ):
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_edit_unavailable"
+        )
+    try:
+        await asyncio.wait_for(
+            module.async_edit_message(msg["chat_id"], msg["message_id"], msg["text"]),
+            30,
+        )
+    except MessageEditNotAllowed as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_edit_not_allowed"
+        ) from err
+    except Exception as err:  # gateway exceptions may contain chat data
+        _LOGGER.debug("Edit failed for %s (%s)", module.key, type(err).__name__)
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_edit_failed"
+        ) from err
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/delete_for_all",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("message_id"): vol.All(str, vol.Length(min=1, max=512)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_delete_for_all(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Revoke one message authored by the connected account."""
+    hub = _hub(hass)
+    module = hub.modules.get(msg["module"])
+    chat_id, message_id = msg["chat_id"], msg["message_id"]
+    if (
+        module is None or module.status != STATUS_CONNECTED
+        or "delete_for_all" not in module.capabilities or chat_id.startswith("import_")
+    ):
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_delete_unavailable"
+        )
+    try:
+        if hub.is_deleted(module.key, chat_id, message_id):
+            raise MessageDeleteNotAllowed
+        await asyncio.wait_for(module.async_delete_message(chat_id, message_id), 30)
+    except MessageDeleteNotAllowed as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_delete_not_allowed"
+        ) from err
+    except Exception as err:  # gateway responses may contain chat data
+        _LOGGER.debug("Deletion failed for %s (%s)", module.key, type(err).__name__)
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_delete_failed"
+        ) from err
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/reaction_details",
+        vol.Required("module"): vol.In(("discord",)),
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("message_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Optional("emoji"): vol.All(str, vol.Length(min=1, max=128)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_reaction_details(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Read Discord's current reactions or resolve the senders for one emoji."""
+    module = _reaction_module(hass, msg)
+    try:
+        reactions = await asyncio.wait_for(
+            module.async_reaction_details(msg["chat_id"], msg["message_id"], msg.get("emoji")),
+            30,
+        )
+    except Exception as err:  # gateway error bodies can contain chat data
+        _LOGGER.debug("Reaction details failed for %s (%s)", module.key, type(err).__name__)
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_reaction_details_failed"
+        ) from err
+    connection.send_result(msg["id"], reactions.to_dict())
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/poll_reactions",
+        vol.Required("module"): vol.In(("telegram",)),
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("message_ids"): vol.All(
+            [vol.All(int, vol.Range(min=1, max=2**31 - 1))],
+            vol.Length(min=1, max=40),
+        ),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_poll_reactions(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Refresh Telegram reactions only for the card's visible messages."""
+    module = _reaction_module(hass, msg)
+    try:
+        reactions = await asyncio.wait_for(
+            module.async_poll_reactions(msg["chat_id"], msg["message_ids"]), 15
+        )
+    except Exception as err:  # gateway error bodies can contain chat data
+        _LOGGER.debug(
+            "Reaction refresh failed for %s (%s)", module.key, type(err).__name__
+        )
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="messenger_reaction_details_failed",
+        ) from err
+    snapshots = {
+        str(message_id): state.to_dict() for message_id, state in reactions.items()
+    }
+    connection.send_result(msg["id"], snapshots)
 
 
 @websocket_api.websocket_command(
@@ -238,9 +487,13 @@ async def ws_search(
         module = hub.get(mod_name)
         live = await asyncio.wait_for(module.async_search(chat_id, query, limit), 60)
     archived = await hub.archive.async_search(query, module=mod_name, chat_id=chat_id, limit=limit)
-    seen = {str(m.get("id")) for m in live}
-    merged = list(live) + [m for m in archived if str(m.get("id")) not in seen]
-    merged.sort(key=lambda m: float(m.get("ts") or 0), reverse=True)
+    seen = {deletion_id(mod_name, m["id"]) for m in live}
+    archived = [m for m in archived if deletion_id(mod_name, m["id"]) not in seen]
+    await hub.async_recheck_archive(archived)
+    merged = live + archived
+    merged = [hub.visible_message(m, remember=True) for m in merged]
+    merged = [m for m in merged if not m.get("deleted")]
+    merged.sort(key=lambda m: message_timestamp(m.get("ts")), reverse=True)
     connection.send_result(msg["id"], {"messages": merged[:limit]})
 
 
@@ -263,13 +516,16 @@ async def ws_media(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Photos/videos, files or links of one chat, newest first (v2.21.0)."""
-    module = _hub(hass).get(msg["module"])
+    hub = _hub(hass)
+    module = hub.get(msg["module"])
     result = await asyncio.wait_for(
         module.async_list_media(
             msg["chat_id"], msg["kind"], msg["limit"], msg.get("before")
         ),
         60,
     )
+    items = [hub.visible_message(m, remember=True) for m in result["items"]]
+    result["items"] = [m for m in items if not m.get("deleted")]
     connection.send_result(msg["id"], result)
 
 
@@ -336,7 +592,7 @@ async def ws_new_chat(
 def ws_subscribe(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Stream new messages, read receipts and module status."""
+    """Stream messenger messages, activity, read receipts and module status."""
 
     @callback
     def forward(event: dict[str, Any]) -> None:
@@ -346,6 +602,32 @@ def ws_subscribe(
         hass, SIGNAL_MESSENGER_EVENT, forward
     )
     connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/typing",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=255)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_typing(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Send an optional typing indicator without transmitting draft text."""
+    hub = _hub(hass)
+    module = hub.modules.get(msg["module"])
+    sent = False
+    if module is not None:
+        try:
+            sent = await hub.async_send_typing(module, msg["chat_id"])
+        except Exception as err:  # noqa: BLE001 - optional gateway request
+            _LOGGER.debug(
+                "Could not send %s typing indicator: %s", module.key, type(err).__name__
+            )
+    connection.send_result(msg["id"], {"sent": sent})
 
 
 def _scheduled(hass: HomeAssistant) -> ScheduledMessages:
@@ -480,13 +762,17 @@ async def ws_archive_search(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Search across all chats in the SQLite message archive (v2.43.0)."""
-    hits = await _hub(hass).archive.async_search(
+    hub = _hub(hass)
+    hits = await hub.archive.async_search(
         msg["query"],
         module=msg.get("module"),
         chat_id=msg.get("chat_id"),
         limit=msg["limit"],
     )
-    connection.send_result(msg["id"], {"messages": hits})
+    await hub.async_recheck_archive(hits)
+    connection.send_result(msg["id"], {"messages": [
+        m for m in hits if not hub.is_deleted(m["module"], m["chat_id"], m["id"])
+    ]})
 
 
 @websocket_api.websocket_command(
@@ -620,12 +906,18 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_chats,
         ws_messages,
         ws_send,
+        ws_react,
+        ws_edit,
+        ws_delete_for_all,
+        ws_reaction_details,
+        ws_poll_reactions,
         ws_search,
         ws_media,
         ws_mark_read,
         ws_qr,
         ws_new_chat,
         ws_subscribe,
+        ws_typing,
         ws_schedule,
         ws_scheduled,
         ws_schedule_update,

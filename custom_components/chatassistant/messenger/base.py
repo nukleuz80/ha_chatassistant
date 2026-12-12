@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from datetime import datetime
 import re
-from typing import Any
+from time import time
+from typing import Any, ClassVar, Literal
 
 STATUS_STARTING = "starting"
 STATUS_PAIRING = "pairing"
@@ -12,6 +15,56 @@ STATUS_CONNECTED = "connected"
 STATUS_UNAUTHORIZED = "unauthorized"
 STATUS_ERROR = "error"
 STATUS_STOPPED = "stopped"
+
+MessengerCapability = Literal[
+    "reactions",
+    "edit",
+    "delete_for_all",
+    "typing",
+    "presence",
+    "read_receipts",
+    "polls",
+    "location",
+    "forward",
+    "media_send",
+    "voice_send",
+]
+REACTION_EMOJIS = ("👍", "❤️", "😂", "😮", "😢", "🙏")
+
+
+def reaction_emoji(emoji: str) -> str:
+    """Use one key for both forms of the heart emoji."""
+    return "❤️" if emoji == "❤" else emoji
+
+
+@dataclass(slots=True)
+class ReactionState:
+    """Names, totals and the account's own reactions on one message."""
+
+    names: dict[str, list[str]] = field(default_factory=dict)
+    counts: dict[str, int] = field(default_factory=dict)
+    mine: list[str] = field(default_factory=list)
+
+    @classmethod
+    def from_actors(cls, actors: Iterable[tuple[str, str, bool]]) -> ReactionState:
+        """Build the full snapshot when individual reactions are available."""
+        state = cls()
+        for emoji, name, own in actors:
+            emoji = reaction_emoji(emoji)
+            state.counts[emoji] = state.counts.get(emoji, 0) + 1
+            if name and not own:
+                state.names.setdefault(emoji, []).append(name)
+            if own and emoji not in state.mine:
+                state.mine.append(emoji)
+        return state
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize the reaction fields of a messenger message."""
+        return {
+            "reactions": self.names,
+            "reaction_counts": self.counts,
+            "own_reactions": self.mine,
+        }
 
 
 # Shared media view of a chat (v2.21.0), like "Media, links and docs" in WhatsApp
@@ -23,6 +76,8 @@ _URL_RE = re.compile(r"https?://[^\s<>\"]+")
 
 def message_in_media_kind(message: dict[str, Any], kind: str) -> bool:
     """Whether a message belongs to the media, docs or links view."""
+    if message.get("deleted"):
+        return False
     media = message.get("media")
     if kind == "media":
         return media in ("photo", "video")
@@ -37,6 +92,172 @@ def message_in_media_kind(message: dict[str, Any], kind: str) -> bool:
 
 class MessengerError(Exception):
     """Raised when a messenger action fails."""
+
+
+class MessageEditNotAllowed(MessengerError):
+    """The message cannot be edited by this account."""
+
+
+class MessageDeleteNotAllowed(MessengerError):
+    """The message cannot be deleted for everyone by this account."""
+
+
+def message_window_open(deadline: int | None) -> bool:
+    """Check a messenger's action deadline, in Unix milliseconds."""
+    return deadline is None or time() * 1000 < deadline
+
+
+def deletion_id(module: str, message_id: int | str) -> str:
+    """Normalize WAHA IDs whose optional participant suffix varies by engine."""
+    mid = str(message_id)
+    return "_".join(mid.split("_", 3)[:3]) if module == "whatsapp" else mid
+
+
+def deletion_ids(module: str, message_id: int | str) -> tuple[str, str]:
+    """Include the WAHA target without a direction when the gateway omitted it."""
+    mid = deletion_id(module, message_id)
+    if module == "whatsapp" and mid.startswith(("true_", "false_")):
+        return mid, "_" + mid.partition("_")[2]
+    return mid, mid
+
+
+def telegram_channel(chat_id: str) -> bool:
+    """Recognize Telethon's marked IDs for channels and supergroups."""
+    return chat_id.removeprefix("-").isdigit() and int(chat_id) < -10**12
+
+
+def deleted_message(message: dict[str, Any]) -> dict[str, Any]:
+    """Keep only the metadata needed to position a deleted message."""
+    return {
+        **{
+            key: message[key]
+            for key in (
+                "module", "chat_id", "chat_name", "id", "ts", "out", "sender",
+                "read", "sort", "cursor", "anchor", "archived",
+            )
+            if key in message
+        },
+        "deleted": True,
+        "text": "",
+        "media": None,
+        "file": None,
+        "reply": None,
+    }
+
+
+@dataclass(frozen=True, slots=True)
+class MessengerPresence:
+    """A contact's availability, with a gateway-provided last-seen timestamp."""
+
+    online: bool
+    last_seen: str | None = None
+    online_until: datetime | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize the presence for the messenger card."""
+        return {"online": self.online, "last_seen": self.last_seen}
+
+
+@dataclass(slots=True)
+class MessageMedia:
+    """An attachment and the file details known to the module."""
+
+    kind: str | None
+    file: dict[str, Any] | None = None
+
+
+def single_message_media(
+    kind: str | None, file: dict[str, Any] | None
+) -> list[MessageMedia]:
+    """Convert a module's primary attachment into the message media list."""
+    return [MessageMedia(kind, file)] if kind is not None or file is not None else []
+
+
+@dataclass(slots=True, kw_only=True)
+class MessengerMessage:
+    """A message normalized by a messenger module before delivery to the card."""
+
+    module: str
+    chat_id: str
+    id: int | str | None
+    text: str
+    out: bool
+    sender: str = ""
+    ts: str | None = None
+    media: list[MessageMedia] = field(default_factory=list)
+    reply: dict[str, Any] | None = None
+    forwarded: bool | None = None
+    edited_at: str | None = None
+    edit_updated_at: str | None = None
+    edit_allowed: bool = False
+    edit_until: int | None = None
+    delete_allowed: bool = False
+    delete_until: int | None = None
+    deleted: bool | None = None
+    reactions: dict[str, list[str]] | None = None
+    reaction_state: ReactionState | None = None
+    reaction_allowed: bool | None = None
+    location: dict[str, float] | None = None
+    read: bool = False
+    sort: int = 0
+    cursor: int | str | None = None
+    anchor: int | str | None = None
+    link: dict[str, Any] | None = None
+    links: list[dict[str, Any]] | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize with the existing card keys and the primary attachment."""
+        message: dict[str, Any] = {
+            "module": self.module,
+            "chat_id": self.chat_id,
+            "id": self.id,
+            "text": self.text,
+            "out": self.out,
+        }
+        if self.id is None:
+            # Some gateways acknowledge a send before its message is available.
+            return message
+
+        primary = self.media[0] if self.media else None
+        message.update(
+            {
+                "ts": self.ts,
+                "sender": self.sender,
+                "media": primary.kind if primary else None,
+                "file": primary.file if primary else None,
+                "read": self.read,
+                "sort": self.sort,
+                "cursor": self.cursor,
+                "anchor": self.anchor,
+                "reply": self.reply,
+            }
+        )
+        if self.deleted:
+            return deleted_message(message)
+        if self.links is not None or self.link is not None:
+            # Telegram includes both keys even when there are no links.
+            message.update(
+                link=self.link, links=self.links if self.links is not None else []
+            )
+        optional = {
+            "forwarded": self.forwarded,
+            "edited_at": self.edited_at,
+            "edit_updated_at": self.edit_updated_at,
+            "edit_allowed": True if self.edit_allowed else None,
+            "edit_until": self.edit_until if self.edit_allowed else None,
+            "delete_allowed": True if self.delete_allowed else None,
+            "delete_until": self.delete_until if self.delete_allowed else None,
+            "deleted": self.deleted,
+            "reactions": self.reactions,
+            "reaction_allowed": self.reaction_allowed,
+            "location": self.location,
+        }
+        message.update(
+            {key: value for key, value in optional.items() if value is not None}
+        )
+        if self.reaction_state is not None:
+            message.update(self.reaction_state.to_dict())
+        return message
 
 
 @dataclass(slots=True)
@@ -69,8 +290,8 @@ def text_matches(text: str | None, query: str) -> bool:
 class MessengerModule(ABC):
     """A messenger account that ChatAssistant shows as a normal chat app.
 
-    Chats and messages are exchanged as plain dicts so the websocket layer and
-    the card do not depend on a messenger library:
+    Modules return plain dicts to existing callers. Message dicts come from
+    MessengerMessage.to_dict() so callers do not depend on a messenger library:
 
     chat:    {"module", "id", "name", "unread", "last_text", "last_ts",
               "kind" (user/group/channel/bot), "pinned", "muted"}
@@ -86,6 +307,7 @@ class MessengerModule(ABC):
 
     key: str
     name: str
+    capabilities: ClassVar[frozenset[MessengerCapability]] = frozenset()
 
     def __init__(self) -> None:
         """Initialize the module state."""
@@ -100,6 +322,7 @@ class MessengerModule(ABC):
             "status": self.status,
             "error": self.error,
             "new_chat": self.can_new_chat and self.status == STATUS_CONNECTED,
+            "capabilities": sorted(self.capabilities),
         }
 
     async def async_unread_count(self, chat_id: str) -> int | None:
@@ -144,6 +367,42 @@ class MessengerModule(ABC):
     ) -> dict[str, Any]:
         """Send a photo, video, voice message or file and return it."""
         raise MessengerError(f"{self.name} cannot send files")
+
+    async def async_react(
+        self, chat_id: str, message_id: str, emoji: str, *, remove: bool
+    ) -> None:
+        """Set or remove the account's reaction to a message."""
+        raise MessengerError
+
+    async def async_edit_message(
+        self, chat_id: str, message_id: str, text: str
+    ) -> None:
+        """Validate ownership and editability, then replace the account's text."""
+        raise MessageEditNotAllowed
+
+    async def async_delete_message(self, chat_id: str, message_id: str) -> None:
+        """Validate ownership and delete the message for everyone."""
+        raise MessageDeleteNotAllowed
+
+    async def async_missing_messages(self, chat_id: str, ids: list[str]) -> set[str]:
+        """Return archived IDs whose removal the gateway confirms."""
+        return set()
+
+    async def async_reaction_details(
+        self, chat_id: str, message_id: str, emoji: str | None
+    ) -> ReactionState:
+        """Fetch current totals or the reactors for a particular emoji."""
+        raise MessengerError
+
+    async def async_poll_reactions(
+        self, chat_id: str, message_ids: list[int]
+    ) -> dict[int, ReactionState]:
+        """Fetch current reactions on a batch of visible messages."""
+        raise MessengerError
+
+    async def async_send_typing(self, chat_id: str) -> None:
+        """Renew the account's typing indicator in this chat."""
+        raise MessengerError
 
     async def async_search(
         self, chat_id: str, query: str, limit: int
