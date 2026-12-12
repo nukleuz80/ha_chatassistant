@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta
 from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import voluptuous as vol
 
 from homeassistant.auth.models import User
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components import websocket_api
-from homeassistant.const import STATE_UNAVAILABLE
+from homeassistant.const import ATTR_LATITUDE, ATTR_LONGITUDE, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant, State, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import (
@@ -17,6 +19,7 @@ from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
 )
+from homeassistant.util import dt as dt_util
 
 from .const import CONF_XPLORA_ACCESS, DOMAIN
 
@@ -39,6 +42,7 @@ def async_setup_xplora_websocket(hass: HomeAssistant) -> None:
     """Register commands regardless of whether Xplora is installed."""
     websocket_api.async_register_command(hass, ws_threads)
     websocket_api.async_register_command(hass, ws_overview)
+    websocket_api.async_register_command(hass, ws_movement)
     websocket_api.async_register_command(hass, ws_enable)
     websocket_api.async_register_command(hass, ws_messages)
     websocket_api.async_register_command(hass, ws_send)
@@ -277,6 +281,128 @@ def ws_overview(
                     entity["last_update_time"] = timestamp
             fields["entities"].append(entity)
     connection.send_result(msg["id"], fields)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/xplora/movement",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Optional("day"): vol.Match(r"^\d{4}-\d{2}-\d{2}$"),
+    }
+)
+@websocket_api.async_response
+async def ws_movement(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Read one day's track from the selected account's Xplora history."""
+    registry = er.async_get(hass)
+    user = connection.user
+    entry = registry.async_get(msg["entity_id"])
+    if user is None or not _can_access(hass, user, entry, POLICY_READ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    state = _message_sensor(hass, entry)
+    if entry is None or not _is_message_entry(entry) or state is None:
+        connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
+        return
+    tracker = _watch_peer(registry, entry, "device_tracker", "tracker")
+    history = _watch_peer(registry, entry, "sensor", "location_history")
+    if tracker is None or tracker.disabled or history is None:
+        connection.send_error(msg["id"], "not_found", "xplora_movement_unavailable")
+        return
+    if not all(user.permissions.check_entity(peer.entity_id, POLICY_READ) for peer in (tracker, history)):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    account = hass.config_entries.async_get_entry(entry.config_entry_id)
+    coordinator = hass.data.get(_XPLORA, {}).get(entry.config_entry_id)
+    fetch_day = getattr(coordinator, "async_fetch_history_day", None)
+    if account is None or fetch_day is None:
+        connection.send_error(msg["id"], "not_found", "xplora_movement_unavailable")
+        return
+
+    try:
+        tz = ZoneInfo(account.data.get("timezone") or hass.config.time_zone)
+    except (ValueError, ZoneInfoNotFoundError):
+        tz = ZoneInfo(hass.config.time_zone)
+    today = datetime.now(tz).date()
+    watch_id = state.attributes["wuid"]
+    days = {
+        *(coordinator.cached_history_days(watch_id)),
+        *((today - timedelta(days=offset)).isoformat() for offset in range(3)),
+    }
+    today_key = today.isoformat()
+    day = msg.get("day", today_key)
+    if day not in days or day > today_key:
+        connection.send_error(msg["id"], "not_found", "xplora_movement_day_unavailable")
+        return
+
+    # Xplora is optional. Its provider errors apply only once its coordinator is loaded.
+    from custom_components.xplora_watch.pyxplora_api.exception_classes import (  # noqa: PLC0415
+        AuthError,
+        ConnectionError as XploraConnectionError,
+        RateLimitError,
+    )
+
+    try:
+        rows = await fetch_day(watch_id, day)
+    except (AuthError, RateLimitError, XploraConnectionError, TimeoutError, ValueError):
+        connection.send_error(msg["id"], "xplora_movement_failed", "xplora_movement_failed")
+        return
+    if (
+        not _can_access(hass, user, registry.async_get(entry.entity_id), POLICY_READ)
+        or registry.async_get(tracker.entity_id) != tracker
+        or registry.async_get(history.entity_id) != history
+        or not all(user.permissions.check_entity(peer.entity_id, POLICY_READ) for peer in (tracker, history))
+    ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+
+    points = []
+    for row in rows:
+        point = _map_point(row.get("lat"), row.get("lng"), row.get("tm"))
+        if point and "tm" in point:
+            points.append(point)
+    fix = None
+    if day == today_key:
+        position = hass.states.get(tracker.entity_id)
+        if position and position.state != STATE_UNAVAILABLE:
+            attrs = position.attributes
+            reported = attrs.get("last tracking")
+            if isinstance(reported, str):
+                timestamp = dt_util.parse_datetime(reported)
+                reported = timestamp.timestamp() * 1000 if timestamp else None
+            fix = _map_point(attrs.get(ATTR_LATITUDE), attrs.get(ATTR_LONGITUDE), reported)
+        if points and (fix is None or points[-1]["tm"] > fix.get("tm", 0)):
+            fix = points[-1]
+    connection.send_result(msg["id"], {
+        "day": day, "today": today_key, "timezone": tz.key,
+        "days": sorted((key for key in days if key <= today_key), reverse=True),
+        "points": points, "fix": fix,
+    })
+
+
+@callback
+def _watch_peer(
+    registry: er.EntityRegistry, entry: er.RegistryEntry, domain: str, role: str
+) -> er.RegistryEntry | None:
+    prefix, _, suffix = entry.unique_id.rpartition("_watch_message_")
+    entity_id = registry.async_get_entity_id(domain, _XPLORA, f"{prefix}_watch_{role}_{suffix}")
+    peer = registry.async_get(entity_id) if entity_id else None
+    if peer and entry.device_id and peer.device_id == entry.device_id and peer.config_entry_id == entry.config_entry_id:
+        return peer
+    return None
+
+
+def _map_point(lat: Any, lng: Any, tm: Any) -> dict[str, float] | None:
+    if (
+        type(lat) not in (int, float) or not -90 <= lat <= 90
+        or type(lng) not in (int, float) or not -180 <= lng <= 180
+    ):
+        return None
+    point = {"lat": lat, "lng": lng}
+    if type(tm) in (int, float) and 0 < tm < 4102444800000:
+        point["tm"] = tm * 1000 if tm < 10**12 else tm
+    return point
 
 
 @websocket_api.websocket_command(

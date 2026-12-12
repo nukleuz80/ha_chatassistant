@@ -344,8 +344,8 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             border-bottom: 1px solid var(--divider-color);
           }
           .watch-tabs button {
-            display: inline-flex; gap: .5rem; align-items: center; justify-content: center;
-            padding-inline: 1rem; border: 0; border-bottom: 2px solid transparent;
+            display: inline-flex; gap: .375rem; align-items: center; justify-content: center;
+            padding-inline: clamp(.45rem, 3vw, 1rem); border: 0; border-bottom: 2px solid transparent;
             border-radius: .5rem .5rem 0 0; background: transparent;
           }
           .watch-tabs [aria-selected=true] {
@@ -373,6 +373,16 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           .stats-grid span, .stats-grid small { color: var(--secondary-text-color); }
           .stats-grid meter { inline-size: 100%; block-size: .75rem; accent-color: var(--metric-color); }
           .other-heading { font-size: 1rem; margin-block: 1.125rem .625rem; }
+          .map-toolbar {
+            display: flex; flex-wrap: wrap; align-items: end; gap: .625rem;
+            margin-block: .875rem .625rem;
+          }
+          .map-toolbar label { min-inline-size: 0; }
+          .map-toolbar span { display: block; margin-block-end: .25rem; font-size: .875rem; }
+          .map-summary { color: var(--secondary-text-color); line-height: 1.5; margin-block: .5rem .75rem; }
+          .map-summary:empty { display: none; }
+          .map-body { overflow: hidden; border-radius: 1rem; }
+          .map-body ha-map { display: block; block-size: clamp(18rem, 52dvh, 39rem); }
           ol {
             display: flex;
             flex-direction: column;
@@ -442,6 +452,9 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           <button type="button" id="watch-stats-tab" role="tab" aria-controls="watch-stats">
             <ha-icon icon="mdi:chart-box-outline" aria-hidden="true"></ha-icon><span></span>
           </button>
+          <button type="button" id="watch-map-tab" role="tab" aria-controls="watch-map">
+            <ha-icon icon="mdi:map-outline" aria-hidden="true"></ha-icon><span></span>
+          </button>
         </div>
         <div id="watch-chat" role="tabpanel" aria-labelledby="watch-chat-tab">
         <p role="status"></p>
@@ -476,6 +489,14 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           <div class="stats-grid highlights"></div>
           <h3 class="other-heading"></h3>
           <div class="stats-grid other-entities"></div>
+        </div>
+        <div id="watch-map" role="tabpanel" aria-labelledby="watch-map-tab" hidden>
+          <div class="map-toolbar" hidden>
+            <label><span></span><select></select></label>
+          </div>
+          <p role="status"></p>
+          <p class="map-summary"></p>
+          <div class="map-body"></div>
         </div>`;
       this.watch = this.shadowRoot.querySelector('select');
       this.refreshButton = this.shadowRoot.querySelector('.refresh');
@@ -483,8 +504,19 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.tabs = this.shadowRoot.querySelector('.watch-tabs');
       this.chatTab = this.shadowRoot.getElementById('watch-chat-tab');
       this.statsTab = this.shadowRoot.getElementById('watch-stats-tab');
+      this.mapTab = this.shadowRoot.getElementById('watch-map-tab');
       this.chatPanel = this.shadowRoot.getElementById('watch-chat');
       this.statsPanel = this.shadowRoot.getElementById('watch-stats');
+      this.mapPanel = this.shadowRoot.getElementById('watch-map');
+      this.tabPanels = new Map([
+        ['chat', [this.chatTab, this.chatPanel]],
+        ['stats', [this.statsTab, this.statsPanel]],
+        ['map', [this.mapTab, this.mapPanel]],
+      ]);
+      this.mapDate = this.mapPanel.querySelector('select');
+      this.mapBody = this.mapPanel.querySelector('.map-body');
+      this.mapStatus = this.mapPanel.querySelector('[role=status]');
+      this.mapSummary = this.mapPanel.querySelector('.map-summary');
       this.status = this.chatPanel.querySelector('[role=status]');
       this.statsStatus = this.statsPanel.querySelector('[role=status]');
       this.activeTab = 'chat';
@@ -546,16 +578,21 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         this.render();
       });
       this.watch.addEventListener('change', () => this.controller.suggest(this.watch.value));
-      this.chatTab.addEventListener('click', () => this.showWatchTab('chat'));
-      this.statsTab.addEventListener('click', () => this.showWatchTab('stats'));
+      for (const [tab, [button]] of this.tabPanels) {
+        button.addEventListener('click', () => this.showWatchTab(tab));
+      }
+      this.mapDate.addEventListener('change', () => void this.loadMovement(this.mapDate.value));
       this.tabs.addEventListener('keydown', (event) => {
         const key = event.key;
         if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key) || this.statsTab.disabled) return;
         event.preventDefault();
-        const tab = key === 'Home' ? 'chat' : key === 'End' ? 'stats' :
-          this.activeTab === 'chat' ? 'stats' : 'chat';
+        const tabs = [...this.tabPanels.keys()];
+        const current = tabs.indexOf(this.activeTab);
+        const offset = key === 'ArrowLeft' ? -1 : 1;
+        const tab = key === 'Home' ? tabs[0] : key === 'End' ? tabs.at(-1) :
+          tabs[(current + offset + tabs.length) % tabs.length];
         this.showWatchTab(tab);
-        (tab === 'chat' ? this.chatTab : this.statsTab).focus();
+        this.tabPanels.get(tab)[0].focus();
       });
       this.addButton.addEventListener('click', async () => {
         const entityId = await this.controller.add();
@@ -565,6 +602,10 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         this.scheduleActivationCheck();
       });
       this.refreshButton.addEventListener('click', () => {
+        if (this.activeTab === 'map') {
+          void this.loadMovement(this.movement?.day);
+          return;
+        }
         if (this.activeTab === 'stats') {
           void this.loadOverview();
           return;
@@ -603,6 +644,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         this.renderedMessages = null;
         this.renderedMedia = null;
         this.overview = null;
+        this.clearMovement();
       }, 0);
     }
 
@@ -619,11 +661,12 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
     }
 
     /** Mount with the parent card's localized labels and authenticated connection. */
-    configure({ callWS, texts, locale, preferredEntityId, onAdd, phraseStore, formatEntity, autoOpenSingle = false }) {
+    configure({ callWS, texts, locale, preferredEntityId, onAdd, phraseStore, formatEntity, getHass, autoOpenSingle = false }) {
       this.texts = texts;
       this.onAdd = onAdd;
       this.phraseStore = phraseStore;
       this.formatEntity = formatEntity;
+      this.getHass = getHass;
       if (!this.times || locale !== this.locale) {
         this.locale = locale;
         this.times = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' });
@@ -635,6 +678,8 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.tabs.setAttribute('aria-label', texts.watch);
       this.chatTab.querySelector('span').textContent = texts.chatTab;
       this.statsTab.querySelector('span').textContent = texts.statsTab;
+      this.mapTab.querySelector('span').textContent = texts.mapTab;
+      this.mapPanel.querySelector('label span').textContent = texts.mapDay;
       this.statsPanel.querySelector('.other-heading').textContent = texts.otherEntities;
       this.history.setAttribute('aria-label', texts.history);
       this.input.setAttribute('aria-label', texts.draft);
@@ -843,16 +888,21 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.addButton.disabled = loading || !!activating || suggestion?.status === 'unavailable';
       const canShowStats = !!room && selected === suggested;
       this.statsTab.disabled = !canShowStats;
-      if (!canShowStats) this.activeTab = 'chat';
-      const statisticsOpen = this.activeTab === 'stats';
-      this.chatPanel.hidden = statisticsOpen;
-      this.statsPanel.hidden = !statisticsOpen;
-      this.chatTab.setAttribute('aria-selected', String(!statisticsOpen));
-      this.statsTab.setAttribute('aria-selected', String(statisticsOpen));
-      this.chatTab.tabIndex = statisticsOpen ? -1 : 0;
-      this.statsTab.tabIndex = statisticsOpen ? 0 : -1;
-      this.refreshButton.disabled = loading || !!activating || (statisticsOpen
-        ? !!this.overview?.loading : !!(room?.refreshing || room?.sending));
+      this.mapTab.disabled = !canShowStats;
+      if (!canShowStats) {
+        this.activeTab = 'chat';
+        if (this.movement) this.clearMovement();
+      }
+      for (const [tab, [button, panel]] of this.tabPanels) {
+        const active = this.activeTab === tab;
+        panel.hidden = !active;
+        button.setAttribute('aria-selected', String(active));
+        button.tabIndex = active ? 0 : -1;
+      }
+      const updating = {
+        chat: room?.refreshing || room?.sending, stats: this.overview?.loading, map: this.movement?.loading,
+      };
+      this.refreshButton.disabled = loading || !!activating || !!updating[this.activeTab];
       this.history.hidden = !room;
       this.form.hidden = !room || room.readOnly;
       if (this.recording && this.recording.entityId !== selected) this.stopRecording(true);
@@ -919,15 +969,88 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
     }
 
     showWatchTab(tab) {
-      if (tab === this.activeTab || (tab === 'stats' && this.statsTab.disabled)) return;
+      if (tab === this.activeTab || this.tabPanels.get(tab)[0].disabled) return;
       this.activeTab = tab;
-      if (tab === 'stats') {
+      if (tab !== 'chat') {
         this.stopRecording();
         for (const player of this.chatPanel.querySelectorAll('audio')) player.pause();
+      }
+      if (tab === 'stats') {
+        this.clearMovement();
         void this.loadOverview();
+      } else if (tab === 'map') {
+        void this.loadMovement();
       } else {
+        this.clearMovement();
         this.render();
       }
+    }
+
+    clearMovement() {
+      this.movement = null;
+      this.mapBody.replaceChildren();
+      this.mapSummary.textContent = '';
+      this.mapDate.closest('.map-toolbar').hidden = true;
+    }
+
+    async loadMovement(day) {
+      const { selected, suggested } = this.controller;
+      if (!selected || selected !== suggested) return;
+      const move = { day, loading: true };
+      this.movement = move;
+      const stale = () => this.movement !== move || this.controller.selected !== selected || this.activeTab !== 'map';
+      this.mapStatus.textContent = this.texts.loading;
+      this.mapBody.replaceChildren();
+      this.mapSummary.textContent = '';
+      this.render();
+      try {
+        const data = await this.controller.command('movement', {
+          entity_id: selected, ...(day ? { day } : {}),
+        });
+        if (stale()) return;
+        move.day = data.day;
+        this.renderMovementLabels(data);
+        if (!data.points.length && !data.fix) {
+          this.mapStatus.textContent = this.texts.mapEmpty;
+          return;
+        }
+        const { buildMovementMap } = await import('./xplora-map.js' + new URL(import.meta.url).search);
+        if (stale()) return;
+        const watch = this.controller.threads.find((thread) => thread.entity_id === selected);
+        const label = data.day === data.today ? this.texts.mapLatest : this.texts.mapLastOfDay;
+        const map = await buildMovementMap(data, this.getHass?.(), watch?.name || this.texts.mapTab, label);
+        if (stale()) return;
+        this.mapStatus.textContent = map ? '' : this.texts.mapUnavailable;
+        if (map) this.mapBody.replaceChildren(map);
+      } catch (error) {
+        if (stale()) return;
+        this.mapStatus.textContent = {
+          unauthorized: this.texts.mapDenied, not_found: this.texts.mapNoAccess,
+        }[error?.code] || this.texts.mapFailed;
+      } finally {
+        move.loading = false;
+        if (!stale()) this.render();
+      }
+    }
+
+    renderMovementLabels(data) {
+      const dates = new Intl.DateTimeFormat(this.locale, { dateStyle: 'medium', timeZone: 'UTC' });
+      this.mapDate.replaceChildren(...data.days.map((day) => {
+        const label = dates.format(new Date(day + 'T12:00:00Z'));
+        return new Option(day === data.today ? `${this.texts.mapToday} · ${label}` : label, day);
+      }));
+      this.mapDate.value = data.day;
+      this.mapDate.closest('.map-toolbar').hidden = false;
+      const details = [];
+      if (data.day === data.today && data.fix) {
+        const label = this.texts.mapLatest;
+        const times = new Intl.DateTimeFormat(this.locale, {
+          dateStyle: 'short', timeStyle: 'short', timeZone: data.timezone,
+        });
+        details.push(data.fix.tm ? `${label} · ${times.format(new Date(data.fix.tm))}` : label);
+      }
+      details.push(this.texts.mapPoints(this.numbers.format(data.points.length)));
+      this.mapSummary.textContent = details.join(' · ');
     }
 
     async loadOverview() {

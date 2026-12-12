@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.9-beta.4] - 2026-12-12
+
+- Add a Map tab for the selected Xplora watch with day selection, a recorded track and a pulsing marker for the last reported position.
+
+---
+
 ## [2.65.9-beta.3] - 2026-12-12
 
 - Add Chat and Statistics tabs under the Xplora watch selector.

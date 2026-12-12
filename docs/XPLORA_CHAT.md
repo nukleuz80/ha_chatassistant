@@ -2,7 +2,7 @@
 
 Im **Xplora-Tab** wählst du die Uhr aus. Ist das Modell in Home Assistant hinterlegt, steht es neben dem Namen der Uhr.
 
-Unter der Uhrauswahl wechselst du zwischen **Chat** und **Statistik**. Die
+Unter der Uhrauswahl wechselst du zwischen **Chat**, **Statistik** und **Map**. Die
 Statistik zeigt für die ausgewählte Uhr zuerst Akku, Ladestatus, Erreichbarkeit,
 heutige Schritte und den letzten Abruf, soweit diese Entitäten aktiviert sind.
 Darunter findest du alle weiteren aktiven Xplora-Entitäten dieser Uhr.
@@ -11,6 +11,20 @@ Die Werte stammen aus den aktuellen Home-Assistant-Zuständen. Beim Öffnen
 und über **Aktualisieren** liest ChatAssistant diese Zustände erneut.
 Es gelten die ChatAssistant-Freigabe der Uhr und die Home-Assistant-Leserechte
 der jeweiligen Entität.
+
+## Map
+
+**Map** zeichnet die aufgezeichneten Standortpunkte eines Tages als Linie auf
+der Home-Assistant-Karte. Der pulsierende Punkt in der heutigen Ansicht ist
+der zuletzt gemeldete Standort. Die Uhrzeit steht über der Karte. Frühere Tage
+zeigen einen statischen Endpunkt. Die Linie verbindet gemeldete Positionen in
+zeitlicher Reihenfolge.
+
+Wähle einen der letzten drei Tage oder einen bereits archivierten Tag.
+ChatAssistant ruft den Verlauf beim Öffnen, bei der Tagesauswahl und über
+**Aktualisieren** ab. Dafür braucht die Uhr einen aktiven Xplora-Tracker. Es
+gelten die ChatAssistant-Freigabe der Uhr sowie die Home-Assistant-Leserechte
+für Tracker und Standortverlauf.
 
 ## Kurztexte
 

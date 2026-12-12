@@ -2,9 +2,15 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from itertools import count
+import sys
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
+from zoneinfo import ZoneInfo
+
+import pytest
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -305,6 +311,7 @@ async def test_xplora_per_watch_sharing(
     hass_ws_client: Any,
     hass_read_only_user: Any,
     hass_read_only_access_token: str,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Grant and revoke one watch without revealing the other conversation."""
     assert await async_setup_component(hass, "http", {})
@@ -409,6 +416,49 @@ async def test_xplora_per_watch_sharing(
     battery_row = next(row for row in overview["entities"] if row["metric"] == "battery")
     assert battery_row["state"] == "72"
     assert battery_row["unit"] == "%"
+    shared_tracker = registry.async_get_or_create(
+        "device_tracker", "xplora_watch", "shared_watch_tracker_shared_account",
+        config_entry=xplora, device_id=shared.device_id,
+    )
+    registry.async_get_or_create(
+        "sensor", "xplora_watch", "shared_watch_location_history_shared_account",
+        config_entry=xplora, device_id=shared.device_id,
+        disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+    )
+    hass.states.async_set(
+        shared_tracker.entity_id, "not_home",
+        {"latitude": 13.0, "longitude": 23.0, "last tracking": "2026-03-01T10:00:00Z"},
+    )
+    fake_errors = SimpleNamespace(
+        AuthError=type("AuthError", (Exception,), {}),
+        ConnectionError=type("ConnectionError", (Exception,), {}),
+        RateLimitError=type("RateLimitError", (Exception,), {}),
+    )
+    monkeypatch.setitem(
+        sys.modules, "custom_components.xplora_watch.pyxplora_api.exception_classes", fake_errors
+    )
+    points = [
+        {"lat": 12.0, "lng": 22.0, "tm": 1_767_225_600_000, "addr": "private label"},
+        {"lat": 91.0, "lng": 22.0, "tm": 1_767_225_600_001},
+    ]
+    fetch_day = AsyncMock(return_value=points)
+    hass.data["xplora_watch"] = {
+        xplora.entry_id: SimpleNamespace(
+            async_fetch_history_day=fetch_day, cached_history_days=lambda _: ["2026-01-01"]
+        )
+    }
+    unauthorized = await command("movement", entity_id=private.entity_id)
+    assert unauthorized["error"]["code"] == "unauthorized"
+    fetch_day.assert_not_awaited()
+    overview = (await command("movement", entity_id=shared.entity_id, read_only=True))["result"]
+    today = datetime.now(ZoneInfo(hass.config.time_zone)).date().isoformat()
+    fetch_day.assert_awaited_once_with("shared", today)
+    assert overview["day"] == today
+    assert overview["points"] == [{"lat": 12, "lng": 22, "tm": 1_767_225_600_000}]
+    assert overview["fix"]["lat"] == 13
+    archived = (await command("movement", entity_id=shared.entity_id, day="2026-01-01"))["result"]
+    assert archived["day"] == "2026-01-01"
+    assert archived["fix"] is None
     media = AsyncMock()
     hass.data["xplora_watch_chat_actions"] = {
         "get_phrases": AsyncMock(return_value=["Test phrase"]),

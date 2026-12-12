@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.65.9-beta.3
+ * Version: 2.65.9-beta.4
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -10,7 +10,7 @@ const CA_ICON_URL = '/chatassistant_card/icon.svg';
 const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.65.9-beta.3';
+const CA_VERSION = '2.65.9-beta.4';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -14615,6 +14615,7 @@ class ChatAssistantCard extends HTMLElement {
         return this._hass.callWS(command);
       },
       preferredEntityId: safeGetStorage(storageKey, ''),
+      getHass: () => this._hass,
       formatEntity: (entityId, state) => {
         const hass = this._hass;
         const entity = hass?.states?.[entityId];
@@ -14680,6 +14681,17 @@ class ChatAssistantCard extends HTMLElement {
         voiceMessage: caT('Sprachnachricht'),
         chatTab: caT('Chat'),
         statsTab: caT('Statistik'),
+        mapTab: caT('Map'),
+        mapDay: caT('Tag auswählen'),
+        mapToday: caT('Heute'),
+        mapLatest: caT('Zuletzt gemeldeter Standort'),
+        mapLastOfDay: caT('Letzter Standort des Tages'),
+        mapPoints: (count) => caT('Standortpunkte: {0}', count),
+        mapEmpty: caT('Für diesen Tag liegen keine Standortdaten vor.'),
+        mapUnavailable: caT('Die Karte konnte nicht geladen werden.'),
+        mapDenied: caT('Für diese Uhr fehlen die Leserechte für den Standort.'),
+        mapNoAccess: caT('Für diese Uhr ist kein Standortverlauf verfügbar.'),
+        mapFailed: caT('Der Standortverlauf konnte nicht geladen werden.'),
         otherEntities: caT('Weitere Entitäten'),
         noEntities: caT('Für diese Uhr sind keine aktiven Entitäten verfügbar.'),
         statsFailed: caT('Die Uhrendaten konnten nicht geladen werden.'),
@@ -20780,6 +20792,16 @@ function caEnTexts() {
     'Wähle eine M4A-, MP4-, WebM- oder OGG-Datei bis 1,5 MB.': 'Choose an M4A, MP4, WebM, or OGG file up to 1.5 MB.',
     'Anhang erneut laden': 'Retry loading attachment',
     'Weitere Entitäten': 'More entities',
+    'Map': 'Map',
+    'Tag auswählen': 'Select day',
+    'Zuletzt gemeldeter Standort': 'Last reported location',
+    'Letzter Standort des Tages': 'Last location of the day',
+    'Standortpunkte: {0}': 'Location points: {0}',
+    'Für diesen Tag liegen keine Standortdaten vor.': 'No location data for this day.',
+    'Die Karte konnte nicht geladen werden.': 'Could not load the map.',
+    'Für diese Uhr fehlen die Leserechte für den Standort.': 'You do not have permission to read this watch’s location.',
+    'Für diese Uhr ist kein Standortverlauf verfügbar.': 'Location history is unavailable for this watch.',
+    'Der Standortverlauf konnte nicht geladen werden.': 'Could not load the location history.',
     'Für diese Uhr sind keine aktiven Entitäten verfügbar.': 'No active entities are available for this watch.',
     'Die Uhrendaten konnten nicht geladen werden.': 'Could not load watch data.',
     'Firmware': 'Firmware',

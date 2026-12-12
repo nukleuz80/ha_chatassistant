@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.9-beta.4] - 2026-12-12
+
+- Unterreiter „Map“ mit Tagesauswahl, aufgezeichneter Strecke und pulsierendem Marker für den zuletzt gemeldeten Standort.
+
+---
+
 ## [2.65.9-beta.3] - 2026-12-12
 
 - Unterreiter „Chat“ und „Statistik“ unter der Xplora-Uhrauswahl.
