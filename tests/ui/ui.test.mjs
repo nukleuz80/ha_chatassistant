@@ -517,6 +517,275 @@ for (const [source, target, mode, size] of [
   });
 }
 
+async function openMockCall(t, { variant = 'direkt', mode = 'video', environment = 'desktop' } = {}) {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.desktop);
+  await page.$eval(card, async (el, { variant, mode, environment }) => {
+    const engine = el._rt.engine;
+    const rtc = engine._webrtc;
+    rtc.setIceServers([]);
+    const mock = window.screenShareMock = {
+      displays: [], replacements: [], captures: [], remote: new Map(), rtc,
+    };
+    const audio = new AudioContext();
+    function videoTrack(color) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 320;
+      canvas.height = 180;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = color;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      return canvas.captureStream(10).getVideoTracks()[0];
+    }
+    navigator.mediaDevices.getUserMedia = async ({ audio: sound, video }) => new MediaStream([
+      ...(sound ? audio.createMediaStreamDestination().stream.getAudioTracks() : []),
+      ...(video ? [videoTrack('blue')] : []),
+    ]);
+    navigator.mediaDevices.getDisplayMedia = environment === 'ohne API' ? undefined : async (options) => {
+      mock.captures.push(options);
+      if (mock.waitForPicker) await new Promise((resolve) => { mock.finishPicker = resolve; });
+      const track = videoTrack('red');
+      mock.displays.push(track);
+      return new MediaStream([track]);
+    };
+    if (environment === 'HTTP') Object.defineProperty(window, 'isSecureContext', { value: false });
+    if (environment === 'Android' || environment === 'iPhone') {
+      Object.defineProperty(navigator, 'userAgent', { value: environment });
+    }
+    if (environment === 'iPad desktop') {
+      Object.defineProperty(navigator, 'userAgent', { value: 'Macintosh' });
+      Object.defineProperty(navigator, 'maxTouchPoints', { value: 5 });
+    }
+    const replaceTrack = RTCRtpSender.prototype.replaceTrack;
+    RTCRtpSender.prototype.replaceTrack = function(track) {
+      mock.replacements.push({ sender: this, track });
+      if (mock.rejectSender === this && mock.displays.includes(track)) {
+        return Promise.reject(new DOMException('Mock codec limit', 'InvalidModificationError'));
+      }
+      return replaceTrack.call(this, track);
+    };
+
+    const candidates = new Map();
+    rtc._onIceCandidate = (id, candidate) => {
+      const remote = mock.remote.get(id);
+      if (remote?.pc.remoteDescription) remote.pc.addIceCandidate(candidate);
+      else candidates.set(id, [...(candidates.get(id) || []), candidate]);
+    };
+    async function openRemote(id, callMode) {
+      const pc = new RTCPeerConnection({ iceServers: [] });
+      const remote = { pc, messages: [] };
+      mock.remote.set(id, remote);
+      pc.ondatachannel = ({ channel }) => {
+        remote.channel = channel;
+        channel.onmessage = ({ data }) => remote.messages.push(data);
+      };
+      pc.onicecandidate = ({ candidate }) => {
+        if (candidate) rtc.addIceCandidate(id, candidate.toJSON());
+      };
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: callMode === 'video' });
+      for (const track of stream.getTracks()) pc.addTrack(track, stream);
+      return remote;
+    }
+    async function setRemoteDescription(id, desc) {
+      const { pc } = mock.remote.get(id);
+      await pc.setRemoteDescription(desc);
+      const pending = candidates.get(id) || [];
+      candidates.delete(id);
+      for (const candidate of pending) await pc.addIceCandidate(candidate);
+    }
+    async function answer(peerId, callMode, offer) {
+      const id = engine._isConference ? peerId : 'p2p_default';
+      const { pc } = await openRemote(id, callMode);
+      await setRemoteDescription(id, offer);
+      await pc.setLocalDescription(await pc.createAnswer());
+      const event = {
+        event_type: 'call_answered', callee_id: peerId, accepted_mode: callMode,
+        sdp: pc.localDescription.toJSON(),
+      };
+      if (variant === 'Raum') engine._onRoomSignalingEvent(event);
+      else engine._onSignalingEvent(event);
+    }
+    engine._signaling.sendOffer = answer;
+    if (variant === 'eingehend') {
+      const id = 'p2p_default';
+      const remote = await openRemote(id, 'video');
+      remote.channel = remote.pc.createDataChannel('chatassistant-screen-share');
+      await remote.pc.setLocalDescription(await remote.pc.createOffer());
+      engine._signaling.sendAnswer = (_peerId, _mode, sdp) => setRemoteDescription(id, sdp);
+      engine._onSignalingEvent({
+        event_type: 'incoming_call', caller_id: 'ui_demo_workshop', caller_name: 'Demo-Werkstatt',
+        call_mode: 'video', sdp: remote.pc.localDescription.toJSON(),
+      });
+      await el._acceptCall(false);
+    } else if (variant === 'Raum') {
+      engine._roomClient = {
+        sendSignal(type, payload) {
+          if (type === 'OFFER') answer('room_partner', payload.call_mode, payload.sdp);
+        },
+        disconnect() {},
+      };
+      await el._startCall('room_partner', 'Raumpartner', mode);
+    } else if (variant === 'Hauskonferenz' || variant === 'Freunde-Gast') {
+      const peer = { peer_id: variant === 'Hauskonferenz' ? 'ui_demo_workshop' : 'guest_demo', peer_name: 'Demo-Station' };
+      engine._signaling.joinConference = async () => ({ peers: [peer] });
+      const callWS = engine._hass.callWS;
+      engine._hass.callWS = (message) => message.type === 'chatassistant/conference/join_friend'
+        ? Promise.resolve({ peers: [peer] }) : callWS(message);
+      mock.addGuest = () => engine._initiateConferenceMeshPeer('guest_late_demo', 'Demo-Gast');
+      await el._startConference('hauskonferenz', variant === 'Freunde-Gast'
+        ? { friend_id: 'friend_demo', name: 'Demo-Gastgeber' } : null);
+    } else {
+      await el._startCall('ui_demo_workshop', 'Demo-Werkstatt', mode);
+    }
+  }, { variant, mode, environment });
+  await page.waitForSelector(inCard('#btnHangup'), { visible: true });
+  await page.waitForFunction(() => {
+    const { rtc, remote } = window.screenShareMock;
+    return remote.size > 0 && [...rtc._peers.values()].every(({ pc }) => pc.connectionState === 'connected');
+  });
+  return page;
+}
+
+const shareButton = inCard('#btnScreenShare');
+const startSharing = (page) => page.waitForSelector(`${shareButton}[aria-label="Bildschirm teilen"]`, { visible: true });
+const sharing = (page) => page.waitForSelector(`${shareButton}[aria-label="Bildschirmfreigabe beenden"]`, { visible: true });
+
+test('Bildschirmfreigabe ersetzt Video, erhält Kamera-Stumm und stoppt alle Tracks', async (t) => {
+  const page = await openMockCall(t);
+  const button = await startSharing(page);
+  assert.ok(await button.evaluate((el) => el.offsetHeight >= 44 && el.offsetWidth >= 44));
+  await page.click(inCard('#btnCamera'));
+  await button.focus();
+  await page.keyboard.press('Enter');
+  await sharing(page);
+  await page.waitForFunction(() => window.screenShareMock.remote.get('p2p_default').messages.includes('screen'));
+  assert.deepEqual(await page.$eval(card, (el) => {
+    const { rtc, displays, replacements, captures } = window.screenShareMock;
+    return {
+      cameraMuted: !rtc._localStream.getVideoTracks()[0].enabled,
+      screenEnabled: displays[0].enabled,
+      replaced: replacements[0].track === displays[0],
+      preview: el.shadowRoot.getElementById('localVideo').srcObject === rtc.screenStream,
+      captureAudio: captures[0].audio,
+    };
+  }), { cameraMuted: true, screenEnabled: true, replaced: true, preview: true, captureAudio: false });
+  await page.evaluate(() => {
+    const [track] = window.screenShareMock.displays;
+    track.stop();
+    track.dispatchEvent(new Event('ended'));
+  });
+  await startSharing(page);
+  await page.waitForFunction(() => {
+    const { rtc, replacements, remote } = window.screenShareMock;
+    const camera = rtc._localStream.getVideoTracks()[0];
+    return replacements.at(-1).sender.track === camera && !camera.enabled
+      && remote.get('p2p_default').messages.at(-1) === 'camera';
+  });
+
+  await page.click(shareButton);
+  await sharing(page);
+  await page.evaluate(() => {
+    const mock = window.screenShareMock;
+    mock.callTracks = [...mock.rtc._localStream.getTracks(), ...mock.rtc.screenStream.getTracks()];
+  });
+  await page.$eval(card, (el) => el.remove());
+  const dockStop = await page.waitForSelector(inDock('#dockScreenShare[aria-label="Bildschirmfreigabe beenden"]'), { visible: true });
+  assert.ok(await dockStop.evaluate((el) => el.offsetHeight >= 44 && el.offsetWidth >= 44));
+  await page.click(inDock('#dockHangup'));
+  await page.waitForFunction(() => window.screenShareMock.callTracks.every((track) => track.readyState === 'ended'));
+});
+
+for (const environment of ['ohne API', 'HTTP', 'Android', 'iPhone', 'iPad desktop', 'Audioanruf']) {
+  test(`Bildschirmfreigabe bleibt verborgen / ${environment}`, async (t) => {
+    const page = await openMockCall(t, { environment, mode: environment === 'Audioanruf' ? 'audio' : 'video' });
+    assert.equal(await page.$(`${shareButton}:not([hidden])`), null);
+    assert.deepEqual(await page.evaluate(() => window.screenShareMock.captures), []);
+  });
+}
+
+for (const variant of ['Hauskonferenz', 'Raum', 'Freunde-Gast']) {
+  test(`Bildschirmfreigabe und Rückwechsel / ${variant}`, async (t) => {
+    const page = await openMockCall(t, { variant });
+    await startSharing(page);
+    await page.click(shareButton);
+    await sharing(page);
+    if (variant === 'Hauskonferenz') await page.evaluate(() => window.screenShareMock.addGuest());
+    await page.waitForFunction(() => {
+      const { remote } = window.screenShareMock;
+      return [...remote.values()].every(({ messages }) => messages.at(-1) === 'screen');
+    });
+    const remoteVideo = variant === 'Raum' ? '#remoteVideo' : '.conf-tile:not(.conf-local-tile) video';
+    await page.evaluate(() => window.screenShareMock.remote.values().next().value.channel.send('screen'));
+    const status = await page.waitForSelector(inCard('.ca-screen-share-status:not(:empty)'), { visible: true });
+    assert.match(await status.evaluate((el) => el.textContent), /teilt den Bildschirm$/);
+    assert.equal(await page.$eval(inCard(remoteVideo), (el) => getComputedStyle(el).objectFit), 'contain');
+    await page.evaluate(() => window.screenShareMock.remote.values().next().value.channel.send('camera'));
+    await page.waitForSelector(inCard('.ca-screen-share-status:not(:empty)'), { hidden: true });
+    await page.click(shareButton);
+    await startSharing(page);
+    await page.waitForFunction(() => {
+      const { rtc, remote, displays } = window.screenShareMock;
+      const camera = rtc._localStream.getVideoTracks()[0];
+      return displays[0].readyState === 'ended'
+        && [...rtc._peers.values()].every(({ videoSender }) => videoSender.track === camera)
+        && [...remote.values()].every(({ messages }) => messages.at(-1) === 'camera');
+    });
+  });
+}
+
+test('Bildschirmfreigabe ist bei einem eingehenden Videoanruf auf Mobilgeräten sichtbar', async (t) => {
+  const page = await openMockCall(t, { variant: 'eingehend', environment: 'Android' });
+  assert.equal(await page.$(`${shareButton}:not([hidden])`), null);
+  await page.waitForFunction(() => window.screenShareMock.remote.get('p2p_default').channel.readyState === 'open');
+  await page.evaluate(() => window.screenShareMock.remote.get('p2p_default').channel.send('screen'));
+  await page.waitForSelector(inCard('.ca-screen-share-status:not(:empty)'), { visible: true });
+  assert.equal(await page.$eval(inCard('#remoteVideo'), (el) => getComputedStyle(el).objectFit), 'contain');
+  assert.equal(await page.$eval(inCard('.audio-avatar'), (el) => getComputedStyle(el).display), 'none');
+  assert.equal(await page.$eval(card, (el) => {
+    let captured = false;
+    el._chat.captureSnapshot = () => { captured = true; };
+    el._captureAndSaveSnapshot(el.shadowRoot.getElementById('remoteVideo'));
+    return captured;
+  }), false);
+});
+
+test('Bildschirmfreigabe räumt einen verspäteten Browserdialog nach dem Auflegen auf', async (t) => {
+  const page = await openMockCall(t);
+  await page.evaluate(() => { window.screenShareMock.waitForPicker = true; });
+  await startSharing(page);
+  await page.click(shareButton);
+  await page.waitForSelector(`${shareButton}:disabled`, { visible: true });
+  await page.click(inCard('#btnHangup'));
+  await page.evaluate(() => window.screenShareMock.finishPicker());
+  await page.waitForFunction(() => window.screenShareMock.displays[0]?.readyState === 'ended');
+  assert.deepEqual(await page.evaluate(() => window.screenShareMock.replacements), []);
+});
+
+test('Bildschirmfreigabe setzt bei einem Senderfehler alle Konferenz-Sender zurück', async (t) => {
+  const page = await openMockCall(t, { variant: 'Hauskonferenz' });
+  await page.evaluate(() => window.screenShareMock.addGuest());
+  await page.waitForFunction(() => {
+    const peer = window.screenShareMock.rtc._peers.get('guest_late_demo');
+    return peer?.pc.connectionState === 'connected';
+  });
+  await page.evaluate(() => {
+    const mock = window.screenShareMock;
+    mock.rejectSender = mock.rtc._peers.get('guest_late_demo').videoSender;
+  });
+  await startSharing(page);
+  await page.click(shareButton);
+  await page.waitForSelector(inCard('.ca-toast'), { visible: true });
+  assert.match(await page.$eval(inCard('.ca-toast'), (el) => el.textContent), /Bildschirmfreigabe fehlgeschlagen/);
+  assert.ok(await page.evaluate(() => {
+    const { rtc, displays, replacements } = window.screenShareMock;
+    const camera = rtc._localStream.getVideoTracks()[0];
+    return displays[0].readyState === 'ended' && replacements.at(-1).track === camera
+      && [...rtc._peers.values()].every(({ videoSender }) => videoSender.track === camera);
+  }));
+});
+
 test('Discord sendet eine Mikrofonaufnahme als Audioanhang', async (t) => {
   const page = await openMessengerChat(t, 'discord');
   await page.evaluate(() => {

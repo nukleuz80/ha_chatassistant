@@ -2853,6 +2853,56 @@ class CaFaceFxEngine {
 
 // 3. WebRTCManager Module (Multi-Peer Mesh & P2P)
 // ==========================================
+const CA_SCREEN_SHARE_CHANNEL = 'chatassistant-screen-share';
+
+function caIsMobileDevice() {
+  const ua = navigator.userAgent || '';
+  return /Android|iPhone|iPad|iPod/i.test(ua)
+    || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
+}
+
+function caScreenShareButton(id, className) {
+  return `<button type="button" class="${className}" id="${id}" hidden><ha-icon icon="mdi:monitor-share"></ha-icon></button>`;
+}
+
+function caSyncScreenShareButton(button, rtc) {
+  if (!button) return;
+  const active = Boolean(rtc?.screenStream);
+  const pending = Boolean(rtc?.screenSharePending);
+  button.hidden = !(active || pending || rtc?.canShareScreen());
+  button.disabled = pending;
+  button.classList.toggle('on', active);
+  button.title = active ? caT('Bildschirmfreigabe beenden') : caT('Bildschirm teilen');
+  button.setAttribute('aria-label', button.title);
+  button.querySelector('ha-icon').setAttribute('icon', active ? 'mdi:monitor-off' : 'mdi:monitor-share');
+}
+
+function caSyncRemoteScreen(video, rtc, name) {
+  if (!video) return;
+  const sharing = rtc?.isRemoteScreen(video.srcObject);
+  video.classList.toggle('ca-shared-screen', Boolean(sharing));
+  const status = video.parentElement.querySelector('.ca-screen-share-status');
+  const text = sharing ? caT('{0} teilt den Bildschirm', name) : '';
+  if (status && status.textContent !== text) status.textContent = text;
+}
+
+const CA_SCREEN_SHARE_CSS = `
+  .ca-screen-share-status {
+    position: absolute;
+    z-index: 6;
+    max-width: calc(100% - 24px);
+    box-sizing: border-box;
+    padding: 4px 8px;
+    border-radius: var(--ca-r-sm);
+    background: var(--card-background-color, #202124);
+    color: var(--primary-text-color, #fff);
+    font-size: var(--ca-fs-xs);
+    overflow-wrap: anywhere;
+    pointer-events: none;
+  }
+  .ca-screen-share-status:empty { display: none; }
+`;
+
 class WebRTCManager {
   constructor(onRemoteStream, onIceCandidate, onRemoteStreamEnded = () => {}, iceServers = null) {
     this._onRemoteStream = onRemoteStream;
@@ -2862,6 +2912,9 @@ class WebRTCManager {
     this._localStream = null;
     this._rawVideoTrack = null;
     this._filteredVideoTrack = null;
+    this._screenShare = null;
+    this.onScreenShareChange = () => {};
+    this.onScreenShareError = () => {};
     this._onRawVideoChange = null;
     this._dspConfig = {};
     this._iceServers = iceServers || null;
@@ -3083,7 +3136,25 @@ class WebRTCManager {
     const peerInfo = { pc, peerName: peerName || peerId, stream: null };
     this._peers.set(peerId, peerInfo);
 
+    pc.ondatachannel = ({ channel }) => {
+      if (channel.label === CA_SCREEN_SHARE_CHANNEL) this._bindScreenShareChannel(peerInfo, channel);
+    };
+    pc.onsignalingstatechange = () => {
+      if (pc.signalingState !== 'stable' || this._peers.get(peerId) !== peerInfo) return;
+      this.onScreenShareChange();
+      // Include a conference peer that negotiated video during the share.
+      const share = this._screenShare;
+      if (share?.track && this._canShareWith(peerInfo)) {
+        this._syncPeerVideo(peerInfo).catch(() => {
+          if (this._screenShare === share && this._peers.get(peerId) === peerInfo) {
+            this.stopScreenShare().then(this.onScreenShareError, this.onScreenShareError);
+          }
+        });
+      }
+    };
+
     pc.ontrack = (event) => {
+      if (this._peers.get(peerId) !== peerInfo) return;
       // Without a stream id (some Safari/iOS offers) build our own stream
       // instead of dropping the track: the picture stayed missing (v2.11.43)
       let stream = event.streams && event.streams[0];
@@ -3146,7 +3217,8 @@ class WebRTCManager {
 
     if (this._localStream) {
       this._localStream.getTracks().forEach((track) => {
-        pc.addTrack(track, this._localStream);
+        const sender = pc.addTrack(track, this._localStream);
+        if (track.kind === 'video') peerInfo.videoSender = sender;
       });
     }
 
@@ -3175,7 +3247,12 @@ class WebRTCManager {
       peer.pc.addTransceiver('audio', { direction: 'recvonly' });
       if (this._callMode !== 'audio') peer.pc.addTransceiver('video', { direction: 'recvonly' });
     }
-    if (peer.offerer === undefined) peer.offerer = true;
+    if (peer.offerer === undefined) {
+      peer.offerer = true;
+      if (peer.pc.getTransceivers().some((t) => t.receiver.track.kind === 'video')) {
+        this._bindScreenShareChannel(peer, peer.pc.createDataChannel(CA_SCREEN_SHARE_CHANNEL));
+      }
+    }
     const offer = await peer.pc.createOffer();
     await peer.pc.setLocalDescription(offer);
     return { type: offer.type, sdp: offer.sdp };
@@ -3261,6 +3338,143 @@ class WebRTCManager {
     return settings.deviceId || '';
   }
 
+  _canShareWith(peer) {
+    return Boolean(peer.videoSender && peer.pc.signalingState !== 'closed' && peer.pc.getTransceivers().some((t) =>
+      t.sender === peer.videoSender && (t.currentDirection === 'sendrecv' || t.currentDirection === 'sendonly')
+    ));
+  }
+
+  canShareScreen() {
+    return window.isSecureContext && typeof navigator.mediaDevices?.getDisplayMedia === 'function'
+      && !caIsMobileDevice() && [...this._peers.values()].some((peer) => this._canShareWith(peer));
+  }
+
+  get screenSharePending() {
+    return Boolean(this._screenShare && !this._screenShare.track);
+  }
+
+  get screenStream() {
+    return this._screenShare?.stream || null;
+  }
+
+  get previewStream() {
+    return this.screenStream || this._localStream;
+  }
+
+  isRemoteScreen(stream) {
+    return Boolean(stream && [...this._peers.values()].some((peer) => peer.stream === stream && peer.remoteScreen));
+  }
+
+  _bindScreenShareChannel(peer, channel) {
+    if (peer.screenChannel) return;
+    peer.screenChannel = channel;
+    channel.onopen = () => {
+      if (peer.sendingScreen) this._sendScreenState(peer);
+    };
+    channel.onmessage = ({ data }) => {
+      if (data !== 'screen' && data !== 'camera') return;
+      const sharing = data === 'screen';
+      if (Boolean(peer.remoteScreen) === sharing) return;
+      peer.remoteScreen = sharing;
+      this.onScreenShareChange();
+    };
+    channel.onclose = () => {
+      if (!peer.remoteScreen) return;
+      peer.remoteScreen = false;
+      this.onScreenShareChange();
+    };
+  }
+
+  _sendScreenState(peer) {
+    if (peer.screenChannel?.readyState === 'open') {
+      try { peer.screenChannel.send(peer.sendingScreen ? 'screen' : 'camera'); } catch (_e) { /* Channel closed. */ }
+    }
+  }
+
+  _syncPeerVideo(peer) {
+    // Serialize camera/filter changes, sharing and restoration for this sender.
+    const update = (peer.videoUpdate || Promise.resolve()).catch(() => {}).then(async () => {
+      const sender = peer.videoSender;
+      if (!sender || peer.pc.signalingState === 'closed') return false;
+      const screen = this._screenShare?.track;
+      const sharing = screen?.readyState === 'live' && this._canShareWith(peer);
+      const camera = this._localStream?.getVideoTracks()[0] || null;
+      const track = sharing ? screen : camera;
+      try {
+        if (sender.track !== track) await sender.replaceTrack(track);
+      } finally {
+        const sendingScreen = Boolean(sharing && sender.track === this._screenShare?.track);
+        if (Boolean(peer.sendingScreen) !== sendingScreen) {
+          peer.sendingScreen = sendingScreen;
+          this._sendScreenState(peer);
+        }
+      }
+      return Boolean(peer.sendingScreen);
+    });
+    peer.videoUpdate = update;
+    return update;
+  }
+
+  async toggleScreenShare() {
+    if (this.screenSharePending) return;
+    if (this._screenShare) {
+      await this.stopScreenShare();
+      return;
+    }
+    if (!this.canShareScreen()) return;
+    const share = {};
+    this._screenShare = share;
+    try {
+      const capture = navigator.mediaDevices.getDisplayMedia({
+        video: { width: { max: 1920 }, height: { max: 1080 }, frameRate: { max: 30 } },
+        audio: false,
+      });
+      this.onScreenShareChange();
+      const stream = await capture;
+      if (this._screenShare !== share) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      share.stream = stream;
+      share.track = stream.getVideoTracks()[0];
+      if (!share.track || share.track.readyState !== 'live') throw new Error('No live display track');
+      share.track.onended = () => {
+        if (this._screenShare === share) this.stopScreenShare().catch(() => this.onScreenShareError());
+      };
+      const peers = [...this._peers.values()].filter((peer) => this._canShareWith(peer));
+      const results = await Promise.allSettled(peers.map((peer) => this._syncPeerVideo(peer)));
+      if (this._screenShare !== share) return;
+      const failed = results.some((result, index) => result.status === 'rejected' && this._canShareWith(peers[index]));
+      if (failed || !results.some((result) => result.value === true)) {
+        throw new Error('Could not replace the video track');
+      }
+      this.onScreenShareChange();
+    } catch (err) {
+      if (this._screenShare !== share) return;
+      await this.stopScreenShare();
+      if (err?.name !== 'NotAllowedError' && err?.name !== 'AbortError') throw err;
+    }
+  }
+
+  _discardScreenShare() {
+    const share = this._screenShare;
+    this._screenShare = null;
+    if (share?.track) share.track.onended = null;
+    share?.stream?.getTracks().forEach((track) => track.stop());
+  }
+
+  async stopScreenShare() {
+    const hadTrack = Boolean(this._screenShare?.track);
+    this._discardScreenShare();
+    this.onScreenShareChange();
+    if (!hadTrack) return;
+    const peers = [...this._peers.values()];
+    const results = await Promise.allSettled(peers.map((peer) => this._syncPeerVideo(peer)));
+    if (results.some((result, index) => result.status === 'rejected' && peers[index].pc.signalingState !== 'closed')) {
+      throw new Error('Could not restore the video track');
+    }
+  }
+
   /** Swap microphone or camera during a call without a new offer (v2.29.0). */
   async switchDevice(kind, deviceId, videoPick = null) {
     const stream = this._localStream;
@@ -3282,6 +3496,10 @@ class WebRTCManager {
       old.stop();
       fresh = (await navigator.mediaDevices.getUserMedia(constraints)).getTracks()[0];
     }
+    if (this._localStream !== stream) {
+      fresh.stop();
+      return false;
+    }
     if (old) fresh.enabled = old.enabled;
     if (!isAudio) {
       this._rawVideoTrack = fresh;
@@ -3290,12 +3508,21 @@ class WebRTCManager {
         if (this._onRawVideoChange) this._onRawVideoChange(fresh);
         return true;
       }
+      try {
+        await this._setCameraTrack(fresh);
+      } catch (err) {
+        if (this._rawVideoTrack === fresh) this._rawVideoTrack = old;
+        fresh.stop();
+        throw err;
+      }
+      old.stop();
+      return true;
     }
     for (const peer of this._peers.values()) {
       const sender = peer.pc.getSenders().find((x) => x.track && x.track.kind === fresh.kind);
       if (sender) await sender.replaceTrack(fresh);
     }
-    const streamOld = isAudio ? stream.getAudioTracks()[0] : stream.getVideoTracks()[0];
+    const streamOld = stream.getAudioTracks()[0];
     if (streamOld) {
       stream.removeTrack(streamOld);
       streamOld.stop();
@@ -3311,10 +3538,12 @@ class WebRTCManager {
     const stream = this._localStream;
     const active = this._filteredVideoTrack || this._rawVideoTrack;
     if (!stream || !active) return false;
-    for (const peer of this._peers.values()) {
-      const sender = peer.pc.getSenders().find((x) => x.track && x.track.kind === 'video');
-      if (sender) await sender.replaceTrack(active);
-    }
+    await this._setCameraTrack(active);
+    return true;
+  }
+
+  async _setCameraTrack(active) {
+    const stream = this._localStream;
     const current = stream.getVideoTracks()[0];
     if (current && current !== active) {
       stream.removeTrack(current);
@@ -3322,7 +3551,16 @@ class WebRTCManager {
     if (!stream.getVideoTracks().includes(active)) {
       stream.addTrack(active);
     }
-    return true;
+    try {
+      await Promise.all([...this._peers.values()].map((peer) => this._syncPeerVideo(peer)));
+    } catch (err) {
+      if (this._localStream === stream && current !== active && stream.getVideoTracks()[0] === active) {
+        stream.removeTrack(active);
+        if (current) stream.addTrack(current);
+        await Promise.allSettled([...this._peers.values()].map((peer) => this._syncPeerVideo(peer)));
+      }
+      throw err;
+    }
   }
 
   /**
@@ -3387,6 +3625,7 @@ class WebRTCManager {
   }
 
   close() {
+    this._discardScreenShare();
     if (this._rawVideoTrack) {
       try { this._rawVideoTrack.stop(); } catch (_e) {}
       this._rawVideoTrack = null;
@@ -6247,6 +6486,12 @@ class ChatAssistantDock extends HTMLElement {
           --mdc-icon-size: 18px;
         }
         .dock-btn:hover { background: rgba(255, 255, 255, 0.22); }
+        ${CA_SCREEN_SHARE_CSS}
+        .dock-video-wrap video#dockRemoteVideo.ca-shared-screen,
+        .dock-video-wrap video#dockLocalVideo.ca-shared-screen { object-fit: contain; }
+        .dock-video-wrap .ca-screen-share-status { top: 6px; left: 6px; }
+        #dockScreenShare { flex: 0 0 44px; height: 44px; }
+        #dockScreenShare.on { background: var(--ca-primary-fill); color: var(--ca-on-accent); }
         .dock-btn.off { background: rgba(239, 68, 68, 0.25); color: #fca5a5; }
         .dock-btn.accept { background: #10b981; color: #fff; }
         .dock-btn.hangup { background: #ef4444; color: #fff; }
@@ -6677,6 +6922,9 @@ class ChatAssistantDock extends HTMLElement {
     const st = this._rt && this._rt.state;
     if (!st) return null;
     if (!st._isConference) return st._remoteStream || null;
+    for (const { stream } of st._remoteStreams.values()) {
+      if (st._webrtc?.isRemoteScreen(stream)) return stream;
+    }
     for (const info of st._remoteStreams.values()) {
       if (info && info.stream) return info.stream;
     }
@@ -6734,8 +6982,11 @@ class ChatAssistantDock extends HTMLElement {
       remoteEl.muted = this._speakerMuted;
       remoteEl.play().catch(() => {});
     }
-    if (localEl && st._webrtc && st._webrtc._localStream) {
-      if (localEl.srcObject !== st._webrtc._localStream) localEl.srcObject = st._webrtc._localStream;
+    const remoteInfo = st._isConference && [...st._remoteStreams.values()].find(({ stream }) => stream === rStream);
+    caSyncRemoteScreen(remoteEl, st._webrtc, remoteInfo?.peerName || st._call?.peerName);
+    if (localEl && st._webrtc?.previewStream) {
+      if (localEl.srcObject !== st._webrtc.previewStream) localEl.srcObject = st._webrtc.previewStream;
+      localEl.classList.toggle('ca-shared-screen', Boolean(st._webrtc.screenStream));
       localEl.play().catch(() => {});
     }
     // The video element already plays the first remote stream: no extra audio for it
@@ -6988,7 +7239,8 @@ class ChatAssistantDock extends HTMLElement {
       this._renderRing(ringLayer, { st, eng, call, phoneCall, isPhone });
       return;
     }
-    const hasVideo = Boolean(call && (call.mode === 'video' || st._isConference) && call.state === 'connected');
+    const hasVideo = Boolean(call && call.state === 'connected'
+      && (call.mode === 'video' || st._isConference || st._webrtc?.isRemoteScreen(st._remoteStream)));
     const muted = isPhone ? Boolean(phoneCall && phoneCall.muted) : Boolean(st._isMuted);
     const hasSpeakerMute = hasVideo || (!ringing && !isPhone && call);
     const title = call
@@ -7003,6 +7255,7 @@ class ChatAssistantDock extends HTMLElement {
     const held = Boolean(isPhone && phoneCall && phoneCall.held);
     const browserPipOk = hasVideo && typeof document !== 'undefined' && document.pictureInPictureEnabled;
 
+    const shareHadFocus = this.shadowRoot.activeElement?.id === 'dockScreenShare';
     pip.className = `dock-pip corner-${this._corner}`;
     pip.innerHTML = `
       <div class="dock-head" title="${caT('Zum Verschieben ziehen')}">
@@ -7014,6 +7267,7 @@ class ChatAssistantDock extends HTMLElement {
         <div class="dock-video-wrap">
           <video id="dockRemoteVideo" autoplay playsinline></video>
           <video id="dockLocalVideo" autoplay playsinline muted></video>
+          <div class="ca-screen-share-status" role="status"></div>
         </div>` : ''}
       <div class="dock-actions">
         ${isDirectChat ? `
@@ -7028,6 +7282,7 @@ class ChatAssistantDock extends HTMLElement {
           <button type="button" class="dock-btn hangup" id="dockHangup" title="${caT('Ablehnen')}" aria-label="${caT('Ablehnen')}"><ha-icon icon="mdi:phone-hangup"></ha-icon></button>
         ` : `
           <button type="button" class="dock-btn ${muted ? 'off' : ''}" id="dockMute" title="${muted ? caT('Mikrofon einschalten') : caT('Stummschalten')}" aria-label="${caT('Stummschalten')}"><ha-icon icon="mdi:${muted ? 'microphone-off' : 'microphone'}"></ha-icon></button>
+          ${call?.state === 'connected' && (call.mode === 'video' || st._isConference) ? caScreenShareButton('dockScreenShare', 'dock-btn') : ''}
           ${isPhone && phoneCall.state === 'active' ? `<button type="button" class="dock-btn ${held ? 'off' : ''}" id="dockHold" title="${held ? caT('Gespräch fortsetzen') : caT('Halten')}" aria-label="${caT('Halten')}"><ha-icon icon="mdi:${held ? 'play' : 'pause'}"></ha-icon></button>` : ''}
           ${hasSpeakerMute ? `<button type="button" class="dock-btn ${this._speakerMuted ? 'off' : ''}" id="dockSpeaker" title="${this._speakerMuted ? caT('Ton einschalten') : caT('Ton stumm')}" aria-label="${caT('Ton')}"><ha-icon icon="mdi:${this._speakerMuted ? 'volume-off' : 'volume-high'}"></ha-icon></button>` : ''}
           ${browserPipOk ? `<button type="button" class="dock-btn" id="dockBrowserPip" title="${caT('Browser Picture-in-Picture')}" aria-label="${caT('Browser Picture-in-Picture')}"><ha-icon icon="mdi:picture-in-picture-bottom-right"></ha-icon></button>` : ''}
@@ -7040,6 +7295,9 @@ class ChatAssistantDock extends HTMLElement {
 
     this._wireDrag(pip);
     this._bindMedia();
+    const shareButton = pip.querySelector('#dockScreenShare');
+    caSyncScreenShareButton(shareButton, st._webrtc);
+    if (shareHadFocus && shareButton) shareButton.focus();
 
     const on = (id, fn) => { const el = pip.querySelector(`#${id}`); if (el) el.onclick = fn; };
     on('dockAcceptVideo', () => eng && eng._acceptCall(true));
@@ -7060,6 +7318,7 @@ class ChatAssistantDock extends HTMLElement {
       if (eng) eng._phoneToggleHold();
       this.sync();
     });
+    on('dockScreenShare', () => eng && eng._toggleScreenShare());
     on('dockSpeaker', () => {
       this._speakerMuted = !this._speakerMuted;
       this.sync();
@@ -7411,6 +7670,8 @@ class ChatAssistantCard extends HTMLElement {
     );
     this._webrtc.onRenegotiate = (peerId, desc) => this._sendRenegotiation(peerId, desc);
     this._webrtc.onPeerState = (peerId, state) => this._onPeerConnState(peerId, state);
+    this._webrtc.onScreenShareChange = () => this._renderScreenShareUi();
+    this._webrtc.onScreenShareError = () => caToast(this._uiRoot(), caT('Bildschirmfreigabe fehlgeschlagen.'), 'error');
     this._faceFx = new CaFaceFxEngine((state) => {
       this._faceFxLoading = state === 'loading';
       this._renderFaceFxUi();
@@ -8652,6 +8913,8 @@ class ChatAssistantCard extends HTMLElement {
   async _leaveConference() {
     this._audioSynth.stop();
     if (this._transcription) this._transcription.stop();
+    if (this._webrtc) this._webrtc.close();
+    if (this._faceFx) this._faceFx.stop();
 
     if (this._signaling) {
       try {
@@ -8659,8 +8922,6 @@ class ChatAssistantCard extends HTMLElement {
       } catch (e) {}
     }
 
-    if (this._webrtc) this._webrtc.close();
-    if (this._faceFx) this._faceFx.stop();
     // Chat threads belong to contacts and remain available after a call.
     this._faceEffect = 'none';
     this._isFaceFxOpen = false;
@@ -9304,6 +9565,8 @@ class ChatAssistantCard extends HTMLElement {
 
   _captureAndSaveSnapshot(videoElement, reason = 'auto') {
     if (!videoElement) return;
+    const stream = videoElement.srcObject;
+    if (stream && (stream === this._webrtc?.screenStream || this._webrtc?.isRemoteScreen(stream))) return;
     const snap = this._chat ? this._chat.captureSnapshot(videoElement) : null;
     if (!snap) return;
     this._currentCallSnapshot = snap;
@@ -9408,6 +9671,7 @@ class ChatAssistantCard extends HTMLElement {
     return `
                 <div class="conf-tile" id="tile-${this._escape(pid)}">
                   <video class="conf-video" id="video-${this._escape(pid)}" autoplay playsinline></video>
+                  <div class="ca-screen-share-status" role="status"></div>
                   <div class="conf-tile-badge"><ha-icon class="ca-i" icon="mdi:account"></ha-icon> ${this._escape(info.peerName || pid)}${caVersionChip(this._peerVersionCompat(pid))}<ha-icon class="ca-i ca-tile-mute" icon="mdi:microphone-off"${this._peerMutes.get(pid) ? '' : ' hidden'} title="${caT('Stumm')}"></ha-icon></div>
                   <div class="conf-tile-audio" data-pid="${this._escape(pid)}">
                     <button type="button" class="conf-tile-vol-btn" data-pid="${this._escape(pid)}" title="${localMuted ? caT('Für mich laut schalten') : caT('Für mich stummschalten')}" aria-label="${caT('Teilnehmer stummschalten')}"><ha-icon icon="mdi:${localMuted ? 'volume-off' : 'volume-high'}"></ha-icon></button>
@@ -9508,10 +9772,6 @@ class ChatAssistantCard extends HTMLElement {
     if (this._broadcastSync('_bindMediaElements')) return;
     this._applySink();
     if (this._isConference) {
-      const localVideo = this.shadowRoot.getElementById('localVideo');
-      if (localVideo && this._webrtc && this._webrtc._localStream) {
-        localVideo.srcObject = this._webrtc._localStream;
-      }
       this._remoteStreams.forEach((info, peerId) => {
         const videoEl = this.shadowRoot.getElementById(`video-${peerId}`);
         if (videoEl && info.stream && videoEl.srcObject !== info.stream) {
@@ -9520,11 +9780,11 @@ class ChatAssistantCard extends HTMLElement {
         this._bindConfTileAudio(peerId);
         if (videoEl && info.stream) this._ensurePlaying(videoEl);
       });
+      this._renderScreenShareUi();
       return;
     }
 
     const remoteVideo = this.shadowRoot.getElementById('remoteVideo');
-    const localVideo = this.shadowRoot.getElementById('localVideo');
 
     if (remoteVideo && this._remoteStream) {
       if (remoteVideo.srcObject !== this._remoteStream) remoteVideo.srcObject = this._remoteStream;
@@ -9539,9 +9799,7 @@ class ChatAssistantCard extends HTMLElement {
         };
       }
     }
-    if (localVideo && this._webrtc && this._webrtc._localStream) {
-      localVideo.srcObject = this._webrtc._localStream;
-    }
+    this._renderScreenShareUi();
   }
 
   // iOS (Safari and the Companion app) refuses autoplay with sound:
@@ -10099,8 +10357,8 @@ class ChatAssistantCard extends HTMLElement {
     }
     if (remember) caSetDevicePref(kind, deviceId, label);
     const localVideo = this.shadowRoot.getElementById('localVideo');
-    if (localVideo && this._webrtc._localStream) {
-      localVideo.srcObject = this._webrtc._localStream;
+    if (localVideo && this._webrtc.previewStream) {
+      localVideo.srcObject = this._webrtc.previewStream;
       localVideo.play().catch(() => {});
     }
     if (kind === 'audioinput') {
@@ -10150,7 +10408,7 @@ class ChatAssistantCard extends HTMLElement {
    */
   _canFlipCamera() {
     if (typeof this._camCount === 'number' && this._camCount > 0) return this._camCount > 1;
-    return /iPhone|iPad|Android/i.test(navigator.userAgent || '') || (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent || ''));
+    return caIsMobileDevice();
   }
 
   _flipBtnHtml() {
@@ -10169,8 +10427,8 @@ class ChatAssistantCard extends HTMLElement {
       const facing = await this._webrtc.flipCamera();
       if (!facing) return;
       const localVideo = this.shadowRoot.getElementById('localVideo');
-      if (localVideo && this._webrtc._localStream) {
-        localVideo.srcObject = this._webrtc._localStream;
+      if (localVideo && this._webrtc.previewStream) {
+        localVideo.srcObject = this._webrtc.previewStream;
         localVideo.play().catch(() => {});
       }
       if (localVideo) localVideo.classList.toggle('rear', facing === 'environment');
@@ -10540,6 +10798,32 @@ class ChatAssistantCard extends HTMLElement {
     if (this._broadcastSync('_renderVideoUi')) return;
     this._swapCallButton('btnCamera', this._cameraBtnHtml());
     this._refreshFlipBtn();
+  }
+
+  _toggleScreenShare() {
+    if (this._call?.state === 'connected' && this._webrtc) {
+      this._webrtc.toggleScreenShare().catch(this._webrtc.onScreenShareError);
+    }
+  }
+
+  _renderScreenShareUi() {
+    if (this._broadcastSync('_renderScreenShareUi')) return;
+    const root = this.shadowRoot;
+    const rtc = this._webrtc;
+    caSyncScreenShareButton(root.getElementById('btnScreenShare'), rtc);
+    const localVideo = root.getElementById('localVideo');
+    if (localVideo) {
+      const preview = rtc?.previewStream || null;
+      if (localVideo.srcObject !== preview) localVideo.srcObject = preview;
+      localVideo.classList.toggle('ca-shared-screen', Boolean(rtc?.screenStream));
+    }
+    if (this._isConference) {
+      for (const [peerId, info] of this._remoteStreams) {
+        caSyncRemoteScreen(root.getElementById(`video-${peerId}`), rtc, info.peerName);
+      }
+    } else {
+      caSyncRemoteScreen(root.getElementById('remoteVideo'), rtc, this._call?.peerName);
+    }
   }
 
   _faceFxBtnHtml() {
@@ -12852,6 +13136,14 @@ class ChatAssistantCard extends HTMLElement {
             z-index: 5;
           }
 
+          ${CA_SCREEN_SHARE_CSS}
+          #remoteVideo.ca-shared-screen, #localVideo.ca-shared-screen, .conf-video.ca-shared-screen {
+            object-fit: contain;
+          }
+          .stage > .ca-screen-share-status { top: 46px; right: 12px; }
+          .conf-tile > .ca-screen-share-status { top: 8px; right: 8px; }
+          .stage:has(#remoteVideo.ca-shared-screen) .audio-avatar { display: none; }
+
           .call-peer {
             position: absolute;
             top: 12px;
@@ -13041,6 +13333,8 @@ class ChatAssistantCard extends HTMLElement {
              instead of being cut off at the edges (v2.29.1) */
           .action-bar .circle-btn, .action-more .circle-btn { flex: 0 1 44px; min-width: 36px; height: auto; aspect-ratio: 1; }
           .action-bar .circle-btn[hidden], .action-more .circle-btn[hidden] { display: none; }
+          .action-bar #btnScreenShare { flex: 0 0 44px; min-height: 44px; }
+          .action-bar #btnScreenShare.on { background: var(--ca-primary-fill); color: var(--ca-on-accent); }
           .circle-btn.on { background: rgba(255, 255, 255, 0.3); }
           /* Second row above the bar (v2.30.0), may cover the picture */
           .action-more {
@@ -17924,6 +18218,7 @@ class ChatAssistantCard extends HTMLElement {
               ${this._muteBtnHtml()}
               ${this._cameraBtnHtml()}
               ${this._flipBtnHtml()}
+              ${caScreenShareButton('btnScreenShare', 'circle-btn')}
               ${this._config.door_entity ? `
                 <button class="circle-btn door-btn" id="btnDoorUnlock" title="${caT('Haustür öffnen')}" aria-label="${caT('Haustür öffnen')}"><ha-icon icon="mdi:lock-open-variant-outline"></ha-icon></button>
               ` : ''}
@@ -17940,6 +18235,7 @@ class ChatAssistantCard extends HTMLElement {
           <div class="stage">
             <div class="e2ee-tag"><ha-icon class="ca-i" icon="mdi:lock"></ha-icon> DTLS-SRTP E2EE ${this._call.is_room ? caT('(Raum-P2P)') : caT('(Lokal)')}</div>
             <div class="call-peer"><span class="call-peer-name">${this._escape(this._call.peerName || '')}</span>${caVersionChip(this._peerVersionCompat(this._call.peerId, this._call.is_room))}<span class="call-clock" id="callClock">${this._callClockText()}</span></div>
+            <div class="ca-screen-share-status" role="status"></div>
             ${this._call.mode !== 'video' ? `
               <div class="audio-avatar"><div class="audio-avatar-circle" style="background: ${caMsgAvatarColor(this._call.peerName || '')};">${this._escape(caMsgInitials(this._call.peerName))}</div></div>
             ` : ''}
@@ -17964,7 +18260,7 @@ class ChatAssistantCard extends HTMLElement {
             </div>
             <div class="action-bar">
               ${this._muteBtnHtml()}
-              ${this._call.mode === 'video' ? `${this._cameraBtnHtml()}${this._flipBtnHtml()}` : ''}
+              ${this._call.mode === 'video' ? `${this._cameraBtnHtml()}${this._flipBtnHtml()}${caScreenShareButton('btnScreenShare', 'circle-btn')}` : ''}
               ${this._config.door_entity ? `
                 <button class="circle-btn door-btn" id="btnDoorUnlock" title="${caT('Haustür öffnen')}" aria-label="${caT('Haustür öffnen')}"><ha-icon icon="mdi:lock-open-variant-outline"></ha-icon></button>
               ` : ''}
@@ -17996,6 +18292,8 @@ class ChatAssistantCard extends HTMLElement {
       if (flipBtn) flipBtn.onclick = () => this._flipCamera();
       const camBtn = this.shadowRoot.getElementById('btnCamera');
       if (camBtn) camBtn.onclick = () => this._toggleVideo();
+      const shareBtn = this.shadowRoot.getElementById('btnScreenShare');
+      if (shareBtn) shareBtn.onclick = () => this._toggleScreenShare();
       const faceFxBtn = this.shadowRoot.getElementById('btnFaceFx');
       if (faceFxBtn) faceFxBtn.onclick = () => this._toggleFaceFxTray();
       this._bindFaceFxTray();
@@ -22817,6 +23115,10 @@ function caEnTexts() {
     'Mikrofon stummschalten (M)': 'Mute microphone (M)',
     'Kamera ist aus – einschalten': 'Camera is off – turn on',
     'Kamera ausschalten': 'Turn camera off',
+    'Bildschirm teilen': 'Share screen',
+    'Bildschirmfreigabe beenden': 'Stop sharing screen',
+    'Bildschirmfreigabe fehlgeschlagen.': 'Screen sharing failed.',
+    '{0} teilt den Bildschirm': '{0} is sharing their screen',
     'Du bist stumm': 'You are muted',
     'Gegenüber': 'Other side',
     '{0} ist stumm': '{0} is muted',
