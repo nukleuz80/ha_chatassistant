@@ -171,7 +171,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P2 – Bug** | **Device menu behind button bar** | During calls the mic/camera/speaker menu sat behind the “More” row (fixed height, z-index 8 < 10); now above the top visible bar. Reported 12/06. | 12/06 | 12/06 | ✅ Done `v2.61.2` |
 | **P3 – Bug** | **Rename button oval** | Check button next to the device name was oval (generic button rule: min-height 40px + padding); now 36×36, field same height. Reported 12/06. | 12/06 | 12/06 | ✅ Done `v2.61.3` |
 | **P3 – Feature** | **Protocol → Brainstorm automatic** | Create suggestions in the background after each saved conversation and push “3 tasks found”; nothing is added before confirming. | 12/06 | – | 🟡 Planned |
-| **P3 – Feature** | **Keep live during a call** | While a call is transcribed, show detected tasks/shopping items as chips; one tap sends them to Brainstorm. | 12/06 | – | 🟡 Planned |
+| **P3 – Feature** | **Keep live during a call** | While a call is transcribed, show detected tasks/shopping items as chips; one tap sends them to Brainstorm. | 12/06 | – | ❌ Dropped (12/13, Jan) |
 | **P3 – Feature** | **Weekly review from protocols** | Weekly AI summary of all conversations with open points, checked against Brainstorm (done, missing). | 12/06 | – | 🟡 Planned |
 
 ---
