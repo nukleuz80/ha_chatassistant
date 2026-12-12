@@ -774,6 +774,15 @@
     "messenger_edit_failed": {
       "message": "Die Nachricht konnte nicht bearbeitet werden."
     },
+    "messenger_forward_unavailable": {
+      "message": "Weiterleiten ist für diese Quelle oder dieses Ziel gerade nicht verfügbar."
+    },
+    "messenger_forward_not_allowed": {
+      "message": "Diese Nachricht ist nicht verfügbar, geschützt oder wird beim Weiterleiten nicht unterstützt."
+    },
+    "messenger_forward_failed": {
+      "message": "Die Nachricht konnte nicht weitergeleitet werden."
+    },
     "messenger_reactions_unavailable": {
       "message": "In diesem Chat sind Messenger-Reaktionen nicht verfügbar."
     },

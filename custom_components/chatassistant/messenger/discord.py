@@ -39,6 +39,7 @@ from .base import (
     STATUS_UNAUTHORIZED,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
+    MessageForwardNotAllowed,
     MessengerError,
     MessengerMessage,
     MessengerModule,
@@ -130,6 +131,22 @@ def _media_kind(message: dict[str, Any]) -> str | None:
     if message.get("sticker_items"):
         return "sticker"
     return None
+
+
+def _is_forwarded(message: dict[str, Any]) -> bool:
+    reference = message.get("message_reference")
+    return isinstance(reference, dict) and reference.get("type") == 1
+
+
+def _message_content(message: dict[str, Any]) -> dict[str, Any]:
+    """Use a forward's snapshot for its body and attachment."""
+    snapshots = message.get("message_snapshots")
+    if _is_forwarded(message) and isinstance(snapshots, list) and snapshots:
+        snapshot = snapshots[0]
+        body = snapshot.get("message") if isinstance(snapshot, dict) else None
+        if isinstance(body, dict):
+            return body
+    return message
 
 
 def _display_name(message: dict[str, Any]) -> str:
@@ -260,8 +277,8 @@ class DiscordModule(MessengerModule):
     name = "Discord"
     # Discord sends the card's recordings as audio attachments.
     capabilities = frozenset(
-        {"delete_for_all", "edit", "media_send", "presence", "reactions", "typing",
-         "voice_send"}
+        {"delete_for_all", "edit", "forward", "media_send", "presence", "reactions",
+         "typing", "voice_send"}
     )
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, session: dict[str, Any]) -> None:
@@ -652,6 +669,7 @@ class DiscordModule(MessengerModule):
     def _preview(self, message: dict[str, Any] | None) -> str:
         if not message:
             return ""
+        message = _message_content(message)
         kind = _media_kind(message)
         text = _text_of(message)
         if kind:
@@ -682,10 +700,11 @@ class DiscordModule(MessengerModule):
         mid = str(message.get("id") or "0")
         author = message.get("author") or {}
         out = str(author.get("id") or "") == self.bot_id
-        kind = _media_kind(message)
+        content = _message_content(message)
+        kind = _media_kind(content)
         file_info = None
-        if kind not in (None, "photo", "sticker"):
-            att = (message.get("attachments") or [{}])[0]
+        if kind not in (None, "sticker"):
+            att = (content.get("attachments") or [{}])[0]
             file_info = {
                 "name": str(att.get("filename") or ""),
                 "size": int(att.get("size") or 0),
@@ -697,11 +716,11 @@ class DiscordModule(MessengerModule):
             reply = {"id": str(ref.get("id") or ""), "text": self._preview(ref), "sender": _display_name(ref)}
         sort = int(mid) if mid.isdigit() else 0
         if kind == "sticker":
-            text = f"🙂 {_text_of(message)}".strip()
+            text = f"🙂 {_text_of(content)}".strip()
         elif kind:
-            text = str(message.get("content") or "")
+            text = str(content.get("content") or "")
         else:
-            text = _text_of(message)
+            text = _text_of(content)
         return MessengerMessage(
             module=KEY,
             chat_id=cid,
@@ -711,6 +730,7 @@ class DiscordModule(MessengerModule):
             out=out,
             sender="" if out else _display_name(message),
             media=single_message_media(kind if kind != "sticker" else None, file_info),
+            forwarded=_is_forwarded(message) or None,
             edited_at=message.get("edited_timestamp"),
             delete_allowed=bool(
                 self.bot_id and out and message.get("type", 0) in (0, 19, 20, 23)
@@ -926,6 +946,46 @@ class DiscordModule(MessengerModule):
         await self._client.request("DELETE", path)
         self._on_delete(chat_id, message_id, original)
 
+    def _check_forward_id(self, chat_id: str, message_id: str) -> None:
+        self._require_connected()
+        self._require_channel(chat_id)
+        if not SNOWFLAKE_RE.fullmatch(message_id) or self._hub.is_deleted(
+            KEY, chat_id, message_id
+        ):
+            raise MessageForwardNotAllowed
+
+    async def async_forward_message(
+        self, chat_id: str, message_id: str, target_chat_id: str
+    ) -> dict[str, Any]:
+        """Create a Discord forward reference without generating mentions."""
+        self._check_forward_id(chat_id, message_id)
+        self._require_channel(target_chat_id)
+        return await self._post(target_chat_id, {
+            "message_reference": {
+                "type": 1, "message_id": message_id, "channel_id": chat_id,
+            },
+            "allowed_mentions": {"parse": []},
+        })
+
+    async def async_get_forward_source(
+        self, chat_id: str, message_id: str
+    ) -> MessengerMessage:
+        """Load the original or its forward snapshot from its source channel."""
+        self._check_forward_id(chat_id, message_id)
+        original = await self._client.request(
+            "GET", f"/channels/{chat_id}/messages/{message_id}"
+        )
+        if (
+            not isinstance(original, dict) or str(original.get("id")) != message_id
+            or str(original.get("channel_id")) != chat_id
+        ):
+            raise MessageForwardNotAllowed
+        content = _message_content(original)
+        attachments = content.get("attachments") or []
+        if len(attachments) > 1 or content.get("sticker_items") or content.get("poll"):
+            raise MessageForwardNotAllowed
+        return self._message(self._remember(original), chat_id)
+
     async def async_missing_messages(self, chat_id: str, ids: list[str]) -> set[str]:
         """Check for deleted messages after a missed gateway update."""
         self._require_connected()
@@ -1010,7 +1070,7 @@ class DiscordModule(MessengerModule):
         if message is None:
             message = await self._client.request("GET", f"/channels/{chat_id}/messages/{message_id}")
             self._remember(message)
-        attachments = (message or {}).get("attachments") or []
+        attachments = _message_content(message or {}).get("attachments") or []
         if str((message or {}).get("channel_id")) != chat_id:
             raise MessengerError("No attachment")
         if not attachments:

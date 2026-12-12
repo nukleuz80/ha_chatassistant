@@ -14,6 +14,7 @@ const reactionPollEnabled = params.has('reaction_poll');
 const activityEnabled = params.has('activity');
 const editsEnabled = params.has('edits');
 const deletionsEnabled = params.has('deletions');
+const forwardsEnabled = params.has('forwards');
 if (reactionsEnabled) {
   messengers.push({ key: 'whatsapp', name: 'WhatsApp', status: 'connected', capabilities: ['reactions'] });
 }
@@ -31,11 +32,16 @@ if (editsEnabled) {
 if (deletionsEnabled) {
   messengers.find(({ key }) => key === 'telegram').capabilities = ['delete_for_all'];
 }
+if (forwardsEnabled) {
+  messengers.find(({ key }) => key === 'telegram').capabilities = ['forward', 'media_send'];
+  messengers.push({ key: 'signal', name: 'Signal', status: 'connected', capabilities: ['media_send'] });
+}
 const reactionCommands = [];
 const reactionPolls = [];
 const typingCommands = [];
 const editCommands = [];
 const deleteCommands = [];
+const forwardCommands = [];
 const searchQueries = [];
 const editMessages = [
   { id: 'foreign', text: 'Fremder Text', out: false },
@@ -240,14 +246,21 @@ async function callWS(message) {
     case 'chatassistant/messenger/modules':
       return messengers;
     case 'chatassistant/messenger/chats':
-      return { chats: messengers.map(({ key, name }) => ({
+      return { chats: [...messengers.map(({ key, name }) => ({
         module: key, id: 'demo-chat', name, kind: 'user', unread: 0,
         ...(deletionsEnabled ? { last_message_id: 'own', last_text: 'Eigener Entwurf' } : {}),
         ...(activityEnabled && key === 'telegram' ? {
           last_text: 'Demo-Vorschau', presence: { online: true },
         } : {}),
-      })) };
+      })), ...(forwardsEnabled ? [{
+        module: 'telegram', id: 'destination', name: 'Ausflugsgruppe', kind: 'group', unread: 0,
+      }] : [])] };
     case 'chatassistant/messenger/messages':
+      if (forwardsEnabled) return { messages: [{
+        id: 'incoming-forward', module: message.module, chat_id: message.chat_id,
+        text: 'Datum für den Ausflug', ts: '2026-01-15T09:30:00Z', out: false,
+        forwarded: message.module === 'telegram',
+      }] };
       if (deletionsEnabled) return { messages: deletionMessages.map((item) => ({ ...item, module: message.module })) };
       if (editsEnabled) return { messages: editMessages.map((item) => ({ ...item, module: message.module })) };
       if (reactionPollEnabled && message.module === 'telegram') {
@@ -275,6 +288,9 @@ async function callWS(message) {
     case 'chatassistant/messenger/delete_for_all':
       deleteCommands.push(message);
       emitDelete(message.message_id);
+      return {};
+    case 'chatassistant/messenger/forward':
+      forwardCommands.push(message);
       return {};
     case 'chatassistant/messenger/edit':
       editCommands.push(message);
@@ -403,6 +419,7 @@ window.uiMock = {
   editCommands,
   emitEdit,
   deleteCommands,
+  forwardCommands,
   emitDelete,
   searchQueries,
   emitActivity(event) {

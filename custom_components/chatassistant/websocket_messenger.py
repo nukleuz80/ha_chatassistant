@@ -5,6 +5,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 import functools
 import logging
+import re
 from typing import Any
 
 import voluptuous as vol
@@ -16,7 +17,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .archive import message_timestamp
-from .const import DOMAIN, SIGNAL_MESSENGER_EVENT
+from .const import DOMAIN, MESSENGER_UPLOAD_MAX_BYTES, SIGNAL_MESSENGER_EVENT
 from .error_text import async_error_text
 from .messenger import MessengerHub
 from .messenger.base import (
@@ -25,9 +26,12 @@ from .messenger.base import (
     STATUS_CONNECTED,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
+    MessageForwardNotAllowed,
     MessengerError,
     MessengerModule,
+    OutgoingMedia,
     deletion_id,
+    media_kind_for_mime,
 )
 from .mute_store import MUTE_KIND_CHATS
 from .read_aloud import (
@@ -391,6 +395,114 @@ async def ws_delete_for_all(
         raise HomeAssistantError(
             translation_domain=DOMAIN, translation_key="messenger_delete_failed"
         ) from err
+    connection.send_result(msg["id"])
+
+
+async def _send_forward_copy(
+    hub: MessengerHub,
+    source: MessengerModule,
+    target: MessengerModule,
+    chat_id: str,
+    message_id: str,
+    target_chat_id: str,
+) -> dict[str, Any]:
+    """Fetch the original and send its text or attachment through the usual adapter."""
+    original = await source.async_get_forward_source(chat_id, message_id)
+    if original.deleted or hub.is_deleted(source.key, chat_id, message_id):
+        raise MessageForwardNotAllowed
+    if not original.media:
+        if not original.text.strip():
+            raise MessageForwardNotAllowed
+        return await target.async_send_text(target_chat_id, original.text)
+
+    attachment = original.media[0]
+    file = attachment.file or {}
+    if (
+        "media_send" not in target.capabilities
+        or (file.get("size") or 0) > MESSENGER_UPLOAD_MAX_BYTES
+    ):
+        raise MessageForwardNotAllowed
+    data, mime = await source.async_get_media(chat_id, message_id)
+    if (
+        not data or len(data) > MESSENGER_UPLOAD_MAX_BYTES
+        or hub.is_deleted(source.key, chat_id, message_id)
+    ):
+        raise MessageForwardNotAllowed
+    mime = mime.partition(";")[0].strip().lower()
+    if not re.fullmatch(r"[a-z]+/[a-z0-9.+-]{1,100}", mime):
+        mime = "application/octet-stream"
+    filename = re.sub(r"[^\w.() -]", "_", str(file.get("name") or ""))[:100].strip(" .")
+    if not filename:
+        filename = f"file.{mime.split('/')[1].split('+')[0]}"
+    kind = media_kind_for_mime(mime)
+    if attachment.kind == "voice" and "voice_send" in target.capabilities:
+        kind = "voice"
+    return await target.async_send_media(
+        target_chat_id, OutgoingMedia(data, filename, mime, kind), original.text
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/forward",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("message_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("target_module"): str,
+        vol.Required("target_chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("mode"): vol.In(("native", "copy")),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_forward(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Forward one original to the chosen chat using the confirmed mode."""
+    hub = _hub(hass)
+    source = hub.modules.get(msg["module"])
+    target = hub.modules.get(msg["target_module"])
+    chat_id, message_id = msg["chat_id"], msg["message_id"]
+    target_chat_id = msg["target_chat_id"]
+    if (
+        source is None or source.status != STATUS_CONNECTED
+        or target is None or target.status != STATUS_CONNECTED
+        or chat_id.startswith("import_") or target_chat_id.startswith("import_")
+    ):
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_forward_unavailable"
+        )
+    native = source is target and "forward" in source.capabilities
+    if msg["mode"] != ("native" if native else "copy"):
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_forward_unavailable"
+        )
+    try:
+        if hub.is_deleted(source.key, chat_id, message_id):
+            raise MessageForwardNotAllowed
+        if native:
+            sent = await asyncio.wait_for(
+                source.async_forward_message(chat_id, message_id, target_chat_id), 30
+            )
+        else:
+            sent = await asyncio.wait_for(
+                _send_forward_copy(
+                    hub, source, target, chat_id, message_id, target_chat_id
+                ),
+                180,
+            )
+    except MessageForwardNotAllowed as err:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_forward_not_allowed"
+        ) from err
+    except Exception as err:  # gateway responses may contain chat data
+        _LOGGER.debug("Forwarding failed for %s (%s)", source.key, type(err).__name__)
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_forward_failed"
+        ) from err
+    if sent and sent.get("id") is not None:
+        hub.emit({"type": "sent", "module": target.key, "message": sent})
     connection.send_result(msg["id"])
 
 
@@ -909,6 +1021,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_react,
         ws_edit,
         ws_delete_for_all,
+        ws_forward,
         ws_reaction_details,
         ws_poll_reactions,
         ws_search,
