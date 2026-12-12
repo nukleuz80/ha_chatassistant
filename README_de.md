@@ -1,9 +1,10 @@
 <div align="center">
 
-<img src="brand/logo.svg?v=2" alt="ChatAssistant Logo" width="620">
+<img src="brand/logo.svg?v=2" alt="ChatAssistant Logo" width="560">
 
 ### Gegensprechanlage, Messenger und Festnetz in einer Home-Assistant-Karte – lokal und Ende-zu-Ende verschlüsselt
-**Hauskonferenz • Freunde & Raum-Code • Telegram, WhatsApp, Signal, Matrix & Discord • FRITZ!Box-Festnetz • Untertitel & KI**
+
+`Hauskonferenz` · `Freunde & Raum-Code` · `Telegram · WhatsApp · Signal · Matrix · Discord` · `Xplora-Uhr` · `FRITZ!Box-Festnetz` · `Untertitel & KI`
 
 **[🇩🇪 Deutsch](README_de.md)** &nbsp;|&nbsp; **[🇬🇧 English](README.md)** &nbsp;|&nbsp; **[📚 Wiki](https://github.com/nukleuz80/ha_chatassistant/wiki)**
 
@@ -28,19 +29,17 @@ Du rufst das Kinderzimmer vom Küchentablet an, sprichst mit allen Räumen gleic
 > [!TIP]
 > **📚 Vollständige Dokumentation im [ChatAssistant Wiki](https://github.com/nukleuz80/ha_chatassistant/wiki):** [Schnellstart in 5 Minuten](https://github.com/nukleuz80/ha_chatassistant/wiki/Schnellstart), Schritt-für-Schritt-Anleitungen für alle Module, [Einstellungs-Referenz](https://github.com/nukleuz80/ha_chatassistant/wiki/Einstellungen), [Dienste & Bus-Ereignisse](https://github.com/nukleuz80/ha_chatassistant/wiki/Dienste-und-Ereignisse), [Automationsbeispiele](https://github.com/nukleuz80/ha_chatassistant/wiki/Automationen-und-Beispiele) und [Fehlerbehebung](https://github.com/nukleuz80/ha_chatassistant/wiki/Fehlerbehebung-und-FAQ).
 
----
+### 👥 Für wen?
 
-## 👥 Für wen?
+| Zielgruppe | Wie ChatAssistant hilft |
+| :--- | :--- |
+| 🏠 **Familien mit Wandtablet** | Von Raum zu Raum sprechen, statt durchs ganze Haus zu rufen |
+| 🔔 **Video-Türklingel-Besitzer** | Livebild sofort auf jedem Tablet & Handy, inklusive direktem Türöffner |
+| 💬 **Messenger am großen Bildschirm** | Nachrichten lesen, vorlesen lassen (auch auf Echo) oder direkt beantworten |
+| ☎️ **FRITZ!Box- & SIP-Haushalte** | Festnetz auf Tablet und Handy im WLAN nutzen – ganz ohne Zusatzhardware |
+| 🤝 **Freunde & Familie mit HA** | Ein Einladungscode, danach reicht ein Tipp für verschlüsselte Anrufe |
 
-* **Familien mit Wandtablet oder mehreren Dashboards**, die von Raum zu Raum sprechen wollen, statt durchs Haus zu rufen.
-* **Alle mit Video-Türklingel**, die das Livebild auf jedem Tablet und Handy sehen und die Tür direkt öffnen wollen.
-* **Wer Messenger am großen Bildschirm** lesen, vorlesen lassen oder beantworten will – auch auf einem Echo.
-* **FRITZ!Box-Besitzer**, die ihr Festnetz auf Tablet und Handy im WLAN haben möchten.
-* **Freunde und Familie mit eigenem Home Assistant**: ein Einladungscode, danach reicht ein Tipp zum Anrufen.
-
----
-
-## ⭐ Drei Gründe für ChatAssistant
+### ⭐ Drei Gründe für ChatAssistant
 
 | 🧩 Alles in einer Karte | 🏠 Lokal statt Cloud | ⚡ In Minuten eingerichtet |
 | :--- | :--- | :--- |
@@ -50,40 +49,18 @@ Du rufst das Kinderzimmer vom Küchentablet an, sprichst mit allen Räumen gleic
 
 ## 📑 Inhalt
 
-* [Was ist ChatAssistant?](#-was-ist-chatassistant)
-* [Für wen?](#-für-wen)
-* [Drei Gründe für ChatAssistant](#-drei-gründe-für-chatassistant)
-* [Bilder](#️-bilder)
 * [Installation & Update](#-installation--update)
 * [Was verlässt das Haus?](#-was-verlässt-das-haus)
-* [Funktionen im Detail](#-funktionen-im-detail)
-  * [Funktionen im Überblick](#-funktionen-im-überblick)
-  * [Hauskonferenz & Gegensprechanlage](#-hauskonferenz--gegensprechanlage)
-  * [Freunde & anonymer Raum-Code](#-freunde--anonymer-raum-code)
-  * [Festnetz über die FRITZ!Box](#️-festnetz-über-die-fritzbox)
-  * [Messenger-Module & Türklingel-Bridges](#-messenger-module--türklingel-bridges)
-  * [Transkription, Protokolle & KI](#️-transkription-protokolle--ki)
-  * [Anrufbuch, Statistik & Push aufs Handy](#-anrufbuch-statistik--push-aufs-handy)
-  * [Dashboard-Karte & Layout-Modi](#-dashboard-karte--layout-modi)
-  * [Home Assistant Referenz](#-home-assistant-referenz)
+* [Funktionen im Überblick](#-funktionen-im-überblick)
+* [Hauskonferenz & Gegensprechanlage](#-hauskonferenz--gegensprechanlage)
+* [Freunde & anonymer Raum-Code](#-freunde--anonymer-raum-code)
+* [Festnetz über die FRITZ!Box](#️-festnetz-über-die-fritzbox)
+* [Messenger-Module, Xplora & Türklingel](#-messenger-module-xplora--türklingel)
+* [Transkription, Protokolle & KI](#️-transkription-protokolle--ki)
+* [Anrufbuch, Statistik & Push aufs Handy](#-anrufbuch-statistik--push-aufs-handy)
+* [Dashboard-Karte, Audio & Einstellungen](#-dashboard-karte-audio--einstellungen)
+* [Home Assistant Referenz](#-home-assistant-referenz)
 * [Dokumentation & Links](#-dokumentation--links)
-
----
-
-## 🖼️ Bilder
-
-| | |
-| :---: | :---: |
-| <img src="images/ha_start_friends.png" alt="Startansicht: Hauskonferenz, Stationen und Freunde" width="420"> | <img src="images/ha_messenger_telegram.png" alt="Messenger-Reiter (Telegram)" width="420"> |
-| <sub>Startansicht: Hauskonferenz, Stationen und Freunde</sub> | <sub>Messenger-Reiter (Telegram)</sub> |
-| <img src="images/ha_telefon.png" alt="Festnetz über die FRITZ!Box" width="420"> | <img src="images/ha_statistik.png" alt="Anrufstatistik" width="420"> |
-| <sub>Festnetz über die FRITZ!Box</sub> | <sub>Anrufstatistik</sub> |
-| <img src="images/ha_settings.png" alt="Einstellungen der Karte" width="420"> | <img src="images/ha_settings_audio.png" alt="Mikrofon, Kamera, Lautsprecher und Klingeltöne" width="420"> |
-| <sub>Einstellungen der Karte</sub> | <sub>Mikrofon, Kamera, Lautsprecher und Klingeltöne</sub> |
-| <img src="images/ha_mobile_light.png" alt="Am Handy, helles Design" width="420"> | <img src="images/ha_anrufe_light.png" alt="Anrufliste, helles Design" width="420"> |
-| <sub>Am Handy, helles Design</sub> | <sub>Anrufliste, helles Design</sub> |
-
-<sub>Alle Bilder zeigen Beispieldaten.</sub>
 
 ---
 
@@ -99,7 +76,8 @@ Du rufst das Kinderzimmer vom Küchentablet an, sprichst mit allen Räumen gleic
 3. Integration über **Einstellungen → Geräte & Dienste → Integration hinzufügen** einrichten (oder Klick auf [![Einrichten](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)).
 4. Am Ende der Einrichtung fragt die Integration, wo die Karte hin soll: eigene Seite **ChatAssistant** in der Seitenleiste, oben in eine Ansicht eines Dashboards (Dashboard und Ansicht wählbar) oder gar nicht. Später geht das über **Optionen → 🧩 Karte anzeigen**. Von Hand: Karte `ChatAssistant` (`custom:chatassistant-card`) hinzufügen.
 
-**Updates:** Der Marketplace bietet nur stabile Versionen an, die etwa gebündelt erscheinen. Kleine Zwischenstände kommen als Beta (Pre-release). Wer sie sofort haben möchte, schaltet bei ChatAssistant im Marketplace **⋮ → Neu herunterladen → Beta-Versionen anzeigen** ein. Ein Update holt immer gleich die neueste Version, Zwischenstände muss man nicht einzeln installieren.
+> [!NOTE]
+> **Updates:** Der Marketplace bietet nur stabile Versionen an, die etwa gebündelt erscheinen. Kleine Zwischenstände kommen als Beta (Pre-release). Wer sie sofort haben möchte, schaltet bei ChatAssistant im Marketplace **⋮ → Neu herunterladen → Beta-Versionen anzeigen** ein. Ein Update holt immer gleich die neueste Version, Zwischenstände muss man nicht einzeln installieren.
 
 ### 2. Manuell
 
@@ -117,11 +95,11 @@ Du rufst das Kinderzimmer vom Küchentablet an, sprichst mit allen Räumen gleic
 ChatAssistant läuft lokal in deinem Home Assistant. Bild und Ton zwischen deinen Geräten bleiben im Heimnetz. Nach außen geht nur etwas, wenn du eine der folgenden Funktionen einschaltest. In den Optionen steht bei jeder davon ein Satz **🌍 Verlässt das Haus**.
 
 | Funktion | Was das Haus verlässt | Ab Werk |
-|---|---|---|
+| :--- | :--- | :--- |
 | Anrufe übers Internet (STUN) | Deine öffentliche IP-Adresse an Cloudflare (bei „Alle“ auch an Google) | an, abschaltbar unter Datenschutz |
 | KI-Zusammenfassung | Die Mitschrift an deinen KI-Assistenten, wenn er ein Cloud-Dienst ist | aus |
 | Untertitel „Automatisch“ / „Browser“ | Mikrofon-Audio an Google oder Microsoft (Spracherkennung von Chrome bzw. Edge) | aus („Nur Home Assistant“) |
-| Spracherkennung / Vorlesen über Home Assistant Cloud | Audio bzw. Text an Nabu Casa (Whisper und Piper bleiben lokal) | je nach deiner Assist-Einrichtung |
+| Spracherkennung / Vorlesen über HA Cloud | Audio bzw. Text an Nabu Casa (Whisper und Piper bleiben lokal) | je nach deiner Assist-Einrichtung |
 | Push aufs Handy | Anrufer- und Gerätename über den Push-Dienst von Apple bzw. Google | aus |
 | Ansagen und Vorlesen auf Echo | Ansagetext mit Namen an Amazon | aus |
 | Messenger-Module | Deine Nachrichten an den jeweiligen Dienst (wie in der App) | aus |
@@ -133,20 +111,14 @@ Namen in Push und Ansagen lassen sich unter *Datenschutz → anonymisieren* wegl
 
 ---
 
-## 📚 Funktionen im Detail
-
-Alle Funktionen kurz erklärt; ausführliche Anleitungen stehen jeweils im Wiki.
-
----
-
 ## ✨ Funktionen im Überblick
 
 | Bereich | Highlights | Wiki |
 | :--- | :--- | :--- |
 | **Gegensprechanlage** | 1:1 Video/Audio, Rundruf, **Hauskonferenz** (Full-Mesh Grid 1x1 bis 3x2), Türöffner (`🔓`), Besucher-Schnappschüsse, E2EE-Kontaktchat und Medienchat | [Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Lokale-Gegensprechanlage-und-Hauskonferenz) |
-| **Freunde & Remote** | **Freunde** (andere Home Assistants per Einladungscode `CAF1.…` / QR-Code, auch als Konferenz-Gäste), **Raum-Code** über `0.peerjs.com` (auch als Raum-Freund speicherbar), Multi-Provider-Federation & TURN | [Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen) |
+| **Freunde & Remote** | **Freunde** (andere Home Assistants per Einladungscode `CAF1.…` / `CAF2.…` oder QR-Code, auch als Konferenz-Gäste), **Raum-Code** über `0.peerjs.com` (auch als Raum-Freund speicherbar), Multi-Provider-Federation & TURN | [Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen) |
 | **FRITZ!Box-Festnetz** | IP-Telefon über `addon/telefon`, Reiter **Telefon** mit Wählfeld & `*43` Echo-Test, **FRITZ!Box-Telefonbuch** (TR-064 / FRITZ!Box Tools), **8 eingebaute + eigene Klingeltöne** | [Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Festnetz-ueber-die-FRITZBox) |
-| **Messenger-Module** | Eigene Reiter für **Telegram**, **WhatsApp** (`addon/waha`), **Signal** (`addon/signal`), **Matrix** & **Discord**; Sprachnachrichten, Antworten, Mediengalerie, Suche, **geplante Nachrichten** | [Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module) |
+| **Messenger-Module** | Eigene Reiter für **Telegram**, **WhatsApp** (`addon/waha`), **Signal** (`addon/signal`), **Matrix**, **Discord** & **Xplora-Uhr**; Sprachnachrichten, Antworten, Mediengalerie, Suche, **geplante Nachrichten** | [Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module) |
 | **Transkription & KI** | Live-Untertitel (HA STT oder Browser, nur mit Zustimmung), automatische Sprachnachrichten-Abschrift, Reiter **Protokolle** (TXT/MD/VTT) & **KI-Assistent**, automatische **KI-Anrufzusammenfassung** | [Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Transkription-Protokolle-und-KI) |
 | **Anrufbuch & Push** | Haushaltsweites Anrufbuch, Reiter **Statistik**, optionaler Messenger-Zähler & Sensoren, **Push aufs Handy mit Antwort-Knöpfen**, **Echo-Ansagen**, **Lautlos-Modus** & DND mit Dauer | [Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Anrufbuch-Statistik-und-Push) |
 | **Automationen** | Nur für Administratoren: **Automationen**-Tab mit exakter Erkennung, Status-/Editorlinks, sicheren nativen Schnellstarts sowie Label und Kategorie „ChatAssistant“ | [Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Automationen-und-Beispiele) |
@@ -156,13 +128,17 @@ Alle Funktionen kurz erklärt; ausführliche Anleitungen stehen jeweils im Wiki.
 
 ## 👥 Hauskonferenz & Gegensprechanlage
 
+<div align="center">
+<img src="images/ha_start_friends.png" alt="Startansicht: Hauskonferenz, Stationen und Freunde" width="760">
+<br><sub>Startansicht: Hauskonferenz, lokale Stationen und Freunde (Beispieldaten)</sub>
+</div>
+
 * **WebRTC Full-Mesh:** Gruppen-Videoanrufe zwischen Wandtablets, PCs und Smartphones ganz ohne externen Medienserver. Das Grid passt sich automatisch an (`1x1`, `1x2`, `2x2`, `3x2`).
 * **Türöffner & Schnellantworten:** Über `door_entity` (`lock.*`, `button.*`, `switch.*`) entriegelst du im Videobild per `🔓`. Ein Klick auf `📸` speichert manuell einen Schnappschuss (zusätzlich zum automatischen Bild bei Rufannahme).
 * **Aufgeräumte Anrufleiste:** Hauptleiste mit **Stumm** (Taste `M`, mit Stumm-Hinweis beim Sprechen), **Kamera an/aus**, **Kamera drehen**, **Tür**, **Chat**, **`⋯`** (Gerätewechsel im Gespräch, Untertitel, Schnappschuss, Freund einladen) und **Auflegen**.
 * **Chat ohne Anruf:** Neben Sprache und Video steht für erreichbare Stationen, Freunde und Raum-Partner ein Chatknopf bereit. Er öffnet denselben gemeinsamen Text-/Medien-Drawer ohne Mikrofon- oder Kameraanforderung; eingehende Nachrichten bleiben beim Dashboard- und PiP-Wechsel erhalten.
 * **Kontakt- und 1:1-Chat mit Ende-zu-Ende-Verschlüsselung:** Text, Bilder, Videos und Sprachnachrichten werden im Browser mit P-256-ECDH und AES-GCM verschlüsselt. Der private Schlüssel verbleibt im lokalen Browser; Home Assistant und der Raum-Broker leiten nur Ciphertext weiter. Standalone-Direktnachrichten lehnen Klartext ab; verschlüsselte Medien laufen nach 24 Stunden ab (Grenzen: 20 MB lokal, 8 MB Partner/Freund, 1,5 MB Raum).
-* **Chat wie im Messenger:** Emoji-Reaktionen auf Nachrichten, Emoji-Auswahl, Diktieren per Mikrofon-Knopf mit Kennzeichnung „getippt“ ⌨ / „gesprochen“ 🎤, Live-Status „schreibt …“ / „spricht …“ und Live-Kamerabilder mit Front-/Rückkamera; alles im verschlüsselten Umschlag.
-* **Nachrichtenmenü:** Lange drücken oder Rechtsklick auf eine Nachricht: Reaktionen, Antworten mit Zitat, Kopieren, Weiterleiten (neu verschlüsselt), Speichern, Info, Löschen für mich, Bearbeiten (15 Min.), Für alle löschen (24 h), Anheften, Auf Echo vorlesen, Merken (Brainstorm/To-do) und KI-Assistent (Antwort vorschlagen, übersetzen, zusammenfassen).
+* **Chat wie im Messenger & Nachrichtenmenü:** Emoji-Reaktionen, Emoji-Auswahl, Diktieren per Mikrofon-Knopf („getippt“ ⌨ / „gesprochen“ 🎤), Live-Status „schreibt …“ / „spricht …“ und Live-Kamerabilder mit Front-/Rückkamera – alles im verschlüsselten Umschlag. Lange drücken oder Rechtsklick auf eine Nachricht für Reaktionen, Antworten mit Zitat, Kopieren, Weiterleiten (neu verschlüsselt), Speichern, Bearbeiten (15 Min.), Für alle löschen (24 h), Anheften, Auf Echo vorlesen, Merken (Brainstorm/To-do) und KI-Assistent (Antwort vorschlagen, übersetzen, zusammenfassen).
 * **Versionshinweis:** Chips zeigen, wenn Freunde, Raum-Partner oder Stationen eine andere Version nutzen; rot und gesperrt nur bei inkompatiblem Protokoll, „Neu laden“ bei veralteter Karte im Browser.
 
 → Ausführlich im Wiki: [Lokale Gegensprechanlage & Hauskonferenz](https://github.com/nukleuz80/ha_chatassistant/wiki/Lokale-Gegensprechanlage-und-Hauskonferenz)
@@ -181,6 +157,11 @@ Alle Funktionen kurz erklärt; ausführliche Anleitungen stehen jeweils im Wiki.
 
 ## ☎️ Festnetz über die FRITZ!Box
 
+<div align="center">
+<img src="images/ha_telefon.png" alt="Festnetz über die FRITZ!Box" width="760">
+<br><sub>Reiter „Telefon“: Wählfeld, FRITZ!Box-Telefonbuch & Anrufsteuerung (Beispieldaten)</sub>
+</div>
+
 Jede ChatAssistant-Karte wird zum Festnetztelefon: Das lokale Add-on **Telefon (ChatAssistant)** (`addon/telefon`) meldet sich als IP-Telefon an der FRITZ!Box an; die Karten verbinden sich über Home Assistant per WebSocket – das funktioniert auch hinter HTTPS und Nabu Casa ohne offene Router-Ports.
 
 1. **FRITZ!Box:** Unter *Telefonie → Telefoniegeräte* ein neues *IP-Telefon* anlegen.
@@ -195,13 +176,12 @@ Jede ChatAssistant-Karte wird zum Festnetztelefon: Das lokale Add-on **Telefon (
 
 ---
 
-## 💬 Messenger-Module & Türklingel-Bridges
+## 💬 Messenger-Module, Xplora & Türklingel
 
-### Chat mit einer Xplora-Uhr
-
-Mit installierter und verbundener [HA Xplora Watch](https://github.com/distante/ha-xplora-watch) ab v1.6.0 können Home-Assistant-Administratoren im Reiter **Xplora** eine erkannte Uhr hinzufügen. Falls der Nachrichtensensor standardmäßig deaktiviert ist, wähle **Nachrichtensensor aktivieren und Chat hinzufügen**. Der Chat öffnet sich, sobald Home Assistant den Sensor geladen hat. Über **Aktualisieren** rufst du Antworten ab. Mehrere Xplora-Konten erscheinen als getrennte Chats.
-
-Zum Teilen öffne **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Xplora-Freigaben**. Wähle die Uhr mit dem gewünschten Xplora-Konto und danach die Home-Assistant-Benutzer aus. Falls der Nachrichtensensor deaktiviert ist, aktiviere ihn als Administrator. Benutzer mit reinen Leserechten in Home Assistant können den zuletzt geladenen Verlauf sehen.
+<div align="center">
+<img src="images/ha_messenger_telegram.png" alt="Messenger-Reiter (Telegram)" width="760">
+<br><sub>Eigener Messenger-Reiter (Telegram) mit Medien, Sprachnachrichten & Antworten (Beispieldaten)</sub>
+</div>
 
 ### Eigene Messenger-Reiter in der Karte
 Jeder Messenger ist ein eigenes, einzeln schaltbares Modul mit eigenem Reiter (nur für Administratoren sichtbar):
@@ -216,32 +196,45 @@ Jeder Messenger ist ein eigenes, einzeln schaltbares Modul mit eigenem Reiter (n
 
 Alle Module bieten **Dateianhänge** (bis 15 MB, auch Strg+V), **Sprachnachrichten** (max. 5 Min., ffmpeg Opus/AAC + automatische Abschrift), **Antworten (`↩`)**, **Mediengalerie** (Medien / Dokumente / Links nach Monaten), **Suche** und **geplante Nachrichten** (inkl. Neustart-Persistenz, 12h Nachholfenster und 10-Minuten-Wiederholung).
 
-### Türklingel-Liveoverlay & Schnappschuss-Bridges
-ChatAssistant unterstützt mehrere Türklingelprofile über ein universelles Home-Assistant-Modell: `event.*` oder `binary_sensor.*` als Klingelsignal, `camera.*` direkt als Livequelle, optional `image.*` als Poster und optional ein go2rtc-Override. Ein geführter Assistent erkennt passende Kameras und Klingel-Entitäten. Herstelleradapter kümmern sich ausschließlich um das Aufwecken; Overlay und Bedienung bleiben herstellerunabhängig.
+### Chat mit einer Xplora-Uhr
+Mit installierter und verbundener [HA Xplora Watch](https://github.com/distante/ha-xplora-watch) ab v1.6.0 können Home-Assistant-Administratoren im Reiter **Xplora** eine erkannte Uhr hinzufügen. Falls der Nachrichtensensor standardmäßig deaktiviert ist, wähle **Nachrichtensensor aktivieren und Chat hinzufügen**. Über **Aktualisieren** rufst du Antworten ab; mehrere Xplora-Konten erscheinen als getrennte Chats.
 
-Beim Klingeln öffnet jede ausgewählte verbundene Station sofort das Kamera-Overlay. Zuerst erscheinen Ereignisbild oder Kamera-Proxy, danach übernimmt WebRTC/MSE nach dem ersten decodierten Frame. Scheitert ein optionaler go2rtc-Pfad, versucht ChatAssistant automatisch die direkte Home-Assistant-Kamera. Unter **Einstellungen → Anrufe & Ton** kann **Türklingel auf allen HA-Seiten** für eine bereits vorhandene ChatAssistant-Station eingeschaltet werden; das Vollbild-Overlay funktioniert dann auch auf jeder anderen HA-Seite und nach direktem Seiten-Reload. Dann klingeln dort auch Anrufe: als kleine Karte oben rechts mit dem Profilbild der HA-Person des Anrufers, Annehmen, Ablehnen und Schnellantworten. Vollbild und Profilbild lassen sich pro Gerät umstellen. Eine einzelne Bestätigung kann das profilbezogene, dashboard-sichere Türöffner-Skript starten; laufende Haus- oder Festnetzanrufe bleiben bestehen. Ist die Companion App vollständig geschlossen, braucht es weiterhin eine Push-Automation; Live-Overlay benötigt eine geöffnete HA-Webansicht.
+Zum Teilen öffne **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Xplora-Freigaben**, wähle Uhr/Konto und danach die berechtigten Home-Assistant-Benutzer. Benutzer mit reinen Leserechten können den zuletzt geladenen Verlauf sehen.
+
+### Türklingel-Liveoverlay & Schnappschuss-Bridges
+ChatAssistant unterstützt mehrere Türklingelprofile über ein universelles Home-Assistant-Modell: `event.*` oder `binary_sensor.*` als Klingelsignal, `camera.*` direkt als Livequelle, optional `image.*` als Poster und optional ein go2rtc-Override. Ein geführter Assistent erkennt passende Kameras und Klingel-Entitäten.
+
+Beim Klingeln öffnet jede ausgewählte verbundene Station sofort das Kamera-Overlay (zuerst Ereignisbild oder Kamera-Proxy, danach WebRTC/MSE nach dem ersten decodierten Frame, mit automatischem Fallback auf die direkte HA-Kamera). Unter **Einstellungen → Anrufe & Ton** kann **Türklingel auf allen HA-Seiten** für eine Station aktiviert werden. Eine Bestätigung kann das profilbezogene Türöffner-Skript starten; laufende Haus- oder Festnetzanrufe bleiben bestehen.
 
 Zusätzlich sendet ChatAssistant unter *Konfigurieren → 🌐 Fernverbindung & Raum-Code → Anruf-Meldungen über Home-Assistant-Dienste* bei eingehenden Rufen Besucher-Schnappschüsse an `telegram_bot` (mit Inline-Buttons `[📦 Paket ablegen]`, `[⏳ Gleich da]`, `[🔓 Haustür öffnen]`, `[🚫 Beenden]` und bidirektionalem Text-Rückkanal), `notify.whatsapp` oder `notify.signal`.
 
-→ Ausführlich im Wiki: [Messenger-Module](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module)
+→ Ausführlich im Wiki: [Messenger-Module](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module) · [Türklingel](https://github.com/nukleuz80/ha_chatassistant/wiki/Türklingel)
 
 ---
 
 ## 🎙️ Transkription, Protokolle & KI
 
 * **Live-Untertitel (nur mit Zustimmung):** Über den Knopf **Mitschreiben (`CC`)** fragt die Karte die Gegenseite. Spracherkennung wahlweise über Home Assistant (`stt.*`, z. B. Whisper oder HA Cloud) oder den Browser (`auto | ha | browser | off`, pro Karte überschreibbar).
-* **Festnetz-Textprotokolle:** Während eines FRITZ!Box- oder direkten SIP-Telefonats (auch sipgate) lässt sich über **Protokoll** eine Mitschrift mit „Ich“ und „Gegenstelle“ einschalten. Zuvor bestätigt der Nutzer, dass die Gegenseite informiert wurde und zugestimmt hat. Audio wird nie gespeichert; der Text folgt bestehender Protokoll-Aufbewahrung und den Berechtigungen des Anrufverlaufs.
+* **Festnetz-Textprotokolle:** Während eines FRITZ!Box- oder direkten SIP-Telefonats (auch sipgate) lässt sich über **Protokoll** eine Mitschrift mit „Ich“ und „Gegenstelle“ einschalten, nachdem die Zustimmung der Gegenseite bestätigt wurde. Audio wird nie gespeichert.
 * **Sprachnachrichten abschreiben:** Eingehende Sprachnachrichten in Messengern werden auf Wunsch automatisch abgeschrieben (oder per Tipp auf `📝 Text`) und als Cache in `.storage/chatassistant.transcripts` (max. 3000) vorgehalten.
-* **Reiter „Protokolle“ & KI-Assistent:** Gesprächsprotokolle werden in `/config/chatassistant/transcripts/` gespeichert (max. 200 Dateien), lassen sich als `.txt`, `.md` oder `.vtt` herunterladen und direkt an einen Home-Assistant-Conversation-Agenten übergeben (Zusammenfassung, Aufgaben & Termine, Beschlussprotokoll, englische Übersetzung, eigene Frage). Den Assistenten wählt man unter *Optionen → 🤖 KI-Assistent*; er ist im Dialog vorgewählt.
-* **Protokoll → Brainstorm:** Mit der Option **Nach Brainstorm** in der KI-Auswahl sucht der KI-Assistent Aufgaben, Einkäufe, Termine und Ideen im Protokoll und schlägt dafür vorhandene Brainstorm-Kategorien, Fälligkeit und Person vor; Unsicheres steht auf Inbox. Per Häkchen auswählen, dann alles in einem Rutsch anlegen; schon offene Einträge sind markiert. „Merken“ im Nachrichtenmenü fragt nach der Kategorie (✨ automatisch per KI).
-* **Transkription testen:** Unter Einstellungen sprechen oder tippen, bis zu drei Personen umschalten und als Protokoll speichern, ohne jemanden anzurufen.
-* **Automatische KI-Zusammenfassung:** Verpasste Anrufe oder Nachrichten werden über Assist/LLM zusammengefasst, in `sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung` gespeichert und per `chatassistant_ai_summary_ready` gemeldet.
+* **Reiter „Protokolle“ & KI-Assistent:** Gesprächsprotokolle werden in `/config/chatassistant/transcripts/` gespeichert (max. 200 Dateien), lassen sich als `.txt`, `.md` oder `.vtt` herunterladen und direkt an einen Home-Assistant-Conversation-Agenten übergeben (Zusammenfassung, Aufgaben & Termine, Beschlussprotokoll, englische Übersetzung, eigene Frage). Den Assistenten wählt man unter *Optionen → 🤖 KI-Assistent*.
+* **Protokoll → Brainstorm:** Mit der Option **Nach Brainstorm** in der KI-Auswahl sucht der KI-Assistent Aufgaben, Einkäufe, Termine und Ideen im Protokoll und schlägt passende Brainstorm-Kategorien, Fälligkeit und Person vor; Unsicheres steht auf Inbox. Per Häkchen auswählen und alles in einem Rutsch anlegen.
+* **Transkription testen & Automatische KI-Zusammenfassung:** In den Einstellungen ohne Anruf mit bis zu drei Personen testen. Verpasste Anrufe oder Nachrichten werden über Assist/LLM zusammengefasst, in `sensor.chatassistant_hub_letzte_ki_gesprachszusammenfassung` gespeichert und per `chatassistant_ai_summary_ready` gemeldet.
 
 → Ausführlich im Wiki: [Transkription, Protokolle & KI](https://github.com/nukleuz80/ha_chatassistant/wiki/Transkription-Protokolle-und-KI)
 
 ---
 
 ## 📊 Anrufbuch, Statistik & Push aufs Handy
+
+<div align="center">
+
+| Anrufliste (Helles Design) | Anrufstatistik |
+| :---: | :---: |
+| <img src="images/ha_anrufe_light.png" alt="Anrufliste, helles Design" width="420"> | <img src="images/ha_statistik.png" alt="Anrufstatistik" width="420"> |
+
+<sub>Haushaltsweites Anrufbuch und interaktive Auswertungen (Beispieldaten)</sub>
+</div>
 
 * **Anrufbuch & Statistik:** Einheitliche Anrufliste auf allen Geräten (Standard 365 Tage Aufbewahrung, bis 10.000 Einträge). Der Reiter **Statistik** zeigt Gesprächszeiten, Annahmequote, Top-Kontakte, Wochentag × Uhrzeit, Rekorde und „Lange nicht gesprochen“ (> 14 Tage). Optional zählt der **Messenger-Zähler** nur Stückzahlen ohne Nachrichtentexte und legt 5 **Statistik-Sensoren** am Hub-Gerät an.
 * **Push aufs Handy mit Antwort-Knöpfen:** Unter *Konfigurieren → 📱 Push aufs Handy* wählst du Companion-Apps und bis zu 10 Schnellantworten. Eingehende Anrufe senden eine Push (standardmäßig nur an die Handys der angerufenen Person) mit Quick-Replies (`⚡ Schnellantwort: …`), freier Textantwort und Ablehnen; unbeantwortete Anrufe werden zu „Verpasster Anruf“ mit **Zurückrufen**.
@@ -252,7 +245,16 @@ Zusätzlich sendet ChatAssistant unter *Konfigurieren → 🌐 Fernverbindung & 
 
 ---
 
-## 📱 Dashboard-Karte & Layout-Modi
+## 📱 Dashboard-Karte, Audio & Settings
+
+<div align="center">
+
+| Einstellungen der Karte | Audio, Kamera & Klingeltöne | Am Handy (Helles Design) |
+| :---: | :---: | :---: |
+| <img src="images/ha_settings.png" alt="Einstellungen der Karte" width="280"> | <img src="images/ha_settings_audio.png" alt="Mikrofon, Kamera, Lautsprecher und Klingeltöne" width="280"> | <img src="images/ha_mobile_light.png" alt="Am Handy, helles Design" width="280"> |
+
+<sub>Geräteeinstellungen, Audio-/Klingelton-Setup & mobiles Layout (Beispieldaten)</sub>
+</div>
 
 > [!NOTE]
 > Die Integration liefert `chatassistant-card.js` automatisch unter `/chatassistant_card/chatassistant-card.js` aus – eine manuelle Dashboard-Ressource ist nicht nötig. Im Kartenkopf zeigt sie stets die aktive Version.
@@ -287,7 +289,8 @@ Auch als modales Pop-up mit `custom:bubble-card` (`card_type: pop-up`, `hash: '#
 > [!NOTE]
 > Die Entitäts-IDs richten sich nach der Sprache bei der Einrichtung (Beispiele unten in Deutsch; englische Pendants stehen im Wiki unter [Entitäten & Speicher](https://github.com/nukleuz80/ha_chatassistant/wiki/Entities-and-Storage)).
 
-### Entitäten
+<details>
+<summary><b>🧩 Entitäten</b> (Sensoren, Binary-Sensoren & Lautlos-Schalter)</summary>
 
 | Entität | Typ | Beschreibung |
 | :--- | :--- | :--- |
@@ -304,7 +307,10 @@ Auch als modales Pop-up mit `custom:bubble-card` (`card_type: pop-up`, `hash: '#
 | `binary_sensor.chatassistant_hub_<name>_online` | Binary Sensor | Pro HA-Freund (persönliche Freunde starten deaktiviert); Prüfung alle 5 Min. (`last_seen`, `last_talked`, `in_call`, `shared`) |
 | `switch.chatassistant_hub_<station>_lautlos` | Switch | Pro lokaler Station; `on` = Lautlos bis zum Ausschalten (`station_id`, `until`, `connected`) |
 
-### Dienste (`chatassistant.*`)
+</details>
+
+<details>
+<summary><b>🛠️ Dienste (<code>chatassistant.*</code>)</b></summary>
 
 * **`chatassistant.call`** – Startet Anruf (`caller_id`, `target_id` oder `'all'`, optional `call_mode: video | audio`)
 * **`chatassistant.set_dnd`** – Schaltet Nicht stören (`station_id`, `dnd: true | false`)
@@ -313,7 +319,10 @@ Auch als modales Pop-up mit `custom:bubble-card` (`card_type: pop-up`, `hash: '#
 * **`chatassistant.transcribe`** – Schreibt eine Audiodatei (`file`) oder Messenger-Sprachnachricht (`module`, `chat_id`, `message_id`) ab und liefert `{text, engine, language}` als Antwortvariable
 * **`chatassistant.generate_summary`** – Erzeugt manuell eine KI-Zusammenfassung (`text`, `caller`)
 
-### Bus-Ereignisse
+</details>
+
+<details>
+<summary><b>📡 Bus-Ereignisse</b></summary>
 
 * **`chatassistant_call_event`** – `action`: `incoming_call`, `broadcast_incoming_call`, `call_connected`, `call_rejected`, `call_ended`, `transcript_saved`
 * **`chatassistant_phone_event`** – `action`: `incoming`, `outgoing`, `answered`, `ended` (mit `direction`, `number`, `name`, `station_id`, `status`)
@@ -321,15 +330,19 @@ Auch als modales Pop-up mit `custom:bubble-card` (`card_type: pop-up`, `hash: '#
 * **`chatassistant_doorbell_event`** – Einmal pro erkannter Türklingel (`action: ring`, `profile_id`, `profile_name`, `adapter`, `ring_entity`, `camera_entity`)
 * **`chatassistant_ai_summary_ready`** – Nach fertiger KI-Zusammenfassung (`summary`, `caller`, `timestamp`)
 
+</details>
+
 → Vollständige Referenz mit YAML-Beispielen im Wiki: [Dienste & Ereignisse](https://github.com/nukleuz80/ha_chatassistant/wiki/Dienste-und-Ereignisse) · [Entitäten & Speicher](https://github.com/nukleuz80/ha_chatassistant/wiki/Entitäten-und-Speicher)
 
 ---
 
 ## 📄 Dokumentation & Links
 
-* **📚 Wiki (DE & EN):** [github.com/nukleuz80/ha_chatassistant/wiki](https://github.com/nukleuz80/ha_chatassistant/wiki)
-* **📜 Versionshistorie:** [CHANGELOG_de.md](CHANGELOG_de.md) · [CHANGELOG.md](CHANGELOG.md)
-* **🛡️ Datenschutzrichtlinie (DSGVO):** [PRIVACY_de.md](PRIVACY_de.md) · [PRIVACY.md](PRIVACY.md)
-* **🗺️ Roadmap & Backlog:** [BACKLOG_de.md](BACKLOG_de.md) · [BACKLOG.md](BACKLOG.md)
-* **🐞 Fehler & Wünsche:** [GitHub Issues](https://github.com/nukleuz80/ha_chatassistant/issues)
-* **⚖️ Lizenz:** [MIT-Lizenz](https://opensource.org/licenses/MIT)
+| Ressource | Link |
+| :--- | :--- |
+| 📚 **Wiki (DE & EN)** | [github.com/nukleuz80/ha_chatassistant/wiki](https://github.com/nukleuz80/ha_chatassistant/wiki) |
+| 📜 **Versionshistorie** | [CHANGELOG_de.md](CHANGELOG_de.md) · [CHANGELOG.md](CHANGELOG.md) |
+| 🛡️ **Datenschutzrichtlinie (DSGVO)** | [PRIVACY_de.md](PRIVACY_de.md) · [PRIVACY.md](PRIVACY.md) |
+| 🗺️ **Roadmap & Backlog** | [BACKLOG_de.md](BACKLOG_de.md) · [BACKLOG.md](BACKLOG.md) |
+| 🐞 **Fehler & Wünsche** | [GitHub Issues](https://github.com/nukleuz80/ha_chatassistant/issues) |
+| ⚖️ **Lizenz** | [MIT-Lizenz](https://opensource.org/licenses/MIT) |
