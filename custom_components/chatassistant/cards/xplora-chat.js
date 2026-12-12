@@ -311,10 +311,14 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.attachShadow({ mode: 'open' });
       this.shadowRoot.innerHTML = `
         <style>
-          :host { display: block; color: var(--primary-text-color); }
+          :host {
+            display: block; color: var(--primary-text-color);
+            --chat-surface: var(--card-background-color, var(--primary-background-color));
+            --chat-tint: color-mix(in srgb, var(--primary-color) 9%, var(--chat-surface));
+            --chat-edge: color-mix(in srgb, var(--primary-color) 24%, var(--divider-color));
+          }
           [hidden] { display: none !important; }
-          header, form { display: flex; align-items: end; gap: .75rem; }
-          header { flex-wrap: wrap; }
+          header { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
           header label { flex: 1 1 12rem; min-inline-size: 0; }
           .watch-label { display: block; margin-block-end: .375rem; font-size: .875rem; font-weight: 600; }
           button, textarea, select {
@@ -328,29 +332,36 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             font: inherit;
           }
           select { inline-size: 100%; }
-          textarea { flex: 1; min-inline-size: 0; resize: vertical; }
           button:not(:disabled) { cursor: pointer; }
           button:not(:disabled):hover { filter: brightness(.92); }
           button:disabled { opacity: .6; }
+          .integration-link {
+            display: inline-flex; align-items: center; gap: .375rem;
+            box-sizing: border-box; min-block-size: 44px; padding: .5rem .75rem;
+            border: 1px solid var(--divider-color); border-radius: .75rem;
+            color: inherit; background: var(--chat-surface); text-decoration: none;
+          }
+          .integration-link:hover { border-color: var(--primary-color); }
           button[type=submit] {
-            color: var(--text-primary-color);
+            color: var(--text-primary-color, white);
             background: var(--primary-color);
             border-color: transparent;
             font-weight: 600;
           }
           :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
           .watch-tabs {
-            display: flex; margin-block: .875rem .5rem; gap: .25rem;
-            border-bottom: 1px solid var(--divider-color);
+            display: flex; margin-block: .875rem .625rem; gap: .25rem;
+            padding: .25rem; border: 1px solid var(--divider-color);
+            border-radius: 1rem; background: var(--chat-surface);
           }
           .watch-tabs button {
             display: inline-flex; gap: .375rem; align-items: center; justify-content: center;
-            padding-inline: clamp(.45rem, 3vw, 1rem); border: 0; border-bottom: 2px solid transparent;
-            border-radius: .5rem .5rem 0 0; background: transparent;
+            flex: 1; min-inline-size: 0;
+            padding-inline: .35rem; border: 1px solid transparent;
+            border-radius: .7rem; background: transparent;
           }
           .watch-tabs [aria-selected=true] {
-            background: color-mix(in srgb, var(--primary-color) 12%, transparent);
-            border-bottom-color: var(--primary-color); font-weight: 650;
+            background: var(--chat-tint); border-color: var(--chat-edge); font-weight: 650;
           }
           .stats-summary { margin: .875rem 0; }
           .stats-summary strong { display: block; font-size: 1.15rem; }
@@ -387,23 +398,63 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             display: flex;
             flex-direction: column;
             gap: .625rem;
-            block-size: clamp(14rem, 50vh, 34rem);
+            block-size: clamp(10rem, 38vh, 32rem);
             overflow: auto;
             padding: clamp(.625rem, 2vw, 1.25rem);
-            margin: .75rem 0 0;
+            margin: .625rem 0 0;
             list-style: none;
             border: 1px solid var(--divider-color);
             border-radius: 1rem;
-            background: var(--secondary-background-color, var(--card-background-color));
+            background: linear-gradient(155deg, var(--chat-tint), var(--secondary-background-color, var(--chat-surface)));
           }
-          form { padding-block-start: .75rem; }
-          .chat-tools, .phrase-list, .phrase-editor, .attachment { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
-          .phrase-panel { margin-block-start: .75rem; }
-          .phrase-list { margin-block: .5rem; }
-          .phrase-list button { max-inline-size: 100%; overflow-wrap: anywhere; }
-          .phrase-editor input { min-block-size: 44px; min-inline-size: 0; flex: 1 1 12rem; font: inherit; }
-          .phrase-editor details { inline-size: 100%; }
-          .attachment { margin-block-start: .75rem; }
+          .chat-tools, .phrase-list, .phrase-editor, .attachment { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
+          .phrase-panel {
+            margin-block-start: .625rem; padding: .625rem .75rem .75rem; border-radius: 1rem;
+            border: 1px solid var(--chat-edge); background: var(--chat-tint);
+          }
+          .phrase-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem; }
+          .phrase-heading h3 { font-size: .95rem; margin: 0; }
+          .phrase-heading button, .phrase-list button { display: inline-flex; align-items: center; gap: .4rem; }
+          .manage-phrases { background: transparent; border-color: transparent; padding-inline: .45rem; }
+          .manage-phrases[aria-expanded=true] { border-color: var(--chat-edge); background: var(--chat-surface); }
+          .phrase-list button {
+            max-inline-size: 100%; text-align: start; overflow-wrap: anywhere;
+            border-radius: 999px; padding-inline: .85rem; background: var(--chat-surface);
+          }
+          .own-phrases button { border-color: var(--chat-edge); font-weight: 600; }
+          .phrase-empty, .suggestions-label { color: var(--secondary-text-color); font-size: .8125rem; margin: .125rem 0; }
+          .phrase-suggestions { margin-block-start: .625rem; border-top: 1px solid var(--divider-color); padding-block-start: .5rem; }
+          .phrase-suggestions .phrase-list { padding-block-start: .25rem; }
+          .phrase-suggestions button { font-size: .875rem; }
+          .phrase-manager { margin-block-start: .625rem; display: grid; gap: .375rem; }
+          .phrase-editor input {
+            min-block-size: 44px; min-inline-size: 0; flex: 1 1 9rem; font: inherit;
+            font-size: 1rem; color: inherit; background: var(--chat-surface);
+            border: 1px solid var(--chat-edge); border-radius: .75rem; padding-inline: .75rem;
+          }
+          .phrase-remove button { font-size: .8125rem; }
+          .composer {
+            margin-block-start: .625rem; padding: .5rem;
+            border: 1px solid var(--divider-color); border-radius: 1.125rem;
+            background: var(--chat-surface);
+            box-shadow: 0 .25rem 1rem #1018200d;
+          }
+          .composer:focus-within { border-color: var(--chat-edge); }
+          .composer textarea {
+            display: block; inline-size: 100%; min-block-size: 3.5rem; max-block-size: 9rem;
+            padding: .625rem .625rem .375rem; resize: vertical; field-sizing: content;
+            border: 0; background: transparent; font-size: 1rem; line-height: 1.4;
+          }
+          .composer-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: .375rem; }
+          .chat-tools { margin-inline-end: auto; }
+          .chat-tools button, .composer-bar button[type=submit] {
+            display: inline-flex; align-items: center; justify-content: center; gap: .45rem;
+          }
+          .chat-tools button { min-inline-size: 44px; background: var(--chat-tint); border-color: transparent; }
+          .record-voice[aria-pressed=true] {
+            color: var(--error-color, #b63345); border-color: currentColor;
+          }
+          .attachment { margin: .125rem .375rem .5rem; padding-block-end: .375rem; border-bottom: 1px solid var(--divider-color); }
           .attachment img { max-inline-size: min(12rem, 70%); max-block-size: 10rem; border-radius: .75rem; }
           .attachment audio { max-inline-size: 100%; }
           li {
@@ -411,7 +462,8 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             max-inline-size: min(80%, 48ch);
             padding: .625rem .875rem;
             border-radius: 1rem 1rem 1rem .25rem;
-            background: var(--card-background-color);
+            background: var(--chat-surface);
+            border: 1px solid var(--divider-color);
             line-height: 1.45;
             white-space: pre-wrap;
             overflow-wrap: anywhere;
@@ -419,10 +471,10 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           li.outgoing {
             align-self: flex-end;
             border-radius: 1rem 1rem .25rem 1rem;
-            background: var(--primary-color);
-            color: var(--text-primary-color);
+            background: var(--chat-tint);
+            border-color: var(--chat-edge);
           }
-          li.pending { border: 1px dashed currentColor; }
+          li.pending { border-style: dashed; }
           li img { display: block; max-inline-size: 100%; max-block-size: 16rem; border-radius: .625rem; }
           li audio { display: block; inline-size: min(16rem, 65vw); max-inline-size: 100%; }
           li small, li time {
@@ -438,12 +490,21 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             header { gap: .5rem; }
             header label { flex-basis: 100%; }
             li { max-inline-size: 88%; }
+            .phrase-suggestions .phrase-list { flex-wrap: nowrap; overflow-x: auto; padding: .25rem .25rem .375rem; }
+            .phrase-suggestions button { flex: 0 0 auto; max-inline-size: 85%; }
+            .chat-tools button span {
+              position: absolute; width: 1px; height: 1px;
+              overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+            }
           }
         </style>
         <header>
           <label><span class="watch-label"></span><select></select></label>
           <button type="button" class="add" hidden></button>
           <button type="button" class="refresh"></button>
+          <a class="integration-link" href="/config/integrations/integration/xplora_watch" target="_blank" rel="noopener" hidden>
+            <ha-icon icon="mdi:cog-outline" aria-hidden="true"></ha-icon><span></span>
+          </a>
         </header>
         <div class="watch-tabs" role="tablist">
           <button type="button" id="watch-chat-tab" role="tab" aria-controls="watch-chat">
@@ -460,27 +521,39 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         <p role="status"></p>
         <ol tabindex="0" role="log" aria-live="polite" aria-relevant="additions"></ol>
         <section class="phrase-panel" hidden>
-          <div class="phrase-list"></div>
-          <details>
-            <summary></summary>
+          <div class="phrase-heading">
+            <h3 id="own-phrases-title"></h3>
+            <button type="button" class="manage-phrases" aria-controls="phrase-manager" aria-expanded="false">
+              <ha-icon aria-hidden="true"></ha-icon><span></span>
+            </button>
+          </div>
+          <div class="own-phrases phrase-list" role="group" aria-labelledby="own-phrases-title"></div>
+          <p class="phrase-empty" hidden></p>
+          <div class="phrase-manager" id="phrase-manager" hidden>
             <div class="phrase-editor">
               <input type="text" maxlength="${MAX_PHRASE_LENGTH}">
               <button type="button" class="save-phrase"></button>
             </div>
-            <div class="own-phrases phrase-list"></div>
-          </details>
+            <div class="phrase-remove phrase-list"></div>
+          </div>
+          <div class="phrase-suggestions">
+            <p class="suggestions-label" id="phrase-suggestions-title"></p>
+            <div class="phrase-list" role="group" aria-labelledby="phrase-suggestions-title"></div>
+          </div>
         </section>
-        <div class="chat-tools" hidden>
-          <button type="button" class="pick-image"></button>
-          <input type="file" accept="image/*" hidden>
-          <button type="button" class="record-voice"><ha-icon icon="mdi:microphone" aria-hidden="true"></ha-icon> <span></span></button>
-          <button type="button" class="pick-audio"></button>
-          <input type="file" class="audio-file" accept="audio/mp4,audio/m4a,audio/x-m4a,audio/webm,audio/ogg,.m4a,.mp4,.webm,.ogg" hidden>
-        </div>
-        <div class="attachment" hidden></div>
-        <form>
+        <form class="composer">
+          <div class="attachment" hidden></div>
           <textarea rows="2" maxlength="${MAX_TEXT_LENGTH}"></textarea>
-          <button type="submit"></button>
+          <div class="composer-bar">
+            <div class="chat-tools" hidden>
+              <button type="button" class="pick-image"><ha-icon icon="mdi:image-outline" aria-hidden="true"></ha-icon><span></span></button>
+              <input type="file" accept="image/*" hidden>
+              <button type="button" class="record-voice" aria-pressed="false"><ha-icon icon="mdi:microphone-outline" aria-hidden="true"></ha-icon><span></span></button>
+              <button type="button" class="pick-audio"><ha-icon icon="mdi:file-music-outline" aria-hidden="true"></ha-icon><span></span></button>
+              <input type="file" class="audio-file" accept="audio/mp4,audio/m4a,audio/x-m4a,audio/webm,audio/ogg,.m4a,.mp4,.webm,.ogg" hidden>
+            </div>
+            <button type="submit"><ha-icon icon="mdi:send" aria-hidden="true"></ha-icon><span></span></button>
+          </div>
         </form>
         </div>
         <div id="watch-stats" role="tabpanel" aria-labelledby="watch-stats-tab" hidden>
@@ -500,6 +573,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         </div>`;
       this.watch = this.shadowRoot.querySelector('select');
       this.refreshButton = this.shadowRoot.querySelector('.refresh');
+      this.integrationLink = this.shadowRoot.querySelector('.integration-link');
       this.addButton = this.shadowRoot.querySelector('.add');
       this.tabs = this.shadowRoot.querySelector('.watch-tabs');
       this.chatTab = this.shadowRoot.getElementById('watch-chat-tab');
@@ -523,10 +597,14 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.history = this.shadowRoot.querySelector('ol');
       this.input = this.shadowRoot.querySelector('textarea');
       this.form = this.shadowRoot.querySelector('form');
-      this.sendButton = this.form.querySelector('button');
+      this.sendButton = this.form.querySelector('button[type=submit]');
       this.phrasePanel = this.shadowRoot.querySelector('.phrase-panel');
-      this.phraseList = this.phrasePanel.querySelector('.phrase-list');
+      this.phraseList = this.phrasePanel.querySelector('.phrase-suggestions .phrase-list');
       this.ownList = this.phrasePanel.querySelector('.own-phrases');
+      this.phraseManager = this.phrasePanel.querySelector('.phrase-manager');
+      this.managePhrases = this.phrasePanel.querySelector('.manage-phrases');
+      this.removeList = this.phrasePanel.querySelector('.phrase-remove');
+      this.phraseEmpty = this.phrasePanel.querySelector('.phrase-empty');
       this.phraseInput = this.phrasePanel.querySelector('input');
       this.savePhrase = this.phrasePanel.querySelector('.save-phrase');
       this.chatTools = this.shadowRoot.querySelector('.chat-tools');
@@ -545,6 +623,16 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         }
       }, { root: this.history });
       this.savePhrase.addEventListener('click', () => this.storePhrase());
+      this.managePhrases.addEventListener('click', () => this.setPhraseEditor(this.phraseManager.hidden));
+      this.phraseInput.addEventListener('input', () => this.updatePhraseSave());
+      this.phraseManager.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          event.stopPropagation();
+          this.setPhraseEditor(false);
+          this.managePhrases.focus();
+        }
+      });
       this.phraseInput.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' && !event.isComposing) {
           event.preventDefault();
@@ -675,6 +763,8 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       }
       this.shadowRoot.querySelector('.watch-label').textContent = texts.watch;
       this.refreshButton.textContent = texts.refresh;
+      this.integrationLink.querySelector('span').textContent = texts.integrationLink;
+      this.integrationLink.hidden = getHass?.()?.user?.is_admin !== true;
       this.tabs.setAttribute('aria-label', texts.watch);
       this.chatTab.querySelector('span').textContent = texts.chatTab;
       this.statsTab.querySelector('span').textContent = texts.statsTab;
@@ -683,12 +773,18 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.statsPanel.querySelector('.other-heading').textContent = texts.otherEntities;
       this.history.setAttribute('aria-label', texts.history);
       this.input.setAttribute('aria-label', texts.draft);
-      this.sendButton.textContent = texts.send;
-      this.phrasePanel.querySelector('summary').textContent = texts.editPhrases;
+      this.input.placeholder = texts.writeMessage;
+      this.sendButton.querySelector('span').textContent = texts.send;
+      this.phrasePanel.querySelector('#own-phrases-title').textContent = texts.ownPhrases;
+      this.phrasePanel.querySelector('#phrase-suggestions-title').textContent = texts.suggestedPhrases;
+      this.phraseEmpty.textContent = texts.noOwnPhrases;
       this.phraseInput.setAttribute('aria-label', texts.newPhrase);
       this.phraseInput.placeholder = texts.newPhrase;
       this.savePhrase.textContent = texts.addPhrase;
-      this.pickImage.textContent = texts.pickImage;
+      this.pickImage.querySelector('span').textContent = texts.pickImage;
+      this.pickImage.title = texts.pickImage;
+      this.pickAudio.querySelector('span').textContent = texts.pickAudio;
+      this.pickAudio.title = texts.pickAudio;
       const firstOpen = !this.controller;
       this.controller ||= new XploraChatController(callWS, () => this.render());
       this.controller.callWS = callWS;
@@ -709,11 +805,27 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       return this.phraseStore?.read(this.controller.selected) || [];
     }
 
+    setPhraseEditor(open) {
+      this.phraseManager.hidden = !open;
+      this.managePhrases.setAttribute('aria-expanded', String(open));
+      this.render();
+      if (open && !this.phraseInput.disabled) this.phraseInput.focus();
+    }
+
+    updatePhraseSave() {
+      const own = this.ownPhrases();
+      const value = this.phraseInput.value.trim();
+      const full = own.length >= MAX_OWN_PHRASES;
+      this.phraseInput.disabled = full;
+      this.savePhrase.disabled = full || !value || own.includes(value);
+    }
+
     storePhrase() {
-      const { room, selected } = this.controller;
+      const { room, selected, suggested } = this.controller;
       const current = this.ownPhrases();
       const value = this.phraseInput.value.trim();
-      if (!this.phraseStore || !room || room.readOnly || !value || value.length > MAX_PHRASE_LENGTH ||
+      if (!this.phraseStore || !room || room.readOnly || selected !== suggested ||
+          !value || value.length > MAX_PHRASE_LENGTH ||
           current.length >= MAX_OWN_PHRASES || current.includes(value)) return;
       this.phraseStore.write(selected, [...current, value]);
       this.phraseInput.value = '';
@@ -721,29 +833,57 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
     }
 
     renderPhrases(room, blocked) {
-      this.phrasePanel.hidden = !room || room.readOnly;
+      const { selected, suggested } = this.controller;
+      if (this.phraseWatch !== selected || selected !== suggested) {
+        this.phraseWatch = selected;
+        this.phraseManager.hidden = true;
+        this.managePhrases.setAttribute('aria-expanded', 'false');
+        this.phraseInput.value = '';
+      }
+      this.phrasePanel.hidden = !room || room.readOnly || selected !== suggested;
       if (this.phrasePanel.hidden) return;
       const own = this.ownPhrases();
-      const options = [...new Set([...(room.phrases || []), ...own, ...(this.texts.defaultPhrases || [])])];
-      this.phraseList.replaceChildren(...options.map((phrase) => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = phrase;
+      const options = [...new Set([...(room.phrases || []), ...(this.texts.defaultPhrases || [])])]
+        .filter((phrase) => !own.includes(phrase));
+      this.phraseEmpty.hidden = own.length > 0 || !this.phraseStore;
+      this.managePhrases.hidden = !this.phraseStore;
+      const editing = !this.phraseManager.hidden;
+      const t = this.texts;
+      this.managePhrases.querySelector('ha-icon').setAttribute('icon', editing
+        ? 'mdi:check' : own.length ? 'mdi:pencil-outline' : 'mdi:plus');
+      this.managePhrases.querySelector('span').textContent = editing
+        ? t.finishPhrases : own.length ? t.managePhrases : t.createPhrase;
+      this.phraseList.parentElement.hidden = !options.length;
+      this.updatePhraseSave();
+
+      const key = JSON.stringify([selected, own, options, editing, this.locale]);
+      if (this.phraseRenderKey !== key) {
+        this.phraseRenderKey = key;
+        this.ownList.replaceChildren(...own.map((phrase) => this.phraseButton(phrase)));
+        this.phraseList.replaceChildren(...options.map((phrase) => this.phraseButton(phrase)));
+        this.removeList.replaceChildren(...(editing ? own.map((phrase) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = t.removePhrase(phrase);
+          button.onclick = () => {
+            this.phraseStore.write(selected, own.filter((value) => value !== phrase));
+            this.render();
+            this.phraseInput.focus();
+          };
+          return button;
+        }) : []));
+      }
+      for (const button of this.phrasePanel.querySelectorAll('.own-phrases button, .phrase-suggestions button')) {
         button.disabled = blocked;
-        button.onclick = () => void this.controller.send(phrase);
-        return button;
-      }));
-      this.savePhrase.disabled = own.length >= MAX_OWN_PHRASES;
-      this.ownList.replaceChildren(...own.map((phrase) => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.textContent = this.texts.removePhrase(phrase);
-        button.onclick = () => {
-          this.phraseStore.write(this.controller.selected, own.filter((value) => value !== phrase));
-          this.render();
-        };
-        return button;
-      }));
+      }
+    }
+
+    phraseButton(phrase) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = phrase;
+      button.onclick = () => void this.controller.send(phrase);
+      return button;
     }
 
     clearAttachment() {
@@ -912,11 +1052,13 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.chatTools.hidden = !room?.chatActions;
       this.pickImage.disabled = blocked;
       this.voiceButton.disabled = blocked && !this.recording?.recorder;
-      this.voiceButton.querySelector('ha-icon').setAttribute('icon', this.recording ? 'mdi:stop' : 'mdi:microphone');
-      this.voiceButton.querySelector('span').textContent = this.recording ? t.stopVoice : t.recordVoice;
+      this.voiceButton.querySelector('ha-icon').setAttribute('icon', this.recording ? 'mdi:stop' : 'mdi:microphone-outline');
+      const voiceLabel = this.recording ? t.stopVoice : t.recordVoice;
+      this.voiceButton.querySelector('span').textContent = voiceLabel;
+      this.voiceButton.title = voiceLabel;
+      this.voiceButton.setAttribute('aria-pressed', String(!!this.recording));
       this.pickAudio.hidden = canRecordVoice() && !['microphone_denied', 'recording', 'audio_file'].includes(room?.sendError);
       this.pickAudio.disabled = blocked;
-      this.pickAudio.textContent = t.pickAudio;
       this.attachmentSlot.hidden = !this.attachment;
       if (this.input.value !== (room?.draft || '')) this.input.value = room?.draft || '';
       this.updateSendButton();

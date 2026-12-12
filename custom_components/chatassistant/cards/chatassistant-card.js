@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.65.9-beta.4
+ * Version: 2.65.9-beta.5
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -10,7 +10,7 @@ const CA_ICON_URL = '/chatassistant_card/icon.svg';
 const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.65.9-beta.4';
+const CA_VERSION = '2.65.9-beta.5';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -14659,7 +14659,14 @@ class ChatAssistantCard extends HTMLElement {
         watchUnavailable: caT('Der Nachrichtensensor ist derzeit nicht verfügbar.'),
         watchFound: caT('Xplora-Uhr gefunden.'),
         defaultPhrases: [caT('Bin gleich da.'), caT('Ist alles in Ordnung?'), caT('Bitte ruf mich an.')],
-        editPhrases: caT('Eigene Kurztexte'),
+        ownPhrases: caT('Eigene Kurztexte'),
+        suggestedPhrases: caT('Vorschläge'),
+        noOwnPhrases: caT('Noch keine eigenen Kurztexte.'),
+        createPhrase: caT('Kurztext hinzufügen'),
+        managePhrases: caT('Kurztexte bearbeiten'),
+        finishPhrases: caT('Fertig'),
+        writeMessage: caT('Nachricht schreiben …'),
+        integrationLink: caT('Xplora-Integration öffnen'),
         newPhrase: caT('Neuer Kurztext'),
         addPhrase: caT('Kurztext speichern'),
         removePhrase: (phrase) => caT('Kurztext „{0}“ entfernen', phrase),
@@ -20775,6 +20782,12 @@ function caEnTexts() {
     'Ist alles in Ordnung?': 'Is everything OK?',
     'Bitte ruf mich an.': 'Please call me.',
     'Eigene Kurztexte': 'My quick messages',
+    'Vorschläge': 'Suggestions',
+    'Noch keine eigenen Kurztexte.': 'No personal quick messages yet.',
+    'Kurztext hinzufügen': 'Add a quick message',
+    'Kurztexte bearbeiten': 'Edit quick messages',
+    'Nachricht schreiben …': 'Write a message …',
+    'Xplora-Integration öffnen': 'Open Xplora integration',
     'Neuer Kurztext': 'New quick message',
     'Kurztext speichern': 'Save quick message',
     'Kurztext „{0}“ entfernen': 'Remove quick message “{0}”',

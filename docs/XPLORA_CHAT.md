@@ -1,6 +1,8 @@
 # Xplora im ChatAssistant
 
 Im **Xplora-Tab** wählst du die Uhr aus. Ist das Modell in Home Assistant hinterlegt, steht es neben dem Namen der Uhr.
+Als Administrator kannst du von dort direkt **Xplora-Integration öffnen**. Die
+Integration öffnet sich in einem neuen Tab, sodass der Chatentwurf erhalten bleibt.
 
 Unter der Uhrauswahl wechselst du zwischen **Chat**, **Statistik** und **Map**. Die
 Statistik zeigt für die ausgewählte Uhr zuerst Akku, Ladestatus, Erreichbarkeit,
@@ -28,9 +30,15 @@ für Tracker und Standortverlauf.
 
 ## Kurztexte
 
-Über dem Eingabefeld stehen drei mitgelieferte Standardtexte, die in Xplora für die Uhr gespeicherten Phrasen und deine eigenen Kurztexte. Tippe auf einen Text, um ihn direkt zu senden. Ein angefangener Entwurf bleibt im Eingabefeld.
+**Eigene Kurztexte** stehen als Schaltflächen über dem Eingabefeld. Tippe auf
+einen Text, um ihn direkt zu senden. Ein angefangener Entwurf bleibt erhalten.
+Über **Kurztext hinzufügen** oder **Kurztexte bearbeiten** kannst du bis zu zehn
+Texte pro Uhr speichern und entfernen. Sie gehören zum Home-Assistant-Benutzer
+und werden im aktuellen Browser gespeichert.
 
-Unter **Eigene Kurztexte** kannst du bis zu zehn Texte pro Uhr speichern oder entfernen. Diese Texte hängen am Home-Assistant-Benutzer und werden im aktuellen Browser gespeichert. In Xplora gespeicherte Vorlagen werden beim Öffnen des Chats und über **Aktualisieren** aus der Xplora-Cloud gelesen. Die fest in manchen Uhrmodellen eingebauten Texte werden vom bestätigten Vorlagenabruf nur erfasst, wenn Xplora sie für die Uhr zurückliefert.
+Unter **Vorschläge** stehen die mitgelieferten Standardtexte und die Phrasen,
+die Xplora für diese Uhr zurückliefert. ChatAssistant liest die Xplora-Vorlagen
+beim Öffnen und über **Aktualisieren**.
 
 ## Bilder und Sprachnachrichten
 

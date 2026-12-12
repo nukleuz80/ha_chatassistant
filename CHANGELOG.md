@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.9-beta.5] - 2026-12-12
+
+- Give personal Xplora quick messages their own row with visible add and edit controls. Keep the saved Xplora phrases and defaults under Suggestions.
+- Redesign the message composer with attachment, microphone and send controls, and add an administrator link to the Xplora integration.
+
+---
+
 ## [2.65.9-beta.4] - 2026-12-12
 
 - Add a Map tab for the selected Xplora watch with day selection, a recorded track and a pulsing marker for the last reported position.

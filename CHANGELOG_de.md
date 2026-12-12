@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.9-beta.5] - 2026-12-12
+
+- Eigene Xplora-Kurztexte oberhalb der Vorschläge anzeigen und direkt hinzufügen oder bearbeiten.
+- Eingabebereich mit Anhängen, Mikrofon und Senden neu gestalten. Die Integration für Administratoren direkt verlinken.
+
+---
+
 ## [2.65.9-beta.4] - 2026-12-12
 
 - Unterreiter „Map“ mit Tagesauswahl, aufgezeichneter Strecke und pulsierendem Marker für den zuletzt gemeldeten Standort.
