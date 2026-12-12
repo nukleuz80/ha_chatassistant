@@ -17,7 +17,7 @@ from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components import websocket_api
 from homeassistant.components.http.auth import async_sign_path
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.recorder import DATA_INSTANCE, session_scope
 
@@ -787,9 +787,15 @@ async def ws_camera_prepare(
 ) -> None:
     """Prepare a doorbell live stream without simulating a ring."""
     manager = _get_manager(hass)
-    if (profile := _get_camera_profile(manager, connection, msg)) is not None:
-        prepared = await manager.doorbells.async_prepare_camera(profile)
-        connection.send_result(msg["id"], {"prepared": prepared})
+    if (profile := _get_camera_profile(manager, connection, msg)) is None:
+        return
+    prepare_entity = profile.prepare_script or profile.camera_entity
+    if not connection.user.permissions.check_entity(prepare_entity, POLICY_CONTROL):
+        raise Unauthorized
+    prepared = await manager.doorbells.async_prepare_camera(
+        profile, context=connection.context(msg)
+    )
+    connection.send_result(msg["id"], {"prepared": prepared})
 
 
 @_camera_profile_command("chatassistant/camera_unlock")

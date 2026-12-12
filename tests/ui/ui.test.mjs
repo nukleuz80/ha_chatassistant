@@ -16,6 +16,9 @@ const files = new Map([
   ['/chatassistant_card/chatassistant-card.js', [
     '../../custom_components/chatassistant/cards/chatassistant-card.js', 'text/javascript; charset=utf-8',
   ]],
+  ['/chatassistant_card/xplora-chat.js', [
+    '../../custom_components/chatassistant/cards/xplora-chat.js', 'text/javascript; charset=utf-8',
+  ]],
   ['/chatassistant_card/icon.svg', ['../../custom_components/chatassistant/cards/icon.svg', 'image/svg+xml']],
 ]);
 const themes = ['light', 'dark'];
@@ -42,6 +45,11 @@ before(async () => {
     assets.set(url, { contentType, data: await readFile(join(import.meta.dirname, path)) });
   }
   server = createServer((request, response) => {
+    if (request.url === '/matrix-avatar-test') {
+      response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+      response.end('<!doctype html><main></main>');
+      return;
+    }
     const asset = assets.get(new URL(request.url, 'http://localhost').pathname);
     if (!asset) {
       response.writeHead(404).end();
@@ -106,8 +114,13 @@ async function openMock(page, theme, viewport, scene) {
     }
     return request.abort();
   });
-  const sceneQuery = { kameras: '&cameras', 'tuerklingel-dock': '&doorbell', messenger: '&messengers' };
-  await page.goto(`${origin}/?theme=${theme}${sceneQuery[scene] || ''}`);
+  const query = {
+    kameras: '&cameras', messenger: '&messengers', 'tuerklingel-dock': '&doorbell',
+    xplora: '&xplora', 'xplora-choice': '&xplora&xplora_multiple',
+    'xplora-viewer': '&xplora&xplora_viewer',
+    'xplora-shared': '&xplora&xplora_viewer&xplora_shared',
+  }[scene] || '';
+  await page.goto(`${origin}/?theme=${theme}${query}`);
   await waitForStart(page);
 }
 
@@ -224,6 +237,8 @@ const scenarios = [
     ])), [['Haustür', 'Haustür', 'mdi:doorbell-video', true], ['Hof', 'Hof', 'mdi:cctv', true]]);
 
     await page.click(inCard(doorbell));
+    assert.equal(await page.$eval(inCard(doorbell), (tab) => tab.getAttribute('aria-controls')), 'caHomePanel');
+    assert.equal(await page.$eval(inCard('#caHomePanel'), (pane) => pane.getAttribute('aria-labelledby')), 'cam:demo_front');
     await page.waitForSelector(inCard('.ca-camera-events li'), { visible: true });
     assert.deepEqual(await page.$$eval(inCard('.ca-camera-events li span'), (rows) => rows.map((row) => row.textContent)),
       ['Push an Home Assistant übergeben', 'Angezeigt auf 2 Geräten']);
@@ -259,6 +274,10 @@ const scenarios = [
     assert.equal(await page.$eval(inCard('.doorbell-status-text'), (el) => el.textContent), 'Live');
     await page.click(inCard('#cameraSound'));
     await waitForCard(page, '#cameraSound[aria-pressed="true"]');
+    await page.$eval(nativeVideo, (video) => {
+      video.webkitDisplayingFullscreen = true;
+      video.webkitExitFullscreen = () => { throw new DOMException('Fullscreen already ending'); };
+    });
     await page.evaluate(() => window.uiStopCamera());
     await page.waitForSelector(inCard('#cameraResume'), { visible: true });
     await page.waitForSelector(inCard('.doorbell-player ha-camera-stream'), { hidden: true });
@@ -272,7 +291,8 @@ const scenarios = [
         .filter((el) => el.getClientRects().length > 0).length,
       nativeControls: player.video.controls,
       inline: player.video.playsInline,
-    })), { overlays: 0, nativeControls: false, inline: true });
+      muted: player.video.muted,
+    })), { overlays: 0, nativeControls: false, inline: true, muted: true });
     assert.equal(await page.$eval(inCard('.doorbell-status-text'), (el) => el.textContent), 'Live');
 
     await second.evaluate((player) => player.video.mock.tick(1));
@@ -341,9 +361,14 @@ const scenarios = [
     });
     await page.waitForSelector(inCard('#cameraResume'), { visible: true });
     await page.waitForSelector(inCard('.doorbell-player ha-camera-stream'), { hidden: true });
+    await page.click(inCard('#cameraResume'));
+    const yardPlayer = await page.waitForSelector(inCard('.doorbell-player ha-camera-stream'));
+    await page.focus(inCard(camera));
     await page.evaluate(() => window.uiMock.updateCameras(['demo_front']));
     await page.waitForSelector(inCard('#tabStations[aria-selected="true"]'), { visible: true });
     await page.waitForSelector(inCard(camera), { hidden: true });
+    assert.ok(await yardPlayer.evaluate((player) => !player.isConnected));
+    assert.equal(await page.$eval(card, (el) => el.shadowRoot.activeElement?.id), 'tabStations');
     await page.evaluate(() => window.uiMock.updateCameras(['demo_front', 'demo_yard'], true));
     await page.waitForSelector(inCard(camera), { visible: true });
 
@@ -358,6 +383,17 @@ const scenarios = [
     await page.click(inCard('#tabSettings'));
     await page.click(inCard(`${toggle}[aria-checked="false"]`));
     await page.waitForSelector(inCard(camera), { visible: true });
+
+    await page.evaluate(() => window.uiMock.ringDoorbell());
+    const dockPlayer = await page.waitForSelector(inDock('#dockDoorbell webrtc-camera'));
+    await page.focus(inCard(doorbell));
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(inCard(`${doorbell}.ca-camera-ringing`));
+    await page.waitForSelector(inDock('#dockDoorbell[hidden]'));
+    assert.ok(await dockPlayer.evaluate((player) => !player.isConnected && player.closed));
+    const tabPlayer = await page.waitForSelector(inCard('.doorbell-player webrtc-camera'));
+    await page.$eval(card, (el) => el.remove());
+    assert.ok(await tabPlayer.evaluate((player) => !player.isConnected && player.closed));
   }],
   ['chat', async (page, shot) => {
     if (page.viewport().isMobile) await page.click(inCard(peerActions));
@@ -481,3 +517,150 @@ for (const [size, viewport] of Object.entries(viewports)) {
     }
   }
 }
+
+
+test('Xplora tab lets an administrator choose among multiple watches before reading chats', async () => {
+  const page = await browser.newPage();
+  const view = (selector) => inCard(`chatassistant-xplora-chat >>> ${selector}`);
+  try {
+    await openMock(page, 'dark', viewports.mobile, 'xplora-choice');
+    await page.click(inCard('#tabXplora'));
+    await page.waitForSelector(view('.add'), { visible: true });
+    assert.equal(await page.$eval(view('select'), (el) => el.selectedOptions[0].textContent), 'Testuhr');
+    assert.ok(await page.evaluate(() => window.uiMock.xploraCalls.every(
+      ({ type }) => type === 'chatassistant/xplora/threads'
+    )));
+    await page.click(view('.add'));
+    await page.waitForSelector(view('ol li'), { visible: true });
+    await page.locator(view('textarea')).fill('Hallo Testuhr');
+    await page.waitForSelector(view('button[type=submit]:enabled'), { visible: true });
+    await page.click(view('button[type=submit]'));
+    await page.waitForSelector(view('li.outgoing:not(.pending)'), { visible: true });
+    assert.deepEqual(await page.evaluate(() => window.uiMock.xploraCalls.filter(
+      ({ type }) => type === 'chatassistant/xplora/send'
+    )), [{
+      type: 'chatassistant/xplora/send', entity_id: 'sensor.ui_demo_watch_message', text: 'Hallo Testuhr',
+    }]);
+
+    await page.locator(view('textarea')).fill('Entwurf');
+    await page.click(inCard('#tabStations'));
+    await page.click(inCard('#tabXplora'));
+    assert.equal(await page.$eval(view('textarea'), (el) => el.value), 'Entwurf');
+
+    await page.reload();
+    await waitForStart(page);
+    await page.click(inCard('#tabXplora'));
+    await page.waitForSelector(view('ol li'), { visible: true });
+    assert.equal(await page.$eval(view('.add'), (el) => el.hidden), true);
+  } finally {
+    await page.close();
+  }
+});
+
+test('Xplora tab is hidden without a watch or grant', async () => {
+  for (const scene of ['start', 'xplora-viewer']) {
+    const page = await browser.newPage();
+    try {
+      await openMock(page, 'light', viewports.desktop, scene);
+      await page.evaluate(() => Promise.resolve());
+      assert.equal(await page.$(inCard('#tabXplora')), null);
+      if (scene === 'xplora-viewer') {
+        assert.deepEqual(await page.evaluate(() => window.uiMock.xploraCalls), [
+          { type: 'chatassistant/xplora/threads' },
+        ]);
+      }
+    } finally {
+      await page.close();
+    }
+  }
+});
+
+
+test('a normal Home Assistant user can open the shared Xplora chat', async () => {
+  const page = await browser.newPage();
+  const view = (selector) => inCard(`chatassistant-xplora-chat >>> ${selector}`);
+  try {
+    await openMock(page, 'light', viewports.mobile, 'xplora-shared');
+    await page.click(inCard('#tabXplora'));
+    await page.waitForSelector(view('.add'), { visible: true });
+    await page.click(view('.add'));
+    await page.waitForSelector(view('ol li'), { visible: true });
+    await page.locator(view('textarea')).fill('Testnachricht');
+    await page.waitForSelector(view('button[type=submit]:enabled'), { visible: true });
+    await page.click(view('button[type=submit]'));
+    await page.waitForSelector(view('li.outgoing:not(.pending)'), { visible: true });
+    assert.equal(await page.$(inCard('#tabAutomations')), null);
+  } finally {
+    await page.close();
+  }
+});
+
+
+test('an administrator opens a single ready Xplora chat directly from the tab', async () => {
+  const page = await browser.newPage();
+  const view = (selector) => inCard(`chatassistant-xplora-chat >>> ${selector}`);
+  try {
+    await openMock(page, 'dark', viewports.mobile, 'xplora');
+    await page.evaluate(() => localStorage.removeItem('chatassistant_xplora_watch_ui_demo_user'));
+    assert.ok(await page.evaluate(() => window.uiMock.xploraCalls.every(
+      ({ type }) => type === 'chatassistant/xplora/threads'
+    )));
+    await page.click(inCard('#tabXplora'));
+    await page.waitForSelector(view('ol li'), { visible: true });
+    assert.equal(await page.$eval(view('.add'), (el) => el.hidden), true);
+    assert.equal(await page.$eval(view('select'), (el) => el.selectedOptions[0].textContent), 'Testuhr');
+  } finally {
+    await page.close();
+  }
+});
+
+test('Matrix shows chat photos and retains initials when an image fails', async () => {
+  const page = await browser.newPage();
+  const messenger = (selector) => `main > chatassistant-messenger >>> ${selector}`;
+  const chat = '.chat[data-id="!room:example.org"]';
+  try {
+    await page.setViewport(viewports.mobile);
+    await page.goto(`${origin}/matrix-avatar-test`);
+    await page.addScriptTag({ url: `${origin}/chatassistant_card/chatassistant-card.js` });
+    await page.evaluate(() => {
+      const main = document.querySelector('main');
+      const element = document.createElement('chatassistant-messenger');
+      main.append(element);
+      element.hass = {
+        language: 'de',
+        connection: Object.assign(new EventTarget(), { subscribeMessage: async () => () => {} }),
+        async callWS(message) {
+          if (message.type === 'chatassistant/messenger/modules') {
+            return [{ key: 'matrix', name: 'Matrix', status: 'connected' }];
+          }
+          if (message.type === 'chatassistant/messenger/chats') {
+            return { chats: [
+              { module: 'matrix', id: '!room:example.org', name: 'Küche', avatar_id: 'avatar-0123456789abcdef01234567' },
+              { module: 'matrix', id: '!empty:example.org', name: 'Ohne Bild', avatar_id: 'avatar-aaaaaaaaaaaaaaaaaaaaaaaa' },
+            ] };
+          }
+          if (message.type === 'auth/sign_path') {
+            return { path: message.path.includes('!room:') ? '/assets/camera-poster.png' : '/missing-avatar.png' };
+          }
+          return {};
+        },
+      };
+      element.module = 'matrix';
+    });
+    const photo = await page.waitForSelector(messenger(`${chat} img.chat-avatar-photo`));
+    await photo.evaluate((img) => img.scrollIntoView({ block: 'center' }));
+    await page.waitForFunction(() => {
+      const root = document.querySelector('main > chatassistant-messenger').shadowRoot;
+      return root.querySelector('.chat[data-id="!room:example.org"] img')?.naturalWidth > 0;
+    });
+    const empty = messenger('.chat[data-id="!empty:example.org"] .avatar');
+    const emptyRow = await page.waitForSelector(empty);
+    await emptyRow.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await page.waitForSelector(`${empty} img`, { hidden: true });
+    assert.match(await page.$eval(empty, (el) => el.textContent), /OB/);
+    await page.click(messenger(`${chat} .chat-main`));
+    await page.waitForSelector(messenger('.chat-head img.chat-avatar-photo'), { visible: true });
+  } finally {
+    await page.close();
+  }
+});

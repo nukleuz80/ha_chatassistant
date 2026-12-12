@@ -151,8 +151,30 @@ if (params.has('cameras') || params.has('doorbell')) {
   });
 }
 
+const xploraEntity = 'sensor.ui_demo_watch_message';
+const xploraCalls = [];
+const xploraMessages = [{
+  id: 'initial', text: 'Nachricht von der Testuhr', timestamp_ms: Date.now(), outgoing: false,
+}];
+
 async function callWS(message) {
   switch (message.type) {
+    case 'chatassistant/xplora/threads':
+      xploraCalls.push(message);
+      return { threads: params.has('xplora') &&
+        (!params.has('xplora_viewer') || params.has('xplora_shared')) ? [
+        { entity_id: xploraEntity, name: 'Testuhr', status: 'ready' },
+        ...(params.has('xplora_multiple') ? [
+          { entity_id: 'sensor.ui_demo_second_watch_message', name: 'Weitere Testuhr', status: 'ready' },
+        ] : []),
+      ] : [] };
+    case 'chatassistant/xplora/messages':
+      xploraCalls.push(message);
+      return { messages: [...xploraMessages] };
+    case 'chatassistant/xplora/send':
+      xploraCalls.push(message);
+      xploraMessages.push({ id: 'sent', text: message.text, timestamp_ms: Date.now(), outgoing: true });
+      return { submitted: true };
     case 'chatassistant/register':
       return {
         stations: stations.map((item) => ({
@@ -205,7 +227,10 @@ const hass = {
       attributes: { friendly_name: 'Demo-Luftfeuchtigkeit', unit_of_measurement: '%' },
     },
   },
-  user: { is_admin: true, name: 'Demo-Nutzer', id: 'ui_demo_user' },
+  user: {
+    is_admin: !params.has('xplora_viewer'), name: 'Demo-Nutzer',
+    id: params.has('xplora_viewer') ? 'ui_demo_member' : 'ui_demo_user',
+  },
   language: 'de',
   locale: { language: 'de', time_format: '24' },
   themes: { darkMode },
@@ -248,6 +273,7 @@ window.uiMock = {
     return receivedChatTexts.has(text);
   },
   cameraCommands,
+  xploraCalls,
   updateCameras(ids, reconnect = false) {
     cameras = [doorbell, yard].filter((item) => ids.includes(item.id));
     if (reconnect) hass.connection.dispatchEvent(new Event('ready'));
