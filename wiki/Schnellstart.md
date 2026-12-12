@@ -29,13 +29,29 @@ Für eine schmale Zeile auf dem Hauptdashboard nutze `layout: tile`, für ein Ki
    * Prüfe Pegel, Testton und die **4-Sekunden-Echoprobe**.
    * Wähle bei Bedarf deinen Klingelton für **Anrufe** und **Festnetz**.
 
-## 4. Ersten Anruf oder Hauskonferenz starten
+## 4. Ersten Anruf, Direktchat oder Hauskonferenz starten
 
 <div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/ha_start_friends.png" alt="ChatAssistant Startansicht mit Hauskonferenz, Stationen und Freunden" width="760">
+
+| Startansicht (Desktop) | Startansicht (Handy) |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_start_desktop.png" alt="Startansicht am Desktop: Stationen, Hauskonferenz sowie Chat-, Audio- und Video-Knöpfe pro Kontakt" width="520"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_start_mobile.png" alt="Startansicht auf dem Handy: kompakte Kontaktzeilen mit Aktionsmenü für Chat und Anruf" width="240"> |
+| <sub>Hauskonferenz starten, Rundruf auslösen oder per Klick Direktchat/Anruf wählen</sub> | <sub>Kompakte Handy-Ansicht: über ⋮ Chat, Sprach- oder Videoanruf starten</sub> |
+
+| E2EE-Direktchat (Desktop) | E2EE-Direktchat (Handy) |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_direct_chat_desktop.png" alt="Ende-zu-Ende-verschlüsselter Direktchat am Desktop mit Textfeld, Medienanhang, Emoji und Sprachnachricht" width="520"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_direct_chat_mobile.png" alt="Ende-zu-Ende-verschlüsselter Direktchat auf dem Handy mit Eingabezeile und Senden-Knopf" width="240"> |
+| <sub>Direktchat ohne Anruf: Text, Foto/Video, Sprachnachricht oder Emoji direkt verschlüsselt senden</sub> | <sub>Schmale Handy-Ansicht: Nachrichten lesen, beantworten und Anhänge senden</sub> |
+
+| Laufender Anruf / Konferenz (Desktop) | Laufender Anruf / Konferenz (Handy) |
+| :---: | :---: |
+| <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_call_desktop.png" alt="Laufender Anruf am Desktop mit Anrufleiste für Stummschalten, Kamera, Chat, Optionen und Auflegen" width="520"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_call_mobile.png" alt="Laufender Anruf auf dem Handy mit erreichbarer Bedienleiste zum Stummschalten, Wechseln der Kamera und Auflegen" width="240"> |
+| <sub>Im Gespräch: Stummschalten, Kamera umschalten, Chat öffnen, Geräte wechseln oder auflegen</sub> | <sub>Alle Anrufsteuerungen bleiben auch auf schmalen Bildschirmen vollständig erreichbar</sub> |
+
 </div>
 
 * **1:1-Anruf:** Im Reiter **Start** erscheinen alle verbundenen Stationen mit grünem Statuspunkt. Tippe auf **📹 Video** oder **🎙️ Audio**. Die Gegenseite nimmt mit *Mit Video annehmen* oder *Nur Audio annehmen* an (*Mutual Consent*).
+* **Direktchat ohne Anruf:** Tippe auf das **💬 Chat-Symbol** neben einem Kontakt, um ohne Kamera-/Mikrofonzugriff verschlüsselt zu schreiben oder Medien zu teilen.
 * **Hauskonferenz:** Tippe auf **👥 Hauskonferenz** – weitere Stationen treten mit einem Tipp demselben Video-Grid bei.
 * **Rundumruf:** Tippe auf **📢 Alle anrufen**, um alle freien Stationen (außer im *Nicht stören*-Modus) gleichzeitig anzuklingeln.
 
