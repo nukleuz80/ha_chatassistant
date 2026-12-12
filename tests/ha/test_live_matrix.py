@@ -17,6 +17,7 @@ from homeassistant.setup import async_setup_component
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 ROOM = "!kueche:example.org"
+DIRECT_ROOM = "!direct:example.org"
 NOW = 1764680000000
 
 
@@ -32,10 +33,16 @@ def _app(log: list[Any], push: asyncio.Queue[dict[str, Any]], token: str) -> web
         if "since" not in request.query:
             return web.json_response({"next_batch": "s1", "rooms": {"join": {ROOM: {
                 "summary": {"m.joined_member_count": 2, "m.heroes": ["@oma:example.org"]},
-                "state": {"events": [{"type": "m.room.name", "state_key": "", "content": {"name": "Küche"}}]},
+                "state": {"events": [
+                    {"type": "m.room.name", "state_key": "", "content": {"name": "Küche"}},
+                    {"type": "m.room.avatar", "state_key": "",
+                     "content": {"url": "mxc://example.org/room-picture"}},
+                ]},
                 "timeline": {"events": [{"type": "m.room.message", "event_id": "$e1", "sender": "@oma:example.org",
                                          "origin_server_ts": NOW, "content": {"msgtype": "m.text", "body": "Hallo"}}]},
-                "unread_notifications": {"notification_count": 1}}}}})
+                "unread_notifications": {"notification_count": 1}}, DIRECT_ROOM: {
+                "summary": {"m.joined_member_count": 2, "m.heroes": ["@oma:example.org"]},
+            }}}})
         try:
             event = await asyncio.wait_for(push.get(), 1)
         except TimeoutError:
@@ -47,9 +54,21 @@ def _app(log: list[Any], push: asyncio.Queue[dict[str, Any]], token: str) -> web
         log.append((request.match_info["room"], await request.json()))
         return web.json_response({"event_id": "$sent1"})
 
+    async def avatar(request: web.Request) -> web.Response:
+        auth(request)
+        assert request.match_info["server"] == "example.org"
+        return web.Response(body=request.match_info["media"].encode(), content_type="image/png")
+
+    async def profile(request: web.Request) -> web.Response:
+        auth(request)
+        assert request.match_info["user"] == "@oma:example.org"
+        return web.json_response({"avatar_url": "mxc://example.org/profile-picture"})
+
     app = web.Application()
     app.router.add_get("/_matrix/client/v3/sync", sync)
     app.router.add_put("/_matrix/client/v3/rooms/{room}/send/m.room.message/{txn}", send)
+    app.router.add_get("/_matrix/client/v1/media/download/{server}/{media}", avatar)
+    app.router.add_get("/_matrix/client/v3/profile/{user}/avatar_url", profile)
     return app
 
 
@@ -73,7 +92,9 @@ async def _setup(hass: HomeAssistant, hass_storage: dict[str, Any], url: str, to
     return entry
 
 
-async def test_matrix(hass: HomeAssistant, hass_ws_client: Any, hass_storage: dict[str, Any]) -> None:
+async def test_matrix(
+    hass: HomeAssistant, hass_ws_client: Any, hass_storage: dict[str, Any], hass_client: Any
+) -> None:
     log: list[Any] = []
     push: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
     server = TestServer(_app(log, push, "tok"), host="127.0.0.1")
@@ -92,9 +113,21 @@ async def test_matrix(hass: HomeAssistant, hass_ws_client: Any, hass_storage: di
         await ws.send_json({"id": 201, "type": "chatassistant/messenger/chats"})
         res = await _result(ws)
         assert res["success"], res
-        chats = [c for c in res["result"]["chats"] if c["module"] == "matrix"]
-        assert len(chats) == 1 and chats[0]["name"] == "Küche" and chats[0]["unread"] == 1, chats
-        assert chats[0]["last_text"] == "Hallo", chats
+        chats = {c["id"]: c for c in res["result"]["chats"] if c["module"] == "matrix"}
+        assert set(chats) == {ROOM, DIRECT_ROOM}
+        assert chats[ROOM]["name"] == "Küche" and chats[ROOM]["unread"] == 1
+        assert chats[ROOM]["last_text"] == "Hallo"
+        client = await hass_client()
+        for room, expected in ((ROOM, b"room-picture"), (DIRECT_ROOM, b"profile-picture")):
+            path = f"/api/chatassistant/messenger/media/matrix/{room}/{chats[room]['avatar_id']}"
+            response = await client.get(path)
+            assert response.status == 200
+            assert response.content_type == "image/png"
+            assert await response.read() == expected
+        response = await client.get(
+            f"/api/chatassistant/messenger/media/matrix/{ROOM}/{chats[DIRECT_ROOM]['avatar_id']}"
+        )
+        assert response.status == 404
 
         await ws.send_json({"id": 202, "type": "chatassistant/messenger/subscribe"})
         assert (await _result(ws))["success"]
