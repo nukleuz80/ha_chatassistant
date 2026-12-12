@@ -11,14 +11,119 @@ from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 import pytest
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_capture_events,
+)
 
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-
+from custom_components.chatassistant.websocket_xplora import EVENT_XPLORA_MESSAGE
 from homeassistant.auth.const import GROUP_ID_USER
+from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
+
+
+async def test_xplora_message_events(hass: HomeAssistant) -> None:
+    """Emit only new watch messages and keep their cursor across unload and setup."""
+    assert await async_setup_component(hass, "http", {})
+    assistant = MockConfigEntry(
+        domain="chatassistant", data={}, unique_id="chatassistant"
+    )
+    assistant.add_to_hass(hass)
+    xplora = MockConfigEntry(domain="xplora_watch", data={})
+    xplora.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=xplora.entry_id, identifiers={("xplora_watch", "test-watch")}
+    )
+    sensor = er.async_get(hass).async_get_or_create(
+        "sensor",
+        "xplora_watch",
+        "test_watch_message_account",
+        config_entry=xplora,
+        device_id=device.id,
+        original_name="Message",
+    )
+    refresh = AsyncMock()
+    hass.services.async_register("xplora_watch", "read_message", refresh)
+    events = async_capture_events(hass, EVENT_XPLORA_MESSAGE)
+    attributes = {
+        "entry_id": xplora.entry_id,
+        "wuid": "test-watch",
+        "account_user_id": "test-account",
+    }
+
+    def row(message_id: str, kind: str, timestamp: int) -> dict[str, Any]:
+        return {
+            "msgId": message_id,
+            "type": kind,
+            "create": timestamp,
+            "sender": {"userId": "test-watch", "name": "Private fixture name"},
+            "data": {"text": "Private fixture message", "url": "https://example.test/a"},
+        }
+
+    def set_history(*rows: dict[str, Any]) -> None:
+        hass.states.async_set(
+            sensor.entity_id, "0", {**attributes, "list": list(rows)}
+        )
+
+    def payload(kind: str, timestamp_ms: int) -> dict[str, Any]:
+        return {
+            "device_id": device.id,
+            "direction": "incoming",
+            "media_type": kind,
+            "timestamp_ms": timestamp_ms,
+        }
+
+    history = row("archived", "TEXT", 1_780_000_000)
+    set_history(history)
+    assert await hass.config_entries.async_setup(assistant.entry_id)
+    await hass.async_block_till_done()
+    assert not events
+
+    text = row("incoming-text", "TEXT", 1_780_000_001)
+    attachment = row("incoming-image", "IMAGE", 1_780_000_001_000)
+    outgoing = {
+        **row("outgoing", "TEXT", 1_780_000_010),
+        "sender": {"id": "test-account"},
+    }
+    no_sender = {**row("unknown", "TEXT", 1_780_000_010), "sender": None}
+    account_event = row("notice", "CALL_LOG", 1_780_000_010)
+    set_history(text, attachment, text, history, outgoing, no_sender, account_event)
+    await hass.async_block_till_done()
+    expected = [
+        payload("text", 1_780_000_001_000),
+        payload("image", 1_780_000_001_000),
+    ]
+    assert [event.data for event in events] == expected
+
+    # A shorter history, an unavailable sensor and changed read flags are harmless.
+    set_history(history)
+    hass.states.async_set(sensor.entity_id, STATE_UNAVAILABLE)
+    tied = row("incoming-video", "SHORT_VIDEO", 1_780_000_001)
+    set_history(attachment, {**text, "readFlag": 1}, tied, history)
+    await hass.async_block_till_done()
+    expected.append(payload("video", 1_780_000_001_000))
+    assert [event.data for event in events] == expected
+
+    assert await hass.config_entries.async_unload(assistant.entry_id)
+    newest = row("incoming-voice", "MP3", 1_780_000_002)
+    set_history(newest, tied, text, attachment)
+    await hass.async_block_till_done()
+    assert [event.data for event in events] == expected
+
+    # Set up a fresh listener from Store with the watch sensor initially absent.
+    hass.states.async_remove(sensor.entity_id)
+    assert await hass.config_entries.async_setup(assistant.entry_id)
+    set_history(attachment, tied, history, newest, text)
+    await hass.async_block_till_done()
+    expected.append(payload("voice", 1_780_000_002_000))
+    assert [event.data for event in events] == expected
+    set_history(newest, tied, history, text, attachment)
+    await hass.async_block_till_done()
+    assert [event.data for event in events] == expected
+    refresh.assert_not_called()
 
 
 async def test_xplora_chat(hass: HomeAssistant, hass_ws_client: Any) -> None:

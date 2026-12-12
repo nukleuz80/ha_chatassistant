@@ -1,10 +1,11 @@
-"""WebSocket commands for the optional Xplora Watch chat."""
+"""WebSocket commands and automation events for the optional Xplora Watch chat."""
 
 from __future__ import annotations
 
+from asyncio import Lock
 from datetime import datetime, timedelta
 import re
-from typing import Any
+from typing import Any, TypedDict
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import voluptuous as vol
@@ -12,23 +13,46 @@ import voluptuous as vol
 from homeassistant.auth.models import User
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components import websocket_api
-from homeassistant.const import ATTR_LATITUDE, ATTR_LONGITUDE, STATE_UNAVAILABLE
-from homeassistant.core import HomeAssistant, State, callback
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import (
+    ATTR_LATITUDE,
+    ATTR_LONGITUDE,
+    EVENT_STATE_CHANGED,
+    STATE_UNAVAILABLE,
+)
+from homeassistant.core import (
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    State,
+    callback,
+)
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import (
     config_validation as cv,
     device_registry as dr,
     entity_registry as er,
 )
+from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import CONF_XPLORA_ACCESS, DOMAIN
 
 _XPLORA = "xplora_watch"
+EVENT_XPLORA_MESSAGE = "chatassistant_xplora_message"
+_MESSAGE_CURSOR_KEY = f"{DOMAIN}.xplora_message_cursors"
 _MAX_MESSAGES = 100
 _MAX_TEXT_LENGTH = 4096
 _CHAT_ACTIONS_KEY = "xplora_watch_chat_actions"
 _MAX_MEDIA_BASE64 = 2_000_000
+_MESSAGE_KINDS = {
+    "TEXT": "text",
+    "IMAGE": "image",
+    "VOICE": "voice",
+    "MP3": "voice",
+    "EMOTICON": "emoticon",
+    "SHORT_VIDEO": "video",
+}
 _OVERVIEW_METRICS = {
     ("sensor", "battery"),
     ("binary_sensor", "charging"),
@@ -83,7 +107,7 @@ def async_setup_xplora_websocket(hass: HomeAssistant) -> None:
 
 @callback
 def _message_sensor(
-    hass: HomeAssistant, entry: er.RegistryEntry | None
+    hass: HomeAssistant, entry: er.RegistryEntry | None, *, state: State | None = None
 ) -> State | None:
     """Resolve an enabled Xplora message sensor by the attributes published by Xplora."""
     if (
@@ -93,7 +117,8 @@ def _message_sensor(
         or entry.platform != _XPLORA
     ):
         return None
-    state = hass.states.get(entry.entity_id)
+    if state is None:
+        state = hass.states.get(entry.entity_id)
     if state is None or state.state == STATE_UNAVAILABLE:
         return None
     attributes = state.attributes
@@ -107,6 +132,22 @@ def _message_sensor(
     return None
 
 
+def _message_timestamp_ms(row: dict[str, Any], data: dict[str, Any]) -> int | None:
+    """Normalize timestamps from the watch and the account API."""
+    timestamp = row.get("create") or data.get("tm")
+    if type(timestamp) is int and timestamp > 0:
+        return timestamp * 1000 if timestamp < 10**12 else timestamp
+    return None
+
+
+def _message_sender_id(row: dict[str, Any]) -> str | None:
+    """Return the sender ID from either upstream field."""
+    sender = row.get("sender")
+    if not isinstance(sender, dict):
+        return None
+    return sender.get("id") or sender.get("userId")
+
+
 def _chat_messages(
     state: State, *, media_types: dict[str, str] | None = None
 ) -> list[dict[str, Any]]:
@@ -118,15 +159,15 @@ def _chat_messages(
     account_id = state.attributes["account_user_id"]
     messages: dict[str, dict[str, Any]] = {}
     for row in rows:
-        if not isinstance(row, dict) or row.get("type") not in {
-            "TEXT", "IMAGE", "VOICE", "MP3", "EMOTICON", "SHORT_VIDEO",
-        }:
+        if not isinstance(row, dict):
+            continue
+        kind = row.get("type")
+        if not isinstance(kind, str) or kind not in _MESSAGE_KINDS:
             continue
         data = row.get("data")
         message_id = row.get("msgId") or row.get("id")
         if not isinstance(message_id, str) or not message_id:
             continue
-        kind = row["type"]
         if not isinstance(data, dict):
             if kind == "TEXT":
                 continue
@@ -134,22 +175,11 @@ def _chat_messages(
         text = (data.get("text") or data.get("Text")) if kind == "TEXT" else ""
         if kind == "TEXT" and (not isinstance(text, str) or not text):
             continue
-        timestamp = row.get("create") or data.get("tm")
-        if type(timestamp) is int and timestamp > 0:
-            timestamp_ms = timestamp * 1000 if timestamp < 10**12 else timestamp
-        else:
-            timestamp_ms = None
-        sender = row.get("sender")
-        sender_id = (
-            sender.get("id") or sender.get("userId")
-            if isinstance(sender, dict)
-            else None
-        )
         messages[message_id] = {
             "id": message_id,
             "text": text[:_MAX_TEXT_LENGTH],
-            "timestamp_ms": timestamp_ms,
-            "outgoing": sender_id == account_id,
+            "timestamp_ms": _message_timestamp_ms(row, data),
+            "outgoing": _message_sender_id(row) == account_id,
         }
         if kind == "EMOTICON":
             messages[message_id]["kind"] = "emoticon"
@@ -157,9 +187,7 @@ def _chat_messages(
             if isinstance(emo, str) and emo:
                 messages[message_id]["emoticon_id"] = emo[:32]
         elif kind != "TEXT":
-            messages[message_id]["kind"] = (
-                "image" if kind == "IMAGE" else ("video" if kind == "SHORT_VIDEO" else "voice")
-            )
+            messages[message_id]["kind"] = _MESSAGE_KINDS[kind]
             if media_types is not None:
                 media_types[message_id] = kind
     return sorted(messages.values(), key=lambda message: message["timestamp_ms"] or 0)[
@@ -198,6 +226,139 @@ def async_xplora_message_entries(hass: HomeAssistant) -> list[er.RegistryEntry]:
         for entry in er.async_entries_for_config_entry(registry, account.entry_id)
         if _is_message_entry(entry) or _message_sensor(hass, entry) is not None
     ]
+
+
+class _MessageCursor(TypedDict):
+    """Latest incoming timestamp and IDs already handled at that timestamp."""
+
+    timestamp_ms: int
+    message_ids: list[str]
+
+
+def _incoming_message_metadata(
+    state: State, rows: list[Any] | tuple[Any, ...]
+) -> dict[str, tuple[int, str]]:
+    """Read the fields needed for deduplication and the content-free event."""
+    watch_id = state.attributes["wuid"]
+    messages: dict[str, tuple[int, str]] = {}
+    for row in rows:
+        if not isinstance(row, dict) or _message_sender_id(row) != watch_id:
+            continue
+        kind = row.get("type")
+        message_id = row.get("msgId") or row.get("id")
+        if (
+            not isinstance(kind, str)
+            or kind not in _MESSAGE_KINDS
+            or not isinstance(message_id, str)
+            or not message_id
+        ):
+            continue
+        data = row.get("data")
+        timestamp_ms = _message_timestamp_ms(row, data if isinstance(data, dict) else {})
+        if timestamp_ms is not None:
+            messages[message_id] = (timestamp_ms, _MESSAGE_KINDS[kind])
+    return messages
+
+
+@callback
+def async_track_xplora_messages(hass: HomeAssistant, entry: ConfigEntry) -> None:
+    """Observe histories populated by Xplora and persist the last processed snapshot."""
+    store = Store[dict[str, _MessageCursor]](
+        hass, 1, _MESSAGE_CURSOR_KEY, private=True, atomic_writes=True
+    )
+    cursors: dict[str, _MessageCursor] | None = None
+    lock = Lock()
+    registry = er.async_get(hass)
+
+    async def process_history(
+        sensor_id: str, device_id: str, messages: dict[str, tuple[int, str]]
+    ) -> None:
+        nonlocal cursors
+        async with lock:
+            if cursors is None:
+                cursors = await store.async_load() or {}
+            previous = cursors.get(sensor_id)
+            cutoff = previous["timestamp_ms"] if previous is not None else 0
+            seen = set(previous["message_ids"]) if previous is not None else set()
+            new = [
+                (message_id, timestamp_ms, kind)
+                for message_id, (timestamp_ms, kind) in messages.items()
+                if timestamp_ms > cutoff
+                or (timestamp_ms == cutoff and message_id not in seen)
+            ]
+            if previous is not None and not new:
+                return
+            latest = max((timestamp_ms for _, timestamp_ms, _ in new), default=cutoff)
+            ids_at_latest = {
+                message_id
+                for message_id, timestamp_ms, _ in new
+                if timestamp_ms == latest
+            }
+            if latest == cutoff:
+                ids_at_latest.update(seen)
+            cursors[sensor_id] = {
+                "timestamp_ms": latest,
+                "message_ids": sorted(ids_at_latest),
+            }
+            # Persist the cursor before publishing events that automations can act on.
+            await store.async_save(cursors)
+            if previous is not None:
+                for _, timestamp_ms, kind in sorted(new, key=lambda row: row[1]):
+                    hass.bus.async_fire(
+                        EVENT_XPLORA_MESSAGE,
+                        {
+                            "device_id": device_id,
+                            "direction": "incoming",
+                            "media_type": kind,
+                            "timestamp_ms": timestamp_ms,
+                        },
+                    )
+
+    @callback
+    def queue_history(sensor: er.RegistryEntry | None, state: State | None) -> None:
+        if (
+            sensor is None
+            or not sensor.device_id
+            or state is None
+            or _message_sensor(hass, sensor, state=state) is None
+        ):
+            return
+        rows = state.attributes.get("list")
+        if isinstance(rows, (list, tuple)):
+            entry.async_create_task(
+                hass,
+                process_history(
+                    sensor.id, sensor.device_id, _incoming_message_metadata(state, rows)
+                ),
+                "chatassistant_xplora_message_history",
+            )
+
+    @callback
+    def history_changed(data: EventStateChangedData) -> bool:
+        new_state = data["new_state"]
+        if new_state is None or new_state.state == STATE_UNAVAILABLE:
+            return False
+        rows = new_state.attributes.get("list")
+        if not isinstance(rows, (list, tuple)) or not new_state.attributes.get("wuid"):
+            return False
+        old_state = data["old_state"]
+        return (
+            old_state is None
+            or old_state.state == STATE_UNAVAILABLE
+            or old_state.attributes.get("list") != rows
+        )
+
+    @callback
+    def state_changed(event: Event[EventStateChangedData]) -> None:
+        queue_history(
+            registry.async_get(event.data["entity_id"]), event.data["new_state"]
+        )
+
+    entry.async_on_unload(
+        hass.bus.async_listen(EVENT_STATE_CHANGED, state_changed, history_changed)
+    )
+    for sensor in async_xplora_message_entries(hass):
+        queue_history(sensor, hass.states.get(sensor.entity_id))
 
 
 @callback

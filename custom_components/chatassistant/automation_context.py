@@ -20,6 +20,7 @@ from homeassistant.helpers import (
 )
 
 from .const import CONF_DOORBELL_PROFILES, DOMAIN
+from .websocket_xplora import EVENT_XPLORA_MESSAGE
 
 AUTOMATION_LABEL = "ChatAssistant"
 AUTOMATION_ICON = "mdi:account-voice"
@@ -27,6 +28,7 @@ AUTOMATION_CATEGORY_SCOPE = "automation"
 
 CHATASSISTANT_EVENTS = frozenset(
     {
+        EVENT_XPLORA_MESSAGE,
         "chatassistant_ai_summary_ready",
         "chatassistant_call_event",
         "chatassistant_door_unlock_requested",
@@ -58,6 +60,12 @@ _XPLORA_STARTER_EVENTS = {
     "xplora_low_power": ("xplora_watch_low_power", {}),
     "xplora_power_off": ("xplora_watch_power", {"state": "off"}),
     "xplora_power_on": ("xplora_watch_power", {"state": "on"}),
+    "xplora_message": (EVENT_XPLORA_MESSAGE, {}),
+}
+
+_XPLORA_CHARGING_STATES = {
+    "xplora_charging_started": ("off", "on"),
+    "xplora_charging_ended": ("on", "off"),
 }
 
 STARTERS: tuple[dict[str, Any], ...] = (
@@ -167,6 +175,34 @@ STARTERS: tuple[dict[str, Any], ...] = (
         "group": "xplora",
     },
     {
+        "id": "xplora_message",
+        "name": "Neue Xplora-Chat-Nachricht",
+        "description": "Reagiert auf neue Nachrichten der Uhr beim Abruf des Verlaufs.",
+        "icon": "mdi:message-outline",
+        "group": "xplora",
+    },
+    {
+        "id": "xplora_battery_below",
+        "name": "Xplora-Akkustand unter einer Schwelle",
+        "description": "Wähle im Editor den Akkusensor und passe die Schwelle an.",
+        "icon": "mdi:battery-low",
+        "group": "xplora",
+    },
+    {
+        "id": "xplora_charging_started",
+        "name": "Xplora-Laden beginnt",
+        "description": "Wähle den Lade-Binärsensor für den Wechsel auf Ein.",
+        "icon": "mdi:battery-charging",
+        "group": "xplora",
+    },
+    {
+        "id": "xplora_charging_ended",
+        "name": "Xplora-Laden endet",
+        "description": "Wähle den Lade-Binärsensor für den Wechsel auf Aus.",
+        "icon": "mdi:battery-off-outline",
+        "group": "xplora",
+    },
+    {
         "id": "blank",
         "name": "Leere ChatAssistant-Automation",
         "description": "Öffnet eine leere native Automation im ChatAssistant-Kontext.",
@@ -223,9 +259,12 @@ def detect_signatures(
     return matched_by, matches
 
 
-def _group_for_matches(matches: set[str]) -> str:
+def _group_for_matches(matches: set[str], xplora_entity_ids: set[str]) -> str:
     """Choose the UI group for exact ChatAssistant references."""
-    if any(item.startswith("xplora_watch_") for item in matches):
+    if matches & xplora_entity_ids or any(
+        item == EVENT_XPLORA_MESSAGE or item.startswith("xplora_watch_")
+        for item in matches
+    ):
         return "xplora"
     if any("phone" in item for item in matches):
         return "phone"
@@ -287,7 +326,16 @@ def automation_context(hass: HomeAssistant) -> dict[str, Any]:
         if entry_id
         else []
     )
-    chatassistant_entity_ids = {item.entity_id for item in our_entities}
+    xplora_entity_ids = {
+        item.entity_id
+        for account in hass.config_entries.async_entries("xplora_watch")
+        for item in er.async_entries_for_config_entry(entity_registry, account.entry_id)
+        if (item.domain, item.original_device_class) in {
+            ("sensor", "battery"),
+            ("binary_sensor", "battery_charging"),
+        }
+    }
+    relevant_entity_ids = {item.entity_id for item in our_entities} | xplora_entity_ids
     related = _related_entity_ids(hass, entry_id) if entry_id else set()
 
     component = hass.data.get(DATA_COMPONENT)
@@ -303,7 +351,7 @@ def automation_context(hass: HomeAssistant) -> dict[str, Any]:
             else automation.unique_id or ""
         )
         matched_by, matched_items = detect_signatures(
-            automation.raw_config, chatassistant_entity_ids
+            automation.raw_config, relevant_entity_ids
         )
         if entity_id in related:
             matched_by.add("related")
@@ -336,7 +384,7 @@ def automation_context(hass: HomeAssistant) -> dict[str, Any]:
                 ),
                 "matched_by": sorted(matched_by),
                 "matched_items": sorted(matched_items),
-                "group": _group_for_matches(matched_items),
+                "group": _group_for_matches(matched_items, xplora_entity_ids),
                 "marked": bool("label" in matched_by or "category" in matched_by),
                 "editable": bool(automation_id),
             }
@@ -427,6 +475,13 @@ def starter_config(
     elif starter_id in _XPLORA_STARTER_EVENTS:
         event_type, event_data = _XPLORA_STARTER_EVENTS[starter_id]
         triggers = [_event_trigger(event_type, **event_data)]
+    elif starter_id == "xplora_battery_below":
+        triggers = [{"trigger": "numeric_state", "entity_id": [], "below": 20}]
+    elif starter_id in _XPLORA_CHARGING_STATES:
+        from_state, to_state = _XPLORA_CHARGING_STATES[starter_id]
+        triggers = [
+            {"trigger": "state", "entity_id": [], "from": from_state, "to": to_state}
+        ]
     else:
         triggers = []
 

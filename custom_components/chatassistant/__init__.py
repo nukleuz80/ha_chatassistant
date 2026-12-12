@@ -201,6 +201,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     review = WeeklyReview(hass, entry, manager.transcript_index)
     review.async_start()
     hass.data[DOMAIN]["weekly_review"] = review
+    websocket_xplora.async_track_xplora_messages(hass, entry)
     return True
 
 
