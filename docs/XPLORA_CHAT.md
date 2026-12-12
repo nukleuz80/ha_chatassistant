@@ -9,6 +9,7 @@ Unter der Uhrauswahl wechselst du zwischen **Chat**, **Statistik**, **Map** und
 Statistik zeigt für die ausgewählte Uhr zuerst Akku, Ladestatus, Erreichbarkeit,
 heutige Schritte und den letzten Abruf, soweit diese Entitäten aktiviert sind.
 Darunter findest du alle weiteren aktiven Xplora-Entitäten dieser Uhr.
+Auf schmalen Ansichten rücken Symbol, Name und Wert in kompaktere Karten zusammen.
 Tippe auf eine Karte, um die Entitätsdetails in Home Assistant zu öffnen.
 Die Werte stammen aus den aktuellen Home-Assistant-Zuständen. Beim Öffnen
 und über **Aktualisieren** liest ChatAssistant diese Zustände erneut.

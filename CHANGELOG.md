@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.9-beta.7] - 2026-12-12
+
+- Make Xplora statistics cards more compact on narrow screens while keeping their details accessible.
+
+---
+
 ## [2.65.9-beta.6] - 2026-12-12
 
 - Add a School times tab to view and toggle the selected Xplora watch's saved schedules.

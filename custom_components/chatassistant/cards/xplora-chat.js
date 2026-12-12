@@ -375,6 +375,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           .watch-tabs [aria-selected=true] {
             background: var(--chat-tint); border-color: var(--chat-edge); font-weight: 650;
           }
+          #watch-stats { container-type: inline-size; }
           .stats-summary { margin: .875rem 0; }
           .stats-summary strong { display: block; font-size: 1.15rem; }
           .stats-summary span { color: var(--secondary-text-color); overflow-wrap: anywhere; }
@@ -396,6 +397,39 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           .stats-grid span, .stats-grid small { color: var(--secondary-text-color); }
           .stats-grid meter { inline-size: 100%; block-size: .75rem; accent-color: var(--metric-color); }
           .other-heading { font-size: 1rem; margin-block: 1.125rem .625rem; }
+          @container (max-width: 32rem) {
+            .stats-grid {
+              grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+              gap: .5rem;
+            }
+            .stats-grid button {
+              grid-template-columns: auto minmax(0, 1fr);
+              align-items: center;
+              align-content: center;
+              column-gap: .5rem;
+              row-gap: .125rem;
+              min-block-size: 3.75rem;
+              padding: .5rem .625rem;
+              border-radius: .75rem;
+            }
+            .stats-grid .featured { min-block-size: 5.25rem; }
+            .stats-grid .featured strong { font-size: 1.05rem; }
+            .stats-grid ha-icon {
+              grid-column: 1;
+              grid-row: span 2;
+              --mdc-icon-size: 18px;
+              padding: .25rem;
+            }
+            .stats-grid button > span {
+              font-size: .75rem;
+              line-height: 1.25;
+            }
+            .stats-grid button > strong { line-height: 1.2; }
+            .stats-grid small, .stats-grid meter { grid-column: 2; }
+            .stats-grid small { font-size: .6875rem; }
+            .stats-grid meter { block-size: .5rem; }
+            .other-heading { margin-block: .875rem .5rem; }
+          }
           .map-toolbar {
             display: flex; flex-wrap: wrap; align-items: end; gap: .625rem;
             margin-block: .875rem .625rem;

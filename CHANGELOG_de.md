@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.9-beta.7] - 2026-12-12
+
+- Kompaktere Xplora-Statistikkarten auf schmalen Bildschirmen mit weiterhin antippbaren Entitätsdetails.
+
+---
+
 ## [2.65.9-beta.6] - 2026-12-12
 
 - Eigener Reiter „Schulzeiten“ zum Anzeigen und Umschalten der gespeicherten Xplora-Zeitpläne.
