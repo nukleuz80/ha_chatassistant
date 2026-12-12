@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.67.0] - 2026-12-12
+
+### 🔴 Verpasstes fällt sofort auf
+- Chat-, Sprach- und Videoknopf eines Kontakts pulsieren dezent, solange ungelesene Nachrichten oder verpasste Anrufe offen sind; eine Zahl zeigt, wie viele.
+- Ein Anruf an den Kontakt (oder ein angenommenes Gespräch) setzt die Markierung zurück.
+- Der Videoknopf ist nicht mehr farbig hervorgehoben: alle drei Knöpfe sehen gleich ruhig aus.
+- Mit „Bewegung reduzieren“ im System gibt es statt des Pulsierens einen festen roten Ring.
+
+---
+
 ## [2.66.0] - 2026-12-12
 
 ### ⌚ Xplora-Uhr steuern und mehr im Chat

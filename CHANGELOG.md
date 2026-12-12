@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.67.0] - 2026-12-12
+
+### 🔴 Missed things stand out
+- A contact's chat, voice and video buttons pulse subtly while unread messages or missed calls are pending; a badge shows how many.
+- Calling the contact (or an answered call) clears the marker.
+- The video button is no longer highlighted in colour: all three buttons look equally calm.
+- With "reduce motion" enabled in the system, a steady red ring replaces the pulse.
+
+---
+
 ## [2.66.0] - 2026-12-12
 
 ### ⌚ Control the Xplora watch and more in the chat
