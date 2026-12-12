@@ -250,14 +250,14 @@ Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-F
 | D1 | **P1 – Test** | KW50 | **Rote Alttests reparieren** | test_live_archive, privacy_v3, mutes_conf, presence reparieren oder begründet entfernen | ✅ Erledigt (06.12.: Testfehler, alle 127 grün) |
 | D1b | **P2 – Test** | KW50 | **Node-Test Chat-E2EE reparieren** | tests/test_chat_e2ee.js erwartet alten _chatDrawerHtml-Aufbau; reparieren oder begründet entfernen | ✅ Erledigt (06.12.: Titel seit v2.51.1 anders, Node-Tests laufen jetzt mit pytest) |
 | D2 | **P1 – Fix** | KW50 | **Offene Review-Befunde schließen** | CGNAT-Pufferung, zeitlich begrenzte TURN-Zugangsdaten, remote_provider prüfen | ✅ Erledigt `v2.61.4` (alte Befunde halten; Lücke: abgeholte Signale ungeprüft) |
-| D3 | **P1 – Test** | KW50 | **Gerätetest-Runde** | Android/iPhone-App, Firefox, Wandtablet: Anruf, Konferenz, Messenger, Transkription; Befunde als Zeilen; Liste: [`docs/GERAETETEST.md`](docs/GERAETETEST.md) | 🔵 Läuft (bis 13.12.) |
-| D4 | **P2 – Fix** | KW50 | **Log-Durchsicht echtes HA** | Eine Woche Warnungen der Integration sammeln und beheben | 🔵 Läuft bis 14.12.; erste Runde 07.12.: 2 Befunde behoben (`v2.62.1`) |
+| D3 | **P1 – Test** | KW50 | **Gerätetest-Runde** | Android/iPhone-App, Firefox, Wandtablet: Anruf, Konferenz, Messenger, Transkription; Befunde als Zeilen; Liste: [`docs/GERAETETEST.md`](docs/GERAETETEST.md) | 🔵 Läuft (bis 13.12.; Checkliste in docs/GERAETETEST.md seit 11.12.) |
+| D4 | **P2 – Fix** | KW50 | **Log-Durchsicht echtes HA** | Eine Woche Warnungen der Integration sammeln und beheben | 🔵 Läuft bis 14.12.; zweite Runde 11.12.: Logmeldungen bereinigt (`v2.65.3`) |
 | D4b | **P1 – Fix** | KW50 | **Konferenz-Einladung ohne Karte unsichtbar** | Gefunden bei G3: Dialoge und Hinweise der Anruf-Logik landeten auf Seiten ohne Karte im unsichtbaren Slot | ✅ Erledigt `v2.62.2` |
 | D5 | **P2 – Fix** | KW50 | **KI-Assistent vorwählen** | Protokoll-Dialog wählt den Standard-Assistenten aus den Optionen vor; tote Assistenten verständlich melden | ✅ Erledigt `v2.61.6` |
 | D6 | **P1 – Politur** | KW51 | **Einrichtung von null prüfen** | Neuinstallation im Test-HA, jeden unklaren Schritt umbenennen/erklären | ✅ Erledigt `v2.61.10` |
 | D6b | **P2 – Politur** | KW51 | **KI-Assistent in eigenen Optionsschritt** | Auswahl steht heute unter „Fernverbindung“; gehört zu Protokolle/KI (Transkription oder eigener Punkt „KI-Assistent“) | ✅ Erledigt `v2.61.7` |
 | D7 | **P2 – Politur** | KW51 | **Übersetzungen vollständig (Backend)** | Fest codierte Texte im Backend übersetzen, Kartenfehler in Systemsprache | ✅ Erledigt `v2.61.8` |
-| D7b | **P2 – Politur** | KW51/2027 | **Karte übersetzbar** | Karte (~19.000 Zeilen) ist komplett deutsch ohne Übersetzungssystem; Texte in eine Tabelle DE/EN ziehen, nach hass.locale wählen; Größenordnung mehrere Hundert Texte | ✅ Erledigt `v2.61.9` (rund 1.200 Texte, caT() + Tabelle caEnTexts) |
+| D7b | **P2 – Politur** | KW51/2027 | **Karte übersetzbar** | Karte (~19.000 Zeilen) ist komplett deutsch ohne Übersetzungssystem; Texte in eine Tabelle DE/EN ziehen, nach hass.locale wählen; Größenordnung mehrere Hundert Texte | ✅ Erledigt `v2.61.9` (rund 1.200 Texte, caT() + Tabelle caEnTexts); Nachzügler vervollständigt `v2.65.4` |
 | D8 | **P1 – Datenschutz** | KW51 | **Datenschutz-Schalter erklären** | Alle Funktionen, die Daten nach außen geben: Standard aus, je ein Satz „was verlässt das Haus“ | ✅ Erledigt `v2.61.11` |
 | D9 | **P2 – Fix** | KW51 | **Leistung der Karte** | Ladezeit auf Tablet/Handy messen, Chatliste/Galerie entschärfen | ✅ Erledigt `v2.61.12`, `v2.61.13` |
 | D10 | **P3 – Politur** | KW51 | **Barrierefreiheit** | Tastatur, Fokus, aria-Labels, Kontraste hell/dunkel | ✅ Erledigt `v2.61.14` |
@@ -271,9 +271,9 @@ Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-F
 | R1 | **P1 – Recherche** | KW51 | **Recherche WhatsApp** | Funktionsliste aus Blog/Hilfe 2024–2026: können wir / Gateway kann / geht nicht | 🟡 Geplant |
 | R2 | **P1 – Recherche** | KW51 | **Recherche WAHA-Engines** | WEBJS/NOWEB/GOWS gegen die Liste; Engine-Empfehlung | 🟡 Geplant |
 | R3 | **P1 – Recherche** | KW51 | **Recherche Telegram/Signal/Discord/Matrix** | Je eine Spalte in docs/MESSENGER_FEATURES.md | 🟡 Geplant |
-| R4 | **P2 – Recherche** | KW52 | **Vergleichbare Projekte** | Beeper/mautrix, Ferdium: Lösungen und Abgrenzung fürs Marketing | 🟡 Geplant |
-| R5 | **P1 – Recherche** | KW52 | **Lücken bewerten** | Nutzen, Aufwand, Datenschutz, Machbarkeit je Gateway → Prio P1–P4 | 🟡 Geplant |
-| R6 | **P2 – Recherche** | KW52 | **Backlog aufräumen** | Doppeltes zusammenlegen, Veraltetes schließen | 🟡 Geplant |
+| R4 | **P2 – Recherche** | KW52 | **Vergleichbare Projekte** | Beeper/mautrix, Ferdium: Lösungen und Abgrenzung fürs Marketing | ✅ Erledigt (Doku, 10.12.) |
+| R5 | **P1 – Recherche** | KW52 | **Lücken bewerten** | Nutzen, Aufwand, Datenschutz, Machbarkeit je Gateway → Prio P1–P4 | ✅ Erledigt (Doku, 10.12.) |
+| R6 | **P2 – Recherche** | KW52 | **Backlog aufräumen** | Doppeltes zusammenlegen, Veraltetes schließen | 🔵 Vorschlag in docs/BACKLOG_AUFRAEUMEN.md (11.12.), Umsetzung offen |
 | E1a | **P1 – Architektur** | Jan 27 | **Build-Schritt für die Karte** | frontend/src + esbuild → eine Datei cards/chatassistant-card.js, Bundle eingecheckt, Test prüft Gleichstand | 🟡 Geplant |
 | E1b | **P1 – Architektur** | Jan 27 | **Karte zerlegen (je Klasse eine Version)** | WebRTC, Signalisierung, Transkription, Telefon, Dock, Messenger, Panel, Dialoge, Styles; Verhalten unverändert | 🟡 Geplant |
 | E1c | **P1 – Architektur** | Jan 27 | **Fähigkeitsflags Messenger** | MessengerModule.capabilities (reactions, edit, delete_all, typing, polls, location …), Karte blendet danach ein | 🟡 Geplant |

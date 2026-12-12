@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 DOMAIN = "chatassistant"
+CONF_XPLORA_ACCESS = "xplora_access"
 # The integration serves its own card from cards/ under this path
 CARD_URL_BASE = "/chatassistant_card"
 
