@@ -16989,6 +16989,11 @@ class ChatAssistantCard extends HTMLElement {
     }
 
     if (!this._call && this._directChat) {
+      // Reconnecting can redraw the chat. Preserve the active thread's draft.
+      const previousInput = container.querySelector('.standalone-chat #chatInput');
+      const draftInput = previousInput?.dataset.threadId === this._directChat.id
+        ? previousInput : null;
+      const hadFocus = draftInput && this.shadowRoot.activeElement === draftInput;
       this._chat.activate(this._directChat.id);
       container.innerHTML = `
         <div class="standalone-chat">
@@ -16998,6 +17003,15 @@ class ChatAssistantCard extends HTMLElement {
             standalone: true,
           })}
         </div>`;
+      const input = container.querySelector('#chatInput');
+      input.dataset.threadId = this._directChat.id;
+      if (draftInput) {
+        input.value = draftInput.value;
+        input.setSelectionRange(
+          draftInput.selectionStart, draftInput.selectionEnd, draftInput.selectionDirection
+        );
+        if (hadFocus) input.focus({ preventScroll: true });
+      }
       this._bindChatControls();
       this._updateChatList();
       return;

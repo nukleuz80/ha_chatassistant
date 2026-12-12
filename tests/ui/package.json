@@ -2,7 +2,7 @@
   "name": "chatassistant-ui-tests",
   "private": true,
   "scripts": {
-    "test": "node --test ui.test.mjs",
+    "test": "node --test ui.test.mjs direct-chat-reconnect.test.mjs",
     "update": "node ui.test.mjs --update"
   },
   "devDependencies": {
