@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.9-beta.1] - 2026-12-12
+
+### Xplora chat
+- Send images and voice recordings and use saved or personal quick messages.
+- Display the watch model and offer Xplora automation starters.
+
+---
+
 ## [2.65.8] - 2026-12-11
 
 ### Matrix chat pictures

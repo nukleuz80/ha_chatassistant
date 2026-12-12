@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.9-beta.1] - 2026-12-12
+
+### Xplora-Chat
+- Bilder und Sprachaufnahmen senden und gespeicherte oder eigene Kurztexte per Tipp verschicken.
+- Uhrenmodell anzeigen und Vorlagen für Xplora-Automationen anbieten.
+
+---
+
 ## [2.65.8] - 2026-12-11
 
 ### Matrix-Bilder in Chats
