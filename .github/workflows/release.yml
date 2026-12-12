@@ -68,6 +68,13 @@ jobs:
             echo "stable=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Use the integration files of the tag
+        if: steps.meta.outputs.skip != 'true'
+        run: |
+          # A manual run (workflow_dispatch) checks out main; build the ZIP from the tag instead.
+          rm -rf custom_components/chatassistant
+          git checkout "${{ steps.meta.outputs.tag }}" -- custom_components/chatassistant
+
       - name: Check version alignment
         if: steps.meta.outputs.skip != 'true'
         run: |
