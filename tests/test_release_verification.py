@@ -12,7 +12,7 @@ import zipfile
 REPO_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-from verify_release import ReleaseVerificationError, main as verify_main, verify_release  # noqa: E402
+from verify_release import ReleaseVerificationError, main as verify_main, verify_release
 
 
 def _make_synthetic_repo(
