@@ -4,6 +4,67 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.8] - 2026-12-11
+
+### Matrix-Bilder in Chats
+- Die Chatliste und der Chatkopf zeigen das Matrix-Raumbild oder bei Einzelchats das Profilbild des Gegenübers.
+- ChatAssistant lädt Bilder über den authentifizierten Medienzugang. Wenn ein Bild fehlt oder nicht geladen werden kann, bleiben die Initialen sichtbar.
+
+---
+
+## [2.65.7] - 2026-12-11
+
+### Xplora-Chat direkt öffnen
+- Für Administratoren öffnet der Xplora-Reiter direkt den Chat, wenn genau eine Uhr mit aktivem Nachrichtensensor verbunden ist.
+- Eine gespeicherte Auswahl hat Vorrang. Bei mehreren Uhren gibt es weiterhin eine Auswahl, und deaktivierte Sensoren müssen ausdrücklich aktiviert werden.
+
+---
+
+## [2.65.6] - 2026-12-11
+
+### Xplora-Chat freigeben
+- Administratoren können einzelne Xplora-Chats in den Integrationsoptionen für ausgewählte Home-Assistant-Benutzer freigeben.
+- Eingeladene Benutzer sehen in Chat Assistant ihre zugewiesenen Chats. Die Lese- und Steuerungsrechte von Home Assistant gelten auch für Chat-Aktionen.
+- Freigaben lassen sich durch Entfernen des Benutzers aus der Auswahl widerrufen.
+
+---
+
+## [2.65.5] - 2026-12-11
+
+### Xplora-Uhr im Chat
+- Schlägt Uhren aus der optionalen Integration HA Xplora Watch automatisch vor.
+- Der Xplora-Reiter für Home-Assistant-Administratoren lädt den Textverlauf und sendet Antworten über das ausgewählte Xplora-Konto.
+- Beim Hinzufügen lässt sich der standardmäßig deaktivierte Nachrichtensensor aktivieren. Mehrere Konten behalten getrennte Verläufe.
+
+---
+
+## [2.65.4] - 2026-12-11
+
+### 🌐 Übersetzungen vervollständigt
+- Restliche deutsche Texte im Backend und in der Karte haben jetzt eine englische Fassung.
+- Schnellantworten und Zitate erscheinen beim Empfänger in seiner Sprache und mit dem richtigen Absender statt „You“.
+- Englische Hilfe zur Echo-Ansage und Mitschrift-Status korrigiert.
+
+---
+
+## [2.65.3] - 2026-12-11
+
+### 🧹 Ruhigeres Log
+- Harmlose, häufige Meldungen der Integration erscheinen nicht mehr als Warnung im Log.
+- Fehler der KI-Anbieter werden gefiltert protokolliert – ohne Gesprächstext und ohne interne Details in der Antwort an die Karte.
+
+---
+
+## [2.65.2] - 2026-12-11
+
+### 🐛 Kamera-Reiter zuverlässiger
+- Livebild, Verbindungen und Zeitgeber werden beim Reiterwechsel, Verlassen der Ansicht und Auto-Stopp sauber beendet – keine doppelten Streams mehr.
+- Strengere Rechteprüfung für Kameraliste, Kamera-Wecken und Tür öffnen.
+- Optionsschritt „Kameras“: Bearbeiten und Entfernen korrigiert.
+- Reiterleiste besser bedienbar mit Tastatur und Screenreader.
+
+---
+
 ## [2.65.1] - 2026-12-10
 
 ### 🐛 Kamera-Reiter: Livebild nach Vollbild
