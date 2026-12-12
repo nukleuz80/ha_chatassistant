@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.65.9-beta.5
+ * Version: 2.65.9-beta.6
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -10,7 +10,7 @@ const CA_ICON_URL = '/chatassistant_card/icon.svg';
 const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.65.9-beta.5';
+const CA_VERSION = '2.65.9-beta.6';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -14093,7 +14093,7 @@ class ChatAssistantCard extends HTMLElement {
     });
   }
 
-  async _phoneDial(number) {
+  async _phoneDial(number, line = this._phoneSelectedLine()) {
     if (!this._phone) return;
     const clean = caPhoneNumber(number);
     if (!CA_PHONE_NUMBER_RE.test(clean)) {
@@ -14107,7 +14107,6 @@ class ChatAssistantCard extends HTMLElement {
     if (!this._isDockExpanded && !this._isEngine() && !this._isPreviewMode() && this._rt) {
       this._rt.captureConfig(this._config, true);
     }
-    const line = this._phoneSelectedLine();
     try {
       await this._hass.callWS({ type: 'chatassistant/phone/dialing', station_id: this._stationId, number: clean, line });
     } catch (_err) { /* the call log just lacks the station */ }
@@ -14118,6 +14117,18 @@ class ChatAssistantCard extends HTMLElement {
       const text = { offline: caT('Das Telefon ist gerade nicht verbunden.'), busy: caT('Es läuft schon ein Telefonat.') }[err.message] || caT('Wählen ging nicht.');
       caToast(this.shadowRoot, text, 'error');
     }
+  }
+
+  _xploraPhoneLines() {
+    // The existing telephone module uses shared trunks. A watch chat share does not grant those lines.
+    if (!this._hass?.user?.is_admin || !this._phoneEnabled()) return [];
+    const config = this._phone.config;
+    const ready = Boolean(this._phone.registered && config.connected);
+    const lines = this._phoneLines();
+    return lines.length ? lines.map((line) => ({
+      id: line.id, label: line.label || this._phoneLineLabel(line.id),
+      ready: ready && line.registered === true,
+    })) : [{ id: '', label: caT('Telefon'), ready: ready && config.registered === true }];
   }
 
   _phoneRecent() {
@@ -14616,6 +14627,15 @@ class ChatAssistantCard extends HTMLElement {
       },
       preferredEntityId: safeGetStorage(storageKey, ''),
       getHass: () => this._hass,
+      getCallLines: () => this._xploraPhoneLines(),
+      dialWatch: (number, line) => {
+        if (this._hass?.user?.id !== owner || this._hass.connection !== connection) return;
+        if (this._xploraPhoneLines().some((option) => option.id === line && option.ready)) {
+          void this._phoneDial(number, line);
+        } else {
+          caToast(this.shadowRoot, caT('Das Telefon ist gerade nicht verbunden.'), 'error');
+        }
+      },
       formatEntity: (entityId, state) => {
         const hass = this._hass;
         const entity = hass?.states?.[entityId];
@@ -14688,6 +14708,20 @@ class ChatAssistantCard extends HTMLElement {
         voiceMessage: caT('Sprachnachricht'),
         chatTab: caT('Chat'),
         statsTab: caT('Statistik'),
+        callWatch: caT('Anrufen'),
+        callOptions: caT('Anrufweg auswählen'),
+        callDevice: caT('Telefon-App auf diesem Gerät'),
+        callLine: (line) => caT('ChatAssistant-Telefon · {0}', line),
+        callMissing: caT('Für diese Uhr ist keine Rufnummer verfügbar.'),
+        callFailed: caT('Die Rufnummer konnte nicht abgerufen werden.'),
+        closeCall: caT('Schließen'),
+        schoolTab: caT('Schulzeiten'),
+        schoolOn: caT('An'),
+        schoolOff: caT('Aus'),
+        schoolEmpty: caT('Für diese Uhr sind keine Schulzeiten hinterlegt.'),
+        schoolUnavailable: caT('Schulzeiten sind für diese Uhr nicht verfügbar.'),
+        schoolReadFailed: caT('Die Schulzeiten konnten nicht geladen werden.'),
+        schoolWriteFailed: caT('Xplora hat die Änderung nicht bestätigt.'),
         mapTab: caT('Map'),
         mapDay: caT('Tag auswählen'),
         mapToday: caT('Heute'),
@@ -20788,6 +20822,16 @@ function caEnTexts() {
     'Kurztexte bearbeiten': 'Edit quick messages',
     'Nachricht schreiben …': 'Write a message …',
     'Xplora-Integration öffnen': 'Open Xplora integration',
+    'Schulzeiten': 'School times',
+    'Für diese Uhr sind keine Schulzeiten hinterlegt.': 'There are no school schedules for this watch.',
+    'Schulzeiten sind für diese Uhr nicht verfügbar.': 'School schedules are not available for this watch.',
+    'Die Schulzeiten konnten nicht geladen werden.': 'Could not load school schedules.',
+    'Xplora hat die Änderung nicht bestätigt.': 'Xplora did not confirm the change.',
+    'Anrufweg auswählen': 'Select calling method',
+    'Telefon-App auf diesem Gerät': 'Phone app on this device',
+    'ChatAssistant-Telefon · {0}': 'ChatAssistant Phone · {0}',
+    'Für diese Uhr ist keine Rufnummer verfügbar.': 'No phone number is available for this watch.',
+    'Die Rufnummer konnte nicht abgerufen werden.': 'Could not retrieve the phone number.',
     'Neuer Kurztext': 'New quick message',
     'Kurztext speichern': 'Save quick message',
     'Kurztext „{0}“ entfernen': 'Remove quick message “{0}”',

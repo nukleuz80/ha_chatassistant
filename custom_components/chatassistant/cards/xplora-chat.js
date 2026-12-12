@@ -342,6 +342,18 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             color: inherit; background: var(--chat-surface); text-decoration: none;
           }
           .integration-link:hover { border-color: var(--primary-color); }
+          .call-watch, .call-options > * { display: inline-flex; align-items: center; gap: .45rem; }
+          .call-watch { background: var(--chat-tint); border-color: var(--chat-edge); }
+          .call-dialog {
+            box-sizing: border-box; inline-size: min(28rem, calc(100vw - 2rem));
+            padding: 1rem; border: 1px solid var(--divider-color);
+            border-radius: 1rem; background: var(--chat-surface); color: inherit;
+          }
+          .call-dialog::backdrop { background: #10172599; }
+          .call-dialog h3 { margin: 0 0 .625rem; }
+          .call-options { display: grid; gap: .5rem; }
+          .call-options button { text-align: start; }
+          .call-close { margin-block-start: .75rem; }
           button[type=submit] {
             color: var(--text-primary-color, white);
             background: var(--primary-color);
@@ -394,6 +406,20 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           .map-summary:empty { display: none; }
           .map-body { overflow: hidden; border-radius: 1rem; }
           .map-body ha-map { display: block; block-size: clamp(18rem, 52dvh, 39rem); }
+          .school-times { margin-block: .875rem; display: grid; gap: .625rem; }
+          .school-time {
+            display: flex; justify-content: space-between; align-items: center; gap: .625rem;
+            padding: .75rem; border: 1px solid var(--divider-color);
+            border-radius: .875rem; background: var(--chat-surface);
+          }
+          .school-time[data-enabled] { border-color: var(--chat-edge); background: var(--chat-tint); }
+          .school-time-details { min-inline-size: 0; }
+          .school-time-details strong { display: block; font-size: 1.075rem; font-variant-numeric: tabular-nums; }
+          .school-time-details small { color: var(--secondary-text-color); }
+          .school-time button { flex: 0 0 auto; min-inline-size: 4.25rem; }
+          .school-time button[aria-checked=true] {
+            background: var(--primary-color); border-color: transparent; color: var(--text-primary-color, white);
+          }
           ol {
             display: flex;
             flex-direction: column;
@@ -490,6 +516,8 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             header { gap: .5rem; }
             header label { flex-basis: 100%; }
             li { max-inline-size: 88%; }
+            .watch-tabs ha-icon { display: none; }
+            .watch-tabs button { font-size: .875rem; padding-inline: .2rem; }
             .phrase-suggestions .phrase-list { flex-wrap: nowrap; overflow-x: auto; padding: .25rem .25rem .375rem; }
             .phrase-suggestions button { flex: 0 0 auto; max-inline-size: 85%; }
             .chat-tools button span {
@@ -502,10 +530,19 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           <label><span class="watch-label"></span><select></select></label>
           <button type="button" class="add" hidden></button>
           <button type="button" class="refresh"></button>
+          <button type="button" class="call-watch" aria-haspopup="dialog" hidden>
+            <ha-icon icon="mdi:phone-outline" aria-hidden="true"></ha-icon><span></span>
+          </button>
           <a class="integration-link" href="/config/integrations/integration/xplora_watch" target="_blank" rel="noopener" hidden>
             <ha-icon icon="mdi:cog-outline" aria-hidden="true"></ha-icon><span></span>
           </a>
         </header>
+        <dialog class="call-dialog" aria-labelledby="call-title">
+          <h3 id="call-title"></h3>
+          <p role="status"></p>
+          <div class="call-options"></div>
+          <button class="call-close" type="button" autofocus></button>
+        </dialog>
         <div class="watch-tabs" role="tablist">
           <button type="button" id="watch-chat-tab" role="tab" aria-controls="watch-chat">
             <ha-icon icon="mdi:chat-outline" aria-hidden="true"></ha-icon><span></span>
@@ -515,6 +552,9 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           </button>
           <button type="button" id="watch-map-tab" role="tab" aria-controls="watch-map">
             <ha-icon icon="mdi:map-outline" aria-hidden="true"></ha-icon><span></span>
+          </button>
+          <button type="button" id="watch-school-tab" role="tab" aria-controls="watch-school">
+            <ha-icon icon="mdi:school-outline" aria-hidden="true"></ha-icon><span></span>
           </button>
         </div>
         <div id="watch-chat" role="tabpanel" aria-labelledby="watch-chat-tab">
@@ -570,22 +610,36 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           <p role="status"></p>
           <p class="map-summary"></p>
           <div class="map-body"></div>
+        </div>
+        <div id="watch-school" role="tabpanel" aria-labelledby="watch-school-tab" hidden>
+          <p role="status"></p>
+          <div class="school-times"></div>
         </div>`;
       this.watch = this.shadowRoot.querySelector('select');
       this.refreshButton = this.shadowRoot.querySelector('.refresh');
       this.integrationLink = this.shadowRoot.querySelector('.integration-link');
+      this.callWatch = this.shadowRoot.querySelector('.call-watch');
+      this.callDialog = this.shadowRoot.querySelector('.call-dialog');
+      this.callStatus = this.callDialog.querySelector('[role=status]');
+      this.callOptions = this.callDialog.querySelector('.call-options');
+      this.callClose = this.callDialog.querySelector('.call-close');
       this.addButton = this.shadowRoot.querySelector('.add');
       this.tabs = this.shadowRoot.querySelector('.watch-tabs');
       this.chatTab = this.shadowRoot.getElementById('watch-chat-tab');
       this.statsTab = this.shadowRoot.getElementById('watch-stats-tab');
       this.mapTab = this.shadowRoot.getElementById('watch-map-tab');
+      this.schoolTab = this.shadowRoot.getElementById('watch-school-tab');
       this.chatPanel = this.shadowRoot.getElementById('watch-chat');
       this.statsPanel = this.shadowRoot.getElementById('watch-stats');
       this.mapPanel = this.shadowRoot.getElementById('watch-map');
+      this.schoolPanel = this.shadowRoot.getElementById('watch-school');
+      this.schoolStatus = this.schoolPanel.querySelector('[role=status]');
+      this.schoolList = this.schoolPanel.querySelector('.school-times');
       this.tabPanels = new Map([
         ['chat', [this.chatTab, this.chatPanel]],
         ['stats', [this.statsTab, this.statsPanel]],
         ['map', [this.mapTab, this.mapPanel]],
+        ['school', [this.schoolTab, this.schoolPanel]],
       ]);
       this.mapDate = this.mapPanel.querySelector('select');
       this.mapBody = this.mapPanel.querySelector('.map-body');
@@ -623,6 +677,14 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         }
       }, { root: this.history });
       this.savePhrase.addEventListener('click', () => this.storePhrase());
+      this.callWatch.addEventListener('click', () => void this.openCallOptions());
+      this.callClose.addEventListener('click', () => this.callDialog.close());
+      this.callDialog.addEventListener('close', () => {
+        if (this.callDialog.open) return;
+        this.callRequest = null;
+        this.callOptions.replaceChildren();
+        if (!this.callWatch.hidden) this.callWatch.focus();
+      });
       this.managePhrases.addEventListener('click', () => this.setPhraseEditor(this.phraseManager.hidden));
       this.phraseInput.addEventListener('input', () => this.updatePhraseSave());
       this.phraseManager.addEventListener('keydown', (event) => {
@@ -690,6 +752,10 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         this.scheduleActivationCheck();
       });
       this.refreshButton.addEventListener('click', () => {
+        if (this.activeTab === 'school') {
+          void this.loadSchoolTimes();
+          return;
+        }
         if (this.activeTab === 'map') {
           void this.loadMovement(this.movement?.day);
           return;
@@ -733,6 +799,8 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         this.renderedMedia = null;
         this.overview = null;
         this.clearMovement();
+        this.clearSchoolTimes();
+        if (this.callDialog.open) this.callDialog.close();
       }, 0);
     }
 
@@ -749,12 +817,17 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
     }
 
     /** Mount with the parent card's localized labels and authenticated connection. */
-    configure({ callWS, texts, locale, preferredEntityId, onAdd, phraseStore, formatEntity, getHass, autoOpenSingle = false }) {
+    configure({
+      callWS, texts, locale, preferredEntityId, onAdd, phraseStore, formatEntity,
+      getHass, getCallLines, dialWatch, autoOpenSingle = false,
+    }) {
       this.texts = texts;
       this.onAdd = onAdd;
       this.phraseStore = phraseStore;
       this.formatEntity = formatEntity;
       this.getHass = getHass;
+      this.getCallLines = getCallLines;
+      this.dialWatch = dialWatch;
       if (!this.times || locale !== this.locale) {
         this.locale = locale;
         this.times = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' });
@@ -765,10 +838,14 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.refreshButton.textContent = texts.refresh;
       this.integrationLink.querySelector('span').textContent = texts.integrationLink;
       this.integrationLink.hidden = getHass?.()?.user?.is_admin !== true;
+      this.callWatch.querySelector('span').textContent = texts.callWatch;
+      this.callDialog.querySelector('h3').textContent = texts.callOptions;
+      this.callClose.textContent = texts.closeCall;
       this.tabs.setAttribute('aria-label', texts.watch);
       this.chatTab.querySelector('span').textContent = texts.chatTab;
       this.statsTab.querySelector('span').textContent = texts.statsTab;
       this.mapTab.querySelector('span').textContent = texts.mapTab;
+      this.schoolTab.querySelector('span').textContent = texts.schoolTab;
       this.mapPanel.querySelector('label span').textContent = texts.mapDay;
       this.statsPanel.querySelector('.other-heading').textContent = texts.otherEntities;
       this.history.setAttribute('aria-label', texts.history);
@@ -791,6 +868,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.controller.autoOpenSingle = autoOpenSingle;
       if (firstOpen) return this.controller.open(preferredEntityId);
       this.render();
+      if (this.activeTab === 'school' && !this.school) return this.loadSchoolTimes();
       return Promise.resolve();
     }
 
@@ -1027,11 +1105,17 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.addButton.textContent = suggestion?.status === 'disabled' ? t.enableAndAdd : t.add;
       this.addButton.disabled = loading || !!activating || suggestion?.status === 'unavailable';
       const canShowStats = !!room && selected === suggested;
+      this.callWatch.hidden = !canShowStats || room.readOnly;
+      if (this.callDialog.open && (this.callWatch.hidden || this.callRequest?.entityId !== selected)) {
+        this.callDialog.close();
+      }
       this.statsTab.disabled = !canShowStats;
       this.mapTab.disabled = !canShowStats;
+      this.schoolTab.disabled = !canShowStats;
       if (!canShowStats) {
         this.activeTab = 'chat';
         if (this.movement) this.clearMovement();
+        if (this.school) this.clearSchoolTimes();
       }
       for (const [tab, [button, panel]] of this.tabPanels) {
         const active = this.activeTab === tab;
@@ -1041,6 +1125,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       }
       const updating = {
         chat: room?.refreshing || room?.sending, stats: this.overview?.loading, map: this.movement?.loading,
+        school: this.school?.loading,
       };
       this.refreshButton.disabled = loading || !!activating || !!updating[this.activeTab];
       this.history.hidden = !room;
@@ -1117,14 +1202,135 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         this.stopRecording();
         for (const player of this.chatPanel.querySelectorAll('audio')) player.pause();
       }
+      if (tab !== 'school') this.clearSchoolTimes();
       if (tab === 'stats') {
         this.clearMovement();
         void this.loadOverview();
       } else if (tab === 'map') {
         void this.loadMovement();
+      } else if (tab === 'school') {
+        this.clearMovement();
+        void this.loadSchoolTimes();
       } else {
         this.clearMovement();
         this.render();
+      }
+    }
+
+    async openCallOptions() {
+      const { selected, suggested, room } = this.controller;
+      if (!room || room.readOnly || selected !== suggested || this.callDialog.open) return;
+      const request = { entityId: selected };
+      this.callRequest = request;
+      this.callStatus.textContent = this.texts.loading;
+      this.callOptions.replaceChildren();
+      this.callDialog.showModal();
+      const active = () => this.callDialog.open && this.callRequest === request &&
+        this.controller.selected === selected && this.controller.suggested === selected;
+      try {
+        const { number } = await this.controller.command('call_target', { entity_id: selected });
+        if (!active()) return;
+        if (!/^\+?[0-9]{5,15}$/.test(number)) {
+          this.callStatus.textContent = this.texts.callMissing;
+          return;
+        }
+        const native = document.createElement('a');
+        native.className = 'integration-link';
+        native.href = `tel:${number}`;
+        native.textContent = this.texts.callDevice;
+        const lines = (this.getCallLines?.() || []).map((line) => {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = this.texts.callLine(line.label);
+          if (!line.ready) button.textContent += ` · ${this.texts.offline}`;
+          button.disabled = !line.ready;
+          button.addEventListener('click', () => {
+            if (!active()) return;
+            this.callDialog.close();
+            this.dialWatch?.(number, line.id);
+          });
+          return button;
+        });
+        this.callStatus.textContent = '';
+        this.callOptions.replaceChildren(native, ...lines);
+      } catch (error) {
+        if (active()) this.callStatus.textContent = error?.code === 'not_found'
+          ? this.texts.callMissing : this.texts.callFailed;
+      }
+    }
+
+    clearSchoolTimes() {
+      this.school = null;
+      this.schoolStatus.textContent = '';
+      this.schoolList.replaceChildren();
+    }
+
+    async loadSchoolTimes(change) {
+      const { selected, suggested } = this.controller;
+      if (!selected || selected !== suggested || this.school?.loading) return;
+      const state = {
+        data: this.school?.data, loading: true,
+        focus: this.shadowRoot.activeElement?.dataset.schoolId,
+      };
+      this.school = state;
+      this.renderSchoolTimes();
+      this.render();
+      try {
+        state.data = await this.controller.command('school_times', {
+          entity_id: selected, ...change,
+        });
+      } catch (error) {
+        state.error = change ? this.texts.schoolWriteFailed :
+          error?.code === 'not_found' ? this.texts.schoolUnavailable : this.texts.schoolReadFailed;
+        if (!change) state.data = null;
+      } finally {
+        state.loading = false;
+        if (this.school === state && this.controller.selected === selected) {
+          this.renderSchoolTimes();
+          this.render();
+        }
+      }
+    }
+
+    renderSchoolTimes() {
+      const { data, loading, error, focus } = this.school;
+      const t = this.texts;
+      this.schoolStatus.textContent = loading ? t.loading : error ||
+        (!data?.schedules?.length ? t.schoolEmpty : '');
+      const weekdays = new Intl.DateTimeFormat(this.locale, { weekday: 'short', timeZone: 'UTC' });
+      const rows = (data?.schedules || []).map((schedule) => {
+        const row = document.createElement('div');
+        row.className = 'school-time';
+        row.toggleAttribute('data-enabled', schedule.enabled);
+        const details = document.createElement('div');
+        details.className = 'school-time-details';
+        const hours = document.createElement('strong');
+        hours.textContent = `${schedule.start} – ${schedule.end}`;
+        const days = document.createElement('small');
+        days.textContent = [1, 2, 3, 4, 5, 6, 0].filter((day) => schedule.week[day] === '1')
+          .map((day) => weekdays.format(new Date(Date.UTC(2021, 7, 1 + day))))
+          .join(' · ');
+        details.append(hours, days);
+        const status = schedule.enabled ? t.schoolOn : t.schoolOff;
+        const toggle = document.createElement(data.can_control ? 'button' : 'span');
+        toggle.textContent = status;
+        if (data.can_control) {
+          toggle.type = 'button';
+          toggle.dataset.schoolId = schedule.id;
+          toggle.setAttribute('role', 'switch');
+          toggle.setAttribute('aria-checked', String(schedule.enabled));
+          toggle.setAttribute('aria-label', [t.schoolTab, hours.textContent, days.textContent].filter(Boolean).join(' · '));
+          toggle.disabled = loading;
+          toggle.addEventListener('click', () => void this.loadSchoolTimes({
+            silent_id: schedule.id, enabled: !schedule.enabled,
+          }));
+        }
+        row.append(details, toggle);
+        return row;
+      });
+      this.schoolList.replaceChildren(...rows);
+      if (!loading && focus) {
+        [...this.schoolList.querySelectorAll('button')].find((button) => button.dataset.schoolId === focus)?.focus();
       }
     }
 

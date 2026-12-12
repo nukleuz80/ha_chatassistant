@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.9-beta.6] - 2026-12-12
+
+- Add a School times tab to view and toggle the selected Xplora watch's saved schedules.
+- Choose the device phone app or a configured ChatAssistant telephone line when calling the watch's SIM.
+
+---
+
 ## [2.65.9-beta.5] - 2026-12-12
 
 - Give personal Xplora quick messages their own row with visible add and edit controls. Keep the saved Xplora phrases and defaults under Suggestions.

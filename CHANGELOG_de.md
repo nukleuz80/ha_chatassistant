@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.9-beta.6] - 2026-12-12
+
+- Eigener Reiter „Schulzeiten“ zum Anzeigen und Umschalten der gespeicherten Xplora-Zeitpläne.
+- Anruf zur Uhr wahlweise über die Telefon-App des Geräts oder eine konfigurierte ChatAssistant-Telefonleitung.
+
+---
+
 ## [2.65.9-beta.5] - 2026-12-12
 
 - Eigene Xplora-Kurztexte oberhalb der Vorschläge anzeigen und direkt hinzufügen oder bearbeiten.

@@ -459,6 +459,56 @@ async def test_xplora_per_watch_sharing(
     archived = (await command("movement", entity_id=shared.entity_id, day="2026-01-01"))["result"]
     assert archived["day"] == "2026-01-01"
     assert archived["fix"] is None
+
+    registry.async_get_or_create(
+        "sensor", "xplora_watch", "shared_watch_silents_shared_account",
+        config_entry=xplora, device_id=shared.device_id,
+        disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+    )
+    schedules = [{
+        "id": "test-schedule", "start": "08:00", "end": "13:00",
+        "weekRepeat": "0111110", "status": "DISABLE",
+    }]
+    async def recover(callback):
+        return await callback()
+
+    coordinator = hass.data["xplora_watch"][xplora.entry_id]
+    coordinator.controller = SimpleNamespace(
+        getSilentTime=AsyncMock(return_value=schedules),
+        getWatchUserPhoneNumbers=lambda uid, ignoreError: "0049 (30) 555-0101",
+    )
+    coordinator.is_confirmed_contact = lambda _: False
+    coordinator._with_recovery = recover
+    coordinator.data = {"shared": {"silent": schedules}}
+
+    async def change_schedule(call: ServiceCall) -> None:
+        calls.append(call)
+        coordinator.data["shared"]["silent"] = [{**schedules[0], "status": "ENABLE"}]
+
+    hass.services.async_register("xplora_watch", "set_silent_enabled", change_schedule)
+    forbidden = await command("school_times", entity_id=private.entity_id)
+    assert forbidden["error"]["code"] == "unauthorized"
+    read = await command("school_times", entity_id=shared.entity_id, read_only=True)
+    assert read["result"] == {
+        "can_control": False,
+        "schedules": [{
+            "id": "test-schedule", "start": "08:00", "end": "13:00",
+            "week": "0111110", "enabled": False,
+        }],
+    }
+    for candidate in ("school_times", "call_target"):
+        fields = {"silent_id": "test-schedule", "enabled": True} if candidate == "school_times" else {}
+        denied = await command(candidate, entity_id=shared.entity_id, read_only=True, **fields)
+        assert denied["error"]["code"] == "unauthorized"
+    missing = await command("school_times", entity_id=shared.entity_id, silent_id="elsewhere", enabled=True)
+    assert missing["error"]["code"] == "not_found"
+    changed = await command("school_times", entity_id=shared.entity_id, silent_id="test-schedule", enabled=True)
+    assert changed["result"]["schedules"][0]["enabled"] is True
+    assert calls.pop().data == {"entity_id": [shared.entity_id], "silent_id": "test-schedule", "enabled": True}
+    dial = await command("call_target", entity_id=shared.entity_id)
+    assert dial["result"] == {"number": "+49305550101"}
+    rejected = await command("call_target", entity_id=private.entity_id)
+    assert rejected["error"]["code"] == "unauthorized"
     media = AsyncMock()
     hass.data["xplora_watch_chat_actions"] = {
         "get_phrases": AsyncMock(return_value=["Test phrase"]),
