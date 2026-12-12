@@ -100,6 +100,7 @@ for (const [name, viewport] of Object.entries(viewports)) {
 
       const draft = 'Entwurf vor Verbindungsabbruch';
       await page.type(inCard('#chatInput'), draft);
+      await page.$eval(inCard('#chatInput'), (input) => input.setSelectionRange(2, 7));
 
       // Wrap subscribeMessage on the active connection so we can deterministically await re-subscribe.
       await page.evaluate(() => {
@@ -128,6 +129,10 @@ for (const [name, viewport] of Object.entries(viewports)) {
       assert.equal(titleAfter, 'Demo-Werkstatt');
       const draftAfter = await page.$eval(inCard('#chatInput'), (el) => el.value);
       assert.equal(draftAfter, draft);
+      assert.deepEqual(await page.$eval(inCard('#chatInput'), (input) => ({
+        selection: [input.selectionStart, input.selectionEnd],
+        focused: input.getRootNode().activeElement === input,
+      })), { selection: [2, 7], focused: true });
 
       // Incoming message after reconnect must appear exactly once.
       const incomingText = 'Hallo nach Reconnect';
