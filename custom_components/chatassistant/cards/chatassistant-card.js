@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.65.9-beta.2
+ * Version: 2.65.9-beta.3
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -10,7 +10,7 @@ const CA_ICON_URL = '/chatassistant_card/icon.svg';
 const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.65.9-beta.2';
+const CA_VERSION = '2.65.9-beta.3';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -14615,6 +14615,11 @@ class ChatAssistantCard extends HTMLElement {
         return this._hass.callWS(command);
       },
       preferredEntityId: safeGetStorage(storageKey, ''),
+      formatEntity: (entityId, state) => {
+        const hass = this._hass;
+        const entity = hass?.states?.[entityId];
+        return entity?.state === state ? hass.formatEntityState?.(entity) : '';
+      },
       autoOpenSingle: this._hass.user.is_admin === true,
       onAdd: (entityId) => safeSetStorage(storageKey, entityId),
       phraseStore: {
@@ -14673,6 +14678,24 @@ class ChatAssistantCard extends HTMLElement {
         phrasesFailed: caT('Gespeicherte Xplora-Kurztexte konnten nicht geladen werden.'),
         imageMessage: caT('Bild'),
         voiceMessage: caT('Sprachnachricht'),
+        chatTab: caT('Chat'),
+        statsTab: caT('Statistik'),
+        otherEntities: caT('Weitere Entitäten'),
+        noEntities: caT('Für diese Uhr sind keine aktiven Entitäten verfügbar.'),
+        statsFailed: caT('Die Uhrendaten konnten nicht geladen werden.'),
+        firmware: caT('Firmware'),
+        battery: caT('Akku'),
+        charging: caT('Ladestatus'),
+        chargingOn: caT('Lädt'),
+        chargingOff: caT('Lädt nicht'),
+        connection: caT('Erreichbarkeit'),
+        online: caT('Online'),
+        offline: caT('Offline'),
+        stepsToday: caT('Schritte heute'),
+        lastUpdate: caT('Letzte Aktualisierung'),
+        unknown: caT('Unbekannt'),
+        unavailable: caT('Nicht verfügbar'),
+        updateStates: { ok: caT('Erfolgreich'), no_response: caT('Keine Antwort'), error: caT('Fehler') },
       },
     });
     this._xploraChatFocus?.focus();
@@ -20756,6 +20779,20 @@ function caEnTexts() {
     'Erlaube den Mikrofonzugriff in den Browser- oder App-Einstellungen.': 'Allow microphone access in your browser or app settings.',
     'Wähle eine M4A-, MP4-, WebM- oder OGG-Datei bis 1,5 MB.': 'Choose an M4A, MP4, WebM, or OGG file up to 1.5 MB.',
     'Anhang erneut laden': 'Retry loading attachment',
+    'Weitere Entitäten': 'More entities',
+    'Für diese Uhr sind keine aktiven Entitäten verfügbar.': 'No active entities are available for this watch.',
+    'Die Uhrendaten konnten nicht geladen werden.': 'Could not load watch data.',
+    'Firmware': 'Firmware',
+    'Akku': 'Battery',
+    'Ladestatus': 'Charging status',
+    'Lädt': 'Charging',
+    'Lädt nicht': 'Not charging',
+    'Erreichbarkeit': 'Connectivity',
+    'Schritte heute': 'Steps today',
+    'Letzte Aktualisierung': 'Last update',
+    'Nicht verfügbar': 'Unavailable',
+    'Erfolgreich': 'Successful',
+    'Keine Antwort': 'No response',
     'Gespeicherte Xplora-Kurztexte konnten nicht geladen werden.': 'Could not load saved Xplora quick messages.',
     'Xplora-Uhr': 'Xplora watch',
     'Xplora-Nachrichtenverlauf': 'Xplora message history',

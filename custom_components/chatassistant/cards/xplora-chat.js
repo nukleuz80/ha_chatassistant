@@ -7,6 +7,18 @@ const MAX_MEDIA_BYTES = 1_500_000;
 const CLOCK_TOLERANCE_MS = 15_000;
 const ACTIVATION_CHECK_MS = 3000;
 const ACTIVATION_WINDOW_MS = 60_000;
+const METRICS = {
+  battery: ['battery', 'mdi:battery', 'amber'],
+  charging: ['charging', 'mdi:lightning-bolt-outline', 'amber'],
+  state: ['connection', 'mdi:signal', 'teal'],
+  step_day: ['stepsToday', 'mdi:shoe-print', 'blue'],
+  last_update: ['lastUpdate', 'mdi:cloud-sync-outline', 'blue'],
+};
+const ENTITY_ICONS = {
+  binary_sensor: 'mdi:checkbox-marked-circle-outline', button: 'mdi:gesture-tap-button',
+  device_tracker: 'mdi:map-marker-outline', number: 'mdi:counter', select: 'mdi:form-dropdown',
+  sensor: 'mdi:pulse', switch: 'mdi:toggle-switch-outline', update: 'mdi:package-up',
+};
 
 function canRecordVoice() {
   return !!(globalThis.MediaRecorder && navigator.mediaDevices?.getUserMedia);
@@ -327,6 +339,40 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             font-weight: 600;
           }
           :focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+          .watch-tabs {
+            display: flex; margin-block: .875rem .5rem; gap: .25rem;
+            border-bottom: 1px solid var(--divider-color);
+          }
+          .watch-tabs button {
+            display: inline-flex; gap: .5rem; align-items: center; justify-content: center;
+            padding-inline: 1rem; border: 0; border-bottom: 2px solid transparent;
+            border-radius: .5rem .5rem 0 0; background: transparent;
+          }
+          .watch-tabs [aria-selected=true] {
+            background: color-mix(in srgb, var(--primary-color) 12%, transparent);
+            border-bottom-color: var(--primary-color); font-weight: 650;
+          }
+          .stats-summary { margin: .875rem 0; }
+          .stats-summary strong { display: block; font-size: 1.15rem; }
+          .stats-summary span { color: var(--secondary-text-color); overflow-wrap: anywhere; }
+          .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .625rem; }
+          .stats-grid button {
+            display: grid; gap: .375rem; justify-items: start; align-content: start; min-inline-size: 0;
+            text-align: start; border-radius: .875rem; padding: .875rem; overflow-wrap: anywhere;
+            --metric-color: var(--primary-color);
+          }
+          .stats-grid .featured { min-block-size: 8rem; }
+          .stats-grid .featured strong { font-size: 1.25rem; }
+          .stats-grid [data-tone=teal] { --metric-color: var(--success-color, #2c8a77); }
+          .stats-grid [data-tone=amber] { --metric-color: var(--warning-color, #b67716); }
+          .stats-grid [data-tone=low] { --metric-color: var(--error-color, #c44); }
+          .stats-grid ha-icon {
+            --mdc-icon-size: 20px; color: var(--metric-color); border-radius: .625rem;
+            padding: .35rem; background: color-mix(in srgb, var(--metric-color) 16%, transparent);
+          }
+          .stats-grid span, .stats-grid small { color: var(--secondary-text-color); }
+          .stats-grid meter { inline-size: 100%; block-size: .75rem; accent-color: var(--metric-color); }
+          .other-heading { font-size: 1rem; margin-block: 1.125rem .625rem; }
           ol {
             display: flex;
             flex-direction: column;
@@ -389,6 +435,15 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           <button type="button" class="add" hidden></button>
           <button type="button" class="refresh"></button>
         </header>
+        <div class="watch-tabs" role="tablist">
+          <button type="button" id="watch-chat-tab" role="tab" aria-controls="watch-chat">
+            <ha-icon icon="mdi:chat-outline" aria-hidden="true"></ha-icon><span></span>
+          </button>
+          <button type="button" id="watch-stats-tab" role="tab" aria-controls="watch-stats">
+            <ha-icon icon="mdi:chart-box-outline" aria-hidden="true"></ha-icon><span></span>
+          </button>
+        </div>
+        <div id="watch-chat" role="tabpanel" aria-labelledby="watch-chat-tab">
         <p role="status"></p>
         <ol tabindex="0" role="log" aria-live="polite" aria-relevant="additions"></ol>
         <section class="phrase-panel" hidden>
@@ -413,11 +468,26 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         <form>
           <textarea rows="2" maxlength="${MAX_TEXT_LENGTH}"></textarea>
           <button type="submit"></button>
-        </form>`;
+        </form>
+        </div>
+        <div id="watch-stats" role="tabpanel" aria-labelledby="watch-stats-tab" hidden>
+          <div class="stats-summary"></div>
+          <p role="status"></p>
+          <div class="stats-grid highlights"></div>
+          <h3 class="other-heading"></h3>
+          <div class="stats-grid other-entities"></div>
+        </div>`;
       this.watch = this.shadowRoot.querySelector('select');
       this.refreshButton = this.shadowRoot.querySelector('.refresh');
       this.addButton = this.shadowRoot.querySelector('.add');
-      this.status = this.shadowRoot.querySelector('[role=status]');
+      this.tabs = this.shadowRoot.querySelector('.watch-tabs');
+      this.chatTab = this.shadowRoot.getElementById('watch-chat-tab');
+      this.statsTab = this.shadowRoot.getElementById('watch-stats-tab');
+      this.chatPanel = this.shadowRoot.getElementById('watch-chat');
+      this.statsPanel = this.shadowRoot.getElementById('watch-stats');
+      this.status = this.chatPanel.querySelector('[role=status]');
+      this.statsStatus = this.statsPanel.querySelector('[role=status]');
+      this.activeTab = 'chat';
       this.history = this.shadowRoot.querySelector('ol');
       this.input = this.shadowRoot.querySelector('textarea');
       this.form = this.shadowRoot.querySelector('form');
@@ -476,6 +546,17 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         this.render();
       });
       this.watch.addEventListener('change', () => this.controller.suggest(this.watch.value));
+      this.chatTab.addEventListener('click', () => this.showWatchTab('chat'));
+      this.statsTab.addEventListener('click', () => this.showWatchTab('stats'));
+      this.tabs.addEventListener('keydown', (event) => {
+        const key = event.key;
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(key) || this.statsTab.disabled) return;
+        event.preventDefault();
+        const tab = key === 'Home' ? 'chat' : key === 'End' ? 'stats' :
+          this.activeTab === 'chat' ? 'stats' : 'chat';
+        this.showWatchTab(tab);
+        (tab === 'chat' ? this.chatTab : this.statsTab).focus();
+      });
       this.addButton.addEventListener('click', async () => {
         const entityId = await this.controller.add();
         if (!entityId) return;
@@ -484,6 +565,10 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         this.scheduleActivationCheck();
       });
       this.refreshButton.addEventListener('click', () => {
+        if (this.activeTab === 'stats') {
+          void this.loadOverview();
+          return;
+        }
         const { room, awaitingSensor } = this.controller;
         if (room && !awaitingSensor) {
           void this.controller.refresh();
@@ -517,6 +602,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         this.history.replaceChildren();
         this.renderedMessages = null;
         this.renderedMedia = null;
+        this.overview = null;
       }, 0);
     }
 
@@ -533,17 +619,23 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
     }
 
     /** Mount with the parent card's localized labels and authenticated connection. */
-    configure({ callWS, texts, locale, preferredEntityId, onAdd, phraseStore, autoOpenSingle = false }) {
+    configure({ callWS, texts, locale, preferredEntityId, onAdd, phraseStore, formatEntity, autoOpenSingle = false }) {
       this.texts = texts;
       this.onAdd = onAdd;
       this.phraseStore = phraseStore;
+      this.formatEntity = formatEntity;
       if (!this.times || locale !== this.locale) {
         this.locale = locale;
         this.times = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' });
+        this.numbers = new Intl.NumberFormat(locale);
         this.renderedMessages = null;
       }
       this.shadowRoot.querySelector('.watch-label').textContent = texts.watch;
       this.refreshButton.textContent = texts.refresh;
+      this.tabs.setAttribute('aria-label', texts.watch);
+      this.chatTab.querySelector('span').textContent = texts.chatTab;
+      this.statsTab.querySelector('span').textContent = texts.statsTab;
+      this.statsPanel.querySelector('.other-heading').textContent = texts.otherEntities;
       this.history.setAttribute('aria-label', texts.history);
       this.input.setAttribute('aria-label', texts.draft);
       this.sendButton.textContent = texts.send;
@@ -749,7 +841,18 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.addButton.hidden = !suggestion || suggested === selected;
       this.addButton.textContent = suggestion?.status === 'disabled' ? t.enableAndAdd : t.add;
       this.addButton.disabled = loading || !!activating || suggestion?.status === 'unavailable';
-      this.refreshButton.disabled = loading || !!(activating || room?.refreshing || room?.sending);
+      const canShowStats = !!room && selected === suggested;
+      this.statsTab.disabled = !canShowStats;
+      if (!canShowStats) this.activeTab = 'chat';
+      const statisticsOpen = this.activeTab === 'stats';
+      this.chatPanel.hidden = statisticsOpen;
+      this.statsPanel.hidden = !statisticsOpen;
+      this.chatTab.setAttribute('aria-selected', String(!statisticsOpen));
+      this.statsTab.setAttribute('aria-selected', String(statisticsOpen));
+      this.chatTab.tabIndex = statisticsOpen ? -1 : 0;
+      this.statsTab.tabIndex = statisticsOpen ? 0 : -1;
+      this.refreshButton.disabled = loading || !!activating || (statisticsOpen
+        ? !!this.overview?.loading : !!(room?.refreshing || room?.sending));
       this.history.hidden = !room;
       this.form.hidden = !room || room.readOnly;
       if (this.recording && this.recording.entityId !== selected) this.stopRecording(true);
@@ -813,6 +916,115 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       for (const button of this.history.querySelectorAll('.load-media[data-auto]')) {
         this.mediaObserver.observe(button);
       }
+    }
+
+    showWatchTab(tab) {
+      if (tab === this.activeTab || (tab === 'stats' && this.statsTab.disabled)) return;
+      this.activeTab = tab;
+      if (tab === 'stats') {
+        this.stopRecording();
+        for (const player of this.chatPanel.querySelectorAll('audio')) player.pause();
+        void this.loadOverview();
+      } else {
+        this.render();
+      }
+    }
+
+    async loadOverview() {
+      const { selected, suggested } = this.controller;
+      if (!selected || selected !== suggested) return;
+      const overview = {
+        entityId: selected, loading: true,
+        data: this.overview?.entityId === selected ? this.overview.data : null,
+      };
+      this.overview = overview;
+      this.renderOverview(overview);
+      this.render();
+      try {
+        overview.data = await this.controller.command('overview', { entity_id: selected });
+      } catch {
+        overview.data = null;
+        overview.error = true;
+      } finally {
+        overview.loading = false;
+        if (this.overview === overview && this.controller.selected === selected) {
+          this.renderOverview(overview);
+          this.render();
+        }
+      }
+    }
+
+    renderOverview(overview) {
+      const t = this.texts;
+      const { data, error, loading, entityId } = overview;
+      const chart = this.statsPanel;
+      const summary = chart.querySelector('.stats-summary');
+      const watch = this.controller.threads.find((thread) => thread.entity_id === entityId);
+      const name = document.createElement('strong');
+      name.textContent = watch?.name || '';
+      summary.replaceChildren(name);
+      if (watch?.model || data?.firmware) {
+        const details = document.createElement('span');
+        details.textContent = [watch?.model, data?.firmware && `${t.firmware} ${data.firmware}`].filter(Boolean).join(' · ');
+        summary.append(details);
+      }
+      const entities = data?.entities || [];
+      this.statsStatus.textContent = loading ? t.loading : error ? t.statsFailed : entities.length ? '' : t.noEntities;
+      const featured = Object.keys(METRICS).flatMap((key) => entities.filter((entity) => entity.metric === key));
+      chart.querySelector('.highlights').replaceChildren(...featured.map((entity) => this.statCard(entity)));
+      const others = entities.filter((entity) => !entity.metric)
+        .sort((a, b) => a.name.localeCompare(b.name, this.locale));
+      chart.querySelector('.other-heading').hidden = !others.length || !featured.length;
+      chart.querySelector('.other-entities').replaceChildren(...others.map((entity) => this.statCard(entity)));
+    }
+
+    statCard(entity) {
+      const t = this.texts;
+      const { entity_id: id, name, state, unit, metric } = entity;
+      const feature = METRICS[metric];
+      const domain = id.split('.')[0];
+      const button = document.createElement('button');
+      button.type = 'button';
+      if (feature) {
+        button.className = 'featured';
+        button.dataset.tone = feature[2];
+      }
+      const icon = document.createElement('ha-icon');
+      icon.setAttribute('icon', feature?.[1] || entity.icon || ENTITY_ICONS[domain] || 'mdi:information-outline');
+      icon.setAttribute('aria-hidden', 'true');
+      const label = document.createElement('span');
+      label.textContent = feature ? t[feature[0]] : name;
+      const value = document.createElement('strong');
+      const missing = ['unknown', 'unavailable'].includes(state);
+      const number = state.trim() ? Number(state) : NaN;
+      const formatted = Number.isFinite(number) ? this.numbers.format(number) : state;
+      if (missing) value.textContent = t[state];
+      else if (metric === 'charging') value.textContent = state === 'on' ? t.chargingOn : t.chargingOff;
+      else if (metric === 'state') value.textContent = state === 'on' ? t.online : t.offline;
+      else if (metric === 'last_update') value.textContent = t.updateStates[state] || state;
+      else if (metric === 'step_day') value.textContent = formatted;
+      else value.textContent = this.formatEntity?.(id, state) || [formatted, unit].filter(Boolean).join(' ');
+      button.append(icon, label, value);
+      if (metric === 'battery' && Number.isFinite(number) && number >= 0 && number <= 100) {
+        const meter = document.createElement('meter');
+        meter.max = 100;
+        meter.value = number;
+        meter.setAttribute('aria-label', t.battery);
+        if (number <= 20) button.dataset.tone = 'low';
+        button.append(meter);
+      }
+      if (metric === 'last_update' && entity.last_update_time) {
+        const date = new Date(entity.last_update_time);
+        if (!Number.isNaN(date.getTime())) {
+          const time = document.createElement('small');
+          time.textContent = this.times.format(date);
+          button.append(time);
+        }
+      }
+      button.addEventListener('click', () => this.dispatchEvent(new CustomEvent('hass-more-info', {
+        detail: { entityId: id }, bubbles: true, composed: true,
+      })));
+      return button;
     }
 
     bubble(message, pending) {

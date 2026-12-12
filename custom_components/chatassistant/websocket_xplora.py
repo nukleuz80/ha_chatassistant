@@ -25,12 +25,20 @@ _MAX_MESSAGES = 100
 _MAX_TEXT_LENGTH = 4096
 _CHAT_ACTIONS_KEY = "xplora_watch_chat_actions"
 _MAX_MEDIA_BASE64 = 2_000_000
+_OVERVIEW_METRICS = {
+    ("sensor", "battery"),
+    ("binary_sensor", "charging"),
+    ("binary_sensor", "state"),
+    ("sensor", "step_day"),
+    ("sensor", "last_update"),
+}
 
 
 @callback
 def async_setup_xplora_websocket(hass: HomeAssistant) -> None:
     """Register commands regardless of whether Xplora is installed."""
     websocket_api.async_register_command(hass, ws_threads)
+    websocket_api.async_register_command(hass, ws_overview)
     websocket_api.async_register_command(hass, ws_enable)
     websocket_api.async_register_command(hass, ws_messages)
     websocket_api.async_register_command(hass, ws_send)
@@ -213,6 +221,62 @@ def ws_threads(
                 thread["chat_actions"] = True
             threads.append(thread)
     connection.send_result(msg["id"], {"threads": threads})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/xplora/overview",
+        vol.Required("entity_id"): cv.entity_id,
+    }
+)
+@callback
+def ws_overview(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Return a restricted snapshot of the selected watch's existing HA sensors."""
+    registry = er.async_get(hass)
+    entry = registry.async_get(msg["entity_id"])
+    user = connection.user
+    if user is None or not _can_access(hass, user, entry, POLICY_READ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    if entry is None or not _is_message_entry(entry) or _message_sensor(hass, entry) is None:
+        connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
+        return
+
+    fields: dict[str, Any] = {"entities": []}
+    if entry.device_id:
+        device = dr.async_get(hass).async_get(entry.device_id)
+        if device and device.sw_version:
+            fields["firmware"] = device.sw_version
+        prefix, _, suffix = entry.unique_id.rpartition("_watch_message_")
+        metric_ids = {
+            (domain, f"{prefix}_watch_{key}_{suffix}"): key
+            for domain, key in _OVERVIEW_METRICS
+        }
+        for peer in er.async_entries_for_device(registry, entry.device_id):
+            if (
+                peer.disabled or peer.platform != _XPLORA
+                or peer.config_entry_id != entry.config_entry_id
+                or not user.permissions.check_entity(peer.entity_id, POLICY_READ)
+            ):
+                continue
+            state = hass.states.get(peer.entity_id)
+            key = metric_ids.get((peer.domain, peer.unique_id))
+            entity = {
+                "entity_id": peer.entity_id,
+                "name": peer.name or peer.original_name or (state.name if state else peer.entity_id),
+                "state": state.state if state else STATE_UNAVAILABLE,
+                "unit": state.attributes.get("unit_of_measurement") if state else None,
+                "icon": peer.icon or (state.attributes.get("icon") if state else None),
+                "metric": key,
+            }
+            if key == "last_update" and state:
+                timestamp = state.attributes.get("last_update_time")
+                if isinstance(timestamp, str):
+                    entity["last_update_time"] = timestamp
+            fields["entities"].append(entity)
+    connection.send_result(msg["id"], fields)
 
 
 @websocket_api.websocket_command(

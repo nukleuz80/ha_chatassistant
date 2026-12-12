@@ -336,12 +336,19 @@ async def test_xplora_per_watch_sharing(
     xplora.add_to_hass(hass)
     registry = er.async_get(hass)
     entries = []
+    overview_entities = {}
     for name in ("shared", "private"):
+        device = dr.async_get(hass).async_get_or_create(
+            config_entry_id=xplora.entry_id,
+            identifiers={("xplora_watch", name)},
+            sw_version="test-firmware",
+        )
         sensor = registry.async_get_or_create(
             "sensor",
             "xplora_watch",
             f"{name}_watch_message_{name}_account",
             config_entry=xplora,
+            device_id=device.id,
             original_name="Message",
         )
         entries.append(sensor)
@@ -355,6 +362,22 @@ async def test_xplora_per_watch_sharing(
                 "list": [{"msgId": name, "type": "TEXT", "data": {"text": name}}],
             },
         )
+        battery = registry.async_get_or_create(
+            "sensor", "xplora_watch", f"{name}_watch_battery_{name}_account",
+            config_entry=xplora, device_id=device.id, original_name="Battery",
+        )
+        disabled = registry.async_get_or_create(
+            "sensor", "xplora_watch", f"{name}_watch_step_day_{name}_account",
+            config_entry=xplora, device_id=device.id,
+            disabled_by=er.RegistryEntryDisabler.USER, original_name="Steps",
+        )
+        wearable_button = registry.async_get_or_create(
+            "button", "xplora_watch", f"{name}_test_button",
+            config_entry=xplora, device_id=device.id, original_name="Refresh watch",
+        )
+        hass.states.async_set(battery.entity_id, "72", {"unit_of_measurement": "%"})
+        hass.states.async_set(disabled.entity_id, "1000")
+        overview_entities[name] = {sensor.entity_id, battery.entity_id, wearable_button.entity_id}
     shared, private = entries
     calls: list[ServiceCall] = []
 
@@ -378,6 +401,14 @@ async def test_xplora_per_watch_sharing(
 
     assert (await command("threads"))["result"] == {"threads": []}
     await share_with([member.id, hass_read_only_user.id])
+    unauthorized = await command("overview", entity_id=private.entity_id)
+    assert unauthorized["error"]["code"] == "unauthorized"
+    overview = (await command("overview", entity_id=shared.entity_id, read_only=True))["result"]
+    assert overview["firmware"] == "test-firmware"
+    assert {row["entity_id"] for row in overview["entities"]} == overview_entities["shared"]
+    battery_row = next(row for row in overview["entities"] if row["metric"] == "battery")
+    assert battery_row["state"] == "72"
+    assert battery_row["unit"] == "%"
     media = AsyncMock()
     hass.data["xplora_watch_chat_actions"] = {
         "get_phrases": AsyncMock(return_value=["Test phrase"]),

@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.9-beta.3] - 2026-12-12
+
+- Add Chat and Statistics tabs under the Xplora watch selector.
+- Highlight battery, charging, connectivity and activity, and show every enabled entity the signed-in user can read for that watch.
+
+---
+
 ## [2.65.9-beta.2] - 2026-12-12
 
 - Show photos and play voice messages directly in the Xplora history.

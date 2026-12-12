@@ -2,6 +2,16 @@
 
 Im **Xplora-Tab** wählst du die Uhr aus. Ist das Modell in Home Assistant hinterlegt, steht es neben dem Namen der Uhr.
 
+Unter der Uhrauswahl wechselst du zwischen **Chat** und **Statistik**. Die
+Statistik zeigt für die ausgewählte Uhr zuerst Akku, Ladestatus, Erreichbarkeit,
+heutige Schritte und den letzten Abruf, soweit diese Entitäten aktiviert sind.
+Darunter findest du alle weiteren aktiven Xplora-Entitäten dieser Uhr.
+Tippe auf eine Karte, um die Entitätsdetails in Home Assistant zu öffnen.
+Die Werte stammen aus den aktuellen Home-Assistant-Zuständen. Beim Öffnen
+und über **Aktualisieren** liest ChatAssistant diese Zustände erneut.
+Es gelten die ChatAssistant-Freigabe der Uhr und die Home-Assistant-Leserechte
+der jeweiligen Entität.
+
 ## Kurztexte
 
 Über dem Eingabefeld stehen drei mitgelieferte Standardtexte, die in Xplora für die Uhr gespeicherten Phrasen und deine eigenen Kurztexte. Tippe auf einen Text, um ihn direkt zu senden. Ein angefangener Entwurf bleibt im Eingabefeld.

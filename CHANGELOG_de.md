@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.9-beta.3] - 2026-12-12
+
+- Unterreiter „Chat“ und „Statistik“ unter der Xplora-Uhrauswahl.
+- Akku, Ladestatus, Erreichbarkeit und Schritte hervorheben und alle aktiven, für den Benutzer lesbaren Entitäten dieser Uhr anzeigen.
+
+---
+
 ## [2.65.9-beta.2] - 2026-12-12
 
 - Bilder und abspielbare Sprachnachrichten im Xplora-Verlauf anzeigen.
