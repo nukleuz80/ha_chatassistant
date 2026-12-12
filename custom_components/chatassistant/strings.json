@@ -21,7 +21,7 @@
       }
     },
     "abort": {
-      "already_configured": "ChatAssistant ist bereits konfiguriert.",
+      "already_configured": "ChatAssistant is already configured.",
       "dashboard_gone": "This dashboard has no view that can take a card."
     },
     "error": {
@@ -52,9 +52,24 @@
           "privacy": "🛡️ Privacy & data retention",
           "push": "📱 Push to phones (with reply buttons)",
           "cameras": "Cameras",
+          "xplora_access": "Xplora sharing",
           "doorbell": "🔔 Doorbell image & live view",
           "phone": "☎️ Landline (FRITZ!Box via the Telefon app)",
           "read_aloud": "🔊 Read aloud (voice & speakers)"
+        }
+      },
+      "xplora_access": {
+        "title": "Xplora sharing",
+        "description": "Choose the Xplora watch and account whose chat you want to share.",
+        "data": {
+          "watch": "Watch and Xplora account"
+        }
+      },
+      "xplora_users": {
+        "title": "Users for {watch}",
+        "description": "Selected users can see this watch chat. Its Xplora message sensor must be enabled. Home Assistant entity permissions still apply.",
+        "data": {
+          "users": "Home Assistant users"
         }
       },
       "cameras": {
@@ -377,7 +392,7 @@
       },
       "announce": {
         "title": "Announcements & names",
-        "description": "When a call comes in, ChatAssistant can say who is calling on selected Echo devices (through the Alexa Media Player integration).\n\nPlaceholders in the text: **{anrufer}** (caller, e.g. \"Windows-PC (Alex)\"), **{ziel}** (called device or \"alle\"), **{art}** (\"Anruf\" or \"Videoanruf\").",
+        "description": "When a call comes in, ChatAssistant can say who is calling on selected Echo devices (through the Alexa Media Player integration).\n\nPlaceholders in the text: **{anrufer}** (caller, e.g. \"Windows-PC (Alex)\"), **{ziel}** (the device called or `alle` when calling all stations), **{art}** (`Anruf` for voice or `Videoanruf` for video).",
         "data": {
           "show_user_name": "Show the user name next to the device name",
           "announce_echos": "Echo devices for announcements",
@@ -389,7 +404,7 @@
         "data_description": {
           "show_user_name": "Shows e.g. \"Windows-PC (Alex)\" in the station list, on calls, in the chat and in transcripts. The name is the logged-in Home Assistant user.",
           "announce_echos": "Empty = no announcements. Announced while ringing; answering or declining earlier interrupts nothing. 🌍 Leaves your home: the announcement text with the caller's name goes to Amazon.",
-          "announce_text": "Default: {art} von {anrufer} für {ziel}",
+          "announce_text": "Built-in German template: `{art} von {anrufer} für {ziel}`",
           "announce_conference_text": "Said when someone starts the house conference as the first one.",
           "announce_quiet_from": "No announcements in this window. Empty = no quiet time.",
           "announce_quiet_to": "May run past midnight, e.g. 22:00 to 07:00."
@@ -465,7 +480,7 @@
       },
       "push": {
         "title": "Push to phones",
-        "description": "When a call comes in, the phone gets a push from the Home Assistant app. Tapping it opens ChatAssistant. The buttons send the caller a short reply and decline, e.g. \"Bin einkaufen\". If a call stays unanswered, the push turns into \"missed call\" with **call back**.\n\nAndroid shows at most three buttons: the first reply, **reply …** (own text) and **decline**. On an iPhone, long-press to see all of them.",
+        "description": "When a call comes in, the phone gets a push from the Home Assistant app. Tapping it opens ChatAssistant. The buttons send the caller a short reply and decline, e.g. \"I’m out shopping\". If a call stays unanswered, the push turns into \"missed call\" with **call back**.\n\nAndroid shows at most three buttons: the first reply, **reply …** (own text) and **decline**. On an iPhone, long-press to see all of them.",
         "data": {
           "push_targets": "Phones",
           "push_own_user_only": "Only the phones of the person called",
@@ -476,7 +491,7 @@
           "push_targets": "Devices with the Home Assistant app. None selected = no push. 🌍 Leaves your home: caller and device names go to the phone through Apple's or Google's push service. Without names: Privacy → anonymize.",
           "push_own_user_only": "When Jan's station rings, the push only goes to Jan's phone. Stations without a logged-in user (e.g. a wall tablet) and ring-all calls send to every chosen phone.",
           "push_events": "\"Missed call\" needs the call log (options → call log & statistics).",
-          "push_replies": "Up to 10 replies, 60 characters each. The caller sees them as \"⚡ Schnellantwort: …\"."
+          "push_replies": "Up to 10 replies, 60 characters each. The caller sees each reply with a ⚡ prefix."
         }
       },
       "phone": {
@@ -586,6 +601,7 @@
       "dashboard_gone": "This dashboard can no longer be changed."
     },
     "abort": {
+      "xplora_no_watches": "Home Assistant has not registered a Xplora watch with a message sensor.",
       "card_added": "The card has been added. Reload the dashboard to see it.",
       "card_unchanged": "Nothing was changed.",
       "dashboard_gone": "This dashboard has no view that can take a card."
@@ -652,7 +668,7 @@
         "nabu_casa": "Nabu Casa",
         "cloudflare": "Cloudflare Tunnel",
         "tailscale": "Tailscale",
-        "custom": "Eigene URL"
+        "custom": "Custom URL"
       }
     },
     "signal_action": {
@@ -803,7 +819,7 @@
       "message": "The AI assistant {agent} is no longer installed. Pick another one in the dialog or under ChatAssistant options."
     },
     "ai_agent_failed": {
-      "message": "The AI assistant {agent} did not answer: {detail}. Pick another one in the dialog or check it under Settings → Devices & services."
+      "message": "The AI assistant {agent} could not complete the request. Pick another one in the dialog or check it under Settings → Devices & services."
     },
     "ai_agent_empty": {
       "message": "The AI assistant {agent} returned no answer. Try again or pick another one."

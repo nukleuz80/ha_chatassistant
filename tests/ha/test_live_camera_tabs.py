@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,11 @@ from pytest_homeassistant_custom_component.components.recorder.common import (
 from test_live_doorbell import _setup
 from test_live_transcripts import Card, _card
 
-from custom_components.chatassistant.const import CONF_CAMERAS, CONF_DOORBELL_PROFILES
+from custom_components.chatassistant.const import (
+    CONF_CAMERAS,
+    CONF_DOORBELL_PROFILES,
+    DOMAIN,
+)
 from custom_components.chatassistant.doorbell import EVENT_DOORBELL
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
@@ -89,15 +94,20 @@ async def test_camera_options_round_trip(
         assert result["type"] is FlowResultType.CREATE_ENTRY
         await hass.async_block_till_done()
 
-    await edit_camera(name="Hofkamera")
+    await edit_camera(name="Hofkamera", stream="demo_yard")
     assert entry.options[CONF_CAMERAS][0]["id"] == camera_id
     assert {item["id"]: item["name"] for item in await _cameras(card)}[camera_id] == (
         "Hofkamera"
     )
+    await edit_camera()
+    assert entry.options[CONF_CAMERAS][0]["id"] == camera_id
+    updated = {item["id"]: item for item in await _cameras(card)}[camera_id]
+    assert updated["name"] == "Demo-Hof"
+    assert updated["stream"] == ""
     await edit_camera(delete=True)
     assert entry.options[CONF_CAMERAS] == []
     assert all(item["id"] != camera_id for item in await _cameras(card))
-    assert len(card.of("cameras_updated")) == 3
+    assert len(card.of("cameras_updated")) == 4
 
 
 async def test_camera_inventory_and_permissions(
@@ -164,6 +174,12 @@ async def test_camera_inventory_and_permissions(
         profile_id=RESTRICTED,
     )
     assert denied["error"]["code"] == "unauthorized"
+    prepare = await guest.cmd(
+        "chatassistant/camera_prepare",
+        station_id=guest.station_id,
+        profile_id=RESTRICTED,
+    )
+    assert prepare["error"]["code"] == "unauthorized"
 
 
 async def test_camera_prepare_is_limited_and_does_not_ring(
@@ -215,6 +231,42 @@ async def test_camera_prepare_is_limited_and_does_not_ring(
     assert calls == ["script.demo_wake"] * 3
     assert events == []
     assert a.of("doorbell_incoming") == b.of("doorbell_incoming") == []
+
+
+async def test_ring_and_camera_view_share_one_preparation(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """Opening a ringing camera does not duplicate its pending wake-up."""
+    await _setup(hass, **{CONF_DOORBELL_PROFILES: [_profile(RESTRICTED)]})
+    card = await _card(hass_ws_client, "st_demo_ring", "Teststation")
+    manager = hass.data[DOMAIN]["session_manager"].doorbells
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def prepare(call: ServiceCall) -> None:
+        started.set()
+        await release.wait()
+
+    hass.services.async_register("script", "turn_on", prepare)
+    with patch("custom_components.chatassistant.doorbell.time") as clock:
+        clock.time.return_value = 1_767_000_000
+        clock.monotonic.return_value = 100
+        try:
+            await manager.async_test_ring(RESTRICTED, push=False)
+            await asyncio.wait_for(started.wait(), timeout=5)
+            clock.monotonic.return_value = 131
+            response = await asyncio.wait_for(
+                card.cmd(
+                    "chatassistant/camera_prepare",
+                    station_id=card.station_id,
+                    profile_id=RESTRICTED,
+                ),
+                timeout=5,
+            )
+            assert response["result"] == {"prepared": False}
+        finally:
+            release.set()
+        await hass.async_block_till_done()
 
 
 async def test_camera_history_is_filtered_and_bounded(
