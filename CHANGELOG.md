@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.68.0] - 2026-12-12
+
+### 💬 Messengers like in the app
+- **Reactions:** see emoji reactions and add your own (long press, right click or keyboard); tap again to remove yours. WhatsApp (WAHA), Telegram, Signal, Discord and Matrix.
+- **"typing …" & online:** typing indicator in the chat header and chat list; online status or "last seen" in direct chats where the messenger provides it. Sending your own typing signal is an option and off by default; draft text is never sent.
+- **Edit:** edited messages show "edited", and you can edit your own messages from the menu. History and search show the new text.
+- **Delete for everyone:** delete your own messages for everyone after confirming; deleted messages show as "Message deleted", and their text and attachments are removed from the archive, search and media view.
+- Only HA administrators can react, edit and delete.
+- Under the hood: one shared message format for all messengers plus per-messenger capability flags. The card only offers what the messenger actually supports.
+
+---
+
 ## [2.67.0] - 2026-12-12
 
 ### 🔴 Missed things stand out

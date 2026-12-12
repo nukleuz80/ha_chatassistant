@@ -270,16 +270,16 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | R6 | **P2 – Research** | KW52 | **Tidy the backlog** | Merge duplicates, close stale items | 🔵 Proposal in docs/BACKLOG_AUFRAEUMEN.md (12/11), to apply |
 | E1a | **P1 – Architecture** | Jan 2027 | **Build step for the card** | frontend/src + esbuild → single cards/chatassistant-card.js, bundle committed, test checks sync | 🟡 Planned |
 | E1b | **P1 – Architecture** | Jan 2027 | **Split the card (one class per version)** | WebRTC, signaling, transcription, phone, dock, messenger, panel, dialogs, styles; behaviour unchanged | 🟡 Planned |
-| E1c | **P1 – Architecture** | Jan 2027 | **Messenger capability flags** | MessengerModule.capabilities (reactions, edit, delete_all, typing, polls, location …), card shows accordingly | 🟡 Planned |
-| E1d | **P1 – Architecture** | Jan 2027 | **Shared message model** | dataclass in messenger/base.py with reactions, edited, deleted, reply, forward, media, location | 🟡 Planned |
+| E1c | **P1 – Architecture** | Jan 2027 | **Messenger capability flags** | MessengerModule.capabilities (reactions, edit, delete_all, typing, polls, location …), card shows accordingly | ✅ Done `v2.68.0` |
+| E1d | **P1 – Architecture** | Jan 2027 | **Shared message model** | dataclass in messenger/base.py with reactions, edited, deleted, reply, forward, media, location | ✅ Done `v2.68.0` |
 | E1e | **P2 – Architecture** | Jan 2027 | **Split session_manager** | stations, calls, conference, transcript_manager, remote_link (composition) | 🟡 Planned |
 | E1f | **P2 – Architecture** | Jan 2027 | **Split websocket.py by area** | ws_calls, ws_transcripts, ws_friends, ws_settings | 🟡 Planned |
 | E1g | **P3 – Architecture** | Jan 2027 | **Split config_flow** | Options steps by area, shared schemas | 🟡 Planned |
 | E1h | **P2 – Test** | Jan 2027 | **UI tests in repo** | Chromium harness to tests/ui, Node tests for card logic | 🟡 Planned |
-| F1 | **P1 – Messenger** | 2027 · E2 | **Reactions** | Show and set emoji reactions where supported by the gateway | 🟡 Planned |
-| F2 | **P1 – Messenger** | 2027 · E2 | **Typing & online** | Typing indicator and online/last seen | 🟡 Planned |
-| F3 | **P1 – Messenger** | 2027 · E2 | **Edit** | Show “edited”, edit own messages | 🟡 Planned |
-| F4 | **P1 – Messenger** | 2027 · E2 | **Delete for everyone** | Delete for all + show deleted messages | 🟡 Planned |
+| F1 | **P1 – Messenger** | 2027 · E2 | **Reactions** | Show and set emoji reactions where supported by the gateway | ✅ Done `v2.68.0` |
+| F2 | **P1 – Messenger** | 2027 · E2 | **Typing & online** | Typing indicator and online/last seen | ✅ Done `v2.68.0` |
+| F3 | **P1 – Messenger** | 2027 · E2 | **Edit** | Show “edited”, edit own messages | ✅ Done `v2.68.0` |
+| F4 | **P1 – Messenger** | 2027 · E2 | **Delete for everyone** | Delete for all + show deleted messages | ✅ Done `v2.68.0` |
 | F5 | **P1 – Messenger** | 2027 · E2 | **Forward** | Native where supported; across messengers as a new send | 🟡 Planned |
 | F6 | **P1 – Messenger** | 2027 · E3 | **Global search** | Across all chats and messengers, tabs messages/media/links/documents, term highlighted, jump to position | 🟡 Planned |
 | F7 | **P1 – Messenger** | 2027 · E3 | **Chat info page** | Tabs info, media, documents, links, members; mute, pin | 🟡 Planned |

@@ -276,16 +276,16 @@ Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-F
 | R6 | **P2 – Recherche** | KW52 | **Backlog aufräumen** | Doppeltes zusammenlegen, Veraltetes schließen | 🔵 Vorschlag in docs/BACKLOG_AUFRAEUMEN.md (11.12.), Umsetzung offen |
 | E1a | **P1 – Architektur** | Jan 27 | **Build-Schritt für die Karte** | frontend/src + esbuild → eine Datei cards/chatassistant-card.js, Bundle eingecheckt, Test prüft Gleichstand | 🟡 Geplant |
 | E1b | **P1 – Architektur** | Jan 27 | **Karte zerlegen (je Klasse eine Version)** | WebRTC, Signalisierung, Transkription, Telefon, Dock, Messenger, Panel, Dialoge, Styles; Verhalten unverändert | 🟡 Geplant |
-| E1c | **P1 – Architektur** | Jan 27 | **Fähigkeitsflags Messenger** | MessengerModule.capabilities (reactions, edit, delete_all, typing, polls, location …), Karte blendet danach ein | 🟡 Geplant |
-| E1d | **P1 – Architektur** | Jan 27 | **Gemeinsames Nachrichtenmodell** | dataclass in messenger/base.py mit Reaktionen, bearbeitet, gelöscht, Antwort, Weiterleitung, Medien, Standort | 🟡 Geplant |
+| E1c | **P1 – Architektur** | Jan 27 | **Fähigkeitsflags Messenger** | MessengerModule.capabilities (reactions, edit, delete_all, typing, polls, location …), Karte blendet danach ein | ✅ Erledigt `v2.68.0` |
+| E1d | **P1 – Architektur** | Jan 27 | **Gemeinsames Nachrichtenmodell** | dataclass in messenger/base.py mit Reaktionen, bearbeitet, gelöscht, Antwort, Weiterleitung, Medien, Standort | ✅ Erledigt `v2.68.0` |
 | E1e | **P2 – Architektur** | Jan 27 | **session_manager aufteilen** | stations, calls, conference, transcript_manager, remote_link (Komposition) | 🟡 Geplant |
 | E1f | **P2 – Architektur** | Jan 27 | **websocket.py nach Bereichen** | ws_calls, ws_transcripts, ws_friends, ws_settings | 🟡 Geplant |
 | E1g | **P3 – Architektur** | Jan 27 | **config_flow aufteilen** | Optionsschritte nach Bereichen, gemeinsame Schemas | 🟡 Geplant |
 | E1h | **P2 – Test** | Jan 27 | **UI-Tests ins Repo** | Chromium-Testaufbau nach tests/ui, Node-Tests für Kartenlogik | 🟡 Geplant |
-| F1 | **P1 – Messenger** | 2027 · E2 | **Reaktionen** | Emoji-Reaktionen anzeigen und setzen, soweit das jeweilige Gateway unterstützt | 🟡 Geplant |
-| F2 | **P1 – Messenger** | 2027 · E2 | **„schreibt …“ & online** | Tipp-Anzeige und online/zuletzt online durchreichen | 🟡 Geplant |
-| F3 | **P1 – Messenger** | 2027 · E2 | **Bearbeiten** | „bearbeitet“ anzeigen, eigene Nachrichten bearbeiten | 🟡 Geplant |
-| F4 | **P1 – Messenger** | 2027 · E2 | **Für alle löschen** | Löschen für alle + gelöschte Nachrichten anzeigen | 🟡 Geplant |
+| F1 | **P1 – Messenger** | 2027 · E2 | **Reaktionen** | Emoji-Reaktionen anzeigen und setzen, soweit das jeweilige Gateway unterstützt | ✅ Erledigt `v2.68.0` |
+| F2 | **P1 – Messenger** | 2027 · E2 | **„schreibt …“ & online** | Tipp-Anzeige und online/zuletzt online durchreichen | ✅ Erledigt `v2.68.0` |
+| F3 | **P1 – Messenger** | 2027 · E2 | **Bearbeiten** | „bearbeitet“ anzeigen, eigene Nachrichten bearbeiten | ✅ Erledigt `v2.68.0` |
+| F4 | **P1 – Messenger** | 2027 · E2 | **Für alle löschen** | Löschen für alle + gelöschte Nachrichten anzeigen | ✅ Erledigt `v2.68.0` |
 | F5 | **P1 – Messenger** | 2027 · E2 | **Weiterleiten** | Nativ, soweit unterstützt; zwischen Messengern als neues Senden | 🟡 Geplant |
 | F6 | **P1 – Messenger** | 2027 · E3 | **Globale Suche** | Über alle Chats und Messenger, Reiter Nachrichten/Medien/Links/Dokumente, Suchwort markiert, Sprung zur Stelle | 🟡 Geplant |
 | F7 | **P1 – Messenger** | 2027 · E3 | **Chat-Info-Seite** | Reiter Info, Medien, Dokumente, Links, Mitglieder; Stummschalten, Anpinnen | 🟡 Geplant |

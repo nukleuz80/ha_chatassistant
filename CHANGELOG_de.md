@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.68.0] - 2026-12-12
+
+### 💬 Messenger wie in der App
+- **Reaktionen:** Emojis unter Nachrichten sehen und selbst setzen (langes Drücken, Rechtsklick oder Tastatur); erneutes Antippen nimmt die eigene Reaktion zurück. WhatsApp (WAHA), Telegram, Signal, Discord und Matrix.
+- **„schreibt …“ & online:** Tipp-Anzeige im Chatkopf und in der Chatliste, bei Einzelchats Online-Status bzw. „zuletzt online“, soweit der Messenger es liefert. Eigene Tipp-Signale senden ist eine Option und ab Werk aus; es wird nie Entwurfstext übertragen.
+- **Bearbeiten:** Geänderte Nachrichten zeigen „bearbeitet“, eigene Nachrichten lassen sich über das Menü bearbeiten. Verlauf und Suche zeigen den neuen Text.
+- **Für alle löschen:** Eigene Nachrichten mit Bestätigung für alle löschen; gelöschte Nachrichten erscheinen als „Nachricht gelöscht“, Text und Anhänge verschwinden auch aus Archiv, Suche und Medienansicht.
+- Bedienen, bearbeiten und löschen dürfen nur HA-Administratoren.
+- Unter der Haube: ein gemeinsames Nachrichtenformat für alle Messenger und Fähigkeitsangaben je Messenger. Die Karte bietet nur an, was der jeweilige Messenger wirklich kann.
+
+---
+
 ## [2.67.0] - 2026-12-12
 
 ### 🔴 Verpasstes fällt sofort auf
