@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.9-beta.2] - 2026-12-12
+
+- Show photos and play voice messages directly in the Xplora history.
+- Keep the microphone control visible and offer an audio file when recording is unavailable.
+
+---
+
 ## [2.65.9-beta.1] - 2026-12-12
 
 ### Xplora chat

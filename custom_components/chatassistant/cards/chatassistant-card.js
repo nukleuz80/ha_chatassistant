@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.65.9-beta.1
+ * Version: 2.65.9-beta.2
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -10,7 +10,7 @@ const CA_ICON_URL = '/chatassistant_card/icon.svg';
 const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.65.9-beta.1';
+const CA_VERSION = '2.65.9-beta.2';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -14664,6 +14664,12 @@ class ChatAssistantCard extends HTMLElement {
         removeAttachment: caT('Anhang entfernen'),
         audioEncoder: caT('Home Assistant konnte die Aufnahme nicht umwandeln.'),
         recordingFailed: caT('Die Sprachaufnahme konnte nicht erstellt werden.'),
+        pickAudio: caT('Audiodatei auswählen'),
+        microphoneHttps: caT('Öffne Home Assistant über HTTPS, um das Mikrofon zu verwenden.'),
+        microphoneUnsupported: caT('Dieser Browser unterstützt hier keine Mikrofonaufnahme.'),
+        microphoneDenied: caT('Erlaube den Mikrofonzugriff in den Browser- oder App-Einstellungen.'),
+        audioFileFailed: caT('Wähle eine M4A-, MP4-, WebM- oder OGG-Datei bis 1,5 MB.'),
+        mediaFailed: caT('Anhang erneut laden'),
         phrasesFailed: caT('Gespeicherte Xplora-Kurztexte konnten nicht geladen werden.'),
         imageMessage: caT('Bild'),
         voiceMessage: caT('Sprachnachricht'),
@@ -20744,6 +20750,12 @@ function caEnTexts() {
     'Anhang entfernen': 'Remove attachment',
     'Home Assistant konnte die Aufnahme nicht umwandeln.': 'Home Assistant could not convert the recording.',
     'Die Sprachaufnahme konnte nicht erstellt werden.': 'Could not create the voice recording.',
+    'Audiodatei auswählen': 'Choose audio file',
+    'Öffne Home Assistant über HTTPS, um das Mikrofon zu verwenden.': 'Open Home Assistant over HTTPS to use the microphone.',
+    'Dieser Browser unterstützt hier keine Mikrofonaufnahme.': 'This browser cannot record from the microphone here.',
+    'Erlaube den Mikrofonzugriff in den Browser- oder App-Einstellungen.': 'Allow microphone access in your browser or app settings.',
+    'Wähle eine M4A-, MP4-, WebM- oder OGG-Datei bis 1,5 MB.': 'Choose an M4A, MP4, WebM, or OGG file up to 1.5 MB.',
+    'Anhang erneut laden': 'Retry loading attachment',
     'Gespeicherte Xplora-Kurztexte konnten nicht geladen werden.': 'Could not load saved Xplora quick messages.',
     'Xplora-Uhr': 'Xplora watch',
     'Xplora-Nachrichtenverlauf': 'Xplora message history',

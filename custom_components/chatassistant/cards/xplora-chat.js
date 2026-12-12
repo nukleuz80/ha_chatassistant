@@ -8,6 +8,10 @@ const CLOCK_TOLERANCE_MS = 15_000;
 const ACTIVATION_CHECK_MS = 3000;
 const ACTIVATION_WINDOW_MS = 60_000;
 
+function canRecordVoice() {
+  return !!(globalThis.MediaRecorder && navigator.mediaDevices?.getUserMedia);
+}
+
 async function prepareImage(file) {
   if (!file.type.startsWith('image/') || file.size > 12_000_000) throw new Error('image');
   const url = URL.createObjectURL(file);
@@ -363,6 +367,8 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             color: var(--text-primary-color);
           }
           li.pending { border: 1px dashed currentColor; }
+          li img { display: block; max-inline-size: 100%; max-block-size: 16rem; border-radius: .625rem; }
+          li audio { display: block; inline-size: min(16rem, 65vw); max-inline-size: 100%; }
           li small, li time {
             display: block;
             margin-block-start: .25rem;
@@ -399,7 +405,9 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         <div class="chat-tools" hidden>
           <button type="button" class="pick-image"></button>
           <input type="file" accept="image/*" hidden>
-          <button type="button" class="record-voice"></button>
+          <button type="button" class="record-voice"><ha-icon icon="mdi:microphone" aria-hidden="true"></ha-icon> <span></span></button>
+          <button type="button" class="pick-audio"></button>
+          <input type="file" class="audio-file" accept="audio/mp4,audio/m4a,audio/x-m4a,audio/webm,audio/ogg,.m4a,.mp4,.webm,.ogg" hidden>
         </div>
         <div class="attachment" hidden></div>
         <form>
@@ -423,7 +431,17 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.pickImage = this.chatTools.querySelector('.pick-image');
       this.fileInput = this.chatTools.querySelector('input');
       this.voiceButton = this.chatTools.querySelector('.record-voice');
+      this.pickAudio = this.chatTools.querySelector('.pick-audio');
+      this.audioInput = this.chatTools.querySelector('.audio-file');
       this.attachmentSlot = this.shadowRoot.querySelector('.attachment');
+      this.mediaQueue = Promise.resolve();
+      this.mediaObserver = new IntersectionObserver((entries) => {
+        for (const { target, isIntersecting } of entries) {
+          if (!isIntersecting) continue;
+          this.mediaObserver.unobserve(target);
+          target.click();
+        }
+      }, { root: this.history });
       this.savePhrase.addEventListener('click', () => this.storePhrase());
       this.phraseInput.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' && !event.isComposing) {
@@ -440,6 +458,22 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.voiceButton.addEventListener('click', () => {
         if (this.recording?.recorder) this.stopRecording();
         else if (!this.recording) void this.recordVoice();
+      });
+      this.pickAudio.addEventListener('click', () => this.audioInput.click());
+      this.audioInput.addEventListener('change', () => {
+        const file = this.audioInput.files[0];
+        this.audioInput.value = '';
+        const { room, selected } = this.controller;
+        if (!file || !room?.chatActions || this.recording || this.preparing) return;
+        const audioTypes = { m4a: 'audio/mp4', mp4: 'audio/mp4', ogg: 'audio/ogg', webm: 'audio/webm' };
+        const type = audioTypes[file.name.split('.').pop()?.toLowerCase()];
+        if (type && file.size > 0 && file.size <= MAX_MEDIA_BYTES) {
+          room.sendError = '';
+          this.setAttachment(selected, new Blob([file], { type }));
+        } else {
+          room.sendError = 'audio_file';
+        }
+        this.render();
       });
       this.watch.addEventListener('change', () => this.controller.suggest(this.watch.value));
       this.addButton.addEventListener('click', async () => {
@@ -479,6 +513,10 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.detachTimer = setTimeout(() => {
         this.stopRecording(true);
         this.clearAttachment();
+        this.mediaObserver.disconnect();
+        this.history.replaceChildren();
+        this.renderedMessages = null;
+        this.renderedMedia = null;
       }, 0);
     }
 
@@ -616,6 +654,11 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
     async recordVoice() {
       const { selected, room } = this.controller;
       if (!room?.chatActions || this.recording || this.preparing) return;
+      if (!canRecordVoice()) {
+        room.sendError = globalThis.isSecureContext ? 'microphone_unsupported' : 'microphone_https';
+        this.render();
+        return;
+      }
       const recording = { entityId: selected, chunks: [] };
       this.recording = recording;
       room.sendError = false;
@@ -652,10 +695,10 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         recorder.start();
         recording.timer = setTimeout(() => this.stopRecording(), 15_000);
         this.render();
-      } catch {
+      } catch (error) {
         if (this.recording !== recording) return;
         this.stopRecording(true);
-        room.sendError = 'recording';
+        room.sendError = error.name === 'NotAllowedError' ? 'microphone_denied' : 'recording';
         this.render();
       }
     }
@@ -715,9 +758,12 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.renderPhrases(room, blocked);
       this.chatTools.hidden = !room?.chatActions;
       this.pickImage.disabled = blocked;
-      this.voiceButton.hidden = !globalThis.MediaRecorder || !navigator.mediaDevices?.getUserMedia;
       this.voiceButton.disabled = blocked && !this.recording?.recorder;
-      this.voiceButton.textContent = this.recording ? t.stopVoice : t.recordVoice;
+      this.voiceButton.querySelector('ha-icon').setAttribute('icon', this.recording ? 'mdi:stop' : 'mdi:microphone');
+      this.voiceButton.querySelector('span').textContent = this.recording ? t.stopVoice : t.recordVoice;
+      this.pickAudio.hidden = canRecordVoice() && !['microphone_denied', 'recording', 'audio_file'].includes(room?.sendError);
+      this.pickAudio.disabled = blocked;
+      this.pickAudio.textContent = t.pickAudio;
       this.attachmentSlot.hidden = !this.attachment;
       if (this.input.value !== (room?.draft || '')) this.input.value = room?.draft || '';
       this.updateSendButton();
@@ -728,6 +774,10 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       else if (room?.sending) status = t.sending;
       else if (room?.sendError === 'audio') status = t.audioEncoder;
       else if (room?.sendError === 'recording') status = t.recordingFailed;
+      else if (room?.sendError === 'microphone_https') status = t.microphoneHttps;
+      else if (room?.sendError === 'microphone_unsupported') status = t.microphoneUnsupported;
+      else if (room?.sendError === 'microphone_denied') status = t.microphoneDenied;
+      else if (room?.sendError === 'audio_file') status = t.audioFileFailed;
       else if (room?.sendError) status = t.sendFailed;
       else if (discoveryError || room?.refreshError) status = t.refreshFailed;
       else if (room?.phrasesError) status = t.phrasesFailed;
@@ -745,14 +795,24 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       const atEnd = this.history.scrollHeight - this.history.scrollTop - this.history.clientHeight < 48;
       const newRoom = this.renderedRoom !== room;
       const oldTop = this.history.scrollTop;
+      this.mediaObserver.disconnect();
+      const previous = newRoom ? null : this.renderedMedia;
+      this.renderedMedia = new Map();
       this.history.replaceChildren(
-        ...messages.map((message) => this.bubble(message, false)),
+        ...messages.map((message) => {
+          const bubble = (message.kind && previous?.get(message.id)) || this.bubble(message, false);
+          if (message.kind) this.renderedMedia.set(message.id, bubble);
+          return bubble;
+        }),
         ...pending.map((message) => this.bubble({ ...message, outgoing: true }, true)),
       );
       this.history.scrollTop = newRoom || atEnd ? this.history.scrollHeight : oldTop;
       this.renderedMessages = messages;
       this.renderedPending = pending;
       this.renderedRoom = room;
+      for (const button of this.history.querySelectorAll('.load-media[data-auto]')) {
+        this.mediaObserver.observe(button);
+      }
     }
 
     bubble(message, pending) {
@@ -761,8 +821,9 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       const direction = document.createElement('span');
       direction.className = 'direction';
       direction.textContent = message.outgoing ? this.texts.outgoing : this.texts.incoming;
-      entry.append(direction, message.kind === 'image' ? this.texts.imageMessage :
-        message.kind === 'voice' ? this.texts.voiceMessage : message.text);
+      entry.append(direction);
+      if (message.kind) entry.append(this.mediaButton(message));
+      else entry.append(message.text);
       if (pending) {
         entry.classList.add('pending');
         const badge = document.createElement('small');
@@ -778,6 +839,52 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         }
       }
       return entry;
+    }
+
+    mediaButton(message) {
+      const entityId = this.controller.selected;
+      const isImage = message.kind === 'image';
+      const label = isImage ? this.texts.imageMessage : this.texts.voiceMessage;
+      const mimeType = isImage ? 'image/jpeg' : 'audio/mpeg';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'load-media';
+      button.dataset.auto = '';
+      button.textContent = label;
+      button.addEventListener('click', () => {
+        if (button.disabled) return;
+        this.mediaObserver.unobserve(button);
+        delete button.dataset.auto;
+        button.disabled = true;
+        this.mediaQueue = this.mediaQueue.then(async () => {
+          try {
+            if (!button.isConnected || entityId !== this.controller.selected) return;
+            const result = await this.controller.command('get_media', {
+              entity_id: entityId, message_id: message.id,
+            });
+            if (!button.isConnected || entityId !== this.controller.selected) return;
+            if (result.mime_type !== mimeType || !result.content_base64) throw new Error('media');
+            const media = document.createElement(isImage ? 'img' : 'audio');
+            if (isImage) media.alt = label;
+            else {
+              media.controls = true;
+              media.preload = 'metadata';
+              media.setAttribute('aria-label', label);
+            }
+            media.addEventListener('error', () => {
+              button.textContent = this.texts.mediaFailed;
+              media.replaceWith(button);
+            }, { once: true });
+            media.src = `data:${mimeType};base64,${result.content_base64}`;
+            button.replaceWith(media);
+          } catch {
+            button.textContent = this.texts.mediaFailed;
+          } finally {
+            button.disabled = false;
+          }
+        });
+      });
+      return button;
     }
   }
 

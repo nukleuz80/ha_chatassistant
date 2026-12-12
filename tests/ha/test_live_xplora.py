@@ -70,7 +70,7 @@ async def test_xplora_chat(hass: HomeAssistant, hass_ws_client: Any) -> None:
                 "sender": {"userId": "test-watch"},
                 "data": {"Text": "Test message", "tm": 1_780_000_000},
             },
-            {"msgId": "attachment", "type": "VOICE"},
+            {"msgId": "attachment", "type": "VOICE", "create": 1_779_999_999},
             {"msgId": "malformed", "type": "TEXT", "data": []},
         ]
         hass.states.async_set(sensor.entity_id, "1", {**attributes, "list": rows})
@@ -99,6 +99,13 @@ async def test_xplora_chat(hass: HomeAssistant, hass_ws_client: Any) -> None:
 
     result = await command("messages", entity_id=sensor.entity_id, refresh=True)
     assert result["result"]["messages"] == [
+        {
+            "id": "attachment",
+            "text": "",
+            "timestamp_ms": 1_779_999_999_000,
+            "outgoing": False,
+            "kind": "voice",
+        },
         {
             "id": "received",
             "text": "Test message",
@@ -138,7 +145,11 @@ async def test_xplora_chat(hass: HomeAssistant, hass_ws_client: Any) -> None:
 
     phrases = AsyncMock(return_value=["Test phrase"])
     media = AsyncMock()
-    hass.data["xplora_watch_chat_actions"] = {"get_phrases": phrases, "send_media": media}
+    downloaded = {"mime_type": "audio/mpeg", "content_base64": "AAA="}
+    get_media = AsyncMock(return_value=downloaded)
+    hass.data["xplora_watch_chat_actions"] = {
+        "get_phrases": phrases, "send_media": media, "get_media": get_media,
+    }
     assert (await command("threads"))["result"]["threads"][0]["chat_actions"] is True
     result = await command("phrases", entity_id=sensor.entity_id)
     assert result["result"] == {"phrases": ["Test phrase"]}
@@ -149,6 +160,15 @@ async def test_xplora_chat(hass: HomeAssistant, hass_ws_client: Any) -> None:
     denied = await command("send_media", entity_id=battery.entity_id, mime_type="image/jpeg", content_base64="AAA=")
     assert denied["error"]["code"] == "not_found"
     assert media.await_count == 1
+    result = await command("get_media", entity_id=sensor.entity_id, message_id="attachment")
+    assert result["result"] == downloaded
+    get_media.assert_awaited_once_with(
+        sensor.entity_id, calls[0].context.user_id, "attachment", "VOICE"
+    )
+    for unknown in ("another-watch", "sent"):
+        result = await command("get_media", entity_id=sensor.entity_id, message_id=unknown)
+        assert result["error"]["code"] == "not_found"
+    assert get_media.await_count == 1
 
 
 async def test_xplora_rejects_users_without_grants(
@@ -167,6 +187,7 @@ async def test_xplora_rejects_users_without_grants(
         {"type": "chatassistant/xplora/threads"},
         {"type": "chatassistant/xplora/enable", "entity_id": "sensor.watch"},
         {"type": "chatassistant/xplora/messages", "entity_id": "sensor.watch"},
+        {"type": "chatassistant/xplora/get_media", "entity_id": "sensor.watch", "message_id": "attachment"},
         {
             "type": "chatassistant/xplora/send",
             "entity_id": "sensor.watch",

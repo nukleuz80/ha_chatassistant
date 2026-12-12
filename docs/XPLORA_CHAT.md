@@ -10,8 +10,12 @@ Unter **Eigene Kurztexte** kannst du bis zu zehn Texte pro Uhr speichern oder en
 
 ## Bilder und Sprachnachrichten
 
+Bilder und Sprachnachrichten laden direkt im Verlauf, sobald sie sichtbar werden.
+Sprachnachrichten haben einen Player. Sollte ein Anhang nicht laden, tippe auf
+**Anhang erneut laden**.
+
 1. **Bild auswählen** öffnet die Dateiauswahl. ChatAssistant verkleinert das Bild und zeigt die JPEG-Vorschau.
-2. **Sprachnachricht aufnehmen** benötigt Mikrofonzugriff über einen sicheren Browserkontext. Die Aufnahme endet spätestens nach 15 Sekunden. Du kannst sie vor dem Versand anhören.
+2. **Sprachnachricht aufnehmen** benötigt Mikrofonzugriff. Öffne Home Assistant über HTTPS. Die Aufnahme endet spätestens nach 15 Sekunden. Du kannst sie vor dem Versand anhören. Ist die Aufnahme blockiert, kannst du über **Audiodatei auswählen** eine kurze Aufnahme hinzufügen, etwa eine M4A-Datei aus den iPhone-Sprachmemos. Für den Versand werden die ersten 15 Sekunden verwendet.
 3. **Senden** übermittelt den Anhang an die ausgewählte Uhr. **Anhang entfernen** verwirft die Vorschau.
 
 Die beiden Medienfunktionen und der Abruf der Cloud-Vorlagen benötigen die passende Version der Xplora-Integration. Die bestehende Freigabe und die Home-Assistant-Berechtigungen gelten für die ausgewählte Uhr. Leseberechtigte Nutzer können den Verlauf lesen. Der Versand erfordert zusätzlich Steuerungsrechte.

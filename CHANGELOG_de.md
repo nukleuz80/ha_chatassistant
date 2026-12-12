@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.9-beta.2] - 2026-12-12
+
+- Bilder und abspielbare Sprachnachrichten im Xplora-Verlauf anzeigen.
+- Mikrofon sichtbar lassen und bei blockierter Aufnahme eine Audiodatei anbieten.
+
+---
+
 ## [2.65.9-beta.1] - 2026-12-12
 
 ### Xplora-Chat

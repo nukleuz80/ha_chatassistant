@@ -35,6 +35,7 @@ def async_setup_xplora_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_messages)
     websocket_api.async_register_command(hass, ws_send)
     websocket_api.async_register_command(hass, ws_phrases)
+    websocket_api.async_register_command(hass, ws_get_media)
     websocket_api.async_register_command(hass, ws_send_media)
 
 
@@ -64,7 +65,9 @@ def _message_sensor(
     return None
 
 
-def _chat_messages(state: State) -> list[dict[str, Any]]:
+def _chat_messages(
+    state: State, *, media_types: dict[str, str] | None = None
+) -> list[dict[str, Any]]:
     """Return text and attachment indicators from the Xplora history."""
     rows = state.attributes.get("list")
     if not isinstance(rows, (list, tuple)):
@@ -77,13 +80,13 @@ def _chat_messages(state: State) -> list[dict[str, Any]]:
             continue
         data = row.get("data")
         message_id = row.get("msgId") or row.get("id")
-        if (
-            not isinstance(message_id, str)
-            or not message_id
-            or not isinstance(data, dict)
-        ):
+        if not isinstance(message_id, str) or not message_id:
             continue
         kind = row["type"]
+        if not isinstance(data, dict):
+            if kind == "TEXT":
+                continue
+            data = {}
         text = (data.get("text") or data.get("Text")) if kind == "TEXT" else ""
         if kind == "TEXT" and (not isinstance(text, str) or not text):
             continue
@@ -106,6 +109,8 @@ def _chat_messages(state: State) -> list[dict[str, Any]]:
         }
         if kind != "TEXT":
             messages[message_id]["kind"] = "image" if kind == "IMAGE" else "voice"
+            if media_types is not None:
+                media_types[message_id] = kind
     return sorted(messages.values(), key=lambda message: message["timestamp_ms"] or 0)[
         -_MAX_MESSAGES:
     ]
@@ -361,6 +366,48 @@ async def ws_phrases(
         connection.send_error(msg["id"], "xplora_phrases_failed", "xplora_phrases_failed")
         return
     connection.send_result(msg["id"], {"phrases": phrases})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/xplora/get_media",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Required("message_id"): vol.All(str, vol.Length(min=1, max=160)),
+    }
+)
+@websocket_api.async_response
+async def ws_get_media(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Return one attachment from the permitted watch's current history."""
+    entity_id = msg["entity_id"]
+    entry = er.async_get(hass).async_get(entity_id)
+    user = connection.user
+    if user is None or not _can_access(hass, user, entry, POLICY_READ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    state = _message_sensor(hass, entry)
+    action = hass.data.get(_CHAT_ACTIONS_KEY, {}).get("get_media")
+    if state is None or action is None:
+        connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
+        return
+    media_types: dict[str, str] = {}
+    messages = _chat_messages(state, media_types=media_types)
+    message_id = msg["message_id"]
+    if message_id not in media_types or not any(
+        row["id"] == message_id and "kind" in row for row in messages
+    ):
+        connection.send_error(msg["id"], "not_found", "xplora_media_unavailable")
+        return
+    try:
+        result = await action(entity_id, user.id, message_id, media_types[message_id])
+    except HomeAssistantError:
+        connection.send_error(msg["id"], "xplora_media_failed", "xplora_media_unavailable")
+        return
+    if not _can_access(hass, user, er.async_get(hass).async_get(entity_id), POLICY_READ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    connection.send_result(msg["id"], result)
 
 
 @websocket_api.websocket_command(
