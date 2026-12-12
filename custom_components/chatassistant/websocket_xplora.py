@@ -33,7 +33,12 @@ _OVERVIEW_METRICS = {
     ("sensor", "battery"),
     ("binary_sensor", "charging"),
     ("binary_sensor", "state"),
+    ("binary_sensor", "safezone"),
+    ("sensor", "current_safezone"),
     ("sensor", "step_day"),
+    ("sensor", "distance"),
+    ("sensor", "xcoin"),
+    ("sensor", "last_call"),
     ("sensor", "last_update"),
 }
 _HEADER_METRICS = (
@@ -72,6 +77,8 @@ def async_setup_xplora_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_phrases)
     websocket_api.async_register_command(hass, ws_get_media)
     websocket_api.async_register_command(hass, ws_send_media)
+    websocket_api.async_register_command(hass, ws_action)
+    websocket_api.async_register_command(hass, ws_delete_message)
 
 
 @callback
@@ -111,7 +118,9 @@ def _chat_messages(
     account_id = state.attributes["account_user_id"]
     messages: dict[str, dict[str, Any]] = {}
     for row in rows:
-        if not isinstance(row, dict) or row.get("type") not in {"TEXT", "IMAGE", "VOICE", "MP3"}:
+        if not isinstance(row, dict) or row.get("type") not in {
+            "TEXT", "IMAGE", "VOICE", "MP3", "EMOTICON", "SHORT_VIDEO",
+        }:
             continue
         data = row.get("data")
         message_id = row.get("msgId") or row.get("id")
@@ -142,8 +151,15 @@ def _chat_messages(
             "timestamp_ms": timestamp_ms,
             "outgoing": sender_id == account_id,
         }
-        if kind != "TEXT":
-            messages[message_id]["kind"] = "image" if kind == "IMAGE" else "voice"
+        if kind == "EMOTICON":
+            messages[message_id]["kind"] = "emoticon"
+            emo = data.get("emoticon_id") or data.get("emoji_id") or data.get("id")
+            if isinstance(emo, str) and emo:
+                messages[message_id]["emoticon_id"] = emo[:32]
+        elif kind != "TEXT":
+            messages[message_id]["kind"] = (
+                "image" if kind == "IMAGE" else ("video" if kind == "SHORT_VIDEO" else "voice")
+            )
             if media_types is not None:
                 media_types[message_id] = kind
     return sorted(messages.values(), key=lambda message: message["timestamp_ms"] or 0)[
@@ -340,16 +356,21 @@ async def ws_movement(
         return
     tracker = _watch_peer(registry, entry, "device_tracker", "tracker")
     history = _watch_peer(registry, entry, "sensor", "location_history")
-    if tracker is None or tracker.disabled or history is None:
+    if tracker is None or tracker.disabled:
         connection.send_error(msg["id"], "not_found", "xplora_movement_unavailable")
         return
-    if not all(user.permissions.check_entity(peer.entity_id, POLICY_READ) for peer in (tracker, history)):
+    if not user.permissions.check_entity(tracker.entity_id, POLICY_READ):
         connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
         return
+    history_usable = (
+        # Xplora ships the history sensor disabled; it only gates read access.
+        history is not None
+        and user.permissions.check_entity(history.entity_id, POLICY_READ)
+    )
     account = hass.config_entries.async_get_entry(entry.config_entry_id)
     coordinator = hass.data.get(_XPLORA, {}).get(entry.config_entry_id)
     fetch_day = getattr(coordinator, "async_fetch_history_day", None)
-    if account is None or fetch_day is None:
+    if account is None:
         connection.send_error(msg["id"], "not_found", "xplora_movement_unavailable")
         return
 
@@ -359,43 +380,46 @@ async def ws_movement(
         tz = ZoneInfo(hass.config.time_zone)
     today = datetime.now(tz).date()
     watch_id = state.attributes["wuid"]
-    days = {
-        *(coordinator.cached_history_days(watch_id)),
-        *((today - timedelta(days=offset)).isoformat() for offset in range(3)),
-    }
     today_key = today.isoformat()
     day = msg.get("day", today_key)
-    if day not in days or day > today_key:
-        connection.send_error(msg["id"], "not_found", "xplora_movement_day_unavailable")
-        return
+    points: list[dict[str, float]] = []
+    days: set[str] = {today_key}
+    if history_usable and fetch_day is not None:
+        days = {
+            *(coordinator.cached_history_days(watch_id)),
+            *((today - timedelta(days=offset)).isoformat() for offset in range(3)),
+        }
+        if day not in days or day > today_key:
+            connection.send_error(msg["id"], "not_found", "xplora_movement_day_unavailable")
+            return
 
-    # Xplora is optional. Its provider errors apply only once its coordinator is loaded.
-    from custom_components.xplora_watch.pyxplora_api.exception_classes import (  # noqa: PLC0415
-        AuthError,
-        ConnectionError as XploraConnectionError,
-        RateLimitError,
-    )
+        # Xplora is optional. Its provider errors apply only once its coordinator is loaded.
+        from custom_components.xplora_watch.pyxplora_api.exception_classes import (
+            AuthError,
+            ConnectionError as XploraConnectionError,
+            RateLimitError,
+        )
 
-    try:
-        rows = await fetch_day(watch_id, day)
-    except (AuthError, RateLimitError, XploraConnectionError, TimeoutError, ValueError):
-        connection.send_error(msg["id"], "xplora_movement_failed", "xplora_movement_failed")
-        return
-    if (
-        not _can_access(hass, user, registry.async_get(entry.entity_id), POLICY_READ)
-        or registry.async_get(tracker.entity_id) != tracker
-        or registry.async_get(history.entity_id) != history
-        or not all(user.permissions.check_entity(peer.entity_id, POLICY_READ) for peer in (tracker, history))
-    ):
-        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
-        return
-
-    points = []
-    for row in rows:
-        point = _map_point(row.get("lat"), row.get("lng"), row.get("tm"))
-        if point and "tm" in point:
-            points.append(point)
+        try:
+            rows = await fetch_day(watch_id, day)
+        except (AuthError, RateLimitError, XploraConnectionError, TimeoutError, ValueError):
+            connection.send_error(msg["id"], "xplora_movement_failed", "xplora_movement_failed")
+            return
+        if (
+            not _can_access(hass, user, registry.async_get(entry.entity_id), POLICY_READ)
+            or registry.async_get(tracker.entity_id) != tracker
+            or registry.async_get(history.entity_id) != history
+            or not all(user.permissions.check_entity(peer.entity_id, POLICY_READ) for peer in (tracker, history))
+        ):
+            connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+            return
+        for row in rows:
+            point = _map_point(row.get("lat"), row.get("lng"), row.get("tm"))
+            if point and "tm" in point:
+                points.append(point)
     fix = None
+    address = None
+    poi = None
     if day == today_key:
         position = hass.states.get(tracker.entity_id)
         if position and position.state != STATE_UNAVAILABLE:
@@ -405,12 +429,23 @@ async def ws_movement(
                 timestamp = dt_util.parse_datetime(reported)
                 reported = timestamp.timestamp() * 1000 if timestamp else None
             fix = _map_point(attrs.get(ATTR_LATITUDE), attrs.get(ATTR_LONGITUDE), reported)
+            if isinstance(attrs.get("address"), str) and attrs["address"]:
+                address = attrs["address"]
+            if isinstance(attrs.get("poi"), str) and attrs["poi"]:
+                poi = attrs["poi"]
         if points and (fix is None or points[-1]["tm"] > fix.get("tm", 0)):
             fix = points[-1]
+    distance_m = None
+    dist_peer = _watch_peer(registry, entry, "sensor", "distance")
+    if dist_peer and not dist_peer.disabled and user.permissions.check_entity(dist_peer.entity_id, POLICY_READ):
+        dist_state = hass.states.get(dist_peer.entity_id)
+        if dist_state and dist_state.state not in (STATE_UNAVAILABLE, "unknown"):
+            distance_m = dist_state.state
     connection.send_result(msg["id"], {
         "day": day, "today": today_key, "timezone": tz.key,
         "days": sorted((key for key in days if key <= today_key), reverse=True),
-        "points": points, "fix": fix,
+        "points": points, "fix": fix, "history_available": history_usable,
+        "address": address, "poi": poi, "distance": distance_m,
     })
 
 
@@ -456,13 +491,15 @@ def _schedule_rows(rows: list[dict[str, Any]], *, reminder: bool) -> list[dict[s
         vol.Optional("enabled"): bool,
         vol.Optional("edit"): _SCHOOL_FIELDS,
         vol.Optional("create"): _SCHOOL_FIELDS,
+        vol.Optional("delete"): bool,
+        vol.Optional("bulk"): vol.In(["on", "off"]),
     }
 )
 @websocket_api.async_response
 async def ws_school_times(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Read, create, toggle or edit a school time."""
+    """Read, create, toggle, edit, delete or bulk-toggle a school time."""
     await _async_watch_schedules(hass, connection, msg, reminder=False)
 
 
@@ -474,13 +511,15 @@ async def ws_school_times(
         vol.Optional("enabled"): bool,
         vol.Optional("edit"): _ALARM_FIELDS,
         vol.Optional("create"): _ALARM_FIELDS,
+        vol.Optional("delete"): bool,
+        vol.Optional("bulk"): vol.In(["on", "off"]),
     }
 )
 @websocket_api.async_response
 async def ws_reminders(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Read, create, toggle or edit a reminder alarm."""
+    """Read, create, toggle, edit, delete or bulk-toggle a reminder alarm."""
     await _async_watch_schedules(hass, connection, msg, reminder=True)
 
 
@@ -494,11 +533,13 @@ async def _async_watch_schedules(
     schedule_id = msg.get(id_key)
     edit = msg.get("edit")
     create = msg.get("create")
+    delete = bool(msg.get("delete"))
+    bulk = msg.get("bulk")
     toggle = "enabled" in msg
+    op_count = sum(bool(x) for x in (edit is not None, create is not None, delete, toggle, bulk is not None))
     if (
-        (edit is not None and toggle)
-        or bool(schedule_id) != (edit is not None or toggle)
-        or (create is not None and schedule_id)
+        op_count > 1
+        or (bool(schedule_id) != (edit is not None or toggle or delete))
     ):
         connection.send_error(msg["id"], "invalid_format", "xplora_schedule_invalid")
         return
@@ -530,19 +571,26 @@ async def _async_watch_schedules(
     )
     toggle_service = f"set_{kind}_enabled"
     edit_service = f"update_{kind}"
+    create_service = f"create_{kind}"
+    delete_service = f"delete_{kind}"
+    bulk_service = f"turn_all_{sensor_role}_{bulk}" if bulk else ""
     can_control = may_write and hass.services.has_service(_XPLORA, toggle_service)
     can_edit = may_write and hass.services.has_service(_XPLORA, edit_service)
-    create_service = f"create_{kind}"
     can_create = may_write and hass.services.has_service(_XPLORA, create_service)
+    can_delete = may_write and hass.services.has_service(_XPLORA, delete_service)
+    can_bulk = may_write and hass.services.has_service(_XPLORA, f"turn_all_{sensor_role}_on")
     if (
         (toggle and not can_control)
         or (edit is not None and not can_edit)
         or (create is not None and not can_create)
+        or (delete and not can_delete)
+        or (bulk is not None and not hass.services.has_service(_XPLORA, bulk_service))
+        or (bulk is not None and not may_write)
     ):
         connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
         return
 
-    from custom_components.xplora_watch.pyxplora_api.exception_classes import (  # noqa: PLC0415
+    from custom_components.xplora_watch.pyxplora_api.exception_classes import (
         AuthError,
         ConnectionError as XploraConnectionError,
         RateLimitError,
@@ -557,52 +605,75 @@ async def _async_watch_schedules(
         if not _can_access(hass, user, registry.async_get(entry.entity_id), POLICY_READ):
             connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
             return
-        if schedule_id or create is not None:
+        if schedule_id or create is not None or bulk is not None:
             if (
                 not _can_access(hass, user, registry.async_get(entry.entity_id), POLICY_CONTROL)
                 or not user.permissions.check_entity(sensor.entity_id, POLICY_CONTROL)
             ):
                 connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
                 return
-            current = next((row for row in schedules if row["id"] == schedule_id), None)
-            if create is None and current is None:
-                connection.send_error(msg["id"], "not_found", "xplora_schedule_missing")
-                return
-
-            expected = dict(create if create is not None else edit or {"enabled": msg["enabled"]})
-            changes = dict(expected)
-            if "weekdays" in expected:
-                days = expected.pop("weekdays")
-                expected["week"] = "".join(
-                    "1" if weekday in days else "0" for weekday in _WEEKDAYS
-                )
-            if current is None or any(current[key] != value for key, value in expected.items()):
-                targets: dict[str, Any] = {"entity_id": [entry.entity_id]}
-                if create is not None:
-                    service = create_service
-                else:
-                    service = toggle_service if toggle else edit_service
-                    targets[id_key] = schedule_id
+            if bulk is not None:
                 await hass.services.async_call(
-                    _XPLORA, service, {**targets, **changes},
+                    _XPLORA, bulk_service, {"entity_id": [entry.entity_id]},
                     blocking=True, context=connection.context(msg),
                 )
                 updated = (coordinator.data or {}).get(wuid, {}).get(kind)
-                if not isinstance(updated, list):
-                    raise HomeAssistantError("Schedule change could not be verified")
-                previous_ids = {row["id"] for row in schedules}
-                schedules = _schedule_rows(updated, reminder=reminder)
-                confirmed = [
-                    row for row in schedules
-                    if all(row[key] == value for key, value in expected.items())
-                ]
-                matching_ids = {row["id"] for row in confirmed}
-                verified = (
-                    bool(matching_ids - previous_ids) if create is not None
-                    else schedule_id in matching_ids
+                if isinstance(updated, list):
+                    schedules = _schedule_rows(updated, reminder=reminder)
+            elif delete:
+                current = next((row for row in schedules if row["id"] == schedule_id), None)
+                if current is None:
+                    connection.send_error(msg["id"], "not_found", "xplora_schedule_missing")
+                    return
+                await hass.services.async_call(
+                    _XPLORA, delete_service, {"entity_id": [entry.entity_id], id_key: schedule_id},
+                    blocking=True, context=connection.context(msg),
                 )
-                if not verified:
-                    raise HomeAssistantError("Schedule change could not be verified")
+                updated = (coordinator.data or {}).get(wuid, {}).get(kind)
+                if isinstance(updated, list):
+                    schedules = _schedule_rows(updated, reminder=reminder)
+                else:
+                    schedules = [row for row in schedules if row["id"] != schedule_id]
+            else:
+                current = next((row for row in schedules if row["id"] == schedule_id), None)
+                if create is None and current is None:
+                    connection.send_error(msg["id"], "not_found", "xplora_schedule_missing")
+                    return
+
+                expected = dict(create if create is not None else edit or {"enabled": msg["enabled"]})
+                changes = dict(expected)
+                if "weekdays" in expected:
+                    days = expected.pop("weekdays")
+                    expected["week"] = "".join(
+                        "1" if weekday in days else "0" for weekday in _WEEKDAYS
+                    )
+                if current is None or any(current[key] != value for key, value in expected.items()):
+                    targets: dict[str, Any] = {"entity_id": [entry.entity_id]}
+                    if create is not None:
+                        service = create_service
+                    else:
+                        service = toggle_service if toggle else edit_service
+                        targets[id_key] = schedule_id
+                    await hass.services.async_call(
+                        _XPLORA, service, {**targets, **changes},
+                        blocking=True, context=connection.context(msg),
+                    )
+                    updated = (coordinator.data or {}).get(wuid, {}).get(kind)
+                    if not isinstance(updated, list):
+                        raise HomeAssistantError("Schedule change could not be verified")
+                    previous_ids = {row["id"] for row in schedules}
+                    schedules = _schedule_rows(updated, reminder=reminder)
+                    confirmed = [
+                        row for row in schedules
+                        if all(row[key] == value for key, value in expected.items())
+                    ]
+                    matching_ids = {row["id"] for row in confirmed}
+                    verified = (
+                        bool(matching_ids - previous_ids) if create is not None
+                        else schedule_id in matching_ids
+                    )
+                    if not verified:
+                        raise HomeAssistantError("Schedule change could not be verified")
     except (HomeAssistantError, AuthError, RateLimitError, XploraConnectionError, TimeoutError, ValueError):
         connection.send_error(msg["id"], "xplora_schedules_failed", "xplora_schedules_failed")
         return
@@ -614,7 +685,7 @@ async def _async_watch_schedules(
         return
     connection.send_result(msg["id"], {
         "schedules": schedules, "can_control": can_control, "can_edit": can_edit,
-        "can_create": can_create,
+        "can_create": can_create, "can_delete": can_delete, "can_bulk": can_bulk,
     })
 
 
@@ -897,3 +968,90 @@ async def ws_send_media(
         connection.send_error(msg["id"], "xplora_send_failed", "xplora_send_failed")
         return
     connection.send_result(msg["id"], {"submitted": True})
+
+
+
+_WATCH_ACTIONS = ("see", "refresh_functions", "refresh_notifications", "reboot", "shutdown")
+_ADMIN_ONLY_ACTIONS = frozenset({"reboot", "shutdown"})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/xplora/action",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Required("action"): vol.In(_WATCH_ACTIONS),
+    }
+)
+@websocket_api.async_response
+async def ws_action(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Trigger one of Xplora's existing watch actions (see, refresh, reboot, shutdown)."""
+    entity_id = msg["entity_id"]
+    action = msg["action"]
+    entry = er.async_get(hass).async_get(entity_id)
+    user = connection.user
+    if (
+        user is None
+        or not _can_access(hass, user, entry, POLICY_READ)
+        or not _can_access(hass, user, entry, POLICY_CONTROL)
+        or (action in _ADMIN_ONLY_ACTIONS and not user.is_admin)
+    ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    if _message_sensor(hass, entry) is None or not hass.services.has_service(_XPLORA, action):
+        connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
+        return
+    try:
+        await hass.services.async_call(
+            _XPLORA,
+            action,
+            {"entity_id": [entity_id]},
+            blocking=True,
+            context=connection.context(msg),
+        )
+    except HomeAssistantError:
+        connection.send_error(msg["id"], "xplora_action_failed", "xplora_action_failed")
+        return
+    connection.send_result(msg["id"], {"ok": True, "action": action})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/xplora/delete_message",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Required("message_id"): vol.All(str, vol.Length(min=1, max=160)),
+    }
+)
+@websocket_api.async_response
+async def ws_delete_message(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Delete one message in the Xplora app via Xplora's delete_message_from_app service."""
+    entity_id = msg["entity_id"]
+    entry = er.async_get(hass).async_get(entity_id)
+    user = connection.user
+    if (
+        user is None
+        or not _can_access(hass, user, entry, POLICY_READ)
+        or not _can_access(hass, user, entry, POLICY_CONTROL)
+    ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    if _message_sensor(hass, entry) is None or not hass.services.has_service(
+        _XPLORA, "delete_message_from_app"
+    ):
+        connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
+        return
+    try:
+        await hass.services.async_call(
+            _XPLORA,
+            "delete_message_from_app",
+            {"entity_id": [entity_id], "message_id": msg["message_id"]},
+            blocking=True,
+            context=connection.context(msg),
+        )
+    except HomeAssistantError:
+        connection.send_error(msg["id"], "xplora_delete_failed", "xplora_delete_failed")
+        return
+    connection.send_result(msg["id"], {"deleted": True})

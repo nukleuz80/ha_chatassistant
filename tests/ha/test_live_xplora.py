@@ -503,6 +503,8 @@ async def test_xplora_per_watch_sharing(
         "can_control": False,
         "can_edit": False,
         "can_create": False,
+        "can_delete": False,
+        "can_bulk": False,
         "schedules": [{
             "id": "test-schedule", "start": "08:00", "end": "13:00",
             "week": "0111110", "enabled": False,
@@ -538,6 +540,7 @@ async def test_xplora_per_watch_sharing(
     read_alarm = (await command("reminders", entity_id=shared.entity_id, read_only=True))["result"]
     assert read_alarm == {
         "can_control": False, "can_edit": False, "can_create": False,
+        "can_delete": False, "can_bulk": False,
         "schedules": [{
             "id": "test-alarm", "name": "Pack sports bag", "start": "07:00",
             "week": "0010000", "enabled": True,

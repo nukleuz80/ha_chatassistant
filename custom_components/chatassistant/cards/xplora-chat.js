@@ -11,9 +11,21 @@ const METRICS = {
   battery: ['battery', 'mdi:battery', 'amber'],
   charging: ['charging', 'mdi:lightning-bolt-outline', 'amber'],
   state: ['connection', 'mdi:signal', 'teal'],
+  safezone: ['safezone', 'mdi:shield-home-outline', 'teal'],
+  current_safezone: ['currentSafezone', 'mdi:map-marker-radius-outline', 'teal'],
   step_day: ['stepsToday', 'mdi:shoe-print', 'blue'],
+  distance: ['homeDistance', 'mdi:home-map-marker', 'blue'],
+  xcoin: ['xcoins', 'mdi:circle-multiple-outline', 'amber'],
+  last_call: ['lastCall', 'mdi:phone-log-outline', 'blue'],
   last_update: ['lastUpdate', 'mdi:cloud-sync-outline', 'blue'],
 };
+const XPLORA_EMOJIS = Object.freeze({
+  M1001: '😄', M1002: '😏', M1003: '😘', M1004: '😅', M1005: '😂',
+  M1006: '😭', M1007: '😍', M1008: '😎', M1009: '😜', M1010: '😳',
+  M1011: '🥱', M1012: '👏', M1013: '😡', M1014: '👍', M1015: '😏',
+  M1016: '😓', M1017: '🍧', M1018: '😮', M1020: '🎁', M1022: '☺️',
+  M1024: '🌹',
+});
 const ENTITY_ICONS = {
   binary_sensor: 'mdi:checkbox-marked-circle-outline', button: 'mdi:gesture-tap-button',
   device_tracker: 'mdi:map-marker-outline', number: 'mdi:counter', select: 'mdi:form-dropdown',
@@ -391,6 +403,42 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           .stats-summary { margin: .875rem 0; }
           .stats-summary strong { display: block; font-size: 1.15rem; }
           .stats-summary span { color: var(--secondary-text-color); overflow-wrap: anywhere; }
+          .watch-actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 .875rem; }
+          .watch-actions button {
+            display: inline-flex; align-items: center; gap: 6px;
+            border: 1px solid var(--divider-color); border-radius: 999px;
+            background: var(--secondary-background-color); color: var(--primary-text-color);
+            padding: 6px 12px; font: inherit; font-size: .85rem; cursor: pointer;
+          }
+          .watch-actions button.danger { color: var(--error-color, #db4437); }
+          .watch-actions button:disabled { opacity: .5; cursor: default; }
+          .schedule-bulk { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+          .schedule-presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+          .schedule-presets button { font-size: .8rem; padding: 3px 8px; }
+          .bubble-emoticon { font-size: 2rem; line-height: 1.1; }
+          .media-wrap { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+          .media-wrap video { max-width: 100%; max-height: 240px; border-radius: 10px; }
+          .bubble-side {
+            flex: 0 0 auto;
+            display: inline-flex; align-items: center; gap: .25rem;
+          }
+          .bubble-side:empty { display: none; }
+          .bubble-del, .bubble-dl {
+            flex: 0 0 auto;
+            display: inline-flex; align-items: center; justify-content: center;
+            width: 32px; height: 32px; min-block-size: 32px; padding: 0;
+            border-radius: 50%;
+            background: var(--chat-surface);
+            border: 1px solid var(--divider-color);
+            color: var(--secondary-text-color);
+            text-decoration: none;
+            box-sizing: border-box;
+            cursor: pointer;
+          }
+          .bubble-del ha-icon, .bubble-dl ha-icon { --mdc-icon-size: 16px; }
+          .bubble-del:hover:not(:disabled) { color: var(--error-color, #db4437); border-color: currentColor; }
+          .bubble-dl:hover { color: var(--primary-color); border-color: currentColor; }
+          .bubble-del:disabled { opacity: .5; cursor: default; }
           .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .625rem; }
           .stats-grid button {
             display: grid; gap: .375rem; justify-items: start; align-content: start; min-inline-size: 0;
@@ -552,7 +600,17 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           .attachment audio { max-inline-size: 100%; }
           li {
             align-self: flex-start;
-            max-inline-size: min(80%, 48ch);
+            display: flex;
+            align-items: center;
+            gap: .375rem;
+            max-inline-size: min(88%, 54ch);
+          }
+          li.outgoing {
+            align-self: flex-end;
+            flex-direction: row-reverse;
+          }
+          .bubble-box {
+            min-inline-size: 0;
             padding: .625rem .875rem;
             border-radius: 1rem 1rem 1rem .25rem;
             background: var(--chat-surface);
@@ -561,13 +619,12 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             white-space: pre-wrap;
             overflow-wrap: anywhere;
           }
-          li.outgoing {
-            align-self: flex-end;
+          li.outgoing .bubble-box {
             border-radius: 1rem 1rem .25rem 1rem;
             background: var(--chat-tint);
             border-color: var(--chat-edge);
           }
-          li.pending { border-style: dashed; }
+          li.pending .bubble-box { border-style: dashed; }
           li img { display: block; max-inline-size: 100%; max-block-size: 16rem; border-radius: .625rem; }
           li audio { display: block; inline-size: min(16rem, 65vw); max-inline-size: 100%; }
           li small, li time {
@@ -678,6 +735,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         </div>
         <div id="watch-stats" role="tabpanel" aria-labelledby="watch-stats-tab" hidden>
           <div class="stats-summary"></div>
+          <div class="watch-actions"></div>
           <p role="status"></p>
           <div class="stats-grid highlights"></div>
           <h3 class="other-heading"></h3>
@@ -1472,7 +1530,28 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         days.textContent = dayLabels.filter(({ index }) => schedule.week[index] === '1')
           .map(({ label }) => label).join(' · ');
         details.append(hours, days);
-        const actions = document.createElement('div');
+        const presets = document.createElement('div');
+      presets.className = 'schedule-presets';
+      const presetDefs = [
+        [t.presetEveryDay, dayLabels.map((d) => d.key)],
+        [t.presetWeekdays, ['mon', 'tue', 'wed', 'thu', 'fri']],
+        [t.presetWeekend, ['sat', 'sun']],
+      ];
+      for (const [caption, list] of presetDefs) {
+        const pbtn = document.createElement('button');
+        pbtn.type = 'button';
+        pbtn.textContent = caption;
+        pbtn.disabled = loading;
+        pbtn.addEventListener('click', () => {
+          draft.weekdays = [...list];
+          for (const cb of days.querySelectorAll('input[type=checkbox]')) {
+            cb.checked = list.includes(cb.value);
+          }
+        });
+        presets.append(pbtn);
+      }
+      days.append(presets);
+      const actions = document.createElement('div');
         actions.className = 'schedule-actions';
         const toggle = document.createElement(data.can_control ? 'button' : 'span');
         toggle.textContent = schedule.enabled ? t.schoolOn : t.schoolOff;
@@ -1508,12 +1587,38 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           });
           actions.append(edit);
         }
+        if (data.can_delete) {
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.dataset.scheduleAction = `delete:${schedule.id}`;
+          del.textContent = t.scheduleDelete;
+          del.setAttribute('aria-label', `${t.scheduleDelete} · ${hours.textContent}`);
+          del.disabled = loading;
+          del.addEventListener('click', () => {
+            if (typeof globalThis.confirm === 'function' && !globalThis.confirm(t.scheduleDeleteConfirm)) return;
+            void this.loadSchedules({ [idKey]: schedule.id, delete: true });
+          });
+          actions.append(del);
+        }
         row.append(details, actions);
         if (data.can_edit && draft?.id === schedule.id) {
           row.append(this.makeScheduleEditor(draft, reminder, dayLabels, loading));
         }
         return row;
       });
+      if (data?.can_bulk && data.schedules?.length) {
+        const bulk = document.createElement('div');
+        bulk.className = 'schedule-bulk';
+        for (const mode of ['on', 'off']) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.textContent = mode === 'on' ? t.scheduleAllOn : t.scheduleAllOff;
+          btn.disabled = loading;
+          btn.addEventListener('click', () => void this.loadSchedules({ bulk: mode }));
+          bulk.append(btn);
+        }
+        rows.unshift(bulk);
+      }
       if (data?.can_create) {
         const creating = Boolean(draft && draft.id == null);
         const add = document.createElement('button');
@@ -1585,6 +1690,27 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         label.append(input, caption);
         days.append(label);
       }
+      const presets = document.createElement('div');
+      presets.className = 'schedule-presets';
+      const presetDefs = [
+        [t.presetEveryDay, dayLabels.map((d) => d.key)],
+        [t.presetWeekdays, ['mon', 'tue', 'wed', 'thu', 'fri']],
+        [t.presetWeekend, ['sat', 'sun']],
+      ];
+      for (const [caption, list] of presetDefs) {
+        const pbtn = document.createElement('button');
+        pbtn.type = 'button';
+        pbtn.textContent = caption;
+        pbtn.disabled = loading;
+        pbtn.addEventListener('click', () => {
+          draft.weekdays = [...list];
+          for (const cb of days.querySelectorAll('input[type=checkbox]')) {
+            cb.checked = list.includes(cb.value);
+          }
+        });
+        presets.append(pbtn);
+      }
+      days.append(presets);
       const actions = document.createElement('div');
       actions.className = 'schedule-actions';
       const save = document.createElement('button');
@@ -1664,12 +1790,13 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
 
     renderMovementLabels(data) {
       const dates = new Intl.DateTimeFormat(this.locale, { dateStyle: 'medium', timeZone: 'UTC' });
-      this.mapDate.replaceChildren(...data.days.map((day) => {
+      const days = Array.isArray(data.days) && data.days.length ? data.days : [data.today || data.day];
+      this.mapDate.replaceChildren(...days.map((day) => {
         const label = dates.format(new Date(day + 'T12:00:00Z'));
         return new Option(day === data.today ? `${this.texts.mapToday} · ${label}` : label, day);
       }));
       this.mapDate.value = data.day;
-      this.mapDate.closest('.map-toolbar').hidden = false;
+      this.mapDate.closest('.map-toolbar').hidden = data.history_available === false;
       const details = [];
       if (data.day === data.today && data.fix) {
         const label = this.texts.mapLatest;
@@ -1678,7 +1805,14 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         });
         details.push(data.fix.tm ? `${label} · ${times.format(new Date(data.fix.tm))}` : label);
       }
-      details.push(this.texts.mapPoints(this.numbers.format(data.points.length)));
+      if (data.poi) details.push(data.poi);
+      if (data.address) details.push(data.address);
+      if (data.distance != null && data.distance !== '') {
+        details.push(`${this.texts.homeDistance}: ${this.numbers.format(Number(data.distance) || 0)} m`);
+      }
+      if (data.history_available !== false) {
+        details.push(this.texts.mapPoints(this.numbers.format(data.points.length)));
+      }
       this.mapSummary.textContent = details.join(' · ');
     }
 
@@ -1721,6 +1855,43 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         summary.append(details);
       }
       const entities = data?.entities || [];
+      const actionsBox = chart.querySelector('.watch-actions');
+      if (actionsBox) {
+        const canControl = !this.controller.room?.readOnly;
+        const isAdmin = Boolean(this.getHass?.()?.user?.is_admin);
+        const actionDefs = canControl ? [
+          ['see', t.actionLocate, 'mdi:crosshairs-gps', false],
+          ['refresh_functions', t.actionRefreshFunctions, 'mdi:refresh', false],
+          ['refresh_notifications', t.actionCheckNotifications, 'mdi:bell-check-outline', false],
+          ...(isAdmin ? [
+            ['reboot', t.actionReboot, 'mdi:restart', true],
+            ['shutdown', t.actionShutdown, 'mdi:power', true],
+          ] : []),
+        ] : [];
+        actionsBox.replaceChildren(...actionDefs.map(([act, label, iconName, danger]) => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          if (danger) btn.className = 'danger';
+          const ic = document.createElement('ha-icon');
+          ic.setAttribute('icon', iconName);
+          ic.setAttribute('aria-hidden', 'true');
+          btn.append(ic, label);
+          btn.addEventListener('click', async () => {
+            if (danger && typeof globalThis.confirm === 'function' && !globalThis.confirm(`${label}?`)) return;
+            btn.disabled = true;
+            try {
+              await this.controller.command('action', { entity_id: entityId, action: act });
+              this.statsStatus.textContent = t.actionOk;
+              if (act === 'see' || act === 'refresh_functions') void this.loadOverview();
+            } catch {
+              this.statsStatus.textContent = t.actionFailed;
+            } finally {
+              btn.disabled = false;
+            }
+          });
+          return btn;
+        }));
+      }
       this.statsStatus.textContent = loading ? t.loading : error ? t.statsFailed : entities.length ? '' : t.noEntities;
       const featured = Object.keys(METRICS).flatMap((key) => entities.filter((entity) => entity.metric === key));
       chart.querySelector('.highlights').replaceChildren(...featured.map((entity) => this.statCard(entity)));
@@ -1753,6 +1924,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       if (missing) value.textContent = t[state];
       else if (metric === 'charging') value.textContent = state === 'on' ? t.chargingOn : t.chargingOff;
       else if (metric === 'state') value.textContent = state === 'on' ? t.online : t.offline;
+      else if (metric === 'safezone') value.textContent = state === 'on' ? t.safezoneIn : t.safezoneOut;
       else if (metric === 'last_update') value.textContent = t.updateStates[state] || state;
       else if (metric === 'step_day') value.textContent = formatted;
       else value.textContent = this.formatEntity?.(id, state) || [formatted, unit].filter(Boolean).join(' ');
@@ -1782,25 +1954,64 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
     bubble(message, pending) {
       const entry = document.createElement('li');
       if (message.outgoing) entry.classList.add('outgoing');
+      const box = document.createElement('div');
+      box.className = 'bubble-box';
       const direction = document.createElement('span');
       direction.className = 'direction';
       direction.textContent = message.outgoing ? this.texts.outgoing : this.texts.incoming;
-      entry.append(direction);
-      if (message.kind) entry.append(this.mediaButton(message));
-      else entry.append(message.text);
+      box.append(direction);
+      if (message.kind === 'emoticon') {
+        const emo = document.createElement('span');
+        emo.className = 'bubble-emoticon';
+        emo.textContent = XPLORA_EMOJIS[message.emoticon_id] || '🙂';
+        box.append(emo);
+      } else if (message.kind) {
+        box.append(this.mediaButton(message));
+      } else {
+        box.append(message.text);
+      }
       if (pending) {
         entry.classList.add('pending');
         const badge = document.createElement('small');
         badge.textContent = this.texts.unconfirmed;
-        entry.append(badge);
+        box.append(badge);
       } else if (message.timestamp_ms) {
         const date = new Date(message.timestamp_ms);
         if (!Number.isNaN(date.getTime())) {
           const time = document.createElement('time');
           time.dateTime = date.toISOString();
           time.textContent = this.times.format(date);
-          entry.append(time);
+          box.append(time);
         }
+      }
+      entry.append(box);
+      if (!pending) {
+        const side = document.createElement('div');
+        side.className = 'bubble-side';
+        if (message.id && !this.controller.room?.readOnly) {
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'bubble-del';
+          delBtn.title = this.texts.deleteMessage;
+          delBtn.setAttribute('aria-label', this.texts.deleteMessage);
+          const delIcon = document.createElement('ha-icon');
+          delIcon.setAttribute('icon', 'mdi:delete-outline');
+          delIcon.setAttribute('aria-hidden', 'true');
+          delBtn.append(delIcon);
+          delBtn.addEventListener('click', async () => {
+            delBtn.disabled = true;
+            try {
+              await this.controller.command('delete_message', {
+                entity_id: this.controller.selected, message_id: message.id,
+              });
+              await this.controller.refresh();
+            } catch {
+              delBtn.disabled = false;
+            }
+          });
+          side.append(delBtn);
+        }
+        entry.append(side);
       }
       return entry;
     }
@@ -1808,8 +2019,9 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
     mediaButton(message) {
       const entityId = this.controller.selected;
       const isImage = message.kind === 'image';
-      const label = isImage ? this.texts.imageMessage : this.texts.voiceMessage;
-      const mimeType = isImage ? 'image/jpeg' : 'audio/mpeg';
+      const isVideo = message.kind === 'video';
+      const label = isImage ? this.texts.imageMessage : (isVideo ? this.texts.videoMessage : this.texts.voiceMessage);
+      const mimeType = isImage ? 'image/jpeg' : (isVideo ? 'video/mp4' : 'audio/mpeg');
       const button = document.createElement('button');
       button.type = 'button';
       button.className = 'load-media';
@@ -1827,25 +2039,48 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
               entity_id: entityId, message_id: message.id,
             });
             if (!button.isConnected || entityId !== this.controller.selected) return;
-            if (result.mime_type !== mimeType || !result.content_base64) throw new Error('media');
-            const media = document.createElement(isImage ? 'img' : 'audio');
+            const actualMime = result.mime_type || mimeType;
+            if (!result.content_base64) throw new Error('media');
+            const wrap = document.createElement('div');
+            wrap.className = 'media-wrap';
+            const media = document.createElement(isImage ? 'img' : (isVideo ? 'video' : 'audio'));
             if (isImage) {
               media.alt = label;
+              media.style.cursor = 'pointer';
+              media.addEventListener('click', () => globalThis.open(media.src, '_blank', 'noopener'));
               if (this.history.scrollHeight - this.history.scrollTop - this.history.clientHeight < 32) {
                 media.addEventListener('load', () => this.scrollToLatest(), { once: true });
               }
-            }
-            else {
+            } else {
               media.controls = true;
               media.preload = 'metadata';
               media.setAttribute('aria-label', label);
             }
+            const dl = document.createElement('a');
+            dl.className = 'bubble-dl';
+            dl.href = `data:${actualMime};base64,${result.content_base64}`;
+            dl.download = `xplora-${message.id}.${isImage ? 'jpg' : (isVideo ? 'mp4' : 'mp3')}`;
+            dl.title = this.texts.downloadMedia;
+            dl.setAttribute('aria-label', this.texts.downloadMedia);
+            const dlIcon = document.createElement('ha-icon');
+            dlIcon.setAttribute('icon', 'mdi:download-outline');
+            dlIcon.setAttribute('aria-hidden', 'true');
+            dl.append(dlIcon);
             media.addEventListener('error', () => {
+              dl.remove();
               button.textContent = this.texts.mediaFailed;
-              media.replaceWith(button);
+              wrap.replaceWith(button);
             }, { once: true });
-            media.src = `data:${mimeType};base64,${result.content_base64}`;
-            button.replaceWith(media);
+            media.src = dl.href;
+            wrap.append(media);
+            const entry = button.closest('li');
+            const side = entry?.querySelector('.bubble-side');
+            button.replaceWith(wrap);
+            if (side) {
+              side.append(dl);
+            } else {
+              wrap.append(dl);
+            }
           } catch {
             button.textContent = this.texts.mediaFailed;
           } finally {

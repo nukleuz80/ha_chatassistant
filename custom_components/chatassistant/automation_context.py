@@ -54,8 +54,10 @@ CHATASSISTANT_SERVICES = frozenset(
 _XPLORA_STARTER_EVENTS = {
     "xplora_sos": ("xplora_watch_sos", {}),
     "xplora_missed_call": ("xplora_watch_call", {"missed": True}),
+    "xplora_call": ("xplora_watch_call", {}),
     "xplora_low_power": ("xplora_watch_low_power", {}),
     "xplora_power_off": ("xplora_watch_power", {"state": "off"}),
+    "xplora_power_on": ("xplora_watch_power", {"state": "on"}),
 }
 
 STARTERS: tuple[dict[str, Any], ...] = (
@@ -148,6 +150,20 @@ STARTERS: tuple[dict[str, Any], ...] = (
         "name": "Xplora-Uhr ausgeschaltet",
         "description": "Reagiert, wenn die Uhr das Ausschalten meldet.",
         "icon": "mdi:power",
+        "group": "xplora",
+    },
+    {
+        "id": "xplora_power_on",
+        "name": "Xplora-Uhr eingeschaltet",
+        "description": "Reagiert, wenn die Uhr das Einschalten meldet.",
+        "icon": "mdi:power-on",
+        "group": "xplora",
+    },
+    {
+        "id": "xplora_call",
+        "name": "Xplora-Anruf",
+        "description": "Reagiert auf alle Anrufereignisse der Uhr (eingehend/ausgehend).",
+        "icon": "mdi:phone-outline",
         "group": "xplora",
     },
     {
