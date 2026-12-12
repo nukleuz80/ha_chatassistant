@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.13] - 2026-12-12
+
+- Beim Wiederverbinden mit Home Assistant bleiben ungesendete Direktchat-Entwürfe, Fokus und Textauswahl erhalten.
+
+---
+
 ## [2.65.12] - 2026-12-12
 
 - Im Xplora-Reiter „Schulzeiten“ lassen sich Zeitfenster mit Beginn, Ende und Wochentagen anlegen, auch bei leerer Liste.

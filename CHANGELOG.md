@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.13] - 2026-12-12
+
+- Keep unsent direct-chat drafts, focus and text selection when the browser reconnects to Home Assistant.
+
+---
+
 ## [2.65.12] - 2026-12-12
 
 - Add school schedules for the selected Xplora watch with start time, end time and weekdays, including when its list is empty.
