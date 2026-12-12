@@ -1082,7 +1082,155 @@ async def ws_chat_keys(
             "The chat partner has no available encryption key",
         )
         return
-    connection.send_result(msg["id"], {"keys": keys})
+    own_keys = _get_manager(hass).own_chat_keys(msg["sender_id"])
+    connection.send_result(msg["id"], {"keys": keys, "own_keys": own_keys})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/direct_chat_history",
+        vol.Required("station_id"): str,
+        vol.Required("thread_id"): vol.All(str, vol.Length(min=1, max=128)),
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_direct_chat_history(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return HA-stored direct chat history and E2EE status for one thread."""
+    manager = _get_manager(hass)
+    if not manager.direct_chat_history:
+        connection.send_result(
+            msg["id"],
+            {
+                "enabled": False,
+                "e2ee_enabled": False,
+                "e2ee_default": manager.direct_chat_e2ee_default,
+                "pin": None,
+                "messages": [],
+            },
+        )
+        return
+    owner_key = manager.owner_key_for_station(msg["station_id"])
+    thread = await manager.direct_chats.async_get_thread(owner_key, msg["thread_id"])
+    connection.send_result(
+        msg["id"],
+        {
+            "enabled": True,
+            "e2ee_enabled": thread["e2ee_enabled"],
+            "e2ee_default": manager.direct_chat_e2ee_default,
+            "pin": thread["pin"],
+            "messages": thread["messages"],
+        },
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/direct_chat_save",
+        vol.Required("station_id"): str,
+        vol.Required("thread_id"): vol.All(str, vol.Length(min=1, max=128)),
+        vol.Required("entry"): dict,
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_direct_chat_save(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Persist one direct-chat message on Home Assistant."""
+    manager = _get_manager(hass)
+    if not manager.direct_chat_history:
+        connection.send_result(msg["id"], {"saved": False})
+        return
+    owner_key = manager.owner_key_for_station(msg["station_id"])
+    entry = dict(msg["entry"])
+    # In strict E2EE mode, refuse plaintext entries; only browser-encrypted envelopes are stored
+    if manager.direct_chats.is_e2ee_enabled(owner_key, msg["thread_id"]) and not entry.get("encrypted"):
+        connection.send_error(
+            msg["id"],
+            "e2ee_required",
+            "Strict E2EE is active for this thread; plaintext cannot be stored",
+        )
+        return
+    await manager.direct_chats.async_append(owner_key, msg["thread_id"], entry)
+    connection.send_result(msg["id"], {"saved": True})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/direct_chat_meta",
+        vol.Required("station_id"): str,
+        vol.Required("thread_id"): vol.All(str, vol.Length(min=1, max=128)),
+        vol.Required("meta"): dict,
+        vol.Optional("who", default="me"): vol.All(str, vol.Length(min=1, max=64)),
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_direct_chat_meta(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Persist reaction, edit, delete, or pin updates for a direct-chat thread."""
+    manager = _get_manager(hass)
+    if not manager.direct_chat_history:
+        connection.send_result(msg["id"], {"saved": False})
+        return
+    owner_key = manager.owner_key_for_station(msg["station_id"])
+    await manager.direct_chats.async_apply_meta(
+        owner_key, msg["thread_id"], msg["meta"], who=msg["who"]
+    )
+    connection.send_result(msg["id"], {"saved": True})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/direct_chat_consent",
+        vol.Required("sender_id"): str,
+        vol.Required("target_id"): str,
+        vol.Required("action"): vol.In(["request", "accept", "decline", "disable"]),
+    }
+)
+@websocket_api.async_response
+@_require_station("sender_id")
+async def ws_direct_chat_consent(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send or answer a mutual-consent request for strict chat E2EE."""
+    delivered = await _get_manager(hass).async_forward_chat_e2ee_consent(
+        msg["sender_id"], msg["target_id"], msg["action"]
+    )
+    connection.send_result(msg["id"], {"delivered": delivered})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/direct_chat_clear",
+        vol.Required("station_id"): str,
+        vol.Required("thread_id"): vol.All(str, vol.Length(min=1, max=128)),
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_direct_chat_clear(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Delete one direct-chat thread from Home Assistant."""
+    manager = _get_manager(hass)
+    owner_key = manager.owner_key_for_station(msg["station_id"])
+    await manager.direct_chats.async_clear_thread(owner_key, msg["thread_id"])
+    connection.send_result(msg["id"], {"cleared": True})
 
 
 @websocket_api.websocket_command(
@@ -2326,6 +2474,11 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_ice_candidate,
         ws_chat_keys,
         ws_chat_message,
+        ws_direct_chat_clear,
+        ws_direct_chat_consent,
+        ws_direct_chat_history,
+        ws_direct_chat_meta,
+        ws_direct_chat_save,
         ws_mute_state,
         ws_my_addresses,
         ws_transcription,

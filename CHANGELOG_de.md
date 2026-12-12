@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.9-beta.10] - 2026-12-12
+
+### Optionaler Direkt-Chat-Verlauf auf Home Assistant & E2EE nach Einverständnis
+- **Speicherung nur auf Home Assistant:** Direkt-Chat-Verläufe werden optional ausschließlich auf deiner Home-Assistant-Instanz gespeichert (`.storage/chatassistant.direct_chats`, max. 200 Nachrichten pro Thread) – niemals im Browser – sodass Nachrichten Neustarts überstehen und auf all deinen Geräten sichtbar bleiben.
+- **Datenschutz-Optionen:** Konfigurierbar unter *Konfigurieren → Datenschutz* (`direct_chat_history` standardmäßig aktiv; `direct_chat_e2ee_default` standardmäßig deaktiviert – Start ohne eingestellte Verlaufsverschlüsselung), inklusive Sofort-Löschung.
+- **Strikte E2EE nach Einverständnis beider Seiten:** Über das Schloss-Symbol (`🔒`) im Direkt-Chat kann strikte Ende-zu-Ende-Verschlüsselung angefragt werden. Erst nach Zustimmung beider Seiten speichert Home Assistant ausschließlich Browser-E2EE-Ciphertext.
+
+---
+
 ## [2.65.8] - 2026-12-11
 
 ### Matrix-Bilder in Chats

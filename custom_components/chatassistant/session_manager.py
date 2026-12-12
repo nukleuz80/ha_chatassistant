@@ -53,6 +53,8 @@ from .const import (
     CONF_CF_CLIENT_ID,
     CONF_CF_CLIENT_SECRET,
     CONF_CONVERSATION_AGENT,
+    CONF_DIRECT_CHAT_E2EE_DEFAULT,
+    CONF_DIRECT_CHAT_HISTORY,
     CONF_ICE_PRIVACY_MODE,
     CONF_MESSENGER_READ_RECEIPTS,
     CONF_MY_EXTRA_URLS,
@@ -138,6 +140,7 @@ from .const import (
     STATUS_RINGING,
     TURN_CREDENTIAL_TTL,
 )
+from .direct_chat_store import DirectChatStore
 from .doorbell import DoorbellManager, DoorbellProfile
 from .friend_conference import GUEST_CONF_PREFIX, FriendConference, is_virtual
 from .friend_manager import FriendsMixin
@@ -147,7 +150,7 @@ from .mute_store import UserMuteStore
 from .notify_channels import NotifyChannelsMixin
 from .phonebook import carddav_from_options, login_from_options
 from .presence import PresenceStore
-from .privacy import mask_url, redact_sensitive_text, url_provider
+from .privacy import UrlCipher, mask_url, redact_sensitive_text, url_provider
 from .push import SILENT_PUSH, PushNotifier
 from .quiet import DURATION_ALWAYS, QuietStore
 from .remote_payload import sanitize_remote_payload
@@ -343,6 +346,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.call_log.stations_lookup = self.get_station
         self._warned_builtin_agent = False
         self.save_transcripts: bool = True
+        # Direct chat history on HA (optional, default: on without strict E2EE)
+        self.direct_chats = DirectChatStore(hass, UrlCipher(hass))
+        self.direct_chat_history: bool = True
+        self.direct_chat_e2ee_default: bool = False
         # Everyone who took part in a conference, to hand them its transcript
         self._conference_members: dict[str, set[str]] = {}
 
@@ -448,6 +455,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         )
         self.messenger_send_read_receipts = bool(
             options.get(CONF_MESSENGER_READ_RECEIPTS, False)
+        )
+        self.direct_chat_history = bool(options.get(CONF_DIRECT_CHAT_HISTORY, True))
+        self.direct_chat_e2ee_default = bool(
+            options.get(CONF_DIRECT_CHAT_E2EE_DEFAULT, False)
         )
         if prev_summary_privacy != self.summary_sensor_privacy:
             async_dispatcher_send(self.hass, SIGNAL_SUMMARY_UPDATED)
@@ -2847,6 +2858,69 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 )
         return True
 
+    def owner_key_for_station(self, station_id: str) -> str:
+        """Return a stable owner key for HA-side direct-chat history."""
+        station = self.get_station(station_id)
+        if station and station.user_id:
+            return f"user:{station.user_id}"
+        return f"station:{station_id}"
+
+    def own_chat_keys(self, station_id: str) -> dict[str, dict[str, Any]]:
+        """Return public keys for all local stations of the same HA user."""
+        station = self.get_station(station_id)
+        if station is None:
+            return {}
+        keys: dict[str, dict[str, Any]] = {}
+        for item in self._stations.values():
+            if item.is_remote or item.public_key is None:
+                continue
+            if station.user_id:
+                if item.user_id != station.user_id:
+                    continue
+            elif item.station_id != station_id:
+                continue
+            keys[item.station_id] = item.public_key
+        return keys
+
+    async def async_forward_chat_e2ee_consent(
+        self, sender_id: str, target_id: str, action: str
+    ) -> bool:
+        """Send or answer a mutual-consent request for strict chat E2EE."""
+        if action not in ("request", "accept", "decline", "disable"):
+            return False
+        if not self.can_direct_chat(sender_id, target_id):
+            return False
+        sender = self.get_station(sender_id)
+        target = self.get_station(target_id)
+        if sender is None or target is None:
+            return False
+        owner_key = self.owner_key_for_station(sender_id)
+        if action == "accept":
+            await self.direct_chats.async_set_e2ee(owner_key, target_id, True)
+        elif action == "disable":
+            await self.direct_chats.async_set_e2ee(owner_key, target_id, False)
+        if target.is_remote:
+            result = await self.async_send_to_remote(
+                "chat_e2ee_consent",
+                {
+                    "sender_id": sender_id,
+                    "sender_name": sender.label,
+                    "consent": action,
+                },
+                target_url=target.remote_url,
+                timeout=12,
+            )
+            return result is not None
+        return self.send_to_station(
+            target_id,
+            {
+                "event_type": "chat_e2ee_consent",
+                "sender_id": sender_id,
+                "sender_name": sender.label,
+                "action": action,
+            },
+        )
+
     def forward_transcript_consent(self, sender_id: str, action: str) -> int:
         """Pass a transcription consent step to the other side(s) of the call.
 
@@ -3490,6 +3564,50 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     )
             return {"status": "ok"}
 
+        if action == "chat_e2ee_consent":
+            consent = data.get("consent")
+            if consent not in ("request", "accept", "decline", "disable"):
+                return {"error": "bad_request"}
+            remote = self.get_station(rid)
+            sender_name = str(data.get("sender_name") or "")[:80] or (
+                remote.label if remote else partner_name
+            )
+            for station in list(self._stations.values()):
+                if (
+                    station.is_remote
+                    or remote is None
+                    or not remote.visible_to(station.user_id)
+                    or station.connection is None
+                    or station.subscription_id is None
+                ):
+                    continue
+                if consent == "accept":
+                    self.hass.async_create_task(
+                        self.direct_chats.async_set_e2ee(
+                            self.owner_key_for_station(station.station_id),
+                            rid,
+                            True,
+                        )
+                    )
+                elif consent == "disable":
+                    self.hass.async_create_task(
+                        self.direct_chats.async_set_e2ee(
+                            self.owner_key_for_station(station.station_id),
+                            rid,
+                            False,
+                        )
+                    )
+                self.send_to_station(
+                    station.station_id,
+                    {
+                        "event_type": "chat_e2ee_consent",
+                        "sender_id": rid,
+                        "sender_name": sender_name,
+                        "action": consent,
+                    },
+                )
+            return {"status": "ok"}
+
         if action == "transcript_consent":
             consent = data.get("consent")
             if consent not in ("request", "accept", "decline", "stop"):
@@ -3639,6 +3757,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         """Delete every message stored in the SQLite messenger archive."""
         hub = self.hass.data.get(DOMAIN, {}).get("messenger_hub")
         return await hub.archive.async_clear() if hub is not None else 0
+
+    async def async_clear_direct_chats(self) -> None:
+        """Delete all saved direct-chat histories from Home Assistant."""
+        await self.direct_chats.async_clear_all()
 
     async def async_clear_snapshots(self) -> int:
         """Delete every stored snapshot file immediately."""
