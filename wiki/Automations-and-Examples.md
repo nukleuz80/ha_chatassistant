@@ -22,20 +22,37 @@ Newly created rules receive the `ChatAssistant` label and category. Existing rul
 can be marked from the list. Removing the mark does not delete or modify the
 automation itself.
 
-## Xplora watch triggers
+## Xplora triggers
 
-With **HA Xplora Watch** installed, **ChatAssistant → Automations → Start a new automation** offers four starters. Open a starter and add conditions and actions in the Home Assistant editor.
+Find the **HA Xplora Watch** starters under **ChatAssistant → Automations → Start
+a new automation**. Add conditions and actions in the Home Assistant editor.
 
-| Starter | Event | Filter |
-| --- | --- | --- |
-| Xplora SOS | `xplora_watch_sos` | |
-| Missed Xplora call | `xplora_watch_call` | `missed: true` |
-| Xplora battery low | `xplora_watch_low_power` | |
-| Xplora watch powered off | `xplora_watch_power` | `state: "off"` |
+### Notification events
 
-Enable the corresponding notification category in **HA Xplora Watch**. The integration checks the notification feed on its configured schedule or through `xplora_watch.refresh_notifications`. The first check establishes a baseline. Automations respond to newly detected events on subsequent checks. Timing depends on how often the feed is checked. [Xplora documentation](https://github.com/distante/ha-xplora-watch/blob/main/docs/services.md#notifications)
+Enable the corresponding notification category in **HA Xplora Watch**. The
+integration checks the notification feed on its configured schedule or through
+`xplora_watch.refresh_notifications`. The first check establishes a baseline.
+Automations respond to newly detected events on subsequent checks. To target one
+watch, add its Home Assistant device ID as `device_id` in the `event_data` filter.
+[Xplora documentation](https://github.com/distante/ha-xplora-watch/blob/v1.6.0/docs/notifications.md)
 
-If you have multiple watches, add your Home Assistant device ID as `device_id` in the event filter to target one watch. This example creates a Home Assistant notification for a missed call.
+#### SOS
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: xplora_watch_sos
+```
+
+#### Call
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: xplora_watch_call
+```
+
+#### Missed call
 
 ```yaml
 alias: Missed Xplora call
@@ -50,6 +67,93 @@ actions:
     data:
       title: Xplora
       message: The Xplora watch reported a missed call.
+```
+
+#### Xplora low battery warning
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: xplora_watch_low_power
+```
+
+#### Watch powered on
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: xplora_watch_power
+    event_data:
+      state: "on"
+```
+
+#### Watch powered off
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: xplora_watch_power
+    event_data:
+      state: "off"
+```
+
+### New chat message from the watch
+
+Enable the watch's message sensor in **HA Xplora Watch**. The first loaded
+history establishes a baseline. The trigger fires when a later history refresh
+returns a new message from the watch, such as when you refresh the Xplora chat.
+The automation uses data from these existing refreshes.
+
+`chatassistant_xplora_message` contains only the Home Assistant device ID
+(`device_id`), the direction (`direction: incoming`), the media type
+(`media_type`, such as `text` or `image`), and the Unix timestamp in
+milliseconds (`timestamp_ms`). Use `event_data` to filter by device or media type.
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: chatassistant_xplora_message
+```
+
+### Battery and charging
+
+The starters open with an empty entity selection. Select your watch's battery or
+charging entity in the editor, or replace the example entity ID in YAML. The
+values update when the integration refreshes the watch status. Battery and
+charging entities are available for watches with a
+connected Xplora account that has guardian access.
+[Xplora documentation](https://github.com/distante/ha-xplora-watch/blob/v1.6.0/docs/polling.md)
+
+#### Battery level drops below a threshold
+
+Adjust `below` in the editor. The trigger fires when the battery level crosses
+below the threshold. In this example, a reading of exactly 20% does not fire it.
+
+```yaml
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.example_watch_battery
+    below: 20
+```
+
+#### Charging starts
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.example_watch_charging
+    from: "off"
+    to: "on"
+```
+
+#### Charging stops
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.example_watch_charging
+    from: "on"
+    to: "off"
 ```
 
 ## Doorbell Event Starter

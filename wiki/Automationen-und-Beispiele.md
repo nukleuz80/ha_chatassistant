@@ -21,20 +21,38 @@ Neue Regeln erhalten Label und Kategorie `ChatAssistant`; vorhandene lassen sich
 direkt in der Liste markieren. Das Entfernen der Markierung löscht oder verändert
 die Automation nicht.
 
-## Xplora-Uhr als Auslöser
+## Xplora-Auslöser
 
-Mit **HA Xplora Watch** stehen unter **ChatAssistant → Automationen → Neue Automation starten** vier Vorlagen zur Verfügung. Beim Öffnen der Vorlage kannst du im Home-Assistant-Editor Bedingungen und Aktionen ergänzen.
+Unter **ChatAssistant → Automationen → Neue Automation starten** findest du die
+Vorlagen für **HA Xplora Watch**. Im Home-Assistant-Editor ergänzt du Bedingungen
+und Aktionen.
 
-| Vorlage | Ereignis | Filter |
-| --- | --- | --- |
-| Xplora-SOS | `xplora_watch_sos` | |
-| Xplora-Anruf verpasst | `xplora_watch_call` | `missed: true` |
-| Xplora-Akku schwach | `xplora_watch_low_power` | |
-| Xplora-Uhr ausgeschaltet | `xplora_watch_power` | `state: "off"` |
+### Benachrichtigungsereignisse
 
-Aktiviere die jeweilige Benachrichtigungskategorie in **HA Xplora Watch**. Die Integration liest den Benachrichtigungsverlauf im eingestellten Intervall oder über die Aktion `xplora_watch.refresh_notifications`. Die erste Abfrage setzt den Ausgangspunkt. Automationen reagieren anschließend auf neu erkannte Ereignisse. Der Zeitpunkt hängt vom Abrufintervall ab. [Xplora-Dokumentation](https://github.com/distante/ha-xplora-watch/blob/main/docs/services.md#notifications)
+Aktiviere die jeweilige Benachrichtigungskategorie in **HA Xplora Watch**.
+Die Integration liest den Benachrichtigungsverlauf im eingestellten Intervall
+oder über die Aktion `xplora_watch.refresh_notifications`. Die erste Abfrage
+setzt den Ausgangspunkt. Automationen reagieren anschließend auf neu erkannte
+Ereignisse. Bei mehreren Uhren kannst du im `event_data`-Filter zusätzlich die
+Home-Assistant-Geräte-ID als `device_id` angeben. [Xplora-Dokumentation](https://github.com/distante/ha-xplora-watch/blob/v1.6.0/docs/notifications.md)
 
-Bei mehreren Uhren kannst du im Ereignisfilter zusätzlich die Home-Assistant-Geräte-ID als `device_id` angeben. Beispiel für einen verpassten Anruf mit einer Meldung in Home Assistant.
+#### SOS
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: xplora_watch_sos
+```
+
+#### Anruf
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: xplora_watch_call
+```
+
+#### Verpasster Anruf
 
 ```yaml
 alias: Xplora-Anruf verpasst
@@ -49,6 +67,95 @@ actions:
     data:
       title: Xplora
       message: Die Xplora-Uhr meldet einen verpassten Anruf.
+```
+
+#### Akkuwarnung von Xplora
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: xplora_watch_low_power
+```
+
+#### Uhr eingeschaltet
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: xplora_watch_power
+    event_data:
+      state: "on"
+```
+
+#### Uhr ausgeschaltet
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: xplora_watch_power
+    event_data:
+      state: "off"
+```
+
+### Neue Chat-Nachricht von der Uhr
+
+Aktiviere den Nachrichtensensor von **HA Xplora Watch** für die Uhr. Der erste
+geladene Verlauf setzt den Ausgangspunkt. Der Auslöser reagiert, wenn ein
+späterer Verlaufsabruf eine neue Nachricht der Uhr liefert, etwa beim
+Aktualisieren des Xplora-Chats. Die Automation bezieht ihre Daten aus diesen
+vorhandenen Abrufen.
+
+`chatassistant_xplora_message` enthält ausschließlich die Home-Assistant-Geräte-ID
+(`device_id`), die Richtung (`direction: incoming`), den Medientyp
+(`media_type`, beispielsweise `text` oder `image`) und den Unix-Zeitstempel in
+Millisekunden (`timestamp_ms`). Über `event_data` kannst du nach Gerät oder
+Medientyp filtern.
+
+```yaml
+triggers:
+  - trigger: event
+    event_type: chatassistant_xplora_message
+```
+
+### Akkustand und Laden
+
+Die Vorlagen öffnen sich mit leerer Entitätsauswahl. Wähle die Akku- oder
+Ladeentität deiner Uhr im Editor oder ersetze die Beispiel-Entitäts-ID im YAML.
+Die Werte werden beim Abruf des Gerätestatus aktualisiert. Akku- und
+Ladeentitäten sind für Uhren verfügbar, für die das
+verbundene Xplora-Konto als Erziehungsberechtigter eingerichtet ist.
+[Xplora-Dokumentation](https://github.com/distante/ha-xplora-watch/blob/v1.6.0/docs/polling.md)
+
+#### Akkustand unterschreitet eine Schwelle
+
+Passe `below` im Editor an. Der Auslöser reagiert beim Unterschreiten der
+Schwelle. Bei genau 20 % löst dieses Beispiel noch nicht aus.
+
+```yaml
+triggers:
+  - trigger: numeric_state
+    entity_id: sensor.beispieluhr_akku
+    below: 20
+```
+
+#### Laden beginnt
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.beispieluhr_laden
+    from: "off"
+    to: "on"
+```
+
+#### Laden endet
+
+```yaml
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.beispieluhr_laden
+    from: "on"
+    to: "off"
 ```
 
 ## Schnellstart: Türklingel-Ereignis

@@ -8,6 +8,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.chatassistant.automation_context import (
     CHATASSISTANT_EVENTS,
+    STARTERS,
     detect_signatures,
     starter_config,
 )
@@ -76,23 +77,8 @@ def test_exact_signature_discovery_rejects_fuzzy_matches() -> None:
 
 def test_starter_catalog_is_native_and_bounded() -> None:
     """Every starter is editable HA YAML and never contains an action."""
-    for starter in (
-        "blank",
-        "call_incoming",
-        "call_ended",
-        "phone_incoming",
-        "phone_missed",
-        "phone_connection",
-        "ai_summary",
-        "transcript_saved",
-        "doorbell_ring",
-        "door_unlock",
-        "xplora_sos",
-        "xplora_missed_call",
-        "xplora_low_power",
-        "xplora_power_off",
-    ):
-        automation_id, config = starter_config(starter)
+    for starter in STARTERS:
+        automation_id, config = starter_config(starter["id"])
         assert automation_id.startswith("chatassistant_")
         assert config["id"] == automation_id
         assert config["mode"] == "single"
@@ -100,8 +86,9 @@ def test_starter_catalog_is_native_and_bounded() -> None:
         assert config["actions"] == []
         assert config["alias"].startswith("ChatAssistant:")
         for trigger in config["triggers"]:
-            assert trigger["trigger"] == "event"
-            assert trigger["event_type"] in CHATASSISTANT_EVENTS
+            assert trigger["trigger"] in {"event", "numeric_state", "state"}
+            if trigger["trigger"] == "event":
+                assert trigger["event_type"] in CHATASSISTANT_EVENTS
 
     _, missed_call = starter_config("xplora_missed_call")
     assert missed_call["triggers"] == [
@@ -124,35 +111,107 @@ async def test_every_starter_passes_home_assistant_validation(
     hass: HomeAssistant,
 ) -> None:
     """Home Assistant itself accepts every generated automation config."""
-    for starter in (
-        "blank",
-        "call_incoming",
-        "call_ended",
-        "phone_incoming",
-        "phone_missed",
-        "phone_connection",
-        "ai_summary",
-        "transcript_saved",
-        "doorbell_ring",
-        "door_unlock",
-        "xplora_sos",
-        "xplora_missed_call",
-        "xplora_low_power",
-        "xplora_power_off",
-    ):
-        automation_id, config = starter_config(starter)
+    for starter in STARTERS:
+        automation_id, config = starter_config(starter["id"])
         assert await async_validate_config_item(hass, automation_id, config)
+
+
+async def test_xplora_starters_via_websocket(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """Expose the starters with Xplora installed and prepare their native triggers."""
+    await _setup(hass)
+    ws = await hass_ws_client()
+    await ws.send_json({"id": 1, "type": "chatassistant/automations/list"})
+    assert all(
+        starter["group"] != "xplora"
+        for starter in (await ws.receive_json())["result"]["starters"]
+    )
+    hass.services.async_register("xplora_watch", "refresh_notifications", lambda _: None)
+    await ws.send_json({"id": 2, "type": "chatassistant/automations/list"})
+    starters = {
+        starter["id"]: starter
+        for starter in (await ws.receive_json())["result"]["starters"]
+    }
+
+    expected = {
+        "xplora_message": {
+            "trigger": "event",
+            "event_type": "chatassistant_xplora_message",
+        },
+        "xplora_battery_below": {
+            "trigger": "numeric_state",
+            "entity_id": [],
+            "below": 20,
+        },
+        "xplora_charging_started": {
+            "trigger": "state",
+            "entity_id": [],
+            "from": "off",
+            "to": "on",
+        },
+        "xplora_charging_ended": {
+            "trigger": "state",
+            "entity_id": [],
+            "from": "on",
+            "to": "off",
+        },
+    }
+    for number, (starter_id, trigger) in enumerate(expected.items(), start=3):
+        assert starters[starter_id]["group"] == "xplora"
+        await ws.send_json({
+            "id": number,
+            "type": "chatassistant/automations/prepare",
+            "starter": starter_id,
+        })
+        config = (await ws.receive_json())["result"]["config"]
+        assert config["triggers"] == [trigger]
+        assert config["actions"] == []
 
 
 async def test_automation_websocket_list_and_mark(
     hass: HomeAssistant, hass_ws_client: Any
 ) -> None:
     """The tab sees exact use and can mark only real automation entities."""
+    xplora = MockConfigEntry(domain="xplora_watch", data={})
+    xplora.add_to_hass(hass)
+    entity_registry = er.async_get(hass)
+    battery = entity_registry.async_get_or_create(
+        "sensor",
+        "xplora_watch",
+        "test_watch_battery",
+        config_entry=xplora,
+        original_device_class="battery",
+    )
+    hass.states.async_set(battery.entity_id, "30")
     assert await async_setup_component(
         hass,
         "automation",
         {
             "automation": [
+                {
+                    "id": "test_xplora_battery",
+                    "alias": "Example Xplora battery threshold",
+                    "triggers": [
+                        {
+                            "trigger": "numeric_state",
+                            "entity_id": battery.entity_id,
+                            "below": 20,
+                        }
+                    ],
+                    "actions": [],
+                },
+                {
+                    "id": "test_xplora_message",
+                    "alias": "Example Xplora message",
+                    "triggers": [
+                        {
+                            "trigger": "event",
+                            "event_type": "chatassistant_xplora_message",
+                        }
+                    ],
+                    "actions": [],
+                },
                 {
                     "id": "chatassistant_event",
                     "alias": "Benachrichtigung bei ChatAssistant-Anruf",
@@ -182,7 +241,6 @@ async def test_automation_websocket_list_and_mark(
         },
     )
     await _setup(hass)
-    entity_registry = er.async_get(hass)
     entity_id = entity_registry.async_get_entity_id(
         "automation", "automation", "chatassistant_event"
     )
@@ -196,6 +254,9 @@ async def test_automation_websocket_list_and_mark(
     found = next(item for item in automations if item["id"] == "chatassistant_event")
     assert "event" in found["matched_by"]
     assert "chatassistant_call_event" in found["matched_items"]
+    assert {item["id"] for item in automations if item["group"] == "xplora"} == {
+        "test_xplora_battery", "test_xplora_message"
+    }
     assert all(
         item["id"] != "name_only_false_positive" for item in automations
     )
