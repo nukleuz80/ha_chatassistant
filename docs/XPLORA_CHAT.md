@@ -1,6 +1,9 @@
 # Xplora im ChatAssistant
 
 Im **Xplora-Tab** wählst du die Uhr aus. Ist das Modell in Home Assistant hinterlegt, steht es neben dem Namen der Uhr.
+Direkt neben **Xplora-Uhr** siehst du Akku in Prozent, die Erreichbarkeit als
+Punkt und das Alter der letzten Aktualisierung. Die Angaben wechseln mit der
+Uhr im Auswahlfeld. Der Punkt ist grün, wenn die Uhr erreichbar ist.
 Als Administrator kannst du von dort direkt **Xplora-Integration öffnen**. Die
 Integration öffnet sich in einem neuen Tab, sodass der Chatentwurf erhalten bleibt.
 

@@ -319,8 +319,19 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           }
           [hidden] { display: none !important; }
           header { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; }
-          header label { flex: 1 1 12rem; min-inline-size: 0; }
-          .watch-label { display: block; margin-block-end: .375rem; font-size: .875rem; font-weight: 600; }
+          header label { flex: 1 1 16rem; min-inline-size: 0; }
+          .watch-caption {
+            display: flex; align-items: center; flex-wrap: wrap; gap: .25rem .625rem;
+            margin-block-end: .375rem; font-size: .875rem;
+          }
+          .watch-label { font-weight: 600; }
+          .watch-summary, .watch-summary > span {
+            display: inline-flex; align-items: center; gap: .25rem;
+          }
+          .watch-summary { gap: .625rem; color: var(--secondary-text-color); font-size: .8125rem; }
+          .watch-summary ha-icon { --mdc-icon-size: 17px; }
+          .watch-summary [data-reachable] { color: var(--success-color, #369968); }
+          .watch-battery, .watch-updated { white-space: nowrap; font-variant-numeric: tabular-nums; }
           button, textarea, select {
             box-sizing: border-box;
             min-block-size: 44px;
@@ -561,7 +572,17 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           }
         </style>
         <header>
-          <label><span class="watch-label"></span><select></select></label>
+          <label>
+            <span class="watch-caption">
+              <span class="watch-label" id="watch-label"></span>
+              <span class="watch-summary">
+                <span class="watch-battery" hidden><ha-icon aria-hidden="true"></ha-icon><span></span></span>
+                <span class="watch-online" role="img" hidden><ha-icon aria-hidden="true"></ha-icon></span>
+                <span class="watch-updated" hidden><ha-icon icon="mdi:clock-outline" aria-hidden="true"></ha-icon><span></span></span>
+              </span>
+            </span>
+            <select aria-labelledby="watch-label"></select>
+          </label>
           <button type="button" class="add" hidden></button>
           <button type="button" class="refresh"></button>
           <button type="button" class="call-watch" aria-haspopup="dialog" hidden>
@@ -650,6 +671,9 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           <div class="school-times"></div>
         </div>`;
       this.watch = this.shadowRoot.querySelector('select');
+      this.watchBattery = this.shadowRoot.querySelector('.watch-battery');
+      this.watchOnline = this.shadowRoot.querySelector('.watch-online');
+      this.watchUpdated = this.shadowRoot.querySelector('.watch-updated');
       this.refreshButton = this.shadowRoot.querySelector('.refresh');
       this.integrationLink = this.shadowRoot.querySelector('.integration-link');
       this.callWatch = this.shadowRoot.querySelector('.call-watch');
@@ -819,11 +843,13 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
     connectedCallback() {
       clearTimeout(this.detachTimer);
       this.scheduleActivationCheck();
+      this.watchSummaryTimer = setInterval(() => this.updateWatchSummary(), 15_000);
     }
 
     disconnectedCallback() {
       clearTimeout(this.activationTimer);
       this.activationTimer = null;
+      clearInterval(this.watchSummaryTimer);
       this.detachTimer = setTimeout(() => {
         this.stopRecording(true);
         this.clearAttachment();
@@ -866,6 +892,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         this.locale = locale;
         this.times = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' });
         this.numbers = new Intl.NumberFormat(locale);
+        this.relativeTime = new Intl.RelativeTimeFormat(locale, { style: 'short', numeric: 'auto' });
         this.renderedMessages = null;
       }
       this.shadowRoot.querySelector('.watch-label').textContent = texts.watch;
@@ -1134,6 +1161,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         this.renderedThreads = threads;
       }
       this.watch.value = suggested;
+      this.updateWatchSummary();
       this.watch.disabled = loading || !!activating || !threads.length;
       this.addButton.hidden = !suggestion || suggested === selected;
       this.addButton.textContent = suggestion?.status === 'disabled' ? t.enableAndAdd : t.add;
@@ -1226,6 +1254,46 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.renderedRoom = room;
       for (const button of this.history.querySelectorAll('.load-media[data-auto]')) {
         this.mediaObserver.observe(button);
+      }
+    }
+
+    updateWatchSummary(hass = this.getHass?.()) {
+      if (!this.controller || !this.texts) return;
+      const { status_entities: entities } = this.controller.suggestion || {};
+      const states = hass?.states;
+      const raw = states?.[entities?.battery]?.state;
+      const battery = raw?.trim() ? Number(raw) : NaN;
+      this.watchBattery.hidden = !Number.isFinite(battery) || battery < 0 || battery > 100;
+      if (!this.watchBattery.hidden) {
+        const step = Math.floor(battery / 10) * 10;
+        const icon = step === 100 ? 'mdi:battery' : step ? `mdi:battery-${step}` : 'mdi:battery-outline';
+        this.watchBattery.querySelector('ha-icon').setAttribute('icon', icon);
+        this.watchBattery.querySelector('span').textContent = `${this.numbers.format(battery)} %`;
+        this.watchBattery.title = this.texts.battery;
+      }
+      const online = states?.[entities?.state]?.state;
+      this.watchOnline.hidden = online !== 'on' && online !== 'off';
+      if (!this.watchOnline.hidden) {
+        this.watchOnline.toggleAttribute('data-reachable', online === 'on');
+        this.watchOnline.querySelector('ha-icon').setAttribute('icon', online === 'on'
+          ? 'mdi:circle-small' : 'mdi:checkbox-blank-circle-outline');
+        const status = online === 'on' ? this.texts.online : this.texts.offline;
+        this.watchOnline.setAttribute('aria-label', status);
+        this.watchOnline.title = status;
+      }
+      const update = states?.[entities?.last_update];
+      const reported = update?.attributes?.last_update_time;
+      // Older Xplora versions publish a timezone-less timestamp. HA's state update is UTC.
+      const date = new Date(reported && /(?:Z|[+-]\d{2}:\d{2})$/i.test(reported)
+        ? reported : reported && update?.last_updated);
+      this.watchUpdated.hidden = !reported || Number.isNaN(date.getTime()) || update.state === 'unavailable';
+      if (!this.watchUpdated.hidden) {
+        const minutes = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60_000));
+        const elapsed = minutes >= 1440 ? this.relativeTime.format(-Math.floor(minutes / 1440), 'day')
+          : minutes >= 60 ? this.relativeTime.format(-Math.floor(minutes / 60), 'hour')
+          : this.relativeTime.format(-minutes, 'minute');
+        this.watchUpdated.querySelector('span').textContent = elapsed;
+        this.watchUpdated.title = `${this.texts.lastUpdate} · ${this.times.format(date)}`;
       }
     }
 

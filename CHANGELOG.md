@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.9-beta.8] - 2026-12-12
+
+- Show battery percentage, reachability and elapsed time since the last update next to the Xplora watch selector.
+
+---
+
 ## [2.65.9-beta.7] - 2026-12-12
 
 - Make Xplora statistics cards more compact on narrow screens while keeping their details accessible.

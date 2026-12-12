@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.65.9-beta.7
+ * Version: 2.65.9-beta.8
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -10,7 +10,7 @@ const CA_ICON_URL = '/chatassistant_card/icon.svg';
 const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.65.9-beta.7';
+const CA_VERSION = '2.65.9-beta.8';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -7068,6 +7068,7 @@ class ChatAssistantCard extends HTMLElement {
   set hass(hass) {
     caSetLang(hass);
     this._cardHass = hass;
+    if (this._xploraChat?.isConnected) this._xploraChat.updateWatchSummary?.();
     if (hass) this._cameraView?.player?.updateHass(hass);
     if (this._isPreviewMode()) {
       this._stateBag()._hass = hass;
@@ -14626,7 +14627,10 @@ class ChatAssistantCard extends HTMLElement {
         return this._hass.callWS(command);
       },
       preferredEntityId: safeGetStorage(storageKey, ''),
-      getHass: () => this._hass,
+      getHass: () => {
+        const hass = this._cardHass || this._hass;
+        return hass?.user?.id === owner && hass.connection === connection ? hass : undefined;
+      },
       getCallLines: () => this._xploraPhoneLines(),
       dialWatch: (number, line) => {
         if (this._hass?.user?.id !== owner || this._hass.connection !== connection) return;

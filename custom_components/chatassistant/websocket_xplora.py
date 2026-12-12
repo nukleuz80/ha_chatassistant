@@ -36,6 +36,11 @@ _OVERVIEW_METRICS = {
     ("sensor", "step_day"),
     ("sensor", "last_update"),
 }
+_HEADER_METRICS = (
+    ("sensor", "battery"),
+    ("binary_sensor", "state"),
+    ("sensor", "last_update"),
+)
 
 
 @callback
@@ -207,6 +212,7 @@ def ws_threads(
         and hass.services.has_service(_XPLORA, "read_message")
         and hass.services.has_service(_XPLORA, "send_message")
     ):
+        registry = er.async_get(hass)
         for entry in async_xplora_message_entries(hass):
             if not _can_access(hass, user, entry, POLICY_READ):
                 continue
@@ -222,6 +228,15 @@ def ws_threads(
                 device = dr.async_get(hass).async_get(entry.device_id)
                 if device and device.model:
                     thread["model"] = device.model
+                status_entities = {
+                    key: peer.entity_id
+                    for domain, key in _HEADER_METRICS
+                    if (peer := _watch_peer(registry, entry, domain, key)) is not None
+                    and not peer.disabled
+                    and user.permissions.check_entity(peer.entity_id, POLICY_READ)
+                }
+                if status_entities:
+                    thread["status_entities"] = status_entities
             if not _can_access(hass, user, entry, POLICY_CONTROL):
                 thread["read_only"] = True
             elif status == "ready" and hass.data.get(_CHAT_ACTIONS_KEY):

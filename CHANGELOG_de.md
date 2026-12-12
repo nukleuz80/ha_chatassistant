@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.9-beta.8] - 2026-12-12
+
+- Akku in Prozent, Erreichbarkeit und Zeit seit der letzten Aktualisierung direkt an der Xplora-Uhrauswahl anzeigen.
+
+---
+
 ## [2.65.9-beta.7] - 2026-12-12
 
 - Kompaktere Xplora-Statistikkarten auf schmalen Bildschirmen mit weiterhin antippbaren Entitätsdetails.

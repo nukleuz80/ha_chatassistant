@@ -526,6 +526,7 @@ async def test_xplora_per_watch_sharing(
     assert [(item["entity_id"], item["read_only"]) for item in listed] == [
         (shared.entity_id, True)
     ]
+    assert listed[0]["status_entities"] == {"battery": battery_row["entity_id"]}
     for kind, fields in [
         ("messages", {"refresh": True}),
         ("send", {"text": "No access"}),
