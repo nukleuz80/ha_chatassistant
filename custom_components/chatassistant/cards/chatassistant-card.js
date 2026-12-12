@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.65.11
+ * Version: 2.65.12
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -10,7 +10,7 @@ const CA_ICON_URL = '/chatassistant_card/icon.svg';
 const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.65.11';
+const CA_VERSION = '2.65.12';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -15077,8 +15077,9 @@ class ChatAssistantCard extends HTMLElement {
         schoolUnavailable: caT('Schulzeiten sind für diese Uhr nicht verfügbar.'),
         schoolReadFailed: caT('Die Schulzeiten konnten nicht geladen werden.'),
         schoolWriteFailed: caT('Xplora hat die Änderung nicht bestätigt.'),
+        schoolAdd: caT('Schulzeit hinzufügen'),
         reminderAdd: caT('Erinnerung hinzufügen'),
-        reminderCreateFailed: caT('Das Anlegen konnte nicht bestätigt werden. Aktualisiere vor einem erneuten Versuch die Liste.'),
+        scheduleCreateFailed: caT('Das Anlegen konnte nicht bestätigt werden. Aktualisiere vor einem erneuten Versuch die Liste.'),
         remindersTab: caT('Erinnerungen'),
         remindersEmpty: caT('Für diese Uhr sind keine Erinnerungen hinterlegt.'),
         remindersUnavailable: caT('Erinnerungen sind für diese Uhr nicht verfügbar.'),
@@ -21196,6 +21197,7 @@ function caEnTexts() {
     'Schulzeiten sind für diese Uhr nicht verfügbar.': 'School schedules are not available for this watch.',
     'Die Schulzeiten konnten nicht geladen werden.': 'Could not load school schedules.',
     'Xplora hat die Änderung nicht bestätigt.': 'Xplora did not confirm the change.',
+    'Schulzeit hinzufügen': 'Add school schedule',
     'Erinnerung hinzufügen': 'Add reminder',
     'Das Anlegen konnte nicht bestätigt werden. Aktualisiere vor einem erneuten Versuch die Liste.': 'Creation could not be confirmed. Refresh the list before trying again.',
     'Erinnerungen': 'Reminders',

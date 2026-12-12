@@ -4,6 +4,12 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.65.12] - 2026-12-12
+
+- Im Xplora-Reiter „Schulzeiten“ lassen sich Zeitfenster mit Beginn, Ende und Wochentagen anlegen, auch bei leerer Liste.
+
+---
+
 ## [2.65.11] - 2026-12-12
 
 - Der Button „Erinnerung hinzufügen“ ist wieder für die ausgewählte Xplora-Uhr verfügbar, auch bei leerer Liste. Der Direktchat-Verlauf auf Home Assistant und die Verschlüsselungsoption nach Zustimmung bleiben verfügbar.

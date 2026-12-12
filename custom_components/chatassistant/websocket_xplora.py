@@ -49,6 +49,11 @@ _ALARM_FIELDS = {
     vol.Required("name"): vol.All(str, vol.Length(max=120)),
     vol.Required("weekdays"): _SCHEDULE_DAYS,
 }
+_SCHOOL_FIELDS = {
+    vol.Required("start"): _SCHEDULE_TIME,
+    vol.Required("end"): _SCHEDULE_TIME,
+    vol.Required("weekdays"): _SCHEDULE_DAYS,
+}
 _SCHEDULE_ID = vol.All(str, vol.Length(min=1, max=160))
 
 
@@ -449,18 +454,15 @@ def _schedule_rows(rows: list[dict[str, Any]], *, reminder: bool) -> list[dict[s
         vol.Required("entity_id"): cv.entity_id,
         vol.Optional("silent_id"): _SCHEDULE_ID,
         vol.Optional("enabled"): bool,
-        vol.Optional("edit"): {
-            vol.Required("start"): _SCHEDULE_TIME,
-            vol.Required("end"): _SCHEDULE_TIME,
-            vol.Required("weekdays"): _SCHEDULE_DAYS,
-        },
+        vol.Optional("edit"): _SCHOOL_FIELDS,
+        vol.Optional("create"): _SCHOOL_FIELDS,
     }
 )
 @websocket_api.async_response
 async def ws_school_times(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Read, toggle or edit a saved school time."""
+    """Read, create, toggle or edit a school time."""
     await _async_watch_schedules(hass, connection, msg, reminder=False)
 
 
@@ -530,7 +532,8 @@ async def _async_watch_schedules(
     edit_service = f"update_{kind}"
     can_control = may_write and hass.services.has_service(_XPLORA, toggle_service)
     can_edit = may_write and hass.services.has_service(_XPLORA, edit_service)
-    can_create = reminder and may_write and hass.services.has_service(_XPLORA, "create_alarm")
+    create_service = f"create_{kind}"
+    can_create = may_write and hass.services.has_service(_XPLORA, create_service)
     if (
         (toggle and not can_control)
         or (edit is not None and not can_edit)
@@ -576,7 +579,7 @@ async def _async_watch_schedules(
             if current is None or any(current[key] != value for key, value in expected.items()):
                 targets: dict[str, Any] = {"entity_id": [entry.entity_id]}
                 if create is not None:
-                    service = "create_alarm"
+                    service = create_service
                 else:
                     service = toggle_service if toggle else edit_service
                     targets[id_key] = schedule_id
@@ -611,7 +614,7 @@ async def _async_watch_schedules(
         return
     connection.send_result(msg["id"], {
         "schedules": schedules, "can_control": can_control, "can_edit": can_edit,
-        **({"can_create": can_create} if reminder else {}),
+        "can_create": can_create,
     })
 
 

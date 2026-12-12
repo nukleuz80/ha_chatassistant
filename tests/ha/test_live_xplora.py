@@ -502,6 +502,7 @@ async def test_xplora_per_watch_sharing(
     assert read["result"] == {
         "can_control": False,
         "can_edit": False,
+        "can_create": False,
         "schedules": [{
             "id": "test-schedule", "start": "08:00", "end": "13:00",
             "week": "0111110", "enabled": False,
@@ -562,6 +563,40 @@ async def test_xplora_per_watch_sharing(
             **{key: value for key, value in edit.items() if key != "weekdays"},
         }]
         assert calls.pop().data == {"entity_id": [shared.entity_id], id_key: row_id, **edit}
+    coordinator.controller.getSilentTime.return_value = []
+    coordinator.data["shared"]["silent"] = []
+    empty_school = (await command("school_times", entity_id=shared.entity_id))["result"]
+    assert empty_school["schedules"] == []
+    assert empty_school["can_create"] is False
+
+    async def create_school_time(call: ServiceCall) -> None:
+        calls.append(call)
+        coordinator.data["shared"]["silent"] = [{
+            "id": "new-schedule", "start": call.data["start"], "end": call.data["end"],
+            "weekRepeat": "0100001", "status": "ENABLE",
+        }]
+
+    hass.services.async_register("xplora_watch", "create_silent", create_school_time)
+    empty_school = (await command("school_times", entity_id=shared.entity_id))["result"]
+    assert empty_school["can_create"] is True
+    denied = await command(
+        "school_times", entity_id=shared.entity_id, read_only=True, create=school_edit,
+    )
+    assert denied["error"]["code"] == "unauthorized"
+    denied = await command("school_times", entity_id=private.entity_id, create=school_edit)
+    assert denied["error"]["code"] == "unauthorized"
+    mixed = await command(
+        "school_times", entity_id=shared.entity_id, create=school_edit, enabled=True,
+    )
+    assert mixed["error"]["code"] == "invalid_format"
+    assert not calls
+    added_school = (await command("school_times", entity_id=shared.entity_id, create=school_edit))["result"]
+    assert calls.pop().data == {"entity_id": [shared.entity_id], **school_edit}
+    assert added_school["schedules"] == [{
+        "id": "new-schedule", "start": "08:15", "end": "13:45",
+        "week": "0100001", "enabled": True,
+    }]
+
     coordinator.controller.getWatchAlarm.return_value = []
     coordinator.data["shared"]["alarm"] = []
     empty = (await command("reminders", entity_id=shared.entity_id))["result"]

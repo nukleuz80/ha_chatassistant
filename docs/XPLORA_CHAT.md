@@ -24,7 +24,11 @@ der jeweiligen Entität.
 ## Schulzeiten
 
 Der eigene Reiter **Schulzeiten** lädt die in Xplora gespeicherten Zeitfenster
-mit Uhrzeiten und Wochentagen. Schalte jedes Zeitfenster einzeln an oder aus.
+mit Uhrzeiten und Wochentagen. Mit **Schulzeit hinzufügen** legst du für die
+ausgewählte Uhr ein Zeitfenster mit Beginn, Ende und Wochentagen an. Die
+Schaltfläche erscheint auch bei leerer Liste, sofern deine Xplora-Integration
+das Anlegen unterstützt und du die nötigen Steuerungsrechte hast.
+Schalte jedes Zeitfenster einzeln an oder aus.
 **An** aktiviert den gespeicherten Zeitplan. Die Uhr wechselt zu den angegebenen
 Zeiten in den Schulmodus. Über **Bearbeiten** änderst du Beginn, Ende und
 Wochentage eines vorhandenen Zeitfensters.
@@ -32,8 +36,8 @@ Wochentage eines vorhandenen Zeitfensters.
 Der Reiter verwendet die bestehende Xplora-Schulzeitenfunktion auch bei
 deaktiviertem Silents-Sensor. Ein Xplora-Verwaltungskonto und die
 ChatAssistant-Freigabe der Uhr sind erforderlich. Mit Home-Assistant-Leserechten
-kannst du die Zeitfenster sehen. Zum Umschalten und Bearbeiten brauchst du
-Steuerungsrechte.
+kannst du die Zeitfenster sehen. Zum Anlegen, Umschalten und Bearbeiten
+brauchst du Steuerungsrechte.
 
 ## Erinnerungen
 

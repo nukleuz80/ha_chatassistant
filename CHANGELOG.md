@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.65.12] - 2026-12-12
+
+- Add school schedules for the selected Xplora watch with start time, end time and weekdays, including when its list is empty.
+
+---
+
 ## [2.65.11] - 2026-12-12
 
 - Restores the Add reminder button for the selected Xplora watch, including an empty list. Includes the existing Home Assistant direct chat history and consent-based encryption options.

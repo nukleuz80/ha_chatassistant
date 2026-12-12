@@ -1431,7 +1431,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       } catch (error) {
         const prefix = tab === 'school' ? 'school' : 'reminders';
         state.error = change
-          ? this.texts[change.create ? 'reminderCreateFailed' : 'schoolWriteFailed']
+          ? this.texts[change.create ? 'scheduleCreateFailed' : 'schoolWriteFailed']
           : this.texts[prefix + (error?.code === 'not_found' ? 'Unavailable' : 'ReadFailed')];
         if (!change) state.data = null;
       } finally {
@@ -1514,7 +1514,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         }
         return row;
       });
-      if (reminder && data?.can_create) {
+      if (data?.can_create) {
         const creating = Boolean(draft && draft.id == null);
         const add = document.createElement('button');
         add.type = 'button';
@@ -1522,10 +1522,12 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         add.dataset.scheduleAction = 'add';
         add.setAttribute('aria-expanded', String(creating));
         add.innerHTML = '<ha-icon icon="mdi:plus" aria-hidden="true"></ha-icon>';
-        add.append(t.reminderAdd);
+        add.append(reminder ? t.reminderAdd : t.schoolAdd);
         add.disabled = loading || creating;
         add.addEventListener('click', () => {
-          this.scheduleView.draft = { name: '', start: '', weekdays: [] };
+          this.scheduleView.draft = {
+            start: '', weekdays: [], ...(reminder ? { name: '' } : { end: '' }),
+          };
           this.scheduleView.error = null;
           this.renderSchedules(true);
         });
