@@ -680,6 +680,17 @@ const CA_UI_CSS = `
   .ca-dialog input:focus, .ca-dialog select:focus, .ca-dialog textarea:focus { outline: none; box-shadow: var(--ca-focus); }
   .ca-dialog textarea { resize: vertical; }
   .ca-dialog[data-multiline] .ca-dialog-actions button { min-height: 44px; }
+  .ca-choice-dialog { max-height: 90dvh; overflow: auto; }
+  .ca-dialog.ca-choice-dialog input, .ca-dialog.ca-choice-dialog button { min-height: 44px; }
+  .ca-choice-list { display: grid; gap: 4px; max-height: 42dvh; overflow: auto; }
+  .ca-choice-list button { display: grid; gap: 2px; padding: 8px 12px; text-align: start;
+    background: transparent; color: var(--primary-text-color); border: 1px solid var(--ca-border);
+    border-radius: var(--ca-r-sm); overflow-wrap: anywhere; cursor: pointer; font: inherit; }
+  .ca-choice-list button[aria-pressed="true"] { border-color: var(--primary-color);
+    background: color-mix(in srgb, var(--primary-color) 14%, transparent); }
+  .ca-choice-list button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+  .ca-choice-list small { color: var(--secondary-text-color); }
+  .ca-choice-dialog button:disabled { opacity: .5; cursor: default; }
   .ca-dialog:has(.ca-dialog-pre) { width: min(100%, 560px); }
   .ca-dialog:has(.ca-dialog-img) { width: min(100%, 720px); }
   .ca-dialog-img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto; border-radius: 8px; object-fit: contain; }
@@ -1007,7 +1018,8 @@ function caToast(root, message, kind = 'info', timeout = 4500) {
  * chosen value (prompt with input/options), or null when cancelled.
  */
 function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelText = caT('Abbrechen'),
-  danger = false, focusCancel = false, input = null, options = null, pre = null, image = null } = {}) {
+  danger = false, focusCancel = false, input = null, options = null, choices = null,
+  pre = null, image = null } = {}) {
   return new Promise((resolve) => {
     if (root && root.host && typeof root.host._uiRoot === 'function') {
       root = root.host._uiRoot() || root;
@@ -1016,12 +1028,15 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
     caUiStyle(root);
     const back = document.createElement('div');
     back.className = 'ca-dialog-backdrop';
-    back.innerHTML = `<div class="ca-dialog" role="dialog" aria-modal="true" aria-label="${caEscape(title || caT('Dialog'))}" tabindex="-1"${input?.multiline ? ' data-multiline' : ''}>
+    back.innerHTML = `<div class="ca-dialog${choices ? ' ca-choice-dialog' : ''}" role="dialog" aria-modal="true" aria-label="${caEscape(title || caT('Dialog'))}" tabindex="-1"${input?.multiline ? ' data-multiline' : ''}>
       ${title ? `<h3>${caEscape(title)}</h3>` : ''}
       ${message ? `<p>${caEscape(message)}</p>` : ''}
       ${pre !== null ? `<pre class="ca-dialog-pre" tabindex="0">${caEscape(pre)}</pre>` : ''}
       ${image ? `<img class="ca-dialog-img" src="${caEscape(image)}" alt="${caEscape(title || caT('Bild'))}" />` : ''}
       ${options ? `<select>${options.map((o) => `<option value="${caEscape(o.value)}">${caEscape(o.label)}</option>`).join('')}</select>` : ''}
+      ${choices ? `<input type="search" aria-label="${caEscape(choices.search)}" placeholder="${caEscape(choices.search)}">
+        <div class="ca-choice-list" role="group" aria-label="${caEscape(choices.label)}"></div>
+        <p class="ca-choice-empty" role="status" hidden>${caEscape(choices.empty)}</p>` : ''}
       ${input?.multiline
         ? `<textarea rows="4" aria-label="${caEscape(input.label)}" maxlength="${input.maxLength}"></textarea>`
         : (input ? `<input type="${caEscape(input.type || 'text')}" placeholder="${caEscape(input.placeholder || '')}" value="${caEscape(input.value || '')}" />` : '')}
@@ -1032,6 +1047,40 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
     const field = input?.multiline ? back.querySelector('textarea')
       : (back.querySelector('input') || back.querySelector('select'));
     const confirm = back.querySelector('[data-act="ok"]');
+    let selected = null;
+    if (choices) {
+      const list = back.querySelector('.ca-choice-list');
+      const empty = back.querySelector('.ca-choice-empty');
+      const buttons = choices.items.map(({ label, detail }, index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute('aria-pressed', 'false');
+        button.innerHTML = `<span>${caEscape(label)}</span><small>${caEscape(detail)}</small>`;
+        button.addEventListener('click', () => {
+          if (selected !== null) buttons[selected].setAttribute('aria-pressed', 'false');
+          selected = index;
+          button.setAttribute('aria-pressed', 'true');
+          confirm.disabled = false;
+        });
+        list.appendChild(button);
+        return button;
+      });
+      const filter = () => {
+        const terms = field.value.trim().toLocaleLowerCase().split(/\s+/);
+        buttons.forEach((button, index) => {
+          const label = choices.items[index].label.toLocaleLowerCase();
+          button.hidden = !terms.every((term) => label.includes(term));
+        });
+        if (selected !== null && buttons[selected].hidden) {
+          buttons[selected].setAttribute('aria-pressed', 'false');
+          selected = null;
+        }
+        confirm.disabled = selected === null;
+        empty.hidden = buttons.some((button) => !button.hidden);
+      };
+      field.addEventListener('input', filter);
+      filter();
+    }
     if (input?.multiline) {
       field.value = input.value || '';
       const validate = () => { confirm.disabled = !field.value.trim(); };
@@ -1040,7 +1089,8 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
     }
     const finish = (ok) => {
       back.remove();
-      if (!ok) resolve(input || options ? null : false);
+      if (!ok) resolve(input || options || choices ? null : false);
+      else if (choices) resolve(selected);
       else if (field) resolve(field.value.trim());
       else resolve(true);
     };
@@ -1051,18 +1101,18 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
     });
     back.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') {
-        if (input?.multiline || focusCancel) ev.stopPropagation();
+        if (input?.multiline || focusCancel || choices) ev.stopPropagation();
         finish(false);
       }
-      if ((input?.multiline || focusCancel) && ev.key === 'Tab') {
-        const enabled = [...back.querySelectorAll('textarea, button:not(:disabled)')];
+      if ((input?.multiline || focusCancel || choices) && ev.key === 'Tab') {
+        const enabled = [...back.querySelectorAll('textarea, input, button:not(:disabled):not([hidden])')];
         const boundary = ev.shiftKey ? enabled[0] : enabled.at(-1);
         if (ev.target === boundary) {
           ev.preventDefault();
           (ev.shiftKey ? enabled.at(-1) : enabled[0]).focus();
         }
       }
-      if (ev.key === 'Enter' && !focusCancel && !ev.isComposing && ev.target.tagName !== 'BUTTON'
+      if (ev.key === 'Enter' && !focusCancel && !choices && !ev.isComposing && ev.target.tagName !== 'BUTTON'
         && (!input?.multiline || ((ev.ctrlKey || ev.metaKey) && !confirm.disabled))) {
         if (input?.multiline) ev.preventDefault();
         finish(true);
@@ -1070,7 +1120,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
     });
     root.appendChild(back);
     const initialFocus = focusCancel && back.querySelector('[data-act="cancel"]');
-    (initialFocus || (input ? field : options ? back.querySelector('.ca-dialog') : confirm)).focus();
+    (initialFocus || (input || choices ? field : options ? back.querySelector('.ca-dialog') : confirm)).focus();
   });
 }
 
@@ -19326,7 +19376,8 @@ class ChatAssistantMessenger extends HTMLElement {
     const canReact = this._canReact(m);
     const canEdit = this._canEdit(m);
     const canDelete = this._canDelete(m);
-    if (!canRead && !canCopy && !canReact && !canEdit && !canDelete) return;
+    const canForward = this._canForward(m);
+    if (!canRead && !canCopy && !canReact && !canEdit && !canDelete && !canForward) return;
     this._menuMsg = m;
     const menu = this.shadowRoot.querySelector('.msg-menu');
     menu.innerHTML = `<div class="msg-menu-box" role="menu">
@@ -19337,6 +19388,7 @@ class ChatAssistantMessenger extends HTMLElement {
       }).join('')}</div>` : ''}
       ${canRead ? `<button type="button" tabindex="-1" role="menuitem" data-act="read"><ha-icon icon="mdi:volume-high"></ha-icon>${caT('Vorlesen')}</button>` : ''}
       ${canEdit ? `<button type="button" tabindex="-1" role="menuitem" data-act="edit"><ha-icon icon="mdi:pencil-outline"></ha-icon>${caT('Bearbeiten')}</button>` : ''}
+      ${canForward ? `<button type="button" tabindex="-1" role="menuitem" data-act="forward"><ha-icon icon="mdi:share-outline"></ha-icon>${caT('Weiterleiten')}</button>` : ''}
       ${canCopy ? `<button type="button" tabindex="-1" role="menuitem" data-act="copy"><ha-icon icon="mdi:content-copy"></ha-icon>${caT('Kopieren')}</button>` : ''}
       ${canDelete ? `<button type="button" tabindex="-1" role="menuitem" data-act="delete"><ha-icon icon="mdi:delete-outline"></ha-icon>${caT('Für alle löschen')}</button>` : ''}
     </div>`;
@@ -19415,10 +19467,62 @@ class ChatAssistantMessenger extends HTMLElement {
     if (!m) return;
     if (act === 'read') this._readMessage(m);
     else if (act === 'edit') await this._editMessage(m);
+    else if (act === 'forward') await this._forwardMessage(m);
     else if (act === 'delete') await this._deleteMessage(m);
     else if (act === 'copy') {
       const ok = await caCopyText(this._messageText(m));
       this._toast(ok ? caT('Nachricht kopiert.') : caT('Kopieren ging nicht.'), ok);
+    }
+  }
+
+  async _forwardMessage(m) {
+    if (!this._canForward(m) || this._forwardingMessage) return;
+    const chat = this._open;
+    const row = this.shadowRoot.activeElement;
+    const modules = new Map(this._modules.filter(({ status }) => status === 'connected')
+      .map((module) => [module.key, module]));
+    const native = modules.get(chat.module).capabilities?.includes('forward');
+    const targets = this._chats.filter((target) => {
+      const module = modules.get(target.module);
+      if (!module || String(target.id).startsWith('import_')) return false;
+      if (native && target.module === chat.module) return true;
+      return m.media ? module.capabilities?.includes('media_send') : !!m.text;
+    }).map((target) => {
+      const mode = native && target.module === chat.module ? 'native' : 'copy';
+      return {
+        target, mode,
+        label: `${target.name || caT('Unbekannt')} · ${modules.get(target.module).name}`,
+        detail: mode === 'native' ? caT('Wird nativ weitergeleitet.') : caT('Wird als neue Nachricht gesendet.'),
+      };
+    });
+    this._forwardingMessage = true;
+    try {
+      const selected = await caDialog(this.shadowRoot, {
+        title: caT('Weiterleiten an'),
+        confirmText: caT('Weiterleiten'),
+        choices: {
+          label: caT('Zielchat'),
+          search: caT('Chats suchen'),
+          empty: caT('Keine passenden Zielchats.'),
+          items: targets,
+        },
+      });
+      if (selected === null || this._open !== chat || !this._canForward(m)) return;
+      const { target, mode } = targets[selected];
+      await this._hass.callWS({
+        type: 'chatassistant/messenger/forward', module: chat.module, chat_id: String(chat.id),
+        message_id: String(m.id), target_module: target.module, target_chat_id: String(target.id), mode,
+      });
+      this._toast(caT('Nachricht weitergeleitet.'), true);
+    } catch (err) {
+      this._toast(err?.message || caT('Die Nachricht konnte nicht weitergeleitet werden.'));
+    } finally {
+      this._forwardingMessage = false;
+      if (this._open === chat) {
+        const message = row?.isConnected ? row
+          : this.shadowRoot.querySelector(`.msg[data-id="${CSS.escape(String(m.id))}"]`);
+        message?.focus({ preventScroll: true });
+      }
     }
   }
 
@@ -20729,6 +20833,7 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg-menu { position: absolute; inset: 0; z-index: 8; background: rgba(0,0,0,.18); }
         .msg-menu[hidden] { display: none; }
         .msg-menu-box { position: absolute; display: flex; flex-direction: column; min-width: 190px; padding: 6px; border-radius: var(--ca-r-md);
+          max-height: calc(100% - 16px); overflow-y: auto; box-sizing: border-box;
           background: var(--card-background-color, #222); box-shadow: 0 6px 20px rgba(0,0,0,.35); border: 1px solid var(--divider-color, rgba(127,127,127,.25)); }
         .msg-menu-box button { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; border: none; border-radius: var(--ca-r-sm);
           background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -21543,6 +21648,14 @@ class ChatAssistantMessenger extends HTMLElement {
       && (m.delete_until == null || Date.now() < m.delete_until);
   }
 
+  _canForward(m) {
+    const module = this._modules.find((mod) => mod.key === this._open?.module);
+    return module?.status === 'connected' && m.id != null && !m.deleted && !m.archived
+      && !String(this._open.id).startsWith('import_')
+      && !(module.key === 'matrix' && m.reaction_allowed === false)
+      && (!!m.text || !!m.media || module.capabilities?.includes('forward'));
+  }
+
   _deletionKey(module, chat, id) {
     const mid = module === 'whatsapp' ? String(id).split('_', 3).join('_') : String(id);
     return this._trKey(module, chat ?? '', mid);
@@ -21897,9 +22010,10 @@ class ChatAssistantMessenger extends HTMLElement {
     const canReply = !m.deleted && this._open.kind !== 'channel';
     const ticks = m.out ? (m.read ? ' <span class="read">✓✓</span>' : ' ✓') : '';
     return `
-        <div class="msg ${m.out ? 'out' : ''}${m.deleted ? ' deleted' : ''}" data-id="${caEscape(String(m.id))}"${m.deleted ? ' tabindex="-1"' : this._canReact(m) || this._canEdit(m) || this._canDelete(m) ? ' tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10"' : ''}>
+        <div class="msg ${m.out ? 'out' : ''}${m.deleted ? ' deleted' : ''}" data-id="${caEscape(String(m.id))}"${m.deleted ? ' tabindex="-1"' : this._canReact(m) || this._canEdit(m) || this._canDelete(m) || this._canForward(m) ? ' tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10"' : ''}>
           ${showSender && !m.out && m.sender ? `<div class="sender" style="color:color-mix(in srgb, ${caMsgAvatarColor(m.sender)} 70%, var(--primary-text-color))">${caEscape(m.sender)}</div>` : ''}
           ${quote}
+          ${m.forwarded && !m.deleted ? `<div class="edited forwarded">${caT('Weitergeleitet')}</div>` : ''}
           ${media}
           <span class="msg-text"${m.text || m.deleted ? '' : ' hidden'}>${m.deleted ? caEscape(caT('Nachricht gelöscht')) : caMsgFormatText(m.text, m.links)}</span>
           <span class="msg-link">${this._msgLinkHtml(m)}</span>
@@ -22468,6 +22582,13 @@ function caEnTexts() {
     'Reagieren, antworten, kopieren …': 'React, reply, copy …',
     'Nachrichtenmenü': 'Message menu',
     'Weitergeleitet': 'Forwarded',
+    'Zielchat': 'Destination chat',
+    'Chats suchen': 'Search chats',
+    'Keine passenden Zielchats.': 'No matching destination chats.',
+    'Wird nativ weitergeleitet.': 'Will be forwarded by the messenger.',
+    'Wird als neue Nachricht gesendet.': 'Will be sent as a new message.',
+    'Nachricht weitergeleitet.': 'Message forwarded.',
+    'Die Nachricht konnte nicht weitergeleitet werden.': 'The message could not be forwarded.',
     'Du hast diese Nachricht gelöscht': 'You deleted this message',
     'Diese Nachricht wurde gelöscht': 'This message was deleted',
     'Foto von {0} – antippen zum Vergrößern': 'Photo from {0} – tap to enlarge',

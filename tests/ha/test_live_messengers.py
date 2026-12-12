@@ -27,6 +27,7 @@ from custom_components.chatassistant.messenger.base import (
     STATUS_STARTING,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
+    MessageForwardNotAllowed,
     MessageMedia,
     MessengerMessage,
     MessengerModule,
@@ -61,7 +62,7 @@ NOW = 1764680000
     [
         (
             DiscordModule,
-            {"delete_for_all", "edit", "media_send", "presence", "reactions",
+            {"delete_for_all", "edit", "forward", "media_send", "presence", "reactions",
              "typing", "voice_send"},
         ),
         (
@@ -86,6 +87,7 @@ NOW = 1764680000
             {
                 "delete_for_all",
                 "edit",
+                "forward",
                 "media_send",
                 "presence",
                 "reactions",
@@ -99,6 +101,7 @@ NOW = 1764680000
             {
                 "delete_for_all",
                 "edit",
+                "forward",
                 "media_send",
                 "presence",
                 "reactions",
@@ -2116,7 +2119,7 @@ async def test_whatsapp_and_signal(
             "media_send", "reactions", "read_receipts", "typing", "voice_send",
         ]
         whatsapp_capabilities = sorted([
-            *expected_capabilities, "delete_for_all", "edit", "presence",
+            *expected_capabilities, "delete_for_all", "edit", "forward", "presence",
         ])
         assert modules["whatsapp"]["capabilities"] == whatsapp_capabilities
         assert modules["signal"]["capabilities"] == expected_capabilities
@@ -2256,6 +2259,260 @@ def deletion_hub(hass: HomeAssistant, tmp_path: Any) -> MessengerHub:
     """Use a writable Home Assistant config for deletion persistence."""
     hass.config.config_dir = str(tmp_path)
     return MessengerHub(hass)
+
+
+async def test_waha_forward(hass: HomeAssistant) -> None:
+    hub = MessengerHub(hass)
+    module = WahaWhatsAppModule(hass, hub, "http://example.org", "", "default")
+    module.status = STATUS_CONNECTED
+    chat_id, target = "123@g.us", "456@c.us"
+    message_id = f"false_{chat_id}_ORIGINAL"
+    with patch.object(module._client, "request", new_callable=AsyncMock) as gateway:
+        with pytest.raises(MessageForwardNotAllowed):
+            await module.async_forward_message(target, message_id, chat_id)
+        gateway.assert_not_awaited()
+        gateway.return_value = {"sent": True}
+        assert await module.async_forward_message(chat_id, message_id, target) is None
+        gateway.assert_awaited_once_with(
+            "POST", "/api/forwardMessage",
+            json_body={"session": "default", "chatId": target, "messageId": message_id},
+        )
+        gateway.return_value = {"sent": False}
+        with pytest.raises(MessageForwardNotAllowed):
+            await module.async_forward_message(chat_id, message_id, target)
+        gateway.return_value = {"id": f"true_{target}_SENT", "_data": {}}
+        assert await module.async_forward_message(chat_id, message_id, target) is None
+        gateway.return_value = {
+            "id": f"true_{target}_SENT", "timestamp": NOW, "body": "Original",
+            "_data": {"message": {"extendedTextMessage": {"contextInfo": {
+                "isForwarded": True,
+            }}}},
+        }
+        sent = await module.async_forward_message(chat_id, message_id, target)
+        assert sent and sent["forwarded"] and sent["chat_id"] == target
+        gateway.return_value = {
+            "id": message_id, "body": "Original", "timestamp": NOW,
+            "_data": {"message": {"extendedTextMessage": {"contextInfo": {
+                "forwardingScore": 1,
+            }}}},
+        }
+        source = await module.async_get_forward_source(chat_id, message_id)
+        assert source.forwarded and source.text == "Original"
+        assert module._message({
+            "id": message_id, "_data": {"isForwarded": True},
+        }, chat_id).forwarded
+
+
+async def test_telegram_forward(hass: HomeAssistant) -> None:
+    module = TelegramUserModule(hass, MessengerHub(hass), 1, "", "test")
+    module.status = STATUS_CONNECTED
+    client = module._client = AsyncMock()
+    original = SimpleNamespace(
+        id=42, chat_id=-2, sender=None, media=None, document=None,
+        web_preview=None, entities=[], reply_to=None, action=None,
+        out=False, message="Original", date=datetime.fromtimestamp(NOW, UTC),
+    )
+    client.get_messages.return_value = original
+    client.get_entity.return_value = SimpleNamespace(noforwards=False)
+    client.forward_messages.return_value = SimpleNamespace(
+        **{**vars(original), "id": 43, "chat_id": 3, "out": True, "fwd_from": object()},
+    )
+    with (
+        patch.object(
+            module, "_entity", AsyncMock(side_effect=lambda chat: f"peer{chat}")
+        ),
+        patch.dict(
+            sys.modules, {
+                "telethon": SimpleNamespace(utils=SimpleNamespace()),
+                "telethon.tl": SimpleNamespace(types=SimpleNamespace()),
+            }
+        ),
+    ):
+        with pytest.raises(MessageForwardNotAllowed):
+            await module.async_forward_message("-4", "42", "3")
+        client.forward_messages.assert_not_awaited()
+        sent = await module.async_forward_message("-2", "42", "3")
+        client.forward_messages.assert_awaited_once_with(
+            "peer3", 42, from_peer="peer-2"
+        )
+        assert sent["forwarded"] and sent["text"] == "Original" and sent["id"] == 43
+        assert (await module.async_get_forward_source("-2", "42")).text == "Original"
+        client.get_entity.return_value.noforwards = True
+        with pytest.raises(MessageForwardNotAllowed):
+            await module.async_get_forward_source("-2", "42")
+
+
+@pytest.mark.parametrize(
+    ("name", "mime", "kind"),
+    [("demo.pdf", "application/pdf", "document"), ("demo.png", "image/png", "photo")],
+)
+async def test_discord_forward(
+    hass: HomeAssistant, name: str, mime: str, kind: str
+) -> None:
+    module = DiscordModule(hass, MessengerHub(hass), {"token": "test", "bot_id": "1"})
+    module.status = STATUS_CONNECTED
+    source, target, original_id, sent_id = (
+        "123456789012345", "123456789012346", "123456789012347", "123456789012348",
+    )
+    for chat_id in (source, target):
+        module._add_channel({"id": chat_id, "type": 1})
+    reference = {"type": 1, "message_id": original_id, "channel_id": source}
+    message = {
+        "id": sent_id, "channel_id": target, "author": {"id": "1"}, "content": "",
+        "message_reference": reference,
+        "message_snapshots": [{"message": {
+            "content": "Original", "attachments": [{
+                "filename": name, "size": 20, "content_type": mime,
+            }],
+        }}],
+    }
+    with patch.object(
+        module._client, "request", AsyncMock(return_value=message)
+    ) as gateway:
+        sent = await module.async_forward_message(source, original_id, target)
+        gateway.assert_awaited_once_with(
+            "POST", f"/channels/{target}/messages",
+            json_body={
+                "message_reference": reference, "allowed_mentions": {"parse": []},
+            },
+        )
+        assert sent["forwarded"] and sent["text"] == "Original"
+        assert sent["media"] == kind
+        if kind == "photo":
+            assert sent["file"] is None
+        source_message = await module.async_get_forward_source(target, sent_id)
+        [attachment] = source_message.media
+        assert attachment.kind == kind
+        assert attachment.file and attachment.file["name"] == name
+
+
+@pytest.mark.parametrize("source_key", ["signal", "matrix"])
+async def test_messenger_forward_copy(
+    hass: HomeAssistant, deletion_hub: MessengerHub, hass_ws_client: Any,
+    hass_read_only_access_token: str, source_key: str,
+) -> None:
+    hub = deletion_hub
+    signal = SignalModule(hass, hub, "http://example.org", "+12025550100")
+    signal.account = "+12025550100"
+    signal.status = STATUS_CONNECTED
+    hub.modules["signal"] = signal
+    target_chat = "n:12025550101"
+    content = "Original für den Zielchat"
+    matrix = MatrixModule(hass, hub, {
+        "homeserver": "http://example.org", "access_token": "test",
+        "user_id": "@self:example.org",
+    })
+    matrix.status = STATUS_CONNECTED
+    hub.modules["matrix"] = matrix
+    room_id = "!room:example.org"
+    matrix._room(room_id)
+    event = {
+        "event_id": "$original", "room_id": room_id, "type": "m.room.message",
+        "origin_server_ts": NOW * 1000, "sender": "@peer:example.org",
+        "content": {
+            "msgtype": "m.file", "body": content, "filename": "demo.pdf",
+            "url": "mxc://example.org/demo", "info": {"mimetype": "application/pdf"},
+        },
+    }
+    if source_key == "matrix":
+        chat_id, message_id = room_id, "$original"
+    else:
+        chat_id = "n:12025550102"
+        original = signal._add_message(
+            chat_id, "user", ts=NOW * 1000, text=content, out=False,
+            author="+12025550102", sender="Demo", attachments=[],
+        )
+        assert original is not None
+        message_id = original["id"]
+    assert await async_setup_component(hass, "websocket_api", {})
+    hass.data["chatassistant"] = {"messenger_hub": hub}
+    async_setup_messenger_websocket(hass)
+    guest = await hass_ws_client(hass, hass_read_only_access_token)
+    admin = await hass_ws_client(hass)
+    request = {
+        "id": 1, "type": "chatassistant/messenger/forward", "module": source_key,
+        "chat_id": chat_id, "message_id": message_id, "target_module": "signal",
+        "target_chat_id": target_chat, "mode": "copy",
+    }
+    with (
+        patch.object(
+            signal._client, "request",
+            AsyncMock(return_value={"timestamp": NOW * 1000 + 1}),
+        ) as sent,
+        patch.object(matrix._client, "request", AsyncMock(return_value=event)),
+        patch.object(
+            matrix, "_download_media",
+            AsyncMock(return_value=(b"pdf", "application/pdf")),
+        ) as download,
+    ):
+        await guest.send_json(request)
+        assert (await guest.receive_json())["error"]["code"] == "unauthorized"
+        await admin.send_json({**request, "mode": "native"})
+        assert (await admin.receive_json())["error"]["code"] == "messenger_error"
+        sent.assert_not_awaited()
+        download.assert_not_awaited()
+        await admin.send_json({**request, "id": 2})
+        assert (await admin.receive_json())["success"]
+        body = {
+            "number": signal.account, "recipients": ["+12025550101"], "message": content,
+        }
+        if source_key == "matrix":
+            download.assert_awaited_once_with("mxc://example.org/demo")
+            body["base64_attachments"] = [
+                "data:application/pdf;filename=demo.pdf;base64,cGRm",
+            ]
+        else:
+            download.assert_not_awaited()
+        sent.assert_awaited_once_with("POST", "/v2/send", json_body=body, timeout=120)
+        [copy] = await signal.async_get_messages(target_chat, 1, None)
+        assert not copy.get("forwarded")
+    await signal.async_stop()
+
+
+async def test_messenger_forward_native_websocket(
+    hass: HomeAssistant, deletion_hub: MessengerHub, hass_ws_client: Any,
+    hass_read_only_access_token: str, caplog: pytest.LogCaptureFixture,
+) -> None:
+    assert await async_setup_component(hass, "websocket_api", {})
+    hub = deletion_hub
+    module = Mock(
+        spec=WahaWhatsAppModule, key="whatsapp", status=STATUS_CONNECTED,
+        capabilities=WahaWhatsAppModule.capabilities,
+    )
+    hub.modules["whatsapp"] = module
+    hass.data["chatassistant"] = {"messenger_hub": hub}
+    async_setup_messenger_websocket(hass)
+    guest = await hass_ws_client(hass, hass_read_only_access_token)
+    admin = await hass_ws_client(hass)
+    chat_id, message_id, target = "123@c.us", "false_123@c.us_MSG", "456@c.us"
+    request = {
+        "id": 1, "type": "chatassistant/messenger/forward", "module": "whatsapp",
+        "chat_id": chat_id, "message_id": message_id, "target_module": "whatsapp",
+        "target_chat_id": target, "mode": "native",
+    }
+    await guest.send_json(request)
+    assert (await guest.receive_json())["error"]["code"] == "unauthorized"
+    for number, overrides in enumerate((
+        {"mode": "copy"}, {"target_chat_id": "import_demo"},
+        {"target_module": "matrix"}, {"chat_id": "import_demo"},
+    ), start=1):
+        await admin.send_json({**request, **overrides, "id": number})
+        assert (await admin.receive_json())["error"]["code"] == "messenger_error"
+    module.async_forward_message.assert_not_awaited()
+    module.async_forward_message.return_value = None
+    await admin.send_json({**request, "id": 5})
+    assert (await admin.receive_json())["success"]
+    module.async_forward_message.assert_awaited_once_with(chat_id, message_id, target)
+    module.async_forward_message.side_effect = RuntimeError("Vertraulicher Beispieltext")
+    await admin.send_json({**request, "id": 6})
+    error = (await admin.receive_json())["error"]
+    assert error["code"] == "messenger_error"
+    assert "Vertraulicher Beispieltext" not in error["message"] + caplog.text
+    hub.emit_deleted("whatsapp", chat_id, message_id)
+    await admin.send_json({**request, "id": 7})
+    assert (await admin.receive_json())["error"]["code"] == "messenger_error"
+    assert module.async_forward_message.await_count == 2
+    await hass.async_block_till_done(wait_background_tasks=True)
 
 
 async def test_waha_delete_for_all(

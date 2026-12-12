@@ -28,6 +28,7 @@ from .base import (
     STATUS_UNAUTHORIZED,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
+    MessageForwardNotAllowed,
     MessengerError,
     MessengerMessage,
     MessengerModule,
@@ -124,6 +125,27 @@ def _media_kind(payload: dict[str, Any]) -> str | None:
     if mime:
         return "document"
     return "other"
+
+
+def _is_forwarded(payload: dict[str, Any]) -> bool:
+    """Read WEBJS flags and the current message's NOWEB/GOWS context."""
+    raw = payload.get("_data")
+    raw = raw if isinstance(raw, dict) else {}
+    message = raw.get("message") or raw.get("Message")
+    fields = [payload, raw]
+    if isinstance(message, dict):
+        fields.extend(
+            context
+            for content in message.values() if isinstance(content, dict)
+            if isinstance(context := content.get("contextInfo"), dict)
+        )
+    return any(
+        field.get("isForwarded") is True
+        or (
+            isinstance(score := field.get("forwardingScore"), int) and score > 0
+        )
+        for field in fields
+    )
 
 
 def _file_info(payload: dict[str, Any]) -> dict[str, Any] | None:
@@ -249,7 +271,7 @@ class WahaWhatsAppModule(MessengerModule):
     key = KEY
     name = "WhatsApp"
     capabilities = frozenset(
-        {"delete_for_all", "edit", "media_send", "presence", "reactions",
+        {"delete_for_all", "edit", "forward", "media_send", "presence", "reactions",
          "read_receipts", "typing",
          "voice_send"}
     )
@@ -654,6 +676,7 @@ class WahaWhatsAppModule(MessengerModule):
             out=out,
             sender="" if out else _sender_name(payload),
             media=single_message_media(kind, _file_info(payload)),
+            forwarded=_is_forwarded(payload) or None,
             edited_at=_iso(edited_stamp) if edited_stamp else None,
             edit_allowed=bool(
                 out and text and kind in (None, "photo", "video", "document")
@@ -924,6 +947,62 @@ class WahaWhatsAppModule(MessengerModule):
         if await self._client.request("DELETE", path) is False:
             raise MessageDeleteNotAllowed
         self._mark_deleted(chat_id, message_id, message.to_dict())
+
+    def _check_forward_id(self, chat_id: str, message_id: str) -> None:
+        self._require_connected()
+        if (
+            _skip_chat(chat_id)
+            or not message_id.startswith((f"true_{chat_id}_", f"false_{chat_id}_"))
+            or self._hub.is_deleted(KEY, chat_id, message_id)
+        ):
+            raise MessageForwardNotAllowed
+
+    async def async_forward_message(
+        self, chat_id: str, message_id: str, target_chat_id: str
+    ) -> dict[str, Any] | None:
+        """Forward through WAHA and handle each engine's acknowledgement."""
+        self._check_forward_id(chat_id, message_id)
+        if _skip_chat(target_chat_id):
+            raise MessageForwardNotAllowed
+        result = await self._client.request(
+            "POST", "/api/forwardMessage",
+            json_body={
+                "session": self._session, "chatId": target_chat_id,
+                "messageId": message_id,
+            },
+        )
+        if not isinstance(result, dict):
+            raise MessageForwardNotAllowed
+        if result.get("sent") is True:
+            return None  # WEBJS ack
+        if not result.get("id"):
+            raise MessageForwardNotAllowed
+        if not result.get("timestamp"):
+            return None  # GOWS only returns the ID and raw data
+        return self._sent(result, target_chat_id, str(result.get("body") or ""), None)
+
+    async def async_get_forward_source(
+        self, chat_id: str, message_id: str
+    ) -> MessengerMessage:
+        """Load the original without downloading media yet."""
+        self._check_forward_id(chat_id, message_id)
+        original = await self._client.request(
+            "GET",
+            f"/api/{self._s}/chats/{self._chat_path(chat_id)}/messages/"
+            f"{quote(message_id, safe='@._')}",
+            params={"downloadMedia": "false"},
+        )
+        if not isinstance(original, dict) or original.get("id") != message_id:
+            raise MessageForwardNotAllowed
+        raw = original.get("_data")
+        if isinstance(raw, dict):
+            message = raw.get("message") or raw.get("Message")
+            if raw.get("isViewOnce") or raw.get("IsViewOnce") or (
+                isinstance(message, dict)
+                and any(key.lower().startswith("viewoncemessage") for key in message)
+            ):
+                raise MessageForwardNotAllowed
+        return self._message(original, chat_id)
 
     async def async_send_typing(self, chat_id: str) -> None:
         """Send a WAHA chat presence update for typing."""

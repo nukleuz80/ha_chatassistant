@@ -40,6 +40,7 @@ from .base import (
     STATUS_UNAUTHORIZED,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
+    MessageForwardNotAllowed,
     MessengerError,
     MessengerMessage,
     MessengerModule,
@@ -1063,6 +1064,24 @@ class SignalModule(MessengerModule):
                 raise MessengerError("Invalid cursor") from err
             messages = [m for m in messages if m["sort"] < limit_sort]
         return [self._message(m).to_dict() for m in messages[-limit:]]
+
+    async def async_get_forward_source(
+        self, chat_id: str, message_id: str
+    ) -> MessengerMessage:
+        """Find the original in Signal's local, non-expired history."""
+        self._require_connected()
+        self._prune_expired()
+        messages = self._chats.get(chat_id, {}).get("messages", [])
+        original = next(
+            (message for message in messages if message["id"] == message_id), None
+        )
+        if original is None or original.get("extra_attachment_ids"):
+            raise MessageForwardNotAllowed
+        message = self._message(original)
+        att = original.get("att")
+        if message.media and message.media[0].file is None and att:
+            message.media[0].file = {"name": att.get("name"), "size": att.get("size")}
+        return message
 
     def _quote_fields(
         self, chat_id: str, reply_to: str | None

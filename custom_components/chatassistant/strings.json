@@ -774,6 +774,15 @@
     "messenger_edit_failed": {
       "message": "The message could not be edited."
     },
+    "messenger_forward_unavailable": {
+      "message": "Forwarding is unavailable for this source or destination."
+    },
+    "messenger_forward_not_allowed": {
+      "message": "This message cannot be forwarded. It may be unavailable, protected or unsupported."
+    },
+    "messenger_forward_failed": {
+      "message": "The message could not be forwarded."
+    },
     "messenger_reactions_unavailable": {
       "message": "This conversation does not support messenger reactions."
     },

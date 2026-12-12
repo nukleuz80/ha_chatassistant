@@ -41,6 +41,7 @@ from .base import (
     STATUS_UNAUTHORIZED,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
+    MessageForwardNotAllowed,
     MessengerError,
     MessengerMessage,
     MessengerModule,
@@ -1368,6 +1369,27 @@ class MatrixModule(MessengerModule):
         })
         if self._apply_edits(chat_id, [event]):
             self._emit_edit(chat_id, message_id)
+
+    async def async_get_forward_source(
+        self, chat_id: str, message_id: str
+    ) -> MessengerMessage:
+        """Load a readable message and account for any bundled replacement."""
+        self._require_connected()
+        if not message_id.startswith("$") or self._check_writable(chat_id).invite:
+            raise MessageForwardNotAllowed
+        original = await self._client.request(
+            "GET",
+            f"/_matrix/client/v3/rooms/{self._r(chat_id)}/event/{self._r(message_id)}",
+        )
+        if (
+            not isinstance(original, dict) or original.get("event_id") != message_id
+            or original.get("room_id", chat_id) != chat_id
+            or original.get("type") not in ("m.room.message", "m.sticker")
+            or _is_edit_or_redacted(original)
+        ):
+            raise MessageForwardNotAllowed
+        self._remember(original, chat_id)
+        return self._message(original, chat_id)
 
     def _can_delete(self, event: dict[str, Any], room: _Room | None) -> bool:
         if (

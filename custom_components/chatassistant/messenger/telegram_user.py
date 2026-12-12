@@ -24,6 +24,7 @@ from .base import (
     STATUS_UNAUTHORIZED,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
+    MessageForwardNotAllowed,
     MessengerError,
     MessengerMessage,
     MessengerModule,
@@ -282,7 +283,7 @@ class TelegramUserModule(MessengerModule):
     key = KEY
     name = "Telegram"
     capabilities = frozenset(
-        {"delete_for_all", "edit", "media_send", "presence", "reactions",
+        {"delete_for_all", "edit", "forward", "media_send", "presence", "reactions",
          "read_receipts", "typing",
          "voice_send"}
     )
@@ -428,6 +429,7 @@ class TelegramUserModule(MessengerModule):
             out=bool(msg.out),
             sender="" if msg.out else _display_name(msg.sender),
             media=single_message_media(_media_kind(msg), _file_info(msg)),
+            forwarded=True if getattr(msg, "fwd_from", None) else None,
             edited_at=_iso(edited_at) if isinstance(edited_at, datetime) else None,
             edit_allowed=edit_allowed,
             edit_until=deadline,
@@ -822,6 +824,48 @@ class TelegramUserModule(MessengerModule):
         snapshot = self._message(original, chat_id, channel=channel).to_dict()
         await client.delete_messages(entity, [msg_id], revoke=True)
         self._hub.emit_deleted(KEY, chat_id, msg_id, snapshot)
+
+    async def _forward_original(self, chat_id: str, message_id: str) -> tuple[Any, Any]:
+        """Resolve the original in its peer, including account-wide message IDs."""
+        client = self._require_client()
+        if (
+            not message_id.isascii() or not message_id.isdecimal()
+            or not 0 < (msg_id := int(message_id)) < 2**31
+            or self._hub.is_deleted(KEY, chat_id, msg_id)
+        ):
+            raise MessageForwardNotAllowed
+        entity = await self._entity(chat_id)
+        original = await client.get_messages(entity, ids=msg_id)
+        if (
+            original is None or original.id != msg_id
+            or str(original.chat_id) != chat_id or original.action is not None
+            or getattr(original, "noforwards", False)
+            or getattr(getattr(original, "media", None), "ttl_seconds", None)
+            or self._hub.is_deleted(KEY, chat_id, msg_id)
+        ):
+            raise MessageForwardNotAllowed
+        return entity, original
+
+    async def async_forward_message(
+        self, chat_id: str, message_id: str, target_chat_id: str
+    ) -> dict[str, Any]:
+        """Forward using Telegram's original message and source peer."""
+        client = self._require_client()
+        target = await self._entity(target_chat_id)
+        source, original = await self._forward_original(chat_id, message_id)
+        sent = await client.forward_messages(target, original.id, from_peer=source)
+        if sent is None:
+            raise MessageForwardNotAllowed
+        return self._message(sent, target_chat_id).to_dict()
+
+    async def async_get_forward_source(
+        self, chat_id: str, message_id: str
+    ) -> MessengerMessage:
+        """Normalize the original only if its source chat allows forwarding."""
+        entity, original = await self._forward_original(chat_id, message_id)
+        if getattr(await self._require_client().get_entity(entity), "noforwards", False):
+            raise MessageForwardNotAllowed
+        return self._message(original, chat_id)
 
     async def _on_delete(self, event: Any) -> None:
         chat_id = str(event.chat_id) if event.chat_id is not None else None

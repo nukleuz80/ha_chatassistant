@@ -102,6 +102,10 @@ class MessageDeleteNotAllowed(MessengerError):
     """The message cannot be deleted for everyone by this account."""
 
 
+class MessageForwardNotAllowed(MessengerError):
+    """The original message is unavailable or cannot be forwarded."""
+
+
 def message_window_open(deadline: int | None) -> bool:
     """Check a messenger's action deadline, in Unix milliseconds."""
     return deadline is None or time() * 1000 < deadline
@@ -383,6 +387,18 @@ class MessengerModule(ABC):
     async def async_delete_message(self, chat_id: str, message_id: str) -> None:
         """Validate ownership and delete the message for everyone."""
         raise MessageDeleteNotAllowed
+
+    async def async_forward_message(
+        self, chat_id: str, message_id: str, target_chat_id: str
+    ) -> dict[str, Any] | None:
+        """Forward natively and return the sent message if the network provides it."""
+        raise MessageForwardNotAllowed
+
+    async def async_get_forward_source(
+        self, chat_id: str, message_id: str
+    ) -> MessengerMessage:
+        """Read a copyable original from the given chat."""
+        raise MessageForwardNotAllowed
 
     async def async_missing_messages(self, chat_id: str, ids: list[str]) -> set[str]:
         """Return archived IDs whose removal the gateway confirms."""

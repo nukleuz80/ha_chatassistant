@@ -127,6 +127,7 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false } =
     'reaction-poll': '&messengers&reaction_poll', activity: '&messengers&activity',
     edits: '&messengers&edits',
     deletions: '&messengers&deletions',
+    forwards: '&messengers&forwards',
     xplora: '&xplora', 'xplora-choice': '&xplora&xplora_multiple',
     'xplora-viewer': '&xplora&xplora_viewer',
     'xplora-shared': '&xplora&xplora_viewer&xplora_shared',
@@ -441,6 +442,79 @@ async function openMessengerChat(t, module, theme = 'light', viewport = viewport
   await page.locator(inCard(`#tabChat_${module}`)).click();
   await page.locator(inMessenger(`.chat[data-module="${module}"]`)).click();
   return page;
+}
+
+for (const [source, target, mode, size] of [
+  ['telegram', 'telegram', 'native', 'desktop'],
+  ['telegram', 'signal', 'copy', 'mobile'],
+  ['signal', 'signal', 'copy', 'desktop'],
+]) {
+  test(`Messenger-Weiterleitung / ${source} an ${target} / ${size}`, async (t) => {
+    const page = await openMessengerChat(t, source, size === 'mobile' ? 'dark' : 'light',
+      viewports[size], 'forwards');
+    const row = await page.waitForSelector(inMessenger('.msg[data-id="incoming-forward"]'), { visible: true });
+    const body = await row.$('.msg-text');
+    if (source === 'telegram') {
+      assert.equal(await row.$eval('.forwarded', (el) => el.textContent), 'Weitergeleitet');
+    } else {
+      assert.equal(await row.$('.forwarded'), null);
+    }
+
+    if (size === 'mobile') {
+      const { x, y } = await body.clickablePoint();
+      await page.touchscreen.touchStart(x, y);
+      await page.waitForSelector(inMessenger('.msg.pressing'), { visible: true });
+      await page.touchscreen.touchEnd();
+    } else if (mode === 'native') {
+      await row.focus();
+      await page.keyboard.down('Shift');
+      await page.keyboard.press('F10');
+      await page.keyboard.up('Shift');
+    } else {
+      await body.click({ button: 'right' });
+    }
+    const action = await page.waitForSelector(inMessenger('.msg-menu [data-act="forward"]'), { visible: true });
+    assert.ok(await action.evaluate((el) => el.offsetHeight >= 44 && el.offsetWidth >= 44));
+    if (size === 'mobile') await action.tap();
+    else if (mode === 'native') {
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('Enter');
+    } else await action.click();
+
+    const dialog = await page.waitForSelector(inMessenger('.ca-choice-dialog'), { visible: true });
+    const search = await dialog.$('input[type="search"]');
+    assert.ok(await search.evaluate((el) => el.getRootNode().activeElement === el));
+    const confirm = await dialog.$('[data-act="ok"]');
+    assert.ok(await confirm.evaluate((el) => el.disabled));
+    assert.equal(await dialog.$$eval('.ca-choice-list button', (buttons) => buttons.length), 5);
+    await search.type(mode === 'native' ? 'Ausflug telegram' : 'signal');
+    const choices = await dialog.$$('.ca-choice-list button:not([hidden])');
+    assert.equal(choices.length, 1);
+    const [choice] = choices;
+    assert.ok(await choice.evaluate((el) => el.offsetHeight >= 44));
+    assert.equal(await choice.$eval('small', (el) => el.textContent), mode === 'native'
+      ? 'Wird nativ weitergeleitet.' : 'Wird als neue Nachricht gesendet.');
+    if (size === 'mobile') await choice.tap();
+    else {
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Enter');
+    }
+    assert.ok(await choice.evaluate((el) => el.getAttribute('aria-pressed') === 'true'));
+    assert.deepEqual(await page.evaluate(() => window.uiMock.forwardCommands), []);
+    if (size === 'mobile') await confirm.tap();
+    else {
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Tab');
+      await page.keyboard.press('Enter');
+    }
+    await page.waitForSelector(inMessenger('.ca-choice-dialog'), { hidden: true });
+    assert.deepEqual(await page.evaluate(() => window.uiMock.forwardCommands), [{
+      type: 'chatassistant/messenger/forward', module: source, chat_id: 'demo-chat',
+      message_id: 'incoming-forward', target_module: target,
+      target_chat_id: mode === 'native' ? 'destination' : 'demo-chat', mode,
+    }]);
+    assert.ok(await row.evaluate((el) => el.getRootNode().activeElement === el));
+  });
 }
 
 test('Discord sendet eine Mikrofonaufnahme als Audioanhang', async (t) => {
