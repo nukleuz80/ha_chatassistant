@@ -10,7 +10,7 @@
 
 [![Im Marketplace öffnen](https://img.shields.io/badge/Marketplace-Repository%20%C3%B6ffnen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Integration hinzufügen](https://img.shields.io/badge/Home%20Assistant-Integration%20hinzuf%C3%BCgen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.65.6-blue.svg?style=flat-square)](CHANGELOG_de.md)
+[![Release](https://img.shields.io/badge/Release-v2.65.8-blue.svg?style=flat-square)](CHANGELOG_de.md)
 [![Datenschutz](https://img.shields.io/badge/DSGVO-Datenschutzrichtlinie-green.svg?style=flat-square)](PRIVACY_de.md)
 [![Wiki](https://img.shields.io/badge/Doku-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen)
@@ -198,9 +198,12 @@ Jeder Messenger ist ein eigenes, einzeln schaltbares Modul mit eigenem Reiter (n
 Alle Module bieten **Dateianhänge** (bis 15 MB, auch Strg+V), **Sprachnachrichten** (max. 5 Min., ffmpeg Opus/AAC + automatische Abschrift), **Antworten (`↩`)**, **Mediengalerie** (Medien / Dokumente / Links nach Monaten), **Suche** und **geplante Nachrichten** (inkl. Neustart-Persistenz, 12h Nachholfenster und 10-Minuten-Wiederholung).
 
 ### Chat mit einer Xplora-Uhr
-Mit installierter und verbundener [HA Xplora Watch](https://github.com/distante/ha-xplora-watch) ab v1.6.0 können Home-Assistant-Administratoren im Reiter **Xplora** eine erkannte Uhr hinzufügen. Falls der Nachrichtensensor standardmäßig deaktiviert ist, wähle **Nachrichtensensor aktivieren und Chat hinzufügen**. Über **Aktualisieren** rufst du Antworten ab; mehrere Xplora-Konten erscheinen als getrennte Chats.
 
-Zum Teilen öffne **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Xplora-Freigaben**, wähle Uhr/Konto und danach die berechtigten Home-Assistant-Benutzer. Benutzer mit reinen Leserechten können den zuletzt geladenen Verlauf sehen.
+Mit installierter und verbundener [HA Xplora Watch](https://github.com/distante/ha-xplora-watch) ab v1.6.0 können Home-Assistant-Administratoren im Reiter **Xplora** eine erkannte Uhr hinzufügen. Falls der Nachrichtensensor standardmäßig deaktiviert ist, wähle **Nachrichtensensor aktivieren und Chat hinzufügen**. Der Chat öffnet sich, sobald Home Assistant den Sensor geladen hat. Über **Aktualisieren** rufst du Antworten ab. Mehrere Xplora-Konten erscheinen als getrennte Chats.
+
+Ist genau eine Uhr mit aktivem Nachrichtensensor verfügbar, öffnet der Reiter **Xplora** für Administratoren direkt ihren Chat. Eine zuvor gespeicherte Auswahl hat Vorrang.
+
+Zum Teilen öffne **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → Xplora-Freigaben**. Wähle die Uhr mit dem gewünschten Xplora-Konto und danach die Home-Assistant-Benutzer aus. Falls der Nachrichtensensor deaktiviert ist, aktiviere ihn als Administrator. Benutzer mit reinen Leserechten in Home Assistant können den zuletzt geladenen Verlauf sehen.
 
 ### Türklingel-Liveoverlay & Schnappschuss-Bridges
 ChatAssistant unterstützt mehrere Türklingelprofile über ein universelles Home-Assistant-Modell: `event.*` oder `binary_sensor.*` als Klingelsignal, `camera.*` direkt als Livequelle, optional `image.*` als Poster und optional ein go2rtc-Override. Ein geführter Assistent erkennt passende Kameras und Klingel-Entitäten.
@@ -210,6 +213,8 @@ Beim Klingeln öffnet jede ausgewählte verbundene Station sofort das Kamera-Ove
 Zusätzlich sendet ChatAssistant unter *Konfigurieren → 🌐 Fernverbindung & Raum-Code → Anruf-Meldungen über Home-Assistant-Dienste* bei eingehenden Rufen Besucher-Schnappschüsse an `telegram_bot` (mit Inline-Buttons `[📦 Paket ablegen]`, `[⏳ Gleich da]`, `[🔓 Haustür öffnen]`, `[🚫 Beenden]` und bidirektionalem Text-Rückkanal), `notify.whatsapp` oder `notify.signal`.
 
 → Ausführlich im Wiki: [Messenger-Module](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module) · [Türklingel](https://github.com/nukleuz80/ha_chatassistant/wiki/Türklingel)
+
+**Matrix-Bilder und Gruppen:** Die Chatliste zeigt das Raumbild oder bei Einzelchats das Profilbild des Gegenübers. Fehlt ein Bild oder lässt es sich nicht laden, bleiben die Initialen sichtbar. Einzelchats startest du mit der Matrix-ID über **Neuer Chat**. Gruppenräume erstellst du in einem Matrix-Client und lädst das verbundene Konto ein. Ende-zu-Ende-verschlüsselte Matrix-Nachrichten sind in ChatAssistant nicht lesbar.
 
 ---
 

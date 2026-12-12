@@ -10,6 +10,7 @@ export class XploraChatController {
     this.callWS = callWS;
     this.onChange = onChange;
     this.now = now;
+    this.autoOpenSingle = false;
     this.threads = [];
     this.rooms = new Map();
     this.selected = '';
@@ -58,11 +59,14 @@ export class XploraChatController {
       return;
     }
     const requested = this.threads.find((thread) => thread.entity_id === preferred);
-    const suggestion = requested || this.suggestion || this.threads[0];
+    const single = this.autoOpenSingle && !preferred && this.threads.length === 1 &&
+      this.threads[0].status === 'ready' ? this.threads[0] : null;
+    const target = requested || single;
+    const suggestion = target || this.suggestion || this.threads[0];
     this.suggested = suggestion?.entity_id || '';
-    if (requested?.status === 'ready') {
+    if (target?.status === 'ready') {
       this.awaitingSensor = '';
-      await this.select(requested.entity_id);
+      await this.select(target.entity_id);
       return;
     }
     if (!this.threads.some((thread) => thread.entity_id === this.selected && thread.status === 'ready')) {
@@ -329,7 +333,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
     }
 
     /** Mount with the parent card's localized labels and authenticated connection. */
-    configure({ callWS, texts, locale, preferredEntityId, onAdd }) {
+    configure({ callWS, texts, locale, preferredEntityId, onAdd, autoOpenSingle = false }) {
       this.texts = texts;
       this.onAdd = onAdd;
       if (!this.times || locale !== this.locale) {
@@ -342,11 +346,11 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.history.setAttribute('aria-label', texts.history);
       this.input.setAttribute('aria-label', texts.draft);
       this.sendButton.textContent = texts.send;
-      if (!this.controller) {
-        this.controller = new XploraChatController(callWS, () => this.render());
-        return this.controller.open(preferredEntityId);
-      }
+      const firstOpen = !this.controller;
+      this.controller ||= new XploraChatController(callWS, () => this.render());
       this.controller.callWS = callWS;
+      this.controller.autoOpenSingle = autoOpenSingle;
+      if (firstOpen) return this.controller.open(preferredEntityId);
       this.render();
       return Promise.resolve();
     }

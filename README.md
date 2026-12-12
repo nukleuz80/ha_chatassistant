@@ -10,7 +10,7 @@
 
 [![Open in the Marketplace](https://img.shields.io/badge/Marketplace-Open%20Repository-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 [![Add Integration](https://img.shields.io/badge/Home%20Assistant-Add%20Integration-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
-[![Release](https://img.shields.io/badge/Release-v2.65.6-blue.svg?style=flat-square)](CHANGELOG.md)
+[![Release](https://img.shields.io/badge/Release-v2.65.8-blue.svg?style=flat-square)](CHANGELOG.md)
 [![Privacy](https://img.shields.io/badge/GDPR-Privacy%20Policy-green.svg?style=flat-square)](PRIVACY.md)
 [![Wiki](https://img.shields.io/badge/Docs-Wiki-6f42c1.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki)
 [![E2EE](https://img.shields.io/badge/Security-DTLS--SRTP%20E2EE-green.svg?style=flat-square)](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections)
@@ -198,9 +198,12 @@ Each messenger is an independent, toggleable module with its own tab (visible to
 All modules support **attachments** (up to 15 MB, including Ctrl+V paste), **voice messages** (max 5 min, ffmpeg Opus/AAC + auto-transcription), **replies (`↩`)**, **media gallery** (Media / Documents / Links by month), **search**, and **scheduled messages** (survives restarts with 12h catch-up and 10-min retries).
 
 ### Xplora Watch Chat
-With [HA Xplora Watch](https://github.com/distante/ha-xplora-watch) v1.6.0 installed and connected, Home Assistant administrators can open the **Xplora** tab and add a detected watch. If its message sensor is disabled by default, select **Enable message sensor and add chat**. The tab opens the conversation when Home Assistant has loaded the sensor. Use **Refresh** to fetch replies; separate Xplora accounts appear as separate conversations.
 
-To share a chat, open **Settings → Devices & services → ChatAssistant → Configure → Xplora sharing**. Select the watch and Xplora account, then select the Home Assistant users who may use that chat. Users with read-only Home Assistant permissions can see the cached history.
+With [HA Xplora Watch](https://github.com/distante/ha-xplora-watch) v1.6.0 installed and connected, Home Assistant administrators can open the **Xplora** tab and add a detected watch. If its message sensor is disabled by default, select **Enable message sensor and add chat**. The tab opens the conversation when Home Assistant has loaded the sensor. Use **Refresh** to fetch replies. Separate Xplora accounts appear as separate conversations.
+
+If exactly one watch is available and its message sensor is enabled, opening **Xplora** as an administrator goes directly to that chat. A watch you previously selected takes priority.
+
+To share a chat, open **Settings → Devices & services → ChatAssistant → Configure → Xplora sharing**. Select the watch and Xplora account, then select the Home Assistant users who may use that chat. Enable the Xplora message sensor as an administrator if it is still disabled. Users with read-only Home Assistant permissions can see the cached history.
 
 ### Doorbell Camera Overlay & Snapshot Bridges
 ChatAssistant supports multiple doorbell profiles through one universal Home Assistant model: `event.*` or `binary_sensor.*` as the ring trigger, `camera.*` as direct live source, optional `image.*` poster and optional go2rtc override. A guided wizard discovers likely cameras and matching ring entities.
@@ -210,6 +213,8 @@ When a profile rings, every selected connected station opens an immediate camera
 Additionally, under *Configure → 🌐 Remote connection & room code → Call alerts via Home Assistant services*, ChatAssistant can dispatch incoming doorbell snapshots to `telegram_bot` (with interactive inline buttons `[📦 Leave package]`, `[⏳ Coming soon]`, `[🔓 Open door]`, `[🚫 Dismiss]` and bidirectional text replies), `notify.whatsapp`, or `notify.signal`.
 
 → Full guide in the Wiki: [Messenger Modules](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Modules) · [Doorbell](https://github.com/nukleuz80/ha_chatassistant/wiki/Doorbell)
+
+**Matrix avatars and groups:** The chat list shows the room picture or the other person's profile picture for a direct chat. Initials remain visible when an image is missing or fails to load. Enter a Matrix ID under **New chat** to start a direct conversation. Create group rooms in a Matrix client and invite the connected account. ChatAssistant cannot read end-to-end encrypted Matrix messages.
 
 ---
 
