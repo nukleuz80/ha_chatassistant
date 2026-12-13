@@ -455,7 +455,10 @@ async def test_options_messengers_and_remote(hass: HomeAssistant) -> None:
         hass.config_entries.async_update_entry(entry, options={})
         hass.config.external_url = ext_url
         rem = await _open_step(hass, entry.entry_id, "remote")
-        assert rem["data_schema"].schema[c.CONF_REMOTE_PROVIDER].default() == expected
+        provider_key = next(
+            k for k in rem["data_schema"].schema if k == c.CONF_REMOTE_PROVIDER
+        )
+        assert provider_key.default() == expected
         done_rem = await hass.config_entries.options.async_configure(
             rem["flow_id"],
             {c.CONF_REMOTE_ENABLED: False, c.CONF_REMOTE_PROVIDER: expected, c.CONF_REMOTE_NAME: "Home", c.CONF_REMOTE_URL: ext_url, c.CONF_SHARED_SECRET: "", "own_addresses": {}, "room": {}, "cloudflare": {}, "turn": {}, "notify_bridges": {}},
