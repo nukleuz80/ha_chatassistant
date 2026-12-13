@@ -410,7 +410,7 @@ async def test_polls_matrix_unencrypted_and_encrypted_blocked(
     events: list[dict[str, Any]] = []
     unsub = async_dispatcher_connect(hass, SIGNAL_MESSENGER_EVENT, events.append)
     try:
-        mx._apply_room_timeline(
+        mx._apply_joined(
             "!open:example.org",
             {
                 "timeline": {
@@ -459,7 +459,7 @@ async def test_polls_matrix_unencrypted_and_encrypted_blocked(
             {"id": "b", "text": "Blau", "votes": 2, "voted": True},
         ]
 
-        mx._apply_room_timeline(
+        mx._apply_joined(
             "!open:example.org",
             {
                 "timeline": {
