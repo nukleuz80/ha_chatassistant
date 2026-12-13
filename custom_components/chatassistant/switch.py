@@ -5,7 +5,6 @@ from datetime import UTC, datetime
 from typing import Any
 
 from homeassistant.components.switch import SwitchEntity
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -14,16 +13,17 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, SIGNAL_QUIET_STATIONS, SIGNAL_STATION_UPDATED
 from .quiet import DURATION_ALWAYS, DURATION_OFF
+from .runtime_data import ChatAssistantConfigEntry
 from .session_manager import SessionManager
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: ChatAssistantConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """One quiet switch per local station that ever connected."""
-    manager: SessionManager = hass.data[DOMAIN]["session_manager"]
+    manager: SessionManager = entry.runtime_data.session_manager
     prefix = f"{entry.entry_id}_quiet_"
     known: dict[str, QuietSwitch] = {}
 

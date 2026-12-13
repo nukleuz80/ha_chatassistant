@@ -9,7 +9,6 @@ from homeassistant.components.sensor import (
     SensorEntity,
     SensorStateClass,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import UnitOfTime
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
@@ -31,6 +30,7 @@ from .const import (
     STATUS_CONNECTED,
 )
 from .messenger import MessengerHub
+from .runtime_data import ChatAssistantConfigEntry
 from .session_manager import SessionManager
 
 STATS_KEYS = (
@@ -44,11 +44,11 @@ STATS_KEYS = (
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: ChatAssistantConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up ChatAssistant sensors from a config entry."""
-    manager: SessionManager = hass.data[DOMAIN]["session_manager"]
+    manager: SessionManager = entry.runtime_data.session_manager
 
     entities: list[SensorEntity] = [
         ChatAssistantOnlineStationsSensor(manager, entry.entry_id),
@@ -59,7 +59,7 @@ async def async_setup_entry(
     options = {**entry.data, **entry.options}
     wanted: set[str] = set()
     if options.get(CONF_STATS_SENSORS, False):
-        hub: MessengerHub = hass.data[DOMAIN]["messenger_hub"]
+        hub: MessengerHub = entry.runtime_data.messenger_hub
         wanted = set(STATS_KEYS[:4])
         if options.get(CONF_MESSAGE_STATS_ENABLED, False):
             wanted.add("messages_today")

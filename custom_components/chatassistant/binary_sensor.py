@@ -8,7 +8,6 @@ from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
     BinarySensorEntity,
 )
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -25,17 +24,18 @@ from .const import (
     STATUS_RINGING,
 )
 from .friends import Friend
+from .runtime_data import ChatAssistantConfigEntry
 from .session_manager import SessionManager
 from .versioning import compat_level
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: ChatAssistantConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up ChatAssistant binary sensors from a config entry."""
-    manager: SessionManager = hass.data[DOMAIN]["session_manager"]
+    manager: SessionManager = entry.runtime_data.session_manager
     async_add_entities(
         [
             ChatAssistantRingingBinarySensor(manager, entry.entry_id),
