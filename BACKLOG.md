@@ -263,7 +263,7 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | D18 | **P1 – Marketing** | KW53 | **Marketing kit** | Short text, feature list, “local not cloud”, channels (forum, Reddit, simon42, YouTube) | ✅ Done (`docs/marketing.md`, copy page `/local/chatassistant_marketing/`) |
 | D19 | **P2 – Plan** | KW53 | **Year review & January plan** | Carry open items into the January plan | 🟡 Planned |
 | D21 | **P1 – Test** | KW51 | **CI green again** | Hassfest (after_dependencies, HTML in strings) and 7 failing HA tests on main; agent2 #114 | ✅ Done `v2.74.0` |
-| Q1 | **P1 – Quality** | KW51 | **Plan the Integration Quality Scale** | Check Bronze/Silver/Gold/Platinum from https://www.home-assistant.io/docs/quality_scale/ against the code, `quality_scale.yaml`, order of work; plan by Codex | 🟠 Bronze plan `v2.74.0` (agent2 #122), full plan Codex #121 (merged); Bronze 1/6 `v2.74.2` |
+| Q1 | **P1 – Quality** | KW51 | **Plan the Integration Quality Scale** | Check Bronze/Silver/Gold/Platinum from https://www.home-assistant.io/docs/quality_scale/ against the code, `quality_scale.yaml`, order of work; plan by Codex | 🟠 Bronze plan `v2.74.0` (agent2 #122), full plan Codex #121 (merged); Bronze 4/6 `v2.75.0` |
 | R1 | **P1 – Research** | KW51 | **Research WhatsApp** | Feature list from blog/help 2024–2026: we can / gateway can / impossible | 🟡 Planned |
 | R2 | **P1 – Research** | KW51 | **Research WAHA engines** | WEBJS/NOWEB/GOWS vs. the list; engine recommendation | 🟡 Planned |
 | R3 | **P1 – Research** | KW51 | **Research Telegram/Signal/Discord/Matrix** | One column each in docs/MESSENGER_FEATURES.md | 🟡 Planned |
@@ -290,7 +290,7 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | F10 | **P2 – Messenger** | 2027 · E4 | **Drafts** | Keep a draft per chat | ✅ Done `v2.73.0` |
 | F11 | **P2 – Messenger** | 2027 · E4 | **Chat list filters** | Unread, groups, favourites | ✅ Done `v2.73.0` |
 | F12 | **P2 – Messenger** | 2027 · E3 | **Starred messages** | Star and list (stored locally where the network lacks it) | ✅ Done `v2.74.0` |
-| F13 | **P2 – Messenger** | 2027 · E4 | **Link preview** | On send/receive, fetched locally, can be turned off | 🟠 Backend + option `v2.74.2`, card display open |
+| F13 | **P2 – Messenger** | 2027 · E4 | **Link preview** | On send/receive, fetched locally, can be turned off | ✅ Done `v2.75.0` |
 | F14 | **P2 – Messenger** | 2027 · E5 | **Location** | Send/show, HA zones (“I’m home”) | ✅ Done `v2.73.0` |
 | F15 | **P3 – Messenger** | 2027 · E5 | **Share contact** | vCard from the phonebook | 🟡 Planned |
 | F16 | **P3 – Messenger** | 2027 · E5 | **Polls** | Create and vote where supported; Discord apps cannot vote | 🟡 Planned |

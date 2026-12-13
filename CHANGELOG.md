@@ -4,6 +4,21 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.75.0] - 2026-12-13
+
+### 🔗 Link previews in messenger chats
+- The first link in a message now shows a small preview with image, title, site name and short description. Tapping opens the link in a new tab.
+- While typing, the card shows the preview below the input; ✕ hides it for this message.
+- Previews load only once the message is visible. Images come through Home Assistant only; the browser never contacts third-party sites. With **Fetch link previews locally** turned off, nothing is shown.
+
+### 🛠️ Quality (Quality Scale Bronze, steps 2–4)
+- The **weekly review** action is always registered and reports clearly when ChatAssistant is not loaded.
+- If its own storage cannot be loaded at startup, Home Assistant retries the setup later. An unreachable messenger no longer blocks startup.
+- Remote access: address and TURN server are validated on save (http(s) address, `turn:`/`turns:`).
+- Cleaned-up brand files, dependency overview. Shorter README, full guide in the wiki.
+
+---
+
 ## [2.74.2] - 2026-12-13
 
 ### 🔗 Link preview (groundwork)

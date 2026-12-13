@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.75.0] - 2026-12-13
+
+### 🔗 Linkvorschau in Messenger-Chats
+- Unter der ersten Adresse einer Nachricht erscheint eine kleine Vorschau mit Bild, Titel, Seitenname und kurzer Beschreibung. Tippen öffnet den Link in einem neuen Tab.
+- Beim Schreiben zeigt die Karte die Vorschau unter dem Eingabefeld; mit ✕ lässt sie sich für diese Nachricht ausblenden.
+- Vorschauen werden erst geladen, wenn die Nachricht sichtbar wird. Bilder kommen nur über Home Assistant, der Browser ruft keine fremden Seiten auf. Ist die Option **Lokale Linkvorschau abrufen** aus, erscheint nichts.
+
+### 🛠️ Qualität (Quality Scale Bronze, Schritte 2–4)
+- Der Dienst **Wochenrückblick** ist immer vorhanden und meldet verständlich, wenn ChatAssistant nicht geladen ist.
+- Lässt sich der eigene Speicher beim Start nicht laden, versucht Home Assistant die Einrichtung später erneut. Ein nicht erreichbarer Messenger hält den Start nicht mehr auf.
+- Fernzugriff: Adresse und TURN-Server werden beim Speichern geprüft (http(s)-Adresse, `turn:`/`turns:`).
+- Aufgeräumte Markendateien, Übersicht der Abhängigkeiten. Kürzeres README, ausführliche Anleitung im Wiki.
+
+---
+
 ## [2.74.2] - 2026-12-13
 
 ### 🔗 Linkvorschau (Vorbereitung)
