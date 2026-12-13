@@ -1,8 +1,8 @@
 # Messenger-Recherche und Gap-Matrix
 
-Recherche für Dezember 2026 · Quellenabruf am **08.12.2026** (Datum der
-Arbeitsumgebung, gilt für alle verlinkten Quellen) · Codebasis
-ChatAssistant [v2.63.4][ca-manifest], Commit `6b077b5`.
+Recherche für Dezember 2026 · Code-Abgleich am **13.12.2026** (externe
+Quellenabrufe Stand **08.12.2026**) · Codebasis ChatAssistant
+[v2.71.0][ca-manifest], Commit `71a6144`.
 
 **Nicht belegt** bedeutet, dass die geprüften Quellen die konkrete Operation
 für diese Schnittstelle oder Engine offenlassen. Ein dokumentierter Endpunkt
@@ -18,11 +18,11 @@ Gateway-Nachweise zu denselben Zeilen folgen in R2 und R3.
 
 | Nr. | Funktion | WhatsApp | ChatAssistant laut Code | Nutzen · Aufwand · Datenschutz · Prio |
 |---|---|---|---|---|
-| F1 | Reaktionen | Emoji-Reaktionen, auch per Doppeltipp. [Meta][wa-reactions] | Keine gemeinsame externe Aktion und kein eigenes Reaktionsereignis. [Modulvertrag][ca-base], [WebSocket][ca-ws] | hoch · M · mittel · P1 |
-| F2 | Tippen / Präsenz | Tippanzeige im aktiven Chat, Sichtbarkeit von „online“/„zuletzt online“ einstellbar. [WhatsApp-Hilfe][wa-presence], [Meta][wa-privacy] | Versand und Empfang von Tipp-/Präsenzsignalen fehlen in der gemeinsamen Schnittstelle. [Modulvertrag][ca-base], [WebSocket][ca-ws] | hoch · M · hoch: Aktivitätsdaten · P2 |
-| F3 | Bearbeiten | Eigene gesendete Nachrichten binnen 15 Minuten bearbeiten. [Meta][wa-edit] | Keine Bearbeitungsaktion im externen Chat. [WebSocket][ca-ws] | hoch · M · mittel · P1 |
-| F4 | Für alle löschen | Zwei Tage für eigene Nachrichten und für Admins auch für fremde Gruppennachrichten. Bereits gespeicherte Medien können erhalten bleiben. [WhatsApp-Hilfe][wa-delete] | Keine externe Löschaktion für alle. [WebSocket][ca-ws] | hoch · M · mittel · P1 |
-| F5 | Weiterleiten | Zwischen WhatsApp-Chats, fremde Nachrichten mit Weiterleitungskennzeichnung. Meta meldet am 04.12. zusätzlich den optionalen EU-Rollout für Drittanbieter-Gruppenchats mit zunächst einem Partner. [WhatsApp-Hilfe][wa-forward], [Meta][wa-interop] | Keine externe Weiterleitungsaktion. Das Versenden einer Kopie an ein anderes Netz würde den bestehenden Sendepfad nutzen. [Modulvertrag][ca-base], [WebSocket][ca-ws] | hoch · L · hoch: neuer Empfänger · P1 |
+| F1 | Reaktionen | Emoji-Reaktionen, auch per Doppeltipp. [Meta][wa-reactions] | Umgesetzt (`reactions`) in WhatsApp/WAHA, Telegram, Signal, Discord und Matrix inkl. `react`, `reaction_details`, `poll_reactions` und Karten-UI. [Modulvertrag][ca-base], [WebSocket][ca-ws-react], [Karte][ca-composer] | hoch · M · mittel · P1 (umgesetzt) |
+| F2 | Tippen / Präsenz | Tippanzeige im aktiven Chat, Sichtbarkeit von „online“/„zuletzt online“ einstellbar. [WhatsApp-Hilfe][wa-presence], [Meta][wa-privacy] | Umgesetzt: `typing` (`messenger/typing`) in allen fünf Modulen; `presence` (online/zuletzt online) in WhatsApp/WAHA, Telegram, Discord und Matrix. [Modulvertrag][ca-base], [WebSocket][ca-ws-typing] | hoch · M · hoch: Aktivitätsdaten · P2 (umgesetzt) |
+| F3 | Bearbeiten | Eigene gesendete Nachrichten binnen 15 Minuten bearbeiten. [Meta][wa-edit] | Umgesetzt (`edit`, `messenger/edit`) in WhatsApp/WAHA, Telegram, Discord und Matrix (inkl. Edit-Zeitfenster und Redaction-Wiederherstellung); Signal abhängig vom Gateway. [WebSocket][ca-ws-edit], [WhatsApp][ca-wa], [Telegram][ca-telegram] | hoch · M · mittel · P1 (umgesetzt) |
+| F4 | Für alle löschen | Zwei Tage für eigene Nachrichten und für Admins auch für fremde Gruppennachrichten. Bereits gespeicherte Medien können erhalten bleiben. [WhatsApp-Hilfe][wa-delete] | Umgesetzt (`delete_for_all`, `messenger/delete_for_all`) in WhatsApp/WAHA, Telegram, Discord und Matrix (v2.68.0) sowie Nachrichtenlöschung im Xplora-Chat. [WebSocket][ca-ws-delete], [Xplora-WS][ca-xplora-ws], [Xplora-Karte][ca-xplora-card] | hoch · M · mittel · P1 (umgesetzt) |
+| F5 | Weiterleiten | Zwischen WhatsApp-Chats, fremde Nachrichten mit Weiterleitungskennzeichnung. Meta meldet am 04.12. zusätzlich den optionalen EU-Rollout für Drittanbieter-Gruppenchats mit zunächst einem Partner. [WhatsApp-Hilfe][wa-forward], [Meta][wa-interop] | Umgesetzt (`forward`, `messenger/forward`, v2.70.0) in WhatsApp/WAHA, Telegram und Discord inkl. `forwarded`-Flag und netzübergreifendem Versand via `async_get_forward_source`. Matrix/Signal ohne natives Forward. [WebSocket][ca-ws-forward], [WhatsApp][ca-wa], [Discord][ca-discord] | hoch · L · hoch: neuer Empfänger · P1 (umgesetzt) |
 | F6 | Globale Suche | Suche über Chats und nach Medienarten, Links oder Umfragen. [WhatsApp-Hilfe][wa-search] | Suche je Chat plus separate Archivsuche. WhatsApp und Discord scannen bis zu 1.000 Nachrichten, Signal nutzt den lokalen Verlauf, Telegram sucht serverseitig, Matrix sucht serverseitig mit Scan bei API-Fehler. [WebSocket][ca-ws], [WhatsApp][ca-wa], [Discord][ca-discord], [Signal][ca-signal], [Telegram][ca-telegram], [Matrix][ca-matrix] | hoch · L · hoch: Index und Abfragen · P1 |
 | F7 | Chat-Info | Chat-Info mit Medien, Links und Dokumenten. Gruppeninfo umfasst unter anderem Bild, Beschreibung und Einstellungen. [WhatsApp-Hilfe Medien][wa-delete], [Gruppeninfo][wa-group-edit] | Galerie für Medien, Links und Dokumente. Der gemeinsame Modulvertrag bietet keinen Endpunkt für Mitglieder und Profile. [Karte][ca-gallery], [Modulvertrag][ca-base] | mittel · M · mittel · P2 |
 | F8 | Emoji-Auswahl | Emoji-/Sticker-Menü im WhatsApp-Composer. [WhatsApp-Hilfe][wa-gif] | Eigenständige Auswahl im externen Composer fehlt. Die Eingabe akzeptiert Text mit Emoji. [Karte][ca-composer], [WebSocket][ca-ws] | mittel · S · niedrig · P2 |
@@ -40,7 +40,7 @@ Gateway-Nachweise zu denselben Zeilen folgen in R2 und R3.
 | F20 | Selbstlöschend / einmal ansehen | Nachrichtentimer (24 Stunden, 7 oder 90 Tage) und Einmalansicht für Fotos, Videos und Sprachnachrichten. [Meta][wa-expiry], [WhatsApp-Hilfe][wa-view-once] | Signal markiert eingehende Einmalansicht ohne Anhang und entfernt abgelaufene Einträge aus dem sichtbaren lokalen Verlauf. Eine gemeinsame Steuerung und Löschgarantie für archivierte Kopien sind nicht belegt. [Signal][ca-signal], [Modulvertrag][ca-base], [Archivpfad][ca-ws] | niedrig · L · hoch · P4 |
 | F21 | Status/Stories/Kanäle | Status mit Zielgruppenauswahl, Reaktionen und 24 Stunden Laufzeit. Kanäle können separat abonniert werden. [Meta Status][wa-status], [Kanäle][wa-channels] | Kanal-/Raumtypen sind teilweise dargestellt. Eigene Statusansicht und Kanalverwaltung fehlen im gemeinsamen API. [Telegram][ca-telegram], [Discord][ca-discord], [Modulvertrag][ca-base] | niedrig · L · hoch · P4 |
 | F22 | Mitglied-Tags/Ereignisse | Eigene Tags je Gruppe, Terminerinnerungen und seit dem im November angekündigten Rollout eine Terminübersicht sowie Einladungen mit Zusage auch für Gäste ohne Konto. [Meta Gruppenfunktionen][wa-member-tags], [Events][wa-events] | Keine gemeinsame Aktion für Gruppen-Tags oder externe Termine. [Modulvertrag][ca-base], [WebSocket][ca-ws] | niedrig · M · mittel · P4 |
-| F23 | Messenger-Anrufe | Audio und Video für Einzel- und Gruppenanrufe auch in WhatsApp Web. Teilnahme per Gastlink im Desktop-Browser nach Freigabe. [Meta Web-Anrufe][wa-web-calls], [Gastanrufe][wa-guest-calls] | Anrufsignalisierung im internen ChatAssistant-WebSocket. Externe Module bieten keine Anrufaktionen. [Interne Anrufe][ca-calls], [Modulvertrag][ca-base] | niedrig · L · hoch · P4 |
+| F23 | Messenger-Anrufe | Audio und Video für Einzel- und Gruppenanrufe auch in WhatsApp Web. Teilnahme per Gastlink im Desktop-Browser nach Freigabe. [Meta Web-Anrufe][wa-web-calls], [Gastanrufe][wa-guest-calls] | Interne WebRTC-Anrufsignalisierung inkl. Bildschirmfreigabe im Anruf (`v2.71.0`) sowie dedizierter Xplora-Uhr-Bereich (`v2.66.0`/`v2.69.0`: Chat, Medien, Schulzeiten, Erinnerungen, Bewegung). Externe Messenger-Module bieten keine Anrufaktionen. [Interne Anrufe][ca-calls], [Screen-Share][ca-screen], [Xplora-WS][ca-xplora-ws], [Modulvertrag][ca-base] | niedrig · L · hoch · P4 |
 
 ## R2 · WAHA nach Engine
 
@@ -246,19 +246,36 @@ für [`messenger/base.py`][ca-base], **Hub** für [`messenger/__init__.py`][r5-h
 | Versionsgebundene API-Vertragstests für die Adapter | Synthetische Ereignisse und Antworten für F1/F3/F4 bei Gateway-Updates prüfen, insbesondere die Unterschiede der WAHA-Engines und Signal-JSON-RPC. M · Adapter und gemeinsamer Ereignisvertrag. Testdaten enthalten ausschließlich erfundene Inhalte. [WAHA-Release][waha-release], [Signal-Client][sig-client], [Modulvertrag][ca-base] | **P2 · E2**, parallel zu den ersten Basisaktionen |
 
 
-[ca-manifest]: ../custom_components/chatassistant/manifest.json#L30-L33
-[ca-base]: ../custom_components/chatassistant/messenger/base.py#L69
-[ca-ws]: ../custom_components/chatassistant/websocket_messenger.py#L616
+### Nächste sinnvolle Lücken (Nutzen / Aufwand)
+
+1. **F6 · Globale Suche über alle Chats und Dienste (Nutzen: hoch · Aufwand: L)** – Bisher wird nur pro ausgewähltem Chat bzw. im lokalen Archiv gesucht; eine dienstübergreifende Suche mit Quellenanzeige fehlt.
+2. **F10 · Lokale Entwürfe pro Chat (Nutzen: hoch · Aufwand: S)** – Ungesendete Eingaben im externen Composer pro `module + chat_id` lokal im Browser/Store behalten, damit beim Chatwechsel nichts verloren geht.
+3. **F11 · Chatfilter nach ungelesen, Gruppen und Favoriten (Nutzen: hoch · Aufwand: M)** – Vorhandene Ungelesen-Zähler, Chat-Arten und Pin-/Stumm-Metadaten in der Liste filterbar machen.
+4. **F8 · Emoji-Auswahl im externen Composer (Nutzen: mittel · Aufwand: S)** – Kompaktes Emoji-Menü direkt am Eingabefeld für Touch-Displays/Tablets.
+5. **F7 / F12 · Chat-Info (Mitglieder/Gruppendetails) & persönliche Stern-Markierung (Nutzen: mittel · Aufwand: M)** – Ergänzung zur bestehenden Mediengalerie.
+
+
+[ca-manifest]: ../custom_components/chatassistant/manifest.json#L28-L34
+[ca-base]: ../custom_components/chatassistant/messenger/base.py#L71
+[ca-ws]: ../custom_components/chatassistant/websocket_messenger.py#L588
+[ca-ws-react]: ../custom_components/chatassistant/websocket_messenger.py#L293
+[ca-ws-edit]: ../custom_components/chatassistant/websocket_messenger.py#L329
+[ca-ws-delete]: ../custom_components/chatassistant/websocket_messenger.py#L371
+[ca-ws-forward]: ../custom_components/chatassistant/websocket_messenger.py#L459
+[ca-ws-typing]: ../custom_components/chatassistant/websocket_messenger.py#L728
 [ca-wa]: ../custom_components/chatassistant/messenger/whatsapp_waha.py
 [ca-discord]: ../custom_components/chatassistant/messenger/discord.py
 [ca-signal]: ../custom_components/chatassistant/messenger/signal_cli.py
 [ca-telegram]: ../custom_components/chatassistant/messenger/telegram_user.py
 [ca-matrix]: ../custom_components/chatassistant/messenger/matrix.py
-[ca-gallery]: ../custom_components/chatassistant/cards/chatassistant-card.js#L18334
-[ca-composer]: ../custom_components/chatassistant/cards/chatassistant-card.js#L19237
-[ca-chat-list]: ../custom_components/chatassistant/cards/chatassistant-card.js#L19406
-[ca-preview]: ../custom_components/chatassistant/cards/chatassistant-card.js#L19628
-[ca-calls]: ../custom_components/chatassistant/websocket.py#L688
+[ca-gallery]: ../custom_components/chatassistant/cards/chatassistant-card.js#L20516
+[ca-composer]: ../custom_components/chatassistant/cards/chatassistant-card.js#L20112
+[ca-chat-list]: ../custom_components/chatassistant/cards/chatassistant-card.js#L19327
+[ca-preview]: ../custom_components/chatassistant/cards/chatassistant-card.js#L22294
+[ca-calls]: ../custom_components/chatassistant/websocket.py#L910
+[ca-screen]: ../custom_components/chatassistant/cards/chatassistant-card.js#L2856
+[ca-xplora-ws]: ../custom_components/chatassistant/websocket_xplora.py
+[ca-xplora-card]: ../custom_components/chatassistant/cards/xplora-chat.js
 [ca-waha-run]: ../addon/waha/run.sh#L14
 [ca-waha-build]: ../addon/waha/build.yaml
 [ca-signal-build]: ../addon/signal/build.yaml
