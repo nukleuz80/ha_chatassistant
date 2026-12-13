@@ -35,7 +35,10 @@ def message_timestamp(value: float | str | None) -> float:
     try:
         return float(value)
     except ValueError:
-        return datetime.fromisoformat(value).timestamp()
+        try:
+            return datetime.fromisoformat(value).timestamp()
+        except ValueError:
+            return 0
 
 # WhatsApp export line patterns:
 # iOS:     [04.12.26, 14:23:05] Max: Hallo   or  [12/4/26, 2:23:05 PM] Max: Hi

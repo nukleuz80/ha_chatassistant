@@ -60,7 +60,12 @@ class ScheduledMessages:
         """Load the stored messages and arm the timer."""
         if not self._loaded:
             data = await self._store.async_load() or {}
-            self._items = list(data.get("items") or [])
+            raw_items = data.get("items") if isinstance(data, dict) else None
+            self._items = (
+                [item for item in raw_items if isinstance(item, dict)]
+                if isinstance(raw_items, list)
+                else []
+            )
             self._loaded = True
         self._running = True
         now = time.time()
