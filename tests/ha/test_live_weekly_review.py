@@ -36,7 +36,7 @@ from custom_components.chatassistant.weekly_review import (
 )
 from homeassistant.components import conversation
 from homeassistant.components.conversation.chat_log import async_subscribe_chat_logs
-from homeassistant.const import EVENT_CALL_SERVICE
+from homeassistant.const import EVENT_CALL_SERVICE, EVENT_SERVICE_REGISTERED
 from homeassistant.core import (
     Context,
     HomeAssistant,
@@ -510,9 +510,7 @@ async def test_weekly_review_service_without_entry(hass: HomeAssistant) -> None:
     assert err.value.translation_key == "not_loaded"
 
 
-async def test_service_lifecycle_on_entry_reload(
-    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
-) -> None:
+async def test_service_lifecycle_on_entry_reload(hass: HomeAssistant) -> None:
     entry = await _setup(hass, **ENABLED_OPTIONS)
     assert hass.services.has_service(DOMAIN, SERVICE_WEEKLY_REVIEW)
     assert (await _call(hass))["transcript_count"] == 0
@@ -524,13 +522,14 @@ async def test_service_lifecycle_on_entry_reload(
     assert err.value.translation_domain == DOMAIN
     assert err.value.translation_key == "not_loaded"
 
-    reg_spy = Mock(wraps=hass.services.async_register)
-    monkeypatch.setattr(hass.services, "async_register", reg_spy)
+    reg_events = async_capture_events(hass, EVENT_SERVICE_REGISTERED)
     assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
     assert hass.services.has_service(DOMAIN, SERVICE_WEEKLY_REVIEW)
     assert (await _call(hass))["transcript_count"] == 0
     assert not any(
-        call.args[:2] == (DOMAIN, SERVICE_WEEKLY_REVIEW) for call in reg_spy.call_args_list
+        ev.data.get("domain") == DOMAIN and ev.data.get("service") == SERVICE_WEEKLY_REVIEW
+        for ev in reg_events
     )
 
 
