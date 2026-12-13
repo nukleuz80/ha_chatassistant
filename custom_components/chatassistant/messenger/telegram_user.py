@@ -1053,6 +1053,7 @@ class TelegramUserModule(MessengerModule):
         entity = await self._entity(chat_id)
         tg_poll = types.Poll(
             id=0,
+            hash=0,
             question=types.TextWithEntities(text=question, entities=[]),
             answers=[
                 types.PollAnswer(

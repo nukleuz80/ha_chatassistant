@@ -1168,7 +1168,7 @@ class WahaWhatsAppModule(MessengerModule):
                 },
             },
         )
-        msg_id = str((result or {}).get("id") or f"poll_{int(time.time() * 1000)}")
+        msg_id = str((result or {}).get("id") or f"poll_{int(time() * 1000)}")
         poll = poll_dict(
             poll_id=msg_id,
             question=question,
@@ -1180,7 +1180,7 @@ class WahaWhatsAppModule(MessengerModule):
             chat_id=chat_id,
             id=msg_id,
             text=question,
-            ts=_iso(time.time()),
+            ts=_iso(time()),
             out=True,
             poll=poll,
         ).to_dict()

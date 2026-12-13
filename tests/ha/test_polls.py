@@ -175,6 +175,7 @@ async def test_polls_telegram_normalize_create_and_vote(
 
     tg_poll = tl_types.Poll(
         id=777,
+        hash=0,
         question=tl_types.TextWithEntities(text="Kaffee oder Tee?", entities=[]),
         answers=[
             tl_types.PollAnswer(
@@ -267,7 +268,7 @@ async def test_polls_matrix_unencrypted_and_encrypted_blocked(
         {"homeserver": "https://matrix.example.org", "access_token": "t", "user_id": "@alice:example.org"},
     )
     mx.status = STATUS_CONNECTED
-    open_room = mx._room("!open:example.org")
+    mx._room("!open:example.org")
     enc_room = mx._room("!enc:example.org")
     enc_room.encrypted = True
 
@@ -284,7 +285,7 @@ async def test_polls_matrix_unencrypted_and_encrypted_blocked(
             }
         },
     }
-    norm = mx._message("!open:example.org", ev, open_room, "tok").to_dict()
+    norm = mx._message(ev, "!open:example.org").to_dict()
     assert norm["poll"]["question"] == "Farbe?"
     assert [o["text"] for o in norm["poll"]["options"]] == ["Rot", "Blau"]
 
