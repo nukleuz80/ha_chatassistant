@@ -358,3 +358,58 @@ async def test_search_all_permissions_and_private_owner_filtering(
     admin_res = await admin.receive_json()
     assert admin_res["success"] is True
     assert [m["message_id"] for m in admin_res["result"]["messages"]] == ["pub_1"]
+
+
+@pytest.mark.asyncio
+async def test_search_all_deep_archive_paging_over_100_hits(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """Paging with before reaches >100 archive hits cleanly across 3 pages."""
+    assert await async_setup_component(hass, "websocket_api", {})
+    hub = MessengerHub(hass)
+    hub.archive.configure(True, 30)
+
+    base_ts = 1_700_000_000
+    messages = [
+        {
+            "module": "whatsapp",
+            "chat_id": "123@c.us",
+            "id": f"arch_{i:03d}",
+            "text": f"Archivtest Eintrag {i}",
+            "ts": base_ts + i,
+            "sender": "Alex",
+            "out": False,
+        }
+        for i in range(120)
+    ]
+    await hub.archive.async_record_many(messages, chat_name="Archiv")
+
+    _attach_hub(hass, hub)
+    async_setup_messenger_websocket(hass)
+    client = await hass_ws_client(hass)
+
+    collected: list[str] = []
+    before: str | None = None
+    for page_idx in range(3):
+        payload: dict[str, Any] = {
+            "id": page_idx + 1,
+            "type": "chatassistant/messenger/search_all",
+            "query": "Archivtest",
+            "limit": 40,
+        }
+        if before is not None:
+            payload["before"] = before
+        await client.send_json(payload)
+        res = await client.receive_json()
+        assert res["success"] is True
+        result = res["result"]
+        assert len(result["messages"]) == 40
+        collected.extend(m["message_id"] for m in result["messages"])
+        if page_idx < 2:
+            assert result["has_more"] is True
+            assert result["next_before"] is not None
+            before = result["next_before"]
+        else:
+            assert result["has_more"] is False
+
+    assert collected == [f"arch_{i:03d}" for i in range(119, -1, -1)]

@@ -925,6 +925,9 @@ async def ws_search_all(
         dict.fromkeys(str(m) for m in (msg.get("modules") or []) if m)
     )
     before_cursor = _parse_search_before(msg.get("before"))
+    before_ts: float | None = (
+        before_cursor[0] if isinstance(before_cursor, tuple) else before_cursor
+    )
     # Fetch enough items per source to cover filtering and paging cleanly
     fetch_limit = min(200, max(limit * 3, 60))
 
@@ -947,7 +950,7 @@ async def ws_search_all(
         mod_name: str, module: MessengerModule
     ) -> list[dict[str, Any]]:
         return await asyncio.wait_for(
-            module.async_search_all(query, fetch_limit),
+            module.async_search_all(query, fetch_limit, before=before_ts),
             timeout=SEARCH_ALL_MODULE_TIMEOUT,
         )
 
@@ -958,6 +961,7 @@ async def ws_search_all(
         query,
         modules=requested_modules or None,
         limit=fetch_limit,
+        before=before_ts,
     )
     results = await asyncio.gather(*tasks, archive_coro, return_exceptions=True)
 

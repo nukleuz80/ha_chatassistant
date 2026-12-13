@@ -554,6 +554,7 @@ class MessageArchive:
         chat_id: str | None,
         limit: int,
         modules: list[str] | None = None,
+        before: float | None = None,
     ) -> list[dict[str, Any]]:
         if not self._path.exists():
             return []
@@ -575,6 +576,9 @@ class MessageArchive:
         if chat_id:
             clauses.append("chat_id = ?")
             params.append(str(chat_id))
+        if before is not None:
+            clauses.append("ts <= ?")
+            params.append(int(before))
         params.append(limit)
         sql = f"SELECT * FROM messages WHERE {' AND '.join(clauses)} ORDER BY ts DESC, pk DESC LIMIT ?"
         with self._lock, self._connect() as conn:
@@ -589,10 +593,11 @@ class MessageArchive:
         modules: list[str] | None = None,
         chat_id: str | None = None,
         limit: int = 50,
+        before: float | None = None,
     ) -> list[dict[str, Any]]:
         """Case-insensitive search across one chat or the entire SQLite archive."""
         return await self._hass.async_add_executor_job(
-            self._search_sync, query, module, chat_id, limit, modules
+            self._search_sync, query, module, chat_id, limit, modules, before
         )
 
     def _list_chats_sync(self, module: str | None, limit: int) -> list[dict[str, Any]]:
