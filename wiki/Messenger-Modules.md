@@ -39,6 +39,10 @@ ChatAssistant brings five full messenger clients as **dedicated tabs** inside th
 3. Under **ChatAssistant → Configure → 🟢 Messenger: WhatsApp**, enable the module and enter `http://local-waha:3000` and the same API key.
 4. A **QR code** appears in the **WhatsApp** tab — scan it from *WhatsApp → Settings → Linked devices → Link a device*.
 
+### WAHA Engines (Recommendation)
+
+The `addon/waha` app defaults to the **GOWS** engine (`WHATSAPP_DEFAULT_ENGINE=GOWS`, no Chromium required). For Home Assistant (1–2 household sessions, often on Raspberry Pi / ARM64), **GOWS** is the recommended default: low footprint (~200 MB RAM, ~0.1 CPU instead of ~400+ MB with Chromium) while supporting all core ChatAssistant operations. **WEBJS** (Chromium-based) is only recommended as an x86_64 fallback if an upstream protocol change temporarily affects socket engines, and **NOWEB** as a browserless Node.js fallback. Using a secondary phone number is safest; see [`docs/MESSENGER_FEATURES.md`](https://github.com/nukleuz80/ha_chatassistant/blob/main/docs/MESSENGER_FEATURES.md#waha-engines-empfehlung) for the full comparison and test plan.
+
 ---
 
 ## Setting up Signal
