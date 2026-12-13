@@ -458,6 +458,8 @@ def starter_config(
                 "chatassistant_phone_event", action="fritz_unreachable"
             ),
             _event_trigger("chatassistant_phone_event", action="fritz_recovered"),
+            _event_trigger("chatassistant_phone_event", action="ami_unreachable"),
+            _event_trigger("chatassistant_phone_event", action="ami_recovered"),
         ]
     elif starter_id == "ai_summary":
         triggers = [_event_trigger("chatassistant_ai_summary_ready")]
