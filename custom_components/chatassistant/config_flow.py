@@ -460,9 +460,17 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
         self._camera_id: str | None = None
         self._xplora_entry_id: str | None = None
 
+    def _runtime_data(self) -> Any:
+        return getattr(self.config_entry, "runtime_data", None)
+
     def _phonebook_status(self) -> str:
         """Phone book line for the landline form (v2.33.0)."""
-        manager = self.hass.data.get(DOMAIN, {}).get("session_manager")
+        runtime_data = self._runtime_data()
+        manager = (
+            runtime_data.session_manager
+            if runtime_data is not None
+            else self.hass.data.get(DOMAIN, {}).get("session_manager")
+        )
         if manager is None or not manager.phone.phonebook.enabled:
             return "—"
         status = manager.phone.phonebook.status()
@@ -891,7 +899,12 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                 self._doorbell_profile = None
                 return self._save({CONF_DOORBELL_PROFILES: profiles})
 
-        manager = self.hass.data.get(DOMAIN, {}).get("session_manager")
+        runtime_data = self._runtime_data()
+        manager = (
+            runtime_data.session_manager
+            if runtime_data is not None
+            else self.hass.data.get(DOMAIN, {}).get("session_manager")
+        )
         station_options = (
             [
                 {
@@ -1495,10 +1508,19 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
         current = {**self.config_entry.data, **self.config_entry.options}
         if user_input is not None:
             if user_input.get(CONF_CALL_LOG_CLEAR):
-                manager = self.hass.data.get(DOMAIN, {}).get("session_manager")
+                runtime_data = self._runtime_data()
+                manager = (
+                    runtime_data.session_manager
+                    if runtime_data is not None
+                    else self.hass.data.get(DOMAIN, {}).get("session_manager")
+                )
                 if manager is not None:
                     await manager.call_log.async_clear()
-                hub = self.hass.data.get(DOMAIN, {}).get("messenger_hub")
+                hub = (
+                    runtime_data.messenger_hub
+                    if runtime_data is not None
+                    else self.hass.data.get(DOMAIN, {}).get("messenger_hub")
+                )
                 if hub is not None:
                     await hub.stats.async_clear()
             return self._save(
@@ -1559,7 +1581,12 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
         """GDPR privacy & retention controls (v2.35.3)."""
         current = {**self.config_entry.data, **self.config_entry.options}
         if user_input is not None:
-            manager = self.hass.data.get(DOMAIN, {}).get("session_manager")
+            runtime_data = self._runtime_data()
+            manager = (
+                runtime_data.session_manager
+                if runtime_data is not None
+                else self.hass.data.get(DOMAIN, {}).get("session_manager")
+            )
             if manager is not None:
                 if user_input.get("clear_snapshots_now"):
                     await manager.async_clear_snapshots()

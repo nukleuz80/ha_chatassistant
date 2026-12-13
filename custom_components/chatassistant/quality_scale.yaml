@@ -91,8 +91,9 @@ rules:
   runtime-data:
     status: todo
     comment: >-
-      Derzeit wird noch hass.data[DOMAIN] in 17 Modulen verwendet statt
-      entry.runtime_data mit typisiertem ConfigEntry.
+      Teil 6a erledigt (ChatAssistantRuntimeData auf entry.runtime_data für
+      Plattformen, Diagnostics und OptionsFlow); Teil 6b stellt noch Dienste,
+      WebSocket, Views und interne Manager-Referenzen um.
   test-before-configure:
     status: done
     comment: >-

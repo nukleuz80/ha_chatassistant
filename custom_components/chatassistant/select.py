@@ -4,23 +4,23 @@ from __future__ import annotations
 from typing import Any
 
 from homeassistant.components.select import SelectEntity
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, PRESENCE_MODES, SIGNAL_PRESENCE_UPDATED
+from .runtime_data import ChatAssistantConfigEntry
 from .session_manager import SessionManager
 
 
 async def async_setup_entry(
     hass: HomeAssistant,
-    entry: ConfigEntry,
+    entry: ChatAssistantConfigEntry,
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     """Set up ChatAssistant select entities."""
-    manager: SessionManager = hass.data[DOMAIN]["session_manager"]
+    manager: SessionManager = entry.runtime_data.session_manager
     async_add_entities([ChatAssistantHubPresenceSelect(manager, entry.entry_id)])
 
 

@@ -36,6 +36,7 @@ from .const import (
 from .dashboard_setup import async_sync_panel
 from .doorbell import migrate_legacy_doorbell
 from .messenger import MessengerHub
+from .runtime_data import ChatAssistantConfigEntry, ChatAssistantRuntimeData
 from .scheduled import ScheduledMessages
 from .services import async_setup_services
 from .session_manager import SessionManager
@@ -136,7 +137,7 @@ async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> bool:
     """Set up ChatAssistant from a config entry."""
     _ensure_data(hass)
 
@@ -196,6 +197,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     except (HomeAssistantError, OSError, TimeoutError) as err:
         _LOGGER.warning("Messenger startup degraded; integration stays loaded: %s", err)
 
+    entry.runtime_data = ChatAssistantRuntimeData(
+        session_manager=manager,
+        stt_bridge=hass.data[DOMAIN]["stt_bridge"],
+        messenger_hub=hub,
+        scheduled=hass.data[DOMAIN]["scheduled"],
+        transcriber=transcriber,
+        card_url=hass.data[DOMAIN].get("card_url", ""),
+    )
+
     # Forward entry setups to platforms
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # Own sidebar page with the card, if chosen (v2.54.0)
@@ -219,24 +229,27 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     review = WeeklyReview(hass, entry, manager.transcript_index)
     review.async_start()
+    entry.runtime_data.weekly_review = review
     hass.data[DOMAIN]["weekly_review"] = review
     websocket_xplora.async_track_xplora_messages(hass, entry)
     return True
 
 
-async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
+async def async_reload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> None:
     """Reload ChatAssistant entry when options change."""
     await hass.config_entries.async_reload(entry.entry_id)
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_unload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> bool:
     """Unload ChatAssistant config entry."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
-        hass.data[DOMAIN].pop("weekly_review").async_stop()
-        hass.data[DOMAIN]["transcriber"].async_stop()
-        hass.data[DOMAIN]["scheduled"].async_stop()
-        await hass.data[DOMAIN]["messenger_hub"].async_stop()
-        await hass.data[DOMAIN]["session_manager"].async_unload()
+        hass.data[DOMAIN].pop("weekly_review", None)
+        if entry.runtime_data.weekly_review is not None:
+            entry.runtime_data.weekly_review.async_stop()
+        entry.runtime_data.transcriber.async_stop()
+        entry.runtime_data.scheduled.async_stop()
+        await entry.runtime_data.messenger_hub.async_stop()
+        await entry.runtime_data.session_manager.async_unload()
         await async_sync_panel(hass, False, "")
     return unload_ok

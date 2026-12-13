@@ -5,12 +5,12 @@ import re
 from typing import Any
 
 from homeassistant.components.diagnostics import async_redact_data
-from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_API_KEY, CONF_PASSWORD, CONF_TOKEN, CONF_URL
 from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN
 from .privacy import redact_sensitive_text, url_provider
+from .runtime_data import ChatAssistantConfigEntry
 
 TO_REDACT = {
     CONF_API_KEY,
@@ -93,12 +93,21 @@ def _error_category(err: Any) -> str | None:
 
 
 async def async_get_config_entry_diagnostics(
-    hass: HomeAssistant, entry: ConfigEntry
+    hass: HomeAssistant, entry: ChatAssistantConfigEntry
 ) -> dict[str, Any]:
     """Return privacy-safe diagnostics for a ChatAssistant config entry."""
-    data = hass.data.get(DOMAIN, {})
-    manager = data.get("session_manager")
-    hub = data.get("messenger_hub")
+    runtime_data = getattr(entry, "runtime_data", None)
+    data = hass.data.get(DOMAIN, {}) if runtime_data is None else None
+    manager = (
+        runtime_data.session_manager
+        if runtime_data is not None
+        else data.get("session_manager")  # type: ignore[union-attr]
+    )
+    hub = (
+        runtime_data.messenger_hub
+        if runtime_data is not None
+        else data.get("messenger_hub")  # type: ignore[union-attr]
+    )
 
     stations = getattr(manager, "_stations", {}) or {}
     friends_store = getattr(manager, "friends", None)
