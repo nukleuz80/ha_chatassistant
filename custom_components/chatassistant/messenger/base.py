@@ -656,9 +656,11 @@ class MessengerModule(ABC):
         raise MessengerError(f"{self.name} cannot search")
 
     async def async_search_all(
-        self, query: str, limit: int
+        self, query: str, limit: int, before: float | None = None
     ) -> list[dict[str, Any]]:
         """Search across recent chats of this module, newest first."""
+        from ..archive import message_timestamp
+
         chats = await self.async_list_chats(SEARCH_ALL_CHAT_SCAN)
         sem = asyncio.Semaphore(4)
 
@@ -675,6 +677,8 @@ class MessengerModule(ABC):
                     return []
             enriched: list[dict[str, Any]] = []
             for msg in hits:
+                if before is not None and message_timestamp(msg.get("ts")) > before:
+                    continue
                 item = dict(msg)
                 item.setdefault("chat_name", cname)
                 if owner is not None:

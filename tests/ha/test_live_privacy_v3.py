@@ -47,10 +47,14 @@ def test_privacy_default_constants() -> None:
 
 
 async def test_snapshot_and_transcript_ttl_pruning_and_clear(
-    hass: HomeAssistant, hass_ws_client: Any, hass_admin_user: Any
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    monkeypatch: Any,
 ) -> None:
     """Expired snapshots (>14d) and transcripts (>30d) are pruned automatically."""
     entry = await _setup(hass, snapshot_retention_days=14, transcript_retention_days=30)
+    await hass.async_block_till_done(wait_background_tasks=True)
     manager = hass.data[DOMAIN]["session_manager"]
     sdir = snapshot_dir(hass)
     tdir = transcript_dir(hass)
@@ -62,7 +66,9 @@ async def test_snapshot_and_transcript_ttl_pruning_and_clear(
             if leftover.is_file():
                 leftover.unlink()
 
-    now = time.time()
+    fixed_now = 1_760_000_000.0
+    monkeypatch.setattr(time, "time", lambda: fixed_now)
+    now = fixed_now
     old_snap = sdir / "snap_100_aaaaaaaaaaaaaaaa.jpg"
     new_snap = sdir / "snap_200_bbbbbbbbbbbbbbbb.jpg"
     old_snap.write_bytes(b"old")
