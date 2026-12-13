@@ -1,0 +1,73 @@
+configuration:
+  sip_provider:
+    name: SIP provider (line 1)
+    description: Profile for the primary phone line (FRITZ!Box or SIP provider).
+  fritzbox_host:
+    name: FRITZ!Box host
+    description: IP or hostname of the FRITZ!Box.
+  sip_username:
+    name: Username (line 1)
+    description: SIP username or phone number.
+  sip_auth_user:
+    name: Auth username (line 1)
+    description: Optional separate authentication username.
+  sip_password:
+    name: SIP password (line 1)
+    description: Password of the telephony device or SIP account.
+  sip_registrar:
+    name: SIP registrar (line 1)
+    description: Optional registrar for custom providers.
+  sip_domain:
+    name: SIP domain (line 1)
+    description: Optional SIP domain for custom providers.
+  sip_port:
+    name: SIP port (line 1)
+    description: Target SIP registrar port (default 5060).
+  sip_transport:
+    name: SIP transport (line 1)
+    description: Transport protocol (UDP or TCP).
+  outbound_proxy:
+    name: Outbound proxy (line 1)
+    description: Optional outbound proxy.
+  sip2_provider:
+    name: SIP provider (line 2)
+    description: Optional second line or disabled.
+  sip2_username:
+    name: Username (line 2)
+    description: SIP username for line 2.
+  sip2_auth_user:
+    name: Auth username (line 2)
+    description: Optional auth username for line 2.
+  sip2_password:
+    name: SIP password (line 2)
+    description: Password for line 2.
+  sip2_registrar:
+    name: SIP registrar (line 2)
+    description: Registrar for line 2.
+  sip2_domain:
+    name: SIP domain (line 2)
+    description: SIP domain for line 2.
+  sip2_port:
+    name: SIP port (line 2)
+    description: Target port for line 2 (default 5060).
+  sip2_transport:
+    name: SIP transport (line 2)
+    description: Transport protocol for line 2 (UDP or TCP).
+  sip2_outbound_proxy:
+    name: Outbound proxy (line 2)
+    description: Optional outbound proxy for line 2.
+  stun_server:
+    name: STUN server
+    description: Optional STUN server for NAT traversal.
+  external_ip:
+    name: External IP
+    description: Optional public IP for SDP/RTP.
+  secret:
+    name: AMI/SIP secret
+    description: Shared secret between the Telefon app and ChatAssistant.
+  listen_lan:
+    name: Listen on LAN
+    description: Expose Asterisk interface to LAN devices (default off = localhost only).
+  debug:
+    name: Debug logging
+    description: Enable verbose Asterisk/PJSIP diagnostics.

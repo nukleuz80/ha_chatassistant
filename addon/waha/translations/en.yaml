@@ -1,0 +1,9 @@
+configuration:
+  api_key:
+    name: API key
+    description: Optional key to protect the WAHA API.
+  log_level:
+    name: Log level
+    description: Verbosity of WAHA logs.
+network:
+  3000/tcp: WAHA API and dashboard (expose only if needed)
