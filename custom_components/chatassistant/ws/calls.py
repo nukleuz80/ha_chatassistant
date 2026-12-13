@@ -1,0 +1,1046 @@
+"""ChatAssistant WebSocket handlers: calls."""
+from __future__ import annotations
+
+import base64
+import binascii
+from collections.abc import Callable
+import json
+import re
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
+from homeassistant.components import websocket_api
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError, Unauthorized
+from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.recorder import DATA_INSTANCE, session_scope
+
+from ..addresses import async_my_addresses
+from ..call_media import CALL_MEDIA_KINDS, MEDIA_ID_RE, find_media
+from ..const import (
+    CAMERA_STREAM_NAME_PATTERN,
+    DOMAIN,
+    MODE_AUDIO,
+    MODE_VIDEO,
+    REMOTE_STATION_PREFIX,
+    SNAPSHOT_MAX_BYTES,
+)
+from ..doorbell import EVENT_DOORBELL, DoorbellProfile
+from ..session_manager import SessionManager
+from ..snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_url
+from ..versioning import clean_chat_meta, clean_version, own_version_info
+from .common import _get_manager, _require_station, _WsHandler
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/register",
+        vol.Required("station_id"): vol.All(str, vol.Length(min=1, max=64)),
+        vol.Required("name"): vol.All(str, vol.Length(max=200)),
+        vol.Optional("dnd", default=False): cv.boolean,
+        vol.Optional("resume", default=False): cv.boolean,
+        vol.Optional("public_key"): dict,
+        vol.Optional("version"): vol.All(str, vol.Length(max=40)),
+        vol.Optional("protocol"): vol.All(int, vol.Range(min=1, max=9999)),
+    }
+)
+@websocket_api.async_response
+async def ws_register_station(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Register a client station with ChatAssistant."""
+    manager = _get_manager(hass)
+    station_id = msg["station_id"]
+    name = msg["name"].strip()[:64] or station_id
+    existing = manager.get_station(station_id)
+    if (
+        station_id == "all"
+        or station_id.startswith(REMOTE_STATION_PREFIX)
+        or (existing is not None and existing.is_remote)
+    ):
+        # Reserved for ring-all and the paired remote Home Assistant
+        connection.send_error(msg["id"], "invalid_station", "Reserved station id")
+        return
+
+    user = connection.user
+    public_key = msg.get("public_key")
+    if public_key is not None and (
+        public_key.get("kty") != "EC"
+        or public_key.get("crv") != "P-256"
+        or not isinstance(public_key.get("x"), str)
+        or not isinstance(public_key.get("y"), str)
+        or len(public_key.get("x", "")) != 43
+        or len(public_key.get("y", "")) != 43
+        or not public_key["x"].replace("-", "").replace("_", "").isalnum()
+        or not public_key["y"].replace("-", "").replace("_", "").isalnum()
+    ):
+        connection.send_error(
+            msg["id"], "invalid_public_key", "Invalid station encryption key"
+        )
+        return
+    manager.register_station(
+        station_id,
+        name,
+        connection,
+        dnd=msg["dnd"],
+        user_name=user.name if user is not None else None,
+        user_id=user.id if user is not None else None,
+        public_key={
+            "kty": "EC",
+            "crv": "P-256",
+            "x": public_key["x"],
+            "y": public_key["y"],
+        }
+        if public_key is not None
+        else None,
+        resume=bool(msg.get("resume", False)),
+        version=clean_version(msg.get("version")),
+        protocol=msg.get("protocol"),
+    )
+
+    @callback
+    def on_disconnect() -> None:
+        manager.unregister_station(station_id, connection)
+
+    # Callbacks in connection.subscriptions run when the connection closes
+    connection.subscriptions[msg["id"]] = on_disconnect
+    connection.send_result(
+        msg["id"],
+        {
+            "success": True,
+            "station_id": station_id,
+            "my_label": manager.get_station(station_id).label,
+            "stations": manager.list_stations(user.id if user is not None else None),
+            "my_nabu_url": manager.get_my_nabu_url()
+            if (user is not None and user.is_admin)
+            else "",
+            "remote_enabled": manager.remote_enabled,
+            "remote_name": manager.remote_name,
+            "remote_provider": manager.remote_provider,
+            "ice_servers": manager.get_ice_servers(connection.user.id),
+            # The card compares itself with the integration (v2.49.0)
+            "integration": own_version_info(manager.version),
+            "room_id": manager.room_id,
+            "room_name": manager.room_name,
+            "hub_presence": manager.presence.hub(),
+            "hub_presence_until": manager.presence.hub_until_ts(),
+            "auto_snapshot_on_call": manager.auto_snapshot_on_call,
+            "ice_privacy_mode": manager.ice_privacy_mode,
+            "anonymize_notifications": manager.anonymize_notifications,
+            "messenger_send_read_receipts": manager.messenger_send_read_receipts,
+            "mutes": manager.user_mutes.list_for(user.id if user is not None else None),
+        },
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/rename",
+        vol.Required("station_id"): cv.string,
+        vol.Required("name"): vol.All(str, vol.Length(max=200)),
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_rename_station(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Rename a station without registering it again (keeps its events)."""
+    name = msg["name"].strip()[:64]
+    if not name:
+        connection.send_error(msg["id"], "invalid_name", "Name must not be empty")
+        return
+    success = _get_manager(hass).rename_station(msg["station_id"], name)
+    connection.send_result(msg["id"], {"success": success, "name": name})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/subscribe_events",
+        vol.Required("station_id"): str,
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_subscribe_events(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Subscribe a station to real-time events (calls, chat, signaling)."""
+    manager = _get_manager(hass)
+    station_id = msg["station_id"]
+    sub_id = msg["id"]
+    manager.set_station_subscription(station_id, sub_id)
+
+    @callback
+    def on_unsubscribe() -> None:
+        """The card went away (view left, dashboard closed): station offline."""
+        station = manager.get_station(station_id)
+        if station is not None and station.subscription_id == sub_id:
+            manager.unregister_station(station_id, connection)
+
+    connection.subscriptions[sub_id] = on_unsubscribe
+    connection.send_result(sub_id)
+    for doorbell in manager.doorbell_payloads(station_id):
+        manager.send_to_station(station_id, doorbell)
+
+
+def _camera_profiles(
+    manager: SessionManager, connection: websocket_api.ActiveConnection, station_id: str
+) -> list[DoorbellProfile]:
+    can_read = connection.user.permissions.check_entity
+    return [
+        profile
+        for profile in manager.doorbells.profiles
+        if profile.enabled
+        and (not profile.target_stations or station_id in profile.target_stations)
+        and can_read(profile.camera_entity, POLICY_READ)
+    ]
+
+
+def _camera_stream_name(stream: str) -> str:
+    # Older doorbell profiles can contain URLs. Only local stream names belong
+    # in the camera inventory, which is also available to non-admin users.
+    return stream if re.fullmatch(CAMERA_STREAM_NAME_PATTERN, stream) else ""
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "chatassistant/cameras", vol.Required("station_id"): str}
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_cameras(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """List cameras available to the authenticated station."""
+    manager = _get_manager(hass)
+    can_access = connection.user.permissions.check_entity
+    cameras = [
+        {
+            "id": profile.id,
+            "kind": "doorbell",
+            "name": profile.name,
+            "camera_entity": profile.camera_entity,
+            "image_entity": profile.image_entity
+            if profile.image_entity and can_access(profile.image_entity, POLICY_READ)
+            else "",
+            "stream": _camera_stream_name(profile.stream),
+            "has_unlock": bool(profile.unlock_script)
+            and can_access(profile.unlock_script, POLICY_CONTROL),
+        }
+        for profile in _camera_profiles(manager, connection, msg["station_id"])
+    ]
+    for camera in manager.cameras:
+        entity_id = camera["camera_entity"]
+        if not can_access(entity_id, POLICY_READ):
+            continue
+        state = hass.states.get(entity_id)
+        cameras.append(
+            {
+                "id": camera["id"],
+                "kind": "camera",
+                "name": camera.get("name") or (state.name if state else entity_id),
+                "camera_entity": entity_id,
+                "image_entity": "",
+                "stream": _camera_stream_name(camera.get("stream", "")),
+                "has_unlock": False,
+            }
+        )
+    connection.send_result(msg["id"], {"cameras": cameras})
+
+
+def _camera_profile_command(command: str) -> Callable[[_WsHandler], _WsHandler]:
+    return websocket_api.websocket_command(
+        {
+            vol.Required("type"): command,
+            vol.Required("station_id"): str,
+            vol.Required("profile_id"): str,
+        }
+    )
+
+
+def _get_camera_profile(
+    manager: SessionManager,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> DoorbellProfile | None:
+    for profile in _camera_profiles(manager, connection, msg["station_id"]):
+        if profile.id == msg["profile_id"]:
+            return profile
+    connection.send_error(msg["id"], "not_found", "Camera profile not available")
+    return None
+
+
+@_camera_profile_command("chatassistant/camera_prepare")
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_camera_prepare(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Prepare a doorbell live stream without simulating a ring."""
+    manager = _get_manager(hass)
+    if (profile := _get_camera_profile(manager, connection, msg)) is None:
+        return
+    prepare_entity = profile.prepare_script or profile.camera_entity
+    if not connection.user.permissions.check_entity(prepare_entity, POLICY_CONTROL):
+        raise Unauthorized
+    prepared = await manager.doorbells.async_prepare_camera(
+        profile, context=connection.context(msg)
+    )
+    connection.send_result(msg["id"], {"prepared": prepared})
+
+
+@_camera_profile_command("chatassistant/camera_unlock")
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_camera_unlock(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Call the configured unlock script with the same HA user as the dock."""
+    if (profile := _get_camera_profile(_get_manager(hass), connection, msg)) is None:
+        return
+    if not profile.unlock_script or not connection.user.permissions.check_entity(
+        profile.unlock_script, POLICY_CONTROL
+    ):
+        connection.send_error(msg["id"], "unauthorized", "Unlock unavailable")
+        return
+    try:
+        await hass.services.async_call(
+            "script",
+            "turn_on",
+            {"entity_id": profile.unlock_script},
+            blocking=True,
+            context=connection.context(msg),
+        )
+    except HomeAssistantError:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="camera_unlock_failed"
+        ) from None
+    connection.send_result(msg["id"])
+
+
+def _camera_history(hass: HomeAssistant, profile_id: str) -> list[dict[str, Any]]:
+    """Read the most recent logbook events for the profile from Recorder."""
+    # Recorder is optional and its SQL dependencies are loaded on demand.
+    from sqlalchemy import JSON, cast, select, type_coerce
+
+    from homeassistant.components.recorder.db_schema import (
+        EventData,
+        Events,
+        EventTypes,
+    )
+
+    with session_scope(hass=hass, read_only=True) as session:
+        # PostgreSQL requires an explicit cast from the Recorder's text column.
+        data = (
+            cast(EventData.shared_data, JSON)
+            if session.get_bind().dialect.name == "postgresql"
+            else type_coerce(EventData.shared_data, JSON)
+        )
+        query = (
+            select(Events.time_fired_ts, EventData.shared_data)
+            .join(EventData, Events.data_id == EventData.data_id)
+            .join(EventTypes, Events.event_type_id == EventTypes.event_type_id)
+            .where(
+                EventTypes.event_type == EVENT_DOORBELL,
+                data["profile_id"].as_string() == profile_id,
+                data["action"].as_string().in_(("ring", "test_ring", "push")),
+            )
+            .order_by(Events.time_fired_ts.desc(), Events.event_id.desc())
+            .limit(10)
+        )
+        events = []
+        for timestamp, raw in session.execute(query):
+            event = json.loads(raw)
+            row = {"timestamp": timestamp, "action": event["action"]}
+            if event["action"] == "push":
+                result = event.get("result")
+                row["result"] = (
+                    result if result in ("sent", "failed", "missing") else None
+                )
+                row["test"] = bool(event.get("test"))
+            else:
+                stations = event.get("stations")
+                row["stations"] = stations if isinstance(stations, int) else 0
+            events.append(row)
+        return events
+
+
+@_camera_profile_command("chatassistant/camera_history")
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_camera_history(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Read ring, test ring and push outcomes without notification details."""
+    if (profile := _get_camera_profile(_get_manager(hass), connection, msg)) is None:
+        return
+    recorder = hass.data.get(DATA_INSTANCE)
+    events = []
+    if recorder and await recorder.async_db_ready:
+        events = await recorder.async_add_executor_job(
+            _camera_history, hass, profile.id
+        )
+    connection.send_result(msg["id"], {"events": events})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/call_offer",
+        vol.Required("caller_id"): str,
+        vol.Required("target_id"): str,
+        vol.Required("sdp"): dict,
+        vol.Optional("call_mode", default=MODE_VIDEO): vol.In([MODE_VIDEO, MODE_AUDIO]),
+    }
+)
+@websocket_api.async_response
+@_require_station("caller_id")
+async def ws_call_offer(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Dispatch a call offer to a target station (local or remote)."""
+    manager = _get_manager(hass)
+    success, result = manager.initiate_call_offer(
+        caller_id=msg["caller_id"],
+        callee_id=msg["target_id"],
+        call_mode=msg["call_mode"],
+        sdp=msg["sdp"],
+    )
+
+    if not success:
+        connection.send_error(msg["id"], "call_failed", result)
+        return
+
+    connection.send_result(msg["id"], {"status": "ringing", "session_id": result})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/call_answer",
+        vol.Required("callee_id"): str,
+        vol.Required("target_id"): str,
+        vol.Required("sdp"): dict,
+        vol.Optional("accepted_mode", default=MODE_VIDEO): vol.In([MODE_VIDEO, MODE_AUDIO]),
+    }
+)
+@websocket_api.async_response
+@_require_station("callee_id")
+async def ws_call_answer(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Accept an incoming call with SDP answer."""
+    manager = _get_manager(hass)
+    success = manager.accept_call(
+        callee_id=msg["callee_id"],
+        caller_id=msg["target_id"],
+        accepted_mode=msg["accepted_mode"],
+        sdp=msg["sdp"],
+    )
+
+    if not success:
+        connection.send_error(
+            msg["id"], "caller_disconnected", "Caller is no longer available"
+        )
+        return
+
+    connection.send_result(msg["id"], {"status": "connected"})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/call_reject",
+        vol.Required("callee_id"): str,
+        vol.Required("target_id"): str,
+        vol.Optional("reason", default="declined"): str,
+    }
+)
+@websocket_api.async_response
+@_require_station("callee_id")
+async def ws_call_reject(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Reject an incoming call offer."""
+    manager = _get_manager(hass)
+    manager.reject_call(
+        callee_id=msg["callee_id"],
+        caller_id=msg["target_id"],
+        reason=msg["reason"],
+    )
+    connection.send_result(msg["id"], {"status": "rejected"})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/ice_candidate",
+        vol.Required("sender_id"): str,
+        vol.Required("target_id"): str,
+        vol.Required("candidate"): dict,
+    }
+)
+@websocket_api.async_response
+@_require_station("sender_id")
+async def ws_ice_candidate(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Forward an ICE candidate between peers (local or remote)."""
+    manager = _get_manager(hass)
+    manager.forward_ice_candidate(
+        sender_id=msg["sender_id"],
+        target_id=msg["target_id"],
+        candidate=msg["candidate"],
+    )
+    connection.send_result(msg["id"], {"success": True})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/renegotiate",
+        vol.Required("sender_id"): str,
+        vol.Required("target_id"): str,
+        vol.Required("sdp"): dict,
+    }
+)
+@websocket_api.async_response
+@_require_station("sender_id")
+async def ws_renegotiate(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Pass an ICE-restart offer/answer to the call partner (v2.59.0)."""
+    manager = _get_manager(hass)
+    ok = manager.forward_renegotiate(
+        sender_id=msg["sender_id"],
+        target_id=msg["target_id"],
+        sdp=msg["sdp"],
+    )
+    connection.send_result(msg["id"], {"success": ok})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/call_end",
+        vol.Required("sender_id"): str,
+        vol.Required("target_id"): str,
+    }
+)
+@websocket_api.async_response
+@_require_station("sender_id")
+async def ws_call_end(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Terminate an active call session."""
+    manager = _get_manager(hass)
+    manager.end_call(msg["sender_id"], reason="hangup")
+    connection.send_result(msg["id"], {"status": "ended"})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "chatassistant/ice_servers"})
+@callback
+def ws_ice_servers(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Fresh STUN/TURN list; relay credentials expire (v2.34.1)."""
+    user_id = connection.user.id if connection.user else None
+    connection.send_result(msg["id"], {"ice_servers": _get_manager(hass).get_ice_servers(user_id)})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/chat_keys",
+        vol.Required("sender_id"): str,
+        vol.Required("target_id"): str,
+    }
+)
+@websocket_api.async_response
+@_require_station("sender_id")
+async def ws_chat_keys(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return public recipient keys for an authorized direct chat."""
+    keys = await _get_manager(hass).async_direct_chat_keys(
+        msg["sender_id"], msg["target_id"]
+    )
+    if not keys:
+        connection.send_error(
+            msg["id"],
+            "chat_target_unavailable",
+            "The chat partner has no available encryption key",
+        )
+        return
+    own_keys = _get_manager(hass).own_chat_keys(msg["sender_id"])
+    connection.send_result(msg["id"], {"keys": keys, "own_keys": own_keys})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/direct_chat_history",
+        vol.Required("station_id"): str,
+        vol.Required("thread_id"): vol.All(str, vol.Length(min=1, max=128)),
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_direct_chat_history(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Return HA-stored direct chat history and E2EE status for one thread."""
+    manager = _get_manager(hass)
+    owner_key = manager.owner_key_for_station(msg["station_id"])
+    thread = await manager.direct_chats.async_get_thread(owner_key, msg["thread_id"])
+    connection.send_result(
+        msg["id"],
+        {
+            "enabled": manager.direct_chat_history,
+            "e2ee_enabled": thread["e2ee_enabled"],
+            "e2ee_default": manager.direct_chat_e2ee_default,
+            "pin": thread["pin"] if manager.direct_chat_history else None,
+            "messages": thread["messages"] if manager.direct_chat_history else [],
+        },
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/direct_chat_save",
+        vol.Required("station_id"): str,
+        vol.Required("thread_id"): vol.All(str, vol.Length(min=1, max=128)),
+        vol.Required("entry"): dict,
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_direct_chat_save(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Persist one direct-chat message on Home Assistant."""
+    manager = _get_manager(hass)
+    if not manager.direct_chat_history:
+        connection.send_result(msg["id"], {"saved": False})
+        return
+    owner_key = manager.owner_key_for_station(msg["station_id"])
+    entry = dict(msg["entry"])
+    if not await manager.direct_chats.async_append(owner_key, msg["thread_id"], entry):
+        connection.send_error(
+            msg["id"],
+            "e2ee_required",
+            "Strict E2EE is active for this thread; plaintext cannot be stored",
+        )
+        return
+    connection.send_result(msg["id"], {"saved": True})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/direct_chat_meta",
+        vol.Required("station_id"): str,
+        vol.Required("thread_id"): vol.All(str, vol.Length(min=1, max=128)),
+        vol.Required("meta"): dict,
+        vol.Optional("who", default="me"): vol.All(str, vol.Length(min=1, max=64)),
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_direct_chat_meta(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Persist reaction, edit, delete, or pin updates for a direct-chat thread."""
+    manager = _get_manager(hass)
+    if not manager.direct_chat_history:
+        connection.send_result(msg["id"], {"saved": False})
+        return
+    owner_key = manager.owner_key_for_station(msg["station_id"])
+    await manager.direct_chats.async_apply_meta(
+        owner_key, msg["thread_id"], msg["meta"], who=msg["who"]
+    )
+    connection.send_result(msg["id"], {"saved": True})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/direct_chat_consent",
+        vol.Required("sender_id"): str,
+        vol.Required("target_id"): str,
+        vol.Required("action"): vol.In(["request", "accept", "decline", "disable"]),
+    }
+)
+@websocket_api.async_response
+@_require_station("sender_id")
+async def ws_direct_chat_consent(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Send or answer a mutual-consent request for strict chat E2EE."""
+    delivered = await _get_manager(hass).async_forward_chat_e2ee_consent(
+        msg["sender_id"], msg["target_id"], msg["action"]
+    )
+    connection.send_result(msg["id"], {"delivered": delivered})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/direct_chat_clear",
+        vol.Required("station_id"): str,
+        vol.Required("thread_id"): vol.All(str, vol.Length(min=1, max=128)),
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_direct_chat_clear(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Delete one direct-chat thread from Home Assistant."""
+    manager = _get_manager(hass)
+    owner_key = manager.owner_key_for_station(msg["station_id"])
+    await manager.direct_chats.async_clear_thread(owner_key, msg["thread_id"])
+    connection.send_result(msg["id"], {"cleared": True})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/chat_message",
+        vol.Required("sender_id"): str,
+        vol.Required("target_id"): str,
+        # The card sends the unused field as null (text only or photo only);
+        # same limits as for the remote partner
+        vol.Optional("text"): vol.Any(None, vol.All(str, vol.Length(max=4000))),
+        vol.Optional("image"): vol.Any(
+            None,
+            vol.All(
+                str,
+                vol.Match(r"^data:image/(jpeg|png|webp);base64,"),
+                vol.Length(max=SNAPSHOT_MAX_BYTES * 4 // 3 + 64),
+            ),
+        ),
+        # Video or voice message uploaded before (v2.12.0)
+        vol.Optional("media"): vol.Any(
+            None,
+            {
+                vol.Required("id"): vol.All(str, vol.Match(MEDIA_ID_RE)),
+                vol.Required("kind"): vol.In(CALL_MEDIA_KINDS),
+                vol.Optional("name"): vol.All(str, vol.Length(max=100)),
+                vol.Optional("duration"): vol.All(vol.Coerce(float), vol.Range(min=0, max=36000)),
+            },
+        ),
+        vol.Required("timestamp"): vol.Coerce(float),
+        vol.Optional("direct", default=False): cv.boolean,
+        vol.Optional("encrypted"): dict,
+        # Reactions, typed/spoken and live status in the conference (v2.50.0)
+        vol.Optional("meta"): dict,
+    }
+)
+@websocket_api.async_response
+@_require_station("sender_id")
+async def ws_chat_message(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Forward chat messages, pictures, videos and voice messages."""
+    manager = _get_manager(hass)
+    if msg["direct"] and not msg.get("encrypted"):
+        connection.send_error(
+            msg["id"],
+            "encryption_required",
+            "Standalone chat messages must be end-to-end encrypted",
+        )
+        return
+    media = msg.get("media")
+    if media:
+        found = await hass.async_add_executor_job(find_media, hass, media["id"])
+        if found is None:
+            connection.send_error(msg["id"], "media_not_found", "Upload the file first")
+            return
+        stored = found[1]
+        media = {
+            "id": stored.media_id,
+            "kind": media["kind"] if media["kind"] == "voice" else stored.kind,
+            "mime": stored.mime,
+            "size": stored.size,
+            "name": media.get("name") or "",
+            "duration": media.get("duration"),
+        }
+    delivered = manager.forward_chat_message(
+        sender_id=msg["sender_id"],
+        target_id=msg["target_id"],
+        text=msg.get("text"),
+        image=msg.get("image"),
+        timestamp=msg["timestamp"],
+        media=media,
+        direct=msg["direct"],
+        encrypted=msg.get("encrypted"),
+        meta=clean_chat_meta(msg.get("meta")),
+    )
+    if not delivered:
+        connection.send_error(
+            msg["id"],
+            "chat_target_unavailable",
+            "Chat target is not connected or not available to this station",
+        )
+        return
+    connection.send_result(msg["id"], {"success": True})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "chatassistant/my_addresses"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_my_addresses(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Addresses of this Home Assistant, for its own users only (v2.28.0)."""
+    manager = _get_manager(hass)
+    items = await async_my_addresses(hass, manager.my_nabu_url, manager.my_extra_urls)
+    connection.send_result(msg["id"], {"addresses": items})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/mute_state",
+        vol.Required("sender_id"): str,
+        vol.Required("target_id"): str,
+        vol.Required("muted"): bool,
+    }
+)
+@websocket_api.async_response
+@_require_station("sender_id")
+async def ws_mute_state(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Show the call partner(s) that this microphone is muted (v2.27.0)."""
+    _get_manager(hass).forward_mute_state(msg["sender_id"], msg["target_id"], msg["muted"])
+    connection.send_result(msg["id"], {"success": True})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/ping_remote",
+    }
+)
+@websocket_api.async_response
+async def ws_ping_remote(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Ping the configured remote partner instance."""
+    manager = _get_manager(hass)
+    is_online = await manager.async_ping_remote()
+    connection.send_result(
+        msg["id"],
+        {
+            "success": is_online,
+            "remote_enabled": manager.remote_enabled,
+            "remote_name": manager.remote_name,
+            "remote_provider": manager.remote_provider,
+            "stations": manager.list_stations(connection.user.id),
+        },
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/save_snapshot",
+        vol.Required("image"): cv.string,
+        vol.Optional("timestamp"): vol.Any(int, float),
+        vol.Optional("peer_name"): cv.string,
+    }
+)
+@websocket_api.async_response
+async def ws_save_snapshot(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Store a visitor snapshot in the private snapshot folder."""
+    image_str = msg["image"]
+    if "," in image_str:
+        image_str = image_str.split(",", 1)[1]
+    if len(image_str) > SNAPSHOT_MAX_BYTES * 4 // 3 + 4:
+        connection.send_error(msg["id"], "invalid_image", "Image too large")
+        return
+    try:
+        image_data = base64.b64decode(image_str, validate=True)
+    except (binascii.Error, ValueError):
+        connection.send_error(msg["id"], "invalid_image", "Invalid base64 image")
+        return
+    if not image_data.startswith(b"\xff\xd8\xff"):
+        # Stored and served as .jpg: only accept what really is a JPEG
+        connection.send_error(msg["id"], "invalid_image", "Not a JPEG image")
+        return
+
+    filename, filepath = await hass.async_add_executor_job(
+        save_snapshot, hass, image_data
+    )
+    connection.send_result(
+        msg["id"],
+        {"success": True, "url": snapshot_url(filename), "filename": filename},
+    )
+
+    manager = _get_manager(hass)
+    peer_name = (msg.get("peer_name") or "Besucher")[:64]
+    path = str(filepath)
+    if manager.telegram_enabled and manager.telegram_send_snapshot:
+        hass.async_create_task(manager.async_send_telegram_snapshot(path, peer_name))
+    if manager.whatsapp_enabled and manager.whatsapp_send_snapshot:
+        hass.async_create_task(manager.async_send_whatsapp_snapshot(path, peer_name))
+    if manager.signal_enabled and manager.signal_send_snapshot:
+        hass.async_create_task(manager.async_send_signal_snapshot(path, peer_name))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/delete_snapshot",
+        vol.Required("filename"): cv.string,
+    }
+)
+@websocket_api.async_response
+async def ws_delete_snapshot(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Delete a visitor snapshot."""
+    filename = msg["filename"]
+    if snapshot_path(hass, filename) is None:
+        connection.send_error(msg["id"], "invalid_filename", "Invalid file name")
+        return
+    success = await hass.async_add_executor_job(delete_snapshot, hass, filename)
+    connection.send_result(msg["id"], {"success": success})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/conference_join",
+        vol.Required("station_id"): cv.string,
+        vol.Optional("conference_id", default="hauskonferenz"): vol.All(
+            cv.string, vol.Length(min=1, max=64)
+        ),
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_conference_join(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Join a multi-party conference mesh."""
+    manager = _get_manager(hass)
+    station_id = msg["station_id"]
+    conference_id = msg.get("conference_id", "hauskonferenz")
+    success, peers = manager.join_conference(station_id, conference_id)
+    connection.send_result(
+        msg["id"],
+        {
+            "success": success,
+            "conference_id": conference_id,
+            "peers": peers,
+            "is_host": manager.is_conference_host(station_id, conference_id),
+        },
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/conference_leave",
+        vol.Required("station_id"): cv.string,
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_conference_leave(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Leave an active conference."""
+    manager = _get_manager(hass)
+    manager.leave_conference(msg["station_id"])
+    connection.send_result(msg["id"], {"success": True})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/get_conferences",
+    }
+)
+@websocket_api.async_response
+async def ws_get_conferences(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Retrieve active conferences and their participant counts."""
+    manager = _get_manager(hass)
+    confs = [
+        {"conference_id": conf_id, "participants": len(members)}
+        for conf_id, members in manager._conferences.items()
+    ]
+    connection.send_result(msg["id"], {"conferences": confs})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/conference/mute_all",
+        vol.Required("station_id"): cv.string,
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_conference_mute_all(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Ask all other participants in the active house conference to mute (host only)."""
+    ok, err, count = _get_manager(hass).conference_mute_all_others(msg["station_id"])
+    if not ok:
+        connection.send_error(
+            msg["id"],
+            err or "mute_all_failed",
+            "Nur der Gastgeber der Konferenz kann alle anderen stummschalten.",
+        )
+        return
+    connection.send_result(msg["id"], {"muted_count": count})
