@@ -5,9 +5,13 @@ from abc import ABC, abstractmethod
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
+import math
 import re
 from time import time
-from typing import Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
 
 STATUS_STARTING = "starting"
 STATUS_PAIRING = "pairing"
@@ -72,6 +76,103 @@ MEDIA_KINDS = ("media", "docs", "links")
 MEDIA_PAGE = 100  # messages fetched per step while scanning a chat
 MEDIA_SCAN_MAX = 1000  # messages scanned per request at most
 _URL_RE = re.compile(r"https?://[^\s<>\"]+")
+_GEO_URI_RE = re.compile(
+    r"^geo:([+-]?\d+(?:\.\d+)?),([+-]?\d+(?:\.\d+)?)(?:,[+-]?\d+(?:\.\d+)?)?(?:;.*)?$"
+)
+_MAP_URL_RE = re.compile(
+    r"https?://(?:www\.)?(?:openstreetmap\.org/\?(?:[^#\s]*&)?mlat=([+-]?\d+(?:\.\d+)?)&mlon=([+-]?\d+(?:\.\d+)?)|(?:maps\.google\.com|google\.com/maps)/(?:\?q=|@)([+-]?\d+(?:\.\d+)?),([+-]?\d+(?:\.\d+)?))"
+)
+
+
+def location_dict(
+    lat: Any,
+    lon: Any,
+    *,
+    name: Any = None,
+    address: Any = None,
+    accuracy: Any = None,
+    zone: Any = None,
+) -> dict[str, Any] | None:
+    """Build a validated, privacy-safe location payload."""
+    try:
+        lat_f = float(lat)
+        lon_f = float(lon)
+    except (TypeError, ValueError):
+        return None
+    if (
+        not math.isfinite(lat_f)
+        or not math.isfinite(lon_f)
+        or not (-90.0 <= lat_f <= 90.0)
+        or not (-180.0 <= lon_f <= 180.0)
+    ):
+        return None
+    data: dict[str, Any] = {"lat": lat_f, "lon": lon_f}
+    if isinstance(name, str) and (clean := name.strip()):
+        data["name"] = clean[:200]
+    if isinstance(address, str) and (clean := address.strip()):
+        data["address"] = clean[:300]
+    if accuracy is not None:
+        try:
+            acc_f = float(accuracy)
+        except (TypeError, ValueError):
+            acc_f = 0.0
+        if math.isfinite(acc_f) and acc_f > 0:
+            data["accuracy"] = acc_f
+    if isinstance(zone, str) and (clean := zone.strip()):
+        data["zone"] = clean[:100]
+    return data
+
+
+def geo_uri_coords(uri: Any) -> tuple[float, float] | None:
+    """Extract (lat, lon) from an RFC 5870 geo: URI."""
+    if not isinstance(uri, str):
+        return None
+    match = _GEO_URI_RE.match(uri.strip())
+    if not match:
+        return None
+    parsed = location_dict(match.group(1), match.group(2))
+    return (parsed["lat"], parsed["lon"]) if parsed else None
+
+
+def map_url_coords(text: Any) -> tuple[float, float] | None:
+    """Extract (lat, lon) from an OpenStreetMap or Google Maps link."""
+    if not isinstance(text, str):
+        return None
+    match = _MAP_URL_RE.search(text)
+    if not match:
+        return None
+    lat = match.group(1) or match.group(3)
+    lon = match.group(2) or match.group(4)
+    parsed = location_dict(lat, lon)
+    return (parsed["lat"], parsed["lon"]) if parsed else None
+
+
+def resolve_ha_zone(hass: HomeAssistant, lat: float, lon: float) -> str | None:
+    """Return the friendly name of the HA zone containing (lat, lon), if any."""
+    try:
+        from homeassistant.util.location import distance
+
+        states = hass.states.async_all("zone")
+    except Exception:  # noqa: BLE001 - optional zone lookup must never fail messaging
+        return None
+    best_name: str | None = None
+    best_radius = float("inf")
+    for state in states:
+        attrs = getattr(state, "attributes", {})
+        z_lat = attrs.get("latitude")
+        z_lon = attrs.get("longitude")
+        radius = attrs.get("radius")
+        if z_lat is None or z_lon is None or radius is None:
+            continue
+        try:
+            dist = distance(lat, lon, float(z_lat), float(z_lon))
+            rad_f = float(radius)
+        except (TypeError, ValueError):
+            continue
+        if dist is not None and dist <= rad_f < best_radius:
+            best_radius = rad_f
+            best_name = str(getattr(state, "name", "") or attrs.get("friendly_name") or "").strip() or None
+    return best_name
 
 
 def message_in_media_kind(message: dict[str, Any], kind: str) -> bool:
@@ -201,7 +302,7 @@ class MessengerMessage:
     reactions: dict[str, list[str]] | None = None
     reaction_state: ReactionState | None = None
     reaction_allowed: bool | None = None
-    location: dict[str, float] | None = None
+    location: dict[str, Any] | None = None
     read: bool = False
     sort: int = 0
     cursor: int | str | None = None
@@ -419,6 +520,18 @@ class MessengerModule(ABC):
     async def async_send_typing(self, chat_id: str) -> None:
         """Renew the account's typing indicator in this chat."""
         raise MessengerError
+
+    async def async_send_location(
+        self,
+        chat_id: str,
+        lat: float,
+        lon: float,
+        name: str | None = None,
+        address: str | None = None,
+        reply_to: str | None = None,
+    ) -> dict[str, Any]:
+        """Send a structured location message (optional)."""
+        raise MessengerError(f"{self.name} cannot send locations")
 
     async def async_search(
         self, chat_id: str, query: str, limit: int

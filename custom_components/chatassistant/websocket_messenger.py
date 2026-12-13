@@ -32,6 +32,7 @@ from .messenger.base import (
     OutgoingMedia,
     deletion_id,
     media_kind_for_mime,
+    resolve_ha_zone,
 )
 from .mute_store import MUTE_KIND_CHATS
 from .read_aloud import (
@@ -256,6 +257,52 @@ async def ws_send(
     )
     # Other open displays show the message right away (WhatsApp reports it via
     # its own event when the gateway returns no message id)
+    if sent.get("id") is not None:
+        hub.emit({"type": "sent", "module": module.key, "message": sent})
+        sent = hub.visible_message({
+            "module": module.key, "chat_id": msg["chat_id"], **sent,
+        })
+    connection.send_result(msg["id"], {"message": sent})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/send_location",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): str,
+        vol.Required("lat"): vol.All(vol.Coerce(float), vol.Range(min=-90.0, max=90.0)),
+        vol.Required("lon"): vol.All(vol.Coerce(float), vol.Range(min=-180.0, max=180.0)),
+        vol.Optional("name"): vol.All(str, vol.Strip, vol.Length(max=200)),
+        vol.Optional("address"): vol.All(str, vol.Strip, vol.Length(max=300)),
+        vol.Optional("reply_to"): vol.All(vol.Coerce(str), vol.Length(min=1, max=200)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_send_location(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Send a location message if the module supports it (privacy: never log coords)."""
+    hub = _hub(hass)
+    module = hub.get(msg["module"])
+    if "location" not in module.capabilities or msg["chat_id"].startswith("import_"):
+        raise MessengerError(f"{module.name} does not support locations")
+    sent = await asyncio.wait_for(
+        module.async_send_location(
+            msg["chat_id"],
+            msg["lat"],
+            msg["lon"],
+            msg.get("name"),
+            msg.get("address"),
+            msg.get("reply_to"),
+        ),
+        30,
+    )
+    if isinstance(sent.get("location"), dict) and "zone" not in sent["location"]:
+        zone = resolve_ha_zone(hass, msg["lat"], msg["lon"])
+        if zone:
+            sent["location"] = {**sent["location"], "zone": zone}
     if sent.get("id") is not None:
         hub.emit({"type": "sent", "module": module.key, "message": sent})
         sent = hub.visible_message({
@@ -1018,6 +1065,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_chats,
         ws_messages,
         ws_send,
+        ws_send_location,
         ws_react,
         ws_edit,
         ws_delete_for_all,

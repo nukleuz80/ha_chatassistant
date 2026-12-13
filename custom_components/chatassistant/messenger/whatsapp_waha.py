@@ -35,6 +35,7 @@ from .base import (
     MessengerPresence,
     OutgoingMedia,
     ReactionState,
+    location_dict,
     message_window_open,
     reaction_emoji,
     single_message_media,
@@ -271,7 +272,7 @@ class WahaWhatsAppModule(MessengerModule):
     key = KEY
     name = "WhatsApp"
     capabilities = frozenset(
-        {"delete_for_all", "edit", "forward", "media_send", "presence", "reactions",
+        {"delete_for_all", "edit", "forward", "location", "media_send", "presence", "reactions",
          "read_receipts", "typing",
          "voice_send"}
     )
@@ -667,6 +668,14 @@ class WahaWhatsAppModule(MessengerModule):
             if cached is not None and cached[0] >= edited_stamp:
                 edited_stamp, text = cached
         kind = _media_kind(payload)
+        loc_raw = payload.get("location") if isinstance(payload.get("location"), dict) else payload
+        location = location_dict(
+            loc_raw.get("latitude") if loc_raw.get("latitude") is not None else loc_raw.get("lat"),
+            loc_raw.get("longitude") if loc_raw.get("longitude") is not None else loc_raw.get("lng"),
+            name=loc_raw.get("name") or loc_raw.get("description"),
+            address=loc_raw.get("address"),
+            accuracy=loc_raw.get("accuracy"),
+        )
         history = raw.get("reactions") if isinstance(raw, dict) else None
         if not deleted and isinstance(history, list):
             self._load_reactions(message_id, history, reaction_revision)
@@ -695,6 +704,7 @@ class WahaWhatsAppModule(MessengerModule):
             cursor=timestamp,
             anchor=timestamp,
             reply=self._visible_reply(payload, chat_id),
+            location=location,
             reaction_state=self._reaction_state(message_id),
         )
         if revoked and len(parts) >= 3:
@@ -881,6 +891,33 @@ class WahaWhatsAppModule(MessengerModule):
             body["reply_to"] = reply_to
         result = await self._client.request("POST", "/api/sendText", json_body=body)
         return self._sent(result, chat_id, text, reply_to)
+
+    async def async_send_location(
+        self,
+        chat_id: str,
+        lat: float,
+        lon: float,
+        name: str | None = None,
+        address: str | None = None,
+        reply_to: str | None = None,
+    ) -> dict[str, Any]:
+        """Send a WhatsApp location pin via WAHA."""
+        self._require_connected()
+        body: dict[str, Any] = {
+            "session": self._s,
+            "chatId": chat_id,
+            "latitude": lat,
+            "longitude": lon,
+        }
+        title = name or address or ""
+        if title:
+            body["title"] = title
+        if reply_to:
+            body["reply_to"] = reply_to
+        result = await self._client.request("POST", "/api/sendLocation", json_body=body)
+        sent = self._sent(result, chat_id, title, reply_to)
+        sent["location"] = location_dict(lat, lon, name=name, address=address)
+        return sent
 
     async def async_edit_message(
         self, chat_id: str, message_id: str, text: str

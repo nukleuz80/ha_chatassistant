@@ -47,6 +47,8 @@ from .base import (
     OutgoingMedia,
     ReactionState,
     deleted_message,
+    location_dict,
+    map_url_coords,
     message_window_open,
     reaction_emoji,
     single_message_media,
@@ -673,6 +675,7 @@ class SignalModule(MessengerModule):
             }
         edit_allowed, deadline = self._editability(message)
         edit_stamp = message.get("edit_stamp")
+        coords = map_url_coords(message.get("text"))
         return MessengerMessage(
             module=message["module"],
             chat_id=message["chat_id"],
@@ -682,6 +685,7 @@ class SignalModule(MessengerModule):
             out=message["out"],
             sender=message["sender"],
             media=single_message_media(message.get("media"), file_info),
+            location=location_dict(*coords) if coords else None,
             edited_at=_iso(edit_stamp) if edit_stamp is not None else None,
             edit_allowed=edit_allowed,
             edit_until=deadline,
