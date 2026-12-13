@@ -179,7 +179,7 @@
           "remote_enabled": "Nur nötig für eine fest eingetragene Verbindung ohne Einladungscode.",
           "remote_provider": "Wie das Home Assistant des Partners von außen erreichbar ist.",
           "remote_name": "z. B. „Alex“. Erscheint in der Stationsliste.",
-          "remote_url": "z. B. https://xyz.ui.nabu.casa, eine Cloudflare- oder Tailscale-Adresse.",
+          "remote_url": "z. B. xyz.ui.nabu.casa, eine Cloudflare- oder Tailscale-Adresse.",
           "shared_secret": "Beide Seiten tragen denselben Schlüssel ein."
         },
         "sections": {
@@ -225,7 +225,7 @@
             },
             "data_description": {
               "turn_server": "z. B. turn:turn.meinedomain.de:3478",
-              "turn_secret": "Mit Secret bekommt jeder Nutzer Zugangsdaten, die nach 12 Stunden ablaufen; Benutzername und Passwort werden dann ignoriert. coturn: use-auth-secret und static-auth-secret=<gleicher Wert>.",
+              "turn_secret": "Mit Secret bekommt jeder Nutzer Zugangsdaten, die nach 12 Stunden ablaufen; Benutzername und Passwort werden dann ignoriert. coturn: `use-auth-secret` und `static-auth-secret` = gleicher Wert.",
               "asymmetric_reverse": "Für Anschlüsse ohne erreichbaren Port (CGNAT): Dein Home Assistant fragt beim Partner nach, statt angerufen zu werden."
             }
           },
@@ -306,7 +306,7 @@
       },
       "telegram": {
         "title": "Telegram-Modul",
-        "description": "Telegram mit deinem eigenen Konto – wie die App am Handy: alle Chats, Gruppen und Verlauf im eigenen Reiter der Karte.\n\nAPI-ID und API-Hash bekommst du auf https://my.telegram.org unter „API development tools“. Danach schickt Telegram dir einen Login-Code in die App.",
+        "description": "Telegram mit deinem eigenen Konto – wie die App am Handy: alle Chats, Gruppen und Verlauf im eigenen Reiter der Karte.\n\nAPI-ID und API-Hash bekommst du auf {telegram_portal} unter „API development tools“. Danach schickt Telegram dir einen Login-Code in die App.",
         "data": {
           "messenger_telegram_enabled": "Telegram-Modul aktiv",
           "tg_api_id": "API-ID",
@@ -533,7 +533,7 @@
           "phonebook_entry": "Wird alle 6 Stunden gelesen und gemerkt, falls die FRITZ!Box nicht antwortet.",
           "phonebook_host": "z. B. 192.168.178.1 oder fritz.box",
           "phonebook_password": "Leer lassen, um das gespeicherte zu behalten.",
-          "carddav_url": "z. B. https://contacts.icloud.com (iCloud mit App-Passwort) oder Nextcloud-/Synology-CardDAV-Link.",
+          "carddav_url": "z. B. contacts.icloud.com (iCloud mit App-Passwort) oder Nextcloud-/Synology-CardDAV-Link.",
           "carddav_password": "Leer lassen, um das gespeicherte zu behalten."
         }
       },

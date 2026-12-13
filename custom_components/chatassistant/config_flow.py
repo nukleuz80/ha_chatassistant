@@ -1786,7 +1786,10 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
             }
         )
         return self.async_show_form(
-            step_id="telegram", data_schema=schema, errors=errors
+            step_id="telegram",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"telegram_portal": "https://my.telegram.org"},
         )
 
     async def async_step_whatsapp(

@@ -1,14 +1,20 @@
 """Unit tests for F12 per-user starred messages store and WebSocket commands."""
 from __future__ import annotations
 
+from datetime import timedelta
 import time
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
 from custom_components.chatassistant.const import DOMAIN
-from custom_components.chatassistant.starred import MAX_STARRED_PER_USER, StarredStore
+from custom_components.chatassistant.starred import (
+    MAX_STARRED_PER_USER,
+    StarredStore,
+    async_setup_starred_lifecycle,
+    starred_store,
+)
 from custom_components.chatassistant.websocket_messenger import (
     _annotate_starred,
     ws_star,
@@ -128,3 +134,70 @@ async def test_starred_ws_commands_and_annotation() -> None:
         {"id": 4, "type": "chatassistant/messenger/unstar", "module": "matrix", "chat_id": "!r", "message_id": "$1"},
     )
     assert conn_a.send_result.call_args.args[1]["removed"] is True
+
+
+@pytest.mark.asyncio
+async def test_starred_lifecycle_retention_and_user_removed() -> None:
+    """Test startup/daily retention pruning, user_removed event cleanup, and unload."""
+    hass = MagicMock()
+    hass.data = {DOMAIN: {}}
+    listeners: dict[str, list] = {}
+    unsub_calls: list[str] = []
+
+    def fake_listen(event_type: str, cb):
+        listeners.setdefault(event_type, []).append(cb)
+        return lambda: unsub_calls.append(f"bus:{event_type}")
+
+    hass.bus.async_listen = fake_listen
+
+    store = starred_store(hass)
+    old_ts = 100.0
+    fresh_ts = time.time()
+    store._store.async_load = AsyncMock(  # type: ignore[method-assign]
+        return_value={
+            "users": {
+                "user-old": [
+                    {"module": "matrix", "chat_id": "!r", "message_id": "$old", "starred_at": old_ts}
+                ],
+                "user-keep": [
+                    {"module": "matrix", "chat_id": "!r", "message_id": "$new", "starred_at": fresh_ts}
+                ],
+            }
+        }
+    )
+    store._store.async_delay_save = MagicMock()  # type: ignore[method-assign]
+
+    on_unload: list = []
+    entry = MagicMock()
+    entry.async_on_unload = lambda fn: on_unload.append(fn)
+
+    scheduled_cbs: list = []
+
+    def fake_track(_hass, cb, interval):
+        assert interval == timedelta(days=1)
+        scheduled_cbs.append(cb)
+        return lambda: unsub_calls.append("timer")
+
+    with patch("custom_components.chatassistant.starred.async_track_time_interval", side_effect=fake_track):
+        await async_setup_starred_lifecycle(hass, entry, 30)
+
+    # Expired item pruned on startup; fresh item kept
+    assert store.list_starred("user-old")["total"] == 0
+    assert store.list_starred("user-keep")["total"] == 1
+    assert len(scheduled_cbs) == 1
+    assert len(on_unload) == 2
+
+    # Daily timer also prunes
+    store._users["user-keep"][0]["starred_at"] = 1.0
+    await scheduled_cbs[0](None)
+    assert store.list_starred("user-keep")["total"] == 0
+
+    # user_removed cleans up all stars of that user
+    store.star("user-gone", module="telegram", chat_id="1", message_id="9", text="hi")
+    assert store.list_starred("user-gone")["total"] == 1
+    await listeners["user_removed"][0](SimpleNamespace(data={"user_id": "user-gone"}))
+    assert store.list_starred("user-gone")["total"] == 0
+
+    for unsub in on_unload:
+        unsub()
+    assert unsub_calls == ["timer", "bus:user_removed"]

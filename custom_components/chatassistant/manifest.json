@@ -6,6 +6,10 @@
     "cloud",
     "conversation",
     "ffmpeg",
+    "hassio",
+    "lovelace",
+    "network",
+    "recorder",
     "stt",
     "telegram_bot",
     "web_rtc"

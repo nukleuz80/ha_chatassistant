@@ -1,10 +1,13 @@
 """Per-user local store for starred messenger messages (F12)."""
 from __future__ import annotations
 
+from datetime import timedelta
 import time
 from typing import Any
 
-from homeassistant.core import HomeAssistant
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import Event, HomeAssistant
+from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
@@ -235,3 +238,31 @@ def starred_store(hass: HomeAssistant) -> StarredStore:
         store = StarredStore(hass)
         domain_data["starred_store"] = store
     return store
+
+
+async def async_setup_starred_lifecycle(
+    hass: HomeAssistant, entry: ConfigEntry, retention_days: int
+) -> None:
+    """Load starred messages, prune retention on start/daily, and clean up removed users."""
+    store = starred_store(hass)
+    await store.async_load()
+    days = max(0, int(retention_days or 0))
+    if days > 0:
+        store.prune_retention(days)
+
+        async def _prune_daily(_now: Any = None) -> None:
+            await store.async_load()
+            store.prune_retention(days)
+
+        entry.async_on_unload(
+            async_track_time_interval(hass, _prune_daily, timedelta(days=1))
+        )
+
+    async def _on_user_removed(event: Event) -> None:
+        user_id = str(event.data.get("user_id") or "")
+        if not user_id:
+            return
+        await store.async_load()
+        store.remove_user(user_id)
+
+    entry.async_on_unload(hass.bus.async_listen("user_removed", _on_user_removed))
