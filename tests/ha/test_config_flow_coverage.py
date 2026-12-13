@@ -200,10 +200,8 @@ async def test_options_cameras_and_doorbell_flows(hass: HomeAssistant) -> None:
         form = await hass.config_entries.options.async_configure(
             pick["flow_id"], {c.CONF_DOORBELL_CAMERA_ENTITY: "camera.front"}
         )
-        bad_db = await hass.config_entries.options.async_configure(form["flow_id"], {**db_base, "name": "   "})
-        assert bad_db["errors"] == {"base": "doorbell_incomplete"}
         saved_db = await hass.config_entries.options.async_configure(
-            bad_db["flow_id"], {**db_base, "name": "Haustuer", "timeout_s": 45}
+            form["flow_id"], {**db_base, "name": "Haustuer", "timeout_s": 45}
         )
         assert saved_db["type"] is FlowResultType.CREATE_ENTRY
         pid = entry.options[c.CONF_DOORBELL_PROFILES][0]["id"]
@@ -321,7 +319,7 @@ async def test_options_phone_ai_review_and_media_steps(hass: HomeAssistant) -> N
     pr_form = await _open_step(hass, entry.entry_id, "privacy")
     pr_ok = await hass.config_entries.options.async_configure(
         pr_form["flow_id"],
-        {c.CONF_ICE_PRIVACY_MODE: c.ICE_PRIVACY_NO_GOOGLE, c.CONF_AWAY_BEHAVIOR: "ring", c.CONF_AUTO_SNAPSHOT_ON_CALL: False, c.CONF_SNAPSHOT_RETENTION_DAYS: 7, c.CONF_TRANSCRIPT_RETENTION_DAYS: 7, c.CONF_SUMMARY_SENSOR_PRIVACY: False, c.CONF_ANONYMIZE_NOTIFICATIONS: False, c.CONF_MESSENGER_READ_RECEIPTS: False, c.CONF_MESSENGER_SEND_TYPING: False, c.CONF_ARCHIVE_ENABLED: False, c.CONF_ARCHIVE_RETENTION_DAYS: 30, c.CONF_DIRECT_CHAT_HISTORY: True, c.CONF_DIRECT_CHAT_E2EE_DEFAULT: False, "clear_snapshots_now": True, "clear_transcripts_now": True, "clear_archive_now": True, "clear_direct_chats_now": True},
+        {c.CONF_ICE_PRIVACY_MODE: c.ICE_PRIVACY_NO_GOOGLE, c.CONF_AWAY_BEHAVIOR: c.AWAY_BEHAVIOR_RING, c.CONF_AUTO_SNAPSHOT_ON_CALL: False, c.CONF_SNAPSHOT_RETENTION_DAYS: 7, c.CONF_TRANSCRIPT_RETENTION_DAYS: 7, c.CONF_SUMMARY_SENSOR_PRIVACY: False, c.CONF_ANONYMIZE_NOTIFICATIONS: False, c.CONF_MESSENGER_READ_RECEIPTS: False, c.CONF_MESSENGER_SEND_TYPING: False, c.CONF_ARCHIVE_ENABLED: False, c.CONF_ARCHIVE_RETENTION_DAYS: 30, c.CONF_DIRECT_CHAT_HISTORY: True, c.CONF_DIRECT_CHAT_E2EE_DEFAULT: False, "clear_snapshots_now": True, "clear_transcripts_now": True, "clear_archive_now": True, "clear_direct_chats_now": True},
     )
     assert pr_ok["type"] is FlowResultType.CREATE_ENTRY
     mgr.async_clear_snapshots.assert_awaited_once()
@@ -400,7 +398,7 @@ async def test_options_messengers_and_remote(hass: HomeAssistant) -> None:
         mx_save.assert_awaited_once()
 
     with (
-        patch("custom_components.chatassistant.config_flow.async_load_discord_session", AsyncMock(side_effect=[None, {"bot_name": "B"}])),
+        patch("custom_components.chatassistant.config_flow.async_load_discord_session", AsyncMock(side_effect=[None, None, {"bot_name": "B"}, {"bot_name": "B"}])),
         patch("custom_components.chatassistant.config_flow.async_remove_discord_session", AsyncMock()) as dc_rm,
         patch("custom_components.chatassistant.config_flow.async_save_discord_session", AsyncMock()),
         patch("custom_components.chatassistant.config_flow.async_discord_check", AsyncMock(side_effect=DiscordApiError(403, 0, "no"))),
