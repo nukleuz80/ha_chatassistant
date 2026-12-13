@@ -96,7 +96,7 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
 | **Wochenrückblick** | `.storage/chatassistant.weekly_review` | Letzter Rückblick mit Zusammenfassung und offenen Punkten | Administratoren |
 | **Optionales Messenger-Archiv** | `.storage/chatassistant_archive.sqlite3` | Ab Werk aus. Speicherdauer einstellbar. Archiv kann geleert werden. | Administratoren |
 | **Messenger-Sternmarkierungen** | `.storage/chatassistant.starred` | Backend-Funktion, bis zu 2.000 Einträge je Benutzer mit Textvorschauen | Zugeordneter Home-Assistant-Benutzer |
-| **Messenger-Entwürfe** | Browser-Speicher je Home-Assistant-Benutzer | Text je Chat, bis zu 30 Tage | Aktueller Browser |
+| **Messenger-Entwürfe** | Browser-Speicher je Home-Assistant-Benutzer | Text je Chat. Nach 30 Tagen ausgeblendet und beim nächsten Speichern bereinigt. | Aktueller Browser |
 | **Lautlos-Status** | `.storage/chatassistant.quiet` | Stationen ohne Aktivität > 30 Tage werden vergessen | Haushalt |
 | **Browser-Speicher (Karte)** | `window.localStorage` (`chatassistant_*`) | Gerätename, lokale ID, privater P-256-Chatschlüssel, Audio-Gerätewahl, lokaler Fallback-Verlauf | Nur jeweiliges Endgerät; der private Schlüssel wird nie hochgeladen |
 

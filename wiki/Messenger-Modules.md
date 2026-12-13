@@ -100,8 +100,8 @@ Discord runs through a **bot of your own** (Discord forbids automating user acco
 
 These controls were added to the main branch after the v2.72.0 pre-release. Use a release that includes them.
 
-- **Drafts.** The card remembers unsent text for each chat in the current browser and shows **Draft** in the chat list. When you reopen the chat, the text is restored. Drafts are kept per Home Assistant user for up to 30 days. Attachments are held separately.
-- **Chat filters.** Use **All**, **Unread**, **Groups** or **Pinned**, and narrow the results by chat name. The Pinned filter uses the pin status supplied by the messenger.
+- **Drafts.** The card remembers unsent text for each chat in the current browser and shows **Draft** in the chat list. When you reopen the chat, the text is restored. When opened, the card shows drafts from the last 30 days for the signed-in user. The next save removes older drafts from browser storage. Only the text is saved.
+- **Chat filters.** Use **All**, **Unread**, **Groups** or **Pinned**, and narrow the results by chat name. **Pinned** shows pinned Telegram and WhatsApp chats when the service supplies pin status.
 - **Emoji.** Use the smiley next to the text field, choose a category or open your recently used emojis. Selecting an emoji inserts it where you are typing.
 - **Mentions.** In a group chat, type `@` at the start of the field or after a space, then type part of a name. Select a suggestion by tapping or with the arrow keys and Enter or Tab. Suggestions depend on which participants the linked account can see. The messenger receives the mention when you send the message.
 - **Location.** In Telegram, WhatsApp and unencrypted Matrix chats, open the paperclip menu. Choose **Send my location**, confirm and allow location access in the browser, or select a Home Assistant zone to send its coordinates. This sends a single location. The location card opens OpenStreetMap in a new tab when selected.

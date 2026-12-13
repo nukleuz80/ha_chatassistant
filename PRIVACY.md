@@ -84,7 +84,7 @@ Depending on configuration, the following external services may be involved:
 | **Weekly Review** | `.storage/chatassistant.weekly_review` | Latest review, including summary and open points | Administrators |
 | **Optional Messenger Archive** | `.storage/chatassistant_archive.sqlite3` | Off by default. Retention can be configured or the archive cleared. | Administrators |
 | **Starred Messenger Messages** | `.storage/chatassistant.starred` | Backend support, up to 2,000 entries per user with text previews | Associated Home Assistant user |
-| **Messenger Drafts** | Browser storage, per Home Assistant user | Text per chat, up to 30 days | Current browser |
+| **Messenger Drafts** | Browser storage, per Home Assistant user | Text per chat. Hidden after 30 days and pruned on the next save. | Current browser |
 | **Quiet Mode** | `.storage/chatassistant.quiet` | Inactive stations pruned after 30 days | Household |
 | **Browser Storage (Card)** | `window.localStorage` (`chatassistant_*`) | Device name, local ID, P-256 private chat key, audio device choices, fallback history | Local browser only; private key is never uploaded |
 
