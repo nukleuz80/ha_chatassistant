@@ -112,6 +112,7 @@ const stationId = 'ui_demo_tablet';
 const peerId = 'ui_demo_workshop';
 const peerName = 'Demo-Werkstatt';
 const subscriptions = new Map();
+const registrations = [];
 const cameraCommands = [];
 const receivedChatTexts = new Set();
 const peerCrypto = new CaChatE2ee(peerId);
@@ -278,15 +279,21 @@ async function callWS(message) {
       xploraCalls.push(message);
       xploraMessages.push({ id: 'sent', text: message.text, timestamp_ms: Date.now(), outgoing: true });
       return { submitted: true };
-    case 'chatassistant/register':
+    case 'chatassistant/register': {
+      const { station_id: id, name } = message;
+      const label = id === stationId ? stations[0].name : `${name} (${hass.user.name})`;
+      registrations.push({ id, name, label });
       return {
-        stations: stations.map((item) => ({
+        stations: [station(id, label, { device_name: name }), ...stations.slice(1)].map((item) => ({
           ...item,
           version: message.version,
           protocol: message.protocol,
         })),
-        my_label: stations[0].name,
+        my_label: label,
       };
+    }
+    case 'chatassistant/phone/config':
+      return { enabled: params.has('phone') };
     case 'chatassistant/chat_keys':
       return { keys: { [peerId]: peerPublicKey } };
     case 'chatassistant/cameras':
@@ -460,16 +467,21 @@ function emitDelete(id) {
 
 const host = document.querySelector('home-assistant');
 host.hass = hass;
-const card = document.createElement('chatassistant-card');
-card.setConfig({ station_id: stationId, station_name: stations[0].name });
-card.hass = hass;
-host.querySelector('main').append(card);
+if (params.has('no_card')) {
+  document.querySelector('#dashboard').hidden = false;
+} else {
+  const card = document.createElement('chatassistant-card');
+  card.setConfig({ station_id: stationId, station_name: stations[0].name });
+  card.hass = hass;
+  host.querySelector('main').append(card);
+}
 
 window.uiMock = {
   setBrainstormCategories: (categories) => { brainstormCategories = categories; },
   get connected() {
     return subscriptions.has(eventSubscription);
   },
+  registrations,
   hasReceivedChat(text) {
     return receivedChatTexts.has(text);
   },
@@ -516,9 +528,32 @@ window.uiMock = {
       unlock_script: 'script.demo_unlock',
     });
   },
-  ring() {
+  ring(options = {}) {
+    emit({ event_type: 'incoming_call', caller_id: peerId, caller_name: peerName, call_mode: 'video', ...options });
+  },
+  endCall() {
+    emit({ event_type: 'call_ended', sender_id: peerId });
+  },
+  inviteToConference() {
+    emit({ event_type: 'conference_invite', inviter_name: peerName, friend_id: 'friend_demo', friend_name: 'Demo-Haus' });
+  },
+  ringPhone() {
+    const handlers = new Map();
+    const phone = window.__caRuntime.state._phone;
+    let response;
+    phone._newSession({ originator: 'remote', session: {
+      remote_identity: { display_name: peerName },
+      on: (event, handler) => handlers.set(event, handler),
+      terminate(options) {
+        response = options.status_code;
+        handlers.get('ended')?.();
+      },
+    } });
+    return response;
+  },
+  leaveCard() {
     // Simulate leaving the ChatAssistant dashboard before the incoming call.
-    card.remove();
+    host.querySelector('chatassistant-card')?.remove();
     const dashboard = document.querySelector('#dashboard');
     for (const { state, attributes } of Object.values(hass.states)) {
       const row = document.createElement('div');
@@ -526,7 +561,6 @@ window.uiMock = {
       dashboard.append(row);
     }
     dashboard.hidden = false;
-    emit({ event_type: 'incoming_call', caller_id: peerId, caller_name: peerName, call_mode: 'video' });
   },
   receiveChat(text, mid) {
     emit({

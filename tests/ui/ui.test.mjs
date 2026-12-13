@@ -221,7 +221,11 @@ const scenarios = [
     await shot('einstellungen-datenschutz');
   }],
   ['klingelkarte', async (page, shot) => {
-    await page.evaluate(() => window.uiMock.ring());
+    await page.evaluate(() => {
+      localStorage.setItem('chatassistant_global_doorbell_ui_demo_tablet', '1');
+      window.uiMock.leaveCard();
+      window.uiMock.ring();
+    });
     await page.waitForSelector(inDock('#dockRing .ring-panel'), { visible: true });
     const caller = await page.$eval(inDock('.ring-name'), (el) => el.textContent);
     assert.equal(caller, 'Demo-Werkstatt');
@@ -439,6 +443,152 @@ const scenarios = [
     await shot('chat');
   }],
 ];
+
+const globalRing = (kind) => inCard(`[data-global-ring="${kind}"]`);
+
+test('G1 übernimmt die Türklingel und prüft Anrufe und Rundrufe getrennt', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const settings = await context.newPage();
+  await settings.evaluateOnNewDocument(() => {
+    localStorage.setItem('chatassistant_global_doorbell_ui_demo_tablet', '1');
+  });
+  await openMock(settings, 'dark', viewports.mobile, '');
+  await settings.click(inCard('#tabSettings'));
+  await settings.click(inCard('#setTab-calls'));
+  const choices = await settings.$$eval(inCard('[data-global-ring]'), (inputs) =>
+    inputs.map((el) => [el.dataset.globalRing, el.checked, el.matches(':disabled'), el.labels[0].offsetHeight]));
+  assert.deepEqual(choices.map(([kind, checked, disabled]) => [kind, checked, disabled]), [
+    ['enabled', true, false], ['doorbell', true, false], ['call', true, false],
+    ['phone', false, true], ['conference', true, false],
+  ]);
+  assert.ok(choices.every(([, , , height]) => height >= 48));
+  await settings.focus(globalRing('call'));
+  await settings.keyboard.press('Space');
+  assert.equal(await settings.$eval(globalRing('call'), (el) => el.checked), false);
+
+  const dashboard = await context.newPage();
+  await dashboard.goto(`${origin}/?no_card&doorbell`);
+  await dashboard.waitForFunction(() => window.uiMock?.connected);
+  assert.equal(await dashboard.$(card), null);
+  await dashboard.evaluate(() => window.uiMock.ring());
+  assert.equal(await dashboard.evaluate(() => window.__caRuntime.state._call), null);
+  await dashboard.waitForSelector(inDock('#dockRing[hidden]'));
+
+  await dashboard.evaluate(() => window.uiMock.ring({ is_broadcast: true }));
+  await dashboard.waitForSelector(inDock('#dockRing .ring-panel'), { visible: true });
+  await dashboard.evaluate(() => window.uiMock.endCall());
+  await dashboard.waitForSelector(inDock('#dockRing[hidden]'));
+  await dashboard.evaluate(() => window.uiMock.ringDoorbell());
+  await dashboard.waitForSelector(inDock('#dockDoorbell .doorbell-panel'), { visible: true });
+
+  await settings.evaluate(() => window.uiMock.ring());
+  await settings.waitForSelector(inCard('#btnAcceptAudio'), { visible: true });
+});
+
+test('G1 registriert eine neue Station auf einer Seite ohne Karte erst nach Zustimmung', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  const dashboardUrl = `${origin}/?no_card`;
+  await page.goto(dashboardUrl);
+  await page.waitForFunction(() => window.uiMock);
+  assert.equal(await page.$('chatassistant-dock'), null);
+  assert.deepEqual(await page.evaluate(() => window.uiMock.registrations), []);
+
+  await page.goto(`${dashboardUrl}&ca_tab=reachability`);
+  await page.waitForSelector(inDock('.ca-dialog [data-act="ok"]'), { visible: true });
+  assert.equal(await page.$(card), null);
+  assert.equal(await page.evaluate(() => localStorage.getItem('chatassistant_station_id')), null);
+  assert.deepEqual(await page.evaluate(() => window.uiMock.registrations), []);
+  await page.click(inDock('.ca-dialog [data-act="cancel"]'));
+  assert.deepEqual(await page.evaluate(() => window.uiMock.registrations), []);
+  assert.equal(await page.evaluate(() => localStorage.getItem('chatassistant_station_id')), null);
+
+  await page.reload();
+  await page.waitForSelector(inDock('.ca-dialog [data-act="ok"]'), { visible: true });
+  await page.click(inDock('.ca-dialog [data-act="ok"]'));
+  await page.waitForFunction(() => window.uiMock.connected);
+  const [registered] = await page.evaluate(() => window.uiMock.registrations);
+  assert.match(registered.id, /^station_[a-z0-9]{6}$/);
+  assert.equal(registered.label, `${registered.name} (Demo-Nutzer)`);
+  assert.equal(registered.id, await page.evaluate(() => localStorage.getItem('chatassistant_station_id')));
+
+  await page.goto(dashboardUrl);
+  await page.waitForFunction(() => window.uiMock.connected);
+  assert.deepEqual(await page.evaluate(() => window.uiMock.registrations), [registered]);
+  assert.equal(await page.$(card), null);
+  await page.evaluate(() => window.uiMock.ring());
+  await page.waitForSelector(inDock('#dockRing .ring-panel'), { visible: true });
+});
+
+test('G1 filtert Festnetz und Konferenzeinladungen getrennt', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const settings = await context.newPage();
+  await settings.goto(`${origin}/?phone`);
+  await waitForStart(settings);
+  await settings.click(inCard('#tabSettings'));
+  await settings.click(inCard('#setTab-calls'));
+  assert.equal(await settings.$eval(globalRing('enabled'), (el) => el.checked), false);
+  assert.equal(await settings.$eval(globalRing('doorbell'), (el) => el.checked), false);
+  await settings.click(globalRing('enabled'));
+  assert.equal(await settings.$eval(globalRing('phone'), (el) => el.checked && !el.matches(':disabled')), true);
+  await settings.click(globalRing('conference'));
+
+  const dashboard = await context.newPage();
+  await dashboard.goto(`${origin}/?no_card&phone`);
+  await dashboard.waitForFunction(() => window.uiMock?.connected && window.__caRuntime.state._phone?.config?.enabled);
+  await dashboard.evaluate(() => window.uiMock.inviteToConference());
+  assert.equal(await dashboard.$(inDock('.ca-dialog')), null);
+  await dashboard.evaluate(() => window.uiMock.ringPhone());
+  assert.match(await dashboard.$eval(inDock('.ring-sub'), (el) => el.textContent), /Festnetz/);
+  await dashboard.click(inDock('#ringReject'));
+  await dashboard.waitForSelector(inDock('#dockRing[hidden]'));
+
+  await settings.click(globalRing('phone'));
+  assert.equal(await dashboard.evaluate(() => window.uiMock.ringPhone()), 486);
+  await dashboard.waitForSelector(inDock('#dockRing[hidden]'));
+  await settings.click(globalRing('conference'));
+  await dashboard.evaluate(() => window.uiMock.inviteToConference());
+  await dashboard.waitForSelector(inDock('.ca-dialog [data-act="ok"]'), { visible: true });
+});
+
+test('G1 zeigt bei gesperrtem Autoplay den Hinweis und spielt nach einem Klick auf die HA-Seite', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.evaluateOnNewDocument(() => {
+    localStorage.setItem('chatassistant_global_reachability', JSON.stringify({ enabled: true }));
+  });
+  await page.goto(`${origin}/?no_card`);
+  const session = await page.createCDPSession();
+  // Puppeteer evaluiert standardmäßig mit userGesture. Hier kommt das Ereignis ohne Eingabe an.
+  const { result, exceptionDetails } = await session.send('Runtime.evaluate', {
+    expression: `new Promise((resolve) => {
+      const timer = setInterval(() => {
+        if (!window.uiMock?.connected) return;
+        clearInterval(timer);
+        window.uiMock.ring();
+        const audio = window.__caRuntime.state._audioSynth;
+        const hint = document.querySelector('chatassistant-dock').shadowRoot.querySelector('.ring-audio-hint');
+        resolve([navigator.userActivation.hasBeenActive, audio._audioCtx.state, hint.hidden, hint.textContent]);
+      }, 20);
+      setTimeout(() => { clearInterval(timer); resolve(null); }, 5000);
+    })`,
+    awaitPromise: true,
+    returnByValue: true,
+    userGesture: false,
+  });
+  assert.equal(exceptionDetails, undefined);
+  assert.deepEqual(result.value, [false, 'suspended', false, '🔇 Tippen für Klingelton']);
+  await page.mouse.click(15, 15);
+  await page.waitForSelector(inDock('.ring-audio-hint[hidden]'));
+  await page.waitForFunction(() => {
+    const audio = window.__caRuntime.state._audioSynth;
+    return audio._audioCtx.state === 'running' && audio._ringNodes.length > 0;
+  });
+});
 
 async function openMessengerChat(t, module, theme = 'light', viewport = viewports.desktop, scene = 'messenger') {
   const context = await browser.createBrowserContext();
