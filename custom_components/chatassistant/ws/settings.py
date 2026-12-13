@@ -188,7 +188,7 @@ async def ws_ringtones_list(
     msg: dict[str, Any],
 ) -> None:
     """Uploaded ringtones (v2.34.0)."""
-    from .ringtones import RINGTONE_MAX_BYTES, RINGTONE_MAX_COUNT, async_get_ringtones
+    from ..ringtones import RINGTONE_MAX_BYTES, RINGTONE_MAX_COUNT, async_get_ringtones
 
     store = await async_get_ringtones(hass)
     user = connection.user
@@ -205,7 +205,7 @@ async def ws_ringtones_list(
 async def _own_ringtone(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> Any:
-    from .ringtones import async_get_ringtones
+    from ..ringtones import async_get_ringtones
 
     store = await async_get_ringtones(hass)
     tone = store.tones.get(msg["tone_id"])
