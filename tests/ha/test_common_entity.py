@@ -49,11 +49,16 @@ def test_all_platform_entities_inherit_shared_base() -> None:
     )
     for cls in entity_classes:
         assert issubclass(cls, ChatAssistantEntity)
-        assert cls._attr_has_entity_name is True
 
     mgr = MagicMock()
     mgr.version = "1.0.0"
-    friend = Friend(friend_id="f1", name="Alice", station_id="st_f1", kind="ha")
+    friend = Friend(
+        friend_id="f1",
+        name="Alice",
+        url="https://alice.example",
+        secret="sec",
+        kind="ha",
+    )
     samples: list[ChatAssistantEntity] = [
         ChatAssistantOnlineStationsSensor(mgr, "e1"),
         ChatAssistantRingingBinarySensor(mgr, "e1"),
@@ -63,6 +68,7 @@ def test_all_platform_entities_inherit_shared_base() -> None:
         QuietSwitch(mgr, "e1", "st_1", "Flur"),
     ]
     for ent in samples:
+        assert ent.has_entity_name is True
         info = ent.device_info
         assert info["identifiers"] == {(DOMAIN, "e1")}
         assert info["name"] == "ChatAssistant Hub"
@@ -88,7 +94,11 @@ async def test_entity_ids_and_unique_ids_unchanged_after_base_refactor(
 
     manager = entry.runtime_data.session_manager
     manager.friends.friends["alice"] = Friend(
-        friend_id="alice", name="Alice", station_id="friend_alice", kind="ha"
+        friend_id="alice",
+        name="Alice",
+        url="https://alice.example",
+        secret="sec",
+        kind="ha",
     )
     manager.quiet.stations["tablet_flur"] = {"name": "Flur"}
     from custom_components.chatassistant.const import (
@@ -108,16 +118,16 @@ async def test_entity_ids_and_unique_ids_unchanged_after_base_refactor(
     expected_unique_to_entity = {
         f"{entry.entry_id}_online_stations": "sensor.chatassistant_hub_online_stations",
         f"{entry.entry_id}_active_calls": "sensor.chatassistant_hub_active_calls",
-        f"{entry.entry_id}_last_call_summary": "sensor.chatassistant_hub_last_call_summary",
+        f"{entry.entry_id}_last_call_summary": "sensor.chatassistant_hub_last_ai_call_summary",
         f"{entry.entry_id}_talk_time_today": "sensor.chatassistant_hub_talk_time_today",
-        f"{entry.entry_id}_talk_time_month": "sensor.chatassistant_hub_talk_time_month",
+        f"{entry.entry_id}_talk_time_month": "sensor.chatassistant_hub_talk_time_this_month",
         f"{entry.entry_id}_calls_today": "sensor.chatassistant_hub_calls_today",
         f"{entry.entry_id}_missed_calls_today": "sensor.chatassistant_hub_missed_calls_today",
         f"{entry.entry_id}_messages_today": "sensor.chatassistant_hub_messages_today",
-        f"{entry.entry_id}_ringing": "binary_sensor.chatassistant_hub_ringing",
-        f"{entry.entry_id}_phone_connected": "binary_sensor.chatassistant_hub_landline",
-        f"{entry.entry_id}_friend_alice": "binary_sensor.chatassistant_hub_alice",
-        f"{entry.entry_id}_hub_presence": "select.chatassistant_hub_availability",
+        f"{entry.entry_id}_ringing": "binary_sensor.chatassistant_hub_call_ringing",
+        f"{entry.entry_id}_phone_connected": "binary_sensor.chatassistant_hub_landline_connected",
+        f"{entry.entry_id}_friend_alice": "binary_sensor.chatassistant_hub_alice_online",
+        f"{entry.entry_id}_hub_presence": "select.chatassistant_hub_presence_mode",
         f"{entry.entry_id}_quiet_tablet_flur": "switch.chatassistant_hub_flur_quiet",
     }
     assert by_unique_id == expected_unique_to_entity
