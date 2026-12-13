@@ -86,6 +86,18 @@ homeassistant:
     - /config/chatassistant
 ```
 
+## 7. ChatAssistant entfernen
+
+Wenn du ChatAssistant vollständig aus Home Assistant entfernen möchtest:
+
+1. **Integration löschen:** Öffne **Einstellungen → Geräte & Dienste → ChatAssistant → ⋮ → Löschen** und bestätige. Damit werden der Integrationseintrag, alle Entitäten und die ggf. eingerichtete Seitenleisten-Ansicht entfernt.
+2. **Integrationsdateien entfernen:**
+   - **Über den Marketplace (HACS):** Öffne den Marketplace, wähle **ChatAssistant → ⋮ → Entfernen**.
+   - **Manuelle Installation:** Lösche den Ordner `/config/custom_components/chatassistant/`.
+3. **Optionale Apps / Container entfernen (falls genutzt):** Deinstalliere die optionalen Apps (*Telefon*, *WAHA WhatsApp*, *Signal*) unter **Einstellungen → Apps** bzw. stoppe und entferne die zugehörigen Docker-Container.
+4. **Home Assistant neu starten.**
+5. **Gespeicherte Daten bereinigen (optional):** Lokale Daten (Einstellungen, Anrufprotokolle, Freunde, Sternmarkierungen, Transkripte und Klingeltöne unter `/config/.storage/chatassistant*` sowie Schnappschüsse/Medien unter `/config/chatassistant/`) bleiben beim Löschen der Integration erhalten und können bei Bedarf manuell gelöscht werden. Falls du `/config/chatassistant` in `configuration.yaml` unter `allowlist_external_dirs` eingetragen hast, entferne diesen Eintrag ebenfalls.
+
 ## Wie geht es weiter?
 
 * 🚀 Erste Schritte in 5 Minuten: [Schnellstart](Schnellstart)

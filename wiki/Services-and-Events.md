@@ -169,6 +169,11 @@ data:
 
 Administrators can simulate a ring on an enabled doorbell profile. Omit `profile_id` to use the first enabled profile. `push` defaults to `true`. Set it to `false` to test the display without sending mobile notifications. The optional response includes `profile`, `stations` and per-target results in `push`. Filter automations on `action: ring` to skip test rings.
 
+| Field | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `profile_id` | No | – | Doorbell profile ID (empty = first enabled profile) |
+| `push` | No | `true` | `true` = send mobile push notifications, `false` = test display only |
+
 ```yaml
 action: chatassistant.test_doorbell
 data:

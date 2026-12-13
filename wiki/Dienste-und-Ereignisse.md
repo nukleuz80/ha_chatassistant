@@ -169,6 +169,11 @@ data:
 
 Administratoren können ein Klingeln für ein aktives Türklingelprofil auslösen. Ohne `profile_id` verwendet die Aktion das erste aktive Profil. `push` ist standardmäßig `true`. Mit `false` prüfst du die Anzeige ohne Handy-Benachrichtigungen. Die optionale Antwort enthält `profile`, `stations` und die Ergebnisse je Push-Ziel in `push`. Filtere in Automationen nach `action: ring`, damit sie nur auf echtes Klingeln reagieren.
 
+| Feld | Pflicht | Standard | Beschreibung |
+| :--- | :--- | :--- | :--- |
+| `profile_id` | Nein | – | ID des Türklingelprofils (leer = erstes aktives Profil) |
+| `push` | Nein | `true` | `true` = mobile Push-Benachrichtigungen senden, `false` = nur Anzeige testen |
+
 ```yaml
 action: chatassistant.test_doorbell
 data:
