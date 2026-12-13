@@ -5249,12 +5249,27 @@ class CaPhoneClient {
 
   set hass(hass) { this._hass = hass; }
 
-  async start(version) {
+  reconnect() {
+    if (this._stopped || this._session) return;
+    clearTimeout(this._retryTimer);
+    this._retryTimer = null;
+    this._retry = 0;
+    this._standby = false;
+    return this.start(this._version, true);
+  }
+
+  async start(version, force = false) {
     if (!window.__caPhoneInstances) window.__caPhoneInstances = new Set();
     window.__caPhoneInstances.add(this);
     this._version = version;
     this._stopped = false;
-    if (this._starting || this._ua) return;
+    if (force && this._ua) {
+      const old = this._ua;
+      this._ua = null;
+      try { old.stop(); } catch (_err) { /* gone */ }
+      try { if (old._transport) old._transport.disconnect(); } catch (_err) { /* gone */ }
+    }
+    if (this._starting || (!force && this._ua)) return;
     const prev = window.__caPhoneActive;
     if (prev && prev !== this && !prev._stopped) {
       if (prev._session) {
@@ -15389,6 +15404,9 @@ class ChatAssistantCard extends HTMLElement {
       refreshBookBtn.onclick = async () => {
         refreshBookBtn.disabled = true;
         try {
+          if (this._phone && !this._phone.registered && !this._phone.call) {
+            this._phone.reconnect();
+          }
           await this._hass.callWS({ type: 'chatassistant/phone/contacts_refresh' }).catch(() => null);
           await this._phoneLoadContacts(true);
           this._updateView();
