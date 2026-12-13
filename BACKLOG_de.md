@@ -269,7 +269,7 @@ Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-F
 | D18 | **P1 – Marketing** | KW53 | **Marketing-Paket** | Kurztext, Feature-Liste, „lokal statt Cloud“, Zielorte (Forum, Reddit, simon42, YouTube) | ✅ Erledigt (`docs/marketing.md`, Kopierseite `/local/chatassistant_marketing/`) |
 | D19 | **P2 – Plan** | KW53 | **Jahresrückblick & Januar-Plan** | Offenes in den Januar-Plan übernehmen | 🟡 Geplant |
 | D21 | **P1 – Test** | KW51 | **CI wieder grün** | Hassfest (after_dependencies, HTML in strings) und 7 fehlschlagende HA-Tests auf main; agent2 #114 | ✅ Erledigt `v2.74.0` |
-| Q1 | **P1 – Qualität** | KW51 | **Integration Quality Scale planen** | Stufen Bronze/Silber/Gold/Platin aus https://www.home-assistant.io/docs/quality_scale/ gegen den Code prüfen, `quality_scale.yaml`, Reihenfolge der Umsetzung; Plan durch Codex | 🟠 Bronze-Plan `v2.74.0` (agent2 #122), Gesamtplan Codex #121 (gemergt); Bronze 4/6 `v2.75.0` |
+| Q1 | **P1 – Qualität** | KW51 | **Integration Quality Scale planen** | Stufen Bronze/Silber/Gold/Platin aus https://www.home-assistant.io/docs/quality_scale/ gegen den Code prüfen, `quality_scale.yaml`, Reihenfolge der Umsetzung; Plan durch Codex | 🟠 Bronze-Plan `v2.74.0` (agent2 #122), Gesamtplan Codex #121 (gemergt); Bronze ✅ komplett `v2.75.1`; Silber offen |
 | R1 | **P1 – Recherche** | KW51 | **Recherche WhatsApp** | Funktionsliste aus Blog/Hilfe 2024–2026: können wir / Gateway kann / geht nicht | 🟡 Geplant |
 | R2 | **P1 – Recherche** | KW51 | **Recherche WAHA-Engines** | WEBJS/NOWEB/GOWS gegen die Liste; Engine-Empfehlung | 🟡 Geplant |
 | R3 | **P1 – Recherche** | KW51 | **Recherche Telegram/Signal/Discord/Matrix** | Je eine Spalte in docs/MESSENGER_FEATURES.md | 🟡 Geplant |

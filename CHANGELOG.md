@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.75.1] - 2026-12-13
+
+### 🛠️ Quality: Bronze tier complete
+- All rules of the Bronze tier of the Home Assistant quality scale are met.
+- Actions, WebSocket commands and views now answer with a clear "not loaded" when the integration isn't loaded, instead of failing.
+- Reloading the integration leaves nothing stale behind; starred messages are no longer overwritten by an outdated copy.
+- All entities share a common base. Your entity names and IDs stay the same.
+- The wiki now covers complete removal and the missing actions `weekly_review` and `doorbell_test`.
+
+---
+
 ## [2.75.0] - 2026-12-13
 
 ### 🔗 Link previews in messenger chats

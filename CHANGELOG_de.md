@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.75.1] - 2026-12-13
+
+### 🛠️ Qualität: Bronze-Stufe komplett
+- Alle Regeln der Bronze-Stufe der Home-Assistant-Qualitätsskala sind erfüllt.
+- Dienste, WebSocket-Befehle und Ansichten antworten ohne geladene Integration jetzt geordnet mit „nicht geladen“, statt mit einem Fehler abzubrechen.
+- Beim Neuladen der Integration bleibt nichts Altes im Speicher zurück; Stern-Markierungen werden nicht mehr von einer veralteten Kopie überschrieben.
+- Alle Entitäten nutzen eine gemeinsame Basis. Namen und IDs deiner Entitäten bleiben unverändert.
+- Im Wiki gibt es eine Anleitung zum vollständigen Entfernen und die fehlenden Dienste `weekly_review` und `doorbell_test`.
+
+---
+
 ## [2.75.0] - 2026-12-13
 
 ### 🔗 Linkvorschau in Messenger-Chats
