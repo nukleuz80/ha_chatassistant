@@ -421,21 +421,23 @@ async def test_options_messengers_and_remote(hass: HomeAssistant) -> None:
     sig_cli.set_profile_name = AsyncMock(side_effect=MessengerError("warn"))
     with (
         patch("custom_components.chatassistant.config_flow.SignalClient", return_value=sig_cli),
-        patch("custom_components.chatassistant.config_flow.async_test_signal", AsyncMock(side_effect=[MessengerError("wrong_mode"), ["+491"], ["+491"], ["+491"]])),
+        patch("custom_components.chatassistant.config_flow.async_test_signal", AsyncMock(side_effect=[MessengerError("wrong_mode"), ["+4917012345678"], ["+4917012345678"], ["+4917012345678"]])),
     ):
         sg = await _open_step(hass, entry.entry_id, "signal")
         s1 = await hass.config_entries.options.async_configure(sg["flow_id"], {c.CONF_MSG_SIGNAL_ENABLED: True, c.CONF_SIGNAL_URL: "ftp://bad", "signal_action": "keep"})
         assert s1["errors"] == {c.CONF_SIGNAL_URL: "waha_invalid_url"}
-        s2 = await hass.config_entries.options.async_configure(s1["flow_id"], {c.CONF_MSG_SIGNAL_ENABLED: True, c.CONF_SIGNAL_URL: "http://sig:8080", c.CONF_SIGNAL_NUMBER: "", "signal_action": "register"})
+        s_badnum = await hass.config_entries.options.async_configure(s1["flow_id"], {c.CONF_MSG_SIGNAL_ENABLED: True, c.CONF_SIGNAL_URL: "http://sig:8080", c.CONF_SIGNAL_NUMBER: "123", "signal_action": "keep"})
+        assert s_badnum["errors"] == {c.CONF_SIGNAL_NUMBER: "telegram_invalid_phone"}
+        s2 = await hass.config_entries.options.async_configure(s_badnum["flow_id"], {c.CONF_MSG_SIGNAL_ENABLED: True, c.CONF_SIGNAL_URL: "http://sig:8080", c.CONF_SIGNAL_NUMBER: "", "signal_action": "register"})
         assert s2["errors"] == {c.CONF_SIGNAL_NUMBER: "signal_number_required"}
-        s3 = await hass.config_entries.options.async_configure(s2["flow_id"], {c.CONF_MSG_SIGNAL_ENABLED: True, c.CONF_SIGNAL_URL: "http://sig:8080", c.CONF_SIGNAL_NUMBER: "+491", "signal_action": "keep"})
+        s3 = await hass.config_entries.options.async_configure(s2["flow_id"], {c.CONF_MSG_SIGNAL_ENABLED: True, c.CONF_SIGNAL_URL: "http://sig:8080", c.CONF_SIGNAL_NUMBER: "+4917012345678", "signal_action": "keep"})
         assert s3["errors"] == {"base": "signal_wrong_mode"}
-        s_unreg = await hass.config_entries.options.async_configure(s3["flow_id"], {c.CONF_MSG_SIGNAL_ENABLED: True, c.CONF_SIGNAL_URL: "http://sig:8080", c.CONF_SIGNAL_NUMBER: "+49999", "signal_action": "keep"})
+        s_unreg = await hass.config_entries.options.async_configure(s3["flow_id"], {c.CONF_MSG_SIGNAL_ENABLED: True, c.CONF_SIGNAL_URL: "http://sig:8080", c.CONF_SIGNAL_NUMBER: "+4917099999999", "signal_action": "keep"})
         assert s_unreg["errors"] == {c.CONF_SIGNAL_NUMBER: "signal_not_registered"}
-        assert (await hass.config_entries.options.async_configure(s_unreg["flow_id"], {c.CONF_MSG_SIGNAL_ENABLED: True, c.CONF_SIGNAL_URL: "http://sig:8080", c.CONF_SIGNAL_NUMBER: "+491", "signal_action": "link"}))["type"] is FlowResultType.CREATE_ENTRY
+        assert (await hass.config_entries.options.async_configure(s_unreg["flow_id"], {c.CONF_MSG_SIGNAL_ENABLED: True, c.CONF_SIGNAL_URL: "http://sig:8080", c.CONF_SIGNAL_NUMBER: "+4917012345678", "signal_action": "link"}))["type"] is FlowResultType.CREATE_ENTRY
 
         sg2 = await _open_step(hass, entry.entry_id, "signal")
-        cap = await hass.config_entries.options.async_configure(sg2["flow_id"], {c.CONF_MSG_SIGNAL_ENABLED: True, c.CONF_SIGNAL_URL: "http://sig:8080", c.CONF_SIGNAL_NUMBER: "+491511111111", "signal_action": "register"})
+        cap = await hass.config_entries.options.async_configure(sg2["flow_id"], {c.CONF_MSG_SIGNAL_ENABLED: True, c.CONF_SIGNAL_URL: "http://sig:8080", c.CONF_SIGNAL_NUMBER: "+4917012345678", "signal_action": "register"})
         c_bad = await hass.config_entries.options.async_configure(cap["flow_id"], {"captcha": "http://bad"})
         assert c_bad["errors"] == {"captcha": "signal_captcha"}
         ver = await hass.config_entries.options.async_configure(c_bad["flow_id"], {"captcha": "signalcaptcha://tok"})
