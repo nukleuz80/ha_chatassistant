@@ -677,11 +677,6 @@ async def ws_register_station(
             "hub_presence": manager.presence.hub(),
             "hub_presence_until": manager.presence.hub_until_ts(),
             "auto_snapshot_on_call": manager.auto_snapshot_on_call,
-            "brainstorm_auto_suggestions": (
-                manager.save_transcripts
-                and manager.brainstorm_auto_suggestions
-                and brainstorm_bridge.privacy_enabled(hass)
-            ),
             "ice_privacy_mode": manager.ice_privacy_mode,
             "anonymize_notifications": manager.anonymize_notifications,
             "messenger_send_read_receipts": manager.messenger_send_read_receipts,
@@ -1365,6 +1360,7 @@ async def ws_chat_message(
         vol.Required("type"): "chatassistant/transcript/save_external",
         vol.Required("station_id"): cv.string,
         vol.Required("partner_name"): vol.All(cv.string, vol.Length(max=200)),
+        # Accept the field from cached cards without granting analysis.
         vol.Optional("consent_id"): _ROOM_CONSENT_ID,
         vol.Required("lines"): vol.All(
             [
@@ -1390,7 +1386,7 @@ async def ws_transcript_save_external(
 ) -> None:
     """Store the transcript of a room-code call (v2.11.56)."""
     saved = await _get_manager(hass).async_save_external_transcript(
-        msg["station_id"], msg["partner_name"], msg["lines"], msg.get("consent_id")
+        msg["station_id"], msg["partner_name"], msg["lines"]
     )
     connection.send_result(msg["id"], {"saved": saved})
 
@@ -1452,15 +1448,11 @@ async def ws_transcript_consent(
     msg: dict[str, Any],
 ) -> None:
     """Ask the call partners before anything is transcribed, or answer."""
-    manager = _get_manager(hass)
     if "room_consent_id" in msg:
-        manager.room_transcript_consent(
-            msg["station_id"], msg["room_consent_id"], msg["action"],
-            msg["analysis_notice"] and msg["room_analysis_confirmed"],
-        )
+        # Cached cards may still report local approval for a room call.
         connection.send_result(msg["id"], {})
         return
-    delivered = manager.forward_transcript_consent(
+    delivered = _get_manager(hass).forward_transcript_consent(
         msg["station_id"], msg["action"], msg["analysis_notice"]
     )
     connection.send_result(msg["id"], {"delivered": delivered})

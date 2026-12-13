@@ -446,6 +446,43 @@ async def test_brainstorm_duplicates_use_reviewer_visibility(
     assert store.ideas[-1]["owner"] == user_id
 
 
+async def test_manual_brainstorm_duplicates_require_matching_due_date(
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    async def process(
+        _: conversation.ConversationInput,
+    ) -> conversation.ConversationResult:
+        response = IntentResponse(language="de")
+        response.async_set_speech(json.dumps([
+            {"text": "Inspektion", "kind": "appointment", "due": due}
+            for due in ("2026-12-10", "2026-12-10T00:00", "2026-12-11", "2026-12-11")
+        ]))
+        return conversation.ConversationResult(response=response)
+
+    await _setup_auto_brainstorm(hass, monkeypatch, AsyncMock(side_effect=process))
+    hass.services.async_register("brainstorm", "add_idea", AsyncMock())
+    await _brainstorm_entry(hass)
+    card = await _card(hass_ws_client, "test_appointment_review", "Teststation")
+    manager = hass.data[DOMAIN]["session_manager"]
+    store = _brainstorm_store(hass)
+    store.ideas.append({
+        "id": "appointment", "text": "Inspektion!", "due": "2026-12-10T00:00:00",
+        "category": "Inbox", "status": "active",
+        "owner": manager.get_station(card.station_id).user_id,
+    })
+    filename = await _save_brainstorm_transcript(card)
+    preview = await card.cmd("chatassistant/brainstorm/extract", filename=filename)
+    assert preview["success"], preview
+    items = preview["result"]["items"]
+    assert [item["duplicate"] for item in items] == [True, False, False]
+
+    result = await card.cmd("chatassistant/brainstorm/add", filename=filename, items=items)
+    assert result["result"] == {"added": 2, "duplicates": 1, "total": 2}
+    assert [idea["due"] for idea in store.ideas[1:]] == [
+        items[1]["due"], "2026-12-11",
+    ]
+
+
 async def test_auto_brainstorm_private_review_and_count_push(
     hass: HomeAssistant,
     hass_ws_client: Any,
@@ -646,56 +683,46 @@ async def _suggestion_result(
     return conversation.ConversationResult(response=response)
 
 
-async def test_room_analysis_requires_matching_single_use_consent(
+async def test_room_transcript_never_triggers_automatic_analysis(
     hass: HomeAssistant, hass_ws_client: Any, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     agent = AsyncMock(side_effect=_suggestion_result)
     await _setup_auto_brainstorm(hass, monkeypatch, agent)
     hass.services.async_register("brainstorm", "add_idea", AsyncMock())
-    await _brainstorm_entry(hass, **{CONF_BRAINSTORM_AUTO: True})
-    a = await _card(hass_ws_client, "test_room_a", "Station A")
-    b = await _card(hass_ws_client, "test_room_b", "Station B")
-    room_id, other_id = "1" * 32, "2" * 32
+    await _brainstorm_entry(hass, ai_summary_enabled=True, **{CONF_BRAINSTORM_AUTO: True})
+    card = await _card(hass_ws_client, "test_room_a", "Station A")
+    manager = hass.data[DOMAIN]["session_manager"]
+    summary = AsyncMock()
+    monkeypatch.setattr(manager, "async_generate_call_summary", summary)
+    station = {"station_id": card.station_id}
+    room_id = "1" * 32
 
-    async def consent(
-        card: Card, action: str, *, informed: bool = True, confirmed: bool = False,
-    ) -> None:
+    # A cached card can still report approval and attach it to the room upload.
+    approval = await card.cmd(
+        "chatassistant/transcript_consent", **station,
+        action="accept", room_consent_id=room_id, analysis_notice=True,
+        room_analysis_confirmed=True,
+    )
+    assert approval["success"]
+    for fields in ({"consent_id": room_id}, {}):
         result = await card.cmd(
-            "chatassistant/transcript_consent", station_id=card.station_id,
-            action=action, room_consent_id=room_id, analysis_notice=informed,
-            room_analysis_confirmed=confirmed,
-        )
-        assert result["success"]
-
-    async def save(card: Card, token: str) -> None:
-        result = await card.cmd(
-            "chatassistant/transcript/save_external", station_id=card.station_id,
-            partner_name="Testgast", consent_id=token,
+            "chatassistant/transcript/save_external", **station, **fields,
+            partner_name="Testgast",
             lines=[{"sender": "Testgast", "text": "Den Werkraum aufräumen."}],
         )
         assert result["result"]["saved"]
-        await hass.async_block_till_done()
-
-    await consent(a, "accept")
-    await save(a, room_id)
-    await consent(a, "request")
-    await consent(a, "accept", informed=False, confirmed=True)
-    await save(a, room_id)
+    await hass.async_block_till_done()
     agent.assert_not_awaited()
-
-    await consent(a, "accept", confirmed=True)
-    await save(b, room_id)
-    await save(a, other_id)
-    agent.assert_not_awaited()
-    await consent(a, "stop")
-    await save(a, room_id)
-    agent.assert_not_awaited()
-
-    await consent(a, "accept", confirmed=True)
-    await save(a, room_id)
-    await save(a, room_id)
-    agent.assert_awaited_once()
-    assert "Den Werkraum aufräumen." in agent.await_args.args[0].text
+    summary.assert_not_awaited()
+    listing = await card.cmd("chatassistant/transcript/list", **station)
+    saved_files = {event["filename"] for event in card.of("call_transcript")}
+    assert len(saved_files) == 2
+    counts = {
+        item["filename"]: item["suggestion_count"]
+        for item in listing["result"]["transcripts"]
+        if item["filename"] in saved_files
+    }
+    assert counts == dict.fromkeys(saved_files, 0)
 
 
 @pytest.mark.parametrize("consent", ["informed", "legacy", "stopped", "late_join"])

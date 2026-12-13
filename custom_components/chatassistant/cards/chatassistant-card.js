@@ -1459,7 +1459,6 @@ class SignalingClient {
         version: CA_VERSION,
         protocol: CA_PROTOCOL,
       });
-      this._brainstormAutoSuggestions = reg.brainstorm_auto_suggestions === true;
 
       this._onEvent({
         event_type: 'init_info',
@@ -1739,14 +1738,12 @@ class SignalingClient {
     return resp.json();
   }
 
-  async sendTranscriptConsent(action, roomConsentId, roomAnalysisConfirmed = false) {
+  async sendTranscriptConsent(action) {
     return this._hass.connection.sendMessagePromise({
       type: 'chatassistant/transcript_consent',
       station_id: this._stationId,
       action,
       analysis_notice: true,
-      ...(roomConsentId ? { room_consent_id: roomConsentId } : {}),
-      ...(roomAnalysisConfirmed ? { room_analysis_confirmed: true } : {}),
     });
   }
 
@@ -5499,7 +5496,7 @@ const CA_SHARED_PROPS = [
   '_callStartTime', '_callClockTimer', '_activeCallHistoryId',
   '_currentCallSnapshot', '_currentCallSnapshotUrl',
   '_callHistory', '_callLog', '_callLogLoading', '_callLogTimer', '_missedCalls',
-  '_transcripts', '_transcriptsLoaded', '_txLoading', '_txReload', '_txState', '_txAskers', '_txRoomConsentId', '_txRoomApproval', '_txLog',
+  '_transcripts', '_transcriptsLoaded', '_txLoading', '_txReload', '_txState', '_txAskers', '_txLog',
   '_isMuted', '_isVideoDisabled', '_isChatOpen', '_chatUnread', '_moreOpen',
   '_faceFx', '_faceEffect', '_isFaceFxOpen', '_faceFxLoading',
   '_muteWatch', '_callRec', '_videoChecks',
@@ -8789,7 +8786,7 @@ class ChatAssistantCard extends HTMLElement {
   // Room-code calls run browser to browser: Home Assistant never sees the
   // lines, so the card hands them over at the end. They then show up under
   // Protokolle with preview and download like every other call (v2.11.56)
-  async _saveRoomTranscript(partnerName) {
+  _saveRoomTranscript(partnerName) {
     if (!this._transcription || !this._hass) return;
     const me = this._myLabel || this._stationName || caT('Ich');
     const lines = this._transcription.log.map((l) => ({
@@ -8799,14 +8796,10 @@ class ChatAssistantCard extends HTMLElement {
     }));
     this._transcription.clearLog();
     if (!lines.length) return;
-    const signaling = this._signaling;
-    const hass = this._hass;
-    const consent = await this._txRoomApproval;
-    hass.connection.sendMessagePromise({
+    this._hass.connection.sendMessagePromise({
       type: 'chatassistant/transcript/save_external',
-      station_id: signaling ? signaling._stationId : '',
+      station_id: this._signaling?._stationId || '',
       partner_name: partnerName || caT('Kumpel'),
-      ...(consent ? { consent_id: consent } : {}),
       lines,
     }).catch(() => {
       caToast(this.shadowRoot, caT('Das Protokoll des Raum-Anrufs konnte nicht gespeichert werden.'), 'error');
@@ -9991,8 +9984,6 @@ class ChatAssistantCard extends HTMLElement {
   _resetTranscriptConsent() {
     this._txState = 'off';
     this._txAskers = new Set();
-    this._txRoomConsentId = null;
-    this._txRoomApproval = null;
     if (this._transcription) {
       this._transcription.stop();
       this._transcription.clearLog();
@@ -10019,7 +10010,6 @@ class ChatAssistantCard extends HTMLElement {
       this._roomClient.sendSignal('TX_CONSENT', {
         action, senderName: this._myLabel || this._stationName,
       });
-      if (action === 'decline' || action === 'stop') this._revokeRoomTranscriptConsent();
       return 1;
     }
     if (!this._signaling) return 0;
@@ -10032,41 +10022,11 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
-  async _confirmRoomAnalysis() {
-    const call = this._call;
-    const signaling = this._signaling;
-    if (!call?.is_room || !signaling?._brainstormAutoSuggestions) return;
-    const id = crypto.randomUUID().replaceAll('-', '');
-    this._txRoomConsentId = id;
-    const confirmed = await caDialog(this.shadowRoot, {
-      title: caT('Raum-Protokoll von der KI auswerten lassen?'),
-      message: caT('Home Assistant kann die Zustimmung der Gegenseite bei Raum-Anrufen nicht überprüfen. Hol sie für dieses Gespräch ein und bestätige auch deine eigene Zustimmung. Der KI-Assistent kann Gesprächs- und Chattext, Titel, Sprecher und Zeitangaben zusammen mit Brainstorm-Kategorien und Namen aus Home Assistant an einen Cloud-Anbieter senden.'),
-      confirmText: caT('Zustimmung beider Seiten bestätigen'),
-      cancelText: caT('Nur mitschreiben'),
-    });
-    if (!confirmed || this._call !== call || this._txState !== 'on'
-      || this._signaling !== signaling || this._txRoomConsentId !== id) return;
-    this._txRoomApproval = signaling.sendTranscriptConsent('accept', id, true)
-      .then(() => id).catch(() => null);
-  }
-
-  _revokeRoomTranscriptConsent() {
-    const approval = this._txRoomApproval;
-    const id = this._txRoomConsentId;
-    const signaling = this._signaling;
-    this._txRoomApproval = null;
-    this._txRoomConsentId = null;
-    Promise.resolve(approval).then((approved) => {
-      if (approved || id) signaling?.sendTranscriptConsent('stop', approved || id).catch(() => {});
-    });
-  }
-
   _startOwnTranscription() {
     if (this._txState === 'on') return;
     this._txState = 'on';
     this._startTranscription();
     this._renderTxUi();
-    this._confirmRoomAnalysis();
   }
 
   async _onTxButton() {
@@ -10087,7 +10047,7 @@ class ChatAssistantCard extends HTMLElement {
     const call = this._call;
     const confirmed = await caDialog(this.shadowRoot, {
       title: caT('Gespräch mitschreiben?'),
-      message: call?.is_room ? caT('Die Gegenseite muss dem Mitschreiben zustimmen. Bei aktiver automatischer Brainstorm-Suche wird die KI-Auswertung separat bestätigt.') : caT('Wenn die automatische Brainstorm-Suche eingeschaltet ist, kann der gewählte KI-Assistent nach dem Speichern das Protokoll auswerten. Titel, Sprecher, Zeitangaben und Gesprächs- oder Chattext können zusammen mit Brainstorm-Kategorien und Namen aus Home Assistant an einen Cloud-Anbieter gesendet werden.'),
+      message: call?.is_room ? caT('Die Gegenseite muss dem Mitschreiben zustimmen. {0}', caT('Bei Raum-Anrufen sind die automatische KI-Auswertung und die automatische Suche nach Brainstorm-Vorschlägen deaktiviert, weil Home Assistant die Zustimmung der Gegenseite zur Auswertung nicht prüfen kann.')) : caT('Wenn die automatische Brainstorm-Suche eingeschaltet ist, kann der gewählte KI-Assistent nach dem Speichern das Protokoll auswerten. Titel, Sprecher, Zeitangaben und Gesprächs- oder Chattext können zusammen mit Brainstorm-Kategorien und Namen aus Home Assistant an einen Cloud-Anbieter gesendet werden.'),
       confirmText: caT('Zustimmen'),
       cancelText: caT('Ablehnen'),
     });
@@ -10145,7 +10105,6 @@ class ChatAssistantCard extends HTMLElement {
         caToast(this.shadowRoot, caT('{0} ist einverstanden – es wird mitgeschrieben.', who), 'success');
         break;
       case 'decline':
-        if (this._call.is_room) this._revokeRoomTranscriptConsent();
         if (this._txState === 'requested') {
           // In a conference the others may still agree: keep waiting there
           if (!this._isConference) {
@@ -10156,7 +10115,6 @@ class ChatAssistantCard extends HTMLElement {
         caToast(this.shadowRoot, caT('{0} möchte nicht, dass mitgeschrieben wird.', who), 'info');
         break;
       case 'stop':
-        if (this._call.is_room) this._revokeRoomTranscriptConsent();
         if (this._txAskers) this._txAskers.delete(who);
         if (this._txState !== 'off') {
           this._txState = 'off';
@@ -10214,7 +10172,7 @@ class ChatAssistantCard extends HTMLElement {
     }
     prompt.innerHTML = `
       <div class="tx-consent-text" id="txConsentText"><ha-icon class="ca-i" icon="mdi:closed-caption-outline"></ha-icon>
-        <span><b>${this._escape(names)}</b> ${caT('möchte das Gespräch mitschreiben (Untertitel und Gesprächsprotokoll). Deine Stimme wird nur mit deiner Zustimmung transkribiert.')} ${this._call?.is_room ? caT('Bei aktiver automatischer Brainstorm-Suche wird die KI-Auswertung separat bestätigt.') : caT('Wenn die automatische Brainstorm-Suche eingeschaltet ist, kann der gewählte KI-Assistent nach dem Speichern das Protokoll auswerten. Titel, Sprecher, Zeitangaben und Gesprächs- oder Chattext können zusammen mit Brainstorm-Kategorien und Namen aus Home Assistant an einen Cloud-Anbieter gesendet werden.')}</span></div>
+        <span><b>${this._escape(names)}</b> ${caT('möchte das Gespräch mitschreiben (Untertitel und Gesprächsprotokoll). Deine Stimme wird nur mit deiner Zustimmung transkribiert.')} ${this._call?.is_room ? caT('Bei Raum-Anrufen sind die automatische KI-Auswertung und die automatische Suche nach Brainstorm-Vorschlägen deaktiviert, weil Home Assistant die Zustimmung der Gegenseite zur Auswertung nicht prüfen kann.') : caT('Wenn die automatische Brainstorm-Suche eingeschaltet ist, kann der gewählte KI-Assistent nach dem Speichern das Protokoll auswerten. Titel, Sprecher, Zeitangaben und Gesprächs- oder Chattext können zusammen mit Brainstorm-Kategorien und Namen aus Home Assistant an einen Cloud-Anbieter gesendet werden.')}</span></div>
       <div class="tx-consent-actions">
         <button class="tx-no" id="btnTxNo">${caT('Ablehnen')}</button>
         <button class="tx-yes" id="btnTxYes">${caT('Zustimmen')}</button>
@@ -23315,12 +23273,8 @@ function caEnTexts() {
     'Gespräch mitschreiben?': 'Transcribe the call?',
     'Wenn die automatische Brainstorm-Suche eingeschaltet ist, kann der gewählte KI-Assistent nach dem Speichern das Protokoll auswerten. Titel, Sprecher, Zeitangaben und Gesprächs- oder Chattext können zusammen mit Brainstorm-Kategorien und Namen aus Home Assistant an einen Cloud-Anbieter gesendet werden.': 'If automatic Brainstorm suggestions are enabled, the selected AI assistant can analyse the saved transcript. Its title, speakers, timestamps, and conversation or chat text may be sent to a cloud provider along with Brainstorm categories and names from Home Assistant.',
     'Vorschlag für die Ansage: „Ich möchte dieses Telefonat als Text protokollieren lassen. Wenn eine automatische KI-Auswertung aktiv ist, kann der Text mit dem Gesprächstitel und der Telefonnummer an einen Cloud-KI-Anbieter gehen. Bist du damit einverstanden?“': 'Suggested announcement: “I would like to transcribe this phone call. If automatic AI analysis is enabled, the text, call title and phone number may be sent to a cloud AI provider. Do you agree?”',
-    'Raum-Protokoll von der KI auswerten lassen?': 'Let AI analyze the room transcript?',
-    'Home Assistant kann die Zustimmung der Gegenseite bei Raum-Anrufen nicht überprüfen. Hol sie für dieses Gespräch ein und bestätige auch deine eigene Zustimmung. Der KI-Assistent kann Gesprächs- und Chattext, Titel, Sprecher und Zeitangaben zusammen mit Brainstorm-Kategorien und Namen aus Home Assistant an einen Cloud-Anbieter senden.': 'Home Assistant cannot verify the other party’s consent in room calls. Ask for their consent for this call and confirm your own. The AI assistant may send the conversation and chat text, title, speakers and timestamps to a cloud provider along with Brainstorm categories and names from Home Assistant.',
-    'Zustimmung beider Seiten bestätigen': 'Confirm consent from both parties',
-    'Nur mitschreiben': 'Transcribe only',
-    'Die Gegenseite muss dem Mitschreiben zustimmen. Bei aktiver automatischer Brainstorm-Suche wird die KI-Auswertung separat bestätigt.': 'The other party must agree to transcription. Automatic Brainstorm suggestions require separate confirmation.',
-    'Bei aktiver automatischer Brainstorm-Suche wird die KI-Auswertung separat bestätigt.': 'Automatic Brainstorm suggestions require separate confirmation.',
+    'Die Gegenseite muss dem Mitschreiben zustimmen. {0}': 'The other party must agree to transcription. {0}',
+    'Bei Raum-Anrufen sind die automatische KI-Auswertung und die automatische Suche nach Brainstorm-Vorschlägen deaktiviert, weil Home Assistant die Zustimmung der Gegenseite zur Auswertung nicht prüfen kann.': 'Automatic AI analysis and automatic Brainstorm suggestions are disabled for room calls because Home Assistant cannot verify that the other party consents to analysis.',
     'Zum Übernehmen muss der Datenschutzmodus in Brainstorm aktiv sein. Wähle eine private Kategorie ohne Synchronisierung.': 'To import suggestions, enable Brainstorm privacy mode and choose a private category without synchronization.',
     'Zurzeit ist keine geeignete Zielkategorie verfügbar.': 'There is currently no eligible destination category.',
     'Kategorie wählen': 'Choose a category',

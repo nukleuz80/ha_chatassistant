@@ -1609,12 +1609,11 @@ test('Brainstorm-Vorschläge erklären den Datenschutzmodus vor der Übernahme',
   }
 });
 
-for (const [language, verification, cloud, agree] of [
-  ['de', 'die Zustimmung der Gegenseite bei Raum-Anrufen nicht überprüfen', 'an einen Cloud-Anbieter senden',
-    'Zustimmung beider Seiten bestätigen'],
-  ['en', 'cannot verify the other party’s consent', 'to a cloud provider', 'Confirm consent from both parties'],
+for (const [language, notice] of [
+  ['de', /Bei Raum-Anrufen sind die automatische KI-Auswertung und die automatische Suche nach Brainstorm-Vorschlägen deaktiviert/],
+  ['en', /Automatic AI analysis and automatic Brainstorm suggestions are disabled for room calls/],
 ]) {
-  test(`Raum-Mitschrift braucht eine separate lokale KI-Zustimmung auf ${language}`, async () => {
+  test(`Raum-Mitschrift erklärt den Ausschluss von automatischer KI-Auswertung auf ${language}`, async () => {
     const page = await browser.newPage();
     try {
       await openMock(page, 'light', viewports.mobile, 'transcript-suggestions');
@@ -1628,34 +1627,27 @@ for (const [language, verification, cloud, agree] of [
         el._broadcastSync = () => false;
         el._transcription = { prime() {} };
         el._startTranscription = () => {};
-        el._signaling._brainstormAutoSuggestions = true;
-        const commands = [];
-        window.testConsentCommands = commands;
-        el._signaling.sendTranscriptConsent = async (...args) => commands.push(args);
-        el._roomClient = { sendSignal: (...args) => commands.push(args) };
-        const event = { analysis_notice: true, room_consent_id: 'c'.repeat(32), sender_name: 'Testgast' };
-        el._onTranscriptConsent({ ...event, action: 'request' });
-        el._onTranscriptConsent({ ...event, action: 'accept' });
+        window.testConsentCommands = [];
+        el._signaling.sendTranscriptConsent = async (...args) => window.testConsentCommands.push(args);
+        el._roomClient = { sendSignal: (...args) => window.testConsentCommands.push(args) };
+        void el._onTxButton();
       }, language);
-      await page.waitForSelector(inCard('#txConsent[role="alertdialog"]'));
+      const dialog = await page.waitForSelector(inCard('.ca-dialog[role="dialog"]'));
+      assert.match(await dialog.evaluate((el) => el.textContent), notice);
+      await page.click(inCard('.ca-dialog [data-act="cancel"]'));
+      await page.$eval(card, (el) => el._onTranscriptConsent({
+        action: 'request', sender_name: 'Testgast',
+      }));
+      const request = await page.waitForSelector(inCard('#txConsent[role="alertdialog"]'));
+      assert.match(await request.evaluate((el) => el.textContent), notice);
       assert.deepEqual(await page.evaluate(() => window.testConsentCommands), []);
       await page.click(inCard('#btnTxYes'));
-      const dialog = await page.waitForSelector(inCard('.ca-dialog[role="dialog"]'));
-      const notice = await dialog.evaluate((el) => el.textContent);
-      assert.match(notice, new RegExp(verification));
-      assert.match(notice, new RegExp(cloud));
-      assert.equal(await page.$eval(inCard('.ca-dialog [data-act="ok"]'), (el) => el.textContent), agree);
-      assert.deepEqual(await page.evaluate(() => window.testConsentCommands.map(([command]) => command)), ['TX_CONSENT']);
-      await page.click(inCard('.ca-dialog [data-act="cancel"]'));
-      assert.deepEqual(await page.evaluate(() => window.testConsentCommands.map(([command]) => command)), ['TX_CONSENT']);
-
-      await page.$eval(card, (el) => { void el._confirmRoomAnalysis(); });
-      await page.click(inCard('.ca-dialog [data-act="ok"]'));
-      const [, approval] = await page.evaluate(() => window.testConsentCommands);
-      assert.equal(approval[0], 'accept');
-      assert.match(approval[1], /^[a-f0-9]{32}$/);
-      assert.notEqual(approval[1], 'c'.repeat(32));
-      assert.equal(approval[2], true);
+      assert.equal(await page.$eval(card, (el) => el._txState), 'on');
+      assert.equal(await page.$(inCard('.ca-dialog[role="dialog"]')), null);
+      const commands = await page.evaluate(() => window.testConsentCommands);
+      assert.equal(commands.length, 1);
+      assert.equal(commands[0][0], 'TX_CONSENT');
+      assert.equal(commands[0][1].action, 'accept');
     } finally {
       await page.close();
     }

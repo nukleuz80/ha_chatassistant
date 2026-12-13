@@ -294,13 +294,13 @@
         "data": {
           "conversation_agent": "KI-Assistent",
           "ai_summary_enabled": "Anrufe automatisch zusammenfassen",
-          "brainstorm_auto_suggestions": "Nach jedem gespeicherten Gespräch Brainstorm-Vorschläge suchen",
+          "brainstorm_auto_suggestions": "Nach dem Speichern von Gesprächen automatisch Brainstorm-Vorschläge suchen",
           "ai_prompt": "Anweisung für die Zusammenfassung"
         },
         "data_description": {
           "conversation_agent": "Wird im Protokoll-Dialog vorgewählt und für Zusammenfassungen genutzt. 🌍 Verlässt das Haus: Die Mitschrift geht an diesen Assistenten. Bei einem Cloud-Dienst (z. B. Google AI, OpenAI) landet sie dort; „Home Assistant“ bleibt lokal.",
           "ai_summary_enabled": "Nach einem Anruf mit Mitschrift schreibt der Assistent eine kurze Zusammenfassung. Ab Werk aus. 🌍 Verlässt das Haus: die ganze Mitschrift, wenn der Assistent ein Cloud-Dienst ist.",
-          "brainstorm_auto_suggestions": "Sendet nach Zustimmung im Gespräch Titel, Sprecher, Zeitangaben und Gesprächs- oder Chattext mit Brainstorm-Kategorien und Namen aus Home Assistant an den gewählten KI-Assistenten. Bei einem Cloud-Assistenten werden diese Angaben an den Anbieter gesendet. Push-Nachrichten an ausgewählte Handys Beteiligter enthalten die Anzahl der Vorschläge. Die Übernahme erfordert den Brainstorm-Datenschutzmodus und eine private Kategorie ohne Synchronisierung.",
+          "brainstorm_auto_suggestions": "Bei Raum-Anrufen greift diese Option nicht, weil Home Assistant die Zustimmung der Gegenseite zur automatischen KI-Auswertung nicht prüfen kann. Sendet nach Zustimmung im Gespräch Titel, Sprecher, Zeitangaben und Gesprächs- oder Chattext mit Brainstorm-Kategorien und Namen aus Home Assistant an den gewählten KI-Assistenten. Bei einem Cloud-Assistenten werden diese Angaben an den Anbieter gesendet. Push-Nachrichten an ausgewählte Handys Beteiligter enthalten die Anzahl der Vorschläge. Die Übernahme erfordert den Brainstorm-Datenschutzmodus und eine private Kategorie ohne Synchronisierung.",
           "ai_prompt": "Was der Assistent mit der Mitschrift eines Anrufs tun soll."
         }
       },

@@ -324,7 +324,6 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.last_call_summary: dict[str, Any] = {}
         self._session_transcripts: dict[str, list[dict[str, Any]]] = {}
         self._transcript_consents: dict[str, tuple[set[str], set[str]]] = {}
-        self._room_transcript_consents: dict[str, str] = {}
         self._phone_transcript_consents: dict[str, str] = {}
         self.transcript_index = TranscriptIndex(hass)
         self.brainstorm_auto_suggestions = False
@@ -1006,7 +1005,6 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 self.leave_conference(station_id)
             if old.current_peer_id:
                 self.end_call(station_id, reason="peer_disconnected")
-        self._room_transcript_consents.pop(station_id, None)
         self._phone_transcript_consents.pop(station_id, None)
         if dnd and self.presence.loaded:
             self.presence.set_station(station_id, PRESENCE_DND)
@@ -1080,7 +1078,6 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 self.leave_conference(station_id)
             if station.current_peer_id:
                 self.end_call(station_id, reason="peer_disconnected")
-            self._room_transcript_consents.pop(station_id, None)
             self._phone_transcript_consents.pop(station_id, None)
             del self._stations[station_id]
             self._held_events.pop(station_id, None)
@@ -3073,17 +3070,6 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             if sender_id in expected:
                 agreed.add(sender_id)
 
-    def room_transcript_consent(
-        self, station_id: str, consent_id: str, action: str, local_confirmation: bool
-    ) -> None:
-        """Record the local user's explicit approval for one room upload."""
-        if action == "accept" and local_confirmation:
-            self._room_transcript_consents[station_id] = consent_id
-        elif action in ("decline", "stop") and (
-            self._room_transcript_consents.get(station_id) == consent_id
-        ):
-            del self._room_transcript_consents[station_id]
-
     def forward_transcript_consent(
         self, sender_id: str, action: str, informed: bool = False
     ) -> int:
@@ -3144,7 +3130,6 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
 
     async def async_save_external_transcript(
         self, station_id: str, partner_name: str, entries: list[dict[str, Any]],
-        consent_id: str | None = None,
     ) -> bool:
         """Save what a room-code call wrote along (the partner has no station here).
 
@@ -3165,15 +3150,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         if not lines:
             return False
         partner = (partner_name or "Kumpel").strip()[:80] or "Kumpel"
-        analysis_allowed = (
-            consent_id is not None
-            and self._room_transcript_consents.get(station_id) == consent_id
-        )
-        if analysis_allowed:
-            del self._room_transcript_consents[station_id]
+        # HA cannot verify the room partner's consent to automatic AI analysis.
         filename = await self._async_save_transcript(
             lines, {station_id}, partner, f"Raum-Anruf mit {partner}",
-            self._transcript_users({station_id}), analysis_allowed=analysis_allowed,
+            self._transcript_users({station_id}),
         )
         return filename is not None
 

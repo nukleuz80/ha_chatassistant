@@ -7,7 +7,7 @@ a due date and a person. The user confirms which items Brainstorm stores.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, time
 import json
 import logging
 import re
@@ -95,12 +95,17 @@ def privacy_enabled(hass: HomeAssistant) -> bool:
     return getattr(_store(hass), "privacy_enabled", False)
 
 
-def _active_texts(store: Any, user_id: str | None) -> set[str]:
+def _active_item_keys(
+    store: Any, user_id: str | None,
+) -> set[tuple[str, str | datetime | None]]:
     """Compare only active notes Brainstorm would show to this account."""
     if not user_id or not callable(getattr(store, "visible_ideas", None)):
         return set()
     return {
-        _norm(str(idea.get("text") or ""))
+        (
+            _norm(str(idea.get("text") or "")),
+            _due_key(_parse_due(idea.get("due"), stored=True)),
+        )
         for idea in store.visible_ideas(user_id)
         if idea.get("status") == "active"
     }
@@ -141,13 +146,16 @@ def review_items(
     """Build the review for its viewer, replacing any persisted duplicate marks."""
     store = _store(hass)
     cats = _private_categories(store, user_id)
-    existing = _active_texts(store, user_id)
+    existing = _active_item_keys(store, user_id)
     return {
         "items": [
             {
                 **item,
                 "category": item["category"] if item.get("category") in cats else "",
-                "duplicate": _norm(str(item.get("text") or "")) in existing,
+                "duplicate": (
+                    _norm(str(item.get("text") or "")),
+                    _due_key(_parse_due(item.get("due"))),
+                ) in existing,
             }
             for item in items
         ],
@@ -179,7 +187,7 @@ def _match_category(value: Any, cats: list[str], kind: str) -> tuple[str, bool]:
     return _inbox(cats), False
 
 
-def _parse_due(value: Any) -> str | None:
+def _parse_due(value: Any, *, stored: bool = False) -> str | None:
     raw = str(value or "").strip()
     if not raw or raw.lower() in ("null", "none"):
         return None
@@ -189,11 +197,19 @@ def _parse_due(value: Any) -> str | None:
     except ValueError:
         return None
     if moment is not None:
+        # Brainstorm's JSON import stores date-only values as naive midnight.
+        if stored and moment.tzinfo is None and moment.time() == time.min:
+            return moment.date().isoformat()
         if moment.tzinfo is None:
             moment = moment.replace(tzinfo=dt_util.get_default_time_zone())
         return moment.isoformat(timespec="minutes")
     day = dt_util.parse_date(raw[:10])
     return day.isoformat() if day else None
+
+
+def _due_key(due: str | None) -> str | datetime | None:
+    """Compare timed entries by instant and all-day entries by calendar date."""
+    return datetime.fromisoformat(due) if due and "T" in due else due
 
 
 def _match_person(value: Any, people: list[dict[str, str]]) -> str | None:
@@ -258,13 +274,15 @@ def parse_items(
         for i in open_ideas
     ]
     out: list[dict[str, Any]] = []
-    seen: set[str] = set()
+    seen: set[tuple[str, str | datetime | None]] = set()
     for raw in _json_list(answer):
         if not isinstance(raw, dict):
             continue
         text = " ".join(str(raw.get("text") or "").split())[:TEXT_MAX]
-        key = _norm(text)
-        if not key or key in seen:
+        normalized = _norm(text)
+        due = _parse_due(raw.get("due"))
+        key = (normalized, _due_key(due))
+        if not normalized or key in seen:
             continue
         seen.add(key)
         kind = str(raw.get("kind") or "").lower()
@@ -275,7 +293,12 @@ def parse_items(
             (
                 cat
                 for old, cat in existing
-                if old and (old == key or (len(key) >= 4 and (key in old or old in key)))
+                if old and (
+                    old == normalized
+                    or (
+                        len(normalized) >= 4 and (normalized in old or old in normalized)
+                    )
+                )
             ),
             None,
         )
@@ -285,7 +308,7 @@ def parse_items(
                 "kind": kind,
                 "category": category,
                 "unsure": not sure,
-                "due": _parse_due(raw.get("due")),
+                "due": due,
                 "assignee": _match_person(raw.get("person"), people),
                 "priority": priority if priority in PRIORITIES else None,
                 "quote": " ".join(str(raw.get("quote") or "").split())[:QUOTE_MAX],
@@ -324,7 +347,7 @@ async def async_add_items(
 
     # Read the live store while the caller holds the review lock. Brainstorm's
     # JSON import assigns the authenticated account as owner before it yields.
-    existing = _active_texts(store, context.user_id)
+    existing = _active_item_keys(store, context.user_id)
     safe = _private_categories(store, context.user_id)
     cats = store.categories if safe else []
     people = {p["entity_id"] for p in persons(hass)}
@@ -334,7 +357,8 @@ async def async_add_items(
         text = " ".join(str(item.get("text") or "").split())[:TEXT_MAX]
         if not text:
             continue
-        key = _norm(text)
+        due = _parse_due(item.get("due"))
+        key = (_norm(text), _due_key(due))
         if key in existing:
             duplicates.add(index)
             continue
@@ -349,7 +373,6 @@ async def async_add_items(
         data["category"] = category
         if item.get("priority") in PRIORITIES:
             data["priority"] = item["priority"]
-        due = _parse_due(item.get("due"))
         if due:
             data["due"] = due
         if item.get("assignee") in people:
