@@ -449,6 +449,7 @@ async def test_polls_matrix_unencrypted_and_encrypted_blocked(
                 }
             },
             emit=True,
+            direct_rooms=set(),
         )
         await hass.async_block_till_done()
         poll_events = [e for e in events if e.get("type") == "poll_update"]
@@ -478,6 +479,7 @@ async def test_polls_matrix_unencrypted_and_encrypted_blocked(
                 }
             },
             emit=True,
+            direct_rooms=set(),
         )
         await hass.async_block_till_done()
         poll_events = [e for e in events if e.get("type") == "poll_update"]
