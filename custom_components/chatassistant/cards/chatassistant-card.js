@@ -19044,6 +19044,63 @@ function caMsgHighlight(text, query) {
   return html + caEscape(value.slice(pos));
 }
 
+function caLocationUrl(loc) {
+  if (!loc || !Number.isFinite(Number(loc.lat)) || !Number.isFinite(Number(loc.lon))) return '';
+  return `https://www.openstreetmap.org/?mlat=${encodeURIComponent(String(loc.lat))}&mlon=${encodeURIComponent(String(loc.lon))}`;
+}
+
+function caMentionQuery(text, cursor) {
+  const value = String(text || '');
+  const pos = Math.max(0, Math.min(Number(cursor) || 0, value.length));
+  const before = value.slice(0, pos);
+  const at = before.lastIndexOf('@');
+  if (at < 0) return null;
+  if (at > 0 && !/\s/.test(before[at - 1])) return null;
+  const query = before.slice(at + 1);
+  if (/[\s\n]/.test(query)) return null;
+  return { start: at, end: pos, query };
+}
+
+function caMentionInsert(text, range, participant) {
+  const value = String(text || '');
+  const label = `@${String(participant.name || participant.id || '').trim()}`;
+  const head = value.slice(0, range.start);
+  const tail = value.slice(range.end);
+  const nextText = `${head}${label} ${tail}`;
+  return {
+    text: nextText,
+    cursor: range.start + label.length + 1,
+    mention: {
+      id: String(participant.id),
+      name: String(participant.name || participant.id || ''),
+      offset: range.start,
+      length: label.length,
+    },
+  };
+}
+
+function caMsgFormatMentions(text, links, mentions) {
+  const value = String(text || '');
+  const base = caMsgFormatText(value, links);
+  const list = Array.isArray(mentions) ? mentions : [];
+  if (!list.length) return base;
+  const ranges = list
+    .filter((m) => m && Number.isInteger(m.offset) && Number.isInteger(m.length) && m.offset >= 0 && m.length > 0 && m.offset + m.length <= value.length)
+    .sort((a, b) => a.offset - b.offset);
+  if (ranges.length && (!Array.isArray(links) || !links.length)) {
+    let html = '';
+    let pos = 0;
+    for (const m of ranges) {
+      if (m.offset < pos) continue;
+      html += caMsgLinkify(value.slice(pos, m.offset));
+      html += `<span class="mention${m.me ? ' me' : ''}">${caEscape(value.slice(m.offset, m.offset + m.length))}</span>`;
+      pos = m.offset + m.length;
+    }
+    return html + caMsgLinkify(value.slice(pos));
+  }
+  return base;
+}
+
 const CA_MSG_MEDIA_LABELS = caTable({ photo: caK('📷 Foto'), sticker: '🙂 Sticker', voice: caK('🎤 Sprachnachricht'), video: '🎬 Video', audio: '🎵 Audio', document: caK('📎 Datei'), other: caK('📎 Anhang') });
 const CA_MSG_UPLOAD_MAX = 15 * 1024 * 1024;
 const CA_MSG_REC_MAX_MS = 5 * 60 * 1000;
@@ -19338,6 +19395,12 @@ class ChatAssistantMessenger extends HTMLElement {
     this._qrTimer = null;
     this._reply = null;
     this._attach = null;
+    this._mentionList = [];
+    this._mentionIdx = 0;
+    this._mentionRange = null;
+    this._pendingMentions = [];
+    this._participantsCache = new Map();
+    this._attachPop = false;
     this._scheduled = [];
     this._schedOpen = false;
     this._schedPop = false;
@@ -19658,6 +19721,7 @@ class ChatAssistantMessenger extends HTMLElement {
         if (!msg.out && this._visible()) this._markRead(chat);
       } else if (!msg.out && event.type === 'message') {
         chat.unread = (chat.unread || 0) + 1;
+        if (msg.mentioned_me) chat.mentioned_me = true;
       }
       if (!chat.pinned) {
         this._chats = this._chats.filter((c) => c !== chat);
@@ -20272,8 +20336,12 @@ class ChatAssistantMessenger extends HTMLElement {
     try {
       const req = { type: 'chatassistant/messenger/send', module: chat.module, chat_id: String(chat.id), text };
       if (this._reply) req.reply_to = String(this._reply.id);
+      const validMentions = (this._pendingMentions || []).filter((m) => m && text.includes(`@${m.name}`));
+      if (validMentions.length) req.mentions = validMentions;
       const res = await this._hass.callWS(req);
       input.value = '';
+      this._pendingMentions = [];
+      this._closeMentionPop();
       this._autoGrow(input);
       this._setReply(null);
       if (res && res.message && res.message.id != null) {
@@ -20391,7 +20459,8 @@ class ChatAssistantMessenger extends HTMLElement {
     send.setAttribute('aria-label', mic ? caT('Sprachnachricht aufnehmen') : caT('Senden'));
     send.disabled = this._sending || readOnly;
     const attach = root.querySelector('.attach');
-    attach.hidden = !this._supports('media_send');
+    const canLoc = this._supports('location') && this._hass?.user?.is_admin !== false;
+    attach.hidden = !this._supports('media_send') && !canLoc;
     attach.disabled = this._sending || readOnly;
     const sched = root.querySelector('.schedule');
     if (sched) sched.hidden = readOnly || recording || !!this._attach || !(input.value || '').trim();
@@ -20469,6 +20538,164 @@ class ChatAssistantMessenger extends HTMLElement {
     const pop = this.shadowRoot.querySelector('.sched-pop');
     if (pop) { pop.hidden = true; pop.innerHTML = ''; }
     this._schedPop = false;
+  }
+
+  async _updateMentionPop(input) {
+    const chat = this._open;
+    if (!chat || chat.kind !== 'group' || !this._supports('mentions')) {
+      this._closeMentionPop();
+      return;
+    }
+    const range = caMentionQuery(input.value, input.selectionStart);
+    if (!range) {
+      this._closeMentionPop();
+      return;
+    }
+    const key = this._chatKey(chat.module, chat.id);
+    let people = this._participantsCache.get(key);
+    if (!people) {
+      try {
+        const res = await this._hass.callWS({
+          type: 'chatassistant/messenger/participants',
+          module: chat.module,
+          chat_id: String(chat.id),
+        });
+        people = (res && res.participants) || [];
+        this._participantsCache.set(key, people);
+      } catch (err) {
+        people = [];
+      }
+    }
+    if (this._open !== chat) return;
+    const needle = range.query.toLowerCase();
+    const matches = people.filter((p) => (p.name || p.id || '').toLowerCase().includes(needle)).slice(0, 8);
+    if (!matches.length) {
+      this._closeMentionPop();
+      return;
+    }
+    this._mentionRange = range;
+    this._mentionList = matches;
+    this._mentionIdx = Math.min(this._mentionIdx, matches.length - 1);
+    const pop = this.shadowRoot.querySelector('.mention-pop');
+    if (!pop) return;
+    pop.innerHTML = matches.map((p, idx) => `
+      <button type="button" role="option" aria-selected="${idx === this._mentionIdx}" class="mention-opt ${idx === this._mentionIdx ? 'on' : ''}" data-idx="${idx}">
+        <ha-icon icon="mdi:at"></ha-icon>
+        <span>${caEscape(p.name || p.id)}</span>
+      </button>`).join('');
+    pop.hidden = false;
+  }
+
+  _moveMention(delta) {
+    if (!this._mentionList.length) return;
+    this._mentionIdx = (this._mentionIdx + delta + this._mentionList.length) % this._mentionList.length;
+    const pop = this.shadowRoot.querySelector('.mention-pop');
+    if (!pop) return;
+    pop.querySelectorAll('.mention-opt').forEach((el, idx) => {
+      const on = idx === this._mentionIdx;
+      el.classList.toggle('on', on);
+      el.setAttribute('aria-selected', String(on));
+    });
+  }
+
+  _pickMention(idx) {
+    const p = this._mentionList[idx];
+    const input = this.shadowRoot.querySelector('textarea');
+    if (!p || !input || !this._mentionRange) {
+      this._closeMentionPop();
+      return;
+    }
+    const inserted = caMentionInsert(input.value, this._mentionRange, p);
+    input.value = inserted.text;
+    input.setSelectionRange(inserted.cursor, inserted.cursor);
+    this._pendingMentions.push(inserted.mention);
+    this._closeMentionPop();
+    this._autoGrow(input);
+    this._renderComposer();
+    input.focus();
+  }
+
+  _closeMentionPop() {
+    this._mentionList = [];
+    this._mentionIdx = 0;
+    this._mentionRange = null;
+    const pop = this.shadowRoot.querySelector('.mention-pop');
+    if (pop) { pop.hidden = true; pop.innerHTML = ''; }
+  }
+
+  _openAttachPop() {
+    const pop = this.shadowRoot.querySelector('.attach-pop');
+    if (!pop) return;
+    const zones = Object.values((this._hass && this._hass.states) || {})
+      .filter((s) => s && String(s.entity_id || '').startsWith('zone.') && s.attributes && Number.isFinite(Number(s.attributes.latitude)) && Number.isFinite(Number(s.attributes.longitude)))
+      .slice(0, 8);
+    pop.innerHTML = `
+      ${this._supports('media_send') ? `<button type="button" role="menuitem" class="attach-opt" data-loc="file"><ha-icon icon="mdi:paperclip"></ha-icon><span>${caT('Foto, Video oder Datei senden')}</span></button>` : ''}
+      <button type="button" role="menuitem" class="attach-opt" data-loc="gps"><ha-icon icon="mdi:crosshairs-gps"></ha-icon><span>${caT('Meinen Standort senden')}</span></button>
+      ${zones.map((z) => `<button type="button" role="menuitem" class="attach-opt" data-loc="zone" data-entity="${caEscape(z.entity_id)}"><ha-icon icon="mdi:home-map-marker"></ha-icon><span>${caT('Zone senden: {0}', (z.attributes && z.attributes.friendly_name) || z.entity_id)}</span></button>`).join('')}`;
+    pop.hidden = false;
+    this._attachPop = true;
+  }
+
+  _closeAttachPop() {
+    const pop = this.shadowRoot.querySelector('.attach-pop');
+    if (pop) { pop.hidden = true; pop.innerHTML = ''; }
+    this._attachPop = false;
+  }
+
+  async _sendLocationCoords(lat, lon, name) {
+    const chat = this._open;
+    if (!chat || this._sending) return;
+    this._sending = true;
+    this._renderComposer();
+    try {
+      const req = {
+        type: 'chatassistant/messenger/send_location',
+        module: chat.module,
+        chat_id: String(chat.id),
+        lat,
+        lon,
+        ...(name ? { name } : {}),
+        ...(this._reply ? { reply_to: String(this._reply.id) } : {}),
+      };
+      const res = await this._hass.callWS(req);
+      this._setReply(null);
+      if (res && res.message && res.message.id != null) {
+        this._onEvent({ type: 'sent', module: chat.module, message: res.message });
+      }
+    } catch (err) {
+      this._toast(caT('Standort senden fehlgeschlagen: {0}', (err && err.message) || ''));
+    } finally {
+      this._sending = false;
+      this._renderComposer();
+    }
+  }
+
+  async _sendBrowserLocation() {
+    if (!navigator.geolocation) {
+      this._toast(caT('Dieser Browser unterstützt keine Standortabfrage.'));
+      return;
+    }
+    const ok = await caConfirm(this.shadowRoot, {
+      title: caT('Standort senden?'),
+      text: caT('Dein aktueller Standort wird an diesen Chat gesendet.'),
+      okText: caT('Senden'),
+    });
+    if (!ok) return;
+    navigator.geolocation.getCurrentPosition(
+      (pos) => this._sendLocationCoords(pos.coords.latitude, pos.coords.longitude, ''),
+      () => this._toast(caT('Standort konnte nicht ermittelt werden.')),
+      { enableHighAccuracy: false, timeout: 10000 }
+    );
+  }
+
+  async _sendZoneLocation(entityId) {
+    const state = this._hass && this._hass.states && this._hass.states[entityId];
+    if (!state || !state.attributes) return;
+    const lat = Number(state.attributes.latitude);
+    const lon = Number(state.attributes.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
+    await this._sendLocationCoords(lat, lon, state.attributes.friendly_name || entityId);
   }
 
   async _confirmSched() {
@@ -21210,6 +21437,16 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg { max-width: min(78%, 520px); padding: 6px 10px 4px; border-radius: var(--ca-r-md); line-height: 1.35; word-wrap: break-word; overflow-wrap: anywhere;
           background: var(--card-background-color, #2a2a2a); align-self: flex-start; box-shadow: 0 1px 1px rgba(0,0,0,.12); }
         .msg.out { align-self: flex-end; background: color-mix(in srgb, var(--primary-color) 22%, var(--card-background-color, #2a2a2a)); }
+        .msg.mentioned-me { border-left: 3px solid var(--primary-color); background: color-mix(in srgb, var(--primary-color) 14%, var(--card-background-color, #2a2a2a)); }
+        .mention { font-weight: 600; color: var(--ca-primary-text, var(--primary-color)); }
+        .mention.me { background: color-mix(in srgb, var(--primary-color) 24%, transparent); padding: 0 3px; border-radius: var(--ca-r-sm); }
+        .mention-at { flex: none; padding: 0 6px; border-radius: var(--ca-r-md); background: color-mix(in srgb, var(--primary-color) 22%, transparent); color: var(--ca-primary-text, var(--primary-color)); font-size: var(--ca-fs-xs); font-weight: 700; }
+        .loc-card .loc-head { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+        .loc-card .loc-zone { display: inline-flex; align-items: center; gap: 4px; font-size: var(--ca-fs-xs); color: var(--ca-primary-text, var(--primary-color)); }
+        .mention-pop, .attach-pop { position: absolute; left: 10px; right: 10px; bottom: 64px; z-index: 9; max-height: 220px; overflow-y: auto; padding: 6px; border-radius: var(--ca-r-md); background: var(--card-background-color, #222); border: 1px solid var(--divider-color, rgba(127,127,127,.25)); box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+        .mention-pop[hidden], .attach-pop[hidden] { display: none; }
+        .mention-opt, .attach-opt { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 10px; border: none; border-radius: var(--ca-r-sm); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+        .mention-opt:hover, .mention-opt.on, .attach-opt:hover { background: rgba(127,127,127,.16); }
         .msg .sender { font-size: var(--ca-fs-xs); font-weight: 600; margin-bottom: 2px; }
         .msg .meta { float: right; margin: 4px 0 0 10px; font-size: 0.7rem; color: var(--ca-sub, var(--secondary-text-color)); white-space: nowrap; }
         .msg .meta .read { color: var(--ca-primary-text, var(--primary-color)); }
@@ -21468,6 +21705,8 @@ class ChatAssistantMessenger extends HTMLElement {
           <div class="attach-bar" hidden></div>
           <div class="sched-bar" hidden></div>
           <div class="sched-pop" hidden role="dialog" aria-label="${caT('Später senden')}"></div>
+          <div class="mention-pop" hidden role="listbox" aria-label="${caT('Person erwähnen')}"></div>
+          <div class="attach-pop" hidden role="menu" aria-label="${caT('Anhang oder Standort senden')}"></div>
           <div class="rec-bar" hidden>
             <button type="button" class="icon-btn" data-act="rec-cancel" aria-label="${caT('Aufnahme verwerfen')}"><ha-icon icon="mdi:delete-outline"></ha-icon></button>
             <span class="rec-dot"></span>
@@ -21625,7 +21864,27 @@ class ChatAssistantMessenger extends HTMLElement {
       if (root.querySelector('.send').dataset.mode === 'mic') this._startRec();
       else this._send();
     });
-    root.querySelector('.attach').addEventListener('click', () => fileInput.click());
+    root.querySelector('.attach').addEventListener('click', () => {
+      if (this._supports('location') && this._hass?.user?.is_admin !== false) {
+        if (this._attachPop) this._closeAttachPop();
+        else this._openAttachPop();
+      } else {
+        fileInput.click();
+      }
+    });
+    root.querySelector('.mention-pop')?.addEventListener('click', (ev) => {
+      const opt = ev.target.closest('.mention-opt');
+      if (opt) this._pickMention(Number(opt.dataset.idx));
+    });
+    root.querySelector('.attach-pop')?.addEventListener('click', (ev) => {
+      const opt = ev.target.closest('.attach-opt');
+      if (!opt) return;
+      const act = opt.dataset.loc;
+      this._closeAttachPop();
+      if (act === 'file') fileInput.click();
+      else if (act === 'gps') this._sendBrowserLocation();
+      else if (act === 'zone') this._sendZoneLocation(opt.dataset.entity);
+    });
     root.querySelector('.schedule').addEventListener('click', () => (this._schedPop ? this._closeSchedPop() : this._openSchedPop()));
     fileInput.addEventListener('change', () => {
       const file = fileInput.files && fileInput.files[0];
@@ -21641,8 +21900,15 @@ class ChatAssistantMessenger extends HTMLElement {
       this._autoGrow(input);
       this._renderComposer();
       this._sendTyping(input);
+      this._updateMentionPop(input);
     });
     input.addEventListener('keydown', (ev) => {
+      if (this._mentionList.length) {
+        if (ev.key === 'ArrowDown') { ev.preventDefault(); this._moveMention(1); return; }
+        if (ev.key === 'ArrowUp') { ev.preventDefault(); this._moveMention(-1); return; }
+        if (ev.key === 'Enter' || ev.key === 'Tab') { ev.preventDefault(); this._pickMention(this._mentionIdx); return; }
+        if (ev.key === 'Escape') { ev.preventDefault(); this._closeMentionPop(); return; }
+      }
       if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && window.matchMedia('(pointer: fine)').matches) {
         ev.preventDefault();
         this._send();
@@ -21870,6 +22136,7 @@ class ChatAssistantMessenger extends HTMLElement {
             <div class="row">
               <span class="preview">${caEscape(prefix + (c.last_deleted || this._isMessageDeleted(c.module, c.id, c.last_message_id) ? caT('Nachricht gelöscht') : (c.last_text || '')))}</span>
               <span class="preview typing" hidden>${caT('Schreibt …')}</span>
+              ${c.mentioned_me ? `<span class="mention-at" title="${caT('Du wurdest erwähnt')}">@</span>` : ''}
               ${unread ? `<span class="count ${c.muted ? 'muted' : ''}">${unread > 999 ? '999+' : unread}</span>` : ''}
             </div>
           </div>
@@ -22459,6 +22726,21 @@ class ChatAssistantMessenger extends HTMLElement {
         </a>` : '';
   }
 
+  _msgLocationHtml(m) {
+    const loc = m && m.location;
+    const url = caLocationUrl(loc);
+    if (!url || m.deleted) return '';
+    const title = loc.name || caT('Standort');
+    const coords = `${Number(loc.lat).toFixed(4)}, ${Number(loc.lon).toFixed(4)}`;
+    return `
+        <a class="preview loc-card" href="${caEscape(url)}" target="_blank" rel="noopener noreferrer">
+          <span class="loc-head"><ha-icon icon="mdi:map-marker"></ha-icon><span>${caEscape(title)}</span></span>
+          ${loc.zone ? `<span class="loc-zone"><ha-icon icon="mdi:home-map-marker"></ha-icon>${caEscape(loc.zone)}</span>` : ''}
+          ${loc.address ? `<span class="preview-desc">${caEscape(loc.address)}</span>` : ''}
+          <span class="preview-desc">${caEscape(coords)}</span>
+        </a>`;
+  }
+
   // One message bubble; shared by the full render and by appending (D9)
   _msgHtml(m, showSender) {
     const media = this._mediaHtml(m);
@@ -22469,12 +22751,13 @@ class ChatAssistantMessenger extends HTMLElement {
     const canReply = !m.deleted && this._open.kind !== 'channel';
     const ticks = m.out ? (m.read ? ' <span class="read">✓✓</span>' : ' ✓') : '';
     return `
-        <div class="msg ${m.out ? 'out' : ''}${m.deleted ? ' deleted' : ''}" data-id="${caEscape(String(m.id))}"${m.deleted ? ' tabindex="-1"' : this._canReact(m) || this._canEdit(m) || this._canDelete(m) || this._canForward(m) ? ' tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10"' : ''}>
+        <div class="msg ${m.out ? 'out' : ''}${m.deleted ? ' deleted' : ''}${m.mentioned_me && !m.deleted ? ' mentioned-me' : ''}" data-id="${caEscape(String(m.id))}"${m.deleted ? ' tabindex="-1"' : this._canReact(m) || this._canEdit(m) || this._canDelete(m) || this._canForward(m) ? ' tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10"' : ''}>
           ${showSender && !m.out && m.sender ? `<div class="sender" style="color:color-mix(in srgb, ${caMsgAvatarColor(m.sender)} 70%, var(--primary-text-color))">${caEscape(m.sender)}</div>` : ''}
           ${quote}
           ${m.forwarded && !m.deleted ? `<div class="edited forwarded">${caT('Weitergeleitet')}</div>` : ''}
           ${media}
-          <span class="msg-text"${m.text || m.deleted ? '' : ' hidden'}>${m.deleted ? caEscape(caT('Nachricht gelöscht')) : caMsgFormatText(m.text, m.links)}</span>
+          ${this._msgLocationHtml(m)}
+          <span class="msg-text"${m.text || m.deleted ? '' : ' hidden'}>${m.deleted ? caEscape(caT('Nachricht gelöscht')) : caMsgFormatMentions(m.text, m.links, m.mentions)}</span>
           <span class="msg-link">${this._msgLinkHtml(m)}</span>
           <span class="meta"><span class="msg-edit-info">${this._editedLabel(m)}</span>${caEscape(caMsgTime(m.ts, false))}${ticks}</span>
           <div class="msg-reactions">${this._reactionBar(m)}</div>
@@ -24203,5 +24486,16 @@ function caEnTexts() {
     'Videoanruf an {0} – {1} verpasst': 'Video call to {0} – {1} missed',
     'Sprachanruf an {0} – {1} verpasst': 'Voice call to {0} – {1} missed',
     '{0} verpasst': '{0} missed',
+    'Person erwähnen': 'Mention person',
+    'Anhang oder Standort senden': 'Send attachment or location',
+    'Du wurdest erwähnt': 'You were mentioned',
+    'Standort': 'Location',
+    'Meinen Standort senden': 'Send my location',
+    'Zone senden: {0}': 'Send zone: {0}',
+    'Standort senden fehlgeschlagen: {0}': 'Failed to send location: {0}',
+    'Dieser Browser unterstützt keine Standortabfrage.': 'This browser does not support geolocation.',
+    'Standort senden?': 'Send location?',
+    'Dein aktueller Standort wird an diesen Chat gesendet.': 'Your current location will be sent to this chat.',
+    'Standort konnte nicht ermittelt werden.': 'Could not determine location.',
   };
 }
