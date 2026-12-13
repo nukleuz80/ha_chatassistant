@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.74.1] - 2026-12-13
+
+### 🛠️ Fixed
+- **Xplora: own quick texts** are now saved in your Home Assistant profile instead of only in the browser. They survive the app clearing its storage and appear on every device you are signed in on. Quick texts saved so far are taken over the first time the chat opens.
+
+---
+
 ## [2.74.0] - 2026-12-13
 
 ### ⭐ Starred messages

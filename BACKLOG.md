@@ -340,6 +340,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Standards** | Partner `remote_provider` accepted unvalidated; unused imports; `cards/` ends up in the deployment; commits as `root` instead of repo identity | `session_manager.py`, `config_flow.py`, `sync_to_ha.sh` | ✅ Done (v2.7.0; `cards/` was already excluded) |
 | **P2 – Feature** | Xplora: watch actions, delete messages, emoticons/videos, zones/XCoins, schedule bulk actions, automation triggers (built live in HA, saved in PR #74) | `websocket_xplora.py`, `xplora-chat.js`, `automation_context.py` | ✅ Done `v2.66.0` |
 | **P3 – Design** | Pulsing buttons for unread messages and missed calls, uniform button colour (#63, PR #67) | `chatassistant-card.js` | ✅ Done `v2.67.0` |
+| **P2 – Bug** | Xplora: own quick texts got lost (stored only in the browser); now in the HA user profile, shared across devices, old texts are taken over | `chatassistant-card.js` | ✅ Done `v2.74.1` |
 ---
 
 ## 🚀 Detailed Feature Specifications

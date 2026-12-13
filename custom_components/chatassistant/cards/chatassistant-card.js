@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.74.0
+ * Version: 2.74.1
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -10,7 +10,7 @@ const CA_ICON_URL = '/chatassistant_card/icon.svg';
 const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.74.0';
+const CA_VERSION = '2.74.1';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -15000,6 +15000,58 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
+  /** Own Xplora quick texts: kept in the HA user profile so every device of the
+   *  user sees them; localStorage stays as offline cache and one-time migration. */
+  _xploraPhraseStore(owner, connection, storageKey) {
+    if (this._xploraPhrases?.owner === owner) return this._xploraPhrases.store;
+    const KEY = 'chatassistant_xplora_phrases';
+    const clean = (values) => (Array.isArray(values) ? values.filter((value) =>
+      typeof value === 'string' && value.trim() && value.length <= 120,
+    ).slice(0, 10) : []);
+    const localRead = (entityId) => {
+      try {
+        return clean(JSON.parse(safeGetStorage(`${storageKey}_phrases_${entityId}`, '[]')));
+      } catch { return []; }
+    };
+    const state = { owner, remote: null };
+    const ws = (command) => (this._hass?.user?.id === owner && this._hass?.connection === connection
+      ? this._hass.callWS(command) : Promise.reject(new Error('unauthorized')));
+    const save = () => ws({ type: 'frontend/set_user_data', key: KEY, value: state.remote })
+      .catch((err) => console.warn('[ChatAssistant] Kurztexte nicht im Profil gespeichert', err));
+    const store = {
+      read: (entityId) => (state.remote && Object.hasOwn(state.remote, entityId)
+        ? clean(state.remote[entityId]) : localRead(entityId)),
+      write: (entityId, values) => {
+        const list = clean(values);
+        safeSetStorage(`${storageKey}_phrases_${entityId}`, JSON.stringify(list));
+        state.remote = { ...(state.remote || {}), [entityId]: list };
+        void save();
+      },
+    };
+    this._xploraPhrases = { owner, store };
+    ws({ type: 'frontend/get_user_data', key: KEY }).then((result) => {
+      const value = result?.value;
+      state.remote = value && typeof value === 'object' && !Array.isArray(value) ? { ...value } : {};
+      // Migrate texts that so far only lived in this browser.
+      let migrated = false;
+      const prefix = `${storageKey}_phrases_`;
+      try {
+        for (let i = 0; i < window.localStorage.length; i += 1) {
+          const key = window.localStorage.key(i);
+          if (!key?.startsWith(prefix)) continue;
+          const entityId = key.slice(prefix.length);
+          const local = localRead(entityId);
+          const remote = clean(state.remote[entityId]);
+          const merged = clean([...new Set([...remote, ...local])]);
+          if (merged.length !== remote.length) { state.remote[entityId] = merged; migrated = true; }
+        }
+      } catch { /* localStorage unavailable */ }
+      if (migrated) void save();
+      this._xploraChat?.render?.();
+    }).catch(() => { state.remote = null; });
+    return store;
+  }
+
   _xploraPhoneLines() {
     // The existing telephone module uses shared trunks. A watch chat share does not grant those lines.
     if (!this._hass?.user?.is_admin || !this._phoneEnabled()) return [];
@@ -15538,19 +15590,7 @@ class ChatAssistantCard extends HTMLElement {
       },
       autoOpenSingle: this._hass.user.is_admin === true,
       onAdd: (entityId) => safeSetStorage(storageKey, entityId),
-      phraseStore: {
-        read: (entityId) => {
-          try {
-            const values = JSON.parse(safeGetStorage(`${storageKey}_phrases_${entityId}`, '[]'));
-            return Array.isArray(values) ? values.filter((value) =>
-              typeof value === 'string' && value.trim() && value.length <= 120,
-            ).slice(0, 10) : [];
-          } catch { return []; }
-        },
-        write: (entityId, values) => safeSetStorage(
-          `${storageKey}_phrases_${entityId}`, JSON.stringify(values),
-        ),
-      },
+      phraseStore: this._xploraPhraseStore(owner, connection, storageKey),
       locale: caLocale(),
       texts: {
         watch: caT('Xplora-Uhr'),

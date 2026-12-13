@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.74.1] - 2026-12-13
+
+### 🛠️ Behoben
+- **Xplora: eigene Kurztexte** werden jetzt in deinem Home-Assistant-Profil gespeichert statt nur im Browser. Sie bleiben erhalten, wenn die App ihren Speicher leert, und erscheinen auf allen Geräten, auf denen du angemeldet bist. Bisher gespeicherte Kurztexte werden beim ersten Öffnen übernommen.
+
+---
+
 ## [2.74.0] - 2026-12-13
 
 ### ⭐ Markierte Nachrichten

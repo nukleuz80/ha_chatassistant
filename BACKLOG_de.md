@@ -346,6 +346,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Standard** | `remote_provider` vom Partner ungeprüft übernommen; ungenutzte Importe; `cards/` landet im Deploy; Commits unter `root` statt Repo-Identität | `session_manager.py`, `config_flow.py`, `sync_to_ha.sh` | ✅ Erledigt (v2.7.0; `cards/` war schon ausgenommen) |
 | **P2 – Funktion** | Xplora: Uhr-Aktionen, Nachrichten löschen, Emojis/Videos, Zonen/XCoins, Zeitplan-Sammelaktionen, Automations-Auslöser (live in HA gebaut, gesichert in PR #74) | `websocket_xplora.py`, `xplora-chat.js`, `automation_context.py` | ✅ Erledigt `v2.66.0` |
 | **P3 – Design** | Pulsierende Knöpfe bei ungelesenen Nachrichten und verpassten Anrufen, einheitliche Knopffarbe (#63, PR #67) | `chatassistant-card.js` | ✅ Erledigt `v2.67.0` |
+| **P2 – Fehler** | Xplora: eigene Kurztexte gingen verloren (nur im Browser gespeichert); jetzt im HA-Benutzerprofil, geräteübergreifend, alte Texte werden übernommen | `chatassistant-card.js` | ✅ Erledigt `v2.74.1` |
 ---
 
 ## 🚀 Detaillierte Feature-Spezifikationen

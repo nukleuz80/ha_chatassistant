@@ -222,6 +222,17 @@ let brainstormCategories = ['Inbox'];
 
 async function callWS(message) {
   switch (message.type) {
+    case 'frontend/get_user_data': {
+      // Server-side user profile: survives reloads and cleared browser storage.
+      const data = JSON.parse(localStorage.getItem('uiMockUserData') || '{}');
+      return { value: data[message.key] ?? null };
+    }
+    case 'frontend/set_user_data': {
+      const data = JSON.parse(localStorage.getItem('uiMockUserData') || '{}');
+      data[message.key] = message.value;
+      localStorage.setItem('uiMockUserData', JSON.stringify(data));
+      return null;
+    }
     case 'chatassistant/transcript/list':
       return { transcripts: params.has('transcript_suggestions') ? [
         { filename: 'call_1767225601000_fedcba9876543210.txt', title: 'Neueres Testgespräch', lines: 1 },

@@ -1378,6 +1378,38 @@ test('Xplora tab lets an administrator choose among multiple watches before read
   }
 });
 
+test('own Xplora quick texts are kept in the HA user profile', async () => {
+  const page = await browser.newPage();
+  const view = (selector) => inCard(`chatassistant-xplora-chat >>> ${selector}`);
+  const own = () => page.$$eval(view('.own-phrases button'), (els) => els.map((el) => el.textContent.trim()));
+  try {
+    await openMock(page, 'light', viewports.desktop, 'xplora');
+    await page.evaluate(() => {
+      localStorage.removeItem('uiMockUserData');
+      for (const key of Object.keys(localStorage)) if (key.includes('_phrases_')) localStorage.removeItem(key);
+    });
+    await page.click(inCard('#tabXplora'));
+    await page.waitForSelector(view('ol li'), { visible: true });
+    await page.click(view('.manage-phrases'));
+    await page.locator(view('.phrase-editor input')).fill('Komm bitte nach Hause');
+    await page.click(view('.save-phrase'));
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('uiMockUserData') || '{}')
+      .chatassistant_xplora_phrases);
+
+    // Another device: nothing in the browser, only the HA profile.
+    await page.evaluate(() => {
+      for (const key of Object.keys(localStorage)) if (key.includes('_phrases_')) localStorage.removeItem(key);
+    });
+    await page.reload();
+    await waitForStart(page);
+    await page.click(inCard('#tabXplora'));
+    await page.waitForSelector(view('.own-phrases button'), { visible: true });
+    assert.deepEqual(await own(), ['Komm bitte nach Hause']);
+  } finally {
+    await page.close();
+  }
+});
+
 test('Xplora tab is hidden without a watch or grant', async () => {
   for (const scene of ['start', 'xplora-viewer']) {
     const page = await browser.newPage();
