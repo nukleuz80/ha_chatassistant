@@ -48,6 +48,7 @@ from .read_aloud import (
     tts_language,
 )
 from .scheduled import ScheduledMessages
+from .starred import StarredStore, starred_store
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -104,6 +105,26 @@ def ws_modules(
         msg["id"],
         [{**m.as_dict(), "send_typing": hub.send_typing} for m in hub.modules.values()],
     )
+
+
+async def _annotate_starred(
+    hass: HomeAssistant,
+    user_id: str | None,
+    module: str,
+    chat_id: str,
+    messages: list[dict[str, Any]],
+) -> None:
+    if not user_id or not messages:
+        return
+    store: StarredStore = starred_store(hass)
+    await store.async_load()
+    starred = store.starred_ids(user_id, module, chat_id)
+    if not starred:
+        return
+    for item in messages:
+        mid = item.get("id")
+        if mid is not None and deletion_id(module, mid) in starred:
+            item["starred"] = True
 
 
 @websocket_api.websocket_command(
@@ -200,6 +221,9 @@ async def ws_messages(
         messages = await hub.archive.async_get_messages(mod_name, chat_id, limit, before)
         await hub.async_recheck_archive(messages)
         messages = [hub.visible_message(m) for m in messages]
+        await _annotate_starred(
+            hass, connection.user.id if connection.user else None, mod_name, chat_id, messages
+        )
         connection.send_result(msg["id"], {"messages": messages})
         return
     messages: list[dict[str, Any]] = []
@@ -231,6 +255,9 @@ async def ws_messages(
                 [*messages, *deleted], key=lambda m: int(message_timestamp(m.get("ts")))
             )
     messages = [hub.visible_message(m) for m in messages]
+    await _annotate_starred(
+        hass, connection.user.id if connection.user else None, mod_name, chat_id, messages
+    )
     connection.send_result(msg["id"], {"messages": messages})
 
 
@@ -475,7 +502,103 @@ async def ws_delete_for_all(
         raise HomeAssistantError(
             translation_domain=DOMAIN, translation_key="messenger_delete_failed"
         ) from err
+    store = starred_store(hass)
+    await store.async_load()
+    store.remove_message(module.key, chat_id, message_id)
     connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/star",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("message_id"): vol.All(vol.Coerce(str), vol.Length(min=1, max=512)),
+        vol.Optional("ts"): vol.Any(None, str),
+        vol.Optional("text", default=""): str,
+        vol.Optional("sender", default=""): str,
+        vol.Optional("media"): vol.Any(None, str),
+        vol.Optional("chat_name", default=""): str,
+    }
+)
+@websocket_api.async_response
+@_messenger_errors
+async def ws_star(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Star a message locally for the current Home Assistant user."""
+    if not connection.user:
+        connection.send_error(msg["id"], "unauthorized", "Authentication required")
+        return
+    store = starred_store(hass)
+    await store.async_load()
+    entry = store.star(
+        connection.user.id,
+        module=msg["module"],
+        chat_id=msg["chat_id"],
+        message_id=msg["message_id"],
+        ts=msg.get("ts"),
+        text=msg.get("text", ""),
+        sender=msg.get("sender", ""),
+        media=msg.get("media"),
+        chat_name=msg.get("chat_name", ""),
+    )
+    connection.send_result(msg["id"], {"starred": entry})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/unstar",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("message_id"): vol.All(vol.Coerce(str), vol.Length(min=1, max=512)),
+    }
+)
+@websocket_api.async_response
+@_messenger_errors
+async def ws_unstar(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Remove a star locally for the current Home Assistant user."""
+    if not connection.user:
+        connection.send_error(msg["id"], "unauthorized", "Authentication required")
+        return
+    store = starred_store(hass)
+    await store.async_load()
+    removed = store.unstar(
+        connection.user.id, msg["module"], msg["chat_id"], msg["message_id"]
+    )
+    connection.send_result(msg["id"], {"removed": removed})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/starred/list",
+        vol.Optional("module"): str,
+        vol.Optional("chat_id"): str,
+        vol.Optional("limit", default=50): vol.All(vol.Coerce(int), vol.Range(min=1, max=200)),
+        vol.Optional("offset", default=0): vol.All(vol.Coerce(int), vol.Range(min=0)),
+    }
+)
+@websocket_api.async_response
+@_messenger_errors
+async def ws_starred_list(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Return starred messages strictly for the current Home Assistant user."""
+    if not connection.user:
+        connection.send_error(msg["id"], "unauthorized", "Authentication required")
+        return
+    store = starred_store(hass)
+    await store.async_load()
+    result = store.list_starred(
+        connection.user.id,
+        module=msg.get("module"),
+        chat_id=msg.get("chat_id"),
+        limit=msg["limit"],
+        offset=msg["offset"],
+    )
+    connection.send_result(msg["id"], result)
 
 
 async def _send_forward_copy(
@@ -1100,6 +1223,9 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_send,
         ws_send_location,
         ws_participants,
+        ws_star,
+        ws_unstar,
+        ws_starred_list,
         ws_react,
         ws_edit,
         ws_delete_for_all,
