@@ -19,7 +19,9 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+from homeassistant.helpers.event import async_call_later
 
 from .const import DOMAIN, MODE_AUDIO, SIGNAL_PHONE_UPDATED
 from .phonebook import Phonebook
@@ -33,6 +35,8 @@ _LOGGER = logging.getLogger(__name__)
 AMI_USER = "chatassistant"
 SIP_USER = "ca"
 SIP_DOMAIN = "chatassistant"
+REPAIR_AMI_UNREACHABLE = "telefon_ami_unreachable"
+AMI_OUTAGE_GRACE_SECONDS = 120.0
 ECHO_TEST = "*43"
 RECONNECT_MAX = 60
 STATE_UP = "6"
@@ -184,6 +188,8 @@ class AmiClient:
     async def _run(self) -> None:
         delay = 2
         while True:
+            was_connected = False
+            prev_err = self.error
             try:
                 await self._session()
                 delay = 2
@@ -194,7 +200,7 @@ class AmiClient:
                 _LOGGER.warning("Telefon-App lehnt die Anmeldung ab: %s", err)
                 delay = RECONNECT_MAX
             except (OSError, ConnectionError, asyncio.IncompleteReadError, TimeoutError) as err:
-                self.error = "unreachable"
+                self.error = "ami_unreachable"
                 _LOGGER.debug(
                     "Telefon-App nicht erreichbar (%s:%s): %s",
                     mask_host(self.host),
@@ -202,7 +208,10 @@ class AmiClient:
                     redact_sensitive_text(str(err)) or type(err).__name__,
                 )
             finally:
+                was_connected = self.connected
                 self._close()
+                if not was_connected and self.error == "ami_unreachable" and prev_err != self.error:
+                    self._on_state(False)
             await asyncio.sleep(delay)
             delay = min(delay * 2, RECONNECT_MAX)
 
@@ -296,6 +305,10 @@ class PhoneManager:
         self.fritz_reachable: bool | None = None
         self.fritz_error: str | None = None
         self._last_fritz_warn: float = 0.0
+        self._last_ami_warn: float = 0.0
+        self._ami_issue_active: bool = False
+        self._ami_down_since: float | None = None
+        self._ami_issue_timer: Callable[[], None] | None = None
         self._lines: dict[str, dict[str, Any]] = {}
         self.calls: dict[str, PhoneCall] = {}
         self._recent_calls: dict[str, PhoneCall] = {}
@@ -325,6 +338,8 @@ class PhoneManager:
         if enabled:
             self._ami = AmiClient(host, ami_port, secret, self._on_event, self._on_ami_state)
             self._ami.start(self._hass)
+        else:
+            self._clear_ami_issue()
         self._changed()
 
     async def async_stop(self) -> None:
@@ -332,6 +347,7 @@ class PhoneManager:
         if self._ami is not None:
             await self._ami.stop()
             self._ami = None
+        self._clear_ami_issue()
         self.phonebook.async_stop()
         # The next configure() after a reload must connect again
         self.enabled = False
@@ -351,7 +367,7 @@ class PhoneManager:
 
     @property
     def error(self) -> str | None:
-        """Why the app is not connected: "auth", "unreachable" or None."""
+        """Why the app is not connected: "auth", "ami_unreachable" or None."""
         return self._ami.error if self._ami is not None else None
 
     @property
@@ -394,9 +410,52 @@ class PhoneManager:
     def _changed(self) -> None:
         async_dispatcher_send(self._hass, SIGNAL_PHONE_UPDATED)
 
+    def _cancel_ami_issue_timer(self) -> None:
+        if self._ami_issue_timer is not None:
+            self._ami_issue_timer()
+            self._ami_issue_timer = None
+
+    def _clear_ami_issue(self) -> None:
+        self._cancel_ami_issue_timer()
+        self._ami_down_since = None
+        self._ami_issue_active = False
+        ir.async_delete_issue(self._hass, DOMAIN, REPAIR_AMI_UNREACHABLE)
+
+    @callback
+    def _trigger_ami_outage(self, *_args: Any) -> None:
+        self._ami_issue_timer = None
+        if not self.enabled or self.connected or self.error != "ami_unreachable" or self._ami_issue_active:
+            return
+        self._ami_issue_active = True
+        now = time.monotonic()
+        if now - self._last_ami_warn > 300:
+            self._last_ami_warn = now
+            _LOGGER.warning(
+                "Telefon-App (AMI) nicht erreichbar (%s:%s). Tipp: Watchdog prüfen oder App neu starten.",
+                mask_host(self.host),
+                self.ami_port,
+            )
+        ir.async_create_issue(
+            self._hass,
+            DOMAIN,
+            REPAIR_AMI_UNREACHABLE,
+            is_fixable=False,
+            severity=ir.IssueSeverity.WARNING,
+            translation_key="telefon_ami_unreachable",
+            translation_placeholders={
+                "host": mask_host(self.host),
+                "port": str(self.ami_port),
+            },
+        )
+        self._fire_line_health("ami_unreachable", "ami", "ami_unreachable")
+
     @callback
     def _on_ami_state(self, connected: bool) -> None:
         if connected:
+            was_ami_bad = self._ami_issue_active
+            self._clear_ami_issue()
+            if was_ami_bad:
+                self._fire_line_health("ami_recovered", "ami")
             self._hass.async_create_task(self._async_check_registration())
         else:
             self.registered = None
@@ -405,6 +464,19 @@ class PhoneManager:
             self._lines.clear()
             for call in list(self.calls.values()):
                 self._finish(call)
+            if self.enabled and self.error == "ami_unreachable" and not self._ami_issue_active:
+                now = time.monotonic()
+                if self._ami_down_since is None:
+                    self._ami_down_since = now
+                elapsed = now - self._ami_down_since
+                if AMI_OUTAGE_GRACE_SECONDS <= 0 or elapsed >= AMI_OUTAGE_GRACE_SECONDS:
+                    self._trigger_ami_outage()
+                elif self._ami_issue_timer is None:
+                    self._ami_issue_timer = async_call_later(
+                        self._hass,
+                        AMI_OUTAGE_GRACE_SECONDS - elapsed,
+                        self._trigger_ami_outage,
+                    )
         self._changed()
 
     async def _async_check_registration(self) -> None:

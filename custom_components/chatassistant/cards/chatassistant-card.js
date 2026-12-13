@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.75.1
+ * Version: 2.75.2
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -10,7 +10,7 @@ const CA_ICON_URL = '/chatassistant_card/icon.svg';
 const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.75.1';
+const CA_VERSION = '2.75.2';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -5203,17 +5203,86 @@ class CaPhoneClient {
     this._remoteStream = null;
     this.call = null;
     this.config = null;
-    this.registered = false;
+    this._ownRegistered = false;
+    this._standby = false;
     this._stopped = false;
     this._retry = 0;
     this._retryTimer = null;
   }
 
+  get registered() {
+    if (this._standby && window.__caPhoneActive && window.__caPhoneActive !== this) {
+      return window.__caPhoneActive.registered;
+    }
+    return this._ownRegistered;
+  }
+
+  set registered(value) {
+    this._ownRegistered = Boolean(value);
+  }
+
+  _notifyState() {
+    this._onState();
+    const set = window.__caPhoneInstances;
+    if (window.__caPhoneActive === this && set) {
+      for (const inst of set) {
+        if (inst !== this && inst._standby && !inst._stopped) {
+          inst.config = this.config;
+          inst._onState();
+        }
+      }
+    }
+  }
+
+  _suspend() {
+    this._standby = true;
+    clearTimeout(this._retryTimer);
+    this._retryTimer = null;
+    if (this._ua) {
+      try { if (this._ua.isRegistered && this._ua.isRegistered()) this._ua.unregister(); } catch (_err) { /* gone */ }
+      try { this._ua.stop(); } catch (_err) { /* already down */ }
+      this._ua = null;
+    }
+    this._ownRegistered = false;
+    if (window.__caPhoneActive === this) window.__caPhoneActive = null;
+  }
+
   set hass(hass) { this._hass = hass; }
 
-  async start(version) {
+  reconnect() {
+    if (this._stopped || this._session) return;
+    clearTimeout(this._retryTimer);
+    this._retryTimer = null;
+    this._retry = 0;
+    this._standby = false;
+    return this.start(this._version, true);
+  }
+
+  async start(version, force = false) {
+    if (!window.__caPhoneInstances) window.__caPhoneInstances = new Set();
+    window.__caPhoneInstances.add(this);
     this._version = version;
     this._stopped = false;
+    if (force && this._ua) {
+      const old = this._ua;
+      this._ua = null;
+      try { old.stop(); } catch (_err) { /* gone */ }
+      try { if (old._transport) old._transport.disconnect(); } catch (_err) { /* gone */ }
+    }
+    if (this._starting || (!force && this._ua)) return;
+    const prev = window.__caPhoneActive;
+    if (prev && prev !== this && !prev._stopped) {
+      if (prev._session) {
+        // Active call on existing instance: stay in standby until handover
+        this._standby = true;
+        this.config = prev.config;
+        this._onState();
+        return;
+      }
+      prev._suspend();
+    }
+    this._standby = false;
+    window.__caPhoneActive = this;
     clearTimeout(this._retryTimer);
     this._retryTimer = null;
     this._watch();
@@ -5229,8 +5298,8 @@ class CaPhoneClient {
       this._starting = false;
     }
     this.config = config;
-    this._onState();
-    if (!config || !config.enabled || !config.ws_path || this._stopped) return;
+    this._notifyState();
+    if (!config || !config.enabled || !config.ws_path || this._stopped || this._standby) return;
     let JsSIP;
     try {
       JsSIP = await caLoadJsSip(version);
@@ -5238,7 +5307,7 @@ class CaPhoneClient {
       console.warn('[ChatAssistant] Telefon:', err);
       return;
     }
-    if (this._stopped) return;
+    if (this._stopped || this._standby) return;
     const base = new URL(config.ws_path, window.location.href);
     base.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:';
     const socket = new JsSIP.WebSocketInterface(base.href);
@@ -5259,10 +5328,10 @@ class CaPhoneClient {
       user_agent: 'ChatAssistant',
     });
     this._ua = ua;
-    ua.on('registered', () => { this._retry = 0; this.registered = true; this._onState(); });
-    ua.on('unregistered', () => { this.registered = false; this._onState(); });
-    ua.on('registrationFailed', () => { this.registered = false; this._onState(); this._restartLater(); });
-    ua.on('disconnected', () => { this.registered = false; this._onState(); this._restartLater(); });
+    ua.on('registered', () => { this._retry = 0; this.registered = true; this._notifyState(); });
+    ua.on('unregistered', () => { this.registered = false; this._notifyState(); });
+    ua.on('registrationFailed', () => { this.registered = false; this._notifyState(); this._restartLater(); });
+    ua.on('disconnected', () => { this.registered = false; this._notifyState(); this._restartLater(); });
     ua.on('newRTCSession', (ev) => this._newSession(ev));
     ua.start();
   }
@@ -5274,25 +5343,24 @@ class CaPhoneClient {
   _watch() {
     if (this._watchTimer) return;
     const check = () => {
-      if (this._stopped || this._session || this.registered || this._starting) return;
-      if (this._retryTimer && document.visibilityState !== 'visible') return;
+      if (this._stopped || this._standby || this._session || this.registered || this._starting || this._ua) return;
+      if (this._retryTimer) return;
       if (this.config && !this.config.enabled) return;
-      clearTimeout(this._retryTimer);
-      this._retryTimer = null;
-      this._retry = 0;
-      const ua = this._ua;
-      this._ua = null;
-      if (ua) { try { ua.stop(); } catch (_err) { /* gone */ } try { if (ua._transport) ua._transport.disconnect(); } catch (_err) { /* gone */ } }
       this.start(this._version);
     };
     this._onVisible = () => { if (document.visibilityState === 'visible') setTimeout(check, 1500); };
+    this._onUnload = () => { this.stop(); };
     document.addEventListener('visibilitychange', this._onVisible);
     window.addEventListener('online', this._onVisible);
+    window.addEventListener('pagehide', this._onUnload);
+    window.addEventListener('beforeunload', this._onUnload);
     this._watchTimer = setInterval(check, 60000);
   }
 
   stop() {
     this._stopped = true;
+    this._standby = false;
+    if (window.__caPhoneInstances) window.__caPhoneInstances.delete(this);
     clearInterval(this._watchTimer);
     this._watchTimer = null;
     if (this._onVisible) {
@@ -5300,13 +5368,31 @@ class CaPhoneClient {
       window.removeEventListener('online', this._onVisible);
       this._onVisible = null;
     }
+    if (this._onUnload) {
+      window.removeEventListener('pagehide', this._onUnload);
+      window.removeEventListener('beforeunload', this._onUnload);
+      this._onUnload = null;
+    }
     clearTimeout(this._retryTimer);
+    this._retryTimer = null;
     this.hangup();
     if (this._ua) {
+      try { if (this._ua.isRegistered && this._ua.isRegistered()) this._ua.unregister(); } catch (_err) { /* gone */ }
       try { this._ua.stop(); } catch (_err) { /* already down */ }
       this._ua = null;
     }
+    const wasActive = window.__caPhoneActive === this;
+    if (wasActive) window.__caPhoneActive = null;
     this.registered = false;
+    if (wasActive && window.__caPhoneInstances) {
+      for (const next of window.__caPhoneInstances) {
+        if (next !== this && !next._stopped) {
+          next._standby = false;
+          next.start(next._version);
+          break;
+        }
+      }
+    }
   }
 
   /** Signed path expired or the app restarted: new config, new UA. */
@@ -15318,6 +15404,9 @@ class ChatAssistantCard extends HTMLElement {
       refreshBookBtn.onclick = async () => {
         refreshBookBtn.disabled = true;
         try {
+          if (this._phone && !this._phone.registered && !this._phone.call) {
+            this._phone.reconnect();
+          }
           await this._hass.callWS({ type: 'chatassistant/phone/contacts_refresh' }).catch(() => null);
           await this._phoneLoadContacts(true);
           this._updateView();

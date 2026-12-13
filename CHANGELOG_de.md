@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.75.2] - 2026-12-13
+
+### 📞 Festnetz meldet sich wieder zuverlässig an
+- Pro Browser-Tab meldet sich nur noch eine Karte am Telefon an. Bisher konnten mehrere Instanzen (Popup, Editor-Vorschau, zweite Karte) gleichzeitig Anmeldungen erzeugen, bis die Telefon-App neue Anmeldungen ablehnte und die Karte bei „Verbindet …“ hängen blieb. Wird die angemeldete Karte geschlossen, übernimmt eine andere offene Karte.
+- Nach einer abgelehnten Anmeldung versucht die Karte es mit Wartezeit erneut; ↻ im Telefon-Reiter baut die Anmeldung sofort neu auf.
+- Ist die Telefon-App länger als 2 Minuten nicht erreichbar, erscheint ein Reparaturhinweis. Er verschwindet von selbst, sobald sie wieder läuft.
+- Hinweis für Automationen: Der Fehlercode für die nicht erreichbare Telefon-App heißt jetzt `ami_unreachable` statt `unreachable`. Neu sind die Telefon-Ereignisse `ami_unreachable` und `ami_recovered`.
+- Telefon-App 2026.12.7: alte Anmeldungen werden verdrängt statt neue abgelehnt (`max_contacts = 5`, `remove_existing`); Asterisk-Paketversionen sind fest vorgegeben.
+
+---
+
 ## [2.75.1] - 2026-12-13
 
 ### 🛠️ Qualität: Bronze-Stufe komplett

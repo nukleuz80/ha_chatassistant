@@ -1122,5 +1122,11 @@
         }
       }
     }
+  },
+  "issues": {
+    "telefon_ami_unreachable": {
+      "title": "Telefon-App (AMI) nicht erreichbar",
+      "description": "Home Assistant erreicht die Telefon-App nicht über AMI ({host}:{port}). Bitte prüfe den Zustand der App, aktiviere den Watchdog in den App-Einstellungen und starte die Telefon-App bei Bedarf neu."
+    }
   }
 }

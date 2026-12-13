@@ -1122,5 +1122,11 @@
         }
       }
     }
+  },
+  "issues": {
+    "telefon_ami_unreachable": {
+      "title": "Telefon add-on (AMI) unreachable",
+      "description": "Home Assistant cannot reach the Telefon add-on via AMI ({host}:{port}). Please check the add-on status, enable the Watchdog in the add-on settings, and restart the Telefon add-on if needed."
+    }
   }
 }

@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.75.2] - 2026-12-13
+
+### 📞 Landline registers reliably again
+- Only one card per browser tab registers with the phone now. Before, several instances (popup, editor preview, a second card) could pile up registrations until the Phone app refused new ones and the card got stuck on "Connecting …". When the registered card is closed, another open card takes over.
+- After a refused registration the card retries with a delay; ↻ in the Phone tab re-registers right away.
+- If the Phone app is unreachable for more than 2 minutes, a repair notice appears. It clears itself once the app is back.
+- Note for automations: the error code for an unreachable Phone app is now `ami_unreachable` instead of `unreachable`. New phone events: `ami_unreachable` and `ami_recovered`.
+- Phone app 2026.12.7: old registrations are replaced instead of new ones being refused (`max_contacts = 5`, `remove_existing`); Asterisk package versions are pinned.
+
+---
+
 ## [2.75.1] - 2026-12-13
 
 ### 🛠️ Quality: Bronze tier complete
