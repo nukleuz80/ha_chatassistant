@@ -50,6 +50,7 @@ from .base import (
     ReactionState,
     geo_uri_coords,
     location_dict,
+    mention_entry,
     reaction_emoji,
     single_message_media,
     text_matches,
@@ -443,9 +444,8 @@ class MatrixModule(MessengerModule):
     key = KEY
     name = "Matrix"
     capabilities = frozenset(
-        {"delete_for_all", "edit", "location", "media_send", "presence", "reactions",
-         "read_receipts", "typing",
-         "voice_send"}
+        {"delete_for_all", "edit", "location", "media_send", "mentions", "presence",
+         "reactions", "read_receipts", "typing", "voice_send"}
     )
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, session: dict[str, Any]) -> None:
@@ -1125,6 +1125,22 @@ class MatrixModule(MessengerModule):
         event_id = str(event.get("event_id") or "")
         edit_stamp = _edit_order(replacement)[0] if replacement else 0
         restoration = self._edit_restorations.get((room_id, event_id))
+        raw_mentions = content.get("m.mentions")
+        mentions: list[dict[str, Any]] | None = None
+        if isinstance(raw_mentions, dict) and isinstance(
+            user_ids := raw_mentions.get("user_ids"), list
+        ):
+            parsed_mentions = [
+                mention_entry(
+                    uid,
+                    self._sender_name(room, str(uid)),
+                    me=(str(uid) == self.user_id),
+                )
+                for uid in user_ids
+                if isinstance(uid, str) and uid
+            ]
+            if parsed_mentions:
+                mentions = parsed_mentions
         return MessengerMessage(
             module=KEY,
             chat_id=room_id,
@@ -1150,6 +1166,10 @@ class MatrixModule(MessengerModule):
             anchor=f"ev:{event_id}",
             reply=reply,
             location=location,
+            mentions=mentions,
+            mentioned_me=(
+                any(m.get("me") for m in mentions) if mentions else None
+            ),
             reaction_state=self._reaction_state(room_id, event_id),
             reaction_allowed=(
                 False
@@ -1349,13 +1369,35 @@ class MatrixModule(MessengerModule):
         }
 
     async def async_send_text(
-        self, chat_id: str, text: str, reply_to: str | None = None
+        self,
+        chat_id: str,
+        text: str,
+        reply_to: str | None = None,
+        mentions: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Send a text message."""
         self._require_connected()
         await self._ensure_joined(chat_id)
         self._check_writable(chat_id)
-        return await self._send_event(chat_id, {"msgtype": "m.text", "body": text}, reply_to)
+        content: dict[str, Any] = {"msgtype": "m.text", "body": text}
+        if mentions:
+            user_ids = [
+                str(m["id"]) for m in mentions if isinstance(m, dict) and m.get("id")
+            ]
+            if user_ids:
+                content["m.mentions"] = {"user_ids": list(dict.fromkeys(user_ids))}
+        return await self._send_event(chat_id, content, reply_to)
+
+    async def async_list_participants(self, chat_id: str) -> list[dict[str, Any]]:
+        """Return known room members for @mention selection."""
+        room = self._rooms.get(chat_id)
+        if room is None:
+            return []
+        return [
+            {"id": uid, "name": name or _localpart(uid)}
+            for uid, name in room.members.items()
+            if uid != self.user_id
+        ]
 
     async def async_send_location(
         self,
