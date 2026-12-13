@@ -1,4 +1,4 @@
-"""Backup platform for ChatAssistant (flushes stores and checkpoints SQLite WAL)."""
+"""Backup platform for ChatAssistant (pauses and checkpoints the SQLite archive)."""
 from __future__ import annotations
 
 import logging
@@ -8,7 +8,7 @@ from weakref import WeakKeyDictionary
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
 
-from .runtime_data import ChatAssistantRuntimeData, get_runtime_data
+from .runtime_data import get_runtime_data
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -22,48 +22,16 @@ def _cancel_timer(hass: HomeAssistant) -> None:
         unsub()
 
 
-def _delayed_stores(runtime_data: ChatAssistantRuntimeData) -> list[Any]:
-    """Collect all Store instances that may hold pending async_delay_save writes."""
-    stores: list[Any] = []
-    manager = runtime_data.session_manager
-    if manager is not None:
-        for attr in ("call_log", "friends", "quiet", "presence", "user_mutes", "_transcript_index"):
-            obj = getattr(manager, attr, None)
-            if obj is not None and getattr(obj, "_store", None) is not None:
-                stores.append(obj._store)
-    hub = runtime_data.messenger_hub
-    if (
-        hub is not None
-        and getattr(hub, "stats", None) is not None
-        and getattr(hub.stats, "_store", None) is not None
-    ):
-        stores.append(hub.stats._store)
-    for owner in (runtime_data.scheduled, runtime_data.transcriber, runtime_data.starred_store):
-        if owner is not None and getattr(owner, "_store", None) is not None:
-            stores.append(owner._store)
-    return stores
-
-
-async def _flush_delayed_stores(runtime_data: ChatAssistantRuntimeData) -> None:
-    """Immediately persist any pending Store.async_delay_save payloads."""
-    for store in _delayed_stores(runtime_data):
-        data_cb = getattr(store, "_data_to_save", None)
-        if callable(data_cb):
-            await store.async_save(data_cb())
-            continue
-        if getattr(store, "_unsub_delay_listener", None) is not None:
-            handle_write = getattr(store, "_async_handle_write_data", None)
-            if callable(handle_write):
-                await handle_write()
-
-
 async def async_pre_backup(hass: HomeAssistant) -> None:
-    """Pause archive writes, checkpoint SQLite WAL, and flush pending stores."""
+    """Pause archive writes and checkpoint the SQLite WAL.
+
+    JSON stores are not flushed here: their delayed saves run within 1-5 s
+    and Home Assistant offers no public API to force them.
+    """
     runtime_data = get_runtime_data(hass)
     if runtime_data is None:
         return
 
-    await _flush_delayed_stores(runtime_data)
     hub = runtime_data.messenger_hub
     if hub is not None and getattr(hub, "archive", None) is not None:
         await hub.archive.async_begin_backup()
