@@ -224,6 +224,10 @@ class ChatInfoUnsupportedError(MessengerError):
     """Raised when a messenger module does not support chat_info."""
 
 
+class GroupManagementUnsupportedError(MessengerError):
+    """Raised when a messenger module or chat does not support group management."""
+
+
 class MessageEditNotAllowed(MessengerError):
     """The message cannot be edited by this account."""
 
@@ -648,6 +652,41 @@ class MessengerModule(ABC):
     async def async_chat_info(self, chat_id: str) -> dict[str, Any]:
         """Return chat metadata and optional members (default: unsupported)."""
         raise ChatInfoUnsupportedError(f"{self.name} does not support chat_info")
+
+    async def async_group_update(
+        self,
+        chat_id: str,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        avatar: bytes | None = None,
+    ) -> dict[str, Any]:
+        """Update group name, description, or avatar (default: unsupported)."""
+        raise GroupManagementUnsupportedError(
+            f"{self.name} does not support group management"
+        )
+
+    async def async_group_members(
+        self, chat_id: str, action: str, member_ids: list[str]
+    ) -> dict[str, Any]:
+        """Add or remove group members (default: unsupported)."""
+        raise GroupManagementUnsupportedError(
+            f"{self.name} does not support group management"
+        )
+
+    async def async_group_admin(
+        self, chat_id: str, member_id: str, admin: bool
+    ) -> dict[str, Any]:
+        """Promote or demote a group admin (default: unsupported)."""
+        raise GroupManagementUnsupportedError(
+            f"{self.name} does not support group management"
+        )
+
+    async def async_group_leave(self, chat_id: str) -> None:
+        """Leave a group chat (default: unsupported)."""
+        raise GroupManagementUnsupportedError(
+            f"{self.name} does not support group management"
+        )
 
     async def async_search(
         self, chat_id: str, query: str, limit: int

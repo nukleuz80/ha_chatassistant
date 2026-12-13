@@ -843,6 +843,12 @@
     "messenger_module_unavailable": {
       "message": "Dieses Messenger-Modul ist nicht aktiviert."
     },
+    "messenger_group_unsupported": {
+      "message": "Gruppenverwaltung wird für diesen Chat oder Messenger nicht unterstützt."
+    },
+    "messenger_group_empty_update": {
+      "message": "Bitte mindestens Namen, Beschreibung oder Bild zum Aktualisieren angeben."
+    },
     "storage_not_ready": {
       "message": "Der lokale ChatAssistant-Speicher konnte noch nicht geladen werden."
     },

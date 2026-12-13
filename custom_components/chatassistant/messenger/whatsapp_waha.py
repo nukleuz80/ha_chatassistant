@@ -26,6 +26,7 @@ from .base import (
     STATUS_STARTING,
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
+    GroupManagementUnsupportedError,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
     MessageForwardNotAllowed,
@@ -1001,12 +1002,20 @@ class WahaWhatsAppModule(MessengerModule):
                 raw_parts = group.get("participants")
                 if isinstance(raw_parts, list):
                     members: list[dict[str, Any]] = []
+                    is_self_admin = False
                     for row in raw_parts:
                         if not isinstance(row, dict):
                             continue
                         jid = str(row.get("id") or row.get("jid") or "")
                         if not jid:
                             continue
+                        is_adm = bool(
+                            row.get("isAdmin")
+                            or row.get("isSuperAdmin")
+                            or row.get("admin")
+                        )
+                        if _reactor_id(jid) in self._own_jids and is_adm:
+                            is_self_admin = True
                         pname = str(
                             row.get("name")
                             or row.get("pushName")
@@ -1014,10 +1023,12 @@ class WahaWhatsAppModule(MessengerModule):
                             or jid.split("@")[0]
                         )
                         member: dict[str, Any] = {"id": jid, "name": pname}
-                        if row.get("isAdmin") or row.get("isSuperAdmin") or row.get("admin"):
+                        if is_adm:
                             member["admin"] = True
                         members.append(member)
                     info["members"] = members
+                    info["is_admin"] = is_self_admin
+                    info["can_manage"] = is_self_admin
                     return info
             parts = await self.async_list_participants(chat_id)
             if parts:
@@ -1025,6 +1036,80 @@ class WahaWhatsAppModule(MessengerModule):
         else:
             info["members"] = [{"id": chat_id, "name": info["name"]}]
         return info
+
+    def _require_group_chat(self, chat_id: str) -> str:
+        self._require_connected()
+        if _chat_kind(chat_id) != "group":
+            raise GroupManagementUnsupportedError("WhatsApp group required")
+        return f"/api/{self._session}/groups/{quote(chat_id, safe='')}"
+
+    async def async_group_update(
+        self,
+        chat_id: str,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        avatar: bytes | None = None,
+    ) -> dict[str, Any]:
+        """Update WhatsApp group subject, description, or picture via WAHA."""
+        base_path = self._require_group_chat(chat_id)
+        updated: dict[str, Any] = {}
+        if name is not None:
+            await self._client.request(
+                "PUT", f"{base_path}/subject", json_body={"subject": name}
+            )
+            self._names[chat_id] = name
+            updated["name"] = name
+        if description is not None:
+            await self._client.request(
+                "PUT", f"{base_path}/description", json_body={"description": description}
+            )
+            updated["description"] = description
+        if avatar is not None:
+            await self._client.request(
+                "PUT",
+                f"{base_path}/picture",
+                json_body={
+                    "file": {
+                        "mimetype": "image/jpeg",
+                        "data": base64.b64encode(avatar).decode("ascii"),
+                    }
+                },
+            )
+            updated["avatar"] = True
+        return updated
+
+    async def async_group_members(
+        self, chat_id: str, action: str, member_ids: list[str]
+    ) -> dict[str, Any]:
+        """Add or remove participants in a WhatsApp group via WAHA."""
+        base_path = self._require_group_chat(chat_id)
+        endpoint = "add" if action == "add" else "remove"
+        participants = [{"id": mid} for mid in member_ids]
+        await self._client.request(
+            "POST",
+            f"{base_path}/participants/{endpoint}",
+            json_body={"participants": participants},
+        )
+        return {"action": action, "member_ids": member_ids}
+
+    async def async_group_admin(
+        self, chat_id: str, member_id: str, admin: bool
+    ) -> dict[str, Any]:
+        """Promote or demote an admin in a WhatsApp group via WAHA."""
+        base_path = self._require_group_chat(chat_id)
+        endpoint = "promote" if admin else "demote"
+        await self._client.request(
+            "POST",
+            f"{base_path}/admin/{endpoint}",
+            json_body={"participants": [{"id": member_id}]},
+        )
+        return {"member_id": member_id, "admin": admin}
+
+    async def async_group_leave(self, chat_id: str) -> None:
+        """Leave a WhatsApp group via WAHA."""
+        base_path = self._require_group_chat(chat_id)
+        await self._client.request("POST", f"{base_path}/leave", json_body={})
 
     async def async_send_location(
         self,

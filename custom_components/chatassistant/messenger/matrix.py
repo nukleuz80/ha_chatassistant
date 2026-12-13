@@ -39,6 +39,7 @@ from .base import (
     STATUS_STARTING,
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
+    GroupManagementUnsupportedError,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
     MessageForwardNotAllowed,
@@ -1804,13 +1805,28 @@ class MatrixModule(MessengerModule):
         if room is None:
             raise MessengerError("Unknown Matrix room")
         chat_dict = self._chat_dict(chat_id, room)
+        levels = room.power_levels if isinstance(room.power_levels, dict) else {}
+        users_levels = levels.get("users") if isinstance(levels.get("users"), dict) else {}
+        default_level = int(levels.get("users_default", 0) or 0)
+        own_level = int(users_levels.get(self.user_id, default_level) or 0)
+        is_admin = own_level >= 50
         info: dict[str, Any] = {
             "name": str(chat_dict.get("name") or chat_id),
             "kind": "direct" if room.direct else "group",
             "muted": False,
             "pinned": False,
+            "is_admin": is_admin,
+            "can_manage": not room.direct and not room.encrypted and is_admin,
             "members": [
-                {"id": uid, "name": uname or _localpart(uid)}
+                {
+                    "id": uid,
+                    "name": uname or _localpart(uid),
+                    **(
+                        {"admin": True}
+                        if int(users_levels.get(uid, default_level) or 0) >= 50
+                        else {}
+                    ),
+                }
                 for uid, uname in room.members.items()
             ],
         }
@@ -1818,6 +1834,106 @@ class MatrixModule(MessengerModule):
         if isinstance(topic, str) and topic.strip():
             info["description"] = topic.strip()
         return info
+
+    def _require_unencrypted_room(self, chat_id: str) -> _Room:
+        self._require_connected()
+        room = self._rooms.get(chat_id)
+        if room is None:
+            raise MessengerError("Unknown Matrix room")
+        if room.encrypted or room.direct:
+            raise GroupManagementUnsupportedError(
+                "Group management requires an unencrypted Matrix group room"
+            )
+        return room
+
+    async def async_group_update(
+        self,
+        chat_id: str,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        avatar: bytes | None = None,
+    ) -> dict[str, Any]:
+        """Update unencrypted Matrix room name, topic, or avatar."""
+        room = self._require_unencrypted_room(chat_id)
+        room_q = quote(chat_id, safe="")
+        updated: dict[str, Any] = {}
+        if name is not None:
+            await self._client.request(
+                "PUT",
+                f"/_matrix/client/v3/rooms/{room_q}/state/m.room.name",
+                json_body={"name": name},
+            )
+            room.name = name
+            updated["name"] = name
+        if description is not None:
+            await self._client.request(
+                "PUT",
+                f"/_matrix/client/v3/rooms/{room_q}/state/m.room.topic",
+                json_body={"topic": description},
+            )
+            updated["description"] = description
+        if avatar is not None:
+            upload = await self._client.request(
+                "POST",
+                "/_matrix/media/v3/upload",
+                raw_body=avatar,
+                headers={"Content-Type": "image/jpeg"},
+            )
+            mxc_url = str((upload or {}).get("content_uri") or "")
+            if mxc_url:
+                await self._client.request(
+                    "PUT",
+                    f"/_matrix/client/v3/rooms/{room_q}/state/m.room.avatar",
+                    json_body={"url": mxc_url},
+                )
+                room.avatar = mxc_url
+                updated["avatar"] = True
+        return updated
+
+    async def async_group_members(
+        self, chat_id: str, action: str, member_ids: list[str]
+    ) -> dict[str, Any]:
+        """Invite or kick members in an unencrypted Matrix room."""
+        self._require_unencrypted_room(chat_id)
+        room_q = quote(chat_id, safe="")
+        endpoint = "invite" if action == "add" else "kick"
+        for uid in member_ids:
+            await self._client.request(
+                "POST",
+                f"/_matrix/client/v3/rooms/{room_q}/{endpoint}",
+                json_body={"user_id": uid},
+            )
+        return {"action": action, "member_ids": member_ids}
+
+    async def async_group_admin(
+        self, chat_id: str, member_id: str, admin: bool
+    ) -> dict[str, Any]:
+        """Set or clear Matrix moderator power level (50) for a room member."""
+        room = self._require_unencrypted_room(chat_id)
+        room_q = quote(chat_id, safe="")
+        levels = await self._client.request(
+            "GET", f"/_matrix/client/v3/rooms/{room_q}/state/m.room.power_levels"
+        )
+        payload = dict(levels) if isinstance(levels, dict) else {}
+        users = dict(payload.get("users") or {})
+        users[member_id] = 50 if admin else 0
+        payload["users"] = users
+        await self._client.request(
+            "PUT",
+            f"/_matrix/client/v3/rooms/{room_q}/state/m.room.power_levels",
+            json_body=payload,
+        )
+        room.power_levels = payload
+        return {"member_id": member_id, "admin": admin}
+
+    async def async_group_leave(self, chat_id: str) -> None:
+        """Leave an unencrypted Matrix room."""
+        self._require_unencrypted_room(chat_id)
+        room_q = quote(chat_id, safe="")
+        await self._client.request(
+            "POST", f"/_matrix/client/v3/rooms/{room_q}/leave", json_body={}
+        )
 
     async def async_logout(self) -> None:
         """Log this device out on the server."""

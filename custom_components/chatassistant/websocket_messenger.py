@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 from collections.abc import Awaitable, Callable
 import functools
 import logging
@@ -32,6 +34,7 @@ from .messenger.base import (
     SEARCH_ALL_KINDS,
     STATUS_CONNECTED,
     ChatInfoUnsupportedError,
+    GroupManagementUnsupportedError,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
     MessageForwardNotAllowed,
@@ -91,6 +94,15 @@ def _messenger_errors(
         try:
             await func(hass, connection, msg)
         except HomeAssistantError as err:
+            connection.send_error(
+                msg["id"], "messenger_error", await async_error_text(hass, err)
+            )
+        except ChatInfoUnsupportedError as err:
+            connection.send_error(msg["id"], "messenger_error", str(err))
+        except GroupManagementUnsupportedError:
+            err = HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="messenger_group_unsupported"
+            )
             connection.send_error(
                 msg["id"], "messenger_error", await async_error_text(hass, err)
             )
@@ -617,7 +629,6 @@ async def ws_starred_list(
     )
     connection.send_result(msg["id"], result)
 
-
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/link_preview",
@@ -640,7 +651,6 @@ async def ws_link_preview(
         connection.send_error(msg["id"], "link_preview_failed", str(err))
         return
     connection.send_result(msg["id"], result)
-
 
 async def _send_forward_copy(
     hub: MessengerHub,
@@ -1075,7 +1085,6 @@ async def ws_media(
     result["items"] = [m for m in items if not m.get("deleted")]
     connection.send_result(msg["id"], result)
 
-
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/chat_info",
@@ -1171,6 +1180,8 @@ async def ws_chat_info(
         "kind": normalized_kind,
         "muted": muted,
         "pinned": bool(info.get("pinned")),
+        "can_manage": bool(info.get("can_manage")),
+        "is_admin": bool(info.get("is_admin")),
         "counts": counts,
     }
     for opt in ("avatar", "description"):
@@ -1182,6 +1193,120 @@ async def ws_chat_info(
 
     connection.send_result(msg["id"], result)
 
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/group_update",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): str,
+        vol.Optional("name"): vol.All(str, vol.Strip, vol.Length(min=1, max=120)),
+        vol.Optional("description"): vol.All(str, vol.Length(max=1000)),
+        vol.Optional("avatar_base64"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_group_update(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Update a messenger group's name, description, or avatar."""
+    name = msg.get("name")
+    description = msg.get("description")
+    avatar_b64 = msg.get("avatar_base64")
+    if name is None and description is None and not avatar_b64:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_group_empty_update"
+        )
+    avatar_bytes: bytes | None = None
+    if avatar_b64:
+        raw = str(avatar_b64).split(",", 1)[-1]
+        try:
+            avatar_bytes = base64.b64decode(raw, validate=True)
+        except (binascii.Error, ValueError) as err:
+            raise MessengerError("invalid_avatar") from err
+        if len(avatar_bytes) > MESSENGER_UPLOAD_MAX_BYTES:
+            raise MessengerError("avatar_too_large")
+    module = _hub(hass).get(msg["module"])
+    res = await asyncio.wait_for(
+        module.async_group_update(
+            msg["chat_id"],
+            name=name,
+            description=description,
+            avatar=avatar_bytes,
+        ),
+        30,
+    )
+    connection.send_result(msg["id"], {"updated": res})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/group_members",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): str,
+        vol.Required("action"): vol.In(["add", "remove"]),
+        vol.Required("member_ids"): vol.All(
+            cv.ensure_list, [vol.All(str, vol.Strip, vol.Length(min=1, max=200))], vol.Length(min=1, max=50)
+        ),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_group_members(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Add or remove members in a messenger group."""
+    module = _hub(hass).get(msg["module"])
+    res = await asyncio.wait_for(
+        module.async_group_members(msg["chat_id"], msg["action"], msg["member_ids"]),
+        30,
+    )
+    connection.send_result(msg["id"], res)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/group_admin",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): str,
+        vol.Required("member_id"): vol.All(str, vol.Strip, vol.Length(min=1, max=200)),
+        vol.Required("admin"): bool,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_group_admin(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Promote or demote a group admin."""
+    module = _hub(hass).get(msg["module"])
+    res = await asyncio.wait_for(
+        module.async_group_admin(msg["chat_id"], msg["member_id"], msg["admin"]),
+        30,
+    )
+    connection.send_result(msg["id"], res)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/group_leave",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_group_leave(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Leave a messenger group."""
+    module = _hub(hass).get(msg["module"])
+    await asyncio.wait_for(module.async_group_leave(msg["chat_id"]), 30)
+    connection.send_result(msg["id"], {"left": True})
 
 @websocket_api.websocket_command(
     {
@@ -1575,6 +1700,10 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_search,
         ws_search_all,
         ws_chat_info,
+        ws_group_update,
+        ws_group_members,
+        ws_group_admin,
+        ws_group_leave,
         ws_media,
         ws_mark_read,
         ws_qr,
