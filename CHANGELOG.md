@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.74.2] - 2026-12-13
+
+### 🔗 Link preview (groundwork)
+- New option **Fetch local link previews** (default: on). Home Assistant fetches title, description and a small preview image for links itself, without a third-party preview service. Internal addresses in your home network are never fetched. Display in the card follows in an upcoming version.
+
+### 🛠️ Quality
+- Setup: help texts for choosing the sidebar and dashboard view.
+- Full tests for setup and every options step (Quality Scale Bronze, step 1).
+
+---
+
 ## [2.74.1] - 2026-12-13
 
 ### 🛠️ Fixed

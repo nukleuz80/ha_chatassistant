@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.74.2] - 2026-12-13
+
+### 🔗 Linkvorschau (Vorbereitung)
+- Neue Einstellung **Lokale Linkvorschau abrufen** (Standard: an). Home Assistant holt Titel, Beschreibung und ein kleines Vorschaubild zu Links selbst ab, ohne fremden Vorschaudienst. Interne Adressen im Heimnetz werden nie abgerufen. Die Anzeige in der Karte folgt in einer der nächsten Versionen.
+
+### 🛠️ Qualität
+- Einrichtung: Hilfetexte zur Auswahl von Seitenleiste und Dashboard-Ansicht.
+- Vollständige Tests für Einrichtung und alle Einstellungsschritte (Quality Scale Bronze, Schritt 1).
+
+---
+
 ## [2.74.1] - 2026-12-13
 
 ### 🛠️ Behoben
