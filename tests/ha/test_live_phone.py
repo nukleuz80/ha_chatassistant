@@ -592,7 +592,7 @@ async def test_ami_outage_creates_and_clears_repair_issue(
 
         # Restart AMI on the same port -> repair issue clears automatically
         ami2 = FakeAmi()
-        ami2._server = await asyncio.start_server(ami2._handle, "127.0.0.1", ami.port)
+        ami2.server = await asyncio.start_server(ami2._client, "127.0.0.1", ami.port)
         try:
             await _wait(hass, lambda: _phone(hass).connected, timeout=10.0)
             assert _phone(hass).error is None
