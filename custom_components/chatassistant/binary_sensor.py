@@ -10,19 +10,17 @@ from homeassistant.components.binary_sensor import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
-from homeassistant.loader import async_get_loaded_integration
 
 from .const import (
-    DOMAIN,
     SIGNAL_FRIENDS_UPDATED,
     SIGNAL_PHONE_UPDATED,
     SIGNAL_STATION_UPDATED,
     STATUS_IDLE,
     STATUS_RINGING,
 )
+from .entity import ChatAssistantEntity
 from .friends import Friend
 from .runtime_data import ChatAssistantConfigEntry
 from .session_manager import SessionManager
@@ -90,29 +88,15 @@ async def async_setup_entry(
     )
 
 
-class ChatAssistantRingingBinarySensor(BinarySensorEntity):
+class ChatAssistantRingingBinarySensor(ChatAssistantEntity, BinarySensorEntity):
     """Binary sensor indicating if an intercom call is ringing anywhere in the house."""
 
-    _attr_has_entity_name = True
     _attr_translation_key = "ringing"
     _attr_icon = "mdi:phone-ring"
     _unrecorded_attributes = frozenset({"ringing_stations"})
 
     def __init__(self, manager: SessionManager, entry_id: str) -> None:
-        self._manager = manager
-        self._entry_id = entry_id
-        self._attr_unique_id = f"{entry_id}_ringing"
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device registry info."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, self._entry_id)},
-            name="ChatAssistant Hub",
-            manufacturer="Home Assistant Community",
-            model="ChatAssistant E2EE Intercom",
-            sw_version=str(async_get_loaded_integration(self.hass, DOMAIN).version),
-        )
+        super().__init__(manager, entry_id, "ringing")
 
     @property
     def is_on(self) -> bool:
@@ -153,32 +137,24 @@ def _iso(stamp: float | None) -> str | None:
     return datetime.fromtimestamp(stamp, UTC).isoformat()
 
 
-class FriendOnlineBinarySensor(BinarySensorEntity):
+class FriendOnlineBinarySensor(ChatAssistantEntity, BinarySensorEntity):
     """Whether a friend's Home Assistant is reachable (checked every 5 minutes).
 
     Personal friends start disabled: entities are visible to every user,
     their owner can switch the sensor on.
     """
 
-    _attr_has_entity_name = True
     _attr_translation_key = "friend_online"
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
     _attr_should_poll = False
 
     def __init__(self, manager: SessionManager, entry_id: str, friend: Friend) -> None:
-        self._manager = manager
-        self._entry_id = entry_id
+        super().__init__(manager, entry_id, f"friend_{friend.friend_id}")
         self.friend_id = friend.friend_id
         self._station_id = friend.station_id
-        self._attr_unique_id = f"{entry_id}_friend_{friend.friend_id}"
         self.friend_name = friend.name
         self._attr_translation_placeholders = {"name": friend.name}
         self._attr_entity_registry_enabled_default = friend.owner is None
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Belongs to the hub device."""
-        return DeviceInfo(identifiers={(DOMAIN, self._entry_id)})
 
     @property
     def is_on(self) -> bool:
@@ -228,19 +204,15 @@ class FriendOnlineBinarySensor(BinarySensorEntity):
             self.async_write_ha_state()  # removed friends: the platform removes it
 
 
-class PhoneConnectedBinarySensor(BinarySensorEntity):
+class PhoneConnectedBinarySensor(ChatAssistantEntity, BinarySensorEntity):
     """Landline ready: the app answers and is registered at the FRITZ!Box (v2.32.0)."""
 
-    _attr_has_entity_name = True
     _attr_translation_key = "phone_connected"
     _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
 
     def __init__(self, manager: SessionManager, entry_id: str) -> None:
         """Attach to the hub device."""
-        self._manager = manager
-        self._entry_id = entry_id
-        self._attr_unique_id = f"{entry_id}_phone_connected"
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry_id)})
+        super().__init__(manager, entry_id, "phone_connected")
 
     @property
     def available(self) -> bool:

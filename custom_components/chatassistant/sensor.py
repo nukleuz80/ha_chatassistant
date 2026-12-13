@@ -12,11 +12,9 @@ from homeassistant.components.sensor import (
 from homeassistant.const import UnitOfTime
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.event import async_track_time_change
-from homeassistant.loader import async_get_loaded_integration
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -29,6 +27,7 @@ from .const import (
     SIGNAL_SUMMARY_UPDATED,
     STATUS_CONNECTED,
 )
+from .entity import ChatAssistantEntity
 from .messenger import MessengerHub
 from .runtime_data import ChatAssistantConfigEntry
 from .session_manager import SessionManager
@@ -80,26 +79,8 @@ async def async_setup_entry(
     async_add_entities(entities)
 
 
-class ChatAssistantBaseSensor(SensorEntity):
+class ChatAssistantBaseSensor(ChatAssistantEntity, SensorEntity):
     """Base class for ChatAssistant sensors."""
-
-    _attr_has_entity_name = True
-
-    def __init__(self, manager: SessionManager, entry_id: str) -> None:
-        """Initialize the sensor."""
-        self._manager = manager
-        self._entry_id = entry_id
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Return device registry info."""
-        return DeviceInfo(
-            identifiers={(DOMAIN, self._entry_id)},
-            name="ChatAssistant Hub",
-            manufacturer="Home Assistant Community",
-            model="ChatAssistant E2EE Intercom",
-            sw_version=str(async_get_loaded_integration(self.hass, DOMAIN).version),
-        )
 
     async def async_added_to_hass(self) -> None:
         """Register dispatcher callback when added to hass."""
@@ -126,8 +107,7 @@ class ChatAssistantOnlineStationsSensor(ChatAssistantBaseSensor):
     _unrecorded_attributes = frozenset({"stations", "station_names"})
 
     def __init__(self, manager: SessionManager, entry_id: str) -> None:
-        super().__init__(manager, entry_id)
-        self._attr_unique_id = f"{entry_id}_online_stations"
+        super().__init__(manager, entry_id, "online_stations")
 
     @property
     def native_value(self) -> int:
@@ -152,8 +132,7 @@ class ChatAssistantActiveCallsSensor(ChatAssistantBaseSensor):
     _attr_state_class = SensorStateClass.MEASUREMENT
 
     def __init__(self, manager: SessionManager, entry_id: str) -> None:
-        super().__init__(manager, entry_id)
-        self._attr_unique_id = f"{entry_id}_active_calls"
+        super().__init__(manager, entry_id, "active_calls")
 
     @property
     def native_value(self) -> int:
@@ -172,8 +151,7 @@ class ChatAssistantLastCallSummarySensor(ChatAssistantBaseSensor):
     _unrecorded_attributes = frozenset({"summary", "transcript"})
 
     def __init__(self, manager: SessionManager, entry_id: str) -> None:
-        super().__init__(manager, entry_id)
-        self._attr_unique_id = f"{entry_id}_last_call_summary"
+        super().__init__(manager, entry_id, "last_call_summary")
 
     async def async_added_to_hass(self) -> None:
         """Register dispatcher callback when added to hass."""
@@ -225,11 +203,10 @@ class ChatAssistantStatsSensor(ChatAssistantBaseSensor):
     def __init__(
         self, manager: SessionManager, hub: MessengerHub, entry_id: str, key: str
     ) -> None:
-        super().__init__(manager, entry_id)
+        super().__init__(manager, entry_id, key)
         self._hub = hub
         self._key = key
         self._attr_translation_key = key
-        self._attr_unique_id = f"{entry_id}_{key}"
         if key.startswith("talk_time"):
             self._attr_device_class = SensorDeviceClass.DURATION
             self._attr_native_unit_of_measurement = UnitOfTime.MINUTES

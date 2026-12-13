@@ -7,11 +7,11 @@ from typing import Any
 from homeassistant.components.switch import SwitchEntity
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, SIGNAL_QUIET_STATIONS, SIGNAL_STATION_UPDATED
+from .const import SIGNAL_QUIET_STATIONS, SIGNAL_STATION_UPDATED
+from .entity import ChatAssistantEntity
 from .quiet import DURATION_ALWAYS, DURATION_OFF
 from .runtime_data import ChatAssistantConfigEntry
 from .session_manager import SessionManager
@@ -72,27 +72,19 @@ def _iso(stamp: float | None) -> str | None:
     return datetime.fromtimestamp(stamp, UTC).isoformat()
 
 
-class QuietSwitch(SwitchEntity):
+class QuietSwitch(ChatAssistantEntity, SwitchEntity):
     """On: calls reach the station without ringtone, announcement or push sound."""
 
-    _attr_has_entity_name = True
     _attr_translation_key = "quiet"
     _attr_should_poll = False
 
     def __init__(
         self, manager: SessionManager, entry_id: str, station_id: str, name: str
     ) -> None:
-        self._manager = manager
-        self._entry_id = entry_id
+        super().__init__(manager, entry_id, f"quiet_{station_id}")
         self.station_id = station_id
         self.station_name = name
-        self._attr_unique_id = f"{entry_id}_quiet_{station_id}"
         self._attr_translation_placeholders = {"name": name}
-
-    @property
-    def device_info(self) -> DeviceInfo:
-        """Belongs to the hub device."""
-        return DeviceInfo(identifiers={(DOMAIN, self._entry_id)})
 
     @property
     def is_on(self) -> bool:
