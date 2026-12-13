@@ -98,7 +98,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1 – Feature** | **User names next to device names, call announcement on Echo devices with own text and quiet time** | Calls | `v2.13.0` | ✅ Done |
 | **P2 – Bug** | **Own name badge shows the user name (e.g. "iPhone (Alex)")** | Card | `v2.13.2` | ✅ Done |
 | **P2 – Feature** | **Own tab per messenger (Telegram, WhatsApp, Signal, Matrix) instead of "Chats"** | Card | `v2.13.3` | ✅ Done |
-| **P2 – Transcription** | **Test transcription on real devices** | Captions in the Android/iOS app, Firefox and on the wall tablet in a real call (echo, volume, latency) | – | 🔴 Open |
+| **P2 – Transcription** | **Test transcription on real devices** | Captions in the Android/iOS app, Firefox and on the wall tablet in a real call (echo, volume, latency) | – | 🔁 Moved into D3 (device test B4), incl. echo/volume/latency |
 | **P3 – Feature** | **Online sensor per friend** | Connectivity sensor per friend for automations and dashboards (personal ones start disabled) | – | ✅ Done `v2.20.0` |
 | **P3 – Messenger** | **Matrix: encrypted rooms** | E2EE with a crypto store (vodozemac/matrix-nio), device verification | – | ⏸ Deferred (12/2, on request) |
 | **P2 – Messenger** | **Media history per chat (media, documents, links) like WhatsApp** | Messenger | – | ✅ Done `v2.21.0` |
@@ -115,7 +115,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P1 – Calls** | **Switch front/rear camera during a call (iPhone, Android)** | Idea 12/3 | – | ✅ Done `v2.30.0` |
 | **P1 – Calls** | **Hide device-specific features the device cannot do** | Idea 12/3 | – | ✅ Done `v2.30.0` (camera flip, speaker) |
 | **P2 – Docs** | **Tailscale access: link to the installation + 5-step user guide** | Idea 12/3 | `v2.35.4` | ✅ Done `v2.35.4` |
-| **P2 – Docs** | **Rework the documentation completely (public repo)** | Idea 12/3 | – | 🔴 Open |
+| **P2 – Docs** | **Rework the documentation completely (public repo)** | README, wiki and images reworked in `v2.61.15`–`v2.61.17` and `v2.75.1`. Rest for Z2: walk through the DE/EN quick start from README and wiki on a fresh test HA, fix deviations | – | 🟡 Rest for Z2 |
 | **P2 – Support** | **Send diagnostics: anonymised connection and error data, sent on the user's request, to build fixes** | Idea 12/3 | `v2.35.4` | ✅ Done `v2.35.4` |
 | **P2 – Telephony** | **SIP telephony stage 1: local app with Asterisk as IP phone on the FRITZ!Box, incoming and outgoing landline calls in the card (Phone tab), push, Echo announcement, quiet mode, history, tone dialling during the call** | Idea 12/3 | – | ✅ Done `v2.32.0` |
 | **P1 – Telephony** | **Card stays unregistered after a dropped connection (iOS in background) and reuses expired signed paths (401), no outgoing calls** | Finding 12/3 | – | ✅ Done `v2.33.1` |
@@ -172,7 +172,7 @@ This backlog contains all planned enhancements, market must-haves (based on comp
 | **P3 – Bug** | **Rename button oval** | Check button next to the device name was oval (generic button rule: min-height 40px + padding); now 36×36, field same height. Reported 12/06. | 12/06 | 12/06 | ✅ Done `v2.61.3` |
 | **P3 – Feature** | **Protocol → Brainstorm automatic** | Create suggestions in the background after each saved conversation and push “3 tasks found”; nothing is added before confirming. | 12/06 | – | ✅ Done `v2.72.0` |
 | **P3 – Feature** | **Keep live during a call** | While a call is transcribed, show detected tasks/shopping items as chips; one tap sends them to Brainstorm. | 12/06 | – | ❌ Dropped (12/13, Jan) |
-| **P3 – Feature** | **Weekly review from protocols** | Weekly AI summary of all conversations with open points, checked against Brainstorm (done, missing). | 12/06 | – | 🟡 Planned |
+| **P3 – Feature** | **Weekly review from protocols** | Weekly AI summary of all conversations with open points, checked against Brainstorm (done, missing). | 12/06 | – | ✅ Done `v2.64.0` → C5 |
 
 ---
 
@@ -237,8 +237,8 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 
 | ID | Priority | When | Task | Description | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Z1 | **P1 – Release** | 12/14 | **Train 1 stable** | v2.63.x stable: G3, settings tabs, December fixes; quiet from 12/11 | 🔵 Running |
-| Z2 | **P1 – Release** | 12/28 | **Train 2 stable** | Small features chosen by Jan, docs, R1–R3; quiet from 12/25 | 🟡 Planned |
+| Z1 | **P1 – Release** | 12/14 | **Train 1 stable** | Current state goes stable (candidate `v2.75.1`, Jan decides): G3, settings tabs, messenger features F8–F14, Bronze quality, December fixes; quiet from 12/11 | 🔵 Running |
+| Z2 | **P1 – Release** | 12/28 | **Train 2 stable** | Small features chosen by Jan (G1 optional), docs quick-start walkthrough, R2 rest; go2rtc timeout (`v2.63.3`) and muting (`v2.35.5`) already shipped; quiet from 12/25 | 🟡 Planned |
 | Z3 | **P1 – Release** | 01/11/2027 | **Train 3 stable + marketing start** | Publish marketing pack D18, D19 review, E1 on a branch; quiet from 01/08 | 🟡 Planned |
 | Z4 | **P2 – Release** | 01/25/2027 | **Train 4 stable** | First E1 parts if green; quiet from 01/22 | 🟡 Planned |
 | D1 | **P1 – Test** | KW50 | **Fix failing legacy tests** | Repair or justify removing archive, privacy_v3, mutes_conf, presence | ✅ Done (12/06: test bugs, all 127 green) |
@@ -259,17 +259,17 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | D13 | **P2 – Docs** | KW52 | **Update wiki** | Messenger, protocols, friends, landline, doorbell up to v2.6x | ✅ Done `v2.61.16` |
 | D14 | **P2 – Docs** | KW52 | **Screenshots & GIFs** | Light/dark, phone/tablet; videos only after asking | ✅ Done `v2.61.17` |
 | D16 | **P2 – Plan** | KW52 | **A0: define module split** | Split for the refactor (plan section 5) as a document | ✅ Done `v2.61.19` |
-| D17 | **P1 – Release** | KW53 | **Release candidate** | Tag RC, watch a week on live HA | 🔵 Watching until 12/14 (`v2.62.0`) |
+| D17 | **P1 – Release** | Z1 | **Release candidate** | Tag RC, watch a week on live HA | 🔵 Belongs to Z1: candidate now `v2.75.1` (`v2.62.0` was the first RC); record version, watch period and open P1/P2 findings before going stable |
 | D18 | **P1 – Marketing** | KW53 | **Marketing kit** | Short text, feature list, “local not cloud”, channels (forum, Reddit, simon42, YouTube) | ✅ Done (`docs/marketing.md`, copy page `/local/chatassistant_marketing/`) |
 | D19 | **P2 – Plan** | KW53 | **Year review & January plan** | Carry open items into the January plan | 🟡 Planned |
 | D21 | **P1 – Test** | KW51 | **CI green again** | Hassfest (after_dependencies, HTML in strings) and 7 failing HA tests on main; agent2 #114 | ✅ Done `v2.74.0` |
 | Q1 | **P1 – Quality** | KW51 | **Plan the Integration Quality Scale** | Check Bronze/Silver/Gold/Platinum from https://www.home-assistant.io/docs/quality_scale/ against the code, `quality_scale.yaml`, order of work; plan by Codex | 🟠 Bronze plan `v2.74.0` (agent2 #122), full plan Codex #121 (merged); Bronze ✅ complete `v2.75.1`; Silver open |
-| R1 | **P1 – Research** | KW51 | **Research WhatsApp** | Feature list from blog/help 2024–2026: we can / gateway can / impossible | 🟡 Planned |
-| R2 | **P1 – Research** | KW51 | **Research WAHA engines** | WEBJS/NOWEB/GOWS vs. the list; engine recommendation | 🟡 Planned |
-| R3 | **P1 – Research** | KW51 | **Research Telegram/Signal/Discord/Matrix** | One column each in docs/MESSENGER_FEATURES.md | 🟡 Planned |
+| R1 | **P1 – Research** | KW51 | **Research WhatsApp** | Feature list from blog/help 2024–2026: we can / gateway can / impossible | ✅ Done `v2.63.6` → C6, [`docs/MESSENGER_FEATURES.md`](docs/MESSENGER_FEATURES.md) |
+| R2 | **P1 – Research** | KW51 | **Research WAHA engines** | WEBJS/NOWEB/GOWS vs. the list; engine recommendation | 🔵 Matrix per engine documented (`v2.63.6`, app default GOWS); open: reasoned engine recommendation for the P1 operations with versions and missing runtime evidence (before Z2) |
+| R3 | **P1 – Research** | KW51 | **Research Telegram/Signal/Discord/Matrix** | One column each in docs/MESSENGER_FEATURES.md | ✅ Done `v2.63.6` → C6 |
 | R4 | **P2 – Research** | KW52 | **Comparable projects** | Beeper/mautrix, Ferdium: approaches and positioning | ✅ Done (docs, 12/10) |
 | R5 | **P1 – Research** | KW52 | **Rate the gaps** | Benefit, effort, privacy, feasibility per gateway → P1–P4 | ✅ Done (docs, 12/10) |
-| R6 | **P2 – Research** | KW52 | **Tidy the backlog** | Merge duplicates, close stale items | 🔵 Proposal in docs/BACKLOG_AUFRAEUMEN.md (12/11), to apply |
+| R6 | **P2 – Research** | KW52 | **Tidy the backlog** | Merge duplicates, close stale items | ✅ Done 12/13 (proposal from docs/BACKLOG_AUFRAEUMEN.md applied) |
 | E1a | **P1 – Architecture** | Jan 2027 | **Build step for the card** | frontend/src + esbuild → single cards/chatassistant-card.js, bundle committed, test checks sync | 🟡 Planned |
 | E1b | **P1 – Architecture** | Jan 2027 | **Split the card (one class per version)** | WebRTC, signaling, transcription, phone, dock, messenger, panel, dialogs, styles; behaviour unchanged | 🟡 Planned |
 | E1c | **P1 – Architecture** | Jan 2027 | **Messenger capability flags** | MessengerModule.capabilities (reactions, edit, delete_all, typing, polls, location …), card shows accordingly | ✅ Done `v2.68.0` |
@@ -277,14 +277,14 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | E1e | **P2 – Architecture** | Jan 2027 | **Split session_manager** | stations, calls, conference, transcript_manager, remote_link (composition) | 🟡 Planned |
 | E1f | **P2 – Architecture** | Jan 2027 | **Split websocket.py by area** | ws_calls, ws_transcripts, ws_friends, ws_settings | 🟡 Planned |
 | E1g | **P3 – Architecture** | Jan 2027 | **Split config_flow** | Options steps by area, shared schemas | 🟡 Planned |
-| E1h | **P2 – Test** | Jan 2027 | **UI tests in repo** | Chromium harness to tests/ui, Node tests for card logic | 🟡 Planned |
+| E1h | **P2 – Test** | Jan 2027 | **UI tests in repo** | Chromium harness to tests/ui, Node tests for card logic | 🔵 Chromium part done `v2.63.7` (C4, tests/ui); open: Node tests for the card modules split out in E1b |
 | F1 | **P1 – Messenger** | 2027 · E2 | **Reactions** | Show and set emoji reactions where supported by the gateway | ✅ Done `v2.68.0` |
 | F2 | **P1 – Messenger** | 2027 · E2 | **Typing & online** | Typing indicator and online/last seen | ✅ Done `v2.68.0` |
 | F3 | **P1 – Messenger** | 2027 · E2 | **Edit** | Show “edited”, edit own messages | ✅ Done `v2.68.0` |
 | F4 | **P1 – Messenger** | 2027 · E2 | **Delete for everyone** | Delete for all + show deleted messages | ✅ Done `v2.68.0` |
 | F5 | **P1 – Messenger** | 2027 · E2 | **Forward** | Native where supported; across messengers as a new send | ✅ Done `v2.70.0` |
-| F6 | **P1 – Messenger** | 2027 · E3 | **Global search** | Across all chats and messengers, tabs messages/media/links/documents, term highlighted, jump to position | 🟡 Planned |
-| F7 | **P1 – Messenger** | 2027 · E3 | **Chat info page** | Tabs info, media, documents, links, members; mute, pin | 🟡 Planned |
+| F6 | **P1 – Messenger** | 2027 · E3 | **Global search** | Across all chats and messengers, tabs messages/media/links/documents, term highlighted, jump to position. Single-chat and archive search exist; acceptance: one search returns hits from several chats and messengers, filters by type and jumps to the spot | 🟡 Planned |
+| F7 | **P1 – Messenger** | 2027 · E3 | **Chat info page** | Tabs info, media, documents, links, members; mute, pin. Acceptance: bundles existing galleries, mute and pin; members where the module provides them | 🟡 Planned |
 | F8 | **P2 – Messenger** | 2027 · E4 | **Emoji picker** | Emoji picker in the composer | ✅ Done `v2.73.0` |
 | F9 | **P2 – Messenger** | 2027 · E4 | **@Mentions** | Mention in groups and highlight mentions | ✅ Done `v2.73.0` |
 | F10 | **P2 – Messenger** | 2027 · E4 | **Drafts** | Keep a draft per chat | ✅ Done `v2.73.0` |
@@ -301,7 +301,7 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | F21 | **P4 – Messenger** | 2027 · E7 | **Status/stories, channels** | Low value in a smart home | 🟡 Planned |
 | F22 | **P4 – Messenger** | 2027 · E6 | **Member tags & group events** | WhatsApp news Jan 2026 | 🟡 Planned |
 | F23 | **P4 – Messenger** | 2027 · E7 | **Calls via messengers** | Only where locally feasible | 🟡 Planned |
-| G1 | **P2 – Calls** | 2027 | **Reachable on every HA page: basics** | Idea 12/07: doorbell switch becomes “On all HA pages” with checkboxes (doorbell/calls/landline/conference/messages), station without visiting the card, unlock ringtone on first tap. Concept [`docs/PLAN_ueberall_erreichbar.md`](docs/PLAN_ueberall_erreichbar.md) (German) | 🟡 Planned |
+| G1 | **P2 – Calls** | Z2 optional | **Reachable on every HA page: basics** | Idea 12/07: doorbell switch becomes “On all HA pages” with checkboxes (doorbell/calls/landline/conference/messages), station without visiting the card, unlock ringtone on first tap. Concept [`docs/PLAN_ueberall_erreichbar.md`](docs/PLAN_ueberall_erreichbar.md) (German) | 🟡 Planned |
 | G2 | **P2 – Calls** | 2027 | **Reachable: one tab takes over** | navigator.locks + BroadcastChannel against double ringing in several tabs; browser notification and tab title in the background | 🟡 Planned |
 | G3 | **P2 – Calls** | 2027 | **Ringing overlay like the doorbell** | Ring card in the dock (_renderRing) for call/landline/room, small card top right (default, Jan 12/07), full screen selectable per device, quick replies, Esc minimises, HA person picture as avatar (can be turned off per device); engine dialogs/toasts visible on pages without a card (conference invite) | ✅ Done `v2.63.0` |
 | G4 | **P3 – Calls** | 2027 | **Reachable: messages, lightweight** | New messages as toast (optional, off by default), setting per device only (Jan 12/07), admin switch, only signalling without a card | 🟡 Planned |

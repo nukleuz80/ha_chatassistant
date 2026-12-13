@@ -98,7 +98,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Funktion** | **Benutzernamen neben Gerätenamen, Anruf-Ansage auf Echo-Geräten mit eigenem Text und Ruhezeit** | Anrufe | `v2.13.0` | ✅ Erledigt |
 | **P2 – Fehler** | **Eigenes Namensschild zeigt den Benutzernamen (z. B. „iPhone (Alex)“)** | Karte | `v2.13.2` | ✅ Erledigt |
 | **P2 – Funktion** | **Eigener Reiter je Messenger (Telegram, WhatsApp, Signal, Matrix) statt „Chats“** | Karte | `v2.13.3` | ✅ Erledigt |
-| **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔴 Offen |
+| **P2 – Transkription** | **Transkription auf echten Geräten prüfen** | Untertitel in der Android-/iOS-App, Firefox und am Wandtablet im echten Gespräch testen (Echo, Lautstärke, Latenz) | – | 🔁 In D3 (Gerätetest B4) übernommen, inkl. Echo/Lautstärke/Latenz |
 | **P3 – Funktion** | **Online-Sensor pro Freund** | Verbindungs-Sensor je Freund für Automationen und Dashboard (persönliche anfangs deaktiviert) | – | ✅ Erledigt `v2.20.0` |
 | **P3 – Messenger** | **Matrix: verschlüsselte Räume** | E2EE mit Crypto-Store (vodozemac/matrix-nio), Geräteverifizierung | – | ⏸ Zurückgestellt (02.12., auf Wunsch) |
 | **P2 – Messenger** | **Medienverlauf pro Chat (Medien, Dokumente, Links) wie bei WhatsApp** | Messenger | – | ✅ Erledigt `v2.21.0` |
@@ -115,7 +115,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Anrufe** | **Kamera wechseln Front/Rück im Gespräch (iPhone, Android)** | Idee 03.12. | – | ✅ Erledigt `v2.30.0` |
 | **P1 – Anrufe** | **Gerätespezifische Funktionen ausblenden, wenn das Gerät sie nicht kann** | Idee 03.12. | – | ✅ Erledigt `v2.30.0` (Kamera drehen, Lautsprecher) |
 | **P2 – Doku** | **Tailscale-Zugang: Verweis auf die Installation + 5-Schritt-Anleitung für Benutzer** | Idee 03.12. | `v2.35.4` | ✅ Erledigt `v2.35.4` |
-| **P2 – Doku** | **Doku komplett überarbeiten (öffentliches Repo)** | Idee 03.12. | – | 🔴 Offen |
+| **P2 – Doku** | **Doku komplett überarbeiten (öffentliches Repo)** | README, Wiki und Bilder seit `v2.61.15`–`v2.61.17` und `v2.75.1` überarbeitet. Rest für Z2: DE/EN-Schnellstart aus README und Wiki auf frischem Test-HA durchspielen, Abweichungen korrigieren | – | 🟡 Rest für Z2 |
 | **P2 – Support** | **Diagnose senden: anonymisierte Verbindungs- und Fehlerdaten auf Wunsch des Benutzers an uns, um Fixes zu bauen** | Idee 03.12. | `v2.35.4` | ✅ Erledigt `v2.35.4` |
 | **P2 – Telefonie** | **SIP-Telefonie Etappe 1: lokale App mit Asterisk als IP-Telefon an der FRITZ!Box, ein- und ausgehende Festnetzanrufe in der Karte (Reiter Telefon), Push, Echo-Ansage, Lautlos, Verlauf, Tonwahl im Gespräch** | Idee 03.12. | – | ✅ Erledigt `v2.32.0` |
 | **P1 – Telefonie** | **Karte bleibt nach Verbindungsabbruch (iOS im Hintergrund) unangemeldet und nutzt abgelaufene Anmeldelinks (401), rausrufen unmöglich** | Befund 03.12. | – | ✅ Erledigt `v2.33.1` |
@@ -172,7 +172,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P3 – Bug** | **Umbenennen-Knopf oval** | Häkchen beim Gerätenamen war oval (allgemeine Knopfregel: min-height 40px + Padding); jetzt 36×36, Feld gleich hoch. Screenshot Jan 06.12. | 06.12. | 06.12. | ✅ Erledigt `v2.61.3` |
 | **P3 – Funktion** | **Protokoll → Brainstorm automatisch** | Nach jedem gespeicherten Gespräch Vorschläge im Hintergrund erzeugen und per Push „3 Aufgaben gefunden“ melden; Übernehmen erst nach Bestätigung. | 06.12. | – | ✅ Erledigt `v2.72.0` |
 | **P3 – Funktion** | **Merken live im Anruf** | Während eines Gesprächs mit Protokoll erkannte Aufgaben/Einkäufe als Chips einblenden, ein Tipp übernimmt sie nach Brainstorm. | 06.12. | – | ❌ Gestrichen (13.12., Jan) |
-| **P3 – Funktion** | **Wochenrückblick aus Protokollen** | Wöchentliche KI-Zusammenfassung aller Gespräche mit offenen Punkten und Abgleich gegen Brainstorm (was erledigt, was fehlt). | 06.12. | – | 🟡 Geplant |
+| **P3 – Funktion** | **Wochenrückblick aus Protokollen** | Wöchentliche KI-Zusammenfassung aller Gespräche mit offenen Punkten und Abgleich gegen Brainstorm (was erledigt, was fehlt). | 06.12. | – | ✅ Erledigt `v2.64.0` → C5 |
 
 ---
 
@@ -243,8 +243,8 @@ Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-F
 
 | ID | Priorität | Wann | Aufgabe | Beschreibung | Status |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| Z1 | **P1 – Release** | 14.12. | **Zug 1 stabil** | v2.63.x stabil: G3, Einstellungs-Reiter, Dezember-Fixes; Ruhe ab 11.12. | 🔵 Läuft |
-| Z2 | **P1 – Release** | 28.12. | **Zug 2 stabil** | Kleine Funktionen nach Jans Wahl, Doku, R1–R3; Ruhe ab 25.12. | 🟡 Geplant |
+| Z1 | **P1 – Release** | 14.12. | **Zug 1 stabil** | Stabil wird der aktuelle Stand (Kandidat `v2.75.1`, Entscheidung Jan): G3, Einstellungs-Reiter, Messenger-Funktionen F8–F14, Bronze-Qualität, Dezember-Fixes; Ruhe ab 11.12. | 🔵 Läuft |
+| Z2 | **P1 – Release** | 28.12. | **Zug 2 stabil** | Kleine Funktionen nach Jans Wahl (G1 optional), Doku-Schnellstart-Durchlauf, R2-Rest; go2rtc-Abbruch (`v2.63.3`) und Stummschalten (`v2.35.5`) schon geliefert; Ruhe ab 25.12. | 🟡 Geplant |
 | Z3 | **P1 – Release** | 11.01.2027 | **Zug 3 stabil + Marketingstart** | Marketing-Paket D18 veröffentlichen, D19 Rückblick, E1 im Zweig; Ruhe ab 08.01. | 🟡 Geplant |
 | Z4 | **P2 – Release** | 25.01.2027 | **Zug 4 stabil** | Erste E1-Teile, wenn grün; Ruhe ab 22.01. | 🟡 Geplant |
 | D1 | **P1 – Test** | KW50 | **Rote Alttests reparieren** | test_live_archive, privacy_v3, mutes_conf, presence reparieren oder begründet entfernen | ✅ Erledigt (06.12.: Testfehler, alle 127 grün) |
@@ -265,17 +265,17 @@ Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-F
 | D13 | **P2 – Doku** | KW52 | **Wiki aktualisieren** | Messenger, Protokolle, Freunde, Festnetz, Türklingel auf Stand v2.6x | ✅ Erledigt `v2.61.16` |
 | D14 | **P2 – Doku** | KW52 | **Screenshots & GIFs** | Hell/dunkel, Handy/Tablet; Videos nur nach Rückfrage | ✅ Erledigt `v2.61.17` |
 | D16 | **P2 – Plan** | KW52 | **A0: Modulzuschnitt festlegen** | Zuschnitt für den Umbau (Plan Abschnitt 5) als Dokument | ✅ Erledigt `v2.61.19` |
-| D17 | **P1 – Release** | KW53 | **Release-Kandidat** | RC taggen, eine Woche im echten HA beobachten | 🔵 Beobachtung bis 14.12. (`v2.62.0`) |
+| D17 | **P1 – Release** | Z1 | **Release-Kandidat** | RC taggen, eine Woche im echten HA beobachten | 🔵 Gehört zu Z1: Kandidat jetzt `v2.75.1` (`v2.62.0` war der erste RC); Version, Beobachtungszeit und offene P1/P2-Befunde vor dem Stabilschalten festhalten |
 | D18 | **P1 – Marketing** | KW53 | **Marketing-Paket** | Kurztext, Feature-Liste, „lokal statt Cloud“, Zielorte (Forum, Reddit, simon42, YouTube) | ✅ Erledigt (`docs/marketing.md`, Kopierseite `/local/chatassistant_marketing/`) |
 | D19 | **P2 – Plan** | KW53 | **Jahresrückblick & Januar-Plan** | Offenes in den Januar-Plan übernehmen | 🟡 Geplant |
 | D21 | **P1 – Test** | KW51 | **CI wieder grün** | Hassfest (after_dependencies, HTML in strings) und 7 fehlschlagende HA-Tests auf main; agent2 #114 | ✅ Erledigt `v2.74.0` |
 | Q1 | **P1 – Qualität** | KW51 | **Integration Quality Scale planen** | Stufen Bronze/Silber/Gold/Platin aus https://www.home-assistant.io/docs/quality_scale/ gegen den Code prüfen, `quality_scale.yaml`, Reihenfolge der Umsetzung; Plan durch Codex | 🟠 Bronze-Plan `v2.74.0` (agent2 #122), Gesamtplan Codex #121 (gemergt); Bronze ✅ komplett `v2.75.1`; Silber offen |
-| R1 | **P1 – Recherche** | KW51 | **Recherche WhatsApp** | Funktionsliste aus Blog/Hilfe 2024–2026: können wir / Gateway kann / geht nicht | 🟡 Geplant |
-| R2 | **P1 – Recherche** | KW51 | **Recherche WAHA-Engines** | WEBJS/NOWEB/GOWS gegen die Liste; Engine-Empfehlung | 🟡 Geplant |
-| R3 | **P1 – Recherche** | KW51 | **Recherche Telegram/Signal/Discord/Matrix** | Je eine Spalte in docs/MESSENGER_FEATURES.md | 🟡 Geplant |
+| R1 | **P1 – Recherche** | KW51 | **Recherche WhatsApp** | Funktionsliste aus Blog/Hilfe 2024–2026: können wir / Gateway kann / geht nicht | ✅ Erledigt `v2.63.6` → C6, [`docs/MESSENGER_FEATURES.md`](docs/MESSENGER_FEATURES.md) |
+| R2 | **P1 – Recherche** | KW51 | **Recherche WAHA-Engines** | WEBJS/NOWEB/GOWS gegen die Liste; Engine-Empfehlung | 🔵 Matrix je Engine belegt (`v2.63.6`, App-Standard GOWS); offen: begründete Engine-Empfehlung für die P1-Operationen mit Versionen und fehlenden Laufzeitnachweisen (vor Z2) |
+| R3 | **P1 – Recherche** | KW51 | **Recherche Telegram/Signal/Discord/Matrix** | Je eine Spalte in docs/MESSENGER_FEATURES.md | ✅ Erledigt `v2.63.6` → C6 |
 | R4 | **P2 – Recherche** | KW52 | **Vergleichbare Projekte** | Beeper/mautrix, Ferdium: Lösungen und Abgrenzung fürs Marketing | ✅ Erledigt (Doku, 10.12.) |
 | R5 | **P1 – Recherche** | KW52 | **Lücken bewerten** | Nutzen, Aufwand, Datenschutz, Machbarkeit je Gateway → Prio P1–P4 | ✅ Erledigt (Doku, 10.12.) |
-| R6 | **P2 – Recherche** | KW52 | **Backlog aufräumen** | Doppeltes zusammenlegen, Veraltetes schließen | 🔵 Vorschlag in docs/BACKLOG_AUFRAEUMEN.md (11.12.), Umsetzung offen |
+| R6 | **P2 – Recherche** | KW52 | **Backlog aufräumen** | Doppeltes zusammenlegen, Veraltetes schließen | ✅ Erledigt 13.12. (Vorschlag aus docs/BACKLOG_AUFRAEUMEN.md übernommen) |
 | E1a | **P1 – Architektur** | Jan 27 | **Build-Schritt für die Karte** | frontend/src + esbuild → eine Datei cards/chatassistant-card.js, Bundle eingecheckt, Test prüft Gleichstand | 🟡 Geplant |
 | E1b | **P1 – Architektur** | Jan 27 | **Karte zerlegen (je Klasse eine Version)** | WebRTC, Signalisierung, Transkription, Telefon, Dock, Messenger, Panel, Dialoge, Styles; Verhalten unverändert | 🟡 Geplant |
 | E1c | **P1 – Architektur** | Jan 27 | **Fähigkeitsflags Messenger** | MessengerModule.capabilities (reactions, edit, delete_all, typing, polls, location …), Karte blendet danach ein | ✅ Erledigt `v2.68.0` |
@@ -283,14 +283,14 @@ Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-F
 | E1e | **P2 – Architektur** | Jan 27 | **session_manager aufteilen** | stations, calls, conference, transcript_manager, remote_link (Komposition) | 🟡 Geplant |
 | E1f | **P2 – Architektur** | Jan 27 | **websocket.py nach Bereichen** | ws_calls, ws_transcripts, ws_friends, ws_settings | 🟡 Geplant |
 | E1g | **P3 – Architektur** | Jan 27 | **config_flow aufteilen** | Optionsschritte nach Bereichen, gemeinsame Schemas | 🟡 Geplant |
-| E1h | **P2 – Test** | Jan 27 | **UI-Tests ins Repo** | Chromium-Testaufbau nach tests/ui, Node-Tests für Kartenlogik | 🟡 Geplant |
+| E1h | **P2 – Test** | Jan 27 | **UI-Tests ins Repo** | Chromium-Testaufbau nach tests/ui, Node-Tests für Kartenlogik | 🔵 Chromium-Teil erledigt `v2.63.7` (C4, tests/ui); offen: Node-Tests für die in E1b ausgelagerten Kartenmodule |
 | F1 | **P1 – Messenger** | 2027 · E2 | **Reaktionen** | Emoji-Reaktionen anzeigen und setzen, soweit das jeweilige Gateway unterstützt | ✅ Erledigt `v2.68.0` |
 | F2 | **P1 – Messenger** | 2027 · E2 | **„schreibt …“ & online** | Tipp-Anzeige und online/zuletzt online durchreichen | ✅ Erledigt `v2.68.0` |
 | F3 | **P1 – Messenger** | 2027 · E2 | **Bearbeiten** | „bearbeitet“ anzeigen, eigene Nachrichten bearbeiten | ✅ Erledigt `v2.68.0` |
 | F4 | **P1 – Messenger** | 2027 · E2 | **Für alle löschen** | Löschen für alle + gelöschte Nachrichten anzeigen | ✅ Erledigt `v2.68.0` |
 | F5 | **P1 – Messenger** | 2027 · E2 | **Weiterleiten** | Nativ, soweit unterstützt; zwischen Messengern als neues Senden | ✅ Erledigt `v2.70.0` |
-| F6 | **P1 – Messenger** | 2027 · E3 | **Globale Suche** | Über alle Chats und Messenger, Reiter Nachrichten/Medien/Links/Dokumente, Suchwort markiert, Sprung zur Stelle | 🟡 Geplant |
-| F7 | **P1 – Messenger** | 2027 · E3 | **Chat-Info-Seite** | Reiter Info, Medien, Dokumente, Links, Mitglieder; Stummschalten, Anpinnen | 🟡 Geplant |
+| F6 | **P1 – Messenger** | 2027 · E3 | **Globale Suche** | Über alle Chats und Messenger, Reiter Nachrichten/Medien/Links/Dokumente, Suchwort markiert, Sprung zur Stelle. Einzelchat- und Archivsuche gibt es schon; Abnahme: eine Suche liefert Treffer aus mehreren Chats und Messengern, filtert nach Typ und springt zur Fundstelle | 🟡 Geplant |
+| F7 | **P1 – Messenger** | 2027 · E3 | **Chat-Info-Seite** | Reiter Info, Medien, Dokumente, Links, Mitglieder; Stummschalten, Anpinnen. Abnahme: bündelt vorhandene Galerien, Stummschalten und Anpinnen; Mitglieder dort, wo das Modul sie liefert | 🟡 Geplant |
 | F8 | **P2 – Messenger** | 2027 · E4 | **Emoji-Auswahl** | Emoji-Picker im Eingabefeld | ✅ Erledigt `v2.73.0` |
 | F9 | **P2 – Messenger** | 2027 · E4 | **@Erwähnungen** | In Gruppen erwähnen und Erwähnungen hervorheben | ✅ Erledigt `v2.73.0` |
 | F10 | **P2 – Messenger** | 2027 · E4 | **Entwürfe** | Entwurf pro Chat behalten | ✅ Erledigt `v2.73.0` |
@@ -307,7 +307,7 @@ Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-F
 | F21 | **P4 – Messenger** | 2027 · E7 | **Status/Stories, Kanäle** | Geringer Nutzen im Smart Home | 🟡 Geplant |
 | F22 | **P4 – Messenger** | 2027 · E6 | **Member-Tags & Gruppen-Ereignisse** | WhatsApp-Neuheit Jan. 2026 | 🟡 Geplant |
 | F23 | **P4 – Messenger** | 2027 · E7 | **Anrufe über Messenger** | Nur wo lokal machbar | 🟡 Geplant |
-| G1 | **P2 – Anrufe** | 2027 | **Auf allen HA-Seiten erreichbar: Grundlage** | Idee 07.12.: Türklingel-Schalter wird „Auf allen HA-Seiten“ mit Häkchen (Türklingel/Anrufe/Festnetz/Konferenz/Nachrichten), Station ohne Kartenbesuch, Klingelton beim ersten Tippen freischalten. Konzept [`docs/PLAN_ueberall_erreichbar.md`](docs/PLAN_ueberall_erreichbar.md) | 🟡 Geplant |
+| G1 | **P2 – Anrufe** | Z2 optional | **Auf allen HA-Seiten erreichbar: Grundlage** | Idee 07.12.: Türklingel-Schalter wird „Auf allen HA-Seiten“ mit Häkchen (Türklingel/Anrufe/Festnetz/Konferenz/Nachrichten), Station ohne Kartenbesuch, Klingelton beim ersten Tippen freischalten. Konzept [`docs/PLAN_ueberall_erreichbar.md`](docs/PLAN_ueberall_erreichbar.md) | 🟡 Geplant |
 | G2 | **P2 – Anrufe** | 2027 | **Erreichbar: ein Tab übernimmt** | navigator.locks + BroadcastChannel gegen doppeltes Klingeln in mehreren Tabs; Browser-Benachrichtigung und Tab-Titel im Hintergrund | 🟡 Geplant |
 | G3 | **P2 – Anrufe** | 2027 | **Klingel-Overlay wie Türklingel** | Klingelkarte im Dock (_renderRing) für Anruf/Festnetz/Raum, kleine Karte oben rechts (Standard, Jan 07.12.), Vollbild pro Gerät wählbar, Schnellantworten, Esc verkleinert, Profilbild der HA-Person als Avatar (pro Gerät abschaltbar); Dialoge/Toasts der Engine auf Seiten ohne Karte sichtbar (Konferenz-Einladung) | ✅ Erledigt `v2.63.0` |
 | G4 | **P3 – Anrufe** | 2027 | **Erreichbar: Nachrichten, schlank** | Neue Nachrichten als Toast (optional, Standard aus), Einstellung nur pro Gerät (Jan 07.12.), Admin-Schalter, ohne Karte nur Signalisierung laden | 🟡 Geplant |
