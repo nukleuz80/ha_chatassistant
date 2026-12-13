@@ -15,12 +15,10 @@ from homeassistant.core import (
     HomeAssistant,
     ServiceCall,
     ServiceResponse,
-    SupportsResponse,
     callback,
 )
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.event import async_track_point_in_utc_time
-from homeassistant.helpers.service import async_register_admin_service
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -119,14 +117,7 @@ class WeeklyReview:
 
     @callback
     def async_start(self) -> None:
-        """Register the admin action and, if enabled, the local-time schedule."""
-        async_register_admin_service(
-            self._hass,
-            DOMAIN,
-            SERVICE_WEEKLY_REVIEW,
-            self._async_service,
-            supports_response=SupportsResponse.ONLY,
-        )
+        """Start the local-time schedule if enabled."""
         if not self._options.get(CONF_WEEKLY_REVIEW_ENABLED, False):
             return
 
@@ -141,11 +132,10 @@ class WeeklyReview:
 
     @callback
     def async_stop(self) -> None:
-        """Remove the service and cancel the next scheduled run."""
+        """Cancel the next scheduled run."""
         if self._cancel_schedule is not None:
             self._cancel_schedule()
             self._cancel_schedule = None
-        self._hass.services.async_remove(DOMAIN, SERVICE_WEEKLY_REVIEW)
 
     @callback
     def _async_schedule_next(self, weekday: int, clock: time) -> None:
@@ -174,7 +164,8 @@ class WeeklyReview:
             # Agent errors can contain arbitrary input or output text.
             _LOGGER.warning("Weekly review failed (%s)", err.translation_key)
 
-    async def _async_service(self, call: ServiceCall) -> ServiceResponse:
+    async def async_run_service(self, call: ServiceCall) -> ServiceResponse:
+        """Handle a manual weekly review service call."""
         if not self._options.get(CONF_WEEKLY_REVIEW_ENABLED, False):
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="weekly_review_disabled"

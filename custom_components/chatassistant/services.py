@@ -20,6 +20,7 @@ from .quiet import DURATION_ALWAYS, DURATIONS
 from .read_aloud import async_read_unread
 from .session_manager import SessionManager
 from .transcription import MEDIA_MAX_BYTES, Transcriber, TranscriptionError
+from .weekly_review import SERVICE_WEEKLY_REVIEW
 
 SERVICE_CALL = "call"
 SERVICE_SET_DND = "set_dnd"
@@ -305,6 +306,27 @@ def async_setup_services(hass: HomeAssistant) -> None:
         handle_test_doorbell,
         TEST_DOORBELL_SCHEMA,
         supports_response=SupportsResponse.OPTIONAL,
+    )
+
+    async def handle_weekly_review(call: ServiceCall) -> ServiceResponse:
+        """Generate the weekly transcript review on demand."""
+        if not hass.config_entries.async_loaded_entries(DOMAIN):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="not_loaded"
+            )
+        review = hass.data.get(DOMAIN, {}).get("weekly_review")
+        if review is None:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="not_loaded"
+            )
+        return await review.async_run_service(call)
+
+    async_register_admin_service(
+        hass,
+        DOMAIN,
+        SERVICE_WEEKLY_REVIEW,
+        handle_weekly_review,
+        supports_response=SupportsResponse.ONLY,
     )
 
 

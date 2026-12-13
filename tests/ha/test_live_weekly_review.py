@@ -493,23 +493,45 @@ async def test_schedule_and_unload(
     assert next_review["open_points"] == []
 
     assert await hass.config_entries.async_unload(entry.entry_id)
-    assert not hass.services.has_service(DOMAIN, SERVICE_WEEKLY_REVIEW)
+    assert hass.services.has_service(DOMAIN, SERVICE_WEEKLY_REVIEW)
     await tick(timedelta(days=7))
     agent.assert_awaited_once()
     assert hass_storage[REVIEW_STORE_KEY]["data"] == next_review
 
 
-async def test_service_lifecycle_on_entry_reload(hass: HomeAssistant) -> None:
+async def test_weekly_review_service_without_entry(hass: HomeAssistant) -> None:
+    """Service is registered in async_setup and raises translated error without entry."""
+    assert await async_setup_component(hass, "http", {})
+    assert await async_setup_component(hass, DOMAIN, {})
+    assert hass.services.has_service(DOMAIN, SERVICE_WEEKLY_REVIEW)
+    with pytest.raises(ServiceValidationError) as err:
+        await _call(hass)
+    assert err.value.translation_domain == DOMAIN
+    assert err.value.translation_key == "not_loaded"
+
+
+async def test_service_lifecycle_on_entry_reload(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
     entry = await _setup(hass, **ENABLED_OPTIONS)
     assert hass.services.has_service(DOMAIN, SERVICE_WEEKLY_REVIEW)
     assert (await _call(hass))["transcript_count"] == 0
 
     assert await hass.config_entries.async_unload(entry.entry_id)
-    assert not hass.services.has_service(DOMAIN, SERVICE_WEEKLY_REVIEW)
+    assert hass.services.has_service(DOMAIN, SERVICE_WEEKLY_REVIEW)
+    with pytest.raises(ServiceValidationError) as err:
+        await _call(hass)
+    assert err.value.translation_domain == DOMAIN
+    assert err.value.translation_key == "not_loaded"
 
+    reg_spy = Mock(wraps=hass.services.async_register)
+    monkeypatch.setattr(hass.services, "async_register", reg_spy)
     assert await hass.config_entries.async_setup(entry.entry_id)
     assert hass.services.has_service(DOMAIN, SERVICE_WEEKLY_REVIEW)
     assert (await _call(hass))["transcript_count"] == 0
+    assert not any(
+        call.args[:2] == (DOMAIN, SERVICE_WEEKLY_REVIEW) for call in reg_spy.call_args_list
+    )
 
 
 async def test_unload_cancels_running_review(
