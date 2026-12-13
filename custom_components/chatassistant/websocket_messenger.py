@@ -29,6 +29,7 @@ from .messenger import MessengerHub
 from .messenger.base import (
     MEDIA_KINDS,
     REACTION_EMOJIS,
+    SEARCH_ALL_KINDS,
     STATUS_CONNECTED,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
@@ -36,6 +37,8 @@ from .messenger.base import (
     MessengerError,
     MessengerModule,
     OutgoingMedia,
+    build_search_snippet,
+    classify_message_kind,
     deletion_id,
     media_kind_for_mime,
     resolve_ha_zone,
@@ -60,6 +63,7 @@ from .starred import StarredStore, starred_store
 _LOGGER = logging.getLogger(__name__)
 
 MAX_TEXT = 4096
+SEARCH_ALL_MODULE_TIMEOUT = 15.0
 
 
 def _hub(hass: HomeAssistant) -> MessengerHub:
@@ -848,6 +852,193 @@ async def ws_search(
     connection.send_result(msg["id"], {"messages": merged[:limit]})
 
 
+def _parse_search_before(
+    raw_before: float | str | None,
+) -> tuple[float, str, str, str] | float | None:
+    """Parse a search_all before cursor (composite cursor or timestamp)."""
+    if raw_before is None:
+        return None
+    if isinstance(raw_before, str) and "|" in raw_before:
+        parts = raw_before.split("|", 3)
+        if len(parts) == 4:
+            return (message_timestamp(parts[0]), parts[1], parts[2], parts[3])
+    return message_timestamp(raw_before)
+
+
+def _search_sort_key(message: dict[str, Any]) -> tuple[float, str, str, str]:
+    """Deterministic descending sort key for search_all results."""
+    return (
+        message_timestamp(message.get("ts")),
+        str(message.get("module") or ""),
+        str(message.get("chat_id") or ""),
+        str(message.get("id") or ""),
+    )
+
+
+def _format_search_hit(
+    message: dict[str, Any], query: str, kind: str
+) -> dict[str, Any]:
+    """Format a normalized global search hit without any HTML."""
+    hit: dict[str, Any] = {
+        "module": str(message.get("module") or ""),
+        "chat_id": str(message.get("chat_id") or ""),
+        "chat_name": str(
+            message.get("chat_name") or message.get("chat_id") or ""
+        ),
+        "message_id": message.get("id"),
+        "ts": message.get("ts"),
+        "sender": str(message.get("sender") or ""),
+        "kind": kind,
+        "snippet": build_search_snippet(message, query),
+    }
+    for field in ("media", "file", "link", "links", "anchor"):
+        if message.get(field) is not None:
+            hit[field] = message[field]
+    return hit
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/search_all",
+        vol.Required("query"): vol.All(str, vol.Strip, vol.Length(min=2, max=100)),
+        vol.Optional("kinds"): vol.All(cv.ensure_list, [vol.In(SEARCH_ALL_KINDS)]),
+        vol.Optional("modules"): vol.All(cv.ensure_list, [str]),
+        vol.Optional("limit", default=30): vol.All(int, vol.Range(min=1, max=100)),
+        vol.Optional("before"): vol.Any(
+            float, int, vol.All(str, vol.Length(min=1, max=240))
+        ),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_search_all(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Search across all enabled messenger modules and the SQLite archive in parallel."""
+    hub = _hub(hass)
+    query: str = msg["query"]
+    limit: int = msg["limit"]
+    wanted_kinds = set(msg.get("kinds") or ())
+    requested_modules: list[str] = list(
+        dict.fromkeys(str(m) for m in (msg.get("modules") or []) if m)
+    )
+    before_cursor = _parse_search_before(msg.get("before"))
+    # Fetch enough items per source to cover filtering and paging cleanly
+    fetch_limit = min(200, max(limit * 3, 60))
+
+    live_targets: list[tuple[str, MessengerModule]] = []
+    errors: dict[str, str] = {}
+    if requested_modules:
+        for mod_name in requested_modules:
+            if mod_name in hub.modules:
+                module = hub.modules[mod_name]
+                if module.status == STATUS_CONNECTED:
+                    live_targets.append((mod_name, module))
+                else:
+                    errors[mod_name] = module.status or "not_connected"
+    else:
+        for mod_name, module in hub.modules.items():
+            if module.status == STATUS_CONNECTED:
+                live_targets.append((mod_name, module))
+
+    async def _run_module(
+        mod_name: str, module: MessengerModule
+    ) -> list[dict[str, Any]]:
+        return await asyncio.wait_for(
+            module.async_search_all(query, fetch_limit),
+            timeout=SEARCH_ALL_MODULE_TIMEOUT,
+        )
+
+    tasks: list[Awaitable[list[dict[str, Any]]]] = [
+        _run_module(mod_name, module) for mod_name, module in live_targets
+    ]
+    archive_coro = hub.archive.async_search(
+        query,
+        modules=requested_modules or None,
+        limit=fetch_limit,
+    )
+    results = await asyncio.gather(*tasks, archive_coro, return_exceptions=True)
+
+    live_hits: list[dict[str, Any]] = []
+    for (mod_name, _module), res in zip(live_targets, results[:-1], strict=True):
+        if isinstance(res, TimeoutError):
+            errors[mod_name] = "timeout"
+        elif isinstance(res, Exception):
+            errors[mod_name] = str(res) or type(res).__name__
+        else:
+            live_hits.extend(res)
+
+    archive_res = results[-1]
+    archived_hits: list[dict[str, Any]] = []
+    if isinstance(archive_res, Exception):
+        errors["archive"] = str(archive_res) or type(archive_res).__name__
+    else:
+        archived_hits = archive_res
+
+    seen = {
+        (
+            str(m.get("module") or ""),
+            str(m.get("chat_id") or ""),
+            deletion_id(str(m.get("module") or ""), m["id"]),
+        )
+        for m in live_hits
+        if m.get("id") is not None
+    }
+    archived_only = [
+        m
+        for m in archived_hits
+        if m.get("id") is not None
+        and (
+            str(m.get("module") or ""),
+            str(m.get("chat_id") or ""),
+            deletion_id(str(m.get("module") or ""), m["id"]),
+        )
+        not in seen
+    ]
+    await hub.async_recheck_archive(archived_only)
+
+    viewer_id = str(getattr(connection.user, "id", "") or "")
+    filtered: list[tuple[dict[str, Any], str]] = []
+    for raw in live_hits + archived_only:
+        owner = raw.get("owner")
+        if owner is not None and str(owner) != viewer_id:
+            continue
+        vis = hub.visible_message(raw, remember=True)
+        if vis.get("deleted"):
+            continue
+        kind = classify_message_kind(vis)
+        if wanted_kinds and kind not in wanted_kinds:
+            continue
+        if before_cursor is not None:
+            key = _search_sort_key(vis)
+            if isinstance(before_cursor, tuple):
+                if key >= before_cursor:
+                    continue
+            elif key[0] >= before_cursor:
+                continue
+        filtered.append((vis, kind))
+
+    filtered.sort(key=lambda pair: _search_sort_key(pair[0]), reverse=True)
+    has_more = len(filtered) > limit
+    page = filtered[:limit]
+    formatted = [_format_search_hit(item, query, kind) for item, kind in page]
+    next_before: str | None = None
+    if has_more and page:
+        last_key = _search_sort_key(page[-1][0])
+        next_before = f"{last_key[0]}|{last_key[1]}|{last_key[2]}|{last_key[3]}"
+
+    connection.send_result(
+        msg["id"],
+        {
+            "messages": formatted,
+            "has_more": has_more,
+            "next_before": next_before,
+            "errors": errors,
+        },
+    )
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/media",
@@ -1270,6 +1461,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_reaction_details,
         ws_poll_reactions,
         ws_search,
+        ws_search_all,
         ws_media,
         ws_mark_read,
         ws_qr,

@@ -245,3 +245,19 @@ Wird ausgelöst, wenn eine neue Nachricht von der Uhr erkannt wurde. Felder sind
 
 Dieses Ereignis hört ChatAssistant ab: Feuert eine Automation oder ein Webhook es, erscheint der Text im Chat aller laufenden Gespräche.
 * Felder: `text` (oder `message`, max. 4000 Zeichen), optional `sender` und `platform`
+
+## Messenger-WebSocket-Befehle
+
+### `chatassistant/messenger/search_all`
+
+Durchsucht parallel alle eingeschalteten Messenger-Module sowie das lokale SQLite-Archiv (nur Administratoren). Langsame oder fehlerhafte Module blockieren nicht, sondern erscheinen unter `errors[modul]`. Live- und Archiv-Treffer werden ohne Doppelte zusammengeführt, neueste zuerst.
+
+| Feld | Pflicht | Standard | Beschreibung |
+| :--- | :--- | :--- | :--- |
+| `query` | Ja | – | Suchbegriff (2–100 Zeichen) |
+| `kinds` | Nein | alle | Filter auf Typen: `text`, `media`, `link`, `document` |
+| `modules` | Nein | alle aktiven | Liste der zu durchsuchenden Module |
+| `limit` | Nein | `30` | Treffer pro Seite (1–100) |
+| `before` | Nein | – | Paging-Cursor (`next_before` aus vorheriger Antwort oder Zeitstempel) |
+
+Antwort: `{messages, has_more, next_before, errors}`. Jeder Treffer enthält `module`, `chat_id`, `chat_name`, `message_id`, `ts`, `sender`, `kind`, `snippet` (`{text, matches: [{start, end}]}` ohne HTML) sowie vorhandene `media`-, `file`-, `link`-, `links`- und `anchor`-Felder.

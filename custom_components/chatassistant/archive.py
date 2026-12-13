@@ -528,7 +528,12 @@ class MessageArchive:
         )
 
     def _search_sync(
-        self, query: str, module: str | None, chat_id: str | None, limit: int
+        self,
+        query: str,
+        module: str | None,
+        chat_id: str | None,
+        limit: int,
+        modules: list[str] | None = None,
     ) -> list[dict[str, Any]]:
         if not self._path.exists():
             return []
@@ -543,6 +548,10 @@ class MessageArchive:
         if module:
             clauses.append("module = ?")
             params.append(module)
+        elif modules:
+            placeholders = ", ".join("?" for _ in modules)
+            clauses.append(f"module IN ({placeholders})")
+            params.extend(modules)
         if chat_id:
             clauses.append("chat_id = ?")
             params.append(str(chat_id))
@@ -557,12 +566,13 @@ class MessageArchive:
         query: str,
         *,
         module: str | None = None,
+        modules: list[str] | None = None,
         chat_id: str | None = None,
         limit: int = 50,
     ) -> list[dict[str, Any]]:
         """Case-insensitive search across one chat or the entire SQLite archive."""
         return await self._hass.async_add_executor_job(
-            self._search_sync, query, module, chat_id, limit
+            self._search_sync, query, module, chat_id, limit, modules
         )
 
     def _list_chats_sync(self, module: str | None, limit: int) -> list[dict[str, Any]]:
