@@ -28,6 +28,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .const import FRIEND_VISIBILITIES, FRIEND_VISIBILITY_FOLLOW
+from .flush_store import FlushableStore
 from .privacy import ENC_PREFIX, UrlCipher, redact_sensitive_text, url_provider
 
 FRIENDS_STORE_KEY = "chatassistant.friends"
@@ -219,7 +220,7 @@ class FriendStore:
 
     def __init__(self, hass: HomeAssistant) -> None:
         """Prepare the store; call async_load before use."""
-        self._store: Store[dict[str, Any]] = Store(
+        self._store: Store[dict[str, Any]] = FlushableStore(
             hass, FRIENDS_STORE_VERSION, FRIENDS_STORE_KEY, private=True
         )
         self._cipher = UrlCipher(hass)

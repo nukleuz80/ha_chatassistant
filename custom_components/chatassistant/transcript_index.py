@@ -16,6 +16,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .const import TRANSCRIPT_FILENAME_RE, TRANSCRIPT_MAX_FILES
+from .flush_store import FlushableStore
 from .transcripts import transcript_dir
 
 _LOGGER = logging.getLogger(__name__)
@@ -87,7 +88,7 @@ class TranscriptIndex:
     def __init__(self, hass: HomeAssistant) -> None:
         """Prepare the store; the data loads on first use."""
         self._hass = hass
-        self._store: Store[dict[str, Any]] = Store(
+        self._store: Store[dict[str, Any]] = FlushableStore(
             hass, INDEX_STORE_VERSION, INDEX_STORE_KEY, private=True
         )
         self._items: list[dict[str, Any]] | None = None

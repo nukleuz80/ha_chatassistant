@@ -25,6 +25,7 @@ from .const import (
     PRESENCE_MODES,
     PRESENCE_ONLINE,
 )
+from .flush_store import FlushableStore
 from .quiet import DURATION_ALWAYS, DURATION_OFF, quiet_until
 
 PRESENCE_STORE_KEY = f"{DOMAIN}.presence"
@@ -37,7 +38,7 @@ class PresenceStore:
     def __init__(self, hass: HomeAssistant) -> None:
         """Prepare the store; call async_load before use."""
         self._hass = hass
-        self._store: Store[dict[str, Any]] = Store(
+        self._store: Store[dict[str, Any]] = FlushableStore(
             hass, PRESENCE_STORE_VERSION, PRESENCE_STORE_KEY, private=True
         )
         self.hub_presence: str = PRESENCE_ONLINE

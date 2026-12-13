@@ -20,6 +20,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import MESSAGE_STATS_STORE_KEY, SIGNAL_MESSAGE_STATS_UPDATED
+from .flush_store import FlushableStore
 
 STORE_VERSION = 1
 SEEN_LIMIT = 2000
@@ -31,7 +32,7 @@ class MessageStats:
     def __init__(self, hass: HomeAssistant) -> None:
         """Prepare the store; async_load() reads it."""
         self._hass = hass
-        self._store: Store[dict[str, Any]] = Store(
+        self._store: Store[dict[str, Any]] = FlushableStore(
             hass, STORE_VERSION, MESSAGE_STATS_STORE_KEY, private=True
         )
         self.enabled = False

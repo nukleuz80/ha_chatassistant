@@ -22,6 +22,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import SCHEDULED_STORE_KEY
+from .flush_store import FlushableStore
 from .messenger.base import MessengerError
 
 if TYPE_CHECKING:
@@ -45,7 +46,7 @@ class ScheduledMessages:
         """Prepare the store; async_start() loads it and arms the timer."""
         self._hass = hass
         self._hub = hub
-        self._store: Store[dict[str, Any]] = Store(
+        self._store: Store[dict[str, Any]] = FlushableStore(
             hass, STORE_VERSION, SCHEDULED_STORE_KEY, private=True
         )
         self._items: list[dict[str, Any]] = []

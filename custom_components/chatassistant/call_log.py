@@ -30,6 +30,7 @@ from .const import (
     STATUS_CONNECTED,
     STATUS_RINGING,
 )
+from .flush_store import FlushableStore
 
 if TYPE_CHECKING:
     from .models import CallSession, StationInfo
@@ -74,7 +75,7 @@ class CallLog:
     def __init__(self, hass: HomeAssistant) -> None:
         """Prepare the store; async_load() reads it."""
         self._hass = hass
-        self._store: Store[dict[str, Any]] = Store(
+        self._store: Store[dict[str, Any]] = FlushableStore(
             hass, STORE_VERSION, CALL_LOG_STORE_KEY, private=True
         )
         self.enabled = True

@@ -39,6 +39,7 @@ from .const import (
     TRANSCRIPT_STORE_KEY,
     TRANSCRIPT_STORE_VERSION,
 )
+from .flush_store import FlushableStore
 from .runtime_data import get_runtime_data, require_runtime_data
 
 _LOGGER = logging.getLogger(__name__)
@@ -229,7 +230,7 @@ class Transcriber:
         self.language_option = ""
         self.call_mode = CALL_TRANSCRIPTION_HA
         self.voice_auto = True
-        self._store: Store[dict[str, Any]] = Store(
+        self._store: Store[dict[str, Any]] = FlushableStore(
             hass, TRANSCRIPT_STORE_VERSION, TRANSCRIPT_STORE_KEY, private=True
         )
         self._cache: dict[str, dict[str, Any]] | None = None

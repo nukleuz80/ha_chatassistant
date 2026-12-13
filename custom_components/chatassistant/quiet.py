@@ -19,6 +19,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
+from .flush_store import FlushableStore
 
 QUIET_STORE_KEY = f"{DOMAIN}.quiet"
 QUIET_STORE_VERSION = 1
@@ -67,7 +68,7 @@ class QuietStore:
     def __init__(self, hass: HomeAssistant) -> None:
         """Prepare the store; call async_load before use."""
         self._hass = hass
-        self._store: Store[dict[str, Any]] = Store(
+        self._store: Store[dict[str, Any]] = FlushableStore(
             hass, QUIET_STORE_VERSION, QUIET_STORE_KEY
         )
         # station_id -> end timestamp, or None for "until switched off"

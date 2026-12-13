@@ -12,6 +12,8 @@ from typing import Any
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
+from ..flush_store import FlushableStore
+
 STORAGE_KEY = "chatassistant.read_markers"
 STORAGE_VERSION = 1
 MAX_MARKERS = 500
@@ -22,7 +24,7 @@ class ReadMarkers:
 
     def __init__(self, hass: HomeAssistant) -> None:
         """Initialize the markers."""
-        self._store: Store[dict[str, Any]] = Store(hass, STORAGE_VERSION, STORAGE_KEY)
+        self._store: Store[dict[str, Any]] = FlushableStore(hass, STORAGE_VERSION, STORAGE_KEY)
         self._base: dict[str, int] = {}
         self._seen: dict[str, int] = {}
         self._loaded = False

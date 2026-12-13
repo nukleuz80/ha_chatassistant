@@ -11,6 +11,7 @@ from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
+from .flush_store import FlushableStore
 from .messenger.base import deletion_id
 from .runtime_data import get_runtime_data
 
@@ -26,7 +27,7 @@ class StarredStore:
     def __init__(self, hass: HomeAssistant) -> None:
         """Prepare the store; call async_load() before reading or writing."""
         self._hass = hass
-        self._store: Store[dict[str, Any]] = Store(
+        self._store: Store[dict[str, Any]] = FlushableStore(
             hass, STARRED_STORE_VERSION, STARRED_STORE_KEY, private=True
         )
         # user_id -> newest-first list of starred item dicts

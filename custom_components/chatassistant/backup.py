@@ -1,4 +1,4 @@
-"""Backup platform for ChatAssistant (pauses and checkpoints the SQLite archive)."""
+"""Backup platform for ChatAssistant (flushes stores, pauses and checkpoints the SQLite archive)."""
 from __future__ import annotations
 
 import logging
@@ -8,6 +8,7 @@ from weakref import WeakKeyDictionary
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later
 
+from .flush_store import async_flush_all
 from .runtime_data import get_runtime_data
 
 _LOGGER = logging.getLogger(__name__)
@@ -23,15 +24,12 @@ def _cancel_timer(hass: HomeAssistant) -> None:
 
 
 async def async_pre_backup(hass: HomeAssistant) -> None:
-    """Pause archive writes and checkpoint the SQLite WAL.
-
-    JSON stores are not flushed here: their delayed saves run within 1-5 s
-    and Home Assistant offers no public API to force them.
-    """
+    """Flush pending JSON stores, pause archive writes, checkpoint the WAL."""
     runtime_data = get_runtime_data(hass)
     if runtime_data is None:
         return
 
+    await async_flush_all(hass)
     hub = runtime_data.messenger_hub
     if hub is not None and getattr(hub, "archive", None) is not None:
         await hub.archive.async_begin_backup()

@@ -11,6 +11,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
+from .flush_store import FlushableStore
 
 USER_MUTES_STORE_KEY = f"{DOMAIN}.user_mutes"
 USER_MUTES_STORE_VERSION = 1
@@ -44,7 +45,7 @@ class UserMuteStore:
     def __init__(self, hass: HomeAssistant) -> None:
         """Prepare the store; call async_load before use."""
         self._hass = hass
-        self._store: Store[dict[str, Any]] = Store(
+        self._store: Store[dict[str, Any]] = FlushableStore(
             hass, USER_MUTES_STORE_VERSION, USER_MUTES_STORE_KEY, private=True
         )
         # user_key -> {"contacts": {id: until_ts_or_None}, "chats": {key: until_ts_or_None}}

@@ -35,10 +35,10 @@ async def _setup_loaded_entry(hass: HomeAssistant) -> MockConfigEntry:
 
 
 @pytest.mark.asyncio
-async def test_pre_backup_checkpoints_wal(
+async def test_pre_backup_checkpoints_wal_and_flushes_stores(
     hass: HomeAssistant,
 ) -> None:
-    """pre_backup checkpoints the SQLite WAL (empty or absent)."""
+    """pre_backup checkpoints the SQLite WAL and flushes delayed stores."""
     entry = await _setup_loaded_entry(hass)
     archive = entry.runtime_data.messenger_hub.archive
     await archive.async_record(
@@ -54,10 +54,17 @@ async def test_pre_backup_checkpoints_wal(
         chat_name="Alice",
     )
 
+    stats_store = entry.runtime_data.messenger_hub.stats._store
+    stats_store.async_delay_save(
+        lambda: {"days": {"2026-12-10": {"in": 7, "out": 0}}}, 60
+    )
+
     await async_pre_backup(hass)
     try:
         wal_path = Path(f"{archive._path}-wal")
         assert not wal_path.exists() or wal_path.stat().st_size == 0
+        persisted = await stats_store.async_load()
+        assert persisted == {"days": {"2026-12-10": {"in": 7, "out": 0}}}
     finally:
         await async_post_backup(hass)
 
