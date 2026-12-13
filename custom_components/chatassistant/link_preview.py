@@ -18,7 +18,7 @@ from homeassistant.components import network
 from homeassistant.core import HomeAssistant
 
 from .const import DOMAIN
-from .runtime_data import get_runtime_data
+from .runtime_data import get_entry_runtime_data
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -383,7 +383,7 @@ def parse_html_metadata(html_text: str, final_url: str) -> dict[str, str]:
 
 def link_preview_cache(hass: HomeAssistant) -> LinkPreviewCache:
     """Return shared in-memory LinkPreviewCache for this HA instance."""
-    runtime_data = get_runtime_data(hass)
+    runtime_data = get_entry_runtime_data(hass)
     if runtime_data is not None:
         if runtime_data.link_preview_cache is None:
             runtime_data.link_preview_cache = LinkPreviewCache()
