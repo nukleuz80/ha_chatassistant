@@ -343,7 +343,7 @@ class Transcriber:
                 result = await engine.async_process_audio_stream(metadata, stream)
         except TranscriptionError:
             raise
-        except Exception as err:  # noqa: BLE001 - engine/library errors
+        except Exception as err:
             _LOGGER.warning("Speech-to-text with %s failed: %s", choice.engine_id, err)
             raise TranscriptionError("engine_failed", str(err)) from err
         if result.result != stt.SpeechResultState.SUCCESS:

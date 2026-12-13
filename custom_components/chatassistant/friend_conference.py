@@ -627,15 +627,19 @@ class FriendConference:
             return {"status": "ok"}
         if action == "conf_peer_left":
             peer, target = data.get("peer"), data.get("to")
-            if isinstance(peer, str) and isinstance(target, str) and _STATION_RE.match(peer):
-                if self.guest_of.get(target, ("",))[0] == friend.friend_id:
-                    self.m.send_to_station(
-                        target,
-                        {
-                            "event_type": "conference_peer_left",
-                            "peer_id": f"{friend.station_id}{SEP}{peer}",
-                        },
-                    )
+            if (
+                isinstance(peer, str)
+                and isinstance(target, str)
+                and _STATION_RE.match(peer)
+                and self.guest_of.get(target, ("",))[0] == friend.friend_id
+            ):
+                self.m.send_to_station(
+                    target,
+                    {
+                        "event_type": "conference_peer_left",
+                        "peer_id": f"{friend.station_id}{SEP}{peer}",
+                    },
+                )
             return {"status": "ok"}
         if action == "conf_end":
             for sid, (fid, _) in list(self.guest_of.items()):
