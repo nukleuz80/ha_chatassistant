@@ -8,6 +8,7 @@ through ``brainstorm.add_idea``.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
 import json
 import logging
@@ -26,6 +27,7 @@ from .const import DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 BRAINSTORM = "brainstorm"
+CONF_BRAINSTORM_AUTO = "brainstorm_auto_suggestions"
 KINDS = ("task", "idea", "shopping", "appointment")
 PRIORITIES = ("low", "medium", "high", "urgent")
 MAX_ITEMS = 40
@@ -77,8 +79,8 @@ async def async_open_ideas(hass: HomeAssistant) -> list[dict[str, Any]]:
             blocking=True,
             return_response=True,
         )
-    except (HomeAssistantError, ValueError, vol.Invalid) as err:
-        _LOGGER.debug("Could not read Brainstorm ideas: %s", err)
+    except (HomeAssistantError, ValueError, vol.Invalid):
+        _LOGGER.debug("Could not read Brainstorm ideas")
         return []
     ideas = res.get("ideas") if isinstance(res, dict) else None
     return [i for i in ideas or [] if isinstance(i, dict)]
@@ -112,7 +114,10 @@ def _parse_due(value: Any) -> str | None:
     if not raw or raw.lower() in ("null", "none"):
         return None
     # A date alone stays a date (an all-day entry), not midnight
-    moment = dt_util.parse_datetime(raw) if len(raw) > 10 else None
+    try:
+        moment = dt_util.parse_datetime(raw) if len(raw) > 10 else None
+    except ValueError:
+        return None
     if moment is not None:
         if moment.tzinfo is None:
             moment = moment.replace(tzinfo=dt_util.get_default_time_zone())
@@ -227,14 +232,16 @@ async def async_add_items(
     items: list[dict[str, Any]],
     source: str,
     context: Context | None,
+    *,
+    on_added: Callable[[int], None] | None = None,
 ) -> int:
-    """Create the ticked entries in Brainstorm; returns how many worked."""
+    """Create the ticked entries and return how many worked."""
     if not available(hass):
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="brainstorm_missing")
     cats = categories(hass)
     people = {p["entity_id"] for p in persons(hass)}
     added = 0
-    for item in items:
+    for index, item in enumerate(items):
         text = " ".join(str(item.get("text") or "").split())[:TEXT_MAX]
         if not text:
             continue
@@ -256,8 +263,10 @@ async def async_add_items(
             await hass.services.async_call(
                 BRAINSTORM, "add_idea", data, blocking=True, context=context
             )
-        except (HomeAssistantError, ValueError, vol.Invalid) as err:
-            _LOGGER.warning("Brainstorm did not take %r: %s", text, err)
+        except Exception:  # noqa: BLE001 - service errors can contain private text
+            _LOGGER.debug("Could not add an entry to Brainstorm")
             continue
         added += 1
+        if on_added is not None:
+            on_added(index)
     return added

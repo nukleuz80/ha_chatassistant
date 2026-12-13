@@ -17,15 +17,18 @@ from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import slugify
 
 from .const import (
     CARD_DASHBOARD_PATH,
     DEFAULT_PUSH_REPLIES,
+    DOMAIN,
     PUSH_EVENT_INCOMING,
     PUSH_EVENT_MISSED,
     STATUS_RINGING,
 )
+from .dashboard_setup import async_card_path
 
 if TYPE_CHECKING:
     from .session_manager import SessionManager
@@ -141,6 +144,33 @@ class PushNotifier:
         own = [t for t in chosen if t.user_id in users]
         # Station without a known user (e.g. a wall tablet): every chosen phone
         return own or chosen
+
+    async def async_transcript_suggestions(
+        self, filename: str, count: int, station_ids: set[str]
+    ) -> None:
+        """Tell configured phones how many suggestions are ready."""
+        phones = self._phones_for(station_ids)
+        if not phones:
+            return
+        texts = await async_get_translations(
+            self._hass, self._hass.config.language, "common", [DOMAIN]
+        )
+        suffix = "one" if count == 1 else "many"
+        message = texts[f"component.{DOMAIN}.common.brainstorm_push_{suffix}"].format(
+            count=count
+        )
+        card_path = await async_card_path(self._hass) or CARD_DASHBOARD_PATH
+        path = f"{card_path}?ca_tab=transcripts&ca_transcript={quote(filename)}"
+        for phone in phones:
+            try:
+                await self._hass.services.async_call(
+                    "notify",
+                    phone.service,
+                    {"message": message, "data": {"url": path, "clickAction": path}},
+                    blocking=True,
+                )
+            except Exception:  # noqa: BLE001 - do not log notification details
+                _LOGGER.debug("Could not send a Brainstorm suggestion count")
 
     # ------------------------------------------------------------- incoming
     def _ringing(self, caller_id: str) -> list[str]:

@@ -744,6 +744,7 @@ const CA_UI_CSS = `
   .ca-dialog .ca-tx-tools .ca-btn-filled { background: var(--ca-primary-fill, var(--ca-primary)); color: var(--ca-on-accent); border: 0; cursor: pointer; }
   .ca-dialog .ca-tx-tools .ca-btn-filled.danger { background: var(--ca-red); }
   .ca-bs-body { display: flex; flex-direction: column; gap: 12px; max-height: 62vh; overflow: auto; }
+  .ca-dialog.ca-bs .ca-dialog-actions button { min-height: 44px; }
   .ca-bs-wait { display: flex; align-items: center; gap: 8px; }
   .ca-bs-note { margin: 0; font-size: var(--ca-fs-sm); color: var(--ca-subtext, var(--secondary-text-color)); }
   .ca-bs-group { display: flex; flex-direction: column; gap: 6px; }
@@ -5493,7 +5494,7 @@ const CA_SHARED_PROPS = [
   '_callStartTime', '_callClockTimer', '_activeCallHistoryId',
   '_currentCallSnapshot', '_currentCallSnapshotUrl',
   '_callHistory', '_callLog', '_callLogLoading', '_callLogTimer', '_missedCalls',
-  '_transcripts', '_transcriptsLoaded', '_txState', '_txAskers', '_txLog',
+  '_transcripts', '_transcriptsLoaded', '_txLoading', '_txReload', '_txState', '_txAskers', '_txLog',
   '_isMuted', '_isVideoDisabled', '_isChatOpen', '_chatUnread', '_moreOpen',
   '_faceFx', '_faceEffect', '_isFaceFxOpen', '_faceFxLoading',
   '_muteWatch', '_callRec', '_videoChecks',
@@ -5797,6 +5798,7 @@ class ChatAssistantRuntime {
         window.addEventListener('beforeunload', () => this.shutdownOnTabClose());
         window.addEventListener('location-changed', () => {
           this.broadcastUi('_refreshXploraLink');
+          this.broadcastUi('_refreshTranscriptLink');
           if (!this.engine) return;
           if (this.state._stations && this.state._stations.length) this.engine._handleCallbackLink();
           this.engine._handleDialLink();
@@ -8125,7 +8127,7 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'transcription':
-        if (this._transcription) {
+        if (this._transcription && this._call?.is_room && this._txState === 'on') {
           this._transcription.addSubtitle(
             this._call ? this._call.peerName : (this._roomName || caT('Kumpel (Raum)')),
             event.text,
@@ -8403,6 +8405,10 @@ class ChatAssistantCard extends HTMLElement {
 
       case 'call_transcript':
         this._attachTranscript(event);
+        this._loadTranscripts();
+        break;
+
+      case 'transcript_suggestions':
         this._loadTranscripts();
         break;
 
@@ -11883,7 +11889,7 @@ class ChatAssistantCard extends HTMLElement {
    * Protocol → Brainstorm (v2.61.0): the AI suggests tasks, shopping items,
    * appointments and ideas with a category; the ticked ones go over in one go.
    */
-  async _openBrainstormPicker({ filename = null, text = '', agentId = '', title = '' }) {
+  async _openBrainstormPicker({ filename = null, text = '', agentId = '', title = '', stored = false }) {
     const root = this.shadowRoot;
     if (!root || !this._hass) return;
     caUiStyle(root);
@@ -11891,34 +11897,54 @@ class ChatAssistantCard extends HTMLElement {
     back.className = 'ca-dialog-backdrop';
     back.innerHTML = `<div class="ca-dialog ca-tx-dialog ca-bs" role="dialog" aria-modal="true" aria-label="${caT('Nach Brainstorm')}">
       <div class="ca-tx-top"><h3>${caT('💡 Nach Brainstorm')}</h3><button type="button" class="ca-tx-x" data-act="close" aria-label="${caT('Schließen')}"><ha-icon icon="mdi:close"></ha-icon></button></div>
-      <div class="ca-bs-body"><p class="ca-bs-wait"><ha-icon icon="mdi:creation"></ha-icon> ${caT('Der KI-Assistent sucht Aufgaben, Einkäufe, Termine und Ideen …')}</p></div>
+      <div class="ca-bs-body"><p class="ca-bs-wait" role="status"><ha-icon icon="mdi:creation"></ha-icon> ${stored ? caT('Lädt …') : caT('Der KI-Assistent sucht Aufgaben, Einkäufe, Termine und Ideen …')}</p></div>
       <div class="ca-dialog-actions ca-tx-foot">
         <button type="button" class="ca-btn-text" data-act="close">${caT('Abbrechen')}</button>
+        ${stored ? `<button type="button" class="ca-btn-text" data-act="discard" disabled>${caT('Vorschläge verwerfen')}</button>` : ''}
         <button type="button" class="ca-btn-filled" data-act="send" disabled><ha-icon icon="mdi:send"></ha-icon> <span>${caT('Nach Brainstorm')}</span></button>
       </div></div>`;
     const body = back.querySelector('.ca-bs-body');
     const sendBtn = back.querySelector('[data-act="send"]');
-    const close = () => back.remove();
+    const discardBtn = back.querySelector('[data-act="discard"]');
+    const source = { type: 'chatassistant/brainstorm/suggestions', filename, station_id: this._stationId };
+    const previousFocus = root.activeElement;
+    const close = () => { back.remove(); previousFocus?.focus(); };
     back.addEventListener('click', (ev) => {
       if (ev.target === back || ev.target.closest('[data-act="close"]')) close();
     });
-    back.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') close(); });
+    back.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        ev.stopPropagation();
+        close();
+      }
+      if (ev.key === 'Tab') {
+        const controls = [...back.querySelectorAll('button:not(:disabled), input, select')];
+        const boundary = ev.shiftKey ? controls[0] : controls.at(-1);
+        if (ev.target === boundary) {
+          ev.preventDefault();
+          (ev.shiftKey ? controls.at(-1) : controls[0]).focus();
+        }
+      }
+    });
     root.appendChild(back);
+    back.querySelector('[data-act="close"]').focus();
     let data;
     try {
-      const msg = { type: 'chatassistant/brainstorm/extract', agent_id: agentId };
-      if (filename) msg.filename = filename;
-      else msg.text = text;
+      const msg = stored ? source : {
+        type: 'chatassistant/brainstorm/extract', agent_id: agentId,
+        ...(filename ? { filename } : { text }),
+      };
       data = await this._hass.callWS(msg);
     } catch (err) {
-      body.innerHTML = `<p>${caT('Der KI-Assistent konnte keine Liste erstellen.')}</p><pre class="ca-dialog-pre">${caEscape((err && err.message) || String(err))}</pre>`;
+      body.innerHTML = `<p>${stored ? caT('Vorschläge konnten nicht geladen werden.') : caT('Der KI-Assistent konnte keine Liste erstellen.')}</p><pre class="ca-dialog-pre">${caEscape((err && err.message) || String(err))}</pre>`;
       return;
     }
     const items = (data && data.items) || [];
     const cats = (data && data.categories) || [];
     const people = new Map(((data && data.persons) || []).map((p) => [p.entity_id, p.name]));
     if (!items.length) {
-      body.innerHTML = `<p>${caT('Im Gespräch wurde nichts gefunden, was man festhalten müsste.')}</p>`;
+      body.innerHTML = `<p>${stored ? caT('Keine gespeicherten Vorschläge vorhanden.') : caT('Im Gespräch wurde nichts gefunden, was man festhalten müsste.')}</p>`;
+      if (stored) this._loadTranscripts();
       return;
     }
     const groups = [
@@ -11965,9 +11991,11 @@ class ChatAssistantCard extends HTMLElement {
       </section>`;
     }).join('');
     const picked = () => [...body.querySelectorAll('[data-pick]')].filter((c) => c.checked).map((c) => Number(c.dataset.pick));
+    let saving = false;
     const update = () => {
       const n = picked().length;
-      sendBtn.disabled = !n;
+      sendBtn.disabled = saving || !n;
+      if (discardBtn) discardBtn.disabled = saving;
       sendBtn.querySelector('span').textContent = n ? caT('{0} nach Brainstorm', n) : caT('Nach Brainstorm');
       body.querySelectorAll('[data-all]').forEach((all) => {
         const boxes = [...body.querySelectorAll(`.ca-bs-item[data-kind="${all.dataset.all}"] [data-pick]`)];
@@ -11994,16 +12022,34 @@ class ChatAssistantCard extends HTMLElement {
       if (field) items[Number(field.dataset.text)].text = field.value;
     });
     update();
+    if (discardBtn) discardBtn.onclick = async () => {
+      saving = true;
+      update();
+      try {
+        await this._hass.callWS({ ...source, discard: true });
+        close();
+        this._loadTranscripts();
+      } catch {
+        caToast(root, caT('Vorschläge konnten nicht verworfen werden.'), 'error');
+      } finally {
+        saving = false;
+        update();
+      }
+    };
     sendBtn.onclick = async () => {
       const chosen = picked().map((i) => items[i]).filter((it) => String(it.text || '').trim());
       if (!chosen.length) return;
-      sendBtn.disabled = true;
+      saving = true;
+      update();
       try {
         const res = await this._hass.callWS({
           type: 'chatassistant/brainstorm/add',
-          items: chosen.map(({ text: t, category, priority, due, assignee, quote }) => ({ text: t.trim(), category, priority, due, assignee, quote })),
+          items: chosen.map(({ text: t, category, priority, due, assignee, quote, suggestion_id }) => ({
+            text: t.trim(), category, priority, due, assignee, quote, ...(stored ? { suggestion_id } : {}),
+          })),
           source: caT('Protokoll: {0}', String(title || caT('Gespräch')).replace(/^(Protokoll|Transcript) – /, '')).slice(0, 80),
           ...(filename ? { filename } : {}),
+          ...(stored ? { station_id: this._stationId } : {}),
         });
         const n = (res && res.added) || 0;
         close();
@@ -12012,8 +12058,10 @@ class ChatAssistantCard extends HTMLElement {
           : caT('{0} von {1} in Brainstorm angelegt.', n, chosen.length), n ? 'success' : 'error');
         if (filename) this._loadTranscripts();
       } catch (err) {
-        sendBtn.disabled = false;
         caToast(root, caT('Brainstorm: {0}', (err && err.message) || caT('hat nicht geklappt')), 'error');
+      } finally {
+        saving = false;
+        update();
       }
     };
   }
@@ -14305,6 +14353,7 @@ class ChatAssistantCard extends HTMLElement {
           }
           .ca-tx-item:hover { background: var(--ca-surface-2); }
           .ca-tx-item:focus-visible { outline: none; box-shadow: var(--ca-focus); }
+          .ca-tx-suggestions { margin: 6px 0 0 30px; }
           .ca-tx-head { display: flex; align-items: center; gap: 10px; }
           .ca-tx-icon { color: var(--ca-primary-text, var(--ca-primary)); display: inline-flex; }
           .ca-tx-titles { flex: 1; min-width: 0; }
@@ -16497,6 +16546,7 @@ class ChatAssistantCard extends HTMLElement {
   _txItemHtml(item, compact = false) {
     const meta = [this._txWhen(item), this._txDuration(item), `${item.lines || 0} ${item.lines === 1 ? caT('Zeile') : caT('Zeilen')}`].filter(Boolean).join(' · ');
     const preview = (item.preview || []).slice(0, compact ? 2 : 3);
+    const count = Number(item.suggestion_count) || 0;
     return `
       <div class="ca-tx-item" data-file="${this._escape(item.filename)}" role="button" tabindex="0" aria-label="${caT('Protokoll {0} öffnen', this._escape(this._txTitle(item)))}">
         <div class="ca-tx-head">
@@ -16512,6 +16562,7 @@ class ChatAssistantCard extends HTMLElement {
           const i = line.indexOf(': ');
           return i > 0 ? `<div><b>${this._escape(line.slice(0, i))}:</b> ${this._escape(line.slice(i + 2))}</div>` : `<div>${this._escape(line)}</div>`;
         }).join('')}</div>` : ''}
+        ${count ? `<button type="button" class="ca-subtab ca-tx-suggestions">${count === 1 ? caT('1 Vorschlag') : caT('{0} Vorschläge', count)}</button>` : ''}
       </div>`;
   }
 
@@ -17196,7 +17247,11 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   async _loadTranscripts() {
-    if (!this._signaling || this._txLoading) return;
+    if (!this._signaling) return;
+    if (this._txLoading) {
+      this._txReload = true;
+      return;
+    }
     this._txLoading = true;
     try {
       const res = await this._signaling.listTranscripts();
@@ -17211,7 +17266,39 @@ class ChatAssistantCard extends HTMLElement {
       this._txLoading = false;
       this._transcriptsLoaded = true;
     }
+    if (this._txReload) {
+      this._txReload = false;
+      return this._loadTranscripts();
+    }
     if (!this._call) this._queueView();
+  }
+
+  _selectTranscriptLink() {
+    const params = new URLSearchParams(window.location.search);
+    const file = params.get('ca_tab') === 'transcripts' && params.get('ca_transcript');
+    if (!file) {
+      this._openedTranscriptLink = null;
+      this._pendingTranscriptLink = null;
+      return false;
+    }
+    if (this._isPreviewMode() || this._openedTranscriptLink === file) return false;
+    this._openedTranscriptLink = file;
+    this._pendingTranscriptLink = file;
+    if (this._layout === 'tile') this._isTileExpanded = true;
+    this._disposeCameraView();
+    this._cameraPaused = false;
+    this._currentTab = 'transcripts';
+    this._txFilter = '';
+    this._loadTranscripts();
+    return true;
+  }
+
+  _refreshTranscriptLink() {
+    if (this._selectTranscriptLink() && !this._call) this._updateView();
+  }
+
+  _openTranscriptSuggestions(item) {
+    this._openBrainstormPicker({ filename: item.filename, title: this._txTitle(item), stored: true });
   }
 
   async _fetchTranscriptText(filename) {
@@ -17255,7 +17342,7 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
-  _bindHome(container) {
+  _bindHome(container, transcriptFocus) {
     if (this._currentTab === 'stats') this._bindStats(container);
     const go = (tab) => {
       if (this._currentTab !== tab) {
@@ -17304,7 +17391,26 @@ class ChatAssistantCard extends HTMLElement {
       const open = () => this._openTranscriptItem(find(el.dataset.file));
       el.onclick = open;
       el.onkeydown = (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === el) { ev.preventDefault(); open(); } };
+      const suggestions = el.querySelector('.ca-tx-suggestions');
+      if (suggestions) suggestions.onclick = (ev) => {
+        ev.stopPropagation();
+        const item = find(el.dataset.file);
+        if (item) this._openTranscriptSuggestions(item);
+      };
     });
+    const linked = this._currentTab === 'transcripts' && !this._txLoading && this._pendingTranscriptLink;
+    const focusFile = linked || transcriptFocus?.closest('.ca-tx-item')?.dataset.file;
+    if (focusFile) {
+      const row = container.querySelector(`.ca-tx-item[data-file="${CSS.escape(focusFile)}"]`);
+      if (row) {
+        if (linked) {
+          this._pendingTranscriptLink = null;
+          row.scrollIntoView({ block: 'nearest' });
+        }
+        const button = transcriptFocus?.closest('.ca-tx-suggestions');
+        (linked || !button ? row : row.querySelector('.ca-tx-suggestions') || row).focus({ preventScroll: true });
+      }
+    }
     container.querySelectorAll('.ca-tx-dl').forEach((btn) => {
       btn.onclick = (ev) => { ev.stopPropagation(); const it = find(btn.dataset.file); if (it) this._downloadTranscriptItem(it); };
     });
@@ -17384,6 +17490,8 @@ class ChatAssistantCard extends HTMLElement {
     if (this._broadcastSync('_updateView')) return;
     const container = this.shadowRoot && this.shadowRoot.getElementById('viewContainer');
     if (!container) return;
+    this._selectTranscriptLink();
+    const transcriptFocus = this.shadowRoot.activeElement;
     // The messenger keeps its DOM between renders; remember the focused input
     this._messengerFocus = this._messengerEl && this._messengerEl.isConnected
       ? this._messengerEl.shadowRoot.activeElement
@@ -17698,7 +17806,7 @@ class ChatAssistantCard extends HTMLElement {
       }
       this._messengerFocus = null;
       void this._mountXploraChat();
-      this._bindHome(container);
+      this._bindHome(container, transcriptFocus);
       // Keep the active tab visible in the scrolling tab row, without moving the page
       const activeTab = this.shadowRoot.querySelector('.ca-tab.active');
       const tabRow = activeTab && activeTab.parentElement;
@@ -23531,6 +23639,12 @@ function caEnTexts() {
     'Zeilen': 'lines',
     'Protokoll {0} öffnen': 'Open transcript {0}',
     'In Brainstorm übernommen': 'Added to Brainstorm',
+    '1 Vorschlag': '1 suggestion',
+    '{0} Vorschläge': '{0} suggestions',
+    'Vorschläge verwerfen': 'Discard suggestions',
+    'Vorschläge konnten nicht geladen werden.': 'Could not load suggestions.',
+    'Keine gespeicherten Vorschläge vorhanden.': 'No saved suggestions.',
+    'Vorschläge konnten nicht verworfen werden.': 'Could not discard suggestions.',
     'Protokoll herunterladen': 'Download transcript',
     'Protokoll löschen': 'Delete transcript',
     'Letztes Protokoll': 'Latest transcript',

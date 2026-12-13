@@ -163,8 +163,10 @@ from .transcripts import (
     async_analyze_transcript,
     clear_transcripts,
     format_transcript,
+    get_transcript_agent,
     prune_transcripts,
     save_transcript,
+    transcript_agent_supported,
 )
 from .versioning import (
     CHAT_EDIT_KEYS,
@@ -322,6 +324,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.last_call_summary: dict[str, Any] = {}
         self._session_transcripts: dict[str, list[dict[str, Any]]] = {}
         self.transcript_index = TranscriptIndex(hass)
+        self.brainstorm_auto_suggestions = False
+        self._brainstorm_tasks: set[asyncio.Task[None]] = set()
         self.call_log = CallLog(hass)
         # Pushes with reply buttons (v2.25.0); missed calls come from the log
         self.push = PushNotifier(hass, self)
@@ -504,6 +508,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         )
 
         self.ai_summary_enabled = options.get(CONF_AI_SUMMARY_ENABLED, False)
+        self.brainstorm_auto_suggestions = bool(
+            options.get(brainstorm_bridge.CONF_BRAINSTORM_AUTO, False)
+        )
         self.save_transcripts = options.get(CONF_SAVE_TRANSCRIPTS, True)
         self.call_log.configure(
             bool(options.get(CONF_CALL_LOG_ENABLED, True)),
@@ -2301,6 +2308,44 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             "persons": people,
         }
 
+    async def _async_suggest_brainstorm(
+        self, filename: str, text: str, station_ids: set[str]
+    ) -> None:
+        """Analyze a saved transcript once and publish only its proposal count."""
+        try:
+            agent_id = self.conversation_agent
+            if (
+                not self.brainstorm_auto_suggestions
+                or not brainstorm_bridge.available(self.hass)
+                or not transcript_agent_supported(
+                    get_transcript_agent(self.hass, agent_id)
+                )
+                or not await self.transcript_index.async_start_suggestions(filename)
+            ):
+                return
+            data = await self.async_brainstorm_extract(text, agent_id)
+            proposals = [
+                {**item, "suggestion_id": index}
+                for index, item in enumerate(data["items"])
+            ]
+            if not proposals or not self.brainstorm_auto_suggestions:
+                return
+            if await self.transcript_index.async_set_suggestions(
+                filename, proposals
+            ) is None:
+                return
+            for station_id in station_ids:
+                station = self.get_station(station_id)
+                if station is not None and not station.is_remote:
+                    self.send_to_station(
+                        station_id, {"event_type": "transcript_suggestions"}
+                    )
+            await self.push.async_transcript_suggestions(
+                filename, len(proposals), station_ids
+            )
+        except Exception:  # noqa: BLE001 - errors can include the private transcript
+            _LOGGER.debug("Could not prepare automatic Brainstorm suggestions")
+
     def _transcript_key(self, sender_id: str, target_id: str) -> str:
         """Where a line of a call belongs: the pair, or the whole conference."""
         station = self.get_station(sender_id)
@@ -2362,6 +2407,13 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         notify: bool = True,
     ) -> str | None:
         """Write the transcript file and tell the stations where it is."""
+        participant_users = {
+            station.user_id
+            for sid in station_ids
+            if (station := self.get_station(sid))
+            and not station.is_remote
+            and station.user_id
+        }
         text = format_transcript(title, entries)
         try:
             filename = await self.hass.async_add_executor_job(
@@ -2383,6 +2435,11 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 "lines": len(entries),
                 "names": sorted({str(e.get("sender", "")) for e in entries} - {""}),
                 "station_ids": sorted(station_ids),
+                **(
+                    {"user_ids": sorted(participant_users)}
+                    if self.brainstorm_auto_suggestions
+                    else {}
+                ),
                 "conference": is_conference,
                 "partial": partial,
                 "preview": [
@@ -2417,6 +2474,14 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 "lines": len(entries),
             },
         )
+        if self.brainstorm_auto_suggestions:
+            task = self.hass.async_create_task(
+                self._async_suggest_brainstorm(filename, text, station_ids),
+                name="chatassistant Brainstorm suggestions",
+                eager_start=False,
+            )
+            self._brainstorm_tasks.add(task)
+            task.add_done_callback(self._brainstorm_tasks.discard)
         return filename
 
     async def async_save_phone_transcript(
@@ -4022,6 +4087,11 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         sessions and conferences are kept; the remote partner station is
         rebuilt from the new options by update_config().
         """
+        self.brainstorm_auto_suggestions = False
+        if tasks := list(self._brainstorm_tasks):
+            for task in tasks:
+                task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
         if self._asymmetric_poll_task and not self._asymmetric_poll_task.done():
             self._asymmetric_poll_task.cancel()
         self._asymmetric_poll_task = None

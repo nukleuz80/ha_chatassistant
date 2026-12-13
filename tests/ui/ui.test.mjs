@@ -79,7 +79,7 @@ after(async () => {
   }
 });
 
-async function openMock(page, theme, viewport, scene, { linkToXplora = false } = {}) {
+async function openMock(page, theme, viewport, scene, { linkToXplora = false, transcriptLink = '' } = {}) {
   page.setDefaultTimeout(5000);
   await page.setViewport(viewport);
   const cdp = await page.createCDPSession();
@@ -131,10 +131,12 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false } =
     xplora: '&xplora', 'xplora-choice': '&xplora&xplora_multiple',
     'xplora-viewer': '&xplora&xplora_viewer',
     'xplora-shared': '&xplora&xplora_viewer&xplora_shared',
+    'transcript-suggestions': '&transcript_suggestions',
   };
-  const tab = linkToXplora ? '&ca_tab=xplora' : '';
+  const tab = linkToXplora ? '&ca_tab=xplora'
+    : transcriptLink ? `&ca_tab=transcripts&ca_transcript=${encodeURIComponent(transcriptLink)}` : '';
   await page.goto(`${origin}/?theme=${theme}${sceneQuery[scene] || ''}${tab}`);
-  if (!linkToXplora) await waitForStart(page);
+  if (!linkToXplora && !transcriptLink) await waitForStart(page);
 }
 
 async function waitForCard(page, selector) {
@@ -1518,6 +1520,53 @@ test('Matrix shows chat photos and retains initials when an image fails', async 
     assert.match(await page.$eval(empty, (el) => el.textContent), /OB/);
     await page.click(messenger(`${chat} .chat-main`));
     await page.waitForSelector(messenger('.chat-head img.chat-avatar-photo'), { visible: true });
+  } finally {
+    await page.close();
+  }
+});
+
+test('Protokoll-Link fokussiert das Gespräch und Vorschläge lassen sich verwerfen', async () => {
+  const page = await browser.newPage();
+  const filename = 'call_1767225600000_0123456789abcdef.txt';
+  try {
+    await openMock(page, 'light', viewports.mobile, 'transcript-suggestions', { transcriptLink: filename });
+    await page.waitForSelector(inCard('#tabTranscripts[aria-selected="true"]'));
+    await page.waitForFunction((host, file) =>
+      document.querySelector(host).shadowRoot.activeElement?.dataset.file === file, {}, card, filename);
+    const badge = inCard('[data-file="' + filename + '"] .ca-tx-suggestions');
+    assert.equal(await page.$eval(badge, (button) => button.textContent), '2 Vorschläge');
+    await page.focus(badge);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(inCard('.ca-bs [data-pick="0"]:checked'));
+    await page.waitForSelector(inCard('.ca-bs [data-pick="1"]:not(:checked)'));
+    await page.click(inCard('.ca-bs [data-act="discard"]:enabled'));
+    await page.waitForSelector(inCard('.ca-bs'), { hidden: true });
+    await page.waitForSelector(badge, { hidden: true });
+    const commands = await page.evaluate(() => window.uiMock.suggestionCommands);
+    assert.deepEqual(commands.map(({ type, filename: file, discard }) => [type, file, discard]), [
+      ['chatassistant/brainstorm/suggestions', filename, undefined],
+      ['chatassistant/brainstorm/suggestions', filename, true],
+    ]);
+  } finally {
+    await page.close();
+  }
+});
+
+test('Vorschläge übernehmen legt nur angehakte Einträge an', async () => {
+  const page = await browser.newPage();
+  try {
+    await openMock(page, 'light', viewports.desktop, 'transcript-suggestions');
+    await page.click(inCard('#tabTranscripts'));
+    await page.click(inCard('.ca-tx-suggestions'));
+    await page.waitForSelector(inCard('.ca-bs [data-act="send"]:enabled'));
+    await page.click(inCard('.ca-bs [data-act="send"]:enabled'));
+    await page.waitForSelector(inCard('.ca-bs'), { hidden: true });
+    await page.waitForSelector(inCard('.ca-tx-suggestions'), { hidden: true });
+    const calls = await page.evaluate(() => window.uiMock.suggestionCommands);
+    assert.equal(calls.at(-1).type, 'chatassistant/brainstorm/add');
+    assert.deepEqual(calls.at(-1).items.map(({ text, suggestion_id }) => [text, suggestion_id]), [
+      ['Werkraum aufräumen', 0],
+    ]);
   } finally {
     await page.close();
   }

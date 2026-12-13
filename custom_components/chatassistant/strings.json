@@ -1,4 +1,8 @@
 {
+  "common": {
+    "brainstorm_push_one": "1 suggestion from the conversation",
+    "brainstorm_push_many": "{count} suggestions from the conversation"
+  },
   "config": {
     "step": {
       "user": {
@@ -290,11 +294,13 @@
         "data": {
           "conversation_agent": "AI assistant",
           "ai_summary_enabled": "Summarise calls automatically",
+          "brainstorm_auto_suggestions": "Find Brainstorm suggestions after each saved conversation",
           "ai_prompt": "Instruction for the summary"
         },
         "data_description": {
           "conversation_agent": "Preselected in the transcript dialog and used for summaries. 🌍 Leaves your home: the transcript goes to this assistant. With a cloud service (e.g. Google AI, OpenAI) it ends up there; “Home Assistant” stays local.",
           "ai_summary_enabled": "After a call with a transcript the assistant writes a short summary. Off by default. 🌍 Leaves your home: the whole transcript, if the assistant is a cloud service.",
+          "brainstorm_auto_suggestions": "Sends saved transcripts to the selected AI assistant. A cloud assistant receives them outside your home. Push notifications to selected phones contain the suggestion count.",
           "ai_prompt": "What the assistant should do with a call transcript."
         }
       },
@@ -561,6 +567,7 @@
       }
     },
     "error": {
+      "brainstorm_required": "Install Brainstorm to enable automatic suggestions.",
       "ai_analysis_agent_required": "Select a supported AI assistant with Home Assistant control and provider tools turned off.",
       "weekly_review_agent_required": "Select a supported AI assistant with Home Assistant control and provider tools turned off.",
       "telegram_invalid_api": "Invalid API ID or API hash.",
@@ -860,6 +867,9 @@
     },
     "weekly_review_save_failed": {
       "message": "The weekly review could not be saved."
+    },
+    "brainstorm_suggestions_unavailable": {
+      "message": "The saved suggestions are no longer available."
     },
     "brainstorm_missing": {
       "message": "Brainstorm is not installed."

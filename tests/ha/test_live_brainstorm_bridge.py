@@ -8,17 +8,26 @@ counts how many went over; "Merken" keeps a chosen or AI-picked category.
 """
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any
 from unittest.mock import AsyncMock
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-from test_live_transcripts import DOMAIN, _card
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
+from test_live_transcripts import DOMAIN, Card, _card
 from test_live_weekly_review import _ReviewAgent
 
+from custom_components.chatassistant.brainstorm_bridge import CONF_BRAINSTORM_AUTO
+from custom_components.chatassistant.transcript_index import INDEX_STORE_KEY
 from homeassistant.components import conversation
-from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.intent import IntentResponse
 from homeassistant.setup import async_setup_component
@@ -164,3 +173,222 @@ async def test_brainstorm_bridge(
     res = await a.cmd("chatassistant/message/act", action="note", text="x",
                       target="brainstorm", category="Quatsch")
     assert res["success"] and added[-1] == {"text": "x"}
+
+
+async def _setup_auto_brainstorm(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    process: AsyncMock,
+    *,
+    eligible: bool = True,
+) -> None:
+    assert await async_setup_component(hass, "http", {})
+    assert await async_setup_component(hass, "homeassistant", {})
+    assert await async_setup_component(hass, "conversation", {})
+    if eligible:
+        monkeypatch.setattr(
+            _ReviewAgent._async_handle_message,
+            "__module__",
+            "homeassistant.components.ollama.conversation",
+        )
+    agent = _ReviewAgent(process)
+    monkeypatch.setattr(conversation, "async_get_agent", lambda *_: agent)
+
+
+async def _brainstorm_entry(hass: HomeAssistant, **options: Any) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        options={"conversation_agent": "conversation.test_brainstorm", **options},
+        unique_id=DOMAIN,
+        minor_version=2,
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def _save_brainstorm_transcript(card: Card) -> str:
+    result = await card.cmd(
+        "chatassistant/transcript/save_test",
+        station_id=card.station_id,
+        lines=[{"sender": "Testperson", "text": "Den Werkraum aufräumen."}],
+    )
+    assert result["success"], result
+    return result["result"]["filename"]
+
+
+@pytest.mark.parametrize(
+    ("enabled", "eligible", "installed"),
+    [(False, True, True), (True, False, True), (True, True, False)],
+)
+async def test_auto_brainstorm_requires_opt_in_and_dependencies(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    enabled: bool,
+    eligible: bool,
+    installed: bool,
+) -> None:
+    agent = AsyncMock()
+    await _setup_auto_brainstorm(hass, monkeypatch, agent, eligible=eligible)
+    if installed:
+        hass.services.async_register("brainstorm", "add_idea", AsyncMock())
+    await _brainstorm_entry(hass, **({CONF_BRAINSTORM_AUTO: True} if enabled else {}))
+    card = await _card(hass_ws_client, "test_station", "Teststation")
+    filename = await _save_brainstorm_transcript(card)
+    await hass.async_block_till_done()
+
+    agent.assert_not_called()
+    result = await card.cmd("chatassistant/transcript/list", station_id=card.station_id)
+    item = next(i for i in result["result"]["transcripts"] if i["filename"] == filename)
+    assert item["suggestion_count"] == 0
+
+
+async def test_auto_brainstorm_options(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    agent = AsyncMock()
+    await _setup_auto_brainstorm(hass, monkeypatch, agent)
+    hass.services.async_register("brainstorm", "add_idea", AsyncMock())
+    hass.states.async_set("conversation.test_brainstorm", "unknown")
+    entry = await _brainstorm_entry(hass)
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    form = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "ai"}
+    )
+    values = form["data_schema"]({})
+    assert values[CONF_BRAINSTORM_AUTO] is False
+
+    values[CONF_BRAINSTORM_AUTO] = True
+    invalid = await hass.config_entries.options.async_configure(flow["flow_id"], values)
+    assert invalid["errors"] == {"conversation_agent": "ai_analysis_agent_required"}
+    values["conversation_agent"] = "conversation.test_brainstorm"
+    done = await hass.config_entries.options.async_configure(flow["flow_id"], values)
+    assert done["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_BRAINSTORM_AUTO] is True
+
+
+async def test_auto_brainstorm_private_review_and_count_push(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_read_only_access_token: str,
+    hass_storage: dict[str, Any],
+    freezer: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hass.config.language = "de"
+    started = asyncio.Event()
+    resume = asyncio.Event()
+    added: list[str] = []
+    notifications: list[dict[str, Any]] = []
+    events: list[dict[str, Any]] = []
+
+    async def extract(
+        request: conversation.ConversationInput,
+    ) -> conversation.ConversationResult:
+        assert "Den Werkraum aufräumen." in request.text
+        started.set()
+        await resume.wait()
+        response = IntentResponse(language="de")
+        response.async_set_speech(json.dumps([
+            {"text": "Werkraum aufräumen", "quote": "Den Werkraum aufräumen."},
+            {"text": "Neue Ablage planen", "kind": "idea", "due": "2026-02-31T12:00"},
+        ]))
+        return conversation.ConversationResult(response=response)
+
+    async def add(call: ServiceCall) -> None:
+        if call.data["text"] == "Neue Ablage planen":
+            raise HomeAssistantError("Fehler beim Eintrag Neue Ablage planen")
+        added.append(call.data["text"])
+
+    @callback
+    def notify(call: ServiceCall) -> None:
+        notifications.append(dict(call.data))
+
+    agent = AsyncMock(side_effect=extract)
+    await _setup_auto_brainstorm(hass, monkeypatch, agent)
+    hass.services.async_register("brainstorm", "add_idea", add)
+    hass.services.async_register("notify", "mobile_app_test_phone", notify)
+    MockConfigEntry(
+        domain="mobile_app", data={"device_name": "Test Phone"}
+    ).add_to_hass(hass)
+    await _brainstorm_entry(hass, **{
+        CONF_BRAINSTORM_AUTO: True,
+        "push_targets": ["notify.mobile_app_test_phone"],
+    })
+    hass.bus.async_listen(
+        f"{DOMAIN}_call_event", lambda event: events.append(event.data)
+    )
+    card = await _card(hass_ws_client, "test_station", "Teststation")
+    manager = hass.data[DOMAIN]["session_manager"]
+    try:
+        filename = await asyncio.wait_for(_save_brainstorm_transcript(card), 5)
+        await asyncio.wait_for(started.wait(), 5)
+        await manager._async_suggest_brainstorm(
+            filename, "Den Werkraum aufräumen.", {card.station_id}
+        )
+        agent.assert_awaited_once()
+        assert not notifications and not added
+    finally:
+        resume.set()
+    await hass.async_block_till_done()
+
+    assert len(notifications) == 1
+    push = notifications[0]
+    assert push["message"] == "2 Vorschläge aus dem Gespräch"
+    assert push["data"]["url"] == push["data"]["clickAction"]
+    assert parse_qs(urlsplit(push["data"]["url"]).query) == {
+        "ca_tab": ["transcripts"], "ca_transcript": [filename],
+    }
+    assert "Werkraum" not in repr([push, events])
+    assert not added
+    await card.drain()
+    assert card.of("transcript_suggestions") == [
+        {"event_type": "transcript_suggestions"}
+    ]
+
+    freezer.tick(2)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+    stored = hass_storage[INDEX_STORE_KEY]["data"]["items"][0]
+    assert stored["filename"] == filename
+    assert stored["brainstorm_suggestions"][0]["quote"] == "Den Werkraum aufräumen."
+    listing = await card.cmd(
+        "chatassistant/transcript/list", station_id=card.station_id
+    )
+    assert listing["result"]["transcripts"][0]["suggestion_count"] == 2
+    assert "brainstorm_suggestions" not in listing["result"]["transcripts"][0]
+
+    guest = Card(
+        await hass_ws_client(hass, access_token=hass_read_only_access_token),
+        "guest_station",
+    )
+    assert (await guest.cmd(
+        "chatassistant/register", station_id=guest.station_id, name="Testgast"
+    ))["success"]
+    cmd = "chatassistant/brainstorm/suggestions"
+    result = await guest.cmd(cmd, station_id=guest.station_id, filename=filename)
+    assert result["result"]["items"] == []
+    result = await guest.cmd(cmd, station_id=card.station_id, filename=filename)
+    assert not result["success"]
+
+    target = {"filename": filename, "station_id": card.station_id}
+    result = await card.cmd(cmd, **target)
+    items = result["result"]["items"]
+    assert items[1]["due"] is None
+    confirmation = await card.cmd("chatassistant/brainstorm/add", items=items, **target)
+    assert confirmation["result"] == {"added": 1, "total": 1}
+    assert added == ["Werkraum aufräumen"]
+    stale = await card.cmd("chatassistant/brainstorm/add", items=items, **target)
+    assert stale["error"]["code"] == "brainstorm_failed"
+    result = await card.cmd(cmd, **target)
+    remaining = result["result"]["items"]
+    assert [item["text"] for item in remaining] == ["Neue Ablage planen"]
+    assert (await card.cmd(cmd, discard=True, **target))["success"]
+    assert (await card.cmd(cmd, **target))["result"]["items"] == []
+    await manager._async_suggest_brainstorm(
+        filename, "Den Werkraum aufräumen.", {card.station_id}
+    )
+    agent.assert_awaited_once()
+    assert added == ["Werkraum aufräumen"]

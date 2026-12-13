@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import logging
 from typing import Any
+from urllib.parse import quote
 
 from homeassistant.components import frontend, panel_custom
 from homeassistant.components.lovelace.const import LOVELACE_DATA, ConfigNotFound
@@ -87,6 +88,25 @@ async def async_list_views(hass: HomeAssistant, key: str) -> dict[str, str]:
 
 def _has_card(view: dict[str, Any]) -> bool:
     return f'"{CARD_TYPE}"' in json.dumps(view)
+
+
+async def async_card_path(hass: HomeAssistant) -> str | None:
+    """Find a registered sidebar page or a dashboard view with the card."""
+    panel = hass.data.get(frontend.DATA_PANELS, {}).get(PANEL_URL_PATH)
+    if _is_own_panel(panel):
+        return f"/{PANEL_URL_PATH}"
+    for path, dashboard in _dashboards(hass).items():
+        try:
+            config = await dashboard.async_load(False)
+        except (ConfigNotFound, HomeAssistantError):
+            continue
+        if not isinstance(config, dict):
+            continue
+        for index, view in enumerate(config.get("views") or []):
+            if isinstance(view, dict) and _has_card(view):
+                view_path = quote(str(view.get("path") or index), safe="")
+                return f"/{quote(path or 'lovelace', safe='')}/{view_path}"
+    return None
 
 
 async def async_add_card(hass: HomeAssistant, key: str, view_index: int) -> None:

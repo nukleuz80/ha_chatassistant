@@ -1868,7 +1868,7 @@ async def ws_transcript_list(
 ) -> None:
     """List the saved transcripts of conversations this station took part in."""
     items = await _get_manager(hass).transcript_index.async_list(
-        msg["station_id"], connection.user.is_admin
+        msg["station_id"], connection.user.is_admin, connection.user.id
     )
     connection.send_result(msg["id"], {"transcripts": items})
 
@@ -1978,6 +1978,81 @@ async def ws_brainstorm_extract(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "chatassistant/brainstorm/suggestions",
+        vol.Required("station_id"): cv.string,
+        vol.Required("filename"): cv.string,
+        vol.Optional("discard", default=False): bool,
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_brainstorm_suggestions(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Fetch or discard saved proposals for an accessible transcript."""
+    index = _get_manager(hass).transcript_index
+    async with index.suggestion_review_lock:
+        items = await index.async_suggestions(
+            msg["filename"], connection.user.id, connection.user.is_admin
+        )
+        if msg["discard"]:
+            if items:
+                await index.async_set_suggestions(msg["filename"], [])
+            connection.send_result(msg["id"], {})
+            return
+    connection.send_result(
+        msg["id"],
+        {
+            "items": items,
+            "categories": brainstorm_bridge.categories(hass),
+            "persons": brainstorm_bridge.persons(hass),
+        },
+    )
+
+
+@_require_station("station_id")
+async def _async_add_stored_brainstorm(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Add confirmed proposals and retain any entries that failed."""
+    index = _get_manager(hass).transcript_index
+    filename = msg.get("filename", "")
+    async with index.suggestion_review_lock:
+        stored = await index.async_suggestions(
+            filename, connection.user.id, connection.user.is_admin
+        )
+        selected = {item.get("suggestion_id") for item in msg["items"]}
+        if len(selected) != len(msg["items"]) or not selected <= {
+            proposal["suggestion_id"] for proposal in stored
+        }:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="brainstorm_suggestions_unavailable",
+            )
+        added_ids: set[int] = set()
+
+        def remember_added(position: int) -> None:
+            added_ids.add(msg["items"][position]["suggestion_id"])
+
+        added = await brainstorm_bridge.async_add_items(
+            hass, msg["items"], msg["source"], connection.context(msg),
+            on_added=remember_added,
+        )
+        remaining = (
+            []
+            if added == len(selected)
+            else [item for item in stored if item["suggestion_id"] not in added_ids]
+        )
+        total = await index.async_set_suggestions(filename, remaining, added)
+    connection.send_result(msg["id"], {"added": added, "total": total or added})
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "chatassistant/brainstorm/add",
         vol.Required("items"): vol.All(
             [
@@ -1989,6 +2064,7 @@ async def ws_brainstorm_extract(
                         vol.Optional("due"): vol.Any(None, str),
                         vol.Optional("assignee"): vol.Any(None, str),
                         vol.Optional("quote"): vol.Any(None, vol.All(str, vol.Length(max=200))),
+                        vol.Optional("suggestion_id"): vol.All(int, vol.Range(min=0)),
                     },
                     extra=vol.REMOVE_EXTRA,
                 )
@@ -1997,6 +2073,7 @@ async def ws_brainstorm_extract(
         ),
         vol.Optional("source", default="ChatAssistant"): vol.All(str, vol.Length(max=80)),
         vol.Optional("filename"): cv.string,
+        vol.Optional("station_id"): cv.string,
     }
 )
 @websocket_api.async_response
@@ -2007,6 +2084,14 @@ async def ws_brainstorm_add(
 ) -> None:
     """Create the ticked suggestions in Brainstorm (v2.61.0)."""
     try:
+        if "station_id" in msg or any("suggestion_id" in item for item in msg["items"]):
+            if "station_id" not in msg:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="brainstorm_suggestions_unavailable",
+                )
+            await _async_add_stored_brainstorm(hass, connection, msg)
+            return
         added = await brainstorm_bridge.async_add_items(
             hass, msg["items"], msg["source"], connection.context(msg)
         )
@@ -2491,6 +2576,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_conference_mute_all,
         ws_transcript_process,
         ws_brainstorm_extract,
+        ws_brainstorm_suggestions,
         ws_brainstorm_add,
         ws_message_targets,
         ws_message_act,

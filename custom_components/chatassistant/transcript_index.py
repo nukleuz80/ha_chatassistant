@@ -87,6 +87,7 @@ class TranscriptIndex:
         )
         self._items: list[dict[str, Any]] | None = None
         self._lock = asyncio.Lock()
+        self.suggestion_review_lock = asyncio.Lock()
 
     async def _async_items(self) -> list[dict[str, Any]]:
         async with self._lock:
@@ -126,6 +127,42 @@ class TranscriptIndex:
                 return item[key]
         return 0
 
+    async def async_start_suggestions(self, filename: str) -> bool:
+        """Claim this transcript for a single background analysis."""
+        for item in await self._async_items():
+            if (
+                item.get("filename") == filename and "brainstorm_suggestions" not in item
+            ):
+                item["brainstorm_suggestions"] = []
+                self._store.async_delay_save(self._data, 1)
+                return True
+        return False
+
+    async def async_set_suggestions(
+        self, filename: str, suggestions: list[dict[str, Any]], added: int = 0
+    ) -> int | None:
+        """Update proposals and the accepted count if the transcript still exists."""
+        for item in await self._async_items():
+            if item.get("filename") == filename:
+                item["brainstorm_suggestions"] = suggestions
+                total = int(item.get("brainstorm") or 0) + added
+                if added:
+                    item["brainstorm"] = total
+                self._store.async_delay_save(self._data, 1)
+                return total
+        return None
+
+    async def async_suggestions(
+        self, filename: str, user_id: str, everything: bool
+    ) -> list[dict[str, Any]]:
+        """Read proposals only for a participant or an administrator."""
+        for item in await self._async_items():
+            if item.get("filename") == filename and (
+                everything or user_id in item.get("user_ids", [])
+            ):
+                return item.get("brainstorm_suggestions", [])
+        return []
+
     async def async_remove(self, filename: str) -> None:
         """Forget a deleted transcript."""
         items = await self._async_items()
@@ -151,12 +188,32 @@ class TranscriptIndex:
             self._store.async_delay_save(self._data, 1)
 
     async def async_list(
-        self, station_id: str | None, everything: bool
+        self, station_id: str | None, everything: bool, user_id: str | None = None
     ) -> list[dict[str, Any]]:
         """Transcripts a station took part in; administrators see all of them."""
         items = await self._async_items()
         return [
-            {key: value for key, value in item.items() if key != "station_ids"}
+            {
+                **{
+                    key: value
+                    for key, value in item.items()
+                    if key not in {"station_ids", "user_ids", "brainstorm_suggestions"}
+                },
+                "suggestion_count": len(item.get("brainstorm_suggestions", [])),
+            }
             for item in items
-            if everything or (station_id and station_id in item.get("station_ids", []))
+            if self._visible(item, station_id, everything, user_id)
         ]
+
+    @staticmethod
+    def _visible(
+        item: dict[str, Any],
+        station_id: str | None,
+        everything: bool,
+        user_id: str | None,
+    ) -> bool:
+        if everything:
+            return True
+        if user_id is not None and "user_ids" in item:
+            return user_id in item["user_ids"]
+        return station_id in item.get("station_ids", [])

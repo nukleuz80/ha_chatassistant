@@ -1,4 +1,8 @@
 {
+  "common": {
+    "brainstorm_push_one": "1 Vorschlag aus dem Gespräch",
+    "brainstorm_push_many": "{count} Vorschläge aus dem Gespräch"
+  },
   "config": {
     "step": {
       "user": {
@@ -290,11 +294,13 @@
         "data": {
           "conversation_agent": "KI-Assistent",
           "ai_summary_enabled": "Anrufe automatisch zusammenfassen",
+          "brainstorm_auto_suggestions": "Nach jedem gespeicherten Gespräch Brainstorm-Vorschläge suchen",
           "ai_prompt": "Anweisung für die Zusammenfassung"
         },
         "data_description": {
           "conversation_agent": "Wird im Protokoll-Dialog vorgewählt und für Zusammenfassungen genutzt. 🌍 Verlässt das Haus: Die Mitschrift geht an diesen Assistenten. Bei einem Cloud-Dienst (z. B. Google AI, OpenAI) landet sie dort; „Home Assistant“ bleibt lokal.",
           "ai_summary_enabled": "Nach einem Anruf mit Mitschrift schreibt der Assistent eine kurze Zusammenfassung. Ab Werk aus. 🌍 Verlässt das Haus: die ganze Mitschrift, wenn der Assistent ein Cloud-Dienst ist.",
+          "brainstorm_auto_suggestions": "Sendet gespeicherte Protokolle an den gewählten KI-Assistenten. Bei einem Cloud-Assistenten verlassen sie das Haus. Push-Nachrichten an gewählte Handys enthalten die Anzahl der Vorschläge.",
           "ai_prompt": "Was der Assistent mit der Mitschrift eines Anrufs tun soll."
         }
       },
@@ -561,6 +567,7 @@
       }
     },
     "error": {
+      "brainstorm_required": "Installiere Brainstorm, um die automatische Suche einzuschalten.",
       "ai_analysis_agent_required": "Wähle einen unterstützten KI-Assistenten mit deaktivierter Home-Assistant-Steuerung und deaktivierten Anbieterwerkzeugen.",
       "weekly_review_agent_required": "Wähle einen unterstützten KI-Assistenten mit deaktivierter Home-Assistant-Steuerung und deaktivierten Anbieterwerkzeugen.",
       "telegram_invalid_api": "API-ID oder API-Hash ungültig.",
@@ -860,6 +867,9 @@
     },
     "weekly_review_save_failed": {
       "message": "Der Wochenrückblick konnte nicht gespeichert werden."
+    },
+    "brainstorm_suggestions_unavailable": {
+      "message": "Die gespeicherten Vorschläge sind nicht mehr verfügbar."
     },
     "brainstorm_missing": {
       "message": "Brainstorm ist nicht installiert."
