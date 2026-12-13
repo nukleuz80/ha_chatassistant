@@ -4,6 +4,30 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.72.0] - 2026-12-13
+
+### 💡 Brainstorm suggestions from call transcripts
+- New option (off by default): after each saved conversation the AI assistant looks for tasks, ideas, shopping items and appointments in the background.
+- You get a push such as „3 suggestions found“ with a direct link. In the **Transcripts** tab you pick what goes to Brainstorm, or discard everything. Nothing is created without confirmation.
+- Only participants and administrators see suggestions. Cloud AI only with consent; room calls with external partners are excluded.
+- Existing entries (same text and same date) are not created twice.
+
+### 📍 Location and @mentions (groundwork)
+- Messengers now report locations and @mentions and can send them where the service allows. The card display follows in one of the next versions.
+
+### 🩺 Diagnostics download
+- Devices & services → ChatAssistant → **Download diagnostics** now provides a file for bug reports. Credentials, phone numbers and tokens are redacted.
+
+### 🧩 Local apps Signal, WhatsApp (WAHA) and Phone
+- Watchdog: if an app hangs, HA restarts it. Settings with German and English labels, own changelogs.
+
+### 🛠️ Stability
+- Broken timestamps in the chat archive and damaged scheduled-message entries no longer disturb startup.
+- Many new automated tests (telephony, friends, conference, notifications, Xplora, helpers) and a check of every pull request on GitHub.
+- Plan for an AI door assistant (docs/PLAN_tuerassistent_en.md).
+
+---
+
 ## [2.71.0] - 2026-12-13
 
 ### 🖥️ Share your screen in calls

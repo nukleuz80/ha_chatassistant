@@ -4,6 +4,30 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.72.0] - 2026-12-13
+
+### 💡 Brainstorm-Vorschläge aus Gesprächsprotokollen
+- Neue Option (ab Werk aus): Nach jedem gespeicherten Gespräch sucht der KI-Assistent im Hintergrund nach Aufgaben, Ideen, Einkäufen und Terminen.
+- Du bekommst eine Push-Nachricht wie „3 Vorschläge gefunden“ mit Direktlink. Im Reiter **Protokolle** wählst du aus, was nach Brainstorm übernommen wird, oder verwirfst alles. Ohne Bestätigung entsteht nichts.
+- Vorschläge sehen nur Gesprächsbeteiligte und Administratoren. Cloud-KI nur mit Zustimmung; Raum-Gespräche mit externen Partnern sind ausgenommen.
+- Bereits vorhandene Einträge (gleicher Text und gleicher Termin) werden nicht doppelt angelegt.
+
+### 📍 Standort und @Erwähnungen (Vorbereitung)
+- Messenger melden jetzt Standorte und @Erwähnungen und können sie senden, wo der Dienst das erlaubt. Die Anzeige in der Karte folgt in einer der nächsten Versionen.
+
+### 🩺 Diagnose-Download
+- Unter Geräte & Dienste → ChatAssistant → **Diagnose herunterladen** gibt es jetzt eine Diagnosedatei für Fehlermeldungen. Zugangsdaten, Telefonnummern und Tokens werden geschwärzt.
+
+### 🧩 Lokale Apps Signal, WhatsApp (WAHA) und Telefon
+- Watchdog: Hängt eine App, startet HA sie neu. Einstellungen mit deutschen und englischen Beschriftungen, eigene Änderungsprotokolle.
+
+### 🛠️ Stabilität
+- Beschädigte Zeitstempel im Chatarchiv und kaputte Einträge bei geplanten Nachrichten bringen den Start nicht mehr durcheinander.
+- Viele neue automatische Tests (Telefonie, Freunde, Konferenz, Benachrichtigungen, Xplora, Hilfsmodule) und eine Prüfung jedes Pull-Requests auf GitHub.
+- Plan für einen KI-Türassistenten (docs/PLAN_tuerassistent.md).
+
+---
+
 ## [2.71.0] - 2026-12-13
 
 ### 🖥️ Bildschirm im Anruf teilen
