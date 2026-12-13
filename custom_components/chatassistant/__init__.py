@@ -39,6 +39,7 @@ from .scheduled import ScheduledMessages
 from .services import async_setup_services
 from .session_manager import SessionManager
 from .snapshots import migrate_legacy_snapshots
+from .starred import async_setup_starred_lifecycle
 from .stt_bridge import STTBridge
 from .transcription import Transcriber
 from .views import (
@@ -164,6 +165,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         ),
     )
     await hub.stats.async_load()
+    await async_setup_starred_lifecycle(
+        hass,
+        entry,
+        int(options.get(CONF_ARCHIVE_RETENTION_DAYS, DEFAULT_ARCHIVE_RETENTION_DAYS) or 0),
+    )
     await manager.async_setup_friends()
     await manager.async_setup_quiet()
     await manager.async_setup_presence()
