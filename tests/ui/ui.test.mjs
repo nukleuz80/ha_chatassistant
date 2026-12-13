@@ -446,6 +446,38 @@ const scenarios = [
 
 const globalRing = (kind) => inCard(`[data-global-ring="${kind}"]`);
 
+test('G1 klingelt nach Ansichtswechsel bei ausgeschalteter Erreichbarkeit weiter', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  await page.evaluateOnNewDocument(() => {
+    localStorage.setItem('chatassistant_global_reachability', JSON.stringify({
+      enabled: false, call: false, doorbell: false, phone: false,
+    }));
+  });
+  await page.goto(`${origin}/?doorbell&phone`);
+  await waitForStart(page);
+  await page.evaluate(() => window.uiMock.leaveCard());
+  assert.equal(await page.$(card), null);
+  assert.equal(await page.evaluate(() => window.uiMock.connected), true);
+
+  await page.evaluate(() => window.uiMock.ring());
+  await page.waitForSelector(inDock('#dockRing .ring-panel'), { visible: true });
+  assert.equal(await page.$eval(inDock('.ring-name'), (el) => el.textContent), 'Demo-Werkstatt');
+  await page.evaluate(() => window.uiMock.endCall());
+  await page.waitForSelector(inDock('#dockRing[hidden]'));
+
+  await page.waitForFunction(() => window.__caRuntime.state._phone?.config?.enabled);
+  assert.equal(await page.evaluate(() => window.uiMock.ringPhone()), undefined);
+  await page.waitForSelector(inDock('#dockRing .ring-panel'), { visible: true });
+  await page.click(inDock('#ringReject'));
+  await page.waitForSelector(inDock('#dockRing[hidden]'));
+
+  await page.evaluate(() => window.uiMock.ringDoorbell());
+  await page.waitForSelector(inDock('#dockDoorbell .doorbell-panel'), { visible: true });
+});
+
 test('G1 übernimmt die Türklingel und prüft Anrufe und Rundrufe getrennt', async (t) => {
   const context = await browser.createBrowserContext();
   t.after(() => context.close());
@@ -471,9 +503,17 @@ test('G1 übernimmt die Türklingel und prüft Anrufe und Rundrufe getrennt', as
   await dashboard.goto(`${origin}/?no_card&doorbell`);
   await dashboard.waitForFunction(() => window.uiMock?.connected);
   assert.equal(await dashboard.$(card), null);
-  await dashboard.evaluate(() => window.uiMock.ring());
+  await dashboard.evaluate(() => {
+    window.uiMock.ring();
+    window.uiMock.ringRoom();
+    window.uiMock.ring({ caller_id: 'remote_f_demo' });
+  });
   assert.equal(await dashboard.evaluate(() => window.__caRuntime.state._call), null);
   await dashboard.waitForSelector(inDock('#dockRing[hidden]'));
+  assert.deepEqual(await dashboard.evaluate(() => window.uiMock.declineCommands), [{
+    type: 'chatassistant/call_reject', callee_id: 'ui_demo_tablet', target_id: 'ui_demo_workshop', reason: 'busy',
+  }]);
+  assert.deepEqual(await dashboard.evaluate(() => window.uiMock.roomSignals), [{ type: 'REJECT', reason: 'busy' }]);
 
   await dashboard.evaluate(() => window.uiMock.ring({ is_broadcast: true }));
   await dashboard.waitForSelector(inDock('#dockRing .ring-panel'), { visible: true });
@@ -541,6 +581,10 @@ test('G1 filtert Festnetz und Konferenzeinladungen getrennt', async (t) => {
   await dashboard.waitForFunction(() => window.uiMock?.connected && window.__caRuntime.state._phone?.config?.enabled);
   await dashboard.evaluate(() => window.uiMock.inviteToConference());
   assert.equal(await dashboard.$(inDock('.ca-dialog')), null);
+  await dashboard.evaluate(() => window.uiMock.ring({ is_broadcast: true }));
+  assert.equal(await dashboard.evaluate(() => window.__caRuntime.state._call), null);
+  await dashboard.waitForSelector(inDock('#dockRing[hidden]'));
+  assert.deepEqual(await dashboard.evaluate(() => window.uiMock.declineCommands), []);
   await dashboard.evaluate(() => window.uiMock.ringPhone());
   assert.match(await dashboard.$eval(inDock('.ring-sub'), (el) => el.textContent), /Festnetz/);
   await dashboard.click(inDock('#ringReject'));
@@ -552,6 +596,10 @@ test('G1 filtert Festnetz und Konferenzeinladungen getrennt', async (t) => {
   await settings.click(globalRing('conference'));
   await dashboard.evaluate(() => window.uiMock.inviteToConference());
   await dashboard.waitForSelector(inDock('.ca-dialog [data-act="ok"]'), { visible: true });
+  await dashboard.click(inDock('.ca-dialog [data-act="cancel"]'));
+  assert.deepEqual(await dashboard.evaluate(() => window.uiMock.declineCommands), [{
+    type: 'chatassistant/conference/decline_friend', station_id: 'ui_demo_tablet', friend_id: 'friend_demo',
+  }]);
 });
 
 test('G1 zeigt bei gesperrtem Autoplay den Hinweis und spielt nach einem Klick auf die HA-Seite', async (t) => {

@@ -5739,7 +5739,7 @@ class ChatAssistantRuntime {
   allowsIncoming(kind) {
     if (this.uiCards().length) return true;
     const prefs = caGlobalReachability(this.state._stationId);
-    return prefs.enabled === true && prefs[kind] === true;
+    return prefs.enabled !== true || prefs[kind] === true;
   }
 
   showDoorbell(event) {
@@ -8613,10 +8613,14 @@ class ChatAssistantCard extends HTMLElement {
 
   _handleIncomingCall(event) {
     const kind = event.is_broadcast || event.is_conference ? 'conference' : 'call';
-    if (this._rt && !this._rt.allowsIncoming(kind)) return;
-    if (this._call) {
-      if (event.is_room && this._roomClient) {
-        this._roomClient.sendSignal('REJECT', { reason: 'busy' });
+    const allowed = !this._rt || this._rt.allowsIncoming(kind);
+    if (!allowed && (kind === 'conference' || /^(remote_|friend_)/.test(event.caller_id))) {
+      // These offers can reach multiple stations. A reject can affect the shared call.
+      return;
+    }
+    if (this._call || !allowed) {
+      if (event.is_room) {
+        this._roomClient?.sendSignal('REJECT', { reason: 'busy' });
       } else if (this._signaling) {
         this._signaling.sendReject(event.caller_id, 'busy').catch(() => {});
       }
@@ -16376,7 +16380,9 @@ class ChatAssistantCard extends HTMLElement {
 
   async _onConferenceInvite(event) {
     const root = this.shadowRoot;
-    if (this._call || this._confInvite || (this._rt && !this._rt.allowsIncoming('conference'))) return;
+    if (this._call || this._confInvite) return;
+    // decline_friend also closes the invitation on other stations.
+    if (this._rt && !this._rt.allowsIncoming('conference')) return;
     if (!this._isDnd && !this._quiet) this._playIncomingRing('call');
     const invite = { friend_id: event.friend_id, back: null, timer: null };
     this._confInvite = invite;

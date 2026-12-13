@@ -114,6 +114,8 @@ const peerName = 'Demo-Werkstatt';
 const subscriptions = new Map();
 const registrations = [];
 const cameraCommands = [];
+const declineCommands = [];
+const roomSignals = [];
 const receivedChatTexts = new Set();
 const peerCrypto = new CaChatE2ee(peerId);
 const peerPublicKey = await peerCrypto.publicKey();
@@ -294,6 +296,10 @@ async function callWS(message) {
     }
     case 'chatassistant/phone/config':
       return { enabled: params.has('phone') };
+    case 'chatassistant/call_reject':
+    case 'chatassistant/conference/decline_friend':
+      declineCommands.push(message);
+      return {};
     case 'chatassistant/chat_keys':
       return { keys: { [peerId]: peerPublicKey } };
     case 'chatassistant/cameras':
@@ -482,6 +488,8 @@ window.uiMock = {
     return subscriptions.has(eventSubscription);
   },
   registrations,
+  declineCommands,
+  roomSignals,
   hasReceivedChat(text) {
     return receivedChatTexts.has(text);
   },
@@ -530,6 +538,15 @@ window.uiMock = {
   },
   ring(options = {}) {
     emit({ event_type: 'incoming_call', caller_id: peerId, caller_name: peerName, call_mode: 'video', ...options });
+  },
+  ringRoom() {
+    const engine = window.__caRuntime.engine;
+    engine._roomClient = {
+      sendSignal: (type, payload) => roomSignals.push({ type, ...payload }),
+    };
+    engine._onRoomSignalingEvent({
+      event_type: 'incoming_call', caller_id: 'room_partner', caller_name: peerName, call_mode: 'video', is_room: true,
+    });
   },
   endCall() {
     emit({ event_type: 'call_ended', sender_id: peerId });
