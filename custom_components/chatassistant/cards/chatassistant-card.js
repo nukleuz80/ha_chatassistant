@@ -19079,6 +19079,47 @@ function caMentionInsert(text, range, participant) {
   };
 }
 
+function caFilterChats(chats, filterKind, nameQuery) {
+  const list = Array.isArray(chats) ? chats : [];
+  const kind = filterKind || 'all';
+  const q = String(nameQuery || '').trim().toLowerCase();
+  return list.filter((c) => {
+    if (!c) return false;
+    if (kind === 'unread' && !(c.unread > 0)) return false;
+    if (kind === 'group' && c.kind !== 'group') return false;
+    if (kind === 'pinned' && !c.pinned) return false;
+    if (q && !(c.name || '').toLowerCase().includes(q)) return false;
+    return true;
+  });
+}
+
+function caDraftPrune(storeMap, nowMs = Date.now(), maxAgeMs = 30 * 86400 * 1000) {
+  const out = {};
+  if (!storeMap || typeof storeMap !== 'object') return out;
+  for (const [k, v] of Object.entries(storeMap)) {
+    if (v && typeof v.text === 'string' && v.text && typeof v.ts === 'number' && (nowMs - v.ts) <= maxAgeMs) {
+      out[k] = { text: v.text, ts: v.ts };
+    }
+  }
+  return out;
+}
+
+function caInsertAtCursor(text, start, end, insertion) {
+  const value = String(text || '');
+  const s = Math.max(0, Math.min(Number(start) || 0, value.length));
+  const e = Math.max(s, Math.min(Number(end) || s, value.length));
+  const ins = String(insertion || '');
+  return { text: value.slice(0, s) + ins + value.slice(e), cursor: s + ins.length };
+}
+
+const CA_EMOJI_CATALOG = [
+  { cat: 'smileys', label: '😀', items: ['😀', '😁', '😂', '🤣', '😊', '😍', '😘', '😎', '🤔', '😅', '😉', '🙃', '😮', '😢', '😭', '😡', '🥳', '😴', '🤗', '🙈'] },
+  { cat: 'gestures', label: '👍', items: ['👍', '👎', '👏', '🙏', '💪', '👋', '🤝', '✌️', '👌', '🤞', '🫶', '🙌'] },
+  { cat: 'hearts', label: '❤️', items: ['❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍', '💕', '💖', '🔥', '⭐'] },
+  { cat: 'life', label: '🏠', items: ['🏠', '🚗', '☕', '🍕', '🍺', '🎂', '🎁', '🎉', '⚽', '🐶', '🐱', '📷'] },
+  { cat: 'nature', label: '☀️', items: ['☀️', '🌧️', '❄️', '🌈', '🌸', '🌲', '🎄', '✅', '❌', '❓', '💤', '📍'] },
+];
+
 function caMsgFormatMentions(text, links, mentions) {
   const value = String(text || '');
   const base = caMsgFormatText(value, links);
@@ -19401,6 +19442,9 @@ class ChatAssistantMessenger extends HTMLElement {
     this._pendingMentions = [];
     this._participantsCache = new Map();
     this._attachPop = false;
+    this._emojiPop = false;
+    this._emojiCat = 'smileys';
+    this._chatFilter = this._loadChatFilter();
     this._scheduled = [];
     this._schedOpen = false;
     this._schedPop = false;
@@ -20210,9 +20254,17 @@ class ChatAssistantMessenger extends HTMLElement {
     const chat = this._findChat(module, id) || fallbackChat;
     if (!chat) return;
     this._open = chat;
+    chat.mentioned_me = false;
     this._messages = [];
     this._noMore = false;
     this._resetChatState();
+    const inputEl = this.shadowRoot.querySelector('textarea');
+    const draft = this._getDraft(chat.module, chat.id);
+    if (draft && inputEl) {
+      inputEl.value = draft;
+      this._autoGrow(inputEl);
+      this._renderComposer();
+    }
     this.shadowRoot.querySelector('.wrap').dataset.mode = 'chat';
     this._renderHeader();
     this._renderList();
@@ -20230,6 +20282,10 @@ class ChatAssistantMessenger extends HTMLElement {
     this._reactionUpdates.clear();
     this._messageEdits.clear();
     this._closeSchedPop();
+    this._closeMentionPop();
+    this._closeAttachPop();
+    this._closeEmojiPop();
+    this._pendingMentions = [];
     this._schedOpen = false;
     this._reply = null;
     this._setAttach(null);
@@ -20340,6 +20396,7 @@ class ChatAssistantMessenger extends HTMLElement {
       if (validMentions.length) req.mentions = validMentions;
       const res = await this._hass.callWS(req);
       input.value = '';
+      this._saveDraft(chat, '');
       this._pendingMentions = [];
       this._closeMentionPop();
       this._autoGrow(input);
@@ -20696,6 +20753,131 @@ class ChatAssistantMessenger extends HTMLElement {
     const lon = Number(state.attributes.longitude);
     if (!Number.isFinite(lat) || !Number.isFinite(lon)) return;
     await this._sendLocationCoords(lat, lon, state.attributes.friendly_name || entityId);
+  }
+
+  _loadChatFilter() {
+    try {
+      const val = localStorage.getItem('ca_chat_filter');
+      return ['all', 'unread', 'group', 'pinned'].includes(val) ? val : 'all';
+    } catch (err) {
+      return 'all';
+    }
+  }
+
+  _setChatFilter(kind) {
+    if (!['all', 'unread', 'group', 'pinned'].includes(kind)) return;
+    this._chatFilter = kind;
+    try { localStorage.setItem('ca_chat_filter', kind); } catch (err) { /* ignore */ }
+    this.shadowRoot.querySelectorAll('.chat-filter').forEach((btn) => {
+      const on = btn.dataset.cfilter === kind;
+      btn.classList.toggle('on', on);
+      btn.setAttribute('aria-selected', String(on));
+    });
+    this._renderList();
+  }
+
+  _draftStorageKey() {
+    const uid = (this._hass && this._hass.user && this._hass.user.id) || 'anon';
+    return `ca_drafts_${uid}`;
+  }
+
+  _loadDrafts() {
+    try {
+      const raw = localStorage.getItem(this._draftStorageKey());
+      return caDraftPrune(raw ? JSON.parse(raw) : {});
+    } catch (err) {
+      return {};
+    }
+  }
+
+  _getDraft(module, chatId) {
+    const map = this._loadDrafts();
+    const item = map[`${module}|${String(chatId)}`];
+    return item ? item.text : '';
+  }
+
+  _saveDraft(chat, text) {
+    if (!chat) return;
+    const key = `${chat.module}|${String(chat.id)}`;
+    const map = this._loadDrafts();
+    const trimmed = String(text || '');
+    if (trimmed.trim()) map[key] = { text: trimmed, ts: Date.now() };
+    else delete map[key];
+    try { localStorage.setItem(this._draftStorageKey(), JSON.stringify(caDraftPrune(map))); } catch (err) { /* ignore */ }
+  }
+
+  _recentEmojis() {
+    try {
+      const raw = JSON.parse(localStorage.getItem('ca_recent_emojis') || '[]');
+      return Array.isArray(raw) ? raw.slice(0, 16) : [];
+    } catch (err) {
+      return [];
+    }
+  }
+
+  _rememberEmoji(emoji) {
+    const list = [emoji, ...this._recentEmojis().filter((e) => e !== emoji)].slice(0, 16);
+    try { localStorage.setItem('ca_recent_emojis', JSON.stringify(list)); } catch (err) { /* ignore */ }
+  }
+
+  _openEmojiPop() {
+    this._closeMentionPop();
+    this._closeAttachPop();
+    this._emojiPop = true;
+    this._renderEmojiPop();
+  }
+
+  _closeEmojiPop() {
+    this._emojiPop = false;
+    const pop = this.shadowRoot.querySelector('.emoji-pop');
+    if (pop) { pop.hidden = true; pop.innerHTML = ''; }
+  }
+
+  _renderEmojiPop() {
+    const pop = this.shadowRoot.querySelector('.emoji-pop');
+    if (!pop) return;
+    const cats = [{ cat: 'recent', label: '🕒', items: this._recentEmojis() }, ...CA_EMOJI_CATALOG];
+    pop.innerHTML = `
+      <div class="emoji-head">
+        <input type="search" class="emoji-search" placeholder="${caT('Emoji suchen')}" aria-label="${caT('Emoji suchen')}">
+        <button type="button" class="icon-btn emoji-close" aria-label="${caT('Schließen')}"><ha-icon icon="mdi:close"></ha-icon></button>
+      </div>
+      <div class="emoji-cats">${cats.map((c) => `<button type="button" class="emoji-cat ${this._emojiCat === c.cat ? 'on' : ''}" data-cat="${c.cat}" aria-label="${caEscape(c.cat)}">${c.label}</button>`).join('')}</div>
+      <div class="emoji-grid"></div>`;
+    pop.hidden = false;
+    this._renderEmojiGrid('');
+  }
+
+  _renderEmojiGrid(query) {
+    const grid = this.shadowRoot.querySelector('.emoji-grid');
+    if (!grid) return;
+    const q = String(query || '').trim().toLowerCase();
+    let items = [];
+    if (q) {
+      items = CA_EMOJI_CATALOG.filter((c) => c.cat.includes(q)).flatMap((c) => c.items);
+      if (!items.length) items = CA_EMOJI_CATALOG.flatMap((c) => c.items).filter((e) => e.includes(q));
+    } else if (this._emojiCat === 'recent') {
+      items = this._recentEmojis();
+    } else {
+      const group = CA_EMOJI_CATALOG.find((c) => c.cat === this._emojiCat) || CA_EMOJI_CATALOG[0];
+      items = group.items;
+    }
+    grid.innerHTML = items.length
+      ? items.map((e) => `<button type="button" class="emoji-item" data-emoji="${e}" aria-label="${e}">${e}</button>`).join('')
+      : `<div class="hint small">${caT('Keine Emojis gefunden.')}</div>`;
+  }
+
+  _insertEmoji(emoji) {
+    const input = this.shadowRoot.querySelector('textarea');
+    if (!input || !emoji) return;
+    const res = caInsertAtCursor(input.value, input.selectionStart, input.selectionEnd, emoji);
+    input.value = res.text;
+    input.setSelectionRange(res.cursor, res.cursor);
+    this._rememberEmoji(emoji);
+    this._saveDraft(this._open, input.value);
+    this._autoGrow(input);
+    this._renderComposer();
+    input.focus();
   }
 
   async _confirmSched() {
@@ -21447,6 +21629,20 @@ class ChatAssistantMessenger extends HTMLElement {
         .mention-pop[hidden], .attach-pop[hidden] { display: none; }
         .mention-opt, .attach-opt { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 10px; border: none; border-radius: var(--ca-r-sm); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
         .mention-opt:hover, .mention-opt.on, .attach-opt:hover { background: rgba(127,127,127,.16); }
+        .chat-filters { display: flex; gap: 6px; padding: 0 10px 8px; overflow-x: auto; }
+        .chat-filter { flex: none; min-height: 34px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--divider-color, rgba(127,127,127,.3)); background: transparent; color: inherit; font: inherit; font-size: var(--ca-fs-xs); cursor: pointer; }
+        .chat-filter.on { background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff); border-color: transparent; font-weight: 600; }
+        .preview-draft { color: var(--error-color, #db4437); font-weight: 600; }
+        .emoji-pop { position: absolute; left: 10px; right: 10px; bottom: 64px; z-index: 9; padding: 8px; border-radius: var(--ca-r-md); background: var(--card-background-color, #222); border: 1px solid var(--divider-color, rgba(127,127,127,.25)); box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+        .emoji-pop[hidden] { display: none; }
+        .emoji-head { display: flex; gap: 6px; margin-bottom: 6px; }
+        .emoji-search { flex: 1; min-width: 0; padding: 6px 10px; border-radius: var(--ca-r-md); border: 1px solid var(--divider-color, rgba(127,127,127,.3)); background: var(--secondary-background-color, transparent); color: inherit; font: inherit; font-size: var(--ca-fs-sm); }
+        .emoji-cats { display: flex; gap: 4px; margin-bottom: 6px; overflow-x: auto; }
+        .emoji-cat { min-width: 36px; min-height: 34px; border: none; border-radius: var(--ca-r-sm); background: transparent; color: inherit; cursor: pointer; font-size: 1.05rem; }
+        .emoji-cat.on { background: rgba(127,127,127,.22); }
+        .emoji-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 4px; max-height: 170px; overflow-y: auto; }
+        .emoji-item { min-width: 40px; min-height: 40px; border: none; border-radius: var(--ca-r-sm); background: transparent; cursor: pointer; font-size: 1.25rem; }
+        .emoji-item:hover { background: rgba(127,127,127,.16); }
         .msg .sender { font-size: var(--ca-fs-xs); font-weight: 600; margin-bottom: 2px; }
         .msg .meta { float: right; margin: 4px 0 0 10px; font-size: 0.7rem; color: var(--ca-sub, var(--secondary-text-color)); white-space: nowrap; }
         .msg .meta .read { color: var(--ca-primary-text, var(--primary-color)); }
@@ -21689,6 +21885,14 @@ class ChatAssistantMessenger extends HTMLElement {
           </div>
           <div class="read-pop" hidden role="menu" aria-label="${caT('Vorlesen auf')}"></div>
           <div class="status"></div>
+          <div class="chat-filters" role="tablist" aria-label="${caT('Chatfilter')}">
+            ${[
+              ['all', caT('Alle')],
+              ['unread', caT('Ungelesen')],
+              ['group', caT('Gruppen')],
+              ['pinned', caT('Angeheftet')],
+            ].map(([id, label]) => `<button type="button" role="tab" aria-selected="${this._chatFilter === id}" class="chat-filter ${this._chatFilter === id ? 'on' : ''}" data-cfilter="${id}">${label}</button>`).join('')}
+          </div>
           <div class="chat-list"></div>
         </section>
         <section class="chat-pane">
@@ -21707,6 +21911,7 @@ class ChatAssistantMessenger extends HTMLElement {
           <div class="sched-pop" hidden role="dialog" aria-label="${caT('Später senden')}"></div>
           <div class="mention-pop" hidden role="listbox" aria-label="${caT('Person erwähnen')}"></div>
           <div class="attach-pop" hidden role="menu" aria-label="${caT('Anhang oder Standort senden')}"></div>
+          <div class="emoji-pop" hidden role="dialog" aria-label="${caT('Emoji auswählen')}"></div>
           <div class="rec-bar" hidden>
             <button type="button" class="icon-btn" data-act="rec-cancel" aria-label="${caT('Aufnahme verwerfen')}"><ha-icon icon="mdi:delete-outline"></ha-icon></button>
             <span class="rec-dot"></span>
@@ -21715,6 +21920,7 @@ class ChatAssistantMessenger extends HTMLElement {
           </div>
           <form class="composer">
             <button type="button" class="icon-btn attach" title="${caT('Foto, Video oder Datei senden')}" aria-label="${caT('Anhang senden')}"><ha-icon icon="mdi:paperclip"></ha-icon></button>
+            <button type="button" class="icon-btn emoji-btn" title="${caT('Emoji einfügen')}" aria-label="${caT('Emoji einfügen')}"><ha-icon icon="mdi:emoticon-outline"></ha-icon></button>
             <input type="file" class="file-input" hidden>
             <textarea rows="1" placeholder="${caT('Nachricht')}" aria-label="${caT('Nachricht')}"></textarea>
             <button type="button" class="icon-btn schedule" title="${caT('Später senden')}" aria-label="${caT('Später senden')}" hidden><ha-icon icon="mdi:clock-outline"></ha-icon></button>
@@ -21779,6 +21985,10 @@ class ChatAssistantMessenger extends HTMLElement {
     root.querySelector('.search').addEventListener('input', (ev) => {
       this._filter = ev.target.value.toLowerCase();
       this._renderList();
+    });
+    root.querySelector('.chat-filters')?.addEventListener('click', (ev) => {
+      const btn = ev.target.closest('.chat-filter');
+      if (btn) this._setChatFilter(btn.dataset.cfilter);
     });
     root.querySelector('.archive-btn').addEventListener('click', () => this._openArchive());
     root.querySelector('.archive-panel').addEventListener('click', (ev) => {
@@ -21864,6 +22074,20 @@ class ChatAssistantMessenger extends HTMLElement {
       if (root.querySelector('.send').dataset.mode === 'mic') this._startRec();
       else this._send();
     });
+    root.querySelector('.emoji-btn')?.addEventListener('click', () => {
+      if (this._emojiPop) this._closeEmojiPop();
+      else this._openEmojiPop();
+    });
+    root.querySelector('.emoji-pop')?.addEventListener('click', (ev) => {
+      const cat = ev.target.closest('.emoji-cat');
+      if (cat) { this._emojiCat = cat.dataset.cat; this._renderEmojiPop(); return; }
+      const item = ev.target.closest('.emoji-item');
+      if (item) this._insertEmoji(item.dataset.emoji);
+      if (ev.target.closest('.emoji-close')) this._closeEmojiPop();
+    });
+    root.querySelector('.emoji-pop')?.addEventListener('input', (ev) => {
+      if (ev.target.classList.contains('emoji-search')) this._renderEmojiGrid(ev.target.value);
+    });
     root.querySelector('.attach').addEventListener('click', () => {
       if (this._supports('location') && this._hass?.user?.is_admin !== false) {
         if (this._attachPop) this._closeAttachPop();
@@ -21897,6 +22121,7 @@ class ChatAssistantMessenger extends HTMLElement {
       if (file) { ev.preventDefault(); this._setAttach(file); }
     });
     input.addEventListener('input', () => {
+      this._saveDraft(this._open, input.value);
       this._autoGrow(input);
       this._renderComposer();
       this._sendTyping(input);
@@ -22106,12 +22331,10 @@ class ChatAssistantMessenger extends HTMLElement {
     const list = root.querySelector('.chat-list');
     root.querySelector('.read-unread').hidden = !this._unreadToRead().length;
     const mine = this._only ? this._chats.filter((c) => c.module === this._only) : this._chats;
-    const chats = this._filter
-      ? mine.filter((c) => (c.name || '').toLowerCase().includes(this._filter))
-      : mine;
+    const chats = caFilterChats(mine, this._chatFilter, this._filter);
     if (!chats.length) {
       list.innerHTML = this._shownModules().some((m) => m.status === 'connected')
-        ? `<div class="hint">${this._filter ? caT('Kein Chat gefunden.') : caT('Noch keine Chats.')}</div>`
+        ? `<div class="hint">${this._filter || this._chatFilter !== 'all' ? caT('Kein Chat gefunden.') : caT('Noch keine Chats.')}</div>`
         : '';
       return;
     }
@@ -22125,6 +22348,10 @@ class ChatAssistantMessenger extends HTMLElement {
       const reading = this._readingChat === this._chatKey(c.module, c.id);
       const unread = c.unread || 0;
       const prefix = c.last_out ? caT('Du: ') : '';
+      const draft = this._getDraft(c.module, c.id);
+      const previewHtml = draft
+        ? `<span class="preview-draft">${caEscape(caT('Entwurf: '))}</span>${caEscape(draft)}`
+        : caEscape(prefix + (c.last_deleted || this._isMessageDeleted(c.module, c.id, c.last_message_id) ? caT('Nachricht gelöscht') : (c.last_text || '')));
       return `
         <div class="chat ${active ? 'active' : ''} ${reading ? 'reading' : ''}" data-module="${caEscape(c.module)}" data-id="${caEscape(c.id)}">
           ${this._chatAvatar(c, true)}
@@ -22134,7 +22361,7 @@ class ChatAssistantMessenger extends HTMLElement {
               <span class="time ${unread && !c.muted ? 'unread' : ''}">${caEscape(caMsgTime(c.last_ts, true))}</span>
             </div>
             <div class="row">
-              <span class="preview">${caEscape(prefix + (c.last_deleted || this._isMessageDeleted(c.module, c.id, c.last_message_id) ? caT('Nachricht gelöscht') : (c.last_text || '')))}</span>
+              <span class="preview">${previewHtml}</span>
               <span class="preview typing" hidden>${caT('Schreibt …')}</span>
               ${c.mentioned_me ? `<span class="mention-at" title="${caT('Du wurdest erwähnt')}">@</span>` : ''}
               ${unread ? `<span class="count ${c.muted ? 'muted' : ''}">${unread > 999 ? '999+' : unread}</span>` : ''}
@@ -24497,5 +24724,15 @@ function caEnTexts() {
     'Standort senden?': 'Send location?',
     'Dein aktueller Standort wird an diesen Chat gesendet.': 'Your current location will be sent to this chat.',
     'Standort konnte nicht ermittelt werden.': 'Could not determine location.',
+    'Chatfilter': 'Chat filter',
+    'Alle': 'All',
+    'Ungelesen': 'Unread',
+    'Gruppen': 'Groups',
+    'Angeheftet': 'Pinned',
+    'Entwurf: ': 'Draft: ',
+    'Emoji einfügen': 'Insert emoji',
+    'Emoji auswählen': 'Choose emoji',
+    'Emoji suchen': 'Search emoji',
+    'Keine Emojis gefunden.': 'No emojis found.',
   };
 }
