@@ -13,8 +13,10 @@ Im Zweifel: nichts ändern, im Issue nachfragen.
 - **Nur im eigenen Klon** `~/codex/ha_chatassistant` arbeiten, nie im Arbeitsordner des
   Hauptentwicklers oder in einer laufenden Home-Assistant-Installation.
 - **Ein Zweig je Thema:** `codex/<thema>` (z. B. `codex/read-aloud-test`), abgezweigt vom
-  aktuellen `main`.
-- **Abgabe nur als Pull Request.** Nie direkt auf `main` pushen, nie selbst mergen.
+  Basiszweig, den das Issue nennt (`Basis: beta` oder `Basis: main`). Nennt es keinen:
+  neue Funktionen von `beta`, Fehlerbehebungen von `main`.
+- **Abgabe nur als Pull Request** gegen denselben Basiszweig (`gh pr create --base …`).
+  Nie direkt auf `main` oder `beta` pushen, nie selbst mergen.
 - **Nur Issues mit dem Label `codex`** bearbeiten. Ein PR je Issue. Nur die Dateien ändern,
   die das Issue nennt; braucht es weitere, im Issue nachfragen.
 - **Nicht anfassen:** Version (`manifest.json`, `CA_VERSION`, README-Badges), Git-Tags,
@@ -95,3 +97,12 @@ Jeder PR beschreibt:
 Stabile Versionen erscheinen alle zwei Wochen montags. Ab dem Freitag davor (drei Ruhetage)
 werden nur noch Fehlerbehebungen gemerged, auch PRs von Zweit-Agenten. Ein PR mit „Merge
 erst nach …“ im Issue wartet bis zu diesem Datum.
+
+## 8. Zweige `main` und `beta`
+
+- **`main`** ist der stabile Stand: nur Fehlerbehebungen, Doku und Sicherheitsfixes.
+  Von hier kommen die stabilen Versionen `X.Y.Z` der Release-Züge.
+- **`beta`** sammelt neue Funktionen. Versionen von dort heißen `X.Y.0-beta.N` und
+  erscheinen immer als Pre-release.
+- Der Hauptentwickler führt `main` regelmäßig in `beta` zusammen und zum Release-Zug
+  `beta` in `main`. Zweit-Agenten mergen keine Zweige ineinander.

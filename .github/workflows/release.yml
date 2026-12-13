@@ -8,6 +8,9 @@ name: Release ZIP & GitHub Release
 # becomes a normal release that everyone is offered (v2.61.18). An existing
 # pre-release can also be promoted later:
 #   gh release edit vX.Y.Z --prerelease=false --latest
+#
+# Beta branch: tags like vX.Y.Z-beta.N come from the branch "beta" and are
+# always pre-releases, even with "[stable]" in the message.
 
 on:
   push:
@@ -60,7 +63,12 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           # checkout can leave the tag lightweight; fetch it again to read its message
           git fetch --force origin "refs/tags/$TAG:refs/tags/$TAG" || true
-          # Stable: "[stable]" in the tag message, or a release already promoted by hand
+          # Stable: "[stable]" in the tag message, or a release already promoted by hand.
+          # Beta tags (vX.Y.Z-beta.N) are never stable.
+          if [[ "$TAG" == *-beta* ]]; then
+            echo "stable=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           promoted=$(gh release view "$TAG" --json isPrerelease -q '.isPrerelease == false' 2>/dev/null || echo false)
           if [ "$promoted" = "true" ] || git tag -l --format='%(contents)' "$TAG" | grep -q '\[stable\]'; then
             echo "stable=true" >> "$GITHUB_OUTPUT"
