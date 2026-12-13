@@ -6,6 +6,7 @@ importing exported WhatsApp ``.txt`` / ``.zip`` chats without cloud storage.
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 from collections import OrderedDict
 from datetime import datetime
@@ -176,6 +177,10 @@ class MessageArchive:
         ] = OrderedDict()
         self.enabled = False
         self.retention_days = 0
+        self._backup_paused = False
+        self._backup_resume_event: asyncio.Event | None = None
+        self._backup_buffer: list[tuple[list[dict[str, Any]], str]] = []
+        self._backup_ops_buffer: list[tuple[str, tuple[Any, ...]]] = []
 
     def configure(self, enabled: bool, retention_days: int = 0) -> None:
         """Update passive archiving and retention settings."""
@@ -387,6 +392,11 @@ class MessageArchive:
         self, module: str, chat_id: str, message_id: str, messages: list[dict[str, Any]]
     ) -> None:
         """Store a deletion and clear the archived content in one transaction."""
+        if self._backup_paused:
+            self._backup_ops_buffer.append(
+                ("delete", (module, chat_id, message_id, list(messages)))
+            )
+            return
         await self._hass.async_add_executor_job(
             self._delete_sync, module, chat_id, message_id, messages
         )
@@ -444,6 +454,11 @@ class MessageArchive:
     ) -> None:
         """Refresh an archived message without inserting a second message."""
         if updated_at := edit_updated_at or edited_at:
+            if self._backup_paused:
+                self._backup_ops_buffer.append(
+                    ("edit", (module, chat_id, message_id, text, edited_at, updated_at))
+                )
+                return
             await self._hass.async_add_executor_job(
                 self._edit_sync,
                 (module, chat_id, message_id), text, edited_at, updated_at,
@@ -451,10 +466,15 @@ class MessageArchive:
 
     async def async_record(self, message: dict[str, Any], chat_name: str = "") -> int:
         """Persist a single message dict into SQLite."""
-        return await self._hass.async_add_executor_job(self._record_sync, [message], chat_name)
+        return await self.async_record_many([message], chat_name)
 
     async def async_record_many(self, messages: list[dict[str, Any]], chat_name: str = "") -> int:
         """Persist multiple messages in one transaction."""
+        if not messages:
+            return 0
+        if self._backup_paused:
+            self._backup_buffer.append((list(messages), chat_name))
+            return 0
         return await self._hass.async_add_executor_job(self._record_sync, messages, chat_name)
 
     def _get_messages_sync(
@@ -624,7 +644,7 @@ class MessageArchive:
         raw_b64 = content_base64.split(",", 1)[-1]
         raw_bytes = base64.b64decode(raw_b64, validate=True)
 
-        def _work() -> dict[str, Any]:
+        def _parse() -> tuple[list[dict[str, Any]], str, str]:
             text = _extract_whatsapp_text(raw_bytes, filename)
             stem = Path(filename).stem
             derived_name = re.sub(r"^WhatsApp[- ]Chat (?:mit|with)\s+", "", stem, flags=re.IGNORECASE).strip() or "WhatsApp-Import"
@@ -637,16 +657,80 @@ class MessageArchive:
                 module="whatsapp",
                 self_names=set(self_names or []),
             )
-            inserted = self._record_sync(msgs, final_name)
-            return {
-                "parsed": len(msgs),
-                "inserted": inserted,
-                "chat_id": final_id,
-                "chat_name": final_name,
-                "module": "whatsapp",
-            }
+            return msgs, final_id, final_name
 
-        return await self._hass.async_add_executor_job(_work)
+        msgs, final_id, final_name = await self._hass.async_add_executor_job(_parse)
+        while self._backup_paused and self._backup_resume_event is not None:
+            await self._backup_resume_event.wait()
+        inserted = await self._hass.async_add_executor_job(
+            self._record_sync, msgs, final_name
+        )
+        return {
+            "parsed": len(msgs),
+            "inserted": inserted,
+            "chat_id": final_id,
+            "chat_name": final_name,
+            "module": "whatsapp",
+        }
+
+    def _checkpoint_sync(self) -> None:
+        """Wait for any in-flight write and truncate the SQLite WAL file."""
+        if not self._path.exists():
+            return
+        with self._lock:
+            conn = sqlite3.connect(self._path, timeout=15)
+            try:
+                conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            finally:
+                conn.close()
+
+    def _flush_backup_sync(
+        self,
+        buffered: list[tuple[list[dict[str, Any]], str]],
+        ops: list[tuple[str, tuple[Any, ...]]],
+    ) -> int:
+        """Persist buffered messages and ops accumulated during backup."""
+        if not buffered and not ops:
+            return 0
+        written = 0
+        with self._lock:
+            conn = self._connect()
+            try:
+                with conn:
+                    for messages, chat_name in buffered:
+                        written += self._record(conn, messages, chat_name)
+            finally:
+                conn.close()
+        for op, args in ops:
+            if op == "delete":
+                self._delete_sync(*args)
+            elif op == "edit":
+                mod, cid, mid, text, edited_at, updated_at = args
+                self._edit_sync((mod, cid, mid), text, edited_at, updated_at)
+        return written
+
+    async def async_begin_backup(self) -> None:
+        """Pause archive writes/imports, wait for active writes, and truncate WAL."""
+        self._backup_paused = True
+        if self._backup_resume_event is None:
+            self._backup_resume_event = asyncio.Event()
+        self._backup_resume_event.clear()
+        await self._hass.async_add_executor_job(self._checkpoint_sync)
+
+    async def async_end_backup(self) -> int:
+        """Resume archive writes/imports and flush any buffered records."""
+        self._backup_paused = False
+        if self._backup_resume_event is not None:
+            self._backup_resume_event.set()
+        buffered = self._backup_buffer
+        ops = self._backup_ops_buffer
+        self._backup_buffer = []
+        self._backup_ops_buffer = []
+        if not buffered and not ops:
+            return 0
+        return await self._hass.async_add_executor_job(
+            self._flush_backup_sync, buffered, ops
+        )
 
     def _stats_sync(self) -> dict[str, Any]:
         db_bytes = self._path.stat().st_size if self._path.exists() else 0

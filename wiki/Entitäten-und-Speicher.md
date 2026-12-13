@@ -79,3 +79,9 @@ Medien, Klingeltöne und Telefon-Proxy verlangen eine Home-Assistant-Anmeldung u
 * `/api/chatassistant/messenger/media/{module}/{chat_id}/{message_id}` & `/api/chatassistant/messenger/upload/{module}/{chat_id}` – Messenger-Medien
 * `/api/chatassistant/ringtones` & `/api/chatassistant/ringtones/{tone_id}` – Eigene Klingeltöne
 * `/api/chatassistant/phone/ws` – Geschützter WebSocket-Proxy zur Festnetz-App `addon/telefon`
+
+## Backups
+
+* **Was im Home-Assistant-Backup liegt:** Alle geschützten Konfigurations- und Verlaufsdaten unter `/config/.storage/chatassistant*` (inklusive `chatassistant_archive.sqlite3`) sowie lokale Medien, Schnappschüsse, Protokolle und Klingeltöne unter `/config/chatassistant/`. Vor jedem Home-Assistant-Backup flusht ChatAssistant verzögerte Speicherdateien, pausiert Archiv-Schreibzugriffe und führt ein SQLite-`wal_checkpoint(TRUNCATE)` durch (eingehende Nachrichten während des Backups werden gepuffert und danach geschrieben).
+* **Verschlüsselung empfohlen:** Backups enthalten aktive Messenger-Sitzungen, Freunde-Geheimnisse und lokale Verläufe. Bewahre Backups daher immer **verschlüsselt** auf (z. B. Home-Assistant-Backup-Verschlüsselung aktivieren).
+* **Strenger E2EE-Modus (Geräteschlüssel):** Im strengen E2EE-Modus liegt der private Chat-Schlüssel ausschließlich lokal im Browser des jeweiligen Geräts und **nicht** im Home-Assistant-Backup. Nach einem Browser-Reset oder Geräteverlust ohne gesicherten Schlüssel sind streng E2EE-verschlüsselte Direktchat-Verläufe nicht wiederherstellbar.

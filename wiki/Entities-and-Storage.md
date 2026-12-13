@@ -79,3 +79,9 @@ Media, ringtones and the phone proxy require Home Assistant authentication and t
 * `/api/chatassistant/messenger/media/{module}/{chat_id}/{message_id}` & `/api/chatassistant/messenger/upload/{module}/{chat_id}` – Messenger media
 * `/api/chatassistant/ringtones` & `/api/chatassistant/ringtones/{tone_id}` – Custom ringtones
 * `/api/chatassistant/phone/ws` – Authenticated WebSocket proxy to `addon/telefon`
+
+## Backups
+
+* **What is included in Home Assistant backups:** All protected configuration and history files under `/config/.storage/chatassistant*` (including `chatassistant_archive.sqlite3`), as well as local media, snapshots, transcripts, and ringtones under `/config/chatassistant/`. Before every Home Assistant backup, ChatAssistant flushes delayed stores, pauses archive writes, and runs an SQLite `wal_checkpoint(TRUNCATE)` (messages arriving during the backup are buffered and written afterwards).
+* **Keep backups encrypted:** Backups contain active messenger sessions, friend secrets, and local chat history. Always store Home Assistant backups **encrypted**.
+* **Strict E2EE mode (device key):** In strict E2EE mode, the private chat key is stored only in the browser on each device and **not** in Home Assistant backups. After a browser reset or lost device without a backed-up key, strictly E2EE-encrypted direct chat histories cannot be recovered.
