@@ -48,9 +48,9 @@ Ein Erfolgs-Toast (`🔓 Haustür entriegelt! ✓`) bestätigt die Auslösung. Z
 
 ## Besucher-Schnappschüsse & DSGVO-Archiv
 
-* **Automatisch & manuell:** Bei Annahme eines Videoanrufs speichert ChatAssistant automatisch ein Standbild; während des Gesprächs steht zusätzlich **`⋯ → 📸`** bereit.
+* **Schnappschüsse.** Nutze **`⋯ → 📸`** im Videoanruf. Wenn du zusätzlich beim Annehmen eines Videoanrufs ein Standbild speichern möchtest, schalte automatische Schnappschüsse unter **Konfigurieren → Datenschutz & Speicherdauer** ein. Die Option ist ab Werk aus.
 * **Geschützter Speicherort:** Bilder liegen unter `/config/chatassistant/snapshots/` (nicht öffentlich in `/config/www/`!) und werden ausschließlich angemeldeten Home-Assistant-Nutzern über `/api/chatassistant/snapshot/<dateiname>` ausgeliefert.
-* **Auto-Pruning:** Maximal **50 Schnappschüsse** (max. 5 MB pro Bild); ältere Bilder werden automatisch entfernt.
+* **Auto-Pruning:** Maximal **50 Schnappschüsse** (max. 5 MB pro Bild); standardmäßig werden Bilder nach 14 Tagen gelöscht. Die Frist lässt sich unter Datenschutz ändern.
 * **Lightbox im Reiter „Anrufe“:** Klick auf ein Vorschaubild öffnet Zoom, Download (`⬇️ Speichern`) und sofortige DSGVO-Löschung (`🗑️ Löschen`).
 
 ## Medien im Anruf-Chat (seit v2.12.0)
@@ -77,3 +77,15 @@ Reißt die Verbindung ab, weil das Handy das WLAN verlässt oder zurückkommt, h
 * Währenddessen steht „Verbindung wird wiederhergestellt …“ da. Aufgelegt wird erst, wenn 30 Sekunden lang nichts klappt.
 * Hausinterne Gespräche starten ohne STUN/TURN; beim Neuaufbau nimmt die Karte die eingestellten Server dazu (nicht im Datenschutzmodus „nur lokal“).
 * Freunde und entfernte Häuser brauchen dafür ebenfalls v2.59.0 oder neuer.
+
+## Direktchat und Nachrichtenaktionen
+
+Öffne über die Chat-Schaltfläche neben einer erreichbaren Station, einem Freund oder deinem Raum-Partner einen Direktchat. Lange drücken oder rechtsklicken öffnet das Nachrichtenmenü. Dort findest du je nach Nachricht Reaktionen, Antworten mit Zitat, Kopieren, Speichern und Weiterleiten an einen anderen Chat-Kontakt. Eigene Textnachrichten kannst du bis zu 15 Minuten bearbeiten und eigene Nachrichten bis zu 24 Stunden für alle löschen. Beim Weiterleiten wird die Nachricht für den Zielkontakt neu verschlüsselt. Ist der ursprüngliche Anhang abgelaufen, kann die Karte ihn nicht erneut versenden.
+
+Direktchat-Verlauf und die Anfrage für streng verschlüsselte Speicherung stellst du unter **Datenschutz & Speicherdauer** ein. Siehe [Einstellungen](Einstellungen) und [Dashboard-Karte](Dashboard-Karten-und-Bedienung).
+
+Mit **Anheften** hältst du eine Nachricht oben im Chat fest. Je nach eingerichteten Integrationen kannst du einen Text auch auf einem Echo vorlesen lassen, in Brainstorm oder einer Home-Assistant-Aufgabenliste merken oder den KI-Assistenten um einen Antwortvorschlag, eine Übersetzung oder eine Zusammenfassung bitten. Wenn du eine dieser Aktionen wählst, geht der ausgewählte Text an Home Assistant und bei Nutzung eines externen Dienstes an dessen Anbieter.
+
+## Fehlerbehebung
+
+Fehlt eine Station, öffne auf dem anderen Gerät die Karte und prüfe die Verbindung. Ist die Station sichtbar, klingelt aber nicht, prüfe ihre Präsenz und **Nicht stören**. Wenn Bild oder Ton fehlen, prüfe die Browserfreigaben und die gewählten Geräte. Siehe [Fehlerbehebung](Fehlerbehebung-und-FAQ).

@@ -1,20 +1,38 @@
 🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Fehlerbehebung-und-FAQ)
 
-Solutions for common questions about WebRTC, HTTPS, Friends, Landline, Messengers, Transcription, and caching.
+## What can I do with ChatAssistant?
+
+ChatAssistant is a video and voice intercom, doorbell console and messenger for Home Assistant. Call or chat from your dashboard, see who is at the door, and connect your landline, messenger accounts or an Xplora watch.
+
+- **[Intercom & direct chat](Local-Intercom-and-House-Conference)**. Voice and video calls, ring all, house conferences with guest invites and participant audio controls. Encrypted direct chat with text, media, voice messages, reactions, replies, pinning, editing, deletion, forwarding, and saving to Brainstorm or to-do lists.
+- **[Dashboard & call controls](Dashboard-Card-and-Usage)**. Sidebar or dashboard card with tile, detail and kiosk layouts, floating call dock, screen sharing from a desktop browser, audio and camera controls, live face effects and custom ringtones.
+- **[Doorbell & cameras](Doorbell)**. Live views and camera tabs, ring overlays, visitor snapshots, door opener, quick replies and mobile notifications.
+- **[Friends & room codes](Friends-and-Remote-Connections)**. Calls and chat between Home Assistant installations, PIN-protected friend invites, room codes with QR invitations, and optional TURN relay.
+- **[Landline & SIP](Landline-via-FRITZBox)**. Incoming and outgoing calls via FRITZ!Box or a SIP provider, FRITZ!Box or CardDAV phone book sync, mobile contact picker in supported browsers, line selection, hold and transfer.
+- **[Messenger accounts](Messenger-Modules)**. Telegram, WhatsApp (WAHA), Signal, Discord and Matrix. Attachments, voice messages, search, media gallery, optional local archive, WhatsApp history import, scheduled messages and read-aloud.
+- **[Messenger conversations](Messenger-Modules)**. Replies, reactions, editing, deletion, forwarding, read receipts, typing and online status, @mentions, sending and viewing locations, per-chat drafts, chat filters, emoji picker and starred messages (v2.74.0). Availability varies by service and chat.
+- **[Xplora watch](Xplora-Watch)**. Chat with media and voice messages, quick phrases saved in your Home Assistant profile across devices (v2.74.1), watch sharing, calls, readings, location history, watch controls, school times and reminders.
+- **[Captions, transcripts & AI](Transcription-Transcripts-and-AI)**. Live captions, transcription of voice messages and landline calls, searchable call transcripts with export, AI summaries and analysis, AI replies and translation in direct chats, Brainstorm suggestions and weekly reviews.
+- **[Call log, statistics & alerts](Call-Log-Statistics-and-Push)**. Call history, call and messenger statistics, push with action buttons, Echo announcements, presence, muting individual contacts or chats, quiet hours, quiet mode and Do Not Disturb.
+- **[Automations](Automations-and-Examples) · [Privacy and diagnostics](Privacy-and-GDPR)**. Automation templates and actions, events and sensors for your own automations, retention settings, personal data export and diagnostics downloads.
+
+**New in v2.74.2.** The **Fetch local link previews** option is available. Home Assistant fetches the preview itself when requested. Display of these previews in the card will follow in a later release.
+
+**Feature requests are welcome!** Is there something you’d like ChatAssistant to do? [Open a new issue](https://github.com/nukleuz80/ha_chatassistant/issues/new) and tell us what would help.
+
+## Why does the Marketplace offer an older version?
+
+The default download is the latest stable release. You can try a pre-release by opening ChatAssistant in the Marketplace and choosing **⋮ → Redownload → Show beta versions**. Select the version and restart Home Assistant. For manual installation, choose the specific release and use its `chatassistant.zip`. [GitHub releases](https://github.com/nukleuz80/ha_chatassistant/releases)
 
 ## Camera or Microphone Is Blocked / Not Found
 
 * **Cause:** Modern browsers block camera and microphone access on unencrypted `http://` pages.
 * **Fix:** Open Home Assistant over **HTTPS** (Nabu Casa, reverse proxy, Tailscale Serve/Funnel) or `http://localhost`. Without HTTPS, ChatAssistant automatically falls back to listen-only (`recvonly`) mode.
-* Check **⚙️ Settings → Microphone & sound** to verify the selected device and run the 4-second loopback test.
+* Check **⚙️ Settings → Calls & sound → Microphone & sound** to verify the selected device and run the 4-second loopback test.
 
-## Do I Need to Forward Router Ports?
+## Do I need to forward router ports?
 
-* **No, never!**
-  * Local calls signal internally over Home Assistant's WebSocket.
-  * Anonymous **Room-Codes** use `0.peerjs.com` and STUN.
-  * **Friends** communicate over HTTPS between your external Home Assistant URLs.
-  * **Landline** connects through `addon/telefon` and Home Assistant's WebSocket proxy (`/api/chatassistant/phone/ws`).
+Local calls need no router changes. Room-code calls use a public signaling broker. Friends need an HTTPS route between homes, such as Home Assistant Cloud or a suitable tunnel. For the phone app, keep its internal ports on the local network.
 
 ## No Audio/Video with Friends or on Cellular Networks (CGNAT / Firewall)
 
@@ -27,7 +45,7 @@ Solutions for common questions about WebRTC, HTTPS, Friends, Landline, Messenger
 * **Phone book errors (`phonebook_error`):**
   * Enable **TR-064** on the FRITZ!Box (*Home Network → Network → Network Settings → Allow access for applications*).
   * Ensure the FRITZ!Box user has permission for *Voice messages, faxes, FRITZ!App Fon and call list* (or *FRITZ!Box settings*).
-* **Away from home:** SIP registration succeeds remotely, while live cellular voice audio will require the upcoming TURN relay for `addon/telefon`.
+* **Away from home:** If the phone registers but there is no audio, check the configured TURN/ICE settings and retry on your local Wi-Fi to narrow down the connection problem.
 
 ## Live Captions Don't Appear or Firefox Doesn't Support Browser STT
 
@@ -54,5 +72,9 @@ Solutions for common questions about WebRTC, HTTPS, Friends, Landline, Messenger
 
 ## Browser Still Shows an Old Card Version After Updating
 
-* The card header shows the active version (e.g., `v2.34.0`). If an older version appears, clear the browser cache or reload the Companion app.
+* The card header shows the active version (e.g., `the installed version`). If an older version appears, clear the browser cache or reload the Companion app.
 * When upgrading from v2.8.0 or older, remove the obsolete `/local/chatassistant/chatassistant-card.js` dashboard resource.
+
+## What should I include in a bug report?
+
+Include the ChatAssistant version from the card header, the browser or Companion app, and the steps that reproduce the problem. If the problem persists, use the [diagnostics download](Privacy-and-GDPR#download-diagnostics).

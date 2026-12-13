@@ -1,20 +1,38 @@
 🏠 [Start](Home) · 🇬🇧 [English version](Troubleshooting-and-FAQ)
 
-Lösungen für häufige Fragen zu WebRTC, HTTPS, Freunden, Festnetz, Messengern, Transkription und Caching.
+## Was kann ich mit ChatAssistant machen?
+
+ChatAssistant ist eine Video- und Sprach-Gegensprechanlage, Türklingelzentrale und Messenger für Home Assistant. Im Dashboard kannst du anrufen und chatten, sehen, wer vor der Tür steht, und Festnetz, Messenger-Konten oder eine Xplora-Uhr einbinden.
+
+- **[Gegensprechanlage & Direktchat](Lokale-Gegensprechanlage-und-Hauskonferenz)**. Sprach- und Videoanrufe, Rundruf, Hauskonferenzen mit Gästen und Tonsteuerung pro Teilnehmer. Verschlüsselter Direktchat mit Text, Medien, Sprachnachrichten, Reaktionen, Antworten, Anheften, Bearbeiten, Löschen, Weiterleiten und Merken in Brainstorm oder Aufgabenlisten.
+- **[Dashboard & Anrufsteuerung](Dashboard-Karten-und-Bedienung)**. Seitenleiste oder Dashboard-Karte als Kachel, Detailansicht oder Kiosk, schwebendes Anruffenster, Bildschirmfreigabe im Desktop-Browser, Ton- und Kamerasteuerung, Live-Gesichtseffekte und eigene Klingeltöne.
+- **[Türklingel & Kameras](Türklingel)**. Livebilder und Kamera-Reiter, Einblendung beim Klingeln, Besucherfotos, Türöffner, Schnellantworten und Handy-Benachrichtigungen.
+- **[Freunde & Raum-Codes](Freunde-und-Remote-Verbindungen)**. Anrufe und Chats zwischen Home-Assistant-Installationen, PIN-geschützte Freundeseinladungen, Raum-Codes mit QR-Einladung und optionaler TURN-Relay.
+- **[Festnetz & SIP](Festnetz-ueber-die-FRITZBox)**. Ein- und ausgehende Anrufe über FRITZ!Box oder einen SIP-Anbieter, Telefonbuchabgleich per FRITZ!Box oder CardDAV, Kontaktauswahl in unterstützten Handy-Browsern, Leitungswahl, Halten und Weitervermitteln.
+- **[Messenger-Konten](Messenger-Module)**. Telegram, WhatsApp (WAHA), Signal, Discord und Matrix. Anhänge, Sprachnachrichten, Suche, Mediengalerie, optionales lokales Archiv, WhatsApp-Verlaufsimport, geplante Nachrichten und Vorlesen.
+- **[Messenger-Unterhaltungen](Messenger-Module)**. Antworten, Reaktionen, Bearbeiten, Löschen, Weiterleiten, Lesebestätigungen, Tipp- und Online-Status, @Erwähnungen, Standorte senden und anzeigen, Entwürfe pro Chat, Chatlisten-Filter, Emoji-Auswahl und Sternmarkierungen (v2.74.0). Die Verfügbarkeit hängt vom Dienst und Chat ab.
+- **[Xplora-Uhr](Xplora-Uhr)**. Chat mit Medien und Sprachnachrichten, geräteübergreifende Kurztexte im Home-Assistant-Profil (v2.74.1), Uhrenfreigaben, Anrufe, Messwerte, Standortverlauf, Uhrensteuerung, Schulzeiten und Erinnerungen.
+- **[Untertitel, Protokolle & KI](Transkription-Protokolle-und-KI)**. Live-Untertitel, Transkription von Sprachnachrichten und Festnetzgesprächen, durchsuchbare Gesprächsprotokolle mit Export, KI-Zusammenfassungen und -Auswertung, KI-Antwortvorschläge und Übersetzungen im Direktchat, Brainstorm-Vorschläge und Wochenrückblick.
+- **[Anrufbuch, Statistik & Benachrichtigungen](Anrufbuch-Statistik-und-Push)**. Anrufverlauf, Anruf- und Messenger-Statistik, Push mit Aktionsschaltflächen, Echo-Ansagen, Präsenz, einzelne Kontakte oder Chats stummschalten, Ruhezeiten, Lautlos und Nicht stören.
+- **[Automationen](Automationen-und-Beispiele) · [Datenschutz und Diagnose](Datenschutz-und-DSGVO)**. Automationsvorlagen und -aktionen, Ereignisse und Sensoren für eigene Automationen, Speicherdauer, Export eigener Daten und Diagnose-Downloads.
+
+**Neu in v2.74.2.** Die Option **Lokale Linkvorschau abrufen** ist verfügbar. Home Assistant ruft die Vorschau bei Bedarf selbst ab. Die Anzeige dieser Vorschauen in der Karte folgt in einer späteren Version.
+
+**Funktionswünsche sind ausdrücklich willkommen!** Fehlt dir etwas in ChatAssistant? [Eröffne ein neues Issue](https://github.com/nukleuz80/ha_chatassistant/issues/new) und erzähl uns, was dir helfen würde.
+
+## Warum bietet der Marketplace eine ältere Version an?
+
+Standardmäßig lädt der Marketplace die neueste stabile Version. Für einen Vorabstand öffne dort ChatAssistant und wähle **⋮ → Neu herunterladen → Beta-Versionen anzeigen**. Wähle die Version und starte Home Assistant neu. Bei manueller Installation öffne das gewünschte Release und verwende dessen `chatassistant.zip`. [GitHub-Releases](https://github.com/nukleuz80/ha_chatassistant/releases)
 
 ## Kamera oder Mikrofon wird nicht erkannt / blockiert
 
 * **Ursache:** Moderne Browser blockieren Kamera- und Mikrofonzugriffe auf unverschlüsselten `http://`-Seiten.
 * **Lösung:** Rufe Home Assistant über **HTTPS** (z. B. Nabu Casa, Reverse Proxy, Tailscale Serve/Funnel) oder `http://localhost` auf. Ohne HTTPS schaltet ChatAssistant automatisch in den Zuhören-Modus (`recvonly`).
-* Prüfe unter **⚙️ Einstellungen → Mikrofon & Ton**, ob das gewünschte Gerät gewählt ist und der 4-Sekunden-Test funktioniert.
+* Prüfe unter **⚙️ Einstellungen → Anrufe & Ton → Mikrofon & Ton**, ob das gewünschte Gerät gewählt ist und der 4-Sekunden-Test funktioniert.
 
 ## Muss ich Ports im Router öffnen?
 
-* **Nein, niemals!**
-  * Lokale Gespräche signalisieren intern über das Home-Assistant-WebSocket.
-  * Der anonyme **Raum-Code** nutzt den Broker `0.peerjs.com` und STUN.
-  * **Freunde** nutzen HTTPS zwischen euren beiden externen HA-URLs.
-  * **Festnetz** läuft über `addon/telefon` und Home Assistant per WebSocket (`/api/chatassistant/phone/ws`).
+Lokale Anrufe brauchen keine Änderung am Router. Raum-Codes nutzen einen öffentlichen Broker. Für Freunde braucht ihr einen erreichbaren HTTPS-Weg zwischen den Haushalten, zum Beispiel Home Assistant Cloud oder einen passenden Tunnel. Die internen Ports der Telefon-App bleiben im lokalen Netz.
 
 ## Keine Bild-/Tonverbindung bei Freunden oder über Mobilfunk (CGNAT / Firewall)
 
@@ -27,7 +45,7 @@ Lösungen für häufige Fragen zu WebRTC, HTTPS, Freunden, Festnetz, Messengern,
 * **Telefonbuch-Fehler (`phonebook_error`):**
   * In der FRITZ!Box muss **TR-064** aktiv sein (*Heimnetz → Netzwerk → Netzwerkeinstellungen → Zugriff für Anwendungen zulassen*).
   * Der FRITZ!Box-Benutzer benötigt mindestens das Recht *Sprachnachrichten, Faxnachrichten, FRITZ!App Fon und Anrufliste* (oder *FRITZ!Box Einstellungen*).
-* **Unterwegs (außerhalb des Heimnetzes):** Die SIP-Registrierung steht, aber Audio benötigt im Mobilfunk noch ein TURN-Relay (als nächste Ausbaustufe geplant).
+* **Unterwegs:** Wenn das Telefon registriert ist, aber der Ton fehlt, prüfe die TURN-/ICE-Einstellungen und teste im Heim-WLAN, um das Verbindungsproblem einzugrenzen.
 
 ## Live-Untertitel erscheinen nicht oder Firefox streikt
 
@@ -54,5 +72,9 @@ Lösungen für häufige Fragen zu WebRTC, HTTPS, Freunden, Festnetz, Messengern,
 
 ## Alte Karten-Version nach einem Update im Browser
 
-* Oben im Kartenkopf steht direkt die aktuell geladene Version (z. B. `v2.34.0`). Falls dort eine ältere Version steht: Browser-Cache leeren bzw. die Companion-App neu laden.
+* Oben im Kartenkopf steht direkt die aktuell geladene Version. Falls dort eine ältere Version steht: Browser-Cache leeren bzw. die Companion-App neu laden.
 * Bei sehr alten Setups (≤ v2.8.0) bitte die veraltete manuelle Ressource `/local/chatassistant/chatassistant-card.js` entfernen.
+
+## Was gehört in einen Fehlerbericht?
+
+Nenne die ChatAssistant-Version aus dem Kartenkopf, Browser oder Companion-App und die Schritte, mit denen sich der Fehler wiederholen lässt. Wenn er weiterhin auftritt, nutze den [Diagnose-Download](Datenschutz-und-DSGVO#diagnose-herunterladen).

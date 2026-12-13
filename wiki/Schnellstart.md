@@ -10,7 +10,7 @@ Installiere ChatAssistant über den Marketplace (siehe [Installation & Einrichtu
 
 ## 2. Karte ins Dashboard einfügen
 
-Dashboard bearbeiten ➔ **Karte hinzufügen** ➔ nach *ChatAssistant* suchen, oder direkt als YAML:
+Wähle am Ende der Einrichtung die eigene Seite **ChatAssistant** in der Seitenleiste oder eine Dashboard-Ansicht. Wenn du die Karte später manuell einfügst, bearbeite das Dashboard, wähle **Karte hinzufügen** und suche nach **ChatAssistant**. Für ein YAML-Dashboard verwende:
 
 ```yaml
 type: custom:chatassistant-card
@@ -24,7 +24,7 @@ Für eine schmale Zeile auf dem Hauptdashboard nutze `layout: tile`, für ein Ki
 
 1. Öffne das Dashboard auf zwei Geräten (z. B. Wandtablet und Smartphone über HTTPS).
 2. Jedes Gerät vergibt automatisch einen Namen (z. B. `iPhone`, `Windows-PC`). Tippe oben rechts auf das **Stift-Symbol (`✏️`)** neben deinem Gerätenamen, um z. B. `Flur Tablet` zu setzen.
-3. Tippe auf **⚙️ Einstellungen → Mikrofon & Ton**:
+3. Tippe auf **⚙️ Einstellungen → Anrufe & Ton → Mikrofon & Ton**:
    * Wähle Mikrofon, Kamera und Lautsprecher aus.
    * Prüfe Pegel, Testton und die **4-Sekunden-Echoprobe**.
    * Wähle bei Bedarf deinen Klingelton für **Anrufe** und **Festnetz**.
@@ -59,9 +59,10 @@ Für eine schmale Zeile auf dem Hauptdashboard nutze `layout: tile`, für ein Ki
 
 | Ziel | Weg | Anleitung |
 | :--- | :--- | :--- |
-| **Freunde mit Home Assistant** | **Freunde → Hinzufügen → Einladungscode erstellen** (`CAF1.…` oder QR-Code) | [Freunde & Remote-Verbindungen](Freunde-und-Remote-Verbindungen#freunde-andere-home-assistants) |
-| **Freunde ohne Home Assistant** | Anonymen **Raum-Code** vereinbaren und per **📋 Einladung** teilen | [Freunde & Remote-Verbindungen](Freunde-und-Remote-Verbindungen#anonymer-raum-code--magic-invite) |
+| **Freunde mit Home Assistant** | **Freunde → Hinzufügen → Einladungscode erstellen** (`CAF2.…` oder QR-Code, jeweils mit separatem PIN) | [Freunde & Remote-Verbindungen](Freunde-und-Remote-Verbindungen#freunde-andere-home-assistants) |
+| **Verbindung per Raum-Code** | Anonymen **Raum-Code** vereinbaren und per **📋 Einladung** teilen | [Freunde & Remote-Verbindungen](Freunde-und-Remote-Verbindungen#anonymer-raum-code--magic-invite) |
 | **FRITZ!Box-Festnetz** | Add-on `addon/telefon` installieren und im Reiter **Telefon** loslegen | [Festnetz über die FRITZ!Box](Festnetz-ueber-die-FRITZBox) |
+| **Xplora-Uhr** | HA Xplora Watch verbinden und **Xplora** öffnen | [Xplora-Uhr](Xplora-Uhr) |
 | **Telegram / WhatsApp / Signal / Matrix / Discord** | Unter **Konfigurieren** pro Modul einschalten | [Messenger-Module](Messenger-Module) |
 
 ## Wie geht es weiter?

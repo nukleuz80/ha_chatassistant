@@ -175,6 +175,8 @@ actions:
       message: "Es klingelt an {{ trigger.event.data.profile_name }}."
 ```
 
+Die Anzeige kannst du mit [`chatassistant.test_doorbell`](Dienste-und-Ereignisse#chatassistanttest_doorbell) ausprobieren. Dieses Beispiel reagiert durch den Filter `action: ring` nur auf echtes Klingeln. Profil und Push richtest du nach der [Türklingel-Anleitung](Türklingel) ein.
+
 ## 1. Türklingel löst Rundruf aus
 
 Startet von der Türstation automatisch einen Video-Rundruf an alle Stationen im Haus, sobald der Klingeltaster gedrückt wird:
@@ -214,7 +216,9 @@ action:
 
 ## 3. Telegram-Türöffner (`/ca_door`) sicher freigeben
 
-Prüft beim Klick auf `[🔓 Haustür öffnen]` in Telegram die erlaubte `user_id` und öffnet danach das Schloss:
+Prüft beim Klick auf `[🔓 Haustür öffnen]` in Telegram die erlaubte `user_id` und öffnet danach das Schloss.
+
+Ersetze `TELEGRAM_USER_ID` durch die berechtigte Benutzer-ID und setze deine Schloss-Entität ein, bevor du die Automation aktivierst.
 
 ```yaml
 alias: "Haustür per Telegram-Button öffnen"
@@ -223,7 +227,7 @@ trigger:
     event_type: chatassistant_door_unlock_requested
 condition:
   - condition: template
-    value_template: "{{ trigger.event.data.user_id | int in [123456789] }}"
+    value_template: "{{ (trigger.event.data.user_id | string) == 'TELEGRAM_USER_ID' }}"
 action:
   - action: lock.unlock
     target:

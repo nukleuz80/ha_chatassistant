@@ -19,10 +19,10 @@ Diese Datenschutzrichtlinie beschreibt detailliert, welche personenbezogenen Dat
 
 ChatAssistant folgt den Prinzipien **Privacy by Design** und **Privacy by Default**:
 
-1. **Ende-zu-Ende-Verschlüsselung (P2P-Medien):** Audio- und Videoströme bei lokalen Anrufen, Hauskonferenzen, Freundes-Anrufen und Raum-Code-Verbindungen werden direkt zwischen den Endgeräten über **WebRTC (DTLS-SRTP)** verschlüsselt übertragen. Home Assistant dient ausschließlich der Signalisierung.
+1. **Ende-zu-Ende-Verschlüsselung (P2P-Medien):** Audio- und Videoströme bei lokalen Anrufen, Hauskonferenzen, Freundes-Anrufen und Raum-Code-Verbindungen werden direkt zwischen den Endgeräten über **WebRTC (DTLS-SRTP)** verschlüsselt übertragen. Wenn die direkte Verbindung scheitert, kann ein TURN-Relay die verschlüsselten Medien weiterleiten. Bei diesen Anrufen übernimmt Home Assistant die Signalisierung.
 2. **Ende-zu-Ende-verschlüsselter Kontakt- & 1:1-Chat:** Standalone- und 1:1-Intercom-Texte, Bilder, Videos und Sprachnotizen werden vor dem Transport im Browser mit P-256-ECDH und AES-GCM verschlüsselt. Jede Station behält ihren privaten Schlüssel im lokalen Browserspeicher; Home Assistant, gekoppelte Instanzen und der Raum-Broker leiten nur öffentliche Schlüssel, verschlüsselte Envelopes und Ciphertext-Medien weiter.
 3. **URL-Verschleierung & Log-Hygiene:**
-   * Externe Zugangs-URLs (**Nabu Casa** `*.ui.nabu.casa`, **Cloudflare Tunnel**, **Tailscale** `*.ts.net` / `100.64.0.0/10`, DuckDNS, eigene Domains) werden ausschließlich dort verwendet, wo sie für den Verbindungsaufbau technisch unerlässlich sind (ausgehende HTTPS-Signalisierung im Arbeitsspeicher).
+   * Externe Zugangs-URLs (**Nabu Casa** `*.ui.nabu.casa`, **Cloudflare Tunnel**, **Tailscale** `*.ts.net`, DuckDNS, eigene Domains) werden ausschließlich dort verwendet, wo sie für den Verbindungsaufbau technisch unerlässlich sind (ausgehende HTTPS-Signalisierung im Arbeitsspeicher).
    * In sämtlichen Protokollen/Logs (`_LOGGER`) sowie Fehler- und Exception-Meldungen werden URLs, Hostnamen, Tailnet-IPs, Einladungscodes und Authentifizierungsschlüssel automatisch durch nicht umkehrbare Kurz-Hashes maskiert (z. B. `[nabu_casa#a3f8c1]`, `[tailscale#7b2e04]`).
    * Gespeicherte Freundes-URLs werden im privaten Speicher (`.storage/chatassistant.friends`) verschlüsselt abgelegt (`enc:v1:…` via lokalem Schlüssel in `.storage/chatassistant.privacy_key`).
    * Freundes- und Stations-URLs werden **nicht** in Home-Assistant-Entitäten (`sensor.*`), nicht in der Recorder-Datenbank und nicht in der WebSocket-Liste für Dashboard-Karten ausgegeben.
@@ -65,7 +65,7 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
    * Bei Verwendung von `stun:stun.l.google.com:19302` (Google LLC, USA) oder `stun:stun.cloudflare.com:3478` (Cloudflare) erfolgt eine Anfrage an externe Server (Drittlandbezug USA, ggf. EU-US Data Privacy Framework).
    * Für maximale Datensparsamkeit empfiehlt sich der Betrieb eines eigenen **`coturn`**-Servers (mit zeitlich auf 12 Stunden begrenzten `use-auth-secret`-Zugangsdaten) und die Deaktivierung externer STUN-Server für lokale Gespräche.
 3. **Anonymer Raum-Code (`0.peerjs.com`):**
-   * Bei Nutzung des Raum-Codes werden Peer-IDs und Verbindungs-Metadaten (inkl. IP-Adresse) ausschließlich für den Signalisierungs-Handshake über den öffentlichen Broker `wss://0.peerjs.com/peerjs` ausgetauscht. Mediendaten fließen weiterhin direkt P2P.
+   * Bei Nutzung des Raum-Codes werden Peer-IDs und Verbindungs-Metadaten (inkl. IP-Adresse) ausschließlich für den Signalisierungs-Handshake über den öffentlichen Broker `wss://0.peerjs.com/peerjs` ausgetauscht. Medien bleiben mit WebRTC verschlüsselt und können über TURN weitergeleitet werden.
 4. **Spracherkennung (STT) & KI-Zusammenfassung:**
    * Bei Nutzung lokaler Engines (z. B. **Whisper**, **Ollama**) verlassen keine Sprach- oder Textdaten das Heimnetz.
    * Bei Auswahl Cloud-basierter Assistenten (z. B. Home Assistant Cloud STT, Google AI, OpenAI) werden Audio bzw. Transkripte an den jeweiligen Anbieter übermittelt.
@@ -75,6 +75,10 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
 6. **Messenger-Module & Türklingel-Bridges:**
    * Telegram (MTProto / `telegram_bot`), WhatsApp (lokales WAHA-Gateway zu WhatsApp-Servern), Signal (lokaler `signal-cli`-Container zu Signal-Servern), Matrix (konfigurierter Homeserver) und Discord (Discord Gateway/API).
 
+7. **Xplora-Uhr:** Die separate Xplora-Integration liefert Uhrendaten und übermittelt Nachrichten, Medien und synchronisierte Änderungen an Xplora.
+8. **Brainstorm-Vorschläge und Wochenrückblick:** Wenn du diese Funktionen einschaltest, erhält der gewählte Assistent Protokolltext und für Vorschläge den relevanten Kontext, etwa Namen und Kategorien. Bei einem Cloud-Assistenten gehen diese Daten an seinen Anbieter. Bestätigte Vorschläge werden an Brainstorm übergeben.
+9. **Messenger-Standorte:** Der gewählte Messenger erhält Koordinaten und bei einer Home-Assistant-Zone deren Namen. Beim Öffnen einer Standortkarte in einem neuen Tab erhält OpenStreetMap die Koordinaten.
+
 ---
 
 ## 5. Speicherorte, Speicherdauer & Löschung (Art. 5 Abs. 1 lit. e, Art. 17 DSGVO)
@@ -83,12 +87,16 @@ Abhängig von der Konfiguration können folgende externe Dienste eingebunden sei
 | :--- | :--- | :--- | :--- |
 | **Freunde & Einladungen** | `.storage/chatassistant.friends` + `.storage/chatassistant.privacy_key` | Max. 100 Freunde; URLs verschlüsselt (`enc:v1:…`); Einladungen 24 h TTL | Persönliche Freunde nur für Besitzer; gemeinsame für Haushalt (ohne URL/Secret) |
 | **Besucher-Schnappschüsse** | `/config/chatassistant/snapshots/` | Max. 50 Dateien; nicht öffentlich in `/www/`, Abruf nur angemeldet | Haushaltsbenutzer (Löschung per WS/Admin) |
-| **Gesprächsprotokolle** | `/config/chatassistant/transcripts/` + `.storage/chatassistant.transcript_index` | Max. 200 Dateien | Nur beteiligte Stationen / Admins |
+| **Gesprächsprotokolle** | `/config/chatassistant/transcripts/` + `.storage/chatassistant.call_transcripts` | Max. 200 Dateien, standardmäßig 30 Tage. Der Index kann Brainstorm-Vorschläge enthalten. | Beteiligte Benutzer bzw. Stationen und Administratoren |
 | **Sprachnachrichten-Abschriften** | `.storage/chatassistant.transcripts` | Max. 3.000 Einträge (Cache) | Nur Admins (Messenger-Reiter) |
-| **Verschlüsselte Chatmedien** | `/config/chatassistant/call_media/` | Nur Ciphertext; automatische Löschung nach **24 Stunden** | Nur angemeldete Benutzer mit unerratbarer ID; Klartext erst nach Browser-Entschlüsselung |
-| **Direkt-Chat-Verlauf (optional)** | `.storage/chatassistant.direct_chats` | Max. 200 Nachrichten pro Thread; geschützt via `privacy_key` (oder reiner Browser-E2EE-Ciphertext nach beidseitigem Einverständnis) | Nur eigener HA-Benutzer; pro Thread oder in den Datenschutz-Optionen löschbar |
-| **Anrufbuch** | `.storage/chatassistant.call_log` | Max. 10.000 Einträge; konfigurierbare Aufbewahrungsfrist | Konfigurierbar (`own` / `all`); Löschung durch Admin |
+| **Chatmedien** | `/config/chatassistant/call_media/` | Direktchat-Medien als Ciphertext. Automatische Löschung nach **24 Stunden** | Nur angemeldete Benutzer mit unerratbarer ID; bei verschlüsselten Medien Entschlüsselung im Browser |
+| **Direktchat-Verlauf (abschaltbar)** | `.storage/chatassistant.direct_chats` | Max. 200 Nachrichten pro Thread; geschützt via `privacy_key` (oder reiner Browser-E2EE-Ciphertext nach beidseitigem Einverständnis) | Nur eigener HA-Benutzer; pro Thread oder in den Datenschutz-Optionen löschbar |
+| **Anrufbuch** | `.storage/chatassistant.call_log` | Max. 10.000 Einträge; konfigurierbare Aufbewahrungsfrist (Standard 90 Tage) | Konfigurierbar (`own` / `all`); Löschung durch Admin |
 | **Messenger-Verlauf / Sessions** | `.storage/chatassistant.telegram_session`, `.matrix_session`, `.discord_session`, `.signal_history`, `.scheduled` | Signal-Cache max. 500 Nachrichten / 300 Chats | Ausschließlich Home-Assistant-Administratoren |
+| **Wochenrückblick** | `.storage/chatassistant.weekly_review` | Letzter Rückblick mit Zusammenfassung und offenen Punkten | Administratoren |
+| **Optionales Messenger-Archiv** | `.storage/chatassistant_archive.sqlite3` | Ab Werk aus. Speicherdauer einstellbar. Archiv kann geleert werden. | Administratoren |
+| **Messenger-Sternmarkierungen** | `.storage/chatassistant.starred` | Backend-Funktion, bis zu 2.000 Einträge je Benutzer mit Textvorschauen | Zugeordneter Home-Assistant-Benutzer |
+| **Messenger-Entwürfe** | Browser-Speicher je Home-Assistant-Benutzer | Text je Chat. Nach 30 Tagen ausgeblendet und beim nächsten Speichern bereinigt. | Aktueller Browser |
 | **Lautlos-Status** | `.storage/chatassistant.quiet` | Stationen ohne Aktivität > 30 Tage werden vergessen | Haushalt |
 | **Browser-Speicher (Karte)** | `window.localStorage` (`chatassistant_*`) | Gerätename, lokale ID, privater P-256-Chatschlüssel, Audio-Gerätewahl, lokaler Fallback-Verlauf | Nur jeweiliges Endgerät; der private Schlüssel wird nie hochgeladen |
 

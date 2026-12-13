@@ -6,18 +6,20 @@ Alle Wege zur Installation von ChatAssistant sowie der optionalen lokalen Add-on
 
 | Komponente | Voraussetzung | Hinweis |
 | :--- | :--- | :--- |
-| **Home Assistant** | Core `2026.11.0` oder neuer | Getestet mit aktuellem Marketplace (HACS) |
+| **Home Assistant** | Core `2026.11.0` oder neuer | Getestet mit aktuellem Marketplace |
 | **HTTPS / localhost** | Zwingend für Mikrofon & Kamera | Browser blockieren WebRTC-Medienzugriffe auf reinem `http://` (ohne HTTPS funktioniert nur der Zuhören-Modus `recvonly`) |
 | **ffmpeg** *(optional)* | Standardmäßig in HA OS enthalten | Nötig für Sprachnachrichten in den Messenger-Modulen |
 | **Alexa Media Player** *(optional)* | Für Echo-Durchsagen | Siehe [Anrufbuch, Statistik & Push](Anrufbuch-Statistik-und-Push) |
 
-## 1. Installation über den Marketplace / HACS (empfohlen)
+## 1. Installation über den Marketplace (empfohlen)
 
 [![ChatAssistant im Marketplace öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 
 1. Klicke auf das Badge oben oder öffne in Home Assistant **Marketplace → ⋮ (oben rechts) → Benutzerdefinierte Repositories**.
 2. Trage `https://github.com/nukleuz80/ha_chatassistant` als Typ **Integration** ein.
 3. Suche nach **ChatAssistant**, klicke auf **Herunterladen** (`chatassistant.zip` wird automatisch geladen) und starte Home Assistant neu.
+
+**Updates.** Der Marketplace bietet standardmäßig stabile Versionen an. Für eine Vorabversion wähle **⋮ → Neu herunterladen → Beta-Versionen anzeigen**, wähle das Release und starte Home Assistant neu. Updates enthalten frühere Änderungen. Siehe [FAQ](Fehlerbehebung-und-FAQ#warum-bietet-der-marketplace-eine-ältere-version-an).
 
 ## 2. Manuelle Installation
 
@@ -44,7 +46,7 @@ Seit **v2.8.1** liefert die Integration die Lovelace-Karte selbst unter `/chatas
 
 Falls du früher eine manuelle Ressource angelegt hast:
 1. Entferne die Dashboard-Ressource bzw. den `extra_module_url`-Eintrag `/local/chatassistant/chatassistant-card.js`.
-2. Lösche den Ordner `/config/www/chatassistant/` (falls dort noch ältere Schnappschüsse unter `history/` liegen, verschiebt ChatAssistant sie beim Start automatisch nach `/config/chatassistant/snapshots/`).
+2. Starte zuerst mit der aktuellen Integration. Sie verschiebt ältere Schnappschüsse aus `/config/www/chatassistant/history/` nach `/config/chatassistant/snapshots/`. Prüfe, ob die Bilder angekommen sind, bevor du den alten Ordner entfernst.
 
 ## 5. Optionale Apps über das App-Repository installieren
 
@@ -70,7 +72,7 @@ Die Integration erreicht die Apps über Adresse und Port. Sie können deshalb au
 2. **Telefon:** `telefon/options.example.json` nach `telefon/options.json` kopieren und ausfüllen. Die Felder entsprechen den App-Optionen, `listen_lan` muss `true` sein. Dann `docker compose up -d telefon`. Der Container läuft im Host-Netz und braucht die freien Ports `5038` (AMI), `8188` (WebSocket), `5070/udp` (SIP) und `10000–10200/udp` (Sprache).
 3. **Signal:** `docker compose up -d signal`. Port `8080` hat keinen Passwortschutz und darf nur im Heimnetz erreichbar sein.
 4. **WhatsApp:** `.env.example` nach `.env` kopieren, `WAHA_API_KEY` setzen (mindestens 16 Zeichen), dann `docker compose up -d waha`. Port `3000`.
-5. In den ChatAssistant-Optionen statt `127.0.0.1` bzw. der App-Adresse die **IP dieses Rechners** eintragen: Festnetz (Adresse + Geheimnis), Signal-URL `http://<IP>:8080`, WAHA-URL `http://<IP>:3000`.
+5. In den ChatAssistant-Optionen statt der voreingestellten lokalen Adresse bzw. der App-Adresse die **IP dieses Rechners** eintragen: Festnetz (Adresse + Geheimnis), Signal-URL `http://APP-HOST:8080`, WAHA-URL `http://APP-HOST:3000`.
 
 Updates: `docker compose pull && docker compose up -d`; das Telefon baut mit `docker compose build --pull telefon` neu. Auf ARM-Rechnern (Raspberry Pi) beim Telefon `TELEFON_BASE=ghcr.io/home-assistant/aarch64-base:3.22` setzen und bei WAHA das Image `devlikeapro/waha:gows-arm` nehmen.
 

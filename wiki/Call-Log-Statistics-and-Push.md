@@ -4,13 +4,9 @@ Household call log, statistics tab, optional messenger counter, mobile push noti
 
 ## 1. Call Log & "Statistik" Tab (since v2.22.0)
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/ha_statistik.png" alt="Statistics Tab in Home Assistant" width="760">
-</div>
-
 * **Stored centrally in Home Assistant:** Every call (intercom, ring-all, house conference, friends, room code, landline) is logged with participants, ring/talk duration, and status (answered, missed, declined) in `.storage/chatassistant.call_log` (max **10,000 records**).
 * **Consistent across all devices:** The **Anrufe** tab stays identical across every tablet, phone, and browser; existing browser histories are migrated once automatically.
-* **Retention & visibility:** Configure under *Configure → Call log & statistics* (default retention: **365 days**, `0` = keep forever; visibility: *Own calls only* or *All household calls* — administrators always see everything with an *Me / Household* toggle).
+* **Retention & visibility:** Configure under *Configure → Call log & statistics* (default retention: **90 days**, `0` = keep forever; visibility: *Own calls only* or *All household calls* — administrators always see everything with an *Me / Household* toggle).
 * **Statistik tab:** Talk time vs. previous period, call counts, missed calls, answer rate, top contacts ranking (with call button), daily/monthly charts, weekday × hour heatmap, call types, devices, records, and "not talked for a while" (> 14 days). Can be hidden per device in **⚙️ Settings**.
 
 ## 2. Messenger Counter & Statistics Sensors (since v2.23.0)
@@ -46,3 +42,9 @@ Under *Configure → 📢 Echo announcements & user names* (requires **Alexa Med
 * Pick one or more Echo `media_player` entities.
 * Customize templates separately for **calls** and **house conferences** using `{anrufer}`, `{ziel}`, and `{art}` (*„Anruf“* or *„Videoanruf“*).
 * **Quiet hours:** Optional time window (may cross midnight, e.g., `22:00` to `07:00`) during which no Echo announcements play.
+
+## Troubleshoot
+
+- **Call or statistic missing.** Check that the call log is enabled, that the call is still within retention and that your visibility settings include it. Message counters start when enabled.
+- **No push or Echo announcement.** Check the target devices and selected events. Check the station's Quiet and Do Not Disturb modes and the configured announcement quiet hours. Send a test notification from Home Assistant if you need to verify the notification target.
+- **Set presence separately.** The card can set presence per station and administrators can set it for the hub. See [presence selector](Entities-and-Storage#presence-selector) and [`chatassistant.set_presence`](Services-and-Events#chatassistantset_presence).

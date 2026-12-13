@@ -73,6 +73,10 @@ cards:
 * **Messenger Tabs:** Dedicated tabs for each active module (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, **Discord**), visible to administrators only (and hidable per card via `show_chats: false`).
 * **⚙️ Settings:** Station name, Do Not Disturb, Quiet mode, Microphone & sound (device choice, DSP, loopback test, ringtones), [Doorbell on all HA pages](Doorbell), test transcription, Room-Code, Remote, and *Your addresses*.
 
+* **Cameras:** A dedicated tab for each configured camera or doorbell. See [camera tabs](Doorbell#camera-tabs).
+* **Xplora:** Chat and other views for each shared watch. See [Xplora watch](Xplora-Watch).
+* **Automations:** For administrators, with links to the Home Assistant editor. See [automation examples](Automations-and-Examples).
+
 ## Language, keyboard and contrast
 
 * **Language:** The card follows the language of your Home Assistant profile. German stays German, all other languages get English; date, time and call duration follow.
@@ -88,7 +92,7 @@ cards:
 
 * Without `station_name`, the card automatically chooses a device name (`iPhone`, `iPad`, `Windows-PC`, `Android-Tablet`, …) and adds a suffix on ties (`iPhone 2`).
 * Tapping **✏️** in the top right changes the name **for that device only** and overrides `station_name`.
-* When **Show user names next to device names** is enabled under *Configure → Echo announcements & user names*, the signed-in Home Assistant user appears in parentheses, e.g., `Windows-PC (Alex)`.
+* When **Show user names next to device names** is enabled under *Configure → Echo announcements & user names*, the signed-in Home Assistant user appears in parentheses, e.g., `Windows-PC (Demo)`.
 
 ## Clean Call Bar (`⋯`) & Mute Detection
 
@@ -106,6 +110,16 @@ Tapping **`⋯`** opens a persistent second row above it:
 * **Snapshot (`📸`):** Capture a manual visitor snapshot.
 * **Invite friend (`👤+`):** Invite a Home Assistant friend as a guest into an active house conference.
 
+### Share your screen
+
+During a video call or house conference, open **⋯ → Share screen**. Choose a screen, window or tab in the browser picker. The shared picture replaces your camera feed. Your microphone keeps its current setting. Stop sharing with the same button or the browser control. Your camera feed returns if it was on.
+
+You need HTTPS, a supported desktop browser and an active video connection. Phones and tablets can view a shared screen. The card hides the control in voice-only calls. System and tab audio stay on your device. If the button is missing, check the call type, connection and browser first.
+
+### Live face effects
+
+During a video call or house conference, open **⋯ → Effects** to add a mask, hat or glasses to your camera feed. The effects run locally in your browser.
+
 ### Mute & `M` Key
 
 * On a desktop browser, pressing **M** toggles mute during a call (ignored while typing in chat).
@@ -114,11 +128,7 @@ Tapping **`⋯`** opens a persistent second row above it:
 
 ## Device Selection, Audio DSP & Ringtones
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/ha_settings_audio.png" alt="Microphone, Camera, Speaker and Ringtones in Home Assistant" width="420">
-</div>
-
-Under **⚙️ Settings → Microphone & sound**:
+Under **⚙️ Settings → Calls & sound → Microphone & sound**:
 
 * **Device choice (per device/browser):** Pick default microphone, camera, and speaker with live preview, level meter, and test tone. *(Note: speaker output selection works in Chrome, Edge, and Firefox; iOS/macOS Safari manages audio output at the OS level.)*
 * **Audio DSP:** Acoustic Echo Cancellation (**AEC**), Noise Suppression (**NS**), Auto Gain Control (**AGC**), and a **4-second loopback test**.
@@ -128,10 +138,12 @@ Under **⚙️ Settings → Microphone & sound**:
 
 ## Do Not Disturb, Quiet Mode & Your Addresses
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/ha_settings.png" alt="ChatAssistant Card Settings in Home Assistant" width="760">
-</div>
-
 * **Quiet mode (⚙️ → Quiet):** Calls still appear on screen without ringtone, Echo announcement, or push sound (`1h`, `8h`, `until 7 am`, `until turned off`). See [Call Log, Statistics & Push](Call-Log-Statistics-and-Push).
 * **Do Not Disturb (DND):** Declines calls and skips the station during ring-all — also supports timed durations (`1h`, `8h`, `until 7 am`, `until turned off`).
 * **Your addresses (⚙️):** Lists all detected Home Assistant URLs with one-tap copy (Nabu Casa, Tailscale MagicDNS/100.x/serve/funnel, Cloudflare Tunnel, DuckDNS, HA network URLs, plus custom entries from *Configure → 🌐 Remote connection & room code*). Visible to your own Home Assistant users only.
+
+## Troubleshoot
+
+- **Card missing.** Check the location selected under **Configure → Show the card**. If you use YAML, check the card type and the dashboard view. See [installation and setup](Installation-and-Setup).
+- **Tab missing.** Check whether that feature is enabled and whether your Home Assistant user has access. Camera tabs and statistics can be hidden on individual devices.
+- **Call controls missing.** Check the browser's microphone and camera permissions. See [troubleshooting](Troubleshooting-and-FAQ).

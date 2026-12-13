@@ -1,6 +1,6 @@
 🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Dienste-und-Ereignisse)
 
-Reference for all six Home Assistant service actions (`chatassistant.*`) and all four native bus events.
+Reference for the ten Home Assistant actions (`chatassistant.*`) and their bus events.
 
 ## Services (`chatassistant.*`)
 
@@ -130,7 +130,7 @@ Transcribes an audio file or a messenger voice message via Home Assistant STT an
 | Field | Required | Description |
 | :--- | :--- | :--- |
 | `file` | *(either `file` or `message_id`)* | Path to recording (max 20 MB; allowed in `/media`, `/config/www`, and `allowlist_external_dirs`) |
-| `module` | *(with `message_id`)* | `telegram`, `whatsapp`, `signal`, `matrix`, or `discord` |
+| `module` | *(with `message_id`)* | `telegram`, `whatsapp`, `signal`, `matrix`, or `discord` via YAML |
 | `chat_id` | *(with `message_id`)* | Messenger chat ID |
 | `message_id` | *(either `file` or `message_id`)* | Voice message ID |
 | `language` | No | Language code like `en-US` (empty = default from settings) |
@@ -165,6 +165,26 @@ data:
 
 ---
 
+### `chatassistant.test_doorbell`
+
+Administrators can simulate a ring on an enabled doorbell profile. Omit `profile_id` to use the first enabled profile. `push` defaults to `true`. Set it to `false` to test the display without sending mobile notifications. The optional response includes `profile`, `stations` and per-target results in `push`. Filter automations on `action: ring` to skip test rings.
+
+```yaml
+action: chatassistant.test_doorbell
+data:
+  push: false
+response_variable: doorbell_test
+```
+
+### `chatassistant.weekly_review`
+
+Administrators can run the enabled [weekly review](Transcription-Transcripts-and-AI#weekly-review) on demand. The action has no input fields and requires a response variable. The result has `period_start`, `period_end`, `transcript_count`, `summary` and `open_points`. Each open point has `text`, `in_brainstorm` and `brainstorm_category`.
+
+```yaml
+action: chatassistant.weekly_review
+response_variable: review
+```
+
 ## Native Bus Events
 
 ### `chatassistant_call_event`
@@ -173,12 +193,12 @@ Fired on intercom call lifecycle events and saved transcripts:
 
 | `action` | Typical Fields | Meaning |
 | :--- | :--- | :--- |
-| `incoming_call` | `caller_id`, `caller_name`, `callee_id`, `call_mode` | Incoming 1:1 or remote call |
+| `incoming_call` | `caller_id`, `caller_name`, `call_mode`, optional `callee_id`, `callee_name`, `is_remote` | Incoming 1:1 or remote call |
 | `broadcast_incoming_call` | `caller_id`, `caller_name`, `call_mode` | Incoming ring-all broadcast call |
 | `call_connected` | `caller_id`, `callee_id`, `call_mode` | Call accepted |
 | `call_rejected` | `caller_id`, `callee_id`, `reason` | Call rejected (e.g., `busy`, `dnd`, `declined`) |
 | `call_ended` | `station_id`, `peer_id`, `reason` | Call ended |
-| `transcript_saved` | `filename`, `stations`, `lines` | Call transcript saved to disk |
+| `transcript_saved` | `lines` | Call transcript saved to disk |
 
 ### `chatassistant_phone_event`
 
@@ -186,12 +206,14 @@ Fired since **v2.32.0** for FRITZ!Box landline calls:
 
 | Field | Values / Example |
 | :--- | :--- |
-| `action` | `incoming`, `outgoing`, `answered`, `ended` |
+| `action` | `incoming`, `outgoing`, `answered`, `ended`, `hold`, `unhold`, `transferred`, `transferred_in`, `fritz_unreachable`, `fritz_recovered` |
 | `direction` | `in` or `out` |
 | `number` | Phone number |
 | `name` | Contact name (from FRITZ!Box phone book or caller ID) |
 | `station_id` | Participating station |
 | `status` *(on `ended`)* | `answered`, `missed`, `declined`, `no_answer` |
+
+Call events can include `line` and `line_label`. Transfer events include source and target stations. Line health events can include `reason` and, with multiple lines, `line`.
 
 > [!NOTE]
 > The Home Assistant recorder stores events including phone numbers in the database. Exclude `chatassistant_phone_event` in `recorder:` if you do not want numbers recorded.
@@ -203,19 +225,16 @@ Fired when someone taps `[🔓 Open door]` (`/ca_door`) in Telegram *(only activ
 
 ### `chatassistant_doorbell_event`
 
-Fired once after a configured ChatAssistant doorbell profile accepts a ring:
-
-* `action`: `ring`
-* `profile_id`: stable profile ID, suitable for filtering one doorbell
-* `profile_name`: friendly profile name
-* `adapter`: `generic` or provider adapter such as `eufy`
-* `ring_entity`: the configured `binary_sensor.*` or `event.*`
-* `camera_entity`: the universal Home Assistant camera used by the profile
+- `action: ring` for a real ring, `test_ring` for a simulated ring. Fields include `profile_id`, `profile_name`, `adapter`, `ring_entity`, `camera_entity`, `stations` and `push_targets`.
+- `action: push` reports a send attempt for a target. Fields include `profile_id`, `profile_name`, `target`, `result`, `error` and `test`. A successful handoff means Home Assistant accepted the request.
 
 ### `chatassistant_ai_summary_ready`
 
-Fired when a new AI summary is generated:
-* Fields: `summary`, `caller`, `timestamp` *(The full transcript is intentionally omitted so it is not stored by the recorder; read the unrecorded `transcript` attribute on the summary sensor instead.)*
+Fires when an AI summary is ready. The event has `caller` and `timestamp`. The [summary sensor](Entities-and-Storage#sensors) can show the summary and transcript, subject to your privacy settings.
+
+### `chatassistant_xplora_message`
+
+Fires when a new incoming watch message is detected. Fields are `device_id`, `direction` (`incoming`), `media_type` and `timestamp_ms`. Use the metadata to trigger an automation. See [Xplora examples](Automations-and-Examples#xplora-triggers).
 
 ### `chatassistant_incoming_message` (incoming)
 

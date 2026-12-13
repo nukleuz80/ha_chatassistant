@@ -24,7 +24,7 @@ Under **Settings → Devices & services → ChatAssistant → Configure → 🔔
 * Concurrent rings remain separate and show as profile tabs; unlock actions stay
   attached to the selected doorbell.
 * Optionally, an already configured station can enable **ChatAssistant →
-  Settings → This device → Doorbell on all HA pages**. The same ChatAssistant
+  Settings → Calls & sound → Doorbell on all HA pages**. The same ChatAssistant
   runtime then starts after a direct reload on `/history`, `/energy`, settings
   or any other Home Assistant page and displays the full-screen overlay.
 * This is deliberately per device and off by default. Other signed-in HA users
@@ -35,6 +35,16 @@ Under **Settings → Devices & services → ChatAssistant → Configure → 🔔
   [Push to phone](#push-to-phones-companion-app) in the profile for that case.
 * No additional recording: poster and video stay on the Home Assistant/go2rtc
   path.
+
+## Camera tabs
+
+1. As an administrator, go to **Settings → Devices & services → ChatAssistant → Configure → Cameras**. Add a `camera.*` entity and give the tab a name. If you have go2rtc, you can enter its stream name. Use the same menu to edit or remove a camera.
+2. Open the camera icon in the card. Doorbell profiles with a camera also appear here. A doorbell tab shows recent rings and push delivery status. Where configured, the door control asks before running the unlock script.
+3. Use **Live**, the sound control or full screen in the player. The camera view pauses after two minutes or when you leave it. Use the play button to reopen the live view.
+4. To hide a tab on one device, go to **Settings → Device → Cameras** in the card and choose **Hide** next to the camera.
+
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_camera_desktop.png" alt="Doorbell camera tab and recent rings on desktop" width="640">
+<img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_camera_mobile.png" alt="Doorbell camera and its controls on a phone" width="300">
 
 ## Push to phones (Companion app)
 
@@ -62,3 +72,9 @@ Separate from the messenger tabs, *Configure → 🌐 Remote connection & room c
   * `[🚫 Dismiss]` → Cancels the call
   * Text replies in Telegram appear live in active call chats with a blue `✈️ Telegram` badge.
 * **WhatsApp & Signal Bridges (`notify.whatsapp` / `notify.signal`):** Send visitor snapshots and notifications to configured recipients.
+
+## Troubleshoot
+
+If the view stays on a still image, try **Live** and check the same camera in Home Assistant. If you entered a go2rtc stream name, check the name and that the stream plays in go2rtc. The card can fall back to the Home Assistant camera.
+
+If a ring does not appear, test an enabled profile with [`chatassistant.test_doorbell`](Services-and-Events#chatassistanttest_doorbell). If the test opens the overlay, check the profile’s trigger entity and conditions.

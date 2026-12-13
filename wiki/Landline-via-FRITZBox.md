@@ -31,7 +31,7 @@ Since **v2.32.0**, your ChatAssistant card doubles as a landline phone on your F
 1. Add the ChatAssistant add-on repository in Home Assistant ([one-click link](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnukleuz80%2Fha_chatassistant) or **Settings → Apps → App store → ⋮ → Repositories** → `https://github.com/nukleuz80/ha_chatassistant`).
 2. Install **Telefon (ChatAssistant)** from the store (or copy `addon/telefon` locally if desired).
 3. Configure the **add-on options**:
-   * `fritzbox_host`: **recommended to use the IP address directly** (e.g., `192.168.178.1`) instead of `fritz.box`, as Home Assistant containers often cannot resolve `fritz.box` via DNS. (If the FRITZ!Box stops responding, the Telefon tab and binary sensor flag it immediately.)
+   * `fritzbox_host`: **recommended to use the IP address directly** instead of `fritz.box`, as Home Assistant containers often cannot resolve `fritz.box` via DNS. (If the FRITZ!Box stops responding, the Telefon tab and binary sensor flag it immediately.)
    * `sip_username` / `sip_password`: credentials from step 1
    * `secret`: a random string of **at least 16 characters** (no spaces or quotes)
    * `listen_lan`: `false` by default (only enable if ChatAssistant runs on a separate machine)
@@ -42,14 +42,14 @@ Since **v2.32.0**, your ChatAssistant card doubles as a landline phone on your F
 
 1. Go to **Settings → Devices & services → ChatAssistant → Configure → ☎️ Landline**.
 2. Toggle **Use landline** on.
-3. Enter `127.0.0.1` as **App address** (or the LAN IP if remote) and the exact same **secret**. Default ports: AMI `5038`, WebSocket `8188`.
+3. Keep the prefilled local **App address** when the app is on the same host, or enter its address on your home network and the exact same **secret**. Default ports: AMI `5038`, WebSocket `8188`.
 4. Saving immediately verifies connectivity to the add-on.
 
 ### 4. Connect the FRITZ!Box Phone Book (optional, since v2.33.0)
 
 In the same configuration step under **Phone book from**:
 * **Recommended:** Pick your existing **FRITZ!Box Tools** integration entry — no extra credentials needed.
-* **Or `✏️` (custom login):** Enter `FRITZ!Box address` (`192.168.178.1`), `FRITZ!Box user`, and `FRITZ!Box password`.
+* **Or `✏️` (custom login):** Enter `FRITZ!Box address`, `FRITZ!Box user`, and `FRITZ!Box password`.
   * Required FRITZ!Box permission: *FRITZ!Box settings* or *Voice messages, faxes, FRITZ!App Fon and call list*.
   * Allow TR-064 on the FRITZ!Box (*Home Network → Network → Network Settings → Allow access for applications*).
 * Contacts sync every **6 hours** and are cached in `.storage/chatassistant.phonebook`, so names persist across restarts even if the FRITZ!Box is temporarily unreachable.
@@ -58,15 +58,13 @@ In the same configuration step under **Phone book from**:
 
 ## Everyday Usage
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/ha_telefon.png" alt="FRITZ!Box Landline Tab in Home Assistant" width="760">
-</div>
-
 * **Incoming calls:** All open cards ring with caller name and number. *Do Not Disturb* declines; *Quiet mode* rings silently. Mobile push notifications (*Open* / *Decline*), Echo announcements, and call log entries trigger automatically. Unanswered calls emit a *Missed call* push with **Call back**.
 * **Outgoing calls ("Telefon" tab):** Dial pad, instant search by name or digits in the phone book (Enter / *Call* dials the top match), recent landline history for one-tap redial, plus the **`*43` echo test** to test audio without involving the FRITZ!Box.
 * **During a call:** Mute, **DTMF keypad** for tone dialing (IVR menus), hang up, and optionally **Protocol**. Landline transcription stores only text labelled `Ich`/`Gegenstelle`; the required prompt asks whether the other party was informed and consented. No call audio is stored.
 * **Dedicated ringtone (v2.34.0):** Under **⚙️ Settings → Microphone & sound**, pick a separate ringtone for **Landline** (including custom uploaded audio files).
 * **Auto-reconnect (v2.33.1):** Returning the Companion app from background automatically refreshes credentials.
+- **Hold or transfer a call.** Use **Hold** to pause the call or **Transfer** to send it to another available local station. The target station must have access to the phone app.
+- **Two lines.** Configure an optional second SIP provider with the `sip2_*` app options. The **Line** control in the phone tab lets you choose which line to dial from.
 
 ## Sensors & Automations
 
@@ -75,4 +73,8 @@ In the same configuration step under **Phone book from**:
 
 ## Security & Ports
 
-The add-on uses `host_network: true`, but binds SIP (`5070/UDP`), WebSocket (`8188`), AMI (`5038`), and RTP (`10000–10200`) to `127.0.0.1` while `listen_lan` is `false`. Never expose these ports to the internet. Cards only receive ephemeral credentials derived from `secret`; the secret itself never leaves Home Assistant.
+The add-on uses `host_network: true`, but binds SIP (`5070/UDP`), WebSocket (`8188`), AMI (`5038`), and RTP (`10000–10200`) to the loopback interface while `listen_lan` is `false`. Never expose these ports to the internet. Cards only receive ephemeral credentials derived from `secret`; the secret itself never leaves Home Assistant.
+
+## Troubleshoot
+
+If **Phone** stays on **Connecting**, check the app status, address, ports and shared secret. If the app connects but a line fails to register, check its provider settings and credentials. If calls connect but have no audio from outside your home network, check TURN in the [troubleshooting guide](Troubleshooting-and-FAQ).

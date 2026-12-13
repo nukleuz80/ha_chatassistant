@@ -48,9 +48,9 @@ A floating toast confirms the unlock (`🔓 Door unlocked! ✓`). One-tap quick 
 
 ## Visitor Snapshots & GDPR Archive
 
-* **Automatic & manual:** A snapshot is saved automatically when a video call is answered, plus you can tap **`⋯ → 📸`** anytime during a call.
+* **Snapshots.** Use **`⋯ → 📸`** during a video call. If you also want a snapshot when you answer a video call, turn on automatic snapshots under **Configure → Privacy & data retention**. The option is off by default.
 * **Protected storage:** Files live in `/config/chatassistant/snapshots/` (never exposed under `/config/www/`) and are served only to signed-in Home Assistant users via `/api/chatassistant/snapshot/<filename>`.
-* **Auto-pruning:** Keeps at most **50 snapshots** (max 5 MB per image); older files are deleted automatically.
+* **Auto-pruning:** Keeps at most **50 snapshots** (max 5 MB per image); files older than 14 days are removed by default. Change the retention period in the privacy options.
 * **Lightbox in "Anrufe":** Tap any thumbnail for full-screen zoom, download (`⬇️`), or instant deletion (`🗑️`).
 
 ## In-Call Chat Media (since v2.12.0)
@@ -77,3 +77,15 @@ If the connection drops because the phone leaves or rejoins Wi-Fi, the card nego
 * Meanwhile "Reconnecting …" is shown. The call only ends after 30 seconds without success.
 * Calls inside the home start without STUN/TURN; when reconnecting the card adds the configured servers (not in the "local only" privacy mode).
 * Friends and remote homes need v2.59.0 or later as well.
+
+## Direct chat and message actions
+
+Use the chat button next to a reachable station, friend or room partner to open a direct chat. Long-press or right-click a message to open its menu. Depending on the message, you can react, quote it in a reply, copy it, save it or forward it to another contact. You can edit your own text messages for up to 15 minutes and delete your own messages for everyone for up to 24 hours. Forwarding encrypts the message again for the selected contact. Expired attachments can no longer be sent.
+
+Configure direct-chat history and the request for strict encrypted storage under **Privacy & data retention**. See [settings](Settings) and the [dashboard card guide](Dashboard-Card-and-Usage).
+
+Use **Pin** to keep one message at the top of the chat. Depending on your integrations, the menu can also read a text message aloud on an Echo, save it to Brainstorm or a Home Assistant to-do list, or ask your AI assistant to suggest a reply, translate or summarize. Selecting one of these actions sends the selected text to Home Assistant and, if the action uses an external service, to that provider.
+
+## Troubleshoot
+
+If another station is missing, open the card on that device and check its connection. If it is visible but does not ring, check its presence and Do Not Disturb settings. If the call connects without camera or microphone, test the media permissions and chosen devices. See [troubleshooting](Troubleshooting-and-FAQ).
