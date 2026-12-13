@@ -262,6 +262,7 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | D17 | **P1 – Release** | KW53 | **Release candidate** | Tag RC, watch a week on live HA | 🔵 Watching until 12/14 (`v2.62.0`) |
 | D18 | **P1 – Marketing** | KW53 | **Marketing kit** | Short text, feature list, “local not cloud”, channels (forum, Reddit, simon42, YouTube) | ✅ Done (`docs/marketing.md`, copy page `/local/chatassistant_marketing/`) |
 | D19 | **P2 – Plan** | KW53 | **Year review & January plan** | Carry open items into the January plan | 🟡 Planned |
+| D20 | **P1 – Test** | KW51 | **CI green again** | Hassfest (after_dependencies, HTML in strings) and 7 failing HA tests on main; agent2 #114 | 🔵 Assigned (12/13) |
 | R1 | **P1 – Research** | KW51 | **Research WhatsApp** | Feature list from blog/help 2024–2026: we can / gateway can / impossible | 🟡 Planned |
 | R2 | **P1 – Research** | KW51 | **Research WAHA engines** | WEBJS/NOWEB/GOWS vs. the list; engine recommendation | 🟡 Planned |
 | R3 | **P1 – Research** | KW51 | **Research Telegram/Signal/Discord/Matrix** | One column each in docs/MESSENGER_FEATURES.md | 🟡 Planned |
@@ -283,13 +284,13 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | F5 | **P1 – Messenger** | 2027 · E2 | **Forward** | Native where supported; across messengers as a new send | ✅ Done `v2.70.0` |
 | F6 | **P1 – Messenger** | 2027 · E3 | **Global search** | Across all chats and messengers, tabs messages/media/links/documents, term highlighted, jump to position | 🟡 Planned |
 | F7 | **P1 – Messenger** | 2027 · E3 | **Chat info page** | Tabs info, media, documents, links, members; mute, pin | 🟡 Planned |
-| F8 | **P2 – Messenger** | 2027 · E4 | **Emoji picker** | Emoji picker in the composer | 🟡 Planned |
-| F9 | **P2 – Messenger** | 2027 · E4 | **@Mentions** | Mention in groups and highlight mentions | 🟠 Backend `v2.72.0`, card follows |
-| F10 | **P2 – Messenger** | 2027 · E4 | **Drafts** | Keep a draft per chat | 🟡 Planned |
-| F11 | **P2 – Messenger** | 2027 · E4 | **Chat list filters** | Unread, groups, favourites | 🟡 Planned |
-| F12 | **P2 – Messenger** | 2027 · E3 | **Starred messages** | Star and list (stored locally where the network lacks it) | 🟡 Planned |
+| F8 | **P2 – Messenger** | 2027 · E4 | **Emoji picker** | Emoji picker in the composer | ✅ Done `v2.73.0` |
+| F9 | **P2 – Messenger** | 2027 · E4 | **@Mentions** | Mention in groups and highlight mentions | ✅ Done `v2.73.0` |
+| F10 | **P2 – Messenger** | 2027 · E4 | **Drafts** | Keep a draft per chat | ✅ Done `v2.73.0` |
+| F11 | **P2 – Messenger** | 2027 · E4 | **Chat list filters** | Unread, groups, favourites | ✅ Done `v2.73.0` |
+| F12 | **P2 – Messenger** | 2027 · E3 | **Starred messages** | Star and list (stored locally where the network lacks it) | 🟠 Backend `v2.73.0`, card follows (#115) |
 | F13 | **P2 – Messenger** | 2027 · E4 | **Link preview** | On send/receive, fetched locally, can be turned off | 🟡 Planned |
-| F14 | **P2 – Messenger** | 2027 · E5 | **Location** | Send/show, HA zones (“I’m home”) | 🟠 Backend `v2.72.0`, card follows |
+| F14 | **P2 – Messenger** | 2027 · E5 | **Location** | Send/show, HA zones (“I’m home”) | ✅ Done `v2.73.0` |
 | F15 | **P3 – Messenger** | 2027 · E5 | **Share contact** | vCard from the phonebook | 🟡 Planned |
 | F16 | **P3 – Messenger** | 2027 · E5 | **Polls** | Create and vote where supported; Discord apps cannot vote | 🟡 Planned |
 | F17 | **P3 – Messenger** | 2027 · E5 | **Stickers & GIFs** | Send, not only display | 🟡 Planned |

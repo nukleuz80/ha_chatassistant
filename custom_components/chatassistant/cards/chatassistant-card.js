@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.72.0
+ * Version: 2.73.0
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -10,7 +10,7 @@ const CA_ICON_URL = '/chatassistant_card/icon.svg';
 const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.72.0';
+const CA_VERSION = '2.73.0';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -22438,7 +22438,8 @@ class ChatAssistantMessenger extends HTMLElement {
       const reading = this._readingChat === this._chatKey(c.module, c.id);
       const unread = c.unread || 0;
       const prefix = c.last_out ? caT('Du: ') : '';
-      const draft = this._getDraft(c.module, c.id);
+      // Like WhatsApp: the open chat shows its last message, not its own draft
+      const draft = active ? '' : this._getDraft(c.module, c.id);
       const previewHtml = draft
         ? `<span class="preview-draft">${caEscape(caT('Entwurf: '))}</span>${caEscape(draft)}`
         : caEscape(prefix + (c.last_deleted || this._isMessageDeleted(c.module, c.id, c.last_message_id) ? caT('Nachricht gelöscht') : (c.last_text || '')));

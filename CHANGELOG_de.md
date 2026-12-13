@@ -4,6 +4,20 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.73.0] - 2026-12-13
+
+### 💬 Messenger: Erwähnen, Standort, Entwürfe, Filter und Emojis
+- **@Erwähnungen:** Tippst du in einem Gruppenchat `@`, schlägt die Karte Mitglieder vor (Pfeiltasten, Enter, Tab oder Tippen). Erwähnte Namen werden hervorgehoben; Nachrichten, in denen du erwähnt wirst, sind farbig markiert und der Chat zeigt in der Liste ein `@`.
+- **Standort:** Empfangene Standorte erscheinen als schlichte Karte mit Name, HA-Zone, Adresse und Koordinaten, ohne externe Kartenbilder; ein Tipp öffnet OpenStreetMap. Administratoren können über das Anhang-Menü den eigenen Standort (erst nach Bestätigung) oder eine HA-Zone senden.
+- **Entwürfe:** Angefangener Text bleibt pro Chat erhalten, auch nach dem Wechseln oder Neuladen, und steht als „Entwurf: …“ in der Chatliste. Alte Entwürfe verschwinden nach 30 Tagen.
+- **Chatliste filtern:** Chips für Alle, Ungelesen, Gruppen und Angeheftet.
+- **Emoji-Auswahl** im Eingabefeld, mit zuletzt verwendeten Emojis.
+
+### ⭐ Markierte Nachrichten (Vorbereitung)
+- Das Backend speichert Stern-Markierungen getrennt pro HA-Benutzer (bis 2000 je Benutzer); gelöschte Nachrichten verlieren ihren Stern. Die Bedienung in der Karte folgt.
+
+---
+
 ## [2.72.0] - 2026-12-13
 
 ### 💡 Brainstorm-Vorschläge aus Gesprächsprotokollen
