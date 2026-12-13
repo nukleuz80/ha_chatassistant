@@ -4,6 +4,20 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.73.0] - 2026-12-13
+
+### 💬 Messenger: mentions, location, drafts, filters and emojis
+- **@Mentions:** type `@` in a group chat and the card suggests members (arrow keys, Enter, Tab or tap). Mentioned names are highlighted; messages that mention you are marked in colour and the chat shows an `@` in the list.
+- **Location:** received locations appear as a simple card with name, HA zone, address and coordinates, without external map images; a tap opens OpenStreetMap. Administrators can send their own location (after confirming) or an HA zone from the attachment menu.
+- **Drafts:** unfinished text is kept per chat, even after switching or reloading, and shows as “Draft: …” in the chat list. Old drafts disappear after 30 days.
+- **Chat list filters:** chips for All, Unread, Groups and Pinned.
+- **Emoji picker** in the composer, with recently used emojis.
+
+### ⭐ Starred messages (groundwork)
+- The backend stores stars separately per HA user (up to 2000 each); deleted messages lose their star. The card controls follow.
+
+---
+
 ## [2.72.0] - 2026-12-13
 
 ### 💡 Brainstorm suggestions from call transcripts

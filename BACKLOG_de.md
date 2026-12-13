@@ -268,6 +268,7 @@ Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-F
 | D17 | **P1 – Release** | KW53 | **Release-Kandidat** | RC taggen, eine Woche im echten HA beobachten | 🔵 Beobachtung bis 14.12. (`v2.62.0`) |
 | D18 | **P1 – Marketing** | KW53 | **Marketing-Paket** | Kurztext, Feature-Liste, „lokal statt Cloud“, Zielorte (Forum, Reddit, simon42, YouTube) | ✅ Erledigt (`docs/marketing.md`, Kopierseite `/local/chatassistant_marketing/`) |
 | D19 | **P2 – Plan** | KW53 | **Jahresrückblick & Januar-Plan** | Offenes in den Januar-Plan übernehmen | 🟡 Geplant |
+| D20 | **P1 – Test** | KW51 | **CI wieder grün** | Hassfest (after_dependencies, HTML in strings) und 7 fehlschlagende HA-Tests auf main; agent2 #114 | 🔵 Beauftragt (13.12.) |
 | R1 | **P1 – Recherche** | KW51 | **Recherche WhatsApp** | Funktionsliste aus Blog/Hilfe 2024–2026: können wir / Gateway kann / geht nicht | 🟡 Geplant |
 | R2 | **P1 – Recherche** | KW51 | **Recherche WAHA-Engines** | WEBJS/NOWEB/GOWS gegen die Liste; Engine-Empfehlung | 🟡 Geplant |
 | R3 | **P1 – Recherche** | KW51 | **Recherche Telegram/Signal/Discord/Matrix** | Je eine Spalte in docs/MESSENGER_FEATURES.md | 🟡 Geplant |
@@ -289,13 +290,13 @@ Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-F
 | F5 | **P1 – Messenger** | 2027 · E2 | **Weiterleiten** | Nativ, soweit unterstützt; zwischen Messengern als neues Senden | ✅ Erledigt `v2.70.0` |
 | F6 | **P1 – Messenger** | 2027 · E3 | **Globale Suche** | Über alle Chats und Messenger, Reiter Nachrichten/Medien/Links/Dokumente, Suchwort markiert, Sprung zur Stelle | 🟡 Geplant |
 | F7 | **P1 – Messenger** | 2027 · E3 | **Chat-Info-Seite** | Reiter Info, Medien, Dokumente, Links, Mitglieder; Stummschalten, Anpinnen | 🟡 Geplant |
-| F8 | **P2 – Messenger** | 2027 · E4 | **Emoji-Auswahl** | Emoji-Picker im Eingabefeld | 🟡 Geplant |
-| F9 | **P2 – Messenger** | 2027 · E4 | **@Erwähnungen** | In Gruppen erwähnen und Erwähnungen hervorheben | 🟠 Backend `v2.72.0`, Karte folgt |
-| F10 | **P2 – Messenger** | 2027 · E4 | **Entwürfe** | Entwurf pro Chat behalten | 🟡 Geplant |
-| F11 | **P2 – Messenger** | 2027 · E4 | **Chatliste filtern** | Ungelesen, Gruppen, Favoriten | 🟡 Geplant |
-| F12 | **P2 – Messenger** | 2027 · E3 | **Markierte Nachrichten** | Stern setzen, Liste aller markierten (lokal, wo das Netz es nicht kennt) | 🟡 Geplant |
+| F8 | **P2 – Messenger** | 2027 · E4 | **Emoji-Auswahl** | Emoji-Picker im Eingabefeld | ✅ Erledigt `v2.73.0` |
+| F9 | **P2 – Messenger** | 2027 · E4 | **@Erwähnungen** | In Gruppen erwähnen und Erwähnungen hervorheben | ✅ Erledigt `v2.73.0` |
+| F10 | **P2 – Messenger** | 2027 · E4 | **Entwürfe** | Entwurf pro Chat behalten | ✅ Erledigt `v2.73.0` |
+| F11 | **P2 – Messenger** | 2027 · E4 | **Chatliste filtern** | Ungelesen, Gruppen, Favoriten | ✅ Erledigt `v2.73.0` |
+| F12 | **P2 – Messenger** | 2027 · E3 | **Markierte Nachrichten** | Stern setzen, Liste aller markierten (lokal, wo das Netz es nicht kennt) | 🟠 Backend `v2.73.0`, Karte folgt (#115) |
 | F13 | **P2 – Messenger** | 2027 · E4 | **Linkvorschau** | Beim Senden/Empfangen, lokal abgerufen, abschaltbar | 🟡 Geplant |
-| F14 | **P2 – Messenger** | 2027 · E5 | **Standort** | Senden/anzeigen, HA-Zonen („bin zu Hause“) | 🟠 Backend `v2.72.0`, Karte folgt |
+| F14 | **P2 – Messenger** | 2027 · E5 | **Standort** | Senden/anzeigen, HA-Zonen („bin zu Hause“) | ✅ Erledigt `v2.73.0` |
 | F15 | **P3 – Messenger** | 2027 · E5 | **Kontakt teilen** | vCard aus dem Telefonbuch | 🟡 Geplant |
 | F16 | **P3 – Messenger** | 2027 · E5 | **Umfragen** | Erstellen/abstimmen, soweit unterstützt; Discord-Apps dürfen nicht abstimmen | 🟡 Geplant |
 | F17 | **P3 – Messenger** | 2027 · E5 | **Sticker & GIF** | Senden, nicht nur anzeigen | 🟡 Geplant |
