@@ -1143,7 +1143,7 @@ async def ws_chat_info(
     if module is not None and not is_import and module.status == STATUS_CONNECTED:
         try:
             recent = await asyncio.wait_for(
-                module.async_get_messages(chat_id, 100), 10
+                module.async_get_messages(chat_id, 100, None), 10
             )
         except (MessengerError, HomeAssistantError, TimeoutError):
             recent = []

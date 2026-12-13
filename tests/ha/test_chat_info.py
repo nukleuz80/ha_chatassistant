@@ -86,6 +86,7 @@ def _attach_hub(
     entry.add_to_hass(hass)
     entry.mock_state(hass, ConfigEntryState.LOADED)
     manager = MagicMock()
+    manager.async_unload = AsyncMock()
     manager.user_mutes = user_mutes or MagicMock(is_muted=MagicMock(return_value=False))
     entry.runtime_data = ChatAssistantRuntimeData(
         session_manager=manager,
