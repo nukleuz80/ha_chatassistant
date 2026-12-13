@@ -53,6 +53,7 @@ from .read_aloud import (
     tts_engine,
     tts_language,
 )
+from .runtime_data import get_runtime_data, require_runtime_data
 from .scheduled import ScheduledMessages
 from .starred import StarredStore, starred_store
 
@@ -62,7 +63,7 @@ MAX_TEXT = 4096
 
 
 def _hub(hass: HomeAssistant) -> MessengerHub:
-    return hass.data[DOMAIN]["messenger_hub"]
+    return require_runtime_data(hass).messenger_hub
 
 
 def _messenger_errors(
@@ -106,7 +107,11 @@ def ws_modules(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """List the enabled messenger modules and their status."""
-    hub = _hub(hass)
+    runtime_data = get_runtime_data(hass)
+    if runtime_data is None or runtime_data.messenger_hub is None:
+        connection.send_error(msg["id"], "not_loaded", "ChatAssistant is not loaded")
+        return
+    hub = runtime_data.messenger_hub
     connection.send_result(
         msg["id"],
         [{**m.as_dict(), "send_typing": hub.send_typing} for m in hub.modules.values()],
@@ -165,7 +170,8 @@ async def ws_chats(
         key=lambda c: c.get("last_ts") or "",
         reverse=True,
     )
-    manager = hass.data[DOMAIN].get("session_manager")
+    runtime_data = get_runtime_data(hass)
+    manager = runtime_data.session_manager if runtime_data is not None else None
     if manager is not None and not manager.messenger_send_read_receipts:
         await hub.read_markers.async_load()
         hub.read_markers.apply(chats)
@@ -239,7 +245,7 @@ async def ws_messages(
             module.async_get_messages(chat_id, limit, before), 30
         )
         messages = [hub.visible_message(m, remember=True) for m in messages]
-        await hass.data[DOMAIN]["transcriber"].async_attach(messages)
+        await require_runtime_data(hass).transcriber.async_attach(messages)
         if hub.archive.enabled and messages:
             hass.async_create_background_task(
                 hub.archive.async_record_many(messages), name="chatassistant_archive_page"
@@ -888,7 +894,7 @@ async def ws_mark_read(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Mark a chat as read unless read receipts are suppressed for privacy."""
-    manager = hass.data[DOMAIN]["session_manager"]
+    manager = require_runtime_data(hass).session_manager
     module = _hub(hass).get(msg["module"])
     # Without receipts nothing goes to the sender; a local marker instead (v2.56.1)
     await async_mark_read(hass, module, msg["chat_id"])
@@ -976,7 +982,7 @@ async def ws_typing(
 
 
 def _scheduled(hass: HomeAssistant) -> ScheduledMessages:
-    return hass.data[DOMAIN]["scheduled"]
+    return require_runtime_data(hass).scheduled
 
 
 @websocket_api.websocket_command(

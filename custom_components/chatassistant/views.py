@@ -19,7 +19,6 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
-    DOMAIN,
     HEADER_AUTH_KEY,
     MESSENGER_UPLOAD_MAX_BYTES,
     MESSENGER_UPLOAD_URL,
@@ -28,6 +27,7 @@ from .const import (
     SNAPSHOT_FILENAME_RE,
 )
 from .remote_payload import sanitize_remote_payload
+from .runtime_data import get_runtime_data
 
 if TYPE_CHECKING:
     from .session_manager import SessionManager
@@ -241,7 +241,10 @@ class ChatAssistantMessengerMediaView(HomeAssistantView):
             return web.Response(status=403)
         if not _MEDIA_CHAT_RE.match(chat_id) or not _MEDIA_ID_RE.match(message_id):
             return web.Response(status=404)
-        hub = self.hass.data[DOMAIN]["messenger_hub"]
+        runtime_data = get_runtime_data(self.hass)
+        if runtime_data is None or runtime_data.messenger_hub is None:
+            return web.Response(status=503)
+        hub = runtime_data.messenger_hub
         try:
             data, content_type = await hub.async_get_media(module, chat_id, message_id)
         except Exception as err:  # noqa: BLE001 - not found / not connected
@@ -310,7 +313,10 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
         reply_to = fields.get("reply_to") or None
         if reply_to is not None and not _MEDIA_ID_RE.match(reply_to):
             return self.json_message("Invalid reply", status_code=400)
-        hub = self.hass.data[DOMAIN]["messenger_hub"]
+        runtime_data = get_runtime_data(self.hass)
+        if runtime_data is None or runtime_data.messenger_hub is None:
+            return self.json_message("ChatAssistant is not loaded", status_code=503)
+        hub = runtime_data.messenger_hub
         try:
             target = hub.get(module)
             sent = await asyncio.wait_for(
@@ -379,7 +385,10 @@ class ChatAssistantCallMediaUploadView(HomeAssistantView):
                     fields[part.name] = (await part.text())[:100]
         except ValueError:
             return self.json_message("Invalid upload", status_code=400)
-        manager = self.hass.data[DOMAIN]["session_manager"]
+        runtime_data = get_runtime_data(self.hass)
+        if runtime_data is None or runtime_data.session_manager is None:
+            return self.json_message("ChatAssistant is not loaded", status_code=503)
+        manager = runtime_data.session_manager
         station = manager.get_station(fields.get("station_id", ""))
         connection = station.connection if station else None
         if (

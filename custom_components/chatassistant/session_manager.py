@@ -155,6 +155,7 @@ from .privacy import UrlCipher, mask_url, redact_sensitive_text, url_provider
 from .push import SILENT_PUSH, PushNotifier
 from .quiet import DURATION_ALWAYS, QuietStore
 from .remote_payload import sanitize_remote_payload
+from .runtime_data import get_runtime_data
 from .snapshots import clear_snapshots, prune_snapshots
 from .telephony import ECHO_TEST, PhoneManager, clean_number
 from .transcript_index import PREVIEW_LINES, TranscriptIndex
@@ -800,7 +801,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     },
                 },
             )
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001 - push failure must not break call setup
             _LOGGER.warning(
                 "Could not send push notification via %s: %s", self.notify_service, err
             )
@@ -1227,9 +1228,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     analysis_allowed=analysis_allowed,
                 )
             elif self._conference_hosts.get(conference_id) == station_id:
-                self._conference_hosts[conference_id] = sorted(
+                self._conference_hosts[conference_id] = min(
                     self._conferences[conference_id]
-                )[0]
+                )
 
         self.broadcast_conference_state(conference_id)
         self.broadcast_station_list()
@@ -3937,7 +3938,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         if removed_transcripts:
             await self.transcript_index.async_remove_many(removed_transcripts)
             self.call_log.remove_phone_transcripts(removed_transcripts)
-        hub = self.hass.data.get(DOMAIN, {}).get("messenger_hub")
+        runtime_data = get_runtime_data(self.hass)
+        hub = runtime_data.messenger_hub if runtime_data is not None else None
         removed_archive = await hub.archive.async_prune() if hub is not None else 0
         counts = {
             "snapshots": removed_snaps,
@@ -3949,7 +3951,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
 
     async def async_clear_archive(self) -> int:
         """Delete every message stored in the SQLite messenger archive."""
-        hub = self.hass.data.get(DOMAIN, {}).get("messenger_hub")
+        runtime_data = get_runtime_data(self.hass)
+        hub = runtime_data.messenger_hub if runtime_data is not None else None
         return await hub.archive.async_clear() if hub is not None else 0
 
     async def async_clear_direct_chats(self) -> None:
@@ -4034,10 +4037,11 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 "anonymize_notifications": self.anonymize_notifications,
                 "messenger_send_read_receipts": self.messenger_send_read_receipts,
                 "messenger_archive_enabled": bool(
-                    (hub := self.hass.data.get(DOMAIN, {}).get("messenger_hub"))
+                    (rt := get_runtime_data(self.hass))
+                    and (hub := rt.messenger_hub)
                     and hub.archive.enabled
                 ),
-                "archive_retention_days": hub.archive.retention_days if hub else 0,
+                "archive_retention_days": hub.archive.retention_days if rt and hub else 0,
             },
             "external_services": external_services,
         }
@@ -4110,7 +4114,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             st_key = station.status or STATUS_IDLE
             status_counts[st_key] = status_counts.get(st_key, 0) + 1
 
-        hub = self.hass.data.get(DOMAIN, {}).get("messenger_hub")
+        runtime_data = get_runtime_data(self.hass)
+        hub = runtime_data.messenger_hub if runtime_data is not None else None
         messenger_modules: dict[str, dict[str, bool]] = {}
         if hub is not None and hasattr(hub, "modules"):
             for key, mod in hub.modules.items():
@@ -4207,7 +4212,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                                 )
             except asyncio.CancelledError:
                 break
-            except Exception as err:
+            except Exception as err:  # noqa: BLE001 - keep polling loop alive
                 _LOGGER.debug("Error in asymmetric poll iteration: %s", err)
 
             try:

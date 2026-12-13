@@ -29,6 +29,7 @@ from .const import (
     DEFAULT_READ_LONG,
     DOMAIN,
 )
+from .runtime_data import require_runtime_data
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -240,8 +241,9 @@ async def async_speak(
 
 async def async_mark_read(hass: HomeAssistant, module: Any, chat_id: str) -> None:
     """Mark read like the card does: receipt or local read marker."""
-    manager = hass.data[DOMAIN]["session_manager"]
-    hub = hass.data[DOMAIN]["messenger_hub"]
+    runtime_data = require_runtime_data(hass)
+    manager = runtime_data.session_manager
+    hub = runtime_data.messenger_hub
     if manager.messenger_send_read_receipts:
         await asyncio.wait_for(module.async_mark_read(chat_id), 30)
         return
@@ -261,8 +263,9 @@ async def async_collect_unread(
     max_chats: int,
 ) -> list[tuple[Any, dict[str, Any], list[str]]]:
     """Unread chats with their spoken texts, newest first."""
-    hub = hass.data[DOMAIN]["messenger_hub"]
-    manager = hass.data[DOMAIN]["session_manager"]
+    runtime_data = require_runtime_data(hass)
+    hub = runtime_data.messenger_hub
+    manager = runtime_data.session_manager
     options = read_options(hass)
     found: list[tuple[Any, dict[str, Any], list[str]]] = []
     for key, module in hub.modules.items():

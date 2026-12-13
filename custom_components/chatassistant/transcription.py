@@ -35,11 +35,11 @@ from .const import (
     CONF_STT_ENGINE,
     CONF_STT_LANGUAGE,
     CONF_VOICE_AUTO_TRANSCRIBE,
-    DOMAIN,
     SIGNAL_MESSENGER_EVENT,
     TRANSCRIPT_STORE_KEY,
     TRANSCRIPT_STORE_VERSION,
 )
+from .runtime_data import require_runtime_data
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -405,7 +405,7 @@ class Transcriber:
 
     async def _async_cache(self) -> dict[str, dict[str, Any]]:
         if self._cache is None:
-            hub = self.hass.data[DOMAIN]["messenger_hub"]
+            hub = require_runtime_data(self.hass).messenger_hub
             await hub.async_load_deletions()
             async with self._cache_lock:
                 if self._cache is None:
@@ -422,7 +422,7 @@ class Transcriber:
 
     def cached(self, module: str, chat_id: str, message_id: str | int) -> str | None:
         """Text of an already transcribed message (None if not done yet)."""
-        if self._cache is None or self.hass.data[DOMAIN]["messenger_hub"].is_deleted(
+        if self._cache is None or require_runtime_data(self.hass).messenger_hub.is_deleted(
             module, chat_id, message_id
         ):
             return None
@@ -432,7 +432,7 @@ class Transcriber:
     async def async_attach(self, messages: list[dict[str, Any]]) -> None:
         """Add known transcripts to messages before they go to the card."""
         cache = await self._async_cache()
-        hub = self.hass.data[DOMAIN]["messenger_hub"]
+        hub = require_runtime_data(self.hass).messenger_hub
         for message in messages:
             if message.get("media") not in TRANSCRIBE_KINDS:
                 continue
@@ -449,7 +449,7 @@ class Transcriber:
         self, module: str, chat_id: str, message_id: str | int
     ) -> str:
         """Transcribe a messenger voice message once and remember the text."""
-        hub = self.hass.data[DOMAIN]["messenger_hub"]
+        hub = require_runtime_data(self.hass).messenger_hub
         cache = await self._async_cache()
         if hub.is_deleted(module, chat_id, message_id):
             raise TranscriptionError("not_found")
@@ -497,7 +497,7 @@ class Transcriber:
     async def _async_do_transcribe_message(
         self, module: str, chat_id: str, message_id: str | int
     ) -> str:
-        hub = self.hass.data[DOMAIN]["messenger_hub"]
+        hub = require_runtime_data(self.hass).messenger_hub
         data, _content_type = await hub.async_get_media(
             module, chat_id, str(message_id)
         )
@@ -553,7 +553,7 @@ class Transcriber:
             await self._store.async_save({"items": cache})
 
     def _discard_deleted(self, cache: dict[str, dict[str, Any]]) -> bool:
-        hub = self.hass.data[DOMAIN]["messenger_hub"]
+        hub = require_runtime_data(self.hass).messenger_hub
         keys = [
             key for key in cache
             if len(parts := key.split("|", 2)) == 3 and hub.is_deleted(*parts)

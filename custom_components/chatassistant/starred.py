@@ -12,6 +12,7 @@ from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
 from .messenger.base import deletion_id
+from .runtime_data import get_runtime_data
 
 STARRED_STORE_KEY = f"{DOMAIN}.starred"
 STARRED_STORE_VERSION = 1
@@ -232,6 +233,11 @@ class StarredStore:
 
 def starred_store(hass: HomeAssistant) -> StarredStore:
     """Return the shared StarredStore instance for this Home Assistant."""
+    runtime_data = get_runtime_data(hass)
+    if runtime_data is not None:
+        if runtime_data.starred_store is None:
+            runtime_data.starred_store = StarredStore(hass)
+        return runtime_data.starred_store
     domain_data = hass.data.setdefault(DOMAIN, {})
     store = domain_data.get("starred_store")
     if store is None:

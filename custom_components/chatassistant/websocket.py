@@ -50,6 +50,7 @@ from .message_actions import (
 )
 from .mute_store import MUTE_DURATIONS, MUTE_KINDS
 from .quiet import DURATIONS
+from .runtime_data import get_runtime_data, require_runtime_data
 from .session_manager import SessionManager
 from .snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_url
 from .stt_bridge import STTBridge
@@ -66,12 +67,12 @@ _WsHandler = Callable[
 
 def _get_manager(hass: HomeAssistant) -> SessionManager:
     """Retrieve the active SessionManager instance."""
-    return hass.data[DOMAIN]["session_manager"]
+    return require_runtime_data(hass).session_manager
 
 
 def _get_stt_bridge(hass: HomeAssistant) -> STTBridge:
     """Retrieve the STTBridge instance."""
-    return hass.data[DOMAIN]["stt_bridge"]
+    return require_runtime_data(hass).stt_bridge
 
 def _require_station(field: str) -> Callable[[_WsHandler], _WsHandler]:
     """Reject commands for a station that belongs to another connection.
@@ -180,7 +181,7 @@ async def ws_set_dnd(
     msg: dict[str, Any],
 ) -> None:
     """Set Do-Not-Disturb status for a station."""
-    manager: SessionManager = hass.data[DOMAIN]["session_manager"]
+    manager: SessionManager = _get_manager(hass)
     success = manager.set_station_dnd(msg["station_id"], msg["dnd"])
     connection.send_result(msg["id"], {"success": success, "dnd": msg["dnd"]})
 
@@ -242,7 +243,7 @@ async def ws_set_quiet(
     msg: dict[str, Any],
 ) -> None:
     """Quiet mode for a station: rings without a sound (v2.31.0)."""
-    manager: SessionManager = hass.data[DOMAIN]["session_manager"]
+    manager: SessionManager = _get_manager(hass)
     until = manager.set_station_quiet(msg["station_id"], msg["duration"])
     connection.send_result(
         msg["id"],
@@ -1724,7 +1725,8 @@ def _message_stats(hass: HomeAssistant, is_admin: bool) -> dict[str, Any]:
 
     The messenger itself is for administrators only, so are its numbers.
     """
-    hub = hass.data.get(DOMAIN, {}).get("messenger_hub")
+    runtime_data = get_runtime_data(hass)
+    hub = runtime_data.messenger_hub if runtime_data is not None else None
     if hub is None or not hub.stats.enabled or not is_admin:
         return {"enabled": False, "days": {}}
     return {"enabled": True, "days": hub.stats.days()}

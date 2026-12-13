@@ -230,7 +230,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
     review = WeeklyReview(hass, entry, manager.transcript_index)
     review.async_start()
     entry.runtime_data.weekly_review = review
-    hass.data[DOMAIN]["weekly_review"] = review
     websocket_xplora.async_track_xplora_messages(hass, entry)
     return True
 
@@ -244,7 +243,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntr
     """Unload ChatAssistant config entry."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
-        hass.data[DOMAIN].pop("weekly_review", None)
         if entry.runtime_data.weekly_review is not None:
             entry.runtime_data.weekly_review.async_stop()
         entry.runtime_data.transcriber.async_stop()
