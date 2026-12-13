@@ -4,6 +4,16 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.71.0] - 2026-12-13
+
+### 🖥️ Bildschirm im Anruf teilen
+- Neuer Knopf **Bildschirm teilen** in der Anrufleiste. Er ersetzt das Kamerabild durch deinen Bildschirm oder ein Fenster. Endet die Freigabe (Knopf oder Browser-Leiste), wechselt der Anruf zurück zur Kamera.
+- Funktioniert bei Direktanrufen, in der Hauskonferenz, im Raum und mit Freunden als Gästen.
+- Teilen geht im Desktop-Browser über HTTPS. Auf Handy und Tablet ist der Knopf ausgeblendet, geteilte Bildschirme lassen sich dort aber ansehen.
+- Bei reinen Audioanrufen ist der Knopf ausgeblendet.
+
+---
+
 ## [2.70.0] - 2026-12-13
 
 ### ↪️ Nachrichten weiterleiten

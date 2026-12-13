@@ -4,6 +4,16 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.71.0] - 2026-12-13
+
+### 🖥️ Share your screen in calls
+- New **Share screen** button in the call bar. It replaces the camera with your screen or a window; when sharing ends (button or browser bar) the call switches back to the camera.
+- Works in direct calls, the house conference, rooms and with friends as guests.
+- Sharing works in desktop browsers over HTTPS. Phones and tablets hide the button but can watch shared screens.
+- Audio-only calls hide the button.
+
+---
+
 ## [2.70.0] - 2026-12-13
 
 ### ↪️ Forward messages
