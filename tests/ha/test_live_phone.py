@@ -554,9 +554,11 @@ async def test_sip_provider_trunk_and_turn_away_from_home(
 
 
 async def test_ami_outage_creates_and_clears_repair_issue(
-    hass: HomeAssistant, hass_ws_client: Any
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any
 ) -> None:
-    """Detect AMI outage separately from fritz_unreachable and manage repair issue (#153)."""
+    """Detect AMI outage separately from fritz_unreachable after grace period (#153)."""
+    from custom_components.chatassistant import telephony
+
     ami = FakeAmi()
     await ami.start()
     events: list[dict[str, Any]] = []
@@ -573,33 +575,52 @@ async def test_ami_outage_creates_and_clears_repair_issue(
         await _wait(hass, lambda: _phone(hass).connected)
         assert ir.async_get(hass).async_get_issue(DOMAIN, "telefon_ami_unreachable") is None
 
-        # Simulate Telefon add-on crash / AMI unreachable
+        # Short outage (< 2 min grace period): no repair issue, no ami_unreachable/ami_recovered
         await ami.stop()
         await _wait(
             hass,
             lambda: not _phone(hass).connected and _phone(hass).error == "ami_unreachable",
         )
         assert _phone(hass).fritz_error is None
-        assert ir.async_get(hass).async_get_issue(DOMAIN, "telefon_ami_unreachable") is not None
-        assert {"action": "ami_unreachable", "reason": "ami_unreachable"} in events
+        assert ir.async_get(hass).async_get_issue(DOMAIN, "telefon_ami_unreachable") is None
+        assert {"action": "ami_unreachable", "reason": "ami_unreachable"} not in events
 
-        client = await hass_ws_client(hass)
-        await client.send_json({"id": 1, "type": "chatassistant/phone/config"})
-        cfg = await client.receive_json()
-        assert cfg["result"]["connected"] is False
-        assert cfg["result"]["error"] == "ami_unreachable"
-        assert cfg["result"]["fritz_error"] is None
-
-        # Restart AMI on the same port -> repair issue clears automatically
-        ami2 = FakeAmi()
-        ami2.server = await asyncio.start_server(ami2._client, "127.0.0.1", ami.port)
+        ami_short = FakeAmi()
+        ami_short.server = await asyncio.start_server(ami_short._client, "127.0.0.1", ami.port)
         try:
             await _wait(hass, lambda: _phone(hass).connected)
-            assert _phone(hass).error is None
-            assert ir.async_get(hass).async_get_issue(DOMAIN, "telefon_ami_unreachable") is None
-            assert {"action": "ami_recovered"} in events
+            assert {"action": "ami_recovered"} not in events
+
+            # Long outage (>= grace period, patched to 0): repair issue + events fire
+            monkeypatch.setattr(telephony, "AMI_OUTAGE_GRACE_SECONDS", 0.0)
+            await ami_short.stop()
+            await _wait(
+                hass,
+                lambda: not _phone(hass).connected and _phone(hass).error == "ami_unreachable",
+            )
+            assert _phone(hass).fritz_error is None
+            assert ir.async_get(hass).async_get_issue(DOMAIN, "telefon_ami_unreachable") is not None
+            assert {"action": "ami_unreachable", "reason": "ami_unreachable"} in events
+
+            client = await hass_ws_client(hass)
+            await client.send_json({"id": 1, "type": "chatassistant/phone/config"})
+            cfg = await client.receive_json()
+            assert cfg["result"]["connected"] is False
+            assert cfg["result"]["error"] == "ami_unreachable"
+            assert cfg["result"]["fritz_error"] is None
+
+            # Restart AMI on the same port -> repair issue clears automatically
+            ami2 = FakeAmi()
+            ami2.server = await asyncio.start_server(ami2._client, "127.0.0.1", ami.port)
+            try:
+                await _wait(hass, lambda: _phone(hass).connected)
+                assert _phone(hass).error is None
+                assert ir.async_get(hass).async_get_issue(DOMAIN, "telefon_ami_unreachable") is None
+                assert {"action": "ami_recovered"} in events
+            finally:
+                await ami2.stop()
         finally:
-            await ami2.stop()
+            await ami_short.stop()
         assert entry is not None
     finally:
         unsub()

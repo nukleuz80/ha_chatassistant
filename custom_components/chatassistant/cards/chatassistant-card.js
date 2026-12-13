@@ -5203,22 +5203,71 @@ class CaPhoneClient {
     this._remoteStream = null;
     this.call = null;
     this.config = null;
-    this.registered = false;
+    this._ownRegistered = false;
+    this._standby = false;
     this._stopped = false;
     this._retry = 0;
     this._retryTimer = null;
   }
 
+  get registered() {
+    if (this._standby && window.__caPhoneActive && window.__caPhoneActive !== this) {
+      return window.__caPhoneActive.registered;
+    }
+    return this._ownRegistered;
+  }
+
+  set registered(value) {
+    this._ownRegistered = Boolean(value);
+  }
+
+  _notifyState() {
+    this._onState();
+    const set = window.__caPhoneInstances;
+    if (window.__caPhoneActive === this && set) {
+      for (const inst of set) {
+        if (inst !== this && inst._standby && !inst._stopped) {
+          inst.config = this.config;
+          inst._onState();
+        }
+      }
+    }
+  }
+
+  _suspend() {
+    this._standby = true;
+    clearTimeout(this._retryTimer);
+    this._retryTimer = null;
+    if (this._ua) {
+      try { if (this._ua.isRegistered && this._ua.isRegistered()) this._ua.unregister(); } catch (_err) { /* gone */ }
+      try { this._ua.stop(); } catch (_err) { /* already down */ }
+      this._ua = null;
+    }
+    this._ownRegistered = false;
+    if (window.__caPhoneActive === this) window.__caPhoneActive = null;
+  }
+
   set hass(hass) { this._hass = hass; }
 
   async start(version) {
-    if (this._starting || this._ua) return;
-    if (window.__caPhoneActive && window.__caPhoneActive !== this) {
-      try { window.__caPhoneActive.stop(); } catch (_err) { /* gone */ }
-    }
-    window.__caPhoneActive = this;
+    if (!window.__caPhoneInstances) window.__caPhoneInstances = new Set();
+    window.__caPhoneInstances.add(this);
     this._version = version;
     this._stopped = false;
+    if (this._starting || this._ua) return;
+    const prev = window.__caPhoneActive;
+    if (prev && prev !== this && !prev._stopped) {
+      if (prev._session) {
+        // Active call on existing instance: stay in standby until handover
+        this._standby = true;
+        this.config = prev.config;
+        this._onState();
+        return;
+      }
+      prev._suspend();
+    }
+    this._standby = false;
+    window.__caPhoneActive = this;
     clearTimeout(this._retryTimer);
     this._retryTimer = null;
     this._watch();
@@ -5234,8 +5283,8 @@ class CaPhoneClient {
       this._starting = false;
     }
     this.config = config;
-    this._onState();
-    if (!config || !config.enabled || !config.ws_path || this._stopped) return;
+    this._notifyState();
+    if (!config || !config.enabled || !config.ws_path || this._stopped || this._standby) return;
     let JsSIP;
     try {
       JsSIP = await caLoadJsSip(version);
@@ -5243,7 +5292,7 @@ class CaPhoneClient {
       console.warn('[ChatAssistant] Telefon:', err);
       return;
     }
-    if (this._stopped) return;
+    if (this._stopped || this._standby) return;
     const base = new URL(config.ws_path, window.location.href);
     base.protocol = base.protocol === 'https:' ? 'wss:' : 'ws:';
     const socket = new JsSIP.WebSocketInterface(base.href);
@@ -5264,10 +5313,10 @@ class CaPhoneClient {
       user_agent: 'ChatAssistant',
     });
     this._ua = ua;
-    ua.on('registered', () => { this._retry = 0; this.registered = true; this._onState(); });
-    ua.on('unregistered', () => { this.registered = false; this._onState(); });
-    ua.on('registrationFailed', () => { this.registered = false; this._onState(); this._restartLater(); });
-    ua.on('disconnected', () => { this.registered = false; this._onState(); this._restartLater(); });
+    ua.on('registered', () => { this._retry = 0; this.registered = true; this._notifyState(); });
+    ua.on('unregistered', () => { this.registered = false; this._notifyState(); });
+    ua.on('registrationFailed', () => { this.registered = false; this._notifyState(); this._restartLater(); });
+    ua.on('disconnected', () => { this.registered = false; this._notifyState(); this._restartLater(); });
     ua.on('newRTCSession', (ev) => this._newSession(ev));
     ua.start();
   }
@@ -5279,7 +5328,7 @@ class CaPhoneClient {
   _watch() {
     if (this._watchTimer) return;
     const check = () => {
-      if (this._stopped || this._session || this.registered || this._starting || this._ua) return;
+      if (this._stopped || this._standby || this._session || this.registered || this._starting || this._ua) return;
       if (this._retryTimer) return;
       if (this.config && !this.config.enabled) return;
       this.start(this._version);
@@ -5295,6 +5344,8 @@ class CaPhoneClient {
 
   stop() {
     this._stopped = true;
+    this._standby = false;
+    if (window.__caPhoneInstances) window.__caPhoneInstances.delete(this);
     clearInterval(this._watchTimer);
     this._watchTimer = null;
     if (this._onVisible) {
@@ -5315,8 +5366,18 @@ class CaPhoneClient {
       try { this._ua.stop(); } catch (_err) { /* already down */ }
       this._ua = null;
     }
-    if (window.__caPhoneActive === this) window.__caPhoneActive = null;
+    const wasActive = window.__caPhoneActive === this;
+    if (wasActive) window.__caPhoneActive = null;
     this.registered = false;
+    if (wasActive && window.__caPhoneInstances) {
+      for (const next of window.__caPhoneInstances) {
+        if (next !== this && !next._stopped) {
+          next._standby = false;
+          next.start(next._version);
+          break;
+        }
+      }
+    }
   }
 
   /** Signed path expired or the app restarted: new config, new UA. */
