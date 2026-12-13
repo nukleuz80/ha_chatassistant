@@ -300,7 +300,7 @@
         "data_description": {
           "conversation_agent": "Preselected in the transcript dialog and used for summaries. 🌍 Leaves your home: the transcript goes to this assistant. With a cloud service (e.g. Google AI, OpenAI) it ends up there; “Home Assistant” stays local.",
           "ai_summary_enabled": "After a call with a transcript the assistant writes a short summary. Off by default. 🌍 Leaves your home: the whole transcript, if the assistant is a cloud service.",
-          "brainstorm_auto_suggestions": "Sends saved transcripts to the selected AI assistant. A cloud assistant receives them outside your home. Push notifications to selected phones contain the suggestion count.",
+          "brainstorm_auto_suggestions": "With consent during the call, sends the title, speakers, timestamps, and conversation or chat text to the selected AI assistant along with Brainstorm categories and names from Home Assistant. For a cloud assistant, the provider receives these details. Push notifications to participants’ selected phones include the suggestion count.",
           "ai_prompt": "What the assistant should do with a call transcript."
         }
       },
@@ -867,6 +867,15 @@
     },
     "weekly_review_save_failed": {
       "message": "The weekly review could not be saved."
+    },
+    "transcript_access_denied": {
+      "message": "This transcript is available to participants and administrators."
+    },
+    "brainstorm_private_import_unavailable": {
+      "message": "Update Brainstorm to import transcript suggestions privately."
+    },
+    "brainstorm_privacy_required": {
+      "message": "Enable privacy mode in Brainstorm to keep imported transcript content private."
     },
     "brainstorm_suggestions_unavailable": {
       "message": "The saved suggestions are no longer available."

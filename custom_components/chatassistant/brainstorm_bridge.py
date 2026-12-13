@@ -2,18 +2,17 @@
 
 A conversation agent reads a protocol and suggests tasks, ideas, shopping
 items and appointments, each with one of the existing Brainstorm categories,
-a due date and a person. The user ticks what to keep; only that is sent
-through ``brainstorm.add_idea``.
+a due date and a person. The user confirms which items Brainstorm stores.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from datetime import datetime
 import json
 import logging
 import re
 from typing import Any
+from uuid import uuid4
 
 import voluptuous as vol
 
@@ -231,23 +230,52 @@ async def async_add_items(
     hass: HomeAssistant,
     items: list[dict[str, Any]],
     source: str,
-    context: Context | None,
+    context: Context,
     *,
-    on_added: Callable[[int], None] | None = None,
-) -> int:
-    """Create the ticked entries and return how many worked."""
-    if not available(hass):
-        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="brainstorm_missing")
+    prevent_duplicates: bool = False,
+) -> tuple[set[int], set[int]]:
+    """Import confirmed items directly, without publishing data on the event bus."""
+    entries = hass.config_entries.async_loaded_entries(BRAINSTORM)
+    if not available(hass) or not entries:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="brainstorm_missing"
+        )
+    store = entries[0].runtime_data
+    import_ideas = getattr(store, "async_import_json", None)
+    if not callable(import_ideas):
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="brainstorm_private_import_unavailable",
+        )
+
+    if not store.privacy_enabled:
+        # In shared mode Brainstorm publishes idea text on its overview sensor.
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="brainstorm_privacy_required"
+        )
+
+    # Read the live store while the caller holds the review lock. The import
+    # updates the store before yielding to disk I/O, without firing idea_added.
+    existing = {
+        _norm(str(idea.get("text") or ""))
+        for idea in store.ideas
+        if idea.get("status") == "active"
+    } if prevent_duplicates else set()
     cats = categories(hass)
     people = {p["entity_id"] for p in persons(hass)}
-    added = 0
+    pending: dict[int, dict[str, Any]] = {}
+    duplicates: set[int] = set()
     for index, item in enumerate(items):
         text = " ".join(str(item.get("text") or "").split())[:TEXT_MAX]
         if not text:
             continue
-        data: dict[str, Any] = {"text": text, "source": source[:80], "verbatim": True}
+        key = _norm(text)
+        if prevent_duplicates and key in existing:
+            duplicates.add(index)
+            continue
+        existing.add(key)
+        data = {"id": uuid4().hex, "text": text, "source": source[:80]}
         category = str(item.get("category") or "")
-        # Nothing chosen or not a Brainstorm category: the Inbox
         data["category"] = category if category in cats else _inbox(cats)
         if item.get("priority") in PRIORITIES:
             data["priority"] = item["priority"]
@@ -259,14 +287,17 @@ async def async_add_items(
         quote = " ".join(str(item.get("quote") or "").split())[:QUOTE_MAX]
         if quote:
             data["description"] = f"Aus dem Gespräch: „{quote}“"
+        pending[index] = data
+    if pending:
         try:
-            await hass.services.async_call(
-                BRAINSTORM, "add_idea", data, blocking=True, context=context
+            await import_ideas(
+                {"format": "brainstorm_hub", "ideas": list(pending.values())},
+                context.user_id, set(), False,
             )
-        except Exception:  # noqa: BLE001 - service errors can contain private text
-            _LOGGER.debug("Could not add an entry to Brainstorm")
-            continue
-        added += 1
-        if on_added is not None:
-            on_added(index)
-    return added
+        except Exception:  # noqa: BLE001 - import errors can contain private text
+            _LOGGER.debug("Could not import confirmed Brainstorm entries")
+    # The import may have committed some items before reporting an error.
+    added = {
+        index for index, idea in pending.items() if store.get_idea(idea["id"])
+    }
+    return added, duplicates

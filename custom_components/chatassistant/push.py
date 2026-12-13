@@ -29,6 +29,7 @@ from .const import (
     STATUS_RINGING,
 )
 from .dashboard_setup import async_card_path
+from .transcript_index import transcript_link_id
 
 if TYPE_CHECKING:
     from .session_manager import SessionManager
@@ -146,10 +147,14 @@ class PushNotifier:
         return own or chosen
 
     async def async_transcript_suggestions(
-        self, filename: str, count: int, station_ids: set[str]
+        self, filename: str, count: int, participant_users: set[str]
     ) -> None:
         """Tell configured phones how many suggestions are ready."""
-        phones = self._phones_for(station_ids)
+        phones = [
+            phone
+            for phone in phone_targets(self._hass)
+            if phone.service in self.targets and phone.user_id in participant_users
+        ]
         if not phones:
             return
         texts = await async_get_translations(
@@ -160,7 +165,8 @@ class PushNotifier:
             count=count
         )
         card_path = await async_card_path(self._hass) or CARD_DASHBOARD_PATH
-        path = f"{card_path}?ca_tab=transcripts&ca_transcript={quote(filename)}"
+        link_id = transcript_link_id(filename)
+        path = f"{card_path}?ca_tab=transcripts&ca_transcript={link_id}"
         for phone in phones:
             try:
                 await self._hass.services.async_call(

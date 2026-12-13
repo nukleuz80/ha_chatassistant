@@ -323,6 +323,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.ai_prompt: str = DEFAULT_AI_PROMPT
         self.last_call_summary: dict[str, Any] = {}
         self._session_transcripts: dict[str, list[dict[str, Any]]] = {}
+        self._transcript_consents: dict[str, tuple[set[str], set[str]]] = {}
+        self._room_transcript_consents: dict[str, tuple[str, bool]] = {}
+        self._phone_transcript_consents: dict[str, str] = {}
         self.transcript_index = TranscriptIndex(hass)
         self.brainstorm_auto_suggestions = False
         self._brainstorm_tasks: set[asyncio.Task[None]] = set()
@@ -360,10 +363,12 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.direct_chat_e2ee_default: bool = False
         # Everyone who took part in a conference, to hand them its transcript
         self._conference_members: dict[str, set[str]] = {}
+        self._conference_users: dict[str, dict[str, set[str]]] = {}
+        self._conferences_without_verified_consent: set[str] = set()
 
     def _get_pair_key(self, a: str, b: str) -> str:
-        """Generate consistent dictionary key for two communicating stations."""
-        return "_".join(sorted([str(a), str(b)]))
+        """Key for two stations, with an unambiguous boundary between their IDs."""
+        return json.dumps(sorted((a, b)))
 
     def update_config(self, options: dict[str, Any]) -> None:
         """Update federation configuration from Options Flow or entry data."""
@@ -1001,6 +1006,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 self.leave_conference(station_id)
             if old.current_peer_id:
                 self.end_call(station_id, reason="peer_disconnected")
+        self._room_transcript_consents.pop(station_id, None)
+        self._phone_transcript_consents.pop(station_id, None)
         if dnd and self.presence.loaded:
             self.presence.set_station(station_id, PRESENCE_DND)
         eff = self.presence.effective(station_id)
@@ -1073,6 +1080,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 self.leave_conference(station_id)
             if station.current_peer_id:
                 self.end_call(station_id, reason="peer_disconnected")
+            self._room_transcript_consents.pop(station_id, None)
+            self._phone_transcript_consents.pop(station_id, None)
             del self._stations[station_id]
             self._held_events.pop(station_id, None)
             _LOGGER.debug("Station unregistered: %s", station_id)
@@ -1114,6 +1123,13 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
 
         self._conferences[conference_id].add(station_id)
         self._conference_members.setdefault(conference_id, set()).add(station_id)
+        users = self._conference_users.setdefault(conference_id, {}).setdefault(
+            station_id, set()
+        )
+        if station.user_id:
+            if users and station.user_id not in users:
+                self._conferences_without_verified_consent.add(conference_id)
+            users.add(station.user_id)
 
         for peer in existing_peers:
             self.send_to_station(
@@ -1166,6 +1182,12 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     },
                 )
 
+            key = f"conf:{conference_id}"
+            members = self._conference_members[conference_id]
+            analysis_allowed = (
+                conference_id not in self._conferences_without_verified_consent
+                and self._transcript_analysis_allowed(key, members)
+            )
             if remaining_count and self.save_transcripts:
                 # Whoever leaves early gets what was said so far; the others
                 # keep going and everyone gets the whole one at the end
@@ -1179,6 +1201,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                             {station_id},
                             "Hauskonferenz",
                             f"{self._conference_title(conference_id)} (bis zum Verlassen)",
+                            self._transcript_users({station_id}),
+                            analysis_allowed=analysis_allowed,
                             is_conference=True,
                             partial=True,
                         )
@@ -1190,12 +1214,20 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             if remaining_count == 0:
                 del self._conferences[conference_id]
                 self._conference_hosts.pop(conference_id, None)
-                members = self._conference_members.pop(conference_id, set())
+                self._conference_members.pop(conference_id)
+                self._conferences_without_verified_consent.discard(conference_id)
+                accounts = self._conference_users.pop(conference_id, {})
                 self._finish_transcript(
-                    f"conf:{conference_id}",
-                    members | {station_id},
+                    key,
+                    members,
                     "Hauskonferenz",
                     self._conference_title(conference_id),
+                    participant_users={
+                        user_id
+                        for users in accounts.values()
+                        for user_id in users
+                    },
+                    analysis_allowed=analysis_allowed,
                 )
             elif self._conference_hosts.get(conference_id) == station_id:
                 self._conference_hosts[conference_id] = sorted(
@@ -2168,7 +2200,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         peer_id = station.current_peer_id
         if peer_id == "all":
             # Unanswered ring-all call: release every station still ringing
-            self._session_transcripts.pop(self._get_pair_key(client_id, "all"), None)
+            key = self._get_pair_key(client_id, "all")
+            self._session_transcripts.pop(key, None)
+            self._transcript_consents.pop(key, None)
             station.status = STATUS_IDLE
             station.current_peer_id = None
             for other in self._stations.values():
@@ -2309,7 +2343,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         }
 
     async def _async_suggest_brainstorm(
-        self, filename: str, text: str, station_ids: set[str]
+        self, filename: str, text: str, station_ids: set[str],
+        participant_users: set[str],
     ) -> None:
         """Analyze a saved transcript once and publish only its proposal count."""
         try:
@@ -2336,12 +2371,12 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 return
             for station_id in station_ids:
                 station = self.get_station(station_id)
-                if station is not None and not station.is_remote:
+                if station is not None and station.user_id in participant_users:
                     self.send_to_station(
                         station_id, {"event_type": "transcript_suggestions"}
                     )
             await self.push.async_transcript_suggestions(
-                filename, len(proposals), station_ids
+                filename, len(proposals), participant_users
             )
         except Exception:  # noqa: BLE001 - errors can include the private transcript
             _LOGGER.debug("Could not prepare automatic Brainstorm suggestions")
@@ -2360,6 +2395,20 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             target_id = station.current_peer_id
         return self._get_pair_key(sender_id, target_id)
 
+    def _transcript_users(self, station_ids: set[str]) -> set[str]:
+        """Snapshot local participant accounts before stations can disappear."""
+        return {
+            station.user_id
+            for sid in station_ids
+            if (station := self.get_station(sid))
+            and not station.is_remote
+            and station.user_id
+        }
+
+    def _transcript_analysis_allowed(self, key: str, participants: set[str]) -> bool:
+        consent = self._transcript_consents.get(key)
+        return bool(consent and participants <= consent[1])
+
     @callback
     def _finish_transcript(
         self,
@@ -2367,8 +2416,17 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         station_ids: set[str],
         peer_name: str,
         title: str,
+        *,
+        participant_users: set[str] | None = None,
+        analysis_allowed: bool | None = None,
     ) -> None:
         """Hand over what was said in a finished call: file, stations, summary."""
+        if analysis_allowed is None:
+            analysis_allowed = (
+                not key.startswith("conf:")
+                and self._transcript_analysis_allowed(key, station_ids)
+            )
+        self._transcript_consents.pop(key, None)
         entries = self._session_transcripts.pop(key, [])
         if not entries:
             return
@@ -2391,6 +2449,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     station_ids,
                     peer_name,
                     title,
+                    participant_users if participant_users is not None
+                    else self._transcript_users(station_ids),
+                    analysis_allowed=analysis_allowed,
                     is_conference=key.startswith("conf:"),
                 )
             )
@@ -2401,19 +2462,15 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         station_ids: set[str],
         peer_name: str,
         title: str,
+        participant_users: set[str],
+        *,
+        analysis_allowed: bool = False,
         is_conference: bool = False,
         partial: bool = False,
         extra: dict[str, Any] | None = None,
         notify: bool = True,
     ) -> str | None:
         """Write the transcript file and tell the stations where it is."""
-        participant_users = {
-            station.user_id
-            for sid in station_ids
-            if (station := self.get_station(sid))
-            and not station.is_remote
-            and station.user_id
-        }
         text = format_transcript(title, entries)
         try:
             filename = await self.hass.async_add_executor_job(
@@ -2435,11 +2492,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 "lines": len(entries),
                 "names": sorted({str(e.get("sender", "")) for e in entries} - {""}),
                 "station_ids": sorted(station_ids),
-                **(
-                    {"user_ids": sorted(participant_users)}
-                    if self.brainstorm_auto_suggestions
-                    else {}
-                ),
+                "user_ids": sorted(participant_users),
                 "conference": is_conference,
                 "partial": partial,
                 "preview": [
@@ -2451,7 +2504,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         )
         for sid in station_ids if notify else ():
             station = self.get_station(sid)
-            if station is None or station.is_remote:
+            if station is None or station.user_id not in participant_users:
                 continue
             others = [n for other, n in names.items() if other != sid]
             self.send_to_station(
@@ -2469,20 +2522,32 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             f"{DOMAIN}_call_event",
             {
                 "action": "transcript_saved",
-                "filename": filename,
-                "stations": sorted(names.values()),
                 "lines": len(entries),
             },
         )
-        if self.brainstorm_auto_suggestions:
+        if analysis_allowed and self.brainstorm_auto_suggestions:
             task = self.hass.async_create_task(
-                self._async_suggest_brainstorm(filename, text, station_ids),
+                self._async_suggest_brainstorm(
+                    filename, text, station_ids, participant_users
+                ),
                 name="chatassistant Brainstorm suggestions",
                 eager_start=False,
             )
             self._brainstorm_tasks.add(task)
             task.add_done_callback(self._brainstorm_tasks.discard)
         return filename
+
+    def grant_phone_transcript_analysis(
+        self, station_id: str, number: str, direction: str, started: float
+    ) -> bool:
+        """Record the station's consent confirmation against a live phone call."""
+        call = self.phone.find_call_for_transcript(
+            station_id, number, direction, started
+        )
+        if call is None or call.key not in self.phone.calls:
+            return False
+        self._phone_transcript_consents[station_id] = call.key
+        return True
 
     async def async_save_phone_transcript(
         self,
@@ -2521,11 +2586,16 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                     full_transcript, call.label, {station_id}
                 )
             )
+        analysis_allowed = self._phone_transcript_consents.get(station_id) == call.key
+        if analysis_allowed:
+            del self._phone_transcript_consents[station_id]
         filename = await self._async_save_transcript(
             lines,
             {station_id},
             call.label,
             title,
+            self._transcript_users({station_id}),
+            analysis_allowed=analysis_allowed,
             extra={
                 "kind": "phone",
                 "phone_call_id": call.key,
@@ -2955,7 +3025,39 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             pending.pop(outgoing, None)
         return delivered or action in ("accept", "disable")
 
-    def forward_transcript_consent(self, sender_id: str, action: str) -> int:
+    def _record_transcript_consent(
+        self, key: str, sender_id: str, targets: set[str], action: str, informed: bool
+    ) -> None:
+        """Track an informed request and the answers from that conversation."""
+        if action in ("decline", "stop"):
+            self._transcript_consents.pop(key, None)
+        elif informed and action == "request":
+            expected, agreed = self._transcript_consents.setdefault(key, (set(), set()))
+            expected.update(targets)
+            agreed.add(sender_id)
+        elif informed and (consent := self._transcript_consents.get(key)):
+            expected, agreed = consent
+            if sender_id in expected:
+                agreed.add(sender_id)
+
+    def room_transcript_consent(
+        self, station_id: str, consent_id: str, action: str, informed: bool
+    ) -> None:
+        """Record the room card's consent handshake for one subsequent upload."""
+        previous_id, _ = self._room_transcript_consents.get(station_id, (None, False))
+        if action == "request":
+            self._room_transcript_consents.pop(station_id, None)
+            if informed:
+                self._room_transcript_consents[station_id] = (consent_id, False)
+        elif previous_id == consent_id:
+            if action in ("decline", "stop"):
+                del self._room_transcript_consents[station_id]
+            elif informed:
+                self._room_transcript_consents[station_id] = (consent_id, True)
+
+    def forward_transcript_consent(
+        self, sender_id: str, action: str, informed: bool = False
+    ) -> int:
         """Pass a transcription consent step to the other side(s) of the call.
 
         Returns how many local stations received it; peers on a paired
@@ -2974,8 +3076,14 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             targets = [station.current_peer_id]
         else:
             return 0
+        if targets and (station.conference_id or station.status == STATUS_CONNECTED):
+            key = self._transcript_key(sender_id, targets[0])
+            self._record_transcript_consent(
+                key, sender_id, set(targets), action, informed
+            )
         event = {
             "event_type": "transcript_consent",
+            "analysis_notice": informed,
             "sender_id": sender_id,
             "sender_name": station.label,
             "action": action,
@@ -2992,7 +3100,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 self.hass.async_create_task(
                     self.async_send_to_remote(
                         "transcript_consent",
-                        {"consent": action, "sender_name": station.label},
+                        {
+                            "consent": action, "sender_name": station.label,
+                            **({"analysis_notice": True} if informed else {}),
+                        },
                         target_url=peer.remote_url,
                     )
                 )
@@ -3003,7 +3114,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         return delivered
 
     async def async_save_external_transcript(
-        self, station_id: str, partner_name: str, entries: list[dict[str, Any]]
+        self, station_id: str, partner_name: str, entries: list[dict[str, Any]],
+        consent_id: str | None = None,
     ) -> bool:
         """Save what a room-code call wrote along (the partner has no station here).
 
@@ -3024,10 +3136,17 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         if not lines:
             return False
         partner = (partner_name or "Kumpel").strip()[:80] or "Kumpel"
-        await self._async_save_transcript(
-            lines, {station_id}, partner, f"Raum-Anruf mit {partner}"
+        analysis_allowed = (
+            consent_id is not None
+            and self._room_transcript_consents.get(station_id) == (consent_id, True)
         )
-        return True
+        if analysis_allowed:
+            del self._room_transcript_consents[station_id]
+        filename = await self._async_save_transcript(
+            lines, {station_id}, partner, f"Raum-Anruf mit {partner}",
+            self._transcript_users({station_id}), analysis_allowed=analysis_allowed,
+        )
+        return filename is not None
 
     async def async_save_test_transcript(
         self, station_id: str, entries: list[dict[str, Any]]
@@ -3057,6 +3176,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             {station_id},
             ", ".join(names),
             f"Testgespräch: {', '.join(names)}",
+            self._transcript_users({station_id}),
+            analysis_allowed=True,
             extra={"test": True},
             notify=False,
         )
@@ -3223,7 +3344,12 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         if isinstance(action, str) and action.startswith("conf_"):
             if friend is None:
                 return {"error": "unsupported_action", "action": action}
-            return await self.fconf.async_handle(action, data, friend)
+            result = await self.fconf.async_handle(action, data, friend)
+            if action == "conf_join" and "error" not in result:
+                self._conferences_without_verified_consent.update(
+                    conf for conf, guests in self.fconf.guests.items() if guests
+                )
+            return result
 
         if action == "friend_removed":
             if friend is None:
@@ -3668,12 +3794,19 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             sender_name = str(data.get("sender_name") or "")[:80] or (
                 remote.label if remote else partner_name
             )
+            informed = data.get("analysis_notice") is True
             for station in self._stations.values():
                 if not station.is_remote and station.current_peer_id == rid:
+                    if station.status == STATUS_CONNECTED:
+                        self._record_transcript_consent(
+                            self._get_pair_key(station.station_id, rid), rid,
+                            {station.station_id}, consent, informed,
+                        )
                     self.send_to_station(
                         station.station_id,
                         {
                             "event_type": "transcript_consent",
+                            "analysis_notice": informed,
                             "sender_id": rid,
                             "sender_name": sender_name,
                             "action": consent,
@@ -3913,14 +4046,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             if not st.is_remote and (user_id is None or st.user_id == user_id)
         ]
         user_station_ids = {s["station_id"] for s in user_stations}
-        transcripts: list[dict[str, Any]] = []
-        seen_files: set[str] = set()
-        for sid in user_station_ids:
-            for item in await self.transcript_index.async_list(sid, everything=False):
-                fname = item.get("filename")
-                if fname and fname not in seen_files:
-                    seen_files.add(fname)
-                    transcripts.append(item)
+        transcripts = await self.transcript_index.async_list(
+            None, everything=False, user_id=user_id
+        )
         own_calls = [
             rec
             for rec in self.call_log.records(None, user_id, is_admin=False)

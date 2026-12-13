@@ -1529,12 +1529,25 @@ test('Protokoll-Link fokussiert das Gespräch und Vorschläge lassen sich verwer
   const page = await browser.newPage();
   const filename = 'call_1767225600000_0123456789abcdef.txt';
   try {
-    await openMock(page, 'light', viewports.mobile, 'transcript-suggestions', { transcriptLink: filename });
+    await openMock(page, 'light', viewports.mobile, 'transcript-suggestions', { transcriptLink: '0123456789abcdef' });
     await page.waitForSelector(inCard('#tabTranscripts[aria-selected="true"]'));
-    await page.waitForFunction((host, file) =>
-      document.querySelector(host).shadowRoot.activeElement?.dataset.file === file, {}, card, filename);
+    await page.waitForFunction((host, file) => {
+      const active = document.querySelector(host).shadowRoot.activeElement;
+      return active?.matches('button.ca-tx-open') && active.closest('.ca-tx-item').dataset.file === file;
+    }, {}, card, filename);
+    const buttons = await page.$eval(inCard('[data-file="' + filename + '"]'), (row) => ({
+      row: row.getAttribute('role'),
+      open: row.querySelector('button.ca-tx-open')?.getAttribute('aria-label'),
+      nested: row.querySelectorAll(':is(button,[role="button"]) :is(button,[role="button"])').length,
+    }));
+    assert.equal(buttons.row, null);
+    assert.match(buttons.open, /Testgespräch öffnen/);
+    assert.equal(buttons.nested, 0);
     const badge = inCard('[data-file="' + filename + '"] .ca-tx-suggestions');
     assert.equal(await page.$eval(badge, (button) => button.textContent), '2 Vorschläge');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(inCard('.ca-dialog-pre'), { visible: true });
+    await page.keyboard.press('Escape');
     await page.focus(badge);
     await page.keyboard.press('Enter');
     await page.waitForSelector(inCard('.ca-bs [data-pick="0"]:checked'));
@@ -1564,10 +1577,52 @@ test('Vorschläge übernehmen legt nur angehakte Einträge an', async () => {
     await page.waitForSelector(inCard('.ca-tx-suggestions'), { hidden: true });
     const calls = await page.evaluate(() => window.uiMock.suggestionCommands);
     assert.equal(calls.at(-1).type, 'chatassistant/brainstorm/add');
-    assert.deepEqual(calls.at(-1).items.map(({ text, suggestion_id }) => [text, suggestion_id]), [
-      ['Werkraum aufräumen', 0],
+    assert.deepEqual(calls.at(-1).items, [
+      { text: 'Werkraum aufräumen', category: 'Inbox', suggestion_id: 0 },
     ]);
   } finally {
     await page.close();
   }
 });
+
+for (const [language, cloud, agree] of [
+  ['de', 'an einen Cloud-Anbieter gesendet werden', 'Zustimmen'],
+  ['en', 'sent to a cloud provider', 'Agree'],
+]) {
+  test(`Gesprächszustimmung nennt die mögliche Cloud-KI-Auswertung auf ${language}`, async () => {
+    const page = await browser.newPage();
+    try {
+      await openMock(page, 'light', viewports.mobile, 'transcript-suggestions');
+      await page.$eval(card, (el, language) => {
+        caSetLang({ language });
+        const stage = document.createElement('div');
+        stage.className = 'stage';
+        el.shadowRoot.append(stage);
+        el._call = { is_room: true, peerName: 'Testgast' };
+        el._renderTxUi = Object.getPrototypeOf(el)._renderTxUi.bind(el);
+        el._broadcastSync = () => false;
+        el._transcription = { prime() {} };
+        el._startOwnTranscription = () => { el._txState = 'on'; };
+        const consentId = 'c'.repeat(32);
+        const commands = [];
+        window.testConsentCommands = commands;
+        el._signaling.sendTranscriptConsent = async (...args) => commands.push(args);
+        el._roomClient = { sendSignal: (...args) => commands.push(args) };
+        el._onTranscriptConsent({
+          action: 'request', analysis_notice: true, room_consent_id: consentId, sender_name: 'Testgast',
+        });
+      }, language);
+      const prompt = await page.waitForSelector(inCard('#txConsent[role="alertdialog"]'));
+      assert.match(await prompt.evaluate((el) => el.textContent), new RegExp(cloud));
+      assert.equal(await page.$eval(inCard('#btnTxYes'), (el) => el.textContent), agree);
+      assert.deepEqual(await page.evaluate(() => window.testConsentCommands), []);
+      await page.click(inCard('#btnTxYes'));
+      const id = 'c'.repeat(32);
+      assert.deepEqual(await page.evaluate(() => window.testConsentCommands.map(
+        ([command, value]) => [command, typeof value === 'string' ? value : value.room_consent_id],
+      )), [['request', id], ['TX_CONSENT', id], ['accept', id]]);
+    } finally {
+      await page.close();
+    }
+  });
+}

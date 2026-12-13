@@ -27,6 +27,11 @@ _LINE_RE = re.compile(r"^\[(\d\d:\d\d:\d\d|--:--:--)\] ([^:]+): (.*)$")
 _HEAD_TIME_RE = re.compile(r" – (\d\d\.\d\d\.\d{4} \d\d:\d\d)$")
 
 
+def transcript_link_id(filename: str) -> str:
+    """Use the random part of the filename as the notification link target."""
+    return filename.removesuffix(".txt").rsplit("_", 1)[-1]
+
+
 def _tidy_title(head: str) -> str:
     """Drop the doubled word older files have ("Hauskonferenz hauskonferenz")."""
     words: list[str] = []
@@ -152,14 +157,18 @@ class TranscriptIndex:
                 return total
         return None
 
-    async def async_suggestions(
-        self, filename: str, user_id: str, everything: bool
-    ) -> list[dict[str, Any]]:
-        """Read proposals only for a participant or an administrator."""
+    async def async_can_read(self, filename: str, user_id: str, admin: bool) -> bool:
+        """Check account membership, including when its device is offline."""
+        return admin or any(
+            item.get("filename") == filename
+            and self._visible(item, None, False, user_id)
+            for item in await self._async_items()
+        )
+
+    async def async_suggestions(self, filename: str) -> list[dict[str, Any]]:
+        """Return the proposals after the caller has checked access."""
         for item in await self._async_items():
-            if item.get("filename") == filename and (
-                everything or user_id in item.get("user_ids", [])
-            ):
+            if item.get("filename") == filename:
                 return item.get("brainstorm_suggestions", [])
         return []
 
@@ -200,6 +209,7 @@ class TranscriptIndex:
                     if key not in {"station_ids", "user_ids", "brainstorm_suggestions"}
                 },
                 "suggestion_count": len(item.get("brainstorm_suggestions", [])),
+                "link_id": transcript_link_id(item["filename"]),
             }
             for item in items
             if self._visible(item, station_id, everything, user_id)
@@ -214,6 +224,7 @@ class TranscriptIndex:
     ) -> bool:
         if everything:
             return True
-        if user_id is not None and "user_ids" in item:
-            return user_id in item["user_ids"]
+        if user_id is not None:
+            # Older entries without account IDs cannot prove the device owner.
+            return user_id in item.get("user_ids", [])
         return station_id in item.get("station_ids", [])

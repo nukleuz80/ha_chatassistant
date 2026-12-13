@@ -215,7 +215,7 @@ const xploraMessages = [{
 const suggestionFilename = 'call_1767225600000_0123456789abcdef.txt';
 const suggestionCommands = [];
 let brainstormSuggestions = [
-  { suggestion_id: 0, text: 'Werkraum aufräumen', kind: 'task', category: 'Inbox' },
+  { suggestion_id: 0, text: 'Werkraum aufräumen', kind: 'task', category: 'Inbox', quote: 'Den Werkraum aufräumen.' },
   { suggestion_id: 1, text: 'Material bestellen', kind: 'shopping', category: 'Inbox', duplicate: 'Inbox' },
 ];
 
@@ -224,8 +224,10 @@ async function callWS(message) {
     case 'chatassistant/transcript/list':
       return { transcripts: params.has('transcript_suggestions') ? [
         { filename: 'call_1767225601000_fedcba9876543210.txt', title: 'Neueres Testgespräch', lines: 1 },
-        { filename: suggestionFilename, title: 'Testgespräch', lines: 2, suggestion_count: brainstormSuggestions.length },
+        { filename: suggestionFilename, link_id: '0123456789abcdef', title: 'Testgespräch', lines: 2, suggestion_count: brainstormSuggestions.length },
       ] : [] };
+    case 'chatassistant/transcript/get':
+      return { text: 'Testgespräch\n\nBeispiel: Protokolltext' };
     case 'chatassistant/brainstorm/suggestions':
       suggestionCommands.push(message);
       if (message.discard) brainstormSuggestions = [];
