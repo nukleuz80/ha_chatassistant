@@ -13,10 +13,11 @@ rules:
       (friend_manager.py), Matrix-Long-Polling und Signal-Empfang regelmäßig ab
       und müssen je Adapter begründet bzw. getestet werden.
   brands:
-    status: todo
+    status: done
     comment: >-
-      brand/ enthält icon.png, icon@2x.png, logo.png, logo@2x.png, aber auch
-      nicht erlaubte icon.svg und logo.svg (Hassfest-Warnung BRAND_IMAGES).
+      brand/ enthält ausschließlich die für Custom Integrations zulässigen PNGs
+      (icon.png, icon@2x.png, logo.png, logo@2x.png); nicht erlaubte SVGs wurden
+      entfernt (Hassfest BRAND_IMAGES behoben).
   common-modules:
     status: todo
     comment: >-
@@ -36,10 +37,11 @@ rules:
       (ChatAssistantOptionsFlow) inkl. data_description für card/card_view in
       strings.json und translations/ (de/en).
   dependency-transparency:
-    status: todo
+    status: done
     comment: >-
-      manifest.json deklariert alle PyPI- und HA-Abhängigkeiten; Upstream-Build-
-      und Release-Prozesse sowie optionale Container-Images noch nachweisen.
+      manifest.json deklariert alle PyPI- und HA-Abhängigkeiten; PyPI-,
+      Upstream-Quellen und optionale Add-on-Container-Images sind in
+      docs/dependencies.md dokumentiert.
   docs-actions:
     status: todo
     comment: >-
