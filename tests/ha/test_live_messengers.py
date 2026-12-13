@@ -2122,10 +2122,12 @@ async def test_whatsapp_and_signal(
         assert modules["whatsapp"]["status"] == "connected", modules
         assert modules["signal"]["status"] == "connected", modules
         expected_capabilities = [
-            "media_send", "reactions", "read_receipts", "typing", "voice_send",
+            "media_send", "mentions", "reactions", "read_receipts", "typing",
+            "voice_send",
         ]
         whatsapp_capabilities = sorted([
-            *expected_capabilities, "delete_for_all", "edit", "forward", "presence",
+            *expected_capabilities, "delete_for_all", "edit", "forward", "location",
+            "presence",
         ])
         assert modules["whatsapp"]["capabilities"] == whatsapp_capabilities
         assert modules["signal"]["capabilities"] == expected_capabilities
