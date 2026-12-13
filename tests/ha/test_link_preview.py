@@ -1,0 +1,199 @@
+"""Tests for F13 SSRF-safe local link preview fetcher and WebSocket command."""
+from __future__ import annotations
+
+import socket
+from types import SimpleNamespace
+from typing import Any, Self
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+from custom_components.chatassistant.const import CONF_LINK_PREVIEW, DOMAIN
+from custom_components.chatassistant.link_preview import (
+    MAX_HTML_BYTES,
+    LinkPreviewError,
+    async_get_link_preview,
+)
+from custom_components.chatassistant.websocket_messenger import ws_link_preview
+
+
+class _FakeContent:
+    def __init__(self, chunks: list[bytes]) -> None:
+        self._chunks = chunks
+
+    async def iter_chunked(self, _size: int):
+        for chunk in self._chunks:
+            yield chunk
+
+
+class _FakeResponse:
+    def __init__(
+        self,
+        status: int = 200,
+        headers: dict[str, str] | None = None,
+        chunks: list[bytes] | None = None,
+    ) -> None:
+        self.status = status
+        self.headers = headers or {}
+        self.content = _FakeContent(chunks or [])
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *_args: object) -> None:
+        return None
+
+
+def _fake_hass() -> MagicMock:
+    hass = MagicMock()
+    hass.data = {DOMAIN: {}}
+
+    async def run_exec(fn, *args):
+        return fn(*args)
+
+    hass.async_add_executor_job = AsyncMock(side_effect=run_exec)
+    return hass
+
+
+def _dns_public(_host: str, _port: int, *_args: Any):
+    return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]
+
+
+@pytest.mark.asyncio
+async def test_link_preview_og_and_cache() -> None:
+    """OpenGraph tags and small image are returned and cached."""
+    hass = _fake_hass()
+    html = (
+        b'<html><head>'
+        b'<meta property="og:title" content="Example Title" />'
+        b'<meta property="og:description" content="Example Desc" />'
+        b'<meta property="og:site_name" content="ExampleSite" />'
+        b'<meta property="og:image" content="https://example.com/thumb.png" />'
+        b"</head></html>"
+    )
+    png = b"\x89PNG\r\n\x1a\n1234"
+    session = MagicMock()
+    session.get = MagicMock(
+        side_effect=[
+            _FakeResponse(200, {"Content-Type": "text/html; charset=utf-8"}, [html]),
+            _FakeResponse(200, {"Content-Type": "image/png"}, [png]),
+        ]
+    )
+
+    with (
+        patch("custom_components.chatassistant.link_preview.socket.getaddrinfo", side_effect=_dns_public),
+        patch("custom_components.chatassistant.link_preview.network.async_get_adapters", AsyncMock(return_value=[])),
+    ):
+        res = await async_get_link_preview(hass, "https://example.com/article", session=session)
+        assert res["title"] == "Example Title"
+        assert res["description"] == "Example Desc"
+        assert res["site_name"] == "ExampleSite"
+        assert res["image"].startswith("data:image/png;base64,")
+        assert session.get.call_count == 2
+
+        # Second call hits in-memory LRU cache without new HTTP requests
+        cached = await async_get_link_preview(hass, "https://example.com/article", session=session)
+        assert cached == res
+        assert session.get.call_count == 2
+
+
+@pytest.mark.asyncio
+async def test_link_preview_fallback_without_og() -> None:
+    """Pages without OpenGraph fall back to <title> and meta description."""
+    hass = _fake_hass()
+    html = (
+        b"<html><head><title>Plain Page</title>"
+        b'<meta name="description" content="Fallback description">'
+        b"</head></html>"
+    )
+    session = MagicMock()
+    session.get = MagicMock(
+        return_value=_FakeResponse(200, {"Content-Type": "text/html"}, [html])
+    )
+    with (
+        patch("custom_components.chatassistant.link_preview.socket.getaddrinfo", side_effect=_dns_public),
+        patch("custom_components.chatassistant.link_preview.network.async_get_adapters", AsyncMock(return_value=[])),
+    ):
+        res = await async_get_link_preview(hass, "https://example.org/plain", session=session)
+    assert res["title"] == "Plain Page"
+    assert res["description"] == "Fallback description"
+    assert res["site_name"] == "example.org"
+    assert res["image"] is None
+
+
+@pytest.mark.asyncio
+async def test_link_preview_blocks_private_ip_and_redirect() -> None:
+    """Private IPs are rejected directly and when targeted via HTTP redirect."""
+    hass = _fake_hass()
+    session = MagicMock()
+    with patch("custom_components.chatassistant.link_preview.network.async_get_adapters", AsyncMock(return_value=[])):
+        with pytest.raises(LinkPreviewError, match="blocked_address"):
+            await async_get_link_preview(hass, "http://127.0.0.1/secret", session=session)
+        session.get.assert_not_called()
+
+        # Redirect from public host to private IP must be blocked before second GET
+        session.get = MagicMock(
+            return_value=_FakeResponse(302, {"Location": "http://192.168.1.10/admin"})
+        )
+        with (
+            patch("custom_components.chatassistant.link_preview.socket.getaddrinfo", side_effect=_dns_public),
+            pytest.raises(LinkPreviewError, match="blocked_address"),
+        ):
+            await async_get_link_preview(hass, "https://example.com/redir", session=session)
+        assert session.get.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_link_preview_rejects_oversized_response() -> None:
+    """Responses exceeding 512 KB are aborted."""
+    hass = _fake_hass()
+    big_chunk = b"a" * (MAX_HTML_BYTES + 10)
+    session = MagicMock()
+    session.get = MagicMock(
+        return_value=_FakeResponse(200, {"Content-Type": "text/html"}, [big_chunk])
+    )
+    with (
+        patch("custom_components.chatassistant.link_preview.socket.getaddrinfo", side_effect=_dns_public),
+        patch("custom_components.chatassistant.link_preview.network.async_get_adapters", AsyncMock(return_value=[])),
+        pytest.raises(LinkPreviewError, match="response_too_large"),
+    ):
+        await async_get_link_preview(hass, "https://example.com/huge", session=session)
+
+
+@pytest.mark.asyncio
+async def test_link_preview_timeout() -> None:
+    """Timeouts raise LinkPreviewError('timeout')."""
+    hass = _fake_hass()
+    session = MagicMock()
+    session.get = MagicMock(side_effect=TimeoutError())
+    with (
+        patch("custom_components.chatassistant.link_preview.socket.getaddrinfo", side_effect=_dns_public),
+        patch("custom_components.chatassistant.link_preview.network.async_get_adapters", AsyncMock(return_value=[])),
+        pytest.raises(LinkPreviewError, match="timeout"),
+    ):
+        await async_get_link_preview(hass, "https://example.com/slow", session=session)
+
+
+@pytest.mark.asyncio
+async def test_link_preview_option_off_and_ws_auth() -> None:
+    """Disabled option skips HTTP; unauthenticated WS callers are rejected."""
+    hass = _fake_hass()
+    conn_anon = MagicMock()
+    conn_anon.user = None
+    await ws_link_preview.__wrapped__.__wrapped__(
+        hass, conn_anon, {"id": 1, "type": "chatassistant/messenger/link_preview", "url": "https://example.com"}
+    )
+    conn_anon.send_error.assert_called_once()
+
+    conn_user = MagicMock()
+    conn_user.user = SimpleNamespace(id="u1")
+    with patch(
+        "custom_components.chatassistant.websocket_messenger.read_options",
+        return_value={CONF_LINK_PREVIEW: False},
+    ):
+        await ws_link_preview.__wrapped__.__wrapped__(
+            hass, conn_user, {"id": 2, "type": "chatassistant/messenger/link_preview", "url": "https://example.com"}
+        )
+    res = conn_user.send_result.call_args.args[1]
+    assert res["enabled"] is False
+    assert res["title"] == ""

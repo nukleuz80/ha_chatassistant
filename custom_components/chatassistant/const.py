@@ -249,6 +249,7 @@ CONF_MESSENGER_SEND_TYPING = "messenger_send_typing"
 CONF_ARCHIVE_ENABLED = "messenger_archive_enabled"
 CONF_ARCHIVE_RETENTION_DAYS = "archive_retention_days"
 DEFAULT_ARCHIVE_RETENTION_DAYS = 0
+CONF_LINK_PREVIEW = "link_preview"
 
 # Statistics stage 3 (v2.23.0): messenger counter and sensors
 MESSAGE_STATS_STORE_KEY = f"{DOMAIN}.message_stats"

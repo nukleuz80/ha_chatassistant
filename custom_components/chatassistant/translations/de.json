@@ -468,6 +468,7 @@
           "clear_archive_now": "SQLite-Nachrichtenarchiv jetzt leeren",
           "direct_chat_history": "Direkt-Chat-Verlauf auf Home Assistant speichern",
           "direct_chat_e2ee_default": "Strikte Ende-zu-Ende-Verschlüsselung standardmäßig anfragen",
+          "link_preview": "Lokale Linkvorschau abrufen",
           "clear_direct_chats_now": "Alle gespeicherten Direkt-Chat-Verläufe jetzt löschen"
         },
         "data_description": {
@@ -487,6 +488,7 @@
           "clear_archive_now": "Löscht beim Speichern sofort alle Nachrichten aus dem lokalen SQLite-Archiv.",
           "direct_chat_history": "Speichert Direkt-Chat-Nachrichten ausschließlich auf deiner Home-Assistant-Instanz (nicht im Browser), damit sie Neustarts überstehen und auf all deinen Geräten sichtbar bleiben.",
           "direct_chat_e2ee_default": "Startet deaktiviert. Bei Aktivierung oder per Klick im Chat wird strikte Browser-E2EE-Verschlüsselung erst nach Einverständnis beider Seiten eingeschaltet.",
+          "link_preview": "Ruft Seitentitel, Beschreibung und kleines Vorschaubild für Links in Messenger-Chats lokal über Home Assistant ab.",
           "clear_direct_chats_now": "Löscht beim Speichern sofort alle auf Home Assistant gespeicherten Direkt-Chat-Verläufe."
         }
       },
