@@ -142,6 +142,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
     _ensure_data(hass)
 
     manager: SessionManager = hass.data[DOMAIN]["session_manager"]
+    hub: MessengerHub = hass.data[DOMAIN]["messenger_hub"]
+    transcriber: Transcriber = hass.data[DOMAIN]["transcriber"]
+    entry.runtime_data = ChatAssistantRuntimeData(
+        session_manager=manager,
+        stt_bridge=hass.data[DOMAIN]["stt_bridge"],
+        messenger_hub=hub,
+        scheduled=hass.data[DOMAIN]["scheduled"],
+        transcriber=transcriber,
+        card_url=hass.data[DOMAIN].get("card_url", ""),
+    )
     options = {**entry.data, **entry.options}
     if CONF_DOORBELL_PROFILES not in options:
         migrated = migrate_legacy_doorbell(options)
@@ -155,7 +165,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
             await manager.phone.phonebook.async_load()
         manager.update_config(options)
         await manager.call_log.async_load()
-        hub: MessengerHub = hass.data[DOMAIN]["messenger_hub"]
         hub.stats.configure(
             bool(options.get(CONF_MESSAGE_STATS_ENABLED, False)),
             int(options.get(CONF_CALL_LOG_DAYS, DEFAULT_CALL_LOG_DAYS)),
@@ -186,15 +195,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
             translation_domain=DOMAIN, translation_key="storage_not_ready"
         ) from err
 
-    transcriber: Transcriber = hass.data[DOMAIN]["transcriber"]
-    entry.runtime_data = ChatAssistantRuntimeData(
-        session_manager=manager,
-        stt_bridge=hass.data[DOMAIN]["stt_bridge"],
-        messenger_hub=hub,
-        scheduled=hass.data[DOMAIN]["scheduled"],
-        transcriber=transcriber,
-        card_url=hass.data[DOMAIN].get("card_url", ""),
-    )
     entry.async_create_background_task(
         hass, manager.async_prune_privacy_files(), "chatassistant_privacy_prune"
     )

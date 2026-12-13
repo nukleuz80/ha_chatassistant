@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -41,8 +41,8 @@ class ChatAssistantRuntimeData:
 ChatAssistantConfigEntry = ConfigEntry[ChatAssistantRuntimeData]
 
 
-def get_entry_runtime_data(hass: HomeAssistant) -> ChatAssistantRuntimeData | None:
-    """Return runtime_data from an active ConfigEntry only (None if no entry)."""
+def get_runtime_data(hass: HomeAssistant) -> ChatAssistantRuntimeData | None:
+    """Return runtime_data from an active ConfigEntry (None if not loaded)."""
     config_entries = getattr(hass, "config_entries", None)
     if config_entries is None:
         return None
@@ -57,38 +57,6 @@ def get_entry_runtime_data(hass: HomeAssistant) -> ChatAssistantRuntimeData | No
             runtime_data = getattr(entry, "runtime_data", None)
             if runtime_data is not None:
                 return runtime_data
-    return None
-
-
-def get_runtime_data(hass: HomeAssistant) -> ChatAssistantRuntimeData | Any | None:
-    """Return runtime_data of the active entry, or isolated unit-test stub data."""
-    entry_data = get_entry_runtime_data(hass)
-    if entry_data is not None:
-        return entry_data
-
-    config_entries = getattr(hass, "config_entries", None)
-    entries = config_entries.async_entries(DOMAIN) if config_entries is not None else None
-    if isinstance(entries, (list, tuple)) and entries:
-        # Entry exists but is unloaded/disabled: do not fall back to hass.data
-        return None
-
-    # Isolated unit-test fixtures populate hass.data[DOMAIN] directly without async_setup
-    domain_data = (
-        hass.data.get(DOMAIN) if isinstance(getattr(hass, "data", None), dict) else None
-    )
-    if isinstance(domain_data, dict) and domain_data and "card_url" not in domain_data:
-        return ChatAssistantRuntimeData(
-            session_manager=domain_data.get("session_manager"),  # type: ignore[arg-type]
-            stt_bridge=domain_data.get("stt_bridge"),  # type: ignore[arg-type]
-            messenger_hub=domain_data.get("messenger_hub"),  # type: ignore[arg-type]
-            scheduled=domain_data.get("scheduled"),  # type: ignore[arg-type]
-            transcriber=domain_data.get("transcriber"),  # type: ignore[arg-type]
-            weekly_review=domain_data.get("weekly_review"),
-            card_url="",
-            starred_store=domain_data.get("starred_store"),
-            link_preview_cache=domain_data.get("link_preview_cache"),
-            ringtones=domain_data.get("ringtones"),
-        )
     return None
 
 

@@ -18,6 +18,9 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 from aiohttp import web
 from aiohttp.test_utils import TestServer
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
 from custom_components.chatassistant.messenger import MessengerHub
 from custom_components.chatassistant.messenger.base import (
     STATUS_CONNECTED,
@@ -40,6 +43,7 @@ from custom_components.chatassistant.messenger.matrix import MatrixModule
 from custom_components.chatassistant.messenger.signal_cli import SignalModule
 from custom_components.chatassistant.messenger.telegram_user import TelegramUserModule
 from custom_components.chatassistant.messenger.whatsapp_waha import WahaWhatsAppModule
+from custom_components.chatassistant.runtime_data import ChatAssistantRuntimeData
 from custom_components.chatassistant.transcription import (
     Transcriber,
     TranscriptionError,
@@ -48,11 +52,28 @@ from custom_components.chatassistant.views import ChatAssistantMessengerMediaVie
 from custom_components.chatassistant.websocket_messenger import (
     async_setup_messenger_websocket,
 )
-import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
+
+
+def _attach_runtime_data(
+    hass: HomeAssistant,
+    *,
+    messenger_hub: MessengerHub,
+    transcriber: Transcriber | None = None,
+) -> MockConfigEntry:
+    entry = MockConfigEntry(domain="chatassistant", data={}, unique_id="chatassistant")
+    entry.add_to_hass(hass)
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+    entry.runtime_data = ChatAssistantRuntimeData(
+        session_manager=MagicMock(),
+        stt_bridge=MagicMock(),
+        messenger_hub=messenger_hub,
+        scheduled=MagicMock(),
+        transcriber=transcriber or MagicMock(),
+    )
+    return entry
 
 NOW = 1764680000
 
@@ -857,7 +878,7 @@ async def test_edit_websocket_permissions(
     module.key = "whatsapp"
     module.status = STATUS_CONNECTED
     hub.modules[module.key] = module
-    hass.data["chatassistant"] = {"messenger_hub": hub}
+    _attach_runtime_data(hass, messenger_hub=hub)
     async_setup_messenger_websocket(hass)
     admin = await hass_ws_client(hass)
     guest = await hass_ws_client(hass, hass_read_only_access_token)
@@ -1405,7 +1426,7 @@ async def test_react_websocket_permissions(
     module.capabilities = frozenset({"reactions"})
     module.key = "whatsapp"
     hub.modules["whatsapp"] = module
-    hass.data["chatassistant"] = {"messenger_hub": hub}
+    _attach_runtime_data(hass, messenger_hub=hub)
     async_setup_messenger_websocket(hass)
     guest = await hass_ws_client(hass, hass_read_only_access_token)
     admin = await hass_ws_client(hass)
@@ -1446,7 +1467,7 @@ async def test_reaction_reads_require_admin(
     module = Mock(spec=module_type)
     module.capabilities = frozenset({"reactions"})
     hub.modules[module_type.key] = module
-    hass.data["chatassistant"] = {"messenger_hub": hub}
+    _attach_runtime_data(hass, messenger_hub=hub)
     async_setup_messenger_websocket(hass)
     gateway = getattr(module, method)
     state = ReactionState(counts={"👍": 2})
@@ -1545,7 +1566,7 @@ async def test_typing_requires_admin_and_opt_in(
     module.status = STATUS_CONNECTED
     module.capabilities = frozenset({"typing"})
     hub.modules[module.key] = module
-    hass.data["chatassistant"] = {"messenger_hub": hub}
+    _attach_runtime_data(hass, messenger_hub=hub)
     async_setup_messenger_websocket(hass)
     admin = await hass_ws_client(hass)
     guest = await hass_ws_client(hass, hass_read_only_access_token)
@@ -2433,7 +2454,7 @@ async def test_messenger_forward_copy(
         assert original is not None
         message_id = original["id"]
     assert await async_setup_component(hass, "websocket_api", {})
-    hass.data["chatassistant"] = {"messenger_hub": hub}
+    _attach_runtime_data(hass, messenger_hub=hub)
     async_setup_messenger_websocket(hass)
     guest = await hass_ws_client(hass, hass_read_only_access_token)
     admin = await hass_ws_client(hass)
@@ -2488,7 +2509,7 @@ async def test_messenger_forward_native_websocket(
         capabilities=WahaWhatsAppModule.capabilities,
     )
     hub.modules["whatsapp"] = module
-    hass.data["chatassistant"] = {"messenger_hub": hub}
+    _attach_runtime_data(hass, messenger_hub=hub)
     async_setup_messenger_websocket(hass)
     guest = await hass_ws_client(hass, hass_read_only_access_token)
     admin = await hass_ws_client(hass)
@@ -2773,7 +2794,7 @@ async def test_delete_updates_archive_and_blocks_media_and_transcripts(
     module.async_get_media.return_value = (b"data", "audio/ogg")
     hub.modules["telegram"] = module
     transcriber = Transcriber(hass)
-    hass.data["chatassistant"] = {"messenger_hub": hub, "transcriber": transcriber}
+    _attach_runtime_data(hass, messenger_hub=hub, transcriber=transcriber)
     transcriber.async_start()
     cache = await transcriber._async_cache()
     cache[transcriber.key("telegram", chat, mid)] = {"text": "Alter Inhalt"}
@@ -2814,7 +2835,7 @@ async def test_delete_websocket_permissions_and_stale_gateway_responses(
     module = Mock(spec=WahaWhatsAppModule, key="whatsapp", status=STATUS_CONNECTED)
     hub.modules["whatsapp"] = module
     transcriber = Transcriber(hass)
-    hass.data["chatassistant"] = {"messenger_hub": hub, "transcriber": transcriber}
+    _attach_runtime_data(hass, messenger_hub=hub, transcriber=transcriber)
     async_setup_messenger_websocket(hass)
     guest = await hass_ws_client(hass, hass_read_only_access_token)
     admin = await hass_ws_client(hass)
@@ -3015,9 +3036,7 @@ async def test_transcript_cache_scrubs_persisted_deletions_on_restart(
     await deletion_hub.archive.async_delete("whatsapp", "1@g.us", "_1@g.us_TARGET", [])
     transcriber = Transcriber(hass)
     restarted = MessengerHub(hass)
-    hass.data["chatassistant"] = {
-        "messenger_hub": restarted, "transcriber": transcriber,
-    }
+    _attach_runtime_data(hass, messenger_hub=restarted, transcriber=transcriber)
     dead = transcriber.key("whatsapp", "1@g.us", "false_1@g.us_TARGET_A")
     good = transcriber.key("whatsapp", "1@g.us", "false_1@g.us_KEPT_A")
     retained = {good: {"text": "Bleibt erhalten"}}
@@ -3042,7 +3061,7 @@ async def test_archive_search_checks_ids_after_a_missed_gateway_delete(
     assert await async_setup_component(hass, "websocket_api", {})
     async_setup_messenger_websocket(hass)
     hub = deletion_hub
-    hass.data["chatassistant"] = {"messenger_hub": hub}
+    _attach_runtime_data(hass, messenger_hub=hub)
     if native == "discord":
         module = DiscordModule(hass, hub, {"token": "test", "bot_id": "1"})
         chat, dead, kept = "123456789012345", "123456789012346", "123456789012347"

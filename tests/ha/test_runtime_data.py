@@ -12,6 +12,7 @@ from custom_components.chatassistant.diagnostics import (
     async_get_config_entry_diagnostics,
 )
 from custom_components.chatassistant.runtime_data import ChatAssistantRuntimeData
+from custom_components.chatassistant.starred import starred_store
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
@@ -73,3 +74,44 @@ async def test_services_and_websocket_reject_when_not_loaded(
     await ws.send_json({"id": 3, "type": "chatassistant/set_presence", "presence": "online"})
     res_pres = await ws.receive_json()
     assert res_pres["success"] is False
+
+
+async def test_starred_store_single_instance_across_ws_and_lifecycle(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """Lifecycle and WS commands share one StarredStore on runtime_data without hass.data."""
+    assert await async_setup_component(hass, "http", {})
+    entry = MockConfigEntry(domain=DOMAIN, data={}, options={}, unique_id=DOMAIN)
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert "starred_store" not in hass.data[DOMAIN]
+    initial_store = entry.runtime_data.starred_store
+    assert initial_store is not None
+    assert starred_store(hass) is initial_store
+
+    ws = await hass_ws_client()
+    await ws.send_json(
+        {
+            "id": 1,
+            "type": "chatassistant/messenger/star",
+            "module": "matrix",
+            "chat_id": "!r1",
+            "message_id": "$m1",
+            "text": "Keep me",
+        }
+    )
+    res_star = await ws.receive_json()
+    assert res_star["success"] is True
+
+    hass.bus.async_fire("user_removed", {"user_id": "other-user"})
+    await hass.async_block_till_done()
+
+    await ws.send_json({"id": 2, "type": "chatassistant/messenger/starred/list"})
+    res_list = await ws.receive_json()
+    assert res_list["success"] is True
+    assert res_list["result"]["total"] == 1
+    assert res_list["result"]["items"][0]["message_id"] == "$m1"
+    assert starred_store(hass) is initial_store
+    assert "starred_store" not in hass.data[DOMAIN]
