@@ -116,6 +116,10 @@ Ein Tipp auf **`⋯`** klappt eine zweite Zeile darüber auf (bleibt offen, bis 
 
 Du brauchst HTTPS, einen unterstützten Desktop-Browser und eine aktive Videoverbindung. Handys und Tablets können eine Freigabe ansehen. Die Karte blendet die Freigabe beim reinen Sprachanruf aus. System- oder Tab-Ton wird nicht mitgesendet. Wenn der Knopf fehlt, prüfe zuerst Anrufart, Verbindung und Browser.
 
+### Live-Gesichtseffekte
+
+Öffne im Videoanruf oder in der Hauskonferenz **⋯ → Effekte**, um dein Kamerabild um eine Maske, einen Hut oder eine Brille zu ergänzen. Die Effekte laufen lokal in deinem Browser.
+
 ### Stummschaltung & Taste `M`
 
 * Am PC schaltet die Taste **M** im Gespräch stumm und wieder laut (außer während du im Chat tippst).

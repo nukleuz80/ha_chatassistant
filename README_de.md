@@ -2,6 +2,8 @@
 
 <img src="brand/logo.svg?v=2" alt="ChatAssistant Logo" width="560">
 
+ChatAssistant ist eine Video- und Sprach-Gegensprechanlage, Türklingelzentrale und Messenger für Home Assistant. Im Dashboard kannst du anrufen und chatten, sehen, wer vor der Tür steht, und Festnetz, Messenger-Konten oder eine Xplora-Uhr einbinden.
+
 **[🇩🇪 Deutsch](README_de.md)** &nbsp;|&nbsp; **[🇬🇧 English](README.md)** &nbsp;|&nbsp; **[📚 Wiki](https://github.com/nukleuz80/ha_chatassistant/wiki)**
 
 [![Im Marketplace öffnen](https://img.shields.io/badge/Marketplace-Repository%20%C3%B6ffnen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
@@ -15,23 +17,37 @@
 
 </div>
 
-## Was ist ChatAssistant?
+## Was ChatAssistant kann
 
-ChatAssistant macht aus deinen Home-Assistant-Dashboards eine Video- und Sprach-Gegensprechanlage. In derselben Karte kannst du mit anderen Stationen chatten, nachsehen, wer geklingelt hat, und bei Bedarf Messenger oder dein Festnetz anbinden. Starte mit zwei Geräten im Heimnetz und ergänze die Funktionen, die du brauchst.
+| Funktion | Was du damit machen kannst |
+| --- | --- |
+| [Gegensprechanlage & Direktchat](https://github.com/nukleuz80/ha_chatassistant/wiki/Lokale-Gegensprechanlage-und-Hauskonferenz) | Sprach- und Videoanrufe, Rundruf, Hauskonferenzen mit Gästen und Tonsteuerung pro Teilnehmer. Verschlüsselter Direktchat mit Text, Medien, Sprachnachrichten, Reaktionen, Antworten, Anheften, Bearbeiten, Löschen, Weiterleiten und Merken in Brainstorm oder Aufgabenlisten. |
+| [Dashboard & Anrufsteuerung](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Karten-und-Bedienung) | Seitenleiste oder Dashboard-Karte als Kachel, Detailansicht oder Kiosk, schwebendes Anruffenster, Bildschirmfreigabe im Desktop-Browser, Ton- und Kamerasteuerung, Live-Gesichtseffekte und eigene Klingeltöne. |
+| [Türklingel & Kameras](https://github.com/nukleuz80/ha_chatassistant/wiki/Türklingel) | Livebilder und Kamera-Reiter, Einblendung beim Klingeln, Besucherfotos, Türöffner, Schnellantworten und Handy-Benachrichtigungen. |
+| [Freunde & Raum-Codes](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen) | Anrufe und Chats zwischen Home-Assistant-Installationen, PIN-geschützte Freundeseinladungen, Raum-Codes mit QR-Einladung und optionaler TURN-Relay. |
+| [Festnetz & SIP](https://github.com/nukleuz80/ha_chatassistant/wiki/Festnetz-ueber-die-FRITZBox) | Ein- und ausgehende Anrufe über FRITZ!Box oder einen SIP-Anbieter, Telefonbuchabgleich per FRITZ!Box oder CardDAV, Kontaktauswahl in unterstützten Handy-Browsern, Leitungswahl, Halten und Weitervermitteln. |
+| [Messenger-Konten](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module) | Telegram, WhatsApp (WAHA), Signal, Discord und Matrix. Anhänge, Sprachnachrichten, Suche, Mediengalerie, optionales lokales Archiv, WhatsApp-Verlaufsimport, geplante Nachrichten und Vorlesen. |
+| [Messenger-Unterhaltungen](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module) | Antworten, Reaktionen, Bearbeiten, Löschen, Weiterleiten, Lesebestätigungen, Tipp- und Online-Status, @Erwähnungen, Standorte senden und anzeigen, Entwürfe pro Chat, Chatlisten-Filter, Emoji-Auswahl und Sternmarkierungen (v2.74.0). Die Verfügbarkeit hängt vom Dienst und Chat ab. |
+| [Xplora-Uhr](https://github.com/nukleuz80/ha_chatassistant/wiki/Xplora-Uhr) | Chat mit Medien und Sprachnachrichten, geräteübergreifende Kurztexte im Home-Assistant-Profil (v2.74.1), Uhrenfreigaben, Anrufe, Messwerte, Standortverlauf, Uhrensteuerung, Schulzeiten und Erinnerungen. |
+| [Untertitel, Protokolle & KI](https://github.com/nukleuz80/ha_chatassistant/wiki/Transkription-Protokolle-und-KI) | Live-Untertitel, Transkription von Sprachnachrichten und Festnetzgesprächen, durchsuchbare Gesprächsprotokolle mit Export, KI-Zusammenfassungen und -Auswertung, KI-Antwortvorschläge und Übersetzungen im Direktchat, Brainstorm-Vorschläge und Wochenrückblick. |
+| [Anrufbuch, Statistik & Benachrichtigungen](https://github.com/nukleuz80/ha_chatassistant/wiki/Anrufbuch-Statistik-und-Push) | Anrufverlauf, Anruf- und Messenger-Statistik, Push mit Aktionsschaltflächen, Echo-Ansagen, Präsenz, einzelne Kontakte oder Chats stummschalten, Ruhezeiten, Lautlos und Nicht stören. |
+| [Automationen](https://github.com/nukleuz80/ha_chatassistant/wiki/Automationen-und-Beispiele) · [Datenschutz und Diagnose](https://github.com/nukleuz80/ha_chatassistant/wiki/Datenschutz-und-DSGVO) | Automationsvorlagen und -aktionen, Ereignisse und Sensoren für eigene Automationen, Speicherdauer, Export eigener Daten und Diagnose-Downloads. |
 
-## Highlights
+**Neu in v2.74.2.** Die Option **Lokale Linkvorschau abrufen** ist verfügbar. Home Assistant ruft die Vorschau bei Bedarf selbst ab. Die Anzeige dieser Vorschauen in der Karte folgt in einer späteren Version.
+
+**Funktionswünsche sind ausdrücklich willkommen!** Fehlt dir etwas in ChatAssistant? [Eröffne ein neues Issue](https://github.com/nukleuz80/ha_chatassistant/issues/new) und erzähl uns, was dir helfen würde.
+
+## Bildschirmfotos
 
 <img src="images/doc_start_desktop.png" alt="Startansicht mit Stationen und Schaltflächen für Chat, Sprach- und Videoanrufe" width="650">
-
-- **Von Raum zu Raum sprechen.** Ruf eine Station oder alle erreichbaren Stationen an oder triff dich mit mehreren Leuten in der Hauskonferenz. Chatten geht auch ohne Anruf. [Gegensprechanlage und Hauskonferenz](https://github.com/nukleuz80/ha_chatassistant/wiki/Lokale-Gegensprechanlage-und-Hauskonferenz)
-- **Sehen, wer vor der Tür steht.** Öffne einen Kamera-Reiter oder lass beim Klingeln die Liveansicht anzeigen. [Türklingel-Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Türklingel)
-- **Unterhaltungen an einem Ort.** Binde Telegram, WhatsApp, Signal, Matrix oder Discord an, chatte mit einer Xplora-Uhr oder telefoniere über das Festnetz deiner FRITZ!Box. [Messenger-Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module) · [Festnetz-Anleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Festnetz-ueber-die-FRITZBox)
 
 <img src="images/doc_direct_chat_mobile.png" alt="Direktchat mit einer Beispielnachricht und Schaltflächen für Text, Anhänge und Sprachnachrichten" width="300">
 
 ## Installieren
 
 Du brauchst Home Assistant ab 2026.11.0. Öffne dein Dashboard über HTTPS, damit du Mikrofon und Kamera nutzen kannst.
+
+[![Im Marketplace öffnen](https://img.shields.io/badge/Marketplace-Repository%20%C3%B6ffnen-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 
 - **Marketplace.** Nutze den Button oben oder füge `https://github.com/nukleuz80/ha_chatassistant` als benutzerdefiniertes Repository vom Typ **Integration** hinzu. Lade ChatAssistant herunter und starte Home Assistant neu.
 - **Manuell.** Lade `chatassistant.zip` aus dem [neuesten stabilen Release](https://github.com/nukleuz80/ha_chatassistant/releases/latest) herunter, entpacke den Inhalt nach `/config/custom_components/chatassistant/` und starte Home Assistant neu.

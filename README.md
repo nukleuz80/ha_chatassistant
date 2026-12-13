@@ -2,6 +2,8 @@
 
 <img src="brand/logo.svg?v=2" alt="ChatAssistant Logo" width="560">
 
+ChatAssistant is a video and voice intercom, doorbell console and messenger for Home Assistant. Call or chat from your dashboard, see who is at the door, and connect your landline, messenger accounts or an Xplora watch.
+
 **[🇩🇪 Deutsch](README_de.md)** &nbsp;|&nbsp; **[🇬🇧 English](README.md)** &nbsp;|&nbsp; **[📚 Wiki](https://github.com/nukleuz80/ha_chatassistant/wiki)**
 
 [![Open in the Marketplace](https://img.shields.io/badge/Marketplace-Open%20Repository-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
@@ -15,23 +17,37 @@
 
 </div>
 
-## What is ChatAssistant?
+## What ChatAssistant can do
 
-ChatAssistant turns your Home Assistant dashboards into a video and voice intercom. The same card lets you chat with other stations, check who rang the doorbell and connect optional messenger accounts or a landline. Start with two devices on your home network, then add the features you want.
+| Feature | What you can do |
+| --- | --- |
+| [Intercom & direct chat](https://github.com/nukleuz80/ha_chatassistant/wiki/Local-Intercom-and-House-Conference) | Voice and video calls, ring all, house conferences with guest invites and participant audio controls. Encrypted direct chat with text, media, voice messages, reactions, replies, pinning, editing, deletion, forwarding, and saving to Brainstorm or to-do lists. |
+| [Dashboard & call controls](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Card-and-Usage) | Sidebar or dashboard card with tile, detail and kiosk layouts, floating call dock, screen sharing from a desktop browser, audio and camera controls, live face effects and custom ringtones. |
+| [Doorbell & cameras](https://github.com/nukleuz80/ha_chatassistant/wiki/Doorbell) | Live views and camera tabs, ring overlays, visitor snapshots, door opener, quick replies and mobile notifications. |
+| [Friends & room codes](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections) | Calls and chat between Home Assistant installations, PIN-protected friend invites, room codes with QR invitations, and optional TURN relay. |
+| [Landline & SIP](https://github.com/nukleuz80/ha_chatassistant/wiki/Landline-via-FRITZBox) | Incoming and outgoing calls via FRITZ!Box or a SIP provider, FRITZ!Box or CardDAV phone book sync, mobile contact picker in supported browsers, line selection, hold and transfer. |
+| [Messenger accounts](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Modules) | Telegram, WhatsApp (WAHA), Signal, Discord and Matrix. Attachments, voice messages, search, media gallery, optional local archive, WhatsApp history import, scheduled messages and read-aloud. |
+| [Messenger conversations](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Modules) | Replies, reactions, editing, deletion, forwarding, read receipts, typing and online status, @mentions, sending and viewing locations, per-chat drafts, chat filters, emoji picker and starred messages (v2.74.0). Availability varies by service and chat. |
+| [Xplora watch](https://github.com/nukleuz80/ha_chatassistant/wiki/Xplora-Watch) | Chat with media and voice messages, quick phrases saved in your Home Assistant profile across devices (v2.74.1), watch sharing, calls, readings, location history, watch controls, school times and reminders. |
+| [Captions, transcripts & AI](https://github.com/nukleuz80/ha_chatassistant/wiki/Transcription-Transcripts-and-AI) | Live captions, transcription of voice messages and landline calls, searchable call transcripts with export, AI summaries and analysis, AI replies and translation in direct chats, Brainstorm suggestions and weekly reviews. |
+| [Call log, statistics & alerts](https://github.com/nukleuz80/ha_chatassistant/wiki/Call-Log-Statistics-and-Push) | Call history, call and messenger statistics, push with action buttons, Echo announcements, presence, muting individual contacts or chats, quiet hours, quiet mode and Do Not Disturb. |
+| [Automations](https://github.com/nukleuz80/ha_chatassistant/wiki/Automations-and-Examples) · [Privacy and diagnostics](https://github.com/nukleuz80/ha_chatassistant/wiki/Privacy-and-GDPR) | Automation templates and actions, events and sensors for your own automations, retention settings, personal data export and diagnostics downloads. |
 
-## Highlights
+**New in v2.74.2.** The **Fetch local link previews** option is available. Home Assistant fetches the preview itself when requested. Display of these previews in the card will follow in a later release.
+
+**Feature requests are welcome!** Is there something you’d like ChatAssistant to do? [Open a new issue](https://github.com/nukleuz80/ha_chatassistant/issues/new) and tell us what would help.
+
+## Screenshots
 
 <img src="images/en/doc_start_desktop.png" alt="Start screen with stations and buttons for chat, voice and video calls" width="650">
-
-- **Talk from room to room.** Call a station, ring all nearby stations or meet in the house conference. You can also chat without starting a call. [Intercom and house conference](https://github.com/nukleuz80/ha_chatassistant/wiki/Local-Intercom-and-House-Conference)
-- **See who is at the door.** Open a camera tab or show the live view when someone rings. [Doorbell guide](https://github.com/nukleuz80/ha_chatassistant/wiki/Doorbell)
-- **Bring your conversations together.** Connect Telegram, WhatsApp, Signal, Matrix or Discord, chat with an Xplora watch or make landline calls through your FRITZ!Box. [Messenger guide](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Modules) · [Landline guide](https://github.com/nukleuz80/ha_chatassistant/wiki/Landline-via-FRITZBox)
 
 <img src="images/en/doc_direct_chat_mobile.png" alt="Direct chat with a demo message and controls for text, attachments and voice messages" width="300">
 
 ## Install
 
 You need Home Assistant 2026.11.0 or later. Open your dashboard over HTTPS to use the microphone or camera.
+
+[![Open in the Marketplace](https://img.shields.io/badge/Marketplace-Open%20Repository-41BDF5?logo=home-assistant&logoColor=white)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 
 - **Marketplace.** Use the button above or add `https://github.com/nukleuz80/ha_chatassistant` as a custom repository of type **Integration**. Download ChatAssistant and restart Home Assistant.
 - **Manually.** Download `chatassistant.zip` from the [latest stable release](https://github.com/nukleuz80/ha_chatassistant/releases/latest), extract its contents into `/config/custom_components/chatassistant/` and restart Home Assistant.

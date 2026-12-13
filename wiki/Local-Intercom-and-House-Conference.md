@@ -84,6 +84,8 @@ Use the chat button next to a reachable station, friend or room partner to open 
 
 Configure direct-chat history and the request for strict encrypted storage under **Privacy & data retention**. See [settings](Settings) and the [dashboard card guide](Dashboard-Card-and-Usage).
 
+Use **Pin** to keep one message at the top of the chat. Depending on your integrations, the menu can also read a text message aloud on an Echo, save it to Brainstorm or a Home Assistant to-do list, or ask your AI assistant to suggest a reply, translate or summarize. Selecting one of these actions sends the selected text to Home Assistant and, if the action uses an external service, to that provider.
+
 ## Troubleshoot
 
 If another station is missing, open the card on that device and check its connection. If it is visible but does not ring, check its presence and Do Not Disturb settings. If the call connects without camera or microphone, test the media permissions and chosen devices. See [troubleshooting](Troubleshooting-and-FAQ).

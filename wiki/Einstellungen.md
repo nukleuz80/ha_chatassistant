@@ -3,7 +3,7 @@
 Referenz für die 19 Bereiche unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren**.
 
 > [!NOTE]
-> Einstellungen mit **🌍 Verlässt das Haus** geben Daten nach außen. Ab Werk ist davon nur STUN für Anrufe übers Internet an. Übersicht: [Datenschutz & DSGVO](Datenschutz-und-DSGVO).
+> Einstellungen mit **🌍 Verlässt das Haus** geben Daten nach außen. Die Voreinstellungen findest du unter [Datenschutz & DSGVO](Datenschutz-und-DSGVO).
 
 ## Hauptmenü
 
@@ -369,7 +369,7 @@ Referenz für die 19 Bereiche unter **Einstellungen → Geräte & Dienste → Ch
 
 > Lege fest, wie lange Fotos, Protokolle und Nachrichten aufbewahrt werden, was Ansagen und Push verraten und welche Server für den Verbindungsaufbau genutzt werden.
 >
-> Jede Einstellung, die Daten nach außen gibt, ist in den Optionen mit **🌍 Verlässt das Haus** markiert. Ab Werk ist davon nur STUN für Anrufe übers Internet an; KI-Zusammenfassung, Browser-Spracherkennung, Push, Echo-Ansagen, Lesebestätigungen und Messenger sind aus, bis du sie einschaltest.
+> STUN für Anrufe übers Internet ist ab Werk an. KI-Zusammenfassungen, Browser-Spracherkennung, Push, Echo-Ansagen, Lesebestätigungen und Messenger sind aus, bis du sie einschaltest.
 
 * **Server für den Verbindungsaufbau (STUN/TURN)** (`ice_privacy_mode`): 🌍 Verlässt das Haus: Für Anrufe übers Internet erfahren STUN-Server deine öffentliche IP-Adresse, sonst nichts. Standard nutzt Cloudflare statt Google. „Nur lokal / eigener TURN“ nutzt keine öffentlichen Server; Anrufe von außen klappen dann nur mit eigenem TURN-Server.
 * **Verhalten bei Status Abwesend** (`away_behavior`): Legt fest, ob Anrufe bei Status „Abwesend“ still klingeln oder automatisch abgewiesen werden.
@@ -380,6 +380,7 @@ Referenz für die 19 Bereiche unter **Einstellungen → Geräte & Dienste → Ch
 * **Echo-Ansagen & Push-Nachrichten anonymisieren** (`anonymize_notifications`): Lässt Anrufer- und Zielnamen in Echo-Durchsagen sowie Push-Mitteilungen weg, damit sie nicht bei Amazon, Apple oder Google landen.
 * **Messenger-Lesebestätigungen senden** (`messenger_send_read_receipts`): Ab Werk aus. 🌍 Verlässt das Haus: Eingeschaltet erfährt der Absender, wann du seinen Chat geöffnet hast.
 * **Tippstatus senden** (`messenger_send_typing`). Ab Werk aus. Unterstützte Messenger erhalten deinen Tippstatus.
+* **Lokale Linkvorschau abrufen** (`link_preview`, ab v2.74.2). Ab Werk an. Auf Anfrage holt Home Assistant Titel, Beschreibung und, falls vorhanden, ein kleines Vorschaubild direkt von der öffentlichen Zielseite. Adressen im Heimnetz werden übersprungen. Die Anzeige dieser Vorschauen in der Karte folgt in einer späteren Version. [Lokale Linkvorschau](Messenger-Module#lokale-linkvorschau)
 * **Messenger-Chats in eigener SQLite-Datenbank archivieren** (`messenger_archive_enabled`): Speichert ein-/ausgehende und angesehene Nachrichten lokal in .storage/chatassistant_archive.sqlite3 für unbegrenzten Verlauf & Suche.
 * **Nachrichtenarchiv aufbewahren** (`archive_retention_days`): 0 = unbegrenzter Verlauf; >0 löscht archivierte Nachrichten nach Ablauf dieser Tage.
 * **Alle gespeicherten Schnappschüsse jetzt löschen** (`clear_snapshots_now`): Löscht beim Speichern sofort alle gespeicherten Besucher-Schnappschüsse.

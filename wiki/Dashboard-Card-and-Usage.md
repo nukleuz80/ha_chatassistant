@@ -116,6 +116,10 @@ During a video call or house conference, open **⋯ → Share screen**. Choose a
 
 You need HTTPS, a supported desktop browser and an active video connection. Phones and tablets can view a shared screen. The card hides the control in voice-only calls. System and tab audio stay on your device. If the button is missing, check the call type, connection and browser first.
 
+### Live face effects
+
+During a video call or house conference, open **⋯ → Effects** to add a mask, hat or glasses to your camera feed. The effects run locally in your browser.
+
 ### Mute & `M` Key
 
 * On a desktop browser, pressing **M** toggles mute during a call (ignored while typing in chat).

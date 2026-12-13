@@ -1,6 +1,24 @@
 🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Fehlerbehebung-und-FAQ)
 
-Solutions for common questions about WebRTC, HTTPS, Friends, Landline, Messengers, Transcription, and caching.
+## What can I do with ChatAssistant?
+
+ChatAssistant is a video and voice intercom, doorbell console and messenger for Home Assistant. Call or chat from your dashboard, see who is at the door, and connect your landline, messenger accounts or an Xplora watch.
+
+- **[Intercom & direct chat](Local-Intercom-and-House-Conference)**. Voice and video calls, ring all, house conferences with guest invites and participant audio controls. Encrypted direct chat with text, media, voice messages, reactions, replies, pinning, editing, deletion, forwarding, and saving to Brainstorm or to-do lists.
+- **[Dashboard & call controls](Dashboard-Card-and-Usage)**. Sidebar or dashboard card with tile, detail and kiosk layouts, floating call dock, screen sharing from a desktop browser, audio and camera controls, live face effects and custom ringtones.
+- **[Doorbell & cameras](Doorbell)**. Live views and camera tabs, ring overlays, visitor snapshots, door opener, quick replies and mobile notifications.
+- **[Friends & room codes](Friends-and-Remote-Connections)**. Calls and chat between Home Assistant installations, PIN-protected friend invites, room codes with QR invitations, and optional TURN relay.
+- **[Landline & SIP](Landline-via-FRITZBox)**. Incoming and outgoing calls via FRITZ!Box or a SIP provider, FRITZ!Box or CardDAV phone book sync, mobile contact picker in supported browsers, line selection, hold and transfer.
+- **[Messenger accounts](Messenger-Modules)**. Telegram, WhatsApp (WAHA), Signal, Discord and Matrix. Attachments, voice messages, search, media gallery, optional local archive, WhatsApp history import, scheduled messages and read-aloud.
+- **[Messenger conversations](Messenger-Modules)**. Replies, reactions, editing, deletion, forwarding, read receipts, typing and online status, @mentions, sending and viewing locations, per-chat drafts, chat filters, emoji picker and starred messages (v2.74.0). Availability varies by service and chat.
+- **[Xplora watch](Xplora-Watch)**. Chat with media and voice messages, quick phrases saved in your Home Assistant profile across devices (v2.74.1), watch sharing, calls, readings, location history, watch controls, school times and reminders.
+- **[Captions, transcripts & AI](Transcription-Transcripts-and-AI)**. Live captions, transcription of voice messages and landline calls, searchable call transcripts with export, AI summaries and analysis, AI replies and translation in direct chats, Brainstorm suggestions and weekly reviews.
+- **[Call log, statistics & alerts](Call-Log-Statistics-and-Push)**. Call history, call and messenger statistics, push with action buttons, Echo announcements, presence, muting individual contacts or chats, quiet hours, quiet mode and Do Not Disturb.
+- **[Automations](Automations-and-Examples) · [Privacy and diagnostics](Privacy-and-GDPR)**. Automation templates and actions, events and sensors for your own automations, retention settings, personal data export and diagnostics downloads.
+
+**New in v2.74.2.** The **Fetch local link previews** option is available. Home Assistant fetches the preview itself when requested. Display of these previews in the card will follow in a later release.
+
+**Feature requests are welcome!** Is there something you’d like ChatAssistant to do? [Open a new issue](https://github.com/nukleuz80/ha_chatassistant/issues/new) and tell us what would help.
 
 ## Why does the Marketplace offer an older version?
 

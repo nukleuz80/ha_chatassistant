@@ -98,13 +98,13 @@ Discord läuft über einen **eigenen Bot** (Discord verbietet die Automatisierun
 
 ## Entwürfe, Filter, Emojis, Erwähnungen und Standorte
 
-Diese Bedienelemente sind nach der Vorabversion v2.72.0 auf `main` hinzugekommen. Verwende ein Release, das sie enthält.
+Diese Bedienelemente sind ab v2.73.0 verfügbar.
 
 - **Entwürfe.** Ungesendeter Text bleibt pro Chat im aktuellen Browser und ist in der Liste als **Entwurf** erkennbar. Beim erneuten Öffnen steht er wieder im Eingabefeld. Beim Öffnen zeigt die Karte Entwürfe der letzten 30 Tage für den angemeldeten Benutzer. Beim nächsten Speichern werden ältere Entwürfe aus dem Browser-Speicher entfernt. Gespeichert wird der Text.
 - **Chatfilter.** Wähle **Alle**, **Ungelesen**, **Gruppen** oder **Angeheftet**. Mit der Namenssuche kannst du die Auswahl weiter eingrenzen. Unter **Angeheftet** erscheinen die angehefteten Chats aus Telegram und WhatsApp, sofern der Dienst diesen Status liefert.
 - **Emojis.** Öffne den Smiley neben dem Eingabefeld und wähle eine Kategorie oder die zuletzt verwendeten Emojis. Beim Antippen erscheint das Emoji an der Schreibmarke.
-- **Erwähnungen.** Tippe in einer Gruppe `@` am Anfang oder nach einem Leerzeichen und danach einen Teil des Namens. Wähle einen Vorschlag per Tipp oder mit den Pfeiltasten und Enter oder Tab aus. Welche Personen erscheinen, hängt von den Teilnehmerdaten des verbundenen Kontos ab. Beim Senden erhält der Messenger die Erwähnung.
-- **Standort.** Öffne in Telegram, WhatsApp oder einem unverschlüsselten Matrix-Chat das Büroklammer-Menü. Wähle **Meinen Standort senden**, bestätige und erlaube dem Browser die Standortabfrage. Alternativ wählst du eine Home-Assistant-Zone, um ihre Koordinaten zu senden. Gesendet wird eine einzelne Position. Ein Tipp auf die Standortkarte öffnet OpenStreetMap in einem neuen Tab.
+- **Erwähnungen.** Tippe in einem unterstützten Gruppenchat `@` am Anfang oder nach einem Leerzeichen und danach einen Teil des Namens. Wähle einen Vorschlag per Tipp oder mit den Pfeiltasten und Enter oder Tab aus. Welche Personen erscheinen, hängt von den Teilnehmerdaten des verbundenen Kontos ab. Die Karte hebt erwähnte Namen und Nachrichten hervor, in denen du erwähnt wirst. In der Chatliste erscheint ein `@` am Chat.
+- **Standort.** Empfangene Standorte erscheinen als kleine Karte mit Koordinaten und, falls vorhanden, Name, Home-Assistant-Zone oder Adresse. Ein Tipp darauf öffnet OpenStreetMap in einem neuen Tab. Um als Administrator einen Standort in Telegram, WhatsApp oder einem unverschlüsselten Matrix-Chat zu senden, öffne das Büroklammer-Menü. Wähle **Meinen Standort senden**, bestätige und erlaube dem Browser die Standortabfrage, oder wähle eine Home-Assistant-Zone. Gesendet wird eine einzelne Position.
 
 ## Nachrichtenaktionen
 
@@ -121,6 +121,16 @@ Halte eine Nachricht gedrückt oder öffne das Menü per Rechtsklick bzw. **Umsc
 Beim Weiterleiten als Kopie wird eine neue Nachricht im ausgewählten Chat gesendet, gegebenenfalls auch an einen anderen Dienst. Die Zielauswahl zeigt den Modus an. Die Kopie braucht Zugriff auf den Text oder die Datei. Überprüfe vor dem Bestätigen den Empfänger. Importierte, gelöschte oder nur im Archiv verfügbare Nachrichten können von Aktionen ausgeschlossen sein.
 
 Unter **Datenschutz & Speicherdauer** kannst du Lesebestätigungen, Tippstatus und das lokale Nachrichtenarchiv einzeln einschalten. WhatsApp-Präsenz hat zusätzlich einen Schalter in den WhatsApp-Optionen. Über **Nachrichtenarchiv** in der Chatliste durchsuchst du gespeicherte Nachrichten oder importierst WhatsApp-Exporte ohne Medien als TXT oder ZIP. Aktiviere das Archiv in den Datenschutzoptionen, damit künftig Nachrichtenkopien gespeichert werden. Das Archiv ist ab Werk aus und kann in den Datenschutzoptionen geleert werden.
+
+### Markierte Nachrichten
+
+Ab v2.74.0 setzt du im Nachrichtenmenü mit **Markieren** einen Stern. Mit **Markierung entfernen** nimmst du ihn zurück. Wähle **Markiert** über der Chatliste, um deine markierten Nachrichten für diesen Messenger zu sehen. Wenn die Nachricht geladen ist, springt ein Tipp auf den Eintrag dorthin. Ist das Original nicht verfügbar, zeigt die Karte die gespeicherte Vorschau.
+
+Sternmarkierungen gehören zu deinem Home-Assistant-Benutzer und folgen der eingestellten Aufbewahrungsdauer des Nachrichtenarchivs. Die [Speicherreferenz](Entitäten-und-Speicher) nennt die Grenzen.
+
+## Lokale Linkvorschau
+
+Ab v2.74.2 gibt es unter **Konfigurieren → Datenschutz & Speicherdauer** die Option **Lokale Linkvorschau abrufen**. Sie ist ab Werk an. Bei einer Anfrage holt Home Assistant Titel, Beschreibung und, falls vorhanden, ein kleines Vorschaubild direkt von der öffentlichen Zielseite. Adressen im Heimnetz werden übersprungen. Die Anzeige dieser Vorschauen in der Karte folgt in einer späteren Version.
 
 ## 🔊 Vorlesen
 
@@ -146,10 +156,8 @@ Unter **Datenschutz & Speicherdauer** kannst du Lesebestätigungen, Tippstatus u
 - **Anmeldung oder QR-Code fehlt.** Prüfe zuerst, ob das Modul aktiviert ist. Bei Signal und WhatsApp prüfe, ob die App läuft und ChatAssistant sie unter der eingetragenen Adresse erreicht. Bei WhatsApp muss der API-Schlüssel übereinstimmen.
 - **Discord-Nachrichten sind leer.** Aktiviere den **Message Content Intent** für den Bot. Prüfe bei fehlenden Kanälen oder Reaktionen seine Kanalrechte.
 - **Matrix zeigt ein Schloss.** Öffne verschlüsselte Räume zum Lesen im Matrix-Client. ChatAssistant unterstützt die Nachrichten in unverschlüsselten Räumen.
-- **Standort oder Erwähnung fehlt.** Prüfe, welches Release du installiert hast und ob Chat und Modul die Funktion unterstützen.
+- **Standorte, Erwähnungen oder Sterne fehlen.** Standorte und Erwähnungen brauchen v2.73.0 und einen unterstützten Chat. Sterne lassen sich ab v2.74.0 in der Karte setzen.
 - **Du möchtest mit einer Uhr chatten?** Siehe [Xplora-Uhr](Xplora-Uhr).
-
-Sternmarkierungen für Nachrichten sind im Backend vorhanden. Die Karte hat dafür noch keinen Sternknopf und keine Liste der markierten Nachrichten. Die [Speicherreferenz](Entitäten-und-Speicher) beschreibt die lokalen Daten.
 
 ## Türklingel
 

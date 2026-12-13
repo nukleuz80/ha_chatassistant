@@ -98,13 +98,13 @@ Discord runs through a **bot of your own** (Discord forbids automating user acco
 
 ## Drafts, filters, emojis, mentions and locations
 
-These controls were added to the main branch after the v2.72.0 pre-release. Use a release that includes them.
+These controls are available from v2.73.0.
 
 - **Drafts.** The card remembers unsent text for each chat in the current browser and shows **Draft** in the chat list. When you reopen the chat, the text is restored. When opened, the card shows drafts from the last 30 days for the signed-in user. The next save removes older drafts from browser storage. Only the text is saved.
 - **Chat filters.** Use **All**, **Unread**, **Groups** or **Pinned**, and narrow the results by chat name. **Pinned** shows pinned Telegram and WhatsApp chats when the service supplies pin status.
 - **Emoji.** Use the smiley next to the text field, choose a category or open your recently used emojis. Selecting an emoji inserts it where you are typing.
-- **Mentions.** In a group chat, type `@` at the start of the field or after a space, then type part of a name. Select a suggestion by tapping or with the arrow keys and Enter or Tab. Suggestions depend on which participants the linked account can see. The messenger receives the mention when you send the message.
-- **Location.** In Telegram, WhatsApp and unencrypted Matrix chats, open the paperclip menu. Choose **Send my location**, confirm and allow location access in the browser, or select a Home Assistant zone to send its coordinates. This sends a single location. The location card opens OpenStreetMap in a new tab when selected.
+- **Mentions.** In a supported group chat, type `@` at the start of the field or after a space, then type part of a name. Select a suggestion by tapping or with the arrow keys and Enter or Tab. Suggestions depend on which participants the linked account can see. The card highlights mentioned names and messages that mention you. An `@` appears next to the chat in the list.
+- **Location.** Received locations appear as a card with coordinates and any available name, Home Assistant zone or address. Selecting the card opens OpenStreetMap in a new tab. To send a location as an administrator in Telegram, WhatsApp or an unencrypted Matrix chat, open the paperclip menu. Choose **Send my location**, confirm and allow location access in the browser, or select a Home Assistant zone. This sends a single location.
 
 ## Message actions
 
@@ -121,6 +121,16 @@ Long-press a message or open its menu with a right-click or **Shift+F10**. Avail
 Forwarding as a copy sends a new message to the selected chat, which can be on another service. The destination picker shows which mode it will use. A copy needs access to the text or attachment. Check the recipient before confirming. Imported, deleted or archive-only messages may have fewer available actions.
 
 Under **Privacy & data retention**, you can enable read receipts, typing indicators and the local message archive individually. WhatsApp also has a separate presence setting in its options. Use **Message archive** in the chat list to search archived messages or import a WhatsApp TXT or ZIP export made without media. Enable the archive in the privacy options to keep copies of messages going forward. The archive is off by default. You can clear it in the privacy options.
+
+### Starred messages
+
+From v2.74.0, choose **Star** in the message menu to add a star, or **Unstar** to remove it. Select **Starred** above the chat list to see your starred messages for that messenger. Select an entry to jump to the message if it is loaded. If the original is unavailable, the card shows the saved preview.
+
+Stars belong to your Home Assistant user and follow the message archive retention setting. See [storage](Entities-and-Storage) for limits.
+
+## Local link previews
+
+From v2.74.2, **Fetch local link previews** is available under **Configure → Privacy & data retention** and is on by default. On request, Home Assistant fetches the page title, description and any available thumbnail directly from the public site. It skips addresses on the home network. Display of these previews in the card will follow in a later release.
 
 ## 🔊 Read aloud
 
@@ -146,10 +156,8 @@ Under **Privacy & data retention**, you can enable read receipts, typing indicat
 - **Sign-in or QR code missing.** Check that the module is enabled. For Signal and WhatsApp, check that the app is running and ChatAssistant can reach its configured address. The WAHA API key must also match.
 - **Discord messages arrive empty.** Enable **Message Content Intent** for the bot. If channels or reactions are missing, check its channel permissions.
 - **Matrix shows a lock.** Read encrypted rooms in your Matrix client. ChatAssistant supports messages in unencrypted rooms.
-- **Location or mentions missing.** Check which release you installed and whether the chat and module support the feature.
+- **Locations, mentions or stars missing.** Locations and mentions require v2.73.0 and a supported chat. Starring messages in the card requires v2.74.0.
 - **Want to chat with a watch?** See [Xplora watch](Xplora-Watch).
-
-Starred messages are supported in the backend. The card does not yet have a star button or a starred-message list. The [storage reference](Entities-and-Storage) describes the local data.
 
 ## Doorbell
 

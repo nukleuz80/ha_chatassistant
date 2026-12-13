@@ -84,6 +84,8 @@ Reißt die Verbindung ab, weil das Handy das WLAN verlässt oder zurückkommt, h
 
 Direktchat-Verlauf und die Anfrage für streng verschlüsselte Speicherung stellst du unter **Datenschutz & Speicherdauer** ein. Siehe [Einstellungen](Einstellungen) und [Dashboard-Karte](Dashboard-Karten-und-Bedienung).
 
+Mit **Anheften** hältst du eine Nachricht oben im Chat fest. Je nach eingerichteten Integrationen kannst du einen Text auch auf einem Echo vorlesen lassen, in Brainstorm oder einer Home-Assistant-Aufgabenliste merken oder den KI-Assistenten um einen Antwortvorschlag, eine Übersetzung oder eine Zusammenfassung bitten. Wenn du eine dieser Aktionen wählst, geht der ausgewählte Text an Home Assistant und bei Nutzung eines externen Dienstes an dessen Anbieter.
+
 ## Fehlerbehebung
 
 Fehlt eine Station, öffne auf dem anderen Gerät die Karte und prüfe die Verbindung. Ist die Station sichtbar, klingelt aber nicht, prüfe ihre Präsenz und **Nicht stören**. Wenn Bild oder Ton fehlen, prüfe die Browserfreigaben und die gewählten Geräte. Siehe [Fehlerbehebung](Fehlerbehebung-und-FAQ).

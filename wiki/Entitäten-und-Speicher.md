@@ -67,7 +67,7 @@ ChatAssistant legt alle Nutzerdaten außerhalb von `/config/www/` ab und liefert
 * `chatassistant.presence` und `chatassistant.user_mutes` – Hub- und Stationspräsenz sowie pro Benutzer stummgeschaltete Kontakte oder Chats.
 * `chatassistant_archive.sqlite3` – optionales lokales Messenger-Archiv und importierter WhatsApp-Verlauf.
 * `chatassistant.weekly_review` – letzter Wochenrückblick.
-* `chatassistant.starred` – Backend-Speicher für Sternmarkierungen von Messenger-Nachrichten. Bis zu 2.000 Einträge je Home-Assistant-Benutzer mit kurzen Textvorschauen. Die Karte bietet dafür noch keine Bedienung.
+* `chatassistant.starred` – bis zu 2.000 markierte Messenger-Nachrichten je Home-Assistant-Benutzer mit kurzen Vorschauen. Die Markierungen folgen der Aufbewahrungsdauer des Nachrichtenarchivs und werden beim Löschen des Benutzers entfernt. Die Bedienung erklärt [Markierte Nachrichten](Messenger-Module#markierte-nachrichten).
 
 ## Registrierte HTTP-Endpunkte
 

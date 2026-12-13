@@ -3,7 +3,7 @@
 Reference for the 19 sections under **Settings → Devices & services → ChatAssistant → Configure**.
 
 > [!NOTE]
-> Settings marked **🌍 Leaves your home** send data outside. Out of the box only STUN for calls over the internet is on. Overview: [Privacy & GDPR](Privacy-and-GDPR).
+> Settings marked **🌍 Leaves your home** send data outside. See [Privacy & GDPR](Privacy-and-GDPR) for defaults.
 
 ## Main menu
 
@@ -369,7 +369,7 @@ Reference for the 19 sections under **Settings → Devices & services → ChatAs
 
 > Choose how long photos, transcripts and messages are kept, what announcements and push reveal, and which servers are used to set up connections.
 >
-> Every setting that sends data out is marked **🌍 Leaves your home** in the options. By default only STUN for calls over the internet is on; AI summary, browser speech recognition, push, Echo announcements, read receipts and messengers stay off until you turn them on.
+> STUN for calls over the internet is on by default. AI summaries, browser speech recognition, push, Echo announcements, read receipts and messengers stay off until you turn them on.
 
 * **Servers for connection setup (STUN/TURN)** (`ice_privacy_mode`): 🌍 Leaves your home: for calls over the internet, STUN servers learn your public IP address, nothing else. Default uses Cloudflare instead of Google. “Local only / own TURN” uses no public servers; calls from outside then only work with your own TURN server.
 * **Behavior when status is Away** (`away_behavior`): Choose whether calls still ring quietly when Away or are declined automatically.
@@ -380,6 +380,7 @@ Reference for the 19 sections under **Settings → Devices & services → ChatAs
 * **Anonymize Echo announcements & push notifications** (`anonymize_notifications`): Leaves caller and target names out of Echo announcements and push notifications, so they do not end up at Amazon, Apple or Google.
 * **Send messenger read receipts** (`messenger_send_read_receipts`): Off by default. 🌍 Leaves your home: when on, the sender learns when you opened their chat.
 * **Send typing indicators** (`messenger_send_typing`). Off by default. The enabled messenger receives your typing status when its module supports it.
+* **Fetch local link previews** (`link_preview`, since v2.74.2). On by default. On request, Home Assistant retrieves a public page's title, description and any available thumbnail directly from the site. Home network addresses are skipped. Display of these previews in the card will follow in a later release. [Local link previews](Messenger-Modules#local-link-previews)
 * **Archive messenger chats in SQLite database** (`messenger_archive_enabled`): Stores incoming, outgoing, and viewed messenger messages locally in .storage/chatassistant_archive.sqlite3 for unlimited scrolling and search.
 * **Keep archived messenger history for** (`archive_retention_days`): 0 = unlimited history; >0 deletes archived messages older than that many days.
 * **Delete all saved snapshots now** (`clear_snapshots_now`): Deletes every saved visitor snapshot immediately when saving.

@@ -19,6 +19,7 @@ ChatAssistant läuft lokal in deinem Home Assistant. Bild und Ton zwischen deine
 | Ansagen und Vorlesen auf Echo | Ansagetext mit Namen an Amazon | aus |
 | Messenger-Module | Deine Nachrichten an den jeweiligen Dienst (wie in der App) | aus |
 | Standort im Messenger teilen | Koordinaten und bei Zonen der Name gehen an den Messenger-Chat. Beim Öffnen der Standortkarte erhält OpenStreetMap die Koordinaten. | nur bei Nutzung |
+| Lokale Linkvorschau (v2.74.2) | Home Assistant ruft die Vorschaudaten auf Anfrage direkt bei der öffentlichen Zielseite ab. Adressen im Heimnetz werden übersprungen. | Option an. Die Anzeige dieser Vorschauen in der Karte folgt in einer späteren Version. |
 | Xplora-Uhr | Nachrichten, Medien und synchronisierte Änderungen an Xplora | nur bei Nutzung |
 | Lesebestätigungen und Tippstatus | Ob du gelesen hast oder gerade schreibst | aus |
 | Raum-Code | Raum-Code und Verbindungsdaten an 0.peerjs.com | nur bei Nutzung |
