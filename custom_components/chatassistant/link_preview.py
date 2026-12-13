@@ -12,6 +12,7 @@ from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 import aiohttp
+from aiohttp.abc import AbstractResolver
 
 from homeassistant.components import network
 from homeassistant.core import HomeAssistant
@@ -171,10 +172,78 @@ async def _ha_local_networks(hass: HomeAssistant) -> list[IPNetwork]:
     return nets
 
 
-async def validate_public_url(
-    hass: HomeAssistant, url: str, ha_networks: list[IPNetwork] | None = None
+class _SSRFPinnedResolver(AbstractResolver):
+    """Resolver serving only pre-validated IPs for the current request hop."""
+
+    def __init__(self) -> None:
+        self._pinned: dict[tuple[str, int], list[dict[str, Any]]] = {}
+
+    @staticmethod
+    def _key(host: str, port: int) -> tuple[str, int]:
+        cleaned = host.strip("[]")
+        try:
+            ascii_host = cleaned.encode("idna").decode("ascii").lower()
+        except UnicodeError:
+            ascii_host = cleaned.lower()
+        return ascii_host, port
+
+    def pin(self, host: str, port: int, results: list[dict[str, Any]]) -> None:
+        """Pin pre-validated address records for a single hop."""
+        self._pinned[self._key(host, port)] = [dict(item) for item in results]
+
+    def clear(self) -> None:
+        """Drop pinned addresses so the next hop re-validates DNS."""
+        self._pinned.clear()
+
+    async def resolve(
+        self, host: str, port: int = 0, family: int = socket.AF_INET
+    ) -> list[Any]:
+        entries = self._pinned.get(self._key(host, port))
+        if not entries:
+            raise LinkPreviewError("blocked_address")
+        if family in (0, socket.AF_UNSPEC):
+            return [dict(item) for item in entries]
+        filtered = [dict(item) for item in entries if item["family"] == family]
+        if not filtered:
+            raise LinkPreviewError("blocked_address")
+        return filtered
+
+    async def close(self) -> None:
+        self._pinned.clear()
+
+
+def _build_resolve_results(
+    host: str, port: int, infos: list[Any]
+) -> tuple[list[str], list[dict[str, Any]]]:
+    """Convert getaddrinfo records into (raw_ips, aiohttp ResolveResult list)."""
+    ips: list[str] = []
+    results: list[dict[str, Any]] = []
+    for info in infos:
+        if not info or len(info) < 5 or not info[4]:
+            continue
+        raw_ip = str(info[4][0])
+        ips.append(raw_ip)
+        clean_ip = raw_ip.split("%", 1)[0]
+        results.append(
+            {
+                "hostname": host,
+                "host": clean_ip,
+                "port": port,
+                "family": int(info[0]),
+                "proto": int(info[2]) if len(info) > 2 else socket.IPPROTO_TCP,
+                "flags": socket.AI_NUMERICHOST,
+            }
+        )
+    return ips, results
+
+
+async def _validate_and_pin_url(
+    hass: HomeAssistant,
+    url: str,
+    ha_networks: list[IPNetwork] | None = None,
+    resolver: _SSRFPinnedResolver | None = None,
 ) -> str:
-    """Validate http/https URL and verify all resolved DNS IPs are public."""
+    """Validate http/https URL, verify all resolved IPs, and pin them for this hop."""
     parsed = urlsplit(url.strip())
     if parsed.scheme not in ("http", "https"):
         raise LinkPreviewError("unsupported_scheme")
@@ -184,7 +253,7 @@ async def validate_public_url(
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
 
     try:
-        ipaddress.ip_address(host)
+        ip_obj = ipaddress.ip_address(host)
     except ValueError:
         try:
             infos = await hass.async_add_executor_job(
@@ -192,15 +261,40 @@ async def validate_public_url(
             )
         except OSError as err:
             raise LinkPreviewError("dns_failed") from err
-        ips = [info[4][0] for info in infos if info and len(info) >= 5 and info[4]]
+        ips, resolve_results = _build_resolve_results(host, port, infos)
         if not ips:
             raise LinkPreviewError("dns_failed")
         if not all(is_public_ip(ip, ha_networks) for ip in ips):
             raise LinkPreviewError("blocked_address")
+        if resolver is not None:
+            resolver.pin(host, port, resolve_results)
     else:
         if not is_public_ip(host, ha_networks):
             raise LinkPreviewError("blocked_address")
+        if resolver is not None:
+            family = socket.AF_INET6 if ip_obj.version == 6 else socket.AF_INET
+            resolver.pin(
+                host,
+                port,
+                [
+                    {
+                        "hostname": host,
+                        "host": str(ip_obj),
+                        "port": port,
+                        "family": family,
+                        "proto": socket.IPPROTO_TCP,
+                        "flags": socket.AI_NUMERICHOST,
+                    }
+                ],
+            )
     return parsed.geturl()
+
+
+async def validate_public_url(
+    hass: HomeAssistant, url: str, ha_networks: list[IPNetwork] | None = None
+) -> str:
+    """Validate http/https URL and verify all resolved DNS IPs are public."""
+    return await _validate_and_pin_url(hass, url, ha_networks)
 
 
 async def _read_limited(resp: aiohttp.ClientResponse, limit: int) -> bytes:
@@ -223,11 +317,14 @@ async def _request_with_redirects(
     accept: str,
     max_bytes: int,
     ha_networks: list[IPNetwork],
+    resolver: _SSRFPinnedResolver | None = None,
 ) -> tuple[str, str, bytes]:
     """Perform GET with per-hop SSRF validation (max MAX_REDIRECTS)."""
     current = url
     for hop in range(MAX_REDIRECTS + 1):
-        current = await validate_public_url(hass, current, ha_networks)
+        if resolver is not None:
+            resolver.clear()
+        current = await _validate_and_pin_url(hass, current, ha_networks, resolver)
         try:
             async with session.get(
                 current,
@@ -321,10 +418,18 @@ async def async_get_link_preview(
 
     ha_networks = await _ha_local_networks(hass)
     own_session = session is None
-    client = session or aiohttp.ClientSession(
-        cookie_jar=aiohttp.DummyCookieJar(),
-        timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT_S),
+    pinned_resolver: _SSRFPinnedResolver | None = (
+        _SSRFPinnedResolver() if own_session else None
     )
+    if session is not None:
+        client = session
+    else:
+        connector = aiohttp.TCPConnector(resolver=pinned_resolver, force_close=True)
+        client = aiohttp.ClientSession(
+            connector=connector,
+            cookie_jar=aiohttp.DummyCookieJar(),
+            timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT_S),
+        )
     try:
         final_url, ctype, body = await _request_with_redirects(
             hass,
@@ -333,6 +438,7 @@ async def async_get_link_preview(
             accept="text/html,application/xhtml+xml",
             max_bytes=MAX_HTML_BYTES,
             ha_networks=ha_networks,
+            resolver=pinned_resolver,
         )
         if ctype not in ("text/html", "application/xhtml+xml"):
             raise LinkPreviewError("unsupported_content_type")
@@ -347,6 +453,7 @@ async def async_get_link_preview(
                     accept="image/*",
                     max_bytes=MAX_IMAGE_RAW_BYTES,
                     ha_networks=ha_networks,
+                    resolver=pinned_resolver,
                 )
                 if img_ctype.startswith("image/") and img_bytes:
                     encoded = base64.b64encode(img_bytes).decode("ascii")
@@ -372,3 +479,5 @@ async def async_get_link_preview(
     finally:
         if own_session:
             await client.close()
+        if pinned_resolver is not None:
+            await pinned_resolver.close()

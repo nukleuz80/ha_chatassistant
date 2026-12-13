@@ -1,6 +1,7 @@
 """Tests for F13 SSRF-safe local link preview fetcher and WebSocket command."""
 from __future__ import annotations
 
+import asyncio
 import socket
 from types import SimpleNamespace
 from typing import Any, Self
@@ -12,6 +13,7 @@ from custom_components.chatassistant.const import CONF_LINK_PREVIEW, DOMAIN
 from custom_components.chatassistant.link_preview import (
     MAX_HTML_BYTES,
     LinkPreviewError,
+    _SSRFPinnedResolver,
     async_get_link_preview,
 )
 from custom_components.chatassistant.websocket_messenger import ws_link_preview
@@ -198,3 +200,111 @@ async def test_link_preview_option_off_and_ws_auth() -> None:
     res = conn_user.send_result.call_args.args[1]
     assert res["enabled"] is False
     assert res["title"] == ""
+
+
+@pytest.mark.asyncio
+async def test_ssrf_pinned_resolver_blocks_unpinned_and_after_clear() -> None:
+    """_SSRFPinnedResolver serves only pre-validated IPs for the current hop."""
+    resolver = _SSRFPinnedResolver()
+    with pytest.raises(LinkPreviewError, match="blocked_address"):
+        await resolver.resolve("rebind.example", 443)
+
+    resolver.pin(
+        "Example.COM",
+        443,
+        [
+            {
+                "hostname": "example.com",
+                "host": "93.184.216.34",
+                "port": 443,
+                "family": socket.AF_INET,
+                "proto": socket.IPPROTO_TCP,
+                "flags": socket.AI_NUMERICHOST,
+            }
+        ],
+    )
+    resolved = await resolver.resolve("example.com", 443, family=socket.AF_UNSPEC)
+    assert len(resolved) == 1
+    assert resolved[0]["host"] == "93.184.216.34"
+    assert resolved[0]["port"] == 443
+
+    with pytest.raises(LinkPreviewError, match="blocked_address"):
+        await resolver.resolve("example.com", 443, family=socket.AF_INET6)
+
+    resolver.clear()
+    with pytest.raises(LinkPreviewError, match="blocked_address"):
+        await resolver.resolve("example.com", 443)
+
+
+@pytest.mark.asyncio
+async def test_link_preview_dns_rebinding_uses_pinned_ip() -> None:
+    """Real ClientSession connects to the pre-validated IP without re-resolving DNS."""
+    hass = _fake_hass()
+    dns_calls = 0
+
+    def rebinding_dns(_host: str, port: int, *_args: Any):
+        nonlocal dns_calls
+        dns_calls += 1
+        ip = "93.184.216.34" if dns_calls == 1 else "127.0.0.1"
+        return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", (ip, port))]
+
+    connected: list[tuple[Any, Any, Any]] = []
+    loop = asyncio.get_running_loop()
+
+    async def fake_create_connection(_factory: Any, host: Any, port: Any, **kwargs: Any):
+        connected.append((host, port, kwargs.get("server_hostname")))
+        raise OSError("stop_after_connect")
+
+    with (
+        patch("custom_components.chatassistant.link_preview.socket.getaddrinfo", side_effect=rebinding_dns),
+        patch("custom_components.chatassistant.link_preview.network.async_get_adapters", AsyncMock(return_value=[])),
+        patch.object(loop, "create_connection", side_effect=fake_create_connection),
+        pytest.raises(LinkPreviewError, match="fetch_failed"),
+    ):
+        await async_get_link_preview(hass, "https://rebind.example/page")
+
+    assert dns_calls == 1
+    assert connected == [("93.184.216.34", 443, "rebind.example")]
+
+
+@pytest.mark.asyncio
+async def test_link_preview_dns_rebinding_second_lookup_blocked() -> None:
+    """Resolver returning private IP on 2nd lookup raises blocked_address with no request."""
+    hass = _fake_hass()
+    dns_calls = 0
+
+    def rebinding_dns(_host: str, port: int, *_args: Any):
+        nonlocal dns_calls
+        dns_calls += 1
+        ip = "93.184.216.34" if dns_calls == 1 else "127.0.0.1"
+        return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", (ip, port))]
+
+    session = MagicMock()
+    session.get = MagicMock(
+        return_value=_FakeResponse(302, {"Location": "https://rebind.example/hop2"})
+    )
+    with (
+        patch("custom_components.chatassistant.link_preview.socket.getaddrinfo", side_effect=rebinding_dns),
+        patch("custom_components.chatassistant.link_preview.network.async_get_adapters", AsyncMock(return_value=[])),
+        pytest.raises(LinkPreviewError, match="blocked_address"),
+    ):
+        await async_get_link_preview(hass, "https://rebind.example/hop1", session=session)
+    assert dns_calls == 2
+    assert session.get.call_count == 1
+
+    # Second independent call (same host, different URL) must not trust stale DNS
+    dns_calls = 0
+    session2 = MagicMock()
+    session2.get = MagicMock(
+        return_value=_FakeResponse(200, {"Content-Type": "text/html"}, [b"<title>OK</title>"])
+    )
+    with (
+        patch("custom_components.chatassistant.link_preview.socket.getaddrinfo", side_effect=rebinding_dns),
+        patch("custom_components.chatassistant.link_preview.network.async_get_adapters", AsyncMock(return_value=[])),
+    ):
+        ok = await async_get_link_preview(hass, "https://rebind.example/first", session=session2)
+        assert ok["title"] == "OK"
+        assert session2.get.call_count == 1
+        with pytest.raises(LinkPreviewError, match="blocked_address"):
+            await async_get_link_preview(hass, "https://rebind.example/second", session=session2)
+        assert session2.get.call_count == 1
