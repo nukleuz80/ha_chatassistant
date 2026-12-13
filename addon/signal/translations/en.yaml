@@ -1,0 +1,6 @@
+configuration:
+  log_level:
+    name: Log level
+    description: Verbosity of signal-cli-rest-api logs.
+network:
+  8080/tcp: signal-cli-rest-api (expose only if needed – no authentication)

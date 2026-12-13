@@ -1,0 +1,9 @@
+configuration:
+  api_key:
+    name: API-Schlüssel
+    description: Optionaler Schlüssel für die WAHA-API (leer = automatisch oder ohne Schutz, je nach Einrichtung).
+  log_level:
+    name: Log-Stufe
+    description: Detailgrad der WAHA-Protokollausgabe.
+network:
+  3000/tcp: WAHA-API und Dashboard (nur bei Bedarf freigeben)

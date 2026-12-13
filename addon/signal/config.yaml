@@ -1,6 +1,6 @@
 name: "Signal (ChatAssistant)"
 description: "Signal-Konto (neue Nummer oder gekoppeltes Gerät) für den Chats-Reiter von ChatAssistant"
-version: "2026.11.0"
+version: "2026.12.0"
 slug: "signal"
 url: "https://github.com/nukleuz80/ha_chatassistant/tree/main/addon/signal"
 arch:
@@ -9,6 +9,7 @@ arch:
 init: false
 startup: services
 boot: auto
+watchdog: "http://[HOST]:[PORT:8080]/v1/about"
 ports:
   8080/tcp: null
 ports_description:

@@ -1,0 +1,6 @@
+configuration:
+  log_level:
+    name: Log-Stufe
+    description: Detailgrad der Protokollausgabe von signal-cli-rest-api.
+network:
+  8080/tcp: signal-cli-rest-api (nur bei Bedarf freigeben – ohne Passwortschutz)

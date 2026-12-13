@@ -1,0 +1,73 @@
+configuration:
+  sip_provider:
+    name: SIP-Anbieter (Leitung 1)
+    description: Profil für die erste Telefonleitung (FRITZ!Box oder SIP-Anbieter).
+  fritzbox_host:
+    name: FRITZ!Box-Adresse
+    description: IP oder Hostname der FRITZ!Box (Standard 192.168.178.1).
+  sip_username:
+    name: Benutzername (Leitung 1)
+    description: SIP-Benutzername oder Rufnummer.
+  sip_auth_user:
+    name: Auth-Benutzername (Leitung 1)
+    description: Optionaler separater Authentifizierungsname.
+  sip_password:
+    name: SIP-Passwort (Leitung 1)
+    description: Passwort des Telefoniegeräts bzw. SIP-Kontos.
+  sip_registrar:
+    name: SIP-Registrar (Leitung 1)
+    description: Optionaler Registrar bei benutzerdefiniertem Anbieter.
+  sip_domain:
+    name: SIP-Domäne (Leitung 1)
+    description: Optionale SIP-Domäne bei benutzerdefiniertem Anbieter.
+  sip_port:
+    name: SIP-Port (Leitung 1)
+    description: Zielport des SIP-Registrars (Standard 5060).
+  sip_transport:
+    name: SIP-Transport (Leitung 1)
+    description: Transportprotokoll (UDP oder TCP).
+  outbound_proxy:
+    name: Outbound-Proxy (Leitung 1)
+    description: Optionaler Outbound-Proxy.
+  sip2_provider:
+    name: SIP-Anbieter (Leitung 2)
+    description: Optionale zweite Leitung oder deaktiviert.
+  sip2_username:
+    name: Benutzername (Leitung 2)
+    description: SIP-Benutzername der zweiten Leitung.
+  sip2_auth_user:
+    name: Auth-Benutzername (Leitung 2)
+    description: Optionaler Auth-Benutzername der zweiten Leitung.
+  sip2_password:
+    name: SIP-Passwort (Leitung 2)
+    description: Passwort der zweiten Leitung.
+  sip2_registrar:
+    name: SIP-Registrar (Leitung 2)
+    description: Registrar der zweiten Leitung.
+  sip2_domain:
+    name: SIP-Domäne (Leitung 2)
+    description: SIP-Domäne der zweiten Leitung.
+  sip2_port:
+    name: SIP-Port (Leitung 2)
+    description: Zielport der zweiten Leitung (Standard 5060).
+  sip2_transport:
+    name: SIP-Transport (Leitung 2)
+    description: Transportprotokoll der zweiten Leitung (UDP oder TCP).
+  sip2_outbound_proxy:
+    name: Outbound-Proxy (Leitung 2)
+    description: Optionaler Outbound-Proxy der zweiten Leitung.
+  stun_server:
+    name: STUN-Server
+    description: Optionaler STUN-Server für NAT-Traversal.
+  external_ip:
+    name: Externe IP-Adresse
+    description: Optionale öffentliche IP für SDP/RTP.
+  secret:
+    name: AMI-/SIP-Geheimnis
+    description: Gemeinsames Geheimnis zwischen Telefon-App und ChatAssistant.
+  listen_lan:
+    name: Im LAN lauschen
+    description: Öffnet die Asterisk-Schnittstelle auch für externe Geräte im LAN (Standard aus = nur lokal).
+  debug:
+    name: Debug-Protokoll
+    description: Aktiviert ausführliche Asterisk-/PJSIP-Diagnoseausgaben.
