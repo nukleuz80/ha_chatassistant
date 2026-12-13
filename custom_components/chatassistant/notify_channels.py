@@ -81,7 +81,7 @@ class NotifyChannelsMixin:
                     "answer_callback_query",
                     {"callback_query_id": query_id, "message": "Aktion ausgeführt ✓"},
                 )
-            except Exception as err:
+            except Exception as err:  # noqa: BLE001 - best-effort notify service dispatch
                 _LOGGER.debug("Callback query answer error: %s", err)
 
         if data == "/ca_package":
@@ -151,7 +151,7 @@ class NotifyChannelsMixin:
                 # since 2025 (v2.6.1)
                 service_data["chat_id"] = target
             await self.hass.services.async_call("telegram_bot", "send_message", service_data)
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001 - best-effort notify service dispatch
             _LOGGER.warning("Could not send Telegram message: %s", err)
 
     async def async_send_telegram_snapshot(
@@ -187,7 +187,7 @@ class NotifyChannelsMixin:
                 "telegram_bot", "send_photo", service_data, blocking=True
             )
             _LOGGER.info("Visitor snapshot sent to Telegram (%s)", filepath)
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001 - best-effort notify service dispatch
             _LOGGER.warning("Could not send Telegram snapshot: %s", err)
 
     def _setup_whatsapp_listeners(self) -> None:
@@ -325,7 +325,7 @@ class NotifyChannelsMixin:
                 service_data["target"] = self.whatsapp_recipient
             await self.hass.services.async_call(domain, service, service_data)
             _LOGGER.info("Outgoing message dispatched to WhatsApp via %s", self.whatsapp_notify_service)
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001 - best-effort notify service dispatch
             _LOGGER.warning("Could not send WhatsApp message: %s", err)
 
     async def async_send_whatsapp_snapshot(
@@ -351,7 +351,7 @@ class NotifyChannelsMixin:
                 service_data["target"] = self.whatsapp_recipient
             await self.hass.services.async_call(domain, service, service_data)
             _LOGGER.info("Visitor snapshot dispatched to WhatsApp (%s)", filepath)
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001 - best-effort notify service dispatch
             _LOGGER.warning("Could not send WhatsApp snapshot: %s", err)
 
     async def async_send_signal_message(self, text: str, sender_name: str = "") -> None:
@@ -368,7 +368,7 @@ class NotifyChannelsMixin:
                 service_data["target"] = [self.signal_recipient]
             await self.hass.services.async_call(domain, service, service_data)
             _LOGGER.info("Outgoing message dispatched to Signal via %s", self.signal_notify_service)
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001 - best-effort notify service dispatch
             _LOGGER.warning("Could not send Signal message: %s", err)
 
     async def async_send_signal_snapshot(
@@ -393,5 +393,5 @@ class NotifyChannelsMixin:
                 service_data["target"] = [self.signal_recipient]
             await self.hass.services.async_call(domain, service, service_data)
             _LOGGER.info("Visitor snapshot dispatched to Signal (%s)", filepath)
-        except Exception as err:
+        except Exception as err:  # noqa: BLE001 - best-effort notify service dispatch
             _LOGGER.warning("Could not send Signal snapshot: %s", err)

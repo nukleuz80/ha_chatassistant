@@ -517,17 +517,20 @@ class WahaWhatsAppModule(MessengerModule):
                     "message": message.to_dict(),
                 }
             )
-        elif name == "message.ack":
-            if payload.get("fromMe") and int(payload.get("ack") or 0) >= ACK_READ:
-                self._hub.emit(
-                    {
-                        "type": "read",
-                        "module": KEY,
-                        "chat_id": str(payload.get("to") or payload.get("from") or ""),
-                        "ids": [str(payload.get("id"))],
-                        "outbox": True,
-                    }
-                )
+        elif (
+            name == "message.ack"
+            and payload.get("fromMe")
+            and int(payload.get("ack") or 0) >= ACK_READ
+        ):
+            self._hub.emit(
+                {
+                    "type": "read",
+                    "module": KEY,
+                    "chat_id": str(payload.get("to") or payload.get("from") or ""),
+                    "ids": [str(payload.get("id"))],
+                    "outbox": True,
+                }
+            )
 
     def _handle_presence(self, payload: dict[str, Any]) -> None:
         chat_id = str(payload.get("id") or "")

@@ -73,7 +73,7 @@ async def async_import_telethon(hass: HomeAssistant) -> None:
     """Import Telethon in the executor (first import reads many files)."""
 
     def _import() -> None:
-        import telethon  # noqa: F401
+        import telethon
         import telethon.sessions  # noqa: F401
 
     await hass.async_add_executor_job(_import)
