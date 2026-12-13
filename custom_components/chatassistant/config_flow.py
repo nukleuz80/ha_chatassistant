@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 import re
 from typing import Any
+from urllib.parse import urlsplit
 import uuid
 
 import voluptuous as vol
@@ -2214,7 +2215,18 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                     flat.update(value)
                 else:
                     flat[key] = value
-            return self._save(flat)
+            remote_url = str(flat.get(CONF_REMOTE_URL) or "").strip()
+            if remote_url:
+                parsed = urlsplit(remote_url)
+                if parsed.scheme not in ("http", "https") or not parsed.netloc:
+                    errors[CONF_REMOTE_URL] = "remote_invalid_url"
+            turn_server = str(flat.get(CONF_TURN_SERVER) or "").strip()
+            if not errors and turn_server and not turn_server.startswith(
+                ("turn:", "turns:")
+            ):
+                errors["base"] = "turn_invalid_server"
+            if not errors:
+                return self._save(flat)
 
         current_options = {**self.config_entry.data, **self.config_entry.options}
 

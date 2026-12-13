@@ -612,6 +612,8 @@
       "discord_missing_token": "Enter the bot token.",
       "discord_invalid_token": "Discord rejected the token (is it a bot token?).",
       "discord_cannot_connect": "Discord cannot be reached.",
+      "remote_invalid_url": "The remote URL must use http or https with a valid host.",
+      "turn_invalid_server": "The TURN server must start with turn: or turns:.",
       "phone_secret_short": "The secret needs at least 16 characters.",
       "phone_cannot_connect": "The app does not answer at this address and port. Is it running?",
       "phone_invalid_auth": "The app rejects the secret. It must be the same as in the app options.",
@@ -837,6 +839,9 @@
     },
     "not_loaded": {
       "message": "ChatAssistant is not set up (the integration entry is disabled or not loaded)."
+    },
+    "storage_not_ready": {
+      "message": "ChatAssistant local storage could not be loaded yet."
     },
     "unknown_quiet_station": {
       "message": "Station {station_id} is unknown."

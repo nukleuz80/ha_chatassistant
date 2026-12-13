@@ -11,6 +11,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.helpers.typing import ConfigType
@@ -148,40 +149,52 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             hass.config_entries.async_update_entry(
                 entry, options={**entry.options, CONF_DOORBELL_PROFILES: migrated}
             )
-    if not manager.phone.phonebook.loaded:
-        await manager.phone.phonebook.async_load()
-    manager.update_config(options)
-    await manager.call_log.async_load()
-    hub: MessengerHub = hass.data[DOMAIN]["messenger_hub"]
-    hub.stats.configure(
-        bool(options.get(CONF_MESSAGE_STATS_ENABLED, False)),
-        int(options.get(CONF_CALL_LOG_DAYS, DEFAULT_CALL_LOG_DAYS)),
-    )
-    hub.archive.configure(
-        bool(options.get(CONF_ARCHIVE_ENABLED, False)),
-        int(
-            options.get(CONF_ARCHIVE_RETENTION_DAYS, DEFAULT_ARCHIVE_RETENTION_DAYS)
-            or 0
-        ),
-    )
-    await hub.stats.async_load()
-    await async_setup_starred_lifecycle(
-        hass,
-        entry,
-        int(options.get(CONF_ARCHIVE_RETENTION_DAYS, DEFAULT_ARCHIVE_RETENTION_DAYS) or 0),
-    )
-    await manager.async_setup_friends()
-    await manager.async_setup_quiet()
-    await manager.async_setup_presence()
-    await manager.async_setup_user_mutes()
+    try:
+        if not manager.phone.phonebook.loaded:
+            await manager.phone.phonebook.async_load()
+        manager.update_config(options)
+        await manager.call_log.async_load()
+        hub: MessengerHub = hass.data[DOMAIN]["messenger_hub"]
+        hub.stats.configure(
+            bool(options.get(CONF_MESSAGE_STATS_ENABLED, False)),
+            int(options.get(CONF_CALL_LOG_DAYS, DEFAULT_CALL_LOG_DAYS)),
+        )
+        hub.archive.configure(
+            bool(options.get(CONF_ARCHIVE_ENABLED, False)),
+            int(
+                options.get(CONF_ARCHIVE_RETENTION_DAYS, DEFAULT_ARCHIVE_RETENTION_DAYS)
+                or 0
+            ),
+        )
+        await hub.stats.async_load()
+        await async_setup_starred_lifecycle(
+            hass,
+            entry,
+            int(
+                options.get(CONF_ARCHIVE_RETENTION_DAYS, DEFAULT_ARCHIVE_RETENTION_DAYS)
+                or 0
+            ),
+        )
+        await manager.async_setup_friends()
+        await manager.async_setup_quiet()
+        await manager.async_setup_presence()
+        await manager.async_setup_user_mutes()
+        await hass.data[DOMAIN]["scheduled"].async_start()
+    except (HomeAssistantError, OSError, ValueError) as err:
+        raise ConfigEntryNotReady(
+            translation_domain=DOMAIN, translation_key="storage_not_ready"
+        ) from err
+
     entry.async_create_background_task(
         hass, manager.async_prune_privacy_files(), "chatassistant_privacy_prune"
     )
     transcriber: Transcriber = hass.data[DOMAIN]["transcriber"]
     transcriber.update_options(options)
     transcriber.async_start()
-    await hass.data[DOMAIN]["messenger_hub"].async_start(options)
-    await hass.data[DOMAIN]["scheduled"].async_start()
+    try:
+        await hass.data[DOMAIN]["messenger_hub"].async_start(options)
+    except (HomeAssistantError, OSError, TimeoutError) as err:
+        _LOGGER.warning("Messenger startup degraded; integration stays loaded: %s", err)
 
     # Forward entry setups to platforms
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

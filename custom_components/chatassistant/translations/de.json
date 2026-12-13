@@ -612,6 +612,8 @@
       "discord_missing_token": "Bitte das Bot-Token eingeben.",
       "discord_invalid_token": "Discord hat das Token abgelehnt (ist es ein Bot-Token?).",
       "discord_cannot_connect": "Discord ist nicht erreichbar.",
+      "remote_invalid_url": "Die Fern-URL muss mit http oder https und gültigem Host beginnen.",
+      "turn_invalid_server": "Der TURN-Server muss mit turn: oder turns: beginnen.",
       "phone_secret_short": "Das Geheimnis braucht mindestens 16 Zeichen.",
       "phone_cannot_connect": "Die App antwortet unter dieser Adresse und diesem Port nicht. Läuft sie?",
       "phone_invalid_auth": "Die App lehnt das Geheimnis ab. Es muss dasselbe sein wie in den App-Optionen.",
@@ -837,6 +839,9 @@
     },
     "not_loaded": {
       "message": "ChatAssistant ist nicht eingerichtet (der Integrationseintrag ist deaktiviert oder nicht geladen)."
+    },
+    "storage_not_ready": {
+      "message": "Der lokale ChatAssistant-Speicher konnte noch nicht geladen werden."
     },
     "unknown_quiet_station": {
       "message": "Station {station_id} ist unbekannt."
