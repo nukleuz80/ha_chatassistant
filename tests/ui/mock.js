@@ -216,8 +216,9 @@ const suggestionFilename = 'call_1767225600000_0123456789abcdef.txt';
 const suggestionCommands = [];
 let brainstormSuggestions = [
   { suggestion_id: 0, text: 'Werkraum aufräumen', kind: 'task', category: 'Inbox', quote: 'Den Werkraum aufräumen.' },
-  { suggestion_id: 1, text: 'Material bestellen', kind: 'shopping', category: 'Inbox', duplicate: 'Inbox' },
+  { suggestion_id: 1, text: 'Material bestellen', kind: 'shopping', category: 'Inbox', duplicate: true },
 ];
+let brainstormCategories = ['Inbox'];
 
 async function callWS(message) {
   switch (message.type) {
@@ -231,7 +232,7 @@ async function callWS(message) {
     case 'chatassistant/brainstorm/suggestions':
       suggestionCommands.push(message);
       if (message.discard) brainstormSuggestions = [];
-      return { items: structuredClone(brainstormSuggestions), categories: ['Inbox'], persons: [] };
+      return { items: structuredClone(brainstormSuggestions), categories: [...brainstormCategories], persons: [] };
     case 'chatassistant/brainstorm/add':
       suggestionCommands.push(message);
       brainstormSuggestions = [];
@@ -427,6 +428,7 @@ card.hass = hass;
 host.querySelector('main').append(card);
 
 window.uiMock = {
+  setBrainstormCategories: (categories) => { brainstormCategories = categories; },
   get connected() {
     return subscriptions.has(eventSubscription);
   },

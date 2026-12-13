@@ -1403,6 +1403,8 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                 errors[CONF_CONVERSATION_AGENT] = "ai_analysis_agent_required"
             if auto and not brainstorm_available:
                 errors["base"] = "brainstorm_required"
+            elif auto and not brainstorm_bridge.privacy_enabled(self.hass):
+                errors[auto_key] = "brainstorm_privacy_required"
             if errors:
                 current = {**current, **user_input}
             else:

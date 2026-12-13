@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import AsyncMock
 from urllib.parse import parse_qs, urlsplit
@@ -28,7 +29,7 @@ from custom_components.chatassistant.transcript_index import INDEX_STORE_KEY
 from homeassistant.components import conversation
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import EVENT_CALL_SERVICE
-from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.intent import IntentResponse
@@ -58,8 +59,25 @@ class _BrainstormStore:
 
     def __init__(self) -> None:
         self.ideas: list[dict[str, Any]] = []
+        self.categories = CATS.copy()
+        self.category_shares: dict[str, dict[str, dict[str, str]]] = {}
+        self.linked_lists: dict[str, dict[str, Any]] = {}
         self.owner: str | None = None
         self.fail_text = ""
+
+    def visible_ideas(self, user_id: str) -> list[dict[str, Any]]:
+        return [
+            idea for idea in self.ideas
+            if not self.privacy_enabled or idea.get("owner") == user_id
+            or user_id in idea.get("shares", ())
+        ]
+
+    def get_overview_attributes(self, user_id: str) -> dict[str, Any]:
+        return {
+            "categories": self.categories,
+            "category_shares": self.category_shares.get(user_id, {}),
+            "linked_lists": self.linked_lists,
+        }
 
     def get_idea(self, idea_id: str) -> dict[str, Any] | None:
         return next((idea for idea in self.ideas if idea["id"] == idea_id), None)
@@ -72,11 +90,13 @@ class _BrainstormStore:
         self.owner = user_id
         for idea in data["ideas"]:
             if idea["text"] != self.fail_text:
-                self.ideas.append({**idea, "status": "active"})
+                self.ideas.append({**idea, "status": "active", "owner": user_id})
         return {"added": len(self.ideas)}
 
 
 def _brainstorm_store(hass: HomeAssistant) -> _BrainstormStore:
+    if entries := hass.config_entries.async_loaded_entries("brainstorm"):
+        return entries[0].runtime_data
     store = _BrainstormStore()
     entry = MockConfigEntry(domain="brainstorm", state=ConfigEntryState.LOADED)
     entry.runtime_data = store
@@ -93,9 +113,6 @@ async def test_brainstorm_bridge(
 
     async def add_idea(call: ServiceCall) -> None:
         added.append(dict(call.data))
-
-    async def get_ideas(call: ServiceCall) -> dict[str, Any]:
-        return {"count": 1, "ideas": [{"id": "1", "text": "Brot", "category": "Einkauf"}]}
 
     async def fake_agent(call: ServiceCall) -> dict[str, Any]:
         prompts.append(call.data["text"])
@@ -122,7 +139,6 @@ async def test_brainstorm_bridge(
     monkeypatch.setattr(conversation, "async_get_agent", lambda *_: agent)
     hass.services.async_register("brainstorm", "add_idea", add_idea)
     store = _brainstorm_store(hass)
-    hass.services.async_register("brainstorm", "get_ideas", get_ideas, supports_response=SupportsResponse.ONLY)
     hass.services.async_register("conversation", "process", fake_agent, supports_response=SupportsResponse.ONLY)
     reg = er.async_get(hass)
     ov = reg.async_get_or_create("sensor", "brainstorm", "overview_test")
@@ -139,6 +155,10 @@ async def test_brainstorm_bridge(
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     a = await _card(hass_ws_client, "st_a", "Flur")
+    store.ideas.append({
+        "id": "1", "text": "Brot", "category": "Einkauf", "status": "active",
+        "owner": hass.data[DOMAIN]["session_manager"].get_station(a.station_id).user_id,
+    })
 
     res = await a.cmd("chatassistant/message/targets")
     assert res["result"]["brainstorm_categories"] == CATS
@@ -151,14 +171,15 @@ async def test_brainstorm_bridge(
     items = res["result"]["items"]
     assert [i["text"] for i in items] == ["Milch kaufen", "Hecke schneiden", "Zahnarzt Jonathan", "Brot"]
     milk, hedge, doc, bread = items
-    assert milk["kind"] == "shopping" and milk["category"] == "Einkauf" and milk["duplicate"] is None
+    assert milk["kind"] == "shopping" and milk["category"] == "Einkauf"
+    assert not milk["duplicate"]
     assert milk["unsure"] is False and hedge["unsure"] is False
     assert hedge["assignee"] == "person.lenja" and hedge["due"] == "2026-12-12"
     assert hedge["priority"] == "high"
     assert doc["category"] == "Inbox" and doc["unsure"] is True
     assert doc["assignee"] == "person.jonathan"
     assert doc["due"].startswith("2026-12-10T15:30")
-    assert bread["kind"] == "task" and bread["duplicate"] == "Einkauf"
+    assert bread["kind"] == "task" and bread["duplicate"] is True
     assert {p["entity_id"] for p in res["result"]["persons"]} == {"person.lenja", "person.jonathan"}
 
     # Saved protocol: suggestions from the file, count kept in the index
@@ -178,11 +199,14 @@ async def test_brainstorm_bridge(
         {"text": "Zahnarzt", "category": "Gibtsnicht", "assignee": "person.fremd", "priority": "egal"},
     ])
     assert res["success"], res
-    assert res["result"] == {"added": 2, "total": 2}
+    assert res["result"] == {"added": 2, "total": 2, "duplicates": 0}
     assert not added
     imported = [
-        {key: value for key, value in idea.items() if key not in {"id", "status"}}
-        for idea in store.ideas
+        {
+            key: value for key, value in idea.items()
+            if key not in {"id", "status", "owner"}
+        }
+        for idea in store.ideas[1:]
     ]
     assert imported[0] == {
         "text": "Hecke schneiden", "source": "Protokoll: Test",
@@ -234,6 +258,7 @@ async def _setup_auto_brainstorm(
         )
     agent = _ReviewAgent(process)
     monkeypatch.setattr(conversation, "async_get_agent", lambda *_: agent)
+    _brainstorm_store(hass)
 
 
 async def _brainstorm_entry(hass: HomeAssistant, **options: Any) -> MockConfigEntry:
@@ -260,8 +285,9 @@ async def _save_brainstorm_transcript(card: Card) -> str:
 
 
 @pytest.mark.parametrize(
-    ("enabled", "eligible", "installed"),
-    [(False, True, True), (True, False, True), (True, True, False)],
+    ("enabled", "eligible", "installed", "private"),
+    [(False, True, True, True), (True, False, True, True),
+     (True, True, False, True), (True, True, True, False)],
 )
 async def test_auto_brainstorm_requires_opt_in_and_dependencies(
     hass: HomeAssistant,
@@ -270,11 +296,13 @@ async def test_auto_brainstorm_requires_opt_in_and_dependencies(
     enabled: bool,
     eligible: bool,
     installed: bool,
+    private: bool,
 ) -> None:
     agent = AsyncMock()
     await _setup_auto_brainstorm(hass, monkeypatch, agent, eligible=eligible)
     if installed:
         hass.services.async_register("brainstorm", "add_idea", AsyncMock())
+    _brainstorm_store(hass).privacy_enabled = private
     await _brainstorm_entry(hass, **({CONF_BRAINSTORM_AUTO: True} if enabled else {}))
     card = await _card(hass_ws_client, "test_station", "Teststation")
     filename = await _save_brainstorm_transcript(card)
@@ -305,11 +333,117 @@ async def test_auto_brainstorm_options(
     invalid = await hass.config_entries.options.async_configure(flow["flow_id"], values)
     assert invalid["errors"] == {"conversation_agent": "ai_analysis_agent_required"}
     values["conversation_agent"] = "conversation.test_brainstorm"
+    store = _brainstorm_store(hass)
+    store.privacy_enabled = False
+    invalid = await hass.config_entries.options.async_configure(flow["flow_id"], values)
+    assert invalid["errors"] == {CONF_BRAINSTORM_AUTO: "brainstorm_privacy_required"}
+    store.privacy_enabled = True
     done = await hass.config_entries.options.async_configure(flow["flow_id"], values)
     assert done["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_BRAINSTORM_AUTO] is True
     await hass.async_block_till_done()
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+@pytest.mark.parametrize("linked, shared", [(True, False), (False, True), (True, True)])
+async def test_brainstorm_import_rechecks_private_category(
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: pytest.MonkeyPatch,
+    linked: bool, shared: bool,
+) -> None:
+    await _setup_auto_brainstorm(hass, monkeypatch, AsyncMock())
+    hass.services.async_register("brainstorm", "add_idea", AsyncMock())
+    await _brainstorm_entry(hass)
+    card = await _card(hass_ws_client, "test_private_category", "Teststation")
+    filename = await _save_brainstorm_transcript(card)
+    manager = hass.data[DOMAIN]["session_manager"]
+    store = _brainstorm_store(hass)
+    await manager.transcript_index.async_set_suggestions(filename, [{
+        "suggestion_id": 0, "text": "Vertraulicher Vorschlag",
+        "quote": "Vertrauliches Zitat", "category": "Einkauf", "kind": "shopping",
+    }])
+    target = {"filename": filename, "station_id": card.station_id}
+    review = "chatassistant/brainstorm/suggestions"
+    add = "chatassistant/brainstorm/add"
+    initial = await card.cmd(review, **target)
+    initial_items = initial["result"]["items"]
+    assert initial_items[0]["category"] == "Einkauf"
+    if linked:
+        store.linked_lists["Einkauf"] = {"entity": "todo.test_list"}
+    if shared:
+        user_id = manager.get_station(card.station_id).user_id
+        store.category_shares[user_id] = {"Einkauf": {"*": "view"}}
+
+    events = []
+    for event_type in (EVENT_CALL_SERVICE, "brainstorm_idea_added", "state_changed"):
+        hass.bus.async_listen(event_type, events.append)
+    # A stale or crafted selection must be checked again on submit.
+    rejected = await card.cmd(add, items=initial_items, **target)
+    assert rejected["error"]["code"] == "brainstorm_failed"
+    rejected = await card.cmd(
+        add, filename=filename,
+        items=[{"text": "Vertraulicher Vorschlag", "category": "Einkauf"}],
+    )
+    assert rejected["error"]["code"] == "brainstorm_failed"
+    assert not store.ideas
+    result = await card.cmd(review, **target)
+    assert "Einkauf" not in result["result"]["categories"]
+    assert result["result"]["items"][0]["category"] == ""
+    saved = await card.cmd(add, items=[{"suggestion_id": 0, "category": "Inbox",
+                                       "text": "Vertraulicher Vorschlag"}], **target)
+    assert saved["result"]["added"] == 1
+    assert store.ideas[0]["category"] == "Inbox"
+    await hass.async_block_till_done()
+    assert "Vertraulicher Vorschlag" not in repr(events)
+    assert "Vertrauliches Zitat" not in repr(events)
+
+
+async def test_brainstorm_duplicates_use_reviewer_visibility(
+    hass: HomeAssistant, hass_ws_client: Any, hass_read_only_user: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    agent = AsyncMock(side_effect=_suggestion_result)
+    await _setup_auto_brainstorm(hass, monkeypatch, agent)
+    hass.services.async_register("brainstorm", "add_idea", AsyncMock())
+    get_ideas = AsyncMock()
+    hass.services.async_register(
+        "brainstorm", "get_ideas", get_ideas, supports_response=SupportsResponse.ONLY
+    )
+    await _brainstorm_entry(hass)
+    card = await _card(hass_ws_client, "test_duplicate_review", "Teststation")
+    manager = hass.data[DOMAIN]["session_manager"]
+    user_id = manager.get_station(card.station_id).user_id
+    store = _brainstorm_store(hass)
+    filename = await _save_brainstorm_transcript(card)
+    store.ideas.extend([
+        {
+            "id": "private", "owner": hass_read_only_user.id,
+            "text": "Werkraum aufräumen", "category": "Fremde private Kategorie",
+            "status": "active",
+        },
+        {
+            "id": "shared", "owner": hass_read_only_user.id, "text": "Regal aufbauen",
+            "category": "Fremde freigegebene Kategorie", "status": "active",
+            "shares": [user_id],
+        },
+    ])
+    await manager.transcript_index.async_set_suggestions(filename, [
+        {"suggestion_id": i, "text": text, "duplicate": "Alte private Kategorie",
+         "category": "Inbox", "kind": "task"}
+        for i, text in enumerate(("Werkraum aufräumen", "Regal aufbauen"))
+    ])
+    manual = await card.cmd("chatassistant/brainstorm/extract", filename=filename)
+    assert manual["result"]["items"][0]["duplicate"] is False
+    get_ideas.assert_not_called()
+    target = {"filename": filename, "station_id": card.station_id}
+    result = await card.cmd("chatassistant/brainstorm/suggestions", **target)
+    items = result["result"]["items"]
+    assert [item["duplicate"] for item in items] == [False, True]
+    assert "Kategorie" not in repr(result)
+    result = await card.cmd("chatassistant/brainstorm/add", items=items, **target)
+    assert result["result"] == {"added": 1, "duplicates": 1, "total": 1}
+    assert len(store.ideas) == 3
+    assert store.ideas[-1]["text"] == "Werkraum aufräumen"
+    assert store.ideas[-1]["owner"] == user_id
 
 
 async def test_auto_brainstorm_private_review_and_count_push(
@@ -340,9 +474,8 @@ async def test_auto_brainstorm_private_review_and_count_push(
         ]))
         return conversation.ConversationResult(response=response)
 
-    @callback
-    def notify(call: ServiceCall) -> None:
-        notifications.append(dict(call.data))
+    async def notify(message: str, *, target: list[str], data: dict[str, Any]) -> None:
+        notifications.append({"message": message, "target": target, "data": data})
 
     agent = AsyncMock(side_effect=extract)
     await _setup_auto_brainstorm(hass, monkeypatch, agent)
@@ -350,15 +483,30 @@ async def test_auto_brainstorm_private_review_and_count_push(
     hass.services.async_register("brainstorm", "add_idea", old_add)
     store = _brainstorm_store(hass)
     store.fail_text = "Neue Ablage planen"
-    for phone, user_id in [
-        ("Test Phone", None), ("Unrelated Phone", hass_read_only_user.id),
-        ("Unknown Phone", None),
-    ]:
-        service = f"mobile_app_{phone.lower().replace(' ', '_')}"
-        hass.services.async_register("notify", service, notify)
-        MockConfigEntry(
-            domain="mobile_app", data={"device_name": phone, "user_id": user_id}
-        ).add_to_hass(hass)
+    registrations = {}
+    targets = {}
+    hass.data["mobile_app"] = {
+        "config_entries": registrations,
+        "notify": SimpleNamespace(
+            registered_targets=targets, async_send_message=notify
+        ),
+    }
+
+    def register_phone(phone: str, service: str, user_id: str | None) -> str:
+        device_id = f"test-device-{len(registrations)}"
+        registration = MockConfigEntry(
+            domain="mobile_app", state=ConfigEntryState.LOADED,
+            data={"device_name": phone, "user_id": user_id, "device_id": device_id},
+        )
+        webhook = f"test-webhook-{len(registrations)}"
+        registrations[webhook] = registration
+        targets[service] = webhook
+        return webhook
+
+    register_phone(
+        "Unrelated Phone", "mobile_app_unrelated_phone", hass_read_only_user.id
+    )
+    register_phone("Unknown Phone", "mobile_app_unknown_phone", None)
     await _brainstorm_entry(hass, **{
         CONF_BRAINSTORM_AUTO: True,
         "push_targets": [
@@ -374,13 +522,7 @@ async def test_auto_brainstorm_private_review_and_count_push(
     card = await _card(hass_ws_client, "test_station", "Teststation")
     manager = hass.data[DOMAIN]["session_manager"]
     user_id = manager.get_station(card.station_id).user_id
-    matching = next(
-        entry for entry in hass.config_entries.async_entries("mobile_app")
-        if entry.data["device_name"] == "Test Phone"
-    )
-    hass.config_entries.async_update_entry(
-        matching, data={**matching.data, "user_id": user_id}
-    )
+    matching = register_phone("Test Phone", "mobile_app_test_phone", user_id)
     try:
         filename = await asyncio.wait_for(_save_brainstorm_transcript(card), 5)
         await asyncio.wait_for(started.wait(), 5)
@@ -395,6 +537,7 @@ async def test_auto_brainstorm_private_review_and_count_push(
 
     assert len(notifications) == 1
     push = notifications[0]
+    assert push["target"] == [matching]
     assert push["message"] == "2 Vorschläge aus dem Gespräch"
     assert push["data"]["url"] == push["data"]["clickAction"]
     assert parse_qs(urlsplit(push["data"]["url"]).query) == {
@@ -408,6 +551,19 @@ async def test_auto_brainstorm_private_review_and_count_push(
             own_user_only, [], [],
         )
         await manager.push.async_transcript_suggestions(filename, 2, {user_id})
+    assert len(notifications) == 1
+    manager.push.configure(["mobile_app_test_phone"], True, [], [])
+    for duplicate in ("Test Phone", "Test-Phone"):
+        collision = register_phone(
+            duplicate, "mobile_app_test_phone", hass_read_only_user.id
+        )
+        await manager.push.async_transcript_suggestions(filename, 2, {user_id})
+        # Also fail closed if HA happened to register the participant instead.
+        targets["mobile_app_test_phone"] = matching
+        await manager.push.async_transcript_suggestions(filename, 2, {user_id})
+        del registrations[collision]
+    targets["mobile_app_test_phone"] = targets["mobile_app_unrelated_phone"]
+    await manager.push.async_transcript_suggestions(filename, 2, {user_id})
     assert len(notifications) == 1
     assert not store.ideas
     await card.drain()
@@ -501,10 +657,13 @@ async def test_room_analysis_requires_matching_single_use_consent(
     b = await _card(hass_ws_client, "test_room_b", "Station B")
     room_id, other_id = "1" * 32, "2" * 32
 
-    async def consent(card: Card, action: str, *, informed: bool = True) -> None:
+    async def consent(
+        card: Card, action: str, *, informed: bool = True, confirmed: bool = False,
+    ) -> None:
         result = await card.cmd(
             "chatassistant/transcript_consent", station_id=card.station_id,
             action=action, room_consent_id=room_id, analysis_notice=informed,
+            room_analysis_confirmed=confirmed,
         )
         assert result["success"]
 
@@ -520,11 +679,11 @@ async def test_room_analysis_requires_matching_single_use_consent(
     await consent(a, "accept")
     await save(a, room_id)
     await consent(a, "request")
-    await consent(a, "accept", informed=False)
+    await consent(a, "accept", informed=False, confirmed=True)
     await save(a, room_id)
     agent.assert_not_awaited()
 
-    await consent(a, "accept")
+    await consent(a, "accept", confirmed=True)
     await save(b, room_id)
     await save(a, other_id)
     agent.assert_not_awaited()
@@ -532,8 +691,7 @@ async def test_room_analysis_requires_matching_single_use_consent(
     await save(a, room_id)
     agent.assert_not_awaited()
 
-    await consent(a, "request")
-    await consent(a, "accept")
+    await consent(a, "accept", confirmed=True)
     await save(a, room_id)
     await save(a, room_id)
     agent.assert_awaited_once()
@@ -663,6 +821,9 @@ async def test_landline_analysis_requires_live_call_consent(
     await _brainstorm_entry(hass, **{CONF_BRAINSTORM_AUTO: True})
     card = await _card(hass_ws_client, "test_landline", "Station A")
     manager = hass.data[DOMAIN]["session_manager"]
+    manager.ai_summary_enabled = True
+    summary = AsyncMock()
+    monkeypatch.setattr(manager, "async_generate_call_summary", summary)
     call = PhoneCall(
         key="test-call", direction="in", number="5550100", name="",
         started=1767225600, answered=1767225601, station_id=card.station_id,
@@ -671,26 +832,54 @@ async def test_landline_analysis_requires_live_call_consent(
         "station_id": card.station_id, "number": call.number,
         "direction": call.direction, "started": call.started * 1000,
     }
-    result = await card.cmd("chatassistant/phone/transcript/consent", **fields)
-    assert result["result"]["confirmed"] is False
+    prepare = "chatassistant/phone/transcript/prepare"
+    consent = "chatassistant/phone/transcript/consent"
+    save_command = "chatassistant/phone/transcript/save"
+    station_args = {"station_id": card.station_id}
+    assert (await card.cmd(prepare, **fields))["result"]["call_id"] is None
     manager.phone.calls[call.key] = call
+    assert (await card.cmd(prepare, **fields))["result"]["call_id"] == call.key
     save = {
         **fields,
         "lines": [{"sender": "Gegenstelle", "text": "Den Werkraum aufräumen."}],
     }
-    result = await card.cmd("chatassistant/phone/transcript/save", **save)
+    result = await card.cmd(save_command, **save)
     assert result["result"]["saved"]
     await hass.async_block_till_done()
     agent.assert_not_awaited()
+    summary.assert_not_awaited()
 
-    result = await card.cmd("chatassistant/phone/transcript/consent", **fields)
-    assert result["result"]["confirmed"] is True
-    result = await card.cmd("chatassistant/phone/transcript/save", **save)
+    # The first call ends while its dialog is open. The next call has the
+    # same number and would match the timestamp tolerance of the old lookup.
+    manager.phone._recent_calls[call.key] = manager.phone.calls.pop(call.key)
+    second = PhoneCall(
+        key="second-call", direction=call.direction, number=call.number, name="",
+        started=call.started + 5, answered=call.started + 6, station_id=card.station_id,
+    )
+    manager.phone.calls[second.key] = second
+    assert (await card.cmd(prepare, **fields))["result"]["call_id"] is None
+    result = await card.cmd(consent, call_id=call.key, **station_args)
+    assert result["result"]["confirmed"] is False
+    result = await card.cmd(save_command, call_id=second.key, **save)
     assert result["result"]["saved"]
-    result = await card.cmd("chatassistant/phone/transcript/save", **save)
+    await hass.async_block_till_done()
+    agent.assert_not_awaited()
+    summary.assert_not_awaited()
+
+    manager.phone._recent_calls.clear()
+    save["started"] = second.started * 1000
+    result = await card.cmd(prepare, **{**fields, "started": save["started"]})
+    assert result["result"]["call_id"] == second.key
+    result = await card.cmd(consent, call_id=second.key, **station_args)
+    assert result["result"]["confirmed"] is True
+    manager.phone._recent_calls[second.key] = manager.phone.calls.pop(second.key)
+    result = await card.cmd(save_command, call_id=second.key, **save)
+    assert result["result"]["saved"]
+    result = await card.cmd(save_command, call_id=second.key, **save)
     assert result["result"]["saved"]
     await hass.async_block_till_done()
     agent.assert_awaited_once()
+    summary.assert_awaited_once()
 
 async def test_concurrent_calls_keep_transcripts_separate(
     hass: HomeAssistant, hass_ws_client: Any,

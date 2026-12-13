@@ -16,6 +16,7 @@ import time
 from typing import TYPE_CHECKING, Any
 from urllib.parse import quote
 
+from homeassistant.const import ATTR_DEVICE_ID
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import slugify
@@ -150,12 +151,11 @@ class PushNotifier:
         self, filename: str, count: int, participant_users: set[str]
     ) -> None:
         """Tell configured phones how many suggestions are ready."""
-        phones = [
-            phone
-            for phone in phone_targets(self._hass)
-            if phone.service in self.targets and phone.user_id in participant_users
-        ]
-        if not phones:
+        if not self.targets or not participant_users:
+            return
+        mobile_app = self._hass.data.get("mobile_app", {})
+        notifier = mobile_app.get("notify")
+        if not getattr(notifier, "registered_targets", None):
             return
         texts = await async_get_translations(
             self._hass, self._hass.config.language, "common", [DOMAIN]
@@ -167,13 +167,36 @@ class PushNotifier:
         card_path = await async_card_path(self._hass) or CARD_DASHBOARD_PATH
         link_id = transcript_link_id(filename)
         path = f"{card_path}?ca_tab=transcripts&ca_transcript={link_id}"
-        for phone in phones:
+        for service in self.targets:
+            # Use HA's registered device ID (its webhook), never the service
+            # name for dispatch. A configured name must still be unambiguous.
+            if self._hass.data.get("mobile_app", {}).get("notify") is not notifier:
+                return
+            webhook_id = notifier.registered_targets.get(service)
+            registrations = mobile_app.get("config_entries", {})
+            entry = registrations.get(webhook_id)
+            device_id = entry.data.get(ATTR_DEVICE_ID) if entry else None
+            if not device_id or entry.data.get("user_id") not in participant_users:
+                continue
+            name = entry.data.get("device_name")
+            if not name or slugify(f"mobile_app_{name}") != service:
+                continue
+            matches = [
+                target
+                for target, registration in registrations.items()
+                if registration.data.get(ATTR_DEVICE_ID) == device_id
+                or (
+                    (name := registration.data.get("device_name"))
+                    and slugify(f"mobile_app_{name}") == service
+                )
+            ]
+            if matches != [webhook_id]:
+                continue
             try:
-                await self._hass.services.async_call(
-                    "notify",
-                    phone.service,
-                    {"message": message, "data": {"url": path, "clickAction": path}},
-                    blocking=True,
+                await notifier.async_send_message(
+                    message,
+                    target=[webhook_id],
+                    data={"url": path, "clickAction": path},
                 )
             except Exception:  # noqa: BLE001 - do not log notification details
                 _LOGGER.debug("Could not send a Brainstorm suggestion count")

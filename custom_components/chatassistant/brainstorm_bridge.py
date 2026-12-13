@@ -85,6 +85,77 @@ async def async_open_ideas(hass: HomeAssistant) -> list[dict[str, Any]]:
     return [i for i in ideas or [] if isinstance(i, dict)]
 
 
+def _store(hass: HomeAssistant) -> Any:
+    entries = hass.config_entries.async_loaded_entries(BRAINSTORM)
+    return entries[0].runtime_data if available(hass) and entries else None
+
+
+def privacy_enabled(hass: HomeAssistant) -> bool:
+    """Whether Brainstorm keeps ideas out of the public overview sensor."""
+    return getattr(_store(hass), "privacy_enabled", False)
+
+
+def _active_texts(store: Any, user_id: str | None) -> set[str]:
+    """Compare only active notes Brainstorm would show to this account."""
+    if not user_id or not callable(getattr(store, "visible_ideas", None)):
+        return set()
+    return {
+        _norm(str(idea.get("text") or ""))
+        for idea in store.visible_ideas(user_id)
+        if idea.get("status") == "active"
+    }
+
+
+def _private_categories(store: Any, user_id: str | None) -> list[str]:
+    """Resolve categories where a JSON import will stay private to its owner."""
+    if (
+        not user_id
+        or not getattr(store, "privacy_enabled", False)
+        or not callable(getattr(store, "async_import_json", None))
+        or not callable(getattr(store, "get_overview_attributes", None))
+    ):
+        return []
+    overview = store.get_overview_attributes(user_id)
+    shares = overview.get("category_shares")
+    linked = overview.get("linked_lists")
+    if not isinstance(shares, dict) or not isinstance(linked, dict):
+        return []
+    excluded = set(linked)
+    if bring := overview.get("bring"):
+        excluded.add(bring["category"])
+    # Brainstorm's calendar sync can pick up timed imported ideas on startup.
+    calendar = getattr(store, "calendar_sync", None)
+    if calendar is not None and calendar.enabled:
+        if calendar.options.get("calendar_entity"):
+            return []
+        excluded.update(calendar.options.get("calendar_categories") or {})
+    return [
+        cat for cat in overview.get("categories", [])
+        if not shares.get(cat) and cat not in excluded
+    ]
+
+
+def review_items(
+    hass: HomeAssistant, items: list[dict[str, Any]], user_id: str,
+) -> dict[str, Any]:
+    """Build the review for its viewer, replacing any persisted duplicate marks."""
+    store = _store(hass)
+    cats = _private_categories(store, user_id)
+    existing = _active_texts(store, user_id)
+    return {
+        "items": [
+            {
+                **item,
+                "category": item["category"] if item.get("category") in cats else "",
+                "duplicate": _norm(str(item.get("text") or "")) in existing,
+            }
+            for item in items
+        ],
+        "categories": cats,
+        "persons": persons(hass),
+    }
+
+
 def _norm(text: str) -> str:
     return " ".join(re.sub(r"[^\w ]+", " ", text.casefold()).split())
 
@@ -231,16 +302,13 @@ async def async_add_items(
     items: list[dict[str, Any]],
     source: str,
     context: Context,
-    *,
-    prevent_duplicates: bool = False,
 ) -> tuple[set[int], set[int]]:
     """Import confirmed items directly, without publishing data on the event bus."""
-    entries = hass.config_entries.async_loaded_entries(BRAINSTORM)
-    if not available(hass) or not entries:
+    store = _store(hass)
+    if store is None:
         raise HomeAssistantError(
             translation_domain=DOMAIN, translation_key="brainstorm_missing"
         )
-    store = entries[0].runtime_data
     import_ideas = getattr(store, "async_import_json", None)
     if not callable(import_ideas):
         raise HomeAssistantError(
@@ -254,14 +322,11 @@ async def async_add_items(
             translation_domain=DOMAIN, translation_key="brainstorm_privacy_required"
         )
 
-    # Read the live store while the caller holds the review lock. The import
-    # updates the store before yielding to disk I/O, without firing idea_added.
-    existing = {
-        _norm(str(idea.get("text") or ""))
-        for idea in store.ideas
-        if idea.get("status") == "active"
-    } if prevent_duplicates else set()
-    cats = categories(hass)
+    # Read the live store while the caller holds the review lock. Brainstorm's
+    # JSON import assigns the authenticated account as owner before it yields.
+    existing = _active_texts(store, context.user_id)
+    safe = _private_categories(store, context.user_id)
+    cats = store.categories if safe else []
     people = {p["entity_id"] for p in persons(hass)}
     pending: dict[int, dict[str, Any]] = {}
     duplicates: set[int] = set()
@@ -270,13 +335,18 @@ async def async_add_items(
         if not text:
             continue
         key = _norm(text)
-        if prevent_duplicates and key in existing:
+        if key in existing:
             duplicates.add(index)
             continue
         existing.add(key)
         data = {"id": uuid4().hex, "text": text, "source": source[:80]}
         category = str(item.get("category") or "")
-        data["category"] = category if category in cats else _inbox(cats)
+        category = category if category in cats else _inbox(cats)
+        if category not in safe:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="brainstorm_private_category"
+            )
+        data["category"] = category
         if item.get("priority") in PRIORITIES:
             data["priority"] = item["priority"]
         due = _parse_due(item.get("due"))

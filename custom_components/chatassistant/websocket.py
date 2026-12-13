@@ -287,12 +287,34 @@ _PHONE_TRANSCRIPT_FIELDS = {
     vol.Required("started"): vol.Any(int, float),
 }
 _ROOM_CONSENT_ID = vol.All(str, vol.Match(r"^[0-9a-f]{32}$"))
+_PHONE_CALL_ID = vol.All(str, vol.Length(min=1, max=128))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/phone/transcript/prepare",
+        **_PHONE_TRANSCRIPT_FIELDS,
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_phone_transcript_prepare(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Resolve the live call ID before opening its consent dialog."""
+    call_id = _get_manager(hass).phone_transcript_call_id(
+        msg["station_id"], msg["number"], msg["direction"], float(msg["started"])
+    )
+    connection.send_result(msg["id"], {"call_id": call_id})
 
 
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "chatassistant/phone/transcript/consent",
-        **_PHONE_TRANSCRIPT_FIELDS,
+        vol.Required("station_id"): cv.string,
+        vol.Required("call_id"): _PHONE_CALL_ID,
     }
 )
 @websocket_api.async_response
@@ -304,7 +326,7 @@ async def ws_phone_transcript_consent(
 ) -> None:
     """Record the informed consent confirmed by the station on the live call."""
     confirmed = _get_manager(hass).grant_phone_transcript_analysis(
-        msg["station_id"], msg["number"], msg["direction"], float(msg["started"])
+        msg["station_id"], msg["call_id"],
     )
     connection.send_result(msg["id"], {"confirmed": confirmed})
 
@@ -313,6 +335,7 @@ async def ws_phone_transcript_consent(
     {
         vol.Required("type"): "chatassistant/phone/transcript/save",
         **_PHONE_TRANSCRIPT_FIELDS,
+        vol.Optional("call_id"): _PHONE_CALL_ID,
         vol.Required("lines"): vol.All(
             [
                 vol.Schema(
@@ -343,6 +366,7 @@ async def ws_phone_transcript_save(
             msg["direction"],
             float(msg["started"]),
             msg["lines"],
+            msg.get("call_id"),
         )
     except HomeAssistantError as err:
         connection.send_error(msg["id"], str(err), "Telefonat nicht zugeordnet")
@@ -653,6 +677,11 @@ async def ws_register_station(
             "hub_presence": manager.presence.hub(),
             "hub_presence_until": manager.presence.hub_until_ts(),
             "auto_snapshot_on_call": manager.auto_snapshot_on_call,
+            "brainstorm_auto_suggestions": (
+                manager.save_transcripts
+                and manager.brainstorm_auto_suggestions
+                and brainstorm_bridge.privacy_enabled(hass)
+            ),
             "ice_privacy_mode": manager.ice_privacy_mode,
             "anonymize_notifications": manager.anonymize_notifications,
             "messenger_send_read_receipts": manager.messenger_send_read_receipts,
@@ -1412,6 +1441,7 @@ async def ws_transcript_save_test(
         vol.Required("action"): vol.In(["request", "accept", "decline", "stop"]),
         vol.Optional("analysis_notice", default=False): bool,
         vol.Optional("room_consent_id"): _ROOM_CONSENT_ID,
+        vol.Optional("room_analysis_confirmed", default=False): bool,
     }
 )
 @websocket_api.async_response
@@ -1426,7 +1456,7 @@ async def ws_transcript_consent(
     if "room_consent_id" in msg:
         manager.room_transcript_consent(
             msg["station_id"], msg["room_consent_id"], msg["action"],
-            msg["analysis_notice"],
+            msg["analysis_notice"] and msg["room_analysis_confirmed"],
         )
         connection.send_result(msg["id"], {})
         return
@@ -2026,7 +2056,10 @@ async def ws_brainstorm_extract(
     except HomeAssistantError as err:
         connection.send_error(msg["id"], "ai_failed", await async_error_text(hass, err))
         return
-    connection.send_result(msg["id"], result)
+    connection.send_result(
+        msg["id"],
+        brainstorm_bridge.review_items(hass, result["items"], connection.user.id),
+    )
 
 
 def _require_brainstorm_write(connection: websocket_api.ActiveConnection) -> None:
@@ -2068,11 +2101,7 @@ async def ws_brainstorm_suggestions(
             return
     connection.send_result(
         msg["id"],
-        {
-            "items": items,
-            "categories": brainstorm_bridge.categories(hass),
-            "persons": brainstorm_bridge.persons(hass),
-        },
+        brainstorm_bridge.review_items(hass, items, connection.user.id),
     )
 
 
@@ -2107,7 +2136,6 @@ async def _async_add_stored_brainstorm(
         ]
         added, duplicates = await brainstorm_bridge.async_add_items(
             hass, proposals, msg["source"], connection.context(msg),
-            prevent_duplicates=True,
         )
         handled = {proposals[i]["suggestion_id"] for i in added | duplicates}
         remaining = (
@@ -2168,9 +2196,11 @@ async def ws_brainstorm_add(
             hass, connection, msg
         ):
             return
-        added_positions, _ = await brainstorm_bridge.async_add_items(
-            hass, msg["items"], msg["source"], connection.context(msg)
-        )
+        index = _get_manager(hass).transcript_index
+        async with index.suggestion_review_lock:
+            added_positions, duplicates = await brainstorm_bridge.async_add_items(
+                hass, msg["items"], msg["source"], connection.context(msg)
+            )
         added = len(added_positions)
     except HomeAssistantError as err:
         connection.send_error(msg["id"], "brainstorm_failed", await async_error_text(hass, err))
@@ -2180,7 +2210,9 @@ async def ws_brainstorm_add(
         total = await _get_manager(hass).transcript_index.async_count_up(
             msg["filename"], "brainstorm", added
         )
-    connection.send_result(msg["id"], {"added": added, "total": total})
+    connection.send_result(
+        msg["id"], {"added": added, "total": total, "duplicates": len(duplicates)}
+    )
 
 
 @websocket_api.websocket_command({vol.Required("type"): "chatassistant/message/targets"})
@@ -2671,6 +2703,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_friends_update,
         ws_friends_remove,
         ws_phone_config,
+        ws_phone_transcript_prepare,
         ws_phone_transcript_consent,
         ws_phone_transcript_save,
         ws_phone_contacts,

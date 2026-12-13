@@ -156,7 +156,7 @@ from .push import SILENT_PUSH, PushNotifier
 from .quiet import DURATION_ALWAYS, QuietStore
 from .remote_payload import sanitize_remote_payload
 from .snapshots import clear_snapshots, prune_snapshots
-from .telephony import PhoneManager
+from .telephony import ECHO_TEST, PhoneManager, clean_number
 from .transcript_index import PREVIEW_LINES, TranscriptIndex
 from .transcripts import (
     BUILTIN_AGENTS,
@@ -324,7 +324,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.last_call_summary: dict[str, Any] = {}
         self._session_transcripts: dict[str, list[dict[str, Any]]] = {}
         self._transcript_consents: dict[str, tuple[set[str], set[str]]] = {}
-        self._room_transcript_consents: dict[str, tuple[str, bool]] = {}
+        self._room_transcript_consents: dict[str, str] = {}
         self._phone_transcript_consents: dict[str, str] = {}
         self.transcript_index = TranscriptIndex(hass)
         self.brainstorm_auto_suggestions = False
@@ -2335,9 +2335,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         answer = await self.async_process_transcript(
             transcript, "custom", prompt, agent_id
         )
-        open_ideas = await brainstorm_bridge.async_open_ideas(self.hass)
         return {
-            "items": brainstorm_bridge.parse_items(answer, cats, people, open_ideas),
+            "items": brainstorm_bridge.parse_items(answer, cats, people, []),
             "categories": cats,
             "persons": people,
         }
@@ -2351,7 +2350,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             agent_id = self.conversation_agent
             if (
                 not self.brainstorm_auto_suggestions
-                or not brainstorm_bridge.available(self.hass)
+                or not brainstorm_bridge.privacy_enabled(self.hass)
                 or not transcript_agent_supported(
                     get_transcript_agent(self.hass, agent_id)
                 )
@@ -2537,14 +2536,35 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             task.add_done_callback(self._brainstorm_tasks.discard)
         return filename
 
-    def grant_phone_transcript_analysis(
+    def phone_transcript_call_id(
         self, station_id: str, number: str, direction: str, started: float
+    ) -> str | None:
+        """Bind the dialog to a single live call before the user answers it."""
+        candidates = (*self.phone.calls.values(), *self.phone._recent_calls.values())
+        calls = [
+            call for call in candidates
+            if call.station_id == station_id
+            and call.direction == direction
+            and clean_number(call.number) == clean_number(number)
+            and abs(call.started - started / 1000) < 30
+            and call.answered is not None
+            and call.number != ECHO_TEST
+        ]
+        if len(calls) == 1 and calls[0].key in self.phone.calls:
+            return calls[0].key
+        return None
+
+    def grant_phone_transcript_analysis(
+        self, station_id: str, call_id: str,
     ) -> bool:
         """Record the station's consent confirmation against a live phone call."""
-        call = self.phone.find_call_for_transcript(
-            station_id, number, direction, started
-        )
-        if call is None or call.key not in self.phone.calls:
+        call = self.phone.calls.get(call_id)
+        if (
+            call is None
+            or call.station_id != station_id
+            or call.answered is None
+            or call.number == ECHO_TEST
+        ):
             return False
         self._phone_transcript_consents[station_id] = call.key
         return True
@@ -2556,14 +2576,24 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         direction: str,
         started: float,
         entries: list[dict[str, Any]],
+        call_id: str | None = None,
     ) -> str | None:
         """Save an opted-in landline transcript and link it to the Asterisk call."""
         if not self.save_transcripts:
             return None
-        call = self.phone.find_call_for_transcript(
-            station_id, number, direction, started
+        call = (
+            self.phone.calls.get(call_id) or self.phone._recent_calls.get(call_id)
+            if call_id is not None
+            else self.phone.find_call_for_transcript(
+                station_id, number, direction, started
+            )
         )
-        if call is None:
+        if (
+            call is None
+            or call.station_id != station_id
+            or call.answered is None
+            or call.number == ECHO_TEST
+        ):
             raise HomeAssistantError("phone_call_not_found")
         lines = [
             {
@@ -2580,15 +2610,18 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         full_transcript = "\n".join(
             f"{entry['sender']}: {entry['text']}" for entry in lines
         )
-        if self.ai_summary_enabled:
+        analysis_allowed = (
+            call_id is not None
+            and self._phone_transcript_consents.get(station_id) == call_id
+        )
+        if analysis_allowed:
+            del self._phone_transcript_consents[station_id]
+        if self.ai_summary_enabled and analysis_allowed:
             self.hass.async_create_task(
                 self.async_generate_call_summary(
                     full_transcript, call.label, {station_id}
                 )
             )
-        analysis_allowed = self._phone_transcript_consents.get(station_id) == call.key
-        if analysis_allowed:
-            del self._phone_transcript_consents[station_id]
         filename = await self._async_save_transcript(
             lines,
             {station_id},
@@ -3041,19 +3074,15 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 agreed.add(sender_id)
 
     def room_transcript_consent(
-        self, station_id: str, consent_id: str, action: str, informed: bool
+        self, station_id: str, consent_id: str, action: str, local_confirmation: bool
     ) -> None:
-        """Record the room card's consent handshake for one subsequent upload."""
-        previous_id, _ = self._room_transcript_consents.get(station_id, (None, False))
-        if action == "request":
-            self._room_transcript_consents.pop(station_id, None)
-            if informed:
-                self._room_transcript_consents[station_id] = (consent_id, False)
-        elif previous_id == consent_id:
-            if action in ("decline", "stop"):
-                del self._room_transcript_consents[station_id]
-            elif informed:
-                self._room_transcript_consents[station_id] = (consent_id, True)
+        """Record the local user's explicit approval for one room upload."""
+        if action == "accept" and local_confirmation:
+            self._room_transcript_consents[station_id] = consent_id
+        elif action in ("decline", "stop") and (
+            self._room_transcript_consents.get(station_id) == consent_id
+        ):
+            del self._room_transcript_consents[station_id]
 
     def forward_transcript_consent(
         self, sender_id: str, action: str, informed: bool = False
@@ -3138,7 +3167,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         partner = (partner_name or "Kumpel").strip()[:80] or "Kumpel"
         analysis_allowed = (
             consent_id is not None
-            and self._room_transcript_consents.get(station_id) == (consent_id, True)
+            and self._room_transcript_consents.get(station_id) == consent_id
         )
         if analysis_allowed:
             del self._room_transcript_consents[station_id]

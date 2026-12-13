@@ -300,7 +300,7 @@
         "data_description": {
           "conversation_agent": "Wird im Protokoll-Dialog vorgewählt und für Zusammenfassungen genutzt. 🌍 Verlässt das Haus: Die Mitschrift geht an diesen Assistenten. Bei einem Cloud-Dienst (z. B. Google AI, OpenAI) landet sie dort; „Home Assistant“ bleibt lokal.",
           "ai_summary_enabled": "Nach einem Anruf mit Mitschrift schreibt der Assistent eine kurze Zusammenfassung. Ab Werk aus. 🌍 Verlässt das Haus: die ganze Mitschrift, wenn der Assistent ein Cloud-Dienst ist.",
-          "brainstorm_auto_suggestions": "Sendet nach Zustimmung im Gespräch Titel, Sprecher, Zeitangaben und Gesprächs- oder Chattext mit Brainstorm-Kategorien und Namen aus Home Assistant an den gewählten KI-Assistenten. Bei einem Cloud-Assistenten werden diese Angaben an den Anbieter gesendet. Push-Nachrichten an ausgewählte Handys Beteiligter enthalten die Anzahl der Vorschläge.",
+          "brainstorm_auto_suggestions": "Sendet nach Zustimmung im Gespräch Titel, Sprecher, Zeitangaben und Gesprächs- oder Chattext mit Brainstorm-Kategorien und Namen aus Home Assistant an den gewählten KI-Assistenten. Bei einem Cloud-Assistenten werden diese Angaben an den Anbieter gesendet. Push-Nachrichten an ausgewählte Handys Beteiligter enthalten die Anzahl der Vorschläge. Die Übernahme erfordert den Brainstorm-Datenschutzmodus und eine private Kategorie ohne Synchronisierung.",
           "ai_prompt": "Was der Assistent mit der Mitschrift eines Anrufs tun soll."
         }
       },
@@ -567,6 +567,7 @@
       }
     },
     "error": {
+      "brainstorm_privacy_required": "Aktiviere den Datenschutzmodus in Brainstorm, um die automatische Suche einzuschalten.",
       "brainstorm_required": "Installiere Brainstorm, um die automatische Suche einzuschalten.",
       "ai_analysis_agent_required": "Wähle einen unterstützten KI-Assistenten mit deaktivierter Home-Assistant-Steuerung und deaktivierten Anbieterwerkzeugen.",
       "weekly_review_agent_required": "Wähle einen unterstützten KI-Assistenten mit deaktivierter Home-Assistant-Steuerung und deaktivierten Anbieterwerkzeugen.",
@@ -876,6 +877,9 @@
     },
     "brainstorm_privacy_required": {
       "message": "Aktiviere den Datenschutzmodus in Brainstorm, damit übernommene Protokollinhalte privat bleiben."
+    },
+    "brainstorm_private_category": {
+      "message": "Wähle für Protokollvorschläge eine private Brainstorm-Kategorie ohne Synchronisierung."
     },
     "brainstorm_suggestions_unavailable": {
       "message": "Die gespeicherten Vorschläge sind nicht mehr verfügbar."

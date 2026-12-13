@@ -1585,11 +1585,36 @@ test('Vorschläge übernehmen legt nur angehakte Einträge an', async () => {
   }
 });
 
-for (const [language, cloud, agree] of [
-  ['de', 'an einen Cloud-Anbieter gesendet werden', 'Zustimmen'],
-  ['en', 'sent to a cloud provider', 'Agree'],
+test('Brainstorm-Vorschläge erklären den Datenschutzmodus vor der Übernahme', async () => {
+  const page = await browser.newPage();
+  try {
+    await openMock(page, 'light', viewports.desktop, 'transcript-suggestions');
+    await page.evaluate(() => window.uiMock.setBrainstormCategories([]));
+    await page.click(inCard('#tabTranscripts'));
+    await page.click(inCard('.ca-tx-suggestions'));
+    const note = await page.waitForSelector(inCard('.ca-bs-note'));
+    assert.match(await note.evaluate((el) => el.textContent), /Datenschutzmodus in Brainstorm/);
+    assert.match(await note.evaluate((el) => el.textContent), /keine geeignete Zielkategorie/);
+    assert.equal(await page.$eval(inCard('.ca-bs [data-act="send"]'), (el) => el.disabled), true);
+    await page.click(inCard('.ca-bs [data-act="close"]'));
+    await page.evaluate(() => window.uiMock.setBrainstormCategories(['Privat']));
+    await page.click(inCard('.ca-tx-suggestions'));
+    const category = await page.waitForSelector(inCard('.ca-bs [data-cat="0"]'));
+    assert.deepEqual(await category.evaluate((el) => [...el.options].map((o) => o.value)), ['', 'Privat']);
+    assert.equal(await page.$eval(inCard('.ca-bs [data-act="send"]'), (el) => el.disabled), true);
+    await category.select('Privat');
+    await page.waitForSelector(inCard('.ca-bs [data-act="send"]:enabled'));
+  } finally {
+    await page.close();
+  }
+});
+
+for (const [language, verification, cloud, agree] of [
+  ['de', 'die Zustimmung der Gegenseite bei Raum-Anrufen nicht überprüfen', 'an einen Cloud-Anbieter senden',
+    'Zustimmung beider Seiten bestätigen'],
+  ['en', 'cannot verify the other party’s consent', 'to a cloud provider', 'Confirm consent from both parties'],
 ]) {
-  test(`Gesprächszustimmung nennt die mögliche Cloud-KI-Auswertung auf ${language}`, async () => {
+  test(`Raum-Mitschrift braucht eine separate lokale KI-Zustimmung auf ${language}`, async () => {
     const page = await browser.newPage();
     try {
       await openMock(page, 'light', viewports.mobile, 'transcript-suggestions');
@@ -1602,27 +1627,83 @@ for (const [language, cloud, agree] of [
         el._renderTxUi = Object.getPrototypeOf(el)._renderTxUi.bind(el);
         el._broadcastSync = () => false;
         el._transcription = { prime() {} };
-        el._startOwnTranscription = () => { el._txState = 'on'; };
-        const consentId = 'c'.repeat(32);
+        el._startTranscription = () => {};
+        el._signaling._brainstormAutoSuggestions = true;
         const commands = [];
         window.testConsentCommands = commands;
         el._signaling.sendTranscriptConsent = async (...args) => commands.push(args);
         el._roomClient = { sendSignal: (...args) => commands.push(args) };
-        el._onTranscriptConsent({
-          action: 'request', analysis_notice: true, room_consent_id: consentId, sender_name: 'Testgast',
-        });
+        const event = { analysis_notice: true, room_consent_id: 'c'.repeat(32), sender_name: 'Testgast' };
+        el._onTranscriptConsent({ ...event, action: 'request' });
+        el._onTranscriptConsent({ ...event, action: 'accept' });
       }, language);
-      const prompt = await page.waitForSelector(inCard('#txConsent[role="alertdialog"]'));
-      assert.match(await prompt.evaluate((el) => el.textContent), new RegExp(cloud));
-      assert.equal(await page.$eval(inCard('#btnTxYes'), (el) => el.textContent), agree);
+      await page.waitForSelector(inCard('#txConsent[role="alertdialog"]'));
       assert.deepEqual(await page.evaluate(() => window.testConsentCommands), []);
       await page.click(inCard('#btnTxYes'));
-      const id = 'c'.repeat(32);
-      assert.deepEqual(await page.evaluate(() => window.testConsentCommands.map(
-        ([command, value]) => [command, typeof value === 'string' ? value : value.room_consent_id],
-      )), [['request', id], ['TX_CONSENT', id], ['accept', id]]);
+      const dialog = await page.waitForSelector(inCard('.ca-dialog[role="dialog"]'));
+      const notice = await dialog.evaluate((el) => el.textContent);
+      assert.match(notice, new RegExp(verification));
+      assert.match(notice, new RegExp(cloud));
+      assert.equal(await page.$eval(inCard('.ca-dialog [data-act="ok"]'), (el) => el.textContent), agree);
+      assert.deepEqual(await page.evaluate(() => window.testConsentCommands.map(([command]) => command)), ['TX_CONSENT']);
+      await page.click(inCard('.ca-dialog [data-act="cancel"]'));
+      assert.deepEqual(await page.evaluate(() => window.testConsentCommands.map(([command]) => command)), ['TX_CONSENT']);
+
+      await page.$eval(card, (el) => { void el._confirmRoomAnalysis(); });
+      await page.click(inCard('.ca-dialog [data-act="ok"]'));
+      const [, approval] = await page.evaluate(() => window.testConsentCommands);
+      assert.equal(approval[0], 'accept');
+      assert.match(approval[1], /^[a-f0-9]{32}$/);
+      assert.notEqual(approval[1], 'c'.repeat(32));
+      assert.equal(approval[2], true);
     } finally {
       await page.close();
     }
   });
 }
+
+test('Festnetz-Zustimmung bleibt beim Anruf, für den der Dialog geöffnet wurde', async () => {
+  const page = await browser.newPage();
+  try {
+    await openMock(page, 'light', viewports.desktop, 'transcript-suggestions');
+    await page.$eval(card, (el) => {
+      const calls = [];
+      window.testPhoneCommands = calls;
+      const next = { state: 'active', direction: 'in', number: '5550100', started: 1005 };
+      el._phone = { call: { ...next, started: 1000 }, config: { save_transcripts: true } };
+      window.nextPhoneCall = next;
+      el._phoneTranscriber = {
+        prime() {},
+        async info() { return { available: true }; },
+        async start(call) { calls.push({ type: 'start', id: call.transcriptCallId }); },
+      };
+      el._renderPhoneOverlay = () => {};
+      const callWS = el._hass.callWS.bind(el._hass);
+      el._hass.callWS = async (msg) => {
+        if (!msg.type.startsWith('chatassistant/phone/transcript/')) return callWS(msg);
+        calls.push(msg);
+        return msg.type.endsWith('/prepare') ? { call_id: `test-${msg.started}` } : { confirmed: true };
+      };
+      window.testPhoneToggle = el._phoneToggleTranscript();
+    });
+    await page.waitForSelector(inCard('.ca-dialog [data-act="ok"]'));
+    await page.$eval(card, (el) => { el._phone.call = window.nextPhoneCall; });
+    await page.click(inCard('.ca-dialog [data-act="ok"]'));
+    await page.evaluate(() => window.testPhoneToggle);
+    assert.deepEqual(await page.evaluate(() => window.testPhoneCommands.map(({ type }) => type)), [
+      'chatassistant/phone/transcript/prepare',
+    ]);
+
+    await page.$eval(card, (el) => { window.testPhoneToggle = el._phoneToggleTranscript(); });
+    await page.waitForSelector(inCard('.ca-dialog [data-act="ok"]'));
+    await page.click(inCard('.ca-dialog [data-act="ok"]'));
+    await page.evaluate(() => window.testPhoneToggle);
+    const [, prepare, consent, start] = await page.evaluate(() => window.testPhoneCommands);
+    assert.equal(prepare.started, 1005);
+    assert.equal(consent.type, 'chatassistant/phone/transcript/consent');
+    assert.equal(consent.call_id, 'test-1005');
+    assert.deepEqual(start, { type: 'start', id: 'test-1005' });
+  } finally {
+    await page.close();
+  }
+});
