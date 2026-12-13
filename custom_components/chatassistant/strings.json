@@ -14,6 +14,9 @@
         "description": "Where should the card appear? An own page in the sidebar is the easiest way. You can also add the card to the top of a view of one of your {count} dashboards. Only dashboards edited in the UI are listed; YAML dashboards and the automatic overview stay untouched. You can change this later in the options.",
         "data": {
           "place": "Place"
+        },
+        "data_description": {
+          "place": "Choose the sidebar page, one of your UI dashboards, or skip placing the card for now."
         }
       },
       "card_view": {
@@ -21,6 +24,9 @@
         "description": "The card is added at the top of this view (as its own section in section views).",
         "data": {
           "view": "View"
+        },
+        "data_description": {
+          "view": "Select the dashboard view where the ChatAssistant card will be inserted at the top."
         }
       }
     },
@@ -540,6 +546,9 @@
         "description": "Where should the card appear? An own page in the sidebar is the easiest way. You can also add the card to the top of a view of one of your {count} dashboards. Only dashboards edited in the UI are listed; YAML dashboards and the automatic overview stay untouched. You can change this later in the options.",
         "data": {
           "place": "Place"
+        },
+        "data_description": {
+          "place": "Choose the sidebar page, one of your UI dashboards, or skip placing the card for now."
         }
       },
       "card_view": {
@@ -547,6 +556,9 @@
         "description": "The card is added at the top of this view (as its own section in section views).",
         "data": {
           "view": "View"
+        },
+        "data_description": {
+          "view": "Select the dashboard view where the ChatAssistant card will be inserted at the top."
         }
       },
       "read_aloud": {

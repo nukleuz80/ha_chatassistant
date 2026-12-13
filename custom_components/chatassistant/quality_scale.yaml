@@ -7,21 +7,22 @@ rules:
       chatassistant.weekly_review jedoch noch in WeeklyReview.async_start()
       (weekly_review.py:123) innerhalb von async_setup_entry().
   appropriate-polling:
-    status: exempt
+    status: todo
     comment: >-
-      ChatAssistant ist eine lokale/Push-Integration (iot_class: local_push,
-      WebSocket/Dispatcher-Ereignisse); periodische Timer betreffen nur
-      Aufbewahrungs-Bereinigung, Präsenz-Timeout und Freunde-Ping.
+      Push-Integration (iot_class: local_push), jedoch fragen Freunde-Ping
+      (friend_manager.py), Matrix-Long-Polling und Signal-Empfang regelmäßig ab
+      und müssen je Adapter begründet bzw. getestet werden.
   brands:
     status: todo
     comment: >-
       brand/ enthält icon.png, icon@2x.png, logo.png, logo@2x.png, aber auch
       nicht erlaubte icon.svg und logo.svg (Hassfest-Warnung BRAND_IMAGES).
   common-modules:
-    status: done
+    status: todo
     comment: >-
-      Klare Aufteilung in domänenspezifische Module (const.py, models.py,
-      session_manager.py, messenger/, services.py, views.py, websocket*.py).
+      Klare Modultrennung vorhanden, aber gemeinsame Geräteidentität und
+      Namensbasis der Plattformen (sensor, binary_sensor, select, switch)
+      sollten noch in entity.py gebündelt werden.
   config-flow-test-coverage:
     status: done
     comment: >-
@@ -32,17 +33,22 @@ rules:
     status: done
     comment: >-
       Vollständiger UI-ConfigFlow (ChatAssistantConfigFlow) und OptionsFlow
-      (ChatAssistantOptionsFlow) inkl. strings.json und Übersetzungen (de/en).
+      (ChatAssistantOptionsFlow) inkl. data_description für card/card_view in
+      strings.json und translations/ (de/en).
   dependency-transparency:
-    status: done
+    status: todo
     comment: >-
-      manifest.json deklariert alle PyPI-Abhängigkeiten (fritzconnection, segno,
-      telethon) sowie dependencies und after_dependencies vollständig.
+      manifest.json deklariert alle PyPI- und HA-Abhängigkeiten; Upstream-Build-
+      und Release-Prozesse sowie optionale Container-Images noch nachweisen.
   docs-actions:
-    status: done
+    status: todo
     comment: >-
-      README.md und README_de.md dokumentieren die Dienste (chatassistant.*)
-      und verweisen auf die Wiki-Seite Services-and-Events.
+      README.md und README_de.md dokumentieren die Hauptdienste, aber
+      weekly_review und doorbell_test fehlen dort noch.
+  docs-conditions:
+    status: exempt
+    comment: >-
+      ChatAssistant stellt keine eigenen Home-Assistant-Condition-Typen bereit.
   docs-high-level-description:
     status: done
     comment: >-
@@ -58,6 +64,11 @@ rules:
     comment: >-
       README.md und README_de.md enthalten noch keinen eigenen Abschnitt zur
       vollständigen Entfernung (Integration, Add-ons und Speicherdaten in .storage).
+  docs-triggers:
+    status: exempt
+    comment: >-
+      ChatAssistant stellt keine eigenen HA-Trigger-Plattformen bereit;
+      Bus-Ereignisse nutzen den generischen Home-Assistant-Ereignisauslöser.
   entity-event-setup:
     status: done
     comment: >-
