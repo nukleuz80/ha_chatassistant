@@ -35,6 +35,7 @@ from .base import (
     location_dict,
     mention_entry,
     message_window_open,
+    poll_dict,
     reaction_emoji,
     single_message_media,
     telegram_channel,
@@ -464,6 +465,36 @@ class TelegramUserModule(MessengerModule):
         mentioned_me = bool(getattr(msg, "mentioned", False)) or (
             any(m.get("me") for m in mentions) if mentions else False
         )
+        poll: dict[str, Any] | None = None
+        media_obj = getattr(msg, "media", None)
+        if getattr(media_obj, "poll", None) is not None:
+            tg_poll = media_obj.poll
+            tg_res = getattr(media_obj, "results", None)
+            counts_by_opt: dict[str, tuple[int, bool]] = {}
+            for r in getattr(tg_res, "results", None) or []:
+                opt_b = getattr(r, "option", b"")
+                key_opt = opt_b.decode("utf-8", errors="replace") if isinstance(opt_b, bytes) else str(opt_b)
+                counts_by_opt[key_opt] = (int(getattr(r, "voters", 0) or 0), bool(getattr(r, "chosen", False)))
+            q_obj = getattr(tg_poll, "question", "")
+            q_text = getattr(q_obj, "text", q_obj) or ""
+            opts_out = []
+            for idx, ans in enumerate(getattr(tg_poll, "answers", None) or []):
+                opt_b = getattr(ans, "option", b"")
+                oid = opt_b.decode("utf-8", errors="replace") if isinstance(opt_b, bytes) else str(opt_b or idx)
+                a_obj = getattr(ans, "text", "")
+                a_text = getattr(a_obj, "text", a_obj) or ""
+                v_count, v_chosen = counts_by_opt.get(oid, (0, False))
+                opts_out.append({"id": oid, "text": str(a_text), "votes": v_count, "voted": v_chosen})
+            poll = poll_dict(
+                poll_id=getattr(tg_poll, "id", msg.id),
+                question=str(q_text),
+                options=opts_out,
+                multiple_answers=bool(getattr(tg_poll, "multiple_choice", False)),
+                closed=bool(getattr(tg_poll, "closed", False)),
+                total_votes=getattr(tg_res, "total_voters", None),
+            )
+            if not text:
+                text = str(q_text)
         return MessengerMessage(
             module=KEY,
             chat_id=chat_id,
@@ -493,6 +524,7 @@ class TelegramUserModule(MessengerModule):
             reaction_state=self._reaction_state(
                 getattr(msg, "reactions", None), reaction_peers
             ),
+            poll=poll,
         )
 
     def _deleteability(
@@ -1005,6 +1037,67 @@ class TelegramUserModule(MessengerModule):
             await client(functions.channels.LeaveChannelRequest(entity))
         else:
             await client(functions.messages.DeleteChatUserRequest(entity.id, "me"))
+
+    async def async_create_poll(
+        self,
+        chat_id: str,
+        question: str,
+        options: list[str],
+        *,
+        multiple_answers: bool = False,
+    ) -> dict[str, Any]:
+        """Create a Telegram poll via Telethon."""
+        from telethon.tl import types
+
+        client = self._require_client()
+        entity = await self._entity(chat_id)
+        tg_poll = types.Poll(
+            id=0,
+            question=types.TextWithEntities(text=question, entities=[]),
+            answers=[
+                types.PollAnswer(
+                    text=types.TextWithEntities(text=opt, entities=[]),
+                    option=str(i).encode("utf-8"),
+                )
+                for i, opt in enumerate(options)
+            ],
+            multiple_choice=multiple_answers,
+        )
+        sent = await client.send_message(entity, file=types.InputMediaPoll(poll=tg_poll))
+        msg_id = getattr(sent, "id", 0)
+        poll = poll_dict(
+            poll_id=msg_id,
+            question=question,
+            options=[{"id": str(i), "text": opt, "votes": 0} for i, opt in enumerate(options)],
+            multiple_answers=multiple_answers,
+        )
+        return MessengerMessage(
+            module=KEY,
+            chat_id=chat_id,
+            id=msg_id,
+            text=question,
+            ts=_iso(getattr(sent, "date", None)),
+            out=True,
+            poll=poll,
+        ).to_dict()
+
+    async def async_vote_poll(
+        self, chat_id: str, message_id: str, option_ids: list[str]
+    ) -> dict[str, Any]:
+        """Vote in a Telegram poll via Telethon SendVoteRequest."""
+        from telethon.tl import functions
+
+        client = self._require_client()
+        entity = await self._entity(chat_id)
+        mid = int(message_id)
+        await client(
+            functions.messages.SendVoteRequest(
+                peer=entity,
+                msg_id=mid,
+                options=[str(oid).encode("utf-8") for oid in option_ids],
+            )
+        )
+        return {"voted": True, "option_ids": option_ids}
 
     async def async_send_location(
         self,

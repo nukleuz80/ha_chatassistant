@@ -228,6 +228,14 @@ class GroupManagementUnsupportedError(MessengerError):
     """Raised when a messenger module or chat does not support group management."""
 
 
+class PollUnsupportedError(MessengerError):
+    """Raised when a messenger module or chat does not support polls."""
+
+
+class PollVoteNotAllowedError(MessengerError):
+    """Raised when voting in a poll is not allowed (e.g., Discord bot accounts)."""
+
+
 class MessageEditNotAllowed(MessengerError):
     """The message cannot be edited by this account."""
 
@@ -344,6 +352,7 @@ class MessengerMessage:
     links: list[dict[str, Any]] | None = None
     mentions: list[dict[str, Any]] | None = None
     mentioned_me: bool | None = None
+    poll: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize with the existing card keys and the primary attachment."""
@@ -393,6 +402,7 @@ class MessengerMessage:
             "location": self.location,
             "mentions": self.mentions,
             "mentioned_me": True if self.mentioned_me else None,
+            "poll": self.poll,
         }
         message.update(
             {key: value for key, value in optional.items() if value is not None}
@@ -427,6 +437,39 @@ def media_kind_for_mime(mime: str) -> str:
 def text_matches(text: str | None, query: str) -> bool:
     """Case-insensitive search used by modules without server-side search."""
     return bool(text) and query.casefold() in str(text).casefold()
+
+
+def poll_dict(
+    *,
+    poll_id: Any,
+    question: Any,
+    options: Iterable[dict[str, Any]],
+    multiple_answers: bool = False,
+    closed: bool = False,
+    total_votes: int | None = None,
+) -> dict[str, Any]:
+    """Normalize a messenger poll payload across modules and archive."""
+    norm_options: list[dict[str, Any]] = []
+    computed_total = 0
+    for idx, opt in enumerate(options):
+        votes = max(0, int(opt.get("votes") or 0))
+        computed_total += votes
+        norm_options.append(
+            {
+                "id": str(opt.get("id") if opt.get("id") is not None else idx),
+                "text": str(opt.get("text") or ""),
+                "votes": votes,
+                "voted": bool(opt.get("voted", False)),
+            }
+        )
+    return {
+        "id": str(poll_id or ""),
+        "question": str(question or ""),
+        "multiple_answers": bool(multiple_answers),
+        "closed": bool(closed),
+        "total_votes": int(total_votes) if total_votes is not None else computed_total,
+        "options": norm_options,
+    }
 
 
 SEARCH_ALL_KINDS = ("text", "media", "link", "document")
@@ -687,6 +730,23 @@ class MessengerModule(ABC):
         raise GroupManagementUnsupportedError(
             f"{self.name} does not support group management"
         )
+
+    async def async_create_poll(
+        self,
+        chat_id: str,
+        question: str,
+        options: list[str],
+        *,
+        multiple_answers: bool = False,
+    ) -> dict[str, Any]:
+        """Create a poll message in a chat (default: unsupported)."""
+        raise PollUnsupportedError(f"{self.name} does not support polls")
+
+    async def async_vote_poll(
+        self, chat_id: str, message_id: str, option_ids: list[str]
+    ) -> dict[str, Any]:
+        """Vote on an existing poll message (default: unsupported)."""
+        raise PollUnsupportedError(f"{self.name} does not support voting in polls")
 
     async def async_search(
         self, chat_id: str, query: str, limit: int

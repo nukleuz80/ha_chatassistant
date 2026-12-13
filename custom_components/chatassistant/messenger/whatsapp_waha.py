@@ -39,6 +39,7 @@ from .base import (
     location_dict,
     mention_entry,
     message_window_open,
+    poll_dict,
     reaction_emoji,
     single_message_media,
     text_matches,
@@ -697,6 +698,38 @@ class WahaWhatsAppModule(MessengerModule):
             )
             for jid in dict.fromkeys(str(j) for j in raw_mentions if j)
         ] or None
+        raw_poll = payload.get("poll")
+        if not isinstance(raw_poll, dict):
+            wa_msg = ((payload.get("_data") or {}).get("message") or {})
+            raw_poll = wa_msg.get("pollCreationMessage") or wa_msg.get("pollCreationMessageV3")
+        poll: dict[str, Any] | None = None
+        if isinstance(raw_poll, dict):
+            q = raw_poll.get("name") or raw_poll.get("question") or ""
+            opts = raw_poll.get("options") or []
+            norm_opts = []
+            for idx, opt in enumerate(opts):
+                if isinstance(opt, dict):
+                    opt_name = opt.get("optionName") or opt.get("text") or opt.get("name") or ""
+                    votes = int(opt.get("votes") or 0)
+                    voted = bool(opt.get("voted", False))
+                    oid = opt.get("id") if opt.get("id") is not None else str(idx)
+                else:
+                    opt_name = str(opt)
+                    votes = 0
+                    voted = False
+                    oid = str(idx)
+                norm_opts.append({"id": oid, "text": opt_name, "votes": votes, "voted": voted})
+            poll = poll_dict(
+                poll_id=message_id,
+                question=q,
+                options=norm_opts,
+                multiple_answers=bool(
+                    raw_poll.get("multipleAnswers")
+                    or int(raw_poll.get("selectableOptionsCount") or 1) != 1
+                ),
+            )
+            if not text:
+                text = str(q)
         message = MessengerMessage(
             module=KEY,
             chat_id=chat_id,
@@ -728,6 +761,7 @@ class WahaWhatsAppModule(MessengerModule):
                 any(m.get("me") for m in mentions) if mentions else None
             ),
             reaction_state=self._reaction_state(message_id),
+            poll=poll,
         )
         if revoked and len(parts) >= 3:
             self._mark_deleted(chat_id, message_id, message.to_dict())
@@ -1110,6 +1144,63 @@ class WahaWhatsAppModule(MessengerModule):
         """Leave a WhatsApp group via WAHA."""
         base_path = self._require_group_chat(chat_id)
         await self._client.request("POST", f"{base_path}/leave", json_body={})
+
+    async def async_create_poll(
+        self,
+        chat_id: str,
+        question: str,
+        options: list[str],
+        *,
+        multiple_answers: bool = False,
+    ) -> dict[str, Any]:
+        """Create a WhatsApp poll via WAHA."""
+        self._require_connected()
+        result = await self._client.request(
+            "POST",
+            "/api/sendPoll",
+            json_body={
+                "session": self._s,
+                "chatId": chat_id,
+                "poll": {
+                    "name": question,
+                    "options": options,
+                    "multipleAnswers": multiple_answers,
+                },
+            },
+        )
+        msg_id = str((result or {}).get("id") or f"poll_{int(time.time() * 1000)}")
+        poll = poll_dict(
+            poll_id=msg_id,
+            question=question,
+            options=[{"id": str(i), "text": opt, "votes": 0} for i, opt in enumerate(options)],
+            multiple_answers=multiple_answers,
+        )
+        return MessengerMessage(
+            module=KEY,
+            chat_id=chat_id,
+            id=msg_id,
+            text=question,
+            ts=_iso(time.time()),
+            out=True,
+            poll=poll,
+        ).to_dict()
+
+    async def async_vote_poll(
+        self, chat_id: str, message_id: str, option_ids: list[str]
+    ) -> dict[str, Any]:
+        """Vote in a WhatsApp poll via WAHA."""
+        self._require_connected()
+        await self._client.request(
+            "POST",
+            "/api/sendPollVote",
+            json_body={
+                "session": self._s,
+                "chatId": chat_id,
+                "pollMessageId": message_id,
+                "votes": option_ids,
+            },
+        )
+        return {"voted": True, "option_ids": option_ids}
 
     async def async_send_location(
         self,

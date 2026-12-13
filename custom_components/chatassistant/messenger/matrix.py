@@ -48,10 +48,12 @@ from .base import (
     MessengerModule,
     MessengerPresence,
     OutgoingMedia,
+    PollUnsupportedError,
     ReactionState,
     geo_uri_coords,
     location_dict,
     mention_entry,
+    poll_dict,
     reaction_emoji,
     single_message_media,
     text_matches,
@@ -1142,6 +1144,26 @@ class MatrixModule(MessengerModule):
             ]
             if parsed_mentions:
                 mentions = parsed_mentions
+        poll: dict[str, Any] | None = None
+        if event.get("type") in ("m.poll.start", "org.matrix.msc3381.poll.start"):
+            poll_obj = content.get("m.poll") or content.get("org.matrix.msc3381.poll.start") or {}
+            q_raw = poll_obj.get("question") or {}
+            q_text = str(q_raw.get("m.text") or q_raw.get("org.matrix.msc1767.text") or q_raw.get("body") or "")
+            ans_list = []
+            for idx, ans in enumerate(poll_obj.get("answers") or []):
+                if not isinstance(ans, dict):
+                    continue
+                ans_text = str(ans.get("m.text") or ans.get("org.matrix.msc1767.text") or "")
+                ans_list.append({"id": str(ans.get("id") or idx), "text": ans_text, "votes": 0, "voted": False})
+            max_sel = int(poll_obj.get("max_selections") or 1)
+            poll = poll_dict(
+                poll_id=event_id,
+                question=q_text,
+                options=ans_list,
+                multiple_answers=max_sel != 1,
+            )
+            if not text:
+                text = q_text
         return MessengerMessage(
             module=KEY,
             chat_id=room_id,
@@ -1172,6 +1194,7 @@ class MatrixModule(MessengerModule):
                 any(m.get("me") for m in mentions) if mentions else None
             ),
             reaction_state=self._reaction_state(room_id, event_id),
+            poll=poll,
             reaction_allowed=(
                 False
                 if (room and room.encrypted) or event.get("type") == "m.room.encrypted"
@@ -1934,6 +1957,76 @@ class MatrixModule(MessengerModule):
         await self._client.request(
             "POST", f"/_matrix/client/v3/rooms/{room_q}/leave", json_body={}
         )
+
+    async def async_create_poll(
+        self,
+        chat_id: str,
+        question: str,
+        options: list[str],
+        *,
+        multiple_answers: bool = False,
+    ) -> dict[str, Any]:
+        """Create an MSC3381 m.poll.start event in an unencrypted Matrix room."""
+        self._require_connected()
+        room = self._rooms.get(chat_id)
+        if room is None:
+            raise MessengerError("Unknown Matrix room")
+        if room.encrypted:
+            raise PollUnsupportedError("Polls require an unencrypted Matrix room")
+        room_q = quote(chat_id, safe="")
+        txn = uuid.uuid4().hex
+        answers = [{"id": str(i), "m.text": opt} for i, opt in enumerate(options)]
+        res = await self._client.request(
+            "PUT",
+            f"/_matrix/client/v3/rooms/{room_q}/send/m.poll.start/{txn}",
+            json_body={
+                "m.poll": {
+                    "question": {"m.text": question},
+                    "kind": "m.poll.disclosed",
+                    "max_selections": len(options) if multiple_answers else 1,
+                    "answers": answers,
+                },
+                "m.text": question,
+            },
+        )
+        event_id = str((res or {}).get("event_id") or txn)
+        poll = poll_dict(
+            poll_id=event_id,
+            question=question,
+            options=[{"id": str(i), "text": opt, "votes": 0} for i, opt in enumerate(options)],
+            multiple_answers=multiple_answers,
+        )
+        return MessengerMessage(
+            module=KEY,
+            chat_id=chat_id,
+            id=event_id,
+            text=question,
+            ts=_iso(int(time.time() * 1000)),
+            out=True,
+            poll=poll,
+        ).to_dict()
+
+    async def async_vote_poll(
+        self, chat_id: str, message_id: str, option_ids: list[str]
+    ) -> dict[str, Any]:
+        """Send an m.poll.response vote in an unencrypted Matrix room."""
+        self._require_connected()
+        room = self._rooms.get(chat_id)
+        if room is None:
+            raise MessengerError("Unknown Matrix room")
+        if room.encrypted:
+            raise PollUnsupportedError("Polls require an unencrypted Matrix room")
+        room_q = quote(chat_id, safe="")
+        txn = uuid.uuid4().hex
+        await self._client.request(
+            "PUT",
+            f"/_matrix/client/v3/rooms/{room_q}/send/m.poll.response/{txn}",
+            json_body={
+                "m.poll.response": {"answers": option_ids},
+                "m.relates_to": {"rel_type": "m.reference", "event_id": message_id},
+            },
+        )
+        return {"voted": True, "option_ids": option_ids}
 
     async def async_logout(self) -> None:
         """Log this device out on the server."""

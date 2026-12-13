@@ -849,6 +849,12 @@
     "messenger_group_empty_update": {
       "message": "Provide at least a name, description, or image to update the group."
     },
+    "messenger_poll_unsupported": {
+      "message": "Polls are not supported for this chat or messenger."
+    },
+    "messenger_poll_vote_not_allowed": {
+      "message": "This messenger account cannot vote in polls."
+    },
     "storage_not_ready": {
       "message": "ChatAssistant local storage could not be loaded yet."
     },
