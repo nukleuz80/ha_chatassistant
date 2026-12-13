@@ -12,6 +12,7 @@ const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
 const CA_VERSION = '2.75.1';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
+const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
 // Translations (v2.61.9): the German text is the key; every other language
 // gets English. The table is caEnTexts() at the end of the file.
@@ -1204,8 +1205,20 @@ function caExistingStationId() {
   return safeGetStorage('chatassistant_station_id', '');
 }
 
-function caGlobalDoorbellEnabled(stationId = caExistingStationId()) {
-  return Boolean(stationId && safeGetStorage(`${CA_GLOBAL_DOORBELL_KEY}${stationId}`, '') === '1');
+function caGlobalReachability(stationId = caExistingStationId()) {
+  // Migrate the former setting „Türklingel auf allen HA-Seiten“ for this device.
+  const doorbell = Boolean(stationId && safeGetStorage(`${CA_GLOBAL_DOORBELL_KEY}${stationId}`, '') === '1');
+  const defaults = { enabled: doorbell, doorbell, call: true, phone: true, conference: true };
+  const saved = safeGetStorage(CA_GLOBAL_REACHABILITY_KEY, '');
+  if (!saved) {
+    if (doorbell) safeSetStorage(CA_GLOBAL_REACHABILITY_KEY, JSON.stringify(defaults));
+    return defaults;
+  }
+  try {
+    return { ...defaults, ...JSON.parse(saved) };
+  } catch (_err) {
+    return defaults;
+  }
 }
 
 const CA_SETTINGS_TAB_KEY = 'chatassistant_settings_tab';
@@ -1233,12 +1246,6 @@ function caRingPhotoEnabled() {
 
 function caSetRingStyle(style) {
   safeSetStorage(CA_RING_STYLE_KEY, style === 'full' ? 'full' : 'card');
-}
-
-function caSetGlobalDoorbellEnabled(enabled, stationId = caExistingStationId()) {
-  if (!stationId) return false;
-  safeSetStorage(`${CA_GLOBAL_DOORBELL_KEY}${stationId}`, enabled ? '1' : '');
-  return true;
 }
 
 // Built-in ringtones, synthesised (v2.34.0)
@@ -1338,15 +1345,49 @@ class AudioSynthesizer {
       this._audioCtx = new AudioCtxClass();
     }
     if (this._audioCtx.state === 'suspended') {
-      this._audioCtx.resume();
+      this._audioCtx.resume().catch(() => {});
     }
     return this._audioCtx;
   }
 
+  armUnlock() {
+    if (!window.AudioContext && !window.webkitAudioContext) return;
+    const listeners = new AbortController();
+    const done = () => {
+      if (this._audioCtx.state === 'running') listeners.abort();
+    };
+    const unlock = () => {
+      this._getAudioContext().addEventListener('statechange', done, { signal: listeners.signal });
+      done();
+    };
+    const onGesture = (event) => {
+      if (event.isTrusted && navigator.userActivation?.isActive !== false) unlock();
+    };
+    const options = { capture: true, passive: true, signal: listeners.signal };
+    window.addEventListener('pointerdown', onGesture, options);
+    // Touch enables user activation on release.
+    window.addEventListener('pointerup', onGesture, options);
+    window.addEventListener('keydown', onGesture, options);
+    if (navigator.userActivation?.isActive) unlock();
+  }
+
+  get ringBlocked() { return Boolean(this._resumeRing); }
+
   // Ringtone: a built-in id or 'custom:<id>' (uploaded in Home Assistant, v2.34.0)
   playRingChime(tone = 'classic', once = false) {
     this.stop();
+    if (!window.AudioContext && !window.webkitAudioContext) return;
     const ctx = this._getAudioContext();
+    if (ctx.state !== 'running') {
+      // The audio clock is paused too. Wait before scheduling any notes.
+      this._resumeRing = () => {
+        if (ctx.state !== 'running') return;
+        this.playRingChime(tone, once);
+        this.onRingUnlocked?.();
+      };
+      ctx.addEventListener('statechange', this._resumeRing);
+      return;
+    }
     const token = ++this._ringToken;
     if (String(tone).startsWith('custom:')) {
       this._playCustom(ctx, tone.slice(7), token, once).catch((err) => {
@@ -1416,6 +1457,10 @@ class AudioSynthesizer {
 
   stop() {
     this._ringToken++;
+    if (this._resumeRing) {
+      this._audioCtx.removeEventListener('statechange', this._resumeRing);
+      this._resumeRing = null;
+    }
     if (this._ringInterval) {
       clearInterval(this._ringInterval);
       this._ringInterval = null;
@@ -5146,12 +5191,13 @@ function caPhoneKey(value, country = '49') {
  * state: 'ringing' | 'calling' | 'active', started, answered, muted }.
  */
 class CaPhoneClient {
-  constructor(hass, { onState, onCall, onRemoteStream, shouldAcceptTransfer }) {
+  constructor(hass, { onState, onCall, onRemoteStream, shouldAcceptTransfer, canRing }) {
     this._hass = hass;
     this._onState = onState;
     this._onCall = onCall;
     this._onRemoteStream = onRemoteStream;
     this._shouldAcceptTransfer = shouldAcceptTransfer || null;
+    this._canRing = canRing;
     this._ua = null;
     this._session = null;
     this._remoteStream = null;
@@ -5299,8 +5345,8 @@ class CaPhoneClient {
       // Targeted transfer meant for another station: do not ring or reject Asterisk Dial
       return;
     }
-    if (this._session) {
-      // Already on the phone: busy
+    if (this._session || (remote && this._canRing && !this._canRing())) {
+      // Decline just this SIP leg before exposing it as a ringing call.
       if (remote) session.terminate({ status_code: 486, reason_phrase: 'Busy Here' });
       return;
     }
@@ -5690,8 +5736,14 @@ class ChatAssistantRuntime {
     return Boolean(this.state._call || this.state._isConference || this.state._directChat || (this.state._phone && this.state._phone.call));
   }
 
+  allowsIncoming(kind) {
+    if (this.uiCards().length) return true;
+    const prefs = caGlobalReachability(this.state._stationId);
+    return prefs.enabled !== true || prefs[kind] === true;
+  }
+
   showDoorbell(event) {
-    if (!event || !event.event_id) return;
+    if (!event || !event.event_id || !this.allowsIncoming('doorbell')) return;
     const cards = this.uiCards().filter((card) => card._showCameraRing(event));
     if (cards.length) {
       if (this._lastCameraRing !== event.event_id && !this.state._quiet && !this.state._isDnd) {
@@ -5700,8 +5752,7 @@ class ChatAssistantRuntime {
       this._lastCameraRing = event.event_id;
       return;
     }
-    // Once the runtime runs (card visited or global opt-in), ring on every
-    // page; refresh hass first, a page without card never hands it over (v2.55.1)
+    // A page without a card never hands over new HA state (v2.55.1).
     this.refreshGlobalHass();
     if (this.dock) this.dock.showDoorbell({ ...event, received_at: Date.now() });
   }
@@ -6670,6 +6721,8 @@ class ChatAssistantDock extends HTMLElement {
           font: inherit; font-size: 0.75rem; cursor: pointer;
         }
         .ring-reply:hover { filter: brightness(0.95); }
+        .ring-audio-hint { color: var(--secondary-text-color); font-size: 0.8rem; margin: 0 14px 12px; }
+        .ca-dialog.ca-reachability-dialog .ca-dialog-actions button { min-height: 48px; }
         .dock-expanded-backdrop {
           pointer-events: auto;
           position: fixed;
@@ -7055,7 +7108,12 @@ class ChatAssistantDock extends HTMLElement {
     }
   }
 
-  _renderRing(layer, { st, eng, call, phoneCall, isPhone }) {
+  updateRingAudioHint() {
+    const blocked = !this._rt.uiCards().length && this._rt.state._audioSynth?.ringBlocked;
+    this.shadowRoot.querySelectorAll('.ring-audio-hint').forEach((hint) => { hint.hidden = !blocked; });
+  }
+
+  showRinging(layer, { st, eng, call, phoneCall, isPhone }) {
     const full = caRingStyle() === 'full';
     // Station updates re-render this layer: remember which control had the
     // focus, so Tab → "Ablehnen" is not reset to "Video" (v2.63.4)
@@ -7107,8 +7165,10 @@ class ChatAssistantDock extends HTMLElement {
           ${act('ringReject', 'hangup', 'mdi:phone-hangup', caT('Ablehnen'))}
         </div>
         ${replies.length ? `<div class="ring-replies">${replies.map((r, i) => `<button type="button" class="ring-reply" data-ring-reply="${i}">${caEscape(r)}</button>`).join('')}</div>` : ''}
+        <p class="ring-audio-hint" role="status" hidden>${caT('🔇 Tippen für Klingelton')}</p>
       </div>`;
     layer.hidden = false;
+    this.updateRingAudioHint();
     const img = layer.querySelector('.ring-avatar.photo img');
     // Broken or deleted picture: fall back to the initials
     if (img) img.onerror = () => { const box = img.parentElement; box.classList.remove('photo'); box.textContent = img.dataset.initials || '?'; };
@@ -7240,7 +7300,7 @@ class ChatAssistantDock extends HTMLElement {
     if (ringing && ringLayer && this._ringMinKey !== this._ringKey) {
       pip.hidden = true;
       pip.innerHTML = '';
-      this._renderRing(ringLayer, { st, eng, call, phoneCall, isPhone });
+      this.showRinging(ringLayer, { st, eng, call, phoneCall, isPhone });
       return;
     }
     const hasVideo = Boolean(call && call.state === 'connected'
@@ -7639,6 +7699,8 @@ class ChatAssistantCard extends HTMLElement {
     if (!this._audioSynth) {
       this._audioSynth = new AudioSynthesizer();
       this._audioSynth.loadTone = (id) => this._hass.fetchWithAuth(`/api/chatassistant/ringtones/${encodeURIComponent(id)}`);
+      this._audioSynth.onRingUnlocked = () => this._rt?.dock?.updateRingAudioHint();
+      this._audioSynth.armUnlock();
     }
     if (!this._chatCrypto) this._chatCrypto = new CaChatE2ee(this._stationId);
     const publicKeyPromise = this._chatCrypto.publicKey().catch((err) => {
@@ -8237,7 +8299,8 @@ class ChatAssistantCard extends HTMLElement {
 
       case 'phone_transfer':
         this._phoneTransferHint = { ...event, expires: Date.now() + 45000 };
-        if (event.target_station_id === this._stationId && !this._isDnd && !this._call && !this._isConference) {
+        if (event.target_station_id === this._stationId && !this._isDnd && !this._call && !this._isConference
+            && (!this._rt || this._rt.allowsIncoming('phone'))) {
           caToast(this.shadowRoot, caT('Anruf wird von {0} weitergeleitet …', event.from_name || caT('einer Station')), 'info', 5000);
         }
         break;
@@ -8549,9 +8612,15 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _handleIncomingCall(event) {
-    if (this._call) {
-      if (event.is_room && this._roomClient) {
-        this._roomClient.sendSignal('REJECT', { reason: 'busy' });
+    const kind = event.is_broadcast || event.is_conference ? 'conference' : 'call';
+    const allowed = !this._rt || this._rt.allowsIncoming(kind);
+    if (!allowed && (kind === 'conference' || /^(remote_|friend_)/.test(event.caller_id))) {
+      // These offers can reach multiple stations. A reject can affect the shared call.
+      return;
+    }
+    if (this._call || !allowed) {
+      if (event.is_room) {
+        this._roomClient?.sendSignal('REJECT', { reason: 'busy' });
       } else if (this._signaling) {
         this._signaling.sendReject(event.caller_id, 'busy').catch(() => {});
       }
@@ -8559,7 +8628,7 @@ class ChatAssistantCard extends HTMLElement {
     }
 
     if (!this._isDnd && !this._quiet && !this._isContactMuted(event.caller_id)) {
-      this._audioSynth.playRingChime(caRingtonePref('call'));
+      this._playIncomingRing('call');
     }
     this._directChat = null;
     this._pendingOffer = event.sdp;
@@ -8576,6 +8645,13 @@ class ChatAssistantCard extends HTMLElement {
     this._isChatOpen = false;
     if (event.is_room) this._armRoomRingGuard('ringing');
     this._updateView();
+  }
+
+  _playIncomingRing(kind) {
+    this._audioSynth.playRingChime(caRingtonePref(kind));
+    if (this._audioSynth.ringBlocked && this._rt?.uiCards().length === 0) {
+      navigator.vibrate?.(200);
+    }
   }
 
   async _acceptCall(withVideo) {
@@ -14431,6 +14507,10 @@ class ChatAssistantCard extends HTMLElement {
           .ca-set-text { flex: 1; min-width: 0; font-size: 0.88rem; font-weight: 600; }
           .ca-set-text small { display: block; font-weight: 400; font-size: 0.74rem; color: var(--ca-subtext); margin-top: 1px; overflow-wrap: anywhere; }
           .ca-set-text small.mono { font-family: monospace; }
+          .ca-reachability { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+          .ca-reachability-label { cursor: pointer; min-height: 48px; box-sizing: border-box; }
+          .ca-reachability-label:has(input:disabled) { color: var(--ca-subtext); cursor: default; }
+          .ca-reachability-label input { accent-color: var(--primary-color); margin: 0; width: 18px; height: 18px; flex-shrink: 0; }
           /* Statistics tab (v2.22.0) */
           .st-toolbar { display: flex; flex-wrap: wrap; gap: 8px; justify-content: space-between; margin-bottom: 12px; }
           .st-segs { display: inline-flex; background: var(--ca-surface-1); border: 1px solid var(--ca-border); border-radius: 999px; padding: 2px; }
@@ -14514,6 +14594,7 @@ class ChatAssistantCard extends HTMLElement {
       onState: () => this._onPhoneState(),
       onCall: (call, ended) => this._onPhoneCall(call, ended),
       onRemoteStream: (stream) => this._phoneAudio(stream),
+      canRing: () => !this._rt || this._rt.allowsIncoming('phone'),
       shouldAcceptTransfer: () => {
         const hint = this._phoneTransferHint;
         if (!hint || Date.now() > hint.expires) return true;
@@ -14633,7 +14714,7 @@ class ChatAssistantCard extends HTMLElement {
         this._phoneTransferHint = null;
       }
       if (!this._quiet && !this._phoneRinging) {
-        this._audioSynth.playRingChime(caRingtonePref('phone'));
+        this._playIncomingRing('phone');
         this._phoneRinging = true;
       }
     } else if (this._phoneRinging) {
@@ -16300,7 +16381,9 @@ class ChatAssistantCard extends HTMLElement {
   async _onConferenceInvite(event) {
     const root = this.shadowRoot;
     if (this._call || this._confInvite) return;
-    if (!this._isDnd && !this._quiet) this._audioSynth.playRingChime(caRingtonePref('call'));
+    // decline_friend also closes the invitation on other stations.
+    if (this._rt && !this._rt.allowsIncoming('conference')) return;
+    if (!this._isDnd && !this._quiet) this._playIncomingRing('call');
     const invite = { friend_id: event.friend_id, back: null, timer: null };
     this._confInvite = invite;
     const shown = caDialog(root, {
@@ -16314,6 +16397,14 @@ class ChatAssistantCard extends HTMLElement {
     const dialogRoot = (this._uiRoot && this._uiRoot()) || root;
     const backs = dialogRoot.querySelectorAll('.ca-dialog-backdrop');
     invite.back = backs[backs.length - 1] || null;
+    if (invite.back && dialogRoot === this._rt?.dock?.shadowRoot) {
+      const hint = document.createElement('p');
+      hint.className = 'ring-audio-hint';
+      hint.setAttribute('role', 'status');
+      hint.textContent = caT('🔇 Tippen für Klingelton');
+      invite.back.querySelector('.ca-dialog-actions').before(hint);
+      this._rt.dock.updateRingAudioHint();
+    }
     // The invite runs out after 90 s on both sides
     invite.timer = setTimeout(() => this._closeConferenceInvite(event.friend_id), 85000);
     const ok = await shown;
@@ -16778,6 +16869,13 @@ class ChatAssistantCard extends HTMLElement {
     let cur = safeGetStorage(CA_SETTINGS_TAB_KEY, 'device');
     if (!tabs.some((t) => t.id === cur)) cur = 'device';
     const panel = (id, html) => `<div class="ca-set-panel" id="setPanel-${id}" role="tabpanel" aria-labelledby="setTab-${id}" ${cur === id ? '' : 'hidden'}>${html}</div>`;
+    const reachability = caGlobalReachability(this._stationId);
+    const ringOptions = [
+      ['doorbell', caT('Türklingel'), true],
+      ['call', caT('Anrufe im Haus & von Freunden'), true],
+      ['phone', caT('Festnetz'), this._phoneEnabled()],
+      ['conference', caT('Hauskonferenz / Rundruf'), true],
+    ];
     return `
       <div class="ca-subtabs" role="tablist" aria-label="${caT('Einstellungen')}">
         ${tabs.map((t) => `<button type="button" class="ca-subtab ${cur === t.id ? 'active' : ''}" id="setTab-${t.id}" role="tab" data-set-tab="${t.id}" aria-selected="${cur === t.id}" aria-controls="setPanel-${t.id}" tabindex="${cur === t.id ? '0' : '-1'}"><ha-icon icon="${t.icon}"></ha-icon><span>${caEscape(t.label)}</span></button>`).join('')}
@@ -16833,11 +16931,21 @@ class ChatAssistantCard extends HTMLElement {
           <div class="ca-set-text"><div>${caT('Mikrofon & Ton')}</div><small>${caT('Klingeltöne, Echo- und Rauschunterdrückung, Mikrofontest')}</small></div>
           <button class="chip-btn" id="btnOpenAudioModal">${caT('Öffnen')}</button>
         </div>
-        <div class="ca-set-row">
+        <div class="ca-set-row" id="globalReachabilityTitle">
           <ha-icon icon="mdi:monitor-dashboard"></ha-icon>
-          <div class="ca-set-text"><div>${caT('Türklingel auf allen HA-Seiten')}</div><small>${caGlobalDoorbellEnabled(this._stationId) ? caT('Aktiv – das Vollbild-Overlay öffnet auch außerhalb von ChatAssistant') : caT('Aus – Overlay nur, solange ChatAssistant geöffnet ist')}</small></div>
-          <button class="chip-btn ${caGlobalDoorbellEnabled(this._stationId) ? 'dnd-active' : ''}" id="btnGlobalDoorbell" aria-pressed="${caGlobalDoorbellEnabled(this._stationId)}">${caGlobalDoorbellEnabled(this._stationId) ? caT('Ausschalten') : caT('Einschalten')}</button>
+          <div class="ca-set-text">${caT('Auf allen HA-Seiten')}</div>
         </div>
+        <label class="ca-set-row ca-reachability-label">
+          <input type="checkbox" data-global-ring="enabled" ${reachability.enabled ? 'checked' : ''}>
+          <span class="ca-set-text">${caT('Auf diesem Gerät einschalten')}</span>
+        </label>
+        <fieldset class="ca-reachability" id="globalRingOptions" aria-labelledby="globalReachabilityTitle" ${reachability.enabled ? '' : 'disabled'}>
+          ${ringOptions.map(([kind, label, available]) => `
+            <label class="ca-set-row ca-reachability-label">
+              <input type="checkbox" data-global-ring="${kind}" ${available && reachability[kind] ? 'checked' : ''} ${available ? '' : 'disabled'}>
+              <span class="ca-set-text">${caEscape(label)}</span>
+            </label>`).join('')}
+        </fieldset>
         <div class="ca-set-row">
           <ha-icon icon="mdi:phone-ring-outline"></ha-icon>
           <div class="ca-set-text"><div>${caT('Anruf auf anderen Seiten')}</div><small>${caRingStyle() === 'full' ? caT('Vollbild – der Anruf deckt die Seite ab, bis du reagierst') : caT('Kleine Karte oben rechts – die Seite bleibt bedienbar')}</small></div>
@@ -18175,20 +18283,15 @@ class ChatAssistantCard extends HTMLElement {
           this._updateView();
         };
       }
-      const btnGlobalDoorbell = this.shadowRoot.getElementById('btnGlobalDoorbell');
-      if (btnGlobalDoorbell) {
-        btnGlobalDoorbell.onclick = () => {
-          const enabled = !caGlobalDoorbellEnabled(this._stationId);
-          caSetGlobalDoorbellEnabled(enabled, this._stationId);
-          if (enabled) {
-            caStartGlobalDoorbellRuntime(this._hass);
-            caToast(this.shadowRoot, caT('Türklingel-Overlay ist jetzt auf allen Home-Assistant-Seiten aktiv.'), 'success');
-          } else {
-            caToast(this.shadowRoot, caT('Türklingel-Overlay ist wieder nur in ChatAssistant aktiv.'), 'info');
-          }
-          this._updateView();
+      this.shadowRoot.querySelectorAll('[data-global-ring]').forEach((checkbox) => {
+        checkbox.onchange = () => {
+          const prefs = caGlobalReachability(this._stationId);
+          prefs[checkbox.dataset.globalRing] = checkbox.checked;
+          safeSetStorage(CA_GLOBAL_REACHABILITY_KEY, JSON.stringify(prefs));
+          this.shadowRoot.getElementById('globalRingOptions').disabled = !prefs.enabled;
+          if (prefs.enabled) caStartGlobalDoorbellRuntime(this._hass);
         };
-      }
+      });
 
       const subtabs = [...this.shadowRoot.querySelectorAll('[data-set-tab]')];
       const showSetTab = (id, focus = false) => {
@@ -23572,13 +23675,21 @@ function caGlobalFrontendHass() {
   return root && root.hass ? root.hass : null;
 }
 
+// The global bootstrap was originally introduced for the doorbell.
 function caStartGlobalDoorbellRuntime(hass = caGlobalFrontendHass()) {
   const stationId = caExistingStationId();
-  if (!stationId || !caGlobalDoorbellEnabled(stationId) || !hass || !hass.connection) {
+  if (caGlobalReachability(stationId).enabled !== true || !hass?.connection || !hass.user) {
     return false;
   }
+  caSetLang(hass);
   const runtime = caGetRuntime();
   if (!runtime) return false;
+  if (!stationId) {
+    const state = runtime.state;
+    safeSetStorage('chatassistant_station_id', state._stationId);
+    safeSetStorage('chatassistant_station_name', state._stationName);
+    safeSetStorage('chatassistant_station_name_auto', state._stationNameAuto ? '1' : '');
+  }
   if (!runtime.state._originConfig) {
     runtime.state._originConfig = {
       title: 'ChatAssistant',
@@ -23590,12 +23701,38 @@ function caStartGlobalDoorbellRuntime(hass = caGlobalFrontendHass()) {
   return runtime.booted;
 }
 
+// The same device opt-in can be reached from a HA page without the dashboard card.
+async function caPromptGlobalReachability(hass) {
+  caSetLang(hass);
+  const runtime = caGetRuntime();
+  runtime._ensureDock();
+  const prefs = caGlobalReachability();
+  const root = runtime.dock.shadowRoot;
+  const choice = caDialog(root, {
+    title: caT('Auf allen HA-Seiten'),
+    message: prefs.enabled
+      ? caT('Auf diesem Gerät klingelt ChatAssistant auf allen HA-Seiten.')
+      : caT('Sollen Anrufe, Festnetz (falls eingerichtet) und Konferenzeinladungen auch auf HA-Seiten ohne ChatAssistant-Karte klingeln? Das gilt nur für dieses Gerät.'),
+    confirmText: prefs.enabled ? caT('Ausschalten') : caT('Auf diesem Gerät einschalten'),
+    focusCancel: true,
+  });
+  [...root.querySelectorAll('.ca-dialog')].at(-1)?.classList.add('ca-reachability-dialog');
+  if (!await choice) return;
+  prefs.enabled = !prefs.enabled;
+  safeSetStorage(CA_GLOBAL_REACHABILITY_KEY, JSON.stringify(prefs));
+  if (prefs.enabled) caStartGlobalDoorbellRuntime();
+}
+
 function caScheduleGlobalDoorbellRuntime(attempt = 0) {
   if (typeof document === 'undefined' || typeof window === 'undefined') return;
-  const stationId = caExistingStationId();
-  if (!stationId || !caGlobalDoorbellEnabled(stationId)) return;
-  if (caStartGlobalDoorbellRuntime()) {
-    window.__caGlobalDoorbellReady = true;
+  const search = window.location?.search;
+  const setup = search && new URLSearchParams(search).get('ca_tab') === 'reachability';
+  const enabled = caGlobalReachability().enabled === true;
+  if (!setup && !enabled) return;
+  const hass = caGlobalFrontendHass();
+  if (hass?.connection && hass.user) {
+    if (enabled) caStartGlobalDoorbellRuntime(hass);
+    if (setup) void caPromptGlobalReachability(hass);
     return;
   }
   if (attempt >= 120) return;
@@ -24645,9 +24782,13 @@ function caEnTexts() {
     'Klingeltöne, Echo- und Rauschunterdrückung, Mikrofontest': 'Ringtones, echo and noise suppression, microphone test',
     'Öffnen': 'Open',
     'Sprechen oder tippen, zwischen bis zu 3 Personen wechseln und als Protokoll speichern': 'Speak or type, switch between up to 3 people and save as a transcript',
-    'Türklingel auf allen HA-Seiten': 'Doorbell on all HA pages',
-    'Aktiv – das Vollbild-Overlay öffnet auch außerhalb von ChatAssistant': 'On – the full-screen overlay also opens outside ChatAssistant',
-    'Aus – Overlay nur, solange ChatAssistant geöffnet ist': 'Off – overlay only while ChatAssistant is open',
+    'Auf allen HA-Seiten': 'On all HA pages',
+    'Auf diesem Gerät einschalten': 'Enable on this device',
+    'Auf diesem Gerät klingelt ChatAssistant auf allen HA-Seiten.': 'ChatAssistant rings on all HA pages on this device.',
+    'Sollen Anrufe, Festnetz (falls eingerichtet) und Konferenzeinladungen auch auf HA-Seiten ohne ChatAssistant-Karte klingeln? Das gilt nur für dieses Gerät.': 'Ring for calls, landline (if configured) and conference invitations on HA pages without a ChatAssistant card? This only applies to this device.',
+    'Anrufe im Haus & von Freunden': 'Calls at home & from friends',
+    'Hauskonferenz / Rundruf': 'House conference / broadcast calls',
+    '🔇 Tippen für Klingelton': '🔇 Tap to enable ringing',
     '🛡️ Datenschutz & Transparenz': '🛡️ Privacy & transparency',
     'Aktive Dienste, Speicherfristen & DSGVO-Datenexport': 'Active services, retention periods & GDPR data export',
     'Reiter „Statistik“': '“Statistics” tab',
@@ -24806,8 +24947,6 @@ function caEnTexts() {
     'Hallo! Lass uns privat über Home Assistant ChatAssistant telefonieren.\nRaum-Code: {0}\n(Ich bin Seite {1}, bitte stelle bei dir Seite {2} ein.)': 'Hi! Let\'s talk privately via Home Assistant ChatAssistant.\nRoom code: {0}\n(I am side {1}, please choose side {2} on your end.)',
     'Einladung': 'Invitation',
     'Kurzer Raum-Code: Fremde könnten ihn erraten. Mit „Neu“ entsteht ein sicherer Code.': 'Short room code: strangers could guess it. “New” creates a secure code.',
-    'Türklingel-Overlay ist jetzt auf allen Home-Assistant-Seiten aktiv.': 'The doorbell overlay is now active on all Home Assistant pages.',
-    'Türklingel-Overlay ist wieder nur in ChatAssistant aktiv.': 'The doorbell overlay is active only in ChatAssistant again.',
     'Aufnahme läuft … bitte sprechen ({0} s)': 'Recording … please speak ({0} s)',
     'Deine Stimme wird abgespielt …': 'Playing back your voice …',
     'Test fertig. Klang alles sauber?': 'Test finished. Did everything sound clean?',
