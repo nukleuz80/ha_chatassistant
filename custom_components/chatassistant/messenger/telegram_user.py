@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from collections import OrderedDict
 from dataclasses import replace
 from datetime import datetime
 import io
@@ -312,6 +313,7 @@ class TelegramUserModule(MessengerModule):
         self._edit_window = DEFAULT_EDIT_WINDOW
         self._delete_window = 2 * 24 * 60 * 60
         self._delete_private_window: int | None = None
+        self._polls: OrderedDict[int, tuple[str, str, dict[str, Any]]] = OrderedDict()
 
     async def async_start(self) -> None:
         """Connect with the saved session and listen for messages."""
@@ -341,6 +343,9 @@ class TelegramUserModule(MessengerModule):
         self._client.add_event_handler(self._on_read_inbox, events.MessageRead(inbox=True))
         self._client.add_event_handler(
             self._on_reactions, events.Raw(types=types.UpdateMessageReactions)
+        )
+        self._client.add_event_handler(
+            self._on_poll_update, events.Raw(types=types.UpdateMessagePoll)
         )
         self._user_id = (await self._client.get_me()).id
         try:
@@ -473,26 +478,29 @@ class TelegramUserModule(MessengerModule):
             counts_by_opt: dict[str, tuple[int, bool]] = {}
             for r in getattr(tg_res, "results", None) or []:
                 opt_b = getattr(r, "option", b"")
-                key_opt = opt_b.decode("utf-8", errors="replace") if isinstance(opt_b, bytes) else str(opt_b)
+                key_opt = opt_b.hex() if isinstance(opt_b, (bytes, bytearray)) else str(opt_b)
                 counts_by_opt[key_opt] = (int(getattr(r, "voters", 0) or 0), bool(getattr(r, "chosen", False)))
             q_obj = getattr(tg_poll, "question", "")
             q_text = getattr(q_obj, "text", q_obj) or ""
             opts_out = []
             for idx, ans in enumerate(getattr(tg_poll, "answers", None) or []):
                 opt_b = getattr(ans, "option", b"")
-                oid = opt_b.decode("utf-8", errors="replace") if isinstance(opt_b, bytes) else str(opt_b or idx)
+                oid = opt_b.hex() if isinstance(opt_b, (bytes, bytearray)) else str(opt_b or idx)
                 a_obj = getattr(ans, "text", "")
                 a_text = getattr(a_obj, "text", a_obj) or ""
                 v_count, v_chosen = counts_by_opt.get(oid, (0, False))
                 opts_out.append({"id": oid, "text": str(a_text), "votes": v_count, "voted": v_chosen})
+            tg_poll_id = getattr(tg_poll, "id", msg.id)
             poll = poll_dict(
-                poll_id=getattr(tg_poll, "id", msg.id),
+                poll_id=tg_poll_id,
                 question=str(q_text),
                 options=opts_out,
                 multiple_answers=bool(getattr(tg_poll, "multiple_choice", False)),
                 closed=bool(getattr(tg_poll, "closed", False)),
                 total_votes=getattr(tg_res, "total_voters", None),
             )
+            if isinstance(tg_poll_id, int):
+                self._remember_poll(tg_poll_id, chat_id, str(msg.id), poll)
             if not text:
                 text = str(q_text)
         return MessengerMessage(
@@ -622,6 +630,66 @@ class TelegramUserModule(MessengerModule):
             name = utils.get_display_name(entity) if entity else str(peer)
             state.names.setdefault(emoji, []).append(name)
         return state
+
+    def _remember_poll(
+        self, poll_id: int, chat_id: str, msg_id: str, poll: dict[str, Any]
+    ) -> None:
+        self._polls[poll_id] = (chat_id, msg_id, poll)
+        self._polls.move_to_end(poll_id)
+        if len(self._polls) > 2000:
+            self._polls.popitem(last=False)
+
+    async def _on_poll_update(self, update: Any) -> None:
+        poll_id = getattr(update, "poll_id", None)
+        if not isinstance(poll_id, int) or poll_id not in self._polls:
+            return
+        chat_id, msg_id, prev = self._polls[poll_id]
+        tg_poll = getattr(update, "poll", None)
+        tg_res = getattr(update, "results", None)
+        counts_by_opt: dict[str, tuple[int, bool]] = {}
+        for r in getattr(tg_res, "results", None) or []:
+            opt_b = getattr(r, "option", b"")
+            key_opt = opt_b.hex() if isinstance(opt_b, (bytes, bytearray)) else str(opt_b)
+            counts_by_opt[key_opt] = (
+                int(getattr(r, "voters", 0) or 0),
+                bool(getattr(r, "chosen", False)),
+            )
+        if tg_poll is not None:
+            q_obj = getattr(tg_poll, "question", "")
+            question = str(getattr(q_obj, "text", q_obj) or prev.get("question") or "")
+            multiple_answers = bool(getattr(tg_poll, "multiple_choice", prev.get("multiple_answers")))
+            closed = bool(getattr(tg_poll, "closed", prev.get("closed")))
+            opts_out = []
+            for idx, ans in enumerate(getattr(tg_poll, "answers", None) or []):
+                opt_b = getattr(ans, "option", b"")
+                oid = opt_b.hex() if isinstance(opt_b, (bytes, bytearray)) else str(opt_b or idx)
+                a_obj = getattr(ans, "text", "")
+                a_text = getattr(a_obj, "text", a_obj) or ""
+                v_count, v_chosen = counts_by_opt.get(oid, (0, False))
+                opts_out.append({"id": oid, "text": str(a_text), "votes": v_count, "voted": v_chosen})
+        else:
+            question = str(prev.get("question") or "")
+            multiple_answers = bool(prev.get("multiple_answers"))
+            closed = bool(prev.get("closed"))
+            opts_out = []
+            for opt in prev.get("options") or []:
+                oid = str(opt.get("id", ""))
+                v_count, v_chosen = counts_by_opt.get(
+                    oid, (int(opt.get("votes") or 0), bool(opt.get("voted", False)))
+                )
+                opts_out.append(
+                    {"id": oid, "text": str(opt.get("text") or ""), "votes": v_count, "voted": v_chosen}
+                )
+        updated = poll_dict(
+            poll_id=poll_id,
+            question=question,
+            options=opts_out,
+            multiple_answers=multiple_answers,
+            closed=closed,
+            total_votes=getattr(tg_res, "total_voters", None),
+        )
+        self._remember_poll(poll_id, chat_id, msg_id, updated)
+        self._hub.emit_poll_update(KEY, chat_id, msg_id, updated)
 
     async def _on_reactions(self, update: Any) -> None:
         from telethon import utils
@@ -1066,12 +1134,19 @@ class TelegramUserModule(MessengerModule):
         )
         sent = await client.send_message(entity, file=types.InputMediaPoll(poll=tg_poll))
         msg_id = getattr(sent, "id", 0)
+        sent_poll = getattr(getattr(sent, "media", None), "poll", None)
+        real_poll_id = getattr(sent_poll, "id", None)
         poll = poll_dict(
-            poll_id=msg_id,
+            poll_id=real_poll_id if real_poll_id is not None else msg_id,
             question=question,
-            options=[{"id": str(i), "text": opt, "votes": 0} for i, opt in enumerate(options)],
+            options=[
+                {"id": str(i).encode("utf-8").hex(), "text": opt, "votes": 0}
+                for i, opt in enumerate(options)
+            ],
             multiple_answers=multiple_answers,
         )
+        if isinstance(real_poll_id, int):
+            self._remember_poll(real_poll_id, chat_id, str(msg_id), poll)
         return MessengerMessage(
             module=KEY,
             chat_id=chat_id,
@@ -1091,11 +1166,15 @@ class TelegramUserModule(MessengerModule):
         client = self._require_client()
         entity = await self._entity(chat_id)
         mid = int(message_id)
+        try:
+            raw_options = [bytes.fromhex(str(oid)) for oid in option_ids]
+        except ValueError as err:
+            raise MessengerError(f"Ungültige Umfrage-Option-ID: {err}") from err
         await client(
             functions.messages.SendVoteRequest(
                 peer=entity,
                 msg_id=mid,
-                options=[str(oid).encode("utf-8") for oid in option_ids],
+                options=raw_options,
             )
         )
         return {"voted": True, "option_ids": option_ids}

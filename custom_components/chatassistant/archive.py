@@ -509,6 +509,40 @@ class MessageArchive:
             self._update_poll_sync, module, chat_id, message_id, poll
         )
 
+    def _get_poll_sync(
+        self, module: str, chat_id: str, message_id: str
+    ) -> dict[str, Any] | None:
+        if not self._path.exists():
+            return None
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT poll_json FROM messages
+                WHERE module = ? AND chat_id = ? AND msg_id = ? AND deleted = 0
+                """,
+                (module, str(chat_id), str(message_id)),
+            ).fetchone()
+        if not row:
+            return None
+        raw = row["poll_json"]
+        if isinstance(raw, str) and raw:
+            try:
+                parsed = json.loads(raw)
+                return parsed if isinstance(parsed, dict) else None
+            except ValueError:
+                return None
+        return None
+
+    async def async_get_poll(
+        self, module: str, chat_id: str, message_id: str
+    ) -> dict[str, Any] | None:
+        """Return stored poll dict for a message if present in archive."""
+        if not self._enabled:
+            return None
+        return await self._hass.async_add_executor_job(
+            self._get_poll_sync, module, chat_id, message_id
+        )
+
     async def async_record(self, message: dict[str, Any], chat_name: str = "") -> int:
         """Persist a single message dict into SQLite."""
         return await self.async_record_many([message], chat_name)

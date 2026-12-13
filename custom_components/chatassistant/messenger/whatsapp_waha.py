@@ -60,6 +60,8 @@ EVENTS = (
     "message.edited",
     "message.revoked",
     "presence.update",
+    # Engine-dependent in WAHA (e.g. WEBJS/NOWEB/GOWS); handled when emitted.
+    "poll.vote",
 )
 REACTION_CACHE = 2000
 EDIT_WINDOW = 15 * 60
@@ -307,6 +309,7 @@ class WahaWhatsAppModule(MessengerModule):
             OrderedDict()
         )
         self._message_ids: OrderedDict[tuple[str, str, str], str] = OrderedDict()
+        self._polls: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
         self._task: asyncio.Task[None] | None = None
         self._stopping = False
         self._restarted_failed = False
@@ -488,6 +491,8 @@ class WahaWhatsAppModule(MessengerModule):
                     str(reaction.get("text") or ""),
                     self._names.get(actor) or _sender_name(payload) or actor.split("@")[0],
                 )
+        elif name == "poll.vote":
+            await self._handle_poll_vote(payload)
         elif name == "message.any":
             if "editedMessageId" in payload:
                 if event.get("session", self._session) == self._session:
@@ -728,6 +733,7 @@ class WahaWhatsAppModule(MessengerModule):
                     or int(raw_poll.get("selectableOptionsCount") or 1) != 1
                 ),
             )
+            self._remember_poll(chat_id, message_id, poll)
             if not text:
                 text = str(q)
         message = MessengerMessage(
@@ -1175,6 +1181,7 @@ class WahaWhatsAppModule(MessengerModule):
             options=[{"id": str(i), "text": opt, "votes": 0} for i, opt in enumerate(options)],
             multiple_answers=multiple_answers,
         )
+        self._remember_poll(chat_id, msg_id, poll)
         return MessengerMessage(
             module=KEY,
             chat_id=chat_id,
@@ -1185,11 +1192,125 @@ class WahaWhatsAppModule(MessengerModule):
             poll=poll,
         ).to_dict()
 
+    def _remember_poll(self, chat_id: str, message_id: str, poll: dict[str, Any]) -> None:
+        key = (chat_id, message_id)
+        self._polls[key] = poll
+        self._polls.move_to_end(key)
+        if len(self._polls) > REACTION_CACHE:
+            self._polls.popitem(last=False)
+
+    async def _lookup_poll(self, chat_id: str, message_id: str) -> dict[str, Any] | None:
+        cached = self._polls.get((chat_id, message_id))
+        if cached is not None:
+            return cached
+        if self._hub.archive.enabled:
+            archived = await self._hub.archive.async_get_poll(KEY, chat_id, message_id)
+            if archived is not None:
+                self._remember_poll(chat_id, message_id, archived)
+                return archived
+        return None
+
+    async def _handle_poll_vote(self, payload: dict[str, Any]) -> None:
+        """Normalize WAHA poll.vote webhook events and emit poll_update."""
+        vote = payload.get("vote") if isinstance(payload.get("vote"), dict) else payload
+        parent = vote.get("parentMessage") if isinstance(vote.get("parentMessage"), dict) else {}
+        poll_payload = payload.get("poll") if isinstance(payload.get("poll"), dict) else {}
+        poll_id = str(
+            payload.get("pollId")
+            or poll_payload.get("id")
+            or parent.get("id")
+            or vote.get("pollMessageId")
+            or ""
+        )
+        if not poll_id:
+            return
+        chat_id = str(payload.get("chatId") or payload.get("from") or parent.get("chatId") or "")
+        if not chat_id and "_" in poll_id:
+            parts = poll_id.split("_", 2)
+            chat_id = parts[1] if len(parts) == 3 else ""
+        if not chat_id or _skip_chat(chat_id):
+            return
+        existing = await self._lookup_poll(chat_id, poll_id)
+        if existing is None:
+            return
+        from_me = bool(payload.get("fromMe") or vote.get("fromMe"))
+        if isinstance(poll_payload.get("options"), list):
+            new_opts = []
+            for idx, opt in enumerate(poll_payload["options"]):
+                if isinstance(opt, dict):
+                    new_opts.append(
+                        {
+                            "id": str(opt.get("id") if opt.get("id") is not None else idx),
+                            "text": str(opt.get("optionName") or opt.get("text") or opt.get("name") or ""),
+                            "votes": int(opt.get("votes") or 0),
+                            "voted": bool(opt.get("voted", False)),
+                        }
+                    )
+            updated = poll_dict(
+                poll_id=existing.get("id") or poll_id,
+                question=str(existing.get("question") or ""),
+                options=new_opts,
+                multiple_answers=bool(existing.get("multiple_answers")),
+                closed=bool(existing.get("closed")),
+            )
+        else:
+            raw_selected = (
+                vote.get("selectedOptions")
+                or payload.get("selectedOptions")
+                or payload.get("votes")
+                or []
+            )
+            chosen: set[str] = set()
+            for item in raw_selected:
+                if isinstance(item, dict):
+                    val = item.get("name") or item.get("text") or item.get("optionName") or item.get("localId") or item.get("id")
+                    if val is not None:
+                        chosen.add(str(val))
+                elif item is not None:
+                    chosen.add(str(item))
+            new_opts = []
+            for opt in existing.get("options") or []:
+                oid = str(opt.get("id", ""))
+                otext = str(opt.get("text", ""))
+                matched = oid in chosen or otext in chosen
+                votes = int(opt.get("votes") or 0) + (1 if matched else 0)
+                voted = bool(opt.get("voted"))
+                if from_me:
+                    voted = matched
+                new_opts.append({"id": oid, "text": otext, "votes": votes, "voted": voted})
+            updated = poll_dict(
+                poll_id=existing.get("id") or poll_id,
+                question=str(existing.get("question") or ""),
+                options=new_opts,
+                multiple_answers=bool(existing.get("multiple_answers")),
+                closed=bool(existing.get("closed")),
+            )
+        self._remember_poll(chat_id, poll_id, updated)
+        self._hub.emit_poll_update(KEY, chat_id, poll_id, updated)
+
     async def async_vote_poll(
         self, chat_id: str, message_id: str, option_ids: list[str]
     ) -> dict[str, Any]:
-        """Vote in a WhatsApp poll via WAHA."""
+        """Vote in a WhatsApp poll via WAHA (sending option texts as required by WAHA)."""
         self._require_connected()
+        poll = await self._lookup_poll(chat_id, message_id)
+        if poll is None:
+            raise MessengerError("Umfrage nicht gefunden – Optionen konnten nicht aufgelöst werden.")
+        id_to_text = {
+            str(opt.get("id")): str(opt.get("text") or "")
+            for opt in (poll.get("options") or [])
+            if opt.get("id") is not None
+        }
+        known_texts = set(id_to_text.values())
+        vote_texts: list[str] = []
+        for oid in option_ids:
+            key = str(oid)
+            if key in id_to_text:
+                vote_texts.append(id_to_text[key])
+            elif key in known_texts:
+                vote_texts.append(key)
+            else:
+                raise MessengerError(f"Unbekannte Umfrage-Option: {key}")
         await self._client.request(
             "POST",
             "/api/sendPollVote",
@@ -1197,7 +1318,7 @@ class WahaWhatsAppModule(MessengerModule):
                 "session": self._s,
                 "chatId": chat_id,
                 "pollMessageId": message_id,
-                "votes": option_ids,
+                "votes": vote_texts,
             },
         )
         return {"voted": True, "option_ids": option_ids}

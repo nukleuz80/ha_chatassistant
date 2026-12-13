@@ -71,7 +71,13 @@ SYNC_TIMEOUT_MS = 30000
 SEARCH_SCAN = 1000
 EVENT_CACHE = 2000
 EDIT_HISTORY_LIMIT = 20
-MESSAGE_TYPES = ["m.room.message", "m.room.encrypted", "m.sticker"]
+MESSAGE_TYPES = [
+    "m.room.message",
+    "m.room.encrypted",
+    "m.sticker",
+    "m.poll.start",
+    "org.matrix.msc3381.poll.start",
+]
 ENCRYPTED_TEXT = "🔒 Verschlüsselte Nachricht – in ChatAssistant nicht lesbar"
 INVITE_TEXT = "📩 Einladung – Öffnen nimmt sie an"
 AVATAR_PREFIX = "avatar-"
@@ -120,7 +126,18 @@ def _filter(timeline_limit: int) -> str:
 INITIAL_FILTER = _filter(1)
 LIVE_FILTER = _filter(30)
 TIMELINE_FILTER = json.dumps(
-    {"types": [*MESSAGE_TYPES, "m.reaction", "m.room.redaction"], "lazy_load_members": True},
+    {
+        "types": [
+            *MESSAGE_TYPES,
+            "m.reaction",
+            "m.room.redaction",
+            "m.poll.response",
+            "org.matrix.msc3381.poll.response",
+            "m.poll.end",
+            "org.matrix.msc3381.poll.end",
+        ],
+        "lazy_load_members": True,
+    },
     separators=(",", ":"),
 )
 
@@ -469,6 +486,9 @@ class MatrixModule(MessengerModule):
         self._reaction_events: OrderedDict[str, tuple[str, str, str, str] | None] = (
             OrderedDict()
         )
+        self._polls: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
+        self._poll_votes: dict[tuple[str, str], dict[str, tuple[int, list[str]]]] = {}
+        self._poll_closed: set[tuple[str, str]] = set()
         self._since: str | None = None
         self._task: asyncio.Task[None] | None = None
         self._stopping = False
@@ -683,6 +703,7 @@ class MatrixModule(MessengerModule):
         self._apply_ephemeral(room_id, room, info, emit)
         edited = self._apply_edits(room_id, timeline)
         changed = self._apply_reactions(room_id, timeline)
+        poll_changed = self._apply_polls(room_id, timeline)
         for event in self._usable(timeline, room_id):
             self._remember(event, room_id)
             room.last_event = self._events.get(event.get("event_id"), event)
@@ -701,6 +722,9 @@ class MatrixModule(MessengerModule):
         if emit or self._hub.archive.enabled:
             for event_id in edited:
                 self._emit_edit(room_id, event_id)
+            for event_id in poll_changed:
+                if updated := self._polls.get((room_id, event_id)):
+                    self._hub.emit_poll_update(KEY, room_id, event_id, updated)
         if emit:
             for event_id in changed:
                 self._hub.emit_reactions(
@@ -897,6 +921,84 @@ class MatrixModule(MessengerModule):
                 changed.add(target)
             if len(self._reaction_events) > EVENT_CACHE:
                 self._reaction_events.popitem(last=False)
+        return changed
+
+    def _remember_poll(self, room_id: str, event_id: str, poll: dict[str, Any]) -> None:
+        key = (room_id, event_id)
+        self._polls[key] = poll
+        self._polls.move_to_end(key)
+        if len(self._polls) > EVENT_CACHE:
+            self._polls.popitem(last=False)
+
+    def _recompute_poll(self, room_id: str, event_id: str) -> dict[str, Any] | None:
+        key = (room_id, event_id)
+        base = self._polls.get(key)
+        if base is None:
+            return None
+        votes_by_sender = self._poll_votes.get(key, {})
+        max_sel = len(base.get("options") or []) if base.get("multiple_answers") else 1
+        counts: dict[str, int] = {}
+        own_answers: set[str] = set()
+        for sender, (_, answers) in votes_by_sender.items():
+            chosen = answers[:max_sel]
+            for ans_id in chosen:
+                counts[ans_id] = counts.get(ans_id, 0) + 1
+            if sender == self.user_id:
+                own_answers = set(chosen)
+        new_opts = []
+        for opt in base.get("options") or []:
+            oid = str(opt.get("id", ""))
+            new_opts.append(
+                {
+                    "id": oid,
+                    "text": str(opt.get("text") or ""),
+                    "votes": counts.get(oid, 0),
+                    "voted": oid in own_answers,
+                }
+            )
+        updated = poll_dict(
+            poll_id=base.get("id") or event_id,
+            question=str(base.get("question") or ""),
+            options=new_opts,
+            multiple_answers=bool(base.get("multiple_answers")),
+            closed=key in self._poll_closed or bool(base.get("closed")),
+            total_votes=sum(o["votes"] for o in new_opts),
+        )
+        self._remember_poll(room_id, event_id, updated)
+        return updated
+
+    def _apply_polls(self, room_id: str, events: list[Any]) -> set[str]:
+        changed: set[str] = set()
+        for event in events:
+            if not isinstance(event, dict):
+                continue
+            kind = event.get("type")
+            content = event.get("content") or {}
+            if not isinstance(content, dict):
+                continue
+            if kind in ("m.poll.response", "org.matrix.msc3381.poll.response"):
+                rel = content.get("m.relates_to") or {}
+                target = rel.get("event_id") if isinstance(rel, dict) and rel.get("rel_type") == "m.reference" else None
+                sender = str(event.get("sender") or "")
+                if not isinstance(target, str) or not target or not sender:
+                    continue
+                resp_obj = content.get("m.poll.response") or content.get("org.matrix.msc3381.poll.response") or {}
+                answers = [str(a) for a in (resp_obj.get("answers") or [])] if isinstance(resp_obj, dict) else []
+                stamp = int(event.get("origin_server_ts") or 0)
+                by_sender = self._poll_votes.setdefault((room_id, target), {})
+                prev = by_sender.get(sender)
+                if prev is None or stamp >= prev[0]:
+                    by_sender[sender] = (stamp, answers)
+                    changed.add(target)
+            elif kind in ("m.poll.end", "org.matrix.msc3381.poll.end"):
+                rel = content.get("m.relates_to") or {}
+                target = rel.get("event_id") if isinstance(rel, dict) and rel.get("rel_type") == "m.reference" else None
+                if isinstance(target, str) and target:
+                    self._poll_closed.add((room_id, target))
+                    changed.add(target)
+        for target in list(changed):
+            if self._recompute_poll(room_id, target) is None:
+                changed.discard(target)
         return changed
 
     def _reaction_state(self, room_id: str, event_id: str) -> ReactionState | None:
@@ -1161,7 +1263,11 @@ class MatrixModule(MessengerModule):
                 question=q_text,
                 options=ans_list,
                 multiple_answers=max_sel != 1,
+                closed=(room_id, event_id) in self._poll_closed,
             )
+            self._remember_poll(room_id, event_id, poll)
+            if (room_id, event_id) in self._poll_votes or (room_id, event_id) in self._poll_closed:
+                poll = self._recompute_poll(room_id, event_id) or poll
             if not text:
                 text = q_text
         return MessengerMessage(
@@ -1996,6 +2102,7 @@ class MatrixModule(MessengerModule):
             options=[{"id": str(i), "text": opt, "votes": 0} for i, opt in enumerate(options)],
             multiple_answers=multiple_answers,
         )
+        self._remember_poll(chat_id, event_id, poll)
         return MessengerMessage(
             module=KEY,
             chat_id=chat_id,

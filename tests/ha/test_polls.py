@@ -144,19 +144,49 @@ async def test_polls_waha_create_vote_archive_and_event(
                 "module": "whatsapp",
                 "chat_id": "123@c.us",
                 "message_id": "true_123@c.us_POLL1",
-                "option_ids": ["0"],
+                "option_ids": ["1"],
             }
         )
         vote_res = await client.receive_json()
-        assert vote_res["result"] == {"voted": True, "option_ids": ["0"]}
-        assert any(p == "/api/sendPollVote" for _, p, _ in calls)
+        assert vote_res["result"] == {"voted": True, "option_ids": ["1"]}
+        vote_calls = [body for _, p, body in calls if p == "/api/sendPollVote"]
+        assert len(vote_calls) == 1
+        assert vote_calls[0]["votes"] == ["Dienstag"]
 
-        updated_poll = dict(msg["poll"])
-        updated_poll["total_votes"] = 1
-        updated_poll["options"][0]["votes"] = 1
-        hub.emit_poll_update("whatsapp", "123@c.us", "true_123@c.us_POLL1", updated_poll)
+        # Unknown poll must fail instead of sending raw indices
+        await client.send_json(
+            {
+                "id": 3,
+                "type": "chatassistant/messenger/poll_vote",
+                "module": "whatsapp",
+                "chat_id": "123@c.us",
+                "message_id": "unknown_poll_id",
+                "option_ids": ["0"],
+            }
+        )
+        unknown_res = await client.receive_json()
+        assert unknown_res["success"] is False
+        assert len([p for _, p, _ in calls if p == "/api/sendPollVote"]) == 1
+
+        # Incoming poll.vote webhook emits poll_update and updates archive
+        await wa._handle_event(
+            {
+                "event": "poll.vote",
+                "session": "default",
+                "payload": {
+                    "pollId": "true_123@c.us_POLL1",
+                    "chatId": "123@c.us",
+                    "fromMe": True,
+                    "selectedOptions": ["Dienstag"],
+                },
+            }
+        )
         await hass.async_block_till_done()
-        assert any(e.get("type") == "poll_update" for e in events)
+        poll_events = [e for e in events if e.get("type") == "poll_update"]
+        assert len(poll_events) == 1
+        assert poll_events[0]["poll"]["total_votes"] == 1
+        assert poll_events[0]["poll"]["options"][1]["votes"] == 1
+        assert poll_events[0]["poll"]["options"][1]["voted"] is True
         archived_after = await hub.archive.async_get_messages("whatsapp", "123@c.us", limit=10)
         assert archived_after[0]["poll"]["total_votes"] == 1
     finally:
@@ -180,19 +210,19 @@ async def test_polls_telegram_normalize_create_and_vote(
         answers=[
             tl_types.PollAnswer(
                 text=tl_types.TextWithEntities(text="Kaffee", entities=[]),
-                option=b"0",
+                option=b"\xff\x00",
             ),
             tl_types.PollAnswer(
                 text=tl_types.TextWithEntities(text="Tee", entities=[]),
-                option=b"1",
+                option=b"\xfe\x01",
             ),
         ],
     )
     tg_results = tl_types.PollResults(
         total_voters=3,
         results=[
-            tl_types.PollAnswerVoters(option=b"0", voters=2, chosen=True),
-            tl_types.PollAnswerVoters(option=b"1", voters=1, chosen=False),
+            tl_types.PollAnswerVoters(option=b"\xff\x00", voters=2, chosen=True),
+            tl_types.PollAnswerVoters(option=b"\xfe\x01", voters=1, chosen=False),
         ],
     )
     raw_msg = SimpleNamespace(
@@ -226,7 +256,7 @@ async def test_polls_telegram_normalize_create_and_vote(
     norm = tg._message(raw_msg, "100").to_dict()
     assert norm["poll"]["question"] == "Kaffee oder Tee?"
     assert norm["poll"]["total_votes"] == 3
-    assert norm["poll"]["options"][0] == {"id": "0", "text": "Kaffee", "votes": 2, "voted": True}
+    assert norm["poll"]["options"][0] == {"id": "ff00", "text": "Kaffee", "votes": 2, "voted": True}
 
     tg._entity = AsyncMock(return_value="peer_100")  # type: ignore[method-assign]
     tg_client = AsyncMock()
@@ -240,31 +270,62 @@ async def test_polls_telegram_normalize_create_and_vote(
     async_setup_messenger_websocket(hass)
     client = await hass_ws_client(hass)
 
-    await client.send_json(
-        {
-            "id": 1,
-            "type": "chatassistant/messenger/poll_create",
-            "module": "telegram",
-            "chat_id": "100",
-            "question": "Mittag?",
-            "options": ["Pizza", "Salat"],
-        }
-    )
-    res = await client.receive_json()
-    assert res["success"] is True
-    assert res["result"]["message"]["poll"]["question"] == "Mittag?"
+    events: list[dict[str, Any]] = []
+    unsub = async_dispatcher_connect(hass, SIGNAL_MESSENGER_EVENT, events.append)
+    try:
+        await client.send_json(
+            {
+                "id": 1,
+                "type": "chatassistant/messenger/poll_create",
+                "module": "telegram",
+                "chat_id": "100",
+                "question": "Mittag?",
+                "options": ["Pizza", "Salat"],
+            }
+        )
+        res = await client.receive_json()
+        assert res["success"] is True
+        assert res["result"]["message"]["poll"]["question"] == "Mittag?"
+        assert res["result"]["message"]["poll"]["options"][0]["id"] == "30"
 
-    await client.send_json(
-        {
-            "id": 2,
-            "type": "chatassistant/messenger/poll_vote",
-            "module": "telegram",
-            "chat_id": "100",
-            "message_id": "56",
-            "option_ids": ["1"],
+        await client.send_json(
+            {
+                "id": 2,
+                "type": "chatassistant/messenger/poll_vote",
+                "module": "telegram",
+                "chat_id": "100",
+                "message_id": "55",
+                "option_ids": ["fe01"],
+            }
+        )
+        assert (await client.receive_json())["result"] == {"voted": True, "option_ids": ["fe01"]}
+        vote_req = tg_client.call_args_list[-1].args[0]
+        assert vote_req.options == [b"\xfe\x01"]
+
+        await tg._on_poll_update(
+            tl_types.UpdateMessagePoll(
+                poll_id=777,
+                results=tl_types.PollResults(
+                    total_voters=4,
+                    results=[
+                        tl_types.PollAnswerVoters(option=b"\xff\x00", voters=2, chosen=False),
+                        tl_types.PollAnswerVoters(option=b"\xfe\x01", voters=2, chosen=True),
+                    ],
+                ),
+            )
+        )
+        await hass.async_block_till_done()
+        poll_events = [e for e in events if e.get("type") == "poll_update"]
+        assert len(poll_events) == 1
+        assert poll_events[0]["poll"]["total_votes"] == 4
+        assert poll_events[0]["poll"]["options"][1] == {
+            "id": "fe01",
+            "text": "Tee",
+            "votes": 2,
+            "voted": True,
         }
-    )
-    assert (await client.receive_json())["result"] == {"voted": True, "option_ids": ["1"]}
+    finally:
+        unsub()
 
 
 @pytest.mark.asyncio
@@ -344,6 +405,86 @@ async def test_polls_matrix_unencrypted_and_encrypted_blocked(
     enc_err = await client.receive_json()
     assert enc_err["success"] is False
     assert enc_err["error"]["code"] == "messenger_error"
+
+    # Matrix m.poll.response (latest per sender wins) + m.poll.end emit poll_update
+    events: list[dict[str, Any]] = []
+    unsub = async_dispatcher_connect(hass, SIGNAL_MESSENGER_EVENT, events.append)
+    try:
+        mx._apply_room_timeline(
+            "!open:example.org",
+            {
+                "timeline": {
+                    "events": [
+                        {
+                            "type": "m.poll.response",
+                            "event_id": "$resp1",
+                            "sender": "@bob:example.org",
+                            "origin_server_ts": 1700000001000,
+                            "content": {
+                                "m.poll.response": {"answers": ["a"]},
+                                "m.relates_to": {"rel_type": "m.reference", "event_id": "$poll_ev"},
+                            },
+                        },
+                        {
+                            "type": "m.poll.response",
+                            "event_id": "$resp2",
+                            "sender": "@bob:example.org",
+                            "origin_server_ts": 1700000002000,
+                            "content": {
+                                "m.poll.response": {"answers": ["b"]},
+                                "m.relates_to": {"rel_type": "m.reference", "event_id": "$poll_ev"},
+                            },
+                        },
+                        {
+                            "type": "m.poll.response",
+                            "event_id": "$resp3",
+                            "sender": "@alice:example.org",
+                            "origin_server_ts": 1700000003000,
+                            "content": {
+                                "m.poll.response": {"answers": ["b"]},
+                                "m.relates_to": {"rel_type": "m.reference", "event_id": "$poll_ev"},
+                            },
+                        },
+                    ]
+                }
+            },
+            emit=True,
+        )
+        await hass.async_block_till_done()
+        poll_events = [e for e in events if e.get("type") == "poll_update"]
+        assert len(poll_events) == 1
+        assert poll_events[0]["poll"]["total_votes"] == 2
+        assert poll_events[0]["poll"]["options"] == [
+            {"id": "a", "text": "Rot", "votes": 0, "voted": False},
+            {"id": "b", "text": "Blau", "votes": 2, "voted": True},
+        ]
+
+        mx._apply_room_timeline(
+            "!open:example.org",
+            {
+                "timeline": {
+                    "events": [
+                        {
+                            "type": "m.poll.end",
+                            "event_id": "$end1",
+                            "sender": "@bob:example.org",
+                            "origin_server_ts": 1700000004000,
+                            "content": {
+                                "m.poll.end": {},
+                                "m.relates_to": {"rel_type": "m.reference", "event_id": "$poll_ev"},
+                            },
+                        }
+                    ]
+                }
+            },
+            emit=True,
+        )
+        await hass.async_block_till_done()
+        poll_events = [e for e in events if e.get("type") == "poll_update"]
+        assert len(poll_events) == 2
+        assert poll_events[-1]["poll"]["closed"] is True
+    finally:
+        unsub()
 
 
 @pytest.mark.asyncio

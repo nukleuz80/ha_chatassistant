@@ -646,6 +646,7 @@ async def ws_starred_list(
     )
     connection.send_result(msg["id"], result)
 
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/link_preview",
@@ -668,6 +669,7 @@ async def ws_link_preview(
         connection.send_error(msg["id"], "link_preview_failed", str(err))
         return
     connection.send_result(msg["id"], result)
+
 
 async def _send_forward_copy(
     hub: MessengerHub,
@@ -1102,6 +1104,7 @@ async def ws_media(
     result["items"] = [m for m in items if not m.get("deleted")]
     connection.send_result(msg["id"], result)
 
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/chat_info",
@@ -1390,6 +1393,7 @@ async def ws_poll_vote(
         30,
     )
     connection.send_result(msg["id"], res)
+
 
 @websocket_api.websocket_command(
     {
