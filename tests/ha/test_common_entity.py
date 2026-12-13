@@ -1,0 +1,139 @@
+"""Tests for Bronze PR 7: shared ChatAssistantEntity base and stable IDs (#122)."""
+
+from __future__ import annotations
+
+from unittest.mock import MagicMock
+
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.chatassistant.binary_sensor import (
+    ChatAssistantRingingBinarySensor,
+    FriendOnlineBinarySensor,
+    PhoneConnectedBinarySensor,
+)
+from custom_components.chatassistant.const import (
+    CONF_MESSAGE_STATS_ENABLED,
+    CONF_STATS_SENSORS,
+    DOMAIN,
+)
+from custom_components.chatassistant.entity import ChatAssistantEntity
+from custom_components.chatassistant.friends import Friend
+from custom_components.chatassistant.select import ChatAssistantHubPresenceSelect
+from custom_components.chatassistant.sensor import (
+    ChatAssistantActiveCallsSensor,
+    ChatAssistantBaseSensor,
+    ChatAssistantLastCallSummarySensor,
+    ChatAssistantOnlineStationsSensor,
+    ChatAssistantStatsSensor,
+)
+from custom_components.chatassistant.switch import QuietSwitch
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.setup import async_setup_component
+
+
+def test_all_platform_entities_inherit_shared_base() -> None:
+    """All platform entity classes inherit from ChatAssistantEntity."""
+    entity_classes = (
+        ChatAssistantBaseSensor,
+        ChatAssistantOnlineStationsSensor,
+        ChatAssistantActiveCallsSensor,
+        ChatAssistantLastCallSummarySensor,
+        ChatAssistantStatsSensor,
+        ChatAssistantRingingBinarySensor,
+        FriendOnlineBinarySensor,
+        PhoneConnectedBinarySensor,
+        ChatAssistantHubPresenceSelect,
+        QuietSwitch,
+    )
+    for cls in entity_classes:
+        assert issubclass(cls, ChatAssistantEntity)
+
+    mgr = MagicMock()
+    mgr.version = "1.0.0"
+    friend = Friend(
+        friend_id="f1",
+        name="Alice",
+        url="https://alice.example",
+        secret="sec",
+        kind="ha",
+    )
+    samples: list[ChatAssistantEntity] = [
+        ChatAssistantOnlineStationsSensor(mgr, "e1"),
+        ChatAssistantRingingBinarySensor(mgr, "e1"),
+        FriendOnlineBinarySensor(mgr, "e1", friend),
+        PhoneConnectedBinarySensor(mgr, "e1"),
+        ChatAssistantHubPresenceSelect(mgr, "e1"),
+        QuietSwitch(mgr, "e1", "st_1", "Flur"),
+    ]
+    for ent in samples:
+        assert ent.has_entity_name is True
+        info = ent.device_info
+        assert info["identifiers"] == {(DOMAIN, "e1")}
+        assert info["name"] == "ChatAssistant Hub"
+        assert info["manufacturer"] == "Home Assistant Community"
+        assert info["model"] == "ChatAssistant E2EE Intercom"
+
+
+async def test_entity_ids_and_unique_ids_unchanged_after_base_refactor(
+    hass: HomeAssistant,
+) -> None:
+    """All platform entities keep their exact pre-refactor unique_ids and entity_ids."""
+    assert await async_setup_component(hass, "http", {})
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        data={},
+        options={CONF_STATS_SENSORS: True, CONF_MESSAGE_STATS_ENABLED: True},
+        unique_id=DOMAIN,
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.state is ConfigEntryState.LOADED
+
+    manager = entry.runtime_data.session_manager
+    manager.friends.friends["alice"] = Friend(
+        friend_id="alice",
+        name="Alice",
+        url="https://alice.example",
+        secret="sec",
+        kind="ha",
+    )
+    manager.quiet.stations["tablet_flur"] = {"name": "Flur"}
+    from custom_components.chatassistant.const import (
+        SIGNAL_FRIENDS_UPDATED,
+        SIGNAL_QUIET_STATIONS,
+    )
+    from homeassistant.helpers.dispatcher import async_dispatcher_send
+
+    async_dispatcher_send(hass, SIGNAL_FRIENDS_UPDATED)
+    async_dispatcher_send(hass, SIGNAL_QUIET_STATIONS)
+    await hass.async_block_till_done()
+
+    registry = er.async_get(hass)
+    entries = er.async_entries_for_config_entry(registry, entry.entry_id)
+    by_unique_id = {reg.unique_id: reg.entity_id for reg in entries}
+
+    expected_unique_to_entity = {
+        f"{entry.entry_id}_online_stations": "sensor.chatassistant_hub_online_stations",
+        f"{entry.entry_id}_active_calls": "sensor.chatassistant_hub_active_calls",
+        f"{entry.entry_id}_last_call_summary": "sensor.chatassistant_hub_last_ai_call_summary",
+        f"{entry.entry_id}_talk_time_today": "sensor.chatassistant_hub_talk_time_today",
+        f"{entry.entry_id}_talk_time_month": "sensor.chatassistant_hub_talk_time_this_month",
+        f"{entry.entry_id}_calls_today": "sensor.chatassistant_hub_calls_today",
+        f"{entry.entry_id}_missed_calls_today": "sensor.chatassistant_hub_missed_calls_today",
+        f"{entry.entry_id}_messages_today": "sensor.chatassistant_hub_messages_today",
+        f"{entry.entry_id}_ringing": "binary_sensor.chatassistant_hub_call_ringing",
+        f"{entry.entry_id}_phone_connected": "binary_sensor.chatassistant_hub_landline_connected",
+        f"{entry.entry_id}_friend_alice": "binary_sensor.chatassistant_hub_alice_online",
+        f"{entry.entry_id}_hub_presence": "select.chatassistant_hub_presence_mode",
+        f"{entry.entry_id}_quiet_tablet_flur": "switch.chatassistant_hub_flur_quiet",
+    }
+    assert by_unique_id == expected_unique_to_entity
+
+    dev_reg = dr.async_get(hass)
+    devices = dr.async_entries_for_config_entry(dev_reg, entry.entry_id)
+    assert len(devices) == 1
+    assert devices[0].identifiers == {(DOMAIN, entry.entry_id)}
+    assert devices[0].name == "ChatAssistant Hub"

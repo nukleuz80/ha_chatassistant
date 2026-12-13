@@ -5,11 +5,11 @@ from typing import Any
 
 from homeassistant.components.select import SelectEntity
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .const import DOMAIN, PRESENCE_MODES, SIGNAL_PRESENCE_UPDATED
+from .const import PRESENCE_MODES, SIGNAL_PRESENCE_UPDATED
+from .entity import ChatAssistantEntity
 from .runtime_data import ChatAssistantConfigEntry
 from .session_manager import SessionManager
 
@@ -24,21 +24,17 @@ async def async_setup_entry(
     async_add_entities([ChatAssistantHubPresenceSelect(manager, entry.entry_id)])
 
 
-class ChatAssistantHubPresenceSelect(SelectEntity):
+class ChatAssistantHubPresenceSelect(ChatAssistantEntity, SelectEntity):
     """Select entity controlling hub-wide visibility and availability."""
 
-    _attr_has_entity_name = True
     _attr_translation_key = "hub_presence"
     _attr_icon = "mdi:account-eye-outline"
     _attr_should_poll = False
 
     def __init__(self, manager: SessionManager, entry_id: str) -> None:
         """Attach to the hub device."""
-        self._manager = manager
-        self._entry_id = entry_id
-        self._attr_unique_id = f"{entry_id}_hub_presence"
+        super().__init__(manager, entry_id, "hub_presence")
         self._attr_options = list(PRESENCE_MODES)
-        self._attr_device_info = DeviceInfo(identifiers={(DOMAIN, entry_id)})
 
     @property
     def current_option(self) -> str:
