@@ -1,11 +1,11 @@
 rules:
   # Bronze
   action-setup:
-    status: todo
+    status: done
     comment: >-
-      Hauptsächliche Dienste werden in async_setup() registriert (services.py:129),
-      chatassistant.weekly_review jedoch noch in WeeklyReview.async_start()
-      (weekly_review.py:123) innerhalb von async_setup_entry().
+      Alle Dienste inklusive chatassistant.weekly_review werden einmalig in
+      async_setup() über async_setup_services() registriert (services.py) und
+      werfen ohne geladenen ConfigEntry ServiceValidationError("not_loaded").
   appropriate-polling:
     status: todo
     comment: >-

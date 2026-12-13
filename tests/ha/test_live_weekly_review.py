@@ -36,7 +36,7 @@ from custom_components.chatassistant.weekly_review import (
 )
 from homeassistant.components import conversation
 from homeassistant.components.conversation.chat_log import async_subscribe_chat_logs
-from homeassistant.const import EVENT_CALL_SERVICE
+from homeassistant.const import EVENT_CALL_SERVICE, EVENT_SERVICE_REGISTERED
 from homeassistant.core import (
     Context,
     HomeAssistant,
@@ -493,10 +493,21 @@ async def test_schedule_and_unload(
     assert next_review["open_points"] == []
 
     assert await hass.config_entries.async_unload(entry.entry_id)
-    assert not hass.services.has_service(DOMAIN, SERVICE_WEEKLY_REVIEW)
+    assert hass.services.has_service(DOMAIN, SERVICE_WEEKLY_REVIEW)
     await tick(timedelta(days=7))
     agent.assert_awaited_once()
     assert hass_storage[REVIEW_STORE_KEY]["data"] == next_review
+
+
+async def test_weekly_review_service_without_entry(hass: HomeAssistant) -> None:
+    """Service is registered in async_setup and raises translated error without entry."""
+    assert await async_setup_component(hass, "http", {})
+    assert await async_setup_component(hass, DOMAIN, {})
+    assert hass.services.has_service(DOMAIN, SERVICE_WEEKLY_REVIEW)
+    with pytest.raises(ServiceValidationError) as err:
+        await _call(hass)
+    assert err.value.translation_domain == DOMAIN
+    assert err.value.translation_key == "not_loaded"
 
 
 async def test_service_lifecycle_on_entry_reload(hass: HomeAssistant) -> None:
@@ -505,11 +516,21 @@ async def test_service_lifecycle_on_entry_reload(hass: HomeAssistant) -> None:
     assert (await _call(hass))["transcript_count"] == 0
 
     assert await hass.config_entries.async_unload(entry.entry_id)
-    assert not hass.services.has_service(DOMAIN, SERVICE_WEEKLY_REVIEW)
+    assert hass.services.has_service(DOMAIN, SERVICE_WEEKLY_REVIEW)
+    with pytest.raises(ServiceValidationError) as err:
+        await _call(hass)
+    assert err.value.translation_domain == DOMAIN
+    assert err.value.translation_key == "not_loaded"
 
+    reg_events = async_capture_events(hass, EVENT_SERVICE_REGISTERED)
     assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
     assert hass.services.has_service(DOMAIN, SERVICE_WEEKLY_REVIEW)
     assert (await _call(hass))["transcript_count"] == 0
+    assert not any(
+        ev.data.get("domain") == DOMAIN and ev.data.get("service") == SERVICE_WEEKLY_REVIEW
+        for ev in reg_events
+    )
 
 
 async def test_unload_cancels_running_review(
