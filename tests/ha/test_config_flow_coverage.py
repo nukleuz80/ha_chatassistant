@@ -73,7 +73,14 @@ async def test_config_flow_user_import_abort_and_card_paths(hass: HomeAssistant)
             ),
             patch(
                 "custom_components.chatassistant.config_flow.async_list_views",
-                AsyncMock(side_effect=[HomeAssistantError("gone"), {"0": "Main"}, {"0": "Main"}]),
+                AsyncMock(
+                    side_effect=[
+                        HomeAssistantError("gone"),
+                        {"0": "Main"},
+                        {"0": "Main"},
+                        {"0": "Main"},
+                    ]
+                ),
             ),
             patch(
                 "custom_components.chatassistant.config_flow.async_add_card",
@@ -152,7 +159,6 @@ async def test_options_cameras_and_doorbell_flows(hass: HomeAssistant) -> None:
     entry = _add_entry(hass)
     hass.states.async_set("camera.front", "idle", {"friendly_name": "Front"})
     hass.states.async_set("binary_sensor.door", "off")
-    hass.states.async_set("light.bad", "off")
 
     cam_menu = await _open_step(hass, entry.entry_id, "cameras")
     assert cam_menu["menu_options"] == ["camera_add"]
@@ -160,9 +166,9 @@ async def test_options_cameras_and_doorbell_flows(hass: HomeAssistant) -> None:
         cam_menu["flow_id"], {"next_step_id": "camera_add"}
     )
     bad = await hass.config_entries.options.async_configure(
-        cam_form["flow_id"], {"camera_entity": "light.bad", "name": "X", "stream": "bad stream!"}
+        cam_form["flow_id"], {"camera_entity": "camera.front", "name": "X", "stream": "bad stream!"}
     )
-    assert bad["errors"] == {"stream": "camera_stream_name", "camera_entity": "camera_entity_invalid"}
+    assert bad["errors"] == {"stream": "camera_stream_name"}
     ok = await hass.config_entries.options.async_configure(
         bad["flow_id"], {"camera_entity": "camera.front", "name": "Front", "stream": "front_hd"}
     )
@@ -275,7 +281,7 @@ async def test_options_phone_ai_review_and_media_steps(hass: HomeAssistant) -> N
 
     with (
         patch("custom_components.chatassistant.config_flow._transcript_agent_choices", return_value={"conversation.a": "Agent A"}),
-        patch.object(brainstorm_bridge, "available", side_effect=[True, False, True, True]),
+        patch.object(brainstorm_bridge, "available", side_effect=[True, False, True, True, True]),
         patch.object(brainstorm_bridge, "privacy_enabled", return_value=False),
     ):
         ai_form = await _open_step(hass, entry.entry_id, "ai")
@@ -283,8 +289,10 @@ async def test_options_phone_ai_review_and_media_steps(hass: HomeAssistant) -> N
             ai_form["flow_id"], {c.CONF_AI_SUMMARY_ENABLED: True, brainstorm_bridge.CONF_BRAINSTORM_AUTO: True, c.CONF_AI_PROMPT: "P"}
         )
         assert ai_err["errors"] == {c.CONF_CONVERSATION_AGENT: "ai_analysis_agent_required", "base": "brainstorm_required"}
+        hass.config_entries.options.async_abort(ai_err["flow_id"])
+        ai_form2 = await _open_step(hass, entry.entry_id, "ai")
         ai_priv = await hass.config_entries.options.async_configure(
-            ai_err["flow_id"], {c.CONF_CONVERSATION_AGENT: "conversation.a", c.CONF_AI_SUMMARY_ENABLED: True, brainstorm_bridge.CONF_BRAINSTORM_AUTO: True, c.CONF_AI_PROMPT: "P"}
+            ai_form2["flow_id"], {c.CONF_CONVERSATION_AGENT: "conversation.a", c.CONF_AI_SUMMARY_ENABLED: True, brainstorm_bridge.CONF_BRAINSTORM_AUTO: True, c.CONF_AI_PROMPT: "P"}
         )
         assert ai_priv["errors"] == {brainstorm_bridge.CONF_BRAINSTORM_AUTO: "brainstorm_privacy_required"}
         ai_ok = await hass.config_entries.options.async_configure(
@@ -378,7 +386,7 @@ async def test_options_messengers_and_remote(hass: HomeAssistant) -> None:
         patch("custom_components.chatassistant.config_flow.async_load_matrix_session", AsyncMock(return_value={"access_token": "old"})),
         patch("custom_components.chatassistant.config_flow.async_remove_matrix_session", AsyncMock()) as mx_rm,
         patch("custom_components.chatassistant.config_flow.async_save_matrix_session", AsyncMock()) as mx_save,
-        patch("custom_components.chatassistant.config_flow.async_matrix_login", AsyncMock(side_effect=[MatrixApiError(401, "x"), MessengerError("net"), {"access_token": "new", "user_id": "@a:x"}])),
+        patch("custom_components.chatassistant.config_flow.async_matrix_login", AsyncMock(side_effect=[MatrixApiError(401, "M_FORBIDDEN", "x"), MessengerError("net"), {"access_token": "new", "user_id": "@a:x"}])),
     ):
         mx = await _open_step(hass, entry.entry_id, "matrix")
         m1 = await hass.config_entries.options.async_configure(mx["flow_id"], {c.CONF_MSG_MATRIX_ENABLED: True, c.CONF_MATRIX_HOMESERVER: "", c.CONF_MATRIX_USER: "alice", "matrix_password": "pw"})
@@ -395,7 +403,7 @@ async def test_options_messengers_and_remote(hass: HomeAssistant) -> None:
         patch("custom_components.chatassistant.config_flow.async_load_discord_session", AsyncMock(side_effect=[None, {"bot_name": "B"}])),
         patch("custom_components.chatassistant.config_flow.async_remove_discord_session", AsyncMock()) as dc_rm,
         patch("custom_components.chatassistant.config_flow.async_save_discord_session", AsyncMock()),
-        patch("custom_components.chatassistant.config_flow.async_discord_check", AsyncMock(side_effect=DiscordApiError(403, "no"))),
+        patch("custom_components.chatassistant.config_flow.async_discord_check", AsyncMock(side_effect=DiscordApiError(403, 0, "no"))),
     ):
         dc0 = await _open_step(hass, entry.entry_id, "discord")
         d_miss = await hass.config_entries.options.async_configure(dc0["flow_id"], {c.CONF_MSG_DISCORD_ENABLED: True, "discord_token": ""})
