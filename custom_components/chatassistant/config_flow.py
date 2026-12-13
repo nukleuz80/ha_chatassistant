@@ -1780,7 +1780,10 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
             }
         )
         return self.async_show_form(
-            step_id="telegram", data_schema=schema, errors=errors
+            step_id="telegram",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"telegram_portal": "https://my.telegram.org"},
         )
 
     async def async_step_whatsapp(
@@ -2225,8 +2228,7 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                 detected_provider = REMOTE_PROVIDER_CLOUDFLARE
             elif (
                 "ts.net" in ext_url
-                or ext_url.startswith("http://100.")
-                or ext_url.startswith("https://100.")
+                or ext_url.startswith(("http://100.", "https://100."))
             ):
                 detected_provider = REMOTE_PROVIDER_TAILSCALE
             elif not detected_nabu_url and ("nabu.casa" not in ext_url):
