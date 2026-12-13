@@ -41,6 +41,8 @@ from .messenger.base import (
     MessengerError,
     MessengerModule,
     OutgoingMedia,
+    PollUnsupportedError,
+    PollVoteNotAllowedError,
     build_search_snippet,
     classify_message_kind,
     deletion_id,
@@ -102,6 +104,21 @@ def _messenger_errors(
         except GroupManagementUnsupportedError:
             err = HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="messenger_group_unsupported"
+            )
+            connection.send_error(
+                msg["id"], "messenger_error", await async_error_text(hass, err)
+            )
+        except PollUnsupportedError:
+            err = HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="messenger_poll_unsupported"
+            )
+            connection.send_error(
+                msg["id"], "messenger_error", await async_error_text(hass, err)
+            )
+        except PollVoteNotAllowedError:
+            err = HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="messenger_poll_vote_not_allowed",
             )
             connection.send_error(
                 msg["id"], "messenger_error", await async_error_text(hass, err)
@@ -629,6 +646,7 @@ async def ws_starred_list(
     )
     connection.send_result(msg["id"], result)
 
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/link_preview",
@@ -651,6 +669,7 @@ async def ws_link_preview(
         connection.send_error(msg["id"], "link_preview_failed", str(err))
         return
     connection.send_result(msg["id"], result)
+
 
 async def _send_forward_copy(
     hub: MessengerHub,
@@ -1085,6 +1104,7 @@ async def ws_media(
     result["items"] = [m for m in items if not m.get("deleted")]
     connection.send_result(msg["id"], result)
 
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/chat_info",
@@ -1307,6 +1327,73 @@ async def ws_group_leave(
     module = _hub(hass).get(msg["module"])
     await asyncio.wait_for(module.async_group_leave(msg["chat_id"]), 30)
     connection.send_result(msg["id"], {"left": True})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/poll_create",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): str,
+        vol.Required("question"): vol.All(str, vol.Strip, vol.Length(min=1, max=300)),
+        vol.Required("options"): vol.All(
+            cv.ensure_list,
+            [vol.All(str, vol.Strip, vol.Length(min=1, max=120))],
+            vol.Length(min=2, max=12),
+        ),
+        vol.Optional("multiple_answers", default=False): bool,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_poll_create(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Create a poll in a messenger chat."""
+    hub = _hub(hass)
+    module = hub.get(msg["module"])
+    created = await asyncio.wait_for(
+        module.async_create_poll(
+            msg["chat_id"],
+            msg["question"],
+            msg["options"],
+            multiple_answers=msg["multiple_answers"],
+        ),
+        30,
+    )
+    if hub.archive.enabled and created.get("id") is not None:
+        await hub.archive.async_record(created)
+    connection.send_result(msg["id"], {"message": hub.visible_message(created)})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/poll_vote",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): str,
+        vol.Required("message_id"): vol.Any(int, vol.All(str, vol.Length(min=1, max=200))),
+        vol.Required("option_ids"): vol.All(
+            cv.ensure_list,
+            [vol.Any(int, vol.All(str, vol.Length(min=1, max=120)))],
+            vol.Length(min=1, max=12),
+        ),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_poll_vote(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Vote on an existing poll in a messenger chat."""
+    module = _hub(hass).get(msg["module"])
+    option_ids = [str(oid) for oid in msg["option_ids"]]
+    res = await asyncio.wait_for(
+        module.async_vote_poll(msg["chat_id"], str(msg["message_id"]), option_ids),
+        30,
+    )
+    connection.send_result(msg["id"], res)
+
 
 @websocket_api.websocket_command(
     {
@@ -1704,6 +1791,8 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_group_members,
         ws_group_admin,
         ws_group_leave,
+        ws_poll_create,
+        ws_poll_vote,
         ws_media,
         ws_mark_read,
         ws_qr,

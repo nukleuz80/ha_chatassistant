@@ -45,10 +45,12 @@ from .base import (
     MessengerModule,
     MessengerPresence,
     OutgoingMedia,
+    PollVoteNotAllowedError,
     ReactionState,
     location_dict,
     map_url_coords,
     mention_entry,
+    poll_dict,
     reaction_emoji,
     single_message_media,
     text_matches,
@@ -738,6 +740,38 @@ class DiscordModule(MessengerModule):
         mentioned_me = bool(message.get("mention_everyone")) or (
             any(m.get("me") for m in mentions) if mentions else False
         )
+        poll: dict[str, Any] | None = None
+        raw_poll = message.get("poll")
+        if isinstance(raw_poll, dict):
+            q_text = str((raw_poll.get("question") or {}).get("text") or "")
+            counts_by_id: dict[str, int] = {}
+            results = raw_poll.get("results") or {}
+            for cnt in results.get("answer_counts") or []:
+                if isinstance(cnt, dict) and cnt.get("id") is not None:
+                    counts_by_id[str(cnt["id"])] = int(cnt.get("count") or 0)
+            ans_list = []
+            for ans in raw_poll.get("answers") or []:
+                if not isinstance(ans, dict):
+                    continue
+                aid = str(ans.get("answer_id") or "")
+                media = ans.get("poll_media") or {}
+                ans_list.append(
+                    {
+                        "id": aid,
+                        "text": str(media.get("text") or ""),
+                        "votes": counts_by_id.get(aid, 0),
+                        "voted": False,
+                    }
+                )
+            poll = poll_dict(
+                poll_id=mid,
+                question=q_text,
+                options=ans_list,
+                multiple_answers=bool(raw_poll.get("allow_multiselect")),
+                closed=bool(results.get("is_finalized")),
+            )
+            if not text:
+                text = q_text
         return MessengerMessage(
             module=KEY,
             chat_id=cid,
@@ -766,6 +800,7 @@ class DiscordModule(MessengerModule):
             anchor=str(sort + 1),
             reply=reply,
             reaction_state=self._reaction_state(message),
+            poll=poll,
         )
 
     @staticmethod
@@ -1190,3 +1225,33 @@ class DiscordModule(MessengerModule):
     async def async_logout(self) -> None:
         """Forget the bot token here."""
         await async_remove_session(self.hass)
+
+    async def async_create_poll(
+        self,
+        chat_id: str,
+        question: str,
+        options: list[str],
+        *,
+        multiple_answers: bool = False,
+    ) -> dict[str, Any]:
+        """Create a Discord poll via Bot API (display only; bots cannot vote)."""
+        self._require_connected()
+        self._require_channel(chat_id)
+        raw = await self._client.request(
+            "POST",
+            f"/channels/{chat_id}/messages",
+            json_body={
+                "poll": {
+                    "question": {"text": question},
+                    "answers": [{"poll_media": {"text": opt}} for opt in options],
+                    "allow_multiselect": multiple_answers,
+                }
+            },
+        )
+        return self._message(raw or {}, chat_id).to_dict()
+
+    async def async_vote_poll(
+        self, chat_id: str, message_id: str, option_ids: list[str]
+    ) -> dict[str, Any]:
+        """Discord bots cannot vote in polls."""
+        raise PollVoteNotAllowedError("Discord bots cannot vote in polls")

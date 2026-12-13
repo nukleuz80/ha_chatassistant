@@ -12,6 +12,7 @@ from collections import OrderedDict
 from datetime import datetime
 import hashlib
 import io
+import json
 import logging
 from pathlib import Path
 import re
@@ -210,6 +211,7 @@ class MessageArchive:
                 edited_at TEXT,
                 edit_updated_at TEXT,
                 deleted INTEGER NOT NULL DEFAULT 0,
+                poll_json TEXT,
                 UNIQUE(module, chat_id, msg_id)
             )
             """
@@ -221,6 +223,8 @@ class MessageArchive:
             conn.execute("ALTER TABLE messages ADD COLUMN edit_updated_at TEXT")
         if "deleted" not in columns:
             conn.execute("ALTER TABLE messages ADD COLUMN deleted INTEGER DEFAULT 0")
+        if "poll_json" not in columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN poll_json TEXT")
         conn.execute(
             """CREATE TABLE IF NOT EXISTS message_deletions (
                 module TEXT NOT NULL, chat_id TEXT NOT NULL, msg_id TEXT NOT NULL,
@@ -236,7 +240,14 @@ class MessageArchive:
     @staticmethod
     def _row_to_msg(row: sqlite3.Row) -> dict[str, Any]:
         ts = int(row["ts"])
-        return {
+        poll = None
+        raw_poll = row["poll_json"] if "poll_json" in row.keys() else None  # noqa: SIM118
+        if isinstance(raw_poll, str) and raw_poll:
+            try:
+                poll = json.loads(raw_poll)
+            except ValueError:
+                poll = None
+        item: dict[str, Any] = {
             "module": row["module"],
             "chat_id": row["chat_id"],
             "chat_name": row["chat_name"] or row["chat_id"],
@@ -257,6 +268,9 @@ class MessageArchive:
             "file": {"name": row["file_name"]} if row["file_name"] else None,
             "archived": True,
         }
+        if poll is not None:
+            item["poll"] = poll
+        return item
 
     def _record_sync(self, messages: list[dict[str, Any]], chat_name: str = "") -> int:
         if not messages:
@@ -292,12 +306,18 @@ class MessageArchive:
             ):
                 text, edited_at, updated_at = pending
             file_info = m.get("file") if isinstance(m.get("file"), dict) else {}
+            poll_raw = m.get("poll")
+            poll_json = (
+                json.dumps(poll_raw, ensure_ascii=False)
+                if not deleted and isinstance(poll_raw, dict)
+                else None
+            )
             cur = conn.execute(
                 """
                 INSERT OR IGNORE INTO messages
                 (module, chat_id, chat_name, msg_id, ts, out, sender, text,
-                 media, file_name, sort_key, edited_at, edit_updated_at, deleted)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 media, file_name, sort_key, edited_at, edit_updated_at, deleted, poll_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     mod,
@@ -314,6 +334,7 @@ class MessageArchive:
                     edited_at,
                     updated_at,
                     int(deleted),
+                    poll_json,
                 ),
             )
             inserted += cur.rowcount
@@ -463,6 +484,64 @@ class MessageArchive:
                 self._edit_sync,
                 (module, chat_id, message_id), text, edited_at, updated_at,
             )
+
+    def _update_poll_sync(
+        self, module: str, chat_id: str, message_id: str, poll: dict[str, Any]
+    ) -> None:
+        if not self._path.exists():
+            return
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE messages SET poll_json = ?
+                WHERE module = ? AND chat_id = ? AND msg_id = ? AND deleted = 0
+                """,
+                (json.dumps(poll, ensure_ascii=False), module, str(chat_id), str(message_id)),
+            )
+
+    async def async_update_poll(
+        self, module: str, chat_id: str, message_id: str, poll: dict[str, Any]
+    ) -> None:
+        """Persist updated poll results for an archived poll message."""
+        if self._backup_paused:
+            return
+        await self._hass.async_add_executor_job(
+            self._update_poll_sync, module, chat_id, message_id, poll
+        )
+
+    def _get_poll_sync(
+        self, module: str, chat_id: str, message_id: str
+    ) -> dict[str, Any] | None:
+        if not self._path.exists():
+            return None
+        with self._lock, self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT poll_json FROM messages
+                WHERE module = ? AND chat_id = ? AND msg_id = ? AND deleted = 0
+                """,
+                (module, str(chat_id), str(message_id)),
+            ).fetchone()
+        if not row:
+            return None
+        raw = row["poll_json"]
+        if isinstance(raw, str) and raw:
+            try:
+                parsed = json.loads(raw)
+                return parsed if isinstance(parsed, dict) else None
+            except ValueError:
+                return None
+        return None
+
+    async def async_get_poll(
+        self, module: str, chat_id: str, message_id: str
+    ) -> dict[str, Any] | None:
+        """Return stored poll dict for a message if present in archive."""
+        if not self._enabled:
+            return None
+        return await self._hass.async_add_executor_job(
+            self._get_poll_sync, module, chat_id, message_id
+        )
 
     async def async_record(self, message: dict[str, Any], chat_name: str = "") -> int:
         """Persist a single message dict into SQLite."""

@@ -328,6 +328,32 @@ class MessengerHub:
         )
 
     @callback
+    def emit_poll_update(
+        self,
+        module: str,
+        chat_id: str,
+        message_id: int | str,
+        poll: dict[str, Any],
+    ) -> None:
+        """Publish updated poll results to subscribed cards and the archive."""
+        if self.is_deleted(module, chat_id, message_id):
+            return
+        if self.archive.enabled:
+            self.hass.async_create_background_task(
+                self.archive.async_update_poll(module, chat_id, str(message_id), poll),
+                f"chatassistant_archive_poll_{module}_{message_id}",
+            )
+        self.emit(
+            {
+                "type": "poll_update",
+                "module": module,
+                "chat_id": chat_id,
+                "message_id": message_id,
+                "poll": poll,
+            }
+        )
+
+    @callback
     def emit_edit(
         self, module: str, chat_id: str, message_id: int | str,
         text: str, edited_at: str | None, *, edit_updated_at: str | None = None,
