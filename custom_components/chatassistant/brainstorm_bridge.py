@@ -2,17 +2,17 @@
 
 A conversation agent reads a protocol and suggests tasks, ideas, shopping
 items and appointments, each with one of the existing Brainstorm categories,
-a due date and a person. The user ticks what to keep; only that is sent
-through ``brainstorm.add_idea``.
+a due date and a person. The user confirms which items Brainstorm stores.
 """
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, time
 import json
 import logging
 import re
 from typing import Any
+from uuid import uuid4
 
 import voluptuous as vol
 
@@ -26,6 +26,7 @@ from .const import DOMAIN
 _LOGGER = logging.getLogger(__name__)
 
 BRAINSTORM = "brainstorm"
+CONF_BRAINSTORM_AUTO = "brainstorm_auto_suggestions"
 KINDS = ("task", "idea", "shopping", "appointment")
 PRIORITIES = ("low", "medium", "high", "urgent")
 MAX_ITEMS = 40
@@ -77,11 +78,90 @@ async def async_open_ideas(hass: HomeAssistant) -> list[dict[str, Any]]:
             blocking=True,
             return_response=True,
         )
-    except (HomeAssistantError, ValueError, vol.Invalid) as err:
-        _LOGGER.debug("Could not read Brainstorm ideas: %s", err)
+    except (HomeAssistantError, ValueError, vol.Invalid):
+        _LOGGER.debug("Could not read Brainstorm ideas")
         return []
     ideas = res.get("ideas") if isinstance(res, dict) else None
     return [i for i in ideas or [] if isinstance(i, dict)]
+
+
+def _store(hass: HomeAssistant) -> Any:
+    entries = hass.config_entries.async_loaded_entries(BRAINSTORM)
+    return entries[0].runtime_data if available(hass) and entries else None
+
+
+def privacy_enabled(hass: HomeAssistant) -> bool:
+    """Whether Brainstorm keeps ideas out of the public overview sensor."""
+    return getattr(_store(hass), "privacy_enabled", False)
+
+
+def _active_item_keys(
+    store: Any, user_id: str | None,
+) -> set[tuple[str, str | datetime | None]]:
+    """Compare only active notes Brainstorm would show to this account."""
+    if not user_id or not callable(getattr(store, "visible_ideas", None)):
+        return set()
+    return {
+        (
+            _norm(str(idea.get("text") or "")),
+            _due_key(_parse_due(idea.get("due"), stored=True)),
+        )
+        for idea in store.visible_ideas(user_id)
+        if idea.get("status") == "active"
+    }
+
+
+def _private_categories(store: Any, user_id: str | None) -> list[str]:
+    """Resolve categories where a JSON import will stay private to its owner."""
+    if (
+        not user_id
+        or not getattr(store, "privacy_enabled", False)
+        or not callable(getattr(store, "async_import_json", None))
+        or not callable(getattr(store, "get_overview_attributes", None))
+    ):
+        return []
+    overview = store.get_overview_attributes(user_id)
+    shares = overview.get("category_shares")
+    linked = overview.get("linked_lists")
+    if not isinstance(shares, dict) or not isinstance(linked, dict):
+        return []
+    excluded = set(linked)
+    if bring := overview.get("bring"):
+        excluded.add(bring["category"])
+    # Brainstorm's calendar sync can pick up timed imported ideas on startup.
+    calendar = getattr(store, "calendar_sync", None)
+    if calendar is not None and calendar.enabled:
+        if calendar.options.get("calendar_entity"):
+            return []
+        excluded.update(calendar.options.get("calendar_categories") or {})
+    return [
+        cat for cat in overview.get("categories", [])
+        if not shares.get(cat) and cat not in excluded
+    ]
+
+
+def review_items(
+    hass: HomeAssistant, items: list[dict[str, Any]], user_id: str,
+) -> dict[str, Any]:
+    """Build the review for its viewer, replacing any persisted duplicate marks."""
+    store = _store(hass)
+    cats = _private_categories(store, user_id)
+    existing = _active_item_keys(store, user_id)
+    return {
+        "items": [
+            {
+                **item,
+                "category": item["category"] if item.get("category") in cats else "",
+                "duplicate": (
+                    _norm(str(item.get("text") or "")),
+                    _due_key(_parse_due(item.get("due"))),
+                ) in existing,
+            }
+            for item in items
+        ],
+        "categories": cats,
+        "persons": persons(hass),
+    }
 
 
 def _norm(text: str) -> str:
@@ -107,18 +187,29 @@ def _match_category(value: Any, cats: list[str], kind: str) -> tuple[str, bool]:
     return _inbox(cats), False
 
 
-def _parse_due(value: Any) -> str | None:
+def _parse_due(value: Any, *, stored: bool = False) -> str | None:
     raw = str(value or "").strip()
     if not raw or raw.lower() in ("null", "none"):
         return None
     # A date alone stays a date (an all-day entry), not midnight
-    moment = dt_util.parse_datetime(raw) if len(raw) > 10 else None
+    try:
+        moment = dt_util.parse_datetime(raw) if len(raw) > 10 else None
+    except ValueError:
+        return None
     if moment is not None:
+        # Brainstorm's JSON import stores date-only values as naive midnight.
+        if stored and moment.tzinfo is None and moment.time() == time.min:
+            return moment.date().isoformat()
         if moment.tzinfo is None:
             moment = moment.replace(tzinfo=dt_util.get_default_time_zone())
         return moment.isoformat(timespec="minutes")
     day = dt_util.parse_date(raw[:10])
     return day.isoformat() if day else None
+
+
+def _due_key(due: str | None) -> str | datetime | None:
+    """Compare timed entries by instant and all-day entries by calendar date."""
+    return datetime.fromisoformat(due) if due and "T" in due else due
 
 
 def _match_person(value: Any, people: list[dict[str, str]]) -> str | None:
@@ -183,13 +274,15 @@ def parse_items(
         for i in open_ideas
     ]
     out: list[dict[str, Any]] = []
-    seen: set[str] = set()
+    seen: set[tuple[str, str | datetime | None]] = set()
     for raw in _json_list(answer):
         if not isinstance(raw, dict):
             continue
         text = " ".join(str(raw.get("text") or "").split())[:TEXT_MAX]
-        key = _norm(text)
-        if not key or key in seen:
+        normalized = _norm(text)
+        due = _parse_due(raw.get("due"))
+        key = (normalized, _due_key(due))
+        if not normalized or key in seen:
             continue
         seen.add(key)
         kind = str(raw.get("kind") or "").lower()
@@ -200,7 +293,12 @@ def parse_items(
             (
                 cat
                 for old, cat in existing
-                if old and (old == key or (len(key) >= 4 and (key in old or old in key)))
+                if old and (
+                    old == normalized
+                    or (
+                        len(normalized) >= 4 and (normalized in old or old in normalized)
+                    )
+                )
             ),
             None,
         )
@@ -210,7 +308,7 @@ def parse_items(
                 "kind": kind,
                 "category": category,
                 "unsure": not sure,
-                "due": _parse_due(raw.get("due")),
+                "due": due,
                 "assignee": _match_person(raw.get("person"), people),
                 "priority": priority if priority in PRIORITIES else None,
                 "quote": " ".join(str(raw.get("quote") or "").split())[:QUOTE_MAX],
@@ -226,25 +324,55 @@ async def async_add_items(
     hass: HomeAssistant,
     items: list[dict[str, Any]],
     source: str,
-    context: Context | None,
-) -> int:
-    """Create the ticked entries in Brainstorm; returns how many worked."""
-    if not available(hass):
-        raise HomeAssistantError(translation_domain=DOMAIN, translation_key="brainstorm_missing")
-    cats = categories(hass)
+    context: Context,
+) -> tuple[set[int], set[int]]:
+    """Import confirmed items directly, without publishing data on the event bus."""
+    store = _store(hass)
+    if store is None:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="brainstorm_missing"
+        )
+    import_ideas = getattr(store, "async_import_json", None)
+    if not callable(import_ideas):
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="brainstorm_private_import_unavailable",
+        )
+
+    if not store.privacy_enabled:
+        # In shared mode Brainstorm publishes idea text on its overview sensor.
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="brainstorm_privacy_required"
+        )
+
+    # Read the live store while the caller holds the review lock. Brainstorm's
+    # JSON import assigns the authenticated account as owner before it yields.
+    existing = _active_item_keys(store, context.user_id)
+    safe = _private_categories(store, context.user_id)
+    cats = store.categories if safe else []
     people = {p["entity_id"] for p in persons(hass)}
-    added = 0
-    for item in items:
+    pending: dict[int, dict[str, Any]] = {}
+    duplicates: set[int] = set()
+    for index, item in enumerate(items):
         text = " ".join(str(item.get("text") or "").split())[:TEXT_MAX]
         if not text:
             continue
-        data: dict[str, Any] = {"text": text, "source": source[:80], "verbatim": True}
+        due = _parse_due(item.get("due"))
+        key = (_norm(text), _due_key(due))
+        if key in existing:
+            duplicates.add(index)
+            continue
+        existing.add(key)
+        data = {"id": uuid4().hex, "text": text, "source": source[:80]}
         category = str(item.get("category") or "")
-        # Nothing chosen or not a Brainstorm category: the Inbox
-        data["category"] = category if category in cats else _inbox(cats)
+        category = category if category in cats else _inbox(cats)
+        if category not in safe:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="brainstorm_private_category"
+            )
+        data["category"] = category
         if item.get("priority") in PRIORITIES:
             data["priority"] = item["priority"]
-        due = _parse_due(item.get("due"))
         if due:
             data["due"] = due
         if item.get("assignee") in people:
@@ -252,12 +380,17 @@ async def async_add_items(
         quote = " ".join(str(item.get("quote") or "").split())[:QUOTE_MAX]
         if quote:
             data["description"] = f"Aus dem Gespräch: „{quote}“"
+        pending[index] = data
+    if pending:
         try:
-            await hass.services.async_call(
-                BRAINSTORM, "add_idea", data, blocking=True, context=context
+            await import_ideas(
+                {"format": "brainstorm_hub", "ideas": list(pending.values())},
+                context.user_id, set(), False,
             )
-        except (HomeAssistantError, ValueError, vol.Invalid) as err:
-            _LOGGER.warning("Brainstorm did not take %r: %s", text, err)
-            continue
-        added += 1
-    return added
+        except Exception:  # noqa: BLE001 - import errors can contain private text
+            _LOGGER.debug("Could not import confirmed Brainstorm entries")
+    # The import may have committed some items before reporting an error.
+    added = {
+        index for index, idea in pending.items() if store.get_idea(idea["id"])
+    }
+    return added, duplicates

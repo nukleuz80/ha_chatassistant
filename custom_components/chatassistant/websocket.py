@@ -13,6 +13,7 @@ from typing import Any
 
 import voluptuous as vol
 
+from homeassistant.auth.const import GROUP_ID_READ_ONLY
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components import websocket_api
 from homeassistant.components.http.auth import async_sign_path
@@ -279,13 +280,62 @@ async def ws_phone_config(
     connection.send_result(msg["id"], result)
 
 
+_PHONE_TRANSCRIPT_FIELDS = {
+    vol.Required("station_id"): cv.string,
+    vol.Required("number"): vol.All(str, vol.Length(max=40)),
+    vol.Required("direction"): vol.In(["in", "out"]),
+    vol.Required("started"): vol.Any(int, float),
+}
+_ROOM_CONSENT_ID = vol.All(str, vol.Match(r"^[0-9a-f]{32}$"))
+_PHONE_CALL_ID = vol.All(str, vol.Length(min=1, max=128))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/phone/transcript/prepare",
+        **_PHONE_TRANSCRIPT_FIELDS,
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_phone_transcript_prepare(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Resolve the live call ID before opening its consent dialog."""
+    call_id = _get_manager(hass).phone_transcript_call_id(
+        msg["station_id"], msg["number"], msg["direction"], float(msg["started"])
+    )
+    connection.send_result(msg["id"], {"call_id": call_id})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/phone/transcript/consent",
+        vol.Required("station_id"): cv.string,
+        vol.Required("call_id"): _PHONE_CALL_ID,
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_phone_transcript_consent(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Record the informed consent confirmed by the station on the live call."""
+    confirmed = _get_manager(hass).grant_phone_transcript_analysis(
+        msg["station_id"], msg["call_id"],
+    )
+    connection.send_result(msg["id"], {"confirmed": confirmed})
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "chatassistant/phone/transcript/save",
-        vol.Required("station_id"): cv.string,
-        vol.Required("number"): vol.All(str, vol.Length(max=40)),
-        vol.Required("direction"): vol.In(["in", "out"]),
-        vol.Required("started"): vol.Any(int, float),
+        **_PHONE_TRANSCRIPT_FIELDS,
+        vol.Optional("call_id"): _PHONE_CALL_ID,
         vol.Required("lines"): vol.All(
             [
                 vol.Schema(
@@ -316,6 +366,7 @@ async def ws_phone_transcript_save(
             msg["direction"],
             float(msg["started"]),
             msg["lines"],
+            msg.get("call_id"),
         )
     except HomeAssistantError as err:
         connection.send_error(msg["id"], str(err), "Telefonat nicht zugeordnet")
@@ -1309,6 +1360,8 @@ async def ws_chat_message(
         vol.Required("type"): "chatassistant/transcript/save_external",
         vol.Required("station_id"): cv.string,
         vol.Required("partner_name"): vol.All(cv.string, vol.Length(max=200)),
+        # Accept the field from cached cards without granting analysis.
+        vol.Optional("consent_id"): _ROOM_CONSENT_ID,
         vol.Required("lines"): vol.All(
             [
                 vol.Schema(
@@ -1382,6 +1435,9 @@ async def ws_transcript_save_test(
         vol.Required("type"): "chatassistant/transcript_consent",
         vol.Required("station_id"): cv.string,
         vol.Required("action"): vol.In(["request", "accept", "decline", "stop"]),
+        vol.Optional("analysis_notice", default=False): bool,
+        vol.Optional("room_consent_id"): _ROOM_CONSENT_ID,
+        vol.Optional("room_analysis_confirmed", default=False): bool,
     }
 )
 @websocket_api.async_response
@@ -1392,8 +1448,12 @@ async def ws_transcript_consent(
     msg: dict[str, Any],
 ) -> None:
     """Ask the call partners before anything is transcribed, or answer."""
+    if "room_consent_id" in msg:
+        # Cached cards may still report local approval for a room call.
+        connection.send_result(msg["id"], {})
+        return
     delivered = _get_manager(hass).forward_transcript_consent(
-        msg["station_id"], msg["action"]
+        msg["station_id"], msg["action"], msg["analysis_notice"]
     )
     connection.send_result(msg["id"], {"delivered": delivered})
 
@@ -1564,6 +1624,46 @@ async def ws_delete_snapshot(
     connection.send_result(msg["id"], {"success": success})
 
 
+async def _async_transcript_access(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> bool:
+    """Share the account check across saved transcript endpoints."""
+    if await _get_manager(hass).transcript_index.async_can_read(
+        msg["filename"], connection.user.id, connection.user.is_admin
+    ):
+        return True
+    error = HomeAssistantError(
+        translation_domain=DOMAIN, translation_key="transcript_access_denied"
+    )
+    connection.send_error(
+        msg["id"], "unauthorized", await async_error_text(hass, error)
+    )
+    return False
+
+
+async def _async_read_saved_transcript(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> str | None:
+    filename = msg["filename"]
+    if transcript_path(hass, filename) is None:
+        connection.send_error(msg["id"], "invalid_filename", "Invalid file name")
+        return None
+    if not await _async_transcript_access(hass, connection, msg):
+        return None
+    try:
+        text = await hass.async_add_executor_job(read_transcript, hass, filename)
+    except (OSError, UnicodeDecodeError):
+        _LOGGER.warning("Could not read saved transcript")
+        text = None
+    if text is None:
+        connection.send_error(msg["id"], "not_found", "Transcript not found")
+    return text
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "chatassistant/transcript/get",
@@ -1577,19 +1677,9 @@ async def ws_transcript_get(
     msg: dict[str, Any],
 ) -> None:
     """Return the text of a saved call transcript."""
-    filename = msg["filename"]
-    if transcript_path(hass, filename) is None:
-        connection.send_error(msg["id"], "invalid_filename", "Invalid file name")
-        return
-    try:
-        text = await hass.async_add_executor_job(read_transcript, hass, filename)
-    except (OSError, UnicodeDecodeError):
-        _LOGGER.warning("Could not read transcript %s", filename)
-        text = None
-    if text is None:
-        connection.send_error(msg["id"], "not_found", "Transcript not found")
-        return
-    connection.send_result(msg["id"], {"filename": filename, "text": text})
+    text = await _async_read_saved_transcript(hass, connection, msg)
+    if text is not None:
+        connection.send_result(msg["id"], {"filename": msg["filename"], "text": text})
 
 
 @websocket_api.websocket_command(
@@ -1868,7 +1958,7 @@ async def ws_transcript_list(
 ) -> None:
     """List the saved transcripts of conversations this station took part in."""
     items = await _get_manager(hass).transcript_index.async_list(
-        msg["station_id"], connection.user.is_admin
+        msg["station_id"], connection.user.is_admin, connection.user.id
     )
     connection.send_result(msg["id"], {"transcripts": items})
 
@@ -1912,17 +2002,8 @@ async def ws_transcript_process(
     """Let a conversation agent summarise, translate or answer about a transcript."""
     text = msg.get("text")
     if "filename" in msg:
-        filename = msg["filename"]
-        if transcript_path(hass, filename) is None:
-            connection.send_error(msg["id"], "invalid_filename", "Invalid file name")
-            return
-        try:
-            text = await hass.async_add_executor_job(read_transcript, hass, filename)
-        except (OSError, UnicodeDecodeError):
-            _LOGGER.warning("Could not read transcript %s", filename)
-            text = None
+        text = await _async_read_saved_transcript(hass, connection, msg)
         if text is None:
-            connection.send_error(msg["id"], "not_found", "Transcript not found")
             return
     if not text:
         connection.send_error(msg["id"], "no_text", "No transcript given")
@@ -1954,15 +2035,9 @@ async def ws_brainstorm_extract(
     """Suggest Brainstorm entries from a protocol (v2.61.0)."""
     text = msg.get("text")
     if "filename" in msg:
-        if transcript_path(hass, msg["filename"]) is None:
-            connection.send_error(msg["id"], "invalid_filename", "Invalid file name")
+        text = await _async_read_saved_transcript(hass, connection, msg)
+        if text is None:
             return
-        try:
-            text = await hass.async_add_executor_job(
-                read_transcript, hass, msg["filename"]
-            )
-        except (OSError, UnicodeDecodeError):
-            text = None
     if not text:
         connection.send_error(msg["id"], "no_text", "No transcript given")
         return
@@ -1973,7 +2048,98 @@ async def ws_brainstorm_extract(
     except HomeAssistantError as err:
         connection.send_error(msg["id"], "ai_failed", await async_error_text(hass, err))
         return
-    connection.send_result(msg["id"], result)
+    connection.send_result(
+        msg["id"],
+        brainstorm_bridge.review_items(hass, result["items"], connection.user.id),
+    )
+
+
+def _require_brainstorm_write(connection: websocket_api.ActiveConnection) -> None:
+    """Enforce write access for suggestion confirmation and discard."""
+    user = connection.user
+    if not user.is_admin and any(
+        group.id == GROUP_ID_READ_ONLY for group in user.groups
+    ):
+        raise Unauthorized()
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/brainstorm/suggestions",
+        vol.Required("station_id"): cv.string,
+        vol.Required("filename"): cv.string,
+        vol.Optional("discard", default=False): bool,
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_brainstorm_suggestions(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Fetch or discard saved proposals for an accessible transcript."""
+    if msg["discard"]:
+        _require_brainstorm_write(connection)
+    if not await _async_transcript_access(hass, connection, msg):
+        return
+    index = _get_manager(hass).transcript_index
+    async with index.suggestion_review_lock:
+        items = await index.async_suggestions(msg["filename"])
+        if msg["discard"]:
+            if items:
+                await index.async_set_suggestions(msg["filename"], [])
+            connection.send_result(msg["id"], {})
+            return
+    connection.send_result(
+        msg["id"],
+        brainstorm_bridge.review_items(hass, items, connection.user.id),
+    )
+
+
+@_require_station("station_id")
+async def _async_add_stored_brainstorm(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Add confirmed proposals and retain any entries that failed."""
+    if not await _async_transcript_access(hass, connection, msg):
+        return
+    index = _get_manager(hass).transcript_index
+    filename = msg["filename"]
+    async with index.suggestion_review_lock:
+        stored = {
+            item["suggestion_id"]: item
+            for item in await index.async_suggestions(filename)
+        }
+        selected = {item.get("suggestion_id") for item in msg["items"]}
+        if len(selected) != len(msg["items"]) or not selected <= stored.keys():
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="brainstorm_suggestions_unavailable",
+            )
+        proposals = [
+            {
+                **stored[item["suggestion_id"]],
+                **{key: item[key] for key in ("text", "category") if key in item},
+            }
+            for item in msg["items"]
+        ]
+        added, duplicates = await brainstorm_bridge.async_add_items(
+            hass, proposals, msg["source"], connection.context(msg),
+        )
+        handled = {proposals[i]["suggestion_id"] for i in added | duplicates}
+        remaining = (
+            []
+            if handled == selected
+            else [item for key, item in stored.items() if key not in handled]
+        )
+        total = await index.async_set_suggestions(filename, remaining, len(added))
+    connection.send_result(
+        msg["id"],
+        {"added": len(added), "total": total or 0, "duplicates": len(duplicates)},
+    )
 
 
 @websocket_api.websocket_command(
@@ -1989,6 +2155,7 @@ async def ws_brainstorm_extract(
                         vol.Optional("due"): vol.Any(None, str),
                         vol.Optional("assignee"): vol.Any(None, str),
                         vol.Optional("quote"): vol.Any(None, vol.All(str, vol.Length(max=200))),
+                        vol.Optional("suggestion_id"): vol.All(int, vol.Range(min=0)),
                     },
                     extra=vol.REMOVE_EXTRA,
                 )
@@ -1997,6 +2164,7 @@ async def ws_brainstorm_extract(
         ),
         vol.Optional("source", default="ChatAssistant"): vol.All(str, vol.Length(max=80)),
         vol.Optional("filename"): cv.string,
+        vol.Optional("station_id"): cv.string,
     }
 )
 @websocket_api.async_response
@@ -2006,10 +2174,26 @@ async def ws_brainstorm_add(
     msg: dict[str, Any],
 ) -> None:
     """Create the ticked suggestions in Brainstorm (v2.61.0)."""
+    _require_brainstorm_write(connection)
     try:
-        added = await brainstorm_bridge.async_add_items(
-            hass, msg["items"], msg["source"], connection.context(msg)
-        )
+        if "station_id" in msg or any("suggestion_id" in item for item in msg["items"]):
+            if "station_id" not in msg or "filename" not in msg:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="brainstorm_suggestions_unavailable",
+                )
+            await _async_add_stored_brainstorm(hass, connection, msg)
+            return
+        if "filename" in msg and not await _async_transcript_access(
+            hass, connection, msg
+        ):
+            return
+        index = _get_manager(hass).transcript_index
+        async with index.suggestion_review_lock:
+            added_positions, duplicates = await brainstorm_bridge.async_add_items(
+                hass, msg["items"], msg["source"], connection.context(msg)
+            )
+        added = len(added_positions)
     except HomeAssistantError as err:
         connection.send_error(msg["id"], "brainstorm_failed", await async_error_text(hass, err))
         return
@@ -2018,7 +2202,9 @@ async def ws_brainstorm_add(
         total = await _get_manager(hass).transcript_index.async_count_up(
             msg["filename"], "brainstorm", added
         )
-    connection.send_result(msg["id"], {"added": added, "total": total})
+    connection.send_result(
+        msg["id"], {"added": added, "total": total, "duplicates": len(duplicates)}
+    )
 
 
 @websocket_api.websocket_command({vol.Required("type"): "chatassistant/message/targets"})
@@ -2491,6 +2677,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_conference_mute_all,
         ws_transcript_process,
         ws_brainstorm_extract,
+        ws_brainstorm_suggestions,
         ws_brainstorm_add,
         ws_message_targets,
         ws_message_act,
@@ -2508,6 +2695,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_friends_update,
         ws_friends_remove,
         ws_phone_config,
+        ws_phone_transcript_prepare,
+        ws_phone_transcript_consent,
         ws_phone_transcript_save,
         ws_phone_contacts,
         ws_phone_contacts_refresh,

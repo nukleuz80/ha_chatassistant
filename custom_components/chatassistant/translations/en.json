@@ -1,4 +1,8 @@
 {
+  "common": {
+    "brainstorm_push_one": "1 suggestion from the conversation",
+    "brainstorm_push_many": "{count} suggestions from the conversation"
+  },
   "config": {
     "step": {
       "user": {
@@ -290,11 +294,13 @@
         "data": {
           "conversation_agent": "AI assistant",
           "ai_summary_enabled": "Summarise calls automatically",
+          "brainstorm_auto_suggestions": "Find Brainstorm suggestions automatically after saving conversations",
           "ai_prompt": "Instruction for the summary"
         },
         "data_description": {
           "conversation_agent": "Preselected in the transcript dialog and used for summaries. 🌍 Leaves your home: the transcript goes to this assistant. With a cloud service (e.g. Google AI, OpenAI) it ends up there; “Home Assistant” stays local.",
           "ai_summary_enabled": "After a call with a transcript the assistant writes a short summary. Off by default. 🌍 Leaves your home: the whole transcript, if the assistant is a cloud service.",
+          "brainstorm_auto_suggestions": "Room calls are excluded because Home Assistant cannot verify that the other party consents to automatic AI analysis. With consent during the call, sends the title, speakers, timestamps, and conversation or chat text to the selected AI assistant along with Brainstorm categories and names from Home Assistant. For a cloud assistant, the provider receives these details. Push notifications to participants’ selected phones include the suggestion count. Importing suggestions requires Brainstorm privacy mode and a private category without synchronization.",
           "ai_prompt": "What the assistant should do with a call transcript."
         }
       },
@@ -561,6 +567,8 @@
       }
     },
     "error": {
+      "brainstorm_privacy_required": "Enable Brainstorm privacy mode to turn on automatic suggestions.",
+      "brainstorm_required": "Install Brainstorm to enable automatic suggestions.",
       "ai_analysis_agent_required": "Select a supported AI assistant with Home Assistant control and provider tools turned off.",
       "weekly_review_agent_required": "Select a supported AI assistant with Home Assistant control and provider tools turned off.",
       "telegram_invalid_api": "Invalid API ID or API hash.",
@@ -860,6 +868,21 @@
     },
     "weekly_review_save_failed": {
       "message": "The weekly review could not be saved."
+    },
+    "transcript_access_denied": {
+      "message": "This transcript is available to participants and administrators."
+    },
+    "brainstorm_private_import_unavailable": {
+      "message": "Update Brainstorm to import transcript suggestions privately."
+    },
+    "brainstorm_privacy_required": {
+      "message": "Enable privacy mode in Brainstorm to keep imported transcript content private."
+    },
+    "brainstorm_private_category": {
+      "message": "Choose a private Brainstorm category without synchronization for transcript suggestions."
+    },
+    "brainstorm_suggestions_unavailable": {
+      "message": "The saved suggestions are no longer available."
     },
     "brainstorm_missing": {
       "message": "Brainstorm is not installed."

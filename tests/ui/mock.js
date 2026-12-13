@@ -212,8 +212,31 @@ const xploraMessages = [{
   id: 'initial', text: 'Nachricht von der Testuhr', timestamp_ms: Date.now(), outgoing: false,
 }];
 
+const suggestionFilename = 'call_1767225600000_0123456789abcdef.txt';
+const suggestionCommands = [];
+let brainstormSuggestions = [
+  { suggestion_id: 0, text: 'Werkraum aufräumen', kind: 'task', category: 'Inbox', quote: 'Den Werkraum aufräumen.' },
+  { suggestion_id: 1, text: 'Material bestellen', kind: 'shopping', category: 'Inbox', duplicate: true },
+];
+let brainstormCategories = ['Inbox'];
+
 async function callWS(message) {
   switch (message.type) {
+    case 'chatassistant/transcript/list':
+      return { transcripts: params.has('transcript_suggestions') ? [
+        { filename: 'call_1767225601000_fedcba9876543210.txt', title: 'Neueres Testgespräch', lines: 1 },
+        { filename: suggestionFilename, link_id: '0123456789abcdef', title: 'Testgespräch', lines: 2, suggestion_count: brainstormSuggestions.length },
+      ] : [] };
+    case 'chatassistant/transcript/get':
+      return { text: 'Testgespräch\n\nBeispiel: Protokolltext' };
+    case 'chatassistant/brainstorm/suggestions':
+      suggestionCommands.push(message);
+      if (message.discard) brainstormSuggestions = [];
+      return { items: structuredClone(brainstormSuggestions), categories: [...brainstormCategories], persons: [] };
+    case 'chatassistant/brainstorm/add':
+      suggestionCommands.push(message);
+      brainstormSuggestions = [];
+      return { added: message.items.length };
     case 'chatassistant/xplora/threads':
       xploraCalls.push(message);
       return { threads: params.has('xplora') &&
@@ -405,12 +428,14 @@ card.hass = hass;
 host.querySelector('main').append(card);
 
 window.uiMock = {
+  setBrainstormCategories: (categories) => { brainstormCategories = categories; },
   get connected() {
     return subscriptions.has(eventSubscription);
   },
   hasReceivedChat(text) {
     return receivedChatTexts.has(text);
   },
+  suggestionCommands,
   cameraCommands,
   reactionCommands,
   reactionPolls,

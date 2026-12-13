@@ -27,6 +27,11 @@ _LINE_RE = re.compile(r"^\[(\d\d:\d\d:\d\d|--:--:--)\] ([^:]+): (.*)$")
 _HEAD_TIME_RE = re.compile(r" – (\d\d\.\d\d\.\d{4} \d\d:\d\d)$")
 
 
+def transcript_link_id(filename: str) -> str:
+    """Use the random part of the filename as the notification link target."""
+    return filename.removesuffix(".txt").rsplit("_", 1)[-1]
+
+
 def _tidy_title(head: str) -> str:
     """Drop the doubled word older files have ("Hauskonferenz hauskonferenz")."""
     words: list[str] = []
@@ -87,6 +92,7 @@ class TranscriptIndex:
         )
         self._items: list[dict[str, Any]] | None = None
         self._lock = asyncio.Lock()
+        self.suggestion_review_lock = asyncio.Lock()
 
     async def _async_items(self) -> list[dict[str, Any]]:
         async with self._lock:
@@ -126,6 +132,46 @@ class TranscriptIndex:
                 return item[key]
         return 0
 
+    async def async_start_suggestions(self, filename: str) -> bool:
+        """Claim this transcript for a single background analysis."""
+        for item in await self._async_items():
+            if (
+                item.get("filename") == filename and "brainstorm_suggestions" not in item
+            ):
+                item["brainstorm_suggestions"] = []
+                self._store.async_delay_save(self._data, 1)
+                return True
+        return False
+
+    async def async_set_suggestions(
+        self, filename: str, suggestions: list[dict[str, Any]], added: int = 0
+    ) -> int | None:
+        """Update proposals and the accepted count if the transcript still exists."""
+        for item in await self._async_items():
+            if item.get("filename") == filename:
+                item["brainstorm_suggestions"] = suggestions
+                total = int(item.get("brainstorm") or 0) + added
+                if added:
+                    item["brainstorm"] = total
+                self._store.async_delay_save(self._data, 1)
+                return total
+        return None
+
+    async def async_can_read(self, filename: str, user_id: str, admin: bool) -> bool:
+        """Check account membership, including when its device is offline."""
+        return admin or any(
+            item.get("filename") == filename
+            and self._visible(item, None, False, user_id)
+            for item in await self._async_items()
+        )
+
+    async def async_suggestions(self, filename: str) -> list[dict[str, Any]]:
+        """Return the proposals after the caller has checked access."""
+        for item in await self._async_items():
+            if item.get("filename") == filename:
+                return item.get("brainstorm_suggestions", [])
+        return []
+
     async def async_remove(self, filename: str) -> None:
         """Forget a deleted transcript."""
         items = await self._async_items()
@@ -151,12 +197,34 @@ class TranscriptIndex:
             self._store.async_delay_save(self._data, 1)
 
     async def async_list(
-        self, station_id: str | None, everything: bool
+        self, station_id: str | None, everything: bool, user_id: str | None = None
     ) -> list[dict[str, Any]]:
         """Transcripts a station took part in; administrators see all of them."""
         items = await self._async_items()
         return [
-            {key: value for key, value in item.items() if key != "station_ids"}
+            {
+                **{
+                    key: value
+                    for key, value in item.items()
+                    if key not in {"station_ids", "user_ids", "brainstorm_suggestions"}
+                },
+                "suggestion_count": len(item.get("brainstorm_suggestions", [])),
+                "link_id": transcript_link_id(item["filename"]),
+            }
             for item in items
-            if everything or (station_id and station_id in item.get("station_ids", []))
+            if self._visible(item, station_id, everything, user_id)
         ]
+
+    @staticmethod
+    def _visible(
+        item: dict[str, Any],
+        station_id: str | None,
+        everything: bool,
+        user_id: str | None,
+    ) -> bool:
+        if everything:
+            return True
+        if user_id is not None:
+            # Older entries without account IDs cannot prove the device owner.
+            return user_id in item.get("user_ids", [])
+        return station_id in item.get("station_ids", [])

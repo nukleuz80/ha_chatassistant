@@ -79,7 +79,7 @@ after(async () => {
   }
 });
 
-async function openMock(page, theme, viewport, scene, { linkToXplora = false } = {}) {
+async function openMock(page, theme, viewport, scene, { linkToXplora = false, transcriptLink = '' } = {}) {
   page.setDefaultTimeout(5000);
   await page.setViewport(viewport);
   const cdp = await page.createCDPSession();
@@ -131,10 +131,12 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false } =
     xplora: '&xplora', 'xplora-choice': '&xplora&xplora_multiple',
     'xplora-viewer': '&xplora&xplora_viewer',
     'xplora-shared': '&xplora&xplora_viewer&xplora_shared',
+    'transcript-suggestions': '&transcript_suggestions',
   };
-  const tab = linkToXplora ? '&ca_tab=xplora' : '';
+  const tab = linkToXplora ? '&ca_tab=xplora'
+    : transcriptLink ? `&ca_tab=transcripts&ca_transcript=${encodeURIComponent(transcriptLink)}` : '';
   await page.goto(`${origin}/?theme=${theme}${sceneQuery[scene] || ''}${tab}`);
-  if (!linkToXplora) await waitForStart(page);
+  if (!linkToXplora && !transcriptLink) await waitForStart(page);
 }
 
 async function waitForCard(page, selector) {
@@ -1518,6 +1520,181 @@ test('Matrix shows chat photos and retains initials when an image fails', async 
     assert.match(await page.$eval(empty, (el) => el.textContent), /OB/);
     await page.click(messenger(`${chat} .chat-main`));
     await page.waitForSelector(messenger('.chat-head img.chat-avatar-photo'), { visible: true });
+  } finally {
+    await page.close();
+  }
+});
+
+test('Protokoll-Link fokussiert das Gespräch und Vorschläge lassen sich verwerfen', async () => {
+  const page = await browser.newPage();
+  const filename = 'call_1767225600000_0123456789abcdef.txt';
+  try {
+    await openMock(page, 'light', viewports.mobile, 'transcript-suggestions', { transcriptLink: '0123456789abcdef' });
+    await page.waitForSelector(inCard('#tabTranscripts[aria-selected="true"]'));
+    await page.waitForFunction((host, file) => {
+      const active = document.querySelector(host).shadowRoot.activeElement;
+      return active?.matches('button.ca-tx-open') && active.closest('.ca-tx-item').dataset.file === file;
+    }, {}, card, filename);
+    const buttons = await page.$eval(inCard('[data-file="' + filename + '"]'), (row) => ({
+      row: row.getAttribute('role'),
+      open: row.querySelector('button.ca-tx-open')?.getAttribute('aria-label'),
+      nested: row.querySelectorAll(':is(button,[role="button"]) :is(button,[role="button"])').length,
+    }));
+    assert.equal(buttons.row, null);
+    assert.match(buttons.open, /Testgespräch öffnen/);
+    assert.equal(buttons.nested, 0);
+    const badge = inCard('[data-file="' + filename + '"] .ca-tx-suggestions');
+    assert.equal(await page.$eval(badge, (button) => button.textContent), '2 Vorschläge');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(inCard('.ca-dialog-pre'), { visible: true });
+    await page.keyboard.press('Escape');
+    await page.focus(badge);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(inCard('.ca-bs [data-pick="0"]:checked'));
+    await page.waitForSelector(inCard('.ca-bs [data-pick="1"]:not(:checked)'));
+    await page.click(inCard('.ca-bs [data-act="discard"]:enabled'));
+    await page.waitForSelector(inCard('.ca-bs'), { hidden: true });
+    await page.waitForSelector(badge, { hidden: true });
+    const commands = await page.evaluate(() => window.uiMock.suggestionCommands);
+    assert.deepEqual(commands.map(({ type, filename: file, discard }) => [type, file, discard]), [
+      ['chatassistant/brainstorm/suggestions', filename, undefined],
+      ['chatassistant/brainstorm/suggestions', filename, true],
+    ]);
+  } finally {
+    await page.close();
+  }
+});
+
+test('Vorschläge übernehmen legt nur angehakte Einträge an', async () => {
+  const page = await browser.newPage();
+  try {
+    await openMock(page, 'light', viewports.desktop, 'transcript-suggestions');
+    await page.click(inCard('#tabTranscripts'));
+    await page.click(inCard('.ca-tx-suggestions'));
+    await page.waitForSelector(inCard('.ca-bs [data-act="send"]:enabled'));
+    await page.click(inCard('.ca-bs [data-act="send"]:enabled'));
+    await page.waitForSelector(inCard('.ca-bs'), { hidden: true });
+    await page.waitForSelector(inCard('.ca-tx-suggestions'), { hidden: true });
+    const calls = await page.evaluate(() => window.uiMock.suggestionCommands);
+    assert.equal(calls.at(-1).type, 'chatassistant/brainstorm/add');
+    assert.deepEqual(calls.at(-1).items, [
+      { text: 'Werkraum aufräumen', category: 'Inbox', suggestion_id: 0 },
+    ]);
+  } finally {
+    await page.close();
+  }
+});
+
+test('Brainstorm-Vorschläge erklären den Datenschutzmodus vor der Übernahme', async () => {
+  const page = await browser.newPage();
+  try {
+    await openMock(page, 'light', viewports.desktop, 'transcript-suggestions');
+    await page.evaluate(() => window.uiMock.setBrainstormCategories([]));
+    await page.click(inCard('#tabTranscripts'));
+    await page.click(inCard('.ca-tx-suggestions'));
+    const note = await page.waitForSelector(inCard('.ca-bs-note'));
+    assert.match(await note.evaluate((el) => el.textContent), /Datenschutzmodus in Brainstorm/);
+    assert.match(await note.evaluate((el) => el.textContent), /keine geeignete Zielkategorie/);
+    assert.equal(await page.$eval(inCard('.ca-bs [data-act="send"]'), (el) => el.disabled), true);
+    await page.click(inCard('.ca-bs [data-act="close"]'));
+    await page.evaluate(() => window.uiMock.setBrainstormCategories(['Privat']));
+    await page.click(inCard('.ca-tx-suggestions'));
+    const category = await page.waitForSelector(inCard('.ca-bs [data-cat="0"]'));
+    assert.deepEqual(await category.evaluate((el) => [...el.options].map((o) => o.value)), ['', 'Privat']);
+    assert.equal(await page.$eval(inCard('.ca-bs [data-act="send"]'), (el) => el.disabled), true);
+    await category.select('Privat');
+    await page.waitForSelector(inCard('.ca-bs [data-act="send"]:enabled'));
+  } finally {
+    await page.close();
+  }
+});
+
+for (const [language, notice] of [
+  ['de', /Bei Raum-Anrufen sind die automatische KI-Auswertung und die automatische Suche nach Brainstorm-Vorschlägen deaktiviert/],
+  ['en', /Automatic AI analysis and automatic Brainstorm suggestions are disabled for room calls/],
+]) {
+  test(`Raum-Mitschrift erklärt den Ausschluss von automatischer KI-Auswertung auf ${language}`, async () => {
+    const page = await browser.newPage();
+    try {
+      await openMock(page, 'light', viewports.mobile, 'transcript-suggestions');
+      await page.$eval(card, (el, language) => {
+        caSetLang({ language });
+        const stage = document.createElement('div');
+        stage.className = 'stage';
+        el.shadowRoot.append(stage);
+        el._call = { is_room: true, peerName: 'Testgast' };
+        el._renderTxUi = Object.getPrototypeOf(el)._renderTxUi.bind(el);
+        el._broadcastSync = () => false;
+        el._transcription = { prime() {} };
+        el._startTranscription = () => {};
+        window.testConsentCommands = [];
+        el._signaling.sendTranscriptConsent = async (...args) => window.testConsentCommands.push(args);
+        el._roomClient = { sendSignal: (...args) => window.testConsentCommands.push(args) };
+        void el._onTxButton();
+      }, language);
+      const dialog = await page.waitForSelector(inCard('.ca-dialog[role="dialog"]'));
+      assert.match(await dialog.evaluate((el) => el.textContent), notice);
+      await page.click(inCard('.ca-dialog [data-act="cancel"]'));
+      await page.$eval(card, (el) => el._onTranscriptConsent({
+        action: 'request', sender_name: 'Testgast',
+      }));
+      const request = await page.waitForSelector(inCard('#txConsent[role="alertdialog"]'));
+      assert.match(await request.evaluate((el) => el.textContent), notice);
+      assert.deepEqual(await page.evaluate(() => window.testConsentCommands), []);
+      await page.click(inCard('#btnTxYes'));
+      assert.equal(await page.$eval(card, (el) => el._txState), 'on');
+      assert.equal(await page.$(inCard('.ca-dialog[role="dialog"]')), null);
+      const commands = await page.evaluate(() => window.testConsentCommands);
+      assert.equal(commands.length, 1);
+      assert.equal(commands[0][0], 'TX_CONSENT');
+      assert.equal(commands[0][1].action, 'accept');
+    } finally {
+      await page.close();
+    }
+  });
+}
+
+test('Festnetz-Zustimmung bleibt beim Anruf, für den der Dialog geöffnet wurde', async () => {
+  const page = await browser.newPage();
+  try {
+    await openMock(page, 'light', viewports.desktop, 'transcript-suggestions');
+    await page.$eval(card, (el) => {
+      const calls = [];
+      window.testPhoneCommands = calls;
+      const next = { state: 'active', direction: 'in', number: '5550100', started: 1005 };
+      el._phone = { call: { ...next, started: 1000 }, config: { save_transcripts: true } };
+      window.nextPhoneCall = next;
+      el._phoneTranscriber = {
+        prime() {},
+        async info() { return { available: true }; },
+        async start(call) { calls.push({ type: 'start', id: call.transcriptCallId }); },
+      };
+      el._renderPhoneOverlay = () => {};
+      const callWS = el._hass.callWS.bind(el._hass);
+      el._hass.callWS = async (msg) => {
+        if (!msg.type.startsWith('chatassistant/phone/transcript/')) return callWS(msg);
+        calls.push(msg);
+        return msg.type.endsWith('/prepare') ? { call_id: `test-${msg.started}` } : { confirmed: true };
+      };
+      window.testPhoneToggle = el._phoneToggleTranscript();
+    });
+    await page.waitForSelector(inCard('.ca-dialog [data-act="ok"]'));
+    await page.$eval(card, (el) => { el._phone.call = window.nextPhoneCall; });
+    await page.click(inCard('.ca-dialog [data-act="ok"]'));
+    await page.evaluate(() => window.testPhoneToggle);
+    assert.deepEqual(await page.evaluate(() => window.testPhoneCommands.map(({ type }) => type)), [
+      'chatassistant/phone/transcript/prepare',
+    ]);
+
+    await page.$eval(card, (el) => { window.testPhoneToggle = el._phoneToggleTranscript(); });
+    await page.waitForSelector(inCard('.ca-dialog [data-act="ok"]'));
+    await page.click(inCard('.ca-dialog [data-act="ok"]'));
+    await page.evaluate(() => window.testPhoneToggle);
+    const [, prepare, consent, start] = await page.evaluate(() => window.testPhoneCommands);
+    assert.equal(prepare.started, 1005);
+    assert.equal(consent.type, 'chatassistant/phone/transcript/consent');
+    assert.equal(consent.call_id, 'test-1005');
+    assert.deepEqual(start, { type: 'start', id: 'test-1005' });
   } finally {
     await page.close();
   }

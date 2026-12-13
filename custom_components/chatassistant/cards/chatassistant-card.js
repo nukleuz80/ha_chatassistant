@@ -744,6 +744,7 @@ const CA_UI_CSS = `
   .ca-dialog .ca-tx-tools .ca-btn-filled { background: var(--ca-primary-fill, var(--ca-primary)); color: var(--ca-on-accent); border: 0; cursor: pointer; }
   .ca-dialog .ca-tx-tools .ca-btn-filled.danger { background: var(--ca-red); }
   .ca-bs-body { display: flex; flex-direction: column; gap: 12px; max-height: 62vh; overflow: auto; }
+  .ca-dialog.ca-bs .ca-dialog-actions button { min-height: 44px; }
   .ca-bs-wait { display: flex; align-items: center; gap: 8px; }
   .ca-bs-note { margin: 0; font-size: var(--ca-fs-sm); color: var(--ca-subtext, var(--secondary-text-color)); }
   .ca-bs-group { display: flex; flex-direction: column; gap: 6px; }
@@ -1742,6 +1743,7 @@ class SignalingClient {
       type: 'chatassistant/transcript_consent',
       station_id: this._stationId,
       action,
+      analysis_notice: true,
     });
   }
 
@@ -4522,6 +4524,7 @@ class CaPhoneTranscriber {
   async start(call, phone) {
     this.reset();
     const info = await this.info();
+    if (phone?.call !== call) return;
     if (!info || !info.available) {
       const err = new Error('no_ha_stt');
       err.code = info && info.error ? info.error : 'no_ha_stt';
@@ -5493,7 +5496,7 @@ const CA_SHARED_PROPS = [
   '_callStartTime', '_callClockTimer', '_activeCallHistoryId',
   '_currentCallSnapshot', '_currentCallSnapshotUrl',
   '_callHistory', '_callLog', '_callLogLoading', '_callLogTimer', '_missedCalls',
-  '_transcripts', '_transcriptsLoaded', '_txState', '_txAskers', '_txLog',
+  '_transcripts', '_transcriptsLoaded', '_txLoading', '_txReload', '_txState', '_txAskers', '_txLog',
   '_isMuted', '_isVideoDisabled', '_isChatOpen', '_chatUnread', '_moreOpen',
   '_faceFx', '_faceEffect', '_isFaceFxOpen', '_faceFxLoading',
   '_muteWatch', '_callRec', '_videoChecks',
@@ -5797,6 +5800,7 @@ class ChatAssistantRuntime {
         window.addEventListener('beforeunload', () => this.shutdownOnTabClose());
         window.addEventListener('location-changed', () => {
           this.broadcastUi('_refreshXploraLink');
+          this.broadcastUi('_refreshTranscriptLink');
           if (!this.engine) return;
           if (this.state._stations && this.state._stations.length) this.engine._handleCallbackLink();
           this.engine._handleDialLink();
@@ -8125,7 +8129,7 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'transcription':
-        if (this._transcription) {
+        if (this._transcription && this._call?.is_room && this._txState === 'on') {
           this._transcription.addSubtitle(
             this._call ? this._call.peerName : (this._roomName || caT('Kumpel (Raum)')),
             event.text,
@@ -8403,6 +8407,10 @@ class ChatAssistantCard extends HTMLElement {
 
       case 'call_transcript':
         this._attachTranscript(event);
+        this._loadTranscripts();
+        break;
+
+      case 'transcript_suggestions':
         this._loadTranscripts();
         break;
 
@@ -8790,11 +8798,10 @@ class ChatAssistantCard extends HTMLElement {
     if (!lines.length) return;
     this._hass.connection.sendMessagePromise({
       type: 'chatassistant/transcript/save_external',
-      station_id: this._signaling ? this._signaling._stationId : '',
+      station_id: this._signaling?._stationId || '',
       partner_name: partnerName || caT('Kumpel'),
       lines,
-    }).catch((err) => {
-      console.warn('[ChatAssistant] Saving the room transcript failed:', err);
+    }).catch(() => {
       caToast(this.shadowRoot, caT('Das Protokoll des Raum-Anrufs konnte nicht gespeichert werden.'), 'error');
     });
   }
@@ -10000,7 +10007,9 @@ class ChatAssistantCard extends HTMLElement {
 
   async _sendTxConsent(action) {
     if (this._call && this._call.is_room && this._roomClient) {
-      this._roomClient.sendSignal('TX_CONSENT', { action, senderName: this._myLabel || this._stationName });
+      this._roomClient.sendSignal('TX_CONSENT', {
+        action, senderName: this._myLabel || this._stationName,
+      });
       return 1;
     }
     if (!this._signaling) return 0;
@@ -10035,6 +10044,14 @@ class ChatAssistantCard extends HTMLElement {
       this._answerTxRequest(true);
       return;
     }
+    const call = this._call;
+    const confirmed = await caDialog(this.shadowRoot, {
+      title: caT('Gespräch mitschreiben?'),
+      message: call?.is_room ? caT('Die Gegenseite muss dem Mitschreiben zustimmen. {0}', caT('Bei Raum-Anrufen sind die automatische KI-Auswertung und die automatische Suche nach Brainstorm-Vorschlägen deaktiviert, weil Home Assistant die Zustimmung der Gegenseite zur Auswertung nicht prüfen kann.')) : caT('Wenn die automatische Brainstorm-Suche eingeschaltet ist, kann der gewählte KI-Assistent nach dem Speichern das Protokoll auswerten. Titel, Sprecher, Zeitangaben und Gesprächs- oder Chattext können zusammen mit Brainstorm-Kategorien und Namen aus Home Assistant an einen Cloud-Anbieter gesendet werden.'),
+      confirmText: caT('Zustimmen'),
+      cancelText: caT('Ablehnen'),
+    });
+    if (!confirmed || this._call !== call) return;
     this._txState = 'requested';
     this._renderTxUi();
     const delivered = await this._sendTxConsent('request');
@@ -10064,7 +10081,7 @@ class ChatAssistantCard extends HTMLElement {
     if (!this._call) return;
     const who = event.sender_name || caT('Gegenseite');
     switch (event.action) {
-      case 'request':
+      case 'request': {
         if (this._txState === 'on') {
           // Already agreed in this call: just say yes again
           this._sendTxConsent('accept');
@@ -10080,8 +10097,9 @@ class ChatAssistantCard extends HTMLElement {
         this._txState = 'asked';
         this._renderTxUi();
         break;
+      }
       case 'accept':
-        if (this._txState === 'requested' || this._txState === 'asked') {
+        if (this._txState === 'requested' || (this._txState === 'asked' && !this._call.is_room)) {
           this._startOwnTranscription();
         }
         caToast(this.shadowRoot, caT('{0} ist einverstanden – es wird mitgeschrieben.', who), 'success');
@@ -10148,11 +10166,13 @@ class ChatAssistantCard extends HTMLElement {
       prompt.id = 'txConsent';
       prompt.className = 'tx-consent';
       prompt.setAttribute('role', 'alertdialog');
+      prompt.setAttribute('aria-label', caT('Gespräch mitschreiben?'));
+      prompt.setAttribute('aria-describedby', 'txConsentText');
       stage.appendChild(prompt);
     }
     prompt.innerHTML = `
-      <div class="tx-consent-text"><ha-icon class="ca-i" icon="mdi:closed-caption-outline"></ha-icon>
-        <span><b>${this._escape(names)}</b> ${caT('möchte das Gespräch mitschreiben (Untertitel und Gesprächsprotokoll). Deine Stimme wird nur mit deiner Zustimmung transkribiert.')}</span></div>
+      <div class="tx-consent-text" id="txConsentText"><ha-icon class="ca-i" icon="mdi:closed-caption-outline"></ha-icon>
+        <span><b>${this._escape(names)}</b> ${caT('möchte das Gespräch mitschreiben (Untertitel und Gesprächsprotokoll). Deine Stimme wird nur mit deiner Zustimmung transkribiert.')} ${this._call?.is_room ? caT('Bei Raum-Anrufen sind die automatische KI-Auswertung und die automatische Suche nach Brainstorm-Vorschlägen deaktiviert, weil Home Assistant die Zustimmung der Gegenseite zur Auswertung nicht prüfen kann.') : caT('Wenn die automatische Brainstorm-Suche eingeschaltet ist, kann der gewählte KI-Assistent nach dem Speichern das Protokoll auswerten. Titel, Sprecher, Zeitangaben und Gesprächs- oder Chattext können zusammen mit Brainstorm-Kategorien und Namen aus Home Assistant an einen Cloud-Anbieter gesendet werden.')}</span></div>
       <div class="tx-consent-actions">
         <button class="tx-no" id="btnTxNo">${caT('Ablehnen')}</button>
         <button class="tx-yes" id="btnTxYes">${caT('Zustimmen')}</button>
@@ -11883,7 +11903,7 @@ class ChatAssistantCard extends HTMLElement {
    * Protocol → Brainstorm (v2.61.0): the AI suggests tasks, shopping items,
    * appointments and ideas with a category; the ticked ones go over in one go.
    */
-  async _openBrainstormPicker({ filename = null, text = '', agentId = '', title = '' }) {
+  async _openBrainstormPicker({ filename = null, text = '', agentId = '', title = '', stored = false }) {
     const root = this.shadowRoot;
     if (!root || !this._hass) return;
     caUiStyle(root);
@@ -11891,34 +11911,54 @@ class ChatAssistantCard extends HTMLElement {
     back.className = 'ca-dialog-backdrop';
     back.innerHTML = `<div class="ca-dialog ca-tx-dialog ca-bs" role="dialog" aria-modal="true" aria-label="${caT('Nach Brainstorm')}">
       <div class="ca-tx-top"><h3>${caT('💡 Nach Brainstorm')}</h3><button type="button" class="ca-tx-x" data-act="close" aria-label="${caT('Schließen')}"><ha-icon icon="mdi:close"></ha-icon></button></div>
-      <div class="ca-bs-body"><p class="ca-bs-wait"><ha-icon icon="mdi:creation"></ha-icon> ${caT('Der KI-Assistent sucht Aufgaben, Einkäufe, Termine und Ideen …')}</p></div>
+      <div class="ca-bs-body"><p class="ca-bs-wait" role="status"><ha-icon icon="mdi:creation"></ha-icon> ${stored ? caT('Lädt …') : caT('Der KI-Assistent sucht Aufgaben, Einkäufe, Termine und Ideen …')}</p></div>
       <div class="ca-dialog-actions ca-tx-foot">
         <button type="button" class="ca-btn-text" data-act="close">${caT('Abbrechen')}</button>
+        ${stored ? `<button type="button" class="ca-btn-text" data-act="discard" disabled>${caT('Vorschläge verwerfen')}</button>` : ''}
         <button type="button" class="ca-btn-filled" data-act="send" disabled><ha-icon icon="mdi:send"></ha-icon> <span>${caT('Nach Brainstorm')}</span></button>
       </div></div>`;
     const body = back.querySelector('.ca-bs-body');
     const sendBtn = back.querySelector('[data-act="send"]');
-    const close = () => back.remove();
+    const discardBtn = back.querySelector('[data-act="discard"]');
+    const source = { type: 'chatassistant/brainstorm/suggestions', filename, station_id: this._stationId };
+    const previousFocus = root.activeElement;
+    const close = () => { back.remove(); previousFocus?.focus(); };
     back.addEventListener('click', (ev) => {
       if (ev.target === back || ev.target.closest('[data-act="close"]')) close();
     });
-    back.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') close(); });
+    back.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape') {
+        ev.stopPropagation();
+        close();
+      }
+      if (ev.key === 'Tab') {
+        const controls = [...back.querySelectorAll('button:not(:disabled), input, select')];
+        const boundary = ev.shiftKey ? controls[0] : controls.at(-1);
+        if (ev.target === boundary) {
+          ev.preventDefault();
+          (ev.shiftKey ? controls.at(-1) : controls[0]).focus();
+        }
+      }
+    });
     root.appendChild(back);
+    back.querySelector('[data-act="close"]').focus();
     let data;
     try {
-      const msg = { type: 'chatassistant/brainstorm/extract', agent_id: agentId };
-      if (filename) msg.filename = filename;
-      else msg.text = text;
+      const msg = stored ? source : {
+        type: 'chatassistant/brainstorm/extract', agent_id: agentId,
+        ...(filename ? { filename } : { text }),
+      };
       data = await this._hass.callWS(msg);
     } catch (err) {
-      body.innerHTML = `<p>${caT('Der KI-Assistent konnte keine Liste erstellen.')}</p><pre class="ca-dialog-pre">${caEscape((err && err.message) || String(err))}</pre>`;
+      body.innerHTML = `<p>${stored ? caT('Vorschläge konnten nicht geladen werden.') : caT('Der KI-Assistent konnte keine Liste erstellen.')}</p><pre class="ca-dialog-pre">${caEscape((err && err.message) || String(err))}</pre>`;
       return;
     }
     const items = (data && data.items) || [];
     const cats = (data && data.categories) || [];
     const people = new Map(((data && data.persons) || []).map((p) => [p.entity_id, p.name]));
     if (!items.length) {
-      body.innerHTML = `<p>${caT('Im Gespräch wurde nichts gefunden, was man festhalten müsste.')}</p>`;
+      body.innerHTML = `<p>${stored ? caT('Keine gespeicherten Vorschläge vorhanden.') : caT('Im Gespräch wurde nichts gefunden, was man festhalten müsste.')}</p>`;
+      if (stored) this._loadTranscripts();
       return;
     }
     const groups = [
@@ -11935,9 +11975,9 @@ class ChatAssistantCard extends HTMLElement {
       return due.length <= 10 ? day : `${day} ${caFmt({ hour: '2-digit', minute: '2-digit' }).format(d)}`;
     };
     const prio = { low: caT('niedrig'), medium: caT('mittel'), high: caT('hoch'), urgent: caT('dringend') };
-    const catOptions = (sel) => cats.map((c) => `<option value="${caEscape(c)}" ${c === sel ? 'selected' : ''}>${caEscape(c)}</option>`).join('');
-    const unsure = items.filter((it) => it.unsure).length;
-    body.innerHTML = (unsure ? `<p class="ca-bs-note">${unsure === 1 ? caT('Ein Eintrag ist keiner Kategorie sicher zuzuordnen und steht auf Inbox.') : caT('{0} Einträge sind keiner Kategorie sicher zuzuordnen und stehen auf Inbox.', unsure)} ${caT('Bei Bedarf unten umstellen.')}</p>` : '') + groups.map(([kind, icon, label]) => {
+    const catOptions = (sel) => `<option value="" disabled ${cats.includes(sel) ? '' : 'selected'}>${caT('Kategorie wählen')}</option>`
+      + cats.map((c) => `<option value="${caEscape(c)}" ${c === sel ? 'selected' : ''}>${caEscape(c)}</option>`).join('');
+    body.innerHTML = `<p class="ca-bs-note">${caT('Zum Übernehmen muss der Datenschutzmodus in Brainstorm aktiv sein. Wähle eine private Kategorie ohne Synchronisierung.')}${cats.length ? '' : ` ${caT('Zurzeit ist keine geeignete Zielkategorie verfügbar.')}`}</p>` + groups.map(([kind, icon, label]) => {
       const list = items.map((it, i) => [it, i]).filter(([it]) => it.kind === kind);
       if (!list.length) return '';
       return `<section class="ca-bs-group">
@@ -11948,7 +11988,7 @@ class ChatAssistantCard extends HTMLElement {
             it.due ? `📅 ${caEscape(when(it.due))}` : '',
             it.assignee ? `👤 ${caEscape(people.get(it.assignee) || it.assignee)}` : '',
             it.priority ? `⚑ ${prio[it.priority] || it.priority}` : '',
-            it.duplicate ? `<span class="ca-tag">${caT('schon offen in {0}', caEscape(it.duplicate))}</span>` : '',
+            it.duplicate ? `<span class="ca-tag">${caT('Bereits als offener Eintrag vorhanden')}</span>` : '',
           ].filter(Boolean).join(' · ');
           return `<div class="ca-bs-item ${it.duplicate ? 'dup' : ''} ${it.unsure ? 'unsure' : ''}" data-kind="${kind}">
             <input type="checkbox" data-pick="${i}" ${it.duplicate ? '' : 'checked'} aria-label="${caT('Übernehmen')}" />
@@ -11965,9 +12005,12 @@ class ChatAssistantCard extends HTMLElement {
       </section>`;
     }).join('');
     const picked = () => [...body.querySelectorAll('[data-pick]')].filter((c) => c.checked).map((c) => Number(c.dataset.pick));
+    let saving = false;
     const update = () => {
-      const n = picked().length;
-      sendBtn.disabled = !n;
+      const selected = picked();
+      const n = selected.length;
+      sendBtn.disabled = saving || !n || selected.some((i) => !cats.includes(items[i].category));
+      if (discardBtn) discardBtn.disabled = saving;
       sendBtn.querySelector('span').textContent = n ? caT('{0} nach Brainstorm', n) : caT('Nach Brainstorm');
       body.querySelectorAll('[data-all]').forEach((all) => {
         const boxes = [...body.querySelectorAll(`.ca-bs-item[data-kind="${all.dataset.all}"] [data-pick]`)];
@@ -11994,26 +12037,50 @@ class ChatAssistantCard extends HTMLElement {
       if (field) items[Number(field.dataset.text)].text = field.value;
     });
     update();
+    if (discardBtn) discardBtn.onclick = async () => {
+      saving = true;
+      update();
+      try {
+        await this._hass.callWS({ ...source, discard: true });
+        close();
+        this._loadTranscripts();
+      } catch {
+        caToast(root, caT('Vorschläge konnten nicht verworfen werden.'), 'error');
+      } finally {
+        saving = false;
+        update();
+      }
+    };
     sendBtn.onclick = async () => {
       const chosen = picked().map((i) => items[i]).filter((it) => String(it.text || '').trim());
       if (!chosen.length) return;
-      sendBtn.disabled = true;
+      saving = true;
+      update();
       try {
         const res = await this._hass.callWS({
           type: 'chatassistant/brainstorm/add',
-          items: chosen.map(({ text: t, category, priority, due, assignee, quote }) => ({ text: t.trim(), category, priority, due, assignee, quote })),
+          items: chosen.map(({ text: t, category, priority, due, assignee, quote, suggestion_id }) => (
+            stored ? { text: t.trim(), category, suggestion_id }
+              : { text: t.trim(), category, priority, due, assignee, quote }
+          )),
           source: caT('Protokoll: {0}', String(title || caT('Gespräch')).replace(/^(Protokoll|Transcript) – /, '')).slice(0, 80),
           ...(filename ? { filename } : {}),
+          ...(stored ? { station_id: this._stationId } : {}),
         });
         const n = (res && res.added) || 0;
         close();
-        caToast(root, n === chosen.length
+        const duplicates = res?.duplicates || 0;
+        const message = n + duplicates === chosen.length
           ? caT('{0} {1} in Brainstorm angelegt.', n, n === 1 ? caT('Eintrag') : caT('Einträge'))
-          : caT('{0} von {1} in Brainstorm angelegt.', n, chosen.length), n ? 'success' : 'error');
+          : caT('{0} von {1} in Brainstorm angelegt.', n, chosen.length);
+        caToast(root, duplicates ? `${message} ${caT('Bereits vorhandene Einträge übersprungen.')}` : message,
+          n || duplicates ? 'success' : 'error');
         if (filename) this._loadTranscripts();
       } catch (err) {
-        sendBtn.disabled = false;
         caToast(root, caT('Brainstorm: {0}', (err && err.message) || caT('hat nicht geklappt')), 'error');
+      } finally {
+        saving = false;
+        update();
       }
     };
   }
@@ -14301,15 +14368,26 @@ class ChatAssistantCard extends HTMLElement {
             background: var(--ca-surface-1);
             border: 1px solid var(--ca-border);
             border-left: 3px solid var(--ca-primary);
+          }
+          .ca-tx-open {
+            flex: 1;
+            min-width: 0;
+            min-height: 44px;
+            padding: 0;
+            color: inherit;
+            font: inherit;
+            text-align: start;
+            border: 0;
+            background: none;
             cursor: pointer;
           }
-          .ca-tx-item:hover { background: var(--ca-surface-2); }
-          .ca-tx-item:focus-visible { outline: none; box-shadow: var(--ca-focus); }
+          .ca-tx-open:focus-visible { outline: none; box-shadow: var(--ca-focus); }
+          .ca-tx-suggestions { margin: 6px 0 0 30px; min-height: 44px; }
           .ca-tx-head { display: flex; align-items: center; gap: 10px; }
           .ca-tx-icon { color: var(--ca-primary-text, var(--ca-primary)); display: inline-flex; }
           .ca-tx-titles { flex: 1; min-width: 0; }
-          .ca-tx-title { font-weight: 600; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-          .ca-tx-meta { font-size: 0.72rem; color: var(--ca-subtext); margin-top: 1px; }
+          .ca-tx-title { display: block; font-weight: 600; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+          .ca-tx-meta { display: block; font-size: 0.72rem; color: var(--ca-subtext); margin-top: 1px; }
           .ca-tx-preview {
             margin: 6px 4px 0 30px;
             font-size: 0.78rem;
@@ -14643,7 +14721,8 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   async _phoneToggleTranscript() {
-    if (!this._phone || !this._phone.call || this._phone.call.state !== 'active') return;
+    const call = this._phone?.call;
+    if (call?.state !== 'active') return;
     const transcriber = this._phoneTranscriber;
     if (!transcriber) return;
     if (!this._phone.config || !this._phone.config.save_transcripts) {
@@ -14662,6 +14741,7 @@ class ChatAssistantCard extends HTMLElement {
     }
     transcriber.prime();
     const info = await transcriber.info();
+    if (this._phone?.call !== call || call.state !== 'active') return;
     if (info && info.call_mode === 'off') {
       caToast(this.shadowRoot, caT('Anruf-Transkription ist in ChatAssistant deaktiviert. Aktivieren unter Einstellungen → Transkription.'), 'info', 7000);
       return;
@@ -14670,16 +14750,35 @@ class ChatAssistantCard extends HTMLElement {
       caToast(this.shadowRoot, caT('Für die Festnetz-Mitschrift ist eine Home-Assistant-STT-Engine erforderlich. Bitte zuerst in Assist/Spracherkennung einrichten.'), 'error', 7000);
       return;
     }
+    const stationId = this._stationId;
+    const binding = await this._hass.callWS({
+      type: 'chatassistant/phone/transcript/prepare',
+      station_id: stationId,
+      number: call.number || '',
+      direction: call.direction,
+      started: call.started,
+    }).catch(() => null);
+    if (this._phone?.call !== call || call.state !== 'active' || this._stationId !== stationId) return;
     const notice = await caDialog(this.shadowRoot, {
       title: caT('Telefonat als Text mitschreiben?'),
       message: caT('Bitte die Zustimmung der Gegenseite vorher einholen. Es wird nur Text gespeichert; das Audio selbst wird nicht gespeichert. Die Home-Assistant-Spracherkennung „{0}“ verarbeitet beide Gesprächsspuren; bei einer Cloud-Engine kann Audio an diesen Anbieter gehen. Der Hinweis ersetzt keine Rechtsberatung.', info.engine_name || info.engine || 'HA STT'),
-      pre: caT('Vorschlag für die Ansage: „Ich möchte dieses Telefonat als Text protokollieren lassen. Bist du damit einverstanden?“'),
+      pre: caT('Vorschlag für die Ansage: „Ich möchte dieses Telefonat als Text protokollieren lassen. Wenn eine automatische KI-Auswertung aktiv ist, kann der Text mit dem Gesprächstitel und der Telefonnummer an einen Cloud-KI-Anbieter gehen. Bist du damit einverstanden?“'),
       confirmText: caT('Zustimmung vorhanden – Mitschreiben'),
       cancelText: caT('Nicht mitschreiben'),
     });
-    if (!notice || !this._phone || !this._phone.call || this._phone.call.state !== 'active') return;
+    if (!notice || this._phone?.call !== call || call.state !== 'active' || this._stationId !== stationId) return;
+    if (binding?.call_id) {
+      call.transcriptCallId = binding.call_id;
+      await this._hass.callWS({
+        type: 'chatassistant/phone/transcript/consent',
+        station_id: stationId,
+        call_id: binding.call_id,
+      }).catch(() => {});
+    }
+    if (this._phone?.call !== call || call.state !== 'active' || this._stationId !== stationId) return;
     try {
-      await transcriber.start(this._phone.call, this._phone);
+      await transcriber.start(call, this._phone);
+      if (this._phone?.call !== call || call.state !== 'active') return;
       caToast(this.shadowRoot, caT('Text-Mitschrift aktiv ({0}). Bitte die Mitschrift nach dem Gespräch im Protokolle-Tab prüfen.', info.engine_name || info.engine || 'Home Assistant'), 'success', 6000);
     } catch (err) {
       caToast(this.shadowRoot, caT('Mitschrift konnte nicht starten ({0}).', err && err.code ? err.code : caT('STT-Fehler')), 'error', 6500);
@@ -14696,6 +14795,7 @@ class ChatAssistantCard extends HTMLElement {
         number: call.number || '',
         direction: call.direction,
         started: call.started,
+        ...(call.transcriptCallId ? { call_id: call.transcriptCallId } : {}),
         lines: entries,
       });
       if (result && result.saved) {
@@ -16497,14 +16597,17 @@ class ChatAssistantCard extends HTMLElement {
   _txItemHtml(item, compact = false) {
     const meta = [this._txWhen(item), this._txDuration(item), `${item.lines || 0} ${item.lines === 1 ? caT('Zeile') : caT('Zeilen')}`].filter(Boolean).join(' · ');
     const preview = (item.preview || []).slice(0, compact ? 2 : 3);
+    const count = Number(item.suggestion_count) || 0;
     return `
-      <div class="ca-tx-item" data-file="${this._escape(item.filename)}" role="button" tabindex="0" aria-label="${caT('Protokoll {0} öffnen', this._escape(this._txTitle(item)))}">
+      <div class="ca-tx-item" data-file="${this._escape(item.filename)}" data-link-id="${this._escape(item.link_id || '')}">
         <div class="ca-tx-head">
+          <button type="button" class="ca-tx-head ca-tx-open" aria-label="${caT('Protokoll {0} öffnen', this._escape(this._txTitle(item)))}">
           <span class="ca-tx-icon"><ha-icon icon="${item.conference ? 'mdi:account-group' : 'mdi:text-box-outline'}"></ha-icon></span>
-          <div class="ca-tx-titles">
-            <div class="ca-tx-title">${this._escape(this._txTitle(item))}</div>
-            <div class="ca-tx-meta">${item.partial ? `<span class="ca-tag">${caT('Teil')}</span> ` : ''}${item.test ? '<span class="ca-tag">Test</span> ' : ''}${item.brainstorm ? `<span class="ca-tag" title="${caT('In Brainstorm übernommen')}">💡 ${Number(item.brainstorm)}</span> ` : ''}${this._escape(meta)}</div>
-          </div>
+          <span class="ca-tx-titles">
+            <span class="ca-tx-title">${this._escape(this._txTitle(item))}</span>
+            <span class="ca-tx-meta">${item.partial ? `<span class="ca-tag">${caT('Teil')}</span> ` : ''}${item.test ? '<span class="ca-tag">Test</span> ' : ''}${item.brainstorm ? `<span class="ca-tag" title="${caT('In Brainstorm übernommen')}">💡 ${Number(item.brainstorm)}</span> ` : ''}${this._escape(meta)}</span>
+          </span>
+          </button>
           <button class="ca-icon-btn ghost ca-tx-dl" data-file="${this._escape(item.filename)}" title="${caT('Herunterladen')}" aria-label="${caT('Protokoll herunterladen')}"><ha-icon icon="mdi:download"></ha-icon></button>
           ${!compact && this._hass && this._hass.user && this._hass.user.is_admin ? `<button class="ca-icon-btn ghost ca-tx-del" data-file="${this._escape(item.filename)}" title="${caT('Löschen')}" aria-label="${caT('Protokoll löschen')}"><ha-icon icon="mdi:delete-outline"></ha-icon></button>` : ''}
         </div>
@@ -16512,6 +16615,7 @@ class ChatAssistantCard extends HTMLElement {
           const i = line.indexOf(': ');
           return i > 0 ? `<div><b>${this._escape(line.slice(0, i))}:</b> ${this._escape(line.slice(i + 2))}</div>` : `<div>${this._escape(line)}</div>`;
         }).join('')}</div>` : ''}
+        ${count ? `<button type="button" class="ca-subtab ca-tx-suggestions">${count === 1 ? caT('1 Vorschlag') : caT('{0} Vorschläge', count)}</button>` : ''}
       </div>`;
   }
 
@@ -17196,7 +17300,11 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   async _loadTranscripts() {
-    if (!this._signaling || this._txLoading) return;
+    if (!this._signaling) return;
+    if (this._txLoading) {
+      this._txReload = true;
+      return;
+    }
     this._txLoading = true;
     try {
       const res = await this._signaling.listTranscripts();
@@ -17211,7 +17319,39 @@ class ChatAssistantCard extends HTMLElement {
       this._txLoading = false;
       this._transcriptsLoaded = true;
     }
+    if (this._txReload) {
+      this._txReload = false;
+      return this._loadTranscripts();
+    }
     if (!this._call) this._queueView();
+  }
+
+  _selectTranscriptLink() {
+    const params = new URLSearchParams(window.location.search);
+    const file = params.get('ca_tab') === 'transcripts' && params.get('ca_transcript');
+    if (!file) {
+      this._openedTranscriptLink = null;
+      this._pendingTranscriptLink = null;
+      return false;
+    }
+    if (this._isPreviewMode() || this._openedTranscriptLink === file) return false;
+    this._openedTranscriptLink = file;
+    this._pendingTranscriptLink = file;
+    if (this._layout === 'tile') this._isTileExpanded = true;
+    this._disposeCameraView();
+    this._cameraPaused = false;
+    this._currentTab = 'transcripts';
+    this._txFilter = '';
+    this._loadTranscripts();
+    return true;
+  }
+
+  _refreshTranscriptLink() {
+    if (this._selectTranscriptLink() && !this._call) this._updateView();
+  }
+
+  _openTranscriptSuggestions(item) {
+    this._openBrainstormPicker({ filename: item.filename, title: this._txTitle(item), stored: true });
   }
 
   async _fetchTranscriptText(filename) {
@@ -17255,7 +17395,7 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
-  _bindHome(container) {
+  _bindHome(container, transcriptFocus) {
     if (this._currentTab === 'stats') this._bindStats(container);
     const go = (tab) => {
       if (this._currentTab !== tab) {
@@ -17302,9 +17442,28 @@ class ChatAssistantCard extends HTMLElement {
     const find = (file) => (this._transcripts || []).find((t) => t.filename === file);
     container.querySelectorAll('.ca-tx-item').forEach((el) => {
       const open = () => this._openTranscriptItem(find(el.dataset.file));
-      el.onclick = open;
-      el.onkeydown = (ev) => { if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === el) { ev.preventDefault(); open(); } };
+      el.querySelector('.ca-tx-open').onclick = open;
+      const suggestions = el.querySelector('.ca-tx-suggestions');
+      if (suggestions) suggestions.onclick = () => {
+        const item = find(el.dataset.file);
+        if (item) this._openTranscriptSuggestions(item);
+      };
     });
+    const linked = this._currentTab === 'transcripts' && !this._txLoading && this._pendingTranscriptLink;
+    const focusFile = linked || transcriptFocus?.closest('.ca-tx-item')?.dataset.file;
+    if (focusFile) {
+      const escaped = CSS.escape(focusFile);
+      const row = container.querySelector(`.ca-tx-item[data-file="${escaped}"], .ca-tx-item[data-link-id="${escaped}"]`);
+      if (row) {
+        if (linked) {
+          this._pendingTranscriptLink = null;
+          row.scrollIntoView({ block: 'nearest' });
+        }
+        const selector = !linked && ['.ca-tx-suggestions', '.ca-tx-dl', '.ca-tx-del']
+          .find((sel) => transcriptFocus?.matches(sel));
+        (selector && row.querySelector(selector) || row.querySelector('.ca-tx-open')).focus({ preventScroll: true });
+      }
+    }
     container.querySelectorAll('.ca-tx-dl').forEach((btn) => {
       btn.onclick = (ev) => { ev.stopPropagation(); const it = find(btn.dataset.file); if (it) this._downloadTranscriptItem(it); };
     });
@@ -17384,6 +17543,8 @@ class ChatAssistantCard extends HTMLElement {
     if (this._broadcastSync('_updateView')) return;
     const container = this.shadowRoot && this.shadowRoot.getElementById('viewContainer');
     if (!container) return;
+    this._selectTranscriptLink();
+    const transcriptFocus = this.shadowRoot.activeElement;
     // The messenger keeps its DOM between renders; remember the focused input
     this._messengerFocus = this._messengerEl && this._messengerEl.isConnected
       ? this._messengerEl.shadowRoot.activeElement
@@ -17698,7 +17859,7 @@ class ChatAssistantCard extends HTMLElement {
       }
       this._messengerFocus = null;
       void this._mountXploraChat();
-      this._bindHome(container);
+      this._bindHome(container, transcriptFocus);
       // Keep the active tab visible in the scrolling tab row, without moving the page
       const activeTab = this.shadowRoot.querySelector('.ca-tab.active');
       const tabRow = activeTab && activeTab.parentElement;
@@ -23109,6 +23270,16 @@ function caEnTexts() {
     'Bisher Mitgeschriebenes ansehen, herunterladen oder vom KI-Assistenten auswerten lassen': 'View, download or let the AI assistant analyse what has been transcribed so far',
     'Mitschrift': 'Transcription',
     'Die Gegenseite': 'The other side',
+    'Gespräch mitschreiben?': 'Transcribe the call?',
+    'Wenn die automatische Brainstorm-Suche eingeschaltet ist, kann der gewählte KI-Assistent nach dem Speichern das Protokoll auswerten. Titel, Sprecher, Zeitangaben und Gesprächs- oder Chattext können zusammen mit Brainstorm-Kategorien und Namen aus Home Assistant an einen Cloud-Anbieter gesendet werden.': 'If automatic Brainstorm suggestions are enabled, the selected AI assistant can analyse the saved transcript. Its title, speakers, timestamps, and conversation or chat text may be sent to a cloud provider along with Brainstorm categories and names from Home Assistant.',
+    'Vorschlag für die Ansage: „Ich möchte dieses Telefonat als Text protokollieren lassen. Wenn eine automatische KI-Auswertung aktiv ist, kann der Text mit dem Gesprächstitel und der Telefonnummer an einen Cloud-KI-Anbieter gehen. Bist du damit einverstanden?“': 'Suggested announcement: “I would like to transcribe this phone call. If automatic AI analysis is enabled, the text, call title and phone number may be sent to a cloud AI provider. Do you agree?”',
+    'Die Gegenseite muss dem Mitschreiben zustimmen. {0}': 'The other party must agree to transcription. {0}',
+    'Bei Raum-Anrufen sind die automatische KI-Auswertung und die automatische Suche nach Brainstorm-Vorschlägen deaktiviert, weil Home Assistant die Zustimmung der Gegenseite zur Auswertung nicht prüfen kann.': 'Automatic AI analysis and automatic Brainstorm suggestions are disabled for room calls because Home Assistant cannot verify that the other party consents to analysis.',
+    'Zum Übernehmen muss der Datenschutzmodus in Brainstorm aktiv sein. Wähle eine private Kategorie ohne Synchronisierung.': 'To import suggestions, enable Brainstorm privacy mode and choose a private category without synchronization.',
+    'Zurzeit ist keine geeignete Zielkategorie verfügbar.': 'There is currently no eligible destination category.',
+    'Kategorie wählen': 'Choose a category',
+    'Bereits als offener Eintrag vorhanden': 'An open entry already exists',
+    'Bereits vorhandene Einträge übersprungen.': 'Existing entries were skipped.',
     'möchte das Gespräch mitschreiben (Untertitel und Gesprächsprotokoll). Deine Stimme wird nur mit deiner Zustimmung transkribiert.': 'would like to transcribe the call (captions and transcript). Your voice is only transcribed with your consent.',
     'Zustimmen': 'Agree',
     'Mikrofon ist stumm – einschalten (M)': 'Microphone is muted – turn on (M)',
@@ -23531,6 +23702,12 @@ function caEnTexts() {
     'Zeilen': 'lines',
     'Protokoll {0} öffnen': 'Open transcript {0}',
     'In Brainstorm übernommen': 'Added to Brainstorm',
+    '1 Vorschlag': '1 suggestion',
+    '{0} Vorschläge': '{0} suggestions',
+    'Vorschläge verwerfen': 'Discard suggestions',
+    'Vorschläge konnten nicht geladen werden.': 'Could not load suggestions.',
+    'Keine gespeicherten Vorschläge vorhanden.': 'No saved suggestions.',
+    'Vorschläge konnten nicht verworfen werden.': 'Could not discard suggestions.',
     'Protokoll herunterladen': 'Download transcript',
     'Protokoll löschen': 'Delete transcript',
     'Letztes Protokoll': 'Latest transcript',

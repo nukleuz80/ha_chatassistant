@@ -30,6 +30,7 @@ from homeassistant.helpers.selector import (
     TimeSelector,
 )
 
+from . import brainstorm_bridge
 from .const import (
     AWAY_BEHAVIOR_RING,
     AWAY_BEHAVIORS,
@@ -1390,16 +1391,27 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
         """AI assistant for summaries and protocol actions (D6b, v2.61.7)."""
         current = {**self.config_entry.data, **self.config_entry.options}
         choices = _transcript_agent_choices(self.hass)
+        brainstorm_available = brainstorm_bridge.available(self.hass)
+        auto_key = brainstorm_bridge.CONF_BRAINSTORM_AUTO
         errors: dict[str, str] = {}
         if user_input is not None:
             agent = user_input.get(CONF_CONVERSATION_AGENT) or ""
-            if (agent or user_input[CONF_AI_SUMMARY_ENABLED]) and agent not in choices:
+            auto = bool(user_input.get(auto_key))
+            if (agent or user_input[CONF_AI_SUMMARY_ENABLED] or auto) and (
+                agent not in choices
+            ):
                 errors[CONF_CONVERSATION_AGENT] = "ai_analysis_agent_required"
+            if auto and not brainstorm_available:
+                errors["base"] = "brainstorm_required"
+            elif auto and not brainstorm_bridge.privacy_enabled(self.hass):
+                errors[auto_key] = "brainstorm_privacy_required"
+            if errors:
                 current = {**current, **user_input}
             else:
                 return self._save(
                     {
                         **user_input,
+                        auto_key: auto,
                         CONF_CONVERSATION_AGENT: agent,
                         CONF_AI_PROMPT: (
                             user_input.get(CONF_AI_PROMPT) or DEFAULT_AI_PROMPT
@@ -1417,6 +1429,11 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                     CONF_AI_SUMMARY_ENABLED,
                     default=current.get(CONF_AI_SUMMARY_ENABLED, False),
                 ): bool,
+                **(
+                    {vol.Required(auto_key, default=current.get(auto_key, False)): bool}
+                    if brainstorm_available and choices
+                    else {}
+                ),
                 vol.Optional(
                     CONF_AI_PROMPT,
                     default=current.get(CONF_AI_PROMPT, DEFAULT_AI_PROMPT),
