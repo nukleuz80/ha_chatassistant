@@ -1170,6 +1170,23 @@ class DiscordModule(MessengerModule):
         cid = str(channel["id"])
         return self._chat_dict(cid, entry)
 
+    async def async_chat_info(self, chat_id: str) -> dict[str, Any]:
+        """Return channel/DM metadata and known participants from Discord."""
+        self._require_connected()
+        channel = self._require_channel(chat_id)
+        info: dict[str, Any] = {
+            "name": channel.name or chat_id,
+            "kind": "direct" if channel.peer_id else "channel",
+            "muted": False,
+            "pinned": False,
+        }
+        if getattr(channel, "topic", None):
+            info["description"] = str(channel.topic)
+        members = await self.async_list_participants(chat_id)
+        if members:
+            info["members"] = members
+        return info
+
     async def async_logout(self) -> None:
         """Forget the bot token here."""
         await async_remove_session(self.hass)

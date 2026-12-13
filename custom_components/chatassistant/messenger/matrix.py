@@ -1797,6 +1797,28 @@ class MatrixModule(MessengerModule):
         await self._add_direct(user_id, room_id)
         return self._chat_dict(room_id, room)
 
+    async def async_chat_info(self, chat_id: str) -> dict[str, Any]:
+        """Return room metadata and known members from Matrix."""
+        self._require_connected()
+        room = self._rooms.get(chat_id)
+        if room is None:
+            raise MessengerError("Unknown Matrix room")
+        chat_dict = self._chat_dict(chat_id, room)
+        info: dict[str, Any] = {
+            "name": str(chat_dict.get("name") or chat_id),
+            "kind": "direct" if room.direct else "group",
+            "muted": False,
+            "pinned": False,
+            "members": [
+                {"id": uid, "name": uname or _localpart(uid)}
+                for uid, uname in room.members.items()
+            ],
+        }
+        topic = getattr(room, "topic", None)
+        if isinstance(topic, str) and topic.strip():
+            info["description"] = topic.strip()
+        return info
+
     async def async_logout(self) -> None:
         """Log this device out on the server."""
         await async_remove_session(self.hass)

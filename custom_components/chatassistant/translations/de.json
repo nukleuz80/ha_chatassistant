@@ -840,6 +840,9 @@
     "not_loaded": {
       "message": "ChatAssistant ist nicht eingerichtet (der Integrationseintrag ist deaktiviert oder nicht geladen)."
     },
+    "messenger_module_unavailable": {
+      "message": "Dieses Messenger-Modul ist nicht aktiviert."
+    },
     "storage_not_ready": {
       "message": "Der lokale ChatAssistant-Speicher konnte noch nicht geladen werden."
     },

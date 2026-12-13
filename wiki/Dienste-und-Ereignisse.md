@@ -248,6 +248,19 @@ Dieses Ereignis hört ChatAssistant ab: Feuert eine Automation oder ein Webhook 
 
 ## Messenger-WebSocket-Befehle
 
+### `chatassistant/messenger/chat_info`
+
+Liefert Metadaten, Stummschaltungs-/Anpinn-Status, Zähler (`media`, `documents`, `links`) und – sofern vom Modul unterstützt – die Mitgliederliste eines Chats (nur Administratoren).
+
+| Feld | Pflicht | Standard | Beschreibung |
+| :--- | :--- | :--- | :--- |
+| `module` | Ja | – | Modul-Schlüssel (`whatsapp`, `telegram`, `signal`, `matrix`, `discord`) |
+| `chat_id` | Ja | – | ID des Chats |
+
+Antwort: `{name, kind, avatar?, description?, members?: [{id, name, admin?}], muted, pinned, counts: {media, documents, links}}`. `kind` ist `direct`, `group` oder `channel`. `members` wird weggelassen, wenn das Modul keine Mitglieder liefert.
+
+## Messenger-WebSocket-Befehle
+
 ### `chatassistant/messenger/search_all`
 
 Durchsucht parallel alle eingeschalteten Messenger-Module sowie das lokale SQLite-Archiv (nur Administratoren). Langsame oder fehlerhafte Module blockieren nicht, sondern erscheinen unter `errors[modul]`. Live- und Archiv-Treffer werden ohne Doppelte zusammengeführt, neueste zuerst.

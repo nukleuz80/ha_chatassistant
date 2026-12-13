@@ -31,6 +31,7 @@ from .messenger.base import (
     REACTION_EMOJIS,
     SEARCH_ALL_KINDS,
     STATUS_CONNECTED,
+    ChatInfoUnsupportedError,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
     MessageForwardNotAllowed,
@@ -1073,6 +1074,113 @@ async def ws_media(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "chatassistant/messenger/chat_info",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_chat_info(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Return chat metadata, mute/pin state, media counts, and optional members."""
+    runtime_data = require_runtime_data(hass)
+    hub = runtime_data.messenger_hub
+    mod_name = msg["module"]
+    chat_id = msg["chat_id"]
+    is_import = str(chat_id).startswith("import_")
+
+    module = hub.modules.get(mod_name)
+    if module is None and not is_import:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_module_unavailable"
+        )
+
+    info: dict[str, Any] = {
+        "name": chat_id,
+        "kind": "direct",
+        "muted": False,
+        "pinned": False,
+    }
+    if module is not None and not is_import:
+        try:
+            mod_info = await asyncio.wait_for(module.async_chat_info(chat_id), 15)
+            info.update(mod_info)
+        except ChatInfoUnsupportedError:
+            try:
+                chats = await asyncio.wait_for(module.async_list_chats(50), 15)
+            except (MessengerError, TimeoutError):
+                chats = []
+            for chat in chats:
+                if str(chat.get("id") or "") == chat_id:
+                    info["name"] = str(chat.get("name") or chat_id)
+                    info["kind"] = str(chat.get("kind") or "direct")
+                    info["muted"] = bool(chat.get("muted"))
+                    info["pinned"] = bool(chat.get("pinned"))
+                    break
+
+    raw_kind = str(info.get("kind") or "direct").lower()
+    if raw_kind in ("user", "bot", "direct"):
+        normalized_kind = "direct"
+    elif raw_kind in ("group", "channel"):
+        normalized_kind = raw_kind
+    else:
+        normalized_kind = "direct"
+
+    uid = connection.user.id if connection.user is not None else None
+    manager = runtime_data.session_manager
+    ca_muted = bool(
+        manager is not None
+        and manager.user_mutes.is_muted(
+            uid, MUTE_KIND_CHATS, f"{mod_name}:{chat_id}"
+        )
+    )
+    muted = bool(info.get("muted")) or ca_muted
+
+    counts = await hub.archive.async_chat_counts(mod_name, chat_id)
+    if module is not None and not is_import and module.status == STATUS_CONNECTED:
+        try:
+            recent = await asyncio.wait_for(
+                module.async_get_messages(chat_id, 100, None), 10
+            )
+        except (MessengerError, HomeAssistantError, TimeoutError):
+            recent = []
+        if recent:
+            live_counts = {"media": 0, "documents": 0, "links": 0}
+            for item in recent:
+                if item.get("deleted"):
+                    continue
+                k = classify_message_kind(item)
+                if k == "media":
+                    live_counts["media"] += 1
+                elif k == "document":
+                    live_counts["documents"] += 1
+                elif k == "link":
+                    live_counts["links"] += 1
+            for k in ("media", "documents", "links"):
+                counts[k] = max(counts[k], live_counts[k])
+
+    result: dict[str, Any] = {
+        "name": str(info.get("name") or chat_id),
+        "kind": normalized_kind,
+        "muted": muted,
+        "pinned": bool(info.get("pinned")),
+        "counts": counts,
+    }
+    for opt in ("avatar", "description"):
+        val = info.get(opt)
+        if isinstance(val, str) and val.strip():
+            result[opt] = val.strip()
+    if "members" in info and isinstance(info["members"], list):
+        result["members"] = info["members"]
+
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "chatassistant/messenger/mark_read",
         vol.Required("module"): str,
         vol.Required("chat_id"): str,
@@ -1462,6 +1570,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_poll_reactions,
         ws_search,
         ws_search_all,
+        ws_chat_info,
         ws_media,
         ws_mark_read,
         ws_qr,
