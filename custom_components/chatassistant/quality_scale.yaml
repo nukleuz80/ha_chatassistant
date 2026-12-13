@@ -1,0 +1,254 @@
+rules:
+  # Bronze
+  action-setup:
+    status: todo
+    comment: >-
+      Hauptsächliche Dienste werden in async_setup() registriert (services.py:129),
+      chatassistant.weekly_review jedoch noch in WeeklyReview.async_start()
+      (weekly_review.py:123) innerhalb von async_setup_entry().
+  appropriate-polling:
+    status: exempt
+    comment: >-
+      ChatAssistant ist eine lokale/Push-Integration (iot_class: local_push,
+      WebSocket/Dispatcher-Ereignisse); periodische Timer betreffen nur
+      Aufbewahrungs-Bereinigung, Präsenz-Timeout und Freunde-Ping.
+  brands:
+    status: todo
+    comment: >-
+      brand/ enthält icon.png, icon@2x.png, logo.png, logo@2x.png, aber auch
+      nicht erlaubte icon.svg und logo.svg (Hassfest-Warnung BRAND_IMAGES).
+  common-modules:
+    status: done
+    comment: >-
+      Klare Aufteilung in domänenspezifische Module (const.py, models.py,
+      session_manager.py, messenger/, services.py, views.py, websocket*.py).
+  config-flow-test-coverage:
+    status: todo
+    comment: >-
+      19 HA-Tests decken viele Pfade ab, aber nicht 100 % von config_flow.py
+      (z. B. alle Abbruch-, Fehler- und Options-Schritte wie remote/turn/carddav).
+  config-flow:
+    status: done
+    comment: >-
+      Vollständiger UI-ConfigFlow (ChatAssistantConfigFlow) und OptionsFlow
+      (ChatAssistantOptionsFlow) inkl. strings.json und Übersetzungen (de/en).
+  dependency-transparency:
+    status: done
+    comment: >-
+      manifest.json deklariert alle PyPI-Abhängigkeiten (fritzconnection, segno,
+      telethon) sowie dependencies und after_dependencies vollständig.
+  docs-actions:
+    status: done
+    comment: >-
+      README.md und README_de.md dokumentieren die Dienste (chatassistant.*)
+      und verweisen auf die Wiki-Seite Services-and-Events.
+  docs-high-level-description:
+    status: done
+    comment: >-
+      README.md und README_de.md beschreiben Architektur, Zielgruppe und
+      Funktionsumfang verständlich im Kopfbereich.
+  docs-installation-instructions:
+    status: done
+    comment: >-
+      README.md und README_de.md enthalten Schritt-für-Schritt-Anleitungen für
+      HACS/Marketplace und manuelle Installation.
+  docs-removal-instructions:
+    status: todo
+    comment: >-
+      README.md und README_de.md enthalten noch keinen eigenen Abschnitt zur
+      vollständigen Entfernung (Integration, Add-ons und Speicherdaten in .storage).
+  entity-event-setup:
+    status: done
+    comment: >-
+      Alle Entitäten in sensor.py, binary_sensor.py, select.py und switch.py
+      registrieren Dispatcher-Listener in async_added_to_hass über self.async_on_remove().
+  entity-unique-id:
+    status: done
+    comment: >-
+      Alle Entitäten setzen eine deterministische _attr_unique_id auf Basis von
+      entry.entry_id.
+  has-entity-name:
+    status: done
+    comment: >-
+      Alle Entity-Klassen in sensor.py, binary_sensor.py, select.py und
+      switch.py setzen _attr_has_entity_name = True mit _attr_translation_key.
+  runtime-data:
+    status: todo
+    comment: >-
+      Derzeit wird noch hass.data[DOMAIN] in 17 Modulen verwendet statt
+      entry.runtime_data mit typisiertem ConfigEntry.
+  test-before-configure:
+    status: todo
+    comment: >-
+      Die Ersteinrichtung in async_step_user ist rein lokal ohne Vorabprüfung,
+      allerdings müssen alle optionalen Konfigurationsschritte (z. B. Telefon,
+      CardDAV, Remote) auf konsistente Verbindungstests im Flow geprüft werden.
+  test-before-setup:
+    status: todo
+    comment: >-
+      async_setup_entry richtet lokale Manager ein; externe Adapter/Messenger
+      starten nachgelagert ohne gezieltes ConfigEntryNotReady bei harten
+      Startfehlern bzw. ohne abgestimmte Fehlerbehandlung.
+  unique-config-entry:
+    status: done
+    comment: >-
+      manifest.json setzt single_config_entry: true und ChatAssistantConfigFlow
+      ruft async_set_unique_id(DOMAIN) + _abort_if_unique_id_configured() auf.
+
+  # Silver
+  action-exceptions:
+    status: todo
+    comment: >-
+      Viele Dienste werfen ServiceValidationError/HomeAssistantError, muss aber
+      systematisch für alle Aktionen (inkl. weekly_review/doorbell) geprüft werden.
+  config-entry-unloading:
+    status: todo
+    comment: >-
+      async_unload_entry räumt Plattformen und Manager ab, nutzt aber noch
+      hass.data[DOMAIN] und muss für alle Hintergrundtasks/Listener verifiziert werden.
+  docs-configuration-parameters:
+    status: todo
+    comment: >-
+      Alle OptionsFlow-Parameter müssen vollständig und aktuell in README/Wiki
+      abgeglichen werden.
+  docs-installation-parameters:
+    status: done
+    comment: >-
+      Ersteinrichtung benötigt nur die Karten-Platzierung; dokumentiert in README.
+  entity-unavailable:
+    status: todo
+    comment: >-
+      Entitäten wie Telefon-/Freunde-Sensoren müssen bei Verbindungsverlust
+      konsistent available = False melden.
+  integration-owner:
+    status: done
+    comment: >-
+      manifest.json definiert codeowners: ["@nukleuz80"].
+  log-when-unavailable:
+    status: todo
+    comment: >-
+      Einmaliges Logging beim Übergang unavailable/reconnected muss für alle
+      externen Adapter (FRITZ!Box, Telegram, Matrix, Signal, WAHA) geprüft werden.
+  parallel-updates:
+    status: exempt
+    comment: >-
+      Plattform-Entitäten lesen lokalen Push-Zustand (Dispatcher), keine
+      parallelen Poll-Updates erforderlich.
+  reauthentication-flow:
+    status: todo
+    comment: >-
+      Kein async_step_reauth für abgelaufene Messenger-/Telefon-Zugangsdaten.
+  test-coverage:
+    status: todo
+    comment: >-
+      Gesamtabdeckung über alle Backend-Module (< 95 %) muss ermittelt und
+      ausgebaut werden.
+
+  # Gold
+  devices:
+    status: done
+    comment: >-
+      Entitäten nutzen DeviceInfo mit (DOMAIN, entry_id) für Hub/Telefon/Freunde.
+  diagnostics:
+    status: done
+    comment: >-
+      diagnostics.py implementiert async_get_config_entry_diagnostics mit
+      Redigierung sensibler Daten.
+  discovery-update-info:
+    status: exempt
+    comment: >-
+      Keine automatische Netzwerk-Discovery (mDNS/SSDP/DHCP) konfiguriert.
+  discovery:
+    status: exempt
+    comment: >-
+      Keine Netzwerk-Discovery implementiert.
+  docs-data-update:
+    status: todo
+    comment: >-
+      Dokumentation zum lokalen Push-Datenfluss und Speicherintervallen fehlt noch.
+  docs-examples:
+    status: todo
+    comment: >-
+      Mehr durchgängige Automationsbeispiele in README/Wiki ergänzen.
+  docs-known-limitations:
+    status: todo
+    comment: >-
+      Bekannte Einschränkungen (z. B. Browser-WebRTC/HTTPS, CGNAT, Add-on-Pflicht)
+      als eigenen Abschnitt bündeln.
+  docs-supported-devices:
+    status: todo
+    comment: >-
+      Unterstützte Geräte/Adapter (FRITZ!Box, Xplora, Eufy/Reolink, Echo)
+      strukturiert auflisten.
+  docs-supported-functions:
+    status: todo
+    comment: >-
+      Funktionsmatrix pro Modul in der Dokumentation vervollständigen.
+  docs-troubleshooting:
+    status: todo
+    comment: >-
+      Fehlerbehebungs-Abschnitt in README/Wiki erweitern.
+  docs-use-cases:
+    status: todo
+    comment: >-
+      Konkrete Anwendungsfälle (Gegensprechanlage, Türklingel, Messenger) bündeln.
+  dynamic-devices:
+    status: done
+    comment: >-
+      Freunde- und Station-Entitäten werden dynamisch über Dispatcher-Signale
+      hinzugefügt.
+  entity-category:
+    status: todo
+    comment: >-
+      Diagnose-/Konfigurations-Entitäten auf EntityCategory.DIAGNOSTIC / CONFIG
+      prüfen.
+  entity-device-class:
+    status: todo
+    comment: >-
+      Alle Sensoren und Binary-Sensoren auf passende SensorDeviceClass /
+      BinarySensorDeviceClass prüfen.
+  entity-disabled-by-default:
+    status: todo
+    comment: >-
+      Sekundäre Statistik-/Diagnose-Entitäten auf entity_registry_enabled_default
+      prüfen.
+  entity-translations:
+    status: done
+    comment: >-
+      Entitäten nutzen _attr_translation_key mit strings.json und translations/.
+  exception-translations:
+    status: todo
+    comment: >-
+      Alle HomeAssistantError / ServiceValidationError auf translation_domain +
+      translation_key prüfen.
+  icon-translations:
+    status: done
+    comment: >-
+      custom_components/chatassistant/icons.json definiert Entity- und Service-Icons.
+  reconfiguration-flow:
+    status: todo
+    comment: >-
+      Kein async_step_reconfigure (Optionen laufen derzeit über OptionsFlow).
+  repair-issues:
+    status: todo
+    comment: >-
+      Noch keine RepairFlows / async_create_issue für kaputte Add-ons/Credentials.
+  stale-devices:
+    status: todo
+    comment: >-
+      Entfernte Freunde/Geräte aus der Device Registry bereinigen.
+
+  # Platinum
+  async-dependency:
+    status: todo
+    comment: >-
+      Abhängigkeiten wie fritzconnection/telethon auf strikte Async-Nutzung
+      ohne Blockierung prüfen.
+  inject-websession:
+    status: todo
+    comment: >-
+      Alle HTTP-Clients konsequent über async_get_clientsession(hass) führen.
+  strict-typing:
+    status: todo
+    comment: >-
+      Vollständige mypy-/pyright-Prüfung ohne Any-Lücken aktivieren.
