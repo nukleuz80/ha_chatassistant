@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hassfest:
+    name: Hassfest
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: home-assistant/actions/hassfest@master
+
+  hacs:
+    name: HACS
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hacs/action@main
+        with:
+          category: integration
+
+  ruff:
+    name: Ruff (geänderte Python-Dateien)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install ruff
+        run: python -m pip install --upgrade pip ruff
+      - name: Run ruff on changed Python files
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="origin/${{ github.base_ref }}"
+          else
+            BASE="HEAD~1"
+          fi
+          FILES=$(git diff --name-only --diff-filter=ACMRTUXB "$BASE"...HEAD -- '*.py' || true)
+          if [ -z "$FILES" ]; then
+            echo "Keine geänderten Python-Dateien."
+            exit 0
+          fi
+          echo "$FILES" | xargs ruff check --config ruff.toml
+
+  node:
+    name: Node (Karte & JS-Tests)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Syntax check cards
+        run: |
+          for f in custom_components/chatassistant/cards/*.js; do
+            node --check "$f"
+          done
+      - name: Run Node tests
+        run: node --test tests/*.js
+
+  ha-tests:
+    name: Home Assistant Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install \
+            pytest-homeassistant-custom-component \
+            home-assistant-frontend \
+            telethon==1.46.0 \
+            segno==1.6.6 \
+            "fritzconnection>=1.13.0"
+      - name: Run HA pytest suite
+        run: |
+          cd tests/ha
+          python -m pytest . -q -p no:cacheprovider --rootdir=.
