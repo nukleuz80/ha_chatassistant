@@ -180,7 +180,8 @@ async def test_link_preview_option_off_and_ws_auth() -> None:
     hass = _fake_hass()
     conn_anon = MagicMock()
     conn_anon.user = None
-    await ws_link_preview.__wrapped__.__wrapped__(
+    handler = getattr(ws_link_preview, "__wrapped__", ws_link_preview)
+    await handler(
         hass, conn_anon, {"id": 1, "type": "chatassistant/messenger/link_preview", "url": "https://example.com"}
     )
     conn_anon.send_error.assert_called_once()
@@ -191,7 +192,7 @@ async def test_link_preview_option_off_and_ws_auth() -> None:
         "custom_components.chatassistant.websocket_messenger.read_options",
         return_value={CONF_LINK_PREVIEW: False},
     ):
-        await ws_link_preview.__wrapped__.__wrapped__(
+        await handler(
             hass, conn_user, {"id": 2, "type": "chatassistant/messenger/link_preview", "url": "https://example.com"}
         )
     res = conn_user.send_result.call_args.args[1]
