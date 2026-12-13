@@ -971,9 +971,10 @@ class WahaWhatsAppModule(MessengerModule):
             if isinstance(overview, list):
                 for row in overview:
                     if isinstance(row, dict) and str(row.get("id") or "") == chat_id:
+                        raw_chat = row.get("_chat") if isinstance(row.get("_chat"), dict) else {}
                         info["name"] = str(row.get("name") or info["name"])
-                        info["pinned"] = bool(row.get("pinned"))
-                        info["muted"] = bool(row.get("isMuted"))
+                        info["pinned"] = bool(raw_chat.get("pinned") or row.get("pinned"))
+                        info["muted"] = bool(raw_chat.get("isMuted") or row.get("isMuted"))
                         pic = row.get("picture") or row.get("avatar")
                         if isinstance(pic, str) and pic:
                             info["avatar"] = pic

@@ -8,6 +8,7 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+from telethon.tl import types as tl_types
 
 from custom_components.chatassistant.const import DOMAIN
 from custom_components.chatassistant.messenger import MessengerHub
@@ -103,7 +104,7 @@ async def test_chat_info_waha_group_members_mute_pin_and_counts(
     """WAHA group returns metadata, admin members, mute from store, pin, and counts."""
     assert await async_setup_component(hass, "websocket_api", {})
     hub = MessengerHub(hass)
-    wa = WahaWhatsAppModule(hass, hub, "http://127.0.0.1:3000", "default", "key")
+    wa = WahaWhatsAppModule(hass, hub, "http://127.0.0.1:3000", "key", "default")
     wa.status = STATUS_CONNECTED
 
     async def fake_request(method: str, path: str, **_kwargs: Any) -> Any:
@@ -154,7 +155,7 @@ async def test_chat_info_waha_group_members_mute_pin_and_counts(
         {"id": 1, "type": "chatassistant/messenger/chat_info", "module": "whatsapp", "chat_id": "120363@g.us"}
     )
     res = await client.receive_json()
-    assert res["success"] is True
+    assert res["success"] is True, res
     info = res["result"]
     assert info["name"] == "Familie Chat"
     assert info["kind"] == "group"
@@ -179,10 +180,16 @@ async def test_chat_info_telegram_direct_and_restricted_channel(
     tg = TelegramUserModule(hass, hub, 1, "hash", "session")
     tg.status = STATUS_CONNECTED
 
-    dm_entity = SimpleNamespace(id=42, first_name="Clara", last_name="", username="clara")
-    ch_entity = SimpleNamespace(
-        id=-100123456, title="News Kanal", broadcast=True, megagroup=False, about="Kanal-Info"
+    dm_entity = tl_types.User(id=42, first_name="Clara", last_name="", username="clara")
+    ch_entity = tl_types.Channel(
+        id=123456,
+        title="News Kanal",
+        photo=tl_types.ChatPhotoEmpty(),
+        date=None,
+        broadcast=True,
+        megagroup=False,
     )
+    ch_entity.about = "Kanal-Info"
 
     async def fake_entity(cid: str) -> Any:
         return dm_entity if cid == "42" else ch_entity
@@ -194,6 +201,7 @@ async def test_chat_info_telegram_direct_and_restricted_channel(
     tg._client = SimpleNamespace(
         get_participants=AsyncMock(side_effect=fake_participants),
         get_messages=AsyncMock(return_value=[]),
+        disconnect=AsyncMock(),
     )
     tg.async_get_messages = AsyncMock(return_value=[])  # type: ignore[method-assign]
     hub.modules["telegram"] = tg
@@ -247,7 +255,7 @@ async def test_chat_info_unsupported_module_omits_members_and_checks_permissions
         {"id": 2, "type": "chatassistant/messenger/chat_info", "module": "signal", "chat_id": "s1"}
     )
     res = await admin.receive_json()
-    assert res["success"] is True
+    assert res["success"] is True, res
     info = res["result"]
     assert info["name"] == "Signal Gruppe"
     assert info["kind"] == "group"
