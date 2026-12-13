@@ -397,16 +397,18 @@ async def test_options_messengers_and_remote(hass: HomeAssistant) -> None:
         mx_rm.assert_awaited_once()
         mx_save.assert_awaited_once()
 
-    with (
-        patch("custom_components.chatassistant.config_flow.async_load_discord_session", AsyncMock(side_effect=[None, None, {"bot_name": "B"}, {"bot_name": "B"}])),
-        patch("custom_components.chatassistant.config_flow.async_remove_discord_session", AsyncMock()) as dc_rm,
-        patch("custom_components.chatassistant.config_flow.async_save_discord_session", AsyncMock()),
-        patch("custom_components.chatassistant.config_flow.async_discord_check", AsyncMock(side_effect=DiscordApiError(403, 0, "no"))),
-    ):
+    with patch("custom_components.chatassistant.config_flow.async_load_discord_session", AsyncMock(return_value=None)):
         dc0 = await _open_step(hass, entry.entry_id, "discord")
         d_miss = await hass.config_entries.options.async_configure(dc0["flow_id"], {c.CONF_MSG_DISCORD_ENABLED: True, "discord_token": ""})
         assert d_miss["errors"] == {"base": "discord_missing_token"}
         hass.config_entries.options.async_abort(d_miss["flow_id"])
+
+    with (
+        patch("custom_components.chatassistant.config_flow.async_load_discord_session", AsyncMock(return_value={"bot_name": "B"})),
+        patch("custom_components.chatassistant.config_flow.async_remove_discord_session", AsyncMock()) as dc_rm,
+        patch("custom_components.chatassistant.config_flow.async_save_discord_session", AsyncMock()),
+        patch("custom_components.chatassistant.config_flow.async_discord_check", AsyncMock(side_effect=DiscordApiError(403, 0, "no"))),
+    ):
         dc = await _open_step(hass, entry.entry_id, "discord")
         d_err = await hass.config_entries.options.async_configure(dc["flow_id"], {c.CONF_MSG_DISCORD_ENABLED: True, "discord_token": "bad"})
         assert d_err["errors"] == {"base": "discord_invalid_token"}
