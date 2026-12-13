@@ -1,0 +1,88 @@
+"""Unit tests for ChatAssistant diagnostics redaction (privacy-first)."""
+from __future__ import annotations
+
+import json
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+from custom_components.chatassistant.const import DOMAIN
+from custom_components.chatassistant.diagnostics import (
+    async_get_config_entry_diagnostics,
+)
+import pytest
+
+SENSITIVE_SAMPLES = [
+    "super-secret-token-xyz",
+    "secret-ami-password-123",
+    "secret-api-hash-999",
+    "+15550009999",
+    "9876543210",
+    "abcdef.ui.nabu.casa",
+    "https://secret.example.org:8123",
+    "Alice SecretName",
+    "Private message content",
+    "Secret call transcript text",
+    "192.168.99.42",
+]
+
+
+@pytest.mark.asyncio
+async def test_diagnostics_redacts_all_sensitive_fields() -> None:
+    """Verify no tokens, secrets, phone numbers, chat IDs, URLs, names, or texts leak."""
+    hass = MagicMock()
+    manager = SimpleNamespace(
+        version="2.71.0",
+        _stations={"st1": SimpleNamespace(name="Alice SecretName")},
+        friends=SimpleNamespace(friends={"f1": SimpleNamespace(name="Alice SecretName")}),
+        _sessions={"s1": SimpleNamespace(transcript="Secret call transcript text")},
+        phone=SimpleNamespace(
+            enabled=True,
+            connected=lambda: True,
+            registered=False,
+            error="Cannot connect to host abcdef.ui.nabu.casa ssl: fail",
+        ),
+    )
+    mod = SimpleNamespace(
+        status="error",
+        capabilities=frozenset({"reactions", "location"}),
+        error="Auth failed for https://secret.example.org:8123 with +15550009999",
+    )
+    hub = SimpleNamespace(modules={"matrix": mod})
+    hass.data = {DOMAIN: {"session_manager": manager, "messenger_hub": hub}}
+
+    entry = SimpleNamespace(
+        title="Alice SecretName",
+        data={
+            "token": "super-secret-token-xyz",
+            "api_hash": "secret-api-hash-999",
+            "external_url": "https://abcdef.ui.nabu.casa",
+        },
+        options={
+            "ami_secret": "secret-ami-password-123",
+            "telegram_chat_id": "9876543210",
+            "whatsapp_recipient": "+15550009999",
+            "waha_url": "http://192.168.99.42:3000",
+            "last_text": "Private message content",
+            "transcript": "Secret call transcript text",
+            "archive_enabled": True,
+        },
+    )
+
+    result = await async_get_config_entry_diagnostics(hass, entry)  # type: ignore[arg-type]
+    serialized = json.dumps(result)
+
+    for sample in SENSITIVE_SAMPLES:
+        assert sample not in serialized, f"Sensitive value leaked: {sample}"
+
+    assert result["version"] == "2.71.0"
+    assert result["counts"] == {
+        "stations": 1,
+        "friends": 1,
+        "active_sessions": 1,
+        "messengers": 1,
+    }
+    assert result["modules"]["messengers"]["matrix"]["status"] == "error"
+    assert result["modules"]["telephony"]["enabled"] is True
+    assert result["entry"]["options"]["archive_enabled"] is True
+    assert result["external_url_provider"] == "nabu_casa"
+    assert result["error_counts"] == {"messenger": 1, "phone": 1}
