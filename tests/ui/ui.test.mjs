@@ -128,6 +128,10 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false, tr
     edits: '&messengers&edits',
     deletions: '&messengers&deletions',
     forwards: '&messengers&forwards',
+    'link-preview': '&messengers&link_previews=success',
+    'link-preview-error': '&messengers&link_previews=error',
+    'link-preview-disabled': '&messengers&link_previews=disabled',
+    'link-preview-queue': '&messengers&link_previews=queue',
     xplora: '&xplora', 'xplora-choice': '&xplora&xplora_multiple',
     'xplora-viewer': '&xplora&xplora_viewer',
     'xplora-shared': '&xplora&xplora_viewer&xplora_shared',
@@ -445,6 +449,94 @@ async function openMessengerChat(t, module, theme = 'light', viewport = viewport
   await page.locator(inMessenger(`.chat[data-module="${module}"]`)).click();
   return page;
 }
+
+for (const [size, theme] of [['desktop', 'light'], ['mobile', 'dark']]) {
+  test(`Messenger-Linkvorschau erscheint beim Scrollen und nutzt den URL-Cache / ${size} / ${theme}`, async (t) => {
+    const page = await openMessengerChat(t, 'telegram', theme, viewports[size], 'link-preview');
+    const incoming = inMessenger('[data-id="incoming"] .link-preview');
+    const outgoing = inMessenger('[data-id="outgoing"].out .link-preview');
+    await page.waitForSelector(incoming, { visible: true });
+    await page.waitForSelector(outgoing, { visible: true });
+    assert.deepEqual(await page.evaluate(() => window.uiMock.linkPreviewCommands), ['https://example.test/first']);
+    const preview = await page.$eval(incoming, (el) => ({
+      href: el.href, target: el.target, rel: el.rel, label: el.getAttribute('aria-label'),
+      title: el.querySelector('strong').textContent,
+      site: el.querySelector('.link-preview-site').textContent,
+      description: el.querySelector('.preview-desc').textContent,
+    }));
+    assert.deepEqual(preview, {
+      href: 'https://example.test/first', target: '_blank', rel: 'noopener noreferrer',
+      label: 'Vorschau <Demo> – Linkvorschau, öffnet in einem neuen Tab',
+      title: 'Vorschau <Demo>', site: 'Beispielseite', description: 'Eine Beschreibung zur Seite.',
+    });
+    const thumbnail = await page.waitForSelector(`${incoming} img`);
+    await page.waitForFunction((img) => img.naturalWidth > 0, {}, thumbnail);
+    assert.match(await thumbnail.evaluate((img) => img.src), /^data:image\/gif;base64,/);
+
+    await page.$eval(inMessenger('.msgs'), (el) => { el.scrollTop = 0; });
+    const older = inMessenger('[data-id="older"] .link-preview');
+    await page.waitForSelector(older, { visible: true });
+    assert.equal(await page.$(`${older} img`), null);
+    assert.deepEqual(await page.evaluate(() => window.uiMock.linkPreviewCommands), [
+      'https://example.test/first', 'https://example.test/older',
+    ]);
+  });
+}
+
+for (const [mode, label] of [['error', 'bei Fehler'], ['disabled', 'bei abgeschalteter Funktion']]) {
+  test(`Messenger-Linkvorschau bleibt ${label} verborgen`, async (t) => {
+    const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, `link-preview-${mode}`);
+    await page.waitForFunction(() => window.uiMock.linkPreviewCommands.length > 0);
+    const input = inMessenger('textarea');
+    await page.locator(input).fill('https://example.test/first');
+    await new Promise((resolve) => setTimeout(resolve, 750));
+    assert.deepEqual(await page.evaluate(() => window.uiMock.linkPreviewCommands), ['https://example.test/first']);
+    assert.equal(await page.$(inMessenger('.link-preview')), null);
+    assert.equal(await page.$(inMessenger('.ca-toasts')), null);
+  });
+}
+
+test('Messenger-Linkvorschau im Entwurf ist entprellt und per Tastatur ausblendbar', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'dark', viewports.mobile, 'link-preview');
+  await page.waitForSelector(inMessenger('.msg .link-preview'), { visible: true });
+  const input = inMessenger('textarea');
+  const preview = inMessenger('.draft-link-preview .link-preview');
+  await page.locator(input).fill('https://example.test/temporary');
+  const draft = 'Siehe http://example.test/draft und https://example.test/second';
+  await page.locator(input).fill(draft);
+  assert.equal(await page.$(preview), null);
+  await page.waitForSelector(preview, { visible: true });
+  assert.equal(await page.$eval(preview, (el) => el.href), 'http://example.test/draft');
+  assert.deepEqual(await page.evaluate(() => window.uiMock.linkPreviewCommands), [
+    'https://example.test/first', 'http://example.test/draft',
+  ]);
+
+  const dismiss = await page.waitForSelector(inMessenger('.dismiss-link-preview'));
+  assert.equal(await dismiss.evaluate((el) => el.getAttribute('aria-label')), 'Linkvorschau ausblenden');
+  await dismiss.focus();
+  await page.keyboard.press('Enter');
+  assert.deepEqual(await page.$eval(input, (el) => [el.value, el.getRootNode().activeElement === el]), [draft, true]);
+  await page.locator(input).fill(`${draft} ergänzt`);
+  await new Promise((resolve) => setTimeout(resolve, 750));
+  assert.equal(await page.$(preview), null);
+
+  await page.$eval(input, (el) => el.select());
+  await page.keyboard.press('Backspace');
+  await page.locator(input).fill('https://example.test/first');
+  await page.waitForSelector(preview, { visible: true });
+  assert.equal(await page.evaluate(() => window.uiMock.linkPreviewCommands.length), 2);
+});
+
+test('Messenger-Linkvorschau begrenzt offene Anfragen auf drei', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, 'link-preview-queue');
+  await page.waitForFunction(() => window.uiMock.linkPreviewCommands.length >= 3);
+  assert.equal(await page.evaluate(() => window.uiMock.linkPreviewCommands.length), 3);
+  await page.evaluate(() => window.uiMock.releaseLinkPreviews());
+  await page.waitForFunction(() => window.uiMock.linkPreviewCommands.length === 5);
+  await page.evaluate(() => window.uiMock.releaseLinkPreviews());
+  await page.waitForSelector(inMessenger('[data-id="queued-4"] .link-preview'), { visible: true });
+  assert.equal(await page.$$eval(inMessenger('.msg .link-preview'), (links) => links.length), 5);
+});
 
 for (const [source, target, mode, size] of [
   ['telegram', 'telegram', 'native', 'desktop'],

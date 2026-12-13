@@ -19042,6 +19042,15 @@ function caMsgLinkify(text) {
   }).join('');
 }
 
+function caMsgFirstHttpUrl(text) {
+  for (const [match] of String(text || '').matchAll(/https?:\/\/[^\s<>"“”„‘’]+/gi)) {
+    const url = match.replace(/[.,;:!?)\]}'"»]+$/, '');
+    try { new URL(url); } catch (err) { continue; }
+    return url;
+  }
+  return '';
+}
+
 function caMsgFormatText(text, links) {
   const value = String(text || '');
   const ranges = (Array.isArray(links) ? links : [])
@@ -19467,6 +19476,12 @@ class ChatAssistantMessenger extends HTMLElement {
     this._lastTyping = null;
     this._filter = '';
     this._mediaUrls = new Map();
+    this._linkPreviewCache = new Map();
+    this._linkPreviewQueue = [];
+    this._linkPreviewActive = 0;
+    this._linkPreviewObserver = null;
+    this._draftLink = null;
+    this._draftLinkDismissed = new Set();
     this._unsub = null;
     this._started = false;
     this._loadingOlder = false;
@@ -19582,6 +19597,10 @@ class ChatAssistantMessenger extends HTMLElement {
     this._lastTyping = null;
     this._stopRec(true);
     this._setAttach(null);
+    this._clearDraftLink();
+    this._linkPreviewObserver?.disconnect();
+    for (const entry of this._linkPreviewQueue.splice(0)) entry.resolve(null);
+    this._linkPreviewCache.clear();
     if (this._resizeObserver) this._resizeObserver.disconnect();
     this._started = false;
   }
@@ -19903,8 +19922,9 @@ class ChatAssistantMessenger extends HTMLElement {
     html += this._msgHtml(msg, this._open.kind === 'group');
     box.insertAdjacentHTML('beforeend', html);
     const el = box.lastElementChild;
-    el.querySelectorAll('img.photo, img.preview-img').forEach((img) => this._loadMedia(img));
+    el.querySelectorAll('img.photo').forEach((img) => this._loadMedia(img));
     if (atBottom || this._stick) box.scrollTop = box.scrollHeight;
+    this._observeMessageLinks(el);
     this._autoTranscribe();
   }
 
@@ -20117,9 +20137,14 @@ class ChatAssistantMessenger extends HTMLElement {
         });
         m.starred = true;
       }
-      const box = this.shadowRoot?.querySelector('.msgs');
+      const box = this._open === chat && this.shadowRoot?.querySelector('.msgs');
       const row = box && Array.from(box.querySelectorAll('.msg[data-id]')).find((x) => x.dataset.id === String(m.id));
-      if (row) row.outerHTML = this._msgHtml(m, chat.kind === 'group');
+      if (row) {
+        this._linkPreviewObserver?.unobserve(row);
+        row.insertAdjacentHTML('beforebegin', this._msgHtml(m, chat.kind === 'group'));
+        this._observeMessageLinks(row.previousElementSibling);
+        row.remove();
+      }
       this._starredList.loaded = false;
       if (this._chatFilter === 'starred') this._loadStarredList(true);
       this._toast(m.starred ? caT('Nachricht markiert.') : caT('Markierung entfernt.'), true);
@@ -20363,6 +20388,8 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   _resetChatState() {
+    const input = this.shadowRoot.querySelector('textarea');
+    if (input) { input.value = ''; this._autoGrow(input); }
     this._stopRec(true);
     this._closeMsgMenu();
     this._reactionUpdates.clear();
@@ -20378,8 +20405,6 @@ class ChatAssistantMessenger extends HTMLElement {
     this._closeSearch();
     this._closeGallery();
     this._setJumped(false);
-    const input = this.shadowRoot.querySelector('textarea');
-    if (input) { input.value = ''; this._autoGrow(input); }
     this._renderComposer();
   }
 
@@ -20467,6 +20492,7 @@ class ChatAssistantMessenger extends HTMLElement {
       const ok = await this._upload(file, { caption: text });
       if (ok && this._open === chat) {
         input.value = '';
+        this._draftLinkDismissed.delete(this._chatKey(chat.module, chat.id));
         this._autoGrow(input);
         this._setAttach(null);
       }
@@ -20481,6 +20507,7 @@ class ChatAssistantMessenger extends HTMLElement {
       const validMentions = (this._pendingMentions || []).filter((m) => m && text.includes(`@${m.name}`));
       if (validMentions.length) req.mentions = validMentions;
       const res = await this._hass.callWS(req);
+      this._draftLinkDismissed.delete(this._chatKey(chat.module, chat.id));
       input.value = '';
       this._saveDraft(chat, '');
       this._pendingMentions = [];
@@ -20608,6 +20635,10 @@ class ChatAssistantMessenger extends HTMLElement {
     const sched = root.querySelector('.schedule');
     if (sched) sched.hidden = readOnly || recording || !!this._attach || !(input.value || '').trim();
     if (sched && sched.hidden && this._schedPop) this._closeSchedPop();
+    const chat = this._open;
+    const showPreview = chat && chat.kind !== 'channel' && !readOnly && !recording
+      && !this._draftLinkDismissed.has(this._chatKey(chat.module, chat.id));
+    this._syncDraftLink(showPreview ? input.value : '');
   }
 
   // ---------- Scheduled messages (v2.24.0) ----------
@@ -20979,6 +21010,7 @@ class ChatAssistantMessenger extends HTMLElement {
     if (text.length > CA_MSG_TEXT_MAX) { this._toast(caT('Die Nachricht ist zu lang: {0} von höchstens {1} Zeichen.', text.length, CA_MSG_TEXT_MAX)); return; }
     try {
       await this._hass.callWS({ type: 'chatassistant/messenger/schedule', module: chat.module, chat_id: String(chat.id), chat_name: chat.name || '', text, due: due.toISOString() });
+      this._draftLinkDismissed.delete(this._chatKey(chat.module, chat.id));
       textarea.value = '';
       this._autoGrow(textarea);
       this._closeSchedPop();
@@ -21584,7 +21616,7 @@ class ChatAssistantMessenger extends HTMLElement {
     }
     img.onerror = () => {
       this._mediaUrls.delete(path);
-      if (avatar || img.classList.contains('preview-img')) { img.remove(); return; }
+      if (avatar) { img.remove(); return; }
       const note = document.createElement('div');
       note.className = 'media';
       note.textContent = caT('📷 Foto nicht verfügbar');
@@ -21751,10 +21783,23 @@ class ChatAssistantMessenger extends HTMLElement {
         .msg a.preview { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 2px; padding: 6px 8px; border-left: 3px solid var(--primary-color);
           border-radius: var(--ca-r-sm); background: rgba(127,127,127,.12); color: inherit; text-decoration: none; overflow: hidden; }
         .msg a.preview:hover { background: rgba(127,127,127,.2); }
-        .preview-img { display: block; width: 100%; max-height: 200px; object-fit: cover; border-radius: var(--ca-r-sm); margin-bottom: 4px; }
-        .preview-site { font-size: var(--ca-fs-xs); font-weight: 600; color: var(--ca-primary-text, var(--primary-color)); }
-        .preview-title { font-size: var(--ca-fs-sm); font-weight: 600; }
         .preview-desc { font-size: var(--ca-fs-xs); color: var(--ca-sub, var(--secondary-text-color)); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+        .link-preview { box-sizing: border-box; display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 6px 0 2px;
+          padding: 6px 8px; border-inline-start: 3px solid var(--primary-color); border-radius: var(--ca-r-sm);
+          background: var(--secondary-background-color); color: var(--primary-text-color); text-decoration: none; }
+        .link-preview:hover { background: var(--card-background-color); }
+        .link-preview:focus-visible, .dismiss-link-preview:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+        .link-preview img { width: 44px; height: 44px; flex: none; object-fit: cover; border-radius: var(--ca-r-sm); }
+        .link-preview-text { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+        .link-preview-title, .link-preview-site { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .link-preview-title { font-size: var(--ca-fs-sm); }
+        .link-preview-site { font-size: var(--ca-fs-xs); color: var(--secondary-text-color); }
+        .link-preview .preview-desc { -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+        .draft-link-preview { display: flex; align-items: center; gap: 8px; padding: 0 10px 8px; background: var(--card-background-color); }
+        .draft-link-preview[hidden] { display: none; }
+        .draft-link-content { flex: 1; min-width: 0; }
+        .draft-link-preview .link-preview { margin: 0; }
+        .draft-link-preview .dismiss-link-preview { width: 44px; height: 44px; flex: none; }
         .composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 10px; border-top: 1px solid var(--divider-color, rgba(127,127,127,.25));
           background: var(--card-background-color, #1c1c1c); }
         textarea:focus { outline: none; border-color: var(--primary-color); }
@@ -22026,6 +22071,10 @@ class ChatAssistantMessenger extends HTMLElement {
             <button type="button" class="icon-btn schedule" title="${caT('Später senden')}" aria-label="${caT('Später senden')}" hidden><ha-icon icon="mdi:clock-outline"></ha-icon></button>
             <button class="send" type="button" aria-label="${caT('Senden')}"><ha-icon icon="mdi:send"></ha-icon></button>
           </form>
+          <div class="draft-link-preview" hidden>
+            <div class="draft-link-content" aria-live="polite"></div>
+            <button type="button" class="icon-btn dismiss-link-preview" aria-label="${caEscape(caT('Linkvorschau ausblenden'))}"><ha-icon icon="mdi:close"></ha-icon></button>
+          </div>
           <div class="gallery" hidden role="dialog" tabindex="-1" aria-label="${caT('Medien, Links und Dokumente')}">
             <div class="g-head">
               <button type="button" class="icon-btn" data-g="close" aria-label="${caT('Zurück zum Chat')}"><ha-icon icon="mdi:arrow-left"></ha-icon></button>
@@ -22192,6 +22241,12 @@ class ChatAssistantMessenger extends HTMLElement {
     const form = root.querySelector('.composer');
     const input = root.querySelector('textarea');
     const fileInput = root.querySelector('.file-input');
+    root.querySelector('.dismiss-link-preview').addEventListener('click', () => {
+      if (!this._open) return;
+      this._draftLinkDismissed.add(this._chatKey(this._open.module, this._open.id));
+      this._clearDraftLink();
+      input.focus();
+    });
     form.addEventListener('submit', (ev) => { ev.preventDefault(); this._send(); });
     root.querySelector('.send').addEventListener('click', () => {
       if (root.querySelector('.send').dataset.mode === 'mic') this._startRec();
@@ -22244,6 +22299,9 @@ class ChatAssistantMessenger extends HTMLElement {
       if (file) { ev.preventDefault(); this._setAttach(file); }
     });
     input.addEventListener('input', () => {
+      if (this._open && !input.value.trim()) {
+        this._draftLinkDismissed.delete(this._chatKey(this._open.module, this._open.id));
+      }
       this._saveDraft(this._open, input.value);
       this._autoGrow(input);
       this._renderComposer();
@@ -22894,6 +22952,7 @@ class ChatAssistantMessenger extends HTMLElement {
           if (!row) continue;
           const focused = row.contains(root.activeElement);
           row.querySelectorAll('audio, video').forEach((el) => el.pause());
+          this._linkPreviewObserver?.unobserve(row);
           row.outerHTML = this._msgHtml(m, open.kind === 'group');
           if (focused) root.querySelector(`.msg[data-id="${CSS.escape(String(m.id))}"]`)?.focus({ preventScroll: true });
         } else if (m.reply && this._isMessageDeleted(m.module, m.chat_id, m.reply.id)) {
@@ -22980,10 +23039,9 @@ class ChatAssistantMessenger extends HTMLElement {
           const body = row.querySelector('.msg-text');
           body.innerHTML = caMsgFormatText(m.text, m.links);
           body.hidden = !m.text;
-          const preview = row.querySelector('.msg-link');
-          preview.innerHTML = this._msgLinkHtml(m);
-          const image = preview.querySelector('img');
-          if (image) this._loadMedia(image);
+          this._linkPreviewObserver?.unobserve(row);
+          row.querySelector('.msg-link').outerHTML = this._msgLinkSlot(m);
+          this._observeMessageLinks(row);
           row.querySelector('.msg-edit-info').innerHTML = this._editedLabel(m);
           if (this._stick && !this._jumped && !this._menuMsg) this._scrollEnd();
         }
@@ -23174,15 +23232,111 @@ class ChatAssistantMessenger extends HTMLElement {
     return `<span class="edited" title="${caEscape(title)}">${caEscape(label)}</span>`;
   }
 
-  _msgLinkHtml(m) {
-    const link = m.link && caMsgSafeUrl(m.link.url) ? m.link : null;
-    return link ? `
-        <a class="preview" href="${caEscape(link.url)}" target="_blank" rel="noopener noreferrer">
-          ${link.image ? `<img class="preview-img" alt="" loading="lazy" data-media="${caEscape(`/api/chatassistant/messenger/media/${m.module}/${m.chat_id}/${m.id}`)}">` : ''}
-          ${link.site ? `<span class="preview-site">${caEscape(link.site)}</span>` : ''}
-          ${link.title ? `<span class="preview-title">${caEscape(link.title)}</span>` : ''}
-          ${link.description ? `<span class="preview-desc">${caEscape(link.description)}</span>` : ''}
-        </a>` : '';
+  _linkPreviewHtml(url, preview) {
+    const title = preview.title || preview.site_name || new URL(url).hostname;
+    // link_preview.py returns a base64-encoded image data URL or null.
+    const image = /^data:image\/[a-z0-9][a-z0-9.+-]*;base64,[A-Za-z0-9+/]+={0,2}$/i.test(preview.image)
+      ? preview.image : '';
+    return `
+      <a class="link-preview" href="${caEscape(url)}" target="_blank" rel="noopener noreferrer"
+        aria-label="${caEscape(caT('{0} – Linkvorschau, öffnet in einem neuen Tab', title))}">
+        ${image ? `<img alt="" src="${caEscape(image)}" loading="lazy">` : ''}
+        <span class="link-preview-text">
+          <strong class="link-preview-title">${caEscape(title)}</strong>
+          ${preview.site_name ? `<span class="link-preview-site">${caEscape(preview.site_name)}</span>` : ''}
+          ${preview.description ? `<span class="preview-desc">${caEscape(preview.description)}</span>` : ''}
+        </span>
+      </a>`;
+  }
+
+  _getLinkPreview(url) {
+    const cached = this._linkPreviewCache.get(url);
+    if (cached) return cached.promise;
+    const entry = { url };
+    entry.promise = new Promise((resolve) => { entry.resolve = resolve; });
+    this._linkPreviewCache.set(url, entry);
+    this._linkPreviewQueue.push(entry);
+    this._pumpLinkPreviews();
+    return entry.promise;
+  }
+
+  _pumpLinkPreviews() {
+    while (this._linkPreviewActive < 3 && this._linkPreviewQueue.length) {
+      this._fetchLinkPreview(this._linkPreviewQueue.shift());
+    }
+  }
+
+  async _fetchLinkPreview(entry) {
+    this._linkPreviewActive += 1;
+    let result = null;
+    try {
+      const preview = await this._hass.callWS({ type: 'chatassistant/messenger/link_preview', url: entry.url });
+      if (preview?.enabled === true) result = preview;
+    } catch (err) {
+      // Cache failed requests too. The message and its text link still work.
+    }
+    entry.result = result;
+    entry.resolve(result);
+    this._linkPreviewActive -= 1;
+    this._pumpLinkPreviews();
+  }
+
+  _msgLinkSlot(m) {
+    const url = m.deleted ? '' : caMsgFirstHttpUrl(m.text);
+    const result = url ? this._linkPreviewCache.get(url)?.result : null;
+    const pending = url && result === undefined;
+    return `<span class="msg-link"${pending ? ` data-url="${caEscape(url)}"` : ''}>${result ? this._linkPreviewHtml(url, result) : ''}</span>`;
+  }
+
+  _observeMessageLinks(scope) {
+    const slots = scope.querySelectorAll('.msg-link[data-url]');
+    if (!slots.length || !('IntersectionObserver' in window)) return;
+    this._linkPreviewObserver ??= new IntersectionObserver((entries, observer) => {
+      for (const { target, isIntersecting } of entries) {
+        if (!isIntersecting || !target.isConnected) continue;
+        observer.unobserve(target);
+        const slot = target.querySelector('.msg-link[data-url]');
+        if (slot) this._showMessageLink(slot);
+      }
+    });
+    for (const slot of slots) this._linkPreviewObserver.observe(slot.parentElement);
+  }
+
+  async _showMessageLink(slot) {
+    const url = slot.dataset.url;
+    const result = await this._getLinkPreview(url);
+    if (!result || !this._started || slot.getRootNode() !== this.shadowRoot) return;
+    slot.innerHTML = this._linkPreviewHtml(url, result);
+    if (this._stick && !this._jumped && !this._menuMsg) this._scrollEnd();
+  }
+
+  _clearDraftLink() {
+    if (!this._draftLink) return;
+    clearTimeout(this._draftLink.timer);
+    this._draftLink = null;
+    this.shadowRoot.querySelector('.draft-link-preview').hidden = true;
+    this.shadowRoot.querySelector('.draft-link-content').replaceChildren();
+  }
+
+  _syncDraftLink(text) {
+    if (this._draftLink?.text === text) return;
+    const url = caMsgFirstHttpUrl(text);
+    const bar = this.shadowRoot.querySelector('.draft-link-preview');
+    if (url && this._draftLink?.url === url && !bar.hidden) {
+      this._draftLink.text = text;
+      return;
+    }
+    this._clearDraftLink();
+    if (!url) return;
+    const draft = { text, url };
+    this._draftLink = draft;
+    draft.timer = setTimeout(async () => {
+      const result = await this._getLinkPreview(url);
+      if (!result || this._draftLink !== draft) return;
+      bar.hidden = false;
+      bar.querySelector('.draft-link-content').innerHTML = this._linkPreviewHtml(url, result);
+      if (this._stick && !this._jumped) this._scrollEnd();
+    }, 600);
   }
 
   _msgLocationHtml(m) {
@@ -23217,7 +23371,7 @@ class ChatAssistantMessenger extends HTMLElement {
           ${media}
           ${this._msgLocationHtml(m)}
           <span class="msg-text"${m.text || m.deleted ? '' : ' hidden'}>${m.deleted ? caEscape(caT('Nachricht gelöscht')) : caMsgFormatMentions(m.text, m.links, m.mentions)}</span>
-          <span class="msg-link">${this._msgLinkHtml(m)}</span>
+          ${this._msgLinkSlot(m)}
           <span class="meta">${m.starred && !m.deleted ? `<span class="msg-star" title="${caT('Markiert')}" aria-label="${caT('Markiert')}">⭐</span>` : ''}<span class="msg-edit-info">${this._editedLabel(m)}</span>${caEscape(caMsgTime(m.ts, false))}${ticks}</span>
           <div class="msg-reactions">${this._reactionBar(m)}</div>
           ${(() => {
@@ -23231,6 +23385,7 @@ class ChatAssistantMessenger extends HTMLElement {
   _renderMessages(scrollToEnd) {
     const box = this.shadowRoot.querySelector('.msgs');
     const composer = this.shadowRoot.querySelector('.composer');
+    this._linkPreviewObserver?.disconnect();
     if (!this._open) {
       box.innerHTML = `<div class="empty">${caT('Wähle links einen Chat aus.')}</div>`;
       composer.style.display = 'none';
@@ -23252,9 +23407,10 @@ class ChatAssistantMessenger extends HTMLElement {
       parts.push(this._msgHtml(m, showSender));
     }
     box.innerHTML = parts.join('') || `<div class="empty">${caT('Noch keine Nachrichten.')}</div>`;
-    box.querySelectorAll('img.photo, img.preview-img').forEach((img) => this._loadMedia(img));
+    box.querySelectorAll('img.photo').forEach((img) => this._loadMedia(img));
     if (scrollToEnd) this._stick = true;
     if (scrollToEnd || atBottom || this._stick) box.scrollTop = box.scrollHeight;
+    this._observeMessageLinks(box);
     this._autoTranscribe();
   }
 
@@ -24058,6 +24214,8 @@ function caEnTexts() {
     'Ohne HTTPS gibt der Browser Mikrofon und Kamera nicht frei.': 'Without HTTPS the browser does not allow microphone and camera access.',
     'Gerät lässt sich nicht öffnen: {0}': 'Device cannot be opened: {0}',
     'Vorschau': 'Preview',
+    '{0} – Linkvorschau, öffnet in einem neuen Tab': '{0} – Link preview, opens in a new tab',
+    'Linkvorschau ausblenden': 'Hide link preview',
     'Eigene': 'Own',
     'Gelöschter Ton (klingelt klassisch)': 'Deleted sound (rings classic)',
     'Probehören': 'Preview',

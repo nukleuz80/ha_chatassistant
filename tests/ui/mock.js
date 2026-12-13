@@ -15,6 +15,7 @@ const activityEnabled = params.has('activity');
 const editsEnabled = params.has('edits');
 const deletionsEnabled = params.has('deletions');
 const forwardsEnabled = params.has('forwards');
+const linkPreviewMode = params.get('link_previews');
 if (reactionsEnabled) {
   messengers.push({ key: 'whatsapp', name: 'WhatsApp', status: 'connected', capabilities: ['reactions'] });
 }
@@ -43,6 +44,19 @@ const editCommands = [];
 const deleteCommands = [];
 const forwardCommands = [];
 const searchQueries = [];
+const linkPreviewCommands = [];
+const linkPreviewPending = [];
+const linkPreviewMessages = [
+  { id: 'older', text: 'Früher https://example.test/older' },
+  ...Array.from({ length: 28 }, (_, i) => ({ id: `plain-${i}`, text: 'Nachricht ohne Link' })),
+  ...(linkPreviewMode === 'queue'
+    ? Array.from({ length: 5 }, (_, i) => ({ id: `queued-${i}`, text: `https://example.test/queued-${i}` }))
+    : [
+      { id: 'incoming', text: 'Siehe (https://example.test/first), auch https://example.test/second',
+        link: { url: 'https://example.test/second', title: 'Vorschau vom Anbieter' } },
+      { id: 'outgoing', text: 'Antwort mit https://example.test/first', out: true },
+    ]),
+];
 const editMessages = [
   { id: 'foreign', text: 'Fremder Text', out: false },
   { id: 'expired', text: 'Alte eigene Nachricht', out: true, edit_allowed: true,
@@ -290,6 +304,9 @@ async function callWS(message) {
         module: 'telegram', id: 'destination', name: 'Ausflugsgruppe', kind: 'group', unread: 0,
       }] : [])] };
     case 'chatassistant/messenger/messages':
+      if (linkPreviewMode) return { messages: linkPreviewMessages.map((item) => ({
+        module: message.module, chat_id: message.chat_id, ts: '2026-01-15T09:30:00Z', ...item,
+      })) };
       if (forwardsEnabled) return { messages: [{
         id: 'incoming-forward', module: message.module, chat_id: message.chat_id,
         text: 'Datum für den Ausflug', ts: '2026-01-15T09:30:00Z', out: false,
@@ -311,6 +328,16 @@ async function callWS(message) {
         ] };
       }
       return { messages: reactionsEnabled ? [{ ...reactionMessage, module: message.module }] : [] };
+    case 'chatassistant/messenger/link_preview':
+      linkPreviewCommands.push(message.url);
+      if (linkPreviewMode === 'queue') await new Promise((resolve) => linkPreviewPending.push(resolve));
+      if (linkPreviewMode === 'error') throw Object.assign(new Error('Mock-Fehler'), { code: 'link_preview_failed' });
+      return {
+        enabled: linkPreviewMode !== 'disabled', url: 'https://example.test/canonical',
+        title: 'Vorschau <Demo>', site_name: 'Beispielseite', description: 'Eine Beschreibung zur Seite.',
+        image: message.url.endsWith('/older') ? 'https://example.test/remote.gif'
+          : 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
+      };
     case 'chatassistant/messenger/search':
       searchQueries.push(message.query);
       return { messages: (deletionsEnabled ? deletionMessages : editMessages)
@@ -458,6 +485,10 @@ window.uiMock = {
   forwardCommands,
   emitDelete,
   searchQueries,
+  linkPreviewCommands,
+  releaseLinkPreviews() {
+    for (const resolve of linkPreviewPending.splice(0)) resolve();
+  },
   emitActivity(event) {
     subscriptions.get('chatassistant/messenger/subscribe')({
       module: 'telegram', chat_id: 'demo-chat', ...event,
