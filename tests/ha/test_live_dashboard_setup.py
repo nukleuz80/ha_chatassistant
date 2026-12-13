@@ -31,7 +31,10 @@ async def _dashboard(hass: HomeAssistant, ws: Any, url: str, config: dict[str, A
 
 async def test_card_placement(hass: HomeAssistant, hass_ws_client: Any) -> None:
     assert await async_setup_component(hass, "http", {})
+    assert await async_setup_component(hass, "frontend", {})
+    assert await async_setup_component(hass, "panel_custom", {})
     assert await async_setup_component(hass, "lovelace", {})
+    assert await async_setup_component(hass, DOMAIN, {})
     ws = await hass_ws_client()
     await _dashboard(hass, ws, "haus-tablet", {"views": [
         {"title": "Start", "cards": [{"type": "markdown", "content": "Hallo"}]},
