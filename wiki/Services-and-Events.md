@@ -248,6 +248,19 @@ ChatAssistant listens for this event: when an automation or webhook fires it, th
 
 ## Messenger WebSocket Commands
 
+### `chatassistant/messenger/chat_info`
+
+Returns metadata, mute/pin state, media/document/link counts, and optional member list for one chat (admin users only).
+
+| Field | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `module` | Yes | – | Module key (`whatsapp`, `telegram`, `signal`, `matrix`, `discord`) |
+| `chat_id` | Yes | – | Chat ID |
+
+Response: `{name, kind, avatar?, description?, members?: [{id, name, admin?}], muted, pinned, counts: {media, documents, links}}`. `kind` is `direct`, `group`, or `channel`. `members` is omitted when the module does not provide it.
+
+## Messenger WebSocket Commands
+
 ### `chatassistant/messenger/search_all`
 
 Searches all enabled messenger modules and the local SQLite archive in parallel (admin users only). Slow or failing modules do not block other results and are reported under `errors[module]`. Live and archive hits are merged without duplicates, newest first.

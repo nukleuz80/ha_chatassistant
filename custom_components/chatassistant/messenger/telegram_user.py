@@ -866,6 +866,48 @@ class TelegramUserModule(MessengerModule):
             if getattr(user, "id", None) and user.id != self._user_id
         ]
 
+    async def async_chat_info(self, chat_id: str) -> dict[str, Any]:
+        """Return chat metadata and members from Telegram."""
+        client = self._require_client()
+        entity = await self._entity(chat_id)
+        raw_kind = _chat_kind(entity)
+        kind = "direct" if raw_kind in ("user", "bot") else raw_kind
+        name = _display_name(entity) or chat_id
+        info: dict[str, Any] = {
+            "name": name,
+            "kind": kind,
+            "muted": False,
+            "pinned": False,
+        }
+        about = getattr(entity, "about", None)
+        if isinstance(about, str) and about.strip():
+            info["description"] = about.strip()
+        if kind == "direct":
+            info["members"] = [{"id": str(getattr(entity, "id", chat_id)), "name": name}]
+        else:
+            try:
+                users = await client.get_participants(entity, limit=100)
+            except Exception:  # noqa: BLE001 - restricted channels omit member list
+                users = None
+            if users is not None:
+                members: list[dict[str, Any]] = []
+                for user in users:
+                    uid = getattr(user, "id", None)
+                    if not uid:
+                        continue
+                    member: dict[str, Any] = {
+                        "id": str(uid),
+                        "name": _display_name(user) or str(uid),
+                    }
+                    participant = getattr(user, "participant", None)
+                    if getattr(participant, "admin_rights", None) or getattr(
+                        user, "is_admin", False
+                    ):
+                        member["admin"] = True
+                    members.append(member)
+                info["members"] = members
+        return info
+
     async def async_send_location(
         self,
         chat_id: str,

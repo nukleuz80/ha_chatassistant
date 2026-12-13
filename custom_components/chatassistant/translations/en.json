@@ -840,6 +840,9 @@
     "not_loaded": {
       "message": "ChatAssistant is not set up (the integration entry is disabled or not loaded)."
     },
+    "messenger_module_unavailable": {
+      "message": "This messenger module is not enabled."
+    },
     "storage_not_ready": {
       "message": "ChatAssistant local storage could not be loaded yet."
     },

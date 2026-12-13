@@ -952,6 +952,79 @@ class WahaWhatsAppModule(MessengerModule):
             result.append({"id": jid, "name": name or jid.split("@")[0]})
         return result
 
+    async def async_chat_info(self, chat_id: str) -> dict[str, Any]:
+        """Return chat metadata and group/direct members from WAHA."""
+        self._require_connected()
+        kind_raw = _chat_kind(chat_id)
+        kind = "group" if kind_raw == "group" else "direct"
+        name = self._names.get(chat_id, chat_id.split("@")[0])
+        info: dict[str, Any] = {
+            "name": name,
+            "kind": kind,
+            "muted": False,
+            "pinned": False,
+        }
+        try:
+            overview = await self._client.request(
+                "GET", f"/api/{self._s}/chats/overview", params={"limit": 50, "offset": 0}
+            )
+            if isinstance(overview, list):
+                for row in overview:
+                    if isinstance(row, dict) and str(row.get("id") or "") == chat_id:
+                        info["name"] = str(row.get("name") or info["name"])
+                        info["pinned"] = bool(row.get("pinned"))
+                        info["muted"] = bool(row.get("isMuted"))
+                        pic = row.get("picture") or row.get("avatar")
+                        if isinstance(pic, str) and pic:
+                            info["avatar"] = pic
+                        break
+        except MessengerError:
+            pass
+
+        if kind == "group":
+            try:
+                group = await self._client.request(
+                    "GET", f"/api/{self._session}/groups/{quote(chat_id, safe='')}"
+                )
+            except MessengerError:
+                group = None
+            if isinstance(group, dict):
+                if group.get("subject") or group.get("name"):
+                    info["name"] = str(group.get("subject") or group.get("name"))
+                desc = group.get("description") or group.get("desc")
+                if isinstance(desc, str) and desc.strip():
+                    info["description"] = desc.strip()
+                pic = group.get("picture") or group.get("avatar")
+                if isinstance(pic, str) and pic:
+                    info["avatar"] = pic
+                raw_parts = group.get("participants")
+                if isinstance(raw_parts, list):
+                    members: list[dict[str, Any]] = []
+                    for row in raw_parts:
+                        if not isinstance(row, dict):
+                            continue
+                        jid = str(row.get("id") or row.get("jid") or "")
+                        if not jid:
+                            continue
+                        pname = str(
+                            row.get("name")
+                            or row.get("pushName")
+                            or self._names.get(_reactor_id(jid), "")
+                            or jid.split("@")[0]
+                        )
+                        member: dict[str, Any] = {"id": jid, "name": pname}
+                        if row.get("isAdmin") or row.get("isSuperAdmin") or row.get("admin"):
+                            member["admin"] = True
+                        members.append(member)
+                    info["members"] = members
+                    return info
+            parts = await self.async_list_participants(chat_id)
+            if parts:
+                info["members"] = parts
+        else:
+            info["members"] = [{"id": chat_id, "name": info["name"]}]
+        return info
+
     async def async_send_location(
         self,
         chat_id: str,

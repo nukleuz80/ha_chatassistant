@@ -674,6 +674,42 @@ class MessageArchive:
         """Return archive counts and DB file size."""
         return await self._hass.async_add_executor_job(self._stats_sync)
 
+    def _chat_counts_sync(self, module: str, chat_id: str) -> dict[str, int]:
+        if not self._path.exists():
+            return {"media": 0, "documents": 0, "links": 0}
+        from .messenger.base import classify_message_kind
+
+        counts = {"media": 0, "documents": 0, "links": 0}
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT media, file_name, text
+                FROM messages
+                WHERE module = ? AND chat_id = ? AND deleted = 0
+                """,
+                (module, str(chat_id)),
+            ).fetchall()
+        for row in rows:
+            msg = {
+                "media": row["media"] or None,
+                "file": {"name": row["file_name"]} if row["file_name"] else None,
+                "text": row["text"] or "",
+            }
+            kind = classify_message_kind(msg)
+            if kind == "media":
+                counts["media"] += 1
+            elif kind == "document":
+                counts["documents"] += 1
+            elif kind == "link":
+                counts["links"] += 1
+        return counts
+
+    async def async_chat_counts(self, module: str, chat_id: str) -> dict[str, int]:
+        """Return archived media, document, and link counts for one chat."""
+        return await self._hass.async_add_executor_job(
+            self._chat_counts_sync, module, str(chat_id)
+        )
+
     def _prune_sync(self, days: int | None = None) -> int:
         ttl = self.retention_days if days is None else days
         if ttl <= 0 or not self._path.exists():

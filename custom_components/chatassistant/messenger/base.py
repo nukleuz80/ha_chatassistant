@@ -220,6 +220,10 @@ class MessengerError(Exception):
     """Raised when a messenger action fails."""
 
 
+class ChatInfoUnsupportedError(MessengerError):
+    """Raised when a messenger module does not support chat_info."""
+
+
 class MessageEditNotAllowed(MessengerError):
     """The message cannot be edited by this account."""
 
@@ -640,6 +644,10 @@ class MessengerModule(ABC):
     async def async_list_participants(self, chat_id: str) -> list[dict[str, Any]]:
         """Return known participants of a chat/group for @mention selection."""
         return []
+
+    async def async_chat_info(self, chat_id: str) -> dict[str, Any]:
+        """Return chat metadata and optional members (default: unsupported)."""
+        raise ChatInfoUnsupportedError(f"{self.name} does not support chat_info")
 
     async def async_search(
         self, chat_id: str, query: str, limit: int
