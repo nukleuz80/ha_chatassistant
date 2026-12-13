@@ -4,6 +4,19 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.74.0] - 2026-12-13
+
+### ⭐ Starred messages
+- The message menu has **Star** and **Remove star**. Starred messages show a small star.
+- The new **Starred** filter in the chat list shows all starred messages. Tapping one opens the chat at the right spot.
+- Stars follow the configured message retention. When a HA user is deleted, their stars go too.
+
+### 🛠️ Quality
+- Hassfest is clean again: missing dependencies added, addresses in the setup texts are now placeholders.
+- New: `quality_scale.yaml` with the status for Home Assistant's Integration Quality Scale (target Bronze).
+
+---
+
 ## [2.73.0] - 2026-12-13
 
 ### 💬 Messenger: mentions, location, drafts, filters and emojis
