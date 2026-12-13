@@ -97,6 +97,8 @@ jobs:
           python -m pip install \
             pytest-homeassistant-custom-component \
             home-assistant-frontend \
+            hassil==3.5.0 \
+            home-assistant-intents==2026.1.28 \
             telethon==1.46.0 \
             segno==1.6.6 \
             "fritzconnection>=1.13.0"
