@@ -23,10 +23,11 @@ rules:
       Klare Aufteilung in domänenspezifische Module (const.py, models.py,
       session_manager.py, messenger/, services.py, views.py, websocket*.py).
   config-flow-test-coverage:
-    status: todo
+    status: done
     comment: >-
-      19 HA-Tests decken viele Pfade ab, aber nicht 100 % von config_flow.py
-      (z. B. alle Abbruch-, Fehler- und Options-Schritte wie remote/turn/carddav).
+      tests/ha/test_config_flow_coverage.py deckt ConfigFlow (user, import,
+      card/card_view, single_instance_allowed) sowie alle 19 OptionsFlow-Schritte
+      inkl. Validierungs-, Fehler-, Abbruch- und Login-Unterpfade ab.
   config-flow:
     status: done
     comment: >-
