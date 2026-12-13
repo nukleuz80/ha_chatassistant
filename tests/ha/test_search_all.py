@@ -164,10 +164,7 @@ async def test_search_all_multi_module_archive_dedup_kinds_and_paging(
     hub.modules["telegram"] = tg_mod
 
     # Archive has a duplicate of WA M4 (with older sender label) plus an older text hit M1
-    await hub.archive.async_record_messages(
-        "whatsapp",
-        "123@c.us",
-        "Familie",
+    await hub.archive.async_record_many(
         [
             {
                 "module": "whatsapp",
@@ -188,6 +185,7 @@ async def test_search_all_multi_module_archive_dedup_kinds_and_paging(
                 "out": True,
             },
         ],
+        chat_name="Familie",
     )
 
     _attach_hub(hass, hub)
