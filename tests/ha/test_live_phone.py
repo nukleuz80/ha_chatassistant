@@ -594,7 +594,7 @@ async def test_ami_outage_creates_and_clears_repair_issue(
         ami2 = FakeAmi()
         ami2.server = await asyncio.start_server(ami2._client, "127.0.0.1", ami.port)
         try:
-            await _wait(hass, lambda: _phone(hass).connected, timeout=10.0)
+            await _wait(hass, lambda: _phone(hass).connected)
             assert _phone(hass).error is None
             assert ir.async_get(hass).async_get_issue(DOMAIN, "telefon_ami_unreachable") is None
             assert {"action": "ami_recovered"} in events
