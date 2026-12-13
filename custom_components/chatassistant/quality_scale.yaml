@@ -45,10 +45,12 @@ rules:
       Upstream-Quellen und optionale Add-on-Container-Images sind in
       docs/dependencies.md dokumentiert.
   docs-actions:
-    status: todo
+    status: done
     comment: >-
-      README.md und README_de.md dokumentieren die Hauptdienste, aber
-      weekly_review und doorbell_test fehlen dort noch.
+      Alle zehn Aktionen (inklusive test_doorbell und weekly_review) sowie
+      Bus-Ereignisse sind vollständig mit Feldern und Beispielen im Wiki unter
+      wiki/Dienste-und-Ereignisse.md und wiki/Services-and-Events.md dokumentiert
+      und in README.md/README_de.md verlinkt.
   docs-conditions:
     status: exempt
     comment: >-
@@ -61,13 +63,16 @@ rules:
   docs-installation-instructions:
     status: done
     comment: >-
-      README.md und README_de.md enthalten Schritt-für-Schritt-Anleitungen für
-      HACS/Marketplace und manuelle Installation.
+      README.md, README_de.md sowie wiki/Installation-and-Setup.md und
+      wiki/Installation-und-Einrichtung.md enthalten Schritt-für-Schritt-Anleitungen
+      für HACS/Marketplace, manuelle Installation, Apps und Docker.
   docs-removal-instructions:
-    status: todo
+    status: done
     comment: >-
-      README.md und README_de.md enthalten noch keinen eigenen Abschnitt zur
-      vollständigen Entfernung (Integration, Add-ons und Speicherdaten in .storage).
+      wiki/Installation-und-Einrichtung.md und wiki/Installation-and-Setup.md
+      enthalten vollständige Schritt-für-Schritt-Anleitungen zum Entfernen
+      (Integration, Marketplace/Custom Component, optionale Apps/Docker,
+      .storage- und Medienbereinigung) und sind in README.md/README_de.md verlinkt.
   docs-triggers:
     status: exempt
     comment: >-

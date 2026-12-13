@@ -52,7 +52,7 @@ You need Home Assistant 2026.11.0 or later. Open your dashboard over HTTPS to us
 - **Marketplace.** Use the button above or add `https://github.com/nukleuz80/ha_chatassistant` as a custom repository of type **Integration**. Download ChatAssistant and restart Home Assistant.
 - **Manually.** Download `chatassistant.zip` from the [latest stable release](https://github.com/nukleuz80/ha_chatassistant/releases/latest), extract its contents into `/config/custom_components/chatassistant/` and restart Home Assistant.
 
-The [installation guide](https://github.com/nukleuz80/ha_chatassistant/wiki/Installation-and-Setup) covers updates and optional apps.
+The [installation guide](https://github.com/nukleuz80/ha_chatassistant/wiki/Installation-and-Setup) covers updates, optional apps and [removal](https://github.com/nukleuz80/ha_chatassistant/wiki/Installation-and-Setup#7-removing-chatassistant).
 
 ## Get started in five minutes
 
@@ -69,4 +69,4 @@ Audio and video for calls between local stations normally travel directly betwee
 
 ## More in the wiki
 
-[Dashboard card and controls](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Card-and-Usage) · [Friends and room codes](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections) · [Transcripts and AI](https://github.com/nukleuz80/ha_chatassistant/wiki/Transcription-Transcripts-and-AI) · [FAQ and troubleshooting](https://github.com/nukleuz80/ha_chatassistant/wiki/Troubleshooting-and-FAQ)
+[Dashboard card and controls](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Card-and-Usage) · [Actions and events](https://github.com/nukleuz80/ha_chatassistant/wiki/Services-and-Events) · [Friends and room codes](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections) · [Transcripts and AI](https://github.com/nukleuz80/ha_chatassistant/wiki/Transcription-Transcripts-and-AI) · [FAQ and troubleshooting](https://github.com/nukleuz80/ha_chatassistant/wiki/Troubleshooting-and-FAQ)

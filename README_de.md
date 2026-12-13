@@ -52,7 +52,7 @@ Du brauchst Home Assistant ab 2026.11.0. Öffne dein Dashboard über HTTPS, dami
 - **Marketplace.** Nutze den Button oben oder füge `https://github.com/nukleuz80/ha_chatassistant` als benutzerdefiniertes Repository vom Typ **Integration** hinzu. Lade ChatAssistant herunter und starte Home Assistant neu.
 - **Manuell.** Lade `chatassistant.zip` aus dem [neuesten stabilen Release](https://github.com/nukleuz80/ha_chatassistant/releases/latest) herunter, entpacke den Inhalt nach `/config/custom_components/chatassistant/` und starte Home Assistant neu.
 
-Die [Installationsanleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Installation-und-Einrichtung) erklärt Updates und optionale Apps.
+Die [Installationsanleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/Installation-und-Einrichtung) erklärt Updates, optionale Apps und das [Entfernen](https://github.com/nukleuz80/ha_chatassistant/wiki/Installation-und-Einrichtung#7-chatassistant-entfernen).
 
 ## In fünf Minuten loslegen
 
@@ -69,4 +69,4 @@ Ton und Bild zwischen lokalen Stationen laufen normalerweise direkt zwischen dei
 
 ## Mehr im Wiki
 
-[Dashboard-Karte und Bedienung](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Karten-und-Bedienung) · [Freunde und Raum-Codes](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen) · [Protokolle und KI](https://github.com/nukleuz80/ha_chatassistant/wiki/Transkription-Protokolle-und-KI) · [FAQ und Fehlerbehebung](https://github.com/nukleuz80/ha_chatassistant/wiki/Fehlerbehebung-und-FAQ)
+[Dashboard-Karte und Bedienung](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Karten-und-Bedienung) · [Dienste und Ereignisse](https://github.com/nukleuz80/ha_chatassistant/wiki/Dienste-und-Ereignisse) · [Freunde und Raum-Codes](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen) · [Protokolle und KI](https://github.com/nukleuz80/ha_chatassistant/wiki/Transkription-Protokolle-und-KI) · [FAQ und Fehlerbehebung](https://github.com/nukleuz80/ha_chatassistant/wiki/Fehlerbehebung-und-FAQ)
