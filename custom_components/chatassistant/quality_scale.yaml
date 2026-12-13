@@ -7,11 +7,13 @@ rules:
       async_setup() über async_setup_services() registriert (services.py) und
       werfen ohne geladenen ConfigEntry ServiceValidationError("not_loaded").
   appropriate-polling:
-    status: todo
+    status: done
     comment: >-
-      Push-Integration (iot_class: local_push), jedoch fragen Freunde-Ping
-      (friend_manager.py), Matrix-Long-Polling und Signal-Empfang regelmäßig ab
-      und müssen je Adapter begründet bzw. getestet werden.
+      Push-Integration (iot_class: local_push). Aktive Abfragen nutzen
+      begründete Intervalle und Backoff: Freunde-Ping alle 5 Min (8s Timeout,
+      Stopp bei unauthorized in friend_manager.py), Matrix-Long-Polling mit
+      Backoff und Signal-Kontoprüfung vor WebSocket-Start (geprüft in
+      tests/ha/test_setup_checks.py).
   brands:
     status: done
     comment: >-
@@ -92,17 +94,19 @@ rules:
       Derzeit wird noch hass.data[DOMAIN] in 17 Modulen verwendet statt
       entry.runtime_data mit typisiertem ConfigEntry.
   test-before-configure:
-    status: todo
+    status: done
     comment: >-
-      Die Ersteinrichtung in async_step_user ist rein lokal ohne Vorabprüfung,
-      allerdings müssen alle optionalen Konfigurationsschritte (z. B. Telefon,
-      CardDAV, Remote) auf konsistente Verbindungstests im Flow geprüft werden.
+      async_step_user ist bewusst lokal (ohne Internet/Gerät nutzbar); alle
+      Schritte mit externen Endpunkten (phone/FRITZ!/CardDAV, telegram,
+      whatsapp, matrix, discord, signal, remote/TURN) validieren Eingaben bzw.
+      prüfen die Erreichbarkeit mit übersetzten Fehlerkeys.
   test-before-setup:
-    status: todo
+    status: done
     comment: >-
-      async_setup_entry richtet lokale Manager ein; externe Adapter/Messenger
-      starten nachgelagert ohne gezieltes ConfigEntryNotReady bei harten
-      Startfehlern bzw. ohne abgestimmte Fehlerbehandlung.
+      async_setup_entry wirft ConfigEntryNotReady(translation_key='storage_not_ready')
+      bei lokalem Speicher-/Ladefehler; nicht erreichbare optionale Messenger
+      oder Telefonie verhindern den Integrationsstart nicht (geprüft in
+      tests/ha/test_setup_checks.py).
   unique-config-entry:
     status: done
     comment: >-
