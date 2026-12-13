@@ -31,6 +31,7 @@ from .base import (
     MessengerPresence,
     OutgoingMedia,
     ReactionState,
+    location_dict,
     message_window_open,
     reaction_emoji,
     single_message_media,
@@ -283,7 +284,7 @@ class TelegramUserModule(MessengerModule):
     key = KEY
     name = "Telegram"
     capabilities = frozenset(
-        {"delete_for_all", "edit", "forward", "media_send", "presence", "reactions",
+        {"delete_for_all", "edit", "forward", "location", "media_send", "presence", "reactions",
          "read_receipts", "typing",
          "voice_send"}
     )
@@ -420,6 +421,19 @@ class TelegramUserModule(MessengerModule):
         edited_at = getattr(msg, "edit_date", None)
         edit_allowed, deadline = self._editability(msg, chat_id, channel)
         delete_allowed, delete_deadline = self._deleteability(msg, chat_id, channel)
+        geo = getattr(msg, "geo", None)
+        media_obj = getattr(msg, "media", None)
+        location = (
+            location_dict(
+                getattr(geo, "lat", None),
+                getattr(geo, "long", None),
+                name=getattr(media_obj, "title", None),
+                address=getattr(media_obj, "address", None),
+                accuracy=getattr(geo, "accuracy_radius", None),
+            )
+            if geo is not None
+            else None
+        )
         return MessengerMessage(
             module=KEY,
             chat_id=chat_id,
@@ -443,6 +457,7 @@ class TelegramUserModule(MessengerModule):
             cursor=msg.id,
             anchor=msg.id + 1,
             reply=self._reply_dict(_reply_id(msg), quoted),
+            location=location,
             reaction_state=self._reaction_state(
                 getattr(msg, "reactions", None), reaction_peers
             ),
@@ -770,6 +785,29 @@ class TelegramUserModule(MessengerModule):
         client = self._require_client()
         entity = await self._entity(chat_id)
         msg = await client.send_message(entity, text, reply_to=self._reply_int(reply_to))
+        return (await self._dicts(entity, [msg], chat_id))[0]
+
+    async def async_send_location(
+        self,
+        chat_id: str,
+        lat: float,
+        lon: float,
+        name: str | None = None,
+        address: str | None = None,
+        reply_to: str | None = None,
+    ) -> dict[str, Any]:
+        """Send a geo point via Telethon."""
+        from telethon.tl import types
+
+        client = self._require_client()
+        entity = await self._entity(chat_id)
+        geo = types.InputMediaGeoPoint(types.InputGeoPoint(lat=lat, long=lon))
+        msg = await client.send_file(
+            entity,
+            geo,
+            caption=name or address or "",
+            reply_to=self._reply_int(reply_to),
+        )
         return (await self._dicts(entity, [msg], chat_id))[0]
 
     async def async_edit_message(

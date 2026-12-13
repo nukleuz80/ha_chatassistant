@@ -46,6 +46,8 @@ from .base import (
     MessengerPresence,
     OutgoingMedia,
     ReactionState,
+    location_dict,
+    map_url_coords,
     reaction_emoji,
     single_message_media,
     text_matches,
@@ -721,6 +723,7 @@ class DiscordModule(MessengerModule):
             text = str(content.get("content") or "")
         else:
             text = _text_of(content)
+        coords = map_url_coords(text)
         return MessengerMessage(
             module=KEY,
             chat_id=cid,
@@ -730,6 +733,7 @@ class DiscordModule(MessengerModule):
             out=out,
             sender="" if out else _display_name(message),
             media=single_message_media(kind if kind != "sticker" else None, file_info),
+            location=location_dict(*coords) if coords else None,
             forwarded=_is_forwarded(message) or None,
             edited_at=message.get("edited_timestamp"),
             delete_allowed=bool(

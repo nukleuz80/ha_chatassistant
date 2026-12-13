@@ -18,9 +18,6 @@ from unittest.mock import AsyncMock, MagicMock, Mock, patch
 
 from aiohttp import web
 from aiohttp.test_utils import TestServer
-import pytest
-from pytest_homeassistant_custom_component.common import MockConfigEntry
-
 from custom_components.chatassistant.messenger import MessengerHub
 from custom_components.chatassistant.messenger.base import (
     STATUS_CONNECTED,
@@ -51,6 +48,9 @@ from custom_components.chatassistant.views import ChatAssistantMessengerMediaVie
 from custom_components.chatassistant.websocket_messenger import (
     async_setup_messenger_websocket,
 )
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
 
@@ -70,6 +70,7 @@ NOW = 1764680000
             {
                 "delete_for_all",
                 "edit",
+                "location",
                 "media_send",
                 "presence",
                 "reactions",
@@ -88,6 +89,7 @@ NOW = 1764680000
                 "delete_for_all",
                 "edit",
                 "forward",
+                "location",
                 "media_send",
                 "presence",
                 "reactions",
@@ -102,6 +104,7 @@ NOW = 1764680000
                 "delete_for_all",
                 "edit",
                 "forward",
+                "location",
                 "media_send",
                 "presence",
                 "reactions",

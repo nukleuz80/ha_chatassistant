@@ -48,6 +48,8 @@ from .base import (
     MessengerPresence,
     OutgoingMedia,
     ReactionState,
+    geo_uri_coords,
+    location_dict,
     reaction_emoji,
     single_message_media,
     text_matches,
@@ -441,7 +443,7 @@ class MatrixModule(MessengerModule):
     key = KEY
     name = "Matrix"
     capabilities = frozenset(
-        {"delete_for_all", "edit", "media_send", "presence", "reactions",
+        {"delete_for_all", "edit", "location", "media_send", "presence", "reactions",
          "read_receipts", "typing",
          "voice_send"}
     )
@@ -1087,8 +1089,19 @@ class MatrixModule(MessengerModule):
         out = sender == self.user_id
         effective = {**event, "content": content}
         kind = _media_kind(effective)
+        location = None
         if event.get("type") == "m.room.encrypted":
             text = ENCRYPTED_TEXT
+        elif content.get("msgtype") == "m.location":
+            coords = geo_uri_coords(content.get("geo_uri"))
+            body = str(content.get("body") or "")
+            if coords:
+                location = location_dict(
+                    coords[0],
+                    coords[1],
+                    name=None if body.startswith("geo:") else body,
+                )
+            text = "" if body.startswith("geo:") else body
         elif kind:
             text = _caption(content)
         else:
@@ -1136,6 +1149,7 @@ class MatrixModule(MessengerModule):
             cursor=cursor,
             anchor=f"ev:{event_id}",
             reply=reply,
+            location=location,
             reaction_state=self._reaction_state(room_id, event_id),
             reaction_allowed=(
                 False
@@ -1342,6 +1356,27 @@ class MatrixModule(MessengerModule):
         await self._ensure_joined(chat_id)
         self._check_writable(chat_id)
         return await self._send_event(chat_id, {"msgtype": "m.text", "body": text}, reply_to)
+
+    async def async_send_location(
+        self,
+        chat_id: str,
+        lat: float,
+        lon: float,
+        name: str | None = None,
+        address: str | None = None,
+        reply_to: str | None = None,
+    ) -> dict[str, Any]:
+        """Send an m.location message."""
+        self._require_connected()
+        await self._ensure_joined(chat_id)
+        self._check_writable(chat_id)
+        label = name or address or f"{lat:.5f}, {lon:.5f}"
+        content = {
+            "msgtype": "m.location",
+            "body": label,
+            "geo_uri": f"geo:{lat},{lon}",
+        }
+        return await self._send_event(chat_id, content, reply_to)
 
     async def async_edit_message(
         self, chat_id: str, message_id: str, text: str
