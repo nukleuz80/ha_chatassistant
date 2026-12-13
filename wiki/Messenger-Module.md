@@ -39,6 +39,10 @@ ChatAssistant bringt fünf vollwertige Messenger als **eigene Reiter** in die Ka
 3. Unter **ChatAssistant → Konfigurieren → 🟢 Messenger: WhatsApp**: Modul aktivieren, Adresse `http://local-waha:3000` und denselben API-Key eintragen.
 4. Im Reiter **WhatsApp** erscheint ein **QR-Code** – am Handy unter *WhatsApp → Einstellungen → Verknüpfte Geräte → Gerät hinzufügen* scannen.
 
+### WAHA-Engines (Empfehlung)
+
+Die App `addon/waha` nutzt standardmäßig die **GOWS**-Engine (`WHATSAPP_DEFAULT_ENGINE=GOWS`, ohne Chromium). Für Home Assistant (1–2 Sessions, oft auf Raspberry Pi / ARM64) ist **GOWS** empfohlen: geringer Ressourcenbedarf (~200 MB RAM, ~0,1 CPU statt ~400+ MB mit Chromium) bei voller Unterstützung aller ChatAssistant-Kernfunktionen. **WEBJS** (mit Chromium) lohnt sich nur als Ausweich-Engine auf x86_64-Systemen bei vorübergehenden Protokolländerungen, **NOWEB** als browserloser Node.js-Fallback. Verwende nach Möglichkeit eine Zweitnummer; Details zur Engine-Matrix und zum Testplan stehen in [`docs/MESSENGER_FEATURES.md`](https://github.com/nukleuz80/ha_chatassistant/blob/main/docs/MESSENGER_FEATURES.md#waha-engines-empfehlung).
+
 ---
 
 ## Signal einrichten

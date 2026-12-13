@@ -78,6 +78,57 @@ Für F8 und F10 liegt die Emoji-Auswahl beziehungsweise das Speichern von
 Entwürfen auf der Oberfläche. Eine WAHA-Operation zum Synchronisieren von
 Entwürfen ist in der [Engine-Übersicht][waha-engine] nicht belegt.
 
+### WAHA-Engines: Empfehlung
+
+Abgleich auf Basis der aktuellen ChatAssistant-App ([`addon/waha/config.yaml`](../addon/waha/config.yaml) mit Version `2026.12.0`, [`addon/waha/run.sh`](../addon/waha/run.sh) mit `WHATSAPP_DEFAULT_ENGINE=GOWS` und [`addon/waha/build.yaml`](../addon/waha/build.yaml) mit `devlikeapro/waha:gows` / `gows-arm`) sowie der offiziellen WAHA-Engine-Dokumentation ([Engines][waha-engine], [Changelog][waha-changelog], [Release 2026.11.1][waha-release]).
+
+#### P1-Operationen in ChatAssistant je Engine
+
+| P1-Operation | WEBJS | NOWEB | GOWS | WAHA-Version & Quelle |
+|---|---|---|---|---|
+| Text senden & empfangen | **Ja** | **Ja** | **Ja** | `2026.11.1` / `2026.12.0` · [Engine-Matrix][waha-engine], [Senden][waha-send] |
+| Medien (Bild/Video/Datei) | **Ja** | **Ja** | **Ja** | `2026.11.1` · [Nachrichten][waha-messages], [Senden][waha-send] |
+| Sprachnachrichten (Opus/Voice) | **Ja** (mit `ffmpeg`/Browser) | **Ja** (inkl. `/media/convert/voice` in Plus) | **Ja** (inkl. `/media/convert/voice` in Plus) | `2026.11.1` · [Senden][waha-send], [Sprachnachrichten][waha-voice] |
+| Reaktionen setzen & empfangen | **Ja** (`/api/reaction`, `message.reaction`) | **Ja** | **Ja** | `2026.11.1` · [Nachrichten][waha-messages] |
+| Antworten / Zitate | **Ja** (`reply_to`) | **Ja** | **Ja** | `2026.11.1` · [Senden][waha-send] |
+| Bearbeiten & Für alle löschen | **Ja** (`PUT`, `DELETE` → `delete(true)`) | **Ja** (`PUT`, `DELETE` → Löschschlüssel) | **Ja** (`PUT`, `DELETE` → `RevokeMessage`) | `2026.11.1` · [Lösch-API][waha-delete], [WEBJS][waha-revoke-webjs], [NOWEB][waha-revoke-noweb], [GOWS][waha-revoke-gows] |
+| Lesebestätigung (`sendSeen`) | **Ja** | **Ja** | **Ja** | `2026.11.1` · [Nachrichten][waha-messages], [Lesebestätigung][waha-seen] |
+| Suche / Verlauf | **Teilweise** (Verlauf je Chat; ChatAssistant scannt bis 1.000 Nachrichten; kein nativer Volltextendpunkt) | **Teilweise** (Verlauf je Chat + `chatId=all` **nur mit Store**; kein nativer Volltextendpunkt) | **Teilweise** (Verlauf je Chat + `chatId=all`; kein nativer Volltextendpunkt) | `2026.11.1` · [Chats][waha-chats] |
+| Gruppen (Liste, Mitglieder, Nachrichten) | **Ja** (inkl. Gruppe per `DELETE` entfernen) | **Teilweise** (`DELETE` Gruppe nicht implementiert; alle Chat-/Mitglieder-Operationen ja) | **Teilweise** (`DELETE` Gruppe nicht implementiert; alle Chat-/Mitglieder-Operationen ja) | `2026.11.1` · [Gruppen][waha-groups], [Gruppen-API][waha-groups-api] |
+| WhatsApp-Verlaufsimport | **Ja** (erfolgt in ChatAssistant lokal über SQLite `archive.py`, engine-unabhängig) | **Ja** (engine-unabhängig) | **Ja** (engine-unabhängig) | ChatAssistant-Archiv (`archive.py`) |
+| QR-Login | **Ja** (`SCAN_QR_CODE` + `/auth/qr`) | **Ja** (`SCAN_QR_CODE` + `/auth/qr`) | **Ja** (`SCAN_QR_CODE` + `/auth/qr`) | `2026.11.1` · [Sessions][waha-sessions] |
+| Wiederverbinden nach Neustart | **Ja** (`WHATSAPP_RESTART_ALL_SESSIONS=True`, persistentes `/data/sessions`) | **Ja** | **Ja** | `2026.11.1` · [Sessions][waha-sessions], [Storage][waha-storage] |
+
+#### Laufzeit & Ressourcen
+
+| Kriterium | WEBJS | NOWEB | GOWS | Quellen |
+|---|---|---|---|---|
+| **Architektur** | Puppeteer + **Chromium/Chrome** | Node.js WebSocket (Baileys), **ohne Chromium** | Go (Golang) WebSocket, **ohne Chromium** | [Engine-Matrix][waha-engine] |
+| **Chromium nötig?** | **Ja** (schwerer Browser-Prozess je Session) | **Nein** | **Nein** | [Engine-Matrix][waha-engine] |
+| **RAM / CPU (1 Session)** | ~0,3 CPU · **~400 MB RAM** | ~0,1 CPU · **~200 MB RAM** | ~0,1 CPU · **~200 MB RAM** | [Engine-Matrix][waha-engine] |
+| **Skalierung (10 Sessions)** | ~3,0 CPU · ~2,5 GB RAM | ~1,0 CPU · ~2,0 GB RAM | ~0,5 CPU · ~1,0 GB RAM | [Engine-Matrix][waha-engine] |
+| **Stabilität** | Reif und browsernah; höhere Neustartdauer und Speicherlast auf Raspberry Pi / ARM | Stabil ohne Browser; benötigt aktivierten Store für Verlauf/`forward` | Sehr geringe Last, schnelle Starts, nativ für ARM64; einzelne Upstream-Bugs bei neuen WA-Protokolländerungen möglich | [Engine-Matrix][waha-engine], [Changelog][waha-changelog] |
+| **Sperr-Risiko** | Inoffizieller WA-Web-Client; geringstes Fingerprinting-Risiko bei Browser-Parität, aber kein Schutz vor Spam-/Bulk-Sperren | Inoffizieller WebSocket-Client; Sperr-Risiko steigt bei Datacenter-IPs, fehlendem `sendSeen`/Typing-Pacing oder frischen SIMs | Wie NOWEB; zusätzlich bei History-Sync-/Device-Props-Fehlern oder Datacenter-IPs riskant. Zu Hause über Heim-IP + menschliche Nutzung geringes Risiko | [WAHA Security/Anti-Ban][waha-antiban] |
+
+#### Fehlende Laufzeitnachweise & Testplan (Test-HA)
+
+Alle oben genannten Engine-Werte stammen aus WAHA-Dokumentation, Changelog und Release-Quellcode (**Laufzeitnachweis im Live-HA fehlt**). Für die Abnahme im Test-HA mit Zweitnummer:
+
+1. **QR-Kopplung & Neustart-Recovery (`GOWS` amd64 + aarch64):** QR-Code in der Karte scannen, Nachricht senden/empfangen, `addon/waha` neu starten und prüfen, ob die Session ohne erneuten QR-Scan automatisch wieder `WORKING` erreicht.
+2. **Sprachnachrichten & Medien:** Eingehende und ausgehende `.opus`-Sprachnachrichten sowie Fotos/Dokumente senden und in Chrome/iOS-Companion abspielen.
+3. **Bearbeiten & Löschen für alle:** Nachricht innerhalb von 15 Min bearbeiten und innerhalb von 2 Tagen in Direktchat und Gruppe widerrufen (`RevokeMessage`); prüfen, ob `message.revoked` auch im Archiv greift.
+4. **Ressourcenmessung am Host:** RAM- und CPU-Verbrauch von `addon/waha` (`GOWS`) über 24 h im Leerlauf und bei aktivem Chat auf dem Test-HA protokollieren.
+5. **Fallback-Gegenprobe (optional):** Bei auffälligen Protokollfehlern temporär auf `WEBJS` (amd64) umschalten und Verhalten vergleichen.
+
+#### Empfehlung
+
+* **Standard-Engine: `GOWS` (`WHATSAPP_DEFAULT_ENGINE=GOWS`) beibehalten.** Für Home Assistant (meist 1–2 Haushalts-Sessions auf Mini-PC oder Raspberry Pi / ARM64) ist **GOWS** der beste Standard: kein Chromium (~200 MB statt ~400+ MB RAM, ~0,1 CPU), native ARM64-Unterstützung (`gows-arm`) und volle Abdeckung aller in ChatAssistant genutzten P1-Operationen.
+* **Wann `WEBJS` wählen:** Nur auf x86_64/amd64-Hosts mit ausreichend RAM, falls eine kurzfristige WhatsApp-Web-Protokolländerung die Socket-Engines (`GOWS`/`NOWEB`) vorübergehend stört oder falls ausdrücklich `WEBJS`-exklusive Endpunkte (z. B. gesamten Chatverlauf serverseitig leeren) benötigt werden.
+* **Wann `NOWEB` wählen:** Als browserloser Node.js-Fallback, falls ein spezifischer `GOWS`-Upstream-Fehler auftritt (dabei WAHA-Store aktivieren).
+
+> [!NOTE]
+> **Befund für ein späteres App-Update (nur Hinweis, kein Code-Eingriff in diesem PR):** `addon/waha/build.yaml` referenziert aktuell die gleitenden Tags `devlikeapro/waha:gows` bzw. `gows-arm` ohne festen Versions-Tag, während `addon/waha/config.yaml` `version: "2026.12.0"` deklariert. Ein expliziter Tag-Pin im `build.yaml` würde reproduzierbare Builds sicherstellen.
+
 ## R3 · Telegram, Signal, Discord und Matrix
 
 Telegram verwendet ein Nutzerkonto. Die in der Tabelle genannten TL-Requests
@@ -346,6 +397,11 @@ für [`messenger/base.py`][ca-base], **Hub** für [`messenger/__init__.py`][r5-h
 [waha-event-engine]: https://waha.devlike.pro/docs/how-to/engines/#-event-message
 [waha-call-engine]: https://waha.devlike.pro/docs/how-to/engines/#-calls
 [waha-calls]: https://waha.devlike.pro/docs/how-to/calls/
+[waha-sessions]: https://waha.devlike.pro/docs/how-to/sessions/
+[waha-storage]: https://waha.devlike.pro/docs/how-to/storages/
+[waha-seen]: https://waha.devlike.pro/docs/how-to/send-messages/#send-seen
+[waha-voice]: https://waha.devlike.pro/docs/how-to/send-messages/#send-voice
+[waha-antiban]: https://waha.devlike.pro/docs/how-to/security/
 [waha-release]: https://github.com/devlikeapro/waha/releases/tag/2026.11.1
 [waha-forward-route]: https://github.com/devlikeapro/waha/blob/2026.11.1/src/api/chatting.controller.ts#L236
 [waha-revoke-webjs]: https://github.com/devlikeapro/waha/blob/2026.11.1/src/core/engines/webjs/session.webjs.core.ts#L1005
