@@ -19,10 +19,10 @@ This Privacy Policy explains which personal data **ChatAssistant** processes ins
 
 ChatAssistant implements **Privacy by Design** and **Privacy by Default**:
 
-1. **End-to-End Encrypted Media (P2P):** Audio and video streams in local calls, house conferences, friend calls, and room-code calls are transmitted directly peer-to-peer using **WebRTC (DTLS-SRTP)**. Home Assistant only handles signaling.
+1. **End-to-End Encrypted Media (P2P):** Audio and video streams in local calls, house conferences, friend calls, and room-code calls are transmitted directly peer-to-peer using **WebRTC (DTLS-SRTP)**. If a direct connection fails, a TURN relay can carry the encrypted media. Home Assistant handles signaling for these calls.
 2. **End-to-End Encrypted Contact & 1:1 Chat:** Standalone and one-to-one intercom text, images, videos, and voice notes are encrypted in the browser using P-256 ECDH and AES-GCM before transport. Each station keeps its private key in local browser storage; Home Assistant, paired instances, and the room broker only relay public keys, encrypted envelopes, and ciphertext media.
 3. **URL Obfuscation & Log Hygiene:**
-   * External access URLs (**Nabu Casa** `*.ui.nabu.casa`, **Cloudflare Tunnel**, **Tailscale** `*.ts.net` / `100.64.0.0/10`, DuckDNS, custom domains) are used strictly in memory where functionally indispensable for establishing outbound HTTPS signaling connections.
+   * External access URLs (**Nabu Casa** `*.ui.nabu.casa`, **Cloudflare Tunnel**, **Tailscale** `*.ts.net`, DuckDNS, custom domains) are used strictly in memory where functionally indispensable for establishing outbound HTTPS signaling connections.
    * Across all logs (`_LOGGER`) and exception/error messages, URLs, sensitive hostnames, Tailnet IPs, invite codes, and authentication secrets are automatically redacted into non-reversible short hashes (e.g., `[nabu_casa#a3f8c1]`, `[tailscale#7b2e04]`).
    * Saved friend URLs are encrypted at rest inside `.storage/chatassistant.friends` (`enc:v1:…` via a local key stored in `.storage/chatassistant.privacy_key`).
    * Friend and remote partner URLs are **never** exposed in Home Assistant entities (`sensor.*`), never persisted to the Recorder database, and never sent in WebSocket station/friend lists to dashboard cards.
@@ -58,10 +58,14 @@ Depending on configuration, the following external services may be involved:
 
 1. **Remote Access / Tunnels (operator-chosen):** Home Assistant Cloud (**Nabu Casa**), **Cloudflare Tunnel / Zero Trust**, or **Tailscale** (WireGuard mesh / Funnel).
 2. **WebRTC ICE / STUN / TURN:** STUN/TURN servers observe the public IP addresses of connecting browsers (IP addresses constitute personal data under GDPR). When using `stun:stun.l.google.com:19302` or `stun:stun.cloudflare.com:3478` (or Nabu Casa's Cloudflare TURN), requests traverse external infrastructure. Operators seeking full data sovereignty can deploy a self-hosted **`coturn`** server with 12-hour `use-auth-secret` credentials.
-3. **Anonymous Room Code (`0.peerjs.com`):** Only signaling metadata (peer/room IDs and IP addresses) pass through `wss://0.peerjs.com/peerjs`; media streams remain direct P2P.
+3. **Anonymous Room Code (`0.peerjs.com`):** Only signaling metadata (peer/room IDs and IP addresses) pass through `wss://0.peerjs.com/peerjs`; media streams remain encrypted with WebRTC and may travel through TURN.
 4. **Speech-to-Text (STT) & AI Summaries:** Local engines (e.g., **Whisper**, **Ollama**) keep all data on-premises; cloud STT/LLM integrations forward audio or text to the configured provider.
 5. **Notifications & Echo Announcements:** Companion App push uses Apple APNs / Google FCM; `alexa_media` announcements transmit announcement text (including caller names) to Amazon servers.
 6. **Messenger Modules & Doorbell Bridges:** Telegram, WhatsApp (via local WAHA gateway), Signal (via local `signal-cli` container), Matrix, and Discord communicate with their respective messaging networks.
+
+7. **Xplora watch:** The external Xplora integration supplies watch data and sends messages, media and synced changes to Xplora.
+8. **Brainstorm suggestions and weekly review:** If enabled, ChatAssistant sends transcript text and, for suggestions, relevant context such as names and categories to the selected assistant. A cloud assistant sends this data to its provider. Confirmed suggestions are handed to Brainstorm.
+9. **Messenger locations:** The selected messenger receives coordinates and, for a Home Assistant zone, its name. Opening a location card in a new tab passes the coordinates to OpenStreetMap.
 
 ---
 
@@ -71,12 +75,16 @@ Depending on configuration, the following external services may be involved:
 | :--- | :--- | :--- | :--- |
 | **Friends & Invites** | `.storage/chatassistant.friends` + `.storage/chatassistant.privacy_key` | Max. 100 friends; URLs encrypted at rest (`enc:v1:…`); invites expire after 24 h | Personal friends: owner only; shared: household (no URL/secret exposed) |
 | **Visitor Snapshots** | `/config/chatassistant/snapshots/` | Max. 50 files; outside `/www/`, auth-protected | Authenticated HA users (deletable by admin) |
-| **Call Transcripts** | `/config/chatassistant/transcripts/` + `.storage/chatassistant.transcript_index` | Max. 200 files | Participating stations / admins |
+| **Call Transcripts** | `/config/chatassistant/transcripts/` + `.storage/chatassistant.call_transcripts` | Max. 200 files, 30 days by default. The index may contain Brainstorm suggestions. | Participating users or stations and administrators |
 | **Voice Message Transcripts** | `.storage/chatassistant.transcripts` | Max. 3,000 cached entries | Admins only (messenger tab) |
-| **Encrypted Chat Media** | `/config/chatassistant/call_media/` | Ciphertext only; auto-deleted after **24 hours** | Authenticated users via unguessable ID; plaintext only after browser-side decryption |
-| **Direct Chat History (optional)** | `.storage/chatassistant.direct_chats` | Max. 200 messages per thread; protected via `privacy_key` (or browser-only E2EE ciphertext after mutual consent) | Owning HA user only; clearable per thread or in Privacy options |
-| **Call Log** | `.storage/chatassistant.call_log` | Max. 10,000 records; configurable retention days | Configurable (`own` / `all`); admin clear |
+| **Chat Media** | `/config/chatassistant/call_media/` | Direct-chat media is ciphertext. Automatically deleted after **24 hours** | Authenticated users via unguessable ID; encrypted media is decoded in the browser |
+| **Direct Chat History (can be disabled)** | `.storage/chatassistant.direct_chats` | Max. 200 messages per thread; protected via `privacy_key` (or browser-only E2EE ciphertext after mutual consent) | Owning HA user only; clearable per thread or in Privacy options |
+| **Call Log** | `.storage/chatassistant.call_log` | Max. 10,000 records; configurable retention (90 days by default) | Configurable (`own` / `all`); admin clear |
 | **Messenger Sessions & History** | `.storage/chatassistant.telegram_session`, `.matrix_session`, `.discord_session`, `.signal_history`, `.scheduled` | Signal cache max. 500 messages / 300 chats | Home Assistant admins only |
+| **Weekly Review** | `.storage/chatassistant.weekly_review` | Latest review, including summary and open points | Administrators |
+| **Optional Messenger Archive** | `.storage/chatassistant_archive.sqlite3` | Off by default. Retention can be configured or the archive cleared. | Administrators |
+| **Starred Messenger Messages** | `.storage/chatassistant.starred` | Backend support, up to 2,000 entries per user with text previews | Associated Home Assistant user |
+| **Messenger Drafts** | Browser storage, per Home Assistant user | Text per chat, up to 30 days | Current browser |
 | **Quiet Mode** | `.storage/chatassistant.quiet` | Inactive stations pruned after 30 days | Household |
 | **Browser Storage (Card)** | `window.localStorage` (`chatassistant_*`) | Device name, local ID, P-256 private chat key, audio device choices, fallback history | Local browser only; private key is never uploaded |
 

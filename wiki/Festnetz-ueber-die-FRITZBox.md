@@ -31,7 +31,7 @@ Seit **v2.32.0** wird deine ChatAssistant-Karte zum vollwertigen Festnetztelefon
 1. Füge das ChatAssistant-App-Repository in Home Assistant hinzu ([1-Klick-Link](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnukleuz80%2Fha_chatassistant) oder **Einstellungen → Apps → App-Store → ⋮ → Repositories** → `https://github.com/nukleuz80/ha_chatassistant`).
 2. Installiere dort **Telefon (ChatAssistant)** (alternativ lokal via `addon/telefon`).
 3. Trage in den **App-Optionen** ein:
-   * `fritzbox_host`: **empfohlen direkt die IP-Adresse** (z. B. `192.168.178.1`) statt `fritz.box`, da Docker-Container `fritz.box` oft nicht per DNS auflösen. (Antwortet die FRITZ!Box nicht, weist dich der Telefon-Tab und der Sensor direkt darauf hin.)
+   * `fritzbox_host`: **empfohlen direkt die IP-Adresse** statt `fritz.box`, da Docker-Container `fritz.box` oft nicht per DNS auflösen. (Antwortet die FRITZ!Box nicht, weist dich der Telefon-Tab und der Sensor direkt darauf hin.)
    * `sip_username` / `sip_password`: die Zugangsdaten aus Schritt 1
    * `secret`: ein zufälliges Geheimnis mit **mindestens 16 Zeichen** (keine Leerzeichen oder Anführungszeichen)
    * `listen_lan`: standardmäßig `false` (nur einschalten, wenn ChatAssistant auf einem anderen Rechner läuft)
@@ -42,14 +42,14 @@ Seit **v2.32.0** wird deine ChatAssistant-Karte zum vollwertigen Festnetztelefon
 
 1. Öffne **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → ☎️ Festnetz**.
 2. Aktiviere **Festnetz verwenden**.
-3. Trage als **Adresse der App** `127.0.0.1` ein (oder die LAN-IP bei getrenntem Host) und exakt dasselbe **Geheimnis** (`secret`). Standardports: AMI `5038`, WebSocket `8188`.
+3. Trage als **Adresse der App** bei gemeinsamem Host die vorbelegte lokale Adresse ein (sonst die Adresse im Heimnetz) und exakt dasselbe **Geheimnis** (`secret`). Standardports: AMI `5038`, WebSocket `8188`.
 4. Beim Speichern prüft der Dialog sofort die Verbindung zur App.
 
 ### 4. FRITZ!Box-Telefonbuch einbinden (optional, seit v2.33.0)
 
 Im selben Einstellungsdialog unter **Telefonbuch aus**:
 * **Empfohlen:** Wähle einen bereits eingerichteten **FRITZ!Box Tools**-Eintrag – es sind keine neuen Zugangsdaten nötig.
-* **Oder `✏️` (eigener Zugang):** Trage `FRITZ!Box-Adresse` (z. B. `192.168.178.1`), `FRITZ!Box-Benutzer` und `FRITZ!Box-Kennwort` ein.
+* **Oder `✏️` (eigener Zugang):** Trage `FRITZ!Box-Adresse`, `FRITZ!Box-Benutzer` und `FRITZ!Box-Kennwort` ein.
   * Benötigtes FRITZ!Box-Recht: *FRITZ!Box Einstellungen* oder *Sprachnachrichten, Faxnachrichten, FRITZ!App Fon und Anrufliste*.
   * Stelle sicher, dass TR-064 in der FRITZ!Box aktiv ist (*Heimnetz → Netzwerk → Netzwerkeinstellungen → Zugriff für Anwendungen zulassen*).
 * Das Telefonbuch wird alle **6 Stunden** synchronisiert und lokal in `.storage/chatassistant.phonebook` zwischengespeichert, sodass Namen auch bei einem Neustart oder ohne FRITZ!Box-Antwort erhalten bleiben.
@@ -58,21 +58,23 @@ Im selben Einstellungsdialog unter **Telefonbuch aus**:
 
 ## Bedienung im Alltag
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/ha_telefon.png" alt="FRITZ!Box Festnetz-Reiter in Home Assistant" width="760">
-</div>
-
 * **Eingehende Anrufe:** Alle geöffneten Karten klingeln mit Name und Rufnummer. *Nicht stören* lehnt ab, *Lautlos* klingelt stumm. Dazu erfolgen Handy-Push (**Öffnen** / **Ablehnen**), optionale Echo-Ansage und ein Eintrag im Anrufbuch. Bleibt ein Anruf unbeantwortet, erscheint ein Push mit **Zurückrufen**.
 * **Ausgehende Anrufe (Reiter „Telefon“):** Klassisches Wählfeld, Suche nach Name oder Ziffern im Telefonbuch (Enter / *Anrufen* wählt den ersten Treffer), Liste der letzten Festnetz-Anrufe zum direkten Rückruf sowie der **Echo-Test (`*43`)** zum Testen von Mikrofon und Ton ohne FRITZ!Box.
 * **Im Gespräch:** Stummschalten, **DTMF-Tastatur** für Tonwahl (z. B. bei Sprachmenüs), Auflegen und auf Wunsch **Protokoll**. Die Festnetz-Mitschrift schreibt nur Text mit `Ich`/`Gegenstelle`; der verpflichtende Hinweis fragt nach vorheriger Zustimmung der Gegenseite. Kein Gesprächsaudio wird gespeichert.
-* **Eigener Klingelton (v2.34.0):** Unter **⚙️ Einstellungen → Mikrofon & Ton** wählst du für das **Festnetz** einen eigenen Klingelton (getrennt von Hausanrufen), inklusive selbst hochgeladener Audiodateien.
+* **Eigener Klingelton (v2.34.0):** Unter **⚙️ Einstellungen → Anrufe & Ton → Mikrofon & Ton** wählst du für das **Festnetz** einen eigenen Klingelton (getrennt von Hausanrufen), inklusive selbst hochgeladener Audiodateien.
 * **Auto-Reconnect (v2.33.1):** Kehrt die Companion-App aus dem Hintergrund zurück, holt sich die Karte automatisch frische Anmeldedaten.
+- **Anruf halten oder weiterleiten.** Über **Halten** pausierst du den Anruf. Über **Weiterleiten** gibst du ihn an eine andere erreichbare lokale Station mit Zugang zur Telefon-App weiter.
+- **Zwei Leitungen.** Richte einen optionalen zweiten SIP-Anbieter über die App-Optionen `sip2_*` ein. Im Reiter **Telefon** wählst du über **Leitung**, über welche Leitung du anrufst.
 
 ## Sensoren & Automationen
 
-* **`binary_sensor.chatassistant_hub_festnetz_verbunden`** (`phone_connected`): `on`, wenn die App antwortet und an der FRITZ!Box registriert ist. Attribute: `app_connected`, `registered`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`.
+* **`binary_sensor.chatassistant_hub_festnetz_verbunden`** (`phone_connected`): `on`, wenn die App verbunden und eine SIP-Leitung registriert ist. Attribute: `app_connected`, `registered`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`.
 * **`chatassistant_phone_event`:** Bus-Ereignis für eigene Automationen (z. B. Fernseher stumm bei Anruf) – Details unter [Dienste & Ereignisse](Dienste-und-Ereignisse#chatassistant_phone_event).
 
 ## Sicherheit & Ports
 
-Die App nutzt `host_network: true`, bindet aber SIP (`5070/UDP`), WebSocket (`8188`), AMI (`5038`) und RTP (`10000–10200`) nur an `127.0.0.1`, solange `listen_lan` ausgeschaltet ist. Gib diese Ports niemals ins Internet frei. Die Karten erhalten nur ein aus `secret` abgeleitetes temporäres Passwort; das eigentliche Geheimnis verlässt Home Assistant nicht.
+Die App nutzt `host_network: true`, bindet aber SIP (`5070/UDP`), WebSocket (`8188`), AMI (`5038`) und RTP (`10000–10200`) nur an das lokale Loopback-Interface, solange `listen_lan` ausgeschaltet ist. Gib diese Ports niemals ins Internet frei. Die Karten erhalten nur ein aus `secret` abgeleitetes temporäres Passwort; das eigentliche Geheimnis verlässt Home Assistant nicht.
+
+## Fehlerbehebung
+
+Bleibt **Telefon** bei **Verbindet …**, prüfe App-Status, Adresse, Ports und das gemeinsame Geheimnis. Ist die App verbunden, aber eine Leitung registriert sich nicht, prüfe die Anbieter-Einstellungen und Zugangsdaten. Wenn unterwegs nach dem Verbindungsaufbau der Ton fehlt, prüfe TURN wie in der [Fehlerbehebung](Fehlerbehebung-und-FAQ) beschrieben.

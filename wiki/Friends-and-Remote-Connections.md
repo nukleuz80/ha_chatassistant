@@ -7,16 +7,12 @@ All ways to call beyond your local network: **Friends** (other Home Assistants),
 | Method | Remote Requirement | Presence / Status | Recommendation |
 | :--- | :--- | :--- | :--- |
 | **🤝 Friends** *(v2.14.0+)* | Own Home Assistant + ChatAssistant + external HTTPS URL | Live reachability, `binary_sensor.…_online`, invite into house conferences | **Best choice** between two Home Assistant homes |
-| **🔑 Anonymous Room-Code** *(v1.3.0+)* | Browser / ChatAssistant card (no URL sharing required) | `🟢 Raum Online` while in room, savable as **Room friend** | **Best choice** without sharing URLs or without a second HA |
+| **🔑 Anonymous Room-Code** *(v1.3.0+)* | Access to a ChatAssistant card in a browser | `🟢 Raum Online` while in room, savable as **Room friend** | Without exchanging Home Assistant URLs |
 | **🌐 Partner Federation** *(v1.1 / v2.1)* | Own HA + fixed URL + shared secret | Permanent hook incl. Cloudflare Access, Tailscale, TURN, polling | Special setups / legacy compatibility |
 
 ---
 
 ## Friends (Other Home Assistants)
-
-<div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/ha_start_friends.png" alt="ChatAssistant Start Tab with House Conference, Stations and Friends" width="760">
-</div>
 
 The card's **Start** tab includes a **Friends** section (e.g., grandma or a buddy running their own Home Assistant). Once paired, one tap starts a voice or video call including call chat, media, and transcription.
 
@@ -46,12 +42,12 @@ The card's **Start** tab includes a **Friends** section (e.g., grandma or a budd
 
 ## Anonymous Room-Code & Magic Invite
 
-Room-Code connects two stations peer-to-peer globally **without** sharing personal Home Assistant URLs, IP addresses, or DynDNS domains and **without** router port forwarding.
+A room code connects two ChatAssistant cards without exchanging Home Assistant URLs. Each person needs access to a card. The invitation includes a code and the side to select. The public broker and any STUN or TURN servers in use can see connection data such as your public IP address.
 
-1. Open **⚙️ Settings → Room-Code** (or tap **"Raum-Code beitreten oder erstellen"** on the start page).
+1. Open **⚙️ Settings → Friends & remote → Room code** (or tap **"Raum-Code beitreten oder erstellen"** on the start page).
 2. Agree on a shared codeword (e.g., `buddy-chat-2026`) or tap **`🎲 Neu`** to generate a random code (`ca-…`).
 3. Pick **Side 1** or **Side 2** and tap **`📋 Einladung kopieren`** to send the invite text. *(If both picked the same side, tap **`🔄 Tauschen`** to swap.)*
-4. Once both join, the partner shows **`🟢 Raum Online`**. Signaling runs anonymously via `0.peerjs.com` while audio/video flows directly with DTLS-SRTP encryption.
+4. Once both join, the partner shows **`🟢 Raum Online`**. The connection is coordinated through `0.peerjs.com`. Audio and video stay encrypted with DTLS-SRTP even when sent through a TURN relay.
 
 ### Saving Room Friends (since v2.15.0)
 
@@ -78,13 +74,13 @@ Connect two Home Assistant instances or your phone to ChatAssistant without a pu
 1. **Install Tailscale on Home Assistant:** Install and start the official Home Assistant **Tailscale** add-on via *Settings → Apps → App store* (see [Installation & Setup](Installation-and-Setup)).
 2. **Sign in & enable Tailnet features:** Log in through the add-on Web UI and enable **MagicDNS** and **HTTPS certificates** in your Tailscale admin console.
 3. **Expose Home Assistant (Serve / Funnel or shared Tailnet):**
-   * *Same Tailnet or Node Sharing:* `https://<node>.<tailnet>.ts.net` (proxied to `127.0.0.1:8123`) connects directly over WireGuard without exposing a public endpoint.
+   * *Same Tailnet or Node Sharing:* `https://<node>.<tailnet>.ts.net` (proxied to `localhost:8123`) connects directly over WireGuard without exposing a public endpoint.
    * *Friends outside your Tailnet:* Enable **Tailscale Funnel** on the node so your friend can pair with an encrypted `CAF2.…` invite code.
 4. **Verify your address in ChatAssistant:** As an administrator, open *Settings → Your addresses* in the card — the detected Tailscale URL appears automatically for copying (or add it under *Configure → 🌐 Remote connection & room code → Own addresses*).
 5. **Pair via `CAF2.` code + PIN:** Generate an encrypted invite under *Friends → Invite* and share the code and 6-digit PIN over separate channels. ChatAssistant stores the friend URL encrypted at rest and masks it in logs as `[tailscale#…]`.
 
 ---
 
-## Anonymized Diagnostics for Bug Reports (since v2.35.4)
+## Troubleshoot a connection
 
-To troubleshoot connection or audio issues safely, administrators can open *Settings → 🛡️ Privacy & Transparency* and click **Download anonymized diagnostics** (`chatassistant/privacy/diagnostics`). The exported JSON contains version numbers, ICE/STUN/TURN modes, retention settings, and anonymous counters — **never** cleartext URLs, hostnames, tokens, names, or transcripts.
+If pairing fails, check whether you can reach the other Home Assistant over HTTPS. If signaling works but audio or video does not, check TURN and test the connection on both Wi-Fi and cellular data. If a room stays offline, check the code and that the two cards use different sides. See [troubleshooting](Troubleshooting-and-FAQ) and [diagnostics downloads](Privacy-and-GDPR#download-diagnostics).

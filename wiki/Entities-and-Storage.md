@@ -23,7 +23,7 @@ All entities of the **ChatAssistant Hub** device, their attributes, storage path
 | Entity (EN / DE) | Device Class | Attributes & Notes |
 | :--- | :--- | :--- |
 | `binary_sensor.chatassistant_hub_call_ringing`<br>`binary_sensor.chatassistant_hub_anruf_klingelt` | – | `on` while any station is ringing. Attribute: `ringing_stations`. |
-| `binary_sensor.chatassistant_hub_landline_connected`<br>`binary_sensor.chatassistant_hub_festnetz_verbunden` | `connectivity` | `on` when `addon/telefon` responds and is registered at the FRITZ!Box (`unavailable` when landline is disabled). Attributes: `app_connected`, `registered`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`. |
+| `binary_sensor.chatassistant_hub_landline_connected`<br>`binary_sensor.chatassistant_hub_festnetz_verbunden` | `connectivity` | `on` when `addon/telefon` responds and is registered at the FRITZ!Box (`unavailable` when landline is disabled). Attributes: `app_connected`, `registered`, `fritz_reachable`, `fritz_error`, `lines`, `error`, `calls`, `phonebook_contacts`, `phonebook_error`. |
 | `binary_sensor.chatassistant_hub_<name>_online` | `connectivity` | One per HA friend; checked every 5 min. Attributes: `last_seen`, `last_talked`, `in_call`, `shared`. **Personal friends start disabled** and can be enabled under *Settings → Entities*. Room friends have no online sensor. |
 
 ## Switches
@@ -31,6 +31,10 @@ All entities of the **ChatAssistant Hub** device, their attributes, storage path
 | Entity (EN / DE) | Purpose | Attributes & Notes |
 | :--- | :--- | :--- |
 | `switch.chatassistant_hub_<station>_quiet`<br>`switch.chatassistant_hub_<station>_lautlos` | Quiet mode per local station | `on` = calls arrive without ringtone, Echo announcement, or push sound (until turned off; set duration via `chatassistant.set_quiet`). Attributes: `station_id`, `until`, `connected`. Stations unseen for 30 days are cleaned up. |
+
+## Presence selector
+
+`select.chatassistant_hub_presence_mode` (German default `select.chatassistant_hub_prasenzstatus`) sets hub presence to `online`, `away`, `dnd` or `invisible`. When a timed status is set in the card or via `chatassistant.set_presence`, the selector exposes `until`.
 
 ---
 
@@ -42,16 +46,16 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 
 | Path | Contents | Limit / Retention |
 | :--- | :--- | :--- |
-| `/config/chatassistant/snapshots/` | Visitor snapshots (`snap_*.jpg`) | Max **50 files** (max 5 MB each) |
+| `/config/chatassistant/snapshots/` | Visitor snapshots (`snap_*.jpg`) | Max **50 files** (max 5 MB each), 14 days by default |
 | `/config/chatassistant/call_media/` | In-call chat videos & voice clips | Max 20 MB; auto-deleted after **24 hours** |
-| `/config/chatassistant/transcripts/` | Saved call transcripts (`call_*.txt`) | Max **200 files** |
+| `/config/chatassistant/transcripts/` | Saved call transcripts (`call_*.txt`) | Max **200 files**, 30 days by default |
 | `/config/chatassistant/ringtones/` | Uploaded custom ringtones | Max **40 files** (max 3 MB each) |
 
 ### Protected Store Files under `/config/.storage/`
 
 * `chatassistant.friends` – Friends (including 256-bit secrets) & saved room friends
 * `chatassistant.quiet` – Known local stations & active quiet timers
-* `chatassistant.call_log` – Household call log (max 10,000 records, default 365 days retention)
+* `chatassistant.call_log` – Household call log (max 10,000 records, default 90 days retention)
 * `chatassistant.call_transcripts` – Index of saved call transcripts
 * `chatassistant.transcripts` – Cached messenger voice transcripts (max 3000 entries)
 * `chatassistant.message_stats` – Daily messenger counts (counts & chat names only)
@@ -59,10 +63,15 @@ ChatAssistant keeps all user files outside `/config/www/` and serves them only t
 * `chatassistant.phonebook` – Cached FRITZ!Box phone book
 * `chatassistant.ringtones` – Metadata & owners of uploaded custom ringtones
 * `chatassistant.telegram_session`, `chatassistant.signal_history`, `chatassistant.matrix_session`, `chatassistant.discord_session` – Messenger sessions and local Signal history
+* `chatassistant.direct_chats` and `chatassistant.privacy_key` — optional direct-chat history and the local encryption key.
+* `chatassistant.presence` and `chatassistant.user_mutes` — hub/station presence and per-user muted contacts or chats.
+* `chatassistant_archive.sqlite3` — optional local messenger archive and imported WhatsApp history.
+* `chatassistant.weekly_review` — latest weekly review.
+* `chatassistant.starred` — backend storage for starred messenger messages. Up to 2,000 entries per Home Assistant user, with short text previews. The card has no controls for stars yet.
 
 ## Registered HTTP Endpoints
 
-All endpoints (except `/api/chatassistant/remote_signal`, which is authenticated via `X-ChatAssistant-Key` or friend secrets) require an authenticated Home Assistant user session:
+Media, ringtones and the phone proxy require Home Assistant authentication and the applicable permissions. The card is served as a static frontend module. `/api/chatassistant/remote_signal` checks the partner or friend secret or the one-time invitation key.
 
 * `/chatassistant_card/chatassistant-card.js` – Bundled Lovelace card
 * `/api/chatassistant/snapshot/{filename}` – Visitor snapshots

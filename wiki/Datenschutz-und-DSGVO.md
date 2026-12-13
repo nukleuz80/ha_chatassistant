@@ -3,22 +3,24 @@
 Alle Details zur **DSGVO-Datenschutzrichtlinie**, zur technischen **URL-Verschleierung** (Nabu Casa, Cloudflare Tunnel, Tailscale) sowie zu Speicherorten, Löschfristen und Betroffenenrechten.
 
 > [!NOTE]
-> Die vollständige rechtsverbindlich gegliederte Fassung liegt zusätzlich direkt im Repository unter [PRIVACY_de.md](https://github.com/nukleuz80/ha_chatassistant/blob/main/PRIVACY_de.md).
+> Die ausführliche Datenschutzrichtlinie liegt zusätzlich direkt im Repository unter [PRIVACY_de.md](https://github.com/nukleuz80/ha_chatassistant/blob/main/PRIVACY_de.md).
 
 ## 🌍 Was verlässt das Haus?
 
-ChatAssistant läuft lokal in deinem Home Assistant. Bild und Ton zwischen deinen Geräten bleiben im Heimnetz. Nach außen geht nur etwas, wenn du eine der folgenden Funktionen einschaltest. In den Optionen steht bei jeder davon ein Satz **🌍 Verlässt das Haus**.
+ChatAssistant läuft lokal in deinem Home Assistant. Bild und Ton zwischen deinen Geräten bleiben im Heimnetz. Die Tabelle zeigt, welche Verbindungen und Inhalte nach außen gehen können. In den Optionen kennzeichnet **🌍 Verlässt das Haus** die entsprechenden Einstellungen.
 
 | Funktion | Was das Haus verlässt | Ab Werk |
 |---|---|---|
 | Anrufe übers Internet (STUN) | Deine öffentliche IP-Adresse an Cloudflare (bei „Alle“ auch an Google) | an, abschaltbar unter Datenschutz |
-| KI-Zusammenfassung | Die Mitschrift an deinen KI-Assistenten, wenn er ein Cloud-Dienst ist | aus |
+| KI-Zusammenfassung, Brainstorm-Vorschläge und Wochenrückblick | Protokolltext und bei Vorschlägen Metadaten wie Namen und Kategorien gehen an deinen KI-Assistenten, wenn er ein Cloud-Dienst ist | aus |
 | Untertitel „Automatisch“ / „Browser“ | Mikrofon-Audio an Google oder Microsoft (Spracherkennung von Chrome bzw. Edge) | aus („Nur Home Assistant“) |
 | Spracherkennung / Vorlesen über Home Assistant Cloud | Audio bzw. Text an Nabu Casa (Whisper und Piper bleiben lokal) | je nach deiner Assist-Einrichtung |
 | Push aufs Handy | Anrufer- und Gerätename über den Push-Dienst von Apple bzw. Google | aus |
 | Ansagen und Vorlesen auf Echo | Ansagetext mit Namen an Amazon | aus |
 | Messenger-Module | Deine Nachrichten an den jeweiligen Dienst (wie in der App) | aus |
-| Lesebestätigungen | Dass du einen Chat geöffnet hast | aus |
+| Standort im Messenger teilen | Koordinaten und bei Zonen der Name gehen an den Messenger-Chat. Beim Öffnen der Standortkarte erhält OpenStreetMap die Koordinaten. | nur bei Nutzung |
+| Xplora-Uhr | Nachrichten, Medien und synchronisierte Änderungen an Xplora | nur bei Nutzung |
+| Lesebestätigungen und Tippstatus | Ob du gelesen hast oder gerade schreibst | aus |
 | Raum-Code | Raum-Code und Verbindungsdaten an 0.peerjs.com | nur bei Nutzung |
 | Freunde | Anrufe und Chat an das Home Assistant deines Freundes, Ende-zu-Ende verschlüsselt | nur bei Nutzung |
 
@@ -26,13 +28,19 @@ Namen in Push und Ansagen lassen sich unter *Datenschutz → anonymisieren* wegl
 
 ## Grundsätze (Privacy by Design & Default)
 
-* **Selbst gehostet:** Alle Daten verbleiben in deiner Home-Assistant-Instanz; es gibt keine Entwickler-Telemetrie.
-* **WebRTC Ende-zu-Ende (DTLS-SRTP):** Audio- und Videoströme fließen direkt zwischen den Endgeräten.
+* **Selbst gehostet:** Lokale Daten bleiben auf deiner Home-Assistant-Instanz, wenn keine externe Funktion sie überträgt. Es gibt keine Entwickler-Telemetrie.
+* **WebRTC Ende-zu-Ende (DTLS-SRTP):** Audio- und Videoströme laufen üblicherweise direkt zwischen den Endgeräten. Bei Bedarf kann ein TURN-Relay die verschlüsselten Daten weiterleiten.
 * **URL-Verschleierung & verschlüsselte Ablage:**
-  * Nabu-Casa- (`*.ui.nabu.casa`), Cloudflare- und Tailscale-URLs (`*.ts.net` / `100.64.0.0/10`) werden niemals in Logs, Exceptions, Sensoren (`sensor.*`), Recorder-Datenbanken oder Dashboard-Listen im Klartext ausgegeben.
+  * Nabu-Casa- (`*.ui.nabu.casa`), Cloudflare- und Tailscale-URLs (`*.ts.net`) werden niemals in Logs, Exceptions, Sensoren (`sensor.*`), Recorder-Datenbanken oder Dashboard-Listen im Klartext ausgegeben.
   * Gespeicherte Freundes-URLs liegen verschlüsselt (`enc:v1:…`) im privaten Speicher `.storage/chatassistant.friends`.
   * `sender_nabu_url` wird nicht bei Freundes- oder Routine-Signalen mitgeschickt; „Deine Adressen“ (`chatassistant/my_addresses`) ist auf Administratoren beschränkt.
 * **Endpunkt-Schutz:** `/api/chatassistant/remote_signal` nutzt Per-IP Rate-Limiting (HTTP `429`), Home Assistants IP-Ban-Zähler (`process_wrong_login`) und einheitliche Fehlerantworten ohne Konfigurations-Lecks.
+
+## Diagnose herunterladen
+
+- **In der ChatAssistant-Karte:** Öffne als Administrator **Einstellungen → Datenschutz → Datenschutz & Transparenz → Diagnose-Paket (anonymisiert) herunterladen**. Die JSON-Datei enthält Versionen, Verbindungsmodi, Speicherfristen und Zähler. Adressen werden maskiert.
+- **In Home Assistant:** Öffne **Einstellungen → Geräte & Dienste → ChatAssistant** und wähle im Dreipunkt-Menü des Integrationseintrags **Diagnose herunterladen**. Dieser Bericht enthält geschwärzte Konfigurationsdaten, Modulstatus, Zähler und letzte Fehlerkategorien. [Home-Assistant-Anleitung zur Diagnose](https://www.home-assistant.io/integrations/diagnostics/)
+- Öffne die JSON-Datei vor dem Teilen in einem Issue und entferne eventuell verbliebene private Angaben. **Meine Daten herunterladen** in der Karte ist der separate Export deiner persönlichen Daten.
 
 ## Externe Dienste & Speicherorte
 

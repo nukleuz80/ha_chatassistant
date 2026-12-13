@@ -1,6 +1,6 @@
 🏠 [Start](Home) · 🇬🇧 [English version](Services-and-Events)
 
-Referenz aller sechs Home-Assistant-Dienste (`chatassistant.*`) und der vier nativen Bus-Ereignisse.
+Referenz der zehn Home-Assistant-Aktionen (`chatassistant.*`) und ihrer Bus-Ereignisse.
 
 ## Dienste (`chatassistant.*`)
 
@@ -130,7 +130,7 @@ Schreibt eine Audiodatei oder eine Messenger-Sprachnachricht über Home Assistan
 | Feld | Pflicht | Beschreibung |
 | :--- | :--- | :--- |
 | `file` | *(entweder `file` oder `message_id`)* | Pfad zur Datei (max. 20 MB; erlaubt sind `/media`, `/config/www` und `allowlist_external_dirs`) |
-| `module` | *(bei `message_id`)* | `telegram`, `whatsapp`, `signal`, `matrix` oder `discord` |
+| `module` | *(bei `message_id`)* | `telegram`, `whatsapp`, `signal`, `matrix` oder `discord` über YAML |
 | `chat_id` | *(bei `message_id`)* | Chat-ID im Messenger |
 | `message_id` | *(entweder `file` oder `message_id`)* | ID der Sprachnachricht |
 | `language` | Nein | Sprachcode wie `de-DE` (leer = Standard aus Einstellungen) |
@@ -159,11 +159,31 @@ Erzeugt über den konfigurierten Conversation-Agent eine KI-Zusammenfassung für
 ```yaml
 action: chatassistant.generate_summary
 data:
-  text: "Paket für Familie Müller liegt in der Paketbox."
-  caller: "DHL Zusteller"
+  text: "Das Paket liegt in der Paketbox."
+  caller: "Zustelldienst"
 ```
 
 ---
+
+### `chatassistant.test_doorbell`
+
+Administratoren können ein Klingeln für ein aktives Türklingelprofil auslösen. Ohne `profile_id` verwendet die Aktion das erste aktive Profil. `push` ist standardmäßig `true`. Mit `false` prüfst du die Anzeige ohne Handy-Benachrichtigungen. Die optionale Antwort enthält `profile`, `stations` und die Ergebnisse je Push-Ziel in `push`. Filtere in Automationen nach `action: ring`, damit sie nur auf echtes Klingeln reagieren.
+
+```yaml
+action: chatassistant.test_doorbell
+data:
+  push: false
+response_variable: klingeltest
+```
+
+### `chatassistant.weekly_review`
+
+Administratoren können den aktivierten [Wochenrückblick](Transkription-Protokolle-und-KI#wochenrückblick) auf Abruf starten. Die Aktion hat keine Eingabefelder und braucht eine Antwortvariable. Das Ergebnis enthält `period_start`, `period_end`, `transcript_count`, `summary` und `open_points`. Jeder offene Punkt enthält `text`, `in_brainstorm` und `brainstorm_category`.
+
+```yaml
+action: chatassistant.weekly_review
+response_variable: rueckblick
+```
 
 ## Native Bus-Ereignisse
 
@@ -173,12 +193,12 @@ Wird bei Anrufereignissen und gespeicherten Protokollen ausgelöst:
 
 | `action` | Typische Felder | Bedeutung |
 | :--- | :--- | :--- |
-| `incoming_call` | `caller_id`, `caller_name`, `callee_id`, `call_mode` | Eingehender 1:1- oder Remote-Anruf |
+| `incoming_call` | `caller_id`, `caller_name`, `call_mode`, ggf. `callee_id`, `callee_name`, `is_remote` | Eingehender 1:1- oder Remote-Anruf |
 | `broadcast_incoming_call` | `caller_id`, `caller_name`, `call_mode` | Eingehender Rundruf an alle Stationen |
 | `call_connected` | `caller_id`, `callee_id`, `call_mode` | Anruf wurde angenommen |
 | `call_rejected` | `caller_id`, `callee_id`, `reason` | Anruf abgelehnt (z. B. `busy`, `dnd`, `declined`) |
 | `call_ended` | `station_id`, `peer_id`, `reason` | Gespräch beendet |
-| `transcript_saved` | `filename`, `stations`, `lines` | Gesprächsprotokoll wurde gespeichert |
+| `transcript_saved` | `lines` | Gesprächsprotokoll wurde gespeichert |
 
 ### `chatassistant_phone_event`
 
@@ -186,12 +206,14 @@ Seit **v2.32.0** bei Festnetz-Anrufen über die FRITZ!Box:
 
 | Feld | Werte / Beispiel |
 | :--- | :--- |
-| `action` | `incoming`, `outgoing`, `answered`, `ended` |
+| `action` | `incoming`, `outgoing`, `answered`, `ended`, `hold`, `unhold`, `transferred`, `transferred_in`, `fritz_unreachable`, `fritz_recovered` |
 | `direction` | `in` oder `out` |
 | `number` | Rufnummer |
 | `name` | Kontaktname (aus FRITZ!Box-Telefonbuch bzw. Caller-ID) |
 | `station_id` | Beteiligte Station |
 | `status` *(bei `ended`)* | `answered`, `missed`, `declined`, `no_answer` |
+
+Bei Anrufen können `line` und `line_label` enthalten sein. Weiterleitungsereignisse enthalten Ausgangs- und Zielstation. Bei Leitungsfehlern kann `reason` enthalten sein, bei mehreren Leitungen auch `line`.
 
 > [!NOTE]
 > Der Home-Assistant-Recorder speichert Events inklusive Rufnummer in der Datenbank. Schließe `chatassistant_phone_event` bei Bedarf in deiner `recorder:`-Konfiguration aus.
@@ -203,19 +225,16 @@ Ausgelöst, wenn jemand in Telegram auf `[🔓 Haustür öffnen]` (`/ca_door`) t
 
 ### `chatassistant_doorbell_event`
 
-Wird einmal ausgelöst, nachdem ein konfiguriertes ChatAssistant-Türklingelprofil ein Klingeln angenommen hat:
-
-* `action`: `ring`
-* `profile_id`: stabile Profil-ID zum Filtern einer bestimmten Türklingel
-* `profile_name`: Anzeigename des Profils
-* `adapter`: `generic` oder Herstelleradapter wie `eufy`
-* `ring_entity`: konfigurierte `binary_sensor.*`- oder `event.*`-Entität
-* `camera_entity`: universelle Home-Assistant-Kamera des Profils
+- `action: ring` bei echtem Klingeln, `test_ring` beim Testklingeln. Felder sind `profile_id`, `profile_name`, `adapter`, `ring_entity`, `camera_entity`, `stations` und `push_targets`.
+- `action: push` meldet einen Sendeversuch je Ziel. Felder sind `profile_id`, `profile_name`, `target`, `result`, `error` und `test`. Eine erfolgreiche Übergabe bedeutet, dass Home Assistant den Versandauftrag angenommen hat.
 
 ### `chatassistant_ai_summary_ready`
 
-Ausgelöst, sobald eine KI-Zusammenfassung vorliegt:
-* Felder: `summary`, `caller`, `timestamp` *(Das vollständige Transkript steht bewusst nicht im Event, damit es nicht im Recorder landet, sondern liegt unaufgezeichnet im Attribut `transcript` des Summary-Sensors.)*
+Wird ausgelöst, wenn eine KI-Zusammenfassung vorliegt. Das Ereignis enthält `caller` und `timestamp`. Der [Zusammenfassungssensor](Entitäten-und-Speicher#sensoren) kann abhängig von den Datenschutzoptionen Zusammenfassung und Transkript anzeigen.
+
+### `chatassistant_xplora_message`
+
+Wird ausgelöst, wenn eine neue Nachricht von der Uhr erkannt wurde. Felder sind `device_id`, `direction` (`incoming`), `media_type` und `timestamp_ms`. Damit kannst du eine Automation starten. Siehe [Xplora-Beispiele](Automationen-und-Beispiele#xplora-auslöser).
 
 ### `chatassistant_incoming_message` (eingehend)
 

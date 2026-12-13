@@ -69,14 +69,32 @@ The assistant chosen in the options is preselected and marked "(default)"; the c
 ### Transcript → Brainstorm
 
 With the [Brainstorm](https://github.com/nukleuz80/ha_brainstorm) integration installed, **To Brainstorm** lets the AI assistant find tasks, shopping items, dates and ideas in the conversation.
-* For each entry it suggests an existing Brainstorm category, plus due date, person and priority when the conversation mentions them. If it is unsure about the category, the entry goes to **Inbox** and is marked.
+* For each entry it suggests an existing Brainstorm category, plus due date, person and priority when the conversation mentions them. If it is unsure about the category, the item is flagged so you can review its suggested category.
 * Suggestions are grouped by list with checkboxes; text and category can be changed per entry. **"n to Brainstorm"** creates all checked entries at once, with the sentence from the conversation as description.
 * Entries already open in Brainstorm are greyed out with "already open in …". In the transcript list 💡 with a number shows how many entries were taken over.
 
-## 5a. Test transcription
 
-Under **⚙️ Settings → This device → Test transcription** you speak or type without calling anyone. Up to three people with their own names; tapping the icon sets who is speaking. **Save as transcript** stores the conversation under "Protokolle" ("Testgespräch: …") so you can try the AI features.
+Automatic analysis requires a supported conversation agent **with device control disabled**. Select it under **Configure → AI assistant**. Turn on saving transcripts in **Transcription**. Brainstorm also requires the [Brainstorm integration](https://github.com/nukleuz80/ha_brainstorm) with privacy mode enabled and a private category with sync disabled.
 
-## 6. Services `chatassistant.transcribe` & `chatassistant.generate_summary`
+### Automatic Brainstorm suggestions
+
+1. In **AI assistant**, turn on the automatic search for Brainstorm suggestions. It is off by default.
+2. Ask the participants to consent to AI analysis during the call. After an eligible transcript is saved, the assistant looks for tasks, shopping items, appointments and ideas. Automatic AI analysis is disabled for room-code calls. For conferences, all participants' consent must be verifiable.
+3. In **Transcripts**, open the suggestions for the call. Review the text, category, due date, assignee and priority. Existing open Brainstorm items are marked. You can select, edit, add or discard suggestions. Items are created when you confirm.
+4. If push is configured, participating users can get a count on their selected phones. The suggestion text appears in the card's dialog.
+
+If suggestions are missing, check that the call was saved, all participants consented, Brainstorm privacy mode is on and the selected agent is available. If you choose a cloud agent, it receives the text and details needed for analysis.
+
+## Weekly review
+
+Under **Configure → Weekly review**, you can enable analysis of saved call transcripts from the previous seven days. Pick a day, time and supported AI assistant with device control disabled. The time uses Home Assistant's time zone. The default is Sunday at 6 p.m.
+
+Administrators can also run [`chatassistant.weekly_review`](Services-and-Events#chatassistantweekly_review) on demand. The response includes the date range, transcript count, summary and open points. Matching open items in Brainstorm are flagged. The latest review is stored locally in Home Assistant. The weekly review analyses records that were saved locally, so enable it only for transcripts you may share with the selected assistant. If the review is empty, check whether any transcripts were saved in the past seven days.
+
+## Test transcription
+
+Under **⚙️ Settings → Calls & sound → Test transcription** you speak or type without calling anyone. Up to three people with their own names; tapping the icon sets who is speaking. **Save as transcript** stores the conversation under "Protokolle" ("Testgespräch: …") so you can try the AI features.
+
+## Services `chatassistant.transcribe` & `chatassistant.generate_summary`
 
 You can also transcribe audio files (from `/media`, `/config/www`, or `allowlist_external_dirs`, max **20 MB**) or messenger voice messages and summarize text from automations — see [Services & Events](Services-and-Events) and [Automations & Examples](Automations-and-Examples).

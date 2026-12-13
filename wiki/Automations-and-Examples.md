@@ -173,6 +173,8 @@ actions:
       message: "Someone is at {{ trigger.event.data.profile_name }}."
 ```
 
+You can preview the ring display using [`chatassistant.test_doorbell`](Services-and-Events#chatassistanttest_doorbell). The example responds only to real rings because it filters for `action: ring`. See [doorbell setup](Doorbell) for the profile and push options.
+
 ## 1. Doorbell Triggers a Ring-All Video Call
 
 Starts a video ring-all call from your entrance station whenever the doorbell button is pressed:
@@ -212,7 +214,9 @@ action:
 
 ## 3. Authorized Door Unlock via Telegram (`/ca_door`)
 
-Verifies the Telegram `user_id` before unlocking the front door:
+Verifies the Telegram `user_id` before unlocking the front door.
+
+Replace `TELEGRAM_USER_ID` with the authorized user ID and enter your own lock entity before enabling the automation.
 
 ```yaml
 alias: "Unlock Front Door via Telegram"
@@ -221,7 +225,7 @@ trigger:
     event_type: chatassistant_door_unlock_requested
 condition:
   - condition: template
-    value_template: "{{ trigger.event.data.user_id | int in [123456789] }}"
+    value_template: "{{ (trigger.event.data.user_id | string) == 'TELEGRAM_USER_ID' }}"
 action:
   - action: lock.unlock
     target:

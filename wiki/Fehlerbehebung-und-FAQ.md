@@ -2,19 +2,19 @@
 
 Lösungen für häufige Fragen zu WebRTC, HTTPS, Freunden, Festnetz, Messengern, Transkription und Caching.
 
+## Warum bietet der Marketplace eine ältere Version an?
+
+Standardmäßig lädt der Marketplace die neueste stabile Version. Für einen Vorabstand öffne dort ChatAssistant und wähle **⋮ → Neu herunterladen → Beta-Versionen anzeigen**. Wähle die Version und starte Home Assistant neu. Bei manueller Installation öffne das gewünschte Release und verwende dessen `chatassistant.zip`. [GitHub-Releases](https://github.com/nukleuz80/ha_chatassistant/releases)
+
 ## Kamera oder Mikrofon wird nicht erkannt / blockiert
 
 * **Ursache:** Moderne Browser blockieren Kamera- und Mikrofonzugriffe auf unverschlüsselten `http://`-Seiten.
 * **Lösung:** Rufe Home Assistant über **HTTPS** (z. B. Nabu Casa, Reverse Proxy, Tailscale Serve/Funnel) oder `http://localhost` auf. Ohne HTTPS schaltet ChatAssistant automatisch in den Zuhören-Modus (`recvonly`).
-* Prüfe unter **⚙️ Einstellungen → Mikrofon & Ton**, ob das gewünschte Gerät gewählt ist und der 4-Sekunden-Test funktioniert.
+* Prüfe unter **⚙️ Einstellungen → Anrufe & Ton → Mikrofon & Ton**, ob das gewünschte Gerät gewählt ist und der 4-Sekunden-Test funktioniert.
 
 ## Muss ich Ports im Router öffnen?
 
-* **Nein, niemals!**
-  * Lokale Gespräche signalisieren intern über das Home-Assistant-WebSocket.
-  * Der anonyme **Raum-Code** nutzt den Broker `0.peerjs.com` und STUN.
-  * **Freunde** nutzen HTTPS zwischen euren beiden externen HA-URLs.
-  * **Festnetz** läuft über `addon/telefon` und Home Assistant per WebSocket (`/api/chatassistant/phone/ws`).
+Lokale Anrufe brauchen keine Änderung am Router. Raum-Codes nutzen einen öffentlichen Broker. Für Freunde braucht ihr einen erreichbaren HTTPS-Weg zwischen den Haushalten, zum Beispiel Home Assistant Cloud oder einen passenden Tunnel. Die internen Ports der Telefon-App bleiben im lokalen Netz.
 
 ## Keine Bild-/Tonverbindung bei Freunden oder über Mobilfunk (CGNAT / Firewall)
 
@@ -27,7 +27,7 @@ Lösungen für häufige Fragen zu WebRTC, HTTPS, Freunden, Festnetz, Messengern,
 * **Telefonbuch-Fehler (`phonebook_error`):**
   * In der FRITZ!Box muss **TR-064** aktiv sein (*Heimnetz → Netzwerk → Netzwerkeinstellungen → Zugriff für Anwendungen zulassen*).
   * Der FRITZ!Box-Benutzer benötigt mindestens das Recht *Sprachnachrichten, Faxnachrichten, FRITZ!App Fon und Anrufliste* (oder *FRITZ!Box Einstellungen*).
-* **Unterwegs (außerhalb des Heimnetzes):** Die SIP-Registrierung steht, aber Audio benötigt im Mobilfunk noch ein TURN-Relay (als nächste Ausbaustufe geplant).
+* **Unterwegs:** Wenn das Telefon registriert ist, aber der Ton fehlt, prüfe die TURN-/ICE-Einstellungen und teste im Heim-WLAN, um das Verbindungsproblem einzugrenzen.
 
 ## Live-Untertitel erscheinen nicht oder Firefox streikt
 
@@ -54,5 +54,9 @@ Lösungen für häufige Fragen zu WebRTC, HTTPS, Freunden, Festnetz, Messengern,
 
 ## Alte Karten-Version nach einem Update im Browser
 
-* Oben im Kartenkopf steht direkt die aktuell geladene Version (z. B. `v2.34.0`). Falls dort eine ältere Version steht: Browser-Cache leeren bzw. die Companion-App neu laden.
+* Oben im Kartenkopf steht direkt die aktuell geladene Version. Falls dort eine ältere Version steht: Browser-Cache leeren bzw. die Companion-App neu laden.
 * Bei sehr alten Setups (≤ v2.8.0) bitte die veraltete manuelle Ressource `/local/chatassistant/chatassistant-card.js` entfernen.
+
+## Was gehört in einen Fehlerbericht?
+
+Nenne die ChatAssistant-Version aus dem Kartenkopf, Browser oder Companion-App und die Schritte, mit denen sich der Fehler wiederholen lässt. Wenn er weiterhin auftritt, nutze den [Diagnose-Download](Datenschutz-und-DSGVO#diagnose-herunterladen).

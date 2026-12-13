@@ -2,19 +2,19 @@
 
 Solutions for common questions about WebRTC, HTTPS, Friends, Landline, Messengers, Transcription, and caching.
 
+## Why does the Marketplace offer an older version?
+
+The default download is the latest stable release. You can try a pre-release by opening ChatAssistant in the Marketplace and choosing **⋮ → Redownload → Show beta versions**. Select the version and restart Home Assistant. For manual installation, choose the specific release and use its `chatassistant.zip`. [GitHub releases](https://github.com/nukleuz80/ha_chatassistant/releases)
+
 ## Camera or Microphone Is Blocked / Not Found
 
 * **Cause:** Modern browsers block camera and microphone access on unencrypted `http://` pages.
 * **Fix:** Open Home Assistant over **HTTPS** (Nabu Casa, reverse proxy, Tailscale Serve/Funnel) or `http://localhost`. Without HTTPS, ChatAssistant automatically falls back to listen-only (`recvonly`) mode.
-* Check **⚙️ Settings → Microphone & sound** to verify the selected device and run the 4-second loopback test.
+* Check **⚙️ Settings → Calls & sound → Microphone & sound** to verify the selected device and run the 4-second loopback test.
 
-## Do I Need to Forward Router Ports?
+## Do I need to forward router ports?
 
-* **No, never!**
-  * Local calls signal internally over Home Assistant's WebSocket.
-  * Anonymous **Room-Codes** use `0.peerjs.com` and STUN.
-  * **Friends** communicate over HTTPS between your external Home Assistant URLs.
-  * **Landline** connects through `addon/telefon` and Home Assistant's WebSocket proxy (`/api/chatassistant/phone/ws`).
+Local calls need no router changes. Room-code calls use a public signaling broker. Friends need an HTTPS route between homes, such as Home Assistant Cloud or a suitable tunnel. For the phone app, keep its internal ports on the local network.
 
 ## No Audio/Video with Friends or on Cellular Networks (CGNAT / Firewall)
 
@@ -27,7 +27,7 @@ Solutions for common questions about WebRTC, HTTPS, Friends, Landline, Messenger
 * **Phone book errors (`phonebook_error`):**
   * Enable **TR-064** on the FRITZ!Box (*Home Network → Network → Network Settings → Allow access for applications*).
   * Ensure the FRITZ!Box user has permission for *Voice messages, faxes, FRITZ!App Fon and call list* (or *FRITZ!Box settings*).
-* **Away from home:** SIP registration succeeds remotely, while live cellular voice audio will require the upcoming TURN relay for `addon/telefon`.
+* **Away from home:** If the phone registers but there is no audio, check the configured TURN/ICE settings and retry on your local Wi-Fi to narrow down the connection problem.
 
 ## Live Captions Don't Appear or Firefox Doesn't Support Browser STT
 
@@ -54,5 +54,9 @@ Solutions for common questions about WebRTC, HTTPS, Friends, Landline, Messenger
 
 ## Browser Still Shows an Old Card Version After Updating
 
-* The card header shows the active version (e.g., `v2.34.0`). If an older version appears, clear the browser cache or reload the Companion app.
+* The card header shows the active version (e.g., `the installed version`). If an older version appears, clear the browser cache or reload the Companion app.
 * When upgrading from v2.8.0 or older, remove the obsolete `/local/chatassistant/chatassistant-card.js` dashboard resource.
+
+## What should I include in a bug report?
+
+Include the ChatAssistant version from the card header, the browser or Companion app, and the steps that reproduce the problem. If the problem persists, use the [diagnostics download](Privacy-and-GDPR#download-diagnostics).

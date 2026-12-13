@@ -6,18 +6,20 @@ All ways to install ChatAssistant and its optional local add-ons.
 
 | Component | Requirement | Notes |
 | :--- | :--- | :--- |
-| **Home Assistant** | Core `2026.11.0` or newer | Works with Home Assistant Marketplace / HACS |
+| **Home Assistant** | Core `2026.11.0` or newer | Works with Home Assistant Marketplace |
 | **HTTPS / localhost** | Required for microphone & camera | Browsers block WebRTC media access on plain `http://` (without HTTPS, only listen-only `recvonly` works) |
 | **ffmpeg** *(optional)* | Built into Home Assistant OS | Needed for voice messages in messenger modules |
 | **Alexa Media Player** *(optional)* | For Echo announcements | See [Call Log, Statistics & Push](Call-Log-Statistics-and-Push) |
 
-## 1. Install via Marketplace / HACS (recommended)
+## 1. Install via Marketplace (recommended)
 
 [![Open in the Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=nukleuz80&repository=ha_chatassistant&category=integration)
 
 1. Click the badge above, or open **Marketplace → ⋮ (top right) → Custom repositories** in Home Assistant.
 2. Add `https://github.com/nukleuz80/ha_chatassistant` with category **Integration**.
 3. Search for **ChatAssistant**, click **Download** (`chatassistant.zip` is fetched automatically), and restart Home Assistant.
+
+**Updates.** The Marketplace offers stable releases by default. To try a pre-release, use **⋮ → Redownload → Show beta versions**, select the release and restart Home Assistant. Updates include earlier changes. See [the FAQ](Troubleshooting-and-FAQ#why-does-the-marketplace-offer-an-older-version).
 
 ## 2. Manual Installation
 
@@ -44,7 +46,7 @@ Since **v2.8.1**, the integration serves and loads `chatassistant-card.js` autom
 
 If you previously configured a manual card resource:
 1. Remove the old `/local/chatassistant/chatassistant-card.js` dashboard resource or `extra_module_url` entry.
-2. Delete `/config/www/chatassistant/` (legacy snapshots in `history/` are moved automatically to `/config/chatassistant/snapshots/` on startup).
+2. Restart with the current integration first. It migrates legacy snapshots from `/config/www/chatassistant/history/` to `/config/chatassistant/snapshots/`. Once you have verified the move, you can remove the old directory.
 
 ## 5. Install Optional Apps via App Repository
 
@@ -70,7 +72,7 @@ The integration reaches the apps by address and port, so they can also run on a 
 2. **Phone:** copy `telefon/options.example.json` to `telefon/options.json` and fill it in (same fields as the app options, `listen_lan` must be `true`), then `docker compose up -d telefon`. The container uses the host network and needs the free ports `5038` (AMI), `8188` (WebSocket), `5070/udp` (SIP) and `10000–10200/udp` (audio).
 3. **Signal:** `docker compose up -d signal`. Port `8080` has no password protection – reachable from your LAN only.
 4. **WhatsApp:** copy `.env.example` to `.env`, set `WAHA_API_KEY` (at least 16 characters), then `docker compose up -d waha`. Port `3000`.
-5. In the ChatAssistant options enter the **IP of this machine** instead of `127.0.0.1` or the app address: landline (address + secret), Signal URL `http://<IP>:8080`, WAHA URL `http://<IP>:3000`.
+5. In the ChatAssistant options enter the **IP of this machine** instead of the prefilled local address or app address: landline (address + secret), Signal URL `http://APP-HOST:8080`, WAHA URL `http://APP-HOST:3000`.
 
 Updates: `docker compose pull && docker compose up -d`; rebuild the phone with `docker compose build --pull telefon`. On ARM machines (Raspberry Pi) set `TELEFON_BASE=ghcr.io/home-assistant/aarch64-base:3.22` for the phone and use the image `devlikeapro/waha:gows-arm` for WAHA.
 

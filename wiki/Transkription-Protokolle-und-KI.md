@@ -71,14 +71,32 @@ Der in den Optionen gewählte Assistent ist vorgewählt und mit „(Standard)“
 ### Protokoll → Brainstorm
 
 Ist die Integration [Brainstorm](https://github.com/nukleuz80/ha_brainstorm) installiert, sucht der KI-Assistent mit **Nach Brainstorm** im Gespräch Aufgaben, Einkäufe, Termine und Ideen.
-* Zu jedem Eintrag schlägt er eine vorhandene Brainstorm-Kategorie vor, dazu Fälligkeit, Person und Priorität, wenn sie im Gespräch vorkommen. Ist er sich bei der Kategorie unsicher, steht der Eintrag auf **Inbox** und ist markiert.
+* Zu jedem Eintrag schlägt er eine vorhandene Brainstorm-Kategorie vor, dazu Fälligkeit, Person und Priorität, wenn sie im Gespräch vorkommen. Ist er sich bei der Kategorie unsicher, ist der Eintrag zur Prüfung markiert und schlägt eine verfügbare private Kategorie vor.
 * Die Vorschläge stehen nach Listen gruppiert mit Häkchen da; Text und Kategorie lassen sich pro Eintrag ändern. **„n nach Brainstorm“** legt alle angehakten auf einmal an, mit dem Satz aus dem Gespräch als Beschreibung.
 * Was in Brainstorm schon offen ist, steht grau mit „schon offen in …“ da. In der Protokoll-Liste zeigt 💡 mit Zahl, wie viele Einträge übernommen wurden.
 
-## 5a. Transkription testen
 
-Unter **⚙️ Einstellungen → Dieses Gerät → Transkription testen** sprichst oder tippst du, ohne jemanden anzurufen. Bis zu drei Personen mit eigenem Namen; ein Tipp auf das Symbol legt fest, wer gerade spricht. **Als Protokoll speichern** legt das Gespräch unter „Protokolle“ ab („Testgespräch: …“), damit sich die KI-Auswertung ausprobieren lässt.
+Die automatische Auswertung braucht einen unterstützten Conversation-Agenten **ohne Zugriff auf die Gerätesteuerung**. Wähle ihn unter **Konfigurieren → KI-Assistent**. Aktiviere unter **Transkription** das Speichern von Protokollen. Für Brainstorm brauchst du außerdem die [Brainstorm-Integration](https://github.com/nukleuz80/ha_brainstorm) mit aktivem Datenschutzmodus und eine private Kategorie ohne Synchronisierung.
 
-## 6. Dienst `chatassistant.transcribe` & `chatassistant.generate_summary`
+### Automatische Brainstorm-Vorschläge
+
+1. Schalte unter **KI-Assistent** die automatische Suche nach Brainstorm-Vorschlägen ein. Die Option ist ab Werk aus.
+2. Hole im Gespräch auch die Zustimmung zur KI-Auswertung ein. Nach dem Speichern eines geeigneten Protokolls sucht der Assistent nach Aufgaben, Einkäufen, Terminen und Ideen. Bei Raum-Code-Anrufen bleibt die automatische KI-Auswertung aus. Bei Konferenzen muss die Zustimmung aller Beteiligten überprüfbar sein.
+3. Öffne in **Protokolle** die Vorschläge am Gespräch. Prüfe Text, Kategorie, Fälligkeit, Person und Priorität. Bereits offene Brainstorm-Einträge werden markiert. Du kannst Vorschläge auswählen, bearbeiten, übernehmen oder verwerfen. Einträge entstehen erst durch die Bestätigung.
+4. Wenn Push eingerichtet ist, können beteiligte Benutzer auf den ausgewählten Handys einen Hinweis mit der Anzahl erhalten. Vorschlagstexte stehen im Dialog der Karte.
+
+Wenn keine Vorschläge erscheinen, prüfe, ob das Gespräch gespeichert wurde, alle Beteiligten zugestimmt haben, Brainstorm im Datenschutzmodus ist und der gewählte Assistent verfügbar ist. Bei einem Cloud-Agenten gehen die zur Auswertung benötigten Texte und Angaben an dessen Anbieter.
+
+## Wochenrückblick
+
+Unter **Konfigurieren → Wochenrückblick** kannst du eine Auswertung gespeicherter Gesprächsprotokolle der letzten sieben Tage einschalten. Wähle Wochentag, Uhrzeit und einen unterstützten KI-Assistenten ohne Gerätesteuerung. Die Uhrzeit gilt in der Zeitzone von Home Assistant. Standard ist Sonntag, 18 Uhr.
+
+Als Administrator kannst du die Auswertung zusätzlich mit [`chatassistant.weekly_review`](Dienste-und-Ereignisse#chatassistantweekly_review) abrufen. Die Antwort enthält Zeitraum, Anzahl der Protokolle, Zusammenfassung und offene Punkte. Sind passende offene Einträge in Brainstorm vorhanden, werden sie gekennzeichnet. Die letzte Auswertung liegt lokal im Home-Assistant-Speicher. Der Rückblick bezieht die lokal gespeicherten Protokolle ein. Aktiviere ihn nur, wenn du diese Protokolle an den gewählten Assistenten geben darfst. Wenn der Rückblick leer ist, prüfe, ob in den letzten sieben Tagen Protokolle gespeichert wurden.
+
+## Transkription testen
+
+Unter **⚙️ Einstellungen → Anrufe & Ton → Transkription testen** sprichst oder tippst du, ohne jemanden anzurufen. Bis zu drei Personen mit eigenem Namen; ein Tipp auf das Symbol legt fest, wer gerade spricht. **Als Protokoll speichern** legt das Gespräch unter „Protokolle“ ab („Testgespräch: …“), damit sich die KI-Auswertung ausprobieren lässt.
+
+## Dienste `chatassistant.transcribe` & `chatassistant.generate_summary`
 
 Du kannst beliebige Audiodateien (aus `/media`, `/config/www` oder `allowlist_external_dirs`, max. **20 MB**) oder Messenger-Sprachnachrichten auch per Automation abschreiben und zusammenfassen – siehe [Dienste & Ereignisse](Dienste-und-Ereignisse) und [Automationen & Beispiele](Automationen-und-Beispiele).

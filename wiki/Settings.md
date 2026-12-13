@@ -1,6 +1,6 @@
 🏠 [Home](Home) · 🇩🇪 [Deutsche Version](Einstellungen)
 
-All 16 areas under **Settings → Devices & services → ChatAssistant → Configure**, in menu order. The texts come straight from the integration (as of v2.61.16).
+Reference for the 19 sections under **Settings → Devices & services → ChatAssistant → Configure**.
 
 > [!NOTE]
 > Settings marked **🌍 Leaves your home** send data outside. Out of the box only STUN for calls over the internet is on. Overview: [Privacy & GDPR](Privacy-and-GDPR).
@@ -14,17 +14,20 @@ All 16 areas under **Settings → Devices & services → ChatAssistant → Confi
 | 3 | 📢 Echo announcements & user names | `announce` |
 | 4 | 🔊 Read aloud (voice & speakers) | `read_aloud` |
 | 5 | 🔔 Doorbell image & live view | `doorbell` |
-| 6 | 📝 Transcription (captions & voice messages) | `transcription` |
-| 7 | 🤖 AI assistant (summaries & protocols) | `ai` |
-| 8 | 📊 Call log & statistics | `statistics` |
-| 9 | ✈️ Messenger: Telegram (your own account) | `telegram` |
-| 10 | 🟢 Messenger: WhatsApp (linked device) | `whatsapp` |
-| 11 | 💬 Messenger: Signal (new number or linked device) | `signal` |
-| 12 | 🟩 Messenger: Matrix (any homeserver, also bridges) | `matrix` |
-| 13 | 🎮 Messenger: Discord (your own bot) | `discord` |
-| 14 | ☎️ Landline (FRITZ!Box via the Telefon app) | `phone` |
-| 15 | 🌐 Remote connection & room code (advanced) | `remote` |
-| 16 | 🛡️ Privacy & data retention | `privacy` |
+| 6 | Cameras | `cameras` |
+| 7 | 📝 Transcription (captions & voice messages) | `transcription` |
+| 8 | 🤖 AI assistant (summaries & protocols) | `ai` |
+| 9 | Weekly review | `weekly_review` |
+| 10 | 📊 Call log & statistics | `statistics` |
+| 11 | ✈️ Messenger: Telegram (your own account) | `telegram` |
+| 12 | 🟢 Messenger: WhatsApp (linked device) | `whatsapp` |
+| 13 | 💬 Messenger: Signal (new number or linked device) | `signal` |
+| 14 | 🟩 Messenger: Matrix (any homeserver, also bridges) | `matrix` |
+| 15 | 🎮 Messenger: Discord (your own bot) | `discord` |
+| 16 | Xplora sharing | `xplora_access` |
+| 17 | ☎️ Landline (FRITZ!Box via the Telefon app) | `phone` |
+| 18 | 🌐 Remote connection & room code (advanced) | `remote` |
+| 19 | 🛡️ Privacy & data retention | `privacy` |
 
 ---
 
@@ -49,7 +52,7 @@ All 16 areas under **Settings → Devices & services → ChatAssistant → Confi
 > Android shows at most three buttons: the first reply, **reply …** (own text) and **decline**. On an iPhone, long-press to see all of them.
 
 * **Phones** (`push_targets`): Devices with the Home Assistant app. None selected = no push. 🌍 Leaves your home: caller and device names go to the phone through Apple's or Google's push service. Without names: Privacy → anonymize.
-* **Only the phones of the person called** (`push_own_user_only`): When Jan's station rings, the push only goes to Jan's phone. Stations without a logged-in user (e.g. a wall tablet) and ring-all calls send to every chosen phone.
+* **Only the phones of the person called** (`push_own_user_only`): When a personal station rings, the push goes only to the signed-in user’s selected phone. Stations without a logged-in user (e.g. a wall tablet) and ring-all calls send to every chosen phone.
 * **Push on** (`push_events`): "Missed call" needs the call log (options → call log & statistics).
 * **Reply buttons (one per line)** (`push_replies`): Up to 10 replies, 60 characters each. The caller sees them as "⚡ Schnellantwort: …".
 
@@ -59,9 +62,9 @@ All 16 areas under **Settings → Devices & services → ChatAssistant → Confi
 
 > When a call comes in, ChatAssistant can say who is calling on selected Echo devices (through the Alexa Media Player integration).
 >
-> Placeholders in the text: **{anrufer}** (caller, e.g. "Windows-PC (Alex)"), **{ziel}** (called device or "alle"), **{art}** ("Anruf" or "Videoanruf").
+> Placeholders in the text: **{anrufer}** (caller, e.g. "Windows-PC (Demo)"), **{ziel}** (called device or "alle"), **{art}** ("Anruf" or "Videoanruf").
 
-* **Show the user name next to the device name** (`show_user_name`): Shows e.g. "Windows-PC (Alex)" in the station list, on calls, in the chat and in transcripts. The name is the logged-in Home Assistant user.
+* **Show the user name next to the device name** (`show_user_name`): Shows e.g. "Windows-PC (Demo)" in the station list, on calls, in the chat and in transcripts. The name is the logged-in Home Assistant user.
 * **Echo devices for announcements** (`announce_echos`): Empty = no announcements. Announced while ringing; answering or declining earlier interrupts nothing. 🌍 Leaves your home: the announcement text with the caller's name goes to Amazon.
 * **Text for calls** (`announce_text`): Default: {art} von {anrufer} für {ziel}
 * **Text for the house conference** (`announce_conference_text`): Said when someone starts the house conference as the first one.
@@ -105,7 +108,7 @@ All 16 areas under **Settings → Devices & services → ChatAssistant → Confi
 * **Ring type** (`trigger_kind`)
 * **Ring state** (`trigger_state`)
 * **Event type** (`trigger_event_type`): Read the exact value from the event entity's event_types; leave empty only for any event.
-* **Camera entity** (`camera_entity`): Universal live source. The player reads this directly from Home Assistant.
+* **Camera entity** (`camera_entity`). Universal live source. The player reads this directly from Home Assistant.
 * **Event image** (`image_entity`): Fast poster source. The camera proxy is the fallback.
 * **go2rtc stream name (optional)** (`stream`): Advanced override for a go2rtc key; leave empty for direct HA camera streaming.
 * **Prepare stream script (optional)** (`prepare_script`): Optional alternative to a built-in provider adapter. It may wake the stream but must not open a lock.
@@ -118,7 +121,12 @@ All 16 areas under **Settings → Devices & services → ChatAssistant → Confi
 
 ---
 
-## 6. 📝 Transcription (captions & voice messages) (`transcription`)
+## 6. Cameras (`cameras`)
+
+- **Add camera** (`camera_add`). Choose a Home Assistant camera (`camera_entity`), enter a tab name (`name`) and optionally a go2rtc stream name (`stream`).
+- **Edit or remove camera** (`camera_choose` / `camera_choose_edit`). Select the camera tab (`camera_id`), update the same fields or remove the tab (`delete`). See [camera tabs](Doorbell#camera-tabs).
+
+## 7. 📝 Transcription (captions & voice messages) (`transcription`)
 
 > ChatAssistant writes down what is said: live captions in calls and the text of voice messages. It uses the speech-to-text engines of Home Assistant (Home Assistant Cloud, Whisper, …), the same ones Assist uses.
 >
@@ -128,21 +136,28 @@ All 16 areas under **Settings → Devices & services → ChatAssistant → Confi
 * **Speech-to-text engine** (`stt_engine`): Empty = the speech-to-text of your preferred Assist pipeline. 🌍 Leaves your home: with Home Assistant Cloud the audio goes to Nabu Casa; Whisper stays local.
 * **Language** (`stt_language`): e.g. de-DE. Empty = the language of the Assist pipeline or of Home Assistant.
 * **Transcribe incoming voice messages automatically** (`voice_auto_transcribe`): The text appears below the voice message. Off: tap 📝 on a voice message.
-* **Save call transcripts** (`save_transcripts`): What was said in a call is saved as a text file in /config/chatassistant/transcripts (the newest 200), including opted-in FRITZ!Box and SIP landline calls. No call audio is stored. In the call history it opens with "Transcript". Off: the text is only used for the AI summary.
+* **Save call transcripts** (`save_transcripts`): What was said in a call is saved as a text file in /config/chatassistant/transcripts (the newest 200), including opted-in FRITZ!Box and SIP landline calls. No call audio is stored. In the call history it opens with "Transcript". Off: the text can still be used for eligible automatic AI summaries.
 
 ---
 
-## 7. 🤖 AI assistant (summaries & protocols) (`ai`)
+## 8. 🤖 AI assistant (summaries & protocols) (`ai`)
 
 > Which assistant writes call summaries and works on protocols (summary, to-dos, Brainstorm). The built-in Home Assistant assistant only knows device commands; pick an AI such as Google AI, OpenAI or Anthropic. Text sent to it leaves your home if the assistant runs in the cloud.
 
-* **AI assistant** (`conversation_agent`): Preselected in the transcript dialog and used for summaries. 🌍 Leaves your home: the transcript goes to this assistant. With a cloud service (e.g. Google AI, OpenAI) it ends up there; “Home Assistant” stays local.
+* **AI assistant** (`conversation_agent`): Preselected in the transcript dialog and used for summaries. 🌍 Leaves your home: the transcript goes to this assistant. A cloud provider receives the transcript when you choose a cloud assistant. An assistant such as Ollama can process it on your own network if you run it locally.
 * **Summarise calls automatically** (`ai_summary_enabled`): After a call with a transcript the assistant writes a short summary. Off by default. 🌍 Leaves your home: the whole transcript, if the assistant is a cloud service.
 * **Instruction for the summary** (`ai_prompt`): What the assistant should do with a call transcript.
+* **Automatic Brainstorm suggestions** (`brainstorm_auto_suggestions`). Off by default. Requires Brainstorm privacy mode, a supported AI assistant and permission to analyse the call.
 
 ---
 
-## 8. 📊 Call log & statistics (`statistics`)
+## 9. Weekly review (`weekly_review`)
+
+- **Enable weekly review** (`weekly_review_enabled`). Off by default. Review saved transcripts from the previous seven days.
+- **Day and time** (`weekly_review_day`, `weekly_review_time`). Sunday at 6 p.m. by default, in Home Assistant's time zone.
+- **AI assistant** (`weekly_review_agent`). A supported conversation agent with device control disabled. See [weekly review](Transcription-Transcripts-and-AI#weekly-review).
+
+## 10. 📊 Call log & statistics (`statistics`)
 
 > Home Assistant writes down every call (who, when, how long, answered or missed). The call list then looks the same on every device, and the card shows a **Statistics** tab. Everything stays local in Home Assistant.
 
@@ -155,7 +170,7 @@ All 16 areas under **Settings → Devices & services → ChatAssistant → Confi
 
 ---
 
-## 9. ✈️ Messenger: Telegram (your own account) (`telegram`)
+## 11. ✈️ Messenger: Telegram (your own account) (`telegram`)
 
 > Telegram with your own account – like the phone app: all chats, groups and history in its own tab of the card.
 >
@@ -164,7 +179,7 @@ All 16 areas under **Settings → Devices & services → ChatAssistant → Confi
 * **Telegram module enabled** (`messenger_telegram_enabled`)
 * **API ID** (`tg_api_id`)
 * **API hash** (`tg_api_hash`)
-* **Phone number (with country code, e.g. +49…)** (`tg_phone`)
+* **Phone number (with country code)** (`tg_phone`)
 * **Log out and delete the session** (`tg_logout`): Removes the login from this Home Assistant and switches the module off. In Telegram under Settings → Devices the session is shown as "Home Assistant".
 
 ### Follow-up step: Telegram login code (`telegram_code`)
@@ -181,7 +196,7 @@ All 16 areas under **Settings → Devices & services → ChatAssistant → Confi
 
 ---
 
-## 10. 🟢 Messenger: WhatsApp (linked device) (`whatsapp`)
+## 12. 🟢 Messenger: WhatsApp (linked device) (`whatsapp`)
 
 > WhatsApp as a linked device – like WhatsApp Web – through the local app "WAHA WhatsApp (ChatAssistant)". After saving, a QR code appears in the messenger tab: on your phone open WhatsApp → Settings → Linked devices → Link a device.
 >
@@ -190,22 +205,23 @@ All 16 areas under **Settings → Devices & services → ChatAssistant → Confi
 * **WhatsApp module enabled** (`messenger_whatsapp_enabled`)
 * **WAHA app address** (`waha_url`): Local app: http://local-waha:3000
 * **WAHA app API key** (`waha_api_key`)
+* **Subscribe to WhatsApp presence** (`waha_subscribe_presence`). Off by default. Ask WAHA for presence and typing information for direct chats.
 * **Log out of WhatsApp (unlink)** (`wa_logout`)
 
 ---
 
-## 11. 💬 Messenger: Signal (new number or linked device) (`signal`)
+## 13. 💬 Messenger: Signal (new number or linked device) (`signal`)
 
 > Signal through the local app “Signal (ChatAssistant)”. Choose what to do:
 >
-> • **Register new number** – the number becomes a Signal account of Home Assistant (no phone app needed; a phone using this number in Signal is signed out).  
-> • **Link to phone** – after saving, the messenger tab shows a QR code: Signal on the phone → Settings → Linked devices → ➕.  
+> • **Register new number** – the number becomes a Signal account of Home Assistant (no phone app needed; a phone using this number in Signal is signed out).
+> • **Link to phone** – after saving, the messenger tab shows a QR code: Signal on the phone → Settings → Linked devices → ➕.
 >
 > Signal keeps no history on its servers: chats start when the module is connected and are stored locally in Home Assistant.
 
 * **Signal module enabled** (`messenger_signal_enabled`)
 * **Address of the Signal app** (`signal_url`): Local app: http://local-signal:8080
-* **Phone number (+49…)** (`signal_number`): Required for registration; leave empty when linking.
+* **Phone number with country code** (`signal_number`): Required for registration; leave empty when linking.
 * **Action** (`signal_action`)
 
 ### Follow-up step: Signal: captcha (`signal_captcha`)
@@ -228,7 +244,7 @@ All 16 areas under **Settings → Devices & services → ChatAssistant → Confi
 
 ---
 
-## 12. 🟩 Messenger: Matrix (any homeserver, also bridges) (`matrix`)
+## 14. 🟩 Messenger: Matrix (any homeserver, also bridges) (`matrix`)
 
 > Your Matrix account (matrix.org or your own homeserver). Rooms of bridges (Discord, Slack, IRC …) show up as normal chats.
 >
@@ -245,7 +261,7 @@ All 16 areas under **Settings → Devices & services → ChatAssistant → Confi
 
 ---
 
-## 13. 🎮 Messenger: Discord (your own bot) (`discord`)
+## 15. 🎮 Messenger: Discord (your own bot) (`discord`)
 
 > Discord through a bot of your own. Create an application in the Discord Developer Portal (discord.com/developers), add a bot, switch on **Message Content Intent** under Bot → Privileged Gateway Intents, copy the token and invite the bot to your server (OAuth2 → URL Generator: scope bot, permissions View Channels, Send Messages, Read Message History, Attach Files).
 >
@@ -259,7 +275,12 @@ All 16 areas under **Settings → Devices & services → ChatAssistant → Confi
 
 ---
 
-## 14. ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`)
+## 16. Xplora sharing (`xplora_access`)
+
+- Select the watch under the correct account (`watch`). In the next step (`xplora_users`), select the users (`users`).
+- Home Assistant entity permissions still apply. The selected users can use the tab with the access described in the [Xplora guide](Xplora-Watch).
+
+## 17. ☎️ Landline (FRITZ!Box via the Telefon app) (`phone`)
 
 > Calls on your landline in the card: the app **Telefon (ChatAssistant)** registers as IP phone at the FRITZ!Box, the cards ring and call out through it. Install the app first (see the documentation), set the FRITZ!Box account there and the same secret as here.
 >
@@ -268,12 +289,12 @@ All 16 areas under **Settings → Devices & services → ChatAssistant → Confi
 > **Phone book:** names for callers and search while dialling come from the FRITZ!Box phone book. Choose your FRITZ!Box Tools entry, or ✏️ for an own FRITZ!Box login (a FRITZ!Box user with the right *FRITZ!Box settings* or *Voice messages, faxes, FRITZ!App Fon and call list*). Contacts of your smartphones get there through the FRITZ!Box's Google/iCloud sync. Phone book now: …
 
 * **Use the landline** (`phone_enabled`)
-* **Address of the app** (`phone_host`): 127.0.0.1 when the app runs on this Home Assistant, otherwise its IP address (then switch on listen_lan in the app).
+* **Address of the app** (`phone_host`): Keep the prefilled local address when the app runs on this Home Assistant, otherwise its IP address (then switch on listen_lan in the app).
 * **Secret (as in the app)** (`phone_secret`): At least 16 characters. Leave empty to keep the stored one.
 * **Manager port (AMI)** (`phone_ami_port`): Default 5038.
 * **WebSocket port** (`phone_ws_port`): Default 8188.
 * **Phone book from** (`phonebook_entry`): Read every 6 hours and kept for when the FRITZ!Box does not answer.
-* **FRITZ!Box address (✏️ only)** (`phonebook_host`): e.g. 192.168.178.1 or fritz.box
+* **FRITZ!Box address (✏️ only)** (`phonebook_host`): e.g. FRITZBOX-ADRESSE or fritz.box
 * **FRITZ!Box user (✏️ only)** (`phonebook_user`)
 * **FRITZ!Box password (✏️ only)** (`phonebook_password`): Leave empty to keep the stored one.
 * **CardDAV URL (without FRITZ!Box)** (`carddav_url`): e.g. https://contacts.icloud.com (iCloud with app-specific password) or your Nextcloud/Synology CardDAV URL.
@@ -282,7 +303,7 @@ All 16 areas under **Settings → Devices & services → ChatAssistant → Confi
 
 ---
 
-## 15. 🌐 Remote connection & room code (advanced) (`remote`)
+## 18. 🌐 Remote connection & room code (advanced) (`remote`)
 
 > The easiest way to add friends with their own Home Assistant is the card (Friends → Add). Here you only set special cases: a fixed connection to a partner, a fixed room code or your own TURN server.
 >
@@ -290,7 +311,7 @@ All 16 areas under **Settings → Devices & services → ChatAssistant → Confi
 
 * **Turn on fixed partner connection** (`remote_enabled`): Only needed for a fixed connection without an invite code.
 * **Connection type** (`remote_provider`): How the partner's Home Assistant is reachable from outside.
-* **Partner name** (`remote_name`): e.g. “Alex”. Shown in the station list.
+* **Partner name** (`remote_name`): e.g. “Demo partner”. Shown in the station list.
 * **Partner address** (`remote_url`): e.g. https://xyz.ui.nabu.casa, a Cloudflare or Tailscale address.
 * **Shared key** (`shared_secret`): Both sides enter the same key.
 
@@ -335,16 +356,16 @@ All 16 areas under **Settings → Devices & services → ChatAssistant → Confi
 * **Send visitor photo to Telegram** (`telegram_send_snapshot`): 🌍 Leaves your home: the visitor photo goes to Telegram.
 * **Alert via WhatsApp notify** (`whatsapp_enabled`)
 * **WhatsApp service** (`whatsapp_notify_service`): e.g. notify.whatsapp
-* **WhatsApp recipient** (`whatsapp_recipient`): e.g. +491701234567
+* **WhatsApp recipient** (`whatsapp_recipient`): enter the recipient from your notify setup
 * **Send visitor photo to WhatsApp** (`whatsapp_send_snapshot`): 🌍 Leaves your home: the visitor photo goes to WhatsApp.
 * **Alert via Signal notify** (`signal_enabled`)
 * **Signal service** (`signal_notify_service`): e.g. notify.signal
-* **Signal recipient or group** (`signal_recipient`): e.g. +491701234567
+* **Signal recipient or group** (`signal_recipient`): enter the recipient from your notify setup
 * **Send visitor photo to Signal** (`signal_send_snapshot`): 🌍 Leaves your home: the visitor photo goes to Signal.
 
 ---
 
-## 16. 🛡️ Privacy & data retention (`privacy`)
+## 19. 🛡️ Privacy & data retention (`privacy`)
 
 > Choose how long photos, transcripts and messages are kept, what announcements and push reveal, and which servers are used to set up connections.
 >
@@ -358,8 +379,12 @@ All 16 areas under **Settings → Devices & services → ChatAssistant → Confi
 * **Hide call summaries in HA sensor** (`summary_sensor_privacy`): Keeps caller names and AI summaries out of Home Assistant sensor states/attributes.
 * **Anonymize Echo announcements & push notifications** (`anonymize_notifications`): Leaves caller and target names out of Echo announcements and push notifications, so they do not end up at Amazon, Apple or Google.
 * **Send messenger read receipts** (`messenger_send_read_receipts`): Off by default. 🌍 Leaves your home: when on, the sender learns when you opened their chat.
+* **Send typing indicators** (`messenger_send_typing`). Off by default. The enabled messenger receives your typing status when its module supports it.
 * **Archive messenger chats in SQLite database** (`messenger_archive_enabled`): Stores incoming, outgoing, and viewed messenger messages locally in .storage/chatassistant_archive.sqlite3 for unlimited scrolling and search.
 * **Keep archived messenger history for** (`archive_retention_days`): 0 = unlimited history; >0 deletes archived messages older than that many days.
 * **Delete all saved snapshots now** (`clear_snapshots_now`): Deletes every saved visitor snapshot immediately when saving.
 * **Delete all saved transcripts now** (`clear_transcripts_now`): Deletes every saved call transcript immediately when saving.
 * **Clear SQLite message archive now** (`clear_archive_now`): Deletes all messages stored in the local SQLite archive immediately when saving.
+* **Save direct-chat history on Home Assistant** (`direct_chat_history`). On by default. A server copy of your history survives restarts and is available to your user.
+* **Request strict end-to-end encryption by default** (`direct_chat_e2ee_default`). Off by default. Both sides must agree before the stored history uses browser ciphertext only.
+* **Clear direct chats now** (`clear_direct_chats_now`). Removes saved direct-chat histories on this Home Assistant instance when you save.

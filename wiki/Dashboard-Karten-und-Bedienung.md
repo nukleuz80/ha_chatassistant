@@ -33,7 +33,7 @@ door_entity: lock.haustuer_schloss
 
 ### 2. Vollständige Konsole (`layout: detail`)
 
-Standardansicht im Stil von WashData / Bubble Card Pro mit allen Reitern.
+Standardansicht mit allen verfügbaren Reitern.
 
 ```yaml
 type: custom:chatassistant-card
@@ -73,6 +73,10 @@ cards:
 * **Messenger-Reiter:** Eigene Reiter für jedes aktive Modul (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, **Discord**), nur für Administratoren sichtbar (und über `show_chats: false` pro Karte ausblendbar).
 * **⚙️ Einstellungen:** Gerätename, Nicht stören, Lautlos, Mikrofon & Ton (Geräteauswahl, Audio-DSP, Test, Klingeltöne), [Türklingel auf allen HA-Seiten](Türklingel), Transkription testen, Raum-Code, Remote und *Deine Adressen*.
 
+* **Kameras:** Eine eigene Ansicht je eingerichteter Kamera oder Türklingel. Siehe [Kamera-Reiter](Türklingel#kamera-reiter).
+* **Xplora:** Chat und weitere Ansichten je freigegebener Uhr. Siehe [Xplora-Uhr](Xplora-Uhr).
+* **Automationen:** Für Administratoren mit Links zum Home-Assistant-Editor. Siehe [Automationsbeispiele](Automationen-und-Beispiele).
+
 ## Sprache, Tastatur und Kontraste
 
 * **Sprache:** Die Karte folgt der Sprache deines Home-Assistant-Profils. Deutsch bleibt Deutsch, alle anderen Sprachen bekommen Englisch; Datum, Uhrzeit und Gesprächsdauer folgen mit.
@@ -88,7 +92,7 @@ cards:
 
 * Ohne `station_name` vergibt die Karte einen Gerätenamen (`iPhone`, `iPad`, `Windows-PC`, `Android-Tablet` …) und nummeriert bei Gleichstand automatisch hoch (`iPhone 2`).
 * Ein Tipp auf **✏️** oben rechts ändert den Namen **nur für dieses eine Gerät** und hat Vorrang vor `station_name`.
-* Ist unter *Konfigurieren → 📢 Ansagen auf Echo & Benutzernamen* **Benutzernamen neben dem Gerätenamen zeigen** aktiv, steht der angemeldete HA-Benutzer in Klammern dahinter, z. B. `Windows-PC (Alex)`.
+* Ist unter *Konfigurieren → 📢 Ansagen auf Echo & Benutzernamen* **Benutzernamen neben dem Gerätenamen zeigen** aktiv, steht der angemeldete HA-Benutzer in Klammern dahinter, z. B. `Windows-PC (Demo)`.
 
 ## Aufgeräumte Anrufleiste (`⋯`) & Stumm-Erkennung
 
@@ -106,6 +110,12 @@ Ein Tipp auf **`⋯`** klappt eine zweite Zeile darüber auf (bleibt offen, bis 
 * **Schnappschuss (`📸`):** Manuellen Besucher-Schnappschuss speichern.
 * **Freund einladen (`👤+`):** In einer Hauskonferenz einen Home-Assistant-Freund als Gast einladen.
 
+### Bildschirm teilen
+
+Öffne in einem laufenden Videoanruf oder einer Hauskonferenz **⋯ → Bildschirm teilen**. Wähle im Browser einen Bildschirm, ein Fenster oder einen Tab. Das geteilte Bild ersetzt dein Kamerabild, dein Mikrofon läuft wie eingestellt weiter. Zum Beenden nutze denselben Knopf oder die Schaltfläche des Browsers. Das Kamerabild kehrt zurück, sofern es eingeschaltet war.
+
+Du brauchst HTTPS, einen unterstützten Desktop-Browser und eine aktive Videoverbindung. Handys und Tablets können eine Freigabe ansehen. Die Karte blendet die Freigabe beim reinen Sprachanruf aus. System- oder Tab-Ton wird nicht mitgesendet. Wenn der Knopf fehlt, prüfe zuerst Anrufart, Verbindung und Browser.
+
 ### Stummschaltung & Taste `M`
 
 * Am PC schaltet die Taste **M** im Gespräch stumm und wieder laut (außer während du im Chat tippst).
@@ -114,11 +124,7 @@ Ein Tipp auf **`⋯`** klappt eine zweite Zeile darüber auf (bleibt offen, bis 
 
 ## Geräteauswahl, Audio-DSP & Klingeltöne
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/ha_settings_audio.png" alt="Mikrofon, Kamera, Lautsprecher und Klingeltöne in Home Assistant" width="420">
-</div>
-
-Unter **⚙️ Einstellungen → Mikrofon & Ton**:
+Unter **⚙️ Einstellungen → Anrufe & Ton → Mikrofon & Ton**:
 
 * **Geräteauswahl (pro Gerät/Browser):** Standard-Mikrofon, Kamera und Lautsprecher wählen, inklusive Live-Vorschau, Pegelbalken und Testton. *(Hinweis: Die Lautsprecher-Auswahl wird in Chrome, Edge und Firefox unterstützt; Safari unter iOS/macOS steuert das Ausgabegerät systemseitig.)*
 * **Audio-DSP:** Acoustic Echo Cancellation (**AEC**), Noise Suppression (**NS**) und Auto Gain Control (**AGC**) sowie ein **4-Sekunden-Echoprobentest** (Loopback).
@@ -128,10 +134,12 @@ Unter **⚙️ Einstellungen → Mikrofon & Ton**:
 
 ## Nicht stören, Lautlos & Deine Adressen
 
-<div align="center">
-  <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/ha_settings.png" alt="ChatAssistant Karteneinstellungen in Home Assistant" width="760">
-</div>
-
 * **Lautlos-Modus (⚙️ → Lautlos):** Anrufe erscheinen auf dem Bildschirm, klingeln aber ohne Ton, ohne Echo-Ansage und mit stiller Push (`1 Stunde`, `8 Stunden`, `Bis 7 Uhr`, `Bis zum Ausschalten`). Siehe auch [Anrufbuch, Statistik & Push](Anrufbuch-Statistik-und-Push).
 * **Nicht stören (DND):** Lehnt Anrufe ab und schließt die Station aus Rundrufen aus – ebenfalls mit Laufzeit (`1 Stunde`, `8 Stunden`, `Bis 7 Uhr`, `Bis zum Ausschalten`).
-* **Deine Adressen (⚙️):** Zeigt alle erkannten URLs deines Home Assistant zum Kopieren (Nabu Casa, Tailscale MagicDNS/100er-IP/Serve/Funnel, Cloudflare Tunnel, DuckDNS, interne/externe HA-Netzwerkadressen sowie eigene Einträge aus *Konfigurieren → 🌐 Fernverbindung & Raum-Code*). Nur für Benutzer deines eigenen Home Assistant sichtbar.
+* **Deine Adressen (⚙️):** Zeigt alle erkannten URLs deines Home Assistant zum Kopieren (Nabu Casa, Tailscale MagicDNS/100er-IP/Serve/Funnel, Cloudflare Tunnel, DuckDNS, interne/externe HA-Netzwerkadressen sowie eigene Einträge aus *Konfigurieren → 🌐 Fernverbindung & Raum-Code*). Die Übersicht ist Administratoren vorbehalten.
+
+## Fehlerbehebung
+
+- **Karte fehlt.** Prüfe den unter **Konfigurieren → Karte anzeigen** ausgewählten Ort. Bei einem YAML-Dashboard prüfe Kartentyp und Ansicht. Siehe [Installation und Einrichtung](Installation-und-Einrichtung).
+- **Reiter fehlt.** Prüfe, ob die Funktion eingeschaltet ist und dein Home-Assistant-Benutzer Zugriff hat. Kamera-Reiter und Statistik lassen sich je Gerät ausblenden.
+- **Anrufsteuerung fehlt.** Prüfe, ob dein Browser Mikrofon und Kamera freigibt. Siehe [Fehlerbehebung](Fehlerbehebung-und-FAQ).

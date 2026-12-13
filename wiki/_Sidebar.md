@@ -4,8 +4,8 @@
 <summary><b>🇩🇪 Deutsch</b></summary>
 
 **Einstieg**
-- [Installation & Einrichtung](Installation-und-Einrichtung)
 - [Schnellstart](Schnellstart)
+- [Installation & Einrichtung](Installation-und-Einrichtung)
 
 **Anleitungen**
 - [Dashboard-Karte & Bedienung](Dashboard-Karten-und-Bedienung)
@@ -14,6 +14,7 @@
 - [Festnetz über die FRITZ!Box](Festnetz-ueber-die-FRITZBox)
 - [Türklingel](Türklingel)
 - [Messenger-Module](Messenger-Module)
+- [Xplora-Uhr](Xplora-Uhr)
 - [Transkription, Protokolle & KI](Transkription-Protokolle-und-KI)
 - [Anrufbuch, Statistik & Push](Anrufbuch-Statistik-und-Push)
 - [Automationen & Beispiele](Automationen-und-Beispiele)
@@ -33,8 +34,8 @@
 <summary><b>🇬🇧 English</b></summary>
 
 **Getting started**
-- [Installation & Setup](Installation-and-Setup)
 - [Quick Start](Quick-Start)
+- [Installation & Setup](Installation-and-Setup)
 
 **How-to guides**
 - [Dashboard Card & Usage](Dashboard-Card-and-Usage)
@@ -43,6 +44,7 @@
 - [Landline via FRITZ!Box](Landline-via-FRITZBox)
 - [Doorbell](Doorbell)
 - [Messenger Modules](Messenger-Modules)
+- [Xplora watch](Xplora-Watch)
 - [Transcription, Transcripts & AI](Transcription-Transcripts-and-AI)
 - [Call Log, Statistics & Push](Call-Log-Statistics-and-Push)
 - [Automations & Examples](Automations-and-Examples)
@@ -57,6 +59,3 @@
 - [Troubleshooting & FAQ](Troubleshooting-and-FAQ)
 
 </details>
-
----
-[📜 Changelog](https://github.com/nukleuz80/ha_chatassistant/blob/main/CHANGELOG_de.md) · [🐞 Issues](https://github.com/nukleuz80/ha_chatassistant/issues)
