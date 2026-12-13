@@ -114,13 +114,13 @@ Diese Bedienelemente sind ab v2.73.0 verfügbar.
 
 Halte eine Nachricht gedrückt oder öffne das Menü per Rechtsklick bzw. **Umschalt+F10**. Welche Aktionen erscheinen, hängt von Dienst, Chat und Nachricht ab. Tippe auf die Reaktion unter einer Nachricht, um Details zu sehen, soweit der Dienst sie liefert.
 
-| Modul | Reaktionen | Eigene Nachricht bearbeiten / für alle löschen | Weiterleiten |
-| --- | --- | --- | --- |
-| Telegram | Ja | Wenn Telegram es zulässt | Nativ in Telegram, sonst als Kopie |
-| WhatsApp | Ja | Bearbeiten bis 15 Minuten. Löschen bis zwei Tage. | Nativ in WhatsApp, sonst als Kopie |
-| Signal | Ja | Wenn das Gateway die Aktion unterstützt. Bis zu 24 Stunden, höchstens zehn Änderungen. | Als Kopie |
-| Matrix | In unverschlüsselten Räumen | In unverschlüsselten Räumen nach Raumrechten | Als Kopie |
-| Discord | Mit Bot-Rechten | Eigene Bot-Nachrichten | Nativ in Discord, sonst als Kopie |
+| Modul | Reaktionen | Eigene Nachricht bearbeiten / für alle löschen | Weiterleiten | Gruppenverwaltung (Backend) |
+| --- | --- | --- | --- | --- |
+| Telegram | Ja | Wenn Telegram es zulässt | Nativ in Telegram, sonst als Kopie | Name, Beschreibung, Bild, Mitglieder, Adminrechte, Verlassen |
+| WhatsApp | Ja | Bearbeiten bis 15 Minuten. Löschen bis zwei Tage. | Nativ in WhatsApp, sonst als Kopie | Name, Beschreibung, Bild, Mitglieder, Adminrechte, Verlassen |
+| Signal | Ja | Wenn das Gateway die Aktion unterstützt. Bis zu 24 Stunden, höchstens zehn Änderungen. | Als Kopie | Nicht unterstützt |
+| Matrix | In unverschlüsselten Räumen | In unverschlüsselten Räumen nach Raumrechten | Als Kopie | In unverschlüsselten Räumen (Name, Thema, Bild, Einladen/Kicken, Moderator-Level, Verlassen) |
+| Discord | Mit Bot-Rechten | Eigene Bot-Nachrichten | Nativ in Discord, sonst als Kopie | Nicht unterstützt |
 
 Beim Weiterleiten als Kopie wird eine neue Nachricht im ausgewählten Chat gesendet, gegebenenfalls auch an einen anderen Dienst. Die Zielauswahl zeigt den Modus an. Die Kopie braucht Zugriff auf den Text oder die Datei. Überprüfe vor dem Bestätigen den Empfänger. Importierte, gelöschte oder nur im Archiv verfügbare Nachrichten können von Aktionen ausgeschlossen sein.
 

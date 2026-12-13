@@ -114,13 +114,13 @@ These controls are available from v2.73.0.
 
 Long-press a message or open its menu with a right-click or **Shift+F10**. Available actions depend on the service, conversation and message. Select a reaction below a message to see its details when the service provides them.
 
-| Module | Reactions | Edit or delete your own message for everyone | Forward |
-| --- | --- | --- | --- |
-| Telegram | Yes | When Telegram allows it | Native within Telegram, otherwise a copy |
-| WhatsApp | Yes | Edit within 15 minutes. Delete within two days. | Native within WhatsApp, otherwise a copy |
-| Signal | Yes | When the gateway supports the action. Up to 24 hours, with at most ten edits. | Copy |
-| Matrix | In unencrypted rooms | In unencrypted rooms, subject to room permissions | Copy |
-| Discord | With bot permissions | The bot's own messages | Native within Discord, otherwise a copy |
+| Module | Reactions | Edit or delete your own message for everyone | Forward | Group management (backend) |
+| --- | --- | --- | --- | --- |
+| Telegram | Yes | When Telegram allows it | Native within Telegram, otherwise a copy | Name, description, photo, members, admin rights, leave |
+| WhatsApp | Yes | Edit within 15 minutes. Delete within two days. | Native within WhatsApp, otherwise a copy | Name, description, picture, members, admin rights, leave |
+| Signal | Yes | When the gateway supports the action. Up to 24 hours, with at most ten edits. | Copy | Not supported |
+| Matrix | In unencrypted rooms | In unencrypted rooms, subject to room permissions | Copy | Unencrypted rooms (name, topic, avatar, invite/kick, moderator level, leave) |
+| Discord | With bot permissions | The bot's own messages | Native within Discord, otherwise a copy | Not supported |
 
 Forwarding as a copy sends a new message to the selected chat, which can be on another service. The destination picker shows which mode it will use. A copy needs access to the text or attachment. Check the recipient before confirming. Imported, deleted or archive-only messages may have fewer available actions.
 

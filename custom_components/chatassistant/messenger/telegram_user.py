@@ -22,6 +22,7 @@ from .base import (
     STATUS_STARTING,
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
+    GroupManagementUnsupportedError,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
     MessageForwardNotAllowed,
@@ -884,7 +885,15 @@ class TelegramUserModule(MessengerModule):
             info["description"] = about.strip()
         if kind == "direct":
             info["members"] = [{"id": str(getattr(entity, "id", chat_id)), "name": name}]
+            info["is_admin"] = False
+            info["can_manage"] = False
         else:
+            is_admin = bool(
+                getattr(entity, "creator", False)
+                or getattr(entity, "admin_rights", None)
+            )
+            info["is_admin"] = is_admin
+            info["can_manage"] = is_admin
             try:
                 users = await client.get_participants(entity, limit=100)
             except Exception:  # noqa: BLE001 - restricted channels omit member list
@@ -907,6 +916,95 @@ class TelegramUserModule(MessengerModule):
                     members.append(member)
                 info["members"] = members
         return info
+
+    async def async_group_update(
+        self,
+        chat_id: str,
+        *,
+        name: str | None = None,
+        description: str | None = None,
+        avatar: bytes | None = None,
+    ) -> dict[str, Any]:
+        """Update Telegram group/channel title, description, or photo."""
+        from telethon.tl import functions, types
+
+        client = self._require_client()
+        entity = await self._entity(chat_id)
+        if _chat_kind(entity) in ("user", "bot"):
+            raise GroupManagementUnsupportedError("Telegram group or channel required")
+        updated: dict[str, Any] = {}
+        if name is not None:
+            if isinstance(entity, types.Channel):
+                await client(functions.channels.EditTitleRequest(entity, name))
+            else:
+                await client(functions.messages.EditChatTitleRequest(entity.id, name))
+            updated["name"] = name
+        if description is not None:
+            await client(functions.messages.EditChatAboutRequest(entity, description))
+            updated["description"] = description
+        if avatar is not None:
+            uploaded = await client.upload_file(avatar, file_name="group.jpg")
+            chat_photo = types.InputChatUploadedPhoto(file=uploaded)
+            if isinstance(entity, types.Channel):
+                await client(functions.channels.EditPhotoRequest(entity, chat_photo))
+            else:
+                await client(functions.messages.EditChatPhotoRequest(entity.id, chat_photo))
+            updated["avatar"] = True
+        return updated
+
+    async def async_group_members(
+        self, chat_id: str, action: str, member_ids: list[str]
+    ) -> dict[str, Any]:
+        """Add or remove members in a Telegram group/channel."""
+        from telethon.tl import functions, types
+
+        client = self._require_client()
+        entity = await self._entity(chat_id)
+        if _chat_kind(entity) in ("user", "bot"):
+            raise GroupManagementUnsupportedError("Telegram group or channel required")
+        users = [
+            await client.get_input_entity(int(mid) if mid.lstrip("-").isdigit() else mid)
+            for mid in member_ids
+        ]
+        if action == "add":
+            if isinstance(entity, types.Channel):
+                await client(functions.channels.InviteToChannelRequest(entity, users))
+            else:
+                for user in users:
+                    await client(
+                        functions.messages.AddChatUserRequest(entity.id, user, fwd_limit=50)
+                    )
+        else:
+            for user in users:
+                await client.kick_participant(entity, user)
+        return {"action": action, "member_ids": member_ids}
+
+    async def async_group_admin(
+        self, chat_id: str, member_id: str, admin: bool
+    ) -> dict[str, Any]:
+        """Promote or demote an admin in a Telegram group/channel."""
+        client = self._require_client()
+        entity = await self._entity(chat_id)
+        if _chat_kind(entity) in ("user", "bot"):
+            raise GroupManagementUnsupportedError("Telegram group or channel required")
+        user = await client.get_input_entity(
+            int(member_id) if member_id.lstrip("-").isdigit() else member_id
+        )
+        await client.edit_admin(entity, user, is_admin=admin)
+        return {"member_id": member_id, "admin": admin}
+
+    async def async_group_leave(self, chat_id: str) -> None:
+        """Leave a Telegram group or channel."""
+        from telethon.tl import functions, types
+
+        client = self._require_client()
+        entity = await self._entity(chat_id)
+        if _chat_kind(entity) in ("user", "bot"):
+            raise GroupManagementUnsupportedError("Telegram group or channel required")
+        if isinstance(entity, types.Channel):
+            await client(functions.channels.LeaveChannelRequest(entity))
+        else:
+            await client(functions.messages.DeleteChatUserRequest(entity.id, "me"))
 
     async def async_send_location(
         self,
