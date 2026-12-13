@@ -277,8 +277,9 @@ password = $SIP_PASSWORD
 
 [ca]
 type = aor
-max_contacts = 20
-remove_existing = no
+max_contacts = 5
+remove_existing = yes
+remove_unavailable = yes
 qualify_frequency = 0
 
 [ca]

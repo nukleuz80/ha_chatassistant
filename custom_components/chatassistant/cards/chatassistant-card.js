@@ -5212,6 +5212,11 @@ class CaPhoneClient {
   set hass(hass) { this._hass = hass; }
 
   async start(version) {
+    if (this._starting || this._ua) return;
+    if (window.__caPhoneActive && window.__caPhoneActive !== this) {
+      try { window.__caPhoneActive.stop(); } catch (_err) { /* gone */ }
+    }
+    window.__caPhoneActive = this;
     this._version = version;
     this._stopped = false;
     clearTimeout(this._retryTimer);
@@ -5274,20 +5279,17 @@ class CaPhoneClient {
   _watch() {
     if (this._watchTimer) return;
     const check = () => {
-      if (this._stopped || this._session || this.registered || this._starting) return;
-      if (this._retryTimer && document.visibilityState !== 'visible') return;
+      if (this._stopped || this._session || this.registered || this._starting || this._ua) return;
+      if (this._retryTimer) return;
       if (this.config && !this.config.enabled) return;
-      clearTimeout(this._retryTimer);
-      this._retryTimer = null;
-      this._retry = 0;
-      const ua = this._ua;
-      this._ua = null;
-      if (ua) { try { ua.stop(); } catch (_err) { /* gone */ } try { if (ua._transport) ua._transport.disconnect(); } catch (_err) { /* gone */ } }
       this.start(this._version);
     };
     this._onVisible = () => { if (document.visibilityState === 'visible') setTimeout(check, 1500); };
+    this._onUnload = () => { this.stop(); };
     document.addEventListener('visibilitychange', this._onVisible);
     window.addEventListener('online', this._onVisible);
+    window.addEventListener('pagehide', this._onUnload);
+    window.addEventListener('beforeunload', this._onUnload);
     this._watchTimer = setInterval(check, 60000);
   }
 
@@ -5300,12 +5302,20 @@ class CaPhoneClient {
       window.removeEventListener('online', this._onVisible);
       this._onVisible = null;
     }
+    if (this._onUnload) {
+      window.removeEventListener('pagehide', this._onUnload);
+      window.removeEventListener('beforeunload', this._onUnload);
+      this._onUnload = null;
+    }
     clearTimeout(this._retryTimer);
+    this._retryTimer = null;
     this.hangup();
     if (this._ua) {
+      try { if (this._ua.isRegistered && this._ua.isRegistered()) this._ua.unregister(); } catch (_err) { /* gone */ }
       try { this._ua.stop(); } catch (_err) { /* already down */ }
       this._ua = null;
     }
+    if (window.__caPhoneActive === this) window.__caPhoneActive = null;
     this.registered = false;
   }
 

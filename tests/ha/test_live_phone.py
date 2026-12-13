@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+from pathlib import Path
+import shutil
+import subprocess
 from typing import Any
 
 from aiohttp import WSMsgType, web
@@ -19,6 +22,7 @@ from test_live_transcripts import _card
 
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import issue_registry as ir
 
 DOMAIN = "chatassistant"
 SECRET = "testsecret-0123456789"
@@ -547,3 +551,88 @@ async def test_sip_provider_trunk_and_turn_away_from_home(
         assert "this.config.ice_servers" in card_js
     finally:
         await ami.stop()
+
+
+async def test_ami_outage_creates_and_clears_repair_issue(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> None:
+    """Detect AMI outage separately from fritz_unreachable and manage repair issue (#153)."""
+    ami = FakeAmi()
+    await ami.start()
+    events: list[dict[str, Any]] = []
+    unsub = hass.bus.async_listen(f"{DOMAIN}_phone_event", lambda e: events.append(e.data))
+    try:
+        entry = await _setup(
+            hass,
+            phone_enabled=True,
+            phone_host="127.0.0.1",
+            phone_ami_port=ami.port,
+            phone_ws_port=8188,
+            phone_secret=SECRET,
+        )
+        await _wait(hass, lambda: _phone(hass).connected)
+        assert ir.async_get(hass).async_get_issue(DOMAIN, "telefon_ami_unreachable") is None
+
+        # Simulate Telefon add-on crash / AMI unreachable
+        await ami.stop()
+        await _wait(
+            hass,
+            lambda: not _phone(hass).connected and _phone(hass).error == "ami_unreachable",
+        )
+        assert _phone(hass).fritz_error is None
+        assert ir.async_get(hass).async_get_issue(DOMAIN, "telefon_ami_unreachable") is not None
+        assert {"action": "ami_unreachable", "reason": "ami_unreachable"} in events
+
+        client = await hass_ws_client(hass)
+        await client.send_json({"id": 1, "type": "chatassistant/phone/config"})
+        cfg = await client.receive_json()
+        assert cfg["result"]["connected"] is False
+        assert cfg["result"]["error"] == "ami_unreachable"
+        assert cfg["result"]["fritz_error"] is None
+
+        # Restart AMI on the same port -> repair issue clears automatically
+        ami2 = FakeAmi()
+        ami2._server = await asyncio.start_server(ami2._handle, "127.0.0.1", ami.port)
+        try:
+            await _wait(hass, lambda: _phone(hass).connected, timeout=10.0)
+            assert _phone(hass).error is None
+            assert ir.async_get(hass).async_get_issue(DOMAIN, "telefon_ami_unreachable") is None
+            assert {"action": "ami_recovered"} in events
+        finally:
+            await ami2.stop()
+        assert entry is not None
+    finally:
+        unsub()
+        await ami.stop()
+
+
+def test_telefon_addon_pjsip_conf_ca_hardening(tmp_path: Path) -> None:
+    """Generated pjsip.conf for [ca] enforces bounded contacts and cleanup (#153)."""
+    repo_root = Path(__file__).resolve().parents[2]
+    run_sh = (repo_root / "addon/telefon/run.sh").read_text(encoding="utf-8")
+    start_marker = "cat <<CONF\n[global]"
+    end_marker = "} > $C/pjsip.conf"
+    assert start_marker in run_sh and end_marker in run_sh
+
+    sh_bin = shutil.which("sh")
+    assert sh_bin is not None
+    # Extract the pjsip.conf generation block and render it into tmp_path
+    block_start = run_sh.index("{\ncat <<CONF\n[global]")
+    block_end = run_sh.index(end_marker) + len(end_marker)
+    snippet = run_sh[block_start:block_end]
+    out_conf = tmp_path / "pjsip.conf"
+    script = (
+        f"C={tmp_path}\n"
+        "SIP_PORT=5060\n"
+        "SIP_PASSWORD=testpass\n"
+        "LINE1_ENABLED=no\n"
+        "LINE2_ENABLED=no\n"
+        f"{snippet}\n"
+    )
+    subprocess.run([sh_bin, "-c", script], check=True)
+    rendered = out_conf.read_text(encoding="utf-8")
+    assert "[ca]\ntype = aor" in rendered
+    assert "max_contacts = 5" in rendered
+    assert "remove_existing = yes" in rendered
+    assert "remove_unavailable = yes" in rendered
+    assert "qualify_frequency = 0" in rendered
