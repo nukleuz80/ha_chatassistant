@@ -115,6 +115,8 @@ const subscriptions = new Map();
 const registrations = [];
 const cameraCommands = [];
 const declineCommands = [];
+const answerCommands = [];
+const hangupCommands = [];
 const roomSignals = [];
 const receivedChatTexts = new Set();
 const peerCrypto = new CaChatE2ee(peerId);
@@ -284,7 +286,7 @@ async function callWS(message) {
     case 'chatassistant/register': {
       const { station_id: id, name } = message;
       const label = id === stationId ? stations[0].name : `${name} (${hass.user.name})`;
-      registrations.push({ id, name, label });
+      registrations.push({ id, name, label, resume: message.resume });
       return {
         stations: [station(id, label, { device_name: name }), ...stations.slice(1)].map((item) => ({
           ...item,
@@ -296,6 +298,12 @@ async function callWS(message) {
     }
     case 'chatassistant/phone/config':
       return { enabled: params.has('phone') };
+    case 'chatassistant/call_answer':
+      answerCommands.push(message);
+      return {};
+    case 'chatassistant/call_end':
+      hangupCommands.push(message);
+      return {};
     case 'chatassistant/call_reject':
     case 'chatassistant/conference/decline_friend':
       declineCommands.push(message);
@@ -489,6 +497,8 @@ window.uiMock = {
   },
   registrations,
   declineCommands,
+  answerCommands,
+  hangupCommands,
   roomSignals,
   hasReceivedChat(text) {
     return receivedChatTexts.has(text);
@@ -550,6 +560,12 @@ window.uiMock = {
   },
   endCall() {
     emit({ event_type: 'call_ended', sender_id: peerId });
+  },
+  claimCallOnPhone() {
+    emit({ event_type: 'call_claimed_by_peer', claimed_by: 'push' });
+  },
+  iceCandidate(candidate) {
+    emit({ event_type: 'ice_candidate', sender_id: peerId, candidate });
   },
   inviteToConference() {
     emit({ event_type: 'conference_invite', inviter_name: peerName, friend_id: 'friend_demo', friend_name: 'Demo-Haus' });
