@@ -210,6 +210,7 @@ async def test_polls_telegram_normalize_create_and_vote(
         reactions=None,
         via_bot_id=None,
         mentioned=False,
+        action=None,
     )
     norm = tg._message(raw_msg, "100").to_dict()
     assert norm["poll"]["question"] == "Kaffee oder Tee?"
