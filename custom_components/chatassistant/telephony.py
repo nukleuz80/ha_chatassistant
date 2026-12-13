@@ -431,7 +431,7 @@ class PhoneManager:
                     _LOGGER.warning(
                         "Telefon-App (AMI) nicht erreichbar (%s:%s). Tipp: Watchdog prüfen oder App neu starten.",
                         mask_host(self.host),
-                        self.port,
+                        self.ami_port,
                     )
                 if not self._ami_issue_active:
                     self._ami_issue_active = True
@@ -444,7 +444,7 @@ class PhoneManager:
                         translation_key="telefon_ami_unreachable",
                         translation_placeholders={
                             "host": mask_host(self.host),
-                            "port": str(self.port),
+                            "port": str(self.ami_port),
                         },
                     )
                     self._fire_line_health("ami_unreachable", "ami", "ami_unreachable")
