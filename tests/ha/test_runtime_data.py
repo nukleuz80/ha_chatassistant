@@ -32,7 +32,7 @@ async def test_runtime_data_load_unload_and_reload_twice(hass: HomeAssistant) ->
         assert entry.runtime_data.card_url == hass.data[DOMAIN]["card_url"]
 
         diag = await async_get_config_entry_diagnostics(hass, entry)
-        assert "stations" in diag
+        assert "counts" in diag and "stations" in diag["counts"]
 
         assert await hass.config_entries.async_unload(entry.entry_id)
         await hass.async_block_till_done()
