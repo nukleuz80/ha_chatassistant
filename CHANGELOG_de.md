@@ -4,6 +4,19 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.74.0] - 2026-12-13
+
+### ⭐ Markierte Nachrichten
+- Im Nachrichtenmenü gibt es **Markieren** und **Markierung entfernen**. Markierte Nachrichten tragen einen kleinen Stern.
+- Der neue Filter **Markiert** in der Chatliste zeigt alle markierten Nachrichten. Ein Tipp öffnet den Chat an der richtigen Stelle.
+- Markierungen folgen der eingestellten Aufbewahrungsdauer der Nachrichten. Wird ein HA-Benutzer gelöscht, verschwinden auch seine Markierungen.
+
+### 🛠️ Qualität
+- Hassfest-Prüfung wieder sauber: fehlende Abhängigkeiten ergänzt, Adressen in den Einrichtungstexten werden als Platzhalter eingesetzt.
+- Neu: `quality_scale.yaml` mit dem Stand für die Integration Quality Scale von Home Assistant (Ziel Bronze).
+
+---
+
 ## [2.73.0] - 2026-12-13
 
 ### 💬 Messenger: Erwähnen, Standort, Entwürfe, Filter und Emojis
