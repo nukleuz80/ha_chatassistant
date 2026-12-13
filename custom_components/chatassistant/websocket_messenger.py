@@ -17,8 +17,14 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 
 from .archive import message_timestamp
-from .const import DOMAIN, MESSENGER_UPLOAD_MAX_BYTES, SIGNAL_MESSENGER_EVENT
+from .const import (
+    CONF_LINK_PREVIEW,
+    DOMAIN,
+    MESSENGER_UPLOAD_MAX_BYTES,
+    SIGNAL_MESSENGER_EVENT,
+)
 from .error_text import async_error_text
+from .link_preview import LinkPreviewError, async_get_link_preview
 from .messenger import MessengerHub
 from .messenger.base import (
     MEDIA_KINDS,
@@ -598,6 +604,30 @@ async def ws_starred_list(
         limit=msg["limit"],
         offset=msg["offset"],
     )
+    connection.send_result(msg["id"], result)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/link_preview",
+        vol.Required("url"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_link_preview(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Fetch a local, SSRF-safe link preview for an authenticated user."""
+    if not connection.user:
+        connection.send_error(msg["id"], "unauthorized", "Authentication required")
+        return
+    options = read_options(hass)
+    enabled = bool(options.get(CONF_LINK_PREVIEW, True))
+    try:
+        result = await async_get_link_preview(hass, msg["url"], enabled=enabled)
+    except LinkPreviewError as err:
+        connection.send_error(msg["id"], "link_preview_failed", str(err))
+        return
     connection.send_result(msg["id"], result)
 
 
@@ -1226,6 +1256,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_star,
         ws_unstar,
         ws_starred_list,
+        ws_link_preview,
         ws_react,
         ws_edit,
         ws_delete_for_all,

@@ -14,6 +14,9 @@
         "description": "Wo soll die Karte erscheinen? Am einfachsten ist eine eigene Seite in der Seitenleiste. Du kannst die Karte auch oben in eine Ansicht eines deiner {count} Dashboards einfügen. Angeboten werden nur Dashboards, die in der Oberfläche bearbeitet werden; YAML-Dashboards und die automatische Übersicht bleiben unangetastet. Das lässt sich später in den Optionen ändern.",
         "data": {
           "place": "Ort"
+        },
+        "data_description": {
+          "place": "Wähle die eigene Seitenleisten-Ansicht, eines deiner UI-Dashboards oder überspringe die Platzierung vorerst."
         }
       },
       "card_view": {
@@ -21,6 +24,9 @@
         "description": "Die Karte kommt oben in diese Ansicht (bei Ansichten mit Abschnitten als eigener Abschnitt).",
         "data": {
           "view": "Ansicht"
+        },
+        "data_description": {
+          "view": "Wähle die Dashboard-Ansicht, in der die ChatAssistant-Karte oben eingefügt wird."
         }
       }
     },
@@ -179,7 +185,7 @@
           "remote_enabled": "Nur nötig für eine fest eingetragene Verbindung ohne Einladungscode.",
           "remote_provider": "Wie das Home Assistant des Partners von außen erreichbar ist.",
           "remote_name": "z. B. „Alex“. Erscheint in der Stationsliste.",
-          "remote_url": "z. B. https://xyz.ui.nabu.casa, eine Cloudflare- oder Tailscale-Adresse.",
+          "remote_url": "z. B. xyz.ui.nabu.casa, eine Cloudflare- oder Tailscale-Adresse.",
           "shared_secret": "Beide Seiten tragen denselben Schlüssel ein."
         },
         "sections": {
@@ -225,7 +231,7 @@
             },
             "data_description": {
               "turn_server": "z. B. turn:turn.meinedomain.de:3478",
-              "turn_secret": "Mit Secret bekommt jeder Nutzer Zugangsdaten, die nach 12 Stunden ablaufen; Benutzername und Passwort werden dann ignoriert. coturn: use-auth-secret und static-auth-secret=<gleicher Wert>.",
+              "turn_secret": "Mit Secret bekommt jeder Nutzer Zugangsdaten, die nach 12 Stunden ablaufen; Benutzername und Passwort werden dann ignoriert. coturn: `use-auth-secret` und `static-auth-secret` = gleicher Wert.",
               "asymmetric_reverse": "Für Anschlüsse ohne erreichbaren Port (CGNAT): Dein Home Assistant fragt beim Partner nach, statt angerufen zu werden."
             }
           },
@@ -306,7 +312,7 @@
       },
       "telegram": {
         "title": "Telegram-Modul",
-        "description": "Telegram mit deinem eigenen Konto – wie die App am Handy: alle Chats, Gruppen und Verlauf im eigenen Reiter der Karte.\n\nAPI-ID und API-Hash bekommst du auf https://my.telegram.org unter „API development tools“. Danach schickt Telegram dir einen Login-Code in die App.",
+        "description": "Telegram mit deinem eigenen Konto – wie die App am Handy: alle Chats, Gruppen und Verlauf im eigenen Reiter der Karte.\n\nAPI-ID und API-Hash bekommst du auf {telegram_portal} unter „API development tools“. Danach schickt Telegram dir einen Login-Code in die App.",
         "data": {
           "messenger_telegram_enabled": "Telegram-Modul aktiv",
           "tg_api_id": "API-ID",
@@ -468,6 +474,7 @@
           "clear_archive_now": "SQLite-Nachrichtenarchiv jetzt leeren",
           "direct_chat_history": "Direkt-Chat-Verlauf auf Home Assistant speichern",
           "direct_chat_e2ee_default": "Strikte Ende-zu-Ende-Verschlüsselung standardmäßig anfragen",
+          "link_preview": "Lokale Linkvorschau abrufen",
           "clear_direct_chats_now": "Alle gespeicherten Direkt-Chat-Verläufe jetzt löschen"
         },
         "data_description": {
@@ -487,6 +494,7 @@
           "clear_archive_now": "Löscht beim Speichern sofort alle Nachrichten aus dem lokalen SQLite-Archiv.",
           "direct_chat_history": "Speichert Direkt-Chat-Nachrichten ausschließlich auf deiner Home-Assistant-Instanz (nicht im Browser), damit sie Neustarts überstehen und auf all deinen Geräten sichtbar bleiben.",
           "direct_chat_e2ee_default": "Startet deaktiviert. Bei Aktivierung oder per Klick im Chat wird strikte Browser-E2EE-Verschlüsselung erst nach Einverständnis beider Seiten eingeschaltet.",
+          "link_preview": "Ruft Seitentitel, Beschreibung und kleines Vorschaubild für Links in Messenger-Chats lokal über Home Assistant ab.",
           "clear_direct_chats_now": "Löscht beim Speichern sofort alle auf Home Assistant gespeicherten Direkt-Chat-Verläufe."
         }
       },
@@ -531,7 +539,7 @@
           "phonebook_entry": "Wird alle 6 Stunden gelesen und gemerkt, falls die FRITZ!Box nicht antwortet.",
           "phonebook_host": "z. B. 192.168.178.1 oder fritz.box",
           "phonebook_password": "Leer lassen, um das gespeicherte zu behalten.",
-          "carddav_url": "z. B. https://contacts.icloud.com (iCloud mit App-Passwort) oder Nextcloud-/Synology-CardDAV-Link.",
+          "carddav_url": "z. B. contacts.icloud.com (iCloud mit App-Passwort) oder Nextcloud-/Synology-CardDAV-Link.",
           "carddav_password": "Leer lassen, um das gespeicherte zu behalten."
         }
       },
@@ -540,6 +548,9 @@
         "description": "Wo soll die Karte erscheinen? Am einfachsten ist eine eigene Seite in der Seitenleiste. Du kannst die Karte auch oben in eine Ansicht eines deiner {count} Dashboards einfügen. Angeboten werden nur Dashboards, die in der Oberfläche bearbeitet werden; YAML-Dashboards und die automatische Übersicht bleiben unangetastet. Das lässt sich später in den Optionen ändern.",
         "data": {
           "place": "Ort"
+        },
+        "data_description": {
+          "place": "Wähle die eigene Seitenleisten-Ansicht, eines deiner UI-Dashboards oder überspringe die Platzierung vorerst."
         }
       },
       "card_view": {
@@ -547,6 +558,9 @@
         "description": "Die Karte kommt oben in diese Ansicht (bei Ansichten mit Abschnitten als eigener Abschnitt).",
         "data": {
           "view": "Ansicht"
+        },
+        "data_description": {
+          "view": "Wähle die Dashboard-Ansicht, in der die ChatAssistant-Karte oben eingefügt wird."
         }
       },
       "read_aloud": {

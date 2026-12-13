@@ -4,6 +4,51 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.74.2] - 2026-12-13
+
+### 🔗 Link preview (groundwork)
+- New option **Fetch local link previews** (default: on). Home Assistant fetches title, description and a small preview image for links itself, without a third-party preview service. Internal addresses in your home network are never fetched. Display in the card follows in an upcoming version.
+
+### 🛠️ Quality
+- Setup: help texts for choosing the sidebar and dashboard view.
+- Full tests for setup and every options step (Quality Scale Bronze, step 1).
+
+---
+
+## [2.74.1] - 2026-12-13
+
+### 🛠️ Fixed
+- **Xplora: own quick texts** are now saved in your Home Assistant profile instead of only in the browser. They survive the app clearing its storage and appear on every device you are signed in on. Quick texts saved so far are taken over the first time the chat opens.
+
+---
+
+## [2.74.0] - 2026-12-13
+
+### ⭐ Starred messages
+- The message menu has **Star** and **Remove star**. Starred messages show a small star.
+- The new **Starred** filter in the chat list shows all starred messages. Tapping one opens the chat at the right spot.
+- Stars follow the configured message retention. When a HA user is deleted, their stars go too.
+
+### 🛠️ Quality
+- Hassfest is clean again: missing dependencies added, addresses in the setup texts are now placeholders.
+- New: `quality_scale.yaml` with the status for Home Assistant's Integration Quality Scale (target Bronze).
+
+---
+
+## [2.73.0] - 2026-12-13
+
+### 💬 Messenger: mentions, location, drafts, filters and emojis
+- **@Mentions:** type `@` in a group chat and the card suggests members (arrow keys, Enter, Tab or tap). Mentioned names are highlighted; messages that mention you are marked in colour and the chat shows an `@` in the list.
+- **Location:** received locations appear as a simple card with name, HA zone, address and coordinates, without external map images; a tap opens OpenStreetMap. Administrators can send their own location (after confirming) or an HA zone from the attachment menu.
+- **Drafts:** unfinished text is kept per chat, even after switching or reloading, and shows as “Draft: …” in the chat list. Old drafts disappear after 30 days.
+- **Chat list filters:** chips for All, Unread, Groups and Pinned.
+- **Emoji picker** in the composer, with recently used emojis.
+
+### ⭐ Starred messages (groundwork)
+- The backend stores stars separately per HA user (up to 2000 each); deleted messages lose their star. The card controls follow.
+
+---
+
 ## [2.72.0] - 2026-12-13
 
 ### 💡 Brainstorm suggestions from call transcripts

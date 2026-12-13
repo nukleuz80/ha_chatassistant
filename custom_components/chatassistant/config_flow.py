@@ -68,6 +68,7 @@ from .const import (
     CONF_DOORBELL_CAMERA_ENTITY,
     CONF_DOORBELL_PROFILES,
     CONF_ICE_PRIVACY_MODE,
+    CONF_LINK_PREVIEW,
     CONF_MATRIX_HOMESERVER,
     CONF_MATRIX_USER,
     CONF_MESSAGE_STATS_ENABLED,
@@ -1602,6 +1603,7 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                     CONF_DIRECT_CHAT_E2EE_DEFAULT: bool(
                         user_input[CONF_DIRECT_CHAT_E2EE_DEFAULT]
                     ),
+                    CONF_LINK_PREVIEW: bool(user_input[CONF_LINK_PREVIEW]),
                 }
             )
         schema = vol.Schema(
@@ -1709,6 +1711,10 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                     CONF_DIRECT_CHAT_E2EE_DEFAULT,
                     default=bool(current.get(CONF_DIRECT_CHAT_E2EE_DEFAULT, False)),
                 ): bool,
+                vol.Required(
+                    CONF_LINK_PREVIEW,
+                    default=bool(current.get(CONF_LINK_PREVIEW, True)),
+                ): bool,
                 vol.Optional("clear_snapshots_now", default=False): bool,
                 vol.Optional("clear_transcripts_now", default=False): bool,
                 vol.Optional("clear_archive_now", default=False): bool,
@@ -1780,7 +1786,10 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
             }
         )
         return self.async_show_form(
-            step_id="telegram", data_schema=schema, errors=errors
+            step_id="telegram",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"telegram_portal": "https://my.telegram.org"},
         )
 
     async def async_step_whatsapp(
@@ -2225,8 +2234,7 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                 detected_provider = REMOTE_PROVIDER_CLOUDFLARE
             elif (
                 "ts.net" in ext_url
-                or ext_url.startswith("http://100.")
-                or ext_url.startswith("https://100.")
+                or ext_url.startswith(("http://100.", "https://100."))
             ):
                 detected_provider = REMOTE_PROVIDER_TAILSCALE
             elif not detected_nabu_url and ("nabu.casa" not in ext_url):

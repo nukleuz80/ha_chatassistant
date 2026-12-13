@@ -4,6 +4,51 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.74.2] - 2026-12-13
+
+### 🔗 Linkvorschau (Vorbereitung)
+- Neue Einstellung **Lokale Linkvorschau abrufen** (Standard: an). Home Assistant holt Titel, Beschreibung und ein kleines Vorschaubild zu Links selbst ab, ohne fremden Vorschaudienst. Interne Adressen im Heimnetz werden nie abgerufen. Die Anzeige in der Karte folgt in einer der nächsten Versionen.
+
+### 🛠️ Qualität
+- Einrichtung: Hilfetexte zur Auswahl von Seitenleiste und Dashboard-Ansicht.
+- Vollständige Tests für Einrichtung und alle Einstellungsschritte (Quality Scale Bronze, Schritt 1).
+
+---
+
+## [2.74.1] - 2026-12-13
+
+### 🛠️ Behoben
+- **Xplora: eigene Kurztexte** werden jetzt in deinem Home-Assistant-Profil gespeichert statt nur im Browser. Sie bleiben erhalten, wenn die App ihren Speicher leert, und erscheinen auf allen Geräten, auf denen du angemeldet bist. Bisher gespeicherte Kurztexte werden beim ersten Öffnen übernommen.
+
+---
+
+## [2.74.0] - 2026-12-13
+
+### ⭐ Markierte Nachrichten
+- Im Nachrichtenmenü gibt es **Markieren** und **Markierung entfernen**. Markierte Nachrichten tragen einen kleinen Stern.
+- Der neue Filter **Markiert** in der Chatliste zeigt alle markierten Nachrichten. Ein Tipp öffnet den Chat an der richtigen Stelle.
+- Markierungen folgen der eingestellten Aufbewahrungsdauer der Nachrichten. Wird ein HA-Benutzer gelöscht, verschwinden auch seine Markierungen.
+
+### 🛠️ Qualität
+- Hassfest-Prüfung wieder sauber: fehlende Abhängigkeiten ergänzt, Adressen in den Einrichtungstexten werden als Platzhalter eingesetzt.
+- Neu: `quality_scale.yaml` mit dem Stand für die Integration Quality Scale von Home Assistant (Ziel Bronze).
+
+---
+
+## [2.73.0] - 2026-12-13
+
+### 💬 Messenger: Erwähnen, Standort, Entwürfe, Filter und Emojis
+- **@Erwähnungen:** Tippst du in einem Gruppenchat `@`, schlägt die Karte Mitglieder vor (Pfeiltasten, Enter, Tab oder Tippen). Erwähnte Namen werden hervorgehoben; Nachrichten, in denen du erwähnt wirst, sind farbig markiert und der Chat zeigt in der Liste ein `@`.
+- **Standort:** Empfangene Standorte erscheinen als schlichte Karte mit Name, HA-Zone, Adresse und Koordinaten, ohne externe Kartenbilder; ein Tipp öffnet OpenStreetMap. Administratoren können über das Anhang-Menü den eigenen Standort (erst nach Bestätigung) oder eine HA-Zone senden.
+- **Entwürfe:** Angefangener Text bleibt pro Chat erhalten, auch nach dem Wechseln oder Neuladen, und steht als „Entwurf: …“ in der Chatliste. Alte Entwürfe verschwinden nach 30 Tagen.
+- **Chatliste filtern:** Chips für Alle, Ungelesen, Gruppen und Angeheftet.
+- **Emoji-Auswahl** im Eingabefeld, mit zuletzt verwendeten Emojis.
+
+### ⭐ Markierte Nachrichten (Vorbereitung)
+- Das Backend speichert Stern-Markierungen getrennt pro HA-Benutzer (bis 2000 je Benutzer); gelöschte Nachrichten verlieren ihren Stern. Die Bedienung in der Karte folgt.
+
+---
+
 ## [2.72.0] - 2026-12-13
 
 ### 💡 Brainstorm-Vorschläge aus Gesprächsprotokollen

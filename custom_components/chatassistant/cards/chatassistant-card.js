@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.72.0
+ * Version: 2.74.2
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -10,7 +10,7 @@ const CA_ICON_URL = '/chatassistant_card/icon.svg';
 const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.72.0';
+const CA_VERSION = '2.74.2';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 
 // Translations (v2.61.9): the German text is the key; every other language
@@ -15000,6 +15000,58 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
+  /** Own Xplora quick texts: kept in the HA user profile so every device of the
+   *  user sees them; localStorage stays as offline cache and one-time migration. */
+  _xploraPhraseStore(owner, connection, storageKey) {
+    if (this._xploraPhrases?.owner === owner) return this._xploraPhrases.store;
+    const KEY = 'chatassistant_xplora_phrases';
+    const clean = (values) => (Array.isArray(values) ? values.filter((value) =>
+      typeof value === 'string' && value.trim() && value.length <= 120,
+    ).slice(0, 10) : []);
+    const localRead = (entityId) => {
+      try {
+        return clean(JSON.parse(safeGetStorage(`${storageKey}_phrases_${entityId}`, '[]')));
+      } catch { return []; }
+    };
+    const state = { owner, remote: null };
+    const ws = (command) => (this._hass?.user?.id === owner && this._hass?.connection === connection
+      ? this._hass.callWS(command) : Promise.reject(new Error('unauthorized')));
+    const save = () => ws({ type: 'frontend/set_user_data', key: KEY, value: state.remote })
+      .catch((err) => console.warn('[ChatAssistant] Kurztexte nicht im Profil gespeichert', err));
+    const store = {
+      read: (entityId) => (state.remote && Object.hasOwn(state.remote, entityId)
+        ? clean(state.remote[entityId]) : localRead(entityId)),
+      write: (entityId, values) => {
+        const list = clean(values);
+        safeSetStorage(`${storageKey}_phrases_${entityId}`, JSON.stringify(list));
+        state.remote = { ...(state.remote || {}), [entityId]: list };
+        void save();
+      },
+    };
+    this._xploraPhrases = { owner, store };
+    ws({ type: 'frontend/get_user_data', key: KEY }).then((result) => {
+      const value = result?.value;
+      state.remote = value && typeof value === 'object' && !Array.isArray(value) ? { ...value } : {};
+      // Migrate texts that so far only lived in this browser.
+      let migrated = false;
+      const prefix = `${storageKey}_phrases_`;
+      try {
+        for (let i = 0; i < window.localStorage.length; i += 1) {
+          const key = window.localStorage.key(i);
+          if (!key?.startsWith(prefix)) continue;
+          const entityId = key.slice(prefix.length);
+          const local = localRead(entityId);
+          const remote = clean(state.remote[entityId]);
+          const merged = clean([...new Set([...remote, ...local])]);
+          if (merged.length !== remote.length) { state.remote[entityId] = merged; migrated = true; }
+        }
+      } catch { /* localStorage unavailable */ }
+      if (migrated) void save();
+      this._xploraChat?.render?.();
+    }).catch(() => { state.remote = null; });
+    return store;
+  }
+
   _xploraPhoneLines() {
     // The existing telephone module uses shared trunks. A watch chat share does not grant those lines.
     if (!this._hass?.user?.is_admin || !this._phoneEnabled()) return [];
@@ -15538,19 +15590,7 @@ class ChatAssistantCard extends HTMLElement {
       },
       autoOpenSingle: this._hass.user.is_admin === true,
       onAdd: (entityId) => safeSetStorage(storageKey, entityId),
-      phraseStore: {
-        read: (entityId) => {
-          try {
-            const values = JSON.parse(safeGetStorage(`${storageKey}_phrases_${entityId}`, '[]'));
-            return Array.isArray(values) ? values.filter((value) =>
-              typeof value === 'string' && value.trim() && value.length <= 120,
-            ).slice(0, 10) : [];
-          } catch { return []; }
-        },
-        write: (entityId, values) => safeSetStorage(
-          `${storageKey}_phrases_${entityId}`, JSON.stringify(values),
-        ),
-      },
+      phraseStore: this._xploraPhraseStore(owner, connection, storageKey),
       locale: caLocale(),
       texts: {
         watch: caT('Xplora-Uhr'),
@@ -19445,6 +19485,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._emojiPop = false;
     this._emojiCat = 'smileys';
     this._chatFilter = this._loadChatFilter();
+    this._starredList = { items: [], total: 0, has_more: false, loading: false, loaded: false };
     this._scheduled = [];
     this._schedOpen = false;
     this._schedPop = false;
@@ -19935,6 +19976,10 @@ class ChatAssistantMessenger extends HTMLElement {
     return String(m.text || transcript || file || '').trim();
   }
 
+  _canStar(m) {
+    return !!m && !m.deleted && m.id != null && String(m.id) !== '';
+  }
+
   _openMsgMenu(el) {
     const m = this._msgById(el.dataset.id);
     if (!m || m.deleted) return;
@@ -19944,7 +19989,8 @@ class ChatAssistantMessenger extends HTMLElement {
     const canEdit = this._canEdit(m);
     const canDelete = this._canDelete(m);
     const canForward = this._canForward(m);
-    if (!canRead && !canCopy && !canReact && !canEdit && !canDelete && !canForward) return;
+    const canStar = this._canStar(m);
+    if (!canRead && !canCopy && !canReact && !canEdit && !canDelete && !canForward && !canStar) return;
     this._menuMsg = m;
     const menu = this.shadowRoot.querySelector('.msg-menu');
     menu.innerHTML = `<div class="msg-menu-box" role="menu">
@@ -19956,6 +20002,7 @@ class ChatAssistantMessenger extends HTMLElement {
       ${canRead ? `<button type="button" tabindex="-1" role="menuitem" data-act="read"><ha-icon icon="mdi:volume-high"></ha-icon>${caT('Vorlesen')}</button>` : ''}
       ${canEdit ? `<button type="button" tabindex="-1" role="menuitem" data-act="edit"><ha-icon icon="mdi:pencil-outline"></ha-icon>${caT('Bearbeiten')}</button>` : ''}
       ${canForward ? `<button type="button" tabindex="-1" role="menuitem" data-act="forward"><ha-icon icon="mdi:share-outline"></ha-icon>${caT('Weiterleiten')}</button>` : ''}
+      ${canStar ? `<button type="button" tabindex="-1" role="menuitem" data-act="star"><ha-icon icon="${m.starred ? 'mdi:star-off-outline' : 'mdi:star-outline'}"></ha-icon>${m.starred ? caT('Markierung entfernen') : caT('Markieren')}</button>` : ''}
       ${canCopy ? `<button type="button" tabindex="-1" role="menuitem" data-act="copy"><ha-icon icon="mdi:content-copy"></ha-icon>${caT('Kopieren')}</button>` : ''}
       ${canDelete ? `<button type="button" tabindex="-1" role="menuitem" data-act="delete"><ha-icon icon="mdi:delete-outline"></ha-icon>${caT('Für alle löschen')}</button>` : ''}
     </div>`;
@@ -20033,12 +20080,51 @@ class ChatAssistantMessenger extends HTMLElement {
     this._closeMsgMenu(true);
     if (!m) return;
     if (act === 'read') this._readMessage(m);
+    else if (act === 'star') await this._toggleStarMessage(m);
     else if (act === 'edit') await this._editMessage(m);
     else if (act === 'forward') await this._forwardMessage(m);
     else if (act === 'delete') await this._deleteMessage(m);
     else if (act === 'copy') {
       const ok = await caCopyText(this._messageText(m));
       this._toast(ok ? caT('Nachricht kopiert.') : caT('Kopieren ging nicht.'), ok);
+    }
+  }
+
+  async _toggleStarMessage(m) {
+    const chat = this._open;
+    if (!chat || !this._hass || !this._canStar(m)) return;
+    const wasStarred = !!m.starred;
+    try {
+      if (wasStarred) {
+        await this._hass.callWS({
+          type: 'chatassistant/messenger/unstar',
+          module: chat.module,
+          chat_id: String(chat.id),
+          message_id: String(m.id),
+        });
+        m.starred = false;
+      } else {
+        await this._hass.callWS({
+          type: 'chatassistant/messenger/star',
+          module: chat.module,
+          chat_id: String(chat.id),
+          message_id: String(m.id),
+          ts: m.ts || undefined,
+          text: this._messageText(m),
+          sender: m.sender || '',
+          media: m.media || undefined,
+          chat_name: chat.name || '',
+        });
+        m.starred = true;
+      }
+      const box = this.shadowRoot?.querySelector('.msgs');
+      const row = box && Array.from(box.querySelectorAll('.msg[data-id]')).find((x) => x.dataset.id === String(m.id));
+      if (row) row.outerHTML = this._msgHtml(m, chat.kind === 'group');
+      this._starredList.loaded = false;
+      if (this._chatFilter === 'starred') this._loadStarredList(true);
+      this._toast(m.starred ? caT('Nachricht markiert.') : caT('Markierung entfernt.'), true);
+    } catch (err) {
+      this._toast(caT('Markieren fehlgeschlagen: {0}', err?.message || err));
     }
   }
 
@@ -20758,14 +20844,14 @@ class ChatAssistantMessenger extends HTMLElement {
   _loadChatFilter() {
     try {
       const val = localStorage.getItem('ca_chat_filter');
-      return ['all', 'unread', 'group', 'pinned'].includes(val) ? val : 'all';
+      return ['all', 'unread', 'group', 'pinned', 'starred'].includes(val) ? val : 'all';
     } catch (err) {
       return 'all';
     }
   }
 
   _setChatFilter(kind) {
-    if (!['all', 'unread', 'group', 'pinned'].includes(kind)) return;
+    if (!['all', 'unread', 'group', 'pinned', 'starred'].includes(kind)) return;
     this._chatFilter = kind;
     try { localStorage.setItem('ca_chat_filter', kind); } catch (err) { /* ignore */ }
     this.shadowRoot.querySelectorAll('.chat-filter').forEach((btn) => {
@@ -20773,7 +20859,8 @@ class ChatAssistantMessenger extends HTMLElement {
       btn.classList.toggle('on', on);
       btn.setAttribute('aria-selected', String(on));
     });
-    this._renderList();
+    if (kind === 'starred') this._loadStarredList(true);
+    else this._renderList();
   }
 
   _draftStorageKey() {
@@ -21633,6 +21720,17 @@ class ChatAssistantMessenger extends HTMLElement {
         .chat-filter { flex: none; min-height: 34px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--divider-color, rgba(127,127,127,.3)); background: transparent; color: inherit; font: inherit; font-size: var(--ca-fs-xs); cursor: pointer; }
         .chat-filter.on { background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff); border-color: transparent; font-weight: 600; }
         .preview-draft { color: var(--error-color, #db4437); font-weight: 600; }
+        .msg-star { margin-right: 4px; font-size: 0.72rem; }
+        .starred-item { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.16)); cursor: pointer; }
+        .starred-item:hover { background: rgba(127,127,127,.1); }
+        .starred-main { flex: 1; min-width: 0; }
+        .starred-head { display: flex; justify-content: space-between; gap: 8px; font-size: var(--ca-fs-xs); color: var(--ca-sub, var(--secondary-text-color)); }
+        .starred-chat { font-weight: 600; color: var(--primary-text-color); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .starred-text { margin-top: 2px; font-size: var(--ca-fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .starred-more { display: block; width: calc(100% - 20px); margin: 8px 10px; min-height: 40px; border-radius: var(--ca-r-md); border: 1px solid var(--divider-color, rgba(127,127,127,.3)); background: transparent; color: inherit; font: inherit; cursor: pointer; }
+        .starred-copy { margin: 8px 10px; padding: 10px 12px; border-radius: var(--ca-r-md); background: var(--secondary-background-color, rgba(127,127,127,.14)); border: 1px solid var(--divider-color, rgba(127,127,127,.28)); }
+        .starred-copy-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: var(--ca-fs-xs); color: var(--ca-sub, var(--secondary-text-color)); margin-bottom: 6px; }
+        .starred-copy-body { white-space: pre-wrap; word-break: break-word; font-size: var(--ca-fs-sm); }
         .emoji-pop { position: absolute; left: 10px; right: 10px; bottom: 64px; z-index: 9; padding: 8px; border-radius: var(--ca-r-md); background: var(--card-background-color, #222); border: 1px solid var(--divider-color, rgba(127,127,127,.25)); box-shadow: 0 6px 20px rgba(0,0,0,.35); }
         .emoji-pop[hidden] { display: none; }
         .emoji-head { display: flex; gap: 6px; margin-bottom: 6px; }
@@ -21891,8 +21989,10 @@ class ChatAssistantMessenger extends HTMLElement {
               ['unread', caT('Ungelesen')],
               ['group', caT('Gruppen')],
               ['pinned', caT('Angeheftet')],
+              ['starred', caT('Markiert')],
             ].map(([id, label]) => `<button type="button" role="tab" aria-selected="${this._chatFilter === id}" class="chat-filter ${this._chatFilter === id ? 'on' : ''}" data-cfilter="${id}">${label}</button>`).join('')}
           </div>
+          <div class="starred-copy" hidden role="dialog" aria-label="${caT('Gespeicherte Nachricht')}"></div>
           <div class="chat-list"></div>
         </section>
         <section class="chat-pane">
@@ -22035,8 +22135,31 @@ class ChatAssistantMessenger extends HTMLElement {
         if (chat) this._readUnread([chat]);
         return;
       }
+      const unstarBtn = ev.target.closest('.unstar-btn');
+      if (unstarBtn) {
+        ev.stopPropagation();
+        const idx = Number(unstarBtn.closest('.starred-item')?.dataset.sidx);
+        const item = this._starredList.items[idx];
+        if (item) this._unstarFromList(item);
+        return;
+      }
+      if (ev.target.closest('.starred-more')) {
+        this._loadStarredList(false);
+        return;
+      }
+      const starredRow = ev.target.closest('.starred-item');
+      if (starredRow) {
+        const item = this._starredList.items[Number(starredRow.dataset.sidx)];
+        if (item) this._openStarredItem(item);
+        return;
+      }
       const row = ev.target.closest('.chat');
       if (row) this._openChat(row.dataset.module, row.dataset.id);
+    });
+    root.querySelector('.starred-copy')?.addEventListener('click', (ev) => {
+      if (ev.target.closest('.starred-copy-close')) {
+        ev.currentTarget.hidden = true;
+      }
     });
     root.querySelector('.chat-head').addEventListener('click', (ev) => {
       if (ev.target.closest('.back')) this._closeChat();
@@ -22330,6 +22453,13 @@ class ChatAssistantMessenger extends HTMLElement {
     root.querySelector('.status').innerHTML = this._statusHtml();
     const list = root.querySelector('.chat-list');
     root.querySelector('.read-unread').hidden = !this._unreadToRead().length;
+    if (this._chatFilter === 'starred') {
+      if (!this._starredList.loaded && !this._starredList.loading) this._loadStarredList(true);
+      this._renderStarredList(list);
+      return;
+    }
+    const copyBox = root.querySelector('.starred-copy');
+    if (copyBox) copyBox.hidden = true;
     const mine = this._only ? this._chats.filter((c) => c.module === this._only) : this._chats;
     const chats = caFilterChats(mine, this._chatFilter, this._filter);
     if (!chats.length) {
@@ -22348,7 +22478,8 @@ class ChatAssistantMessenger extends HTMLElement {
       const reading = this._readingChat === this._chatKey(c.module, c.id);
       const unread = c.unread || 0;
       const prefix = c.last_out ? caT('Du: ') : '';
-      const draft = this._getDraft(c.module, c.id);
+      // Like WhatsApp: the open chat shows its last message, not its own draft
+      const draft = active ? '' : this._getDraft(c.module, c.id);
       const previewHtml = draft
         ? `<span class="preview-draft">${caEscape(caT('Entwurf: '))}</span>${caEscape(draft)}`
         : caEscape(prefix + (c.last_deleted || this._isMessageDeleted(c.module, c.id, c.last_message_id) ? caT('Nachricht gelöscht') : (c.last_text || '')));
@@ -22396,6 +22527,107 @@ class ChatAssistantMessenger extends HTMLElement {
       cur.remove();
       cur = next;
     }
+  }
+
+  async _loadStarredList(reset = false) {
+    if (!this._hass || this._starredList.loading) return;
+    const offset = reset ? 0 : (this._starredList.items?.length || 0);
+    this._starredList.loading = true;
+    this._renderList();
+    try {
+      const payload = { type: 'chatassistant/messenger/starred/list', limit: 30, offset };
+      if (this._only) payload.module = this._only;
+      const res = await this._hass.callWS(payload);
+      const next = Array.isArray(res?.items) ? res.items : [];
+      this._starredList = {
+        items: reset ? next : [...(this._starredList.items || []), ...next],
+        total: Number(res?.total || 0),
+        has_more: !!res?.has_more,
+        loading: false,
+        loaded: true,
+      };
+    } catch (err) {
+      this._starredList.loading = false;
+      this._starredList.loaded = true;
+      this._toast(caT('Markierte Nachrichten konnten nicht geladen werden.'));
+    }
+    this._renderList();
+  }
+
+  _renderStarredList(list) {
+    const items = this._starredList.items || [];
+    if (this._starredList.loading && !items.length) {
+      list.innerHTML = `<div class="hint">${caT('Lade markierte Nachrichten …')}</div>`;
+      return;
+    }
+    const q = String(this._filter || '').trim().toLowerCase();
+    const visible = items
+      .map((item, idx) => ({ item, idx }))
+      .filter(({ item }) => !q || `${item.chat_name || ''} ${item.sender || ''} ${item.text || ''}`.toLowerCase().includes(q));
+    if (!visible.length) {
+      list.innerHTML = `<div class="hint">${caT('Keine markierten Nachrichten.')}</div>`;
+      return;
+    }
+    list.innerHTML = visible.map(({ item, idx }) => {
+      const title = item.chat_name || item.chat_id || caT('Chat');
+      const body = `${item.sender ? `${item.sender}: ` : ''}${item.text || (item.media ? caT('Medienanhang') : caT('Nachricht'))}`;
+      return `<div class="starred-item" data-sidx="${idx}" role="button" tabindex="0">
+        <div class="starred-main">
+          <div class="starred-head"><span class="starred-chat">⭐ ${caEscape(title)}</span><span>${caEscape(caMsgTime(item.ts, true))}</span></div>
+          <div class="starred-text">${caEscape(body)}</div>
+        </div>
+        <button type="button" class="icon-btn unstar-btn" title="${caT('Markierung entfernen')}" aria-label="${caT('Markierung entfernen')}"><ha-icon icon="mdi:star-off-outline"></ha-icon></button>
+      </div>`;
+    }).join('') + (this._starredList.has_more ? `<button type="button" class="starred-more">${caT('Mehr laden')}</button>` : '');
+  }
+
+  async _unstarFromList(item) {
+    if (!this._hass) return;
+    try {
+      await this._hass.callWS({
+        type: 'chatassistant/messenger/unstar',
+        module: item.module,
+        chat_id: String(item.chat_id),
+        message_id: String(item.message_id),
+      });
+      this._starredList.items = (this._starredList.items || []).filter(
+        (x) => !(x.module === item.module && String(x.chat_id) === String(item.chat_id) && String(x.message_id) === String(item.message_id))
+      );
+      if (this._open && this._open.module === item.module && String(this._open.id) === String(item.chat_id)) {
+        const msg = this._msgById(item.message_id);
+        if (msg) {
+          msg.starred = false;
+          this._renderMessages(false);
+        }
+      }
+      this._renderList();
+    } catch (err) {
+      this._toast(caT('Markieren fehlgeschlagen: {0}', err?.message || err));
+    }
+  }
+
+  async _openStarredItem(item) {
+    const chat = this._findChat(item.module, item.chat_id);
+    if (chat) {
+      await this._openChat(chat.module, chat.id);
+      if (this._msgById(item.message_id)) {
+        const copyBox = this.shadowRoot.querySelector('.starred-copy');
+        if (copyBox) copyBox.hidden = true;
+        this._highlight(item.message_id);
+        return;
+      }
+    }
+    this._showStarredCopy(item);
+  }
+
+  _showStarredCopy(item) {
+    const box = this.shadowRoot.querySelector('.starred-copy');
+    if (!box) return;
+    const title = item.chat_name || item.chat_id || caT('Chat');
+    const meta = [title, item.sender, caMsgTime(item.ts, true)].filter(Boolean).join(' · ');
+    box.innerHTML = `<div class="starred-copy-head"><span>⭐ ${caEscape(meta)}</span><button type="button" class="icon-btn starred-copy-close" aria-label="${caT('Schließen')}"><ha-icon icon="mdi:close"></ha-icon></button></div>
+      <div class="starred-copy-body">${caEscape(item.text || (item.media ? caT('Medienanhang') : caT('Nachricht')))}</div>`;
+    box.hidden = false;
   }
 
   _renderHeader() {
@@ -22978,7 +23210,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const canReply = !m.deleted && this._open.kind !== 'channel';
     const ticks = m.out ? (m.read ? ' <span class="read">✓✓</span>' : ' ✓') : '';
     return `
-        <div class="msg ${m.out ? 'out' : ''}${m.deleted ? ' deleted' : ''}${m.mentioned_me && !m.deleted ? ' mentioned-me' : ''}" data-id="${caEscape(String(m.id))}"${m.deleted ? ' tabindex="-1"' : this._canReact(m) || this._canEdit(m) || this._canDelete(m) || this._canForward(m) ? ' tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10"' : ''}>
+        <div class="msg ${m.out ? 'out' : ''}${m.deleted ? ' deleted' : ''}${m.mentioned_me && !m.deleted ? ' mentioned-me' : ''}" data-id="${caEscape(String(m.id))}"${m.deleted ? ' tabindex="-1"' : this._canReact(m) || this._canEdit(m) || this._canDelete(m) || this._canForward(m) || this._canStar(m) ? ' tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10"' : ''}>
           ${showSender && !m.out && m.sender ? `<div class="sender" style="color:color-mix(in srgb, ${caMsgAvatarColor(m.sender)} 70%, var(--primary-text-color))">${caEscape(m.sender)}</div>` : ''}
           ${quote}
           ${m.forwarded && !m.deleted ? `<div class="edited forwarded">${caT('Weitergeleitet')}</div>` : ''}
@@ -22986,7 +23218,7 @@ class ChatAssistantMessenger extends HTMLElement {
           ${this._msgLocationHtml(m)}
           <span class="msg-text"${m.text || m.deleted ? '' : ' hidden'}>${m.deleted ? caEscape(caT('Nachricht gelöscht')) : caMsgFormatMentions(m.text, m.links, m.mentions)}</span>
           <span class="msg-link">${this._msgLinkHtml(m)}</span>
-          <span class="meta"><span class="msg-edit-info">${this._editedLabel(m)}</span>${caEscape(caMsgTime(m.ts, false))}${ticks}</span>
+          <span class="meta">${m.starred && !m.deleted ? `<span class="msg-star" title="${caT('Markiert')}" aria-label="${caT('Markiert')}">⭐</span>` : ''}<span class="msg-edit-info">${this._editedLabel(m)}</span>${caEscape(caMsgTime(m.ts, false))}${ticks}</span>
           <div class="msg-reactions">${this._reactionBar(m)}</div>
           ${(() => {
             const acts = (canReply ? `<button type="button" class="reply-btn" title="${caT('Antworten')}" aria-label="${caT('Antworten')}"><ha-icon icon="mdi:reply"></ha-icon></button>` : '')
@@ -24734,5 +24966,17 @@ function caEnTexts() {
     'Emoji auswählen': 'Choose emoji',
     'Emoji suchen': 'Search emoji',
     'Keine Emojis gefunden.': 'No emojis found.',
+    'Markiert': 'Starred',
+    'Markieren': 'Star',
+    'Markierung entfernen': 'Unstar',
+    'Nachricht markiert.': 'Message starred.',
+    'Markierung entfernt.': 'Star removed.',
+    'Markieren fehlgeschlagen: {0}': 'Could not star message: {0}',
+    'Markierte Nachrichten konnten nicht geladen werden.': 'Could not load starred messages.',
+    'Lade markierte Nachrichten …': 'Loading starred messages…',
+    'Keine markierten Nachrichten.': 'No starred messages.',
+    'Mehr laden': 'Load more',
+    'Gespeicherte Nachricht': 'Saved message',
+    'Medienanhang': 'Media attachment',
   };
 }
