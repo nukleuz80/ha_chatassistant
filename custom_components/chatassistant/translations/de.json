@@ -14,6 +14,9 @@
         "description": "Wo soll die Karte erscheinen? Am einfachsten ist eine eigene Seite in der Seitenleiste. Du kannst die Karte auch oben in eine Ansicht eines deiner {count} Dashboards einfügen. Angeboten werden nur Dashboards, die in der Oberfläche bearbeitet werden; YAML-Dashboards und die automatische Übersicht bleiben unangetastet. Das lässt sich später in den Optionen ändern.",
         "data": {
           "place": "Ort"
+        },
+        "data_description": {
+          "place": "Wähle die eigene Seitenleisten-Ansicht, eines deiner UI-Dashboards oder überspringe die Platzierung vorerst."
         }
       },
       "card_view": {
@@ -21,6 +24,9 @@
         "description": "Die Karte kommt oben in diese Ansicht (bei Ansichten mit Abschnitten als eigener Abschnitt).",
         "data": {
           "view": "Ansicht"
+        },
+        "data_description": {
+          "view": "Wähle die Dashboard-Ansicht, in der die ChatAssistant-Karte oben eingefügt wird."
         }
       }
     },
@@ -540,6 +546,9 @@
         "description": "Wo soll die Karte erscheinen? Am einfachsten ist eine eigene Seite in der Seitenleiste. Du kannst die Karte auch oben in eine Ansicht eines deiner {count} Dashboards einfügen. Angeboten werden nur Dashboards, die in der Oberfläche bearbeitet werden; YAML-Dashboards und die automatische Übersicht bleiben unangetastet. Das lässt sich später in den Optionen ändern.",
         "data": {
           "place": "Ort"
+        },
+        "data_description": {
+          "place": "Wähle die eigene Seitenleisten-Ansicht, eines deiner UI-Dashboards oder überspringe die Platzierung vorerst."
         }
       },
       "card_view": {
@@ -547,6 +556,9 @@
         "description": "Die Karte kommt oben in diese Ansicht (bei Ansichten mit Abschnitten als eigener Abschnitt).",
         "data": {
           "view": "Ansicht"
+        },
+        "data_description": {
+          "view": "Wähle die Dashboard-Ansicht, in der die ChatAssistant-Karte oben eingefügt wird."
         }
       },
       "read_aloud": {
