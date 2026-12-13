@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+import asyncio
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -420,6 +421,81 @@ def text_matches(text: str | None, query: str) -> bool:
     return bool(text) and query.casefold() in str(text).casefold()
 
 
+SEARCH_ALL_KINDS = ("text", "media", "link", "document")
+SEARCH_ALL_CHAT_SCAN = 25
+
+
+def classify_message_kind(message: dict[str, Any]) -> str:
+    """Classify a message centrally into text, media, link or document."""
+    media = message.get("media")
+    if media in ("photo", "video", "sticker"):
+        return "media"
+    if media in ("document", "audio", "voice", "other") or message.get("file"):
+        return "document"
+    if (
+        message.get("link")
+        or message.get("links")
+        or _URL_RE.search(str(message.get("text") or ""))
+    ):
+        return "link"
+    return "text"
+
+
+def build_search_snippet(
+    message: dict[str, Any], query: str, max_len: int = 160
+) -> dict[str, Any]:
+    """Return plain-text snippet and character match offsets (never HTML)."""
+    source = str(message.get("text") or "").strip()
+    if not source:
+        file_info = message.get("file") or {}
+        link_info = message.get("link") or {}
+        source = str(
+            file_info.get("name")
+            or link_info.get("title")
+            or link_info.get("url")
+            or message.get("sender")
+            or ""
+        ).strip()
+    if not source:
+        return {"text": "", "matches": []}
+
+    clean_q = query.strip()
+    if not clean_q:
+        truncated = source[:max_len] + ("…" if len(source) > max_len else "")
+        return {"text": truncated, "matches": []}
+
+    folded_src = source.casefold()
+    folded_q = clean_q.casefold()
+    idx = folded_src.find(folded_q)
+    if idx < 0:
+        truncated = source[:max_len] + ("…" if len(source) > max_len else "")
+        return {"text": truncated, "matches": []}
+
+    half = max(20, (max_len - len(clean_q)) // 2)
+    start = max(0, idx - half)
+    end = min(len(source), start + max_len)
+    if end - start < max_len and start > 0:
+        start = max(0, end - max_len)
+
+    prefix = "…" if start > 0 else ""
+    suffix = "…" if end < len(source) else ""
+    window = source[start:end]
+    snippet_text = f"{prefix}{window}{suffix}"
+
+    matches: list[dict[str, int]] = []
+    search_pos = 0
+    folded_win = window.casefold()
+    offset = len(prefix)
+    while True:
+        pos = folded_win.find(folded_q, search_pos)
+        if pos < 0:
+            break
+        matches.append({"start": offset + pos, "end": offset + pos + len(clean_q)})
+        search_pos = pos + max(1, len(folded_q))
+
+    return {"text": snippet_text, "matches": matches}
+
+
 class MessengerModule(ABC):
     """A messenger account that ChatAssistant shows as a normal chat app.
 
@@ -570,6 +646,39 @@ class MessengerModule(ABC):
     ) -> list[dict[str, Any]]:
         """Return messages of a chat containing the text, newest first."""
         raise MessengerError(f"{self.name} cannot search")
+
+    async def async_search_all(
+        self, query: str, limit: int
+    ) -> list[dict[str, Any]]:
+        """Search across recent chats of this module, newest first."""
+        chats = await self.async_list_chats(SEARCH_ALL_CHAT_SCAN)
+        sem = asyncio.Semaphore(4)
+
+        async def _search_one(chat: dict[str, Any]) -> list[dict[str, Any]]:
+            cid = str(chat.get("id") or "")
+            if not cid or cid.startswith("import_"):
+                return []
+            cname = str(chat.get("name") or cid)
+            owner = chat.get("owner")
+            async with sem:
+                try:
+                    hits = await self.async_search(cid, query, limit)
+                except MessengerError:
+                    return []
+            enriched: list[dict[str, Any]] = []
+            for msg in hits:
+                item = dict(msg)
+                item.setdefault("chat_name", cname)
+                if owner is not None:
+                    item.setdefault("owner", owner)
+                enriched.append(item)
+            return enriched
+
+        batches = await asyncio.gather(*(_search_one(c) for c in chats))
+        merged: list[dict[str, Any]] = []
+        for batch in batches:
+            merged.extend(batch)
+        return merged
 
     async def async_list_media(
         self, chat_id: str, kind: str, limit: int, before: int | str | None

@@ -245,3 +245,19 @@ Fires when a new incoming watch message is detected. Fields are `device_id`, `di
 
 ChatAssistant listens for this event: when an automation or webhook fires it, the text appears in the chat of all running calls.
 * Fields: `text` (or `message`, max 4000 characters), optional `sender` and `platform`
+
+## Messenger WebSocket Commands
+
+### `chatassistant/messenger/search_all`
+
+Searches all enabled messenger modules and the local SQLite archive in parallel (admin users only). Slow or failing modules do not block other results and are reported under `errors[module]`. Live and archive hits are merged without duplicates, newest first.
+
+| Field | Required | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `query` | Yes | – | Search text (2–100 characters) |
+| `kinds` | No | all | Filter by kind: `text`, `media`, `link`, `document` |
+| `modules` | No | all active | List of module keys to search |
+| `limit` | No | `30` | Hits per page (1–100) |
+| `before` | No | – | Paging cursor (`next_before` from previous response or timestamp) |
+
+Response: `{messages, has_more, next_before, errors}`. Each hit includes `module`, `chat_id`, `chat_name`, `message_id`, `ts`, `sender`, `kind`, `snippet` (`{text, matches: [{start, end}]}` without HTML), plus existing `media`, `file`, `link`, `links`, and `anchor` fields when present.
