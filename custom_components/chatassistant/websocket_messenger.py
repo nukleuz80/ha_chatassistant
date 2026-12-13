@@ -241,6 +241,14 @@ async def ws_messages(
         vol.Required("chat_id"): str,
         vol.Required("text"): vol.All(str, vol.Strip, vol.Length(min=1, max=MAX_TEXT)),
         vol.Optional("reply_to"): vol.All(vol.Coerce(str), vol.Length(min=1, max=200)),
+        vol.Optional("mentions"): [
+            {
+                vol.Required("id"): vol.All(vol.Coerce(str), vol.Length(min=1, max=256)),
+                vol.Optional("name"): vol.All(str, vol.Length(max=200)),
+                vol.Optional("offset"): vol.All(vol.Coerce(int), vol.Range(min=0)),
+                vol.Optional("length"): vol.All(vol.Coerce(int), vol.Range(min=1)),
+            }
+        ],
     }
 )
 @websocket_api.require_admin
@@ -252,8 +260,12 @@ async def ws_send(
     """Send a text message."""
     hub = _hub(hass)
     module = hub.get(msg["module"])
+    mentions = msg.get("mentions")
     sent = await asyncio.wait_for(
-        module.async_send_text(msg["chat_id"], msg["text"], msg.get("reply_to")), 30
+        module.async_send_text(
+            msg["chat_id"], msg["text"], msg.get("reply_to"), mentions=mentions
+        ),
+        30,
     )
     # Other open displays show the message right away (WhatsApp reports it via
     # its own event when the gateway returns no message id)
@@ -263,6 +275,27 @@ async def ws_send(
             "module": module.key, "chat_id": msg["chat_id"], **sent,
         })
     connection.send_result(msg["id"], {"message": sent})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/participants",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_participants(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Return known participants of a chat/group for @mention selection."""
+    module = _hub(hass).get(msg["module"])
+    participants = await asyncio.wait_for(
+        module.async_list_participants(msg["chat_id"]), 15
+    )
+    connection.send_result(msg["id"], {"participants": participants})
 
 
 @websocket_api.websocket_command(
@@ -1066,6 +1099,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_messages,
         ws_send,
         ws_send_location,
+        ws_participants,
         ws_react,
         ws_edit,
         ws_delete_for_all,

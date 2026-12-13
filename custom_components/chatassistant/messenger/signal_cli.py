@@ -49,6 +49,7 @@ from .base import (
     deleted_message,
     location_dict,
     map_url_coords,
+    mention_entry,
     message_window_open,
     reaction_emoji,
     single_message_media,
@@ -277,7 +278,7 @@ class SignalModule(MessengerModule):
     key = KEY
     name = "Signal"
     capabilities = frozenset(
-        {"media_send", "reactions", "read_receipts", "typing", "voice_send"}
+        {"media_send", "mentions", "reactions", "read_receipts", "typing", "voice_send"}
     )
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, url: str, number: str) -> None:
@@ -675,6 +676,18 @@ class SignalModule(MessengerModule):
             }
         edit_allowed, deadline = self._editability(message)
         edit_stamp = message.get("edit_stamp")
+        raw_mentions = message.get("mentions") or []
+        mentions = [
+            mention_entry(
+                actor := str(m.get("uuid") or m.get("number") or m.get("author") or ""),
+                self._author_name(actor),
+                offset=m.get("start"),
+                length=m.get("length"),
+                me=self._is_own_author(actor) if actor else False,
+            )
+            for m in raw_mentions
+            if isinstance(m, dict) and (m.get("uuid") or m.get("number") or m.get("author"))
+        ] or None
         coords = map_url_coords(message.get("text"))
         return MessengerMessage(
             module=message["module"],
@@ -686,6 +699,8 @@ class SignalModule(MessengerModule):
             sender=message["sender"],
             media=single_message_media(message.get("media"), file_info),
             location=location_dict(*coords) if coords else None,
+            mentions=mentions,
+            mentioned_me=(any(m.get("me") for m in mentions) if mentions else None),
             edited_at=_iso(edit_stamp) if edit_stamp is not None else None,
             edit_allowed=edit_allowed,
             edit_until=deadline,
@@ -1132,6 +1147,7 @@ class SignalModule(MessengerModule):
         text: str,
         reply_to: str | None,
         attachment: tuple[OutgoingMedia, str] | None = None,
+        mentions: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         account = self._require_connected()
         fields, quote_info = self._quote_fields(chat_id, reply_to)
@@ -1141,6 +1157,21 @@ class SignalModule(MessengerModule):
             "message": text,
             **fields,
         }
+        if mentions:
+            sig_mentions = [
+                {
+                    "start": m["offset"],
+                    "length": m["length"],
+                    "author": str(m["id"]),
+                }
+                for m in mentions
+                if isinstance(m, dict)
+                and m.get("id")
+                and isinstance(m.get("offset"), int)
+                and isinstance(m.get("length"), int)
+            ]
+            if sig_mentions:
+                body["mentions"] = sig_mentions
         if attachment is not None:
             body["base64_attachments"] = [attachment[1]]
         result = await self._client.request("POST", "/v2/send", json_body=body, timeout=120)
@@ -1180,10 +1211,30 @@ class SignalModule(MessengerModule):
         return self._message(message).to_dict()
 
     async def async_send_text(
-        self, chat_id: str, text: str, reply_to: str | None = None
+        self,
+        chat_id: str,
+        text: str,
+        reply_to: str | None = None,
+        mentions: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Send a message as the account."""
-        return await self._async_send(chat_id, text, reply_to)
+        return await self._async_send(chat_id, text, reply_to, mentions=mentions)
+
+    async def async_list_participants(self, chat_id: str) -> list[dict[str, Any]]:
+        """Return known participants from the chat history/directory."""
+        chat = self._chats.get(chat_id)
+        if chat is None:
+            return []
+        if not chat_id.startswith("g:"):
+            return [{"id": chat_id.split(":", 1)[-1], "name": self._names.get(chat_id, "")}]
+        seen: dict[str, str] = {}
+        for msg in chat.get("messages", []):
+            author = msg.get("author")
+            if isinstance(author, str) and author and not self._is_own_author(author):
+                actor = self._actor_id(author)
+                if actor not in seen:
+                    seen[actor] = self._author_name(author) or msg.get("sender") or actor
+        return [{"id": uid, "name": name} for uid, name in seen.items()]
 
     async def async_edit_message(
         self, chat_id: str, message_id: str, text: str

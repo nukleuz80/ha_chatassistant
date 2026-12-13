@@ -32,6 +32,7 @@ from .base import (
     OutgoingMedia,
     ReactionState,
     location_dict,
+    mention_entry,
     message_window_open,
     reaction_emoji,
     single_message_media,
@@ -284,9 +285,8 @@ class TelegramUserModule(MessengerModule):
     key = KEY
     name = "Telegram"
     capabilities = frozenset(
-        {"delete_for_all", "edit", "forward", "location", "media_send", "presence", "reactions",
-         "read_receipts", "typing",
-         "voice_send"}
+        {"delete_for_all", "edit", "forward", "location", "media_send", "mentions",
+         "presence", "reactions", "read_receipts", "typing", "voice_send"}
     )
 
     def __init__(
@@ -434,6 +434,35 @@ class TelegramUserModule(MessengerModule):
             if geo is not None
             else None
         )
+        from telethon.tl import types
+
+        mention_name_cls = getattr(types, "MessageEntityMentionName", None)
+        mention_cls = getattr(types, "MessageEntityMention", None)
+        mentions_list: list[dict[str, Any]] = []
+        for entity in getattr(msg, "entities", None) or []:
+            if mention_name_cls is not None and isinstance(entity, mention_name_cls):
+                mentions_list.append(
+                    mention_entry(
+                        entity.user_id,
+                        offset=entity.offset,
+                        length=entity.length,
+                        me=(entity.user_id == self._user_id),
+                    )
+                )
+            elif mention_cls is not None and isinstance(entity, mention_cls):
+                handle = text[entity.offset : entity.offset + entity.length]
+                mentions_list.append(
+                    mention_entry(
+                        handle,
+                        handle,
+                        offset=entity.offset,
+                        length=entity.length,
+                    )
+                )
+        mentions = mentions_list or None
+        mentioned_me = bool(getattr(msg, "mentioned", False)) or (
+            any(m.get("me") for m in mentions) if mentions else False
+        )
         return MessengerMessage(
             module=KEY,
             chat_id=chat_id,
@@ -458,6 +487,8 @@ class TelegramUserModule(MessengerModule):
             anchor=msg.id + 1,
             reply=self._reply_dict(_reply_id(msg), quoted),
             location=location,
+            mentions=mentions,
+            mentioned_me=mentioned_me or None,
             reaction_state=self._reaction_state(
                 getattr(msg, "reactions", None), reaction_peers
             ),
@@ -779,13 +810,61 @@ class TelegramUserModule(MessengerModule):
         return int(reply_to)
 
     async def async_send_text(
-        self, chat_id: str, text: str, reply_to: str | None = None
+        self,
+        chat_id: str,
+        text: str,
+        reply_to: str | None = None,
+        mentions: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Send a message as the user."""
+        from telethon.tl import types
+
         client = self._require_client()
         entity = await self._entity(chat_id)
-        msg = await client.send_message(entity, text, reply_to=self._reply_int(reply_to))
+        formatting: list[Any] | None = None
+        if mentions:
+            entities: list[Any] = []
+            for item in mentions:
+                if not isinstance(item, dict) or not item.get("id"):
+                    continue
+                offset = item.get("offset")
+                length = item.get("length")
+                uid = str(item["id"])
+                if (
+                    isinstance(offset, int)
+                    and isinstance(length, int)
+                    and uid.lstrip("-").isdigit()
+                ):
+                    entities.append(
+                        types.InputMessageEntityMentionName(
+                            offset=offset,
+                            length=length,
+                            user_id=await client.get_input_entity(int(uid)),
+                        )
+                    )
+            if entities:
+                formatting = entities
+        msg = await client.send_message(
+            entity,
+            text,
+            reply_to=self._reply_int(reply_to),
+            formatting_entities=formatting,
+        )
         return (await self._dicts(entity, [msg], chat_id))[0]
+
+    async def async_list_participants(self, chat_id: str) -> list[dict[str, Any]]:
+        """Return group/channel participants for @mention selection."""
+        client = self._require_client()
+        entity = await self._entity(chat_id)
+        try:
+            users = await client.get_participants(entity, limit=100)
+        except Exception:  # noqa: BLE001 - private chats or restricted channels
+            return []
+        return [
+            {"id": str(user.id), "name": _display_name(user) or str(user.id)}
+            for user in users
+            if getattr(user, "id", None) and user.id != self._user_id
+        ]
 
     async def async_send_location(
         self,

@@ -62,8 +62,8 @@ NOW = 1764680000
     [
         (
             DiscordModule,
-            {"delete_for_all", "edit", "forward", "media_send", "presence", "reactions",
-             "typing", "voice_send"},
+            {"delete_for_all", "edit", "forward", "media_send", "mentions", "presence",
+             "reactions", "typing", "voice_send"},
         ),
         (
             MatrixModule,
@@ -72,6 +72,7 @@ NOW = 1764680000
                 "edit",
                 "location",
                 "media_send",
+                "mentions",
                 "presence",
                 "reactions",
                 "read_receipts",
@@ -81,7 +82,7 @@ NOW = 1764680000
         ),
         (
             SignalModule,
-            {"media_send", "reactions", "read_receipts", "typing", "voice_send"},
+            {"media_send", "mentions", "reactions", "read_receipts", "typing", "voice_send"},
         ),
         (
             TelegramUserModule,
@@ -91,6 +92,7 @@ NOW = 1764680000
                 "forward",
                 "location",
                 "media_send",
+                "mentions",
                 "presence",
                 "reactions",
                 "read_receipts",
@@ -106,6 +108,7 @@ NOW = 1764680000
                 "forward",
                 "location",
                 "media_send",
+                "mentions",
                 "presence",
                 "reactions",
                 "read_receipts",

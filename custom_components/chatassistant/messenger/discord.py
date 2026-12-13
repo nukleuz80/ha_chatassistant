@@ -48,6 +48,7 @@ from .base import (
     ReactionState,
     location_dict,
     map_url_coords,
+    mention_entry,
     reaction_emoji,
     single_message_media,
     text_matches,
@@ -279,8 +280,8 @@ class DiscordModule(MessengerModule):
     name = "Discord"
     # Discord sends the card's recordings as audio attachments.
     capabilities = frozenset(
-        {"delete_for_all", "edit", "forward", "media_send", "presence", "reactions",
-         "typing", "voice_send"}
+        {"delete_for_all", "edit", "forward", "media_send", "mentions", "presence",
+         "reactions", "typing", "voice_send"}
     )
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, session: dict[str, Any]) -> None:
@@ -724,6 +725,19 @@ class DiscordModule(MessengerModule):
         else:
             text = _text_of(content)
         coords = map_url_coords(text)
+        raw_mentions = message.get("mentions") or []
+        mentions = [
+            mention_entry(
+                u.get("id"),
+                u.get("global_name") or u.get("username") or "",
+                me=(str(u.get("id") or "") == self.bot_id),
+            )
+            for u in raw_mentions
+            if isinstance(u, dict) and u.get("id")
+        ] or None
+        mentioned_me = bool(message.get("mention_everyone")) or (
+            any(m.get("me") for m in mentions) if mentions else False
+        )
         return MessengerMessage(
             module=KEY,
             chat_id=cid,
@@ -734,6 +748,8 @@ class DiscordModule(MessengerModule):
             sender="" if out else _display_name(message),
             media=single_message_media(kind if kind != "sticker" else None, file_info),
             location=location_dict(*coords) if coords else None,
+            mentions=mentions,
+            mentioned_me=mentioned_me or None,
             forwarded=_is_forwarded(message) or None,
             edited_at=message.get("edited_timestamp"),
             delete_allowed=bool(
@@ -897,16 +913,51 @@ class DiscordModule(MessengerModule):
             body["message_reference"] = {"message_id": str(reply_to), "fail_if_not_exists": False}
         return body
 
-    async def async_send_text(self, chat_id: str, text: str, reply_to: str | None = None) -> dict[str, Any]:
+    async def async_send_text(
+        self,
+        chat_id: str,
+        text: str,
+        reply_to: str | None = None,
+        mentions: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
         """Send a text; longer texts are split into several messages."""
         self._require_connected()
         self._require_channel(chat_id)
+        mention_ids = (
+            [str(m["id"]) for m in mentions if isinstance(m, dict) and m.get("id")]
+            if mentions
+            else []
+        )
         result: dict[str, Any] = {}
         for index, part in enumerate(split_text(text)):
             body = self._base_body(reply_to if index == 0 else None)
+            if mention_ids:
+                body["allowed_mentions"] = {
+                    "parse": [],
+                    "users": list(dict.fromkeys(mention_ids)),
+                    "replied_user": True,
+                }
             body["content"] = part
             result = await self._post(chat_id, body)
         return result
+
+    async def async_list_participants(self, chat_id: str) -> list[dict[str, Any]]:
+        """Return known recipients or cached authors of a Discord channel."""
+        channel = self._channels.get(chat_id)
+        if channel is None:
+            return []
+        if channel.peer_id:
+            name = channel.recipients[0] if channel.recipients else channel.name
+            return [{"id": channel.peer_id, "name": name}]
+        seen: dict[str, str] = {}
+        for msg in self._messages.values():
+            if str(msg.get("channel_id") or "") != chat_id:
+                continue
+            author = msg.get("author") or {}
+            uid = str(author.get("id") or "")
+            if uid and uid != self.bot_id and uid not in seen:
+                seen[uid] = _display_name(msg)
+        return [{"id": uid, "name": name} for uid, name in seen.items()]
 
     async def async_edit_message(
         self, chat_id: str, message_id: str, text: str

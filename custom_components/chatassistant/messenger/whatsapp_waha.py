@@ -36,6 +36,7 @@ from .base import (
     OutgoingMedia,
     ReactionState,
     location_dict,
+    mention_entry,
     message_window_open,
     reaction_emoji,
     single_message_media,
@@ -272,9 +273,8 @@ class WahaWhatsAppModule(MessengerModule):
     key = KEY
     name = "WhatsApp"
     capabilities = frozenset(
-        {"delete_for_all", "edit", "forward", "location", "media_send", "presence", "reactions",
-         "read_receipts", "typing",
-         "voice_send"}
+        {"delete_for_all", "edit", "forward", "location", "media_send", "mentions",
+         "presence", "reactions", "read_receipts", "typing", "voice_send"}
     )
 
     def __init__(
@@ -679,6 +679,23 @@ class WahaWhatsAppModule(MessengerModule):
         history = raw.get("reactions") if isinstance(raw, dict) else None
         if not deleted and isinstance(history, list):
             self._load_reactions(message_id, history, reaction_revision)
+        raw_mentions: list[Any] = []
+        if isinstance(payload.get("mentionedIds"), list):
+            raw_mentions.extend(payload["mentionedIds"])
+        if isinstance(raw, dict):
+            if isinstance(raw.get("mentionedIds"), list):
+                raw_mentions.extend(raw["mentionedIds"])
+            ctx = raw.get("contextInfo")
+            if isinstance(ctx, dict) and isinstance(ctx.get("mentionedJid"), list):
+                raw_mentions.extend(ctx["mentionedJid"])
+        mentions = [
+            mention_entry(
+                jid,
+                self._names.get(_reactor_id(str(jid)), str(jid).split("@")[0]),
+                me=(_reactor_id(str(jid)) in self._own_jids),
+            )
+            for jid in dict.fromkeys(str(j) for j in raw_mentions if j)
+        ] or None
         message = MessengerMessage(
             module=KEY,
             chat_id=chat_id,
@@ -705,6 +722,10 @@ class WahaWhatsAppModule(MessengerModule):
             anchor=timestamp,
             reply=self._visible_reply(payload, chat_id),
             location=location,
+            mentions=mentions,
+            mentioned_me=(
+                any(m.get("me") for m in mentions) if mentions else None
+            ),
             reaction_state=self._reaction_state(message_id),
         )
         if revoked and len(parts) >= 3:
@@ -882,15 +903,54 @@ class WahaWhatsAppModule(MessengerModule):
         return message.to_dict()
 
     async def async_send_text(
-        self, chat_id: str, text: str, reply_to: str | None = None
+        self,
+        chat_id: str,
+        text: str,
+        reply_to: str | None = None,
+        mentions: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Send a message as the user."""
         self._require_connected()
         body: dict[str, Any] = {"session": self._session, "chatId": chat_id, "text": text}
         if reply_to:
             body["reply_to"] = reply_to
+        if mentions:
+            jids = [str(m["id"]) for m in mentions if isinstance(m, dict) and m.get("id")]
+            if jids:
+                body["mentions"] = list(dict.fromkeys(jids))
         result = await self._client.request("POST", "/api/sendText", json_body=body)
         return self._sent(result, chat_id, text, reply_to)
+
+    async def async_list_participants(self, chat_id: str) -> list[dict[str, Any]]:
+        """Return group participants from WAHA or the direct chat contact."""
+        if _skip_chat(chat_id):
+            return []
+        if _chat_kind(chat_id) == "user":
+            return [{"id": chat_id, "name": self._names.get(chat_id, chat_id.split("@")[0])}]
+        if _chat_kind(chat_id) != "group" or self.status != STATUS_CONNECTED:
+            return []
+        try:
+            rows = await self._client.request(
+                "GET", f"/api/{self._session}/groups/{quote(chat_id, safe='')}/participants"
+            )
+        except MessengerError:
+            return []
+        if not isinstance(rows, list):
+            return []
+        result: list[dict[str, Any]] = []
+        for row in rows:
+            if not isinstance(row, dict):
+                continue
+            jid = str(row.get("id") or row.get("jid") or "")
+            if not jid or _reactor_id(jid) in self._own_jids:
+                continue
+            name = str(
+                row.get("name")
+                or row.get("pushName")
+                or self._names.get(_reactor_id(jid), "")
+            )
+            result.append({"id": jid, "name": name or jid.split("@")[0]})
+        return result
 
     async def async_send_location(
         self,

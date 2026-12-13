@@ -29,6 +29,7 @@ MessengerCapability = Literal[
     "read_receipts",
     "polls",
     "location",
+    "mentions",
     "forward",
     "media_send",
     "voice_send",
@@ -39,6 +40,29 @@ REACTION_EMOJIS = ("👍", "❤️", "😂", "😮", "😢", "🙏")
 def reaction_emoji(emoji: str) -> str:
     """Use one key for both forms of the heart emoji."""
     return "❤️" if emoji == "❤" else emoji
+
+
+def mention_entry(
+    user_id: Any,
+    name: Any = "",
+    *,
+    offset: int | None = None,
+    length: int | None = None,
+    me: bool = False,
+) -> dict[str, Any]:
+    """Build a normalized mention entry for incoming/outgoing messages."""
+    entry: dict[str, Any] = {"id": str(user_id), "name": str(name or "")}
+    if (
+        isinstance(offset, int)
+        and isinstance(length, int)
+        and offset >= 0
+        and length > 0
+    ):
+        entry["offset"] = offset
+        entry["length"] = length
+    if me:
+        entry["me"] = True
+    return entry
 
 
 @dataclass(slots=True)
@@ -309,6 +333,8 @@ class MessengerMessage:
     anchor: int | str | None = None
     link: dict[str, Any] | None = None
     links: list[dict[str, Any]] | None = None
+    mentions: list[dict[str, Any]] | None = None
+    mentioned_me: bool | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize with the existing card keys and the primary attachment."""
@@ -356,6 +382,8 @@ class MessengerMessage:
             "reactions": self.reactions,
             "reaction_allowed": self.reaction_allowed,
             "location": self.location,
+            "mentions": self.mentions,
+            "mentioned_me": True if self.mentioned_me else None,
         }
         message.update(
             {key: value for key, value in optional.items() if value is not None}
@@ -532,6 +560,10 @@ class MessengerModule(ABC):
     ) -> dict[str, Any]:
         """Send a structured location message (optional)."""
         raise MessengerError(f"{self.name} cannot send locations")
+
+    async def async_list_participants(self, chat_id: str) -> list[dict[str, Any]]:
+        """Return known participants of a chat/group for @mention selection."""
+        return []
 
     async def async_search(
         self, chat_id: str, query: str, limit: int
