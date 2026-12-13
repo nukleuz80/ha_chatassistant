@@ -225,7 +225,7 @@
             },
             "data_description": {
               "turn_server": "e.g. turn:turn.mydomain.com:3478",
-              "turn_secret": "With a secret every user gets credentials that expire after 12 hours; username and password are then ignored. coturn: use-auth-secret and static-auth-secret=<same value>.",
+              "turn_secret": "With a secret every user gets credentials that expire after 12 hours; username and password are then ignored. coturn: `use-auth-secret` and `static-auth-secret` = same value.",
               "asymmetric_reverse": "For lines without a reachable port (CGNAT): your Home Assistant polls the partner instead of being called."
             }
           },

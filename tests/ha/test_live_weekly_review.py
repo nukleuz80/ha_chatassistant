@@ -65,10 +65,10 @@ ENABLED_OPTIONS = {
 }
 
 
-@pytest.fixture
-def hass_config_dir(tmp_path: Path) -> str:
+@pytest.fixture(autouse=True)
+def _isolate_config_dir(hass: HomeAssistant, tmp_path: Path) -> None:
     """Keep the transcript files in a per-test directory."""
-    return str(tmp_path)
+    hass.config.config_dir = str(tmp_path)
 
 
 async def _setup(hass: HomeAssistant, **options: str | bool) -> MockConfigEntry:

@@ -133,6 +133,7 @@ async def test_test_doorbell_service(hass: HomeAssistant) -> None:
     result = await hass.services.async_call(
         DOMAIN, "test_doorbell", {}, blocking=True, return_response=True
     )
+    await hass.async_block_till_done()
     assert result["profile"] == "doorbell_primary"
     assert result["stations"] == 0
     assert result["push"][0]["result"] == "sent"

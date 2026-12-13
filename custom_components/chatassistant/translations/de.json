@@ -225,7 +225,7 @@
             },
             "data_description": {
               "turn_server": "z. B. turn:turn.meinedomain.de:3478",
-              "turn_secret": "Mit Secret bekommt jeder Nutzer Zugangsdaten, die nach 12 Stunden ablaufen; Benutzername und Passwort werden dann ignoriert. coturn: use-auth-secret und static-auth-secret=<gleicher Wert>.",
+              "turn_secret": "Mit Secret bekommt jeder Nutzer Zugangsdaten, die nach 12 Stunden ablaufen; Benutzername und Passwort werden dann ignoriert. coturn: `use-auth-secret` und `static-auth-secret` = gleicher Wert.",
               "asymmetric_reverse": "Für Anschlüsse ohne erreichbaren Port (CGNAT): Dein Home Assistant fragt beim Partner nach, statt angerufen zu werden."
             }
           },
