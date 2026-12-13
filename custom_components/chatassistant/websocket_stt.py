@@ -11,8 +11,8 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.core import HomeAssistant, callback
 
-from .const import DOMAIN
 from .messenger.base import MessengerError
+from .runtime_data import get_runtime_data, require_runtime_data
 from .transcription import (
     BYTES_PER_SECOND,
     STREAM_IDLE_TIMEOUT,
@@ -27,7 +27,7 @@ _LANGUAGE = vol.All(str, vol.Length(max=20), vol.Match(r"^[A-Za-z0-9_-]*$"))
 
 
 def _transcriber(hass: HomeAssistant) -> Transcriber:
-    return hass.data[DOMAIN]["transcriber"]
+    return require_runtime_data(hass).transcriber
 
 
 @websocket_api.websocket_command({vol.Required("type"): "chatassistant/stt/info"})
@@ -36,7 +36,11 @@ def ws_stt_info(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Tell the card whether Home Assistant can transcribe and how."""
-    connection.send_result(msg["id"], _transcriber(hass).info())
+    runtime_data = get_runtime_data(hass)
+    if runtime_data is None or runtime_data.transcriber is None:
+        connection.send_error(msg["id"], "not_loaded", "ChatAssistant is not loaded")
+        return
+    connection.send_result(msg["id"], runtime_data.transcriber.info())
 
 
 @websocket_api.websocket_command(

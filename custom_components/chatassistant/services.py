@@ -18,6 +18,7 @@ from homeassistant.helpers.service import async_register_admin_service
 from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO, PRESENCE_MODES
 from .quiet import DURATION_ALWAYS, DURATIONS
 from .read_aloud import async_read_unread
+from .runtime_data import require_runtime_data
 from .session_manager import SessionManager
 from .transcription import MEDIA_MAX_BYTES, Transcriber, TranscriptionError
 from .weekly_review import SERVICE_WEEKLY_REVIEW
@@ -110,11 +111,7 @@ TRANSCRIBE_SCHEMA = vol.All(
 
 def _manager(hass: HomeAssistant) -> SessionManager:
     # Services live in async_setup; without a loaded entry they must refuse
-    if not hass.config_entries.async_loaded_entries(DOMAIN):
-        raise ServiceValidationError(
-            translation_domain=DOMAIN, translation_key="not_loaded"
-        )
-    return hass.data[DOMAIN]["session_manager"]
+    return require_runtime_data(hass).session_manager
 
 
 def _local_station(manager: SessionManager, station_id: str) -> None:
@@ -207,8 +204,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     async def handle_transcribe(call: ServiceCall) -> ServiceResponse:
         """Turn a recording (file or messenger voice message) into text."""
-        _manager(hass)  # refuses while no entry is loaded
-        transcriber: Transcriber = hass.data[DOMAIN]["transcriber"]
+        transcriber: Transcriber = require_runtime_data(hass).transcriber
         try:
             if "file" in call.data:
                 path = Path(call.data["file"])
@@ -310,11 +306,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     async def handle_weekly_review(call: ServiceCall) -> ServiceResponse:
         """Generate the weekly transcript review on demand."""
-        if not hass.config_entries.async_loaded_entries(DOMAIN):
-            raise ServiceValidationError(
-                translation_domain=DOMAIN, translation_key="not_loaded"
-            )
-        review = hass.data.get(DOMAIN, {}).get("weekly_review")
+        review = require_runtime_data(hass).weekly_review
         if review is None:
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="not_loaded"

@@ -9,6 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from custom_components.chatassistant.const import DOMAIN
+from custom_components.chatassistant.runtime_data import ChatAssistantRuntimeData
 from custom_components.chatassistant.starred import (
     MAX_STARRED_PER_USER,
     StarredStore,
@@ -21,6 +22,7 @@ from custom_components.chatassistant.websocket_messenger import (
     ws_starred_list,
     ws_unstar,
 )
+from homeassistant.config_entries import ConfigEntryState
 
 
 @pytest.mark.asyncio
@@ -79,6 +81,18 @@ async def test_starred_ws_commands_and_annotation() -> None:
     """Test ws_star, ws_unstar, ws_starred_list permissions and message annotation."""
     hass = MagicMock()
     hass.data = {DOMAIN: {}}
+    hass.config_entries.async_entries.return_value = [
+        SimpleNamespace(
+            state=ConfigEntryState.LOADED,
+            runtime_data=ChatAssistantRuntimeData(
+                session_manager=MagicMock(),
+                stt_bridge=MagicMock(),
+                messenger_hub=MagicMock(),
+                scheduled=MagicMock(),
+                transcriber=MagicMock(),
+            ),
+        )
+    ]
     from custom_components.chatassistant.starred import starred_store
 
     store = starred_store(hass)
@@ -141,6 +155,18 @@ async def test_starred_lifecycle_retention_and_user_removed() -> None:
     """Test startup/daily retention pruning, user_removed event cleanup, and unload."""
     hass = MagicMock()
     hass.data = {DOMAIN: {}}
+    hass.config_entries.async_entries.return_value = [
+        SimpleNamespace(
+            state=ConfigEntryState.LOADED,
+            runtime_data=ChatAssistantRuntimeData(
+                session_manager=MagicMock(),
+                stt_bridge=MagicMock(),
+                messenger_hub=MagicMock(),
+                scheduled=MagicMock(),
+                transcriber=MagicMock(),
+            ),
+        )
+    ]
     listeners: dict[str, list] = {}
     unsub_calls: list[str] = []
 

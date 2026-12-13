@@ -6,6 +6,8 @@ import sys
 from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+
 from custom_components.chatassistant.const import DOMAIN
 from custom_components.chatassistant.messenger.base import mention_entry
 from custom_components.chatassistant.messenger.discord import DiscordModule
@@ -13,8 +15,9 @@ from custom_components.chatassistant.messenger.matrix import MatrixModule
 from custom_components.chatassistant.messenger.signal_cli import SignalModule
 from custom_components.chatassistant.messenger.telegram_user import TelegramUserModule
 from custom_components.chatassistant.messenger.whatsapp_waha import WahaWhatsAppModule
+from custom_components.chatassistant.runtime_data import ChatAssistantRuntimeData
 from custom_components.chatassistant.websocket_messenger import ws_participants, ws_send
-import pytest
+from homeassistant.config_entries import ConfigEntryState
 
 
 def test_mentions_parsing_across_all_modules(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -172,7 +175,18 @@ async def test_ws_send_with_mentions_and_participants() -> None:
     hub = MagicMock()
     hub.is_deleted.return_value = False
     hub.visible_message.side_effect = lambda m: m
-    hass.data = {DOMAIN: {"messenger_hub": hub}}
+    hass.data = {DOMAIN: {}}
+    entry = SimpleNamespace(
+        state=ConfigEntryState.LOADED,
+        runtime_data=ChatAssistantRuntimeData(
+            session_manager=MagicMock(),
+            stt_bridge=MagicMock(),
+            messenger_hub=hub,
+            scheduled=MagicMock(),
+            transcriber=MagicMock(),
+        ),
+    )
+    hass.config_entries.async_entries.return_value = [entry]
 
     mx = MatrixModule(
         hass,

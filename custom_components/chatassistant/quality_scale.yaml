@@ -89,11 +89,12 @@ rules:
       Alle Entity-Klassen in sensor.py, binary_sensor.py, select.py und
       switch.py setzen _attr_has_entity_name = True mit _attr_translation_key.
   runtime-data:
-    status: todo
+    status: done
     comment: >-
-      Teil 6a erledigt (ChatAssistantRuntimeData auf entry.runtime_data für
-      Plattformen, Diagnostics und OptionsFlow); Teil 6b stellt noch Dienste,
-      WebSocket, Views und interne Manager-Referenzen um.
+      ChatAssistantRuntimeData auf ConfigEntry.runtime_data wird für Plattformen,
+      Diagnostics, OptionsFlow, Services, WebSockets, Views und interne Manager
+      über runtime_data.py genutzt; hass.data[DOMAIN] hält nur Setup-Daten
+      (card_url) ohne Doppelablage von weekly_review.
   test-before-configure:
     status: done
     comment: >-

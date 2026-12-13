@@ -20,6 +20,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
+from .runtime_data import get_runtime_data
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -208,6 +209,11 @@ class RingtoneStore:
 
 async def async_get_ringtones(hass: HomeAssistant) -> RingtoneStore:
     """The shared, loaded ringtone store."""
+    runtime_data = get_runtime_data(hass)
+    if runtime_data is not None:
+        if runtime_data.ringtones is None:
+            runtime_data.ringtones = RingtoneStore(hass)
+        return await runtime_data.ringtones.async_ensure_loaded()
     data = hass.data[DOMAIN]
     if "ringtones" not in data:
         data["ringtones"] = RingtoneStore(hass)

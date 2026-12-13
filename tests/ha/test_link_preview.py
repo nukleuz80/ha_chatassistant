@@ -15,7 +15,9 @@ from custom_components.chatassistant.link_preview import (
     _SSRFPinnedResolver,
     async_get_link_preview,
 )
+from custom_components.chatassistant.runtime_data import ChatAssistantRuntimeData
 from custom_components.chatassistant.websocket_messenger import ws_link_preview
+from homeassistant.config_entries import ConfigEntryState
 
 
 class _FakeContent:
@@ -48,6 +50,17 @@ class _FakeResponse:
 def _fake_hass() -> MagicMock:
     hass = MagicMock()
     hass.data = {DOMAIN: {}}
+    entry = SimpleNamespace(
+        state=ConfigEntryState.LOADED,
+        runtime_data=ChatAssistantRuntimeData(
+            session_manager=MagicMock(),
+            stt_bridge=MagicMock(),
+            messenger_hub=MagicMock(),
+            scheduled=MagicMock(),
+            transcriber=MagicMock(),
+        ),
+    )
+    hass.config_entries.async_entries.return_value = [entry]
 
     async def run_exec(fn, *args):
         return fn(*args)

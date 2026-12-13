@@ -5,6 +5,8 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+
 from custom_components.chatassistant.const import DOMAIN
 from custom_components.chatassistant.messenger.base import (
     MessengerError,
@@ -18,8 +20,9 @@ from custom_components.chatassistant.messenger.matrix import MatrixModule
 from custom_components.chatassistant.messenger.signal_cli import SignalModule
 from custom_components.chatassistant.messenger.telegram_user import TelegramUserModule
 from custom_components.chatassistant.messenger.whatsapp_waha import WahaWhatsAppModule
+from custom_components.chatassistant.runtime_data import ChatAssistantRuntimeData
 from custom_components.chatassistant.websocket_messenger import ws_send_location
-import pytest
+from homeassistant.config_entries import ConfigEntryState
 
 
 def test_location_helpers_and_zone_resolution() -> None:
@@ -191,7 +194,18 @@ async def test_ws_send_location_and_unsupported_error() -> None:
     hub = MagicMock()
     hub.is_deleted.return_value = False
     hub.visible_message.side_effect = lambda m: m
-    hass.data = {DOMAIN: {"messenger_hub": hub}}
+    hass.data = {DOMAIN: {}}
+    entry = SimpleNamespace(
+        state=ConfigEntryState.LOADED,
+        runtime_data=ChatAssistantRuntimeData(
+            session_manager=MagicMock(),
+            stt_bridge=MagicMock(),
+            messenger_hub=hub,
+            scheduled=MagicMock(),
+            transcriber=MagicMock(),
+        ),
+    )
+    hass.config_entries.async_entries.return_value = [entry]
 
     handler = ws_send_location.__wrapped__.__wrapped__
     # Unsupported module (Signal) returns error

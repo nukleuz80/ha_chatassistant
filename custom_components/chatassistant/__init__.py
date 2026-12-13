@@ -142,6 +142,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
     _ensure_data(hass)
 
     manager: SessionManager = hass.data[DOMAIN]["session_manager"]
+    hub: MessengerHub = hass.data[DOMAIN]["messenger_hub"]
+    transcriber: Transcriber = hass.data[DOMAIN]["transcriber"]
+    entry.runtime_data = ChatAssistantRuntimeData(
+        session_manager=manager,
+        stt_bridge=hass.data[DOMAIN]["stt_bridge"],
+        messenger_hub=hub,
+        scheduled=hass.data[DOMAIN]["scheduled"],
+        transcriber=transcriber,
+        card_url=hass.data[DOMAIN].get("card_url", ""),
+    )
     options = {**entry.data, **entry.options}
     if CONF_DOORBELL_PROFILES not in options:
         migrated = migrate_legacy_doorbell(options)
@@ -155,7 +165,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
             await manager.phone.phonebook.async_load()
         manager.update_config(options)
         await manager.call_log.async_load()
-        hub: MessengerHub = hass.data[DOMAIN]["messenger_hub"]
         hub.stats.configure(
             bool(options.get(CONF_MESSAGE_STATS_ENABLED, False)),
             int(options.get(CONF_CALL_LOG_DAYS, DEFAULT_CALL_LOG_DAYS)),
@@ -189,22 +198,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
     entry.async_create_background_task(
         hass, manager.async_prune_privacy_files(), "chatassistant_privacy_prune"
     )
-    transcriber: Transcriber = hass.data[DOMAIN]["transcriber"]
     transcriber.update_options(options)
     transcriber.async_start()
     try:
         await hass.data[DOMAIN]["messenger_hub"].async_start(options)
     except (HomeAssistantError, OSError, TimeoutError) as err:
         _LOGGER.warning("Messenger startup degraded; integration stays loaded: %s", err)
-
-    entry.runtime_data = ChatAssistantRuntimeData(
-        session_manager=manager,
-        stt_bridge=hass.data[DOMAIN]["stt_bridge"],
-        messenger_hub=hub,
-        scheduled=hass.data[DOMAIN]["scheduled"],
-        transcriber=transcriber,
-        card_url=hass.data[DOMAIN].get("card_url", ""),
-    )
 
     # Forward entry setups to platforms
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
@@ -230,7 +229,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
     review = WeeklyReview(hass, entry, manager.transcript_index)
     review.async_start()
     entry.runtime_data.weekly_review = review
-    hass.data[DOMAIN]["weekly_review"] = review
     websocket_xplora.async_track_xplora_messages(hass, entry)
     return True
 
@@ -244,7 +242,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntr
     """Unload ChatAssistant config entry."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
-        hass.data[DOMAIN].pop("weekly_review", None)
         if entry.runtime_data.weekly_review is not None:
             entry.runtime_data.weekly_review.async_stop()
         entry.runtime_data.transcriber.async_stop()
