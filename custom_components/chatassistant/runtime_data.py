@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.config_entries import ConfigEntry
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 
@@ -42,13 +42,18 @@ ChatAssistantConfigEntry = ConfigEntry[ChatAssistantRuntimeData]
 
 
 def get_runtime_data(hass: HomeAssistant) -> ChatAssistantRuntimeData | Any | None:
-    """Return runtime_data of the loaded ChatAssistant entry, or None."""
-    entries = hass.config_entries.async_loaded_entries(DOMAIN)
+    """Return runtime_data of the active ChatAssistant entry, or None."""
+    entries = hass.config_entries.async_entries(DOMAIN)
     if isinstance(entries, (list, tuple)):
         for entry in entries:
-            runtime_data = getattr(entry, "runtime_data", None)
-            if runtime_data is not None:
-                return runtime_data
+            if entry.state in (
+                ConfigEntryState.LOADED,
+                ConfigEntryState.SETUP_IN_PROGRESS,
+                ConfigEntryState.UNLOADING,
+            ):
+                runtime_data = getattr(entry, "runtime_data", None)
+                if runtime_data is not None:
+                    return runtime_data
         return None
     # Bare MagicMock hass in isolated unit tests without ConfigEntries
     domain_data = hass.data.get(DOMAIN) if isinstance(getattr(hass, "data", None), dict) else None

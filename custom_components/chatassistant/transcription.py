@@ -39,7 +39,7 @@ from .const import (
     TRANSCRIPT_STORE_KEY,
     TRANSCRIPT_STORE_VERSION,
 )
-from .runtime_data import require_runtime_data
+from .runtime_data import get_runtime_data, require_runtime_data
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -548,12 +548,17 @@ class Transcriber:
         )
 
     async def _async_forget_deleted(self) -> None:
+        if get_runtime_data(self.hass) is None:
+            return
         cache = await self._async_cache()
         if self._discard_deleted(cache):
             await self._store.async_save({"items": cache})
 
     def _discard_deleted(self, cache: dict[str, dict[str, Any]]) -> bool:
-        hub = require_runtime_data(self.hass).messenger_hub
+        runtime_data = get_runtime_data(self.hass)
+        if runtime_data is None or runtime_data.messenger_hub is None:
+            return False
+        hub = runtime_data.messenger_hub
         keys = [
             key for key in cache
             if len(parts := key.split("|", 2)) == 3 and hub.is_deleted(*parts)

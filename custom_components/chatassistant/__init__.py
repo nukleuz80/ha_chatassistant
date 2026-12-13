@@ -186,17 +186,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
             translation_domain=DOMAIN, translation_key="storage_not_ready"
         ) from err
 
-    entry.async_create_background_task(
-        hass, manager.async_prune_privacy_files(), "chatassistant_privacy_prune"
-    )
     transcriber: Transcriber = hass.data[DOMAIN]["transcriber"]
-    transcriber.update_options(options)
-    transcriber.async_start()
-    try:
-        await hass.data[DOMAIN]["messenger_hub"].async_start(options)
-    except (HomeAssistantError, OSError, TimeoutError) as err:
-        _LOGGER.warning("Messenger startup degraded; integration stays loaded: %s", err)
-
     entry.runtime_data = ChatAssistantRuntimeData(
         session_manager=manager,
         stt_bridge=hass.data[DOMAIN]["stt_bridge"],
@@ -205,6 +195,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         transcriber=transcriber,
         card_url=hass.data[DOMAIN].get("card_url", ""),
     )
+    entry.async_create_background_task(
+        hass, manager.async_prune_privacy_files(), "chatassistant_privacy_prune"
+    )
+    transcriber.update_options(options)
+    transcriber.async_start()
+    try:
+        await hass.data[DOMAIN]["messenger_hub"].async_start(options)
+    except (HomeAssistantError, OSError, TimeoutError) as err:
+        _LOGGER.warning("Messenger startup degraded; integration stays loaded: %s", err)
 
     # Forward entry setups to platforms
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
