@@ -55,14 +55,16 @@ async def test_pre_backup_checkpoints_wal_and_flushes_stores(
     )
 
     stats_store = entry.runtime_data.messenger_hub.stats._store
-    stats_store.async_delay_save(lambda: {"days": {"2026-12-10": {"in": 1, "out": 0}}}, 60)
-    assert getattr(stats_store, "_data_to_save", None) is not None
+    stats_store.async_delay_save(
+        lambda: {"days": {"2026-12-10": {"in": 7, "out": 0}}}, 60
+    )
 
     await async_pre_backup(hass)
     try:
         wal_path = Path(f"{archive._path}-wal")
         assert not wal_path.exists() or wal_path.stat().st_size == 0
-        assert getattr(stats_store, "_data_to_save", None) is None
+        persisted = await stats_store.async_load()
+        assert persisted == {"days": {"2026-12-10": {"in": 7, "out": 0}}}
     finally:
         await async_post_backup(hass)
 
@@ -154,6 +156,8 @@ async def test_backup_timeout_releases_lock_and_warns(
 @pytest.mark.asyncio
 async def test_backup_without_loaded_entry_is_noop(hass: HomeAssistant) -> None:
     """pre_backup and post_backup do nothing when no ConfigEntry is loaded."""
+    archive_path = Path(hass.config.path(".storage", "chatassistant_archive.sqlite3"))
+    archive_path.unlink(missing_ok=True)
     await async_pre_backup(hass)
     await async_post_backup(hass)
-    assert not Path(hass.config.path(".storage", "chatassistant_archive.sqlite3")).exists()
+    assert not archive_path.exists()

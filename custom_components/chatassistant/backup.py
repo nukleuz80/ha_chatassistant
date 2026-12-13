@@ -50,6 +50,11 @@ async def _flush_delayed_stores(runtime_data: ChatAssistantRuntimeData) -> None:
         data_cb = getattr(store, "_data_to_save", None)
         if callable(data_cb):
             await store.async_save(data_cb())
+            continue
+        if getattr(store, "_unsub_delay_listener", None) is not None:
+            handle_write = getattr(store, "_async_handle_write_data", None)
+            if callable(handle_write):
+                await handle_write()
 
 
 async def async_pre_backup(hass: HomeAssistant) -> None:
