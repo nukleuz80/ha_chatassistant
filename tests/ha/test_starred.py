@@ -5,6 +5,8 @@ import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
 
+import pytest
+
 from custom_components.chatassistant.const import DOMAIN
 from custom_components.chatassistant.starred import MAX_STARRED_PER_USER, StarredStore
 from custom_components.chatassistant.websocket_messenger import (
@@ -13,7 +15,6 @@ from custom_components.chatassistant.websocket_messenger import (
     ws_starred_list,
     ws_unstar,
 )
-import pytest
 
 
 @pytest.mark.asyncio
