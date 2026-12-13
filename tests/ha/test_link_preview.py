@@ -1,7 +1,6 @@
 """Tests for F13 SSRF-safe local link preview fetcher and WebSocket command."""
 from __future__ import annotations
 
-import asyncio
 import socket
 from types import SimpleNamespace
 from typing import Any, Self
@@ -248,23 +247,23 @@ async def test_link_preview_dns_rebinding_uses_pinned_ip() -> None:
         ip = "93.184.216.34" if dns_calls == 1 else "127.0.0.1"
         return [(socket.AF_INET, socket.SOCK_STREAM, socket.IPPROTO_TCP, "", (ip, port))]
 
-    connected: list[tuple[Any, Any, Any]] = []
-    loop = asyncio.get_running_loop()
+    connected: list[tuple[Any, Any]] = []
 
-    async def fake_create_connection(_factory: Any, host: Any, port: Any, **kwargs: Any):
-        connected.append((host, port, kwargs.get("server_hostname")))
+    async def fake_start_connection(addr_infos: Any, **_kwargs: Any):
+        for info in addr_infos:
+            connected.append((info[4][0], info[4][1]))
         raise OSError("stop_after_connect")
 
     with (
         patch("custom_components.chatassistant.link_preview.socket.getaddrinfo", side_effect=rebinding_dns),
         patch("custom_components.chatassistant.link_preview.network.async_get_adapters", AsyncMock(return_value=[])),
-        patch.object(loop, "create_connection", side_effect=fake_create_connection),
+        patch("aiohappyeyeballs.start_connection", side_effect=fake_start_connection),
         pytest.raises(LinkPreviewError, match="fetch_failed"),
     ):
         await async_get_link_preview(hass, "https://rebind.example/page")
 
     assert dns_calls == 1
-    assert connected == [("93.184.216.34", 443, "rebind.example")]
+    assert connected == [("93.184.216.34", 443)]
 
 
 @pytest.mark.asyncio
