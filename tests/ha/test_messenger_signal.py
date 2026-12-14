@@ -503,7 +503,7 @@ async def test_signal_sync_events_quotes_reactions_edits_deletes_and_eviction() 
         )
         is None
     )
-    assert mod._reply_from_quote(chat_u, mod._chats[chat_u], {"id": "abc", "authorUuid": UUID_BOB}) is None
+    assert mod._reply_from_quote(chat_u, mod._chat(chat_u, "user"), {"id": "abc", "authorUuid": UUID_BOB}) is None
     assert mod._quote_snapshot({"id": 10, "authorUuid": ""}) is None
     st_msg = mod._add_message(
         chat_u, "user", ts=11, text="", out=False, author=UUID_BOB, sender="Bob", attachments=[], sticker=True
@@ -514,6 +514,7 @@ async def test_signal_sync_events_quotes_reactions_edits_deletes_and_eviction() 
     for i in range(SIGNAL_HISTORY_MAX_CHATS + 2):
         mod._chat(f"n:1555{i:07d}", "user")["last_sort"] = i + 100
     assert len(mod._chats) == SIGNAL_HISTORY_MAX_CHATS
+    mod._chats.clear()
 
     # _handle: non-+ sourceNumber cleared, typing edge cases, sync readMessages, read receipt, group message with groupName, empty message skip
     await mod._handle(
@@ -586,9 +587,10 @@ async def test_signal_sync_events_quotes_reactions_edits_deletes_and_eviction() 
     mod._apply_edit(grp_msg, "too-old", 1500)
 
     # Sync readMessages + receiptMessage isRead
-    mod._chats[chat_u]["unread"] = 2
-    mod._chats[chat_u]["messages"].append({"id": "50", "chat_id": chat_u, "sort": 50, "out": False, "read": False, "author": UUID_BOB})
-    mod._chats[chat_u]["messages"].append({"id": "51", "chat_id": chat_u, "sort": 51, "out": True, "read": False})
+    chat_u_obj = mod._chat(chat_u, "user")
+    chat_u_obj["unread"] = 2
+    chat_u_obj["messages"].append({"id": "50", "chat_id": chat_u, "sort": 50, "out": False, "read": False, "author": UUID_BOB})
+    chat_u_obj["messages"].append({"id": "51", "chat_id": chat_u, "sort": 51, "out": True, "read": False})
     await mod._handle(
         {
             "envelope": {
@@ -662,16 +664,16 @@ async def test_signal_actions_media_files_qr_and_errors(tmp_path: Path) -> None:
     mod._names[chat_id] = "Bob"
     ts_iso = "2026-12-01T00:00:00+00:00"
     mod._chat(chat_id, "user")["messages"] = [
-        {"module": "signal", "id": "10", "chat_id": chat_id, "sort": 10, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "in1"},
-        {"module": "signal", "id": "20", "chat_id": chat_id, "sort": 20, "ts": ts_iso, "out": True, "read": True, "sender": "", "text": "out1", "att": {"name": "a.txt", "size": 3}},
-        {"module": "signal", "id": "30", "chat_id": chat_id, "sort": 30, "ts": ts_iso, "out": True, "read": True, "sender": "", "text": "extra", "extra_attachment_ids": ["e1"]},
-        {"module": "signal", "id": "40", "chat_id": chat_id, "sort": 40, "ts": ts_iso, "out": False, "read": False, "author": "", "sender": "", "text": "no-author"},
-        {"module": "signal", "id": "50", "chat_id": chat_id, "sort": 50, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "att-local", "att": {"id": f"local:{1000 + SENT_MEDIA_KEEP + 1}", "type": "image/png"}},
-        {"module": "signal", "id": "60", "chat_id": chat_id, "sort": 60, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "att-badlocal", "att": {"id": "local:missing"}},
-        {"module": "signal", "id": "70", "chat_id": chat_id, "sort": 70, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "att-gw", "att": {"id": "gw1", "type": "application/pdf"}},
+        {"module": "signal", "id": "10", "chat_id": chat_id, "sort": 10, "cursor": 10, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "in1"},
+        {"module": "signal", "id": "20", "chat_id": chat_id, "sort": 20, "cursor": 20, "ts": ts_iso, "out": True, "read": True, "sender": "", "text": "out1", "media": "document", "att": {"name": "a.txt", "size": 3}},
+        {"module": "signal", "id": "30", "chat_id": chat_id, "sort": 30, "cursor": 30, "ts": ts_iso, "out": True, "read": True, "sender": "", "text": "extra", "extra_attachment_ids": ["e1"]},
+        {"module": "signal", "id": "40", "chat_id": chat_id, "sort": 40, "cursor": 40, "ts": ts_iso, "out": False, "read": False, "author": "", "sender": "", "text": "no-author"},
+        {"module": "signal", "id": "50", "chat_id": chat_id, "sort": 50, "cursor": 50, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "att-local", "att": {"id": f"local:{1000 + SENT_MEDIA_KEEP + 1}", "type": "image/png"}},
+        {"module": "signal", "id": "60", "chat_id": chat_id, "sort": 60, "cursor": 60, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "att-badlocal", "att": {"id": "local:missing"}},
+        {"module": "signal", "id": "70", "chat_id": chat_id, "sort": 70, "cursor": 70, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "att-gw", "att": {"id": "gw1", "type": "application/pdf"}},
     ]
     mod._chat(gid, "group")["messages"] = [
-        {"module": "signal", "id": f"{now_ms}-22222222", "chat_id": gid, "sort": now_ms, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "hi"}
+        {"module": "signal", "id": f"{now_ms}-22222222", "chat_id": gid, "sort": now_ms, "cursor": now_ms, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "hi"}
     ]
 
     # async_get_messages cursor
