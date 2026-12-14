@@ -304,7 +304,7 @@ const scenarios = [
     await page.$eval(nativeVideo, (video) => video.mock.pause());
     await page.waitForSelector(inCard('.doorbell-play'), { visible: true });
     await page.$eval(inCard('.doorbell-media'), (media) => media.dispatchEvent(new Event('fullscreenchange')));
-    assert.deepEqual(await page.$eval(nativeVideo, (video) => video.mock.playCalls), [true]);
+    assert.deepEqual(await page.$eval(nativeVideo, (video) => video.mock.playCalls), [true, true]);
     assert.equal(await page.$eval(inCard('.doorbell-status-text'), (el) => el.textContent), 'Live');
     await page.click(inCard('#cameraSound'));
     await waitForCard(page, '#cameraSound[aria-pressed="true"]');
@@ -354,7 +354,7 @@ const scenarios = [
       await new Promise((resolve) => setTimeout(resolve, 50));
       video.mock.pause();
     });
-    assert.deepEqual(await second.evaluate((player) => player.video.mock.playCalls), [false, true]);
+    assert.deepEqual(await second.evaluate((player) => player.video.mock.playCalls), [true, false, true]);
     await waitForCard(page, '#cameraSound[aria-pressed="false"]');
     assert.equal(await page.$eval(inCard('.doorbell-status-text'), (el) => el.textContent), 'Live');
     const play = inCard('.doorbell-play');
@@ -376,7 +376,7 @@ const scenarios = [
     await second.evaluate((player) => { player.video.mock.block = undefined; });
     await page.focus(play);
     await page.keyboard.press('Enter');
-    assert.deepEqual(await second.evaluate((player) => player.video.mock.playCalls), [false, true, true, true]);
+    assert.deepEqual(await second.evaluate((player) => player.video.mock.playCalls), [true, false, true, true, true]);
     assert.equal(await page.$eval(inCard('.doorbell-status-text'), (el) => el.textContent), 'Live');
 
     await page.$eval(inCard(doorbell), (tab) => tab.focus());

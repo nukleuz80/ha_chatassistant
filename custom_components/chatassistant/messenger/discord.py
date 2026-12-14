@@ -52,6 +52,7 @@ from .base import (
     location_dict,
     map_url_coords,
     mention_entry,
+    messenger_action_error,
     poll_dict,
     reaction_emoji,
     single_message_media,
@@ -1126,6 +1127,8 @@ class DiscordModule(MessengerModule):
         self, chat_id: str, media: OutgoingMedia, caption: str, reply_to: str | None = None
     ) -> dict[str, Any]:
         """Upload a photo, video, voice message or file."""
+        if media.view_once:
+            raise messenger_action_error("messenger_view_once_unsupported")
         self._require_connected()
         self._require_channel(chat_id)
         if len(media.data) > UPLOAD_MAX:

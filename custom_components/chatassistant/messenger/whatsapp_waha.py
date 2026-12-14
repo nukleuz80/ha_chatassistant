@@ -20,6 +20,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from ..const import MESSENGER_MEDIA_MAX_BYTES
 from .base import (
+    DISAPPEARING_TIMER_SECONDS,
     STATUS_CONNECTED,
     STATUS_ERROR,
     STATUS_PAIRING,
@@ -27,6 +28,7 @@ from .base import (
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
     ContactCard,
+    DisappearingUnsupportedError,
     GroupManagementUnsupportedError,
     MemberTagUnsupportedError,
     MessageDeleteNotAllowed,
@@ -41,6 +43,7 @@ from .base import (
     animation_kind,
     contact_from_vcards,
     contact_vcard,
+    ephemeral_dict,
     group_event_dict,
     location_dict,
     mention_entry,
@@ -307,9 +310,10 @@ class WahaWhatsAppModule(MessengerModule):
     key = KEY
     name = "WhatsApp"
     capabilities = frozenset(
-        {"contact_send", "delete_for_all", "edit", "forward", "group_create",
-         "location", "media_send", "member_tags", "mentions", "presence",
-         "reactions", "read_receipts", "sticker_send", "typing", "voice_send"}
+        {"contact_send", "delete_for_all", "disappearing", "edit", "forward",
+         "group_create", "location", "media_send", "member_tags", "mentions",
+         "presence", "reactions", "read_receipts", "sticker_send", "typing",
+         "view_once", "voice_send"}
     )
 
     def __init__(
@@ -821,6 +825,32 @@ class WahaWhatsAppModule(MessengerModule):
             self._remember_poll(chat_id, message_id, poll)
             if not text:
                 text = str(q)
+        is_view_once = bool(
+            payload.get("isViewOnce")
+            or payload.get("viewOnce")
+            or raw_fields.get("isViewOnce")
+            or raw_fields.get("IsViewOnce")
+            or any(key.lower().startswith("viewoncemessage") for key in wa_message)
+        )
+        exp_seconds: Any = (
+            payload.get("ephemeral")
+            or raw_fields.get("ephemeralDuration")
+            or raw_fields.get("expiration")
+        )
+        if not exp_seconds:
+            raw_ctx = raw_fields.get("contextInfo")
+            if isinstance(raw_ctx, dict) and raw_ctx.get("expiration"):
+                exp_seconds = raw_ctx.get("expiration")
+        if not exp_seconds:
+            for val in wa_message.values():
+                if isinstance(val, dict):
+                    sub_ctx = val.get("contextInfo")
+                    if isinstance(sub_ctx, dict) and sub_ctx.get("expiration"):
+                        exp_seconds = sub_ctx.get("expiration")
+                        break
+        ephemeral = (
+            ephemeral_dict(exp_seconds, ts=timestamp) if not is_view_once else None
+        )
         message = MessengerMessage(
             module=KEY,
             chat_id=chat_id,
@@ -857,6 +887,8 @@ class WahaWhatsAppModule(MessengerModule):
             contact=contact,
             kind=animation,
             group_event=group_event,
+            ephemeral=ephemeral,
+            view_once=is_view_once or None,
         )
         if revoked and len(parts) >= 3:
             self._mark_deleted(chat_id, message_id, message.to_dict())
@@ -1170,6 +1202,14 @@ class WahaWhatsAppModule(MessengerModule):
                         pic = row.get("picture") or row.get("avatar")
                         if isinstance(pic, str) and pic:
                             info["avatar"] = pic
+                        raw_timer = (
+                            raw_chat.get("ephemeralDuration")
+                            if raw_chat.get("ephemeralDuration") is not None
+                            else row.get("ephemeralDuration")
+                            or row.get("disappearing")
+                        )
+                        if isinstance(raw_timer, int) and raw_timer >= 0:
+                            info["chat_timer"] = raw_timer
                         break
         except MessengerError:
             pass
@@ -1190,6 +1230,13 @@ class WahaWhatsAppModule(MessengerModule):
                 pic = group.get("picture") or group.get("avatar")
                 if isinstance(pic, str) and pic:
                     info["avatar"] = pic
+                raw_grp_timer = (
+                    group.get("ephemeralDuration")
+                    if group.get("ephemeralDuration") is not None
+                    else group.get("ephemeral")
+                )
+                if isinstance(raw_grp_timer, int) and raw_grp_timer >= 0:
+                    info["chat_timer"] = raw_grp_timer
                 raw_parts = group.get("participants")
                 if isinstance(raw_parts, list):
                     members: list[dict[str, Any]] = []
@@ -1238,6 +1285,29 @@ class WahaWhatsAppModule(MessengerModule):
         if _chat_kind(chat_id) != "group":
             raise GroupManagementUnsupportedError("WhatsApp group required")
         return f"/api/{self._session}/groups/{quote(chat_id, safe='')}"
+
+    async def async_set_chat_timer(
+        self, chat_id: str, seconds: int
+    ) -> dict[str, Any]:
+        """Set or disable disappearing messages timer via WAHA."""
+        self._require_connected()
+        if _skip_chat(chat_id) or _chat_kind(chat_id) == "channel":
+            raise DisappearingUnsupportedError(
+                "Disappearing messages are not supported for this chat"
+            )
+        if seconds not in DISAPPEARING_TIMER_SECONDS:
+            raise messenger_action_error("messenger_disappearing_invalid")
+        try:
+            await self._client.request(
+                "PUT",
+                f"/api/{self._s}/chats/{self._chat_path(chat_id)}/disappearing",
+                json_body={"duration": seconds},
+            )
+        except WahaNotFoundError as err:
+            raise DisappearingUnsupportedError(
+                "WAHA gateway does not support disappearing timer endpoint"
+            ) from err
+        return {"chat_id": chat_id, "seconds": seconds}
 
     async def async_group_update(
         self,
@@ -1739,6 +1809,8 @@ class WahaWhatsAppModule(MessengerModule):
     ) -> dict[str, Any]:
         """Send a photo, video, voice message or file through the gateway."""
         self._require_connected()
+        if media.view_once and media.kind not in ("photo", "video", "voice", "audio"):
+            raise messenger_action_error("messenger_view_once_media_only")
         if media.kind == "voice":
             converted = await async_convert_voice(self.hass, media, "ogg")
             media = converted or replace(media, kind="audio")
@@ -1763,11 +1835,15 @@ class WahaWhatsAppModule(MessengerModule):
             body["convert"] = is_gif
         if reply_to:
             body["reply_to"] = reply_to
+        if media.view_once:
+            body["viewOnce"] = True
         result = await self._client.request(
             "POST", _SEND_PATHS.get(media.kind, "/api/sendFile"), json_body=body, timeout=120
         )
         sent = self._sent(result, chat_id, caption, reply_to)
         if not sent.get("deleted"):
+            if media.view_once:
+                sent["view_once"] = True
             if is_gif:
                 sent["kind"] = "gif"
             elif media.kind == "sticker":

@@ -41,9 +41,12 @@ MessengerCapability = Literal[
     "voice_send",
     "contact_send",
     "sticker_send",
+    "disappearing",
+    "view_once",
     "member_tags",
 ]
 REACTION_EMOJIS = ("👍", "❤️", "😂", "😮", "😢", "🙏")
+DISAPPEARING_TIMER_SECONDS: tuple[int, ...] = (0, 86400, 604800, 7776000)
 
 
 def reaction_emoji(emoji: str) -> str:
@@ -248,6 +251,10 @@ class MemberTagUnsupportedError(MessengerError):
     ) -> None:
         super().__init__(message)
         self.translation_key = translation_key
+
+
+class DisappearingUnsupportedError(MessengerError):
+    """Raised when a messenger module or chat does not support disappearing timers."""
 
 
 class PollUnsupportedError(MessengerError):
@@ -461,6 +468,8 @@ class MessengerMessage:
     contact: ContactCard | None = None
     kind: Literal["sticker", "gif"] | None = None
     group_event: dict[str, Any] | None = None
+    ephemeral: dict[str, int] | None = None
+    view_once: bool | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize with the existing card keys and the primary attachment."""
@@ -518,6 +527,8 @@ class MessengerMessage:
             "contact": self.contact,
             "kind": self.kind,
             "group_event": self.group_event,
+            "ephemeral": self.ephemeral,
+            "view_once": True if self.view_once else None,
         }
         message.update(
             {key: value for key, value in optional.items() if value is not None}
@@ -536,6 +547,38 @@ class OutgoingMedia:
     mime: str
     kind: str  # photo, video, voice, audio, document or sticker
     duration: int = 0  # seconds, known for converted voice messages
+    view_once: bool = False
+
+
+def ephemeral_dict(
+    seconds: Any,
+    *,
+    ts: float | None = None,
+    expires_at: float | None = None,
+) -> dict[str, int] | None:
+    """Normalize ephemeral message timer metadata for cards and archive."""
+    try:
+        sec = int(seconds)
+    except (TypeError, ValueError):
+        return None
+    if sec <= 0:
+        return None
+    result: dict[str, int] = {"seconds": sec}
+    if expires_at is not None:
+        try:
+            exp = int(expires_at)
+        except (TypeError, ValueError):
+            exp = 0
+        if exp > 0:
+            result["expires_at"] = exp
+    elif ts is not None:
+        try:
+            stamp = int(ts)
+        except (TypeError, ValueError):
+            stamp = 0
+        if stamp > 0:
+            result["expires_at"] = stamp + sec
+    return result
 
 
 def media_kind_for_mime(mime: str) -> str:
@@ -831,6 +874,14 @@ class MessengerModule(ABC):
     async def async_chat_info(self, chat_id: str) -> dict[str, Any]:
         """Return chat metadata and optional members (default: unsupported)."""
         raise ChatInfoUnsupportedError(f"{self.name} does not support chat_info")
+
+    async def async_set_chat_timer(
+        self, chat_id: str, seconds: int
+    ) -> dict[str, Any]:
+        """Set or disable disappearing messages timer for a chat."""
+        raise DisappearingUnsupportedError(
+            f"{self.name} does not support disappearing messages"
+        )
 
     async def async_group_update(
         self,

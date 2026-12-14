@@ -1775,6 +1775,8 @@ class MatrixModule(MessengerModule):
         reply_to: str | None = None,
     ) -> dict[str, Any]:
         """Upload a file to the media repository and post it."""
+        if media.view_once:
+            raise messenger_action_error("messenger_view_once_unsupported")
         self._require_connected()
         await self._ensure_joined(chat_id)
         self._check_writable(chat_id)

@@ -112,9 +112,15 @@ Ein Tipp auf **`⋯`** klappt eine zweite Zeile darüber auf (bleibt offen, bis 
 
 ### Bildschirm teilen
 
-Öffne in einem laufenden Videoanruf oder einer Hauskonferenz **⋯ → Bildschirm teilen**. Wähle im Browser einen Bildschirm, ein Fenster oder einen Tab. Das geteilte Bild ersetzt dein Kamerabild, dein Mikrofon läuft wie eingestellt weiter. Zum Beenden nutze denselben Knopf oder die Schaltfläche des Browsers. Das Kamerabild kehrt zurück, sofern es eingeschaltet war.
+Tippe in einem laufenden Videoanruf oder einer Hauskonferenz in der Anrufleiste auf **Bildschirm teilen** (Monitor mit Pfeil). Wähle im Browser einen Bildschirm, ein Fenster oder einen Tab. Das geteilte Bild ersetzt dein Kamerabild, dein Mikrofon läuft wie eingestellt weiter. Zum Beenden nutze denselben Knopf oder die Schaltfläche des Browsers. Das Kamerabild kehrt zurück, sofern es eingeschaltet war.
 
 Du brauchst HTTPS, einen unterstützten Desktop-Browser und eine aktive Videoverbindung. Handys und Tablets können eine Freigabe ansehen. Die Karte blendet die Freigabe beim reinen Sprachanruf aus. System- oder Tab-Ton wird nicht mitgesendet. Wenn der Knopf fehlt, prüfe zuerst Anrufart, Verbindung und Browser.
+
+| Du teilst deinen Bildschirm | So sieht es die Gegenseite |
+|---|---|
+| <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_screen_share_desktop.png" alt="Eigene Ansicht beim Teilen: Knopf hervorgehoben, geteiltes Bild in der kleinen Vorschau" width="400"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_screen_share_view_desktop.png" alt="Gegenseite sieht den geteilten Bildschirm groß im Anruf" width="400"> |
+
+Während du teilst, ist der Knopf farbig hervorgehoben und deine kleine Vorschau zeigt das geteilte Bild.
 
 ### Live-Gesichtseffekte
 

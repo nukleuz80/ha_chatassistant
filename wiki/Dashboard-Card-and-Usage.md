@@ -112,9 +112,15 @@ Tapping **`⋯`** opens a persistent second row above it:
 
 ### Share your screen
 
-During a video call or house conference, open **⋯ → Share screen**. Choose a screen, window or tab in the browser picker. The shared picture replaces your camera feed. Your microphone keeps its current setting. Stop sharing with the same button or the browser control. Your camera feed returns if it was on.
+During a video call or house conference, tap **Share screen** (monitor with arrow) in the call bar. Choose a screen, window or tab in the browser picker. The shared picture replaces your camera feed. Your microphone keeps its current setting. Stop sharing with the same button or the browser control. Your camera feed returns if it was on.
 
 You need HTTPS, a supported desktop browser and an active video connection. Phones and tablets can view a shared screen. The card hides the control in voice-only calls. System and tab audio stay on your device. If the button is missing, check the call type, connection and browser first.
+
+| You share your screen | What the other side sees |
+|---|---|
+| <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_screen_share_desktop.png" alt="Own view while sharing: highlighted button, shared picture in the small preview" width="400"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/en/doc_screen_share_view_desktop.png" alt="The other side sees the shared screen large in the call" width="400"> |
+
+While you share, the button is highlighted and your small preview shows the shared picture.
 
 ### Live face effects
 
