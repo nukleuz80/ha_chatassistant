@@ -54,6 +54,13 @@ const linkPreviewCommands = [];
 const linkPreviewPending = [];
 const globalSearchCommands = [];
 const groupCommands = [];
+let groupError = '';
+const groupContacts = params.has('group_contacts') ? [
+  { module: 'telegram', id: 'demo-contact', name: 'Kontakt <Muster>', kind: 'user' },
+  { module: 'telegram', id: 'demo-member', name: 'Demo-Mitglied', kind: 'user' },
+  { module: 'telegram', id: 'import_demo', name: 'Archivkontakt', kind: 'user' },
+  { module: 'discord', id: 'demo-other', name: 'Anderer Messenger', kind: 'user' },
+] : [];
 const richCommands = [];
 let richError = '';
 const bookContact = { id: 'a'.repeat(64), name: 'Telefonbuch <Muster>', number: '+1 202 555 0100' };
@@ -401,7 +408,7 @@ async function callWS(message) {
         } : {}),
       })).filter(({ module }) => !searchInfoEnabled || infoChats[module]), ...(forwardsEnabled ? [{
         module: 'telegram', id: 'destination', name: 'Ausflugsgruppe', kind: 'group', unread: 0,
-      }] : [])] };
+      }] : []), ...groupContacts] };
     case 'chatassistant/messenger/messages':
       if (richAttachments) return { messages: richHistory(message.module) };
       if (searchInfoEnabled) {
@@ -469,16 +476,27 @@ async function callWS(message) {
       const info = infoChats[message.module];
       return structuredClone({ can_manage: false, is_admin: false, muted: false, ...info });
     }
-    case 'chatassistant/messenger/group_update':
+    case 'chatassistant/messenger/group_update': {
       groupCommands.push(message);
-      if ('name' in message) infoChats[message.module].name = message.name;
-      if ('description' in message) infoChats[message.module].description = message.description;
-      return {};
+      if (groupError) {
+        const detail = groupError;
+        groupError = '';
+        throw Object.assign(new Error(detail), { code: 'messenger_error' });
+      }
+      const { name, description } = message;
+      const updated = {
+        ...('name' in message ? { name } : {}),
+        ...('description' in message ? { description } : {}),
+      };
+      Object.assign(infoChats[message.module], updated);
+      return { updated };
+    }
     case 'chatassistant/messenger/group_members': {
       groupCommands.push(message);
       const info = infoChats[message.module];
       if (message.action === 'remove') info.members = info.members.filter(({ id }) => !message.member_ids.includes(id));
-      else info.members.push(...message.member_ids.map((id) => ({ id, name: id })));
+      else info.members.push(...message.member_ids.map((id) => ({ id, name: groupContacts.find((contact) =>
+        contact.module === message.module && contact.id === id)?.name || id })));
       return {};
     }
     case 'chatassistant/messenger/group_admin':
@@ -677,6 +695,8 @@ window.uiMock = {
   wsCommands,
   globalSearchCommands,
   groupCommands,
+  rejectGroupUpdateOnce(message) { groupError = message; },
+  updateGroupInfo(updates) { Object.assign(infoChats.telegram, updates); },
   richCommands,
   rejectRichCommandOnce(message) { richError = message; },
   emitPollUpdate(module, message_id, updates) {
