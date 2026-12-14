@@ -106,17 +106,22 @@ async def test_all_options_steps_reachable_and_save(hass: HomeAssistant) -> None
     assert t_save["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[c.CONF_SAVE_TRANSCRIPTS] is False
 
-    # 5. cameras, doorbell, xplora_access, whatsapp, telegram, matrix, discord, signal (menu/form reachable)
-    for menu_or_form in ("cameras", "doorbell", "xplora_access", "phone"):
+    # 5. cameras, doorbell, xplora_access, phone, whatsapp, telegram, matrix, discord, signal (menu/form reachable)
+    for menu_or_form in ("cameras", "doorbell", "phone"):
         flow = await hass.config_entries.options.async_init(entry.entry_id)
-        with (
-            patch("custom_components.chatassistant.config_flow.discovery_candidates", return_value=[]),
-            patch("custom_components.chatassistant.config_flow.async_xplora_message_entries", return_value=[]),
-        ):
+        with patch("custom_components.chatassistant.config_flow.discovery_candidates", return_value=[]):
             res = await hass.config_entries.options.async_configure(
                 flow["flow_id"], {"next_step_id": menu_or_form}
             )
         assert res["step_id"] == menu_or_form
+
+    flow = await hass.config_entries.options.async_init(entry.entry_id)
+    with patch("custom_components.chatassistant.config_flow.async_xplora_message_entries", return_value=[]):
+        xplora_res = await hass.config_entries.options.async_configure(
+            flow["flow_id"], {"next_step_id": "xplora_access"}
+        )
+    assert xplora_res["type"] is FlowResultType.ABORT
+    assert xplora_res["reason"] == "xplora_no_watches"
 
     for msg_step in ("whatsapp", "telegram", "matrix", "discord", "signal"):
         flow = await hass.config_entries.options.async_init(entry.entry_id)
