@@ -102,6 +102,15 @@ class MessengerHub:
         self._contact_downloads = asyncio.Semaphore(4)
         self._start_tasks: set[asyncio.Task[Any]] = set()
         self._stopping = False
+        self._entry: Any = None
+        self._reauth_started: set[str] = set()
+
+    def trigger_reauth(self, module_key: str) -> None:
+        """Start a config entry reauth flow once per module when credentials expire."""
+        if self._entry is None or module_key in self._reauth_started:
+            return
+        self._reauth_started.add(module_key)
+        self._entry.async_start_reauth(self.hass, context={"module": module_key})
 
     @callback
     def emit(self, event: dict[str, Any]) -> None:
@@ -117,6 +126,13 @@ class MessengerHub:
                     mod.log_available()
                 elif status in (STATUS_ERROR, STATUS_UNAUTHORIZED):
                     mod.log_unavailable(str(event.get("error") or status))
+            if status == STATUS_CONNECTED:
+                self._reauth_started.discard(str(event.get("key") or ""))
+            elif status == STATUS_UNAUTHORIZED and event.get("error") in (
+                "session_expired",
+                "token_invalid",
+            ):
+                self.trigger_reauth(str(event.get("key") or ""))
             if status != STATUS_CONNECTED:
                 self._clear_activity(event["key"])
         if event.get("type") in ("message", "sent") and isinstance(
@@ -676,6 +692,9 @@ class MessengerHub:
         entry: ConfigEntry | None = None,
     ) -> None:
         """Create and start every enabled module."""
+        self._reauth_started.clear()
+        if entry is not None:
+            self._entry = entry
         await self.async_load_deletions()
         if self._start_tasks or self.modules:
             await self.async_stop()

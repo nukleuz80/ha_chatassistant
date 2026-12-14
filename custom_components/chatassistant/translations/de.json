@@ -28,17 +28,73 @@
         "data_description": {
           "view": "Wähle die Dashboard-Ansicht, in der die ChatAssistant-Karte oben eingefügt wird."
         }
+      },
+      "reauth_confirm": {
+        "title": "{module} neu anmelden",
+        "description": "Die gespeicherte {module}-Sitzung ist abgelaufen oder wurde abgelehnt. Melde dich erneut an, um die Verbindung wiederherzustellen, ohne andere Module zu beeinträchtigen.",
+        "data": {
+          "tg_api_id": "API-ID",
+          "tg_api_hash": "API-Hash",
+          "tg_phone": "Telefonnummer (mit +Ländervorwahl)"
+        }
+      },
+      "reauth_telegram_code": {
+        "title": "Telegram-Anmeldecode",
+        "description": "Gib den Anmeldecode ein, den Telegram gerade an deine App gesendet hat.",
+        "data": {
+          "code": "Anmeldecode"
+        }
+      },
+      "reauth_telegram_password": {
+        "title": "Telegram-Passwort (2FA)",
+        "description": "Für dieses Konto ist die Bestätigung in zwei Schritten aktiv. Gib dein Cloud-Passwort ein.",
+        "data": {
+          "password": "Passwort"
+        }
+      },
+      "reauth_matrix": {
+        "title": "Matrix neu anmelden",
+        "description": "Das gespeicherte Matrix-Zugriffstoken wurde abgelehnt. Melde dich mit Passwort oder einem neuen Zugriffstoken erneut an.",
+        "data": {
+          "matrix_homeserver": "Homeserver-URL",
+          "matrix_user": "Matrix-Benutzer-ID",
+          "matrix_password": "Passwort",
+          "matrix_token": "Zugriffstoken"
+        }
+      },
+      "reauth_discord": {
+        "title": "Discord neu anmelden",
+        "description": "Das gespeicherte Discord-Bot-Token wurde abgelehnt. Gib ein gültiges Bot-Token ein.",
+        "data": {
+          "discord_token": "Bot-Token"
+        }
       }
     },
     "abort": {
       "already_configured": "ChatAssistant ist bereits konfiguriert.",
-      "dashboard_gone": "Dieses Dashboard hat keine Ansicht, in die eine Karte passt."
+      "dashboard_gone": "Dieses Dashboard hat keine Ansicht, in die eine Karte passt.",
+      "reauth_successful": "Neuanmeldung erfolgreich, das Modul wurde neu geladen.",
+      "reauth_unsupported": "Neuanmeldung wird für dieses Modul nicht unterstützt."
     },
     "error": {
       "card_exists": "In dieser Ansicht ist die ChatAssistant-Karte schon.",
       "panel_full": "Diese Ansicht ist im Panel-Modus und zeigt schon eine Karte. Bitte eine andere Ansicht wählen.",
       "view_gone": "Diese Ansicht gibt es nicht mehr.",
-      "dashboard_gone": "Dieses Dashboard lässt sich nicht mehr ändern."
+      "dashboard_gone": "Dieses Dashboard lässt sich nicht mehr ändern.",
+      "telegram_invalid_api": "Ungültige API-ID oder ungültiger API-Hash.",
+      "telegram_invalid_phone": "Ungültige Telefonnummer – bitte mit + und Ländervorwahl eingeben.",
+      "telegram_invalid_code": "Der Code stimmt nicht.",
+      "telegram_code_expired": "Der Code ist abgelaufen – bitte neu starten.",
+      "telegram_wrong_password": "Das Passwort stimmt nicht.",
+      "telegram_flood": "Zu viele Versuche – Telegram sperrt kurz. Bitte später erneut versuchen.",
+      "telegram_cannot_connect": "Keine Verbindung zu Telegram.",
+      "matrix_no_server": "Homeserver-URL oder vollständige Matrix-ID wie @name:server eingeben.",
+      "matrix_missing_login": "Passwort oder Zugriffstoken eingeben.",
+      "matrix_invalid_login": "Matrix-Benutzername, Passwort oder Token wurde abgelehnt.",
+      "matrix_cannot_connect": "Matrix-Homeserver nicht erreichbar.",
+      "discord_missing_token": "Bitte das Bot-Token eingeben.",
+      "discord_invalid_token": "Discord hat das Bot-Token abgelehnt.",
+      "discord_cannot_connect": "Discord nicht erreichbar."
     }
   },
   "options": {
