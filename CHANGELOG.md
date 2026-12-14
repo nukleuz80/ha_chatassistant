@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.76.0-beta.3] - 2026-12-14
+
+### 🐛 Bug fix
+- Long dialogs (e.g. "Privacy & transparency") were cut off at the bottom on phones, so the buttons below could not be reached. Dialogs now scroll inside.
+
+---
+
 ## [2.76.0-beta.2] - 2026-12-14
 
 ### 💬 Messenger card

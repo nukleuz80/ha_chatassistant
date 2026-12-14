@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.76.0-beta.3] - 2026-12-14
+
+### 🐛 Fehlerbehebung
+- Lange Dialoge (z. B. „Datenschutz & Transparenz“) wurden auf dem Handy unten abgeschnitten; die Knöpfe darunter waren nicht erreichbar. Dialoge lassen sich jetzt in sich scrollen.
+
+---
+
 ## [2.76.0-beta.2] - 2026-12-14
 
 ### 💬 Messenger-Karte
