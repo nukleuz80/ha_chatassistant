@@ -30,7 +30,11 @@ async def test_setup_unload_restores_listeners_and_session_continuity(
     await hass.async_block_till_done()
     assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
-    before_listeners = dict(hass.bus.async_listeners())
+    before_listeners = {
+        k: v
+        for k, v in hass.bus.async_listeners().items()
+        if k != "homeassistant_final_write"
+    }
 
     # Second setup/unload cycle must leave bus listeners identical
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -68,7 +72,13 @@ async def test_setup_unload_restores_listeners_and_session_continuity(
 
     # SessionManager intentionally survives reload with registered stations
     assert "st_reload" in mgr._stations
-    assert hass.bus.async_listeners() == before_listeners
+    # Exclude HA Core Store's delayed-save shutdown hook (homeassistant_final_write)
+    after_listeners = {
+        k: v
+        for k, v in hass.bus.async_listeners().items()
+        if k != "homeassistant_final_write"
+    }
+    assert after_listeners == before_listeners
 
 
 async def test_mid_setup_failure_cleans_up_background_work(
