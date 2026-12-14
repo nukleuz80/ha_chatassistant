@@ -1,0 +1,193 @@
+"""Shared helpers, selectors, and card placement mixin for ChatAssistant config flow."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.components import conversation
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.data_entry_flow import FlowResult
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.selector import (
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
+
+from ..transcripts import get_transcript_agent, transcript_agent_supported
+
+_LOGGER = logging.getLogger(__name__)
+
+_PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+PHONEBOOK_OFF = "off"
+PHONEBOOK_MANUAL = "manual"
+
+
+
+from .. import config_flow as _cf
+
+
+@callback
+def _transcript_agent_choices(hass: HomeAssistant) -> dict[str, str]:
+    """List the installed conversation entities eligible for transcript analysis."""
+    choices: dict[str, str] = {}
+    for entity_id in hass.states.async_entity_ids(conversation.DOMAIN):
+        agent = get_transcript_agent(hass, entity_id)
+        if transcript_agent_supported(agent):
+            choices[entity_id] = agent.name or entity_id
+    return choices
+
+
+def _transcript_agent_field(
+    key: str, agent_id: str, choices: dict[str, str]
+) -> dict[vol.Optional, SelectSelector]:
+    """Build an optional dropdown that omits an obsolete selection."""
+    return {
+        vol.Optional(
+            key,
+            description={"suggested_value": agent_id if agent_id in choices else None},
+        ): SelectSelector(
+            SelectSelectorConfig(
+                options=[
+                    SelectOptionDict(value=entity_id, label=name)
+                    for entity_id, name in choices.items()
+                ],
+                mode=SelectSelectorMode.DROPDOWN,
+                sort=True,
+            )
+        )
+    }
+
+
+def _telegram_error(err: Exception) -> str:
+    """Map Telethon errors to translated form errors."""
+    name = type(err).__name__
+    if name in ("PhoneCodeInvalidError", "PhoneCodeEmptyError"):
+        return "telegram_invalid_code"
+    if name == "PhoneCodeExpiredError":
+        return "telegram_code_expired"
+    if name == "PasswordHashInvalidError":
+        return "telegram_wrong_password"
+    if name in ("PhoneNumberInvalidError", "PhoneNumberBannedError"):
+        return "telegram_invalid_phone"
+    if name in ("ApiIdInvalidError", "ApiIdPublishedFloodError"):
+        return "telegram_invalid_api"
+    if name in ("FloodWaitError", "PhoneNumberFloodError"):
+        return "telegram_flood"
+    return "telegram_cannot_connect"
+
+
+SIGNAL_ACTIONS = ["keep", "register", "register_voice", "link"]
+
+
+def _signal_error(err: Exception) -> str:
+    """Map a gateway message to a form error."""
+    text = str(err).lower()
+    if "captcha" in text:
+        return "signal_captcha"
+    if "rate" in text or "429" in text or "limit" in text:
+        return "signal_rate_limit"
+    if "verif" in text or "code" in text:
+        return "signal_invalid_code"
+    if "pin" in text or "lock" in text:
+        return "signal_pin_required"
+    return "signal_failed"
+
+
+class _CardPlacementMixin:
+    """Steps "card" and "card_view": where the card should appear (v2.54.0)."""
+
+    hass: Any
+    _card_dashboard: str | None = None
+
+    def _card_panel_on(self) -> bool:
+        return False
+
+    def _card_finish(self, panel: bool | None, added: bool) -> FlowResult:
+        raise NotImplementedError
+
+    async def async_step_card(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Offer an own sidebar page, a dashboard or nothing."""
+        if user_input is not None:
+            place = user_input["place"]
+            if place.startswith("dash:"):
+                self._card_dashboard = place.removeprefix("dash:")
+                return await self.async_step_card_view()
+            panel = {"panel": True, "panel_off": False}.get(place)
+            return self._card_finish(panel, False)
+        dashboards = await _cf.async_list_dashboards(self.hass)
+        panel_on = self._card_panel_on()
+        options = [
+            SelectOptionDict(value="panel_off" if panel_on else "panel", label="panel")
+        ]
+        options += [
+            SelectOptionDict(value=f"dash:{key}", label=f"📋 {title}")
+            for key, title in dashboards.items()
+        ]
+        options.append(SelectOptionDict(value="none", label="none"))
+        schema = vol.Schema(
+            {
+                vol.Required("place", default=options[0]["value"]): SelectSelector(
+                    SelectSelectorConfig(
+                        options=options,
+                        mode=SelectSelectorMode.LIST,
+                        translation_key="card_place",
+                    )
+                )
+            }
+        )
+        return self.async_show_form(  # type: ignore[attr-defined]
+            step_id="card",
+            data_schema=schema,
+            description_placeholders={"count": str(len(dashboards))},
+        )
+
+    async def async_step_card_view(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Choose the view of the chosen dashboard."""
+        errors: dict[str, str] = {}
+        key = self._card_dashboard or ""
+        if user_input is not None:
+            try:
+                await _cf.async_add_card(self.hass, key, int(user_input["view"]))
+            except HomeAssistantError as err:
+                reason = str(err)
+                errors["base"] = (
+                    reason
+                    if reason in ("card_exists", "panel_full", "view_gone")
+                    else "dashboard_gone"
+                )
+            else:
+                return self._card_finish(None, True)
+        try:
+            views = await _cf.async_list_views(self.hass, key)
+        except HomeAssistantError:
+            views = {}
+        if not views:
+            return self.async_abort(reason="dashboard_gone")  # type: ignore[attr-defined]
+        schema = vol.Schema(
+            {
+                vol.Required("view", default=next(iter(views))): SelectSelector(
+                    SelectSelectorConfig(
+                        options=[
+                            SelectOptionDict(value=index, label=title)
+                            for index, title in views.items()
+                        ],
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                )
+            }
+        )
+        return self.async_show_form(  # type: ignore[attr-defined]
+            step_id="card_view", data_schema=schema, errors=errors
+        )
