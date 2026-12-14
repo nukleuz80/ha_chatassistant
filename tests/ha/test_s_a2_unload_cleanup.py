@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.chatassistant import async_setup_entry, async_unload_entry
+from custom_components.chatassistant import async_setup_entry
 from custom_components.chatassistant.const import DOMAIN
 from homeassistant.core import HomeAssistant
 from homeassistant.setup import async_setup_component
@@ -47,7 +47,7 @@ async def test_setup_unload_restores_listeners_and_session_continuity(
     )
     assert sched._unsub is not None
 
-    assert await async_unload_entry(hass, entry)
+    assert await hass.config_entries.async_unload(entry.entry_id)
     await hass.async_block_till_done()
 
     assert mgr._friend_ping_unsub is None
@@ -59,7 +59,7 @@ async def test_setup_unload_restores_listeners_and_session_continuity(
     assert entry.runtime_data.weekly_review is None
 
     # SessionManager intentionally survives reload with registered stations
-    assert "st_reload" in mgr.stations
+    assert "st_reload" in mgr._stations
     assert hass.bus.async_listeners() == before_listeners
 
 
