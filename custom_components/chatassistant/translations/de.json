@@ -882,9 +882,6 @@
     "messenger_reaction_details_failed": {
       "message": "Die Reaktionen konnten nicht geladen werden."
     },
-    "invalid_action_data": {
-      "message": "Prüfe die Pflichtfelder und zulässigen Werte für diese Aktion."
-    },
     "call_delivery_failed": {
       "message": "Die Anrufanforderung konnte nicht an die anrufende Station gesendet werden."
     },

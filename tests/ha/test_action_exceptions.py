@@ -6,6 +6,7 @@ from unittest.mock import AsyncMock, Mock
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
+import voluptuous as vol
 
 from custom_components.chatassistant.const import DOMAIN
 from custom_components.chatassistant.doorbell import DoorbellProfile
@@ -90,12 +91,13 @@ async def test_action_rejects_invalid_input(
         ("test_doorbell", {"push": "invalid"}),
     ],
 )
-async def test_action_schema_errors_are_translated(
+async def test_action_schema_errors_are_rejected(
     hass: HomeAssistant, action: str, data: dict[str, Any]
 ) -> None:
     await _setup(hass)
 
-    with pytest.raises(ServiceValidationError) as error:
+    # Home Assistant reports schema errors itself, naming the invalid field.
+    with pytest.raises(vol.Invalid):
         await hass.services.async_call(
             DOMAIN,
             action,
@@ -103,9 +105,6 @@ async def test_action_schema_errors_are_translated(
             blocking=True,
             return_response=action in {"transcribe", "weekly_review"},
         )
-
-    assert error.value.translation_domain == DOMAIN
-    assert error.value.translation_key == "invalid_action_data"
 
 
 async def test_call_requires_delivery_to_dialling_station(hass: HomeAssistant) -> None:

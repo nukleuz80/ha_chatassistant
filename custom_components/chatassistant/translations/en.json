@@ -882,9 +882,6 @@
     "messenger_reaction_details_failed": {
       "message": "The reactions could not be loaded."
     },
-    "invalid_action_data": {
-      "message": "Check the required fields and allowed values for this action."
-    },
     "call_delivery_failed": {
       "message": "The call request could not be sent to the calling station."
     },

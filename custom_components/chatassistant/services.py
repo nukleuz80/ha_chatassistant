@@ -1,8 +1,8 @@
+"""Service actions for ChatAssistant."""
 from __future__ import annotations
 
 from pathlib import Path
 import stat
-from typing import Any
 
 import voluptuous as vol
 
@@ -39,39 +39,28 @@ SERVICE_READ_UNREAD = "read_unread"
 SERVICE_TEST_DOORBELL = "test_doorbell"
 
 
-class _ActionSchema(vol.Schema):
-    """Report invalid service data with a translated Home Assistant error."""
 
-    def __call__(self, data: dict[str, Any]) -> dict[str, Any]:
-        try:
-            return super().__call__(data)
-        except vol.Invalid:
-            raise ServiceValidationError(
-                translation_domain=DOMAIN, translation_key="invalid_action_data"
-            ) from None
-
-
-CALL_SCHEMA = _ActionSchema(
+CALL_SCHEMA = vol.Schema(
     {
         vol.Required("caller_id"): cv.string,
         vol.Required("target_id"): cv.string,
         vol.Optional("call_mode", default=MODE_VIDEO): vol.In([MODE_VIDEO, MODE_AUDIO]),
     }
 )
-SET_DND_SCHEMA = _ActionSchema(
+SET_DND_SCHEMA = vol.Schema(
     {
         vol.Required("station_id"): cv.string,
         vol.Optional("dnd", default=True): cv.boolean,
     }
 )
-SET_QUIET_SCHEMA = _ActionSchema(
+SET_QUIET_SCHEMA = vol.Schema(
     {
         vol.Required("station_id"): cv.string,
         vol.Optional("duration", default=DURATION_ALWAYS): vol.In(DURATIONS),
         vol.Optional("minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=10080)),
     }
 )
-SET_PRESENCE_SCHEMA = _ActionSchema(
+SET_PRESENCE_SCHEMA = vol.Schema(
     {
         vol.Required("presence"): vol.In(PRESENCE_MODES),
         vol.Optional("station_id"): cv.string,
@@ -79,7 +68,7 @@ SET_PRESENCE_SCHEMA = _ActionSchema(
         vol.Optional("minutes"): vol.All(vol.Coerce(int), vol.Range(min=1, max=10080)),
     }
 )
-BROADCAST_SCHEMA = _ActionSchema(
+BROADCAST_SCHEMA = vol.Schema(
     {
         vol.Required("message"): vol.All(cv.string, vol.Length(min=1, max=2000)),
         vol.Optional("sender", default="System"): vol.All(cv.string, vol.Length(max=64)),
@@ -88,19 +77,19 @@ BROADCAST_SCHEMA = _ActionSchema(
         ),
     }
 )
-SUMMARY_SCHEMA = _ActionSchema(
+SUMMARY_SCHEMA = vol.Schema(
     {
         vol.Required("text"): cv.string,
         vol.Optional("caller", default="Besucher"): cv.string,
     }
 )
-TEST_DOORBELL_SCHEMA = _ActionSchema(
+TEST_DOORBELL_SCHEMA = vol.Schema(
     {
         vol.Optional("profile_id"): cv.string,
         vol.Optional("push", default=True): cv.boolean,
     }
 )
-READ_UNREAD_SCHEMA = _ActionSchema(
+READ_UNREAD_SCHEMA = vol.Schema(
     {
         vol.Required("target"): cv.entity_id,
         vol.Optional("modules"): vol.All(cv.ensure_list, [cv.string]),
@@ -113,7 +102,7 @@ READ_UNREAD_SCHEMA = _ActionSchema(
     }
 )
 
-TRANSCRIBE_SCHEMA = _ActionSchema(
+TRANSCRIBE_SCHEMA = vol.Schema(
     {
         vol.Optional("file"): cv.string,
         vol.Optional("module"): cv.string,
@@ -122,7 +111,7 @@ TRANSCRIBE_SCHEMA = _ActionSchema(
         vol.Optional("language"): vol.All(cv.string, vol.Length(max=20)),
     }
 )
-WEEKLY_REVIEW_SCHEMA = _ActionSchema({})
+WEEKLY_REVIEW_SCHEMA = vol.Schema({})
 
 
 def _manager(hass: HomeAssistant) -> SessionManager:
