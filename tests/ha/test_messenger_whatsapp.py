@@ -524,8 +524,8 @@ async def test_waha_events_polls_group_events_and_caches() -> None:
     assert len(mod._reactions) == REACTION_CACHE
     assert len(mod._polls) == REACTION_CACHE
 
-    # _apply_reaction_history malformed entries & empty reaction removal
-    mod._apply_reaction_history(
+    # _load_reactions malformed entries & empty reaction removal
+    mod._load_reactions(
         "m1",
         [
             "bad",
@@ -583,16 +583,16 @@ async def test_waha_actions_media_groups_polls_location_and_errors() -> None:
     mod._client.request = AsyncMock(side_effect=[[], MessengerError("no grp"), [{"id": cid, "name": "Bob"}]])
     assert (await mod.async_chat_info(gid))["members"] == [{"id": cid, "name": "Bob"}]
 
-    # Disappearing timer & member tags & _require_group errors
+    # Disappearing timer & member tags & _require_group_chat errors
     with pytest.raises(GroupManagementUnsupportedError):
-        mod._require_group(cid)
+        mod._require_group_chat(cid)
     with pytest.raises(DisappearingUnsupportedError):
-        await mod.async_set_disappearing("1@newsletter", 86400)
+        await mod.async_set_chat_timer("1@newsletter", 86400)
     with pytest.raises(HomeAssistantError):
-        await mod.async_set_disappearing(cid, 12345)
+        await mod.async_set_chat_timer(cid, 12345)
     mod._client.request = AsyncMock(side_effect=WahaNotFoundError("no endpoint"))
     with pytest.raises(DisappearingUnsupportedError):
-        await mod.async_set_disappearing(cid, 86400)
+        await mod.async_set_chat_timer(cid, 86400)
     mod._client.request = AsyncMock(side_effect=WahaNotFoundError("no tags"))
     with pytest.raises(MemberTagUnsupportedError):
         await mod.async_set_member_tag(gid, cid, "VIP")

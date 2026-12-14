@@ -32,10 +32,10 @@ from custom_components.chatassistant.messenger.signal_cli import (
     SENT_MEDIA_KEEP,
     SignalClient,
     SignalModule,
-    _contact_from_message,
     _iso,
     _media_kind,
     _message_id,
+    _shared_contact,
     async_test_connection,
     group_chat_id,
     recipient_for,
@@ -319,7 +319,7 @@ class _FakeSignalWS:
 @pytest.mark.asyncio
 async def test_signal_client_http_and_run_loop() -> None:
     """Test SignalClient request paths, account helpers, async_test_connection, start/stop, and _run."""
-    assert _contact_from_message({"contacts": ["bad", {"name": "bad"}]}) is None
+    assert _shared_contact({"contacts": ["bad", {"name": "bad"}]}) is None
 
     hass = MagicMock()
     client = SignalClient(hass, "http://127.0.0.1:8080")
@@ -483,10 +483,10 @@ async def test_signal_sync_events_quotes_reactions_edits_deletes_and_eviction() 
     gid = group_chat_id(GROUP_B64)
     assert gid is not None
 
-    # Promote n: to u:
+    # Merge n: into u:
     mod._chat(chat_n, "user")["messages"].append({"id": "1", "chat_id": chat_n, "sort": 1, "out": False})
     mod._names[chat_n] = "NumberName"
-    mod._promote("+15550000099", "99999999-9999-9999-9999-999999999999")
+    mod._merge_number_chat("99999999-9999-9999-9999-999999999999", "+15550000099")
     assert "u:99999999-9999-9999-9999-999999999999" in mod._chats
     assert mod._preview(None) == ""
     assert mod._author_name(None) == ""
@@ -500,8 +500,8 @@ async def test_signal_sync_events_quotes_reactions_edits_deletes_and_eviction() 
     note_msg = mod._add_message(f"u:{UUID_ALICE}", "note", [], 10, UUID_ALICE, out=True, notes=True)
     assert note_msg is not None and mod._editability(note_msg) == (True, None)
     assert mod._add_message(f"u:{UUID_ALICE}", "note", [], 10, UUID_ALICE, out=True, notes=True) is None
-    assert mod._quote_from_info({"id": "abc", "authorUuid": UUID_BOB}) is None
-    assert mod._quote_from_info({"id": 10, "authorUuid": ""}) is None
+    assert mod._reply_from_quote(chat_u, mod._chats[chat_u], {"id": "abc", "authorUuid": UUID_BOB}) is None
+    assert mod._quote_snapshot({"id": 10, "authorUuid": ""}) is None
     st_msg = mod._add_message(chat_u, "", [], 11, UUID_BOB, out=False, sticker={"packId": "p", "stickerId": 1})
     assert st_msg is not None and st_msg["kind"] == "sticker"
 
