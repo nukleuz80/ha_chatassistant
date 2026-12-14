@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import stat
 
 import voluptuous as vol
 
@@ -16,11 +17,15 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.service import async_register_admin_service
 
 from .const import DOMAIN, MODE_AUDIO, MODE_VIDEO, PRESENCE_MODES
+from .messenger.base import MessengerError
+from .models import StationInfo
+from .privacy import redact_sensitive_text
 from .quiet import DURATION_ALWAYS, DURATIONS
 from .read_aloud import async_read_unread
 from .runtime_data import require_runtime_data
 from .session_manager import SessionManager
 from .transcription import MEDIA_MAX_BYTES, Transcriber, TranscriptionError
+from .transcripts import BUILTIN_AGENTS
 from .weekly_review import SERVICE_WEEKLY_REVIEW
 
 SERVICE_CALL = "call"
@@ -32,6 +37,8 @@ SERVICE_SUMMARY = "generate_summary"
 SERVICE_TRANSCRIBE = "transcribe"
 SERVICE_READ_UNREAD = "read_unread"
 SERVICE_TEST_DOORBELL = "test_doorbell"
+
+
 
 CALL_SCHEMA = vol.Schema(
     {
@@ -72,7 +79,7 @@ BROADCAST_SCHEMA = vol.Schema(
 )
 SUMMARY_SCHEMA = vol.Schema(
     {
-        vol.Required("text"): vol.All(cv.string, vol.Length(min=1)),
+        vol.Required("text"): cv.string,
         vol.Optional("caller", default="Besucher"): cv.string,
     }
 )
@@ -95,18 +102,16 @@ READ_UNREAD_SCHEMA = vol.Schema(
     }
 )
 
-TRANSCRIBE_SCHEMA = vol.All(
-    vol.Schema(
-        {
-            vol.Optional("file"): cv.string,
-            vol.Optional("module"): cv.string,
-            vol.Optional("chat_id"): cv.string,
-            vol.Optional("message_id"): cv.string,
-            vol.Optional("language"): vol.All(cv.string, vol.Length(max=20)),
-        }
-    ),
-    cv.has_at_least_one_key("file", "message_id"),
+TRANSCRIBE_SCHEMA = vol.Schema(
+    {
+        vol.Optional("file"): cv.string,
+        vol.Optional("module"): cv.string,
+        vol.Optional("chat_id"): cv.string,
+        vol.Optional("message_id"): cv.string,
+        vol.Optional("language"): vol.All(cv.string, vol.Length(max=20)),
+    }
 )
+WEEKLY_REVIEW_SCHEMA = vol.Schema({})
 
 
 def _manager(hass: HomeAssistant) -> SessionManager:
@@ -114,7 +119,7 @@ def _manager(hass: HomeAssistant) -> SessionManager:
     return require_runtime_data(hass).session_manager
 
 
-def _local_station(manager: SessionManager, station_id: str) -> None:
+def _local_station(manager: SessionManager, station_id: str) -> StationInfo:
     station = manager.get_station(station_id)
     if station is None or station.is_remote:
         raise ServiceValidationError(
@@ -122,6 +127,7 @@ def _local_station(manager: SessionManager, station_id: str) -> None:
             translation_key="unknown_station",
             translation_placeholders={"station_id": station_id},
         )
+    return station
 
 
 def async_setup_services(hass: HomeAssistant) -> None:
@@ -132,9 +138,8 @@ def async_setup_services(hass: HomeAssistant) -> None:
         manager = _manager(hass)
         caller_id = call.data["caller_id"]
         target_id = call.data["target_id"]
-        _local_station(manager, caller_id)
-        caller = manager.get_station(caller_id)
-        if caller is not None and (caller.current_peer_id or caller.conference_id):
+        caller = _local_station(manager, caller_id)
+        if caller.current_peer_id or caller.conference_id:
             # The dashboard would silently ignore the dial request
             raise ServiceValidationError(
                 translation_domain=DOMAIN,
@@ -151,14 +156,21 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 translation_key="unknown_station",
                 translation_placeholders={"station_id": target_id},
             )
-        manager.send_to_station(
-            caller_id,
-            {
-                "event_type": "dial_request",
-                "target_id": target_id,
-                "call_mode": call.data["call_mode"],
-            },
-        )
+        try:
+            delivered = manager.send_to_station(
+                caller_id,
+                {
+                    "event_type": "dial_request",
+                    "target_id": target_id,
+                    "call_mode": call.data["call_mode"],
+                },
+            )
+        except (HomeAssistantError, OSError, RuntimeError):
+            delivered = False
+        if not delivered:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="call_delivery_failed"
+            )
 
     async def handle_set_dnd(call: ServiceCall) -> None:
         manager = _manager(hass)
@@ -178,7 +190,9 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 translation_key="unknown_quiet_station",
                 translation_placeholders={"station_id": station_id},
             )
-        manager.set_station_quiet(station_id, call.data.get("minutes") or call.data["duration"])
+        manager.set_station_quiet(
+            station_id, call.data.get("minutes") or call.data["duration"]
+        )
 
     async def handle_set_presence(call: ServiceCall) -> None:
         manager = _manager(hass)
@@ -191,30 +205,57 @@ def async_setup_services(hass: HomeAssistant) -> None:
             manager.set_hub_presence(call.data["presence"], duration)
 
     async def handle_broadcast(call: ServiceCall) -> None:
-        _manager(hass).broadcast_chat_message(
-            text=call.data["message"],
-            sender_name=call.data["sender"],
-            platform=call.data["platform"],
-        )
+        if not call.data["message"].strip():
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="broadcast_empty"
+            )
+        manager = _manager(hass)
+        try:
+            manager.broadcast_chat_message(
+                text=call.data["message"],
+                sender_name=call.data["sender"],
+                platform=call.data["platform"],
+            )
+        except (HomeAssistantError, OSError, RuntimeError):
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="broadcast_failed"
+            ) from None
 
     async def handle_summary(call: ServiceCall) -> None:
-        await _manager(hass).async_generate_call_summary(
-            call.data["text"], call.data["caller"]
-        )
+        text = call.data["text"]
+        if not text.strip():
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="summary_empty"
+            )
+        manager = _manager(hass)
+        if not manager.ai_summary_enabled:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="summary_disabled"
+            )
+        if manager.conversation_agent in BUILTIN_AGENTS:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="ai_agent_builtin"
+            )
+        summary = await manager.async_generate_call_summary(text, call.data["caller"])
+        if not summary or not summary.strip():
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="summary_failed"
+            )
 
     async def handle_transcribe(call: ServiceCall) -> ServiceResponse:
         """Turn a recording (file or messenger voice message) into text."""
-        transcriber: Transcriber = require_runtime_data(hass).transcriber
+        runtime = require_runtime_data(hass)
+        transcriber: Transcriber = runtime.transcriber
+        if "file" not in call.data and "message_id" not in call.data:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="transcription_source_required",
+            )
         try:
             if "file" in call.data:
-                path = Path(call.data["file"])
-                if not hass.config.is_allowed_path(str(path)):
-                    raise ServiceValidationError(
-                        translation_domain=DOMAIN,
-                        translation_key="path_not_allowed",
-                        translation_placeholders={"path": str(path)},
-                    )
-                data = await hass.async_add_executor_job(_read_file, path)
+                data = await hass.async_add_executor_job(
+                    _read_file, hass, call.data["file"]
+                )
                 text, choice = await transcriber.async_transcribe_file(
                     data, call.data.get("language")
                 )
@@ -223,7 +264,10 @@ def async_setup_services(hass: HomeAssistant) -> None:
                     "engine": choice.engine_id,
                     "language": choice.language,
                 }
-            if not call.data.get("module") or not call.data.get("chat_id"):
+            if not all(
+                call.data.get(key, "").strip()
+                for key in ("module", "chat_id", "message_id")
+            ):
                 raise ServiceValidationError(
                     translation_domain=DOMAIN, translation_key="message_incomplete"
                 )
@@ -231,31 +275,75 @@ def async_setup_services(hass: HomeAssistant) -> None:
                 call.data["module"], call.data["chat_id"], call.data["message_id"]
             )
         except TranscriptionError as err:
+            if err.code in {"empty", "too_large", "decode_failed", "invalid_file"}:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="invalid_audio_file"
+                ) from None
+            if err.code == "not_found":
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="transcription_message_missing",
+                ) from None
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="transcription_failed",
                 translation_placeholders={"code": err.code},
-            ) from err
-        except OSError as err:
+            ) from None
+        except MessengerError:
+            if call.data.get("module") not in runtime.messenger_hub.modules:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN,
+                    translation_key="messenger_module_unavailable",
+                ) from None
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="transcription_media_failed"
+            ) from None
+        except TimeoutError:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="transcription_failed",
-                translation_placeholders={"code": "file_not_readable"},
-            ) from err
+                translation_placeholders={"code": "timeout"},
+            ) from None
+        except HomeAssistantError:
+            raise
+        except Exception:  # noqa: BLE001 - provider errors may contain private data
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="transcription_failed",
+                translation_placeholders={"code": "unexpected_error"},
+            ) from None
         return {"text": text}
 
     async def handle_read_unread(call: ServiceCall) -> ServiceResponse:
         """Read unread messenger chats on an Echo or speaker (v2.58.0)."""
-        _manager(hass)
-        count = await async_read_unread(
-            hass,
-            call.data["target"],
-            modules=call.data.get("modules") or None,
-            include_muted=call.data["include_muted"],
-            mark_read=call.data["mark_read"],
-            max_chats=call.data["max_chats"],
-            ignore_quiet=call.data["ignore_quiet"],
-        )
+        runtime = require_runtime_data(hass)
+        modules = call.data.get("modules") or None
+        if modules and any(key not in runtime.messenger_hub.modules for key in modules):
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="messenger_module_unavailable"
+            )
+        try:
+            count = await async_read_unread(
+                hass,
+                call.data["target"],
+                modules=modules,
+                include_muted=call.data["include_muted"],
+                mark_read=call.data["mark_read"],
+                max_chats=call.data["max_chats"],
+                ignore_quiet=call.data["ignore_quiet"],
+            )
+        except Exception as err:
+            if isinstance(err, HomeAssistantError) and err.translation_domain == DOMAIN:
+                if err.translation_key == "read_unknown_target":
+                    raise ServiceValidationError(
+                        translation_domain=DOMAIN,
+                        translation_key=err.translation_key,
+                        translation_placeholders=err.translation_placeholders,
+                    ) from None
+                raise
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="read_failed"
+            ) from None
         return {"chats": count}
 
     hass.services.async_register(DOMAIN, SERVICE_CALL, handle_call, CALL_SCHEMA)
@@ -318,11 +406,28 @@ def async_setup_services(hass: HomeAssistant) -> None:
         DOMAIN,
         SERVICE_WEEKLY_REVIEW,
         handle_weekly_review,
+        WEEKLY_REVIEW_SCHEMA,
         supports_response=SupportsResponse.ONLY,
     )
 
 
-def _read_file(path: Path) -> bytes:
-    if path.stat().st_size > MEDIA_MAX_BYTES:
-        raise OSError("File too large")
-    return path.read_bytes()
+def _read_file(hass: HomeAssistant, filename: str) -> bytes:
+    """Check permissions and read a regular audio file in the executor."""
+    if not filename.strip() or "\0" in filename:
+        raise TranscriptionError("invalid_file")
+    path = Path(filename)
+    if not hass.config.is_allowed_path(str(path)):
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="path_not_allowed",
+            translation_placeholders={"path": redact_sensitive_text(path)},
+        )
+    try:
+        if not stat.S_ISREG(path.stat().st_mode):
+            raise TranscriptionError("invalid_file")
+        with path.open("rb") as audio_file:
+            return audio_file.read(MEDIA_MAX_BYTES + 1)
+    except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
+        raise TranscriptionError("invalid_file") from None
+    except OSError:
+        raise TranscriptionError("file_not_readable") from None

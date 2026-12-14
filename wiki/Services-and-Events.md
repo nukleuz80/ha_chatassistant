@@ -151,6 +151,8 @@ response_variable: result
 
 Triggers an AI summary via the configured conversation agent for any text.
 
+The action raises an error if the text is blank, AI summaries are disabled, or the summary cannot be generated.
+
 | Field | Required | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `text` | Yes | – | Transcript or voicemail text |
@@ -167,7 +169,9 @@ data:
 
 ### `chatassistant.test_doorbell`
 
-Administrators can simulate a ring on an enabled doorbell profile. Omit `profile_id` to use the first enabled profile. `push` defaults to `true`. Set it to `false` to test the display without sending mobile notifications. The optional response includes `profile`, `stations` and per-target results in `push`. Filter automations on `action: ring` to skip test rings.
+Administrators can simulate a ring on an enabled doorbell profile. Omit `profile_id` to use the first enabled profile. `push` defaults to `true`. Set it to `false` to test the display without sending mobile notifications. Filter automations on `action: ring` to skip test rings.
+
+The optional response includes `profile`, the number of stations reached in `stations`, and one entry per push target in `push`. The `result` is `sent` when Home Assistant accepts the request, `missing` when the notify action is unavailable, or `failed` when the send attempt fails. For `failed`, `error` contains the exception type. The action continues with the remaining push targets. With `push: false` or no configured targets, `push` is an empty list.
 
 | Field | Required | Default | Description |
 | :--- | :--- | :--- | :--- |

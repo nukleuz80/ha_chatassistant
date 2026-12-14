@@ -182,17 +182,17 @@ class WeeklyReview:
             # Subtract a calendar week in local time to preserve the wall clock.
             start = end - timedelta(weeks=1)
             start_ts, end_ts = start.timestamp(), end.timestamp()
-            entries = await self._index.async_list(None, True)
-            filenames = [
-                item["filename"]
-                for item in sorted(entries, key=lambda item: item["started"])
-                if start_ts <= item["started"] < end_ts
-            ]
             try:
+                entries = await self._index.async_list(None, True)
+                filenames = [
+                    item["filename"]
+                    for item in sorted(entries, key=lambda item: item["started"])
+                    if start_ts <= item["started"] < end_ts
+                ]
                 transcripts = await self._hass.async_add_executor_job(
                     _read_transcripts, self._hass, filenames
                 )
-            except (OSError, UnicodeDecodeError):
+            except (HomeAssistantError, OSError, UnicodeDecodeError):
                 raise HomeAssistantError(
                     translation_domain=DOMAIN,
                     translation_key="weekly_review_read_failed",
