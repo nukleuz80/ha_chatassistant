@@ -1,10 +1,8 @@
-"""Tests for F18 messenger group management WS commands (#147)."""
-
 from __future__ import annotations
 
 import base64
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -14,7 +12,23 @@ from custom_components.chatassistant.const import DOMAIN
 from custom_components.chatassistant.messenger import MessengerHub
 from custom_components.chatassistant.messenger.base import (
     STATUS_CONNECTED,
+    DisappearingUnsupportedError,
+    GroupCreateUnsupportedError,
+    MessageDeleteNotAllowed,
+    MessageEditNotAllowed,
+    MessageForwardNotAllowed,
+    MessengerError,
+    MessengerMessage,
     MessengerModule,
+    OutgoingMedia,
+    PollUnsupportedError,
+    build_search_snippet,
+    ephemeral_dict,
+    geo_uri_coords,
+    location_dict,
+    map_url_coords,
+    message_in_media_kind,
+    resolve_ha_zone,
 )
 from custom_components.chatassistant.messenger.matrix import MatrixModule
 from custom_components.chatassistant.messenger.telegram_user import TelegramUserModule
@@ -25,6 +39,7 @@ from custom_components.chatassistant.websocket_messenger import (
 )
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.setup import async_setup_component
 
 
@@ -204,11 +219,14 @@ async def test_group_management_telegram(
         megagroup=True,
         creator=True,
     )
-    tg._entity = AsyncMock(return_value=channel)  # type: ignore[method-assign]
     tg.async_get_messages = AsyncMock(return_value=[])  # type: ignore[method-assign]
     tg_client = AsyncMock()
     tg_client.get_participants = AsyncMock(return_value=[])
-    tg_client.get_input_entity = AsyncMock(return_value="peer_42")
+    peer = tl_types.InputPeerChannel(999, 1)
+    tg_client.get_input_entity = AsyncMock(
+        side_effect=lambda entity: "peer_42" if entity == 42 else peer
+    )
+    tg_client.get_entity = AsyncMock(return_value=channel)
     tg_client.upload_file = AsyncMock(return_value="uploaded_photo")
     tg_client.edit_admin = AsyncMock()
     tg_client.kick_participant = AsyncMock()
@@ -389,3 +407,170 @@ async def test_group_management_unsupported_and_permissions(
     err = await admin.receive_json()
     assert err["success"] is False
     assert err["error"]["code"] == "messenger_error"
+
+
+@pytest.mark.parametrize(
+    ("method", "args", "error"),
+    [
+        (
+            "async_send_media",
+            ("200", OutgoingMedia(b"file", "test.txt", "text/plain", "document"), ""),
+            MessengerError,
+        ),
+        (
+            "async_send_contact",
+            ("200", {"name": "Test contact", "numbers": ["+12025550101"]}),
+            HomeAssistantError,
+        ),
+        (
+            "async_send_sticker",
+            ("200", OutgoingMedia(b"image", "test.webp", "image/webp", "sticker")),
+            HomeAssistantError,
+        ),
+        ("async_react", ("200", "10", "👍"), MessengerError),
+        ("async_edit_message", ("200", "10", "edited text"), MessageEditNotAllowed),
+        ("async_delete_message", ("200", "10"), MessageDeleteNotAllowed),
+        ("async_forward_message", ("200", "10", "201"), MessageForwardNotAllowed),
+        ("async_get_forward_source", ("200", "10"), MessageForwardNotAllowed),
+        ("async_reaction_details", ("200", "10", "👍"), MessengerError),
+        ("async_poll_reactions", ("200", [10]), MessengerError),
+        ("async_send_typing", ("200",), MessengerError),
+        ("async_send_location", ("200", 1.0, 0.0), MessengerError),
+        ("async_set_chat_timer", ("200", 0), DisappearingUnsupportedError),
+        ("async_group_create", ("Test group", ["201"]), GroupCreateUnsupportedError),
+        (
+            "async_create_poll",
+            ("200", "Test poll?", ["Yes", "No"]),
+            PollUnsupportedError,
+        ),
+        ("async_vote_poll", ("200", "10", ["1"]), PollUnsupportedError),
+        ("async_search", ("200", "test", 10), MessengerError),
+        ("async_open_chat", ("+12025550101",), MessengerError),
+    ],
+)
+async def test_optional_messenger_actions_fail_without_adapter_support(
+    method: str, args: tuple[Any, ...], error: type[Exception]
+) -> None:
+    module = _UnsupportedGroupModule()
+    kwargs = {"remove": False} if method == "async_react" else {}
+    with pytest.raises(error) as raised:
+        await getattr(module, method)(*args, **kwargs)
+    assert type(raised.value) is error
+
+
+async def test_optional_messenger_reads_return_empty_defaults() -> None:
+    module = _UnsupportedGroupModule()
+    assert await module.async_list_participants("200") == []
+    assert await module.async_get_qr() is None
+    assert await module.async_unread_count("200") is None
+    assert await module.async_missing_messages("200", ["10"]) == set()
+
+
+@pytest.mark.parametrize("cursor", ["repeat", None])
+async def test_generic_media_scan_stops_at_non_advancing_cursor(
+    cursor: str | None,
+) -> None:
+    module = _UnsupportedGroupModule()
+    photo = {"id": "10", "media": "photo", "cursor": cursor}
+    module.async_get_messages = AsyncMock(return_value=[photo])
+    assert await module.async_list_media("200", "media", 10, "repeat") == {
+        "items": [photo],
+        "next": None,
+        "scanned": 1,
+    }
+    module.async_get_messages.assert_awaited_once_with("200", 100, "repeat")
+
+
+def test_location_helpers_ignore_unusable_locations_and_keep_optional_fields() -> None:
+    assert location_dict("invalid", 0) is None
+    assert location_dict(91, 0) is None
+    assert location_dict(0, 0, accuracy="invalid") == {"lat": 0.0, "lon": 0.0}
+    assert location_dict(
+        0, 0, name=" Test point ", address=" Test address ", zone=" Test zone "
+    ) == {
+        "lat": 0.0,
+        "lon": 0.0,
+        "name": "Test point",
+        "address": "Test address",
+        "zone": "Test zone",
+    }
+    assert geo_uri_coords(None) is None
+    assert geo_uri_coords("geo:0,181") is None
+    assert map_url_coords(None) is None
+    assert map_url_coords("https://example.test") is None
+    assert map_url_coords("https://www.openstreetmap.org/?mlat=1.5&mlon=-1.5") == (
+        1.5,
+        -1.5,
+    )
+
+
+async def test_location_uses_smallest_valid_home_assistant_zone(
+    hass: HomeAssistant,
+) -> None:
+    for key, name, radius in (
+        ("unknown", "Invalid radius", "invalid"),
+        ("wide", "Wide zone", 100),
+        ("narrow", "Narrow zone", 50),
+    ):
+        hass.states.async_set(
+            f"zone.{key}",
+            "0",
+            {
+                "latitude": 0,
+                "longitude": 0,
+                "radius": radius,
+                "friendly_name": name,
+            },
+        )
+    hass.states.async_set("zone.incomplete", "0", {"latitude": 0})
+    assert resolve_ha_zone(hass, 0, 0) == "Narrow zone"
+    assert resolve_ha_zone(hass, 0, 1) is None
+    with patch.object(type(hass.states), "async_all", side_effect=RuntimeError):
+        assert resolve_ha_zone(hass, 0, 0) is None
+
+
+def test_ephemeral_metadata_discards_invalid_expiry() -> None:
+    assert ephemeral_dict("invalid") is None
+    assert ephemeral_dict(0) is None
+    assert ephemeral_dict(10, expires_at="invalid") == {"seconds": 10}
+    assert ephemeral_dict(10, expires_at=100, ts=150) == {
+        "seconds": 10,
+        "expires_at": 100,
+    }
+    assert ephemeral_dict(10, ts="invalid") == {"seconds": 10}
+    assert ephemeral_dict(10, ts=100) == {"seconds": 10, "expires_at": 110}
+
+
+def test_search_snippet_falls_back_to_file_name() -> None:
+    file_message = {"file": {"name": "test-report.pdf"}}
+    assert build_search_snippet(file_message, "report") == {
+        "text": "test-report.pdf",
+        "matches": [{"start": 5, "end": 11}],
+    }
+    assert build_search_snippet(file_message, "missing", max_len=4) == {
+        "text": "test…",
+        "matches": [],
+    }
+    assert build_search_snippet({}, "test") == {"text": "", "matches": []}
+    assert message_in_media_kind({"media": "photo"}, "unsupported") is False
+    assert message_in_media_kind({"media": "photo", "deleted": True}, "media") is False
+
+
+def test_send_acknowledgement_keeps_contact_and_animation_without_id() -> None:
+    contact = {"name": "Test contact", "numbers": ["+12025550101"]}
+    assert MessengerMessage(
+        module="telegram", chat_id="200", id=None, text="", out=True, contact=contact
+    ).to_dict() == {
+        "module": "telegram",
+        "chat_id": "200",
+        "id": None,
+        "text": "",
+        "out": True,
+        "contact": contact,
+    }
+    assert (
+        MessengerMessage(
+            module="telegram", chat_id="200", id=None, text="", out=True, kind="sticker"
+        ).to_dict()["kind"]
+        == "sticker"
+    )

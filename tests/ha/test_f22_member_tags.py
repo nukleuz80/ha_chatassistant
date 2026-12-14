@@ -101,7 +101,8 @@ async def test_member_tags_read_write_and_events(
     tg_entity.admin_rights = None
     tg_entity.broadcast = False
     tg_entity.megagroup = True
-    tg._entity = AsyncMock(return_value=tg_entity)  # type: ignore[method-assign]
+    tg_peer = tl_types.InputPeerChannel(tg_entity.id, 1)
+    tg_client.get_entity = AsyncMock(return_value=tg_entity)
     tg_client.get_participants = AsyncMock(
         return_value=[
             SimpleNamespace(
@@ -114,7 +115,7 @@ async def test_member_tags_read_write_and_events(
         ]
     )
     tg_client.get_input_entity = AsyncMock(
-        side_effect=lambda uid: "user_42" if str(uid) == "42" else "user_43"
+        side_effect={-1000000000099: tg_peer, 42: "user_42", 43: "user_43"}.__getitem__
     )
     tg_client.get_permissions = AsyncMock(side_effect=_get_permissions)
     tg_client.edit_admin = AsyncMock(return_value=None)
@@ -164,7 +165,7 @@ async def test_member_tags_read_write_and_events(
     assert wa_info["members"][0]["tag"] == "Papa"
     assert "tag" not in wa_info["members"][1]
 
-    tg_info = await tg.async_chat_info("-10099")
+    tg_info = await tg.async_chat_info("-1000000000099")
     assert tg_info["members"][0]["tag"] == "Technik"
 
     mx_info = await mx.async_chat_info("!room:example")
@@ -200,7 +201,7 @@ async def test_member_tags_read_write_and_events(
             {
                 "type": "chatassistant/messenger/group_member_tag",
                 "module": "telegram",
-                "chat_id": "-10099",
+                "chat_id": "-1000000000099",
                 "member_id": "42",
                 "tag": "Leitung",
             }
@@ -219,7 +220,7 @@ async def test_member_tags_read_write_and_events(
             {
                 "type": "chatassistant/messenger/group_member_tag",
                 "module": "telegram",
-                "chat_id": "-10099",
+                "chat_id": "-1000000000099",
                 "member_id": "43",
                 "tag": "Mitglied",
             }
