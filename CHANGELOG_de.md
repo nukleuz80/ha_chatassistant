@@ -4,6 +4,26 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.76.0-beta.2] - 2026-12-14
+
+### 💬 Messenger-Karte
+- Globale Suche über alle Chats und eine Chat-Info mit Mitgliedern, Beschreibung und Gruppenverwaltung (Mitglieder hinzufügen/entfernen, Admin vergeben, Beschreibung ändern, neue Gruppe anlegen).
+- Kontakte aus dem Telefonbuch teilen, Umfragen anlegen und abstimmen, Sticker und GIFs senden.
+
+### 🧩 Weitere Grundlagen (Bedienung in der Karte folgt)
+- Mehrere Nachrichten auf einmal löschen oder weiterleiten.
+- Selbstlöschende Nachrichten und „einmal ansehen“, wo das Netz es kann.
+- Member-Tags und Gruppen-Ereignisse (Beitritt, Austritt, Umbenennung).
+
+### 🛡️ Zuverlässiger (Home-Assistant-Qualitätsstufe Silber)
+- Läuft ein Messenger-Zugang ab (WhatsApp/WAHA, Signal, Matrix, Discord, Telefon-App), meldet Home Assistant „Neu anmelden“ statt still zu scheitern.
+- Verbindungssensoren werden „nicht verfügbar“, wenn der Dienst weg ist; im Log steht einmal der Ausfall und einmal die Wiederkehr statt Fehlerflut.
+- Entladen und Neuladen der Integration beendet alle Hintergrundarbeiten sauber.
+- Fehler in ChatAssistant-Aktionen (Skripte, Automationen) kommen als verständliche Home-Assistant-Meldung zurück.
+- Einstellungen im Wiki vollständig beschrieben.
+
+---
+
 ## [2.76.0-beta.1] - 2026-12-14
 
 ### 📞 Erreichbar in mehreren Tabs

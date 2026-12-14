@@ -266,7 +266,7 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | D19 | **P2 – Plan** | KW53 | **Year review & January plan** | Carry open items into the January plan | 🟡 Planned |
 | D21 | **P1 – Test** | KW51 | **CI green again** | Hassfest (after_dependencies, HTML in strings) and 7 failing HA tests on main; agent2 #114 | ✅ Done `v2.74.0` |
 | Q1 | **P1 – Quality** | KW51 | **Plan the Integration Quality Scale** | Check Bronze/Silver/Gold/Platinum from https://www.home-assistant.io/docs/quality_scale/ against the code, `quality_scale.yaml`, order of work; plan by Codex | 🟠 Bronze plan `v2.74.0` (agent2 #122), full plan Codex #121 (merged); Bronze ✅ complete `v2.75.1`; Silver open |
-| Q2 | **P1 – Quality** | KW51–KW52 | **Implement the Silver tier** | 7 open Silver rules in small pieces: Codex #193 measure coverage, #194 settings docs, #195 entities offline/unknown + `PARALLEL_UPDATES`, #196 action errors, then coverage packages; agent2 #197/#198 unloading, #199 log on outage/recovery, #200–#202 reauthentication per adapter; sign-off (yaml, 95 % gate in CI) by Claude | 🟠 12/14: #193, #195, #197–#201 merged; #202 change requested (FRITZ!Box); Codex #194/#196 running; coverage packages #211–#216 |
+| Q2 | **P1 – Quality** | KW51–KW52 | **Implement the Silver tier** | 7 open Silver rules in small pieces: Codex #193 measure coverage, #194 settings docs, #195 entities offline/unknown + `PARALLEL_UPDATES`, #196 action errors, then coverage packages; agent2 #197/#198 unloading, #199 log on outage/recovery, #200–#202 reauthentication per adapter; sign-off (yaml, 95 % gate in CI) by Claude | 🟠 12/14: #193–#202 merged (`v2.76.0-beta.2`); open: coverage packages #211–#216 (Codex #213 running), sign-off |
 | X1 | **P2 – Independence** | from week 1 | **Xplora without a third-party integration** | Core Xplora features (read/send/delete chat, voice messages, location history, school times/alarms, contacts) built into ChatAssistant instead of going through `xplora_watch`; plan to follow | 🔵 Idea 12/14 (Jan), plan open |
 | R1 | **P1 – Research** | KW51 | **Research WhatsApp** | Feature list from blog/help 2024–2026: we can / gateway can / impossible | ✅ Done `v2.63.6` → C6, [`docs/MESSENGER_FEATURES.md`](docs/MESSENGER_FEATURES.md) |
 | R2 | **P1 – Research** | KW51 | **Research WAHA engines** | WEBJS/NOWEB/GOWS vs. the list; engine recommendation | ✅ Done (12/13, #150): recommend GOWS as default, WEBJS/NOWEB as fallback; reasoning, sources and test plan in `docs/MESSENGER_FEATURES.md`. Open: runtime proof on the test HA |
@@ -296,14 +296,14 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | F12 | **P2 – Messenger** | 2027 · E3 | **Starred messages** | Star and list (stored locally where the network lacks it) | ✅ Done `v2.74.0` |
 | F13 | **P2 – Messenger** | 2027 · E4 | **Link preview** | On send/receive, fetched locally, can be turned off | ✅ Done `v2.75.0` |
 | F14 | **P2 – Messenger** | 2027 · E5 | **Location** | Send/show, HA zones (“I’m home”) | ✅ Done `v2.73.0` |
-| F15 | **P3 – Messenger** | 2027 · E5 | **Share contact** | vCard from the phonebook | 🟡 Planned |
-| F16 | **P3 – Messenger** | 2027 · E5 | **Polls** | Create and vote where supported; Discord apps cannot vote | 🟠 Backend `v2.76.0-beta.1`, card pending |
-| F17 | **P3 – Messenger** | 2027 · E5 | **Stickers & GIFs** | Send, not only display | 🟡 Planned |
-| F18 | **P3 – Messenger** | 2027 · E6 | **Manage groups** | Members, admin, description | 🟠 Backend `v2.76.0-beta.1`, card pending |
-| F19 | **P3 – Messenger** | 2027 · E6 | **Multi-select** | Delete/forward/copy several messages | 🟡 Planned |
-| F20 | **P4 – Messenger** | 2027 · E7 | **Disappearing / view once** | Where the network supports it | 🟡 Planned |
+| F15 | **P3 – Messenger** | 2027 · E5 | **Share contact** | vCard from the phonebook | 🟠 Backend+card `v2.76.0-beta.2` |
+| F16 | **P3 – Messenger** | 2027 · E5 | **Polls** | Create and vote where supported; Discord apps cannot vote | ✅ Done `v2.76.0-beta.2` |
+| F17 | **P3 – Messenger** | 2027 · E5 | **Stickers & GIFs** | Send, not only display | 🟠 Backend+card `v2.76.0-beta.2` |
+| F18 | **P3 – Messenger** | 2027 · E6 | **Manage groups** | Members, admin, description | ✅ Done `v2.76.0-beta.2` |
+| F19 | **P3 – Messenger** | 2027 · E6 | **Multi-select** | Delete/forward/copy several messages | 🟠 Backend `v2.76.0-beta.2`, card open |
+| F20 | **P4 – Messenger** | 2027 · E7 | **Disappearing / view once** | Where the network supports it | 🟠 Backend `v2.76.0-beta.2`, card open |
 | F21 | **P4 – Messenger** | 2027 · E7 | **Status/stories, channels** | Low value in a smart home | 🟡 Planned |
-| F22 | **P4 – Messenger** | 2027 · E6 | **Member tags & group events** | WhatsApp news Jan 2026 | 🟡 Planned |
+| F22 | **P4 – Messenger** | 2027 · E6 | **Member tags & group events** | WhatsApp news Jan 2026 | 🟠 Backend `v2.76.0-beta.2`, card open |
 | F23 | **P4 – Messenger** | 2027 · E7 | **Calls via messengers** | Only where locally feasible | 🟡 Planned |
 | G1 | **P2 – Calls** | Z2 optional | **Reachable on every HA page: basics** | Idea 12/07: doorbell switch becomes “On all HA pages” with checkboxes (doorbell/calls/landline/conference/messages), station without visiting the card, unlock ringtone on first tap. Concept [`docs/PLAN_ueberall_erreichbar.md`](docs/PLAN_ueberall_erreichbar.md) (German) | ✅ Done `v2.75.2` |
 | G2 | **P2 – Calls** | 2027 | **Reachable: one tab takes over** | navigator.locks + BroadcastChannel against double ringing in several tabs; browser notification and tab title in the background | ✅ Done `v2.76.0-beta.1` |

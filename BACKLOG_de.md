@@ -272,7 +272,7 @@ Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-F
 | D19 | **P2 – Plan** | KW53 | **Jahresrückblick & Januar-Plan** | Offenes in den Januar-Plan übernehmen | 🟡 Geplant |
 | D21 | **P1 – Test** | KW51 | **CI wieder grün** | Hassfest (after_dependencies, HTML in strings) und 7 fehlschlagende HA-Tests auf main; agent2 #114 | ✅ Erledigt `v2.74.0` |
 | Q1 | **P1 – Qualität** | KW51 | **Integration Quality Scale planen** | Stufen Bronze/Silber/Gold/Platin aus https://www.home-assistant.io/docs/quality_scale/ gegen den Code prüfen, `quality_scale.yaml`, Reihenfolge der Umsetzung; Plan durch Codex | 🟠 Bronze-Plan `v2.74.0` (agent2 #122), Gesamtplan Codex #121 (gemergt); Bronze ✅ komplett `v2.75.1`; Silber offen |
-| Q2 | **P1 – Qualität** | KW51–KW52 | **Silber-Stufe umsetzen** | 7 offene Silber-Regeln in kleinen Happen: Codex #193 Abdeckung messen, #194 Einstellungs-Doku, #195 Entitäten offline/unbekannt + `PARALLEL_UPDATES`, #196 Fehler in Aktionen, danach Abdeckungs-Pakete; agent2 #197/#198 Entladen, #199 Log bei Ausfall/Wiederkehr, #200–#202 Neuanmeldung je Adapter; Abnahme (yaml, 95-%-Schwelle in CI) durch Claude | 🟠 14.12.: #193, #195, #197–#201 gemergt; #202 Änderungswunsch (FRITZ!Box); Codex #194/#196 laufen; Abdeckungs-Pakete #211–#216 |
+| Q2 | **P1 – Qualität** | KW51–KW52 | **Silber-Stufe umsetzen** | 7 offene Silber-Regeln in kleinen Happen: Codex #193 Abdeckung messen, #194 Einstellungs-Doku, #195 Entitäten offline/unbekannt + `PARALLEL_UPDATES`, #196 Fehler in Aktionen, danach Abdeckungs-Pakete; agent2 #197/#198 Entladen, #199 Log bei Ausfall/Wiederkehr, #200–#202 Neuanmeldung je Adapter; Abnahme (yaml, 95-%-Schwelle in CI) durch Claude | 🟠 14.12.: #193–#202 gemergt (`v2.76.0-beta.2`); offen Abdeckungs-Pakete #211–#216 (Codex #213 läuft), Abnahme |
 | X1 | **P2 – Unabhängigkeit** | ab KW1 | **Xplora ohne fremde Integration** | Xplora-Grundfunktionen (Chat lesen/senden/löschen, Sprachnachrichten, Standortverlauf, Schulzeiten/Wecker, Kontakte) direkt in ChatAssistant statt über `xplora_watch`; Plan folgt | 🔵 Idee 14.12. (Jan), Plan offen |
 | R1 | **P1 – Recherche** | KW51 | **Recherche WhatsApp** | Funktionsliste aus Blog/Hilfe 2024–2026: können wir / Gateway kann / geht nicht | ✅ Erledigt `v2.63.6` → C6, [`docs/MESSENGER_FEATURES.md`](docs/MESSENGER_FEATURES.md) |
 | R2 | **P1 – Recherche** | KW51 | **Recherche WAHA-Engines** | WEBJS/NOWEB/GOWS gegen die Liste; Engine-Empfehlung | ✅ Erledigt (13.12., #150): Empfehlung GOWS als Standard, WEBJS/NOWEB als Ausweich; Begründung, Quellen und Testplan in `docs/MESSENGER_FEATURES.md`. Offen: Laufzeitnachweise im Test-HA |
@@ -302,14 +302,14 @@ Ziel: marktreif zum Zug am 11.01.2027 (seit 07.12. Release-Züge statt Feature-F
 | F12 | **P2 – Messenger** | 2027 · E3 | **Markierte Nachrichten** | Stern setzen, Liste aller markierten (lokal, wo das Netz es nicht kennt) | ✅ Erledigt `v2.74.0` |
 | F13 | **P2 – Messenger** | 2027 · E4 | **Linkvorschau** | Beim Senden/Empfangen, lokal abgerufen, abschaltbar | ✅ Erledigt `v2.75.0` |
 | F14 | **P2 – Messenger** | 2027 · E5 | **Standort** | Senden/anzeigen, HA-Zonen („bin zu Hause“) | ✅ Erledigt `v2.73.0` |
-| F15 | **P3 – Messenger** | 2027 · E5 | **Kontakt teilen** | vCard aus dem Telefonbuch | 🟡 Geplant |
-| F16 | **P3 – Messenger** | 2027 · E5 | **Umfragen** | Erstellen/abstimmen, soweit unterstützt; Discord-Apps dürfen nicht abstimmen | 🟠 Backend `v2.76.0-beta.1`, Karte offen |
-| F17 | **P3 – Messenger** | 2027 · E5 | **Sticker & GIF** | Senden, nicht nur anzeigen | 🟡 Geplant |
-| F18 | **P3 – Messenger** | 2027 · E6 | **Gruppen verwalten** | Mitglieder, Admin, Beschreibung | 🟠 Backend `v2.76.0-beta.1`, Karte offen |
-| F19 | **P3 – Messenger** | 2027 · E6 | **Mehrfachauswahl** | Mehrere Nachrichten löschen/weiterleiten/kopieren | 🟡 Geplant |
-| F20 | **P4 – Messenger** | 2027 · E7 | **Selbstlöschend / einmal ansehen** | Wo das Netz es kann | 🟡 Geplant |
+| F15 | **P3 – Messenger** | 2027 · E5 | **Kontakt teilen** | vCard aus dem Telefonbuch | 🟠 Backend+Karte `v2.76.0-beta.2` |
+| F16 | **P3 – Messenger** | 2027 · E5 | **Umfragen** | Erstellen/abstimmen, soweit unterstützt; Discord-Apps dürfen nicht abstimmen | ✅ Erledigt `v2.76.0-beta.2` |
+| F17 | **P3 – Messenger** | 2027 · E5 | **Sticker & GIF** | Senden, nicht nur anzeigen | 🟠 Backend+Karte `v2.76.0-beta.2` |
+| F18 | **P3 – Messenger** | 2027 · E6 | **Gruppen verwalten** | Mitglieder, Admin, Beschreibung | ✅ Erledigt `v2.76.0-beta.2` |
+| F19 | **P3 – Messenger** | 2027 · E6 | **Mehrfachauswahl** | Mehrere Nachrichten löschen/weiterleiten/kopieren | 🟠 Backend `v2.76.0-beta.2`, Karte offen |
+| F20 | **P4 – Messenger** | 2027 · E7 | **Selbstlöschend / einmal ansehen** | Wo das Netz es kann | 🟠 Backend `v2.76.0-beta.2`, Karte offen |
 | F21 | **P4 – Messenger** | 2027 · E7 | **Status/Stories, Kanäle** | Geringer Nutzen im Smart Home | 🟡 Geplant |
-| F22 | **P4 – Messenger** | 2027 · E6 | **Member-Tags & Gruppen-Ereignisse** | WhatsApp-Neuheit Jan. 2026 | 🟡 Geplant |
+| F22 | **P4 – Messenger** | 2027 · E6 | **Member-Tags & Gruppen-Ereignisse** | WhatsApp-Neuheit Jan. 2026 | 🟠 Backend `v2.76.0-beta.2`, Karte offen |
 | F23 | **P4 – Messenger** | 2027 · E7 | **Anrufe über Messenger** | Nur wo lokal machbar | 🟡 Geplant |
 | G1 | **P2 – Anrufe** | Z2 optional | **Auf allen HA-Seiten erreichbar: Grundlage** | Idee 07.12.: Türklingel-Schalter wird „Auf allen HA-Seiten“ mit Häkchen (Türklingel/Anrufe/Festnetz/Konferenz/Nachrichten), Station ohne Kartenbesuch, Klingelton beim ersten Tippen freischalten. Konzept [`docs/PLAN_ueberall_erreichbar.md`](docs/PLAN_ueberall_erreichbar.md) | ✅ Erledigt `v2.75.2` |
 | G2 | **P2 – Anrufe** | 2027 | **Erreichbar: ein Tab übernimmt** | navigator.locks + BroadcastChannel gegen doppeltes Klingeln in mehreren Tabs; Browser-Benachrichtigung und Tab-Titel im Hintergrund | ✅ Erledigt `v2.76.0-beta.1` |

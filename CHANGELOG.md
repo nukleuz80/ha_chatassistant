@@ -4,6 +4,26 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.76.0-beta.2] - 2026-12-14
+
+### 💬 Messenger card
+- Global search across all chats and a chat info panel with members, description and group management (add/remove members, make admin, edit description, create a group).
+- Share contacts from the phone book, create and vote in polls, send stickers and GIFs.
+
+### 🧩 More groundwork (card controls follow)
+- Delete or forward several messages at once.
+- Disappearing messages and "view once" where the network supports it.
+- Member tags and group events (join, leave, rename).
+
+### 🛡️ More reliable (Home Assistant quality tier Silver)
+- When a messenger login expires (WhatsApp/WAHA, Signal, Matrix, Discord, phone app), Home Assistant asks you to sign in again instead of failing silently.
+- Connection sensors turn "unavailable" when the service is gone; the log shows the outage once and the recovery once instead of a flood of errors.
+- Unloading and reloading the integration stops all background work cleanly.
+- Errors in ChatAssistant actions (scripts, automations) come back as clear Home Assistant messages.
+- All settings documented in the wiki.
+
+---
+
 ## [2.76.0-beta.1] - 2026-12-14
 
 ### 📞 Reachable in several tabs
