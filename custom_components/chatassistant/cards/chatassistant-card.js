@@ -20635,7 +20635,7 @@ class ChatAssistantMessenger extends HTMLElement {
   // messages again. Put it back where it was, at the end if it was there (v2.56.1)
   connectedCallback() {
     // Moving the messenger out of the card removes an open dialog from the top layer.
-    const dialog = this.shadowRoot.querySelector('.rich-attachment[open]');
+    const dialog = this.shadowRoot.querySelector('.messenger-dialog[open]');
     if (dialog && !dialog.matches(':modal')) {
       dialog.removeAttribute('open');
       dialog.showModal();
@@ -20664,6 +20664,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const only = key || '';
     if (only === this._only) return;
     this._only = only;
+    this.shadowRoot.querySelector('.group-create-dialog[open]')?.close();
     this._closeGlobalSearch();
     if (this._open && this._only && this._open.module !== this._only) this._closeChat();
     else if (this._started) this._renderList();
@@ -20689,7 +20690,7 @@ class ChatAssistantMessenger extends HTMLElement {
   destroy() {
     this._closeGlobalSearch();
     this._closeGallery();
-    this.shadowRoot.querySelector('.rich-attachment[open]')?.close();
+    this.shadowRoot.querySelector('.messenger-dialog[open]')?.close();
     if (this._unsub) {
       this._unsub.then((unsub) => unsub && unsub()).catch(() => {});
       this._unsub = null;
@@ -20902,6 +20903,13 @@ class ChatAssistantMessenger extends HTMLElement {
         else this._renderChatInfo();
       }
       this._loadChats();
+      return;
+    }
+    if (event.type === 'group_changed') {
+      const chat = this._chatInfo?.chat;
+      if (chat && chat.module === event.module && String(chat.id) === String(event.chat_id)) {
+        this._loadChatInfo();
+      }
       return;
     }
     if (event.type === 'typing' || event.type === 'presence') {
@@ -22766,9 +22774,8 @@ class ChatAssistantMessenger extends HTMLElement {
     const { chat, data } = info;
     const members = new Set((data.members || []).map(({ id }) => String(id)));
     // For these modules a direct chat ID identifies the contact. Matrix uses room IDs.
-    const contacts = ['telegram', 'whatsapp'].includes(chat.module) ? this._chats
-      .filter(({ module, kind, id }) => module === chat.module && kind === 'user'
-        && !String(id).startsWith('import_') && !members.has(String(id)))
+    const contacts = ['telegram', 'whatsapp'].includes(chat.module) ? this._directChats(chat.module)
+      .filter(({ id }) => !members.has(String(id)))
       .map(({ id, name }) => ({ label: name || String(id), detail: String(id) })) : [];
     if (contacts.length) {
       const selected = await caDialog(this.shadowRoot, {
@@ -23596,6 +23603,7 @@ class ChatAssistantMessenger extends HTMLElement {
           background: var(--secondary-background-color, transparent); color: inherit; font: inherit; }
         .icon-btn { min-width: 40px; min-height: 40px; border: none; border-radius: 50%; background: transparent; color: inherit; font-size: var(--ca-fs-lg); cursor: pointer; }
         .icon-btn:hover { background: rgba(127,127,127,.15); }
+        .new-group { min-width: 48px; min-height: 48px; }
         .status { padding: 0 12px; font-size: var(--ca-fs-xs); color: var(--ca-sub, var(--secondary-text-color)); }
         .status div { padding: 4px 0; }
         .pair { margin: 6px 0; padding: 12px; border-radius: var(--ca-r-md); background: rgba(127,127,127,.1); color: var(--primary-text-color); font-size: var(--ca-fs-sm); text-align: center; }
@@ -23876,23 +23884,23 @@ class ChatAssistantMessenger extends HTMLElement {
         .composer.recording { display: none !important; }
         .composer .attach { flex: none; min-width: 48px; min-height: 48px; }
         .composer .attach[hidden] { display: none; }
-        .rich-attachment { box-sizing: border-box; width: min(420px, calc(100% - 24px)); max-height: 90dvh;
+        .messenger-dialog { box-sizing: border-box; width: min(420px, calc(100% - 24px)); max-height: 90dvh;
           padding: 0; border: 1px solid var(--divider-color); border-radius: var(--ca-r-lg);
           background: var(--card-background-color); color: var(--primary-text-color); }
-        .rich-attachment::backdrop { background: rgba(0, 0, 0, .5); }
-        .rich-attachment .ca-dialog { box-sizing: border-box; width: 100%; box-shadow: none; }
+        .messenger-dialog::backdrop { background: rgba(0, 0, 0, .5); }
+        .messenger-dialog .ca-dialog { box-sizing: border-box; width: 100%; box-shadow: none; }
         .rich-attachment :is(fieldset, .contact-manual, .poll-fields) { display: grid; gap: 10px; }
-        .rich-attachment fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
-        .rich-attachment label { display: grid; gap: 4px; min-width: 0; }
+        .messenger-dialog fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+        .messenger-dialog label { display: grid; gap: 4px; min-width: 0; }
         .rich-attachment .poll-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; align-items: end; }
         .rich-attachment .poll-field:has(button[hidden]) { grid-template-columns: minmax(0, 1fr); }
         .rich-attachment .poll-field button { min-width: 48px; }
-        .rich-attachment :is(input, select, button, .rich-check),
-        .rich-attachment .ca-dialog-actions button { min-height: 48px; }
-        .rich-attachment .ca-dialog :is(.ca-btn-text, .ca-btn-filled) {
+        .messenger-dialog :is(input, select, textarea, button, .rich-check),
+        .messenger-dialog .ca-dialog-actions button { min-height: 48px; }
+        .messenger-dialog .ca-dialog :is(.ca-btn-text, .ca-btn-filled) {
           border: 1px solid var(--divider-color); border-radius: var(--ca-r-md); padding: 0 12px; }
-        .rich-attachment .ca-dialog .ca-btn-filled { border-color: transparent; }
-        .rich-attachment button:disabled { opacity: .6; }
+        .messenger-dialog .ca-dialog .ca-btn-filled { border-color: transparent; }
+        .messenger-dialog button:disabled { opacity: .6; }
         .rich-attachment input[type="file"] { padding-block: 0; }
         .rich-attachment ::file-selector-button { min-height: 48px; font: inherit; }
         .rich-attachment .add-poll-option { justify-self: start; }
@@ -23900,6 +23908,21 @@ class ChatAssistantMessenger extends HTMLElement {
         .rich-attachment .rich-check input { width: 20px; min-height: auto; accent-color: var(--primary-color); }
         .rich-attachment .rich-attachment-error { color: var(--error-color); overflow-wrap: anywhere; }
         .rich-attachment .rich-attachment-error:empty, .rich-attachment [hidden] { display: none; }
+        .group-create-dialog .group-create-fields { display: grid; gap: 12px; }
+        .group-create-dialog legend { padding: 0; margin-bottom: 4px; }
+        .group-create-dialog .group-create-contacts { max-height: min(24dvh, 240px); overflow: auto;
+          border: 1px solid var(--divider-color); border-radius: var(--ca-r-sm); }
+        .group-create-dialog .group-create-contacts:empty, .group-create-dialog p:empty { display: none; }
+        .group-create-dialog .group-create-contact { display: flex; align-items: center; gap: 10px;
+          min-height: 48px; padding: 0 10px; overflow-wrap: anywhere; cursor: pointer; }
+        .group-create-dialog .group-create-contact + .group-create-contact { border-top: 1px solid var(--divider-color); }
+        .group-create-dialog .group-create-contact input { width: 20px; min-height: auto; margin: 0; flex: none;
+          accent-color: var(--primary-color); }
+        .group-create-dialog .group-create-contact input:focus { box-shadow: none; }
+        .group-create-dialog .group-create-contact:has(input:focus-visible) {
+          outline: 2px solid var(--primary-color); outline-offset: -2px; }
+        .group-create-dialog .ca-dialog .ca-dialog-actions button { min-height: 48px; }
+        .group-create-dialog .group-create-error { color: var(--error-color); }
         .to-latest { position: absolute; right: 14px; bottom: 76px; z-index: 2; padding: 8px 14px; border: none; border-radius: var(--ca-r-lg); cursor: pointer;
           background: var(--card-background-color, #2a2a2a); color: var(--primary-text-color); box-shadow: 0 2px 6px rgba(0,0,0,.3); font: inherit; font-size: var(--ca-fs-sm); }
         .to-latest.new::after { content: ' •'; color: var(--ca-primary-text, var(--primary-color)); font-weight: 700; }
@@ -24007,6 +24030,7 @@ class ChatAssistantMessenger extends HTMLElement {
             <div class="list-head">
               <input class="search chat-filter-input" type="search" placeholder="${caT('Chats durchsuchen')}" aria-label="${caT('Chats durchsuchen')}">
               <button class="icon-btn new-chat" title="${caT('Neuer Chat')}" aria-label="${caT('Neuer Chat')}" hidden><ha-icon icon="mdi:message-plus-outline"></ha-icon></button>
+              <button type="button" class="icon-btn new-group" title="${caT('Neue Gruppe')}" aria-label="${caT('Neue Gruppe')}" hidden><ha-icon icon="mdi:account-multiple-plus-outline" aria-hidden="true"></ha-icon></button>
               <button class="icon-btn read-unread" title="${caT('Ungelesene vorlesen')}" aria-label="${caT('Ungelesene vorlesen')}" hidden><ha-icon icon="mdi:account-voice"></ha-icon></button>
               <button class="icon-btn archive-btn" title="${caT('Nachrichtenarchiv &amp; WhatsApp-Import')}" aria-label="${caT('Nachrichtenarchiv')}"><ha-icon icon="mdi:database-search-outline"></ha-icon></button>
               <button class="icon-btn refresh" title="${caT('Neu laden')}" aria-label="${caT('Neu laden')}"><ha-icon icon="mdi:refresh"></ha-icon></button>
@@ -24042,7 +24066,7 @@ class ChatAssistantMessenger extends HTMLElement {
           <div class="sched-pop" hidden role="dialog" aria-label="${caT('Später senden')}"></div>
           <div class="mention-pop" hidden role="listbox" aria-label="${caT('Person erwähnen')}"></div>
           <div class="attach-pop" id="attachment-menu" hidden role="menu" aria-label="${caT('Anhang oder Standort senden')}"></div>
-          <dialog class="rich-attachment"></dialog>
+          <dialog class="messenger-dialog rich-attachment"></dialog>
           <div class="emoji-pop" hidden role="dialog" aria-label="${caT('Emoji auswählen')}"></div>
           <div class="rec-bar" hidden>
             <button type="button" class="icon-btn" data-act="rec-cancel" aria-label="${caT('Aufnahme verwerfen')}"><ha-icon icon="mdi:delete-outline"></ha-icon></button>
@@ -24121,6 +24145,7 @@ class ChatAssistantMessenger extends HTMLElement {
           </div>
         </div>
       </div>
+      <dialog class="messenger-dialog group-create-dialog" aria-labelledby="group-create-title"></dialog>
     `;
     const root = this.shadowRoot;
     root.querySelector('.chat-filter-input').addEventListener('input', (ev) => {
@@ -24149,6 +24174,7 @@ class ChatAssistantMessenger extends HTMLElement {
     });
     root.querySelector('.refresh').addEventListener('click', () => this._reload());
     root.querySelector('.new-chat').addEventListener('click', () => this._newChat());
+    root.querySelector('.new-group').addEventListener('click', () => this._newGroup());
     root.querySelector('.read-unread').addEventListener('click', () => {
       if (this._readTargets().length) this._toggleReadPop();
       else this._readUnread(this._unreadToRead());
@@ -24529,9 +24555,145 @@ class ChatAssistantMessenger extends HTMLElement {
     }
   }
 
+  _groupCreateModules() {
+    return this._hass?.user?.is_admin === true ? this._shownModules().filter((module) =>
+      module.status === 'connected' && module.capabilities?.includes('group_create')) : [];
+  }
+
+  _directChats(module) {
+    return this._chats.filter((chat) => chat.module === module && chat.kind === 'user'
+      && !String(chat.id).startsWith('import_'));
+  }
+
+  async _groupContacts(module) {
+    const chats = this._directChats(module);
+    if (module !== 'matrix') return chats;
+    // Matrix invitations use participant IDs, while the chat list contains room IDs.
+    const rooms = await Promise.allSettled(chats.map(({ id }) => this._hass.callWS({
+      type: 'chatassistant/messenger/participants', module, chat_id: String(id),
+    })));
+    if (rooms.length && rooms.every(({ status }) => status === 'rejected')) throw rooms[0].reason;
+    return rooms.flatMap(({ value }) => value?.participants || []);
+  }
+
+  _newGroup() {
+    const modules = this._groupCreateModules();
+    const dialog = this.shadowRoot.querySelector('.group-create-dialog');
+    if (!modules.length || dialog.open || this._groupCreatePending) return;
+    dialog.innerHTML = `
+      <form class="ca-dialog">
+        <h3 id="group-create-title">${caT('Neue Gruppe')}</h3>
+        <fieldset class="group-create-fields">
+          ${modules.length > 1 ? `<label>${caT('Messenger')}
+            <select name="module">${modules.map(({ key, name }) =>
+              `<option value="${caEscape(key)}">${caEscape(name || key)}</option>`).join('')}</select>
+          </label>` : `<input type="hidden" name="module" value="${caEscape(modules[0].key)}">`}
+          <label>${caT('Name')}<input name="name" maxlength="120" required autofocus></label>
+          <label>${caT('Beschreibung (optional)')}<textarea name="description" rows="2" maxlength="1000"></textarea></label>
+          <fieldset>
+            <legend>${caT('Mitglieder')}</legend>
+            <p class="group-create-status" role="status"></p>
+            <div class="group-create-contacts"></div>
+          </fieldset>
+        </fieldset>
+        <p class="group-create-error" role="alert"></p>
+        <div class="ca-dialog-actions">
+          <button type="button" class="ca-btn-text" data-cancel>${caT('Abbrechen')}</button>
+          <button type="submit" class="ca-btn-filled" disabled>${caT('Gruppe anlegen')}</button>
+        </div>
+      </form>`;
+    const form = dialog.querySelector('form');
+    const module = form.elements.module;
+    const contacts = form.querySelector('.group-create-contacts');
+    const status = form.querySelector('.group-create-status');
+    const error = form.querySelector('.group-create-error');
+    const submit = form.querySelector('[type="submit"]');
+    const cancel = form.querySelector('[data-cancel]');
+    const updateSubmit = () => {
+      const count = contacts.querySelectorAll('input:checked').length;
+      error.textContent = count > 50 ? caT('Wähle höchstens 50 Mitglieder aus.') : '';
+      submit.disabled = !form.elements.name.value.trim() || count < 1 || count > 50;
+    };
+    let contactRequest;
+    const loadContacts = async () => {
+      const key = module.value;
+      const request = this._groupContacts(key);
+      contactRequest = request;
+      const isCurrent = () => dialog.open && form.isConnected && contactRequest === request;
+      contacts.replaceChildren();
+      status.textContent = caT('Wird geladen …');
+      updateSubmit();
+      try {
+        const people = await request;
+        if (!isCurrent()) return;
+        const unique = new Map(people.filter(({ id }) => id != null && String(id).trim() && String(id).trim().length <= 200)
+          .map(({ id, name }) => [String(id), name || String(id)]));
+        contacts.innerHTML = [...unique].map(([id, name]) =>
+          `<label class="group-create-contact"><input type="checkbox" name="member" value="${caEscape(id)}">
+            <span>${caEscape(name)}</span></label>`).join('');
+        status.textContent = unique.size ? '' : caT('Keine Kontakte verfügbar.');
+      } catch {
+        if (isCurrent()) status.textContent = caT('Kontakte konnten nicht geladen werden.');
+      }
+    };
+    form.oninput = updateSubmit;
+    module.onchange = loadContacts;
+    cancel.onclick = () => dialog.close();
+    dialog.oncancel = (ev) => { if (this._groupCreatePending) ev.preventDefault(); };
+    dialog.onclose = () => { if (!dialog.open) dialog.replaceChildren(); };
+    form.onsubmit = async (ev) => {
+      ev.preventDefault();
+      updateSubmit();
+      if (this._groupCreatePending || submit.disabled) return;
+      if (!this._groupCreateModules().some(({ key }) => key === module.value)) {
+        error.textContent = caT('Gruppen können in diesem Messenger gerade nicht angelegt werden.');
+        return;
+      }
+      const values = new FormData(form);
+      const key = module.value;
+      const name = values.get('name').trim();
+      const description = values.get('description').trim();
+      const fields = form.querySelector('.group-create-fields');
+      fields.disabled = submit.disabled = cancel.disabled = this._groupCreatePending = true;
+      status.textContent = caT('Gruppe wird angelegt …');
+      let result;
+      let failure;
+      try {
+        result = await this._hass.callWS({
+          type: 'chatassistant/messenger/group_create', module: key, name,
+          member_ids: values.getAll('member'), ...(description ? { description } : {}),
+        });
+      } catch (err) {
+        failure = err?.code === 'timeout' ? caT('Der Messenger hat nicht geantwortet.')
+          : caT('Die Gruppe konnte nicht angelegt werden.');
+      } finally {
+        fields.disabled = cancel.disabled = this._groupCreatePending = false;
+        status.textContent = '';
+        updateSubmit();
+      }
+      if (failure) error.textContent = failure;
+      if (!result || !this._started) return;
+      const active = dialog.open && form.isConnected;
+      if (active) dialog.close();
+      if (!result.chat_id) {
+        if (active) this._toast(caT('Der Messenger hat keine Chat-ID zurückgegeben.'));
+        return;
+      }
+      const id = String(result.chat_id);
+      if (!this._findChat(key, id)) {
+        this._chats.unshift({ module: key, id, name: result.name || name, kind: 'group', unread: 0 });
+      }
+      if (active) await this._openChat(key, id);
+      else this._renderList();
+    };
+    dialog.showModal();
+    loadContacts();
+  }
+
   _renderList() {
     const root = this.shadowRoot;
     root.querySelector('.new-chat').hidden = !this._shownModules().some((m) => m.new_chat && m.status === 'connected');
+    root.querySelector('.new-group').hidden = !this._groupCreateModules().length;
     this._syncQr();
     root.querySelector('.status').innerHTML = this._statusHtml();
     const list = root.querySelector('.chat-list');
@@ -27295,6 +27457,17 @@ function caEnTexts() {
     'Die Chat-Info konnte nicht geladen werden.': 'Chat info could not be loaded.',
     'Die Gruppe konnte nicht geändert werden.': 'The group could not be updated.',
     'Die Gruppe konnte nicht geändert werden. {0}': 'The group could not be updated. {0}',
+    'Neue Gruppe': 'New group',
+    'Messenger': 'Messenger',
+    'Gruppe anlegen': 'Create group',
+    'Beschreibung (optional)': 'Description (optional)',
+    'Keine Kontakte verfügbar.': 'No contacts available.',
+    'Kontakte konnten nicht geladen werden.': 'Contacts could not be loaded.',
+    'Wähle höchstens 50 Mitglieder aus.': 'Select up to 50 members.',
+    'Gruppen können in diesem Messenger gerade nicht angelegt werden.': 'Group creation is currently unavailable in this messenger.',
+    'Gruppe wird angelegt …': 'Creating group …',
+    'Die Gruppe konnte nicht angelegt werden.': 'The group could not be created.',
+    'Der Messenger hat keine Chat-ID zurückgegeben.': 'The messenger did not return a chat ID.',
     'Der Messenger hat nicht geantwortet.': 'The messenger did not respond.',
     'Direktchat': 'Direct chat',
     'Mitglieder': 'Members',

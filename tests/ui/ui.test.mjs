@@ -138,6 +138,8 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false, tr
     'messenger-suche-info': '&messengers&search_info',
     'messenger-suche-info-en': '&messengers&search_info&en',
     'messenger-gruppen': '&messengers&search_info&group_contacts',
+    'messenger-gruppe-anlegen': '&messengers&search_info&group_contacts&group_create',
+    'messenger-gruppe-anlegen-en': '&messengers&search_info&group_contacts&group_create&en',
     'messenger-anhaenge': '&messengers&rich_attachments',
     'messenger-anhaenge-festnetz': '&messengers&rich_attachments&phone',
     'messenger-anhaenge-en': '&messengers&rich_attachments&en',
@@ -461,6 +463,13 @@ const scenarios = [
     await page.click(inMessenger('.info-toggle'));
     await page.waitForSelector(inMessenger('.g-info [data-g="group-name"]'), { visible: true });
     await shot('messenger-chat-info');
+  }],
+  ['messenger-gruppe-anlegen', async (page, shot) => {
+    const dialog = await openNewGroup(page, 'telegram');
+    await page.locator(`${dialog} input[name="name"]`).fill('Ausflugsgruppe');
+    await page.locator(`${dialog} textarea`).fill('Termine und Ideen für gemeinsame Ausflüge.');
+    await page.click(`${dialog} .group-create-contact:has([value="demo-contact"])`);
+    await shot('messenger-gruppe-anlegen');
   }],
   ['messenger-anhaenge', async (page, shot) => {
     await page.locator(inCard('#tabChat_telegram')).click();
@@ -967,6 +976,96 @@ async function openMessengerChat(t, module, theme = 'light', viewport = viewport
   return page;
 }
 
+async function openNewGroup(page, module) {
+  await page.locator(inCard(`#tabChat_${module}`)).click();
+  await page.waitForSelector(inMessenger(`.chat[data-module="${module}"]`), { visible: true });
+  await page.locator(inMessenger('.new-group')).click();
+  const dialog = inMessenger('.group-create-dialog[open]');
+  await page.waitForSelector(`${dialog} .group-create-contact`, { visible: true });
+  return dialog;
+}
+
+test('Messenger legt eine Gruppe mit ausgewählten Kontakten an und öffnet sie', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'dark', viewports.mobile, 'messenger-gruppe-anlegen');
+  await page.locator(inCard('#tabChat_discord')).click();
+  await page.waitForSelector(inMessenger('.chat[data-module="discord"]'), { visible: true });
+  await page.waitForSelector(inMessenger('.new-group'), { hidden: true });
+
+  const dialog = await openNewGroup(page, 'telegram');
+  const name = `${dialog} input[name="name"]`;
+  const description = `${dialog} textarea`;
+  const submit = `${dialog} [type="submit"]`;
+  const contacts = `${dialog} .group-create-contact`;
+  assert.equal(await page.$eval(name, (el) => el.getRootNode().activeElement === el), true);
+  assert.deepEqual(await page.$$eval(`${contacts} span`, (rows) => rows.map((row) => row.textContent)),
+    ['Kontakt <Muster>', 'Demo-Mitglied']);
+  assert.ok(await page.$eval(dialog, (el) => [...el.querySelectorAll(
+    'input:not([type="hidden"]):not([type="checkbox"]), textarea, button, .group-create-contact',
+  )].every((control) => control.getBoundingClientRect().height >= 48)));
+  assert.ok(await page.$eval(inMessenger('.new-group'), (el) =>
+    el.getBoundingClientRect().height >= 48 && el.getBoundingClientRect().width >= 48));
+  assert.ok(await page.$eval(dialog, (el) =>
+    el.getBoundingClientRect().width <= innerWidth && el.scrollWidth <= el.clientWidth));
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(dialog, { hidden: true });
+  assert.equal(await page.$eval(inMessenger('.new-group'), (el) => el.getRootNode().activeElement === el), true);
+  assert.deepEqual(await page.evaluate(() => window.uiMock.groupCommands), []);
+
+  await openNewGroup(page, 'telegram');
+  await page.locator(name).fill('  Werkstatt <Gruppe>  ');
+  assert.equal(await page.$eval(submit, (el) => el.disabled), true);
+  await page.locator(description).fill('  Material <Liste>  ');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Space');
+  await page.click(`${contacts}:has([value="demo-member"])`);
+  assert.deepEqual(await page.$$eval(`${contacts} :checked`, (inputs) => inputs.map(({ value }) => value)),
+    ['demo-contact', 'demo-member']);
+  await page.evaluate(() => window.uiMock.rejectGroupCreateOnce());
+  await page.click(submit);
+  const error = await page.waitForSelector(`${dialog} [role="alert"]:not(:empty)`, { visible: true });
+  assert.equal(await error.evaluate((el) => el.textContent), 'Die Gruppe konnte nicht angelegt werden.');
+  assert.equal(await page.$eval(name, (el) => el.value), '  Werkstatt <Gruppe>  ');
+  await page.$eval(`${dialog} form`, (form) => {
+    form.requestSubmit();
+    form.requestSubmit();
+  });
+  await page.waitForSelector(dialog, { hidden: true });
+  await page.waitForSelector(inMessenger('.chat-head .info-toggle'), { visible: true });
+  assert.match(await page.$eval(inMessenger('.chat-head'), (el) => el.textContent), /Werkstatt <Gruppe>/);
+  const command = {
+    type: 'chatassistant/messenger/group_create', module: 'telegram', name: 'Werkstatt <Gruppe>',
+    member_ids: ['demo-contact', 'demo-member'], description: 'Material <Liste>',
+  };
+  assert.deepEqual(await page.evaluate(() => window.uiMock.groupCommands), [command, command]);
+  await page.click(inMessenger('.chat-head .back'));
+  await page.waitForSelector(inMessenger('.chat[data-module="telegram"][data-id="demo-group"]'), { visible: true });
+  await page.evaluate(() => window.uiMock.emitActivity({
+    type: 'status', key: 'telegram', name: 'Telegram', status: 'error',
+  }));
+  await page.waitForSelector(inMessenger('.new-group'), { hidden: true });
+});
+
+test('Matrix-Gruppendialog verwendet die Nutzer-ID des Kontakts und englische Texte', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.desktop, 'messenger-gruppe-anlegen-en');
+  const dialog = await openNewGroup(page, 'matrix');
+  assert.equal(await page.$eval(dialog, (el) => el.querySelector('h3').textContent), 'New group');
+  assert.equal(await page.$eval(`${dialog} textarea`, (el) => el.labels[0].textContent), 'Description (optional)');
+  await page.locator(`${dialog} input[name="name"]`).fill('Matrix group');
+  await page.click(`${dialog} .group-create-contact`);
+  await page.click(`${dialog} [type="submit"]`);
+  await page.waitForSelector(inMessenger('.chat.active[data-id="!demo-group:example.test"]'), { visible: true });
+  assert.deepEqual(await page.evaluate(() => window.uiMock.groupCommands), [{
+    type: 'chatassistant/messenger/group_create', module: 'matrix', name: 'Matrix group',
+    member_ids: ['@demo-contact:example.test'],
+  }]);
+});
+
 test('Messenger teilt manuelle Kontakte und Telefonbucheinträge, zeigt Nummern und wählt über Festnetz', async (t) => {
   const page = await openMessengerChat(t, 'telegram', 'dark', viewports.mobile, 'messenger-anhaenge-festnetz');
   const incoming = inMessenger('.msg[data-id="contact"]');
@@ -1384,6 +1483,30 @@ test('Gruppen-Info lädt Namen, Mitglieder und Rechte bei Messenger-Events nach'
     .querySelector('chatassistant-messenger').shadowRoot.querySelector('.g-members').textContent
     .includes('Mitglied nach Statuswechsel'), {}, card);
   assert.equal(await page.$(inMessenger('[data-g="member-add"]')), null);
+});
+
+test('Chat-Info reagiert nur auf group_changed für den geöffneten Chat und Messenger', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, 'messenger-suche-info');
+  await page.click(inMessenger('.info-toggle'));
+  await page.waitForSelector(inMessenger('[data-g="group-name"]'), { visible: true });
+  const description = inMessenger('.g-description');
+  const refreshes = () => page.evaluate(() => window.uiMock.wsCommands.filter((type) =>
+    type === 'chatassistant/messenger/chat_info').length);
+  assert.equal(await refreshes(), 1);
+  await page.evaluate(() => {
+    window.uiMock.updateGroupInfo({ description: 'Neues Thema <Demo>' });
+    window.uiMock.emitActivity({ type: 'group_changed', chat_id: 'anderer-chat' });
+    window.uiMock.emitActivity({ type: 'group_changed', module: 'matrix' });
+  });
+  assert.equal(await refreshes(), 1);
+  assert.equal(await page.$eval(description, (el) => el.textContent), 'Termine und Material für die Werkstatt.');
+  await page.evaluate(() => window.uiMock.emitActivity({ type: 'group_changed' }));
+  await page.waitForSelector(inMessenger('.g-description ::-p-text(Neues Thema <Demo>)'), { visible: true });
+  assert.equal(await page.$eval(description, (el) => el.textContent), 'Neues Thema <Demo>');
+  assert.equal(await refreshes(), 2);
+  await page.click(inMessenger('[data-g="close"]'));
+  await page.evaluate(() => window.uiMock.emitActivity({ type: 'group_changed' }));
+  assert.equal(await refreshes(), 2);
 });
 
 for (const module of ['discord', 'text_only']) {
