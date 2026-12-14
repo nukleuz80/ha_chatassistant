@@ -92,6 +92,7 @@ NOW = 1764680000
                 "contact_send",
                 "delete_for_all",
                 "edit",
+                "group_create",
                 "location",
                 "media_send",
                 "mentions",
@@ -115,6 +116,7 @@ NOW = 1764680000
                 "delete_for_all",
                 "edit",
                 "forward",
+                "group_create",
                 "location",
                 "media_send",
                 "mentions",
@@ -133,6 +135,7 @@ NOW = 1764680000
                 "delete_for_all",
                 "edit",
                 "forward",
+                "group_create",
                 "location",
                 "media_send",
                 "mentions",
@@ -2154,8 +2157,8 @@ async def test_whatsapp_and_signal(
             "typing", "voice_send",
         ]
         whatsapp_capabilities = sorted([
-            *expected_capabilities, "delete_for_all", "edit", "forward", "location",
-            "presence", "sticker_send",
+            *expected_capabilities, "delete_for_all", "edit", "forward", "group_create",
+            "location", "presence", "sticker_send",
         ])
         assert modules["whatsapp"]["capabilities"] == whatsapp_capabilities
         assert modules["signal"]["capabilities"] == expected_capabilities
