@@ -16,6 +16,7 @@ from custom_components.chatassistant.config_flow_steps import (
     TranscriptionOptionsMixin,
 )
 from custom_components.chatassistant.const import DOMAIN
+from custom_components.chatassistant.weekly_review import CONF_WEEKLY_REVIEW_ENABLED
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 
@@ -62,7 +63,12 @@ async def test_all_options_steps_reachable_and_save(hass: HomeAssistant) -> None
         ("read_aloud", {c.CONF_READ_SENDER: False}, c.CONF_READ_SENDER, False),
         ("push", {c.CONF_PUSH_TARGETS: []}, c.CONF_PUSH_TARGETS, []),
         ("ai", {c.CONF_AI_SUMMARY_ENABLED: False}, c.CONF_AI_SUMMARY_ENABLED, False),
-        ("weekly_review", {c.CONF_WEEKLY_REVIEW_ENABLED: False}, c.CONF_WEEKLY_REVIEW_ENABLED, False),
+        (
+            "weekly_review",
+            {CONF_WEEKLY_REVIEW_ENABLED: False},
+            CONF_WEEKLY_REVIEW_ENABLED,
+            False,
+        ),
         ("statistics", {c.CONF_CALL_LOG_ENABLED: False}, c.CONF_CALL_LOG_ENABLED, False),
     ]
     for step_id, payload, check_key, expected in simple_steps:
