@@ -214,6 +214,7 @@ class MessageArchive:
                 poll_json TEXT,
                 contact_json TEXT,
                 animation_kind TEXT,
+                group_event_json TEXT,
                 UNIQUE(module, chat_id, msg_id)
             )
             """
@@ -231,6 +232,8 @@ class MessageArchive:
             conn.execute("ALTER TABLE messages ADD COLUMN contact_json TEXT")
         if "animation_kind" not in columns:
             conn.execute("ALTER TABLE messages ADD COLUMN animation_kind TEXT")
+        if "group_event_json" not in columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN group_event_json TEXT")
         conn.execute(
             """CREATE TABLE IF NOT EXISTS message_deletions (
                 module TEXT NOT NULL, chat_id TEXT NOT NULL, msg_id TEXT NOT NULL,
@@ -288,6 +291,14 @@ class MessageArchive:
                 item["kind"] = row["animation_kind"]
             elif row["media"] == "sticker":
                 item["kind"] = "sticker"
+            raw_ge = row["group_event_json"] if "group_event_json" in row.keys() else None  # noqa: SIM118
+            if isinstance(raw_ge, str) and raw_ge:
+                try:
+                    ge = json.loads(raw_ge)
+                    if isinstance(ge, dict):
+                        item["group_event"] = ge
+                except ValueError:
+                    _LOGGER.debug("Invalid archived group_event metadata")
         return item
 
     def _record_sync(self, messages: list[dict[str, Any]], chat_name: str = "") -> int:
@@ -338,13 +349,19 @@ class MessageArchive:
             )
             kind = m.get("kind")
             animation = kind if kind in ("sticker", "gif") else None
+            group_event = m.get("group_event")
+            group_event_json = (
+                json.dumps(group_event, ensure_ascii=False)
+                if not deleted and isinstance(group_event, dict)
+                else None
+            )
             cur = conn.execute(
                 """
                 INSERT OR IGNORE INTO messages
                 (module, chat_id, chat_name, msg_id, ts, out, sender, text,
                  media, file_name, sort_key, edited_at, edit_updated_at, deleted,
-                 poll_json, contact_json, animation_kind)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 poll_json, contact_json, animation_kind, group_event_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     mod,
@@ -364,6 +381,7 @@ class MessageArchive:
                     poll_json,
                     contact_json,
                     animation,
+                    group_event_json,
                 ),
             )
             inserted += cur.rowcount
@@ -580,6 +598,33 @@ class MessageArchive:
             return None
         return await self._hass.async_add_executor_job(
             self._get_poll_sync, module, chat_id, message_id
+        )
+
+    def _get_messages_by_ids_sync(
+        self, module: str, chat_id: str, message_ids: list[str]
+    ) -> list[dict[str, Any]]:
+        if not self._path.exists() or not message_ids:
+            return []
+        placeholders = ",".join("?" for _ in message_ids)
+        with self._lock, self._connect() as conn:
+            rows = conn.execute(
+                f"""
+                SELECT * FROM messages
+                WHERE module = ? AND chat_id = ? AND msg_id IN ({placeholders}) AND deleted = 0
+                """,
+                (module, str(chat_id), *(str(mid) for mid in message_ids)),
+            ).fetchall()
+        by_id = {str(r["msg_id"]): self._row_to_msg(r) for r in rows}
+        return [by_id[str(mid)] for mid in message_ids if str(mid) in by_id]
+
+    async def async_get_messages_by_ids(
+        self, module: str, chat_id: str, message_ids: list[str]
+    ) -> list[dict[str, Any]]:
+        """Return archived messages for the requested IDs in order."""
+        if not self._enabled or not message_ids:
+            return []
+        return await self._hass.async_add_executor_job(
+            self._get_messages_by_ids_sync, module, chat_id, message_ids
         )
 
     async def async_record(self, message: dict[str, Any], chat_name: str = "") -> int:

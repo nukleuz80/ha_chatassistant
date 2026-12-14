@@ -859,6 +859,9 @@
     "messenger_contact_unsupported": {
       "message": "Kontakte können in diesem Chat oder Messenger nicht geteilt werden."
     },
+    "messenger_many_limit_exceeded": {
+      "message": "Bitte zwischen 1 und 50 Nachrichten für die Sammelaktion auswählen."
+    },
     "messenger_contact_not_found": {
       "message": "Dieser Telefonbucheintrag ist nicht verfügbar."
     },

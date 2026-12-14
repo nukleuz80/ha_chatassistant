@@ -859,6 +859,9 @@
     "messenger_contact_unsupported": {
       "message": "Sharing contacts is unavailable for this chat or messenger."
     },
+    "messenger_many_limit_exceeded": {
+      "message": "Select between 1 and 50 messages for a batch action."
+    },
     "messenger_contact_not_found": {
       "message": "This phone book entry is unavailable."
     },
