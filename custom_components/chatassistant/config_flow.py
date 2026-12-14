@@ -30,6 +30,10 @@ from .const import (
     CONF_MY_EXTRA_URLS,
     CONF_MY_NABU_URL,
     CONF_NOTIFY_SERVICE,
+    CONF_PHONE_AMI_PORT,
+    CONF_PHONE_HOST,
+    CONF_PHONE_SECRET,
+    CONF_PHONE_WS_PORT,
     CONF_REMOTE_ENABLED,
     CONF_REMOTE_NAME,
     CONF_REMOTE_PROVIDER,
@@ -40,8 +44,10 @@ from .const import (
     CONF_SIDEBAR_PANEL,
     CONF_SIGNAL_ENABLED,
     CONF_SIGNAL_NOTIFY_SERVICE,
+    CONF_SIGNAL_NUMBER,
     CONF_SIGNAL_RECIPIENT,
     CONF_SIGNAL_SEND_SNAPSHOT,
+    CONF_SIGNAL_URL,
     CONF_TELEGRAM_CHAT_ID,
     CONF_TELEGRAM_ENABLED,
     CONF_TELEGRAM_SEND_SNAPSHOT,
@@ -52,11 +58,17 @@ from .const import (
     CONF_TURN_SECRET,
     CONF_TURN_SERVER,
     CONF_TURN_USERNAME,
+    CONF_WAHA_API_KEY,
+    CONF_WAHA_URL,
     CONF_WHATSAPP_ENABLED,
     CONF_WHATSAPP_NOTIFY_SERVICE,
     CONF_WHATSAPP_RECIPIENT,
     CONF_WHATSAPP_SEND_SNAPSHOT,
+    DEFAULT_PHONE_AMI_PORT,
+    DEFAULT_PHONE_HOST,
+    DEFAULT_PHONE_WS_PORT,
     DEFAULT_REMOTE_NAME,
+    DEFAULT_WAHA_URL,
     DOMAIN,
     REMOTE_PROVIDER_CLOUDFLARE,
     REMOTE_PROVIDER_CUSTOM,
@@ -219,7 +231,167 @@ class ChatAssistantConfigFlow(
             return await self.async_step_reauth_matrix(user_input)
         if self._reauth_module == "discord":
             return await self.async_step_reauth_discord(user_input)
+        if self._reauth_module == "whatsapp":
+            return await self.async_step_reauth_whatsapp(user_input)
+        if self._reauth_module == "signal":
+            return await self.async_step_reauth_signal(user_input)
+        if self._reauth_module == "phone":
+            return await self.async_step_reauth_phone(user_input)
         return self.async_abort(reason="reauth_unsupported")
+
+    async def async_step_reauth_whatsapp(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Reauthenticate WAHA with gateway URL and API key."""
+        errors: dict[str, str] = {}
+        entry = self._get_reauth_entry()
+        current = {**entry.data, **entry.options}
+        if user_input is not None:
+            url = (
+                str(user_input.get(CONF_WAHA_URL) or DEFAULT_WAHA_URL)
+                .strip()
+                .rstrip("/")
+            )
+            key = str(user_input.get(CONF_WAHA_API_KEY) or "").strip()
+            if not url.startswith(("http://", "https://")):
+                errors[CONF_WAHA_URL] = "waha_invalid_url"
+            else:
+                try:
+                    await async_test_connection(self.hass, url, key)
+                except MessengerError as err:
+                    errors["base"] = (
+                        "waha_invalid_key"
+                        if "API key" in str(err)
+                        else "waha_cannot_connect"
+                    )
+                else:
+                    return self.async_update_reload_and_abort(
+                        entry,
+                        options={
+                            **entry.options,
+                            CONF_WAHA_URL: url,
+                            CONF_WAHA_API_KEY: key,
+                        },
+                        reason="reauth_successful",
+                    )
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_WAHA_URL,
+                    default=str(current.get(CONF_WAHA_URL, DEFAULT_WAHA_URL)),
+                ): str,
+                vol.Optional(
+                    CONF_WAHA_API_KEY,
+                    default=str(current.get(CONF_WAHA_API_KEY, "")),
+                ): _PASSWORD_SELECTOR,
+            }
+        )
+        return self.async_show_form(
+            step_id="reauth_whatsapp", data_schema=schema, errors=errors
+        )
+
+    async def async_step_reauth_signal(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Reauthenticate Signal by verifying gateway URL and registered number."""
+        errors: dict[str, str] = {}
+        entry = self._get_reauth_entry()
+        current = {**entry.data, **entry.options}
+        if user_input is not None:
+            url = str(user_input.get(CONF_SIGNAL_URL) or "").strip().rstrip("/")
+            number = str(user_input.get(CONF_SIGNAL_NUMBER) or "").replace(" ", "")
+            if not url.startswith(("http://", "https://")):
+                errors[CONF_SIGNAL_URL] = "waha_invalid_url"
+            else:
+                try:
+                    accounts = await async_test_signal(self.hass, url)
+                except MessengerError as err:
+                    errors["base"] = (
+                        "signal_wrong_mode"
+                        if str(err) == "wrong_mode"
+                        else "signal_cannot_connect"
+                    )
+                else:
+                    if not number or number not in accounts:
+                        errors[CONF_SIGNAL_NUMBER] = "signal_not_registered"
+                    else:
+                        return self.async_update_reload_and_abort(
+                            entry,
+                            options={
+                                **entry.options,
+                                CONF_SIGNAL_URL: url,
+                                CONF_SIGNAL_NUMBER: number,
+                            },
+                            reason="reauth_successful",
+                        )
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_SIGNAL_URL, default=str(current.get(CONF_SIGNAL_URL, ""))
+                ): str,
+                vol.Required(
+                    CONF_SIGNAL_NUMBER,
+                    default=str(current.get(CONF_SIGNAL_NUMBER, "")),
+                ): str,
+            }
+        )
+        return self.async_show_form(
+            step_id="reauth_signal", data_schema=schema, errors=errors
+        )
+
+    async def async_step_reauth_phone(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Reauthenticate landline/FRITZ!Box Telefon app credentials."""
+        errors: dict[str, str] = {}
+        entry = self._get_reauth_entry()
+        current = {**entry.data, **entry.options}
+        if user_input is not None:
+            host = str(user_input.get(CONF_PHONE_HOST) or DEFAULT_PHONE_HOST).strip()
+            ami_port = int(
+                user_input.get(CONF_PHONE_AMI_PORT, DEFAULT_PHONE_AMI_PORT)
+            )
+            ws_port = int(user_input.get(CONF_PHONE_WS_PORT, DEFAULT_PHONE_WS_PORT))
+            secret = str(user_input.get(CONF_PHONE_SECRET) or "").strip()
+            if len(secret) < 16:
+                errors[CONF_PHONE_SECRET] = "phone_secret_short"
+            elif error := await async_test_app(host, ami_port, secret):
+                errors["base"] = f"phone_{error}"
+            else:
+                return self.async_update_reload_and_abort(
+                    entry,
+                    options={
+                        **entry.options,
+                        CONF_PHONE_HOST: host,
+                        CONF_PHONE_AMI_PORT: ami_port,
+                        CONF_PHONE_WS_PORT: ws_port,
+                        CONF_PHONE_SECRET: secret,
+                    },
+                    reason="reauth_successful",
+                )
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_PHONE_HOST,
+                    default=str(current.get(CONF_PHONE_HOST, DEFAULT_PHONE_HOST)),
+                ): str,
+                vol.Required(
+                    CONF_PHONE_AMI_PORT,
+                    default=int(current.get(CONF_PHONE_AMI_PORT, DEFAULT_PHONE_AMI_PORT)),
+                ): int,
+                vol.Required(
+                    CONF_PHONE_WS_PORT,
+                    default=int(current.get(CONF_PHONE_WS_PORT, DEFAULT_PHONE_WS_PORT)),
+                ): int,
+                vol.Required(CONF_PHONE_SECRET): _PASSWORD_SELECTOR,
+            }
+        )
+        return self.async_show_form(
+            step_id="reauth_phone", data_schema=schema, errors=errors
+        )
 
     async def async_step_reauth_matrix(
         self, user_input: dict[str, Any] | None = None

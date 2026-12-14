@@ -211,7 +211,11 @@ class AmiClient:
             finally:
                 was_connected = self.connected
                 self._close()
-                if not was_connected and self.error == "ami_unreachable" and prev_err != self.error:
+                if (
+                    not was_connected
+                    and self.error in ("ami_unreachable", "auth")
+                    and prev_err != self.error
+                ):
                     self._on_state(False)
             await asyncio.sleep(delay)
             delay = min(delay * 2, RECONNECT_MAX)
@@ -470,6 +474,12 @@ class PhoneManager:
                 self._finish(call)
             if self.enabled:
                 self._availability.set_unavailable(self.error or "ami_unreachable")
+            if self.enabled and self.error == "auth":
+                # Only the AMI secret lives in this entry; a FRITZ!Box SIP
+                # rejection (fritz_auth) is fixed in the phone app instead.
+                hub = self._hass.data.get(DOMAIN, {}).get("messenger_hub")
+                if hub is not None:
+                    hub.trigger_reauth("phone")
             if self.enabled and self.error == "ami_unreachable" and not self._ami_issue_active:
                 now = time.monotonic()
                 if self._ami_down_since is None:

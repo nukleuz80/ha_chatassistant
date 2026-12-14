@@ -131,6 +131,8 @@ class MessengerHub:
             elif status == STATUS_UNAUTHORIZED and event.get("error") in (
                 "session_expired",
                 "token_invalid",
+                "invalid_api_key",
+                "not_registered",
             ):
                 self.trigger_reauth(str(event.get("key") or ""))
             if status != STATUS_CONNECTED:
