@@ -239,8 +239,14 @@ let brainstormSuggestions = [
 ];
 let brainstormCategories = ['Inbox'];
 
+const wsCommands = [];
+let globalReachability = !params.has('no_global_reachability');
+
 async function callWS(message) {
+  wsCommands.push(message.type);
   switch (message.type) {
+    case 'chatassistant/privacy/overview':
+      return { global_reachability: globalReachability };
     case 'frontend/get_user_data': {
       // Server-side user profile: survives reloads and cleared browser storage.
       const data = JSON.parse(localStorage.getItem('uiMockUserData') || '{}');
@@ -294,6 +300,7 @@ async function callWS(message) {
           protocol: message.protocol,
         })),
         my_label: label,
+        phone_enabled: params.has('phone'),
       };
     }
     case 'chatassistant/phone/config':
@@ -496,6 +503,12 @@ window.uiMock = {
     return subscriptions.has(eventSubscription);
   },
   registrations,
+  wsCommands,
+  get messengerSubscribed() { return subscriptions.has('chatassistant/messenger/subscribe'); },
+  setGlobalReachability(enabled) {
+    globalReachability = enabled;
+    emit({ event_type: 'global_reachability', enabled });
+  },
   declineCommands,
   answerCommands,
   hangupCommands,
@@ -604,5 +617,18 @@ window.uiMock = {
       text,
       meta: { mid },
     });
+  },
+  receiveMessenger(text, extra = {}) {
+    subscriptions.get('chatassistant/messenger/subscribe')({
+      type: 'message',
+      message: { id: 'g4-demo', module: 'telegram', chat_id: 'demo-chat', sender: 'Demo-Absender', text, ...extra },
+    });
+  },
+  setChatNotificationFilters({ contact = false, chat = false, quiet = false } = {}) {
+    emit({
+      event_type: 'mutes_updated',
+      mutes: { contacts: contact ? { [peerId]: null } : {}, chats: chat ? { 'telegram:demo-chat': null } : {} },
+    });
+    emit({ event_type: 'stations_updated', stations: [{ ...stations[0], quiet }, ...stations.slice(1)] });
   },
 };

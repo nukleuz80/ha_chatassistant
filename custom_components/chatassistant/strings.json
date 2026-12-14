@@ -60,12 +60,19 @@
           "discord": "🎮 Messenger: Discord (your own bot)",
           "statistics": "📊 Call log & statistics",
           "privacy": "🛡️ Privacy & data retention",
+          "reachability": "Reachability on all HA pages",
           "push": "📱 Push to phones (with reply buttons)",
           "cameras": "Cameras",
           "xplora_access": "Xplora sharing",
           "doorbell": "🔔 Doorbell image & live view",
           "phone": "☎️ Landline (FRITZ!Box via the Telefon app)",
           "read_aloud": "🔊 Read aloud (voice & speakers)"
+        }
+      },
+      "reachability": {
+        "title": "Reachability on all HA pages",
+        "data": {
+          "global_reachability": "Allow ChatAssistant on pages without the card"
         }
       },
       "xplora_access": {

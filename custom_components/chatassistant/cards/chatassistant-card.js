@@ -1214,7 +1214,7 @@ function caExistingStationId() {
 function caGlobalReachability(stationId = caExistingStationId()) {
   // Migrate the former setting „Türklingel auf allen HA-Seiten“ for this device.
   const doorbell = Boolean(stationId && safeGetStorage(`${CA_GLOBAL_DOORBELL_KEY}${stationId}`, '') === '1');
-  const defaults = { enabled: doorbell, doorbell, call: true, phone: true, conference: true };
+  const defaults = { enabled: doorbell, doorbell, call: true, phone: true, conference: true, messages: false };
   const saved = safeGetStorage(CA_GLOBAL_REACHABILITY_KEY, '');
   if (!saved) {
     if (doorbell) safeSetStorage(CA_GLOBAL_REACHABILITY_KEY, JSON.stringify(defaults));
@@ -1386,6 +1386,7 @@ class AudioSynthesizer {
   armUnlock() {
     if (!window.AudioContext && !window.webkitAudioContext) return;
     const listeners = new AbortController();
+    this._unlockListeners = listeners;
     const done = () => {
       if (this._audioCtx.state === 'running') listeners.abort();
     };
@@ -1402,6 +1403,12 @@ class AudioSynthesizer {
     window.addEventListener('pointerup', onGesture, options);
     window.addEventListener('keydown', onGesture, options);
     if (navigator.userActivation?.isActive) unlock();
+  }
+
+  dispose() {
+    this._unlockListeners?.abort();
+    this.stop();
+    if (this._audioCtx && this._audioCtx.state !== 'closed') this._audioCtx.close().catch(() => {});
   }
 
   get ringBlocked() { return Boolean(this._resumeRing); }
@@ -1553,6 +1560,7 @@ class SignalingClient {
         remote_name: reg.remote_name,
         remote_provider: reg.remote_provider,
         ice_servers: reg.ice_servers,
+        phone_enabled: reg.phone_enabled,
       auto_snapshot_on_call: reg.auto_snapshot_on_call,
       ice_privacy_mode: reg.ice_privacy_mode,
       mutes: reg.mutes,
@@ -6045,6 +6053,7 @@ class CaStationTabs {
       this.rt.engine._updateView();
     }
     if (message.type === 'doorbell') this.rt.showDoorbell(message.event, true);
+    if (message.type === 'reachability') this.rt.setGlobalAllowed(message.enabled);
   }
 
   _showMirror(ring, sender = null) {
@@ -6172,6 +6181,7 @@ class CaStationTabs {
   }
 
   _restoreOffer({ offer, call, candidates }) {
+    this.rt.engine._initCallModules();
     const st = this.rt.state;
     st._pendingOffer = offer;
     st._call = call;
@@ -6211,9 +6221,24 @@ class ChatAssistantRuntime {
   }
 
   allowsIncoming(kind) {
-    if (this.uiCards().length) return true;
+    if (this.dashboardCards().length) return true;
+    if (this.globalAllowed === false) return false;
     const prefs = caGlobalReachability(this.state._stationId);
     return prefs.enabled !== true || prefs[kind] === true;
+  }
+
+  wantsMessageToasts() {
+    const prefs = caGlobalReachability(this.state._stationId);
+    return this.globalAllowed !== false && prefs.enabled === true && prefs.messages === true;
+  }
+
+  showMessage(sender, text, open) {
+    if (!this.wantsMessageToasts() || this.dashboardCards().length || this.dock?.mode === 'expanded'
+        || this.state._isDnd || this.state._quiet || (this.tabs && !this.tabs.leader)
+        || this.state._call || this.state._phone?.call) return;
+    this.dock?.showMessage(sender, text, () => {
+      if (this.wantsMessageToasts() && !this.state._isDnd && !this.state._quiet) open();
+    });
   }
 
   showDoorbell(event, mirrored = false) {
@@ -6272,6 +6297,10 @@ class ChatAssistantRuntime {
     return [...this.cards].filter((c) => c.isConnected && !c._isPreview && !c._isEngineHost);
   }
 
+  dashboardCards() {
+    return this.uiCards().filter((card) => !card._isDockExpanded);
+  }
+
   visibleCallCards() {
     return this.uiCards().filter((c) => {
       if (c._isDockExpanded) return true;
@@ -6306,8 +6335,8 @@ class ChatAssistantRuntime {
       const dock = document.createElement('chatassistant-dock');
       dock._rt = this;
       this.dock = dock;
-      (document.body || document.documentElement).appendChild(dock);
     }
+    if (this.dock && !this.dock.isConnected) (document.body || document.documentElement).appendChild(this.dock);
     if (!this.engine && this.dock) {
       this.engine = this.dock.engineCard;
     }
@@ -6395,7 +6424,7 @@ class ChatAssistantRuntime {
   setHass(hass) {
     if (!hass) return;
     this.state._hass = hass;
-    this._discoverXplora(hass);
+    if (this.uiCards().length) this._discoverXplora(hass);
     if (this.state._signaling) this.state._signaling._hass = hass;
     if (this.state._messengerEl) this.state._messengerEl.hass = hass;
     if (this.state._phone) this.state._phone.hass = hass;
@@ -6406,6 +6435,11 @@ class ChatAssistantRuntime {
 
   updateStationTabs() {
     if (!this.state._modulesReady || this._shuttingDown) return;
+    this.syncModuleNeeds();
+    if (this.globalAllowed === false && !this.dashboardCards().length) {
+      this.syncDock();
+      return;
+    }
     if (this._stationYield) {
       void this._stationYield.then(() => this.updateStationTabs());
       return;
@@ -6426,7 +6460,8 @@ class ChatAssistantRuntime {
         const tabs = this.tabs;
         this._stationYield = Promise.resolve(this.engine._stopStation()).finally(() => {
           this._stationYield = null;
-          if (this.tabs === tabs && caGlobalReachability(this.state._stationId).enabled === true) tabs.start();
+          if (this.tabs === tabs && (this.globalAllowed !== false || this.dashboardCards().length)
+              && caGlobalReachability(this.state._stationId).enabled === true) tabs.start();
           else this.updateStationTabs();
         });
       } else {
@@ -6450,6 +6485,25 @@ class ChatAssistantRuntime {
   preferCardTab() {
     if (this.tabs && !this.tabs.leader && !this.tabs.mirror
         && document.hasFocus() && this.uiCards().length) void this.tabs.take();
+  }
+
+  syncModuleNeeds() {
+    if (!this.engine || !this.state._modulesReady) return;
+    const hasCard = this.uiCards().length > 0;
+    if (hasCard) {
+      this.engine._initCallModules();
+      this.engine._initPhoneTranscriber();
+    }
+    if (hasCard || this.wantsMessageToasts()) this.engine._initMessenger();
+    else this.engine._stopMessenger();
+    if (!this.wantsMessageToasts() || hasCard) this.dock.clearMessage();
+  }
+
+  setGlobalAllowed(enabled) {
+    if (this.globalAllowed === enabled) return;
+    this.globalAllowed = enabled;
+    this.updateStationTabs();
+    this.broadcastUi('_updateView');
   }
 
   _discoverXplora(hass) {
@@ -6485,15 +6539,18 @@ class ChatAssistantRuntime {
 
   attachCard(card, hass, config) {
     if (!card || card._isPreview || card._isEngineHost) return;
-    this.boot(hass, config);
     const newCard = !this.cards.has(card) && !card._isDockExpanded;
     this.cards.add(card);
-    if (newCard) this.preferCardTab();
-    clearTimeout(this._dockTimer);
-    if (this.state._modulesReady && !this.state._iceTimer && this.engine) {
-      this.engine._startIceRefresh();
-      this.engine._refreshIce();
+    this.boot(hass, config);
+    if (newCard) {
+      this.updateStationTabs();
+      this.preferCardTab();
+      this.engine?._loadStationUi();
     }
+    if (this.globalAllowed === undefined && hass?.connection && !card._isDockExpanded) {
+      void caStartGlobalDoorbellRuntime(hass);
+    }
+    clearTimeout(this._dockTimer);
     this.syncDock(true);
     this.updateMediaSession();
   }
@@ -6502,7 +6559,11 @@ class ChatAssistantRuntime {
     this.cards.delete(card);
     clearTimeout(this._dockTimer);
     // Short debounce prevents PiP flicker while HA reparents cards in edit/sections transitions
-    this._dockTimer = setTimeout(() => this.syncDock(false), 60);
+    this._dockTimer = setTimeout(() => {
+      this.syncModuleNeeds();
+      if (!this.dashboardCards().length) void caStartGlobalDoorbellRuntime();
+      this.syncDock();
+    }, 60);
   }
 
   broadcastUi(method, ...args) {
@@ -6520,8 +6581,22 @@ class ChatAssistantRuntime {
   }
 
   syncDock(immediate = false) {
-    if (!this.dock) return;
+    if (!this.dock?.isConnected || this._stoppingGlobal) return;
     if (immediate) clearTimeout(this._dockTimer);
+    if (this.globalAllowed === false && !this.dashboardCards().length && !this.hasActiveSession()) {
+      this._stoppingGlobal = true;
+      const tabs = this.tabs;
+      this.tabs = null;
+      tabs?.stop();
+      this.externalChatOpen = false;
+      this.dock.clearMessage();
+      this.dock.closeDoorbell(true, true);
+      this.dock.sync();
+      this.dock.remove();
+      this.booted = false;
+      this._stoppingGlobal = false;
+      return;
+    }
     this.tabs?.syncRing();
     this.dock.sync();
     this.updateMediaSession();
@@ -7106,6 +7181,31 @@ class ChatAssistantDock extends HTMLElement {
         [hidden] { display: none !important; }
         #dockAudioSlot, #dockEngineSlot { display: none; }
         .ca-dialog-backdrop, .ca-toasts { pointer-events: auto; }
+        #dockMessage {
+          position: fixed;
+          right: max(12px, env(safe-area-inset-right));
+          bottom: max(16px, env(safe-area-inset-bottom));
+          width: min(320px, calc(100vw - 24px));
+        }
+        #dockMessage button {
+          pointer-events: auto;
+          display: grid;
+          gap: 2px;
+          width: 100%;
+          min-height: 48px;
+          padding: 8px 12px;
+          text-align: start;
+          font: inherit;
+          color: var(--primary-text-color);
+          background: var(--card-background-color);
+          border: 1px solid var(--divider-color);
+          border-radius: 12px;
+          box-shadow: var(--ha-card-box-shadow, 0 4px 16px #0004);
+          cursor: pointer;
+        }
+        #dockMessage button:focus-visible { outline: 2px solid var(--primary-color); }
+        #dockMessage button > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+        #dockMessagePreview { color: var(--secondary-text-color); }
         .dock-pip {
           pointer-events: auto;
           position: fixed;
@@ -7395,13 +7495,18 @@ class ChatAssistantDock extends HTMLElement {
       </style>
       <div id="dockEngineSlot"></div>
       <div id="dockAudioSlot"><audio id="caPersistentPhoneAudio" autoplay playsinline></audio><div id="dockCallAudioPool"></div></div>
+      <div id="dockMessage" aria-live="polite">
+        <button type="button" aria-describedby="dockMessagePreview" hidden>
+          <strong></strong><span id="dockMessagePreview"></span>
+        </button>
+      </div>
       <div id="dockDoorbell" class="dock-doorbell-layer" hidden role="alertdialog" aria-modal="true" aria-label="${caT('Türklingel')}"></div>
       <div class="dock-ring-layer" id="dockRing" hidden role="alertdialog" aria-label="${caT('Eingehender Anruf')}"></div>
       <div class="dock-pip corner-${this._corner}" id="dockPip" hidden role="region" aria-label="${caT('Aktives Gespräch')}"></div>
       <div class="dock-expanded-backdrop" id="dockExpanded" hidden role="dialog" aria-modal="true" aria-label="${caT('Gesprächsfenster')}">
         <div class="dock-expanded-panel">
           <div class="dock-expanded-bar">
-            <span>${caT('ChatAssistant · Aktives Gespräch')}</span>
+            <span id="dockExpandedTitle">${caT('ChatAssistant · Aktives Gespräch')}</span>
             <div class="dock-expanded-bar-btns">
               <button type="button" class="dock-bar-chip" id="btnDockToOrigin"><ha-icon icon="mdi:home-outline"></ha-icon> ${caT('Zur Karte')}</button>
               <button type="button" class="dock-bar-chip" id="btnDockMinimize"><ha-icon icon="mdi:window-minimize"></ha-icon> ${caT('Minimieren')}</button>
@@ -7442,6 +7547,39 @@ class ChatAssistantDock extends HTMLElement {
     const pref = caDevicePref('audiooutput');
     if (pref && pref.id && typeof audio.setSinkId === 'function') audio.setSinkId(pref.id).catch(() => {});
     if (audio.srcObject) audio.play().catch(() => {});
+  }
+
+  showMessage(sender, text, open) {
+    this.clearMessage();
+    const button = this.shadowRoot.querySelector('#dockMessage button');
+    const preview = String(text || '').trimStart().split(/\r\n?|\n|\u2028|\u2029/, 1)[0].trim();
+    button.querySelector('strong').textContent = sender;
+    button.querySelector('span').textContent = preview.slice(0, 120) || caT('Neue Mediennachricht');
+    button.setAttribute('aria-label', caT('Chat mit {0} öffnen', sender));
+    button.hidden = false;
+    button.onclick = () => {
+      this.clearMessage();
+      open();
+    };
+    button.onkeydown = (ev) => { if (ev.key === 'Escape') this.clearMessage(); };
+    this._messageTimer = setTimeout(() => {
+      if (this.shadowRoot.activeElement === button || button.matches(':hover')) {
+        button.onblur = button.onmouseleave = () => this.clearMessage();
+      } else {
+        this.clearMessage();
+      }
+    }, 8000);
+  }
+
+  clearMessage() {
+    const button = this.shadowRoot.querySelector('#dockMessage button');
+    if (button.hidden) return;
+    clearTimeout(this._messageTimer);
+    button.hidden = true;
+    button.onclick = button.onblur = button.onmouseleave = button.onkeydown = null;
+    button.removeAttribute('aria-label');
+    button.querySelector('strong').textContent = '';
+    button.querySelector('span').textContent = '';
   }
 
   showDoorbell(event) {
@@ -7602,6 +7740,7 @@ class ChatAssistantDock extends HTMLElement {
   }
 
   setMode(mode) {
+    if (mode !== 'expanded') this._rt.externalChatOpen = false;
     this.mode = mode;
     this.sync();
   }
@@ -7829,6 +7968,16 @@ class ChatAssistantDock extends HTMLElement {
   }
 
   sync() {
+    if (this._syncing) return;
+    this._syncing = true;
+    try {
+      this._sync();
+    } finally {
+      this._syncing = false;
+    }
+  }
+
+  _sync() {
     const rt = this._rt;
     if (!rt) return;
     this._syncDoorbellLayout();
@@ -7837,7 +7986,7 @@ class ChatAssistantDock extends HTMLElement {
     const slot = this.shadowRoot.getElementById('dockExpandedSlot');
     const mirror = rt.tabs?.mirror;
     const mirroredCall = mirror?.kind === 'call' || mirror?.kind === 'phone';
-    const hasSession = rt.hasActiveSession() || mirroredCall;
+    const hasSession = rt.hasActiveSession() || mirroredCall || rt.externalChatOpen;
     const visibleCards = rt.visibleCallCards().filter((c) => !c._isDockExpanded);
     const ringLayer = this.shadowRoot.getElementById('dockRing');
     if (ringLayer && !ringLayer.hidden) {
@@ -7881,6 +8030,10 @@ class ChatAssistantDock extends HTMLElement {
       pip.hidden = true;
       exp.hidden = false;
       this._syncCallAudio();
+      const title = rt.externalChatOpen || rt.state._directChat
+        ? caT('Chat') : caT('ChatAssistant · Aktives Gespräch');
+      this.shadowRoot.getElementById('dockExpandedTitle').textContent = title;
+      exp.setAttribute('aria-label', rt.externalChatOpen || rt.state._directChat ? title : caT('Gesprächsfenster'));
       if (!this.expandedCard) {
         const card = document.createElement('chatassistant-card');
         card.dataset.caDockExpanded = '1';
@@ -8300,9 +8453,13 @@ class ChatAssistantCard extends HTMLElement {
         }
       }
       this._modulesReady = false;
-      if (this._audioSynth) this._audioSynth.stop();
+      this._audioSynth?.dispose();
+      this._audioSynth = null;
       if (this._transcription) this._transcription.stop();
+      this._transcription = null;
       if (this._webrtc) this._webrtc.close();
+      this._webrtc = null;
+      this._phoneTranscriber = null;
       if (this._roomClient) {
         this._roomClient.disconnect();
         this._roomClient = null;
@@ -8311,13 +8468,8 @@ class ChatAssistantCard extends HTMLElement {
         this._signaling.destroy();
         this._signaling = null;
       }
-      if (this._messengerEl) {
-        this._messengerEl.destroy();
-        this._messengerEl = null;
-      }
-      this._messengerAvailable = false;
-      clearTimeout(this._messengerRetry);
-      this._messengerRetry = null;
+      this._stopMessenger();
+      this._stationUiLoaded = false;
       this._call = null;
       this._isConference = false;
       return;
@@ -8337,6 +8489,14 @@ class ChatAssistantCard extends HTMLElement {
       this._audioSynth.armUnlock();
     }
     if (!this._chatCrypto) this._chatCrypto = new CaChatE2ee(this._stationId);
+    this._rt.updateStationTabs();
+  }
+
+  _initCallModules() {
+    if (this._webrtc) {
+      this._startIceRefresh();
+      return;
+    }
     this._webrtc = new WebRTCManager(
       (peerId, remoteStream, peerName) => this._onRemoteStream(peerId, remoteStream, peerName),
       (peerId, candidate) => {
@@ -8358,6 +8518,7 @@ class ChatAssistantCard extends HTMLElement {
     this._webrtc.onPeerState = (peerId, state) => this._onPeerConnState(peerId, state);
     this._webrtc.onScreenShareChange = () => this._renderScreenShareUi();
     this._webrtc.onScreenShareError = () => caToast(this._uiRoot(), caT('Bildschirmfreigabe fehlgeschlagen.'), 'error');
+    if (this._initialIceServers) this._webrtc.setIceServers(this._initialIceServers);
     this._faceFx = new CaFaceFxEngine((state) => {
       this._faceFxLoading = state === 'loading';
       this._renderFaceFxUi();
@@ -8381,22 +8542,27 @@ class ChatAssistantCard extends HTMLElement {
       },
     });
     this._transcription.configure((this._originConfig && this._originConfig.transcription) || this._config.transcription || 'auto');
+    this._initChat();
+    this._startIceRefresh();
+  }
+
+  _initPhoneTranscriber() {
+    if (this._phoneTranscriber) return;
     this._phoneTranscriber = new CaPhoneTranscriber({
       getHass: () => this._hass,
       onChange: () => this._renderPhoneOverlay(),
     });
+  }
 
-    if (!this._chat) this._chat = new ChatOverlay();
+  _initChat() {
+    if (this._chat) return;
+    this._chat = new ChatOverlay();
     this._chat.onReact = (mid, emoji) => this._sendChatReaction(mid, emoji);
     this._chat.onAction = (act, message) => this._chatMessageAction(act, message);
     this._chat.canReply = () => Boolean(this._chatTarget());
     this._chat.extraActs = (m) => this._homeActs(m);
     if (!this._directChatE2ee) this._directChatE2ee = new Map();
     if (!this._directChatLoaded) this._directChatLoaded = new Set();
-
-    this._startIceRefresh();
-    this._initMessenger();
-    this._rt.updateStationTabs();
   }
 
   _startStation() {
@@ -8426,6 +8592,7 @@ class ChatAssistantCard extends HTMLElement {
     this._signaling = null;
     this._roomClient?.disconnect();
     this._roomClient = null;
+    this._stationUiLoaded = false;
     this._phoneStop();
     return signaling?.destroy();
   }
@@ -8433,20 +8600,24 @@ class ChatAssistantCard extends HTMLElement {
   async _initMessenger() {
     // Chats tab only for admins with at least one enabled messenger module
     if ((this._originConfig && this._originConfig.show_chats === false) || (this._config && this._config.show_chats === false)) return;
+    if (this._messengerRequest) return;
+    const request = {};
+    this._messengerRequest = request;
     let modules = [];
     try {
       modules = await this._hass.callWS({ type: 'chatassistant/messenger/modules' });
     } catch (err) {
       // Not for non-admins; otherwise (Home Assistant still starting) once more
-      if (err && err.code !== 'unauthorized' && !this._messengerRetry && this._modulesReady) {
+      if (err && err.code !== 'unauthorized' && this._messengerRequest === request) {
         this._messengerRetry = setTimeout(() => {
           this._messengerRetry = null;
+          this._messengerRequest = null;
           if (this._modulesReady && !this._messengerEl) this._initMessenger();
         }, 30000);
       }
       return;
     }
-    if (!this._modulesReady || !modules.length) return;
+    if (this._messengerRequest !== request || !modules.length) return;
     this._messengerAvailable = true;
     // One tab per messenger, named after it: "Telegram", "WhatsApp" … (v2.13.3)
     const order = Object.keys(CA_MESSENGER_MODULES);
@@ -8456,6 +8627,7 @@ class ChatAssistantCard extends HTMLElement {
       .sort((a, b) => rank(a.key) - rank(b.key));
     this._messengerUnread = {};
     this._messengerEl = document.createElement('chatassistant-messenger');
+    this._messengerEl.onIncomingMessage = (message, chat) => this._showMessengerMessage(message, chat);
     this._messengerEl.onUnreadChange = (_total, byModule) => {
       this._messengerUnread = byModule || {};
       const cards = this._rt ? this._rt.uiCards() : [this];
@@ -8475,6 +8647,46 @@ class ChatAssistantCard extends HTMLElement {
     this._messengerEl.hass = this._hass;
     if (this._rt) this._rt.broadcastUi('_updateView');
     else this._updateView();
+  }
+
+  _stopMessenger() {
+    this._messengerRequest = null;
+    clearTimeout(this._messengerRetry);
+    this._messengerRetry = null;
+    this._messengerEl?.destroy();
+    this._messengerEl = null;
+    this._messengerAvailable = false;
+  }
+
+  _showMessengerMessage(message, chat) {
+    const rt = this._rt;
+    const target = `${chat.module}:${chat.id}`;
+    if (chat.muted || this._isMutedTarget('chats', target)) return;
+    rt?.showMessage(message.sender || chat.name || caT('Partner'), message.text, () => {
+      if (rt.hasActiveSession() || this._isMutedTarget('chats', target)) return;
+      const messenger = this._messengerEl;
+      if (!messenger) return;
+      rt.externalChatOpen = true;
+      rt.dock.setMode('expanded');
+      const card = rt.dock.expandedCard;
+      if (!card) return;
+      card._currentTab = `chat:${chat.module}`;
+      card._updateView();
+      void messenger._openChat(chat.module, chat.id, chat);
+      rt.dock.shadowRoot.getElementById('btnDockMinimize').focus();
+    });
+  }
+
+  _loadStationUi(registered = false) {
+    if (!this._rt?.uiCards().length || (!registered && (!this._signaling?._subscribed || this._stationUiLoaded))) return;
+    this._stationUiLoaded = true;
+    this._loadTranscripts();
+    this._loadCallLog();
+    this._loadFriends();
+    if (!registered) {
+      this._phoneInit();
+      this._rt.refreshCameras();
+    }
   }
 
   _chatsTabLabel(tab) {
@@ -8866,10 +9078,8 @@ class ChatAssistantCard extends HTMLElement {
         this._autoSnapshotOnCall = Boolean(event.auto_snapshot_on_call);
         this._icePrivacyMode = event.ice_privacy_mode || 'no_google';
         this._userMutes = event.mutes || { contacts: {}, chats: {} };
-        if (event.ice_servers && this._webrtc) {
-          this._webrtc.setIceServers(event.ice_servers);
-        }
-        this._startIceRefresh();
+        this._initialIceServers = event.ice_servers;
+        if (event.ice_servers) this._webrtc?.setIceServers(event.ice_servers);
         if (event.room_id && !this._roomId) {
           this._roomId = event.room_id;
           safeSetStorage('chatassistant_room_id', this._roomId);
@@ -8887,7 +9097,7 @@ class ChatAssistantCard extends HTMLElement {
               && 'current_peer_id' in mine && mine.current_peer_id !== this._call?.peerId) {
             this._call = null;
             this._pendingOffer = null;
-            this._webrtc._pendingCandidates = [];
+            if (this._webrtc) this._webrtc._pendingCandidates = [];
           }
           if (mine && mine.name) this._myLabel = mine.name;
           this._takeQuiet(mine);
@@ -8895,13 +9105,11 @@ class ChatAssistantCard extends HTMLElement {
           this._stations = event.stations.filter((s) => s.station_id !== this._stationId);
           this._ensureUniqueName();
         }
-        this._loadTranscripts();
-        this._loadCallLog();
-        this._loadFriends();
+        this._loadStationUi(true);
         // Also sent after a reconnect, possibly mid-call: keep the call view (v2.11.40)
         if (!this._call) this._updateView();
         this._handleCallbackLink();
-        this._phoneInit();
+        if (event.phone_enabled !== false || this._rt?.uiCards().length) this._phoneInit();
         this._handleDialLink();
         break;
 
@@ -8931,13 +9139,19 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'friends_changed':
-        this._loadFriends();
+        if (this._rt?.uiCards().length) this._loadFriends();
         break;
 
       case 'mutes_updated':
         this._userMutes = event.mutes || { contacts: {}, chats: {} };
         if (!this._call) this._updateView();
         else this._rt?.tabs?.syncRing();
+        break;
+
+      case 'global_reachability':
+        if (typeof event.enabled !== 'boolean') break;
+        if (this._rt?.tabs?.leader) this._rt.tabs.post('reachability', { enabled: event.enabled });
+        this._rt?.setGlobalAllowed(event.enabled);
         break;
 
       case 'conference_force_mute':
@@ -8967,7 +9181,7 @@ class ChatAssistantCard extends HTMLElement {
         break;
 
       case 'cameras_updated':
-        this._rt?.refreshCameras();
+        if (this._rt?.uiCards().length) this._rt.refreshCameras();
         break;
 
       case 'stations_updated':
@@ -9130,11 +9344,11 @@ class ChatAssistantCard extends HTMLElement {
 
       case 'call_transcript':
         this._attachTranscript(event);
-        this._loadTranscripts();
+        if (this._rt?.uiCards().length) this._loadTranscripts();
         break;
 
       case 'transcript_suggestions':
-        this._loadTranscripts();
+        if (this._rt?.uiCards().length) this._loadTranscripts();
         break;
 
       case 'ai_summary_ready':
@@ -9225,6 +9439,7 @@ class ChatAssistantCard extends HTMLElement {
 
   async _startCall(targetId, targetName, callMode) {
     if (this._call) return;
+    this._initCallModules();
     const tabs = this._rt?.tabs;
     if (tabs && !tabs.leader && !await tabs.take()) return;
     if (this._call) return;
@@ -9290,6 +9505,7 @@ class ChatAssistantCard extends HTMLElement {
       return;
     }
 
+    this._initCallModules();
     if (!this._isDnd && !this._quiet && !this._isContactMuted(event.caller_id)) {
       this._playIncomingRing('call');
     }
@@ -9552,6 +9768,7 @@ class ChatAssistantCard extends HTMLElement {
       caToast(this.shadowRoot, caT('Bitte beende zuerst das aktuelle Gespräch.'));
       return;
     }
+    this._initCallModules();
     if (!this._isDockExpanded && !this._isEngine() && !this._isPreviewMode() && this._rt) {
       this._rt.captureConfig(this._config, true);
       this._rt.uiCards().forEach((c) => { c._tileCollapsedInCall = false; });
@@ -11878,6 +12095,7 @@ class ChatAssistantCard extends HTMLElement {
     const tabs = this._rt?.tabs;
     if (tabs && !tabs.leader && !await tabs.take()) return;
     if (this._call || this._isConference) return;
+    this._initChat();
     if (this._layout === 'tile') {
       this._isTileExpanded = true;
       this._tileCollapsedInCall = false;
@@ -12120,6 +12338,17 @@ class ChatAssistantCard extends HTMLElement {
     if (!this._call && !this._isConference && !this._directChat) this._updateView();
     const currentTarget = this._chatTarget();
     if (!currentTarget || currentTarget.id !== String(threadId)) {
+      const rt = this._rt;
+      if (rt && !rt.uiCards().length) {
+        if (!this._isContactMuted(threadId)) {
+          rt.showMessage(senderName, text, () => {
+            if (rt.hasActiveSession() || this._isContactMuted(threadId)) return;
+            rt.dock.mode = 'expanded';
+            void this._openDirectChat(threadId, senderName, threadId === 'room_partner');
+          });
+        }
+        return;
+      }
       const preview = String(text || caT('Neue Mediennachricht')).trim().slice(0, 80);
       caToast(this.shadowRoot, `${senderName || caT('Partner')}: ${preview}`, 'info', 5000);
     }
@@ -12334,6 +12563,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   async _receiveChatMessage(event) {
+    if (!this._chat) this._initChat();
     const direct = Boolean(event.direct);
     const threadId = direct
       ? String(event.sender_id || 'room_partner')
@@ -15376,6 +15606,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _onPhoneCall(call, ended) {
+    if (call) this._initPhoneTranscriber();
     if (call && (call.state === 'ringing' || call.state === 'calling')
         && this._phoneTranscriber && !this._phoneTranscriber.active
         && this._phoneTranscriber.lines) {
@@ -17216,9 +17447,13 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _isContactMuted(targetId) {
-    if (!targetId || !this._userMutes || !this._userMutes.contacts) return false;
-    if (!(targetId in this._userMutes.contacts)) return false;
-    const until = this._userMutes.contacts[targetId];
+    return this._isMutedTarget('contacts', targetId);
+  }
+
+  _isMutedTarget(kind, targetId) {
+    const targets = this._userMutes?.[kind];
+    if (!targetId || !targets || !Object.hasOwn(targets, targetId)) return false;
+    const until = targets[targetId];
     return until === null || until === undefined || until > (Date.now() / 1000);
   }
 
@@ -17563,11 +17798,13 @@ class ChatAssistantCard extends HTMLElement {
     if (!tabs.some((t) => t.id === cur)) cur = 'device';
     const panel = (id, html) => `<div class="ca-set-panel" id="setPanel-${id}" role="tabpanel" aria-labelledby="setTab-${id}" ${cur === id ? '' : 'hidden'}>${html}</div>`;
     const reachability = caGlobalReachability(this._stationId);
+    const globalAllowed = this._rt?.globalAllowed !== false;
     const ringOptions = [
       ['doorbell', caT('Türklingel'), true],
       ['call', caT('Anrufe im Haus & von Freunden'), true],
       ['phone', caT('Festnetz'), this._phoneTabShown || this._rt?.tabs?.phoneEnabled],
       ['conference', caT('Hauskonferenz / Rundruf'), true],
+      ['messages', caT('Neue Nachrichten'), true],
     ];
     return `
       <div class="ca-subtabs" role="tablist" aria-label="${caT('Einstellungen')}">
@@ -17629,10 +17866,10 @@ class ChatAssistantCard extends HTMLElement {
           <div class="ca-set-text">${caT('Auf allen HA-Seiten')}</div>
         </div>
         <label class="ca-set-row ca-reachability-label">
-          <input type="checkbox" data-global-ring="enabled" ${reachability.enabled ? 'checked' : ''}>
+          <input type="checkbox" data-global-ring="enabled" ${reachability.enabled ? 'checked' : ''} ${globalAllowed ? '' : 'disabled'}>
           <span class="ca-set-text">${caT('Auf diesem Gerät einschalten')}</span>
         </label>
-        <fieldset class="ca-reachability" id="globalRingOptions" aria-labelledby="globalReachabilityTitle" ${reachability.enabled ? '' : 'disabled'}>
+        <fieldset class="ca-reachability" id="globalRingOptions" aria-labelledby="globalReachabilityTitle" ${reachability.enabled && globalAllowed ? '' : 'disabled'}>
           ${ringOptions.map(([kind, label, available]) => `
             <label class="ca-set-row ca-reachability-label">
               <input type="checkbox" data-global-ring="${kind}" ${available && reachability[kind] ? 'checked' : ''} ${available ? '' : 'disabled'}>
@@ -18982,8 +19219,8 @@ class ChatAssistantCard extends HTMLElement {
           prefs[checkbox.dataset.globalRing] = checkbox.checked;
           safeSetStorage(CA_GLOBAL_REACHABILITY_KEY, JSON.stringify(prefs));
           this.shadowRoot.getElementById('globalRingOptions').disabled = !prefs.enabled;
-          if (prefs.enabled) caStartGlobalDoorbellRuntime(this._hass);
-          else this._rt?.updateStationTabs();
+          this._rt?.updateStationTabs();
+          if (prefs.enabled) void caStartGlobalDoorbellRuntime(this._hass);
         };
       });
 
@@ -20625,6 +20862,9 @@ class ChatAssistantMessenger extends HTMLElement {
       } else if (!msg.out && event.type === 'message') {
         chat.unread = (chat.unread || 0) + 1;
         if (msg.mentioned_me) chat.mentioned_me = true;
+      }
+      if (event.type === 'message' && !msg.out && !msg.deleted) {
+        this.onIncomingMessage?.(msg, chat);
       }
       if (!chat.pinned) {
         this._chats = this._chats.filter((c) => c !== chat);
@@ -24371,15 +24611,32 @@ function caGlobalFrontendHass() {
   return root && root.hass ? root.hass : null;
 }
 
+const caGlobalSettingsRequests = new WeakMap();
+
+function caReadGlobalReachability(hass) {
+  const connection = hass.connection;
+  const pending = caGlobalSettingsRequests.get(connection);
+  if (pending) return pending;
+  const request = hass.callWS({ type: 'chatassistant/privacy/overview', reachability_only: true })
+    .then((settings) => settings?.global_reachability !== false)
+    .catch((err) => err?.code === 'unknown_command' ? true : null)
+    .finally(() => caGlobalSettingsRequests.delete(connection));
+  caGlobalSettingsRequests.set(connection, request);
+  return request;
+}
+
 // The global bootstrap was originally introduced for the doorbell.
-function caStartGlobalDoorbellRuntime(hass = caGlobalFrontendHass()) {
+async function caStartGlobalDoorbellRuntime(hass = caGlobalFrontendHass()) {
+  if (!hass?.connection || !hass.user) return false;
+  const allowed = await caReadGlobalReachability(hass);
+  if (allowed === null) return null;
+  window.__caRuntime?.setGlobalAllowed(allowed);
   const stationId = caExistingStationId();
-  if (caGlobalReachability(stationId).enabled !== true || !hass?.connection || !hass.user) {
-    return false;
-  }
+  if (!allowed || caGlobalReachability(stationId).enabled !== true) return false;
   caSetLang(hass);
   const runtime = caGetRuntime();
   if (!runtime) return false;
+  runtime.globalAllowed = true;
   if (!stationId) {
     const state = runtime.state;
     safeSetStorage('chatassistant_station_id', state._stationId);
@@ -24400,6 +24657,7 @@ function caStartGlobalDoorbellRuntime(hass = caGlobalFrontendHass()) {
 
 // The same device opt-in can be reached from a HA page without the dashboard card.
 async function caPromptGlobalReachability(hass) {
+  if (await caReadGlobalReachability(hass) !== true) return;
   caSetLang(hass);
   const runtime = caGetRuntime();
   runtime._ensureDock();
@@ -24417,7 +24675,7 @@ async function caPromptGlobalReachability(hass) {
   if (!await choice) return;
   prefs.enabled = !prefs.enabled;
   safeSetStorage(CA_GLOBAL_REACHABILITY_KEY, JSON.stringify(prefs));
-  if (prefs.enabled) caStartGlobalDoorbellRuntime();
+  if (prefs.enabled) void caStartGlobalDoorbellRuntime(hass);
   else runtime.updateStationTabs();
 }
 
@@ -24427,26 +24685,42 @@ function caScheduleGlobalDoorbellRuntime(attempt = 0) {
   const setup = search && new URLSearchParams(search).get('ca_tab') === 'reachability';
   const enabled = caGlobalReachability().enabled === true;
   if (!setup && !enabled) return;
+  const retry = () => {
+    if (attempt >= 120) return;
+    clearTimeout(window.__caGlobalDoorbellTimer);
+    window.__caGlobalDoorbellTimer = window.setTimeout(
+      () => caScheduleGlobalDoorbellRuntime(attempt + 1),
+      1000
+    );
+  };
   const hass = caGlobalFrontendHass();
   if (hass?.connection && hass.user) {
-    if (enabled) caStartGlobalDoorbellRuntime(hass);
+    if (enabled) {
+      void caStartGlobalDoorbellRuntime(hass).then((started) => {
+        if (started === null) retry();
+      });
+    }
     if (setup) void caPromptGlobalReachability(hass);
     return;
   }
-  if (attempt >= 120) return;
-  clearTimeout(window.__caGlobalDoorbellTimer);
-  window.__caGlobalDoorbellTimer = window.setTimeout(
-    () => caScheduleGlobalDoorbellRuntime(attempt + 1),
-    1000
-  );
+  retry();
 }
 
 caScheduleGlobalDoorbellRuntime();
 if (typeof window !== 'undefined') {
   window.addEventListener?.('storage', (ev) => {
-    if (ev.key === CA_GLOBAL_REACHABILITY_KEY && !window.__caRuntime?.booted
-        && caGlobalReachability().enabled === true) {
-      caStartGlobalDoorbellRuntime();
+    if (ev.key === CA_GLOBAL_REACHABILITY_KEY && caGlobalReachability().enabled === true) {
+      void caStartGlobalDoorbellRuntime();
+    }
+  });
+  window.addEventListener?.('focus', () => {
+    if (window.__caRuntime?.booted || caGlobalReachability().enabled === true) {
+      void caStartGlobalDoorbellRuntime();
+    }
+  });
+  window.addEventListener?.('location-changed', () => {
+    if (!window.__caRuntime?.booted && caGlobalReachability().enabled === true) {
+      void caStartGlobalDoorbellRuntime();
     }
   });
 }
@@ -25490,6 +25764,8 @@ function caEnTexts() {
     'Öffnen': 'Open',
     'Sprechen oder tippen, zwischen bis zu 3 Personen wechseln und als Protokoll speichern': 'Speak or type, switch between up to 3 people and save as a transcript',
     'Auf allen HA-Seiten': 'On all HA pages',
+    'Neue Nachrichten': 'New messages',
+    'Chat mit {0} öffnen': 'Open chat with {0}',
     'Auf diesem Gerät einschalten': 'Enable on this device',
     'Auf diesem Gerät klingelt ChatAssistant auf allen HA-Seiten.': 'ChatAssistant rings on all HA pages on this device.',
     'Sollen Anrufe, Festnetz (falls eingerichtet) und Konferenzeinladungen auch auf HA-Seiten ohne ChatAssistant-Karte klingeln? Das gilt nur für dieses Gerät.': 'Ring for calls, landline (if configured) and conference invitations on HA pages without a ChatAssistant card? This only applies to this device.',

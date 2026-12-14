@@ -56,6 +56,7 @@ from .const import (
     CONF_CONVERSATION_AGENT,
     CONF_DIRECT_CHAT_E2EE_DEFAULT,
     CONF_DIRECT_CHAT_HISTORY,
+    CONF_GLOBAL_REACHABILITY,
     CONF_ICE_PRIVACY_MODE,
     CONF_MESSENGER_READ_RECEIPTS,
     CONF_MY_EXTRA_URLS,
@@ -345,6 +346,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.user_mutes.on_change = self._on_user_mutes_changed
         # Privacy & retention defaults (v2.35.3)
         self.ice_privacy_mode: str = ICE_PRIVACY_NO_GOOGLE
+        self.global_reachability = True
         self.auto_snapshot_on_call: bool = False
         self.snapshot_retention_days: int = DEFAULT_SNAPSHOT_RETENTION_DAYS
         self.transcript_retention_days: int = DEFAULT_TRANSCRIPT_RETENTION_DAYS
@@ -372,6 +374,15 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
 
     def update_config(self, options: dict[str, Any]) -> None:
         """Update federation configuration from Options Flow or entry data."""
+        if self.global_reachability != (
+            enabled := options.get(CONF_GLOBAL_REACHABILITY, True)
+        ):
+            self.global_reachability = enabled
+            for station_id in self._local_ids():
+                self.send_to_station(
+                    station_id,
+                    {"event_type": "global_reachability", "enabled": enabled},
+                )
         self.remote_enabled = options.get(CONF_REMOTE_ENABLED, False)
         self.remote_name = options.get(CONF_REMOTE_NAME, DEFAULT_REMOTE_NAME)
         self.remote_provider = options.get(
@@ -4023,6 +4034,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         )
         return {
             "ice_privacy_mode": self.ice_privacy_mode,
+            "global_reachability": self.global_reachability,
             "presence_mode": self.presence.hub(),
             "away_behavior": self.away_behavior,
             "retention": {
