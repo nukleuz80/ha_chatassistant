@@ -2098,8 +2098,8 @@ class MatrixModule(MessengerModule):
             upload = await self._client.request(
                 "POST",
                 "/_matrix/media/v3/upload",
-                raw_body=avatar,
-                headers={"Content-Type": "image/jpeg"},
+                data=avatar,
+                content_type="image/jpeg",
             )
             mxc_url = str((upload or {}).get("content_uri") or "")
             if mxc_url:
