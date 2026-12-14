@@ -665,7 +665,7 @@ async def test_signal_actions_media_files_qr_and_errors(tmp_path: Path) -> None:
     ts_iso = "2026-12-01T00:00:00+00:00"
     mod._chat(chat_id, "user")["messages"] = [
         {"module": "signal", "id": "10", "chat_id": chat_id, "sort": 10, "cursor": 10, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "in1"},
-        {"module": "signal", "id": "20", "chat_id": chat_id, "sort": 20, "cursor": 20, "ts": ts_iso, "out": True, "read": True, "sender": "", "text": "out1", "media": "document", "att": {"name": "a.txt", "size": 3}},
+        {"module": "signal", "id": "20", "chat_id": chat_id, "sort": 20, "cursor": 20, "ts": ts_iso, "out": True, "read": True, "sender": "", "text": "out1", "media": "photo", "att": {"name": "a.jpg", "size": 3, "type": "image/jpeg"}},
         {"module": "signal", "id": "30", "chat_id": chat_id, "sort": 30, "cursor": 30, "ts": ts_iso, "out": True, "read": True, "sender": "", "text": "extra", "extra_attachment_ids": ["e1"]},
         {"module": "signal", "id": "40", "chat_id": chat_id, "sort": 40, "cursor": 40, "ts": ts_iso, "out": False, "read": False, "author": "", "sender": "", "text": "no-author"},
         {"module": "signal", "id": "50", "chat_id": chat_id, "sort": 50, "cursor": 50, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "att-local", "att": {"id": f"local:{1000 + SENT_MEDIA_KEEP + 1}", "type": "image/png"}},
@@ -685,7 +685,7 @@ async def test_signal_actions_media_files_qr_and_errors(tmp_path: Path) -> None:
     with pytest.raises(MessageForwardNotAllowed):
         await mod.async_get_forward_source(chat_id, "30")
     fwd = await mod.async_get_forward_source(chat_id, "20")
-    assert fwd.media[0].file == {"name": "a.txt", "size": 3}
+    assert fwd.media[0].file == {"name": "a.jpg", "size": 3}
 
     with pytest.raises(MessengerError, match="not found"):
         mod._quote_fields(chat_id, "999")
