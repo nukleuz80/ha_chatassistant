@@ -677,13 +677,20 @@ def test_matrix_group_events_sync_state_receipts_and_evictions() -> None:
     mod._apply_reactions("!other:example.org", [{"type": "m.room.redaction", "redacts": "$r_x", "content": {}}])
 
     assert mod._recompute_poll(room_id, "$unknown_poll") is None
-    mod._apply_poll_responses(
+    mod._apply_polls(
         room_id,
         [
             "bad",
             {"type": "m.poll.response", "content": "bad"},
             {"type": "m.poll.response", "sender": "", "content": {"m.relates_to": {}}},
-            {"type": "m.poll.response", "sender": "@bob:example.org", "content": {"m.relates_to": {"event_id": "$missing"}, "m.poll.response": {"answers": ["a"]}}},
+            {
+                "type": "m.poll.response",
+                "sender": "@bob:example.org",
+                "content": {
+                    "m.relates_to": {"rel_type": "m.reference", "event_id": "$missing"},
+                    "m.poll.response": {"answers": ["a"]},
+                },
+            },
         ],
     )
     # Poll with non-dict answer + cached vote triggering _recompute_poll during _message
@@ -836,7 +843,7 @@ async def test_matrix_actions_media_groups_search_polls_and_errors() -> None:
     with pytest.raises(MessengerError):
         await mod.async_send_typing(enc_id)
     with pytest.raises(MessengerError):
-        await mod.async_react(room_id, "bad", "👍")
+        await mod.async_react(room_id, "bad", "👍", remove=False)
     with pytest.raises(HomeAssistantError):
         await mod.async_send_sticker(room_id, OutgoingMedia(b"png", "s.png", "image/png", "sticker"))
 

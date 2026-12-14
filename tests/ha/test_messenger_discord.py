@@ -564,12 +564,12 @@ async def test_discord_actions_media_search_polls_and_errors() -> None:
             "",
         )
 
-    # Delete & forward remote validation errors
+    # Delete & forward source remote validation errors
     mod._client.request = AsyncMock(return_value={"id": mid, "channel_id": "other"})
     with pytest.raises(MessageDeleteNotAllowed):
         await mod.async_delete_message(cid, mid)
     with pytest.raises(MessageForwardNotAllowed):
-        await mod.async_forward_message(cid, mid, cid)
+        await mod.async_get_forward_source(cid, mid)
 
     hub.is_deleted.return_value = True
     with pytest.raises(MessageForwardNotAllowed):
@@ -578,7 +578,7 @@ async def test_discord_actions_media_search_polls_and_errors() -> None:
 
     mod._client.request = AsyncMock(return_value={"id": mid, "channel_id": cid, "sticker_items": [{"name": "s"}]})
     with pytest.raises(MessageForwardNotAllowed):
-        await mod.async_forward_message(cid, mid, cid)
+        await mod.async_get_forward_source(cid, mid)
 
     # async_get_messages 403 / other error and before param + async_send_text with mentions + 403
     mod._client.request = AsyncMock(side_effect=[DiscordApiError(403, 0, "no"), DiscordApiError(500, 0, "fail")])
