@@ -520,7 +520,7 @@ async def test_waha_events_polls_group_events_and_caches() -> None:
     for idx in range(REACTION_CACHE + 2):
         mod._handle_edit({"id": f"false_{cid}_ED{idx}", "editedMessageId": f"M{idx}", "body": "e", "editedAt": 1000 + idx})
         mod._message({"id": f"false_{cid}_MSG{idx}", "timestamp": 1000 + idx, "body": "hi"}, cid)
-        mod._apply_reaction(f"false_{cid}_RX{idx}", "1555@c.us", "A", "👍")
+        mod._apply_reaction(cid, f"false_{cid}_RX{idx}", "1555@c.us", "👍", "A")
         mod._remember_poll(cid, f"P{idx}", {"id": f"P{idx}", "question": "q", "options": []})
     assert len(mod._edits) == REACTION_CACHE
     assert len(mod._message_ids) == REACTION_CACHE
@@ -639,7 +639,7 @@ async def test_waha_actions_media_groups_polls_location_and_errors() -> None:
 
     mod._client.request = AsyncMock(side_effect=WahaNotFoundError("no contact"))
     with pytest.raises(HomeAssistantError):
-        await mod.async_send_contact(cid, {"name": "Alice", "phone": "+1555"}, reply_to="r1")
+        await mod.async_send_contact(cid, {"name": "Alice", "numbers": ["+1555"]}, reply_to="r1")
 
     mod._client.request = AsyncMock(side_effect=WahaNotFoundError("no sticker"))
     with pytest.raises(HomeAssistantError):

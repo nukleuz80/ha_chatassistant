@@ -491,11 +491,6 @@ async def test_signal_sync_events_quotes_reactions_edits_deletes_and_eviction() 
     assert mod._preview(None) == ""
     assert mod._author_name(None) == ""
 
-    # Chat eviction over SIGNAL_HISTORY_MAX_CHATS
-    for i in range(SIGNAL_HISTORY_MAX_CHATS + 2):
-        mod._chat(f"n:1555{i:07d}", "user")["last_sort"] = i
-    assert len(mod._chats) == SIGNAL_HISTORY_MAX_CHATS
-
     # Note to self editability, bad quote, duplicate _add_message, sticker
     mod.capabilities = mod.capabilities | {"edit"}
     note_msg = mod._add_message(
@@ -514,6 +509,11 @@ async def test_signal_sync_events_quotes_reactions_edits_deletes_and_eviction() 
         chat_u, "user", ts=11, text="", out=False, author=UUID_BOB, sender="Bob", attachments=[], sticker=True
     )
     assert st_msg is not None and st_msg["kind"] == "sticker"
+
+    # Chat eviction over SIGNAL_HISTORY_MAX_CHATS
+    for i in range(SIGNAL_HISTORY_MAX_CHATS + 2):
+        mod._chat(f"n:1555{i:07d}", "user")["last_sort"] = i + 100
+    assert len(mod._chats) == SIGNAL_HISTORY_MAX_CHATS
 
     # _handle: non-+ sourceNumber cleared, typing edge cases, sync readMessages, read receipt, group message with groupName, empty message skip
     await mod._handle(
@@ -660,17 +660,18 @@ async def test_signal_actions_media_files_qr_and_errors(tmp_path: Path) -> None:
 
     # Seed chat messages for actions, forward, edit, delete, react, mark_read, get_media
     mod._names[chat_id] = "Bob"
+    ts_iso = "2026-12-01T00:00:00+00:00"
     mod._chat(chat_id, "user")["messages"] = [
-        {"module": "signal", "id": "10", "chat_id": chat_id, "sort": 10, "out": False, "read": False, "author": UUID_BOB, "text": "in1"},
-        {"module": "signal", "id": "20", "chat_id": chat_id, "sort": 20, "out": True, "text": "out1", "att": {"name": "a.txt", "size": 3}},
-        {"module": "signal", "id": "30", "chat_id": chat_id, "sort": 30, "out": True, "text": "extra", "extra_attachment_ids": ["e1"]},
-        {"module": "signal", "id": "40", "chat_id": chat_id, "sort": 40, "out": False, "author": "", "text": "no-author"},
-        {"module": "signal", "id": "50", "chat_id": chat_id, "sort": 50, "out": False, "author": UUID_BOB, "text": "att-local", "att": {"id": f"local:{1000 + SENT_MEDIA_KEEP + 1}", "type": "image/png"}},
-        {"module": "signal", "id": "60", "chat_id": chat_id, "sort": 60, "out": False, "author": UUID_BOB, "text": "att-badlocal", "att": {"id": "local:missing"}},
-        {"module": "signal", "id": "70", "chat_id": chat_id, "sort": 70, "out": False, "author": UUID_BOB, "text": "att-gw", "att": {"id": "gw1", "type": "application/pdf"}},
+        {"module": "signal", "id": "10", "chat_id": chat_id, "sort": 10, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "in1"},
+        {"module": "signal", "id": "20", "chat_id": chat_id, "sort": 20, "ts": ts_iso, "out": True, "read": True, "sender": "", "text": "out1", "att": {"name": "a.txt", "size": 3}},
+        {"module": "signal", "id": "30", "chat_id": chat_id, "sort": 30, "ts": ts_iso, "out": True, "read": True, "sender": "", "text": "extra", "extra_attachment_ids": ["e1"]},
+        {"module": "signal", "id": "40", "chat_id": chat_id, "sort": 40, "ts": ts_iso, "out": False, "read": False, "author": "", "sender": "", "text": "no-author"},
+        {"module": "signal", "id": "50", "chat_id": chat_id, "sort": 50, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "att-local", "att": {"id": f"local:{1000 + SENT_MEDIA_KEEP + 1}", "type": "image/png"}},
+        {"module": "signal", "id": "60", "chat_id": chat_id, "sort": 60, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "att-badlocal", "att": {"id": "local:missing"}},
+        {"module": "signal", "id": "70", "chat_id": chat_id, "sort": 70, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "att-gw", "att": {"id": "gw1", "type": "application/pdf"}},
     ]
     mod._chat(gid, "group")["messages"] = [
-        {"module": "signal", "id": f"{now_ms}-22222222", "chat_id": gid, "sort": now_ms, "out": False, "author": UUID_BOB, "sender": "Bob", "text": "hi"}
+        {"module": "signal", "id": f"{now_ms}-22222222", "chat_id": gid, "sort": now_ms, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "hi"}
     ]
 
     # async_get_messages cursor
