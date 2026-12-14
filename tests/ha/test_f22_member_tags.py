@@ -86,6 +86,8 @@ async def test_member_tags_read_write_and_events(
     tg_entity.title = "TG Gruppe"
     tg_entity.creator = True
     tg_entity.admin_rights = None
+    tg_entity.broadcast = False
+    tg_entity.megagroup = True
     tg._entity = AsyncMock(return_value=tg_entity)  # type: ignore[method-assign]
     tg_client.get_participants = AsyncMock(
         return_value=[
@@ -100,6 +102,7 @@ async def test_member_tags_read_write_and_events(
     )
     tg_client.get_input_entity = AsyncMock(return_value="user_42")
     tg_client.edit_admin = AsyncMock(return_value=None)
+    tg_client.disconnect = AsyncMock(return_value=None)
     tg._client = tg_client
 
     mx = MatrixModule(
