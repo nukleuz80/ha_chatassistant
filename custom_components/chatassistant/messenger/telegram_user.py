@@ -39,6 +39,7 @@ from .base import (
     contact_card,
     contact_from_vcards,
     contact_vcard,
+    group_event_dict,
     location_dict,
     mention_entry,
     message_window_open,
@@ -520,6 +521,31 @@ class TelegramUserModule(MessengerModule):
             if not text:
                 text = str(q_text)
         media_kind = _media_kind(msg)
+        group_event: dict[str, Any] | None = None
+        action = getattr(msg, "action", None)
+        if action is not None:
+            aname = type(action).__name__
+            actor = _display_name(getattr(msg, "sender", None))
+            if aname in ("MessageActionChatAddUser", "MessageActionChatJoinedByLink"):
+                users = getattr(action, "users", None) or []
+                group_event = group_event_dict(
+                    "joined",
+                    actor=actor,
+                    target=", ".join(str(u) for u in users),
+                )
+            elif aname == "MessageActionChatDeleteUser":
+                group_event = group_event_dict(
+                    "left",
+                    actor=actor,
+                    target=str(getattr(action, "user_id", "") or ""),
+                )
+            elif aname in ("MessageActionChatEditTitle", "MessageActionChannelEditTitle"):
+                title_val = str(getattr(action, "title", "") or "")
+                group_event = group_event_dict("name_changed", actor=actor, value=title_val)
+                if not text:
+                    text = title_val
+            elif aname in ("MessageActionChatEditAdmin", "MessageActionChannelEditAdmin"):
+                group_event = group_event_dict("admin_changed", actor=actor)
         return MessengerMessage(
             module=KEY,
             chat_id=chat_id,
@@ -556,6 +582,7 @@ class TelegramUserModule(MessengerModule):
                 str(getattr(getattr(msg, "document", None), "mime_type", "") or ""),
                 animated=bool(getattr(msg, "gif", None)),
             ),
+            group_event=group_event,
         )
 
     def _deleteability(

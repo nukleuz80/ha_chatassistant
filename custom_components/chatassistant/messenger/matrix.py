@@ -53,6 +53,7 @@ from .base import (
     ReactionState,
     animation_kind,
     geo_uri_coords,
+    group_event_dict,
     location_dict,
     mention_entry,
     messenger_action_error,
@@ -143,6 +144,28 @@ TIMELINE_FILTER = json.dumps(
     },
     separators=(",", ":"),
 )
+
+
+def _matrix_group_event(event: dict[str, Any], actor: str) -> dict[str, Any] | None:
+    """Normalize Matrix room state events into group_event dicts (F22)."""
+    kind = event.get("type")
+    content = event.get("content")
+    if not isinstance(content, dict):
+        return None
+    if kind == "m.room.name":
+        return group_event_dict("name_changed", actor=actor, value=str(content.get("name") or ""))
+    if kind == "m.room.topic":
+        return group_event_dict("description_changed", actor=actor, value=str(content.get("topic") or ""))
+    if kind == "m.room.power_levels":
+        return group_event_dict("admin_changed", actor=actor)
+    if kind == "m.room.member":
+        membership = str(content.get("membership") or "").lower()
+        target = str(event.get("state_key") or "")
+        if membership == "join":
+            return group_event_dict("joined", actor=actor, target=target)
+        if membership in ("leave", "ban"):
+            return group_event_dict("left", actor=actor, target=target, value=membership)
+    return None
 
 
 def _iso(ms: Any) -> str | None:
@@ -723,6 +746,23 @@ class MatrixModule(MessengerModule):
                         "message": message.to_dict(),
                     }
                 )
+        if emit:
+            for event in timeline:
+                if not isinstance(event, dict) or event.get("type") in MESSAGE_TYPES:
+                    continue
+                if ge := _matrix_group_event(event, self._sender_name(room, str(event.get("sender") or ""))):
+                    msg_obj = self._message(event, room_id)
+                    msg_obj.group_event = ge
+                    if not msg_obj.text:
+                        msg_obj.text = ge.get("value") or ge.get("target") or ge["type"]
+                    self._hub.emit(
+                        {
+                            "type": "message",
+                            "module": KEY,
+                            "chat": self._chat_dict(room_id, room),
+                            "message": msg_obj.to_dict(),
+                        }
+                    )
         if emit or self._hub.archive.enabled:
             for event_id in edited:
                 self._emit_edit(room_id, event_id)
@@ -1276,6 +1316,11 @@ class MatrixModule(MessengerModule):
                 poll = self._recompute_poll(room_id, event_id) or poll
             if not text:
                 text = q_text
+        group_event = _matrix_group_event(
+            event, self._sender_name(room, sender)
+        )
+        if group_event and not text:
+            text = group_event.get("value") or group_event.get("target") or group_event["type"]
         return MessengerMessage(
             module=KEY,
             chat_id=room_id,
@@ -1313,6 +1358,7 @@ class MatrixModule(MessengerModule):
                 if (room and room.encrypted) or event.get("type") == "m.room.encrypted"
                 else None
             ),
+            group_event=group_event,
         )
 
     # ------------------------------------------------------------ interface

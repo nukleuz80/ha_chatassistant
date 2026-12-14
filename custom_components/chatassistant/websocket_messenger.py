@@ -911,6 +911,162 @@ async def ws_forward(
     connection.send_result(msg["id"])
 
 
+MESSENGER_MANY_MAX = 50
+
+
+def _validate_many_ids(raw_ids: list[str]) -> list[str]:
+    if not raw_ids or len(raw_ids) > MESSENGER_MANY_MAX:
+        raise HomeAssistantError(
+            translation_domain=DOMAIN,
+            translation_key="messenger_many_limit_exceeded",
+        )
+    return list(dict.fromkeys(str(mid) for mid in raw_ids))
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/delete_many",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("message_ids"): [vol.All(vol.Coerce(str), vol.Length(min=1, max=512))],
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_delete_many(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Revoke multiple messages in one chat (max 50), returning per-ID results (F19)."""
+    message_ids = _validate_many_ids(msg["message_ids"])
+    hub = _hub(hass)
+    module = hub.modules.get(msg["module"])
+    chat_id = msg["chat_id"]
+    if (
+        module is None
+        or module.status != STATUS_CONNECTED
+        or "delete_for_all" not in module.capabilities
+        or chat_id.startswith("import_")
+    ):
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_delete_unavailable"
+        )
+    store = starred_store(hass)
+    await store.async_load()
+    results: list[dict[str, Any]] = []
+    for mid in message_ids:
+        try:
+            if hub.is_deleted(module.key, chat_id, mid):
+                raise MessageDeleteNotAllowed
+            await asyncio.wait_for(module.async_delete_message(chat_id, mid), 30)
+            store.remove_message(module.key, chat_id, mid)
+            results.append({"id": mid, "ok": True})
+        except MessageDeleteNotAllowed:
+            results.append({"id": mid, "ok": False, "error": "not_allowed"})
+        except Exception as err:  # noqa: BLE001 - gateway responses may contain chat data
+            _LOGGER.debug("Batch delete failed for %s/%s (%s)", module.key, mid, type(err).__name__)
+            results.append({"id": mid, "ok": False, "error": "failed"})
+    connection.send_result(msg["id"], {"results": results})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/forward_many",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("message_ids"): [vol.All(vol.Coerce(str), vol.Length(min=1, max=512))],
+        vol.Required("target_module"): str,
+        vol.Required("target_chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_forward_many(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Forward multiple messages in one chat (max 50), returning per-ID results (F19)."""
+    message_ids = _validate_many_ids(msg["message_ids"])
+    hub = _hub(hass)
+    source = hub.modules.get(msg["module"])
+    target = hub.modules.get(msg["target_module"])
+    chat_id = msg["chat_id"]
+    target_chat_id = msg["target_chat_id"]
+    if (
+        source is None
+        or source.status != STATUS_CONNECTED
+        or target is None
+        or target.status != STATUS_CONNECTED
+        or chat_id.startswith("import_")
+        or target_chat_id.startswith("import_")
+    ):
+        raise HomeAssistantError(
+            translation_domain=DOMAIN, translation_key="messenger_forward_unavailable"
+        )
+    native = source is target and "forward" in source.capabilities
+    results: list[dict[str, Any]] = []
+    for mid in message_ids:
+        try:
+            if hub.is_deleted(source.key, chat_id, mid):
+                raise MessageForwardNotAllowed
+            if native:
+                sent = await asyncio.wait_for(
+                    source.async_forward_message(chat_id, mid, target_chat_id), 30
+                )
+            else:
+                sent = await asyncio.wait_for(
+                    _send_forward_copy(hub, source, target, chat_id, mid, target_chat_id),
+                    180,
+                )
+            if sent and sent.get("id") is not None:
+                hub.emit({"type": "sent", "module": target.key, "message": sent})
+            results.append({"id": mid, "ok": True})
+        except MessageForwardNotAllowed:
+            results.append({"id": mid, "ok": False, "error": "not_allowed"})
+        except Exception as err:  # noqa: BLE001 - gateway responses may contain chat data
+            _LOGGER.debug("Batch forward failed for %s/%s (%s)", source.key, mid, type(err).__name__)
+            results.append({"id": mid, "ok": False, "error": "failed"})
+    connection.send_result(msg["id"], {"results": results})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/copy_many",
+        vol.Required("module"): str,
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+        vol.Required("message_ids"): [vol.All(vol.Coerce(str), vol.Length(min=1, max=512))],
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_copy_many(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Assemble formatted text for up to 50 archived messages without network calls (F19)."""
+    message_ids = _validate_many_ids(msg["message_ids"])
+    hub = _hub(hass)
+    rows = await hub.archive.async_get_messages_by_ids(msg["module"], msg["chat_id"], message_ids)
+    by_id = {str(r["id"]): r for r in rows}
+    lines: list[str] = []
+    missing: list[str] = []
+    for mid in message_ids:
+        item = by_id.get(mid)
+        if item is None:
+            missing.append(mid)
+            continue
+        sender = str(item.get("sender") or ("Ich" if item.get("out") else "Unbekannt"))
+        ts_val = str(item.get("ts") or "")
+        body = str(item.get("text") or "")
+        if not body and item.get("media"):
+            body = f"[{item['media']}]"
+        prefix = f"[{ts_val}] {sender}" if ts_val else sender
+        lines.append(f"{prefix}: {body}".strip())
+    connection.send_result(
+        msg["id"], {"text": "\n".join(lines), "count": len(lines), "missing": missing}
+    )
+
+
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/reaction_details",
@@ -1916,7 +2072,10 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_react,
         ws_edit,
         ws_delete_for_all,
+        ws_delete_many,
         ws_forward,
+        ws_forward_many,
+        ws_copy_many,
         ws_reaction_details,
         ws_poll_reactions,
         ws_search,

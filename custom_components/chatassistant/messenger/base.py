@@ -344,6 +344,24 @@ def telegram_channel(chat_id: str) -> bool:
     return chat_id.removeprefix("-").isdigit() and int(chat_id) < -10**12
 
 
+def group_event_dict(
+    event_type: str,
+    *,
+    actor: str = "",
+    target: str = "",
+    value: str = "",
+) -> dict[str, Any]:
+    """Build a normalized group system event payload (F22)."""
+    data: dict[str, Any] = {"type": str(event_type)}
+    if actor:
+        data["actor"] = str(actor)[:120]
+    if target:
+        data["target"] = str(target)[:120]
+    if value:
+        data["value"] = str(value)[:300]
+    return data
+
+
 def deleted_message(message: dict[str, Any]) -> dict[str, Any]:
     """Keep only the metadata needed to position a deleted message."""
     return {
@@ -427,6 +445,7 @@ class MessengerMessage:
     poll: dict[str, Any] | None = None
     contact: ContactCard | None = None
     kind: Literal["sticker", "gif"] | None = None
+    group_event: dict[str, Any] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize with the existing card keys and the primary attachment."""
@@ -483,6 +502,7 @@ class MessengerMessage:
             "poll": self.poll,
             "contact": self.contact,
             "kind": self.kind,
+            "group_event": self.group_event,
         }
         message.update(
             {key: value for key, value in optional.items() if value is not None}

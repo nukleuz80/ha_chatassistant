@@ -40,6 +40,7 @@ from .base import (
     animation_kind,
     contact_from_vcards,
     contact_vcard,
+    group_event_dict,
     location_dict,
     mention_entry,
     message_window_open,
@@ -67,6 +68,8 @@ EVENTS = (
     "presence.update",
     # Engine-dependent in WAHA (e.g. WEBJS/NOWEB/GOWS); handled when emitted.
     "poll.vote",
+    "group.v2.participants",
+    "group.v2.update",
 )
 REACTION_CACHE = 2000
 EDIT_WINDOW = 15 * 60
@@ -520,6 +523,8 @@ class WahaWhatsAppModule(MessengerModule):
                 )
         elif name == "poll.vote":
             await self._handle_poll_vote(payload)
+        elif name in ("group.v2.participants", "group.v2.update"):
+            self._handle_group_event(name, payload)
         elif name == "message.any":
             if "editedMessageId" in payload:
                 if event.get("session", self._session) == self._session:
@@ -748,6 +753,40 @@ class WahaWhatsAppModule(MessengerModule):
             )
             for jid in dict.fromkeys(str(j) for j in raw_mentions if j)
         ] or None
+        group_event: dict[str, Any] | None = None
+        raw_data = payload.get("_data") if isinstance(payload.get("_data"), dict) else {}
+        gp_sub = str(payload.get("subtype") or raw_data.get("subtype") or "").lower()
+        if gp_sub in ("add", "invite", "join"):
+            group_event = group_event_dict(
+                "joined",
+                actor=_sender_name(payload),
+                target=str(payload.get("participant") or raw_data.get("recipient") or ""),
+            )
+        elif gp_sub in ("remove", "leave", "kick"):
+            group_event = group_event_dict(
+                "left",
+                actor=_sender_name(payload),
+                target=str(payload.get("participant") or raw_data.get("recipient") or ""),
+            )
+        elif gp_sub in ("promote", "demote"):
+            group_event = group_event_dict(
+                "admin_changed",
+                actor=_sender_name(payload),
+                target=str(payload.get("participant") or raw_data.get("recipient") or ""),
+                value=gp_sub,
+            )
+        elif gp_sub == "subject":
+            group_event = group_event_dict(
+                "name_changed",
+                actor=_sender_name(payload),
+                value=str(text),
+            )
+        elif gp_sub == "description":
+            group_event = group_event_dict(
+                "description_changed",
+                actor=_sender_name(payload),
+                value=str(text),
+            )
         raw_poll = payload.get("poll")
         if not isinstance(raw_poll, dict):
             wa_msg = ((payload.get("_data") or {}).get("message") or {})
@@ -816,10 +855,73 @@ class WahaWhatsAppModule(MessengerModule):
             poll=poll,
             contact=contact,
             kind=animation,
+            group_event=group_event,
         )
         if revoked and len(parts) >= 3:
             self._mark_deleted(chat_id, message_id, message.to_dict())
         return message
+
+    def _handle_group_event(self, event_name: str, payload: dict[str, Any]) -> None:
+        """Normalize WAHA group.v2.participants / group.v2.update events (F22)."""
+        group = payload.get("group") if isinstance(payload.get("group"), dict) else {}
+        chat_id = str(payload.get("chatId") or group.get("id") or payload.get("id") or "")
+        if not chat_id or _skip_chat(chat_id):
+            return
+        actor = str(payload.get("author") or payload.get("actor") or "")
+        ts_val = payload.get("timestamp") or time()
+        if event_name == "group.v2.participants":
+            raw_type = str(payload.get("type") or payload.get("action") or "").lower()
+            mapped = {
+                "join": "joined",
+                "add": "joined",
+                "leave": "left",
+                "remove": "left",
+                "promote": "admin_changed",
+                "demote": "admin_changed",
+            }.get(raw_type)
+            if not mapped:
+                return
+            participants = payload.get("participants") or []
+            target = ", ".join(
+                str(p.get("id") if isinstance(p, dict) else p) for p in participants if p
+            )
+            ge = group_event_dict(mapped, actor=actor, target=target, value=raw_type)
+        else:
+            subject = group.get("subject") or payload.get("subject")
+            desc = group.get("description") or payload.get("description")
+            if subject is not None:
+                ge = group_event_dict("name_changed", actor=actor, value=str(subject))
+            elif desc is not None:
+                ge = group_event_dict("description_changed", actor=actor, value=str(desc))
+            else:
+                return
+        msg_id = str(payload.get("id") or f"grp_{int(float(ts_val) * 1000)}_{ge['type']}")
+        message = MessengerMessage(
+            module=KEY,
+            chat_id=chat_id,
+            id=msg_id,
+            text=ge.get("value") or ge.get("target") or ge["type"],
+            ts=_iso(ts_val),
+            out=False,
+            sender=actor,
+            sort=int(float(ts_val) * 1000),
+            group_event=ge,
+        )
+        self._hub.emit(
+            {
+                "type": "message",
+                "module": KEY,
+                "chat": {
+                    "module": KEY,
+                    "id": chat_id,
+                    "name": self._names.get(chat_id, str(group.get("subject") or chat_id.split("@")[0])),
+                    "kind": _chat_kind(chat_id),
+                    "last_text": message.text,
+                    "last_ts": message.ts,
+                },
+                "message": message.to_dict(),
+            }
+        )
 
     def _visible_reply(
         self, payload: dict[str, Any], chat_id: str,
