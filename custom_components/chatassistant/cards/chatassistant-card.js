@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.75.2
+ * Version: 2.75.3
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -10,7 +10,7 @@ const CA_ICON_URL = '/chatassistant_card/icon.svg';
 const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.75.2';
+const CA_VERSION = '2.75.3';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -5201,13 +5201,29 @@ class CaPhoneClient {
     this._ua = null;
     this._session = null;
     this._remoteStream = null;
-    this.call = null;
+    this._ownCall = null;
     this.config = null;
     this._ownRegistered = false;
     this._standby = false;
     this._stopped = false;
     this._retry = 0;
     this._retryTimer = null;
+  }
+
+  get call() {
+    const target = this._activeTarget();
+    return target ? target.call : this._ownCall;
+  }
+
+  set call(value) {
+    this._ownCall = value || null;
+  }
+
+  _activeTarget() {
+    if (this._standby && window.__caPhoneActive && window.__caPhoneActive !== this) {
+      return window.__caPhoneActive;
+    }
+    return null;
   }
 
   get registered() {
@@ -5229,6 +5245,18 @@ class CaPhoneClient {
         if (inst !== this && inst._standby && !inst._stopped) {
           inst.config = this.config;
           inst._onState();
+        }
+      }
+    }
+  }
+
+  _notifyCall(call, ended) {
+    this._onCall(call, ended);
+    const set = window.__caPhoneInstances;
+    if (window.__caPhoneActive === this && set) {
+      for (const inst of set) {
+        if (inst !== this && inst._standby && !inst._stopped) {
+          inst._onCall(call, ended);
         }
       }
     }
@@ -5375,7 +5403,7 @@ class CaPhoneClient {
     }
     clearTimeout(this._retryTimer);
     this._retryTimer = null;
-    this.hangup();
+    if (this._session) this.hangup();
     if (this._ua) {
       try { if (this._ua.isRegistered && this._ua.isRegistered()) this._ua.unregister(); } catch (_err) { /* gone */ }
       try { this._ua.stop(); } catch (_err) { /* already down */ }
@@ -5466,13 +5494,13 @@ class CaPhoneClient {
     });
     session.on('peerconnection', (e) => this._watchTracks(e.peerconnection));
     if (session.connection) this._watchTracks(session.connection);
-    session.on('accepted', () => { this.call.state = 'active'; this.call.answered = Date.now(); this._onCall(this.call); });
-    session.on('confirmed', () => { if (this.call && this.call.state !== 'active') { this.call.state = 'active'; this.call.answered = Date.now(); this._onCall(this.call); } });
+    session.on('accepted', () => { this.call.state = 'active'; this.call.answered = Date.now(); this._notifyCall(this.call); });
+    session.on('confirmed', () => { if (this.call && this.call.state !== 'active') { this.call.state = 'active'; this.call.answered = Date.now(); this._notifyCall(this.call); } });
     session.on('hold', (e) => {
       if (this._session !== session || !this.call) return;
       if (e && e.originator === 'remote') this.call.remoteHeld = true;
       else this.call.held = true;
-      this._onCall(this.call);
+      this._notifyCall(this.call);
     });
     session.on('unhold', (e) => {
       if (this._session !== session || !this.call) return;
@@ -5483,7 +5511,7 @@ class CaPhoneClient {
           try { session.mute({ audio: true }); } catch (_err) { /* ignore */ }
         }
       }
-      this._onCall(this.call);
+      this._notifyCall(this.call);
     });
     const end = (e) => {
       if (this._session !== session) return;
@@ -5493,11 +5521,11 @@ class CaPhoneClient {
       this._remoteStream = null;
       clearTimeout(this._iceTimer);
       this._iceTimer = null;
-      this._onCall(null, { ...call, cause: e && e.cause, originator: e && e.originator });
+      this._notifyCall(null, { ...call, cause: e && e.cause, originator: e && e.originator });
     };
     session.on('ended', end);
     session.on('failed', end);
-    this._onCall(this.call);
+    this._notifyCall(this.call);
   }
 
   _watchTracks(pc) {
@@ -5511,6 +5539,8 @@ class CaPhoneClient {
   }
 
   audioStreams() {
+    const target = this._activeTarget();
+    if (target) return target.audioStreams();
     const pc = this._session && this._session.connection;
     const local = new MediaStream();
     if (pc && typeof pc.getSenders === 'function') {
@@ -5527,6 +5557,8 @@ class CaPhoneClient {
   }
 
   dial(number, line = '') {
+    const target = this._activeTarget();
+    if (target) return target.dial(number, line);
     const clean = caPhoneNumber(number);
     if (!CA_PHONE_NUMBER_RE.test(clean)) throw new Error('number');
     if (!this._ua || !this.registered) throw new Error('offline');
@@ -5545,11 +5577,15 @@ class CaPhoneClient {
   }
 
   answer() {
+    const target = this._activeTarget();
+    if (target) return target.answer();
     if (this._session && this.call && this.call.state === 'ringing') this._session.answer(this._options());
   }
 
   /** Decline (ringing; busy when dnd) or hang up. */
   hangup(busy = false) {
+    const target = this._activeTarget();
+    if (target) return target.hangup(busy);
     const session = this._session;
     if (!session) return;
     try {
@@ -5562,15 +5598,19 @@ class CaPhoneClient {
   }
 
   toggleMute() {
+    const target = this._activeTarget();
+    if (target) return target.toggleMute();
     if (!this._session || !this.call) return false;
     if (this.call.muted) this._session.unmute({ audio: true });
     else this._session.mute({ audio: true });
     this.call.muted = !this.call.muted;
-    this._onCall(this.call);
+    this._notifyCall(this.call);
     return this.call.muted;
   }
 
   toggleHold() {
+    const target = this._activeTarget();
+    if (target) return target.toggleHold();
     if (!this._session || !this.call || this.call.state !== 'active') return false;
     const next = !this.call.held;
     let started = false;
@@ -5583,7 +5623,7 @@ class CaPhoneClient {
     if (!started) {
       this._setHoldTracks(next);
     }
-    this._onCall(this.call);
+    this._notifyCall(this.call);
     return this.call.held;
   }
 
@@ -5603,6 +5643,8 @@ class CaPhoneClient {
   }
 
   dtmf(tone) {
+    const target = this._activeTarget();
+    if (target) return target.dtmf(tone);
     if (this._session && this.call && this.call.state === 'active' && /^[0-9*#]$/.test(tone)) {
       try { this._session.sendDTMF(tone, { transportType: 'RFC2833' }); } catch (_err) { /* ignore */ }
     }

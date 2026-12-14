@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.75.3] - 2026-12-14
+
+### 📞 Dialling from every card
+- Fixes a bug from 2.75.2: with several ChatAssistant cards loaded in the same window, dialling failed in a card that wasn't registered itself, although it showed "Ready". Every card now hands dialling, answering, hanging up, mute, hold and tone dialling to the registered card.
+- Incoming calls and the call state show up in every open card.
+
+---
+
 ## [2.75.2] - 2026-12-13
 
 ### 📞 Landline registers reliably again

@@ -26,10 +26,12 @@ function setupEnv() {
       this._registered = false;
       this.unregistered = false;
       this.stopped = false;
+      this.calls = [];
       uas.push(this);
     }
     on(ev, fn) { (this.handlers[ev] ||= []).push(fn); }
     isRegistered() { return this._registered; }
+    call(target, opts) { this.calls.push({ target, opts }); }
     start() {
       this._registered = true;
       for (const fn of this.handlers.registered || []) fn();
@@ -62,6 +64,7 @@ function setupEnv() {
     CA_PHONE_RETRY_MS: [10, 20, 30],
     CA_PHONE_ICE_WAIT_MS: 1500,
     CA_PHONE_NUMBER_RE: /^[0-9+*#]{1,32}$/,
+    caPhoneNumber: (n) => String(n || "").replace(/[^\d+*#]/g, ""),
     caLoadJsSip: async () => win.JsSIP,
   };
   vm.createContext(context);
@@ -151,5 +154,51 @@ test("CaPhoneClient reconnects after 403 registrationFailed via backoff and manu
   assert.equal(uas.length, 3);
   assert.equal(c1.registered, true);
 
+  c1.stop();
+});
+
+test("CaPhoneClient forwards dial and incoming onCall between standby and active instances", async () => {
+  const { CaPhoneClient, uas, hass } = setupEnv();
+  const c1Calls = [];
+  const c2Calls = [];
+  const c1 = new CaPhoneClient(hass, {
+    onState: () => {},
+    onCall: (call, ended) => { c1Calls.push({ call, ended }); },
+    onRemoteStream: () => {},
+  });
+  const c2 = new CaPhoneClient(hass, {
+    onState: () => {},
+    onCall: (call, ended) => { c2Calls.push({ call, ended }); },
+    onRemoteStream: () => {},
+  });
+
+  await c1.start("1");
+  await c2.start("1");
+  assert.equal(c1._standby, true);
+  assert.equal(c2._standby, false);
+
+  // Standby instance dials -> forwards to active instance's UA
+  const dialed = c1.dial("0711 1234", "line1");
+  assert.equal(dialed, "07111234");
+  assert.equal(uas[1].calls.length, 1);
+  assert.equal(uas[1].calls[0].target, "sip:07111234@chatassistant");
+
+  // Incoming call on active UA -> both instances receive onCall
+  const sessionHandlers = {};
+  const fakeSession = {
+    remote_identity: { uri: { user: "030999" }, display_name: "Test" },
+    on: (ev, fn) => { (sessionHandlers[ev] ||= []).push(fn); },
+    answer: () => {},
+    terminate: () => {},
+  };
+  for (const fn of uas[1].handlers.newRTCSession || []) {
+    fn({ originator: "remote", session: fakeSession });
+  }
+  assert.equal(c2Calls.length, 1);
+  assert.equal(c1Calls.length, 1);
+  assert.equal(c1.call.number, "030999");
+  assert.equal(c2.call.number, "030999");
+
+  c2.stop();
   c1.stop();
 });
