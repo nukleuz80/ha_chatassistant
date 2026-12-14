@@ -31,7 +31,8 @@ def test_session_manager_composition_and_global_reachability(
     sent: list[dict[str, Any]] = []
     conn = MagicMock()
     conn.send_message = MagicMock(side_effect=lambda msg: sent.append(msg))
-    manager.register_station("st_1", "Wohnzimmer", conn, sub_id=1, user_id="u1")
+    manager.register_station("st_1", "Wohnzimmer", conn, user_id="u1")
+    manager.set_station_subscription("st_1", 1)
     assert len(manager.list_stations()) == 1
 
     manager.update_config({CONF_GLOBAL_REACHABILITY: False})
