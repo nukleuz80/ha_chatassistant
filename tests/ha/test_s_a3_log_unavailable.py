@@ -98,6 +98,7 @@ async def test_telephony_and_friends_log_once(
     tel._ami_issue_active = True  # skip repair issue timer in unit test
     for _ in range(3):
         tel._on_ami_state(False)
+    tel._ami = None
     tel._on_ami_state(True)
 
     tel_down = [
@@ -124,15 +125,7 @@ async def test_telephony_and_friends_log_once(
         owner=None,
     )
     mgr.friends.friends["f1"] = friend  # type: ignore[assignment]
-    mgr._stations["friend_f1"] = SimpleNamespace(
-        online=True,
-        availability="online",
-        last_seen=0.0,
-        version=None,
-        protocol=None,
-        min_protocol=None,
-        features=None,
-    )
+    mgr.sync_friend_stations()
     mgr._async_post_remote = AsyncMock(return_value=None)  # type: ignore[method-assign]
     for _ in range(3):
         await mgr._async_ping_friends()
