@@ -16,7 +16,6 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 
 from .const import SIGNAL_FRIENDS_UPDATED, STATUS_IDLE
-from .messenger.base import AvailabilityLogger
 from .friends import (
     FRIEND_STATION_PREFIX,
     INVITE_TTL,
@@ -28,6 +27,7 @@ from .friends import (
     encode_invite_v2,
     generate_invite_pin,
 )
+from .messenger.base import AvailabilityLogger
 from .models import StationInfo
 from .privacy import redact_sensitive_text
 from .versioning import peer_version_info
