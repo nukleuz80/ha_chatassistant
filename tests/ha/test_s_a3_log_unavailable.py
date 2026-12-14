@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 from custom_components.chatassistant.messenger import MessengerHub
 from custom_components.chatassistant.messenger.base import (
@@ -14,7 +14,7 @@ from custom_components.chatassistant.messenger.base import (
     MessengerModule,
 )
 from custom_components.chatassistant.session_manager import SessionManager
-from custom_components.chatassistant.telephony import TelephonyManager
+from custom_components.chatassistant.telephony import PhoneManager
 from homeassistant.core import HomeAssistant
 
 
@@ -43,6 +43,14 @@ class _DummyModule(MessengerModule):
         self, chat_id: str, text: str, reply_to: str | None = None
     ) -> dict[str, Any]:
         return {}
+
+    async def async_get_media(
+        self, chat_id: str, message_id: str
+    ) -> tuple[bytes, str, str]:
+        return b"", "application/octet-stream", "file"
+
+    async def async_mark_read(self, chat_id: str) -> None:
+        return None
 
 
 async def test_messenger_modules_log_once_and_redact(
@@ -83,7 +91,7 @@ async def test_telephony_and_friends_log_once(
     """Telephony/FRITZ!Box and Friend pings log once per outage and once on recovery."""
     caplog.set_level(logging.INFO)
 
-    tel = TelephonyManager(hass)
+    tel = PhoneManager(hass, MagicMock())
     tel.enabled = True
     tel.error = "ami_unreachable"
     tel._ami_down_since = 0.0
