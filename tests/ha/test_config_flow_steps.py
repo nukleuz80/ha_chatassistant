@@ -89,10 +89,10 @@ async def test_all_options_steps_reachable_and_save(hass: HomeAssistant) -> None
     )
     assert p_form["step_id"] == "privacy"
     p_save = await hass.config_entries.options.async_configure(
-        p_form["flow_id"], {c.CONF_SAVE_TRANSCRIPTS: False}
+        p_form["flow_id"], {c.CONF_ANONYMIZE_NOTIFICATIONS: True}
     )
     assert p_save["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options[c.CONF_SAVE_TRANSCRIPTS] is False
+    assert entry.options[c.CONF_ANONYMIZE_NOTIFICATIONS] is True
 
     # 4. transcription
     flow = await hass.config_entries.options.async_init(entry.entry_id)
@@ -101,10 +101,10 @@ async def test_all_options_steps_reachable_and_save(hass: HomeAssistant) -> None
     )
     assert t_form["step_id"] == "transcription"
     t_save = await hass.config_entries.options.async_configure(
-        t_form["flow_id"], {c.CONF_TRANSCRIPTION_ENABLED: False}
+        t_form["flow_id"], {c.CONF_SAVE_TRANSCRIPTS: False}
     )
     assert t_save["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options[c.CONF_TRANSCRIPTION_ENABLED] is False
+    assert entry.options[c.CONF_SAVE_TRANSCRIPTS] is False
 
     # 5. cameras, doorbell, xplora_access, whatsapp, telegram, matrix, discord, signal (menu/form reachable)
     for menu_or_form in ("cameras", "doorbell", "xplora_access", "phone"):
