@@ -33,6 +33,7 @@ from .messenger.base import (
     REACTION_EMOJIS,
     SEARCH_ALL_KINDS,
     STATUS_CONNECTED,
+    TGS_MIME,
     ChatInfoUnsupportedError,
     GroupManagementUnsupportedError,
     MessageDeleteNotAllowed,
@@ -45,8 +46,10 @@ from .messenger.base import (
     PollVoteNotAllowedError,
     build_search_snippet,
     classify_message_kind,
+    contact_card,
     deletion_id,
     media_kind_for_mime,
+    messenger_action_error,
     resolve_ha_zone,
 )
 from .mute_store import MUTE_KIND_CHATS
@@ -278,6 +281,7 @@ async def ws_messages(
         messages = await asyncio.wait_for(
             module.async_get_messages(chat_id, limit, before), 30
         )
+        await hub.async_attach_contacts(messages)
         messages = [hub.visible_message(m, remember=True) for m in messages]
         await require_runtime_data(hass).transcriber.async_attach(messages)
         if hub.archive.enabled and messages:
@@ -415,6 +419,134 @@ async def ws_send_location(
             "module": module.key, "chat_id": msg["chat_id"], **sent,
         })
     connection.send_result(msg["id"], {"message": sent})
+
+
+_SEND_ATTACHMENT_FIELDS = {
+    vol.Required("module"): str,
+    vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
+    vol.Optional("reply_to"): vol.All(vol.Coerce(str), vol.Length(min=1, max=200)),
+}
+
+
+async def _async_send_attachment(
+    hub: MessengerHub,
+    module: MessengerModule,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+    send: Awaitable[dict[str, Any]],
+    failed_key: str,
+    timeout: int,
+) -> None:
+    try:
+        sent = await asyncio.wait_for(send, timeout)
+    except HomeAssistantError:
+        raise
+    except Exception as err:
+        _LOGGER.debug(
+            "Messenger send failed for %s (%s)", module.key, type(err).__name__
+        )
+        raise messenger_action_error(failed_key) from err
+    if sent.get("id") is not None:
+        hub.emit({"type": "sent", "module": module.key, "message": sent})
+        sent = hub.visible_message(
+            {"module": module.key, "chat_id": msg["chat_id"], **sent}
+        )
+    connection.send_result(msg["id"], {"message": sent})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/send_contact",
+        **_SEND_ATTACHMENT_FIELDS,
+        vol.Optional("contact_id"): vol.Match(r"[0-9a-f]{64}\Z"),
+        vol.Optional("name"): vol.All(str, vol.Strip, vol.Length(min=1, max=200)),
+        vol.Optional("numbers"): vol.All(
+            [vol.All(str, vol.Strip, vol.Length(min=1, max=80))],
+            vol.Length(min=1, max=20),
+        ),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_send_contact(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Share one phone book entry or the provided contact details."""
+    runtime = require_runtime_data(hass)
+    hub = runtime.messenger_hub
+    module = hub.get(msg["module"])
+    if msg["chat_id"].startswith("import_"):
+        raise messenger_action_error("messenger_contact_unsupported")
+    if contact_id := msg.get("contact_id"):
+        if "name" in msg or "numbers" in msg:
+            raise messenger_action_error("messenger_contact_invalid")
+        phone = runtime.session_manager.phone
+        book = phone.phonebook
+        entry = (
+            next((c for c in book.contacts if c.id == contact_id), None)
+            if phone.enabled or book.enabled else None
+        )
+        if entry is None:
+            raise messenger_action_error("messenger_contact_not_found")
+        contact = contact_card(entry.name, [entry.number])
+    else:
+        numbers = msg.get("numbers", [])
+        contact = contact_card(msg.get("name"), numbers)
+        if contact and len(contact["numbers"]) != len(set(numbers)):
+            raise messenger_action_error("messenger_contact_invalid")
+    if contact is None:
+        raise messenger_action_error("messenger_contact_invalid")
+    await _async_send_attachment(
+        hub, module, connection, msg,
+        module.async_send_contact(msg["chat_id"], contact, msg.get("reply_to")),
+        "messenger_contact_failed", 120,
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/send_sticker",
+        **_SEND_ATTACHMENT_FIELDS,
+        vol.Required("filename"): vol.All(str, vol.Length(min=1, max=100)),
+        vol.Required("content_base64"): vol.All(
+            str, vol.Length(min=1, max=4 * ((MESSENGER_UPLOAD_MAX_BYTES + 2) // 3))
+        ),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_send_sticker(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Upload a WebP or TGS sticker from the card."""
+    hub = _hub(hass)
+    module = hub.get(msg["module"])
+    if msg["chat_id"].startswith("import_"):
+        raise messenger_action_error("messenger_sticker_unsupported")
+    try:
+        data = await hass.async_add_executor_job(
+            functools.partial(base64.b64decode, msg["content_base64"], validate=True)
+        )
+    except (ValueError, binascii.Error) as err:
+        raise messenger_action_error("messenger_sticker_invalid") from err
+    if not data or len(data) > MESSENGER_UPLOAD_MAX_BYTES:
+        raise messenger_action_error("messenger_sticker_invalid")
+    filename = re.sub(r"[^\w.() -]", "_", msg["filename"])
+    is_webp = data.startswith(b"RIFF") and data[8:12] == b"WEBP"
+    if filename.lower().endswith(".webp") and is_webp:
+        mime = "image/webp"
+    elif filename.lower().endswith(".tgs") and data.startswith(b"\x1f\x8b\x08"):
+        mime = TGS_MIME
+    else:
+        raise messenger_action_error("messenger_sticker_format")
+    media = OutgoingMedia(data, filename, mime, "sticker")
+    await _async_send_attachment(
+        hub, module, connection, msg,
+        module.async_send_sticker(msg["chat_id"], media, msg.get("reply_to")),
+        "messenger_sticker_failed", 180,
+    )
 
 
 def _reaction_module(hass: HomeAssistant, msg: dict[str, Any]) -> MessengerModule:
@@ -871,6 +1003,7 @@ async def ws_search(
     if mod_name in hub.modules and not str(chat_id).startswith("import_"):
         module = hub.get(mod_name)
         live = await asyncio.wait_for(module.async_search(chat_id, query, limit), 60)
+        await hub.async_attach_contacts(live)
     archived = await hub.archive.async_search(query, module=mod_name, chat_id=chat_id, limit=limit)
     seen = {deletion_id(mod_name, m["id"]) for m in live}
     archived = [m for m in archived if deletion_id(mod_name, m["id"]) not in seen]
@@ -1773,6 +1906,8 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_messages,
         ws_send,
         ws_send_location,
+        ws_send_contact,
+        ws_send_sticker,
         ws_participants,
         ws_star,
         ws_unstar,

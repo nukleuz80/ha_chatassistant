@@ -26,6 +26,7 @@ from .const import (
     SNAPSHOT_DIR,
     SNAPSHOT_FILENAME_RE,
 )
+from .privacy import redact_sensitive_text
 from .remote_payload import sanitize_remote_payload
 from .runtime_data import get_runtime_data
 
@@ -329,11 +330,13 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
                 180,
             )
         except MessengerError as err:
-            return self.json_message(str(err), status_code=400)
+            return self.json_message(redact_sensitive_text(str(err)), status_code=400)
         except TimeoutError:
             return self.json_message("Messenger did not answer", status_code=504)
         except Exception as err:  # noqa: BLE001 - library errors (flood wait, …)
-            _LOGGER.warning("Messenger upload to %s failed: %s", module, err)
+            _LOGGER.warning(
+                "Messenger upload to %s failed (%s)", module, type(err).__name__
+            )
             return self.json_message(type(err).__name__, status_code=502)
         if sent.get("id") is not None:
             hub.emit({"type": "sent", "module": target.key, "message": sent})

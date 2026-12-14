@@ -83,12 +83,13 @@ NOW = 1764680000
     [
         (
             DiscordModule,
-            {"delete_for_all", "edit", "forward", "media_send", "mentions", "presence",
-             "reactions", "typing", "voice_send"},
+            {"contact_send", "delete_for_all", "edit", "forward", "media_send",
+             "mentions", "presence", "reactions", "typing", "voice_send"},
         ),
         (
             MatrixModule,
             {
+                "contact_send",
                 "delete_for_all",
                 "edit",
                 "location",
@@ -97,17 +98,20 @@ NOW = 1764680000
                 "presence",
                 "reactions",
                 "read_receipts",
+                "sticker_send",
                 "typing",
                 "voice_send",
             },
         ),
         (
             SignalModule,
-            {"media_send", "mentions", "reactions", "read_receipts", "typing", "voice_send"},
+            {"contact_send", "media_send", "mentions", "reactions", "read_receipts",
+             "typing", "voice_send"},
         ),
         (
             TelegramUserModule,
             {
+                "contact_send",
                 "delete_for_all",
                 "edit",
                 "forward",
@@ -117,6 +121,7 @@ NOW = 1764680000
                 "presence",
                 "reactions",
                 "read_receipts",
+                "sticker_send",
                 "typing",
                 "voice_send",
             },
@@ -124,6 +129,7 @@ NOW = 1764680000
         (
             WahaWhatsAppModule,
             {
+                "contact_send",
                 "delete_for_all",
                 "edit",
                 "forward",
@@ -133,6 +139,7 @@ NOW = 1764680000
                 "presence",
                 "reactions",
                 "read_receipts",
+                "sticker_send",
                 "typing",
                 "voice_send",
             },
@@ -2143,12 +2150,12 @@ async def test_whatsapp_and_signal(
         assert modules["whatsapp"]["status"] == "connected", modules
         assert modules["signal"]["status"] == "connected", modules
         expected_capabilities = [
-            "media_send", "mentions", "reactions", "read_receipts", "typing",
-            "voice_send",
+            "contact_send", "media_send", "mentions", "reactions", "read_receipts",
+            "typing", "voice_send",
         ]
         whatsapp_capabilities = sorted([
             *expected_capabilities, "delete_for_all", "edit", "forward", "location",
-            "presence",
+            "presence", "sticker_send",
         ])
         assert modules["whatsapp"]["capabilities"] == whatsapp_capabilities
         assert modules["signal"]["capabilities"] == expected_capabilities

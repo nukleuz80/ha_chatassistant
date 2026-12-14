@@ -856,6 +856,30 @@
     "messenger_group_empty_update": {
       "message": "Provide at least a name, description, or image to update the group."
     },
+    "messenger_contact_unsupported": {
+      "message": "Sharing contacts is unavailable for this chat or messenger."
+    },
+    "messenger_contact_not_found": {
+      "message": "This phone book entry is unavailable."
+    },
+    "messenger_contact_invalid": {
+      "message": "Choose a phone book entry or provide a name and valid phone numbers."
+    },
+    "messenger_contact_failed": {
+      "message": "The contact could not be sent."
+    },
+    "messenger_sticker_unsupported": {
+      "message": "Sticker uploads are unavailable for this chat or messenger."
+    },
+    "messenger_sticker_format": {
+      "message": "Choose a WebP or TGS sticker supported by this messenger."
+    },
+    "messenger_sticker_invalid": {
+      "message": "The sticker file is invalid or too large."
+    },
+    "messenger_sticker_failed": {
+      "message": "The sticker could not be sent."
+    },
     "messenger_poll_unsupported": {
       "message": "Polls are not supported for this chat or messenger."
     },

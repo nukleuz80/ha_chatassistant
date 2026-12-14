@@ -85,7 +85,8 @@ async def test_phonebook_names_on_calls(
         res = await a.cmd("chatassistant/phone/contacts")
         assert res["success"], res
         assert res["result"]["count"] == 4
-        assert {"name": "Oma", "number": "+49 711 123456", "book": "Telefonbuch"} in res["result"]["contacts"]
+        assert res["result"]["contacts"] == [c.as_dict() for c in book.contacts]
+        assert len({c["id"] for c in res["result"]["contacts"]}) == 4
         assert "pw" not in str(res["result"])
 
         # Incoming without a name from the FRITZ!Box: the phone book names it

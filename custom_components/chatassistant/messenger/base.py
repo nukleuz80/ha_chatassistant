@@ -9,7 +9,12 @@ from datetime import datetime
 import math
 import re
 from time import time
-from typing import TYPE_CHECKING, Any, ClassVar, Literal
+from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypedDict
+
+from homeassistant.exceptions import HomeAssistantError
+
+from ..const import DOMAIN
+from ..phonebook import parse_vcards
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -34,6 +39,8 @@ MessengerCapability = Literal[
     "forward",
     "media_send",
     "voice_send",
+    "contact_send",
+    "sticker_send",
 ]
 REACTION_EMOJIS = ("👍", "❤️", "😂", "😮", "😢", "🙏")
 
@@ -236,6 +243,71 @@ class PollVoteNotAllowedError(MessengerError):
     """Raised when voting in a poll is not allowed (e.g., Discord bot accounts)."""
 
 
+class ContactCard(TypedDict):
+    """Contact fields shared across messengers and the archive."""
+
+    name: str
+    numbers: list[str]
+
+
+VCARD_MIME = "text/vcard"
+VCARD_MAX_BYTES = 64 * 1024
+TGS_MIME = "application/x-tgsticker"
+_CONTACT_NUMBER = re.compile(r"[+0-9(). /#*xX-]{1,80}")
+
+
+def contact_card(name: Any, numbers: Iterable[Any]) -> ContactCard | None:
+    """Normalize usable names and telephone numbers without accepting vCard fields."""
+    clean_numbers = list(dict.fromkeys(
+        value for number in numbers
+        if isinstance(number, str)
+        and _CONTACT_NUMBER.fullmatch(value := number.strip())
+        and any(ch.isdigit() for ch in value)
+    ))
+    clean_name = " ".join(name.split())[:200] if isinstance(name, str) else ""
+    if not clean_name or not clean_numbers:
+        return None
+    return {"name": clean_name, "numbers": clean_numbers[:20]}
+
+
+def contact_from_vcards(cards: Iterable[str]) -> ContactCard | None:
+    """Read the first usable contact in one or more vCards."""
+    for card in cards:
+        if not isinstance(card, str) or len(card) > VCARD_MAX_BYTES:
+            continue
+        for block in re.split(r"(?im)^END:VCARD\s*$", card):
+            rows = parse_vcards(block, name_limit=200, number_limit=80)
+            if rows and (contact := contact_card(
+                rows[0].name, (row.number for row in rows)
+            )):
+                return contact
+    return None
+
+
+def contact_vcard(contact: ContactCard) -> str:
+    """Build a vCard 3.0 with only the explicitly shared fields."""
+    name = contact["name"].replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
+    lines = ["BEGIN:VCARD", "VERSION:3.0", f"FN:{name}", f"N:{name};;;;"]
+    lines.extend(f"TEL;TYPE=VOICE:{number}" for number in contact["numbers"])
+    return "\r\n".join([*lines, "END:VCARD", ""])
+
+
+def animation_kind(
+    media: str | None, mime: str, *, animated: bool = False
+) -> Literal["sticker", "gif"] | None:
+    """Describe animation without changing the existing attachment type."""
+    if media == "sticker" or mime == TGS_MIME:
+        return "sticker"
+    if animated or mime.split(";", 1)[0].strip().lower() == "image/gif":
+        return "gif"
+    return None
+
+
+def messenger_action_error(key: str) -> HomeAssistantError:
+    """Return a localized error for a contact or sticker command."""
+    return HomeAssistantError(translation_domain=DOMAIN, translation_key=key)
+
+
 class MessageEditNotAllowed(MessengerError):
     """The message cannot be edited by this account."""
 
@@ -353,6 +425,8 @@ class MessengerMessage:
     mentions: list[dict[str, Any]] | None = None
     mentioned_me: bool | None = None
     poll: dict[str, Any] | None = None
+    contact: ContactCard | None = None
+    kind: Literal["sticker", "gif"] | None = None
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize with the existing card keys and the primary attachment."""
@@ -365,6 +439,10 @@ class MessengerMessage:
         }
         if self.id is None:
             # Some gateways acknowledge a send before its message is available.
+            if self.contact is not None:
+                message["contact"] = self.contact
+            if self.kind is not None:
+                message["kind"] = self.kind
             return message
 
         primary = self.media[0] if self.media else None
@@ -403,6 +481,8 @@ class MessengerMessage:
             "mentions": self.mentions,
             "mentioned_me": True if self.mentioned_me else None,
             "poll": self.poll,
+            "contact": self.contact,
+            "kind": self.kind,
         }
         message.update(
             {key: value for key, value in optional.items() if value is not None}
@@ -419,7 +499,7 @@ class OutgoingMedia:
     data: bytes
     filename: str
     mime: str
-    kind: str  # photo, video, voice, audio or document
+    kind: str  # photo, video, voice, audio, document or sticker
     duration: int = 0  # seconds, known for converted voice messages
 
 
@@ -627,6 +707,27 @@ class MessengerModule(ABC):
     ) -> dict[str, Any]:
         """Send a photo, video, voice message or file and return it."""
         raise MessengerError(f"{self.name} cannot send files")
+
+    async def async_send_contact(
+        self, chat_id: str, contact: ContactCard, reply_to: str | None = None
+    ) -> dict[str, Any]:
+        """Send a contact as a native message or a vCard attachment."""
+        raise messenger_action_error("messenger_contact_unsupported")
+
+    async def _async_send_contact_file(
+        self, chat_id: str, contact: ContactCard, reply_to: str | None
+    ) -> dict[str, Any]:
+        media = OutgoingMedia(
+            contact_vcard(contact).encode(), "contact.vcf", VCARD_MIME, "document"
+        )
+        sent = await self.async_send_media(chat_id, media, "", reply_to)
+        return sent if sent.get("deleted") else {**sent, "contact": contact}
+
+    async def async_send_sticker(
+        self, chat_id: str, media: OutgoingMedia, reply_to: str | None = None
+    ) -> dict[str, Any]:
+        """Upload a sticker in a format supported by the module."""
+        raise messenger_action_error("messenger_sticker_unsupported")
 
     async def async_react(
         self, chat_id: str, message_id: str, emoji: str, *, remove: bool

@@ -171,6 +171,32 @@ verschlüsselte Räume. [Telegram-Modul][ca-telegram], [Discord-Modul][ca-discor
 Die Emoji-Auswahl (F8) ist eine Oberfläche. Die APIs zu Reaktionen und
 Nachrichten in F1 und F9 dokumentieren, welche Emoji-Daten übertragen werden.
 
+## F15 und F17 im Backend
+
+| Messenger | Kontakte senden | Sticker hochladen | GIF senden |
+| --- | --- | --- | --- |
+| WhatsApp | WAHA `sendContactVcard` | WebP über WAHA `sendSticker` (ab WAHA 2026.8.2) | WAHA `sendVideo` konvertiert GIF zu MP4. NOWEB und GOWS setzen `gifPlayback`. [Senden][waha-send], [NOWEB][waha-gif-noweb], [GOWS][waha-gif-gows] |
+| Telegram | [MTProto-Kontakt][tg-contact] mit vCard | WebP oder TGS als [Sticker][tg-stickers] | [MTProto-Animation][tg-gifs] |
+| Signal | `.vcf`-Anhang | Datei-Upload als Sticker wird abgelehnt | GIF-Anhang |
+| Matrix | `.vcf`-Anhang | WebP als [`m.sticker`][mx-stickers] | GIF-Anhang als `m.image` |
+| Discord | `.vcf`-Anhang | Datei-Upload als Sticker wird abgelehnt | GIF-Anhang |
+
+- `chatassistant/messenger/send_contact` erwartet `module`, `chat_id` und entweder
+  `contact_id` aus `chatassistant/phone/contacts` oder `name` und `numbers` als Liste.
+  Eine Telefonbuch-ID steht für genau einen Nummerneintrag. Mit `numbers` lassen sich
+  mehrere ausgewählte Nummern in einer vCard 3.0 senden.
+- `chatassistant/messenger/send_sticker` erwartet `module`, `chat_id`, `filename` und
+  die Datei als `content_base64`. Beide Befehle erfordern Adminrechte und akzeptieren
+  `reply_to`. GIFs werden über den bestehenden Medien-Upload mit `image/gif` gesendet.
+- Nachrichten enthalten bei erkannten Kontakten `contact` mit `name` und `numbers`.
+  Bei mehreren Karten in einer Nachricht wird der erste lesbare Kontakt angezeigt.
+  Als Anhang bleibt die Originaldatei verfügbar. Sticker und GIFs ergänzen den
+  bestehenden `media`-Wert um `kind: sticker` bzw. `kind: gif`.
+- Bei aktivierter Archivierung bleiben Kontakt- und Sticker-/GIF-Felder verfügbar.
+  Der Versand erfolgt über das jeweils eingerichtete Messenger-Konto und nur auf
+  ausdrückliche Anforderung. Die Karte und externe GIF-Suchdienste sind außerhalb
+  dieses Backend-Pakets.
+
 ## Vergleich und Ideen
 
 - [Beeper](https://www.beeper.com/) präsentiert einen gemeinsamen Posteingang

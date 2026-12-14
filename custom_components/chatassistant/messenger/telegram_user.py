@@ -23,6 +23,8 @@ from .base import (
     STATUS_STARTING,
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
+    TGS_MIME,
+    ContactCard,
     GroupManagementUnsupportedError,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
@@ -33,9 +35,14 @@ from .base import (
     MessengerPresence,
     OutgoingMedia,
     ReactionState,
+    animation_kind,
+    contact_card,
+    contact_from_vcards,
+    contact_vcard,
     location_dict,
     mention_entry,
     message_window_open,
+    messenger_action_error,
     poll_dict,
     reaction_emoji,
     single_message_media,
@@ -288,8 +295,9 @@ class TelegramUserModule(MessengerModule):
     key = KEY
     name = "Telegram"
     capabilities = frozenset(
-        {"delete_for_all", "edit", "forward", "location", "media_send", "mentions",
-         "presence", "reactions", "read_receipts", "typing", "voice_send"}
+        {"contact_send", "delete_for_all", "edit", "forward", "location", "media_send",
+         "mentions", "presence", "reactions", "read_receipts", "sticker_send", "typing",
+         "voice_send"}
     )
 
     def __init__(
@@ -443,6 +451,14 @@ class TelegramUserModule(MessengerModule):
         )
         from telethon.tl import types
 
+        contact = None
+        if isinstance(media_obj, getattr(types, "MessageMediaContact", ())):
+            name = " ".join(filter(None, (media_obj.first_name, media_obj.last_name)))
+            contact = contact_from_vcards([media_obj.vcard]) or contact_card(
+                name, [media_obj.phone_number]
+            )
+            if contact and not text:
+                text = contact["name"]
         mention_name_cls = getattr(types, "MessageEntityMentionName", None)
         mention_cls = getattr(types, "MessageEntityMention", None)
         mentions_list: list[dict[str, Any]] = []
@@ -503,6 +519,7 @@ class TelegramUserModule(MessengerModule):
                 self._remember_poll(tg_poll_id, chat_id, str(msg.id), poll)
             if not text:
                 text = str(q_text)
+        media_kind = _media_kind(msg)
         return MessengerMessage(
             module=KEY,
             chat_id=chat_id,
@@ -511,10 +528,10 @@ class TelegramUserModule(MessengerModule):
             ts=_iso(msg.date),
             out=bool(msg.out),
             sender="" if msg.out else _display_name(msg.sender),
-            media=single_message_media(_media_kind(msg), _file_info(msg)),
+            media=single_message_media(media_kind, _file_info(msg)),
             forwarded=True if getattr(msg, "fwd_from", None) else None,
             edited_at=_iso(edited_at) if isinstance(edited_at, datetime) else None,
-            edit_allowed=edit_allowed,
+            edit_allowed=edit_allowed and contact is None,
             edit_until=deadline,
             delete_allowed=delete_allowed,
             delete_until=delete_deadline,
@@ -533,6 +550,12 @@ class TelegramUserModule(MessengerModule):
                 getattr(msg, "reactions", None), reaction_peers
             ),
             poll=poll,
+            contact=contact,
+            kind=animation_kind(
+                media_kind,
+                str(getattr(getattr(msg, "document", None), "mime_type", "") or ""),
+                animated=bool(getattr(msg, "gif", None)),
+            ),
         )
 
     def _deleteability(
@@ -1372,6 +1395,36 @@ class TelegramUserModule(MessengerModule):
         state = self._reaction_state(getattr(refreshed, "reactions", None))
         self._hub.emit_reactions(KEY, chat_id, msg_id, state or ReactionState())
 
+    async def async_send_contact(
+        self, chat_id: str, contact: ContactCard, reply_to: str | None = None
+    ) -> dict[str, Any]:
+        """Send the MTProto equivalent of sendContact as the linked user."""
+        from telethon.tl.types import InputMediaContact
+
+        client = self._require_client()
+        entity = await self._entity(chat_id)
+        msg = await client.send_message(
+            entity,
+            file=InputMediaContact(
+                phone_number=contact["numbers"][0],
+                first_name=contact["name"],
+                last_name="",
+                vcard=contact_vcard(contact),
+            ),
+            reply_to=self._reply_int(reply_to),
+        )
+        return (await self._dicts(entity, [msg], chat_id))[0]
+
+    async def async_send_sticker(
+        self, chat_id: str, media: OutgoingMedia, reply_to: str | None = None
+    ) -> dict[str, Any]:
+        """Send a static WebP or animated TGS sticker as a sticker document."""
+        if media.mime not in ("image/webp", TGS_MIME):
+            raise messenger_action_error("messenger_sticker_format")
+        return await self.async_send_media(
+            chat_id, replace(media, kind="sticker"), "", reply_to
+        )
+
     async def async_send_media(
         self,
         chat_id: str,
@@ -1392,6 +1445,19 @@ class TelegramUserModule(MessengerModule):
             from telethon.tl.types import DocumentAttributeAudio
 
             attributes = [DocumentAttributeAudio(duration=media.duration, voice=True)]
+        elif media.kind == "sticker":
+            from telethon.tl.types import DocumentAttributeSticker, InputStickerSetEmpty
+
+            attributes = [
+                DocumentAttributeSticker(alt="", stickerset=InputStickerSetEmpty())
+            ]
+        elif media.mime == "image/gif":
+            from telethon.tl.types import DocumentAttributeAnimated
+
+            # Ensure Telethon uploads a document even if the filename claims JPEG.
+            if not media.filename.lower().endswith(".gif"):
+                upload.name = "animation.gif"
+            attributes = [DocumentAttributeAnimated()]
         msg = await client.send_file(
             entity,
             upload,
