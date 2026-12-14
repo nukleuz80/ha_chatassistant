@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import UTC, datetime, timedelta
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
@@ -31,7 +31,7 @@ async def test_setup_unload_restores_listeners_and_session_continuity(
 
     # SessionManager exists and tracks a station across reload
     mgr = entry.runtime_data.session_manager
-    mgr.register_station("st_reload", "Wohnzimmer")
+    mgr.register_station("st_reload", "Wohnzimmer", MagicMock())
     assert mgr._friend_ping_unsub is not None
     assert entry.runtime_data.transcriber._unsub_messages is not None
 
