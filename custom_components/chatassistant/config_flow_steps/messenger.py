@@ -1,0 +1,540 @@
+"""Options flow steps for Telegram, WhatsApp, Matrix, Discord, and Signal."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.core import callback
+from homeassistant.data_entry_flow import FlowResult
+from homeassistant.helpers.selector import (
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
+
+from ..const import (
+    CONF_MATRIX_HOMESERVER,
+    CONF_MATRIX_USER,
+    CONF_MSG_DISCORD_ENABLED,
+    CONF_MSG_MATRIX_ENABLED,
+    CONF_MSG_SIGNAL_ENABLED,
+    CONF_MSG_TELEGRAM_ENABLED,
+    CONF_MSG_WHATSAPP_ENABLED,
+    CONF_SIGNAL_NUMBER,
+    CONF_SIGNAL_URL,
+    CONF_TG_API_HASH,
+    CONF_TG_API_ID,
+    CONF_TG_PHONE,
+    CONF_WAHA_API_KEY,
+    CONF_WAHA_SUBSCRIBE_PRESENCE,
+    CONF_WAHA_URL,
+    DEFAULT_SIGNAL_URL,
+    DEFAULT_WAHA_SESSION,
+    DEFAULT_WAHA_URL,
+)
+from ..messenger.base import MessengerError
+from .common import _signal_error, _telegram_error
+
+SIGNAL_ACTIONS = ["keep", "link", "register", "unregister"]
+from ..messenger.discord import DiscordApiError
+from ..messenger.matrix import MatrixApiError
+from ..messenger.signal_cli import valid_phone
+from ..messenger.telegram_user import async_load_session
+
+_LOGGER = logging.getLogger(__name__)
+
+_PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+PHONEBOOK_OFF = "off"
+PHONEBOOK_MANUAL = "manual"
+
+
+
+from .. import config_flow as _cf
+
+
+class MessengerOptionsMixin:
+    """Options flow steps for Telegram, WhatsApp, Matrix, Discord, and Signal."""
+
+    async def async_step_telegram(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Telegram module: switch on/off and log in with the user's account."""
+        errors: dict[str, str] = {}
+        current = {**self.config_entry.data, **self.config_entry.options}
+
+        if user_input is not None:
+            if user_input.get("tg_logout"):
+                await _cf.async_remove_session(self.hass)
+                return self._save({CONF_MSG_TELEGRAM_ENABLED: False})
+            enabled = user_input[CONF_MSG_TELEGRAM_ENABLED]
+            changes = {
+                CONF_MSG_TELEGRAM_ENABLED: enabled,
+                CONF_TG_API_ID: str(user_input.get(CONF_TG_API_ID, "")).strip(),
+                CONF_TG_API_HASH: str(user_input.get(CONF_TG_API_HASH, "")).strip(),
+                CONF_TG_PHONE: str(user_input.get(CONF_TG_PHONE, "")).replace(" ", ""),
+            }
+            if not enabled:
+                return self._save(changes)
+            if not changes[CONF_TG_API_ID].isdigit() or not changes[CONF_TG_API_HASH]:
+                errors["base"] = "telegram_invalid_api"
+            elif not changes[CONF_TG_PHONE].startswith("+"):
+                errors[CONF_TG_PHONE] = "telegram_invalid_phone"
+            else:
+                same_account = all(
+                    current.get(k) == changes[k]
+                    for k in (CONF_TG_API_ID, CONF_TG_API_HASH, CONF_TG_PHONE)
+                )
+                if same_account and await async_load_session(self.hass):
+                    return self._save(changes)
+                self._tg_input = changes
+                await self._async_close_login()
+                self._tg_login = _cf.TelegramLogin(
+                    self.hass, int(changes[CONF_TG_API_ID]), changes[CONF_TG_API_HASH]
+                )
+                try:
+                    await self._tg_login.async_send_code(changes[CONF_TG_PHONE])
+                except Exception as err:  # noqa: BLE001 - mapped to a form error
+                    errors["base"] = _telegram_error(err)
+                    await self._async_close_login()
+                else:
+                    return await self.async_step_telegram_code()
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_MSG_TELEGRAM_ENABLED,
+                    default=current.get(CONF_MSG_TELEGRAM_ENABLED, False),
+                ): bool,
+                vol.Optional(
+                    CONF_TG_API_ID, default=current.get(CONF_TG_API_ID, "")
+                ): str,
+                vol.Optional(
+                    CONF_TG_API_HASH, default=current.get(CONF_TG_API_HASH, "")
+                ): _PASSWORD_SELECTOR,
+                vol.Optional(
+                    CONF_TG_PHONE, default=current.get(CONF_TG_PHONE, "")
+                ): str,
+                vol.Optional("tg_logout", default=False): bool,
+            }
+        )
+        return self.async_show_form(
+            step_id="telegram",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"telegram_portal": "https://my.telegram.org"},
+        )
+
+    async def async_step_whatsapp(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """WhatsApp module: linked device through the local WAHA gateway."""
+        errors: dict[str, str] = {}
+        current = {**self.config_entry.data, **self.config_entry.options}
+
+        if user_input is not None:
+            url = (
+                str(user_input.get(CONF_WAHA_URL) or DEFAULT_WAHA_URL)
+                .strip()
+                .rstrip("/")
+            )
+            key = str(user_input.get(CONF_WAHA_API_KEY) or "").strip()
+            changes = {
+                CONF_MSG_WHATSAPP_ENABLED: user_input[CONF_MSG_WHATSAPP_ENABLED],
+                CONF_WAHA_URL: url,
+                CONF_WAHA_API_KEY: key,
+                CONF_WAHA_SUBSCRIBE_PRESENCE: user_input.get(
+                    CONF_WAHA_SUBSCRIBE_PRESENCE, False
+                ),
+            }
+            if user_input.get("wa_logout"):
+                try:
+                    await _cf.WahaClient(self.hass, url, key).request(
+                        "POST", f"/api/sessions/{DEFAULT_WAHA_SESSION}/logout"
+                    )
+                except MessengerError:
+                    errors["base"] = "waha_cannot_connect"
+                else:
+                    return self._save({**changes, CONF_MSG_WHATSAPP_ENABLED: False})
+            elif not changes[CONF_MSG_WHATSAPP_ENABLED]:
+                return self._save(changes)
+            elif not url.startswith(("http://", "https://")):
+                errors[CONF_WAHA_URL] = "waha_invalid_url"
+            else:
+                try:
+                    await _cf.async_test_connection(self.hass, url, key)
+                except MessengerError as err:
+                    errors["base"] = (
+                        "waha_invalid_key"
+                        if "API key" in str(err)
+                        else "waha_cannot_connect"
+                    )
+                else:
+                    return self._save(changes)
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_MSG_WHATSAPP_ENABLED,
+                    default=current.get(CONF_MSG_WHATSAPP_ENABLED, False),
+                ): bool,
+                vol.Optional(
+                    CONF_WAHA_URL, default=current.get(CONF_WAHA_URL, DEFAULT_WAHA_URL)
+                ): str,
+                vol.Optional(
+                    CONF_WAHA_API_KEY, default=current.get(CONF_WAHA_API_KEY, "")
+                ): _PASSWORD_SELECTOR,
+                vol.Optional(
+                    CONF_WAHA_SUBSCRIBE_PRESENCE,
+                    default=current.get(CONF_WAHA_SUBSCRIBE_PRESENCE, False),
+                ): bool,
+                vol.Optional("wa_logout", default=False): bool,
+            }
+        )
+        return self.async_show_form(
+            step_id="whatsapp", data_schema=schema, errors=errors
+        )
+
+    async def async_step_matrix(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Matrix module: log in with password or access token."""
+        errors: dict[str, str] = {}
+        current = {**self.config_entry.data, **self.config_entry.options}
+
+        if user_input is not None:
+            homeserver = str(user_input.get(CONF_MATRIX_HOMESERVER) or "").strip()
+            user = str(user_input.get(CONF_MATRIX_USER) or "").strip()
+            password = str(user_input.get("matrix_password") or "")
+            token = str(user_input.get("matrix_token") or "").strip()
+            changes = {
+                CONF_MSG_MATRIX_ENABLED: user_input[CONF_MSG_MATRIX_ENABLED],
+                CONF_MATRIX_HOMESERVER: homeserver,
+                CONF_MATRIX_USER: user,
+            }
+            if user_input.get("mx_logout"):
+                await _cf.async_remove_matrix_session(self.hass)
+                return self._save({**changes, CONF_MSG_MATRIX_ENABLED: False})
+            if not changes[CONF_MSG_MATRIX_ENABLED]:
+                return self._save(changes)
+            session = await _cf.async_load_matrix_session(self.hass)
+            if session and not password and not token:
+                # Already logged in: keep the stored token
+                return self._save(changes)
+            if not (homeserver or user.startswith("@")):
+                errors[CONF_MATRIX_HOMESERVER] = "matrix_no_server"
+            elif not token and not (user and password):
+                errors["base"] = "matrix_missing_login"
+            else:
+                try:
+                    new_session = await _cf.async_matrix_login(
+                        self.hass, homeserver, user, password, token
+                    )
+                except MatrixApiError as err:
+                    errors["base"] = (
+                        "matrix_invalid_login"
+                        if err.status in (401, 403)
+                        else "matrix_cannot_connect"
+                    )
+                except MessengerError:
+                    errors["base"] = "matrix_cannot_connect"
+                else:
+                    if (
+                        session
+                        and session.get("access_token") != new_session["access_token"]
+                    ):
+                        # The new login replaces the old device on the server
+                        await _cf.async_remove_matrix_session(self.hass)
+                    await _cf.async_save_matrix_session(self.hass, new_session)
+                    changes[CONF_MATRIX_USER] = new_session["user_id"] or user
+                    return self._save(changes)
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_MSG_MATRIX_ENABLED,
+                    default=current.get(CONF_MSG_MATRIX_ENABLED, False),
+                ): bool,
+                vol.Optional(
+                    CONF_MATRIX_HOMESERVER,
+                    default=current.get(CONF_MATRIX_HOMESERVER, ""),
+                ): str,
+                vol.Optional(
+                    CONF_MATRIX_USER, default=current.get(CONF_MATRIX_USER, "")
+                ): str,
+                vol.Optional("matrix_password", default=""): _PASSWORD_SELECTOR,
+                vol.Optional("matrix_token", default=""): _PASSWORD_SELECTOR,
+                vol.Optional("mx_logout", default=False): bool,
+            }
+        )
+        return self.async_show_form(step_id="matrix", data_schema=schema, errors=errors)
+
+    async def async_step_discord(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Discord module: a bot of your own (v2.19.0)."""
+        errors: dict[str, str] = {}
+        current = {**self.config_entry.data, **self.config_entry.options}
+        session = await _cf.async_load_discord_session(self.hass)
+
+        if user_input is not None:
+            enabled = bool(user_input[CONF_MSG_DISCORD_ENABLED])
+            token = str(user_input.get("discord_token") or "").strip()
+            if user_input.get("discord_forget"):
+                await _cf.async_remove_discord_session(self.hass)
+                return self._save({CONF_MSG_DISCORD_ENABLED: False})
+            if not enabled:
+                return self._save({CONF_MSG_DISCORD_ENABLED: False})
+            if session and not token:
+                return self._save({CONF_MSG_DISCORD_ENABLED: True})
+            if not token:
+                errors["base"] = "discord_missing_token"
+            else:
+                try:
+                    new_session = await _cf.async_discord_check(self.hass, token)
+                except DiscordApiError as err:
+                    errors["base"] = (
+                        "discord_invalid_token"
+                        if err.status in (401, 403)
+                        else "discord_cannot_connect"
+                    )
+                except MessengerError:
+                    errors["base"] = "discord_cannot_connect"
+                else:
+                    await _cf.async_save_discord_session(self.hass, new_session)
+                    return self._save({CONF_MSG_DISCORD_ENABLED: True})
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_MSG_DISCORD_ENABLED,
+                    default=current.get(CONF_MSG_DISCORD_ENABLED, False),
+                ): bool,
+                vol.Optional("discord_token", default=""): _PASSWORD_SELECTOR,
+                vol.Optional("discord_forget", default=False): bool,
+            }
+        )
+        return self.async_show_form(
+            step_id="discord",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={
+                "bot": (session or {}).get("bot_name") or "–",
+            },
+        )
+
+    async def async_step_signal(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Signal module: register a new number or link to a phone."""
+        errors: dict[str, str] = {}
+        current = {**self.config_entry.data, **self.config_entry.options}
+
+        if user_input is not None:
+            url = (
+                str(user_input.get(CONF_SIGNAL_URL) or DEFAULT_SIGNAL_URL)
+                .strip()
+                .rstrip("/")
+            )
+            number = str(user_input.get(CONF_SIGNAL_NUMBER) or "").replace(" ", "")
+            action = user_input.get("signal_action", "keep")
+            changes = {
+                CONF_MSG_SIGNAL_ENABLED: user_input[CONF_MSG_SIGNAL_ENABLED],
+                CONF_SIGNAL_URL: url,
+                CONF_SIGNAL_NUMBER: number,
+            }
+            if not changes[CONF_MSG_SIGNAL_ENABLED]:
+                return self._save(changes)
+            if not url.startswith(("http://", "https://")):
+                errors[CONF_SIGNAL_URL] = "waha_invalid_url"
+            elif number and not valid_phone(number):
+                errors[CONF_SIGNAL_NUMBER] = "telegram_invalid_phone"
+            elif action in ("register", "register_voice") and not number:
+                errors[CONF_SIGNAL_NUMBER] = "signal_number_required"
+            else:
+                try:
+                    accounts = await _cf.async_test_signal(self.hass, url)
+                except MessengerError as err:
+                    errors["base"] = (
+                        "signal_wrong_mode"
+                        if str(err) == "wrong_mode"
+                        else "signal_cannot_connect"
+                    )
+                else:
+                    if action == "link":
+                        # The module shows the QR code in the Chats tab
+                        return self._save({**changes, CONF_SIGNAL_NUMBER: ""})
+                    if action in ("register", "register_voice"):
+                        self._signal_input = {
+                            **changes,
+                            "use_voice": action == "register_voice",
+                        }
+                        return await self.async_step_signal_captcha()
+                    if number and number not in accounts:
+                        errors[CONF_SIGNAL_NUMBER] = "signal_not_registered"
+                    else:
+                        return self._save(changes)
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_MSG_SIGNAL_ENABLED,
+                    default=current.get(CONF_MSG_SIGNAL_ENABLED, False),
+                ): bool,
+                vol.Optional(
+                    CONF_SIGNAL_URL,
+                    default=current.get(CONF_SIGNAL_URL, DEFAULT_SIGNAL_URL),
+                ): str,
+                vol.Optional(
+                    CONF_SIGNAL_NUMBER, default=current.get(CONF_SIGNAL_NUMBER, "")
+                ): str,
+                vol.Required("signal_action", default="keep"): SelectSelector(
+                    SelectSelectorConfig(
+                        options=SIGNAL_ACTIONS,
+                        mode=SelectSelectorMode.LIST,
+                        translation_key="signal_action",
+                    )
+                ),
+            }
+        )
+        return self.async_show_form(step_id="signal", data_schema=schema, errors=errors)
+
+    async def async_step_signal_captcha(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Paste the captcha link and request the verification code."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            captcha = str(user_input.get("captcha") or "").strip()
+            if not captcha.startswith("signalcaptcha://"):
+                errors["captcha"] = "signal_captcha"
+            else:
+                client = _cf.SignalClient(self.hass, self._signal_input[CONF_SIGNAL_URL])
+                try:
+                    await client.register(
+                        self._signal_input[CONF_SIGNAL_NUMBER],
+                        captcha,
+                        bool(self._signal_input.get("use_voice")),
+                    )
+                except MessengerError as err:
+                    errors["base"] = _signal_error(err)
+                else:
+                    return await self.async_step_signal_verify()
+        return self.async_show_form(
+            step_id="signal_captcha",
+            data_schema=vol.Schema({vol.Required("captcha"): str}),
+            errors=errors,
+            description_placeholders={
+                "number": self._signal_input.get(CONF_SIGNAL_NUMBER, ""),
+                "captcha_url": "https://signalcaptchas.org/registration/generate.html",
+            },
+        )
+
+    async def async_step_signal_verify(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Enter the code from the SMS or call and set name and PIN."""
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            number = self._signal_input[CONF_SIGNAL_NUMBER]
+            code = str(user_input.get("code") or "").replace("-", "").replace(" ", "")
+            pin = str(user_input.get("pin") or "").strip()
+            client = _cf.SignalClient(self.hass, self._signal_input[CONF_SIGNAL_URL])
+            if not code.isdigit():
+                errors["code"] = "signal_invalid_code"
+            elif pin and (len(pin) < 4 or len(pin) > 20):
+                errors["pin"] = "signal_pin_length"
+            else:
+                try:
+                    await client.verify(number, code, pin or None)
+                except MessengerError as err:
+                    errors["base"] = _signal_error(err)
+                else:
+                    try:
+                        await client.set_profile_name(
+                            number,
+                            str(user_input.get("profile_name") or "Home Assistant"),
+                        )
+                        if pin:
+                            await client.set_pin(number, pin)
+                    except MessengerError as err:  # registered anyway; not fatal
+                        _LOGGER.warning("Signal profile/PIN could not be set: %s", err)
+                    changes = {
+                        k: v for k, v in self._signal_input.items() if k != "use_voice"
+                    }
+                    return self._save(changes)
+        return self.async_show_form(
+            step_id="signal_verify",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("code"): str,
+                    vol.Required("profile_name", default="Home Assistant"): str,
+                    vol.Optional("pin", default=""): _PASSWORD_SELECTOR,
+                }
+            ),
+            errors=errors,
+            description_placeholders={
+                "number": self._signal_input.get(CONF_SIGNAL_NUMBER, "")
+            },
+        )
+
+    async def async_step_telegram_code(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Enter the login code Telegram sent to the app."""
+        errors: dict[str, str] = {}
+        if user_input is not None and self._tg_login is not None:
+            try:
+                done = await self._tg_login.async_sign_in_code(user_input["code"])
+            except Exception as err:  # noqa: BLE001 - mapped to a form error
+                errors["base"] = _telegram_error(err)
+            else:
+                if not done:
+                    return await self.async_step_telegram_password()
+                return await self._async_finish_telegram()
+        return self.async_show_form(
+            step_id="telegram_code",
+            data_schema=vol.Schema({vol.Required("code"): str}),
+            errors=errors,
+        )
+
+    async def async_step_telegram_password(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Enter the two-step verification password."""
+        errors: dict[str, str] = {}
+        if user_input is not None and self._tg_login is not None:
+            try:
+                await self._tg_login.async_sign_in_password(user_input["password"])
+            except Exception as err:  # noqa: BLE001 - mapped to a form error
+                errors["base"] = _telegram_error(err)
+            else:
+                return await self._async_finish_telegram()
+        return self.async_show_form(
+            step_id="telegram_password",
+            data_schema=vol.Schema({vol.Required("password"): _PASSWORD_SELECTOR}),
+            errors=errors,
+        )
+
+    async def _async_finish_telegram(self) -> FlowResult:
+        assert self._tg_login is not None
+        await _cf.async_save_session(self.hass, self._tg_login.session_string())
+        await self._async_close_login()
+        return self._save(self._tg_input)
+
+    async def _async_close_login(self) -> None:
+        if self._tg_login is not None:
+            login, self._tg_login = self._tg_login, None
+            await login.async_close()
+
+    @callback
+    def async_remove(self) -> None:
+        """Disconnect a pending login when the dialog is closed."""
+        if self._tg_login is not None:
+            self.hass.async_create_task(self._async_close_login())
+

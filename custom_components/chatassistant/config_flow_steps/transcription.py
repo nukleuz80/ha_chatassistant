@@ -1,0 +1,510 @@
+"""Options flow steps for transcription, AI summary, weekly review, statistics, and privacy."""
+
+from __future__ import annotations
+
+import logging
+from typing import Any
+
+import voluptuous as vol
+
+from homeassistant.data_entry_flow import FlowResult
+from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+    TimeSelector,
+)
+
+from .. import brainstorm_bridge
+from ..const import (
+    AWAY_BEHAVIOR_RING,
+    AWAY_BEHAVIORS,
+    CALL_LOG_VISIBILITIES,
+    CALL_TRANSCRIPTION_HA,
+    CALL_TRANSCRIPTION_MODES,
+    CONF_AI_PROMPT,
+    CONF_AI_SUMMARY_ENABLED,
+    CONF_ANONYMIZE_NOTIFICATIONS,
+    CONF_ARCHIVE_ENABLED,
+    CONF_ARCHIVE_RETENTION_DAYS,
+    CONF_AUTO_SNAPSHOT_ON_CALL,
+    CONF_AWAY_BEHAVIOR,
+    CONF_CALL_LOG_CLEAR,
+    CONF_CALL_LOG_DAYS,
+    CONF_CALL_LOG_ENABLED,
+    CONF_CALL_LOG_VISIBILITY,
+    CONF_CALL_TRANSCRIPTION,
+    CONF_CONVERSATION_AGENT,
+    CONF_DIRECT_CHAT_E2EE_DEFAULT,
+    CONF_DIRECT_CHAT_HISTORY,
+    CONF_ICE_PRIVACY_MODE,
+    CONF_LINK_PREVIEW,
+    CONF_MESSAGE_STATS_ENABLED,
+    CONF_MESSENGER_READ_RECEIPTS,
+    CONF_MESSENGER_SEND_TYPING,
+    CONF_SAVE_TRANSCRIPTS,
+    CONF_SNAPSHOT_RETENTION_DAYS,
+    CONF_STATS_SENSORS,
+    CONF_STT_ENGINE,
+    CONF_STT_LANGUAGE,
+    CONF_SUMMARY_SENSOR_PRIVACY,
+    CONF_TRANSCRIPT_RETENTION_DAYS,
+    CONF_VOICE_AUTO_TRANSCRIBE,
+    DEFAULT_AI_PROMPT,
+    DEFAULT_ARCHIVE_RETENTION_DAYS,
+    DEFAULT_CALL_LOG_DAYS,
+    DEFAULT_SNAPSHOT_RETENTION_DAYS,
+    DEFAULT_TRANSCRIPT_RETENTION_DAYS,
+    DOMAIN,
+    ICE_PRIVACY_MODES,
+    ICE_PRIVACY_NO_GOOGLE,
+)
+from ..weekly_review import (
+    CONF_WEEKLY_REVIEW_AGENT,
+    CONF_WEEKLY_REVIEW_DAY,
+    CONF_WEEKLY_REVIEW_ENABLED,
+    CONF_WEEKLY_REVIEW_TIME,
+    DEFAULT_REVIEW_DAY,
+    DEFAULT_REVIEW_TIME,
+    WEEKDAYS,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+_PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+PHONEBOOK_OFF = "off"
+PHONEBOOK_MANUAL = "manual"
+
+
+
+from .. import config_flow as _cf
+from .common import _transcript_agent_field
+
+
+class TranscriptionOptionsMixin:
+    """Options flow steps for transcription, AI summary, weekly review, statistics, and privacy."""
+
+    async def async_step_transcription(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Speech-to-text for live captions and voice messages."""
+        current = {**self.config_entry.data, **self.config_entry.options}
+        if user_input is not None:
+            return self._save(
+                {
+                    CONF_CALL_TRANSCRIPTION: user_input[CONF_CALL_TRANSCRIPTION],
+                    CONF_STT_ENGINE: user_input.get(CONF_STT_ENGINE) or "",
+                    CONF_STT_LANGUAGE: str(
+                        user_input.get(CONF_STT_LANGUAGE) or ""
+                    ).strip(),
+                    CONF_VOICE_AUTO_TRANSCRIBE: user_input[CONF_VOICE_AUTO_TRANSCRIBE],
+                    CONF_SAVE_TRANSCRIPTS: user_input[CONF_SAVE_TRANSCRIPTS],
+                }
+            )
+        from ..transcription import Transcriber
+
+        probe = Transcriber(self.hass)
+        probe.update_options(current)
+        info = probe.info()
+        engine = current.get(CONF_STT_ENGINE) or None
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_CALL_TRANSCRIPTION,
+                    default=current.get(
+                        CONF_CALL_TRANSCRIPTION, CALL_TRANSCRIPTION_HA
+                    ),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=CALL_TRANSCRIPTION_MODES,
+                        translation_key="call_transcription",
+                        mode=SelectSelectorMode.LIST,
+                    )
+                ),
+                vol.Optional(
+                    CONF_STT_ENGINE,
+                    description={"suggested_value": engine},
+                ): EntitySelector(EntitySelectorConfig(domain="stt")),
+                vol.Optional(
+                    CONF_STT_LANGUAGE,
+                    default=current.get(CONF_STT_LANGUAGE, ""),
+                ): str,
+                vol.Required(
+                    CONF_VOICE_AUTO_TRANSCRIBE,
+                    default=current.get(CONF_VOICE_AUTO_TRANSCRIBE, True),
+                ): bool,
+                vol.Required(
+                    CONF_SAVE_TRANSCRIPTS,
+                    default=current.get(CONF_SAVE_TRANSCRIPTS, True),
+                ): bool,
+            }
+        )
+        return self.async_show_form(
+            step_id="transcription",
+            data_schema=schema,
+            description_placeholders={
+                "engine": info.get("engine_name") or info.get("engine") or "–",
+                "language": info.get("language") or "–",
+                "status": "✅" if info["available"] else "⚠️",
+            },
+        )
+
+    async def async_step_ai(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """AI assistant for summaries and protocol actions (D6b, v2.61.7)."""
+        current = {**self.config_entry.data, **self.config_entry.options}
+        choices = _cf._transcript_agent_choices(self.hass)
+        brainstorm_available = brainstorm_bridge.available(self.hass)
+        auto_key = brainstorm_bridge.CONF_BRAINSTORM_AUTO
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            agent = user_input.get(CONF_CONVERSATION_AGENT) or ""
+            auto = bool(user_input.get(auto_key))
+            if (agent or user_input[CONF_AI_SUMMARY_ENABLED] or auto) and (
+                agent not in choices
+            ):
+                errors[CONF_CONVERSATION_AGENT] = "ai_analysis_agent_required"
+            if auto and not brainstorm_available:
+                errors["base"] = "brainstorm_required"
+            elif auto and not brainstorm_bridge.privacy_enabled(self.hass):
+                errors[auto_key] = "brainstorm_privacy_required"
+            if errors:
+                current = {**current, **user_input}
+            else:
+                return self._save(
+                    {
+                        **user_input,
+                        auto_key: auto,
+                        CONF_CONVERSATION_AGENT: agent,
+                        CONF_AI_PROMPT: (
+                            user_input.get(CONF_AI_PROMPT) or DEFAULT_AI_PROMPT
+                        ),
+                    }
+                )
+        schema = vol.Schema(
+            {
+                **_transcript_agent_field(
+                    CONF_CONVERSATION_AGENT,
+                    current.get(CONF_CONVERSATION_AGENT) or "",
+                    choices,
+                ),
+                vol.Required(
+                    CONF_AI_SUMMARY_ENABLED,
+                    default=current.get(CONF_AI_SUMMARY_ENABLED, False),
+                ): bool,
+                **(
+                    {vol.Required(auto_key, default=current.get(auto_key, False)): bool}
+                    if brainstorm_available and choices
+                    else {}
+                ),
+                vol.Optional(
+                    CONF_AI_PROMPT,
+                    default=current.get(CONF_AI_PROMPT, DEFAULT_AI_PROMPT),
+                ): TextSelector(TextSelectorConfig(multiline=True)),
+            }
+        )
+        return self.async_show_form(step_id="ai", data_schema=schema, errors=errors)
+
+    async def async_step_weekly_review(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Configure the opt-in review of saved call transcripts."""
+        current = {**self.config_entry.data, **self.config_entry.options}
+        choices = _cf._transcript_agent_choices(self.hass)
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            agent = user_input.get(CONF_WEEKLY_REVIEW_AGENT) or ""
+            if (agent or user_input[CONF_WEEKLY_REVIEW_ENABLED]) and agent not in choices:
+                errors[CONF_WEEKLY_REVIEW_AGENT] = "weekly_review_agent_required"
+                current = user_input
+            else:
+                return self._save({**user_input, CONF_WEEKLY_REVIEW_AGENT: agent})
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_WEEKLY_REVIEW_ENABLED,
+                    default=current.get(CONF_WEEKLY_REVIEW_ENABLED, False),
+                ): bool,
+                vol.Required(
+                    CONF_WEEKLY_REVIEW_DAY,
+                    default=current.get(CONF_WEEKLY_REVIEW_DAY, DEFAULT_REVIEW_DAY),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=list(WEEKDAYS), translation_key="weekly_review_day"
+                    )
+                ),
+                vol.Required(
+                    CONF_WEEKLY_REVIEW_TIME,
+                    default=current.get(CONF_WEEKLY_REVIEW_TIME, DEFAULT_REVIEW_TIME),
+                ): TimeSelector(),
+                **_transcript_agent_field(
+                    CONF_WEEKLY_REVIEW_AGENT,
+                    current.get(CONF_WEEKLY_REVIEW_AGENT) or "",
+                    choices,
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="weekly_review", data_schema=schema, errors=errors
+        )
+
+    async def async_step_statistics(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Call log in Home Assistant and the statistics tab (v2.22.0)."""
+        current = {**self.config_entry.data, **self.config_entry.options}
+        if user_input is not None:
+            if user_input.get(CONF_CALL_LOG_CLEAR):
+                runtime_data = self._runtime_data()
+                manager = (
+                    runtime_data.session_manager
+                    if runtime_data is not None
+                    else self.hass.data.get(DOMAIN, {}).get("session_manager")
+                )
+                if manager is not None:
+                    await manager.call_log.async_clear()
+                hub = (
+                    runtime_data.messenger_hub
+                    if runtime_data is not None
+                    else self.hass.data.get(DOMAIN, {}).get("messenger_hub")
+                )
+                if hub is not None:
+                    await hub.stats.async_clear()
+            return self._save(
+                {
+                    CONF_CALL_LOG_ENABLED: user_input[CONF_CALL_LOG_ENABLED],
+                    CONF_CALL_LOG_DAYS: int(user_input[CONF_CALL_LOG_DAYS]),
+                    CONF_CALL_LOG_VISIBILITY: user_input[CONF_CALL_LOG_VISIBILITY],
+                    CONF_MESSAGE_STATS_ENABLED: user_input.get(
+                        CONF_MESSAGE_STATS_ENABLED, False
+                    ),
+                    CONF_STATS_SENSORS: user_input.get(CONF_STATS_SENSORS, False),
+                }
+            )
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_CALL_LOG_ENABLED,
+                    default=current.get(CONF_CALL_LOG_ENABLED, True),
+                ): bool,
+                vol.Required(
+                    CONF_CALL_LOG_DAYS,
+                    default=int(current.get(CONF_CALL_LOG_DAYS, DEFAULT_CALL_LOG_DAYS)),
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=0,
+                        max=3650,
+                        step=1,
+                        mode=NumberSelectorMode.BOX,
+                        unit_of_measurement="d",
+                    )
+                ),
+                vol.Required(
+                    CONF_CALL_LOG_VISIBILITY,
+                    default=current.get(CONF_CALL_LOG_VISIBILITY, "own"),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=CALL_LOG_VISIBILITIES,
+                        translation_key="call_log_visibility",
+                        mode=SelectSelectorMode.LIST,
+                    )
+                ),
+                vol.Required(
+                    CONF_MESSAGE_STATS_ENABLED,
+                    default=current.get(CONF_MESSAGE_STATS_ENABLED, False),
+                ): bool,
+                vol.Required(
+                    CONF_STATS_SENSORS,
+                    default=current.get(CONF_STATS_SENSORS, False),
+                ): bool,
+                vol.Optional(CONF_CALL_LOG_CLEAR, default=False): bool,
+            }
+        )
+        return self.async_show_form(step_id="statistics", data_schema=schema)
+
+    async def async_step_privacy(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """GDPR privacy & retention controls (v2.35.3)."""
+        current = {**self.config_entry.data, **self.config_entry.options}
+        if user_input is not None:
+            runtime_data = self._runtime_data()
+            manager = (
+                runtime_data.session_manager
+                if runtime_data is not None
+                else self.hass.data.get(DOMAIN, {}).get("session_manager")
+            )
+            if manager is not None:
+                if user_input.get("clear_snapshots_now"):
+                    await manager.async_clear_snapshots()
+                if user_input.get("clear_transcripts_now"):
+                    await manager.async_clear_transcripts()
+                if user_input.get("clear_archive_now"):
+                    await manager.async_clear_archive()
+                if user_input.get("clear_direct_chats_now"):
+                    await manager.async_clear_direct_chats()
+            return self._save(
+                {
+                    CONF_ICE_PRIVACY_MODE: user_input[CONF_ICE_PRIVACY_MODE],
+                    CONF_AWAY_BEHAVIOR: user_input[CONF_AWAY_BEHAVIOR],
+                    CONF_AUTO_SNAPSHOT_ON_CALL: bool(
+                        user_input[CONF_AUTO_SNAPSHOT_ON_CALL]
+                    ),
+                    CONF_SNAPSHOT_RETENTION_DAYS: int(
+                        user_input[CONF_SNAPSHOT_RETENTION_DAYS]
+                    ),
+                    CONF_TRANSCRIPT_RETENTION_DAYS: int(
+                        user_input[CONF_TRANSCRIPT_RETENTION_DAYS]
+                    ),
+                    CONF_SUMMARY_SENSOR_PRIVACY: bool(
+                        user_input[CONF_SUMMARY_SENSOR_PRIVACY]
+                    ),
+                    CONF_ANONYMIZE_NOTIFICATIONS: bool(
+                        user_input[CONF_ANONYMIZE_NOTIFICATIONS]
+                    ),
+                    CONF_MESSENGER_READ_RECEIPTS: bool(
+                        user_input[CONF_MESSENGER_READ_RECEIPTS]
+                    ),
+                    CONF_MESSENGER_SEND_TYPING: bool(
+                        user_input[CONF_MESSENGER_SEND_TYPING]
+                    ),
+                    CONF_ARCHIVE_ENABLED: bool(user_input[CONF_ARCHIVE_ENABLED]),
+                    CONF_ARCHIVE_RETENTION_DAYS: int(
+                        user_input[CONF_ARCHIVE_RETENTION_DAYS]
+                    ),
+                    CONF_DIRECT_CHAT_HISTORY: bool(
+                        user_input[CONF_DIRECT_CHAT_HISTORY]
+                    ),
+                    CONF_DIRECT_CHAT_E2EE_DEFAULT: bool(
+                        user_input[CONF_DIRECT_CHAT_E2EE_DEFAULT]
+                    ),
+                    CONF_LINK_PREVIEW: bool(user_input[CONF_LINK_PREVIEW]),
+                }
+            )
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_ICE_PRIVACY_MODE,
+                    default=current.get(CONF_ICE_PRIVACY_MODE, ICE_PRIVACY_NO_GOOGLE),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=ICE_PRIVACY_MODES,
+                        translation_key="ice_privacy_mode",
+                        mode=SelectSelectorMode.LIST,
+                    )
+                ),
+                vol.Required(
+                    CONF_AWAY_BEHAVIOR,
+                    default=current.get(CONF_AWAY_BEHAVIOR, AWAY_BEHAVIOR_RING),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=AWAY_BEHAVIORS,
+                        translation_key="away_behavior",
+                        mode=SelectSelectorMode.LIST,
+                    )
+                ),
+                vol.Required(
+                    CONF_AUTO_SNAPSHOT_ON_CALL,
+                    default=bool(current.get(CONF_AUTO_SNAPSHOT_ON_CALL, False)),
+                ): bool,
+                vol.Required(
+                    CONF_SNAPSHOT_RETENTION_DAYS,
+                    default=int(
+                        current.get(
+                            CONF_SNAPSHOT_RETENTION_DAYS,
+                            DEFAULT_SNAPSHOT_RETENTION_DAYS,
+                        )
+                    ),
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=0,
+                        max=3650,
+                        step=1,
+                        mode=NumberSelectorMode.BOX,
+                        unit_of_measurement="d",
+                    )
+                ),
+                vol.Required(
+                    CONF_TRANSCRIPT_RETENTION_DAYS,
+                    default=int(
+                        current.get(
+                            CONF_TRANSCRIPT_RETENTION_DAYS,
+                            DEFAULT_TRANSCRIPT_RETENTION_DAYS,
+                        )
+                    ),
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=0,
+                        max=3650,
+                        step=1,
+                        mode=NumberSelectorMode.BOX,
+                        unit_of_measurement="d",
+                    )
+                ),
+                vol.Required(
+                    CONF_SUMMARY_SENSOR_PRIVACY,
+                    default=bool(current.get(CONF_SUMMARY_SENSOR_PRIVACY, False)),
+                ): bool,
+                vol.Required(
+                    CONF_ANONYMIZE_NOTIFICATIONS,
+                    default=bool(current.get(CONF_ANONYMIZE_NOTIFICATIONS, False)),
+                ): bool,
+                vol.Required(
+                    CONF_MESSENGER_READ_RECEIPTS,
+                    default=bool(current.get(CONF_MESSENGER_READ_RECEIPTS, False)),
+                ): bool,
+                vol.Required(
+                    CONF_MESSENGER_SEND_TYPING,
+                    default=bool(current.get(CONF_MESSENGER_SEND_TYPING, False)),
+                ): bool,
+                vol.Required(
+                    CONF_ARCHIVE_ENABLED,
+                    default=bool(current.get(CONF_ARCHIVE_ENABLED, False)),
+                ): bool,
+                vol.Required(
+                    CONF_ARCHIVE_RETENTION_DAYS,
+                    default=int(
+                        current.get(
+                            CONF_ARCHIVE_RETENTION_DAYS,
+                            DEFAULT_ARCHIVE_RETENTION_DAYS,
+                        )
+                    ),
+                ): NumberSelector(
+                    NumberSelectorConfig(
+                        min=0,
+                        max=3650,
+                        step=1,
+                        mode=NumberSelectorMode.BOX,
+                        unit_of_measurement="d",
+                    )
+                ),
+                vol.Required(
+                    CONF_DIRECT_CHAT_HISTORY,
+                    default=bool(current.get(CONF_DIRECT_CHAT_HISTORY, True)),
+                ): bool,
+                vol.Required(
+                    CONF_DIRECT_CHAT_E2EE_DEFAULT,
+                    default=bool(current.get(CONF_DIRECT_CHAT_E2EE_DEFAULT, False)),
+                ): bool,
+                vol.Required(
+                    CONF_LINK_PREVIEW,
+                    default=bool(current.get(CONF_LINK_PREVIEW, True)),
+                ): bool,
+                vol.Optional("clear_snapshots_now", default=False): bool,
+                vol.Optional("clear_transcripts_now", default=False): bool,
+                vol.Optional("clear_archive_now", default=False): bool,
+                vol.Optional("clear_direct_chats_now", default=False): bool,
+            }
+        )
+        return self.async_show_form(step_id="privacy", data_schema=schema)
+
