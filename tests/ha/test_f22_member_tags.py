@@ -13,7 +13,7 @@ from custom_components.chatassistant.const import DOMAIN
 from custom_components.chatassistant.messenger import MessengerHub
 from custom_components.chatassistant.messenger.base import STATUS_CONNECTED
 from custom_components.chatassistant.messenger.discord import DiscordModule
-from custom_components.chatassistant.messenger.matrix import MatrixModule
+from custom_components.chatassistant.messenger.matrix import MatrixModule, _Room
 from custom_components.chatassistant.messenger.signal_cli import SignalModule
 from custom_components.chatassistant.messenger.telegram_user import TelegramUserModule
 from custom_components.chatassistant.messenger.whatsapp_waha import WahaWhatsAppModule
@@ -111,17 +111,18 @@ async def test_member_tags_read_write_and_events(
         {"homeserver": "https://matrix.example", "access_token": "tok", "user_id": "@bot:example"},
     )
     mx.status = STATUS_CONNECTED
-    mx._rooms["!room:example"] = SimpleNamespace(
-        name="Matrix Raum",
-        direct=False,
-        encrypted=False,
-        topic="",
-        members={"@admin:example": "AdminUser", "@mod:example": "ModUser", "@u:example": "User"},
-        power_levels={"users_default": 0, "users": {"@admin:example": 100, "@mod:example": 50}},
-        unread=0,
-        last_ts=0,
-        last_text="",
-    )
+    room = _Room()
+    room.name = "Matrix Raum"
+    room.members = {
+        "@admin:example": "AdminUser",
+        "@mod:example": "ModUser",
+        "@u:example": "User",
+    }
+    room.power_levels = {
+        "users_default": 0,
+        "users": {"@admin:example": 100, "@mod:example": 50},
+    }
+    mx._rooms["!room:example"] = room
 
     sig = SignalModule(hass, hub, "http://signal:8080", "+491234")
     sig.status = STATUS_CONNECTED
