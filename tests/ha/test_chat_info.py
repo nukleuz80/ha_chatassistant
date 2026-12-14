@@ -192,14 +192,19 @@ async def test_chat_info_telegram_direct_and_restricted_channel(
     )
     ch_entity.about = "Kanal-Info"
 
-    async def fake_entity(cid: str) -> Any:
-        return dm_entity if cid == "42" else ch_entity
+    dm_peer = tl_types.InputPeerUser(dm_entity.id, 1)
+    ch_peer = tl_types.InputPeerChannel(ch_entity.id, 1)
 
     async def fake_participants(entity: Any, limit: int = 100) -> list[Any]:
         raise PermissionError("ChatAdminRequiredError")
 
-    tg._entity = AsyncMock(side_effect=fake_entity)  # type: ignore[method-assign]
     tg._client = SimpleNamespace(
+        get_input_entity=AsyncMock(
+            side_effect={42: dm_peer, -1000000123456: ch_peer}.__getitem__
+        ),
+        get_entity=AsyncMock(
+            side_effect=lambda peer: dm_entity if peer == dm_peer else ch_entity
+        ),
         get_participants=AsyncMock(side_effect=fake_participants),
         get_messages=AsyncMock(return_value=[]),
         disconnect=AsyncMock(),
@@ -220,7 +225,12 @@ async def test_chat_info_telegram_direct_and_restricted_channel(
     assert dm_res["result"]["members"] == [{"id": "42", "name": "Clara"}]
 
     await client.send_json(
-        {"id": 2, "type": "chatassistant/messenger/chat_info", "module": "telegram", "chat_id": "-100123456"}
+        {
+            "id": 2,
+            "type": "chatassistant/messenger/chat_info",
+            "module": "telegram",
+            "chat_id": "-1000000123456",
+        }
     )
     ch_res = await client.receive_json()
     assert ch_res["success"] is True

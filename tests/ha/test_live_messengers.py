@@ -14,7 +14,7 @@ import json
 import sys
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock, MagicMock, Mock, patch
+from unittest.mock import AsyncMock, MagicMock, Mock, call, patch
 
 from aiohttp import web
 from aiohttp.test_utils import TestServer
@@ -25,14 +25,17 @@ from custom_components.chatassistant.messenger import MessengerHub
 from custom_components.chatassistant.messenger.base import (
     STATUS_CONNECTED,
     STATUS_STARTING,
+    TGS_MIME,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
     MessageForwardNotAllowed,
     MessageMedia,
+    MessengerError,
     MessengerMessage,
     MessengerModule,
     MessengerPresence,
     ReactionState,
+    messenger_action_error,
 )
 from custom_components.chatassistant.messenger.discord import (
     PRESENCE_INTENT,
@@ -3111,3 +3114,618 @@ async def test_archive_search_checks_ids_after_a_missed_gateway_delete(
     assert hub.is_deleted(native, chat, dead)
     assert not hub.is_deleted(native, chat, kept)
     assert [item["id"] for item in await hub.archive.async_search("Suchtext")] == [kept]
+
+
+@pytest.fixture
+async def telegram_websocket(
+    hass: HomeAssistant, hass_ws_client: Any
+) -> tuple[MessengerHub, Mock, Any]:
+    assert await async_setup_component(hass, "websocket_api", {})
+    hub = MessengerHub(hass)
+    module = Mock(
+        spec=TelegramUserModule,
+        key="telegram",
+        status=STATUS_CONNECTED,
+        capabilities=TelegramUserModule.capabilities,
+    )
+    hub.modules["telegram"] = module
+    _attach_runtime_data(hass, messenger_hub=hub)
+    async_setup_messenger_websocket(hass)
+    return hub, module, await hass_ws_client(hass)
+
+
+@pytest.mark.parametrize(
+    ("command", "fields", "error_code"),
+    [
+        ("delete_many", {"message_ids": []}, "messenger_error"),
+        (
+            "forward_many",
+            {
+                "message_ids": [str(i) for i in range(51)],
+                "target_module": "telegram",
+                "target_chat_id": "201",
+            },
+            "messenger_error",
+        ),
+        ("poll_reactions", {"message_ids": [0]}, "invalid_format"),
+        ("group_update", {}, "messenger_error"),
+        ("group_update", {"avatar_base64": "%%%"}, "messenger_error"),
+        ("send_contact", {"chat_id": "import_test"}, "messenger_error"),
+        ("send_contact", {}, "messenger_error"),
+        (
+            "send_contact",
+            {"name": "Test contact", "numbers": ["+12025550101", "invalid"]},
+            "messenger_error",
+        ),
+        (
+            "send_contact",
+            {"contact_id": "0" * 64, "name": "Test contact"},
+            "messenger_error",
+        ),
+        (
+            "send_sticker",
+            {"filename": "invalid.webp", "content_base64": "%%%"},
+            "messenger_error",
+        ),
+        (
+            "send_sticker",
+            {"filename": "invalid.webp", "content_base64": ""},
+            "invalid_format",
+        ),
+        (
+            "send_sticker",
+            {"filename": "invalid.webp", "content_base64": "dGVzdA=="},
+            "messenger_error",
+        ),
+        (
+            "send_sticker",
+            {
+                "chat_id": "import_test",
+                "filename": "test.tgs",
+                "content_base64": "H4sI",
+            },
+            "messenger_error",
+        ),
+        ("react", {"message_id": "10", "emoji": "invalid"}, "messenger_error"),
+        (
+            "forward",
+            {
+                "message_id": "10",
+                "target_module": "telegram",
+                "target_chat_id": "201",
+                "mode": "copy",
+            },
+            "messenger_error",
+        ),
+    ],
+)
+async def test_messenger_websocket_rejects_invalid_commands(
+    telegram_websocket: tuple[MessengerHub, Mock, Any],
+    command: str,
+    fields: dict[str, Any],
+    error_code: str,
+) -> None:
+    _, module, client = telegram_websocket
+    await client.send_json(
+        {
+            "id": 1,
+            "type": f"chatassistant/messenger/{command}",
+            "module": "telegram",
+            "chat_id": "200",
+            **fields,
+        }
+    )
+    response = await client.receive_json()
+    assert response["success"] is False
+    assert response["error"]["code"] == error_code
+    assert module.mock_calls == []
+
+
+@pytest.mark.parametrize(
+    ("command", "method", "fields"),
+    [
+        ("react", "async_react", {"message_id": "10", "emoji": "👍"}),
+        ("edit", "async_edit_message", {"message_id": "10", "text": "Edited text"}),
+        ("delete_for_all", "async_delete_message", {"message_id": "10"}),
+        (
+            "forward",
+            "async_forward_message",
+            {
+                "message_id": "10",
+                "target_module": "telegram",
+                "target_chat_id": "201",
+                "mode": "native",
+            },
+        ),
+        (
+            "send_contact",
+            "async_send_contact",
+            {"name": "Test contact", "numbers": ["+12025550101"]},
+        ),
+        (
+            "send_sticker",
+            "async_send_sticker",
+            {"filename": "test.webp", "content_base64": "UklGRgAAAABXRUJQ"},
+        ),
+        ("poll_reactions", "async_poll_reactions", {"message_ids": [10]}),
+    ],
+)
+async def test_messenger_websocket_sanitizes_gateway_action_errors(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_read_only_access_token: str,
+    telegram_websocket: tuple[MessengerHub, Mock, Any],
+    command: str,
+    method: str,
+    fields: dict[str, Any],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    _, module, admin = telegram_websocket
+    guest = await hass_ws_client(hass, hass_read_only_access_token)
+    operation = getattr(module, method)
+    operation.side_effect = ValueError("private gateway response")
+    request = {
+        "id": 1,
+        "type": f"chatassistant/messenger/{command}",
+        "module": "telegram",
+        "chat_id": "200",
+        **fields,
+    }
+    await guest.send_json(request)
+    assert (await guest.receive_json())["error"]["code"] == "unauthorized"
+    operation.assert_not_awaited()
+
+    await admin.send_json(request)
+    response = await admin.receive_json()
+    assert response["success"] is False
+    assert response["error"]["code"] == "messenger_error"
+    assert "private gateway response" not in response["error"]["message"]
+    assert "private gateway response" not in caplog.text
+    operation.assert_awaited_once()
+
+
+@pytest.mark.parametrize(
+    ("command", "method", "denied", "fields"),
+    [
+        ("delete_many", "async_delete_message", MessageDeleteNotAllowed, {}),
+        (
+            "forward_many",
+            "async_forward_message",
+            MessageForwardNotAllowed,
+            {"target_module": "telegram", "target_chat_id": "201"},
+        ),
+    ],
+)
+async def test_batch_actions_report_individual_failures(
+    telegram_websocket: tuple[MessengerHub, Mock, Any],
+    command: str,
+    method: str,
+    denied: type[MessengerError],
+    fields: dict[str, Any],
+) -> None:
+    _, module, client = telegram_websocket
+    operation = getattr(module, method)
+    operation.side_effect = [denied(), TimeoutError(), None]
+    await client.send_json(
+        {
+            "id": 1,
+            "type": f"chatassistant/messenger/{command}",
+            "module": "telegram",
+            "chat_id": "200",
+            "message_ids": ["10", "10", "11", "12"],
+            **fields,
+        }
+    )
+    response = await client.receive_json()
+    assert response["success"] is True
+    assert response["result"]["results"] == [
+        {"id": "10", "ok": False, "error": "not_allowed"},
+        {"id": "11", "ok": False, "error": "failed"},
+        {"id": "12", "ok": True},
+    ]
+    target = (fields["target_chat_id"],) if fields else ()
+    assert operation.await_args_list == [
+        call("200", mid, *target) for mid in ("10", "11", "12")
+    ]
+
+
+async def test_copy_many_reports_missing_and_formats_media_placeholder(
+    telegram_websocket: tuple[MessengerHub, Mock, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hub, module, client = telegram_websocket
+    read_archive = AsyncMock(
+        return_value=[
+            {
+                "id": "11",
+                "sender": "Test sender",
+                "text": "Test message",
+                "ts": "2026-01-01",
+            },
+            {"id": "10", "out": True, "media": "photo"},
+        ]
+    )
+    monkeypatch.setattr(hub.archive, "async_get_messages_by_ids", read_archive)
+    await client.send_json(
+        {
+            "id": 1,
+            "type": "chatassistant/messenger/copy_many",
+            "module": "telegram",
+            "chat_id": "200",
+            "message_ids": ["10", "12", "11", "11"],
+        }
+    )
+    response = await client.receive_json()
+    assert response["result"] == {
+        "text": "Ich: [photo]\n[2026-01-01] Test sender: Test message",
+        "count": 2,
+        "missing": ["12"],
+    }
+    read_archive.assert_awaited_once_with("telegram", "200", ["10", "12", "11"])
+    assert module.mock_calls == []
+
+
+async def test_chats_websocket_keeps_working_module_when_others_fail(
+    telegram_websocket: tuple[MessengerHub, Mock, Any],
+) -> None:
+    hub, telegram, client = telegram_websocket
+    telegram.async_list_chats.return_value = [{"module": "telegram", "id": "200"}]
+    timed_out = Mock(spec=WahaWhatsAppModule, key="whatsapp", capabilities=frozenset())
+    timed_out.async_list_chats.side_effect = TimeoutError
+    broken = Mock(spec=SignalModule, key="signal", capabilities=frozenset())
+    broken.async_list_chats.side_effect = OSError("test failure")
+    hub.modules.update(whatsapp=timed_out, signal=broken)
+
+    await client.send_json({"id": 1, "type": "chatassistant/messenger/chats"})
+    result = (await client.receive_json())["result"]
+    assert [chat["id"] for chat in result["chats"]] == ["200"]
+    assert result["errors"] == {"whatsapp": "TimeoutError", "signal": "OSError"}
+
+
+async def test_hub_drops_pending_contact_event_after_module_replacement(
+    hass: HomeAssistant,
+) -> None:
+    hub = MessengerHub(hass)
+    started = asyncio.Event()
+    replaced = asyncio.Event()
+    events: list[dict[str, Any]] = []
+
+    async def download(chat_id: str, message_id: str) -> tuple[bytes, str]:
+        assert (chat_id, message_id) == ("200", "10")
+        started.set()
+        await replaced.wait()
+        return (
+            b"BEGIN:VCARD\r\nFN:Test contact\r\nTEL:+12025550101\r\nEND:VCARD\r\n",
+            "text/vcard",
+        )
+
+    original = Mock(spec=TelegramUserModule)
+    original.async_get_media.side_effect = download
+    hub.modules["telegram"] = original
+    with patch(
+        "custom_components.chatassistant.messenger.async_dispatcher_send",
+        side_effect=lambda _hass, _signal, event: events.append(event),
+    ):
+        hub.emit(
+            {
+                "type": "message",
+                "module": "telegram",
+                "chat": {"id": "200"},
+                "message": {"id": 10, "file": {"name": "test.vcf"}},
+            }
+        )
+        await asyncio.wait_for(started.wait(), 2)
+        hub.modules["telegram"] = Mock(spec=TelegramUserModule)
+        replaced.set()
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert events == []
+
+
+async def test_hub_handles_archive_lookup_errors_and_bounds_deleted_history(
+    hass: HomeAssistant,
+    deletion_hub: MessengerHub,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    hub = deletion_hub
+    module = Mock(spec=TelegramUserModule, status=STATUS_CONNECTED)
+    module.async_missing_messages.side_effect = ValueError("test lookup failure")
+    hub.modules["telegram"] = module
+    cached = {"module": "telegram", "chat_id": "200", "id": 10, "ts": NOW, "cursor": 10}
+    archive = AsyncMock(return_value=[{**cached, "deleted": True}])
+    monkeypatch.setattr(hub.archive, "async_get_messages", archive)
+    await hub.async_recheck_archive([cached])
+    assert not hub.is_deleted("telegram", "200", 10)
+    module.async_missing_messages.assert_awaited_once_with("200", ["10"])
+    assert "test lookup failure" not in caplog.text
+
+    hub.visible_message(cached, remember=True)
+    hub.emit_deleted("telegram", "200", 10)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert await hub.async_deleted_history("telegram", "200", 10, "opaque", []) == []
+    archive.assert_not_awaited()
+    assert await hub.async_deleted_history("telegram", "200", 10, "10", []) == [
+        {**cached, "deleted": True}
+    ]
+    archive.assert_awaited_once_with("telegram", "200", 10, NOW + 1, deleted_only=True)
+
+
+async def test_hub_suppresses_updates_for_deleted_messages(
+    hass: HomeAssistant,
+    deletion_hub: MessengerHub,
+) -> None:
+    hub = deletion_hub
+    hub.emit_deleted("telegram", "200", 10)
+    with patch.object(hub, "emit") as publish:
+        hub.emit_reactions("telegram", "200", 10, ReactionState())
+        hub.emit_edit("telegram", "200", 10, "edited text", None)
+        hub.emit_poll_update("telegram", "200", 10, {"question": "Test poll?"})
+        publish.assert_not_called()
+    await hass.async_block_till_done(wait_background_tasks=True)
+
+
+async def test_hub_marks_poll_update_in_archive_and_notifies_card(
+    hass: HomeAssistant,
+    deletion_hub: MessengerHub,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hub = deletion_hub
+    hub.archive.configure(enabled=True, retention_days=7)
+    update_archive = AsyncMock()
+    monkeypatch.setattr(hub.archive, "async_update_poll", update_archive)
+    poll = {"question": "Test poll?", "total_votes": 2}
+    with patch.object(hub, "emit") as publish:
+        hub.emit_poll_update("telegram", "200", 10, poll)
+        publish.assert_called_once_with(
+            {
+                "type": "poll_update",
+                "module": "telegram",
+                "chat_id": "200",
+                "message_id": 10,
+                "poll": poll,
+            }
+        )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    update_archive.assert_awaited_once_with("telegram", "200", "10", poll)
+
+
+async def test_search_all_websocket_reports_per_source_failures(
+    telegram_websocket: tuple[MessengerHub, Mock, Any],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    hub, telegram, client = telegram_websocket
+    telegram.async_search_all.side_effect = TimeoutError
+    whatsapp = Mock(spec=WahaWhatsAppModule, status=STATUS_CONNECTED)
+    whatsapp.async_search_all.side_effect = MessengerError("test search failed")
+    hub.modules.update(
+        whatsapp=whatsapp,
+        signal=Mock(spec=SignalModule, status=STATUS_STARTING),
+    )
+    archive_search = AsyncMock(side_effect=OSError)
+    monkeypatch.setattr(hub.archive, "async_search", archive_search)
+    await client.send_json(
+        {
+            "id": 1,
+            "type": "chatassistant/messenger/search_all",
+            "query": "Test",
+            "modules": ["telegram", "whatsapp", "signal"],
+            "before": str(NOW),
+        }
+    )
+    response = await client.receive_json()
+    assert response["success"] is True
+    assert response["result"]["messages"] == []
+    assert response["result"]["errors"] == {
+        "telegram": "timeout",
+        "whatsapp": "test search failed",
+        "signal": STATUS_STARTING,
+        "archive": "OSError",
+    }
+    telegram.async_search_all.assert_awaited_once_with("Test", 90, before=NOW)
+
+
+async def test_missing_open_chat_reply_times_out_and_pairing_qr_stays_available(
+    telegram_websocket: tuple[MessengerHub, Mock, Any],
+) -> None:
+    hub, _, client = telegram_websocket
+    module = Mock(spec=WahaWhatsAppModule)
+    module.async_open_chat.side_effect = TimeoutError
+    module.async_get_qr.return_value = "data:image/png;base64,dGVzdA=="
+    hub.modules["whatsapp"] = module
+
+    await client.send_json(
+        {
+            "id": 1,
+            "type": "chatassistant/messenger/new_chat",
+            "module": "whatsapp",
+            "address": "+12025550101",
+        }
+    )
+    response = await client.receive_json()
+    assert response["error"]["code"] == "timeout"
+    module.async_open_chat.assert_awaited_once_with("+12025550101")
+
+    await client.send_json(
+        {"id": 2, "type": "chatassistant/messenger/qr", "module": "whatsapp"}
+    )
+    assert (await client.receive_json())["result"] == {
+        "qr": "data:image/png;base64,dGVzdA=="
+    }
+    module.async_get_qr.assert_awaited_once()
+
+
+async def test_import_websocket_reports_invalid_archive(
+    telegram_websocket: tuple[MessengerHub, Mock, Any],
+) -> None:
+    _, _, client = telegram_websocket
+    await client.send_json(
+        {
+            "id": 1,
+            "type": "chatassistant/messenger/archive/import_whatsapp",
+            "filename": "test.txt",
+            "content_base64": "%%%",
+        }
+    )
+    response = await client.receive_json()
+    assert response["success"] is False
+    assert response["error"]["code"] == "invalid_export"
+
+
+async def test_tgs_sticker_websocket_sends_attachment_and_emits_message(
+    telegram_websocket: tuple[MessengerHub, Mock, Any],
+) -> None:
+    hub, module, client = telegram_websocket
+    message = {"id": 10, "chat_id": "200", "module": "telegram", "out": True}
+    module.async_send_sticker.side_effect = [
+        message,
+        messenger_action_error("messenger_sticker_format"),
+    ]
+    request = {
+        "id": 1,
+        "type": "chatassistant/messenger/send_sticker",
+        "module": "telegram",
+        "chat_id": "200",
+        "filename": "test.tgs",
+        "content_base64": "H4sI",
+        "reply_to": "9",
+    }
+    with patch.object(hub, "emit", wraps=hub.emit) as publish:
+        await client.send_json(request)
+        response = await client.receive_json()
+        assert response["result"]["message"] == message
+        chat_id, media, reply_to = module.async_send_sticker.await_args.args
+        assert (chat_id, reply_to) == ("200", "9")
+        assert (media.filename, media.mime, media.kind) == (
+            "test.tgs",
+            TGS_MIME,
+            "sticker",
+        )
+        publish.assert_called_once_with(
+            {"type": "sent", "module": "telegram", "message": message}
+        )
+
+        await client.send_json({**request, "id": 2})
+        response = await client.receive_json()
+        assert response["error"]["code"] == "messenger_error"
+        publish.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "failure", ["", "deleted", "empty_text", "oversize", "empty_attachment"]
+)
+async def test_batch_cross_messenger_forward_validates_original_and_attachment(
+    telegram_websocket: tuple[MessengerHub, Mock, Any],
+    failure: str,
+) -> None:
+    hub, source, client = telegram_websocket
+    destination = Mock(
+        spec=SignalModule,
+        key="signal",
+        status=STATUS_CONNECTED,
+        capabilities=frozenset({"media_send", "voice_send"}),
+    )
+    destination.async_send_media.return_value = None
+    hub.modules["signal"] = destination
+    original = MessengerMessage(
+        module="telegram",
+        chat_id="200",
+        id=10,
+        text="",
+        out=False,
+        deleted=failure == "deleted",
+        media=[]
+        if failure == "empty_text"
+        else [
+            MessageMedia("voice", {"size": 10**9} if failure == "oversize" else None)
+        ],
+    )
+    source.async_get_forward_source.return_value = original
+    source.async_get_media.return_value = (
+        b"" if failure == "empty_attachment" else b"audio",
+        "bad-mime",
+    )
+    await client.send_json(
+        {
+            "id": 1,
+            "type": "chatassistant/messenger/forward_many",
+            "module": "telegram",
+            "chat_id": "200",
+            "message_ids": ["10"],
+            "target_module": "signal",
+            "target_chat_id": "201",
+        }
+    )
+    response = await client.receive_json()
+    if failure:
+        assert response["result"]["results"] == [
+            {"id": "10", "ok": False, "error": "not_allowed"}
+        ]
+        destination.async_send_media.assert_not_awaited()
+    else:
+        assert response["result"]["results"] == [{"id": "10", "ok": True}]
+        chat_id, media, caption = destination.async_send_media.await_args.args
+        assert (chat_id, caption) == ("201", "")
+        assert (media.filename, media.mime, media.kind, media.data) == (
+            "file.octet-stream",
+            "application/octet-stream",
+            "voice",
+            b"audio",
+        )
+    if failure not in {"", "empty_attachment"}:
+        source.async_get_media.assert_not_awaited()
+
+
+async def test_discord_reaction_detail_failure_is_sanitized(
+    telegram_websocket: tuple[MessengerHub, Mock, Any],
+) -> None:
+    hub, _, client = telegram_websocket
+    module = Mock(
+        spec=DiscordModule, key="discord", capabilities=frozenset({"reactions"})
+    )
+    module.async_reaction_details.side_effect = ValueError("private gateway response")
+    hub.modules["discord"] = module
+    await client.send_json(
+        {
+            "id": 1,
+            "type": "chatassistant/messenger/reaction_details",
+            "module": "discord",
+            "chat_id": "200",
+            "message_id": "10",
+            "emoji": "👍",
+        }
+    )
+    response = await client.receive_json()
+    assert response["error"]["code"] == "messenger_error"
+    assert "private gateway response" not in response["error"]["message"]
+    module.async_reaction_details.assert_awaited_once_with("200", "10", "👍")
+
+
+async def test_hub_keeps_message_when_contact_attachment_download_fails(
+    hass: HomeAssistant,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    hub = MessengerHub(hass)
+    module = Mock(spec=TelegramUserModule)
+    module.async_get_media.side_effect = OSError("private gateway response")
+    hub.modules["telegram"] = module
+    message = {
+        "module": "telegram",
+        "chat_id": "200",
+        "id": 10,
+        "file": {"name": "test.vcf"},
+    }
+    await hub.async_attach_contacts([message])
+    assert message["file"] == {"name": "test.vcf"}
+    assert "contact" not in message
+    assert "private gateway response" not in caplog.text
+    module.async_get_media.assert_awaited_once_with("200", "10")
+
+
+async def test_hub_ignores_gateway_events_after_stop(hass: HomeAssistant) -> None:
+    hub = MessengerHub(hass)
+    await hub.async_stop()
+    with patch(
+        "custom_components.chatassistant.messenger.async_dispatcher_send"
+    ) as publish:
+        hub.emit({"type": "status", "key": "telegram", "status": STATUS_CONNECTED})
+    publish.assert_not_called()

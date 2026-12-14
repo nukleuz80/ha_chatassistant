@@ -1,13 +1,30 @@
 """Unit tests for the Matrix messenger module without network access."""
 from __future__ import annotations
 
-from typing import Any
-from unittest.mock import AsyncMock, MagicMock
+from typing import Any, Self
+from unittest.mock import AsyncMock, MagicMock, patch
 
-from custom_components.chatassistant.messenger.base import MessengerError
+import aiohttp
+import pytest
+
+from custom_components.chatassistant.messenger.base import (
+    STATUS_CONNECTED,
+    STATUS_ERROR,
+    GroupManagementUnsupportedError,
+    MessageDeleteNotAllowed,
+    MessageEditNotAllowed,
+    MessageForwardNotAllowed,
+    MessengerError,
+    OutgoingMedia,
+    PollUnsupportedError,
+)
 from custom_components.chatassistant.messenger.matrix import (
+    EDIT_HISTORY_LIMIT,
     ENCRYPTED_TEXT,
+    EVENT_CACHE,
     INVITE_TEXT,
+    MatrixApiError,
+    MatrixClient,
     MatrixModule,
     _caption,
     _edit_order,
@@ -17,12 +34,18 @@ from custom_components.chatassistant.messenger.matrix import (
     _is_edit_or_redacted,
     _iso,
     _localpart,
+    _matrix_group_event,
     _media_kind,
     _mxc_parts,
     _strip_reply_fallback,
+    async_discover_homeserver,
+    async_load_session,
+    async_login,
+    async_remove_session,
+    async_save_session,
     normalize_homeserver,
 )
-import pytest
+from homeassistant.exceptions import HomeAssistantError
 
 
 def _make_module() -> tuple[MatrixModule, MagicMock]:
@@ -362,3 +385,606 @@ async def test_send_edit_and_writable_errors() -> None:
     assert call_args.kwargs["json_body"]["m.relates_to"] == {
         "m.in_reply_to": {"event_id": "$prev"}
     }
+
+
+class _FakeMatrixResp:
+    def __init__(
+        self,
+        status: int = 200,
+        json_data: Any = None,
+        *,
+        json_error: Exception | None = None,
+        body: bytes = b"",
+        content_type: str = "application/json",
+        content_length: int | None = None,
+    ) -> None:
+        self.status = status
+        self._json_data = json_data
+        self._json_error = json_error
+        self._body = body
+        self.content_type = content_type
+        self.content_length = content_length
+        self.content = None
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *args: object) -> None:
+        return None
+
+    async def json(self, content_type: Any = None) -> Any:
+        if self._json_error is not None:
+            raise self._json_error
+        return self._json_data
+
+    async def read(self) -> bytes:
+        return self._body
+
+
+@pytest.mark.asyncio
+async def test_matrix_client_discovery_login_session_and_run_loop() -> None:
+    """Test MatrixClient raw/error handling, .well-known discovery, login, session store, and _run."""
+    hass = MagicMock()
+    client = MatrixClient(hass, "https://matrix.example.org", "tok")
+    session = MagicMock()
+    session.request = MagicMock(
+        side_effect=[
+            _FakeMatrixResp(502, json_error=ValueError("bad")),
+            _FakeMatrixResp(200, content_length=100),
+            _FakeMatrixResp(200, body=b"x" * 11),
+            _FakeMatrixResp(200, body=b"ok", content_type="image/png"),
+        ]
+    )
+    with patch(
+        "custom_components.chatassistant.messenger.matrix.async_get_clientsession",
+        return_value=session,
+    ):
+        with pytest.raises(MatrixApiError, match="HTTP 502"):
+            await client.request("POST", "/_matrix/media/v3/upload", data=b"a", content_type="image/jpeg")
+        assert session.request.call_args.kwargs["headers"]["Content-Type"] == "image/jpeg"
+        with pytest.raises(MessengerError, match="File too large"):
+            await client.request("GET", "/media", raw=True, max_bytes=10)
+        with pytest.raises(MessengerError, match="File too large"):
+            await client.request("GET", "/media", raw=True, max_bytes=10)
+        assert await client.request("GET", "/media", raw=True, max_bytes=10) == (b"ok", "image/png")
+
+    err_session = MagicMock()
+    err_session.request = MagicMock(side_effect=aiohttp.ClientError("unreachable"))
+    with (
+        patch(
+            "custom_components.chatassistant.messenger.matrix.async_get_clientsession",
+            return_value=err_session,
+        ),
+        pytest.raises(MessengerError, match="Matrix server not reachable"),
+    ):
+        await client.request("GET", "/down")
+
+    # .well-known discovery: valid and fallback on MessengerError
+    with patch.object(
+        MatrixClient,
+        "request",
+        AsyncMock(
+            side_effect=[
+                {"m.homeserver": {"base_url": "https://api.example.org/"}},
+                MessengerError("no well-known"),
+            ]
+        ),
+    ):
+        assert await async_discover_homeserver(hass, "example.org") == "https://api.example.org"
+        assert await async_discover_homeserver(hass, "fallback.example.org") == "https://fallback.example.org"
+
+    # async_login with token and with password + well_known override
+    with (
+        patch(
+            "custom_components.chatassistant.messenger.matrix.async_discover_homeserver",
+            AsyncMock(return_value="https://matrix.example.org"),
+        ),
+        patch.object(
+            MatrixClient,
+            "request",
+            AsyncMock(
+                side_effect=[
+                    {"user_id": "@alice:example.org", "device_id": "DEV1"},
+                    {
+                        "access_token": "pw-tok",
+                        "well_known": {"m.homeserver": {"base_url": "https://hs2.example.org/"}},
+                    },
+                    {"user_id": "@alice:hs2.example.org", "device_id": "DEV2"},
+                ]
+            ),
+        ),
+    ):
+        tok_res = await async_login(hass, "https://matrix.example.org", "@alice:example.org", "", "tok-1")
+        assert tok_res["device_id"] == "DEV1"
+        pw_res = await async_login(hass, "", "alice:example.org", "secret", "")
+        assert pw_res["homeserver"] == "https://hs2.example.org"
+        assert pw_res["access_token"] == "pw-tok"
+
+    # Session store helpers and async_logout
+    store = MagicMock(
+        async_load=AsyncMock(side_effect=[None, {"homeserver": "https://matrix.example.org", "access_token": "t"}]),
+        async_save=AsyncMock(),
+        async_remove=AsyncMock(),
+    )
+    with (
+        patch("custom_components.chatassistant.messenger.matrix._store", return_value=store),
+        patch.object(MatrixClient, "request", AsyncMock(side_effect=MessengerError("logout failed"))),
+    ):
+        assert await async_load_session(hass) is None
+        await async_save_session(hass, {"homeserver": "https://matrix.example.org", "access_token": "t"})
+        store.async_save.assert_awaited_once()
+        await async_remove_session(hass)
+        store.async_remove.assert_awaited_once()
+
+    mod, _ = _make_module()
+    with patch("custom_components.chatassistant.messenger.matrix.async_remove_session", AsyncMock()) as rem:
+        await mod.async_logout()
+        rem.assert_awaited_once_with(mod.hass)
+
+    # _run error path sleeps once on transient error, then stops cleanly when _stopping turns True
+    mod._stopping = False
+    calls = 0
+
+    async def _run_req(*_args: Any, **_kwargs: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise TimeoutError("tmp")
+        mod._stopping = True
+        raise MatrixApiError(500, "M_UNKNOWN", "server err")
+
+    mod._client.request = _run_req  # type: ignore[method-assign]
+    with patch("custom_components.chatassistant.messenger.matrix.asyncio.sleep", AsyncMock()):
+        await mod._run()
+    assert mod.status == STATUS_ERROR
+
+
+def test_matrix_group_events_sync_state_receipts_and_evictions() -> None:
+    """Test _matrix_group_event, room state/leave/receipt/unread handling, polls, reactions, and caches."""
+    assert _matrix_group_event({"type": "m.room.name", "content": {"name": "New"}}, "Alice")["type"] == "name_changed"
+    assert _matrix_group_event({"type": "m.room.power_levels", "content": {}}, "Alice")["type"] == "admin_changed"
+    assert _matrix_group_event({"type": "m.room.member", "state_key": "@b:ex", "content": {"membership": "join"}}, "A")["type"] == "joined"
+    assert _matrix_group_event({"type": "m.room.member", "state_key": "@b:ex", "content": {"membership": "ban"}}, "A")["type"] == "left"
+
+    mod, hub = _make_module()
+    room_id = "!grp:example.org"
+    left_id = "!left:example.org"
+    mod._room(left_id)
+    room = mod._room(room_id)
+    room.unread = 2
+    room.presence = ("@old:example.org", MagicMock())
+    room.heroes = ["@bob:example.org"]
+
+    # Sync with state, m.direct clearing stale presence, leave, group events, receipts, unread->0, emote, encrypted, media
+    sync_payload: dict[str, Any] = {
+        "account_data": {
+            "events": [{"type": "m.direct", "content": {"@bob:example.org": [room_id]}}]
+        },
+        "presence": {
+            "events": [
+                {"type": "other"},
+                {"type": "m.presence", "sender": "@alice:example.org", "content": {"presence": "online"}},
+                {"type": "m.presence", "sender": "@carol:example.org", "content": {"presence": "online"}},
+            ]
+        },
+        "rooms": {
+            "leave": {left_id: {}},
+            "join": {
+                room_id: {
+                    "state": {
+                        "events": [
+                            "not-a-dict",
+                            {"type": "m.room.canonical_alias", "content": {"alias": "#grp:example.org"}},
+                            {"type": "m.room.encryption", "content": {}},
+                            {"type": "m.room.power_levels", "content": {"users_default": 0, "users": {"@alice:example.org": 100, "@bob:example.org": 50}}},
+                            {
+                                "type": "m.room.member",
+                                "state_key": "@bob:example.org",
+                                "content": {"membership": "join", "displayname": "Bob", "avatar_url": "mxc://example.org/av1"},
+                            },
+                        ]
+                    },
+                    "timeline": {
+                        "events": [
+                            {
+                                "type": "m.room.name",
+                                "event_id": "$ge1",
+                                "sender": "@bob:example.org",
+                                "origin_server_ts": 1000,
+                                "content": {"name": "New Name"},
+                            },
+                            {
+                                "type": "m.room.message",
+                                "event_id": "$emote1",
+                                "sender": "@bob:example.org",
+                                "origin_server_ts": 1500,
+                                "content": {"msgtype": "m.emote", "body": "waves"},
+                            },
+                            {
+                                "type": "m.room.message",
+                                "event_id": "$del1",
+                                "sender": "@bob:example.org",
+                                "origin_server_ts": 1600,
+                                "content": {"msgtype": "m.text", "body": "gone"},
+                            },
+                        ]
+                    },
+                    "ephemeral": {
+                        "events": [
+                            "bad-ephem",
+                            {"type": "m.other", "content": {}},
+                            {
+                                "type": "m.receipt",
+                                "content": {
+                                    "$emote1": {
+                                        "m.read": {"@alice:example.org": {"ts": 1500}},
+                                        "m.read.private": {"@bob:example.org": {"ts": 1500}},
+                                    }
+                                },
+                            },
+                        ]
+                    },
+                    "unread_notifications": {"notification_count": 0},
+                }
+            },
+        },
+    }
+    hub.is_deleted.side_effect = lambda _m, _c, mid: mid == "$del1"
+    mod._apply_sync(sync_payload, emit=True)
+    hub.is_deleted.side_effect = None
+    hub.is_deleted.return_value = False
+
+    assert left_id not in mod._rooms
+    assert room.encrypted is True
+    assert room.alias == "#grp:example.org"
+    assert room.unread == 0
+    assert mod._message(mod._events["$emote1"], room_id).text.startswith("* Bob waves")
+
+    # _clear_changed_presence triggers when peer changes
+    room.heroes = ["@carol:example.org"]
+    mod._clear_changed_presence(room_id, room)
+    assert room.presence is None
+
+    # Direct room fallback for _presence_peer, _room_name via alias, _room_avatar via member mxc, _preview helpers
+    room2 = mod._room("!dir:example.org")
+    room2.direct = True
+    room2.alias = "#dir:example.org"
+    room2.member_avatars["@bob:example.org"] = "mxc://example.org/av2"
+    mod._direct["@bob:example.org"] = ["!dir:example.org"]
+    assert mod._presence_peer("!dir:example.org", room2) == "@bob:example.org"
+    assert mod._room_name("!dir:example.org", room2) == "#dir:example.org"
+    assert mod._avatar_source("!dir:example.org", room2) == "mxc://example.org/av2"
+    assert mod._preview({"type": "m.room.encrypted"}) == "🔒"
+    assert mod._preview({"type": "m.room.message", "content": {"msgtype": "m.image", "filename": "x.png", "body": "x.png"}}) == "📷"
+    assert mod._reply_ref({}) is None
+    mod._remember({"content": {}}, room_id)  # no event_id -> ignored
+
+    # _apply_reactions edge cases and _apply_poll_responses edge cases
+    mod._apply_reactions(
+        room_id,
+        [
+            "not-dict",
+            {"type": "m.reaction", "content": "bad"},
+            {"type": "m.reaction", "event_id": "$r_empty", "sender": "@b:e", "content": {"m.relates_to": {"rel_type": "x"}}},
+            {"type": "m.reaction", "event_id": "$r_bad", "sender": "", "content": {"m.relates_to": {"rel_type": "m.annotation"}}},
+            {"type": "m.reaction", "event_id": "$r_long", "sender": "@b:e", "content": {"m.relates_to": {"rel_type": "m.annotation", "event_id": "$m", "key": "x" * 129}}},
+            {"type": "m.room.redaction", "content": {}},
+            {"type": "m.reaction", "event_id": "$r_other", "unsigned": {"redacted_because": {"type": "m.room.redaction"}}, "content": {}},
+            {"type": "m.reaction", "event_id": "$r_x", "sender": "@b:e", "content": {"m.relates_to": {"rel_type": "m.annotation", "event_id": "$m", "key": "👍"}}},
+        ],
+    )
+    mod._apply_reactions("!other:example.org", [{"type": "m.room.redaction", "redacts": "$r_x", "content": {}}])
+
+    assert mod._recompute_poll(room_id, "$unknown_poll") is None
+    mod._apply_polls(
+        room_id,
+        [
+            "bad",
+            {"type": "m.poll.response", "content": "bad"},
+            {"type": "m.poll.response", "sender": "", "content": {"m.relates_to": {}}},
+            {
+                "type": "m.poll.response",
+                "sender": "@bob:example.org",
+                "content": {
+                    "m.relates_to": {"rel_type": "m.reference", "event_id": "$missing"},
+                    "m.poll.response": {"answers": ["a"]},
+                },
+            },
+        ],
+    )
+    # Poll with non-dict answer + cached vote triggering _recompute_poll during _message
+    mod._poll_votes[(room_id, "$poll1")] = {"@bob:example.org": (1500, ["0"])}
+    poll_msg = mod._message(
+        {
+            "type": "m.poll.start",
+            "event_id": "$poll1",
+            "sender": "@bob:example.org",
+            "origin_server_ts": 2000,
+            "content": {
+                "m.poll": {
+                    "question": {"m.text": "Lunch?"},
+                    "answers": ["bad-ans", {"id": "0", "m.text": "Pizza"}],
+                }
+            },
+        },
+        room_id,
+    )
+    assert poll_msg.poll["question"] == "Lunch?"
+
+    # _apply_deletions updates last_event + deletes cached edits; _replacement edge cases; _emit_edit non-msg
+    room.last_event = {"event_id": "$emote1"}
+    mod._edits[(room_id, "$emote1", "@bob:example.org")] = {"$e": {}}
+    mod._apply_deletions(room_id, [{"type": "m.room.redaction", "redacts": "$emote1", "origin_server_ts": 5000}])
+    assert (room_id, "$emote1", "@bob:example.org") not in mod._edits
+    assert mod._replacement({"type": "m.room.message", "content": {"msgtype": "m.text", "body": "a"}}, room_id) is None
+    bundled_newer = mod._replacement(
+        {
+            "type": "m.room.message",
+            "event_id": "$target1",
+            "sender": "@bob:example.org",
+            "content": {"msgtype": "m.text", "body": "orig"},
+            "unsigned": {
+                "m.relations": {
+                    "m.replace": {
+                        "type": "m.room.message",
+                        "event_id": "$b2",
+                        "origin_server_ts": 9000,
+                        "sender": "@bob:example.org",
+                        "content": {
+                            "m.relates_to": {"rel_type": "m.replace", "event_id": "$target1"},
+                            "m.new_content": {"msgtype": "m.text", "body": "b"},
+                        },
+                    }
+                }
+            },
+        },
+        room_id,
+    )
+    assert bundled_newer is not None and bundled_newer["event_id"] == "$b2"
+    mod._emit_edit(room_id, "$missing_evt")
+
+    # _cache_edit over EDIT_HISTORY_LIMIT + EVENT_CACHE eviction across caches
+    for i in range(EDIT_HISTORY_LIMIT + 3):
+        mod._cache_edit(
+            room_id,
+            {
+                "type": "m.room.message",
+                "event_id": f"$ed{i}",
+                "sender": "@bob:example.org",
+                "origin_server_ts": 100 + i,
+                "content": {
+                    "m.relates_to": {"rel_type": "m.replace", "event_id": "$target_many"},
+                    "m.new_content": {"msgtype": "m.text", "body": f"v{i}"},
+                },
+            },
+        )
+    assert len(mod._edits[(room_id, "$target_many", "@bob:example.org")]) == EDIT_HISTORY_LIMIT
+
+    for idx in range(EVENT_CACHE + 2):
+        mod._remember({"type": "m.room.message", "event_id": f"$c{idx}", "content": {"body": "x"}}, room_id)
+        mod._remember_poll(room_id, f"$p{idx}", {"question": "q", "options": []})
+        mod._cache_edit(
+            room_id,
+            {
+                "type": "m.room.message",
+                "event_id": f"$ce{idx}",
+                "sender": "@bob:example.org",
+                "origin_server_ts": idx,
+                "content": {
+                    "m.relates_to": {"rel_type": "m.replace", "event_id": f"$ct{idx}"},
+                    "m.new_content": {"msgtype": "m.text", "body": "v"},
+                },
+            },
+        )
+        mod._apply_reactions(
+            room_id,
+            [{"type": "m.reaction", "event_id": f"$rx{idx}", "sender": "@b:e", "content": {"m.relates_to": {"rel_type": "m.annotation", "event_id": "$m", "key": "👍"}}}],
+        )
+    for idx in range(EVENT_CACHE + 2):
+        mod._redact_edit(room_id, f"$ce{idx}", idx + 1)
+    assert len(mod._events) == EVENT_CACHE
+    assert len(mod._polls) == EVENT_CACHE
+    assert len(mod._edits) == EVENT_CACHE
+    assert len(mod._redacted_edits) == EVENT_CACHE
+    assert len(mod._edit_restorations) == EVENT_CACHE
+    assert len(mod._reaction_events) == EVENT_CACHE
+
+
+@pytest.mark.asyncio
+async def test_matrix_actions_media_groups_search_polls_and_errors() -> None:
+    """Test disconnected/permission checks, search fallback, media v3/v1, groups, open_chat, polls."""
+    mod, _ = _make_module()
+    with pytest.raises(MessengerError, match="not connected"):
+        mod._require_connected()
+
+    mod.status = STATUS_CONNECTED
+    room_id = "!grp:example.org"
+    inv_id = "!inv:example.org"
+    enc_id = "!enc:example.org"
+    dir_id = "!dir:example.org"
+    room = mod._room(room_id)
+    room.name = "Group"
+    room.topic = "Info"
+    room.members = {"@alice:example.org": "Alice", "@bob:example.org": "Bob", "@carol:example.org": "Carol"}
+    room.power_levels = {"users_default": 0, "users": {"@alice:example.org": 100, "@bob:example.org": 50}}
+    room.last_event = {"event_id": "$last1"}
+    room.unread = 4
+
+    inv = mod._room(inv_id)
+    inv.invite = True
+    inv.direct = True
+    inv.inviter = "@bob:example.org"
+
+    enc = mod._room(enc_id)
+    enc.encrypted = True
+
+    direct = mod._room(dir_id)
+    direct.direct = True
+
+    # _ensure_joined + _add_direct (including error suppression and duplicate short-circuit)
+    mod._client.request = AsyncMock(side_effect=[{}, MessengerError("m.direct failed")])
+    await mod._ensure_joined(inv_id)
+    assert inv.invite is False
+    assert inv_id in mod._direct["@bob:example.org"]
+    await mod._add_direct("@bob:example.org", inv_id)  # already added -> returns early
+
+    # _fetch_event error path + redaction trigger
+    mod._remember({"type": "m.room.message", "event_id": "$orig1", "sender": "@bob:example.org", "origin_server_ts": 10, "content": {"msgtype": "m.text", "body": "Orig"}}, room_id)
+    mod._cache_edit(room_id, {"type": "m.room.message", "event_id": "$ed_orig", "sender": "@bob:example.org", "origin_server_ts": 20, "content": {"m.relates_to": {"rel_type": "m.replace", "event_id": "$orig1"}, "m.new_content": {"msgtype": "m.text", "body": "Edited"}}})
+    mod._client.request = AsyncMock(
+        side_effect=[
+            TimeoutError("slow"),
+            {"type": "m.room.redaction", "event_id": "$red_fetch", "redacts": "$ed_orig", "origin_server_ts": 30},
+        ]
+    )
+    await mod._fetch_event(room_id, "$missing_evt", index_bundle=True)
+    await mod._fetch_event(room_id, "$red_fetch", index_bundle=True)
+
+    # Validation / unsupported error paths
+    assert await mod.async_get_messages(room_id, 10, "$already") == []
+    mod._client.request = AsyncMock(side_effect=[{"chunk": [], "end": "tok2"}, {"chunk": [], "end": None}])
+    await mod.async_get_messages(room_id, 10, "ev:tok1")
+
+    assert await mod.async_list_participants("!none:example.org") == []
+    with pytest.raises(MessageEditNotAllowed):
+        await mod.async_edit_message(room_id, "not-ev", "x")
+    with pytest.raises(MessageForwardNotAllowed):
+        await mod.async_forward_message(room_id, "not-ev", room_id)
+    mod._client.request = AsyncMock(return_value={"type": "m.room.message", "event_id": "$x1", "room_id": "!other:example.org", "content": {"body": "x"}})
+    with pytest.raises(MessageForwardNotAllowed):
+        await mod.async_forward_message(room_id, "$x1", room_id)
+    with pytest.raises(MessageDeleteNotAllowed):
+        await mod.async_delete_message(room_id, "not-ev")
+    with pytest.raises(MessengerError):
+        await mod.async_send_typing(enc_id)
+    with pytest.raises(MessengerError):
+        await mod.async_react(room_id, "bad", "👍", remove=False)
+    with pytest.raises(HomeAssistantError):
+        await mod.async_send_sticker(room_id, OutgoingMedia(b"png", "s.png", "image/png", "sticker"))
+
+    # Reaction removal pagination
+    mod._client.request = AsyncMock(
+        side_effect=[
+            {"chunk": [], "next_batch": "nb1"},
+            {"chunk": [{"type": "m.reaction", "event_id": "$rx_del", "sender": mod.user_id, "content": {"m.relates_to": {"rel_type": "m.annotation", "event_id": "$orig1", "key": "👍"}}}]},
+            {},
+        ]
+    )
+    await mod.async_react(room_id, "$orig1", "👍", remove=True)
+
+    # async_send_media: voice fallback (converted is None) + converted voice with duration + async_search fallback to _scan
+    ogg = OutgoingMedia(b"ogg", "v.ogg", "audio/ogg", "voice", duration=5)
+    with patch("custom_components.chatassistant.messenger.matrix.async_convert_voice", AsyncMock(side_effect=[None, ogg])):
+        mod._client.request = AsyncMock(
+            side_effect=[
+                {"content_uri": "mxc://example.org/u1"},
+                {"event_id": "$sent_v1"},
+                {"content_uri": "mxc://example.org/u2"},
+                {"event_id": "$sent_v2"},
+            ]
+        )
+        sent_media = await mod.async_send_media(room_id, OutgoingMedia(b"wav", "v.wav", "audio/wav", "voice", duration=5), "Voice")
+        assert sent_media["id"] == "$sent_v1"
+        sent_voice = await mod.async_send_media(room_id, ogg, "Voice")
+        assert sent_voice["id"] == "$sent_v2"
+
+    mod._client.request = AsyncMock(
+        side_effect=[
+            MatrixApiError(500, "M_UNKNOWN", "search disabled"),
+            {"chunk": [{"type": "m.room.message", "event_id": "$s1", "sender": "@bob:example.org", "origin_server_ts": 50, "content": {"msgtype": "m.text", "body": "needle hit"}}], "end": "end1"},
+            {"chunk": []},
+        ]
+    )
+    hits = await mod.async_search(room_id, "needle", 5)
+    assert len(hits) == 1 and hits[0]["id"] == "$s1"
+
+    # async_mark_read (skips empty/missing, then marks read)
+    await mod.async_mark_read("!missing:example.org")
+    mod._client.request = AsyncMock(return_value={})
+    await mod.async_mark_read(room_id)
+    assert room.unread == 0
+
+    # async_get_media error paths + avatar unsupported mime + v1->v3 download fallback
+    mod._hub.is_deleted.return_value = True
+    with pytest.raises(MessengerError):
+        await mod.async_get_media(room_id, "$deleted")
+    mod._hub.is_deleted.return_value = False
+
+    room.avatar = "mxc://example.org/av"
+    av_id = mod._avatar_id(room.avatar)
+    mod._client.request = AsyncMock(return_value=(b"txt", "text/plain"))
+    with pytest.raises(MessengerError, match="Unsupported avatar"):
+        await mod.async_get_media(room_id, av_id)
+
+    mod._client.request = AsyncMock(
+        return_value={"type": "m.room.message", "event_id": "$uncached", "room_id": "!other:example.org", "content": {}}
+    )
+    with pytest.raises(MessengerError):
+        await mod.async_get_media(room_id, "$uncached")
+
+    mod._client.request = AsyncMock(
+        side_effect=[
+            MatrixApiError(404, "M_NOT_FOUND", "no v1"),
+            (b"JPEG", "image/jpeg"),
+        ]
+    )
+    assert await mod._download_media("mxc://example.org/m1") == (b"JPEG", "image/jpeg")
+
+    # async_open_chat, async_chat_info, group management (including avatar upload!), and polls errors
+    with pytest.raises(MessengerError, match="Matrix ID"):
+        await mod.async_open_chat("not-an-id")
+    mod._direct["@dave:example.org"] = [dir_id]
+    assert (await mod.async_open_chat("@dave:example.org"))["id"] == dir_id
+
+    mod._client.request = AsyncMock(return_value={})
+    with pytest.raises(MessengerError, match="did not create"):
+        await mod.async_open_chat("@newuser:example.org")
+    mod._client.request = AsyncMock(side_effect=[{"room_id": "!newdm:example.org"}, {}])
+    created_dm = await mod.async_open_chat("@newuser:example.org")
+    assert created_dm["id"] == "!newdm:example.org"
+
+    with pytest.raises(MessengerError, match="Unknown Matrix room"):
+        await mod.async_chat_info("!unknown:example.org")
+    info = await mod.async_chat_info(room_id)
+    assert info["description"] == "Info"
+    assert info["is_admin"] is True
+
+    with pytest.raises(MessengerError, match="Unknown Matrix room"):
+        mod._require_unencrypted_room("!unknown:example.org")
+    with pytest.raises(GroupManagementUnsupportedError):
+        mod._require_unencrypted_room(dir_id)
+
+    # Real MatrixClient path for async_group_update with avatar upload + name/description/members/admin/leave
+    mod._client.request = MatrixClient.request.__get__(mod._client, MatrixClient)  # type: ignore[method-assign]
+    http_session = MagicMock()
+    http_session.request = MagicMock(
+        side_effect=[
+            _FakeMatrixResp(200, {}),
+            _FakeMatrixResp(200, {}),
+            _FakeMatrixResp(200, {"content_uri": "mxc://example.org/newav"}),
+            _FakeMatrixResp(200, {}),
+            _FakeMatrixResp(200, {}),
+            _FakeMatrixResp(200, {}),
+            _FakeMatrixResp(200, {"users": {}}),
+            _FakeMatrixResp(200, {}),
+            _FakeMatrixResp(200, {}),
+        ]
+    )
+    with patch(
+        "custom_components.chatassistant.messenger.matrix.async_get_clientsession",
+        return_value=http_session,
+    ):
+        updated = await mod.async_group_update(room_id, name="Renamed", description="New desc", avatar=b"JPG")
+        assert updated == {"name": "Renamed", "description": "New desc", "avatar": True}
+        members_res = await mod.async_group_members(room_id, "add", ["@eve:example.org"])
+        assert members_res == {"action": "add", "member_ids": ["@eve:example.org"]}
+        admin_res = await mod.async_group_admin(room_id, "@eve:example.org", True)
+        assert admin_res == {"member_id": "@eve:example.org", "admin": True}
+        await mod.async_group_leave(room_id)
+
+    with pytest.raises(MessengerError, match="Unknown Matrix room"):
+        await mod.async_create_poll("!unknown:example.org", "Q", ["A", "B"])
+    with pytest.raises(MessengerError, match="Unknown Matrix room"):
+        await mod.async_vote_poll("!unknown:example.org", "$p", ["0"])
+    with pytest.raises(PollUnsupportedError):
+        await mod.async_vote_poll(enc_id, "$p", ["0"])
