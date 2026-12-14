@@ -201,7 +201,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
     transcriber.update_options(options)
     transcriber.async_start()
     try:
-        await hass.data[DOMAIN]["messenger_hub"].async_start(options)
+        await hass.data[DOMAIN]["messenger_hub"].async_start(options, entry=entry)
     except (HomeAssistantError, OSError, TimeoutError) as err:
         _LOGGER.warning("Messenger startup degraded; integration stays loaded: %s", err)
 
