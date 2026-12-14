@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 import re
 from typing import Any
+from unittest.mock import AsyncMock
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from test_live_transcripts import _card
@@ -365,3 +366,102 @@ async def test_prepare_survives_provider_exceptions(
     assert "device_offline" in caplog.text
     assert "stream.example.invalid" not in caplog.text
     assert "synthetic-signature" not in caplog.text
+
+
+async def test_eufy_stream_status_restart_and_reload(
+    hass: HomeAssistant, caplog: Any, monkeypatch: Any
+) -> None:
+    """Eufy adapter reuses active stream, restarts stuck stream, and reloads broken add-on (#157)."""
+    from custom_components.chatassistant.doorbell import (
+        ADAPTER_EUFY,
+        ADAPTER_REGISTRY,
+        DoorbellManager,
+        DoorbellProfile,
+    )
+
+    eufy_entry = MockConfigEntry(domain="eufy_security", title="Eufy Security", data={})
+    eufy_entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=eufy_entry.entry_id,
+        identifiers={("eufy_security", "doorbell_dev_1")},
+        name="Haustür",
+    )
+    ent_reg = er.async_get(hass)
+    ent_reg.async_get_or_create(
+        "camera",
+        "eufy_security",
+        "doorbell_cam",
+        suggested_object_id="turklingel_eltern",
+        device_id=device.id,
+        config_entry=eufy_entry,
+    )
+    status_reg = ent_reg.async_get_or_create(
+        "sensor",
+        "eufy_security",
+        "doorbell_stream_status",
+        suggested_object_id="turklingel_stream_status",
+        device_id=device.id,
+        config_entry=eufy_entry,
+    )
+
+    calls: list[str] = []
+    start_behavior: list[Any] = []
+
+    class EufyError(Exception):
+        pass
+
+    async def fake_start(call: ServiceCall) -> None:
+        calls.append("start")
+        if start_behavior:
+            action = start_behavior.pop(0)
+            if isinstance(action, Exception):
+                raise action
+
+    async def fake_stop(call: ServiceCall) -> None:
+        calls.append("stop")
+
+    hass.services.async_register("eufy_security", "start_p2p_livestream", fake_start)
+    hass.services.async_register("eufy_security", "stop_p2p_livestream", fake_stop)
+    hass.states.async_set(CAMERA, "idle")
+
+    profile = DoorbellProfile(
+        id="front_157",
+        name="Haustür",
+        adapter=ADAPTER_EUFY,
+        trigger_entity=RING,
+        trigger_kind="binary",
+        trigger_state="on",
+        trigger_event_type="",
+        camera_entity=CAMERA,
+    )
+    manager = DoorbellManager(hass, lambda *_: None)
+    ADAPTER_REGISTRY[ADAPTER_EUFY]._last_reload_at.clear()
+
+    # 1. Stream is already STREAMING according to sensor -> do NOT call start
+    hass.states.async_set(status_reg.entity_id, "StreamStatus.STREAMING")
+    await manager._async_prepare(profile)
+    assert calls == []
+
+    # 2. "already running" while sensor is idle -> stop once + start once
+    hass.states.async_set(status_reg.entity_id, "StreamStatus.IDLE")
+    start_behavior.extend([EufyError("device_livestream_already_running"), None])
+    await manager._async_prepare(profile)
+    assert calls == ["start", "stop", "start"]
+
+    # 3. Broken add-on connection -> reload eufy_security once + retry start
+    calls.clear()
+    reload_mock = AsyncMock(return_value=True)
+    monkeypatch.setattr(hass.config_entries, "async_reload", reload_mock)
+    start_behavior.extend([EufyError("Connection to add-on was broken. please reload the integration!"), None])
+    await manager._async_prepare(profile)
+    assert reload_mock.await_count == 1
+    assert reload_mock.await_args.args == (eufy_entry.entry_id,)
+    assert calls == ["start", "start"]
+
+    # Second broken-connection error within 10 min -> no further reload, clear warning
+    calls.clear()
+    start_behavior.extend([EufyError("Connection to add-on was broken. please reload the integration!")])
+    await manager._async_prepare(profile)
+    assert reload_mock.await_count == 1
+    assert calls == ["start"]
+    assert "cooldown active" in caplog.text
