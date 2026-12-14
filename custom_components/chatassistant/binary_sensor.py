@@ -26,6 +26,8 @@ from .runtime_data import ChatAssistantConfigEntry
 from .session_manager import SessionManager
 from .versioning import compat_level
 
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant,
@@ -157,8 +159,17 @@ class FriendOnlineBinarySensor(ChatAssistantEntity, BinarySensorEntity):
         self._attr_entity_registry_enabled_default = friend.owner is None
 
     @property
+    def available(self) -> bool:
+        """Return whether the friend's reachability is known."""
+        station = self._manager.get_station(self._station_id)
+        # A new station has online=False but still has its default availability.
+        return station is not None and (
+            station.online or station.availability == "offline"
+        )
+
+    @property
     def is_on(self) -> bool:
-        """True while the friend answered the last check."""
+        """Return whether the friend was last seen online."""
         station = self._manager.get_station(self._station_id)
         return bool(station and station.online)
 
@@ -216,14 +227,15 @@ class PhoneConnectedBinarySensor(ChatAssistantEntity, BinarySensorEntity):
 
     @property
     def available(self) -> bool:
-        """Only while telephony is switched on in the options."""
-        return self._manager.phone.enabled
+        """Return whether the enabled app has a known reachability result."""
+        phone = self._manager.phone
+        return phone.enabled and (phone.connected or phone.error == "ami_unreachable")
 
     @property
-    def is_on(self) -> bool:
-        """App reachable and registered (or without a FRITZ!Box account yet)."""
+    def is_on(self) -> bool | None:
+        """Return the registration state when the app is reachable."""
         phone = self._manager.phone
-        return phone.connected and phone.registered is True
+        return phone.registered if phone.connected else False
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
