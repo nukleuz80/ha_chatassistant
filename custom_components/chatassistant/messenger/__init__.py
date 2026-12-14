@@ -38,6 +38,7 @@ from ..message_stats import MessageStats
 from .base import (
     STATUS_CONNECTED,
     STATUS_ERROR,
+    STATUS_UNAUTHORIZED,
     VCARD_MAX_BYTES,
     MessengerError,
     MessengerModule,
@@ -109,7 +110,14 @@ class MessengerHub:
             return
         if event.get("type") == "status":
             event = {**event, "send_typing": self.send_typing}
-            if event.get("status") != STATUS_CONNECTED:
+            mod = self.modules.get(str(event.get("key") or ""))
+            status = event.get("status")
+            if mod is not None:
+                if status == STATUS_CONNECTED:
+                    mod.log_available()
+                elif status in (STATUS_ERROR, STATUS_UNAUTHORIZED):
+                    mod.log_unavailable(str(event.get("error") or status))
+            if status != STATUS_CONNECTED:
                 self._clear_activity(event["key"])
         if event.get("type") in ("message", "sent") and isinstance(
             event.get("message"), dict
@@ -748,10 +756,10 @@ class MessengerHub:
             await module.async_start()
         except asyncio.CancelledError:
             return
-        except Exception as err:  # noqa: BLE001 - shown in the card, logged here
+        except Exception as err:  # noqa: BLE001 - shown in the card, logged once via availability
             module.status = STATUS_ERROR
             module.error = str(err) or type(err).__name__
-            _LOGGER.warning("Messenger %s could not start: %s", module.key, err)
+            _LOGGER.debug("Messenger %s could not start: %s", module.key, err)
         if not self._stopping:
             self.emit({"type": "status", **module.as_dict()})
 
