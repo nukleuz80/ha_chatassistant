@@ -856,6 +856,9 @@
     "messenger_group_create_unsupported": {
       "message": "Gruppen können für diesen Messenger nicht erstellt werden."
     },
+    "messenger_member_tag_unsupported": {
+      "message": "Mitglieds-Tags werden für diesen Chat oder Messenger nicht unterstützt."
+    },
     "messenger_group_empty_update": {
       "message": "Bitte mindestens Namen, Beschreibung oder Bild zum Aktualisieren angeben."
     },

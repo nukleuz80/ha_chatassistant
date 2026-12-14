@@ -41,6 +41,7 @@ MessengerCapability = Literal[
     "voice_send",
     "contact_send",
     "sticker_send",
+    "member_tags",
 ]
 REACTION_EMOJIS = ("👍", "❤️", "😂", "😮", "😢", "🙏")
 
@@ -237,6 +238,10 @@ class GroupManagementUnsupportedError(MessengerError):
 
 class GroupCreateUnsupportedError(MessengerError):
     """Raised when a messenger module does not support creating new groups."""
+
+
+class MemberTagUnsupportedError(MessengerError):
+    """Raised when a messenger module or chat does not support member tags."""
 
 
 class PollUnsupportedError(MessengerError):
@@ -866,6 +871,14 @@ class MessengerModule(ABC):
         """Create a new group chat (default: unsupported)."""
         raise GroupCreateUnsupportedError(
             f"{self.name} does not support group creation"
+        )
+
+    async def async_set_member_tag(
+        self, chat_id: str, member_id: str, tag: str
+    ) -> dict[str, Any]:
+        """Set or clear a member tag/title in a group (default: unsupported)."""
+        raise MemberTagUnsupportedError(
+            f"{self.name} does not support member tags"
         )
 
     async def async_create_poll(

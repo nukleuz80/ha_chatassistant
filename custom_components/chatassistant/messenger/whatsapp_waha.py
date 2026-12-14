@@ -28,6 +28,7 @@ from .base import (
     STATUS_UNAUTHORIZED,
     ContactCard,
     GroupManagementUnsupportedError,
+    MemberTagUnsupportedError,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
     MessageForwardNotAllowed,
@@ -307,8 +308,8 @@ class WahaWhatsAppModule(MessengerModule):
     name = "WhatsApp"
     capabilities = frozenset(
         {"contact_send", "delete_for_all", "edit", "forward", "group_create",
-         "location", "media_send", "mentions", "presence", "reactions",
-         "read_receipts", "sticker_send", "typing", "voice_send"}
+         "location", "media_send", "member_tags", "mentions", "presence",
+         "reactions", "read_receipts", "sticker_send", "typing", "voice_send"}
     )
 
     def __init__(
@@ -1215,6 +1216,11 @@ class WahaWhatsAppModule(MessengerModule):
                         member: dict[str, Any] = {"id": jid, "name": pname}
                         if is_adm:
                             member["admin"] = True
+                        tag = str(
+                            row.get("tag") or row.get("label") or row.get("memberTag") or ""
+                        ).strip()[:32]
+                        if tag:
+                            member["tag"] = tag
                         members.append(member)
                     info["members"] = members
                     info["is_admin"] = is_self_admin
@@ -1334,6 +1340,24 @@ class WahaWhatsAppModule(MessengerModule):
         if description:
             out["description"] = description
         return out
+
+    async def async_set_member_tag(
+        self, chat_id: str, member_id: str, tag: str
+    ) -> dict[str, Any]:
+        """Set or clear a WhatsApp group member tag via WAHA."""
+        base_path = self._require_group_chat(chat_id)
+        clean_tag = tag.strip()[:32]
+        try:
+            await self._client.request(
+                "PUT",
+                f"{base_path}/participants/tag",
+                json_body={"participant": member_id, "tag": clean_tag},
+            )
+        except WahaNotFoundError as err:
+            raise MemberTagUnsupportedError(
+                "WAHA gateway does not support group member tags"
+            ) from err
+        return {"chat_id": chat_id, "member_id": member_id, "tag": clean_tag}
 
     async def async_create_poll(
         self,
