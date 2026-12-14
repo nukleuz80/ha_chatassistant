@@ -44,6 +44,27 @@ class _DummyModule(MessengerModule):
     async def async_stop(self) -> None:
         pass
 
+    async def async_list_chats(self, limit: int = 50) -> list[dict[str, Any]]:
+        return []
+
+    async def async_get_messages(
+        self, chat_id: str, limit: int = 50, before: str | None = None
+    ) -> list[dict[str, Any]]:
+        return []
+
+    async def async_send_text(
+        self, chat_id: str, text: str, reply_to: str | None = None
+    ) -> dict[str, Any]:
+        return {}
+
+    async def async_get_media(
+        self, chat_id: str, message_id: str
+    ) -> tuple[bytes, str, str | None] | None:
+        return None
+
+    async def async_mark_read(self, chat_id: str, message_id: str | None = None) -> None:
+        pass
+
 
 def _attach_hub(hass: HomeAssistant, hub: MessengerHub) -> None:
     hass.data.setdefault(DOMAIN, {})["dummy"] = SimpleNamespace(messenger_hub=hub)
@@ -238,7 +259,7 @@ async def test_f22_group_events_waha_telegram_matrix_and_archive(
     )
     await hub.archive.async_record_many([events[0]["message"], events[1]["message"]])
     archived = await hub.archive.async_get_messages("whatsapp", "grp1@g.us", limit=10)
-    assert archived[0]["group_event"]["type"] == "name_changed"
+    assert [m["group_event"]["type"] for m in archived] == ["joined", "name_changed"]
 
     # 2. Telegram MessageAction
     tg = TelegramUserModule(hass, hub, 1, "hash", "session")
