@@ -4,6 +4,23 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.76.0-beta.1] - 2026-12-14
+
+### 📞 Reachable in several tabs
+- With Home Assistant open in several tabs, exactly one tab per device takes over the connection and rings. All other tabs still show the call and can answer, decline or reply.
+- When a background tab rings, its title flashes ("📞 Call from …"). Optionally a browser notification is shown as well (button "Allow browser notifications").
+
+### 💬 New messages on all HA pages
+- New checkbox "New messages" under "On all HA pages", per device, off by default. When on, pages without the card show a small toast with sender and first line; tapping it opens the chat.
+- New switch in the integration options ("Reachability"): turns ChatAssistant off entirely on pages without the card.
+- On pages without the card ChatAssistant starts leaner: messengers, transcription and video load only when needed.
+
+### 🧩 Groundwork for polls and groups
+- Backend for polls (create, vote, archive) and for group management with permissions in chat info. The card UI follows.
+- Internal: WebSocket commands are split by area. Nothing changes for users.
+
+---
+
 ## [2.75.5] - 2026-12-14
 
 ### 🔔 Doorbell: still image and live are easy to tell apart

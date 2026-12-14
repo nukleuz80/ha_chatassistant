@@ -4,6 +4,23 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.76.0-beta.1] - 2026-12-14
+
+### 📞 Erreichbar in mehreren Tabs
+- Ist Home Assistant in mehreren Tabs offen, übernimmt pro Gerät genau ein Tab die Verbindung und klingelt. Alle anderen Tabs zeigen den Anruf trotzdem an und können annehmen, ablehnen oder antworten.
+- Klingelt es in einem Tab im Hintergrund, blinkt der Tab-Titel („📞 Anruf von …“). Auf Wunsch kommt zusätzlich eine Browser-Benachrichtigung (Knopf „Browser-Benachrichtigungen erlauben“).
+
+### 💬 Neue Nachrichten auf allen HA-Seiten
+- Neues Häkchen „Neue Nachrichten“ unter „Auf allen HA-Seiten“, pro Gerät, Standard aus. Eingeschaltet erscheint auf Seiten ohne Karte ein kleiner Hinweis mit Absender und erster Zeile; Tippen öffnet den Chat.
+- Neuer Schalter in den Integrationsoptionen („Erreichbarkeit“): schaltet ChatAssistant auf Seiten ohne Karte ganz ab.
+- Auf Seiten ohne Karte startet ChatAssistant schlanker: Messenger, Transkription und Videotechnik laden erst, wenn sie gebraucht werden.
+
+### 🧩 Grundlagen für Umfragen und Gruppen
+- Backend für Umfragen (anlegen, abstimmen, Archiv) und für Gruppenverwaltung mit Rechten in der Chat-Info. Die Bedienung in der Karte folgt.
+- Intern: die WebSocket-Befehle sind nach Bereichen aufgeteilt. Für Nutzer ändert sich nichts.
+
+---
+
 ## [2.75.5] - 2026-12-14
 
 ### 🔔 Türklingel: Standbild und Live klar unterscheidbar

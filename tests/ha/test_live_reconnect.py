@@ -191,7 +191,7 @@ def test_card_bundle_has_persistent_call_dock_and_version() -> None:
     repo_root = Path(__file__).resolve().parents[2]
     manifest = json.loads((repo_root / "custom_components/chatassistant/manifest.json").read_text(encoding="utf-8"))
     ver = manifest["version"]
-    assert tuple(int(p) for p in ver.split(".")) >= (2, 36, 0)
+    assert tuple(int(p) for p in ver.split("-")[0].split(".")) >= (2, 36, 0)
 
     js_path = repo_root / "custom_components/chatassistant/cards/chatassistant-card.js"
     src = js_path.read_text(encoding="utf-8")

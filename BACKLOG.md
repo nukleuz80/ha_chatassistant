@@ -277,7 +277,7 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | E1c | **P1 – Architecture** | Jan 2027 | **Messenger capability flags** | MessengerModule.capabilities (reactions, edit, delete_all, typing, polls, location …), card shows accordingly | ✅ Done `v2.68.0` |
 | E1d | **P1 – Architecture** | Jan 2027 | **Shared message model** | dataclass in messenger/base.py with reactions, edited, deleted, reply, forward, media, location | ✅ Done `v2.68.0` |
 | E1e | **P2 – Architecture** | Jan 2027 | **Split session_manager** | stations, calls, conference, transcript_manager, remote_link (composition) | 🟡 Planned |
-| E1f | **P2 – Architecture** | Jan 2027 | **Split websocket.py by area** | ws_calls, ws_transcripts, ws_friends, ws_settings | 🟡 Planned |
+| E1f | **P2 – Architecture** | Jan 2027 | **Split websocket.py by area** | ws_calls, ws_transcripts, ws_friends, ws_settings | ✅ Done `v2.76.0-beta.1` |
 | E1g | **P3 – Architecture** | Jan 2027 | **Split config_flow** | Options steps by area, shared schemas | 🟡 Planned |
 | E1h | **P2 – Test** | Jan 2027 | **UI tests in repo** | Chromium harness to tests/ui, Node tests for card logic | 🔵 Chromium part done `v2.63.7` (C4, tests/ui); open: Node tests for the card modules split out in E1b |
 | F1 | **P1 – Messenger** | 2027 · E2 | **Reactions** | Show and set emoji reactions where supported by the gateway | ✅ Done `v2.68.0` |
@@ -295,18 +295,18 @@ Goal: market-ready with the 01/11/2027 train (since 12/07 release trains instead
 | F13 | **P2 – Messenger** | 2027 · E4 | **Link preview** | On send/receive, fetched locally, can be turned off | ✅ Done `v2.75.0` |
 | F14 | **P2 – Messenger** | 2027 · E5 | **Location** | Send/show, HA zones (“I’m home”) | ✅ Done `v2.73.0` |
 | F15 | **P3 – Messenger** | 2027 · E5 | **Share contact** | vCard from the phonebook | 🟡 Planned |
-| F16 | **P3 – Messenger** | 2027 · E5 | **Polls** | Create and vote where supported; Discord apps cannot vote | 🟡 Planned |
+| F16 | **P3 – Messenger** | 2027 · E5 | **Polls** | Create and vote where supported; Discord apps cannot vote | 🟠 Backend `v2.76.0-beta.1`, card pending |
 | F17 | **P3 – Messenger** | 2027 · E5 | **Stickers & GIFs** | Send, not only display | 🟡 Planned |
-| F18 | **P3 – Messenger** | 2027 · E6 | **Manage groups** | Members, admin, description | 🟡 Planned |
+| F18 | **P3 – Messenger** | 2027 · E6 | **Manage groups** | Members, admin, description | 🟠 Backend `v2.76.0-beta.1`, card pending |
 | F19 | **P3 – Messenger** | 2027 · E6 | **Multi-select** | Delete/forward/copy several messages | 🟡 Planned |
 | F20 | **P4 – Messenger** | 2027 · E7 | **Disappearing / view once** | Where the network supports it | 🟡 Planned |
 | F21 | **P4 – Messenger** | 2027 · E7 | **Status/stories, channels** | Low value in a smart home | 🟡 Planned |
 | F22 | **P4 – Messenger** | 2027 · E6 | **Member tags & group events** | WhatsApp news Jan 2026 | 🟡 Planned |
 | F23 | **P4 – Messenger** | 2027 · E7 | **Calls via messengers** | Only where locally feasible | 🟡 Planned |
 | G1 | **P2 – Calls** | Z2 optional | **Reachable on every HA page: basics** | Idea 12/07: doorbell switch becomes “On all HA pages” with checkboxes (doorbell/calls/landline/conference/messages), station without visiting the card, unlock ringtone on first tap. Concept [`docs/PLAN_ueberall_erreichbar.md`](docs/PLAN_ueberall_erreichbar.md) (German) | 🟡 Planned |
-| G2 | **P2 – Calls** | 2027 | **Reachable: one tab takes over** | navigator.locks + BroadcastChannel against double ringing in several tabs; browser notification and tab title in the background | 🟡 Planned |
+| G2 | **P2 – Calls** | 2027 | **Reachable: one tab takes over** | navigator.locks + BroadcastChannel against double ringing in several tabs; browser notification and tab title in the background | ✅ Done `v2.76.0-beta.1` |
 | G3 | **P2 – Calls** | 2027 | **Ringing overlay like the doorbell** | Ring card in the dock (_renderRing) for call/landline/room, small card top right (default, Jan 12/07), full screen selectable per device, quick replies, Esc minimises, HA person picture as avatar (can be turned off per device); engine dialogs/toasts visible on pages without a card (conference invite) | ✅ Done `v2.63.0` |
-| G4 | **P3 – Calls** | 2027 | **Reachable: messages, lightweight** | New messages as toast (optional, off by default), setting per device only (Jan 12/07), admin switch, only signalling without a card | 🟡 Planned |
+| G4 | **P3 – Calls** | 2027 | **Reachable: messages, lightweight** | New messages as toast (optional, off by default), setting per device only (Jan 12/07), admin switch, only signalling without a card | ✅ Done `v2.76.0-beta.1` |
 | G5 | **P3 – Calls** | 2027 | **Screen sharing in calls** | Idea 12/08: share the screen via getDisplayMedia, swap the video track with replaceTrack (check renegotiation for audio-only calls), then back to the camera. Sharing only in desktop browsers, Android/iOS can only view (hide the button there), HTTPS required. Test room, conference and friends too. No remote control of our own, at most a later button that opens RustDesk or similar | ✅ Done `v2.71.0` |
 | G6 | **P2 – Doorbell** | Train 3 | **Camera tabs with live view** | Idea Jan 12/09: one tab per camera at the top with a camera icon that shows the picture right away like the doorbell overlay (still image first, then live, unlock for doorbells, battery protection via auto stop). Every doorbell and every camera added in the settings gets a tab automatically | ✅ Done `v2.65.0` |
 | G7 | **P3 – Calls** | 2027 | **Remote control (remote desktop)** | Wish Jan 12/13: go beyond screen sharing (G5, `v2.71.0`) and also control the shared computer (mouse/keyboard), e.g. to help family. A browser cannot inject input into the OS, so this needs a small helper on the target PC (own tool or an existing one such as RustDesk) or an RDP/VNC gateway (e.g. a Guacamole app via ingress in the card). Write a plan, compare options | ⏸️ Deferred (12/13, Jan): plan in [`docs/PLAN_remote_desktop_en.md`](docs/PLAN_remote_desktop_en.md), revisit after market readiness |
