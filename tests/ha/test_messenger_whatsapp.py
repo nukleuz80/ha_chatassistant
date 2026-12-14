@@ -396,11 +396,14 @@ async def test_waha_client_session_run_and_presence_loop() -> None:
     async def _pres_req(*_args: Any, **_kwargs: Any) -> None:
         nonlocal req_calls
         req_calls += 1
+        await asyncio.sleep(0)
         if req_calls == 1:
             raise MessengerError("sub fail")
-        if req_calls >= PRESENCE_CACHE + 2:
+        if req_calls == PRESENCE_CACHE + 2:
             mod._presence_generation = 1
             mod._presence_wakeup.set()
+        elif req_calls > PRESENCE_CACHE + 2:
+            mod.status = "STOPPED"
 
     mod._client.request = _pres_req  # type: ignore[method-assign]
     mod._presence_wakeup.set()
