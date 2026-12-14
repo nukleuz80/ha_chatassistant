@@ -621,7 +621,7 @@ class MessageArchive:
         self, module: str, chat_id: str, message_ids: list[str]
     ) -> list[dict[str, Any]]:
         """Return archived messages for the requested IDs in order."""
-        if not self._enabled or not message_ids:
+        if not self.enabled or not message_ids:
             return []
         return await self._hass.async_add_executor_job(
             self._get_messages_by_ids_sync, module, chat_id, message_ids
