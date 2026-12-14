@@ -433,9 +433,10 @@ class WahaWhatsAppModule(MessengerModule):
                 if "API key" in str(err):
                     self.status = STATUS_UNAUTHORIZED
                     self.error = "invalid_api_key"
-                else:
-                    self.status = STATUS_ERROR
-                    self.error = str(err)
+                    self._hub.emit({"type": "status", **self.as_dict()})
+                    break
+                self.status = STATUS_ERROR
+                self.error = str(err)
                 self._hub.emit({"type": "status", **self.as_dict()})
             except (aiohttp.ClientError, TimeoutError, ValueError) as err:
                 _LOGGER.debug("WAHA event connection lost: %s", err)
