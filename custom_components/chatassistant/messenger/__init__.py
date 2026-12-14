@@ -7,10 +7,13 @@ from dataclasses import dataclass, field
 import logging
 from math import ceil
 from time import monotonic, time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
+
+if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntry
 
 from ..archive import MessageArchive, message_timestamp
 from ..const import (
@@ -97,6 +100,8 @@ class MessengerHub:
         self._deletions_lock = asyncio.Lock()
         self._recent: OrderedDict[tuple[str, str, str], dict[str, Any]] = OrderedDict()
         self._contact_downloads = asyncio.Semaphore(4)
+        self._start_tasks: set[asyncio.Task[Any]] = set()
+        self._stopping = False
         self._entry: Any = None
         self._reauth_started: set[str] = set()
 
@@ -110,17 +115,24 @@ class MessengerHub:
     @callback
     def emit(self, event: dict[str, Any]) -> None:
         """Forward a module event to subscribed cards and archive if enabled."""
+        if self._stopping:
+            return
         if event.get("type") == "status":
             event = {**event, "send_typing": self.send_typing}
-            mod_key = str(event.get("key") or "")
+            mod = self.modules.get(str(event.get("key") or ""))
             status = event.get("status")
+            if mod is not None:
+                if status == STATUS_CONNECTED:
+                    mod.log_available()
+                elif status in (STATUS_ERROR, STATUS_UNAUTHORIZED):
+                    mod.log_unavailable(str(event.get("error") or status))
             if status == STATUS_CONNECTED:
-                self._reauth_started.discard(mod_key)
+                self._reauth_started.discard(str(event.get("key") or ""))
             elif status == STATUS_UNAUTHORIZED and event.get("error") in (
                 "session_expired",
                 "token_invalid",
             ):
-                self.trigger_reauth(mod_key)
+                self.trigger_reauth(str(event.get("key") or ""))
             if status != STATUS_CONNECTED:
                 self._clear_activity(event["key"])
         if event.get("type") in ("message", "sent") and isinstance(
@@ -673,10 +685,20 @@ class MessengerHub:
                 self._deleted.update(await self.archive.async_deletions())
                 self._deletions_loaded = True
 
-    async def async_start(self, options: dict[str, Any]) -> None:
+    async def async_start(
+        self,
+        options: dict[str, Any],
+        *,
+        entry: ConfigEntry | None = None,
+    ) -> None:
         """Create and start every enabled module."""
         self._reauth_started.clear()
+        if entry is not None:
+            self._entry = entry
         await self.async_load_deletions()
+        if self._start_tasks or self.modules:
+            await self.async_stop()
+        self._stopping = False
         self.send_typing = bool(options.get(CONF_MESSENGER_SEND_TYPING, False))
         if (
             options.get(CONF_MSG_TELEGRAM_ENABLED)
@@ -734,23 +756,42 @@ class MessengerHub:
 
         for module in self.modules.values():
             # Connect in the background so a slow messenger never blocks setup
-            self.hass.async_create_background_task(
-                self._async_start_module(module),
-                name=f"chatassistant_messenger_{module.key}",
-            )
+            if entry is not None:
+                task = entry.async_create_background_task(
+                    self.hass,
+                    self._async_start_module(module),
+                    name=f"chatassistant_messenger_{module.key}",
+                )
+            else:
+                task = self.hass.async_create_background_task(
+                    self._async_start_module(module),
+                    name=f"chatassistant_messenger_{module.key}",
+                )
+            self._start_tasks.add(task)
+            task.add_done_callback(self._start_tasks.discard)
 
     async def _async_start_module(self, module: MessengerModule) -> None:
         try:
             await module.async_start()
-        except Exception as err:  # noqa: BLE001 - shown in the card, logged here
+        except asyncio.CancelledError:
+            return
+        except Exception as err:  # noqa: BLE001 - shown in the card, logged once via availability
             module.status = STATUS_ERROR
             module.error = str(err) or type(err).__name__
-            _LOGGER.warning("Messenger %s could not start: %s", module.key, err)
-        self.emit({"type": "status", **module.as_dict()})
+            _LOGGER.debug("Messenger %s could not start: %s", module.key, err)
+        if not self._stopping:
+            self.emit({"type": "status", **module.as_dict()})
 
     async def async_stop(self) -> None:
-        """Stop all modules."""
+        """Cancel pending startup tasks and stop all modules."""
+        self._stopping = True
         self.send_typing = False
+        tasks = [t for t in self._start_tasks if not t.done()]
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions=True)
+        self._start_tasks.clear()
         for module in list(self.modules.values()):
             try:
                 await module.async_stop()

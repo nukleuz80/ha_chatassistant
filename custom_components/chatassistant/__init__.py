@@ -195,43 +195,63 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
             translation_domain=DOMAIN, translation_key="storage_not_ready"
         ) from err
 
-    entry.async_create_background_task(
-        hass, manager.async_prune_privacy_files(), "chatassistant_privacy_prune"
-    )
-    transcriber.update_options(options)
-    transcriber.async_start()
     try:
-        hub._entry = entry
-        await hass.data[DOMAIN]["messenger_hub"].async_start(options)
-    except (HomeAssistantError, OSError, TimeoutError) as err:
-        _LOGGER.warning("Messenger startup degraded; integration stays loaded: %s", err)
-
-    # Forward entry setups to platforms
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    # Own sidebar page with the card, if chosen (v2.54.0)
-    await async_sync_panel(
-        hass, bool(options.get(CONF_SIDEBAR_PANEL)), hass.data[DOMAIN]["card_url"]
-    )
-
-    # Listen for options updates
-    entry.async_on_unload(entry.add_update_listener(async_reload_entry))
-    entry.async_on_unload(
-        async_track_time_interval(hass, manager.call_log.prune_now, timedelta(hours=6))
-    )
-    entry.async_on_unload(
-        async_track_time_interval(
-            hass, manager.async_prune_privacy_files, timedelta(hours=6)
+        entry.async_create_background_task(
+            hass, manager.async_prune_privacy_files(), "chatassistant_privacy_prune"
         )
-    )
-    entry.async_on_unload(
-        async_track_time_interval(hass, hub.stats.prune_now, timedelta(hours=6))
-    )
+        transcriber.update_options(options)
+        transcriber.async_start()
+        try:
+            await hass.data[DOMAIN]["messenger_hub"].async_start(options, entry=entry)
+        except (HomeAssistantError, OSError, TimeoutError) as err:
+            _LOGGER.warning("Messenger startup degraded; integration stays loaded: %s", err)
 
-    review = WeeklyReview(hass, entry, manager.transcript_index)
-    review.async_start()
-    entry.runtime_data.weekly_review = review
-    websocket_xplora.async_track_xplora_messages(hass, entry)
+        # Forward entry setups to platforms
+        await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+        # Own sidebar page with the card, if chosen (v2.54.0)
+        await async_sync_panel(
+            hass, bool(options.get(CONF_SIDEBAR_PANEL)), hass.data[DOMAIN]["card_url"]
+        )
+
+        # Listen for options updates
+        entry.async_on_unload(entry.add_update_listener(async_reload_entry))
+        entry.async_on_unload(
+            async_track_time_interval(hass, manager.call_log.prune_now, timedelta(hours=6))
+        )
+        entry.async_on_unload(
+            async_track_time_interval(
+                hass, manager.async_prune_privacy_files, timedelta(hours=6)
+            )
+        )
+        entry.async_on_unload(
+            async_track_time_interval(hass, hub.stats.prune_now, timedelta(hours=6))
+        )
+
+        review = WeeklyReview(hass, entry, manager.transcript_index)
+        review.async_start()
+        entry.runtime_data.weekly_review = review
+        websocket_xplora.async_track_xplora_messages(hass, entry)
+    except Exception:
+        await _async_cleanup_entry_runtime(hass, entry)
+        raise
     return True
+
+
+async def _async_cleanup_entry_runtime(
+    hass: HomeAssistant, entry: ChatAssistantConfigEntry
+) -> None:
+    """Stop all background tasks, timers, and listeners of an entry."""
+    runtime = getattr(entry, "runtime_data", None)
+    if runtime is None:
+        return
+    if runtime.weekly_review is not None:
+        runtime.weekly_review.async_stop()
+        runtime.weekly_review = None
+    runtime.transcriber.async_stop()
+    runtime.scheduled.async_stop()
+    await runtime.messenger_hub.async_stop()
+    await runtime.session_manager.async_unload()
+    await async_sync_panel(hass, False, "")
 
 
 async def async_reload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry) -> None:
@@ -243,11 +263,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntr
     """Unload ChatAssistant config entry."""
     unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if unload_ok:
-        if entry.runtime_data.weekly_review is not None:
-            entry.runtime_data.weekly_review.async_stop()
-        entry.runtime_data.transcriber.async_stop()
-        entry.runtime_data.scheduled.async_stop()
-        await entry.runtime_data.messenger_hub.async_stop()
-        await entry.runtime_data.session_manager.async_unload()
-        await async_sync_panel(hass, False, "")
+        await _async_cleanup_entry_runtime(hass, entry)
     return unload_ok

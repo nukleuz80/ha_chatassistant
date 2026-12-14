@@ -238,6 +238,12 @@ class Transcriber:
         self._pending: dict[str, asyncio.Future[str]] = {}
         self._streams: dict[int, int] = {}
         self._unsub_messages: CALLBACK_TYPE | None = None
+        self._tasks: set[asyncio.Task[Any]] = set()
+
+    def _spawn(self, coro: Any, name: str) -> None:
+        task = self.hass.async_create_background_task(coro, name)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
 
     # ---- options -----------------------------------------------------------
 
@@ -514,21 +520,25 @@ class Transcriber:
             self._unsub_messages = async_dispatcher_connect(
                 self.hass, SIGNAL_MESSENGER_EVENT, self._on_messenger_event
             )
-            self.hass.async_create_background_task(
+            self._spawn(
                 self._async_forget_deleted(), "chatassistant_voice_cache_start"
             )
 
     @callback
     def async_stop(self) -> None:
-        """Stop listening."""
+        """Stop listening and cancel running background tasks."""
         if self._unsub_messages is not None:
             self._unsub_messages()
             self._unsub_messages = None
+        for task in list(self._tasks):
+            if not task.done():
+                task.cancel()
+        self._tasks.clear()
 
     @callback
     def _on_messenger_event(self, event: dict[str, Any]) -> None:
         if event.get("type") == "deleted":
-            self.hass.async_create_background_task(
+            self._spawn(
                 self._async_forget_deleted(), "chatassistant_voice_delete"
             )
             return
@@ -539,7 +549,7 @@ class Transcriber:
             return
         if message.get("id") is None or message.get("chat_id") is None:
             return
-        self.hass.async_create_background_task(
+        self._spawn(
             self._async_auto(
                 str(event.get("module") or message.get("module")),
                 str(message["chat_id"]),

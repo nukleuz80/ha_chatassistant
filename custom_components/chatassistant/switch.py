@@ -16,6 +16,9 @@ from .quiet import DURATION_ALWAYS, DURATION_OFF
 from .runtime_data import ChatAssistantConfigEntry
 from .session_manager import SessionManager
 
+# Serialize quiet mode actions that write to the shared station store.
+PARALLEL_UPDATES = 1
+
 
 async def async_setup_entry(
     hass: HomeAssistant,

@@ -9,7 +9,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.chatassistant.const import CONF_DOORBELL_PROFILES
 from custom_components.chatassistant.logbook import async_describe_events
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import HomeAssistant, ServiceCall, callback
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.setup import async_setup_component
 
@@ -95,7 +95,7 @@ async def test_ring_and_push_land_in_logbook(hass: HomeAssistant) -> None:
     """C9: every ring and push result leaves a traceable bus event."""
     events: list[dict[str, Any]] = []
     hass.bus.async_listen(
-        "chatassistant_doorbell_event", lambda e: events.append(dict(e.data))
+        "chatassistant_doorbell_event", callback(lambda e: events.append(dict(e.data)))
     )
     await _setup(hass, unlock=False)
     hass.states.async_set(RING, "on")
@@ -127,7 +127,7 @@ async def test_test_doorbell_service(hass: HomeAssistant) -> None:
     """C9: test ring pushes "(Test)" but never fires the real ring action."""
     events: list[dict[str, Any]] = []
     hass.bus.async_listen(
-        "chatassistant_doorbell_event", lambda e: events.append(dict(e.data))
+        "chatassistant_doorbell_event", callback(lambda e: events.append(dict(e.data)))
     )
     pushes, _ = await _setup(hass, unlock=False)
     result = await hass.services.async_call(

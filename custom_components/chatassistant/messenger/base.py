@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
+import logging
 import math
 import re
 from time import time
@@ -15,6 +16,7 @@ from homeassistant.exceptions import HomeAssistantError
 
 from ..const import DOMAIN
 from ..phonebook import parse_vcards
+from ..privacy import redact_sensitive_text
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -25,6 +27,38 @@ STATUS_CONNECTED = "connected"
 STATUS_UNAUTHORIZED = "unauthorized"
 STATUS_ERROR = "error"
 STATUS_STOPPED = "stopped"
+_LOGGER = logging.getLogger(__name__)
+
+
+class AvailabilityLogger:
+    """Log one info entry when an external service goes down and one when it recovers."""
+
+    def __init__(self, logger: logging.Logger, label: str) -> None:
+        self._logger = logger
+        self._label = label
+        self._unavailable_logged = False
+
+    def set_unavailable(self, reason: str = "") -> None:
+        """Log unavailability once per outage; subsequent retries log at debug."""
+        safe = redact_sensitive_text(str(reason or "").strip())[:200]
+        if not self._unavailable_logged:
+            self._unavailable_logged = True
+            if safe:
+                self._logger.info("%s is unavailable (%s)", self._label, safe)
+            else:
+                self._logger.info("%s is unavailable", self._label)
+        elif safe:
+            self._logger.debug("%s still unavailable (%s)", self._label, safe)
+
+    def set_available(self) -> None:
+        """Log recovery once when returning from an unavailable state."""
+        if self._unavailable_logged:
+            self._unavailable_logged = False
+            self._logger.info("%s is back online", self._label)
+
+    def reset(self) -> None:
+        """Clear outage state without logging."""
+        self._unavailable_logged = False
 
 MessengerCapability = Literal[
     "reactions",
@@ -731,6 +765,21 @@ class MessengerModule(ABC):
         """Initialize the module state."""
         self.status = STATUS_STOPPED
         self.error: str | None = None
+        self._availability = AvailabilityLogger(
+            _LOGGER, f"Messenger {getattr(self, 'key', type(self).__name__)}"
+        )
+
+    @property
+    def _unavailable_logged(self) -> bool:
+        return self._availability._unavailable_logged
+
+    def log_unavailable(self, reason: str = "") -> None:
+        """Log unavailability once per outage."""
+        self._availability.set_unavailable(reason)
+
+    def log_available(self) -> None:
+        """Log recovery once after an outage."""
+        self._availability.set_available()
 
     def as_dict(self) -> dict[str, Any]:
         """Describe the module for the card."""
