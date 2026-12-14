@@ -125,13 +125,13 @@ def _messenger_errors(
             connection.send_error(
                 msg["id"], "messenger_error", await async_error_text(hass, err)
             )
-        except MemberTagUnsupportedError:
-            err = HomeAssistantError(
+        except MemberTagUnsupportedError as err:
+            ha_err = HomeAssistantError(
                 translation_domain=DOMAIN,
-                translation_key="messenger_member_tag_unsupported",
+                translation_key=err.translation_key or "messenger_member_tag_unsupported",
             )
             connection.send_error(
-                msg["id"], "messenger_error", await async_error_text(hass, err)
+                msg["id"], "messenger_error", await async_error_text(hass, ha_err)
             )
         except PollUnsupportedError:
             err = HomeAssistantError(
@@ -1658,7 +1658,7 @@ async def ws_group_member_tag(
         module=module.key,
         chat_id=msg["chat_id"],
         id=f"tag_{now_ms}_{msg['member_id']}",
-        text=tag_val or msg["member_id"],
+        text="",
         ts=datetime.now(UTC).isoformat(),
         out=True,
         sort=now_ms,

@@ -7,7 +7,7 @@ from typing import Any
 from unittest.mock import AsyncMock, MagicMock
 
 from pytest_homeassistant_custom_component.common import MockConfigEntry
-from telethon.tl import types as tl_types
+from telethon.tl import functions as tl_functions, types as tl_types
 
 from custom_components.chatassistant.const import DOMAIN
 from custom_components.chatassistant.messenger import MessengerHub
@@ -80,7 +80,20 @@ async def test_member_tags_read_write_and_events(
 
     tg = TelegramUserModule(hass, hub, 123, "hash", "session")
     tg.status = STATUS_CONNECTED
-    tg_client = MagicMock()
+    admin_rights = tl_types.ChatAdminRights(change_info=True, delete_messages=True)
+
+    async def _get_permissions(entity: Any, user: Any) -> Any:
+        if user == "user_42":
+            return SimpleNamespace(
+                is_admin=True,
+                participant=SimpleNamespace(admin_rights=admin_rights),
+            )
+        return SimpleNamespace(
+            is_admin=False,
+            participant=SimpleNamespace(admin_rights=None),
+        )
+
+    tg_client = AsyncMock()
     tg_entity = MagicMock(spec=tl_types.Channel)
     tg_entity.id = 99
     tg_entity.title = "TG Gruppe"
@@ -96,11 +109,14 @@ async def test_member_tags_read_write_and_events(
                 first_name="Max",
                 last_name="",
                 username="max",
-                participant=SimpleNamespace(admin_rights=True, rank="Technik"),
+                participant=SimpleNamespace(admin_rights=admin_rights, rank="Technik"),
             )
         ]
     )
-    tg_client.get_input_entity = AsyncMock(return_value="user_42")
+    tg_client.get_input_entity = AsyncMock(
+        side_effect=lambda uid: "user_42" if str(uid) == "42" else "user_43"
+    )
+    tg_client.get_permissions = AsyncMock(side_effect=_get_permissions)
     tg_client.edit_admin = AsyncMock(return_value=None)
     tg_client.disconnect = AsyncMock(return_value=None)
     tg._client = tg_client
@@ -191,9 +207,28 @@ async def test_member_tags_read_write_and_events(
         )
         res_tg = await client.receive_json()
         assert res_tg["success"] is True, res_tg
-        tg_client.edit_admin.assert_awaited_once_with(
-            tg_entity, "user_42", is_admin=True, title="Leitung"
+        assert tg_client.call_count == 1
+        req = tg_client.call_args.args[0]
+        assert isinstance(req, tl_functions.channels.EditAdminRequest)
+        assert req.admin_rights is admin_rights
+        assert req.rank == "Leitung"
+        tg_client.edit_admin.assert_not_called()
+
+        # Normal Telegram member must NOT be promoted to admin
+        await client.send_json_auto_id(
+            {
+                "type": "chatassistant/messenger/group_member_tag",
+                "module": "telegram",
+                "chat_id": "-10099",
+                "member_id": "43",
+                "tag": "Mitglied",
+            }
         )
+        res_tg_non_admin = await client.receive_json()
+        assert res_tg_non_admin["success"] is False
+        assert res_tg_non_admin["error"]["code"] == "messenger_error"
+        assert tg_client.call_count == 1
+        tg_client.edit_admin.assert_not_called()
 
         for mod_key, cid in (
             ("matrix", "!room:example"),
@@ -231,6 +266,7 @@ async def test_member_tags_read_write_and_events(
     msg_events = [e for e in events if e.get("type") == "message"]
     grp_changed = [e for e in events if e.get("type") == "group_changed"]
     assert len(msg_events) == 2
+    assert msg_events[0]["message"]["text"] == ""
     assert msg_events[0]["message"]["group_event"] == {
         "type": "member_tag_changed",
         "target": "491702@c.us",

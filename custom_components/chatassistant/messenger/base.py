@@ -243,6 +243,12 @@ class GroupCreateUnsupportedError(MessengerError):
 class MemberTagUnsupportedError(MessengerError):
     """Raised when a messenger module or chat does not support member tags."""
 
+    def __init__(
+        self, message: str = "", *, translation_key: str | None = None
+    ) -> None:
+        super().__init__(message)
+        self.translation_key = translation_key
+
 
 class PollUnsupportedError(MessengerError):
     """Raised when a messenger module or chat does not support polls."""
