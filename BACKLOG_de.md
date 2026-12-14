@@ -353,6 +353,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P3 – Design** | Pulsierende Knöpfe bei ungelesenen Nachrichten und verpassten Anrufen, einheitliche Knopffarbe (#63, PR #67) | `chatassistant-card.js` | ✅ Erledigt `v2.67.0` |
 | **P2 – Fehler** | Xplora: eigene Kurztexte gingen verloren (nur im Browser gespeichert); jetzt im HA-Benutzerprofil, geräteübergreifend, alte Texte werden übernommen | `chatassistant-card.js` | ✅ Erledigt `v2.74.1` |
 | **P2 – Fehler** | Türklingel Eufy: kein Bild nach abgerissener Verbindung zur Eufy-App oder hängendem P2P-Stream (14.12.); laufenden Stream mitnutzen, hängenden neu starten, Eufy-Integration einmal neu laden (#157, #158) | `doorbell.py` | ✅ Erledigt `v2.75.4` |
+| **P2 – Fehler** | Türklingel-Ansicht: Standbild sieht live aus (Poster lädt alle 1,8 s neu), Video startet auf dem Gerät nicht, obwohl go2rtc liefert (14.12.); Standbild klar kennzeichnen, Diagnose am Player, Ursache beheben (#159) | Karte | 🔄 agent2 |
 ---
 
 ## 🚀 Detaillierte Feature-Spezifikationen
