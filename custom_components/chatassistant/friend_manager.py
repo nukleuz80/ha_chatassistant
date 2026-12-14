@@ -16,6 +16,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_track_time_interval
 
 from .const import SIGNAL_FRIENDS_UPDATED, STATUS_IDLE
+from .messenger.base import AvailabilityLogger
 from .friends import (
     FRIEND_STATION_PREFIX,
     INVITE_TTL,
@@ -98,6 +99,11 @@ class FriendsMixin:
             )
         )
         changed = False
+        avail_map: dict[str, AvailabilityLogger] = getattr(
+            self, "_friend_availability", {}
+        )
+        if not hasattr(self, "_friend_availability"):
+            self._friend_availability = avail_map
         for friend, res in zip(friends, results, strict=True):
             if res and res.get("status") == "unauthorized":
                 # The other side no longer knows us: stop knocking, or its
@@ -107,6 +113,14 @@ class FriendsMixin:
             if station is None:
                 continue
             online = bool(res and res.get("status") == "ok")
+            tracker = avail_map.setdefault(
+                friend.friend_id,
+                AvailabilityLogger(_LOGGER, f"Friend {friend.name or friend.friend_id}"),
+            )
+            if online:
+                tracker.set_available()
+            else:
+                tracker.set_unavailable(str((res or {}).get("status") or "unreachable"))
             avail = "offline"
             if online:
                 station.last_seen = time.time()
@@ -292,6 +306,8 @@ class FriendsMixin:
                 )
         self._cancel_ring_timer(friend.station_id)
         self._refused_friends.discard(friend.friend_id)
+        if hasattr(self, "_friend_availability"):
+            self._friend_availability.pop(friend.friend_id, None)
         self.friends.remove(friend)
         self.sync_friend_stations()
         self.notify_friends_changed()

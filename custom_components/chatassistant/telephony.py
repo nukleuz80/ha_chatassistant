@@ -24,6 +24,7 @@ from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
 
 from .const import DOMAIN, MODE_AUDIO, SIGNAL_PHONE_UPDATED
+from .messenger.base import AvailabilityLogger
 from .phonebook import Phonebook
 from .privacy import mask_host, redact_sensitive_text
 
@@ -306,6 +307,7 @@ class PhoneManager:
         self.fritz_error: str | None = None
         self._last_fritz_warn: float = 0.0
         self._last_ami_warn: float = 0.0
+        self._availability = AvailabilityLogger(_LOGGER, "Telephony/FRITZ!Box")
         self._ami_issue_active: bool = False
         self._ami_down_since: float | None = None
         self._ami_issue_timer: Callable[[], None] | None = None
@@ -348,6 +350,7 @@ class PhoneManager:
             await self._ami.stop()
             self._ami = None
         self._clear_ami_issue()
+        self._availability.reset()
         self.phonebook.async_stop()
         # The next configure() after a reload must connect again
         self.enabled = False
@@ -452,6 +455,7 @@ class PhoneManager:
     @callback
     def _on_ami_state(self, connected: bool) -> None:
         if connected:
+            self._availability.set_available()
             was_ami_bad = self._ami_issue_active
             self._clear_ami_issue()
             if was_ami_bad:
@@ -464,6 +468,8 @@ class PhoneManager:
             self._lines.clear()
             for call in list(self.calls.values()):
                 self._finish(call)
+            if self.enabled:
+                self._availability.set_unavailable(self.error or "ami_unreachable")
             if self.enabled and self.error == "ami_unreachable" and not self._ami_issue_active:
                 now = time.monotonic()
                 if self._ami_down_since is None:
