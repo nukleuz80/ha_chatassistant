@@ -53,6 +53,14 @@ class _SlowMessenger(MessengerModule):
     ) -> dict[str, Any]:
         return {}
 
+    async def async_get_media(
+        self, chat_id: str, message_id: str
+    ) -> tuple[bytes, str, str]:
+        return b"", "application/octet-stream", "file"
+
+    async def async_mark_read(self, chat_id: str) -> None:
+        return None
+
 
 async def test_unload_during_slow_messenger_start(hass: HomeAssistant) -> None:
     """Reload/unload while an adapter is still starting cancels tasks and calls stop()."""
