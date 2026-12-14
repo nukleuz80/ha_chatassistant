@@ -222,6 +222,9 @@ async def test_telegram_reads_ttl_and_rejects_write(hass: HomeAssistant) -> None
         document=None,
         mentioned=False,
         ttl_period=None,
+        web_preview=None,
+        sticker=None,
+        photo=SimpleNamespace(id=99, size=100),
     )
     parsed_vo = tg._message(msg_vo, "2").to_dict()
     assert parsed_vo["view_once"] is True
@@ -245,6 +248,9 @@ async def test_telegram_reads_ttl_and_rejects_write(hass: HomeAssistant) -> None
         document=None,
         mentioned=False,
         ttl_period=86400,
+        web_preview=None,
+        sticker=None,
+        photo=None,
     )
     parsed_ttl = tg._message(msg_ttl, "2").to_dict()
     assert parsed_ttl["ephemeral"]["seconds"] == 86400
@@ -279,14 +285,14 @@ async def test_signal_matrix_discord_incoming_and_unsupported(
     hub.modules = {"signal": sig, "matrix": mx, "discord": dc}
     _attach_hub(hass, hub)
 
-    sig._handle_data_message(
+    sig._handle_data(
         {"viewOnce": True, "timestamp": 1700000000000, "attachments": [{"id": "a1"}]},
         {"timestamp": 1700000000000},
         "u:+49999",
         "Eve",
         "+49999",
     )
-    sig._handle_data_message(
+    sig._handle_data(
         {"message": "Kurzlebig", "expiresInSeconds": 3600, "timestamp": 1700000001000},
         {"timestamp": 1700000001000},
         "u:+49999",
