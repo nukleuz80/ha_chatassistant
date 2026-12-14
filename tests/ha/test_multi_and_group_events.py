@@ -20,7 +20,7 @@ from custom_components.chatassistant.messenger.base import (
 )
 from custom_components.chatassistant.messenger.matrix import MatrixModule
 from custom_components.chatassistant.messenger.telegram_user import TelegramUserModule
-from custom_components.chatassistant.messenger.whatsapp_waha import WhatsAppWahaModule
+from custom_components.chatassistant.messenger.whatsapp_waha import WhatsAppModule
 from custom_components.chatassistant.websocket_messenger import (
     async_setup_messenger_websocket,
 )
@@ -195,7 +195,7 @@ async def test_f22_group_events_waha_telegram_matrix_and_archive(
     hub.archive.configure(True, 30)
 
     # 1. WhatsApp WAHA webhook + _message gp2
-    wa = WhatsAppWahaModule(hass, hub, "http://waha.local", "key", "default")
+    wa = WhatsAppModule(hass, hub, "http://waha.local", "key", "default")
     events: list[dict[str, Any]] = []
     unsub = async_dispatcher_connect(hass, "chatassistant_messenger_event", events.append)
     try:
