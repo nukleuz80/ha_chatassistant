@@ -1047,7 +1047,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
         <p class="ca-choice-empty" role="status" hidden>${caEscape(choices.empty)}</p>` : ''}
       ${input?.multiline
         ? `<textarea rows="4" aria-label="${caEscape(input.label)}" maxlength="${input.maxLength}"></textarea>`
-        : (input ? `<input type="${caEscape(input.type || 'text')}" placeholder="${caEscape(input.placeholder || '')}" value="${caEscape(input.value || '')}" />` : '')}
+        : (input ? `<input type="${caEscape(input.type || 'text')}" placeholder="${caEscape(input.placeholder || '')}" value="${caEscape(input.value || '')}"${input.label ? ` aria-label="${caEscape(input.label)}"` : ''}${input.maxLength ? ` maxlength="${input.maxLength}"` : ''} />` : '')}
       <div class="ca-dialog-actions">
         ${cancelText ? `<button type="button" class="ca-btn-text" data-act="cancel">${caEscape(cancelText)}</button>` : ''}
         <button type="button" class="ca-btn-filled ${danger ? 'danger' : ''}" data-act="ok">${caEscape(confirmText)}</button>
@@ -1089,9 +1089,9 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
       field.addEventListener('input', filter);
       filter();
     }
-    if (input?.multiline) {
-      field.value = input.value || '';
-      const validate = () => { confirm.disabled = !field.value.trim(); };
+    if (input?.multiline || input?.required) {
+      if (input.multiline) field.value = input.value || '';
+      const validate = () => { confirm.disabled = !input.allowEmpty && !field.value.trim(); };
       field.addEventListener('input', validate);
       validate();
     }
@@ -1109,11 +1109,11 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
     });
     back.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') {
-        if (input?.multiline || focusCancel || choices) ev.stopPropagation();
+        if (input?.multiline || input?.label || focusCancel || choices) ev.stopPropagation();
         finish(false);
       }
-      if ((input?.multiline || focusCancel || choices) && ev.key === 'Tab') {
-        const enabled = [...back.querySelectorAll('textarea, input, button:not(:disabled):not([hidden])')];
+      if ((input?.multiline || input?.label || focusCancel || choices) && ev.key === 'Tab') {
+        const enabled = [...back.querySelectorAll('textarea, input, select, button:not(:disabled):not([hidden])')];
         const boundary = ev.shiftKey ? enabled[0] : enabled.at(-1);
         if (ev.target === boundary) {
           ev.preventDefault();
@@ -1121,7 +1121,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
         }
       }
       if (ev.key === 'Enter' && !focusCancel && !choices && !ev.isComposing && ev.target.tagName !== 'BUTTON'
-        && (!input?.multiline || ((ev.ctrlKey || ev.metaKey) && !confirm.disabled))) {
+        && !confirm.disabled && (!input?.multiline || ev.ctrlKey || ev.metaKey)) {
         if (input?.multiline) ev.preventDefault();
         finish(true);
       }
@@ -20129,6 +20129,22 @@ function caMsgHighlight(text, query) {
   return html + caEscape(value.slice(pos));
 }
 
+function caMsgSearchSnippet(snippet, query) {
+  const text = snippet?.text || '';
+  if (!snippet?.matches?.length) return caMsgHighlight(text, query);
+  // The backend counts Unicode code points, while String.slice counts UTF-16 units.
+  const chars = Array.from(text);
+  let html = '';
+  let offset = 0;
+  for (const { start, end } of snippet.matches) {
+    if (start < offset || end <= start || end > chars.length) continue;
+    html += caEscape(chars.slice(offset, start).join(''));
+    html += `<mark>${caEscape(chars.slice(start, end).join(''))}</mark>`;
+    offset = end;
+  }
+  return html + caEscape(chars.slice(offset).join(''));
+}
+
 function caLocationUrl(loc) {
   if (!loc || !Number.isFinite(Number(loc.lat)) || !Number.isFinite(Number(loc.lon))) return '';
   return `https://www.openstreetmap.org/?mlat=${encodeURIComponent(String(loc.lat))}&mlon=${encodeURIComponent(String(loc.lon))}`;
@@ -20256,6 +20272,45 @@ const CA_GALLERY_TABS = caTable([
   { kind: 'docs', label: caK('Dokumente'), empty: caK('Keine Dokumente') },
   { kind: 'links', label: caK('Links'), empty: caK('Keine Links') },
 ]);
+
+const CA_GLOBAL_SEARCH_TABS = caTable([
+  { kind: 'text', label: caK('Nachrichten') },
+  { kind: 'media', label: caK('Medien') },
+  { kind: 'link', label: caK('Links') },
+  { kind: 'document', label: caK('Dokumente') },
+]);
+
+function caMsgTabsHtml(tabs, panelId) {
+  return tabs.map(({ kind, label }) => `<button type="button" role="tab" class="g-tab" id="${panelId}-${kind}"
+    data-kind="${kind}" aria-controls="${panelId}" aria-selected="false" tabindex="-1">${caEscape(label)}</button>`).join('');
+}
+
+function caMsgSelectTab(container, kind) {
+  for (const tab of container.querySelectorAll('.g-tab')) {
+    const active = tab.dataset.kind === kind;
+    tab.tabIndex = active ? 0 : -1;
+    tab.setAttribute('aria-selected', String(active));
+    if (active) container.querySelector('[role="tabpanel"]').setAttribute('aria-labelledby', tab.id);
+  }
+}
+
+function caMsgTabKey(event) {
+  const tab = event.target.closest('.g-tab');
+  if (!tab) return false;
+  const tabs = Array.from(tab.parentElement.querySelectorAll('.g-tab:not([hidden])'));
+  const index = tabs.indexOf(tab);
+  const next = {
+    ArrowLeft: (index + tabs.length - 1) % tabs.length,
+    ArrowRight: (index + 1) % tabs.length,
+    Home: 0,
+    End: tabs.length - 1,
+  }[event.key];
+  if (next === undefined) return false;
+  event.preventDefault();
+  tabs[next].focus();
+  tabs[next].click();
+  return true;
+}
 
 /** Month heading for the media view: "Dieser Monat", "November", "Dezember 2025". */
 function caMsgMonthLabel(iso) {
@@ -20593,6 +20648,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const only = key || '';
     if (only === this._only) return;
     this._only = only;
+    this._closeGlobalSearch();
     if (this._open && this._only && this._open.module !== this._only) this._closeChat();
     else if (this._started) this._renderList();
   }
@@ -20615,6 +20671,8 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   destroy() {
+    this._closeGlobalSearch();
+    this._closeGallery();
     if (this._unsub) {
       this._unsub.then((unsub) => unsub && unsub()).catch(() => {});
       this._unsub = null;
@@ -21399,10 +21457,11 @@ class ChatAssistantMessenger extends HTMLElement {
     }
   }
 
-  async _openChat(module, id, fallbackChat = null) {
+  async _openChat(module, id, fallbackChat = null, searchHit = null) {
     this._closeMsgMenu();
     const chat = this._findChat(module, id) || fallbackChat;
     if (!chat) return;
+    this._closeGlobalSearch();
     this._open = chat;
     chat.mentioned_me = false;
     this._messages = [];
@@ -21421,7 +21480,9 @@ class ChatAssistantMessenger extends HTMLElement {
     this._renderMessages(true);
     this._renderSched();
     await this._loadMessages(true);
+    if (this._open !== chat) return;
     if (!String(chat.id || '').startsWith('import_')) this._markRead(chat);
+    if (searchHit) return this._jumpTo(searchHit, true);
     const input = this.shadowRoot.querySelector('textarea');
     if (input && !String(chat.id || '').startsWith('import_') && window.matchMedia('(pointer: fine)').matches) input.focus();
   }
@@ -22199,39 +22260,228 @@ class ChatAssistantMessenger extends HTMLElement {
     }
   }
 
-  // ---- media, links and documents of a chat (v2.21.0) ---------------------
+  // ---- chat info and gallery ---------------------------------------------
 
-  _openGallery(kind = 'media') {
+  _openChatInfo() {
     const chat = this._open;
     if (!chat) return;
     this._closeSearch();
     const root = this.shadowRoot;
     const pane = root.querySelector('.gallery');
+    this._chatInfo = { chat, kind: 'info', data: null, loading: false, error: false, busy: false };
+    const siblings = root.querySelectorAll('.list-pane, .chat-pane, .reader-bar');
+    siblings.forEach((element) => { element.inert = true; });
     pane.hidden = false;
-    root.querySelector('.g-title').textContent = chat.name || caT('Chat');
-    this._galleryTab(kind);
-    pane.focus({ preventScroll: true });
+    this._galleryTab('info');
+    pane.querySelector('[data-g="close"]').focus({ preventScroll: true });
+    this._loadChatInfo();
   }
 
-  _closeGallery() {
+  _closeGallery(restoreFocus = false) {
     const root = this.shadowRoot;
     const pane = root && root.querySelector('.gallery');
     this._closeViewer();
+    this._chatInfo = null;
     this._gallery = null;
     if (this._galleryObserver) { this._galleryObserver.disconnect(); this._galleryObserver = null; }
-    if (!pane) return;
+    if (!pane || pane.hidden) return;
     pane.hidden = true;
+    root.querySelectorAll('.list-pane, .chat-pane, .reader-bar').forEach((element) => { element.inert = false; });
     pane.querySelector('.g-body').innerHTML = '';
+    pane.querySelector('.g-info').innerHTML = '';
+    if (restoreFocus) root.querySelector('.info-toggle')?.focus({ preventScroll: true });
   }
 
   _galleryTab(kind) {
-    const chat = this._open;
-    if (!chat) return;
+    const info = this._chatInfo;
+    if (!info) return;
+    const { chat } = info;
+    info.kind = kind;
+    this._galleryObserver?.disconnect();
+    this._gallery = null;
+    const pane = this.shadowRoot.querySelector('.gallery');
+    const body = pane.querySelector('.g-body');
+    const details = pane.querySelector('.g-info');
+    const isGallery = CA_GALLERY_TABS.some((tab) => tab.kind === kind);
+    caMsgSelectTab(pane, kind);
+    details.hidden = isGallery;
+    body.hidden = !isGallery;
+    if (!isGallery) {
+      details.scrollTop = 0;
+      this._renderChatInfo();
+      return;
+    }
     this._gallery = { chat, kind, items: [], next: null, done: false, loading: false, error: '', scanned: 0 };
-    this.shadowRoot.querySelectorAll('.g-tab').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.kind === kind)));
-    this.shadowRoot.querySelector('.g-body').scrollTop = 0;
-    this._renderGallery();
+    body.scrollTop = 0;
+    this._renderChatInfo();
     this._loadGallery();
+  }
+
+  async _loadChatInfo() {
+    const info = this._chatInfo;
+    if (!info || info.loading) return;
+    const { chat } = info;
+    info.loading = true;
+    info.error = false;
+    this._renderChatInfo();
+    try {
+      const data = await this._hass.callWS({ type: 'chatassistant/messenger/chat_info', module: chat.module, chat_id: String(chat.id) });
+      if (this._chatInfo !== info) return;
+      info.data = data;
+    } catch (err) {
+      if (this._chatInfo !== info) return;
+      info.error = true;
+    }
+    info.loading = false;
+    this._renderChatInfo();
+  }
+
+  _canManageChat(info) {
+    const data = info.data;
+    // A module may explicitly disallow management even for an admin (e.g. encrypted Matrix rooms).
+    return !info.error && (data?.kind === 'group' || data?.kind === 'channel')
+      && (data.can_manage ?? data.is_admin) === true;
+  }
+
+  _renderChatInfo() {
+    const info = this._chatInfo;
+    if (!info) return;
+    const { chat, data, kind } = info;
+    const pane = this.shadowRoot.querySelector('.gallery');
+    const details = pane.querySelector('.g-info');
+    const membersTab = pane.querySelector('.g-tab[data-kind="members"]');
+    const hasMembers = Array.isArray(data?.members);
+    const name = data?.name && data.name !== String(chat.id) ? data.name : chat.name || String(chat.id);
+    pane.querySelector('.g-title').textContent = name;
+    membersTab.hidden = !hasMembers;
+    if (kind === 'members' && !hasMembers) {
+      this._galleryTab('info');
+      pane.querySelector('.g-tab[data-kind="info"]').focus();
+      return;
+    }
+    if (details.hidden) return;
+    const canManage = this._canManageChat(info);
+    const action = (id, label, member = null) => `<button type="button" class="g-action" data-g="${id}"${member
+      ? ` data-member="${caEscape(member.id)}" aria-label="${caEscape(`${member.name || member.id} · ${label}`)}"` : ''}
+      ${info.busy ? ' aria-disabled="true"' : ''}>${caEscape(label)}</button>`;
+    const status = info.loading ? caT('Wird geladen …') : info.error ? caT('Die Chat-Info konnte nicht geladen werden.') : '';
+    const notice = `<div role="status"${status ? ' class="hint"' : ''}>${caEscape(status)}</div>`;
+    const current = this.shadowRoot.activeElement;
+    if (kind === 'members') {
+      details.innerHTML = notice + (canManage ? action('member-add', caT('Mitglied hinzufügen')) : '')
+        + (data.members.length ? `<ul class="g-members">${data.members.map((member) => {
+          const label = member.name || member.id;
+          const grant = member.admin ? caT('Adminrechte entziehen') : caT('Adminrechte vergeben');
+          return `<li><div class="g-member-name">${caEscape(label)}${member.admin ? ` <small>${caEscape(caT('Admin'))}</small>` : ''}</div>
+            ${canManage && member.id ? `<div class="g-actions">
+              ${action('member-admin', grant, member)}
+              ${action('member-remove', caT('Mitglied entfernen'), member)}
+            </div>` : ''}</li>`;
+        }).join('')}</ul>` : `<div class="hint">${caT('Keine Mitglieder')}</div>`);
+    } else {
+      const imported = String(chat.id).startsWith('import_');
+      const kindLabel = imported ? caT('Archiv (nur Lesen)') : ({ group: caT('Gruppe'), channel: caT('Kanal') }[data?.kind || chat.kind] || caT('Direktchat'));
+      details.innerHTML = notice + `
+        ${info.error ? action('info-retry', caT('Nochmal versuchen')) : ''}
+        <div class="g-profile">
+          ${this._chatAvatar(chat)}
+          <div><h3>${caEscape(name)}</h3><span>${caEscape([CA_MESSENGER_MODULES[chat.module]?.label || chat.module, kindLabel].join(' · '))}</span></div>
+        </div>
+        ${data?.description ? `<p class="g-description">${caEscape(data.description)}</p>` : ''}
+        ${data?.counts ? `<dl class="g-counts">${[
+          [caT('Medien'), data.counts.media], [caT('Dokumente'), data.counts.documents], [caT('Links'), data.counts.links],
+        ].map(([label, count]) => `<div><dt>${caEscape(label)}</dt><dd>${Number(count) || 0}</dd></div>`).join('')}</dl>` : ''}
+        <div class="g-actions">
+          ${imported ? '' : action('mute', (chat.muted || data?.muted) ? caT('Stummschaltung aufheben') : caT('Chat stummschalten'))}
+          ${(chat.pinned || data?.pinned) ? `<span class="g-pin"><ha-icon class="ca-i" icon="mdi:pin" aria-hidden="true"></ha-icon> ${caT('Angeheftet')}</span>` : ''}
+        </div>
+        ${canManage ? `<div class="g-actions g-manage">
+          ${action('group-name', caT('Namen ändern'))}
+          ${action('group-description', caT('Beschreibung ändern'))}
+          ${hasMembers ? '' : action('member-add', caT('Mitglied hinzufügen'))}
+          ${action('group-leave', caT('Gruppe verlassen'))}
+        </div>` : ''}`;
+      const avatar = details.querySelector('.chat-avatar-photo');
+      if (avatar) this._loadMedia(avatar);
+    }
+    if (current && !current.isConnected) this._restoreInfoFocus(current);
+  }
+
+  _restoreInfoFocus(button) {
+    const pane = this.shadowRoot.querySelector('.gallery');
+    const replacement = Array.from(pane.querySelectorAll('.g-info button')).find((candidate) =>
+      candidate.dataset.g === button.dataset.g && candidate.dataset.member === button.dataset.member);
+    (replacement || pane.querySelector('.g-tab[aria-selected="true"]'))?.focus({ preventScroll: true });
+  }
+
+  async _manageGroup(button) {
+    const info = this._chatInfo;
+    if (!info || info.busy || !this._canManageChat(info)) return;
+    const { chat, data } = info;
+    const action = button.dataset.g;
+    const member = data.members?.find(({ id }) => String(id) === button.dataset.member);
+    const title = button.textContent.trim();
+    let command;
+    let payload;
+    let dialog = { title, confirmText: title };
+    if (action === 'group-name' || action === 'group-description') {
+      const field = action === 'group-name' ? 'name' : 'description';
+      command = 'group_update';
+      dialog = { title, confirmText: caT('Speichern'), input: field === 'name'
+        ? { label: caT('Name'), maxLength: 120, value: data.name, required: true }
+        : { label: caT('Beschreibung'), maxLength: 1000, value: data.description, multiline: true, allowEmpty: true } };
+      payload = (value) => ({ [field]: value });
+    } else if (action === 'member-add') {
+      command = 'group_members';
+      dialog.input = { label: caT('Mitglieds-ID'), placeholder: caT('Mitglieds-ID'), maxLength: 200, required: true };
+      payload = (value) => ({ action: 'add', member_ids: [value] });
+    } else if (action === 'group-leave') {
+      command = 'group_leave';
+      dialog = { ...dialog, message: caT('Möchtest du „{0}“ verlassen?', data.name || chat.name), danger: true, focusCancel: true };
+      payload = () => ({});
+    } else if (member?.id && action === 'member-remove') {
+      command = 'group_members';
+      dialog = { ...dialog, message: caT('Möchtest du „{0}“ entfernen?', member.name || member.id), danger: true, focusCancel: true };
+      payload = () => ({ action: 'remove', member_ids: [String(member.id)] });
+    } else if (member?.id && action === 'member-admin') {
+      command = 'group_admin';
+      dialog = { ...dialog, message: member.name || member.id, focusCancel: true };
+      payload = () => ({ member_id: String(member.id), admin: !member.admin });
+    } else return;
+
+    info.busy = true;
+    try {
+      const result = await caDialog(this.shadowRoot, dialog);
+      if (result === null || result === false || this._chatInfo !== info || !this._canManageChat(info)) return;
+      const fields = payload(result);
+      this._renderChatInfo();
+      await this._hass.callWS({ type: `chatassistant/messenger/${command}`, module: chat.module, chat_id: String(chat.id), ...fields });
+      const listed = this._findChat(chat.module, chat.id);
+      if (command === 'group_leave') {
+        this._chats = this._chats.filter((row) => row !== listed);
+        if (this._isOpen(chat.module, chat.id)) {
+          this._closeChat();
+          this.shadowRoot.querySelector('.chat-filter-input').focus();
+        } else this._renderList();
+        this._emitUnread();
+      } else {
+        if (fields.name) {
+          chat.name = fields.name;
+          if (listed) listed.name = fields.name;
+          this._renderHeader();
+          this._renderList();
+        }
+        if (this._chatInfo === info) await this._loadChatInfo();
+      }
+    } catch (err) {
+      if (this._chatInfo === info) this._toast(caT('Die Gruppe konnte nicht geändert werden.'));
+    } finally {
+      info.busy = false;
+      if (this._chatInfo === info) {
+        this._renderChatInfo();
+        if (this.shadowRoot.activeElement === null) this._restoreInfoFocus(button);
+      }
+    }
   }
 
   async _loadGallery() {
@@ -22351,7 +22601,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const m = g && g.items[idx];
     if (!m) return;
     this._closeGallery();
-    this._jumpTo(m);
+    this._jumpTo(m, true);
   }
 
   // Full-screen viewer with swipe and arrow keys; only photos and videos
@@ -22389,11 +22639,12 @@ class ChatAssistantMessenger extends HTMLElement {
     }
   }
 
-  _closeViewer() {
+  _closeViewer(restoreFocus = false) {
     const viewer = this.shadowRoot && this.shadowRoot.querySelector('.g-viewer');
     if (!viewer || viewer.hidden) return;
     viewer.hidden = true;
     viewer.querySelector('.g-stage').innerHTML = '';
+    if (restoreFocus) this.shadowRoot.querySelector(`.g-tile[data-idx="${this._viewerIdx}"]`)?.focus();
     this._viewerIdx = null;
   }
 
@@ -22424,18 +22675,21 @@ class ChatAssistantMessenger extends HTMLElement {
     const viewer = pane.querySelector('.g-viewer');
     pane.addEventListener('click', (ev) => {
       const tab = ev.target.closest('.g-tab');
-      if (tab) { if (!this._gallery || this._gallery.kind !== tab.dataset.kind) this._galleryTab(tab.dataset.kind); return; }
+      if (tab) { if (this._chatInfo?.kind !== tab.dataset.kind) this._galleryTab(tab.dataset.kind); return; }
       const tile = ev.target.closest('.g-tile');
       if (tile) { this._openViewer(Number(tile.dataset.idx)); return; }
       const act = ev.target.closest('[data-g]');
       if (!act) return;
       const name = act.dataset.g;
       const row = act.closest('[data-idx]');
-      if (name === 'close') this._closeGallery();
+      if (name === 'close') this._closeGallery(true);
+      else if (name === 'info-retry') this._loadChatInfo();
+      else if (name === 'mute') this._toggleMuteChat(act);
+      else if (name.startsWith('group-') || name.startsWith('member-')) this._manageGroup(act);
       else if (name === 'more') this._loadGallery();
       else if (name === 'jump' && row) this._galleryJump(Number(row.dataset.idx));
       else if (name === 'file') { ev.preventDefault(); this._download(act); }
-      else if (name === 'vclose') this._closeViewer();
+      else if (name === 'vclose') this._closeViewer(true);
       else if (name === 'prev') this._viewerStep(-1);
       else if (name === 'next') this._viewerStep(1);
       else if (name === 'vsave') this._viewerSave();
@@ -22445,8 +22699,19 @@ class ChatAssistantMessenger extends HTMLElement {
       if (!viewer.hidden) {
         if (ev.key === 'ArrowLeft') { ev.preventDefault(); this._viewerStep(-1); }
         else if (ev.key === 'ArrowRight') { ev.preventDefault(); this._viewerStep(1); }
-        else if (ev.key === 'Escape') { ev.preventDefault(); this._closeViewer(); }
-      } else if (ev.key === 'Escape') { ev.preventDefault(); this._closeGallery(); }
+        else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); this._closeViewer(true); }
+      } else if (caMsgTabKey(ev)) return;
+      else if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); this._closeGallery(true); }
+      if (ev.key === 'Tab') {
+        const scope = viewer.hidden ? pane : viewer;
+        const tabbable = Array.from(scope.querySelectorAll('button:not(:disabled), a[href], video[controls], [tabindex="0"]'))
+          .filter((element) => element.tabIndex >= 0 && element.getClientRects().length);
+        const boundary = ev.shiftKey ? tabbable[0] : tabbable.at(-1);
+        if (ev.target === boundary || ev.target === viewer) {
+          ev.preventDefault();
+          (ev.shiftKey ? tabbable.at(-1) : tabbable[0])?.focus();
+        }
+      }
     });
     body.addEventListener('scroll', () => {
       const g = this._gallery;
@@ -22464,6 +22729,174 @@ class ChatAssistantMessenger extends HTMLElement {
   }
 
   // ---- search and jumping -------------------------------------------------
+
+  _queueGlobalSearch(kind, delay = 300) {
+    const root = this.shadowRoot;
+    const query = root.querySelector('.global-input').value.trim();
+    clearTimeout(this._globalSearchTimer);
+    this._globalSearch = { query, kind, hits: [], next: null, loading: false, loaded: false, error: false, partial: false };
+    const panel = root.querySelector('.global-search');
+    root.querySelector('.local-chats').hidden = true;
+    root.querySelector('.global-close').hidden = false;
+    panel.hidden = false;
+    panel.querySelector('.global-results').scrollTop = 0;
+    caMsgSelectTab(panel, kind);
+    this._renderGlobalSearch();
+    if (query.length < 2) return;
+    if (delay) this._globalSearchTimer = setTimeout(() => this._fetchGlobalSearch(), delay);
+    else this._fetchGlobalSearch();
+  }
+
+  _closeGlobalSearch(restoreFocus = false) {
+    if (!this._globalSearch) return;
+    clearTimeout(this._globalSearchTimer);
+    const root = this.shadowRoot;
+    const input = root.querySelector('.global-input');
+    if (restoreFocus) input.focus();
+    input.value = '';
+    this._globalSearch = null;
+    root.querySelector('.global-close').hidden = true;
+    root.querySelector('.global-search').hidden = true;
+    root.querySelector('.global-hits').replaceChildren();
+    root.querySelector('.local-chats').hidden = false;
+  }
+
+  async _fetchGlobalSearch() {
+    const search = this._globalSearch;
+    if (!search || search.query.length < 2 || search.loading) return;
+    clearTimeout(this._globalSearchTimer);
+    search.loading = true;
+    search.error = false;
+    this._renderGlobalSearch();
+    try {
+      const request = { type: 'chatassistant/messenger/search_all', query: search.query, kinds: [search.kind] };
+      if (search.next) request.before = search.next;
+      const result = await this._hass.callWS(request);
+      if (search !== this._globalSearch) return;
+      const known = new Set(search.hits.map((hit) => JSON.stringify([hit.module, hit.chat_id, String(hit.message_id)])));
+      for (const hit of result.messages || []) {
+        const key = JSON.stringify([hit.module, hit.chat_id, String(hit.message_id)]);
+        if (hit.message_id == null || known.has(key) || this._isMessageDeleted(hit.module, hit.chat_id, hit.message_id)) continue;
+        search.hits.push(hit);
+        known.add(key);
+      }
+      search.next = result.has_more && result.next_before !== search.next ? result.next_before : null;
+      search.partial = Boolean(Object.keys(result.errors || {}).length);
+    } catch (err) {
+      if (search !== this._globalSearch) return;
+      search.error = true;
+    }
+    search.loaded = true;
+    search.loading = false;
+    this._renderGlobalSearch();
+  }
+
+  _renderGlobalSearch() {
+    const search = this._globalSearch;
+    const root = this.shadowRoot;
+    const list = root.querySelector('.global-results');
+    const buttons = list.querySelector('.global-hits');
+    const status = list.querySelector('.global-status');
+    const more = list.querySelector('.global-more');
+    const current = root.activeElement;
+    const focusedHit = current?.closest('.global-hit')?.dataset.key;
+    const hadMoreFocus = current === more;
+    const previousCount = buttons.childElementCount;
+    let message = '';
+    if (search.query.length < 2) message = caT('Gib mindestens 2 Zeichen für die Suche ein.');
+    else if (search.loading || !search.loaded) message = caT('Suche läuft …');
+    else if (search.error) message = caT('Die globale Suche ist fehlgeschlagen.');
+    else if (!search.hits.length) message = caT('Nichts gefunden für „{0}“.', search.query);
+    else message = caT('{0} Treffer', search.hits.length);
+    if (search.partial) message += ` ${caT('Einige Quellen waren nicht erreichbar.')}`;
+    status.textContent = message;
+    buttons.setAttribute('aria-busy', String(search.loading));
+    buttons.innerHTML = search.hits.map((hit, index) => {
+      const module = this._modules.find((mod) => mod.key === hit.module)?.name || CA_MESSENGER_MODULES[hit.module]?.label || hit.module;
+      const stamp = typeof hit.ts === 'number' ? hit.ts * 1000 : hit.ts;
+      const key = this._deletionKey(hit.module, hit.chat_id, hit.message_id);
+      return `<button type="button" class="hit global-hit" data-hit="${index}" data-key="${caEscape(key)}">
+        <span class="row"><span class="name">${caEscape(hit.chat_name || hit.chat_id)}</span><span class="time">${caEscape(caMsgTime(stamp, true))}</span></span>
+        <span class="hit-text">${caEscape([module, hit.sender].filter(Boolean).join(' · '))}</span>
+        <span class="hit-text">${caMsgSearchSnippet(hit.snippet, search.query) || caEscape(caT('Nachricht'))}</span>
+      </button>`;
+    }).join('');
+    more.hidden = !search.next && !search.error;
+    more.textContent = search.error ? caT('Nochmal versuchen') : caT('Mehr laden');
+    more.setAttribute('aria-disabled', String(search.loading));
+    if (focusedHit !== undefined) {
+      const hit = Array.from(buttons.children).find((button) => button.dataset.key === focusedHit);
+      (hit || root.querySelector('.global-input')).focus();
+    }
+    else if (hadMoreFocus && !search.loading) (buttons.children[previousCount] || (more.hidden ? root.querySelector('.global-input') : more)).focus();
+  }
+
+  async _openGlobalHit(hit) {
+    if (!hit) return;
+    this._closeGlobalSearch();
+    if (this._modules.some((mod) => mod.key === hit.module) && this._only !== hit.module) {
+      const card = this.getRootNode().host;
+      if (card?._messengerEl === this) {
+        card._currentTab = `chat:${hit.module}`;
+        card._updateView();
+      }
+    }
+    if (this._isOpen(hit.module, hit.chat_id)) {
+      this._closeGallery();
+      this._closeSearch();
+      return this._jumpTo({ id: hit.message_id, anchor: hit.anchor }, true);
+    }
+    await this._openChat(hit.module, hit.chat_id, {
+      id: hit.chat_id, module: hit.module, name: hit.chat_name || hit.chat_id,
+    }, { id: hit.message_id, anchor: hit.anchor });
+  }
+
+  _wireGlobalSearch() {
+    const root = this.shadowRoot;
+    const input = root.querySelector('.global-input');
+    const panel = root.querySelector('.global-search');
+    input.addEventListener('focus', () => {
+      if (!this._globalSearch) this._queueGlobalSearch('text');
+    });
+    input.addEventListener('click', () => {
+      if (!this._globalSearch) this._queueGlobalSearch('text');
+    });
+    input.addEventListener('input', () => this._queueGlobalSearch(this._globalSearch?.kind || 'text'));
+    root.querySelector('.global-close').addEventListener('click', () => this._closeGlobalSearch(true));
+    panel.addEventListener('click', (event) => {
+      const tab = event.target.closest('.g-tab');
+      if (tab && tab.dataset.kind !== this._globalSearch.kind) this._queueGlobalSearch(tab.dataset.kind, 0);
+      const hit = event.target.closest('.global-hit');
+      if (hit) this._openGlobalHit(this._globalSearch.hits[Number(hit.dataset.hit)]);
+      if (event.target.closest('.global-more')) this._fetchGlobalSearch();
+    });
+    root.querySelector('.list-pane').addEventListener('keydown', (event) => {
+      if (event.isComposing) return;
+      if (!this._globalSearch && event.target === input && ['Enter', 'ArrowDown'].includes(event.key)) {
+        event.preventDefault();
+        this._queueGlobalSearch('text', 0);
+        return;
+      }
+      if (!this._globalSearch || caMsgTabKey(event)) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        this._closeGlobalSearch(true);
+      } else if (event.target === input && event.key === 'Enter') {
+        event.preventDefault();
+        if (!this._globalSearch.loaded || this._globalSearch.error) this._fetchGlobalSearch();
+        else panel.querySelector('.global-hit')?.focus();
+      } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        const hit = event.target.closest('.global-hit');
+        if (!hit && event.target !== input) return;
+        event.preventDefault();
+        const next = event.key === 'ArrowDown'
+          ? (hit ? hit.nextElementSibling : panel.querySelector('.global-hit'))
+          : (hit ? hit.previousElementSibling || input : panel.querySelector('.global-hit:last-child'));
+        next?.focus();
+      }
+    });
+  }
 
   _openSearch() {
     if (!this._open) return;
@@ -22573,33 +23006,47 @@ class ChatAssistantMessenger extends HTMLElement {
     if (!this._jumped) btn.classList.remove('new');
   }
 
-  async _jumpTo(hit) {
+  async _jumpTo(hit, focus = false) {
     const chat = this._open;
     if (!chat || !hit) return;
     this._search = null;
     this._renderResults();
-    if (this._msgById(hit.id)) { this._highlight(hit.id); return; }
+    if (this._msgById(hit.id)) { this._highlight(hit.id, focus); return; }
     const box = this.shadowRoot.querySelector('.msgs');
     const revision = this._reactionRevision;
     box.dataset.loading = '1';
     try {
+      let before = hit.anchor ?? hit.cursor ?? hit.id;
+      // SQLite's cursor is exclusive. Advance the row id to include the hit.
+      const archived = /^arch:(\d+)(?::(\d+))?$/.exec(before);
+      if (archived) {
+        before = archived[2] ? `arch:${archived[1]}:${BigInt(archived[2]) + 1n}` : `arch:${BigInt(archived[1]) + 1n}`;
+      }
       const res = await this._hass.callWS({
         type: 'chatassistant/messenger/messages',
         module: chat.module,
         chat_id: String(chat.id),
         limit: 40,
-        before: hit.anchor ?? hit.cursor ?? hit.id,
+        before,
       });
       if (this._open !== chat) return;
+      if (focus && !(res.messages || []).some((message) => String(message.id) === String(hit.id))) {
+        this.shadowRoot.querySelector('.info-toggle')?.focus();
+        this._toast(caT('Die Nachricht konnte nicht geladen werden.'));
+        return;
+      }
       this._messages = res.messages || [];
       this._applyMessageUpdates(this._messages);
       this._noMore = this._messages.length < 40;
       this._setJumped(true);
       this._renderMessages(false);
       this._applyReactionUpdates(this._messages, revision);
-      this._highlight(hit.id);
+      this._highlight(hit.id, focus);
     } catch (err) {
-      this._toast(caT('Die Nachricht konnte nicht geladen werden.'));
+      if (this._open === chat) {
+        if (focus) this.shadowRoot.querySelector('.info-toggle')?.focus();
+        this._toast(caT('Die Nachricht konnte nicht geladen werden.'));
+      }
     } finally {
       delete box.dataset.loading;
     }
@@ -22615,10 +23062,14 @@ class ChatAssistantMessenger extends HTMLElement {
     else this._toast(caT('Die zitierte Nachricht ist nicht mehr geladen.'));
   }
 
-  _highlight(id) {
+  _highlight(id, focus = false) {
     const box = this.shadowRoot.querySelector('.msgs');
     const el = Array.from(box.querySelectorAll('.msg[data-id]')).find((x) => x.dataset.id === String(id));
     if (!el) return;
+    if (focus) {
+      el.tabIndex = -1;
+      el.focus({ preventScroll: true });
+    }
     el.scrollIntoView({ block: 'center', behavior: 'smooth' });
     el.classList.remove('flash');
     void el.offsetWidth;
@@ -22680,7 +23131,7 @@ class ChatAssistantMessenger extends HTMLElement {
       ? this._mediaPath({ module: chat.module, chat_id: chat.id, id })
       : '';
     const photo = path ? `<img class="chat-avatar-photo" alt="" loading="lazy" data-media="${caEscape(path)}">` : '';
-    return `<div class="avatar" aria-hidden="true" style="background:${caMsgAvatarColor(chat.name)}">${caEscape(caMsgInitials(chat.name))}${photo}${withBadge ? this._moduleBadge(chat.module) : ''}</div>`;
+    return `<span class="avatar" aria-hidden="true" style="background:${caMsgAvatarColor(chat.name)}">${caEscape(caMsgInitials(chat.name))}${photo}${withBadge ? this._moduleBadge(chat.module) : ''}</span>`;
   }
 
   _statusHtml() {
@@ -22735,7 +23186,20 @@ class ChatAssistantMessenger extends HTMLElement {
         :host([wide]) .chat-pane { display: flex !important; }
         :host([wide]) .back { display: none; }
         .list-head { display: flex; gap: 8px; padding: 10px; }
-        .search { flex: 1; min-width: 0; padding: 9px 12px; border-radius: var(--ca-r-lg); border: 1px solid var(--divider-color, rgba(127,127,127,.3));
+        .local-chats, .global-search, .g-content { display: flex; flex: 1; min-height: 0; flex-direction: column; }
+        .local-chats[hidden], .global-search[hidden], .global-close[hidden], .global-more[hidden],
+        .g-tab[hidden], .g-body[hidden], .g-info[hidden] { display: none; }
+        .global-bar { display: flex; gap: 4px; padding: 10px 10px 0; }
+        .global-input, .global-bar .icon-btn { min-height: 48px; }
+        .global-input::-webkit-search-cancel-button { display: none; }
+        .global-close { min-width: 48px; }
+        .global-results { flex: 1; overflow: auto; }
+        .global-hit { display: block; width: 100%; min-height: 48px; border: 0; background: none;
+          color: inherit; text-align: start; font: inherit; }
+        .global-hit .name { min-width: 0; }
+        .global-hit .hit-text { overflow-wrap: anywhere; }
+        .global-hit mark { background: color-mix(in srgb, var(--primary-color) 25%, var(--card-background-color)); color: var(--primary-text-color); }
+        .search, .global-input { flex: 1; min-width: 0; padding: 9px 12px; border-radius: var(--ca-r-lg); border: 1px solid var(--divider-color, rgba(127,127,127,.3));
           background: var(--secondary-background-color, transparent); color: inherit; font: inherit; }
         .icon-btn { min-width: 40px; min-height: 40px; border: none; border-radius: 50%; background: transparent; color: inherit; font-size: var(--ca-fs-lg); cursor: pointer; }
         .icon-btn:hover { background: rgba(127,127,127,.15); }
@@ -22771,6 +23235,10 @@ class ChatAssistantMessenger extends HTMLElement {
           background: var(--card-background-color, #1c1c1c); min-height: 56px; }
         .chat-head .avatar { width: 38px; height: 38px; font-size: var(--ca-fs-sm); }
         .chat-head .sub { font-size: var(--ca-fs-xs); color: var(--ca-sub, var(--secondary-text-color)); }
+        .chat-head .icon-btn { min-width: 48px; min-height: 48px; }
+        .info-toggle { display: flex; align-items: center; gap: 10px; min-height: 48px; flex: 1; min-width: 0;
+          background: none; border: 0; padding: 0; text-align: start; color: inherit; font: inherit; cursor: pointer; }
+        .info-toggle .name, .info-toggle .sub { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
         .msgs { flex: 1; overflow-y: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 3px; }
         .day { align-self: center; margin: 10px 0 6px; padding: 3px 10px; border-radius: var(--ca-r-md); font-size: var(--ca-fs-xs);
           background: rgba(127,127,127,.18); color: var(--ca-sub, var(--secondary-text-color)); }
@@ -22996,9 +23464,28 @@ class ChatAssistantMessenger extends HTMLElement {
         .gallery:focus, .g-viewer:focus { outline: none; }
         .g-head { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.25)); }
         .g-title { flex: 1; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .g-tabs { display: flex; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.25)); }
-        .g-tab { flex: 1; min-height: 44px; border: none; border-bottom: 3px solid transparent; background: none; color: var(--ca-sub, var(--secondary-text-color)); font: inherit; font-weight: 600; cursor: pointer; }
+        .g-tabs { display: flex; flex-wrap: wrap; flex: none; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.25)); }
+        .g-tab { flex: 1 0 auto; min-width: 48px; min-height: 48px; padding: 0 6px; border: none; border-bottom: 3px solid transparent; background: none; color: var(--ca-sub, var(--secondary-text-color)); font: inherit; font-weight: 600; cursor: pointer; }
+        .gallery .g-tab { font-size: var(--ca-fs-sm); }
         .g-tab[aria-selected="true"] { color: var(--ca-primary-text, var(--primary-color)); border-bottom-color: var(--primary-color); }
+        .g-tab:focus-visible, .g-action:focus-visible, .global-hit:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+        .gallery .icon-btn, .g-nav { min-width: 48px; min-height: 48px; }
+        .g-info { flex: 1; overflow: auto; padding: 12px; }
+        .g-profile { display: flex; gap: 12px; align-items: center; overflow-wrap: anywhere; }
+        .g-profile h3 { margin: 0 0 4px; font-size: var(--ca-fs-md); }
+        .g-profile span, .g-pin, .g-member-name small { color: var(--ca-sub, var(--secondary-text-color)); }
+        .g-profile .avatar { color: #fff; }
+        .g-description { white-space: pre-wrap; overflow-wrap: anywhere; }
+        .g-counts { display: flex; justify-content: space-around; text-align: center; padding: 8px 0; }
+        .g-counts dd { margin: 4px 0 0; font-weight: 600; }
+        .g-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+        .g-manage, .g-members li { border-top: 1px solid var(--divider-color); padding-top: 12px; }
+        .g-action { min-height: 48px; min-width: 48px; max-width: 100%; padding: 6px 12px; border: 1px solid var(--divider-color);
+          border-radius: var(--ca-r-md); background: var(--secondary-background-color, transparent); color: inherit; font: inherit; cursor: pointer; }
+        .g-action[aria-disabled="true"] { opacity: .6; cursor: default; }
+        .ca-dialog-backdrop .ca-dialog :is(input, select, textarea, button) { min-height: 48px; }
+        .g-members { list-style: none; padding: 0; }
+        .g-members li { padding-bottom: 12px; overflow-wrap: anywhere; }
         .g-body { flex: 1; overflow-y: auto; padding-bottom: 12px; }
         .g-month { padding: 12px 12px 6px; font-size: var(--ca-fs-xs); font-weight: 600; color: var(--ca-sub, var(--secondary-text-color)); text-transform: uppercase; letter-spacing: .04em; }
         .g-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 3px; padding: 0 3px; }
@@ -23009,12 +23496,12 @@ class ChatAssistantMessenger extends HTMLElement {
         .g-tile.video { display: flex; align-items: center; justify-content: center; --mdc-icon-size: 36px; }
         .g-tile .media { font-size: var(--ca-fs-xs); padding: 4px; }
         .g-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--divider-color, rgba(127,127,127,.12)); }
-        .g-row .g-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; color: inherit; text-decoration: none; cursor: pointer; }
+        .g-row .g-main { flex: 1; min-width: 0; min-height: 48px; display: flex; flex-direction: column; justify-content: center; gap: 2px; color: inherit; text-decoration: none; cursor: pointer; }
         .g-row .g-name { font-size: var(--ca-fs-sm); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .g-row .g-meta, .g-row .g-snip { font-size: var(--ca-fs-xs); color: var(--ca-sub, var(--secondary-text-color)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .g-row .g-url { font-size: var(--ca-fs-xs); color: var(--ca-primary-text, var(--primary-color)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .g-ico { flex: none; width: 44px; height: 44px; border-radius: var(--ca-r-sm); display: flex; align-items: center; justify-content: center; background: rgba(127,127,127,.15); color: var(--ca-primary-text, var(--primary-color)); }
-        .g-more { display: block; margin: 12px auto; padding: 8px 16px; min-height: 40px; border: 1px solid var(--divider-color, rgba(127,127,127,.35)); border-radius: var(--ca-r-lg);
+        .g-more { display: block; margin: 12px auto; padding: 8px 16px; min-height: 48px; border: 1px solid var(--divider-color, rgba(127,127,127,.35)); border-radius: var(--ca-r-lg);
           background: none; color: var(--primary-text-color); font: inherit; font-size: var(--ca-fs-sm); cursor: pointer; }
         .g-viewer { position: absolute; inset: 0; z-index: 7; display: flex; flex-direction: column; background: #000; color: #fff; touch-action: pan-y; }
         .g-viewer .icon-btn { color: #fff; }
@@ -23058,26 +23545,41 @@ class ChatAssistantMessenger extends HTMLElement {
           <button type="button" class="icon-btn" data-read="stop" aria-label="${caT('Vorlesen beenden')}"><ha-icon icon="mdi:stop"></ha-icon></button>
         </div>
         <section class="list-pane">
-          <div class="list-head">
-            <input class="search" type="search" placeholder="${caT('Chats durchsuchen')}" aria-label="${caT('Chats durchsuchen')}">
-            <button class="icon-btn new-chat" title="${caT('Neuer Chat')}" aria-label="${caT('Neuer Chat')}" hidden><ha-icon icon="mdi:message-plus-outline"></ha-icon></button>
-            <button class="icon-btn read-unread" title="${caT('Ungelesene vorlesen')}" aria-label="${caT('Ungelesene vorlesen')}" hidden><ha-icon icon="mdi:account-voice"></ha-icon></button>
-            <button class="icon-btn archive-btn" title="${caT('Nachrichtenarchiv &amp; WhatsApp-Import')}" aria-label="${caT('Nachrichtenarchiv')}"><ha-icon icon="mdi:database-search-outline"></ha-icon></button>
-            <button class="icon-btn refresh" title="${caT('Neu laden')}" aria-label="${caT('Neu laden')}"><ha-icon icon="mdi:refresh"></ha-icon></button>
+          <div class="global-bar" role="search" aria-label="${caT('Alle Messenger durchsuchen')}">
+            <input class="global-input" type="search" maxlength="100" enterkeyhint="search"
+              placeholder="${caT('Alle Messenger durchsuchen')}" aria-label="${caT('Alle Messenger durchsuchen')}" aria-controls="globalSearchResults">
+            <button type="button" class="icon-btn global-close" aria-label="${caT('Suche schließen')}" hidden><ha-icon icon="mdi:close"></ha-icon></button>
           </div>
-          <div class="read-pop" hidden role="menu" aria-label="${caT('Vorlesen auf')}"></div>
-          <div class="status"></div>
-          <div class="chat-filters" role="tablist" aria-label="${caT('Chatfilter')}">
-            ${[
-              ['all', caT('Alle')],
-              ['unread', caT('Ungelesen')],
-              ['group', caT('Gruppen')],
-              ['pinned', caT('Angeheftet')],
-              ['starred', caT('Markiert')],
-            ].map(([id, label]) => `<button type="button" role="tab" aria-selected="${this._chatFilter === id}" class="chat-filter ${this._chatFilter === id ? 'on' : ''}" data-cfilter="${id}">${label}</button>`).join('')}
+          <div class="global-search" hidden>
+            <div class="g-tabs" role="tablist" aria-label="${caT('Suchkategorien')}">${caMsgTabsHtml(CA_GLOBAL_SEARCH_TABS, 'globalSearchResults')}</div>
+            <div class="global-results" id="globalSearchResults" role="tabpanel" tabindex="0">
+              <div class="hint global-status" role="status"></div>
+              <div class="global-hits"></div>
+              <button type="button" class="g-more global-more" hidden>${caT('Mehr laden')}</button>
+            </div>
           </div>
-          <div class="starred-copy" hidden role="dialog" aria-label="${caT('Gespeicherte Nachricht')}"></div>
-          <div class="chat-list"></div>
+          <div class="local-chats">
+            <div class="list-head">
+              <input class="search chat-filter-input" type="search" placeholder="${caT('Chats durchsuchen')}" aria-label="${caT('Chats durchsuchen')}">
+              <button class="icon-btn new-chat" title="${caT('Neuer Chat')}" aria-label="${caT('Neuer Chat')}" hidden><ha-icon icon="mdi:message-plus-outline"></ha-icon></button>
+              <button class="icon-btn read-unread" title="${caT('Ungelesene vorlesen')}" aria-label="${caT('Ungelesene vorlesen')}" hidden><ha-icon icon="mdi:account-voice"></ha-icon></button>
+              <button class="icon-btn archive-btn" title="${caT('Nachrichtenarchiv &amp; WhatsApp-Import')}" aria-label="${caT('Nachrichtenarchiv')}"><ha-icon icon="mdi:database-search-outline"></ha-icon></button>
+              <button class="icon-btn refresh" title="${caT('Neu laden')}" aria-label="${caT('Neu laden')}"><ha-icon icon="mdi:refresh"></ha-icon></button>
+            </div>
+            <div class="read-pop" hidden role="menu" aria-label="${caT('Vorlesen auf')}"></div>
+            <div class="status"></div>
+            <div class="chat-filters" role="tablist" aria-label="${caT('Chatfilter')}">
+              ${[
+                ['all', caT('Alle')],
+                ['unread', caT('Ungelesen')],
+                ['group', caT('Gruppen')],
+                ['pinned', caT('Angeheftet')],
+                ['starred', caT('Markiert')],
+              ].map(([id, label]) => `<button type="button" role="tab" aria-selected="${this._chatFilter === id}" class="chat-filter ${this._chatFilter === id ? 'on' : ''}" data-cfilter="${id}">${label}</button>`).join('')}
+            </div>
+            <div class="starred-copy" hidden role="dialog" aria-label="${caT('Gespeicherte Nachricht')}"></div>
+            <div class="chat-list"></div>
+          </div>
         </section>
         <section class="chat-pane">
           <div class="chat-head"></div>
@@ -23114,26 +23616,31 @@ class ChatAssistantMessenger extends HTMLElement {
             <div class="draft-link-content" aria-live="polite"></div>
             <button type="button" class="icon-btn dismiss-link-preview" aria-label="${caEscape(caT('Linkvorschau ausblenden'))}"><ha-icon icon="mdi:close"></ha-icon></button>
           </div>
-          <div class="gallery" hidden role="dialog" tabindex="-1" aria-label="${caT('Medien, Links und Dokumente')}">
-            <div class="g-head">
-              <button type="button" class="icon-btn" data-g="close" aria-label="${caT('Zurück zum Chat')}"><ha-icon icon="mdi:arrow-left"></ha-icon></button>
-              <div class="g-title"></div>
-            </div>
-            <div class="g-tabs" role="tablist">${CA_GALLERY_TABS.map((t) => `<button type="button" role="tab" class="g-tab" data-kind="${t.kind}">${t.label}</button>`).join('')}</div>
-            <div class="g-body"></div>
-            <div class="g-viewer" hidden tabindex="-1">
-              <div class="g-vbar">
-                <button type="button" class="icon-btn" data-g="vclose" aria-label="${caT('Schließen')}"><ha-icon icon="mdi:close"></ha-icon></button>
-                <div class="g-vinfo"></div>
-                <button type="button" class="icon-btn" data-g="vjump" title="${caT('Im Chat zeigen')}" aria-label="${caT('Im Chat zeigen')}"><ha-icon icon="mdi:message-arrow-left-outline"></ha-icon></button>
-                <button type="button" class="icon-btn" data-g="vsave" title="${caT('Herunterladen')}" aria-label="${caT('Herunterladen')}"><ha-icon icon="mdi:download"></ha-icon></button>
-              </div>
-              <div class="g-stage"></div>
-              <button type="button" class="g-nav prev" data-g="prev" aria-label="${caT('Vorheriges')}"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
-              <button type="button" class="g-nav next" data-g="next" aria-label="${caT('Nächstes')}"><ha-icon icon="mdi:chevron-right"></ha-icon></button>
-            </div>
-          </div>
         </section>
+        <div class="gallery" hidden role="dialog" aria-modal="true" aria-label="${caT('Chat-Info')}">
+          <div class="g-head">
+            <button type="button" class="icon-btn" data-g="close" aria-label="${caT('Zurück zum Chat')}"><ha-icon icon="mdi:arrow-left"></ha-icon></button>
+            <div class="g-title"></div>
+          </div>
+          <div class="g-tabs" role="tablist" aria-label="${caT('Chat-Info')}">${caMsgTabsHtml([
+            { kind: 'info', label: caT('Info') }, ...CA_GALLERY_TABS, { kind: 'members', label: caT('Mitglieder') },
+          ], 'chatInfoPanel')}</div>
+          <div class="g-content" id="chatInfoPanel" role="tabpanel" tabindex="0">
+            <div class="g-info"></div>
+            <div class="g-body" hidden></div>
+          </div>
+          <div class="g-viewer" hidden tabindex="-1">
+            <div class="g-vbar">
+              <button type="button" class="icon-btn" data-g="vclose" aria-label="${caT('Schließen')}"><ha-icon icon="mdi:close"></ha-icon></button>
+              <div class="g-vinfo"></div>
+              <button type="button" class="icon-btn" data-g="vjump" title="${caT('Im Chat zeigen')}" aria-label="${caT('Im Chat zeigen')}"><ha-icon icon="mdi:message-arrow-left-outline"></ha-icon></button>
+              <button type="button" class="icon-btn" data-g="vsave" title="${caT('Herunterladen')}" aria-label="${caT('Herunterladen')}"><ha-icon icon="mdi:download"></ha-icon></button>
+            </div>
+            <div class="g-stage"></div>
+            <button type="button" class="g-nav prev" data-g="prev" aria-label="${caT('Vorheriges')}"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
+            <button type="button" class="g-nav next" data-g="next" aria-label="${caT('Nächstes')}"><ha-icon icon="mdi:chevron-right"></ha-icon></button>
+          </div>
+        </div>
         <div class="archive-panel" hidden role="dialog" aria-label="${caT('Nachrichtenarchiv')}">
           <div class="g-head">
             <button type="button" class="icon-btn" data-arch="close" aria-label="${caT('Zurück')}"><ha-icon icon="mdi:arrow-left"></ha-icon></button>
@@ -23170,7 +23677,7 @@ class ChatAssistantMessenger extends HTMLElement {
       </div>
     `;
     const root = this.shadowRoot;
-    root.querySelector('.search').addEventListener('input', (ev) => {
+    root.querySelector('.chat-filter-input').addEventListener('input', (ev) => {
       this._filter = ev.target.value.toLowerCase();
       this._renderList();
     });
@@ -23251,9 +23758,8 @@ class ChatAssistantMessenger extends HTMLElement {
     });
     root.querySelector('.chat-head').addEventListener('click', (ev) => {
       if (ev.target.closest('.back')) this._closeChat();
-      else if (ev.target.closest('.mute-toggle')) this._toggleMuteChat();
       else if (ev.target.closest('.search-toggle')) this._openSearch();
-      else if (ev.target.closest('.gallery-toggle')) this._openGallery('media');
+      else if (ev.target.closest('.info-toggle')) this._openChatInfo();
     });
     const searchInput = root.querySelector('.msg-search');
     searchInput.addEventListener('keydown', (ev) => {
@@ -23267,6 +23773,7 @@ class ChatAssistantMessenger extends HTMLElement {
     });
     root.querySelector('.to-latest').addEventListener('click', () => this._loadMessages(true));
     this._wireGallery();
+    this._wireGlobalSearch();
     root.querySelector('.chat-pane').addEventListener('click', (ev) => {
       const act = ev.target.closest('[data-act]');
       if (!act) return;
@@ -23740,13 +24247,14 @@ class ChatAssistantMessenger extends HTMLElement {
     const label = caEscape([info.label, kind].filter(Boolean).join(' · '));
     head.innerHTML = `
       <button class="icon-btn back" aria-label="${caT('Zurück')}"><ha-icon icon="mdi:chevron-left"></ha-icon></button>
-      ${this._chatAvatar(chat)}
-      <div class="head-main">
-        <div class="name">${caEscape(chat.name || caT('Unbekannt'))}</div>
-        <div class="sub" role="status" data-label="${label}">${label}</div>
-      </div>
-      ${isImported ? '' : `<button class="icon-btn mute-toggle" title="${chat.muted ? caT('Stummschaltung aufheben') : caT('Chat stummschalten')}" aria-label="${caT('Chat stummschalten')}"><ha-icon icon="mdi:${chat.muted ? 'bell-off-outline' : 'bell-outline'}"></ha-icon></button>
-      <button class="icon-btn gallery-toggle" title="${caT('Medien, Links und Dokumente')}" aria-label="${caT('Medien, Links und Dokumente')}"><ha-icon icon="mdi:image-multiple-outline"></ha-icon></button>`}
+      <button type="button" class="info-toggle" aria-haspopup="dialog" aria-label="${caEscape(caT('Chat-Info zu {0} öffnen', chat.name || caT('Unbekannt')))}">
+        ${this._chatAvatar(chat)}
+        <span class="head-main">
+          <span class="name">${caEscape(chat.name || caT('Unbekannt'))}</span>
+          <span class="sub" role="status" data-label="${label}">${label}</span>
+        </span>
+        <ha-icon icon="mdi:information-outline" aria-hidden="true"></ha-icon>
+      </button>
       <button class="icon-btn search-toggle" title="${caT('Im Chat suchen')}" aria-label="${caT('Im Chat suchen')}"><ha-icon icon="mdi:magnify"></ha-icon></button>`;
     this._renderActivityHeader();
     const avatar = head.querySelector('.chat-avatar-photo');
@@ -23856,22 +24364,25 @@ class ChatAssistantMessenger extends HTMLElement {
     await this._openChat(module, id, { id, module, name: name || id });
   }
 
-  async _toggleMuteChat() {
+  async _toggleMuteChat(button) {
     const chat = this._open;
-    if (!chat || !this._hass) return;
+    const info = this._chatInfo;
+    if (!chat || !this._hass || !info || info.busy) return;
     const options = [
       { value: '8h', label: caT('8 Stunden stummschalten') },
       { value: '1w', label: caT('1 Woche stummschalten') },
       { value: 'always', label: caT('Immer stummschalten') },
     ];
-    if (chat.muted) options.unshift({ value: 'off', label: caT('Stummschaltung aufheben') });
-    const duration = await caDialog(this.shadowRoot, {
-      title: caT('Chat „{0}“ stummschalten', chat.name || chat.id),
-      confirmText: caT('Speichern'),
-      options,
-    });
-    if (!duration) return;
+    if (chat.muted || info.data?.muted) options.unshift({ value: 'off', label: caT('Stummschaltung aufheben') });
+    info.busy = true;
     try {
+      const duration = await caDialog(this.shadowRoot, {
+        title: caT('Chat „{0}“ stummschalten', chat.name || chat.id),
+        confirmText: caT('Speichern'),
+        focusCancel: true,
+        options,
+      });
+      if (!duration || this._chatInfo !== info) return;
       await this._hass.callWS({
         type: 'chatassistant/mutes/set',
         kind: 'chats',
@@ -23880,11 +24391,23 @@ class ChatAssistantMessenger extends HTMLElement {
       });
       chat.ca_muted = duration !== 'off';
       chat.muted = duration !== 'off';
+      const listed = this._findChat(chat.module, chat.id);
+      if (listed) {
+        listed.ca_muted = chat.ca_muted;
+        listed.muted = chat.muted;
+      }
+      if (info.data) info.data.muted = chat.muted;
       this._renderHeader();
       this._renderList();
       this._emitUnread();
     } catch (_err) {
       this._toast(caT('Stummschaltung konnte nicht gespeichert werden.'));
+    } finally {
+      info.busy = false;
+      if (this._chatInfo === info) {
+        this._renderChatInfo();
+        if (this.shadowRoot.activeElement === null) this._restoreInfoFocus(button);
+      }
     }
   }
 
@@ -23974,6 +24497,13 @@ class ChatAssistantMessenger extends HTMLElement {
     }
     const root = this.shadowRoot;
     const open = this._open;
+    if (this._globalSearch) {
+      const hits = this._globalSearch.hits.filter((hit) => !this._isMessageDeleted(hit.module, hit.chat_id, hit.message_id));
+      if (hits.length !== this._globalSearch.hits.length) {
+        this._globalSearch.hits = hits;
+        this._renderGlobalSearch();
+      }
+    }
     if (open && this._isMessageDeleted(open.module, open.id, id)) {
       for (const [mid] of this._messageEdits) {
         if (this._isMessageDeleted(open.module, open.id, mid)) this._messageEdits.delete(mid);
@@ -26128,6 +26658,31 @@ function caEnTexts() {
     'Gruppe': 'Group',
     'Kanal': 'Channel',
     'Chat stummschalten': 'Mute chat',
+    'Chat-Info': 'Chat info',
+    'Chat-Info zu {0} öffnen': 'Open chat info for {0}',
+    'Alle Messenger durchsuchen': 'Search all messengers',
+    'Suchkategorien': 'Search categories',
+    'Nachrichten': 'Messages',
+    'Gib mindestens 2 Zeichen für die Suche ein.': 'Enter at least 2 characters to search.',
+    'Die globale Suche ist fehlgeschlagen.': 'Global search failed.',
+    'Einige Quellen waren nicht erreichbar.': 'Some sources were unavailable.',
+    'Die Chat-Info konnte nicht geladen werden.': 'Chat info could not be loaded.',
+    'Die Gruppe konnte nicht geändert werden.': 'The group could not be updated.',
+    'Direktchat': 'Direct chat',
+    'Mitglieder': 'Members',
+    'Keine Mitglieder': 'No members',
+    'Beschreibung': 'Description',
+    'Namen ändern': 'Change name',
+    'Beschreibung ändern': 'Change description',
+    'Mitglieds-ID': 'Member ID',
+    'Mitglied hinzufügen': 'Add member',
+    'Mitglied entfernen': 'Remove member',
+    'Admin': 'Admin',
+    'Adminrechte vergeben': 'Grant admin rights',
+    'Adminrechte entziehen': 'Revoke admin rights',
+    'Gruppe verlassen': 'Leave group',
+    'Möchtest du „{0}“ verlassen?': 'Do you want to leave “{0}”?',
+    'Möchtest du „{0}“ entfernen?': 'Do you want to remove “{0}”?',
     '{0} Tage Aufbewahrung': '{0} days retention',
     'Live-Archivierung aktiv ({0})': 'Live archiving active ({0})',
     'Live-Archivierung aus (in Integration → Datenschutz aktivierbar)': 'Live archiving off (can be turned on in integration → Privacy)',

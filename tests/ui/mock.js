@@ -15,6 +15,7 @@ const activityEnabled = params.has('activity');
 const editsEnabled = params.has('edits');
 const deletionsEnabled = params.has('deletions');
 const forwardsEnabled = params.has('forwards');
+const searchInfoEnabled = params.has('search_info');
 const linkPreviewMode = params.get('link_previews');
 if (reactionsEnabled) {
   messengers.push({ key: 'whatsapp', name: 'WhatsApp', status: 'connected', capabilities: ['reactions'] });
@@ -46,6 +47,40 @@ const forwardCommands = [];
 const searchQueries = [];
 const linkPreviewCommands = [];
 const linkPreviewPending = [];
+const globalSearchCommands = [];
+const groupCommands = [];
+const searchPending = new Map();
+const infoChats = {
+  discord: { name: 'Leserunde', kind: 'direct', pinned: true },
+  text_only: { name: 'Geschützter Gruppenchat', kind: 'group', can_manage: false, is_admin: true, members: [] },
+  telegram: {
+    name: 'Werkstattgruppe', kind: 'group', description: 'Termine und Material für die Werkstatt.',
+    can_manage: true, is_admin: true, counts: { media: 1, documents: 1, links: 1 },
+    members: [{ id: 'demo-admin', name: 'Demo-Admin', admin: true }, { id: 'demo-member', name: 'Demo-Mitglied' }],
+  },
+};
+const searchTime = '2026-01-15T09:00:00Z';
+const globalHits = [
+  { module: 'telegram', chat_name: 'Werkstattgruppe', message_id: 'text-hit', kind: 'text',
+    text: '🔧 Werkstatt: Der <Treffpunkt> steht fest.', anchor: 41 },
+  { module: 'discord', chat_name: 'Leserunde', message_id: 'second-hit', kind: 'text',
+    text: 'Leseliste für die Werkstatt', anchor: '42' },
+  { module: 'telegram', chat_name: 'Werkstattgruppe', message_id: 'photo-hit', kind: 'media',
+    text: 'Werkstatt am Vormittag', media: 'video', anchor: 43 },
+  { module: 'telegram', chat_name: 'Werkstattgruppe', message_id: 'link-hit', kind: 'link',
+    text: 'Werkstatt: https://example.test/termine', anchor: 44 },
+  { module: 'telegram', chat_name: 'Werkstattgruppe', message_id: 'doc-hit', kind: 'document',
+    text: 'Werkstatt-Plan.pdf', media: 'document', file: { name: 'Werkstatt-Plan.pdf' }, anchor: 45 },
+  { module: 'whatsapp', chat_id: 'import_demo', chat_name: 'Archivgruppe', message_id: 'archive-hit',
+    kind: 'text', text: 'Archivtreffer', anchor: 'arch:1768467600:5' },
+].map((hit) => ({ chat_id: 'demo-chat', ts: searchTime, sender: 'Demo-Konto', ...hit }));
+
+function globalHitMessage(hit) {
+  return {
+    id: hit.message_id, module: hit.module, chat_id: hit.chat_id, ts: hit.ts,
+    sender: hit.sender, text: hit.text, media: hit.media, file: hit.file, anchor: hit.anchor,
+  };
+}
 const linkPreviewMessages = [
   { id: 'older', text: 'Früher https://example.test/older' },
   ...Array.from({ length: 28 }, (_, i) => ({ id: `plain-${i}`, text: 'Nachricht ohne Link' })),
@@ -324,14 +359,20 @@ async function callWS(message) {
     case 'chatassistant/messenger/chats':
       return { chats: [...messengers.map(({ key, name }) => ({
         module: key, id: 'demo-chat', name, kind: 'user', unread: 0,
+        ...(searchInfoEnabled ? { ...infoChats[key] } : {}),
         ...(deletionsEnabled ? { last_message_id: 'own', last_text: 'Eigener Entwurf' } : {}),
         ...(activityEnabled && key === 'telegram' ? {
           last_text: 'Demo-Vorschau', presence: { online: true },
         } : {}),
-      })), ...(forwardsEnabled ? [{
+      })).filter(({ module }) => !searchInfoEnabled || infoChats[module]), ...(forwardsEnabled ? [{
         module: 'telegram', id: 'destination', name: 'Ausflugsgruppe', kind: 'group', unread: 0,
       }] : [])] };
     case 'chatassistant/messenger/messages':
+      if (searchInfoEnabled) {
+        const hit = globalHits.find((item) => item.module === message.module && item.chat_id === message.chat_id
+          && (item.anchor === message.before || (item.message_id === 'archive-hit' && message.before === 'arch:1768467600:6')));
+        return { messages: hit ? [globalHitMessage(hit)] : [] };
+      }
       if (linkPreviewMode) return { messages: linkPreviewMessages.map((item) => ({
         module: message.module, chat_id: message.chat_id, ts: '2026-01-15T09:30:00Z', ...item,
       })) };
@@ -370,7 +411,57 @@ async function callWS(message) {
       searchQueries.push(message.query);
       return { messages: (deletionsEnabled ? deletionMessages : editMessages)
         .filter(({ text }) => text.includes(message.query)) };
+    case 'chatassistant/messenger/search_all': {
+      globalSearchCommands.push(message);
+      if (message.query === 'Langsam') {
+        return new Promise((resolve) => searchPending.set(message.query, resolve));
+      }
+      if (message.query === 'Fehler') throw new Error('Mock-Fehler');
+      const hits = globalHits.filter((hit) => message.kinds.includes(hit.kind)
+        && hit.text.toLowerCase().includes(message.query.toLowerCase()));
+      const more = message.query === 'Leseliste' && !message.before;
+      return {
+        messages: more ? [] : hits.map(({ text, ...hit }) => {
+          const index = text.toLowerCase().indexOf(message.query.toLowerCase());
+          const start = Array.from(text.slice(0, index)).length;
+          return { ...hit, snippet: { text, matches: [{ start, end: start + message.query.length }] } };
+        }),
+        has_more: more, next_before: more ? 'demo-next' : null,
+      };
+    }
+    case 'chatassistant/messenger/chat_info': {
+      const info = infoChats[message.module];
+      return structuredClone({ can_manage: false, is_admin: false, muted: false, ...info });
+    }
+    case 'chatassistant/messenger/group_update':
+      groupCommands.push(message);
+      if ('name' in message) infoChats[message.module].name = message.name;
+      if ('description' in message) infoChats[message.module].description = message.description;
+      return {};
+    case 'chatassistant/messenger/group_members': {
+      groupCommands.push(message);
+      const info = infoChats[message.module];
+      if (message.action === 'remove') info.members = info.members.filter(({ id }) => !message.member_ids.includes(id));
+      else info.members.push(...message.member_ids.map((id) => ({ id, name: id })));
+      return {};
+    }
+    case 'chatassistant/messenger/group_admin':
+      groupCommands.push(message);
+      infoChats[message.module].members.find(({ id }) => id === message.member_id).admin = message.admin;
+      return {};
+    case 'chatassistant/messenger/group_leave':
+      groupCommands.push(message);
+      delete infoChats[message.module];
+      return { left: true };
+    case 'chatassistant/mutes/set':
+      if (searchInfoEnabled) groupCommands.push(message);
+      return { chats: {} };
     case 'chatassistant/messenger/media':
+      if (searchInfoEnabled) return {
+        items: globalHits.filter((hit) => hit.module === message.module && hit.chat_id === message.chat_id
+          && hit.kind === { media: 'media', docs: 'document', links: 'link' }[message.kind]).map(globalHitMessage),
+        next: null,
+      };
       return { items: deletionMessages.filter(({ media }) => media === 'photo'), next: null };
     case 'auth/sign_path':
       return { path: '/mock-media' };
@@ -435,8 +526,8 @@ const hass = {
     is_admin: !params.has('xplora_viewer'), name: 'Demo-Nutzer',
     id: params.has('xplora_viewer') ? 'ui_demo_member' : 'ui_demo_user',
   },
-  language: 'de',
-  locale: { language: 'de', time_format: '24' },
+  language: params.has('en') ? 'en' : 'de',
+  locale: { language: params.has('en') ? 'en' : 'de', time_format: '24' },
   themes: { darkMode },
   callWS,
   callService: async () => ({}),
@@ -504,6 +595,13 @@ window.uiMock = {
   },
   registrations,
   wsCommands,
+  globalSearchCommands,
+  groupCommands,
+  resolveSlowSearch() {
+    searchPending.get('Langsam')?.({
+      messages: [{ ...globalHits[0], snippet: { text: 'Verspäteter Treffer', matches: [] } }],
+    });
+  },
   get messengerSubscribed() { return subscriptions.has('chatassistant/messenger/subscribe'); },
   setGlobalReachability(enabled) {
     globalReachability = enabled;

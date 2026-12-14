@@ -132,6 +132,8 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false, tr
     'link-preview-error': '&messengers&link_previews=error',
     'link-preview-disabled': '&messengers&link_previews=disabled',
     'link-preview-queue': '&messengers&link_previews=queue',
+    'messenger-suche-info': '&messengers&search_info',
+    'messenger-suche-info-en': '&messengers&search_info&en',
     xplora: '&xplora', 'xplora-choice': '&xplora&xplora_multiple',
     'xplora-viewer': '&xplora&xplora_viewer',
     'xplora-shared': '&xplora&xplora_viewer&xplora_shared',
@@ -441,6 +443,17 @@ const scenarios = [
       { text: followUp, outgoing: false },
     ]);
     await shot('chat');
+  }],
+  ['messenger-suche-info', async (page, shot) => {
+    await page.click(inCard('#tabChat_discord'));
+    await page.locator(inMessenger('.global-input')).fill('Werkstatt');
+    await page.waitForSelector(inMessenger('.global-hit[data-hit="1"]'), { visible: true });
+    await shot('messenger-suche');
+    await page.click(inMessenger('.global-hit[data-hit="0"]'));
+    await page.waitForSelector(inMessenger('.msg[data-id="text-hit"].flash'), { visible: true });
+    await page.click(inMessenger('.info-toggle'));
+    await page.waitForSelector(inMessenger('.g-info [data-g="group-name"]'), { visible: true });
+    await shot('messenger-chat-info');
   }],
 ];
 
@@ -925,6 +938,187 @@ async function openMessengerChat(t, module, theme = 'light', viewport = viewport
   await page.locator(inCard(`#tabChat_${module}`)).click();
   await page.locator(inMessenger(`.chat[data-module="${module}"]`)).click();
   return page;
+}
+
+test('Globale Suche entprellt, verwirft alte Antworten und springt per Tastatur zum anderen Messenger', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'light', viewports.desktop, 'messenger-suche-info');
+  await page.click(inCard('#tabChat_discord'));
+  const input = inMessenger('.global-input');
+  const status = inMessenger('.global-status');
+  const commands = () => page.evaluate(() => window.uiMock.globalSearchCommands);
+  await page.focus(input);
+  assert.match(await page.$eval(status, (el) => el.textContent), /mindestens 2 Zeichen/);
+  await page.$eval(input, (el) => {
+    for (const value of ['La', 'Lang', 'Langsam']) {
+      el.value = value;
+      el.dispatchEvent(new Event('input'));
+    }
+  });
+  assert.equal((await commands()).length, 0);
+  assert.match(await page.$eval(status, (el) => el.textContent), /Suche läuft/);
+  await page.waitForFunction(() => window.uiMock.globalSearchCommands.length === 1);
+  assert.deepEqual(await commands(), [
+    { type: 'chatassistant/messenger/search_all', query: 'Langsam', kinds: ['text'] },
+  ]);
+  await page.locator(input).fill('Werkstatt');
+  await page.keyboard.press('Enter');
+  const first = inMessenger('.global-hit[data-hit="0"]');
+  const second = inMessenger('.global-hit[data-hit="1"]');
+  await page.waitForSelector(second, { visible: true });
+  await page.evaluate(() => window.uiMock.resolveSlowSearch());
+  assert.equal(await page.$eval(`${first} mark`, (el) => el.textContent), 'Werkstatt');
+  assert.match(await page.$eval(first, (el) => el.textContent), /<Treffpunkt>/);
+  assert.equal(await page.$(`${first} treffpunkt`), null);
+  assert.equal((await commands()).length, 2);
+
+  const tab = (kind) => inMessenger(`#globalSearchResults-${kind}`);
+  await page.focus(tab('text'));
+  for (const kind of ['media', 'link', 'document']) {
+    await page.keyboard.press('ArrowRight');
+    await page.waitForSelector(`${tab(kind)}[aria-selected="true"]`);
+    await page.waitForSelector(first, { visible: true });
+    assert.equal((await commands()).at(-1).kinds[0], kind);
+    assert.equal(await page.$eval(tab(kind), (el) => el.getRootNode().activeElement === el), true);
+  }
+  await page.keyboard.press('Home');
+  await page.waitForSelector(second, { visible: true });
+  await page.focus(input);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  assert.equal(await page.$eval(second, (el) => el.getRootNode().activeElement === el), true);
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await page.$eval(first, (el) => el.getRootNode().activeElement === el), true);
+  await page.keyboard.press('Enter');
+  const hit = inMessenger('.msg[data-id="text-hit"].flash');
+  await page.waitForSelector(hit, { visible: true });
+  assert.equal(await page.$eval(hit, (el) => el.getRootNode().activeElement === el), true);
+  await page.waitForSelector(inCard('#tabChat_telegram[aria-selected="true"]'));
+});
+
+test('Globale Suche zeigt leere Ergebnisse, lädt Folgeseiten und öffnet einen Archivtreffer', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await openMock(page, 'dark', viewports.mobile, 'messenger-suche-info-en');
+  await page.click(inCard('#tabChat_discord'));
+  const input = inMessenger('.global-input');
+  const status = () => page.$eval(inMessenger('.global-status'), (el) => el.textContent);
+  const find = async (value) => {
+    await page.locator(input).fill(value);
+    await page.keyboard.press('Enter');
+    await page.waitForSelector(inMessenger('.global-hits[aria-busy="false"]'));
+  };
+  assert.equal(await page.$eval(input, (el) => el.getAttribute('aria-label')), 'Search all messengers');
+  await find('Ohne Treffer');
+  assert.match(await status(), /Nothing found/);
+  await find('Fehler');
+  assert.match(await status(), /Global search failed/);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(inMessenger('.local-chats'), { visible: true });
+  assert.equal(await page.$eval(input, (el) => el.value), '');
+  await find('Leseliste');
+  await page.click(inMessenger('.global-more'));
+  await page.waitForSelector(inMessenger('.global-hit'), { visible: true });
+  assert.equal(await page.evaluate(() => window.uiMock.globalSearchCommands.at(-1).before), 'demo-next');
+  await find('Archivtreffer');
+  await page.click(inMessenger('.global-hit'));
+  await page.waitForSelector(inMessenger('.msg[data-id="archive-hit"].flash'), { visible: true });
+  assert.match(await page.$eval(inMessenger('.chat-head'), (el) => el.textContent), /Archivgruppe/);
+});
+
+test('Chat-Info verwendet Galerien und Stummschaltung und verwaltet eine Gruppe mit Bestätigung', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'dark', viewports.mobile, 'messenger-suche-info');
+  const info = inMessenger('.info-toggle');
+  const action = (name) => inMessenger(`.g-info [data-g="${name}"]`);
+  const tab = (kind) => inMessenger(`#chatInfoPanel-${kind}`);
+  const dialog = inMessenger('.ca-dialog');
+  const confirm = `${dialog} [data-act="ok"]`;
+  const cancel = `${dialog} [data-act="cancel"]`;
+  const commands = () => page.evaluate(() => window.uiMock.groupCommands);
+  await page.focus(info);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(action('group-name'), { visible: true });
+  assert.deepEqual(await page.$$eval(inMessenger('.gallery .g-tab:not([hidden])'), (tabs) =>
+    tabs.map((el) => el.dataset.kind)), ['info', 'media', 'docs', 'links', 'members']);
+  assert.ok(await page.$$eval(inMessenger('.gallery .g-tab:not([hidden]), .gallery .g-info button'),
+    (buttons) => buttons.every((el) => el.getBoundingClientRect().height >= 48)));
+  await page.focus(tab('info'));
+  await page.keyboard.press('ArrowRight');
+  await page.waitForSelector(inMessenger('.g-tile.video'), { visible: true });
+  await page.keyboard.press('ArrowRight');
+  await page.waitForSelector(inMessenger('.g-main[data-name="Werkstatt-Plan.pdf"]'), { visible: true });
+  await page.keyboard.press('ArrowRight');
+  await page.waitForSelector(inMessenger('.g-main[href="https://example.test/termine"]'), { visible: true });
+  await page.keyboard.press('ArrowRight');
+  await page.waitForSelector(action('member-add'), { visible: true });
+
+  await page.click(action('member-add'));
+  await page.locator(`${dialog} input`).fill('demo-new');
+  await page.click(confirm);
+  await page.waitForFunction((selector) => document.querySelector(selector).shadowRoot
+    .querySelector('chatassistant-messenger').shadowRoot.querySelector('.g-members').textContent.includes('demo-new'), {}, card);
+  await page.click(`${action('member-admin')}[data-member="demo-member"]`);
+  await page.click(confirm);
+  await page.waitForSelector(`${action('member-admin')}[data-member="demo-member"][aria-label$="entziehen"]`);
+  await page.click(`${action('member-admin')}[data-member="demo-member"]`);
+  await page.click(confirm);
+  await page.waitForSelector(`${action('member-admin')}[data-member="demo-member"][aria-label$="vergeben"]`);
+  await page.click(`${action('member-remove')}[data-member="demo-new"]`);
+  await page.click(confirm);
+  await page.waitForSelector(`${action('member-remove')}[data-member="demo-new"]`, { hidden: true });
+
+  await page.click(tab('info'));
+  await page.click(action('group-name'));
+  await page.locator(`${dialog} input`).fill('Werkstatt-Team');
+  await page.click(confirm);
+  await page.waitForSelector(`${info}[aria-label*="Werkstatt-Team"]`);
+  await page.click(action('group-description'));
+  await page.locator(`${dialog} textarea`).fill('');
+  await page.click(confirm);
+  await page.waitForSelector(inMessenger('.g-description'), { hidden: true });
+  await page.click(action('mute'));
+  await page.select(`${dialog} select`, '8h');
+  await page.click(confirm);
+  await page.waitForSelector(action('mute'), { visible: true });
+  assert.match(await page.$eval(action('mute'), (el) => el.textContent), /aufheben/);
+  await page.click(action('group-leave'));
+  assert.equal(await page.$eval(cancel, (el) => el.getRootNode().activeElement === el), true);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(dialog, { hidden: true });
+  assert.deepEqual((await commands()).map(({ type }) => type.split('/').at(-1)),
+    ['group_members', 'group_admin', 'group_admin', 'group_members', 'group_update', 'group_update', 'set']);
+  await page.click(action('group-leave'));
+  await page.click(confirm);
+  await page.waitForSelector(inMessenger('.gallery'), { hidden: true });
+  assert.equal((await commands()).at(-1).type, 'chatassistant/messenger/group_leave');
+  await page.waitForSelector(inMessenger('.chat[data-module="telegram"]'), { hidden: true });
+});
+
+for (const module of ['discord', 'text_only']) {
+  test(`Chat-Info blendet Verwaltungsaktionen ohne Berechtigung aus / ${module}`, async (t) => {
+    const page = await openMessengerChat(t, module, 'light', viewports.desktop, 'messenger-suche-info');
+    const toggle = inMessenger('.info-toggle');
+    await page.click(toggle);
+    await page.waitForSelector(inMessenger('.g-info .g-profile'), { visible: true });
+    await page.waitForFunction(() => window.uiMock.wsCommands.includes('chatassistant/messenger/chat_info'));
+    assert.equal(await page.$(inMessenger('.g-manage')), null);
+    const members = inMessenger('#chatInfoPanel-members');
+    if (module === 'discord') {
+      await page.waitForSelector(members, { hidden: true });
+      assert.match(await page.$eval(inMessenger('.g-pin'), (el) => el.textContent), /Angeheftet/);
+    } else {
+      await page.click(members);
+      assert.match(await page.$eval(inMessenger('.g-info'), (el) => el.textContent), /Keine Mitglieder/);
+      assert.equal(await page.$(inMessenger('.g-info button')), null);
+    }
+    await page.keyboard.press('Escape');
+    await page.waitForSelector(inMessenger('.gallery'), { hidden: true });
+    assert.equal(await page.$eval(toggle, (el) => el.getRootNode().activeElement === el), true);
+    assert.deepEqual(await page.evaluate(() => window.uiMock.groupCommands), []);
+  });
 }
 
 for (const [size, theme] of [['desktop', 'light'], ['mobile', 'dark']]) {
