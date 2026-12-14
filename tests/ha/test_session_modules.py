@@ -44,7 +44,7 @@ def test_session_manager_composition_and_global_reachability(
     )
 
     assert manager.join_conference("st_1") is not None
-    assert manager.is_conference_host("st_1", "main") is True
+    assert manager.is_conference_host("st_1", "hauskonferenz") is True
     manager.leave_conference("st_1")
     assert manager.current_transcript("st_1") is None
     assert isinstance(manager.get_ice_servers(local_only=True), list)
