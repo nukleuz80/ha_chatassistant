@@ -2037,6 +2037,15 @@ class MatrixModule(MessengerModule):
                         if int(users_levels.get(uid, default_level) or 0) >= 50
                         else {}
                     ),
+                    **(
+                        {"tag": "Admin"}
+                        if int(users_levels.get(uid, default_level) or 0) >= 100
+                        else (
+                            {"tag": "Moderator"}
+                            if int(users_levels.get(uid, default_level) or 0) >= 50
+                            else {}
+                        )
+                    ),
                 }
                 for uid, uname in room.members.items()
             ],

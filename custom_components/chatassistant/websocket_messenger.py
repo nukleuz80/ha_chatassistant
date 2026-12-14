@@ -5,9 +5,11 @@ import asyncio
 import base64
 import binascii
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
 import functools
 import logging
 import re
+import time
 from typing import Any
 
 import voluptuous as vol
@@ -39,10 +41,12 @@ from .messenger.base import (
     DisappearingUnsupportedError,
     GroupCreateUnsupportedError,
     GroupManagementUnsupportedError,
+    MemberTagUnsupportedError,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
     MessageForwardNotAllowed,
     MessengerError,
+    MessengerMessage,
     MessengerModule,
     OutgoingMedia,
     PollUnsupportedError,
@@ -51,6 +55,7 @@ from .messenger.base import (
     classify_message_kind,
     contact_card,
     deletion_id,
+    group_event_dict,
     media_kind_for_mime,
     messenger_action_error,
     resolve_ha_zone,
@@ -121,6 +126,14 @@ def _messenger_errors(
             )
             connection.send_error(
                 msg["id"], "messenger_error", await async_error_text(hass, err)
+            )
+        except MemberTagUnsupportedError as err:
+            ha_err = HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key=err.translation_key or "messenger_member_tag_unsupported",
+            )
+            connection.send_error(
+                msg["id"], "messenger_error", await async_error_text(hass, ha_err)
             )
         except DisappearingUnsupportedError:
             err = HomeAssistantError(
@@ -1620,6 +1633,55 @@ async def ws_group_admin(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "chatassistant/messenger/group_member_tag",
+        vol.Required("module"): vol.All(str, vol.Length(min=1, max=32)),
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=160)),
+        vol.Required("member_id"): vol.All(
+            str, vol.Strip, vol.Length(min=1, max=200)
+        ),
+        vol.Required("tag"): vol.All(str, vol.Strip, vol.Length(max=32)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_group_member_tag(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Set or clear a member tag/title in a group (F22)."""
+    hub = _hub(hass)
+    module = hub.get(msg["module"])
+    if "member_tags" not in module.capabilities:
+        raise MemberTagUnsupportedError(f"{module.name} does not support member tags")
+    res = await asyncio.wait_for(
+        module.async_set_member_tag(msg["chat_id"], msg["member_id"], msg["tag"]),
+        30,
+    )
+    tag_val = str(res.get("tag", msg["tag"]))
+    now_ms = int(time.time() * 1000)
+    ge = group_event_dict(
+        "member_tag_changed",
+        target=msg["member_id"],
+        value=tag_val,
+    )
+    sys_msg = MessengerMessage(
+        module=module.key,
+        chat_id=msg["chat_id"],
+        id=f"tag_{now_ms}_{msg['member_id']}",
+        text="",
+        ts=datetime.now(UTC).isoformat(),
+        out=True,
+        sort=now_ms,
+        cursor=int(now_ms / 1000),
+        anchor=int(now_ms / 1000),
+        group_event=ge,
+    ).to_dict()
+    hub.emit({"type": "message", "module": module.key, "message": sys_msg})
+    connection.send_result(msg["id"], res)
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "chatassistant/messenger/group_create",
         vol.Required("module"): str,
         vol.Required("name"): vol.All(str, vol.Strip, vol.Length(min=1, max=120)),
@@ -2219,6 +2281,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_group_update,
         ws_group_members,
         ws_group_admin,
+        ws_group_member_tag,
         ws_group_leave,
         ws_poll_create,
         ws_poll_vote,

@@ -856,6 +856,12 @@
     "messenger_group_create_unsupported": {
       "message": "Creating groups is not supported for this messenger."
     },
+    "messenger_member_tag_unsupported": {
+      "message": "Member tags are not supported for this chat or messenger."
+    },
+    "messenger_member_tag_admin_only": {
+      "message": "Telegram custom titles can only be set for existing admins."
+    },
     "messenger_disappearing_unsupported": {
       "message": "Disappearing messages are not supported for this chat or messenger."
     },

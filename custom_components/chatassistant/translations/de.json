@@ -856,6 +856,12 @@
     "messenger_group_create_unsupported": {
       "message": "Gruppen können für diesen Messenger nicht erstellt werden."
     },
+    "messenger_member_tag_unsupported": {
+      "message": "Mitglieds-Tags werden für diesen Chat oder Messenger nicht unterstützt."
+    },
+    "messenger_member_tag_admin_only": {
+      "message": "Telegram-Titel können nur für bestehende Admins gesetzt werden."
+    },
     "messenger_disappearing_unsupported": {
       "message": "Selbstlöschende Nachrichten werden für diesen Chat oder Messenger nicht unterstützt."
     },

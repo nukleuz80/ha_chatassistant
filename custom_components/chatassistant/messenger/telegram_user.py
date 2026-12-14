@@ -26,6 +26,7 @@ from .base import (
     TGS_MIME,
     ContactCard,
     GroupManagementUnsupportedError,
+    MemberTagUnsupportedError,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
     MessageForwardNotAllowed,
@@ -298,8 +299,8 @@ class TelegramUserModule(MessengerModule):
     name = "Telegram"
     capabilities = frozenset(
         {"contact_send", "delete_for_all", "edit", "forward", "group_create",
-         "location", "media_send", "mentions", "presence", "reactions",
-         "read_receipts", "sticker_send", "typing", "voice_send"}
+         "location", "media_send", "member_tags", "mentions", "presence",
+         "reactions", "read_receipts", "sticker_send", "typing", "voice_send"}
     )
 
     def __init__(
@@ -1080,6 +1081,9 @@ class TelegramUserModule(MessengerModule):
                         user, "is_admin", False
                     ):
                         member["admin"] = True
+                    rank = str(getattr(participant, "rank", "") or "").strip()[:32]
+                    if rank:
+                        member["tag"] = rank
                     members.append(member)
                 info["members"] = members
         return info
@@ -1159,6 +1163,49 @@ class TelegramUserModule(MessengerModule):
         )
         await client.edit_admin(entity, user, is_admin=admin)
         return {"member_id": member_id, "admin": admin}
+
+    async def async_set_member_tag(
+        self, chat_id: str, member_id: str, tag: str
+    ) -> dict[str, Any]:
+        """Set or clear a Telegram admin custom title (rank) without promoting non-admins."""
+        from telethon.errors import RPCError
+        from telethon.tl import functions, types
+
+        client = self._require_client()
+        entity = await self._entity(chat_id)
+        if _chat_kind(entity) in ("user", "bot") or not isinstance(entity, types.Channel):
+            raise MemberTagUnsupportedError("Telegram supergroup or channel required")
+        user = await client.get_input_entity(
+            int(member_id) if member_id.lstrip("-").isdigit() else member_id
+        )
+        try:
+            perms = await client.get_permissions(entity, user)
+        except (RPCError, TimeoutError, ValueError) as err:
+            raise MemberTagUnsupportedError(
+                f"Cannot inspect member permissions: {err}"
+            ) from err
+        participant = getattr(perms, "participant", None)
+        admin_rights = getattr(participant, "admin_rights", None)
+        if not getattr(perms, "is_admin", False) or admin_rights is None:
+            raise MemberTagUnsupportedError(
+                "Telegram custom titles are only available for admins",
+                translation_key="messenger_member_tag_admin_only",
+            )
+        clean_tag = tag.strip()[:32]
+        try:
+            await client(
+                functions.channels.EditAdminRequest(
+                    channel=entity,
+                    user_id=user,
+                    admin_rights=admin_rights,
+                    rank=clean_tag,
+                )
+            )
+        except (RPCError, TimeoutError, ValueError) as err:
+            raise MemberTagUnsupportedError(
+                f"Cannot set member tag in this Telegram chat: {err}"
+            ) from err
+        return {"chat_id": chat_id, "member_id": member_id, "tag": clean_tag}
 
     async def async_group_leave(self, chat_id: str) -> None:
         """Leave a Telegram group or channel."""
