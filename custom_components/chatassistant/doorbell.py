@@ -235,10 +235,71 @@ class DoorbellAdapter:
             )
 
 
+EUFY_RELOAD_COOLDOWN_S = 600.0
+
+
+def _find_eufy_stream_status_entity(
+    hass: HomeAssistant, camera_entity: str
+) -> str | None:
+    """Find the eufy_security stream_status sensor on the same device as the camera."""
+    ent_reg = er.async_get(hass)
+    cam_entry = ent_reg.async_get(camera_entity)
+    if cam_entry is None or not cam_entry.device_id:
+        return None
+    for entry in er.async_entries_for_device(
+        ent_reg, cam_entry.device_id, include_disabled_entities=False
+    ):
+        if entry.platform != "eufy_security":
+            continue
+        uid = (entry.unique_id or "").lower()
+        tkey = (entry.translation_key or "").lower()
+        eid = entry.entity_id.lower()
+        if (
+            uid.endswith("stream_status")
+            or tkey.endswith("stream_status")
+            or eid.endswith("_stream_status")
+        ):
+            return entry.entity_id
+    return None
+
+
+def _is_eufy_streaming(hass: HomeAssistant, status_entity: str | None) -> bool:
+    """Return True if the Eufy stream_status entity currently reports STREAMING."""
+    if not status_entity:
+        return False
+    state = hass.states.get(status_entity)
+    if state is None:
+        return False
+    val = str(state.state or "").strip().lower()
+    return val == "streaming" or val.endswith(".streaming")
+
+
+def _eufy_config_entry_id(hass: HomeAssistant, camera_entity: str) -> str | None:
+    """Resolve the eufy_security config_entry_id for the camera."""
+    cam_entry = er.async_get(hass).async_get(camera_entity)
+    if cam_entry is not None and cam_entry.config_entry_id:
+        return cam_entry.config_entry_id
+    entries = hass.config_entries.async_entries("eufy_security")
+    return entries[0].entry_id if entries else None
+
+
+def _is_already_running_error(err: Exception) -> bool:
+    low = str(err).lower()
+    return "already_running" in low or "already running" in low
+
+
+def _is_broken_connection_error(err: Exception) -> bool:
+    return "connection to add-on was broken" in str(err).lower()
+
+
 class EufyDoorbellAdapter(DoorbellAdapter):
     """Wake Eufy P2P streams; nothing Eufy-specific reaches the card."""
 
     adapter_id = ADAPTER_EUFY
+
+    def __init__(self) -> None:
+        """Track per-profile reload timestamps to prevent reload loops."""
+        self._last_reload_at: dict[str, float] = {}
 
     def score(
         self,
@@ -265,14 +326,63 @@ class EufyDoorbellAdapter(DoorbellAdapter):
         camera = hass.states.get(profile.camera_entity)
         if camera is not None and camera.state == "streaming":
             return
-        await hass.services.async_call(
-            service[0],
-            service[1],
-            {},
-            target={"entity_id": profile.camera_entity},
-            blocking=True,
-            context=context,
-        )
+        status_entity = _find_eufy_stream_status_entity(hass, profile.camera_entity)
+        if _is_eufy_streaming(hass, status_entity):
+            return
+
+        async def _call_start() -> None:
+            await hass.services.async_call(
+                service[0],
+                service[1],
+                {},
+                target={"entity_id": profile.camera_entity},
+                blocking=True,
+                context=context,
+            )
+
+        restarted = False
+        reloaded = False
+        while True:
+            try:
+                await _call_start()
+                return
+            except Exception as err:
+                if (
+                    not restarted
+                    and _is_already_running_error(err)
+                    and not _is_eufy_streaming(hass, status_entity)
+                    and hass.services.has_service("eufy_security", "stop_p2p_livestream")
+                ):
+                    restarted = True
+                    await hass.services.async_call(
+                        "eufy_security",
+                        "stop_p2p_livestream",
+                        {},
+                        target={"entity_id": profile.camera_entity},
+                        blocking=True,
+                        context=context,
+                    )
+                    continue
+                if not reloaded and _is_broken_connection_error(err):
+                    now = time.monotonic()
+                    last = self._last_reload_at.get(profile.id, float("-inf"))
+                    if now - last < EUFY_RELOAD_COOLDOWN_S:
+                        _LOGGER.warning(
+                            "Doorbell %s: eufy_security reload skipped (cooldown active)",
+                            profile.name,
+                        )
+                        raise
+                    entry_id = _eufy_config_entry_id(hass, profile.camera_entity)
+                    if entry_id:
+                        reloaded = True
+                        self._last_reload_at[profile.id] = now
+                        _LOGGER.warning(
+                            "Doorbell %s: connection to eufy_security add-on broken, reloading integration",
+                            profile.name,
+                        )
+                        await hass.config_entries.async_reload(entry_id)
+                        continue
+                raise
 
 
 ADAPTER_REGISTRY = {

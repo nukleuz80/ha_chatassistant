@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.75.4] - 2026-12-14
+
+### 🔔 Eufy doorbell shows a picture reliably again
+- If the Eufy doorbell stream is already running (e.g. for Frigate), ChatAssistant reuses it instead of starting a second one.
+- A hung stream that delivers no picture is stopped and restarted once.
+- If the link to the Eufy app breaks, ChatAssistant reloads the Eufy integration once and tries again, at most every 10 minutes.
+
+---
+
 ## [2.75.3] - 2026-12-14
 
 ### 📞 Dialling from every card
