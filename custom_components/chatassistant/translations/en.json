@@ -856,6 +856,18 @@
     "messenger_group_create_unsupported": {
       "message": "Creating groups is not supported for this messenger."
     },
+    "messenger_disappearing_unsupported": {
+      "message": "Disappearing messages are not supported for this chat or messenger."
+    },
+    "messenger_disappearing_invalid": {
+      "message": "Choose one of the supported disappearing message timers (off, 24h, 7d, 90d)."
+    },
+    "messenger_view_once_unsupported": {
+      "message": "View-once media is not supported for this messenger."
+    },
+    "messenger_view_once_media_only": {
+      "message": "View-once is only supported for photos, videos, and audio/voice messages."
+    },
     "messenger_group_empty_update": {
       "message": "Provide at least a name, description, or image to update the group."
     },
