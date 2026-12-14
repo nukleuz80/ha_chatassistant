@@ -19,7 +19,6 @@ from custom_components.chatassistant.messenger.base import (
     PollUnsupportedError,
 )
 from custom_components.chatassistant.messenger.matrix import (
-    AVATAR_PREFIX,
     EDIT_HISTORY_LIMIT,
     ENCRYPTED_TEXT,
     EVENT_CACHE,
@@ -694,7 +693,7 @@ def test_matrix_group_events_sync_state_receipts_and_evictions() -> None:
         ],
     )
     # Poll with non-dict answer + cached vote triggering _recompute_poll during _message
-    mod._poll_votes[(room_id, "$poll1")] = {"@bob:example.org": ["0"]}
+    mod._poll_votes[(room_id, "$poll1")] = {"@bob:example.org": (1500, ["0"])}
     poll_msg = mod._message(
         {
             "type": "m.poll.start",
@@ -896,7 +895,7 @@ async def test_matrix_actions_media_groups_search_polls_and_errors() -> None:
     mod._hub.is_deleted.return_value = False
 
     room.avatar = "mxc://example.org/av"
-    av_id = f"{AVATAR_PREFIX}{mod._avatar_id(room.avatar)}"
+    av_id = mod._avatar_id(room.avatar)
     mod._client.request = AsyncMock(return_value=(b"txt", "text/plain"))
     with pytest.raises(MessengerError, match="Unsupported avatar"):
         await mod.async_get_media(room_id, av_id)

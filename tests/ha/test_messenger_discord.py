@@ -601,9 +601,9 @@ async def test_discord_actions_media_search_polls_and_errors() -> None:
     with pytest.raises(DiscordApiError):
         await mod.async_send_text(cid, "hi")
 
-    # async_list_reactions: missing emoji + 100-item cursor break
+    # async_poll_reactions: missing emoji + 100-item cursor break
     mod._client.request = AsyncMock(return_value={"id": mid, "reactions": [{"emoji": {"name": "👍"}, "count": 1}]})
-    empty_state = await mod.async_list_reactions(cid, mid, None)
+    empty_state = await mod.async_poll_reactions(cid, mid, None)
     assert empty_state.counts == {"👍": 1}
 
     hundred = [{"id": str(500000000000000000 + i), "username": f"u{i}"} for i in range(99)] + [{"id": "bad", "username": "x"}]
@@ -614,7 +614,7 @@ async def test_discord_actions_media_search_polls_and_errors() -> None:
             [],
         ]
     )
-    state = await mod.async_list_reactions(cid, mid, "👍")
+    state = await mod.async_poll_reactions(cid, mid, "👍")
     assert len(state.names["👍"]) == 100
 
     # Participants, chat_info, mark_read, open_chat, create_poll, search
