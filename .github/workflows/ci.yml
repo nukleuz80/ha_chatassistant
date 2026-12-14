@@ -96,13 +96,61 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install \
             pytest-homeassistant-custom-component \
+            pytest-cov \
             home-assistant-frontend \
             hassil==3.5.0 \
             home-assistant-intents==2026.1.28 \
             telethon==1.46.0 \
             segno==1.6.6 \
             "fritzconnection>=1.13.0"
-      - name: Run HA pytest suite
+      - name: Run HA pytest suite with coverage
+        working-directory: tests/ha
         run: |
-          cd tests/ha
-          python -m pytest . -q -p no:cacheprovider --rootdir=.
+          python -m pytest . -q -p no:cacheprovider --rootdir=. \
+            --cov=../../custom_components/chatassistant --cov-branch \
+            --cov-report=json:coverage.json
+      - name: Write coverage summary
+        id: coverage-summary
+        if: ${{ !cancelled() && (success() || hashFiles('tests/ha/coverage.json') != '') }}
+        working-directory: tests/ha
+        run: |
+          python - <<'PY' > coverage.md
+          from __future__ import annotations
+
+          import json
+          from pathlib import Path
+
+
+          def format_coverage(covered: int, total: int) -> str:
+              if total == 0:
+                  return "–"
+              return f"{covered / total:.1%} ({covered}/{total})"
+
+
+          report = json.loads(Path("coverage.json").read_text(encoding="utf-8"))
+          source = Path("../../custom_components/chatassistant").resolve()
+          summaries = {
+              f"`{Path(filename).resolve().relative_to(source)}`": entry["summary"]
+              for filename, entry in sorted(report["files"].items())
+          }
+          summaries["**Gesamt**"] = report["totals"]
+
+          print("## Testabdeckung von ChatAssistant")
+          print()
+          print("| Python-Modul | Zeilen | Zweige |")
+          print("| --- | ---: | ---: |")
+          for module, counts in summaries.items():
+              lines = format_coverage(counts["covered_lines"], counts["num_statements"])
+              branches = format_coverage(counts["covered_branches"], counts["num_branches"])
+              print(f"| {module} | {lines} | {branches} |")
+          PY
+          cat coverage.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload coverage reports
+        if: ${{ !cancelled() && steps.coverage-summary.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ha-coverage
+          path: |
+            tests/ha/coverage.md
+            tests/ha/coverage.json
+          if-no-files-found: error
