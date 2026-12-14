@@ -16,6 +16,7 @@ from aiohttp import ClientError, ClientWSTimeout, WSMsgType, web
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.components.http.ban import process_wrong_login
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
@@ -278,7 +279,13 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
         self, request: web.Request, module: str, chat_id: str
     ) -> web.Response:
         """Read the multipart upload and hand it to the messenger module."""
-        from .messenger.base import MessengerError, OutgoingMedia, media_kind_for_mime
+        from .error_text import async_error_text
+        from .messenger.base import (
+            MessengerError,
+            OutgoingMedia,
+            media_kind_for_mime,
+            messenger_action_error,
+        )
 
         user = request.get("hass_user")
         if user is None or not user.is_admin:
@@ -302,7 +309,7 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
                     data = await part.read(decode=False)
                     if len(data) > MESSENGER_UPLOAD_MAX_BYTES:
                         return self.json_message("File too large", status_code=413)
-                elif part.name in ("caption", "reply_to", "voice"):
+                elif part.name in ("caption", "reply_to", "voice", "view_once"):
                     fields[part.name] = (await part.text())[:_MAX_CAPTION]
         except ValueError:
             return self.json_message("Invalid upload", status_code=400)
@@ -311,6 +318,7 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
         if not _UPLOAD_MIME_RE.match(mime):
             mime = "application/octet-stream"
         kind = "voice" if fields.get("voice") == "1" else media_kind_for_mime(mime)
+        view_once = fields.get("view_once", "").strip().lower() in ("1", "true", "yes")
         reply_to = fields.get("reply_to") or None
         if reply_to is not None and not _MEDIA_ID_RE.match(reply_to):
             return self.json_message("Invalid reply", status_code=400)
@@ -320,14 +328,41 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
         hub = runtime_data.messenger_hub
         try:
             target = hub.get(module)
+            if view_once:
+                if "view_once" not in target.capabilities:
+                    return self.json_message(
+                        await async_error_text(
+                            self.hass,
+                            messenger_action_error("messenger_view_once_unsupported"),
+                        ),
+                        status_code=400,
+                    )
+                if kind not in ("photo", "video", "voice", "audio"):
+                    return self.json_message(
+                        await async_error_text(
+                            self.hass,
+                            messenger_action_error("messenger_view_once_media_only"),
+                        ),
+                        status_code=400,
+                    )
             sent = await asyncio.wait_for(
                 target.async_send_media(
                     chat_id,
-                    OutgoingMedia(data=data, filename=filename, mime=mime, kind=kind),
+                    OutgoingMedia(
+                        data=data,
+                        filename=filename,
+                        mime=mime,
+                        kind=kind,
+                        view_once=view_once,
+                    ),
                     fields.get("caption", "").strip(),
                     reply_to,
                 ),
                 180,
+            )
+        except HomeAssistantError as err:
+            return self.json_message(
+                await async_error_text(self.hass, err), status_code=400
             )
         except MessengerError as err:
             return self.json_message(redact_sensitive_text(str(err)), status_code=400)

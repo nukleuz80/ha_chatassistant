@@ -856,6 +856,18 @@
     "messenger_group_create_unsupported": {
       "message": "Gruppen können für diesen Messenger nicht erstellt werden."
     },
+    "messenger_disappearing_unsupported": {
+      "message": "Selbstlöschende Nachrichten werden für diesen Chat oder Messenger nicht unterstützt."
+    },
+    "messenger_disappearing_invalid": {
+      "message": "Bitte eine unterstützte Ablaufzeit wählen (Aus, 24 Std., 7 Tage, 90 Tage)."
+    },
+    "messenger_view_once_unsupported": {
+      "message": "Einmal-Ansicht für Medien wird für diesen Messenger nicht unterstützt."
+    },
+    "messenger_view_once_media_only": {
+      "message": "Einmal-Ansicht ist nur für Fotos, Videos sowie Audio-/Sprachnachrichten verfügbar."
+    },
     "messenger_group_empty_update": {
       "message": "Bitte mindestens Namen, Beschreibung oder Bild zum Aktualisieren angeben."
     },

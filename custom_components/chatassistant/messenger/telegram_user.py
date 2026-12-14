@@ -39,6 +39,7 @@ from .base import (
     contact_card,
     contact_from_vcards,
     contact_vcard,
+    ephemeral_dict,
     group_event_dict,
     location_dict,
     mention_entry,
@@ -546,6 +547,17 @@ class TelegramUserModule(MessengerModule):
                     text = title_val
             elif aname in ("MessageActionChatEditAdmin", "MessageActionChannelEditAdmin"):
                 group_event = group_event_dict("admin_changed", actor=actor)
+        ttl_seconds = getattr(media_obj, "ttl_seconds", None)
+        ttl_period = getattr(msg, "ttl_period", None)
+        msg_ts = int(msg.date.timestamp()) if isinstance(getattr(msg, "date", None), datetime) else 0
+        view_once: bool | None = None
+        ephemeral: dict[str, int] | None = None
+        if isinstance(ttl_seconds, int) and ttl_seconds > 0:
+            view_once = True
+            if ttl_seconds < 0x7FFFFFFF:
+                ephemeral = ephemeral_dict(ttl_seconds, ts=msg_ts)
+        elif isinstance(ttl_period, int) and ttl_period > 0:
+            ephemeral = ephemeral_dict(ttl_period, ts=msg_ts)
         return MessengerMessage(
             module=KEY,
             chat_id=chat_id,
@@ -583,6 +595,8 @@ class TelegramUserModule(MessengerModule):
                 animated=bool(getattr(msg, "gif", None)),
             ),
             group_event=group_event,
+            ephemeral=ephemeral,
+            view_once=view_once,
         )
 
     def _deleteability(
@@ -1033,6 +1047,9 @@ class TelegramUserModule(MessengerModule):
         about = getattr(entity, "about", None)
         if isinstance(about, str) and about.strip():
             info["description"] = about.strip()
+        ttl_period = getattr(entity, "ttl_period", None)
+        if isinstance(ttl_period, int) and ttl_period >= 0:
+            info["chat_timer"] = ttl_period
         if kind == "direct":
             info["members"] = [{"id": str(getattr(entity, "id", chat_id)), "name": name}]
             info["is_admin"] = False
@@ -1497,6 +1514,8 @@ class TelegramUserModule(MessengerModule):
         reply_to: str | None = None,
     ) -> dict[str, Any]:
         """Send a photo, video, voice message or file as the user."""
+        if media.view_once:
+            raise messenger_action_error("messenger_view_once_unsupported")
         client = self._require_client()
         entity = await self._entity(chat_id)
         if media.kind == "voice":

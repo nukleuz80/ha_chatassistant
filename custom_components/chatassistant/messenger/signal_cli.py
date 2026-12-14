@@ -50,10 +50,12 @@ from .base import (
     animation_kind,
     contact_card,
     deleted_message,
+    ephemeral_dict,
     location_dict,
     map_url_coords,
     mention_entry,
     message_window_open,
+    messenger_action_error,
     reaction_emoji,
     single_message_media,
     text_matches,
@@ -558,6 +560,7 @@ class SignalModule(MessengerModule):
         quote_info: dict[str, Any] | None = None,
         contact: ContactCard | None = None,
         sticker: bool = False,
+        view_once: bool = False,
     ) -> dict[str, Any] | None:
         chat = self._chat(chat_id, kind)
         msg_id = _message_id(chat_id, ts, author, out=out)
@@ -603,9 +606,14 @@ class SignalModule(MessengerModule):
             and (quote := self._quote_snapshot(quote_info))
         ):
             message["edit_quote"] = quote
+        if view_once:
+            message["view_once"] = True
         if expires_in > 0:
             # Disappearing messages are removed here as well
-            message["expires"] = time.time() + expires_in
+            exp_at = time.time() + expires_in
+            message["expires"] = exp_at
+            if eph := ephemeral_dict(expires_in, expires_at=int(exp_at)):
+                message["ephemeral"] = eph
         if self._hub.is_deleted(KEY, chat_id, msg_id):
             self._forget_attachments(message)
             message = deleted_message(message)
@@ -1003,6 +1011,7 @@ class SignalModule(MessengerModule):
             quote_info=data_message.get("quote"),
             contact=contact,
             sticker=sticker,
+            view_once=bool(data_message.get("viewOnce")),
         )
         if message:
             self._emit_message(chat_id, message)
@@ -1050,6 +1059,7 @@ class SignalModule(MessengerModule):
                     quote_info=sent.get("quote"),
                     contact=contact,
                     sticker=sticker,
+                    view_once=bool(sent.get("viewOnce")),
                 )
                 if message:
                     self._emit_message(chat_id, message)
@@ -1504,6 +1514,8 @@ class SignalModule(MessengerModule):
         reply_to: str | None = None,
     ) -> dict[str, Any]:
         """Send a photo, video, voice message or file."""
+        if media.view_once:
+            raise messenger_action_error("messenger_view_once_unsupported")
         self._require_connected()
         if media.kind == "voice":
             converted = await async_convert_voice(self.hass, media, "aac")

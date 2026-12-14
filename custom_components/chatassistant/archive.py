@@ -215,6 +215,7 @@ class MessageArchive:
                 contact_json TEXT,
                 animation_kind TEXT,
                 group_event_json TEXT,
+                expires_at INTEGER,
                 UNIQUE(module, chat_id, msg_id)
             )
             """
@@ -234,6 +235,8 @@ class MessageArchive:
             conn.execute("ALTER TABLE messages ADD COLUMN animation_kind TEXT")
         if "group_event_json" not in columns:
             conn.execute("ALTER TABLE messages ADD COLUMN group_event_json TEXT")
+        if "expires_at" not in columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN expires_at INTEGER")
         conn.execute(
             """CREATE TABLE IF NOT EXISTS message_deletions (
                 module TEXT NOT NULL, chat_id TEXT NOT NULL, msg_id TEXT NOT NULL,
@@ -299,7 +302,45 @@ class MessageArchive:
                         item["group_event"] = ge
                 except ValueError:
                     _LOGGER.debug("Invalid archived group_event metadata")
+            raw_exp = row["expires_at"] if "expires_at" in row.keys() else None  # noqa: SIM118
+            if isinstance(raw_exp, int) and raw_exp > 0:
+                eph: dict[str, int] = {"expires_at": raw_exp}
+                if raw_exp > ts:
+                    eph["seconds"] = raw_exp - ts
+                item["ephemeral"] = eph
         return item
+
+    @staticmethod
+    def _purge_expired(conn: sqlite3.Connection, now: int | None = None) -> int:
+        cutoff = int(time.time()) if now is None else int(now)
+        cur = conn.execute(
+            "DELETE FROM messages WHERE expires_at IS NOT NULL AND expires_at <= ?",
+            (cutoff,),
+        )
+        return cur.rowcount
+
+    @staticmethod
+    def _extract_expires_at(message: dict[str, Any], ts: int) -> int | None:
+        eph = message.get("ephemeral")
+        raw_exp: Any = None
+        if isinstance(eph, dict):
+            raw_exp = eph.get("expires_at")
+            if raw_exp is None and eph.get("seconds") is not None and ts > 0:
+                try:
+                    sec = int(eph["seconds"])
+                except (TypeError, ValueError):
+                    sec = 0
+                if sec > 0:
+                    raw_exp = ts + sec
+        if raw_exp is None:
+            raw_exp = message.get("expires_at")
+        if raw_exp is None:
+            return None
+        try:
+            exp = int(raw_exp)
+        except (TypeError, ValueError):
+            return None
+        return exp if exp > 0 else None
 
     def _record_sync(self, messages: list[dict[str, Any]], chat_name: str = "") -> int:
         if not messages:
@@ -314,17 +355,27 @@ class MessageArchive:
         from .messenger.base import deleted_message
 
         inserted = 0
+        now = int(time.time())
         for m in messages:
+            if m.get("view_once"):
+                continue
             mod = str(m.get("module") or "").strip()
             cid = str(m.get("chat_id") or "").strip()
             mid = str(m.get("id") or "").strip()
             if not mod or not cid or not mid:
                 continue
             key = mod, cid, mid
+            ts = int(message_timestamp(m.get("ts")))
+            expires_at = self._extract_expires_at(m, ts)
+            if expires_at is not None and expires_at <= now:
+                conn.execute(
+                    "DELETE FROM messages WHERE module = ? AND chat_id = ? AND msg_id = ?",
+                    key,
+                )
+                continue
             deleted = bool(m.get("deleted")) or self._was_deleted(conn, key)
             if deleted:
                 m = deleted_message(m)
-            ts = int(message_timestamp(m.get("ts")))
             text = str(m.get("text") or "")
             edited_at = m.get("edited_at")
             updated_at = m.get("edit_updated_at") or edited_at
@@ -360,8 +411,8 @@ class MessageArchive:
                 INSERT OR IGNORE INTO messages
                 (module, chat_id, chat_name, msg_id, ts, out, sender, text,
                  media, file_name, sort_key, edited_at, edit_updated_at, deleted,
-                 poll_json, contact_json, animation_kind, group_event_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 poll_json, contact_json, animation_kind, group_event_json, expires_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     mod,
@@ -382,6 +433,7 @@ class MessageArchive:
                     contact_json,
                     animation,
                     group_event_json,
+                    expires_at,
                 ),
             )
             inserted += cur.rowcount
@@ -658,6 +710,7 @@ class MessageArchive:
             before_ts = int(before)
 
         with self._lock, self._connect() as conn:
+            self._purge_expired(conn)
             deletion_filter = "AND deleted = 1" if deleted_only else ""
             if before_ts is not None and before_pk is not None:
                 rows = conn.execute(
@@ -745,6 +798,7 @@ class MessageArchive:
         params.append(limit)
         sql = f"SELECT * FROM messages WHERE {' AND '.join(clauses)} ORDER BY ts DESC, pk DESC LIMIT ?"
         with self._lock, self._connect() as conn:
+            self._purge_expired(conn)
             rows = conn.execute(sql, params).fetchall()
         return [self._row_to_msg(r) for r in rows]
 
@@ -911,6 +965,7 @@ class MessageArchive:
                 "db_bytes": 0,
             }
         with self._lock, self._connect() as conn:
+            self._purge_expired(conn)
             row = conn.execute(
                 "SELECT COUNT(*) AS msgs, COUNT(DISTINCT module || ':' || chat_id) AS chats FROM messages"
             ).fetchone()
@@ -933,6 +988,7 @@ class MessageArchive:
 
         counts = {"media": 0, "documents": 0, "links": 0}
         with self._lock, self._connect() as conn:
+            self._purge_expired(conn)
             rows = conn.execute(
                 """
                 SELECT media, file_name, text
@@ -963,13 +1019,16 @@ class MessageArchive:
         )
 
     def _prune_sync(self, days: int | None = None) -> int:
-        ttl = self.retention_days if days is None else days
-        if ttl <= 0 or not self._path.exists():
+        if not self._path.exists():
             return 0
-        cutoff = int(time.time() - ttl * 86400)
+        ttl = self.retention_days if days is None else days
         with self._lock, self._connect() as conn:
-            cur = conn.execute("DELETE FROM messages WHERE ts < ?", (cutoff,))
-            return cur.rowcount
+            removed = self._purge_expired(conn)
+            if ttl > 0:
+                cutoff = int(time.time() - ttl * 86400)
+                cur = conn.execute("DELETE FROM messages WHERE ts < ?", (cutoff,))
+                removed += cur.rowcount
+            return removed
 
     async def async_prune(self) -> int:
         """Delete messages older than retention_days (when > 0)."""

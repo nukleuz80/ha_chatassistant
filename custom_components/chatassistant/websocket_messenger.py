@@ -29,12 +29,14 @@ from .error_text import async_error_text
 from .link_preview import LinkPreviewError, async_get_link_preview
 from .messenger import MessengerHub
 from .messenger.base import (
+    DISAPPEARING_TIMER_SECONDS,
     MEDIA_KINDS,
     REACTION_EMOJIS,
     SEARCH_ALL_KINDS,
     STATUS_CONNECTED,
     TGS_MIME,
     ChatInfoUnsupportedError,
+    DisappearingUnsupportedError,
     GroupCreateUnsupportedError,
     GroupManagementUnsupportedError,
     MessageDeleteNotAllowed,
@@ -116,6 +118,14 @@ def _messenger_errors(
             err = HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="messenger_group_create_unsupported",
+            )
+            connection.send_error(
+                msg["id"], "messenger_error", await async_error_text(hass, err)
+            )
+        except DisappearingUnsupportedError:
+            err = HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="messenger_disappearing_unsupported",
             )
             connection.send_error(
                 msg["id"], "messenger_error", await async_error_text(hass, err)
@@ -1651,6 +1661,78 @@ async def ws_group_create(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "chatassistant/messenger/chat_timer_set",
+        vol.Required("module"): vol.All(str, vol.Length(min=1, max=32)),
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=160)),
+        vol.Required("seconds"): vol.All(
+            vol.Coerce(int), vol.In(DISAPPEARING_TIMER_SECONDS)
+        ),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_chat_timer_set(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Set or disable disappearing messages timer for a chat (F20)."""
+    hub = _hub(hass)
+    module = hub.get(msg["module"])
+    if "disappearing" not in module.capabilities:
+        raise DisappearingUnsupportedError(
+            f"{module.name} does not support disappearing messages"
+        )
+    res = await asyncio.wait_for(
+        module.async_set_chat_timer(msg["chat_id"], msg["seconds"]),
+        15,
+    )
+    hub.emit(
+        {
+            "type": "group_changed",
+            "module": module.key,
+            "chat_id": msg["chat_id"],
+            "chat_timer": res.get("seconds", msg["seconds"]),
+        }
+    )
+    connection.send_result(msg["id"], res)
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/messenger/chat_timer_get",
+        vol.Required("module"): vol.All(str, vol.Length(min=1, max=32)),
+        vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=160)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_chat_timer_get(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Read the current disappearing messages timer for a chat (F20)."""
+    module = _hub(hass).get(msg["module"])
+    chat_timer: int | None = None
+    try:
+        info = await asyncio.wait_for(module.async_chat_info(msg["chat_id"]), 15)
+        raw_timer = info.get("chat_timer")
+        if isinstance(raw_timer, int) and raw_timer >= 0:
+            chat_timer = raw_timer
+    except ChatInfoUnsupportedError:
+        chat_timer = None
+    connection.send_result(
+        msg["id"],
+        {
+            "chat_id": msg["chat_id"],
+            "seconds": chat_timer,
+            "supported": "disappearing" in module.capabilities,
+            "allowed_seconds": list(DISAPPEARING_TIMER_SECONDS),
+        },
+    )
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "chatassistant/messenger/group_leave",
         vol.Required("module"): str,
         vol.Required("chat_id"): str,
@@ -2131,6 +2213,8 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_search,
         ws_search_all,
         ws_chat_info,
+        ws_chat_timer_get,
+        ws_chat_timer_set,
         ws_group_create,
         ws_group_update,
         ws_group_members,
