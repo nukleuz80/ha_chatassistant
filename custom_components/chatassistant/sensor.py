@@ -32,6 +32,8 @@ from .messenger import MessengerHub
 from .runtime_data import ChatAssistantConfigEntry
 from .session_manager import SessionManager
 
+PARALLEL_UPDATES = 0
+
 STATS_KEYS = (
     "talk_time_today",
     "talk_time_month",
