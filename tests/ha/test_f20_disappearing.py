@@ -38,10 +38,14 @@ def _attach_hub(hass: HomeAssistant, hub: MessengerHub) -> MockConfigEntry:
     entry.add_to_hass(hass)
     entry.mock_state(hass, ConfigEntryState.LOADED)
     manager = MagicMock()
-    manager.hass = hass
+    manager.async_unload = AsyncMock()
+    manager.user_mutes = MagicMock(is_muted=MagicMock(return_value=False))
     entry.runtime_data = ChatAssistantRuntimeData(
-        manager=manager,
+        session_manager=manager,
+        stt_bridge=MagicMock(),
         messenger_hub=hub,
+        scheduled=MagicMock(),
+        transcriber=MagicMock(),
     )
     return entry
 
@@ -50,9 +54,13 @@ def test_f20_module_capabilities(hass: HomeAssistant) -> None:
     """Only WAHA advertises disappearing and view_once write capabilities."""
     hub = MessengerHub(hass)
     wa = WahaWhatsAppModule(hass, hub, "http://waha:3000", "key", "default")
-    tg = TelegramUserModule(hass, hub, 123, "hash")
+    tg = TelegramUserModule(hass, hub, 123, "hash", "session")
     sig = SignalModule(hass, hub, "http://signal:8080", "+491234")
-    mx = MatrixModule(hass, hub, "https://matrix.example", "@bot:example", "tok")
+    mx = MatrixModule(
+        hass,
+        hub,
+        {"homeserver": "https://matrix.example", "access_token": "tok", "user_id": "@bot:example"},
+    )
     dc = DiscordModule(hass, hub, "bot-token")
 
     assert "disappearing" in wa.capabilities
@@ -182,7 +190,7 @@ async def test_waha_chat_timer_and_view_once_ws(
 async def test_telegram_reads_ttl_and_rejects_write(hass: HomeAssistant) -> None:
     """Telegram reads ttl_seconds/ttl_period and rejects view_once send."""
     hub = MessengerHub(hass)
-    tg = TelegramUserModule(hass, hub, 123, "hash")
+    tg = TelegramUserModule(hass, hub, 123, "hash", "session")
     tg._client = MagicMock()
     tg._user_id = 1
     tg.status = STATUS_CONNECTED
@@ -251,7 +259,11 @@ async def test_signal_matrix_discord_incoming_and_unsupported(
     hub = MessengerHub(hass)
     sig = SignalModule(hass, hub, "http://signal:8080", "+491234")
     sig.status = STATUS_CONNECTED
-    mx = MatrixModule(hass, hub, "https://matrix.example", "@bot:example", "tok")
+    mx = MatrixModule(
+        hass,
+        hub,
+        {"homeserver": "https://matrix.example", "access_token": "tok", "user_id": "@bot:example"},
+    )
     mx.status = STATUS_CONNECTED
     dc = DiscordModule(hass, hub, "bot-token")
     dc.status = STATUS_CONNECTED
