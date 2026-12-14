@@ -744,6 +744,11 @@ async def test_signal_actions_media_files_qr_and_errors(tmp_path: Path) -> None:
     mod._client.request = AsyncMock(side_effect=[[{"registered": False}], [{"registered": True}]])
     with pytest.raises(MessengerError, match="nutzt Signal nicht"):
         await mod.async_open_chat("0015550000002")
+    mod._client.request = AsyncMock(return_value=[{"registered": True}])
+    mod._by_number.pop("+15550000002", None)
+    opened = await mod.async_open_chat("+1 555-000-0002")
+    assert opened["id"] == "n:15550000002"
+    mod._by_number["+15550000002"] = UUID_BOB
     opened = await mod.async_open_chat("+1 555-000-0002")
     assert opened["id"] == chat_id
 
