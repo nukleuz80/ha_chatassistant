@@ -61,7 +61,7 @@ def test_f20_module_capabilities(hass: HomeAssistant) -> None:
         hub,
         {"homeserver": "https://matrix.example", "access_token": "tok", "user_id": "@bot:example"},
     )
-    dc = DiscordModule(hass, hub, "bot-token")
+    dc = DiscordModule(hass, hub, {"token": "bot-token"})
 
     assert "disappearing" in wa.capabilities
     assert "view_once" in wa.capabilities
@@ -113,7 +113,7 @@ async def test_waha_chat_timer_and_view_once_ws(
         return {}
 
     wa._client.request = AsyncMock(side_effect=_fake_request)  # type: ignore[method-assign]
-    hub._modules = {"whatsapp": wa}
+    hub.modules = {"whatsapp": wa}
     _attach_hub(hass, hub)
 
     client = await hass_ws_client(hass)
@@ -201,7 +201,16 @@ async def test_telegram_reads_ttl_and_rejects_write(hass: HomeAssistant) -> None
         date=datetime(2026, 1, 1, 12, 0, tzinfo=UTC),
         out=False,
         sender=SimpleNamespace(id=2, first_name="Bob", last_name="", username="bob"),
-        media=SimpleNamespace(ttl_seconds=15, photo=SimpleNamespace(id=99)),
+        media=SimpleNamespace(
+            ttl_seconds=15,
+            photo=SimpleNamespace(id=99),
+            web_preview=None,
+            document=None,
+            webpage=None,
+            poll=None,
+            title=None,
+            address=None,
+        ),
         action=None,
         entities=None,
         reactions=None,
@@ -265,9 +274,9 @@ async def test_signal_matrix_discord_incoming_and_unsupported(
         {"homeserver": "https://matrix.example", "access_token": "tok", "user_id": "@bot:example"},
     )
     mx.status = STATUS_CONNECTED
-    dc = DiscordModule(hass, hub, "bot-token")
+    dc = DiscordModule(hass, hub, {"token": "bot-token"})
     dc.status = STATUS_CONNECTED
-    hub._modules = {"signal": sig, "matrix": mx, "discord": dc}
+    hub.modules = {"signal": sig, "matrix": mx, "discord": dc}
     _attach_hub(hass, hub)
 
     sig._handle_data_message(
