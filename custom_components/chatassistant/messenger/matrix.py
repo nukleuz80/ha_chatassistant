@@ -462,6 +462,7 @@ class _Room:
         "power_levels",
         "presence",
         "read_ts",
+        "topic",
         "unread",
     )
 
@@ -469,6 +470,7 @@ class _Room:
         self.name = ""
         self.avatar = ""
         self.alias = ""
+        self.topic = ""
         self.heroes: list[str] = []
         self.joined = 0
         self.unread = 0
@@ -490,9 +492,9 @@ class MatrixModule(MessengerModule):
     key = KEY
     name = "Matrix"
     capabilities = frozenset(
-        {"contact_send", "delete_for_all", "edit", "location", "media_send", "mentions",
-         "presence", "reactions", "read_receipts", "sticker_send", "typing",
-         "voice_send"}
+        {"contact_send", "delete_for_all", "edit", "group_create", "location",
+         "media_send", "mentions", "presence", "reactions", "read_receipts",
+         "sticker_send", "typing", "voice_send"}
     )
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, session: dict[str, Any]) -> None:
@@ -609,6 +611,8 @@ class MatrixModule(MessengerModule):
             content = event.get("content") or {}
             if etype == "m.room.name":
                 room.name = str(content.get("name") or "")
+            elif etype == "m.room.topic":
+                room.topic = str(content.get("topic") or "")
             elif etype == "m.room.avatar" and event.get("state_key") == "":
                 room.avatar = str(content.get("url") or "")
             elif etype == "m.room.canonical_alias":
@@ -2077,6 +2081,7 @@ class MatrixModule(MessengerModule):
                 f"/_matrix/client/v3/rooms/{room_q}/state/m.room.topic",
                 json_body={"topic": description},
             )
+            room.topic = description
             updated["description"] = description
         if avatar is not None:
             upload = await self._client.request(
@@ -2139,6 +2144,37 @@ class MatrixModule(MessengerModule):
         await self._client.request(
             "POST", f"/_matrix/client/v3/rooms/{room_q}/leave", json_body={}
         )
+
+    async def async_group_create(
+        self,
+        name: str,
+        member_ids: list[str],
+        *,
+        description: str | None = None,
+    ) -> dict[str, Any]:
+        """Create a new Matrix group room."""
+        self._require_connected()
+        body: dict[str, Any] = {
+            "name": name,
+            "invite": member_ids,
+            "preset": "private_chat",
+        }
+        if description:
+            body["topic"] = description
+        res = await self._client.request(
+            "POST", "/_matrix/client/v3/createRoom", json_body=body
+        )
+        room_id = str((res or {}).get("room_id") or "")
+        if room_id:
+            room = self._room(room_id)
+            room.name = name
+            room.topic = description or ""
+            room.direct = False
+            room.joined = 1
+        out: dict[str, Any] = {"chat_id": room_id, "name": name}
+        if description:
+            out["description"] = description
+        return out
 
     async def async_create_poll(
         self,

@@ -306,9 +306,9 @@ class WahaWhatsAppModule(MessengerModule):
     key = KEY
     name = "WhatsApp"
     capabilities = frozenset(
-        {"contact_send", "delete_for_all", "edit", "forward", "location", "media_send",
-         "mentions", "presence", "reactions", "read_receipts", "sticker_send", "typing",
-         "voice_send"}
+        {"contact_send", "delete_for_all", "edit", "forward", "group_create",
+         "location", "media_send", "mentions", "presence", "reactions",
+         "read_receipts", "sticker_send", "typing", "voice_send"}
     )
 
     def __init__(
@@ -1300,6 +1300,40 @@ class WahaWhatsAppModule(MessengerModule):
         """Leave a WhatsApp group via WAHA."""
         base_path = self._require_group_chat(chat_id)
         await self._client.request("POST", f"{base_path}/leave", json_body={})
+
+    async def async_group_create(
+        self,
+        name: str,
+        member_ids: list[str],
+        *,
+        description: str | None = None,
+    ) -> dict[str, Any]:
+        """Create a new WhatsApp group via WAHA."""
+        self._require_connected()
+        participants = [{"id": mid} for mid in member_ids]
+        res = await self._client.request(
+            "POST",
+            f"/api/{self._session}/groups",
+            json_body={"name": name, "participants": participants},
+        )
+        raw_id: Any = ""
+        if isinstance(res, dict):
+            raw_id = res.get("id") or res.get("gid") or res.get("chatId") or ""
+            if isinstance(raw_id, dict):
+                raw_id = raw_id.get("_serialized") or raw_id.get("id") or ""
+        chat_id = str(raw_id or "")
+        if chat_id:
+            self._names[chat_id] = name
+            if description:
+                await self._client.request(
+                    "PUT",
+                    f"/api/{self._session}/groups/{quote(chat_id, safe='')}/description",
+                    json_body={"description": description},
+                )
+        out: dict[str, Any] = {"chat_id": chat_id, "name": name}
+        if description:
+            out["description"] = description
+        return out
 
     async def async_create_poll(
         self,

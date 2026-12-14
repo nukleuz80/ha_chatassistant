@@ -121,6 +121,36 @@ class MessengerHub:
             event = self._message_event(event, msg)
         self.stats.observe(event)
         async_dispatcher_send(self.hass, SIGNAL_MESSENGER_EVENT, event)
+        self._maybe_emit_group_changed(event)
+
+    @callback
+    def _maybe_emit_group_changed(self, event: dict[str, Any]) -> None:
+        if event.get("type") != "message":
+            return
+        msg = event.get("message")
+        if not isinstance(msg, dict):
+            return
+        group_event = msg.get("group_event")
+        if not isinstance(group_event, dict):
+            return
+        chat = event.get("chat")
+        chat_id = str(
+            msg.get("chat_id")
+            or (chat.get("id") if isinstance(chat, dict) else "")
+            or ""
+        )
+        if not chat_id:
+            return
+        async_dispatcher_send(
+            self.hass,
+            SIGNAL_MESSENGER_EVENT,
+            {
+                "type": "group_changed",
+                "module": msg.get("module") or event.get("module"),
+                "chat_id": chat_id,
+                "group_event": group_event,
+            },
+        )
 
     @callback
     def _message_event(
@@ -190,6 +220,7 @@ class MessengerHub:
         event = self._message_event(event, message)
         self.stats.observe(event)
         async_dispatcher_send(self.hass, SIGNAL_MESSENGER_EVENT, event)
+        self._maybe_emit_group_changed(event)
 
     @callback
     def emit_typing(

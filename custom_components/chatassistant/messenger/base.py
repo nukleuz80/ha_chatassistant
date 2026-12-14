@@ -235,6 +235,10 @@ class GroupManagementUnsupportedError(MessengerError):
     """Raised when a messenger module or chat does not support group management."""
 
 
+class GroupCreateUnsupportedError(MessengerError):
+    """Raised when a messenger module does not support creating new groups."""
+
+
 class PollUnsupportedError(MessengerError):
     """Raised when a messenger module or chat does not support polls."""
 
@@ -850,6 +854,18 @@ class MessengerModule(ABC):
         """Leave a group chat (default: unsupported)."""
         raise GroupManagementUnsupportedError(
             f"{self.name} does not support group management"
+        )
+
+    async def async_group_create(
+        self,
+        name: str,
+        member_ids: list[str],
+        *,
+        description: str | None = None,
+    ) -> dict[str, Any]:
+        """Create a new group chat (default: unsupported)."""
+        raise GroupCreateUnsupportedError(
+            f"{self.name} does not support group creation"
         )
 
     async def async_create_poll(
