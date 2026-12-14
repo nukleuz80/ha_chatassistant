@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.75.5] - 2026-12-14
+
+### 🔔 Türklingel: Standbild und Live klar unterscheidbar
+- Solange kein Video läuft, steht „Standbild · aktualisiert alle 2 s“ statt nur „Standbild“. Das alle zwei Sekunden neu geladene Kamerabild ist so nicht mehr mit Live-Video zu verwechseln.
+- Die Karte findet das Video jetzt auch, wenn es tiefer im Player steckt, und startet es selbst (stumm), damit öfter „Live“ erscheint.
+- Ein Tipp auf die Statusanzeige blendet eine kurze Diagnose ein (welcher Player, Videozustand, Verbindung). Startet das Video nicht, steht dieselbe Diagnose einmal in der Browser-Konsole.
+
+---
+
 ## [2.75.4] - 2026-12-14
 
 ### 🔔 Eufy-Türklingel zeigt wieder zuverlässig Bild

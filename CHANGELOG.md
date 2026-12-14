@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.75.5] - 2026-12-14
+
+### 🔔 Doorbell: still image and live are easy to tell apart
+- While no video plays, the card shows “Still image · refreshes every 2 s” instead of just “Still image”. The camera picture reloaded every two seconds can no longer be mistaken for live video.
+- The card now finds the video even when it sits deeper inside the player and starts it itself (muted), so “Live” appears more often.
+- Tapping the status shows a short diagnosis (which player, video state, connection). If the video does not start, the same diagnosis is logged once to the browser console.
+
+---
+
 ## [2.75.4] - 2026-12-14
 
 ### 🔔 Eufy doorbell shows a picture reliably again

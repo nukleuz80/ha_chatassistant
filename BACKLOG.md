@@ -347,7 +347,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Design** | Pulsing buttons for unread messages and missed calls, uniform button colour (#63, PR #67) | `chatassistant-card.js` | ✅ Done `v2.67.0` |
 | **P2 – Bug** | Xplora: own quick texts got lost (stored only in the browser); now in the HA user profile, shared across devices, old texts are taken over | `chatassistant-card.js` | ✅ Done `v2.74.1` |
 | **P2 – Bug** | Eufy doorbell: no picture after the link to the Eufy app broke or a P2P stream hung (12/14); reuse a running stream, restart a hung one, reload the Eufy integration once (#157, #158) | `doorbell.py` | ✅ Done `v2.75.4` |
-| **P2 – Bug** | Doorbell view: still image looks live (poster refreshes every 1.8 s), video does not start on the device although go2rtc delivers (12/14); label the still image clearly, add player diagnosis, fix the cause (#159) | Card | 🔄 agent2 |
+| **P2 – Bug** | Doorbell view: still image looks live (poster refreshes every 1.8 s), video does not start on the device although go2rtc delivers (12/14); label the still image clearly, add player diagnosis, fix the cause (#159, #160) | Card | ✅ Done `v2.75.5` |
 ---
 
 ## 🚀 Detailed Feature Specifications
