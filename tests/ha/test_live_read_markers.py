@@ -73,9 +73,21 @@ def test_messenger_opens_at_newest_message() -> None:
         Path(__file__).parents[2]
         / "custom_components/chatassistant/cards/chatassistant-card.js"
     ).read_text(encoding="utf-8")
+    messenger = card.split("class ChatAssistantMessenger extends HTMLElement {", 1)[1]
+    messenger = messenger.split("\n}", 1)[0]
+    connected = messenger.split("\n  connectedCallback() {", 1)[1].split("\n  }", 1)[0]
+    show_latest = messenger.split("\n  showLatest() {", 1)[1].split("\n  }", 1)[0]
+
     assert "this._messengerEl.showLatest()" in card
-    assert "connectedCallback() {\n    this._restoring = true;" in card
-    assert "if (this._restoring || !msgs.isConnected) return;" in card
+    assert "this._stick = true;" in show_latest
+    assert "requestAnimationFrame(() => this._scrollEnd());" in show_latest
+    scheduled = connected.index("requestAnimationFrame(")
+    restore_scroll = connected.index(
+        "box.scrollTop = this._stick ? box.scrollHeight : this._savedTop;"
+    )
+    assert connected.index("this._restoring = true;") < scheduled < restore_scroll
+    assert restore_scroll < connected.index("this._restoring = false;")
+    assert "if (this._restoring || !msgs.isConnected) return;" in messenger
 
 
 def test_messenger_reads_aloud_with_ha_tts() -> None:
