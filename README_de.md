@@ -22,7 +22,7 @@ ChatAssistant ist eine Video- und Sprach-Gegensprechanlage, Türklingelzentrale 
 | Funktion | Was du damit machen kannst |
 | --- | --- |
 | [Gegensprechanlage & Direktchat](https://github.com/nukleuz80/ha_chatassistant/wiki/Lokale-Gegensprechanlage-und-Hauskonferenz) | Sprach- und Videoanrufe, Rundruf, Hauskonferenzen mit Gästen und Tonsteuerung pro Teilnehmer. Verschlüsselter Direktchat mit Text, Medien, Sprachnachrichten, Reaktionen, Antworten, Anheften, Bearbeiten, Löschen, Weiterleiten und Merken in Brainstorm oder Aufgabenlisten. |
-| [Dashboard & Anrufsteuerung](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Karten-und-Bedienung) | Seitenleiste oder Dashboard-Karte als Kachel, Detailansicht oder Kiosk, schwebendes Anruffenster, Bildschirmfreigabe im Desktop-Browser, Ton- und Kamerasteuerung, Live-Gesichtseffekte und eigene Klingeltöne. |
+| [Dashboard & Anrufsteuerung](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Karten-und-Bedienung) | Seitenleiste oder Dashboard-Karte als Kachel, Detailansicht oder Kiosk, schwebendes Anruffenster, Bildschirm teilen im Video-Anruf (Desktop-Browser, Ansehen auch am Handy), Ton- und Kamerasteuerung, Live-Gesichtseffekte und eigene Klingeltöne. |
 | [Türklingel & Kameras](https://github.com/nukleuz80/ha_chatassistant/wiki/Türklingel) | Livebilder und Kamera-Reiter, Einblendung beim Klingeln, Besucherfotos, Türöffner, Schnellantworten und Handy-Benachrichtigungen. |
 | [Freunde & Raum-Codes](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen) | Anrufe und Chats zwischen Home-Assistant-Installationen, PIN-geschützte Freundeseinladungen, Raum-Codes mit QR-Einladung und optionaler TURN-Relay. |
 | [Festnetz & SIP](https://github.com/nukleuz80/ha_chatassistant/wiki/Festnetz-ueber-die-FRITZBox) | Ein- und ausgehende Anrufe über FRITZ!Box oder einen SIP-Anbieter, Telefonbuchabgleich per FRITZ!Box oder CardDAV, Kontaktauswahl in unterstützten Handy-Browsern, Leitungswahl, Halten und Weitervermitteln. |
@@ -42,6 +42,8 @@ ChatAssistant ist eine Video- und Sprach-Gegensprechanlage, Türklingelzentrale 
 <img src="images/doc_start_desktop.png" alt="Startansicht mit Stationen und Schaltflächen für Chat, Sprach- und Videoanrufe" width="650">
 
 <img src="images/doc_direct_chat_mobile.png" alt="Direktchat mit einer Beispielnachricht und Schaltflächen für Text, Anhänge und Sprachnachrichten" width="300">
+
+<img src="images/doc_screen_share_view_desktop.png" alt="Videoanruf, in dem die Gegenseite ihren Bildschirm mit einem Diagramm teilt" width="650">
 
 ## Installieren
 

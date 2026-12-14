@@ -51,9 +51,9 @@ await once(server, 'listening');
 const origin = `http://127.0.0.1:${server.address().port}`;
 const args = ['--force-color-profile=srgb', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'];
 if (process.env.CA_UI_NO_SANDBOX === '1') args.push('--no-sandbox');
-const browser = await puppeteer.launch({ headless: 'shell', args });
+const browser = await puppeteer.launch({ headless: 'shell', args, executablePath: process.env.CA_CHROME || undefined });
 
-async function openDemo(page, viewport) {
+async function openDemo(page, viewport, lang = 'de') {
   page.setDefaultTimeout(5000);
   await page.setViewport(viewport);
   await page.emulateMediaFeatures([{ name: 'prefers-reduced-motion', value: 'reduce' }]);
@@ -65,7 +65,7 @@ async function openDemo(page, viewport) {
     }
     return request.abort();
   });
-  await page.goto(`${origin}/?theme=light`);
+  await page.goto(`${origin}/?theme=light${lang === 'en' ? '&en' : ''}`);
   await page.waitForFunction(() => window.uiMock?.connected);
   await page.waitForSelector(inCard('.ca-row:has([data-row-more="ui_demo_workshop"])'), { visible: true });
 }
@@ -94,8 +94,104 @@ async function saveShot(page, name, viewportName) {
   console.log('Saved', target);
 }
 
+
+// Starts a connected demo video call (loopback peer) with a fake shared desktop,
+// following the screen-share setup in ui.test.mjs.
+async function startDemoVideoCall(page, { partnerShares = false } = {}) {
+  await page.$eval(cardSelector, async (el, partnerShares) => {
+    const engine = el._rt.engine;
+    const rtc = engine._webrtc;
+    rtc.setIceServers([]);
+    const audio = new AudioContext();
+    function canvasTrack(paint, width = 640, height = 360) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      const draw = () => paint(ctx, width, height);
+      draw();
+      setInterval(draw, 200);
+      return canvas.captureStream(5).getVideoTracks()[0];
+    }
+    const camera = (ctx, w, h) => {
+      const g = ctx.createLinearGradient(0, 0, w, h);
+      g.addColorStop(0, '#475569');
+      g.addColorStop(1, '#1e293b');
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#94a3b8';
+      ctx.beginPath();
+      ctx.arc(w / 2, h * 0.42, h * 0.16, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(w / 2, h * 0.95, h * 0.32, h * 0.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    const desktop = (ctx, w, h) => {
+      ctx.fillStyle = '#2b3a55';
+      ctx.fillRect(0, 0, w, h);
+      ctx.fillStyle = '#1f2937';
+      ctx.fillRect(0, h - 40, w, 40);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(140, 70, w - 280, h - 170);
+      ctx.fillStyle = '#e2e8f0';
+      ctx.fillRect(140, 70, w - 280, 40);
+      ['#ef4444', '#f59e0b', '#22c55e'].forEach((c, i) => {
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        ctx.arc(165 + i * 24, 90, 7, 0, Math.PI * 2);
+        ctx.fill();
+      });
+      ctx.fillStyle = '#334155';
+      ctx.font = 'bold 30px sans-serif';
+      ctx.fillText(document.documentElement.lang === 'en' || location.search.includes('en')
+        ? 'Energy – weekly overview' : 'Energie – Wochenübersicht', 190, 170);
+      [220, 310, 180, 360, 280, 400, 240].forEach((bar, i) => {
+        ctx.fillStyle = '#3b82f6';
+        ctx.fillRect(220 + i * 120, h - 130 - bar, 70, bar);
+      });
+    };
+    navigator.mediaDevices.getUserMedia = async ({ audio: sound, video }) => new MediaStream([
+      ...(sound ? audio.createMediaStreamDestination().stream.getAudioTracks() : []),
+      ...(video ? [canvasTrack(camera)] : []),
+    ]);
+    navigator.mediaDevices.getDisplayMedia = async () => new MediaStream([canvasTrack(desktop, 1280, 720)]);
+    const remote = { pc: null };
+    const candidates = [];
+    rtc._onIceCandidate = (_id, candidate) => {
+      if (remote.pc?.remoteDescription) remote.pc.addIceCandidate(candidate);
+      else candidates.push(candidate);
+    };
+    engine._signaling.sendOffer = async (peerId, callMode, offer) => {
+      const pc = new RTCPeerConnection({ iceServers: [] });
+      remote.pc = pc;
+      pc.onicecandidate = ({ candidate }) => {
+        if (candidate) rtc.addIceCandidate('p2p_default', candidate.toJSON());
+      };
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: !partnerShares });
+      if (partnerShares) stream.addTrack(canvasTrack(desktop, 1280, 720));
+      for (const track of stream.getTracks()) pc.addTrack(track, stream);
+      await pc.setRemoteDescription(offer);
+      for (const candidate of candidates.splice(0)) await pc.addIceCandidate(candidate);
+      await pc.setLocalDescription(await pc.createAnswer());
+      engine._onSignalingEvent({
+        event_type: 'call_answered', callee_id: peerId, accepted_mode: callMode,
+        sdp: pc.localDescription.toJSON(),
+      });
+    };
+    window.docCall = { rtc };
+    await el._startCall('ui_demo_workshop', 'Demo-Werkstatt', 'video');
+  }, partnerShares);
+  await page.waitForSelector(inCard('#btnHangup'), { visible: true });
+  await page.waitForFunction(() => [...window.docCall.rtc._peers.values()]
+    .every(({ pc }) => pc.connectionState === 'connected'));
+}
+
+// CA_DOC_ONLY=screen-share renders only the screen-sharing shots.
+const only = process.env.CA_DOC_ONLY;
+
 try {
-  for (const [vpName, vp] of Object.entries(viewports)) {
+  for (const [vpName, vp] of Object.entries(only ? {} : viewports)) {
     // 1. Start view
     {
       const page = await browser.newPage();
@@ -134,6 +230,35 @@ try {
       await page.click(inCard('#btnJoinHauskonferenz'));
       await page.waitForSelector(inCard('#btnHangup'), { visible: true });
       await saveShot(page, `doc_call_${vpName}`, vpName);
+      await page.close();
+    }
+  }
+
+  // 4. Screen sharing (desktop browser only), German and English:
+  //    own view while sharing, and what the other side sees.
+  for (const lang of (!only || only === 'screen-share') ? ['de', 'en'] : []) {
+    const sub = lang === 'en' ? 'en/' : '';
+    {
+      const page = await browser.newPage();
+      await openDemo(page, viewports.desktop, lang);
+      await startDemoVideoCall(page);
+      await page.click(inCard('#btnScreenShare'));
+      await page.waitForFunction(
+        (host) => /beenden|stop/i.test(document.querySelector(host)?.shadowRoot
+          ?.getElementById('btnScreenShare')?.getAttribute('aria-label') || ''),
+        {},
+        cardSelector,
+      );
+      await new Promise((resolve) => setTimeout(resolve, 600));
+      await saveShot(page, `${sub}doc_screen_share_desktop`, 'desktop');
+      await page.close();
+    }
+    {
+      const page = await browser.newPage();
+      await openDemo(page, viewports.desktop, lang);
+      await startDemoVideoCall(page, { partnerShares: true });
+      await new Promise((resolve) => setTimeout(resolve, 800));
+      await saveShot(page, `${sub}doc_screen_share_view_desktop`, 'desktop');
       await page.close();
     }
   }
