@@ -6050,6 +6050,7 @@ class CaStationTabs {
     }
     if (message.type === 'phone' && this.phoneEnabled !== message.enabled) {
       this.phoneEnabled = message.enabled;
+      this.rt.state._messengerEl?.updateContactCalls();
       this.rt.engine._updateView();
     }
     if (message.type === 'doorbell') this.rt.showDoorbell(message.event, true);
@@ -8628,6 +8629,8 @@ class ChatAssistantCard extends HTMLElement {
     this._messengerUnread = {};
     this._messengerEl = document.createElement('chatassistant-messenger');
     this._messengerEl.onIncomingMessage = (message, chat) => this._showMessengerMessage(message, chat);
+    this._messengerEl.canDialContact = () => this._phoneEnabled() || !!this._rt?.tabs?.phoneEnabled;
+    this._messengerEl.onDialContact = (number) => this._phoneDial(number);
     this._messengerEl.onUnreadChange = (_total, byModule) => {
       this._messengerUnread = byModule || {};
       const cards = this._rt ? this._rt.uiCards() : [this];
@@ -15526,6 +15529,7 @@ class ChatAssistantCard extends HTMLElement {
   _onPhoneState() {
     const had = this._phoneTabShown;
     this._phoneTabShown = this._phoneEnabled();
+    if (had !== this._phoneTabShown) this._messengerEl?.updateContactCalls();
     if (this._rt?.tabs?.leader && had !== this._phoneTabShown) {
       this._rt.tabs.post('phone', { enabled: this._phoneTabShown });
     }
@@ -20249,6 +20253,8 @@ const CA_MSG_REC_MAX_MS = 5 * 60 * 1000;
 // Same limits as the server (websocket_messenger MAX_TEXT, views _MAX_CAPTION)
 const CA_MSG_TEXT_MAX = 4096;
 const CA_MSG_CAPTION_MAX = 1024;
+// The poll endpoints predate capability advertising for these modules.
+const CA_MSG_POLL_MODULES = ['telegram', 'whatsapp', 'matrix', 'discord'];
 
 function caMsgInitials(name) {
   // "Anrufer-A (Jan)" → "AN": the user in brackets and signs are no initials
@@ -20559,6 +20565,10 @@ class ChatAssistantMessenger extends HTMLElement {
     this._reactionRevision = 0;
     this._reactionPollTimer = null;
     this._reactionPollPending = false;
+    this._pollUpdates = new Map();
+    this._pollRevision = 0;
+    this._pollDrafts = new Map();
+    this._pollWrites = new Map();
     this._messageEdits = new Map();
     this._messageDeletions = new Set();
     this._editingMessage = false;
@@ -20624,6 +20634,12 @@ class ChatAssistantMessenger extends HTMLElement {
   // forgets its position and starts at the top, which also loaded older
   // messages again. Put it back where it was, at the end if it was there (v2.56.1)
   connectedCallback() {
+    // Moving the messenger out of the card removes an open dialog from the top layer.
+    const dialog = this.shadowRoot.querySelector('.rich-attachment[open]');
+    if (dialog && !dialog.matches(':modal')) {
+      dialog.removeAttribute('open');
+      dialog.showModal();
+    }
     this._restoring = true;
     requestAnimationFrame(() => {
       const box = this.shadowRoot.querySelector('.msgs');
@@ -20673,6 +20689,7 @@ class ChatAssistantMessenger extends HTMLElement {
   destroy() {
     this._closeGlobalSearch();
     this._closeGallery();
+    this.shadowRoot.querySelector('.rich-attachment[open]')?.close();
     if (this._unsub) {
       this._unsub.then((unsub) => unsub && unsub()).catch(() => {});
       this._unsub = null;
@@ -20871,7 +20888,14 @@ class ChatAssistantMessenger extends HTMLElement {
         this._renderActivityHeader();
       }
       if (mod.status === 'pairing' && this._qrTimer) this._fetchQr();
-      if (this._open?.module === mod.key) this._renderComposer();
+      if (this._open?.module === mod.key) {
+        this._renderComposer();
+        if (this._attachPop) {
+          if (this._hasAttachmentMenu()) this._openAttachPop();
+          else this._closeAttachPop(true);
+        }
+        for (const message of this._messages) if (message.poll) this._updatePoll(message);
+      }
       this._loadChats();
       return;
     }
@@ -20909,7 +20933,8 @@ class ChatAssistantMessenger extends HTMLElement {
         if (this._isOpen(module, msg.chat_id)) this._renderHeader();
       }
       chat.last_deleted = !!msg.deleted;
-      chat.last_text = msg.deleted ? '' : (event.chat && event.chat.last_text) || msg.text || chat.last_text;
+      chat.last_text = msg.deleted ? '' : (event.chat && event.chat.last_text) || msg.text
+        || (msg.contact || msg.poll || msg.kind ? this._msgPreview(msg) : chat.last_text);
       chat.last_out = !!msg.out;
       chat.last_ts = msg.ts || chat.last_ts;
       chat.last_message_id = msg.id;
@@ -20953,6 +20978,19 @@ class ChatAssistantMessenger extends HTMLElement {
       }
       const message = this._msgById(id);
       if (message) this._applyReactionEvent(message, event);
+      return;
+    }
+    if (event.type === 'poll_update' && event.poll && this._isOpen(event.module, event.chat_id)) {
+      const id = String(event.message_id);
+      if (this._isMessageDeleted(event.module, event.chat_id, id)) return;
+      this._pollUpdates.delete(id);
+      this._pollUpdates.set(id, { poll: event.poll, revision: ++this._pollRevision });
+      if (this._pollUpdates.size > 200) this._pollUpdates.delete(this._pollUpdates.keys().next().value);
+      const message = this._msgById(id);
+      if (message && !message.deleted) {
+        message.poll = event.poll;
+        this._updatePoll(message);
+      }
       return;
     }
     if (event.type === 'edited') {
@@ -21019,7 +21057,7 @@ class ChatAssistantMessenger extends HTMLElement {
     html += this._msgHtml(msg, this._open.kind === 'group');
     box.insertAdjacentHTML('beforeend', html);
     const el = box.lastElementChild;
-    el.querySelectorAll('img.photo').forEach((img) => this._loadMedia(img));
+    this._loadMessageMedia(el);
     if (atBottom || this._stick) box.scrollTop = box.scrollHeight;
     this._observeMessageLinks(el);
     this._autoTranscribe();
@@ -21239,6 +21277,7 @@ class ChatAssistantMessenger extends HTMLElement {
       if (row) {
         this._linkPreviewObserver?.unobserve(row);
         row.insertAdjacentHTML('beforebegin', this._msgHtml(m, chat.kind === 'group'));
+        if (m.kind || m.media === 'sticker') this._loadMessageMedia(row.previousElementSibling);
         this._observeMessageLinks(row.previousElementSibling);
         row.remove();
       }
@@ -21493,10 +21532,14 @@ class ChatAssistantMessenger extends HTMLElement {
     this._stopRec(true);
     this._closeMsgMenu();
     this._reactionUpdates.clear();
+    this._pollUpdates.clear();
+    this._pollDrafts.clear();
+    this._pollWrites.clear();
     this._messageEdits.clear();
     this._closeSchedPop();
     this._closeMentionPop();
     this._closeAttachPop();
+    this.shadowRoot.querySelector('.rich-attachment[open]')?.close();
     this._closeEmojiPop();
     this._pendingMentions = [];
     this._schedOpen = false;
@@ -21523,6 +21566,7 @@ class ChatAssistantMessenger extends HTMLElement {
     if (!chat) return;
     const box = this.shadowRoot.querySelector('.msgs');
     const revision = this._reactionRevision;
+    const pollRevision = this._pollRevision;
     box.dataset.loading = '1';
     try {
       const res = await this._hass.callWS({
@@ -21533,7 +21577,7 @@ class ChatAssistantMessenger extends HTMLElement {
       });
       if (this._open !== chat) return;
       this._messages = res.messages || [];
-      this._applyMessageUpdates(this._messages);
+      this._applyMessageUpdates(this._messages, pollRevision);
       this._noMore = this._messages.length < 40;
       this._setJumped(false);
       this._renderMessages(scrollToEnd);
@@ -21552,6 +21596,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const box = this.shadowRoot.querySelector('.msgs');
     const prevHeight = box.scrollHeight;
     const revision = this._reactionRevision;
+    const pollRevision = this._pollRevision;
     try {
       const res = await this._hass.callWS({
         type: 'chatassistant/messenger/messages',
@@ -21562,7 +21607,7 @@ class ChatAssistantMessenger extends HTMLElement {
       });
       if (this._open !== chat) return;
       const older = (res.messages || []).filter((m) => !this._messages.some((x) => String(x.id) === String(m.id)));
-      this._applyMessageUpdates(older);
+      this._applyMessageUpdates(older, pollRevision);
       this._noMore = (res.messages || []).length < 40 || !older.length;
       this._messages = older.concat(this._messages);
       this._renderMessages(false);
@@ -21625,20 +21670,22 @@ class ChatAssistantMessenger extends HTMLElement {
     }
   }
 
-  async _upload(file, { caption = '', voice = false } = {}) {
+  async _upload(file, { caption = '', voice = false, reportError } = {}) {
     const chat = this._open;
     if (!chat || !file || !this._supports(voice ? 'voice_send' : 'media_send')) return false;
+    const error = reportError || ((text) => this._toast(text));
     if (file.size > CA_MSG_UPLOAD_MAX) {
-      this._toast(caT('Die Datei ist zu groß (höchstens 15 MB).'));
+      error(caT('Die Datei ist zu groß (höchstens 15 MB).'));
       return false;
     }
+    const reply = this._reply;
     this._sending = true;
     this._renderComposer();
-    this._toast(voice ? caT('Sprachnachricht wird gesendet …') : caT('Wird gesendet …'), true);
+    if (!reportError) this._toast(voice ? caT('Sprachnachricht wird gesendet …') : caT('Wird gesendet …'), true);
     const form = new FormData();
     form.append('file', file, file.name || (voice ? 'voice.webm' : caT('datei')));
     if (caption) form.append('caption', caption);
-    if (this._reply) form.append('reply_to', String(this._reply.id));
+    if (reply) form.append('reply_to', String(reply.id));
     if (voice) form.append('voice', '1');
     try {
       const resp = await this._hass.fetchWithAuth(
@@ -21648,14 +21695,14 @@ class ChatAssistantMessenger extends HTMLElement {
       let res = null;
       try { res = await resp.json(); } catch (err) { res = null; }
       if (!resp.ok) throw new Error((res && res.message) || `HTTP ${resp.status}`);
-      this._hideToast();
-      this._setReply(null);
+      if (!reportError) this._hideToast();
+      if (this._open === chat && this._reply === reply) this._setReply(null);
       if (res && res.message && res.message.id != null) {
         this._onEvent({ type: 'sent', module: chat.module, message: res.message });
       }
       return true;
     } catch (err) {
-      this._toast(caT('Senden fehlgeschlagen: {0}', (err && err.message) || ''));
+      error(caT('Senden fehlgeschlagen: {0}', (err && err.message) || ''));
       return false;
     } finally {
       this._sending = false;
@@ -21672,6 +21719,9 @@ class ChatAssistantMessenger extends HTMLElement {
   _msgPreview(m) {
     if (!m) return '';
     if (m.deleted) return caT('Nachricht gelöscht');
+    if (m.contact) return m.contact.name || caT('Kontakt');
+    if (m.poll) return m.poll.question || caT('Umfrage');
+    if (m.kind === 'gif') return caT('GIF');
     const label = m.media ? (CA_MSG_MEDIA_LABELS[m.media] || '📎') : '';
     if (m.file && m.file.name && m.media === 'document') return `📎 ${m.file.name}${m.text ? ` ${m.text}` : ''}`;
     return [label, m.text || ''].filter(Boolean).join(' ');
@@ -21729,8 +21779,15 @@ class ChatAssistantMessenger extends HTMLElement {
     send.setAttribute('aria-label', mic ? caT('Sprachnachricht aufnehmen') : caT('Senden'));
     send.disabled = this._sending || readOnly;
     const attach = root.querySelector('.attach');
-    const canLoc = this._supports('location') && this._hass?.user?.is_admin !== false;
-    attach.hidden = !this._supports('media_send') && !canLoc;
+    const hasMenu = this._hasAttachmentMenu();
+    attach.hidden = !this._supports('media_send') && !hasMenu;
+    if (hasMenu) {
+      attach.setAttribute('aria-haspopup', 'menu');
+      attach.setAttribute('aria-expanded', String(this._attachPop));
+    } else {
+      attach.removeAttribute('aria-haspopup');
+      attach.removeAttribute('aria-expanded');
+    }
     attach.disabled = this._sending || readOnly;
     const sched = root.querySelector('.schedule');
     if (sched) sched.hidden = readOnly || recording || !!this._attach || !(input.value || '').trim();
@@ -21897,24 +21954,256 @@ class ChatAssistantMessenger extends HTMLElement {
     if (pop) { pop.hidden = true; pop.innerHTML = ''; }
   }
 
-  _openAttachPop() {
-    const pop = this.shadowRoot.querySelector('.attach-pop');
-    if (!pop) return;
-    const zones = Object.values((this._hass && this._hass.states) || {})
-      .filter((s) => s && String(s.entity_id || '').startsWith('zone.') && s.attributes && Number.isFinite(Number(s.attributes.latitude)) && Number.isFinite(Number(s.attributes.longitude)))
-      .slice(0, 8);
-    pop.innerHTML = `
-      ${this._supports('media_send') ? `<button type="button" role="menuitem" class="attach-opt" data-loc="file"><ha-icon icon="mdi:paperclip"></ha-icon><span>${caT('Foto, Video oder Datei senden')}</span></button>` : ''}
-      <button type="button" role="menuitem" class="attach-opt" data-loc="gps"><ha-icon icon="mdi:crosshairs-gps"></ha-icon><span>${caT('Meinen Standort senden')}</span></button>
-      ${zones.map((z) => `<button type="button" role="menuitem" class="attach-opt" data-loc="zone" data-entity="${caEscape(z.entity_id)}"><ha-icon icon="mdi:home-map-marker"></ha-icon><span>${caT('Zone senden: {0}', (z.attributes && z.attributes.friendly_name) || z.entity_id)}</span></button>`).join('')}`;
-    pop.hidden = false;
-    this._attachPop = true;
+  _richAttachmentSupported(kind) {
+    const chat = this._open;
+    if (!chat || String(chat.id).startsWith('import_')
+      || this._hass?.user?.is_admin === false) return false;
+    const mod = this._modules.find(({ key }) => key === chat.module);
+    if (mod?.status !== 'connected') return false;
+    if (kind === 'poll') return mod.capabilities?.includes('polls') || CA_MSG_POLL_MODULES.includes(mod.key);
+    const capability = { contact: 'contact_send', sticker: 'sticker_send', gif: 'media_send' }[kind];
+    return !!mod.capabilities?.includes(capability);
   }
 
-  _closeAttachPop() {
+  _canSendLocation() {
+    return this._supports('location') && this._hass?.user?.is_admin !== false;
+  }
+
+  _hasAttachmentMenu() {
+    return this._canSendLocation() || ['contact', 'poll', 'sticker', 'gif'].some((kind) => this._richAttachmentSupported(kind));
+  }
+
+  _openAttachPop(last = false) {
+    const pop = this.shadowRoot.querySelector('.attach-pop');
+    if (!pop) return;
+    const canLoc = this._canSendLocation();
+    const zones = !canLoc ? [] : Object.values(this._hass?.states || {})
+      .filter((s) => s && String(s.entity_id || '').startsWith('zone.') && s.attributes && Number.isFinite(Number(s.attributes.latitude)) && Number.isFinite(Number(s.attributes.longitude)))
+      .slice(0, 8);
+    const canSticker = this._richAttachmentSupported('sticker');
+    const canGif = this._richAttachmentSupported('gif');
+    const option = (act, icon, label, extra = '') => `<button type="button" role="menuitem" tabindex="-1" class="attach-opt" data-loc="${act}"${extra}><ha-icon icon="mdi:${icon}"></ha-icon><span>${caEscape(label)}</span></button>`;
+    pop.innerHTML = `
+      ${this._supports('media_send') ? option('file', 'paperclip', caT('Foto, Video oder Datei senden')) : ''}
+      ${this._richAttachmentSupported('contact') ? option('contact', 'card-account-phone-outline', caT('Kontakt teilen')) : ''}
+      ${this._richAttachmentSupported('poll') ? option('poll', 'poll', caT('Umfrage erstellen')) : ''}
+      ${canSticker || canGif ? option('animation', 'sticker-emoji', this._animationTitle(canSticker, canGif)) : ''}
+      ${canLoc ? option('gps', 'crosshairs-gps', caT('Meinen Standort senden')) : ''}
+      ${zones.map((z) => option('zone', 'home-map-marker', caT('Zone senden: {0}', z.attributes.friendly_name || z.entity_id),
+        ` data-entity="${caEscape(z.entity_id)}"`)).join('')}`;
+    pop.hidden = false;
+    this._attachPop = true;
+    this.shadowRoot.querySelector('.attach').setAttribute('aria-expanded', 'true');
+    const items = pop.querySelectorAll('button');
+    (last ? items[items.length - 1] : items[0])?.focus();
+  }
+
+  _closeAttachPop(restoreFocus = false) {
     const pop = this.shadowRoot.querySelector('.attach-pop');
     if (pop) { pop.hidden = true; pop.innerHTML = ''; }
     this._attachPop = false;
+    const trigger = this.shadowRoot.querySelector('.attach');
+    if (trigger?.hasAttribute('aria-haspopup')) trigger.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) trigger?.focus();
+  }
+
+  _animationTitle(sticker, gif) {
+    if (sticker && gif) return caT('Sticker oder GIF senden');
+    return sticker ? caT('Sticker senden') : caT('GIF senden');
+  }
+
+  _openRichAttachment(kind) {
+    const chat = this._open;
+    const dialog = this.shadowRoot.querySelector('.rich-attachment');
+    const sticker = this._richAttachmentSupported('sticker');
+    const gif = this._richAttachmentSupported('gif');
+    const accept = [sticker && '.webp', sticker && chat?.module === 'telegram' && '.tgs', gif && '.gif'].filter(Boolean).join(',');
+    const title = { contact: caT('Kontakt teilen'), poll: caT('Umfrage erstellen'), animation: this._animationTitle(sticker, gif) }[kind];
+    const fields = {
+      contact: `
+        <label class="contact-book" hidden>${caT('Telefonbuch')}
+          <select name="contact_id"><option value="">${caT('Kontakt manuell eingeben')}</option></select>
+        </label>
+        <div class="contact-manual">
+          <label>${caT('Name')}<input name="name" maxlength="200" required autofocus></label>
+          <label>${caT('Telefonnummer')}<input name="number" type="tel" maxlength="80" required></label>
+        </div>`,
+      poll: `
+        <label>${caT('Frage')}<input name="question" maxlength="300" required autofocus></label>
+        <div class="poll-fields"></div>
+        <button type="button" class="ca-btn-text add-poll-option">${caT('Antwort hinzufügen')}</button>
+        <label class="rich-check"><input name="multiple_answers" type="checkbox">${caT('Mehrfachauswahl erlauben')}</label>`,
+      animation: `<label>${caT('Datei auswählen')} (${accept})<input name="file" type="file" accept="${accept}" required autofocus></label>`,
+    };
+    dialog.innerHTML = `
+      <form class="ca-dialog" aria-labelledby="rich-attachment-title">
+        <h3 id="rich-attachment-title">${caEscape(title)}</h3>
+        <fieldset>${fields[kind]}</fieldset>
+        <p class="rich-attachment-error" role="alert"></p>
+        <div class="ca-dialog-actions">
+          <button type="button" class="ca-btn-text" data-cancel>${caT('Abbrechen')}</button>
+          <button type="submit" class="ca-btn-filled">${caT('Senden')}</button>
+        </div>
+      </form>`;
+    const form = dialog.querySelector('form');
+    dialog.setAttribute('aria-labelledby', 'rich-attachment-title');
+    if (kind === 'contact') this._loadContactChoices(form);
+    if (kind === 'poll') this._wirePollFields(form);
+    form.querySelector('[data-cancel]').onclick = () => dialog.close();
+    form.onsubmit = (ev) => {
+      ev.preventDefault();
+      this._submitRichAttachment(dialog, form, kind, chat);
+    };
+    dialog.oncancel = (ev) => { if (form.dataset.sending) ev.preventDefault(); };
+    dialog.onclose = () => {
+      if (dialog.open) return;
+      dialog.replaceChildren();
+      if (this._open === chat && this.isConnected) this.shadowRoot.querySelector('.attach').focus();
+    };
+    dialog.showModal();
+  }
+
+  async _loadContactChoices(form) {
+    const select = form.elements.contact_id;
+    const manual = form.querySelector('.contact-manual');
+    select.onchange = () => {
+      manual.hidden = !!select.value;
+      form.elements.name.disabled = manual.hidden;
+      form.elements.number.disabled = manual.hidden;
+    };
+    try {
+      const { contacts = [] } = await this._hass.callWS({ type: 'chatassistant/phone/contacts' });
+      if (!form.isConnected) return;
+      for (const contact of contacts) {
+        if (contact.id) select.add(new Option(`${contact.name} · ${contact.number}`, contact.id));
+      }
+      select.closest('label').hidden = select.options.length === 1;
+    } catch (err) {
+      // Manual sharing is also available on installations without a phone book.
+    }
+  }
+
+  _wirePollFields(form) {
+    const fields = form.querySelector('.poll-fields');
+    const add = form.querySelector('.add-poll-option');
+    const refresh = () => {
+      [...fields.children].forEach((row, i) => {
+        row.querySelector('span').textContent = caT('Antwort {0}', i + 1);
+        const remove = row.querySelector('button');
+        remove.hidden = fields.children.length <= 2;
+        remove.setAttribute('aria-label', caT('Antwort {0} entfernen', i + 1));
+      });
+      add.hidden = fields.children.length >= 12;
+    };
+    const append = () => {
+      const row = document.createElement('div');
+      row.className = 'poll-field';
+      row.innerHTML = '<label><span></span><input name="options" maxlength="120" required></label>'
+        + '<button type="button" class="icon-btn"><ha-icon icon="mdi:close"></ha-icon></button>';
+      const input = row.querySelector('input');
+      row.querySelector('button').onclick = () => {
+        const neighbor = row.nextElementSibling || row.previousElementSibling;
+        row.remove();
+        refresh();
+        neighbor?.querySelector('input').focus();
+      };
+      fields.append(row);
+      refresh();
+      return input;
+    };
+    append();
+    append();
+    add.onclick = () => append().focus();
+  }
+
+  async _submitRichAttachment(dialog, form, kind, chat) {
+    if (this._open !== chat || this._sending || form.dataset.sending) return;
+    const values = new FormData(form);
+    const file = values.get('file');
+    const isGif = kind === 'animation' && /\.gif$/i.test(file?.name || '');
+    const error = form.querySelector('.rich-attachment-error');
+    const reportError = (text) => { error.textContent = text; };
+    if (!this._richAttachmentSupported(kind === 'animation' ? (isGif ? 'gif' : 'sticker') : kind)) {
+      reportError(caT('Dieser Anhang wird in diesem Chat nicht unterstützt.'));
+      return;
+    }
+    let command;
+    let fields;
+    if (kind === 'contact') {
+      command = 'send_contact';
+      const contact_id = values.get('contact_id');
+      if (contact_id) fields = { contact_id };
+      else {
+        const name = values.get('name').trim();
+        const number = values.get('number').trim();
+        if (!name || !/^[+0-9(). /#*xX-]{1,80}$/.test(number) || !/\d/.test(number)) {
+          reportError(caT('Gib einen Namen und eine gültige Telefonnummer ein.'));
+          return;
+        }
+        fields = { name, numbers: [number] };
+      }
+    } else if (kind === 'poll') {
+      command = 'poll_create';
+      const question = values.get('question').trim();
+      const options = values.getAll('options').map((option) => option.trim());
+      if (!question || options.some((option) => !option)) {
+        reportError(caT('Gib eine Frage ein und fülle alle Antworten aus.'));
+        return;
+      }
+      fields = { question, options, multiple_answers: values.has('multiple_answers') };
+    } else {
+      if (!file?.size || !form.elements.file.accept.split(',').some((ext) => file.name.toLowerCase().endsWith(ext))) {
+        reportError(caT('Wähle eine Datei in einem der angegebenen Formate.'));
+        return;
+      }
+      if (file.size > CA_MSG_UPLOAD_MAX) {
+        reportError(caT('Die Datei ist zu groß (höchstens 15 MB).'));
+        return;
+      }
+      command = 'send_sticker';
+    }
+    error.textContent = '';
+    form.dataset.sending = '1';
+    form.setAttribute('aria-busy', 'true');
+    form.querySelectorAll('fieldset, button').forEach((el) => { el.disabled = true; });
+    const reply = this._reply;
+    try {
+      if (isGif) {
+        const gif = file.type === 'image/gif' ? file : new File([file], file.name, { type: 'image/gif' });
+        if (!await this._upload(gif, { reportError })) return;
+      } else {
+        this._sending = true;
+        this._renderComposer();
+        if (kind === 'animation') {
+          const data = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = () => reject(reader.error);
+            reader.readAsDataURL(file);
+          });
+          if (this._open !== chat || !form.isConnected) return;
+          fields = { filename: file.name, content_base64: data.slice(data.indexOf(',') + 1) };
+        }
+        const res = await this._hass.callWS({
+          type: `chatassistant/messenger/${command}`, module: chat.module, chat_id: String(chat.id), ...fields,
+          ...(reply && kind !== 'poll' ? { reply_to: String(reply.id) } : {}),
+        });
+        if (kind !== 'poll' && this._open === chat && this._reply === reply) this._setReply(null);
+        if (res?.message?.id != null) this._onEvent({ type: 'sent', module: chat.module, message: res.message });
+      }
+      if (form.isConnected) dialog.close();
+    } catch (err) {
+      reportError(caT('Senden fehlgeschlagen: {0}', err?.message || ''));
+    } finally {
+      if (!isGif) {
+        this._sending = false;
+        this._renderComposer();
+      }
+      delete form.dataset.sending;
+      form.removeAttribute('aria-busy');
+      form.querySelectorAll('fieldset, button').forEach((el) => { el.disabled = false; });
+      if (dialog.open && form.isConnected) form.querySelector('[type="submit"]').focus();
+    }
   }
 
   async _sendLocationCoords(lat, lon, name) {
@@ -23014,6 +23303,7 @@ class ChatAssistantMessenger extends HTMLElement {
     if (this._msgById(hit.id)) { this._highlight(hit.id, focus); return; }
     const box = this.shadowRoot.querySelector('.msgs');
     const revision = this._reactionRevision;
+    const pollRevision = this._pollRevision;
     box.dataset.loading = '1';
     try {
       let before = hit.anchor ?? hit.cursor ?? hit.id;
@@ -23036,7 +23326,7 @@ class ChatAssistantMessenger extends HTMLElement {
         return;
       }
       this._messages = res.messages || [];
-      this._applyMessageUpdates(this._messages);
+      this._applyMessageUpdates(this._messages, pollRevision);
       this._noMore = this._messages.length < 40;
       this._setJumped(true);
       this._renderMessages(false);
@@ -23096,27 +23386,34 @@ class ChatAssistantMessenger extends HTMLElement {
     el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
   }
 
-  async _loadMedia(img) {
-    const path = img.dataset.media;
+  _loadMessageMedia(box) {
+    box.querySelectorAll('img.photo, video.msg-gif').forEach((el) => this._loadMedia(el));
+  }
+
+  async _loadMedia(el) {
+    const path = el.dataset.media;
     if (!path || !this._hass) return;
     // Pictures arrive after the first scroll; stay at the end if we were there
-    const avatar = img.classList.contains('chat-avatar-photo');
+    const avatar = el.classList.contains('chat-avatar-photo');
     if (!avatar) {
-      img.addEventListener('load', () => { if (this._stick && !this._jumped) this._scrollEnd(); }, { once: true });
+      el.addEventListener(el.tagName === 'VIDEO' ? 'loadedmetadata' : 'load', () => {
+        if (this._stick && !this._jumped) this._scrollEnd();
+      }, { once: true });
     }
-    img.onerror = () => {
+    el.onerror = () => {
       this._mediaUrls.delete(path);
-      if (avatar) { img.remove(); return; }
+      if (avatar) { el.remove(); return; }
       const note = document.createElement('div');
       note.className = 'media';
-      note.textContent = caT('📷 Foto nicht verfügbar');
-      img.replaceWith(note);
+      note.textContent = el.classList.contains('msg-gif') ? caT('GIF nicht verfügbar')
+        : el.classList.contains('msg-sticker') ? caT('Sticker nicht verfügbar') : caT('📷 Foto nicht verfügbar');
+      el.replaceWith(note);
     };
     try {
       const url = await this._signedMedia(path);
-      if (img.isConnected) img.src = url;
+      if (el.isConnected) el.src = url;
     } catch (err) {
-      img.onerror();
+      el.onerror();
     }
   }
 
@@ -23246,6 +23543,33 @@ class ChatAssistantMessenger extends HTMLElement {
           background: var(--card-background-color, #2a2a2a); align-self: flex-start; box-shadow: 0 1px 1px rgba(0,0,0,.12); }
         .msg.out { align-self: flex-end; background: color-mix(in srgb, var(--primary-color) 22%, var(--card-background-color, #2a2a2a)); }
         .msg.mentioned-me { border-left: 3px solid var(--primary-color); background: color-mix(in srgb, var(--primary-color) 14%, var(--card-background-color, #2a2a2a)); }
+        .msg.sticker-message { background: transparent; box-shadow: none; }
+        .msg img.photo.msg-sticker { max-width: min(100%, 160px); max-height: 160px; object-fit: contain; }
+        .msg video.msg-gif { display: block; max-width: 100%; max-height: 320px; border-radius: var(--ca-r-sm); }
+        .msg .sticker-download { min-height: 48px; }
+        .msg-contact strong, .msg-contact li { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+        .msg-contact ul { list-style: none; margin: 4px 0; padding: 0; display: grid; gap: 4px; }
+        .msg-contact li { justify-content: space-between; }
+        .contact-call, .poll-submit { display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+          min-height: 48px; padding: 0 10px; border-radius: var(--ca-r-md); border: 1px solid var(--divider-color);
+          background: var(--card-background-color); color: var(--ca-primary-text, var(--primary-color)); font: inherit; cursor: pointer; }
+        .contact-call[hidden] { display: none; }
+        .msg-poll { width: min(240px, 100%); }
+        .poll-summary, .poll-option small { font-size: var(--ca-fs-xs); color: var(--secondary-text-color); }
+        .poll-options { display: grid; gap: 4px; margin-top: 6px; }
+        .poll-option { box-sizing: border-box; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 8px;
+          align-items: center; min-height: 48px; padding: 6px 8px; border: 1px solid var(--divider-color);
+          border-radius: var(--ca-r-sm); background: var(--card-background-color); color: var(--primary-text-color);
+          font: inherit; text-align: start; overflow-wrap: anywhere; }
+        button.poll-option { cursor: pointer; }
+        .poll-option[aria-pressed="true"] { border-color: var(--primary-color);
+          background: color-mix(in srgb, var(--primary-color) 16%, var(--card-background-color)); }
+        .poll-options [aria-disabled="true"] { cursor: default; }
+        .poll-submit[aria-disabled="true"] { opacity: .6; }
+        .poll-bar { grid-column: 1 / -1; height: 4px; background: var(--divider-color); border-radius: 4px; overflow: hidden; }
+        .poll-bar span { display: block; height: 100%; background: var(--primary-color); }
+        :is(.contact-call, .poll-option, .poll-submit, .attach-opt):focus-visible {
+          outline: 2px solid var(--primary-color); outline-offset: -2px; }
         .mention { font-weight: 600; color: var(--ca-primary-text, var(--primary-color)); }
         .mention.me { background: color-mix(in srgb, var(--primary-color) 24%, transparent); padding: 0 3px; border-radius: var(--ca-r-sm); }
         .mention-at { flex: none; padding: 0 6px; border-radius: var(--ca-r-md); background: color-mix(in srgb, var(--primary-color) 22%, transparent); color: var(--ca-primary-text, var(--primary-color)); font-size: var(--ca-fs-xs); font-weight: 700; }
@@ -23254,6 +23578,7 @@ class ChatAssistantMessenger extends HTMLElement {
         .mention-pop, .attach-pop { position: absolute; left: 10px; right: 10px; bottom: 64px; z-index: 9; max-height: 220px; overflow-y: auto; padding: 6px; border-radius: var(--ca-r-md); background: var(--card-background-color, #222); border: 1px solid var(--divider-color, rgba(127,127,127,.25)); box-shadow: 0 6px 20px rgba(0,0,0,.35); }
         .mention-pop[hidden], .attach-pop[hidden] { display: none; }
         .mention-opt, .attach-opt { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 10px; border: none; border-radius: var(--ca-r-sm); background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+        .attach-opt { min-height: 48px; }
         .mention-opt:hover, .mention-opt.on, .attach-opt:hover { background: rgba(127,127,127,.16); }
         .chat-filters { display: flex; gap: 6px; padding: 0 10px 8px; overflow-x: auto; }
         .chat-filter { flex: none; min-height: 34px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--divider-color, rgba(127,127,127,.3)); background: transparent; color: inherit; font: inherit; font-size: var(--ca-fs-xs); cursor: pointer; }
@@ -23453,8 +23778,32 @@ class ChatAssistantMessenger extends HTMLElement {
         .rec-bar .rec-time { flex: 1; font-variant-numeric: tabular-nums; }
         .rec-bar .rec-send { width: 44px; height: 44px; border: none; border-radius: 50%; background: var(--ca-primary-fill, var(--primary-color)); color: var(--text-primary-color, #fff); font-size: var(--ca-fs-lg); cursor: pointer; }
         .composer.recording { display: none !important; }
-        .composer .attach { flex: none; }
+        .composer .attach { flex: none; min-width: 48px; min-height: 48px; }
         .composer .attach[hidden] { display: none; }
+        .rich-attachment { box-sizing: border-box; width: min(420px, calc(100% - 24px)); max-height: 90dvh;
+          padding: 0; border: 1px solid var(--divider-color); border-radius: var(--ca-r-lg);
+          background: var(--card-background-color); color: var(--primary-text-color); }
+        .rich-attachment::backdrop { background: rgba(0, 0, 0, .5); }
+        .rich-attachment .ca-dialog { box-sizing: border-box; width: 100%; box-shadow: none; }
+        .rich-attachment :is(fieldset, .contact-manual, .poll-fields) { display: grid; gap: 10px; }
+        .rich-attachment fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+        .rich-attachment label { display: grid; gap: 4px; min-width: 0; }
+        .rich-attachment .poll-field { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px; align-items: end; }
+        .rich-attachment .poll-field:has(button[hidden]) { grid-template-columns: minmax(0, 1fr); }
+        .rich-attachment .poll-field button { min-width: 48px; }
+        .rich-attachment :is(input, select, button, .rich-check),
+        .rich-attachment .ca-dialog-actions button { min-height: 48px; }
+        .rich-attachment .ca-dialog :is(.ca-btn-text, .ca-btn-filled) {
+          border: 1px solid var(--divider-color); border-radius: var(--ca-r-md); padding: 0 12px; }
+        .rich-attachment .ca-dialog .ca-btn-filled { border-color: transparent; }
+        .rich-attachment button:disabled { opacity: .6; }
+        .rich-attachment input[type="file"] { padding-block: 0; }
+        .rich-attachment ::file-selector-button { min-height: 48px; font: inherit; }
+        .rich-attachment .add-poll-option { justify-self: start; }
+        .rich-attachment .rich-check { display: flex; align-items: center; gap: 10px; width: fit-content; cursor: pointer; }
+        .rich-attachment .rich-check input { width: 20px; min-height: auto; accent-color: var(--primary-color); }
+        .rich-attachment .rich-attachment-error { color: var(--error-color); overflow-wrap: anywhere; }
+        .rich-attachment .rich-attachment-error:empty, .rich-attachment [hidden] { display: none; }
         .to-latest { position: absolute; right: 14px; bottom: 76px; z-index: 2; padding: 8px 14px; border: none; border-radius: var(--ca-r-lg); cursor: pointer;
           background: var(--card-background-color, #2a2a2a); color: var(--primary-text-color); box-shadow: 0 2px 6px rgba(0,0,0,.3); font: inherit; font-size: var(--ca-fs-sm); }
         .to-latest.new::after { content: ' •'; color: var(--ca-primary-text, var(--primary-color)); font-weight: 700; }
@@ -23596,7 +23945,8 @@ class ChatAssistantMessenger extends HTMLElement {
           <div class="sched-bar" hidden></div>
           <div class="sched-pop" hidden role="dialog" aria-label="${caT('Später senden')}"></div>
           <div class="mention-pop" hidden role="listbox" aria-label="${caT('Person erwähnen')}"></div>
-          <div class="attach-pop" hidden role="menu" aria-label="${caT('Anhang oder Standort senden')}"></div>
+          <div class="attach-pop" id="attachment-menu" hidden role="menu" aria-label="${caT('Anhang oder Standort senden')}"></div>
+          <dialog class="rich-attachment"></dialog>
           <div class="emoji-pop" hidden role="dialog" aria-label="${caT('Emoji auswählen')}"></div>
           <div class="rec-bar" hidden>
             <button type="button" class="icon-btn" data-act="rec-cancel" aria-label="${caT('Aufnahme verwerfen')}"><ha-icon icon="mdi:delete-outline"></ha-icon></button>
@@ -23605,7 +23955,7 @@ class ChatAssistantMessenger extends HTMLElement {
             <button type="button" class="rec-send" data-act="rec-send" aria-label="${caT('Sprachnachricht senden')}"><ha-icon icon="mdi:send"></ha-icon></button>
           </div>
           <form class="composer">
-            <button type="button" class="icon-btn attach" title="${caT('Foto, Video oder Datei senden')}" aria-label="${caT('Anhang senden')}"><ha-icon icon="mdi:paperclip"></ha-icon></button>
+            <button type="button" class="icon-btn attach" title="${caT('Anhang senden')}" aria-label="${caT('Anhang senden')}" aria-controls="attachment-menu"><ha-icon icon="mdi:paperclip"></ha-icon></button>
             <button type="button" class="icon-btn emoji-btn" title="${caT('Emoji einfügen')}" aria-label="${caT('Emoji einfügen')}"><ha-icon icon="mdi:emoticon-outline"></ha-icon></button>
             <input type="file" class="file-input" hidden>
             <textarea rows="1" placeholder="${caT('Nachricht')}" aria-label="${caT('Nachricht')}"></textarea>
@@ -23812,12 +24162,19 @@ class ChatAssistantMessenger extends HTMLElement {
     root.querySelector('.emoji-pop')?.addEventListener('input', (ev) => {
       if (ev.target.classList.contains('emoji-search')) this._renderEmojiGrid(ev.target.value);
     });
-    root.querySelector('.attach').addEventListener('click', () => {
-      if (this._supports('location') && this._hass?.user?.is_admin !== false) {
+    const attach = root.querySelector('.attach');
+    attach.addEventListener('click', () => {
+      if (this._hasAttachmentMenu()) {
         if (this._attachPop) this._closeAttachPop();
         else this._openAttachPop();
       } else {
         fileInput.click();
+      }
+    });
+    attach.addEventListener('keydown', (ev) => {
+      if ((ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && this._hasAttachmentMenu()) {
+        ev.preventDefault();
+        this._openAttachPop(ev.key === 'ArrowUp');
       }
     });
     root.querySelector('.mention-pop')?.addEventListener('click', (ev) => {
@@ -23828,10 +24185,26 @@ class ChatAssistantMessenger extends HTMLElement {
       const opt = ev.target.closest('.attach-opt');
       if (!opt) return;
       const act = opt.dataset.loc;
-      this._closeAttachPop();
+      this._closeAttachPop(true);
       if (act === 'file') fileInput.click();
       else if (act === 'gps') this._sendBrowserLocation();
       else if (act === 'zone') this._sendZoneLocation(opt.dataset.entity);
+      else this._openRichAttachment(act);
+    });
+    root.querySelector('.attach-pop')?.addEventListener('keydown', (ev) => {
+      const buttons = [...ev.currentTarget.querySelectorAll('button')];
+      const index = buttons.indexOf(ev.target);
+      const target = {
+        ArrowDown: (index + 1) % buttons.length, ArrowUp: (index + buttons.length - 1) % buttons.length,
+        Home: 0, End: buttons.length - 1,
+      }[ev.key];
+      if (ev.key === 'Escape' || ev.key === 'Tab') {
+        this._closeAttachPop(true);
+        if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); }
+      } else if (target !== undefined) {
+        ev.preventDefault();
+        buttons[target]?.focus();
+      }
     });
     root.querySelector('.schedule').addEventListener('click', () => (this._schedPop ? this._closeSchedPop() : this._openSchedPop()));
     fileInput.addEventListener('change', () => {
@@ -23874,6 +24247,16 @@ class ChatAssistantMessenger extends HTMLElement {
       if (msgs.scrollTop < 60 && msgs.scrollHeight > msgs.clientHeight + 60) this._loadOlder();
     });
     msgs.addEventListener('click', (ev) => {
+      const call = ev.target.closest('.contact-call');
+      if (call) {
+        if (this.canDialContact?.()) this.onDialContact?.(call.dataset.number);
+        return;
+      }
+      const vote = ev.target.closest('button.poll-option, .poll-submit');
+      if (vote) {
+        this._pollClick(this._msgById(vote.closest('.msg').dataset.id), vote);
+        return;
+      }
       const reaction = ev.target.closest('.msg-reaction');
       if (reaction) {
         if (reaction.matches('button')) {
@@ -24411,11 +24794,153 @@ class ChatAssistantMessenger extends HTMLElement {
     }
   }
 
+  updateContactCalls() {
+    for (const button of this.shadowRoot.querySelectorAll('.contact-call')) {
+      button.hidden = !this.canDialContact?.();
+    }
+  }
+
+  _contactHtml(contact) {
+    const canDial = this.canDialContact?.();
+    const numbers = (contact.numbers || []).map((number) => {
+      const dial = caPhoneNumber(number);
+      return `<li><span>${caEscape(number)}</span>${CA_PHONE_NUMBER_RE.test(dial) ? `
+        <button type="button" class="contact-call" data-number="${caEscape(dial)}"
+          aria-label="${caEscape(caT('{0} über Festnetz anrufen', number))}"${canDial ? '' : ' hidden'}>
+          <ha-icon icon="mdi:phone"></ha-icon>${caT('Anrufen')}
+        </button>` : ''}</li>`;
+    });
+    return `<div class="msg-contact">
+      <strong><ha-icon icon="mdi:card-account-phone-outline"></ha-icon>${caEscape(contact.name || caT('Kontakt'))}</strong>
+      <ul>${numbers.join('')}</ul>
+    </div>`;
+  }
+
+  _canVote(m) {
+    return !!m.poll && !m.poll.closed && !m.deleted && !m.archived && !String(m.cursor).startsWith('arch:')
+      && this._open?.module !== 'discord' && this._richAttachmentSupported('poll');
+  }
+
+  _pollSummary(poll) {
+    const votes = Math.max(0, Number(poll.total_votes) || 0);
+    const count = votes === 1 ? caT('1 Stimme') : caT('{0} Stimmen', votes);
+    return poll.closed ? `${count} · ${caT('Umfrage beendet')}` : count;
+  }
+
+  _pollOptions(m) {
+    const poll = m.poll;
+    const id = String(m.id);
+    const canVote = this._canVote(m);
+    const busy = this._pollWrites.has(id);
+    const draft = this._pollDrafts.get(id);
+    const total = Number(poll.total_votes) || 0;
+    const options = (poll.options || []).map((opt) => {
+      const votes = Math.max(0, Number(opt.votes) || 0);
+      const ratio = total > 0 ? Math.min(100, 100 * votes / total) : 0;
+      const selected = canVote && draft ? draft.has(String(opt.id)) : opt.voted;
+      const content = `<span>${caEscape(opt.text)}</span>
+        <small>${votes === 1 ? caT('1 Stimme') : caT('{0} Stimmen', votes)}</small>
+        <span class="poll-bar" aria-hidden="true"><span style="width:${ratio}%"></span></span>`;
+      return canVote ? `<button type="button" class="poll-option" data-option="${caEscape(opt.id)}"
+        aria-pressed="${!!selected}" aria-disabled="${busy}">${content}</button>`
+        : `<div class="poll-option">${content}</div>`;
+    });
+    return options.join('') + (canVote && poll.multiple_answers ? `
+      <button type="button" class="poll-submit" aria-disabled="${busy || !draft?.size}">${caT('Abstimmen')}</button>` : '');
+  }
+
+  _pollHtml(m) {
+    return `<div class="msg-poll" role="group" aria-label="${caT('Umfrage')}">
+      <strong class="poll-question">${caEscape(m.poll.question || m.text)}</strong>
+      <div class="poll-summary" role="status">${caEscape(this._pollSummary(m.poll))}</div>
+      <div class="poll-options">${this._pollOptions(m)}</div>
+    </div>`;
+  }
+
+  _updatePoll(m) {
+    const row = this.shadowRoot.querySelector(`.msg[data-id="${CSS.escape(String(m.id))}"]`);
+    const poll = row?.querySelector('.msg-poll');
+    if (!poll) return;
+    const options = poll.querySelector('.poll-options');
+    const active = this.shadowRoot.activeElement;
+    const restoreFocus = options.contains(active);
+    poll.querySelector('.poll-question').textContent = m.poll.question || m.text || '';
+    const summary = poll.querySelector('.poll-summary');
+    const summaryText = this._pollSummary(m.poll);
+    if (summary.textContent !== summaryText) summary.textContent = summaryText;
+    options.innerHTML = this._pollOptions(m);
+    if (restoreFocus) {
+      const selector = active.dataset.option === undefined ? '.poll-submit'
+        : `[data-option="${CSS.escape(active.dataset.option)}"]`;
+      (options.querySelector(selector) || row).focus({ preventScroll: true });
+    }
+  }
+
+  _pollClick(m, button) {
+    if (!m || !this._canVote(m) || button.getAttribute('aria-disabled') === 'true') return;
+    const id = String(m.id);
+    const option = button.dataset.option;
+    if (option === undefined) {
+      const choices = this._pollDrafts.get(id);
+      if (choices?.size) this._voteInPoll(m, [...choices]);
+    } else if (m.poll.multiple_answers) {
+      const choices = this._pollDrafts.get(id) || new Set(m.poll.options.filter((opt) => opt.voted).map((opt) => String(opt.id)));
+      if (choices.has(option)) choices.delete(option);
+      else choices.add(option);
+      this._pollDrafts.set(id, choices);
+      this._updatePoll(m);
+    } else if (button.getAttribute('aria-pressed') !== 'true') {
+      this._voteInPoll(m, [option]);
+    }
+  }
+
+  async _voteInPoll(m, optionIds) {
+    const chat = this._open;
+    const id = String(m.id);
+    if (this._pollWrites.has(id)) return;
+    const request = {};
+    this._pollWrites.set(id, request);
+    const revision = this._pollRevision;
+    this._updatePoll(m);
+    try {
+      await this._hass.callWS({
+        type: 'chatassistant/messenger/poll_vote', module: chat.module, chat_id: String(chat.id),
+        message_id: id, option_ids: optionIds,
+      });
+      if (this._open !== chat) return;
+      this._pollDrafts.delete(id);
+      const current = this._msgById(id);
+      if (current?.poll && !(this._pollUpdates.get(id)?.revision > revision)) {
+        current.poll = { ...current.poll, options: current.poll.options.map((opt) => ({
+          ...opt, voted: optionIds.includes(String(opt.id)),
+        })) };
+      }
+    } catch (err) {
+      if (this._open === chat) this._toast(caT('Abstimmen fehlgeschlagen: {0}', err?.message || ''));
+    } finally {
+      if (this._pollWrites.get(id) === request) {
+        this._pollWrites.delete(id);
+        const current = this._msgById(id);
+        if (current?.poll) this._updatePoll(current);
+      }
+    }
+  }
+
   _mediaHtml(m) {
     if (!m.media) return '';
     const path = caEscape(this._mediaPath(m));
-    if (m.media === 'photo' || m.media === 'sticker') {
-      return `<img class="photo" alt="${caT('Foto')}" loading="lazy" data-media="${path}">`;
+    const mime = m.file?.mime || '';
+    if (m.kind === 'gif' || mime === 'image/gif') {
+      const label = caT('GIF');
+      if (mime !== 'image/gif' && (m.media === 'video' || mime.startsWith('video/'))) {
+        return `<video class="msg-gif" data-media="${path}" aria-label="${label}" autoplay muted loop playsinline controls disablepictureinpicture></video>`;
+      }
+      return `<img class="photo msg-gif" alt="${label}" loading="lazy" data-media="${path}">`;
+    }
+    const sticker = m.kind === 'sticker' || m.media === 'sticker';
+    const tgs = sticker && (mime === 'application/x-tgsticker' || /\.tgs$/i.test(m.file?.name || ''));
+    if (!tgs && (m.media === 'photo' || sticker)) {
+      return `<img class="photo${sticker ? ' msg-sticker' : ''}" alt="${sticker ? caT('Sticker') : caT('Foto')}" loading="lazy" data-media="${path}">`;
     }
     // Inside the bubble the MDI icons speak; the emoji stay for text previews
     const label = (CA_MSG_MEDIA_LABELS[m.media] || caT('📎 Anhang')).replace(/^\S+\s/, '');
@@ -24425,9 +24950,9 @@ class ChatAssistantMessenger extends HTMLElement {
         + `<div class="tr-slot">${this._transcriptInner(m)}</div>`;
     }
     const file = m.file || {};
-    const name = file.name || label;
+    const name = tgs ? caT('Sticker herunterladen') : file.name || label;
     const size = caMsgSize(file.size);
-    return `<a class="file" href="#" data-media="${path}" data-name="${caEscape(file.name || caT('datei'))}"><ha-icon class="ca-i" icon="mdi:paperclip"></ha-icon> <span>${caEscape(name)}</span>${size ? ` <small>${caEscape(size)}</small>` : ''} <ha-icon class="ca-i" icon="mdi:download"></ha-icon></a>`;
+    return `<a class="file${tgs ? ' sticker-download' : ''}" href="#" data-media="${path}" data-name="${caEscape(file.name || (tgs ? 'sticker.tgs' : caT('datei')))}"><ha-icon class="ca-i" icon="mdi:paperclip"></ha-icon> <span>${caEscape(name)}</span>${size ? ` <small>${caEscape(size)}</small>` : ''} <ha-icon class="ca-i" icon="mdi:download"></ha-icon></a>`;
   }
 
   _canReact(m) {
@@ -24570,7 +25095,7 @@ class ChatAssistantMessenger extends HTMLElement {
     return true;
   }
 
-  _applyMessageUpdates(messages) {
+  _applyMessageUpdates(messages, pollRevision = 0) {
     for (const message of messages) {
       const { module, chat_id: chat, id, reply } = message;
       if (message.deleted || this._isMessageDeleted(module, chat, id)) {
@@ -24583,6 +25108,8 @@ class ChatAssistantMessenger extends HTMLElement {
       }
       const event = this._messageEdits.get(String(message.id));
       if (event) this._mergeMessageEdit(message, event);
+      const update = this._pollUpdates.get(String(id));
+      if (update?.revision > pollRevision) message.poll = update.poll;
     }
   }
 
@@ -24925,7 +25452,9 @@ class ChatAssistantMessenger extends HTMLElement {
 
   // One message bubble; shared by the full render and by appending (D9)
   _msgHtml(m, showSender) {
-    const media = this._mediaHtml(m);
+    const media = m.contact ? this._contactHtml(m.contact) : this._mediaHtml(m);
+    const sticker = !m.deleted && (m.media === 'sticker' || m.kind === 'sticker');
+    const text = m.poll && m.text === m.poll.question ? '' : m.text;
     const quote = m.reply && m.reply.id != null ? `
         <div class="quote" data-reply="${caEscape(String(m.reply.id))}" role="button" tabindex="0">
           <strong>${caEscape(m.reply.sender || caT('Antwort auf'))}</strong><span>${caEscape(m.reply.deleted ? caT('Nachricht gelöscht') : m.reply.text || caT('Nachricht'))}</span>
@@ -24933,13 +25462,14 @@ class ChatAssistantMessenger extends HTMLElement {
     const canReply = !m.deleted && this._open.kind !== 'channel';
     const ticks = m.out ? (m.read ? ' <span class="read">✓✓</span>' : ' ✓') : '';
     return `
-        <div class="msg ${m.out ? 'out' : ''}${m.deleted ? ' deleted' : ''}${m.mentioned_me && !m.deleted ? ' mentioned-me' : ''}" data-id="${caEscape(String(m.id))}"${m.deleted ? ' tabindex="-1"' : this._canReact(m) || this._canEdit(m) || this._canDelete(m) || this._canForward(m) || this._canStar(m) ? ' tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10"' : ''}>
+        <div class="msg ${m.out ? 'out' : ''}${m.deleted ? ' deleted' : ''}${sticker ? ' sticker-message' : ''}${m.mentioned_me && !m.deleted ? ' mentioned-me' : ''}" data-id="${caEscape(String(m.id))}"${m.deleted ? ' tabindex="-1"' : this._canReact(m) || this._canEdit(m) || this._canDelete(m) || this._canForward(m) || this._canStar(m) ? ' tabindex="0" aria-haspopup="menu" aria-keyshortcuts="Shift+F10"' : ''}>
           ${showSender && !m.out && m.sender ? `<div class="sender" style="color:color-mix(in srgb, ${caMsgAvatarColor(m.sender)} 70%, var(--primary-text-color))">${caEscape(m.sender)}</div>` : ''}
           ${quote}
           ${m.forwarded && !m.deleted ? `<div class="edited forwarded">${caT('Weitergeleitet')}</div>` : ''}
           ${media}
+          ${m.poll ? this._pollHtml(m) : ''}
           ${this._msgLocationHtml(m)}
-          <span class="msg-text"${m.text || m.deleted ? '' : ' hidden'}>${m.deleted ? caEscape(caT('Nachricht gelöscht')) : caMsgFormatMentions(m.text, m.links, m.mentions)}</span>
+          <span class="msg-text"${text || m.deleted ? '' : ' hidden'}>${m.deleted ? caEscape(caT('Nachricht gelöscht')) : caMsgFormatMentions(text, m.links, m.mentions)}</span>
           ${this._msgLinkSlot(m)}
           <span class="meta">${m.starred && !m.deleted ? `<span class="msg-star" title="${caT('Markiert')}" aria-label="${caT('Markiert')}">⭐</span>` : ''}<span class="msg-edit-info">${this._editedLabel(m)}</span>${caEscape(caMsgTime(m.ts, false))}${ticks}</span>
           <div class="msg-reactions">${this._reactionBar(m)}</div>
@@ -24976,7 +25506,7 @@ class ChatAssistantMessenger extends HTMLElement {
       parts.push(this._msgHtml(m, showSender));
     }
     box.innerHTML = parts.join('') || `<div class="empty">${caT('Noch keine Nachrichten.')}</div>`;
-    box.querySelectorAll('img.photo').forEach((img) => this._loadMedia(img));
+    this._loadMessageMedia(box);
     if (scrollToEnd) this._stick = true;
     if (scrollToEnd || atBottom || this._stick) box.scrollTop = box.scrollHeight;
     this._observeMessageLinks(box);
@@ -26784,6 +27314,35 @@ function caEnTexts() {
     '{0} verpasst': '{0} missed',
     'Person erwähnen': 'Mention person',
     'Anhang oder Standort senden': 'Send attachment or location',
+    'Kontakt teilen': 'Share contact',
+    'Telefonbuch': 'Phone book',
+    'Kontakt manuell eingeben': 'Enter contact manually',
+    'Telefonnummer': 'Phone number',
+    'Gib einen Namen und eine gültige Telefonnummer ein.': 'Enter a name and a valid phone number.',
+    '{0} über Festnetz anrufen': 'Call {0} via landline',
+    'Umfrage': 'Poll',
+    'Umfrage erstellen': 'Create poll',
+    'Frage': 'Question',
+    'Antwort {0}': 'Option {0}',
+    'Antwort {0} entfernen': 'Remove option {0}',
+    'Antwort hinzufügen': 'Add option',
+    'Mehrfachauswahl erlauben': 'Allow multiple answers',
+    'Gib eine Frage ein und fülle alle Antworten aus.': 'Enter a question and fill in all options.',
+    '1 Stimme': '1 vote',
+    '{0} Stimmen': '{0} votes',
+    'Umfrage beendet': 'Poll closed',
+    'Abstimmen': 'Vote',
+    'Abstimmen fehlgeschlagen: {0}': 'Could not vote: {0}',
+    'Sticker oder GIF senden': 'Send sticker or GIF',
+    'Sticker senden': 'Send sticker',
+    'GIF senden': 'Send GIF',
+    'GIF': 'GIF',
+    'Datei auswählen': 'Choose file',
+    'Wähle eine Datei in einem der angegebenen Formate.': 'Choose a file in one of the listed formats.',
+    'Dieser Anhang wird in diesem Chat nicht unterstützt.': 'This attachment is unsupported in this chat.',
+    'GIF nicht verfügbar': 'GIF unavailable',
+    'Sticker nicht verfügbar': 'Sticker unavailable',
+    'Sticker herunterladen': 'Download sticker',
     'Du wurdest erwähnt': 'You were mentioned',
     'Standort': 'Location',
     'Meinen Standort senden': 'Send my location',

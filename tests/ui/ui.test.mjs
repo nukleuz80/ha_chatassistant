@@ -13,6 +13,9 @@ const files = new Map([
   ['/assets/mdi.js', ['node_modules/@mdi/js/mdi.js', 'text/javascript; charset=utf-8']],
   ['/assets/roboto.woff2', ['node_modules/@fontsource-variable/roboto/files/roboto-latin-wght-normal.woff2', 'font/woff2']],
   ['/assets/camera-poster.png', ['camera-poster.png', 'image/png']],
+  ['/assets/mock-sticker.webp', ['mock-sticker.webp', 'image/webp']],
+  ['/assets/mock-animation.gif', ['mock-animation.gif', 'image/gif']],
+  ['/assets/mock-animation.webm', ['mock-animation.webm', 'video/webm']],
   ['/chatassistant_card/chatassistant-card.js', [
     '../../custom_components/chatassistant/cards/chatassistant-card.js', 'text/javascript; charset=utf-8',
   ]],
@@ -134,6 +137,9 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false, tr
     'link-preview-queue': '&messengers&link_previews=queue',
     'messenger-suche-info': '&messengers&search_info',
     'messenger-suche-info-en': '&messengers&search_info&en',
+    'messenger-anhaenge': '&messengers&rich_attachments',
+    'messenger-anhaenge-festnetz': '&messengers&rich_attachments&phone',
+    'messenger-anhaenge-en': '&messengers&rich_attachments&en',
     xplora: '&xplora', 'xplora-choice': '&xplora&xplora_multiple',
     'xplora-viewer': '&xplora&xplora_viewer',
     'xplora-shared': '&xplora&xplora_viewer&xplora_shared',
@@ -454,6 +460,26 @@ const scenarios = [
     await page.click(inMessenger('.info-toggle'));
     await page.waitForSelector(inMessenger('.g-info [data-g="group-name"]'), { visible: true });
     await shot('messenger-chat-info');
+  }],
+  ['messenger-anhaenge', async (page, shot) => {
+    await page.locator(inCard('#tabChat_telegram')).click();
+    await page.locator(inMessenger('.chat[data-module="telegram"]')).click();
+    await page.waitForSelector(inMessenger('.msg-gif[src$=".webm"]'), { visible: true });
+    await page.waitForFunction((host) => {
+      const root = document.querySelector(host).shadowRoot.querySelector('chatassistant-messenger').shadowRoot;
+      return [...root.querySelectorAll('.msgs img.photo')].every((img) => img.naturalWidth > 0)
+        && root.querySelector('video.msg-gif')?.readyState >= 2;
+    }, {}, card);
+    await page.$eval(inMessenger('.msgs'), (box) => { box.scrollTop = 0; });
+    await shot('messenger-anhaenge-nachrichten');
+    await page.click(inMessenger('.attach'));
+    await page.click(inMessenger('[data-loc="contact"]'));
+    await page.waitForSelector(inMessenger('.contact-book select'), { visible: true });
+    await shot('messenger-anhang-kontakt');
+    await page.keyboard.press('Escape');
+    await page.click(inMessenger('.attach'));
+    await page.click(inMessenger('[data-loc="poll"]'));
+    await shot('messenger-anhang-umfrage');
   }],
 ];
 
@@ -939,6 +965,173 @@ async function openMessengerChat(t, module, theme = 'light', viewport = viewport
   await page.locator(inMessenger(`.chat[data-module="${module}"]`)).click();
   return page;
 }
+
+test('Messenger teilt manuelle Kontakte und Telefonbucheinträge, zeigt Nummern und wählt über Festnetz', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'dark', viewports.mobile, 'messenger-anhaenge-festnetz');
+  const incoming = inMessenger('.msg[data-id="contact"]');
+  const call = `${incoming} .contact-call`;
+  await page.waitForSelector(call, { visible: true });
+  assert.deepEqual(await page.$$eval(`${incoming} li span`, (rows) => rows.map((row) => row.textContent)),
+    ['+1 202 555 0101', '+1 202 555 0102']);
+  assert.equal(await page.$eval(`${incoming} strong`, (el) => el.textContent.trim()), 'Werkstatt <Muster>');
+  assert.equal(await page.$(`${incoming} a.file`), null);
+  assert.equal(await page.$eval(call, (el) => el.getBoundingClientRect().height), 48);
+  await page.evaluate(() => {
+    window.__caRuntime.state._phone.dial = (number) => { window.mockDialed = number; };
+  });
+  await page.click(call);
+  await page.waitForFunction(() => window.mockDialed === '+12025550101');
+  assert.equal(await page.evaluate(() => window.uiMock.richCommands[0].number), '+12025550101');
+
+  await page.click(inMessenger('.attach'));
+  await page.click(inMessenger('[data-loc="contact"]'));
+  const dialog = inMessenger('.rich-attachment');
+  await page.locator(`${dialog} [name="name"]`).fill('  Probe <Kontakt> ');
+  await page.locator(`${dialog} [name="number"]`).fill('+1 202 555 0103');
+  await page.$eval(card, (el) => el._updateView());
+  assert.equal(await page.$eval(dialog, (el) => el.matches(':modal')), true);
+  await page.evaluate(() => window.uiMock.rejectRichCommandOnce('Kontakt wird in diesem Chat nicht unterstützt.'));
+  await page.click(`${dialog} [type="submit"]`);
+  await page.waitForFunction((host) => document.querySelector(host).shadowRoot.querySelector('chatassistant-messenger')
+    .shadowRoot.querySelector('.rich-attachment-error')?.textContent.includes('nicht unterstützt'), {}, card);
+  assert.equal(await page.$eval(`${dialog} [name="name"]`, (el) => el.value.trim()), 'Probe <Kontakt>');
+  await page.click(`${dialog} [type="submit"]`);
+  await page.waitForSelector(inMessenger('.msg[data-id="sent-contact-3"] .msg-contact'), { visible: true });
+  assert.deepEqual(await page.evaluate(() => window.uiMock.richCommands[2]), {
+    type: 'chatassistant/messenger/send_contact', module: 'telegram', chat_id: 'demo-chat',
+    name: 'Probe <Kontakt>', numbers: ['+1 202 555 0103'],
+  });
+
+  await page.click(inMessenger('.attach'));
+  await page.click(inMessenger('[data-loc="contact"]'));
+  const select = `${dialog} [name="contact_id"]`;
+  await page.waitForSelector(select, { visible: true });
+  await page.select(select, 'a'.repeat(64));
+  assert.equal(await page.$eval(`${dialog} .contact-manual`, (el) => el.hidden), true);
+  await page.click(`${dialog} [type="submit"]`);
+  await page.waitForSelector(inMessenger('.msg[data-id="sent-contact-4"] .msg-contact'), { visible: true });
+  assert.deepEqual(await page.evaluate(() => window.uiMock.richCommands.at(-1)), {
+    type: 'chatassistant/messenger/send_contact', module: 'telegram', chat_id: 'demo-chat', contact_id: 'a'.repeat(64),
+  });
+});
+
+test('Messenger erstellt Umfragen, sendet Einzel- und Mehrfachstimmen und aktualisiert Ergebnisse im laufenden Chat', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, 'messenger-anhaenge');
+  const poll = inMessenger('.msg[data-id="poll"] .msg-poll');
+  const option = `${poll} [data-option="two"]`;
+  await page.waitForSelector(option, { visible: true });
+  assert.equal(await page.$eval(`${poll} .poll-question`, (el) => el.textContent), 'Wann treffen wir uns <Muster>?');
+  assert.equal(await page.$eval(`${poll} .poll-summary`, (el) => el.textContent), '3 Stimmen');
+  await (await page.$(option)).focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => window.uiMock.richCommands.length === 1);
+  assert.deepEqual(await page.evaluate(() => window.uiMock.richCommands[0]), {
+    type: 'chatassistant/messenger/poll_vote', module: 'telegram', chat_id: 'demo-chat',
+    message_id: 'poll', option_ids: ['two'],
+  });
+  await page.evaluate(() => window.uiMock.emitPollUpdate('discord', 'poll', { total_votes: 99 }));
+  assert.equal(await page.$eval(`${poll} .poll-summary`, (el) => el.textContent), '3 Stimmen');
+  await page.evaluate(() => {
+    window.uiMock.emitPollUpdate('telegram', 'poll', {
+      total_votes: 4, options: [{ id: 'one', text: 'Morgen', votes: 1 }, { id: 'two', text: 'Freitag <Muster>', votes: 3, voted: true }],
+    });
+  });
+  assert.equal(await page.$eval(`${poll} .poll-summary`, (el) => el.textContent), '4 Stimmen');
+  assert.equal(await page.$eval(`${option} .poll-bar span`, (el) => el.style.width), '75%');
+  assert.equal(await page.$eval(option, (el) => el.getRootNode().activeElement === el && el.getAttribute('aria-pressed') === 'true'), true);
+
+  const attach = inMessenger('.attach');
+  await (await page.$(attach)).focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  const dialog = inMessenger('.rich-attachment[open]');
+  await page.waitForSelector(`${dialog} [name="question"]`, { visible: true });
+  await page.locator(`${dialog} [name="question"]`).fill('  Welches Material? ');
+  assert.deepEqual(await page.$eval(`${dialog} form`, (form) => {
+    const add = form.querySelector('.add-poll-option');
+    while (!add.hidden) add.click();
+    const count = form.querySelectorAll('.poll-field').length;
+    for (const button of [...form.querySelectorAll('.poll-field button')].slice(2)) button.click();
+    return [count, form.querySelectorAll('.poll-field').length, add.hidden];
+  }), [12, 2, false]);
+  await page.click(`${dialog} .add-poll-option`);
+  assert.equal((await page.$$(`${dialog} .poll-field`)).length, 3);
+  await page.click(`${dialog} .poll-field:nth-child(3) button`);
+  await page.locator(`${dialog} .poll-field:nth-child(1) input`).fill('Holz');
+  await page.locator(`${dialog} .poll-field:nth-child(2) input`).fill('Papier <Muster>');
+  await page.click(`${dialog} .rich-check`);
+  await page.click(`${dialog} [type="submit"]`);
+  const sent = inMessenger('.msg[data-id="sent-poll"] .msg-poll');
+  await page.waitForSelector(`${sent} .poll-submit`, { visible: true });
+  assert.deepEqual(await page.evaluate(() => window.uiMock.richCommands[1]), {
+    type: 'chatassistant/messenger/poll_create', module: 'telegram', chat_id: 'demo-chat',
+    question: 'Welches Material?', options: ['Holz', 'Papier <Muster>'], multiple_answers: true,
+  });
+  await page.click(`${sent} [data-option="0"]`);
+  await page.click(`${sent} [data-option="1"]`);
+  assert.equal(await page.evaluate(() => window.uiMock.richCommands.length), 2);
+  await page.click(`${sent} .poll-submit`);
+  await page.waitForFunction(() => window.uiMock.richCommands.length === 3);
+  assert.deepEqual(await page.evaluate(() => window.uiMock.richCommands.at(-1).option_ids), ['0', '1']);
+  await page.evaluate(() => window.uiMock.emitPollUpdate('telegram', 'poll', { closed: true }));
+  assert.equal(await page.$(`${poll} button`), null);
+  assert.match(await page.$eval(`${poll} .poll-summary`, (el) => el.textContent), /Umfrage beendet/);
+});
+
+test('Messenger bietet passende Anhänge an und zeigt Discord-Umfragen ohne Stimmabgabe', async (t) => {
+  const page = await openMessengerChat(t, 'discord', 'light', viewports.desktop, 'messenger-anhaenge-en');
+  const poll = inMessenger('.msg[data-id="poll"] .msg-poll');
+  await page.waitForSelector(poll);
+  assert.equal(await page.$eval(`${poll} .poll-summary`, (el) => el.textContent), '3 votes');
+  assert.equal(await page.$(`${poll} button`), null);
+  await page.click(inMessenger('.attach'));
+  const options = inMessenger('.attach-pop button');
+  assert.deepEqual(await page.$$eval(options, (buttons) => buttons.map((b) => b.textContent.trim())), [
+    'Send photo, video or file', 'Share contact', 'Create poll', 'Send GIF',
+  ]);
+  await page.keyboard.press('Escape');
+  assert.equal(await page.$eval(inMessenger('.attach'), (button) => button.getRootNode().activeElement === button), true);
+  await page.click(inCard('#tabChat_text_only'));
+  await page.click(inMessenger('.chat[data-module="text_only"]'));
+  assert.equal(await page.$eval(inMessenger('.attach'), (button) => button.hidden), true);
+  assert.deepEqual(await page.evaluate(() => window.uiMock.richCommands), []);
+});
+
+test('Messenger sendet WebP-Sticker und GIF-Dateien und rendert beide Medienformate im Chat', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'dark', viewports.mobile, 'messenger-anhaenge');
+  const sticker = inMessenger('.msg[data-id="sticker"]');
+  const gif = inMessenger('.msg[data-id="gif-video"] video');
+  await page.waitForSelector(`${sticker} img[src$=".webp"]`);
+  await page.waitForSelector(`${gif}[src$=".webm"]`);
+  assert.equal(await page.$eval(sticker, (el) => getComputedStyle(el).backgroundColor), 'rgba(0, 0, 0, 0)');
+  assert.deepEqual(await page.$eval(gif, (el) => [el.muted, el.loop, el.autoplay, el.playsInline]), [true, true, true, true]);
+  await page.waitForSelector(inMessenger('.msg[data-id="gif-image"] img[src$=".gif"]'));
+  assert.equal(await page.$eval(inMessenger('.msg[data-id="contact"] .contact-call'), (button) => button.hidden), true);
+  const dialog = inMessenger('.rich-attachment[open]');
+  async function send(filename) {
+    await page.click(inMessenger('.attach'));
+    await page.click(inMessenger('[data-loc="animation"]'));
+    const input = await page.waitForSelector(`${dialog} input[type="file"]`);
+    assert.equal(await input.evaluate((el) => el.accept), '.webp,.tgs,.gif');
+    await input.uploadFile(join(import.meta.dirname, filename));
+    await page.click(`${dialog} [type="submit"]`);
+  }
+  await send('mock-sticker.webp');
+  await page.waitForSelector(inMessenger('.msg[data-id="sent-sticker"] img[src$=".webp"]'));
+  const bytes = await readFile(join(import.meta.dirname, 'mock-sticker.webp'));
+  assert.deepEqual(await page.evaluate(() => window.uiMock.richCommands[0]), {
+    type: 'chatassistant/messenger/send_sticker', module: 'telegram', chat_id: 'demo-chat',
+    filename: 'mock-sticker.webp', content_base64: bytes.toString('base64'),
+  });
+  await send('mock-animation.gif');
+  await page.waitForSelector(inMessenger('.msg[data-id="sent-gif"] video[src$=".webm"]'));
+  assert.deepEqual(await page.evaluate(() => window.uiMock.richCommands[1]), {
+    path: '/api/chatassistant/messenger/upload/telegram/demo-chat', method: 'POST',
+    name: 'mock-animation.gif', mime: 'image/gif', reply_to: null,
+  });
+});
 
 test('Globale Suche entprellt, verwirft alte Antworten und springt per Tastatur zum anderen Messenger', async (t) => {
   const context = await browser.createBrowserContext();
