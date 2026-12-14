@@ -21,11 +21,18 @@ async def test_setup_unload_restores_listeners_and_session_continuity(
     """Unload restores bus listeners and stops background work while SessionManager survives reload."""
     assert await async_setup_component(hass, "http", {})
     await hass.async_block_till_done()
-    before_listeners = dict(hass.bus.async_listeners())
 
     entry = MockConfigEntry(domain=DOMAIN, data={}, unique_id=DOMAIN)
     entry.add_to_hass(hass)
 
+    # First setup initializes HA dependency components (frontend/lovelace) and Stores on hass.data
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await hass.async_block_till_done()
+    before_listeners = dict(hass.bus.async_listeners())
+
+    # Second setup/unload cycle must leave bus listeners identical
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
