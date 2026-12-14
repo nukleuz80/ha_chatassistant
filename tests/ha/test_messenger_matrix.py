@@ -711,26 +711,36 @@ def test_matrix_group_events_sync_state_receipts_and_evictions() -> None:
     )
     assert poll_msg.poll["question"] == "Lunch?"
 
-    # _apply_deletions updates last_event + deletes cached edits; _latest_edit edge cases; _emit_edit non-msg
-    room.last_event = {"$keep": {}}
+    # _apply_deletions updates last_event + deletes cached edits; _replacement edge cases; _emit_edit non-msg
     room.last_event = {"event_id": "$emote1"}
     mod._edits[(room_id, "$emote1", "@bob:example.org")] = {"$e": {}}
     mod._apply_deletions(room_id, [{"type": "m.room.redaction", "redacts": "$emote1", "origin_server_ts": 5000}])
     assert (room_id, "$emote1", "@bob:example.org") not in mod._edits
-    assert mod._latest_edit(room_id, {}) is None
-    bundled_newer = mod._latest_edit(
-        room_id,
+    assert mod._replacement({"type": "m.room.message", "content": {"msgtype": "m.text", "body": "a"}}, room_id) is None
+    bundled_newer = mod._replacement(
         {
+            "type": "m.room.message",
             "event_id": "$target1",
             "sender": "@bob:example.org",
+            "content": {"msgtype": "m.text", "body": "orig"},
             "unsigned": {
                 "m.relations": {
-                    "m.replace": {"event_id": "$b2", "origin_server_ts": 9000, "sender": "@bob:example.org", "content": {"m.new_content": {"msgtype": "m.text", "body": "b"}}}
+                    "m.replace": {
+                        "type": "m.room.message",
+                        "event_id": "$b2",
+                        "origin_server_ts": 9000,
+                        "sender": "@bob:example.org",
+                        "content": {
+                            "m.relates_to": {"rel_type": "m.replace", "event_id": "$target1"},
+                            "m.new_content": {"msgtype": "m.text", "body": "b"},
+                        },
+                    }
                 }
             },
         },
+        room_id,
     )
-    assert bundled_newer["event_id"] == "$b2"
+    assert bundled_newer is not None and bundled_newer["event_id"] == "$b2"
     mod._emit_edit(room_id, "$missing_evt")
 
     # _cache_edit over EDIT_HISTORY_LIMIT + EVENT_CACHE eviction across caches
