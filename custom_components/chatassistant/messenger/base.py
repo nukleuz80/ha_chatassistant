@@ -765,7 +765,9 @@ class MessengerModule(ABC):
         """Initialize the module state."""
         self.status = STATUS_STOPPED
         self.error: str | None = None
-        self._availability = AvailabilityLogger(_LOGGER, f"Messenger {self.key}")
+        self._availability = AvailabilityLogger(
+            _LOGGER, f"Messenger {getattr(self, 'key', type(self).__name__)}"
+        )
 
     @property
     def _unavailable_logged(self) -> bool:

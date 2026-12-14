@@ -93,7 +93,7 @@ async def test_telephony_and_friends_log_once(
 
     tel = PhoneManager(hass, MagicMock())
     tel.enabled = True
-    tel.error = "ami_unreachable"
+    tel._ami = SimpleNamespace(error="ami_unreachable")  # type: ignore[assignment]
     tel._ami_down_since = 0.0
     tel._ami_issue_active = True  # skip repair issue timer in unit test
     for _ in range(3):
