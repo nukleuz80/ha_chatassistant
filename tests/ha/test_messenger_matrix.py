@@ -701,7 +701,7 @@ def test_matrix_group_events_sync_state_receipts_and_evictions() -> None:
             "sender": "@bob:example.org",
             "origin_server_ts": 2000,
             "content": {
-                "m.poll.start": {
+                "m.poll": {
                     "question": {"m.text": "Lunch?"},
                     "answers": ["bad-ans", {"id": "0", "m.text": "Pizza"}],
                 }
@@ -939,6 +939,7 @@ async def test_matrix_actions_media_groups_search_polls_and_errors() -> None:
         mod._require_unencrypted_room(dir_id)
 
     # Real MatrixClient path for async_group_update with avatar upload + name/description/members/admin/leave
+    mod._client.request = MatrixClient.request.__get__(mod._client, MatrixClient)  # type: ignore[method-assign]
     http_session = MagicMock()
     http_session.request = MagicMock(
         side_effect=[
