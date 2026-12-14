@@ -22,7 +22,7 @@ ChatAssistant is a video and voice intercom, doorbell console and messenger for 
 | Feature | What you can do |
 | --- | --- |
 | [Intercom & direct chat](https://github.com/nukleuz80/ha_chatassistant/wiki/Local-Intercom-and-House-Conference) | Voice and video calls, ring all, house conferences with guest invites and participant audio controls. Encrypted direct chat with text, media, voice messages, reactions, replies, pinning, editing, deletion, forwarding, and saving to Brainstorm or to-do lists. |
-| [Dashboard & call controls](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Card-and-Usage) | Sidebar or dashboard card with tile, detail and kiosk layouts, floating call dock, screen sharing from a desktop browser, audio and camera controls, live face effects and custom ringtones. |
+| [Dashboard & call controls](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Card-and-Usage) | Sidebar or dashboard card with tile, detail and kiosk layouts, floating call dock, screen sharing in video calls (share from a desktop browser, view on any device), audio and camera controls, live face effects and custom ringtones. |
 | [Doorbell & cameras](https://github.com/nukleuz80/ha_chatassistant/wiki/Doorbell) | Live views and camera tabs, ring overlays, visitor snapshots, door opener, quick replies and mobile notifications. |
 | [Friends & room codes](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections) | Calls and chat between Home Assistant installations, PIN-protected friend invites, room codes with QR invitations, and optional TURN relay. |
 | [Landline & SIP](https://github.com/nukleuz80/ha_chatassistant/wiki/Landline-via-FRITZBox) | Incoming and outgoing calls via FRITZ!Box or a SIP provider, FRITZ!Box or CardDAV phone book sync, mobile contact picker in supported browsers, line selection, hold and transfer. |
@@ -42,6 +42,8 @@ ChatAssistant is a video and voice intercom, doorbell console and messenger for 
 <img src="images/en/doc_start_desktop.png" alt="Start screen with stations and buttons for chat, voice and video calls" width="650">
 
 <img src="images/en/doc_direct_chat_mobile.png" alt="Direct chat with a demo message and controls for text, attachments and voice messages" width="300">
+
+<img src="images/en/doc_screen_share_view_desktop.png" alt="Video call where the other side shares a screen showing a chart" width="650">
 
 ## Install
 
