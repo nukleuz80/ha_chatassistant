@@ -11,7 +11,7 @@ const vm = require("node:vm");
 const source = fs.readFileSync(
   path.join(__dirname, "../custom_components/chatassistant/cards/chatassistant-card.js"),
   "utf8",
-);
+).replace(/\r\n/g, "\n");
 const start = source.indexOf("class CaCameraPlayer {");
 const end = source.indexOf("\n}\n", start) + 2;
 assert.ok(start >= 0 && end > start);
@@ -23,9 +23,11 @@ const delaysFn = source.slice(fnStart, fnEnd);
 
 function makeEngine(timeoutSeconds = 45) {
   const clock = { now: 0 };
+  const diagLogs = [];
   const context = {
     AbortController,
     clock,
+    console: { info: (...args) => diagLogs.push(args) },
     caT: (text) => text,
     performance: {},
     setInterval: () => 1,
@@ -67,7 +69,7 @@ function makeEngine(timeoutSeconds = 45) {
       return el;
     },
   };
-  return { engine, clock, children, media, status, context };
+  return { engine, clock, children, media, status, context, diagLogs };
 }
 
 test("go2rtc keeps running after 8 s and the camera joins only after 15 s", async () => {
@@ -93,14 +95,16 @@ test("a late go2rtc picture still wins and drops the camera player", async () =>
   await engine._mountDoorbellPlayer(false);
   clock.now = 16000;
   engine._watchDoorbellPlayer();
+  clock.now = 16000;
+  engine._watchDoorbellPlayer();
   clock.now = 30000;
   engine._watchDoorbellPlayer();
-  assert.equal(status.textContent, "Standbild");
+  assert.equal(status.textContent, "Standbild · aktualisiert alle 2 s");
 
   children[0].video.currentTime = 1;
   children[0].video.readyState = 4;
   engine._watchDoorbellPlayer();
-  assert.equal(status.textContent, "Standbild", "a paused video cannot win");
+  assert.equal(status.textContent, "Standbild · aktualisiert alle 2 s", "a paused video cannot win");
 
   children[0].video.paused = false;
   children[0].video.currentTime = 2;
@@ -171,4 +175,45 @@ test("go2rtc can still win when its module loads after the HA fallback mounts", 
   engine._watchDoorbellPlayer();
   assert.equal(engine._doorbellPlayer, children[1]);
   assert.equal(children[0].removed, true);
+});
+
+test("diagnosis captures NotAllowedError on video.play(), logs on give-up, and finds deep shadow video", async () => {
+  const { engine, clock, children, media, diagLogs } = makeEngine();
+  await engine._mountDoorbellPlayer(false);
+  // Replace video with a deep nested shadowRoot video whose play() rejects with NotAllowedError
+  const deepVideo = Object.assign(new EventTarget(), {
+    currentTime: 0,
+    readyState: 1,
+    networkState: 2,
+    paused: true,
+    play: () => Promise.reject(Object.assign(new Error("blocked"), { name: "NotAllowedError" })),
+  });
+  children[0].querySelector = () => null;
+  children[0].shadowRoot = {
+    querySelector: () => null,
+    children: [{ shadowRoot: { querySelector: () => deepVideo, children: [] } }],
+  };
+  engine._observeDoorbellVideo(children[0]);
+  await new Promise((r) => setTimeout(r, 10));
+
+  clock.now = 16000;
+  engine._watchDoorbellPlayer();
+  clock.now = 30000;
+  engine._watchDoorbellPlayer();
+  assert.equal(diagLogs.length, 1);
+  const diag = engine.getDiagnosis();
+  assert.equal(diag.players[0].hasVideo, true);
+  assert.equal(diag.players[0].playResult, "NotAllowedError");
+  assert.match(diag.summary, /play=NotAllowedError/);
+
+  // Already-playing video discovered late immediately switches to live
+  const liveVideo = Object.assign(new EventTarget(), {
+    currentTime: 1,
+    readyState: 4,
+    paused: false,
+    ended: false,
+  });
+  children[0].shadowRoot = { querySelector: () => liveVideo };
+  engine._observeDoorbellVideo(children[0]);
+  assert.equal(media.dataset.phase, "live");
 });

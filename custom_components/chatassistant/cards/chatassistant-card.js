@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.75.4
+ * Version: 2.75.5
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -10,7 +10,7 @@ const CA_ICON_URL = '/chatassistant_card/icon.svg';
 const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.75.4';
+const CA_VERSION = '2.75.5';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -6213,6 +6213,7 @@ function caCameraStatusHtml() {
   return `<div class="doorbell-status" role="status">
     <span class="doorbell-status-text">${caT('Verbindet …')}</span>
     <button type="button" class="doorbell-play" hidden>${caT('Pausiert – tippen zum Fortsetzen')}</button>
+    <div class="doorbell-diag" hidden style="font-size:11px;opacity:.85;margin-top:2px;max-width:260px;word-break:break-word;"></div>
   </div>`;
 }
 
@@ -6226,6 +6227,8 @@ class CaCameraPlayer {
     this._doorbellDelays = caDoorbellDelays(event.timeout_seconds);
     this._videos = new Map();
     this._playbackListeners = new AbortController();
+    this._diagMounts = [];
+    this._diagLogged = false;
   }
 
   start() {
@@ -6234,6 +6237,12 @@ class CaCameraPlayer {
     media?.querySelector('.doorbell-play')?.addEventListener('click', () => {
       const state = this._videos.get(this._doorbellPlayer);
       if (state) this._resumeVideo(this._doorbellPlayer, state);
+    }, { signal });
+    media?.querySelector('.doorbell-status-text')?.addEventListener('click', () => {
+      const diagEl = media.querySelector('.doorbell-diag');
+      if (!diagEl) return;
+      diagEl.hidden = !diagEl.hidden;
+      if (!diagEl.hidden) diagEl.textContent = this.getDiagnosis().summary;
     }, { signal });
     media?.addEventListener('fullscreenchange', () => {
       const state = this._videos.get(this._doorbellPlayer);
@@ -6267,7 +6276,9 @@ class CaCameraPlayer {
   }
 
   _showCameraUnavailable() {
-    if (!this._stopped && !this._doorbellHasPlayed) this._setDoorbellStatus(caT('Standbild'));
+    if (!this._stopped && !this._doorbellHasPlayed) {
+      this._setDoorbellStatus(caT('Standbild · aktualisiert alle 2 s'));
+    }
   }
 
   async _mountNativeCamera() {
@@ -6299,6 +6310,7 @@ class CaCameraPlayer {
     player.muted = true;
     player.controls = false;
     this._doorbellPlayers = [...(this._doorbellPlayers || []), player];
+    this._diagMounts.push({ source: 'camera', element: 'ha-camera-stream', at: Date.now() });
     media.querySelector('.doorbell-player').appendChild(player);
     this._observeDoorbellVideo(player);
   }
@@ -6415,17 +6427,77 @@ class CaCameraPlayer {
     const hass = this._getHass?.();
     if (hass) player.hass = hass;
     this._doorbellPlayers = [...(this._doorbellPlayers || []), player];
+    this._diagMounts.push({
+      source: useCameraFallback ? 'camera' : 'stream',
+      element: 'webrtc-camera',
+      at: Date.now(),
+    });
     if (!this._doorbellPlayer) this._doorbellPlayer = player;
     host.appendChild(player);
     this._observeDoorbellVideo(player);
   }
 
+  _findVideoInTree(root, depth = 0) {
+    if (!root || depth > 4) return null;
+    const direct = root.querySelector?.('video');
+    if (direct) return direct;
+    const sr = root.shadowRoot;
+    if (sr) {
+      const inShadow = sr.querySelector?.('video');
+      if (inShadow) return inShadow;
+      for (const child of sr.children || []) {
+        const found = this._findVideoInTree(child, depth + 1);
+        if (found) return found;
+      }
+    }
+    for (const child of root.children || []) {
+      const found = this._findVideoInTree(child, depth + 1);
+      if (found) return found;
+    }
+    return null;
+  }
+
   _doorbellVideo(player) {
     if (!player) return null;
-    const direct = player.querySelector('video') || player.shadowRoot?.querySelector('video');
-    if (direct || player.localName !== 'ha-camera-stream') return direct;
-    const native = player.shadowRoot?.querySelector('ha-web-rtc-player:not(.hidden), ha-hls-player:not(.hidden)');
-    return native?.shadowRoot?.querySelector('video');
+    if (player.localName === 'ha-camera-stream') {
+      const native = player.shadowRoot?.querySelector('ha-web-rtc-player:not(.hidden), ha-hls-player:not(.hidden)');
+      const foundNative = this._findVideoInTree(native);
+      if (foundNative) return foundNative;
+    }
+    return this._findVideoInTree(player);
+  }
+
+  getDiagnosis() {
+    const players = (this._doorbellPlayers || []).map((player) => {
+      const video = this._doorbellVideo(player);
+      const state = this._videos.get(player);
+      const pc = player.pc || player._pc || null;
+      return {
+        source: player.dataset?.source || 'unknown',
+        element: player.localName || 'unknown',
+        hasVideo: Boolean(video),
+        readyState: video ? video.readyState : null,
+        paused: video ? video.paused : null,
+        networkState: video ? video.networkState : null,
+        currentTime: video ? Number(video.currentTime || 0) : null,
+        error: video?.error ? (video.error.message || video.error.code || 'media_error') : null,
+        pcState: pc ? (pc.connectionState || pc.iceConnectionState || null) : null,
+        mode: player.mode || player.currentMode || null,
+        playResult: state?.playResult || null,
+      };
+    });
+    const summaryParts = players.map((p) => (
+      `${p.source}(${p.element}): video=${p.hasVideo ? `rs=${p.readyState},paused=${p.paused},ns=${p.networkState}` : 'none'}`
+      + `${p.pcState ? `,pc=${p.pcState}` : ''}`
+      + `${p.mode ? `,mode=${p.mode}` : ''}`
+      + `${p.playResult ? `,play=${p.playResult}` : ''}`
+      + `${p.error ? `,err=${p.error}` : ''}`
+    ));
+    return {
+      mounts: this._diagMounts,
+      players,
+      summary: summaryParts.join(' | ') || 'no players mounted',
+    };
   }
 
   _watchDoorbellPlayer() {
@@ -6448,7 +6520,11 @@ class CaCameraPlayer {
     if (waited > delays.giveUp && !this._doorbellGaveUp) {
       // Keep both players trying: a late picture still switches to live
       this._doorbellGaveUp = true;
-      this._setDoorbellStatus(caT('Standbild'));
+      this._setDoorbellStatus(caT('Standbild · aktualisiert alle 2 s'));
+      if (!this._diagLogged) {
+        this._diagLogged = true;
+        console.info('[ChatAssistant] Doorbell video diagnosis:', this.getDiagnosis());
+      }
     }
   }
 
@@ -6466,7 +6542,7 @@ class CaCameraPlayer {
     if (!video) return;
     video.muted = this._muted;
     const listeners = new AbortController();
-    const state = { video, listeners, time: video.currentTime };
+    const state = { video, listeners, time: video.currentTime, playResult: null };
     this._videos.set(player, state);
     const signal = listeners.signal;
     video.addEventListener('playing', () => this._doorbellLive(player, state), { signal });
@@ -6485,11 +6561,21 @@ class CaCameraPlayer {
           if (!video.paused) this._setDoorbellStatus(caT('Verbindet …'));
         } else {
           this.shadowRoot.querySelector('.doorbell-media').dataset.phase = 'poster';
-          this._setDoorbellStatus(caT('Standbild'));
+          this._setDoorbellStatus(caT('Standbild · aktualisiert alle 2 s'));
         }
       }, { signal });
     }
     video.addEventListener('webkitendfullscreen', () => this._resumeAfterFullscreen(player, state), { signal });
+    if (!video.paused && !video.ended && video.readyState >= 2) {
+      state.playResult = 'already_playing';
+      this._doorbellLive(player, state);
+    } else if (video.paused && !this._stopped && typeof video.play === 'function') {
+      Promise.resolve(video.play()).then(() => {
+        state.playResult = 'ok';
+      }).catch((err) => {
+        state.playResult = err?.name || err?.message || 'play_error';
+      });
+    }
   }
 
   _checkVideoProgress(player, state) {
@@ -24250,6 +24336,7 @@ function caEnTexts() {
     'Ton': 'Sound',
     'Tür öffnen': 'Open door',
     'Standbild': 'Still image',
+    'Standbild · aktualisiert alle 2 s': 'Still image · refreshes every 2 s',
     'Pausiert – tippen zum Fortsetzen': 'Paused – tap to resume',
     'Live': 'Live',
     'Tür öffnen?': 'Open the door?',
