@@ -294,7 +294,7 @@ async def test_discord_client_retry_errors_and_session_helpers() -> None:
         ),
     ):
         assert await client.request("DELETE", "/ok") is None
-        with pytest.raises(DiscordApiError, match="Rate limited"):
+        with pytest.raises(DiscordApiError, match="HTTP 429"):
             await client.request("GET", "/rate-limited")
         with pytest.raises(DiscordApiError, match="HTTP 500"):
             await client.request("GET", "/bad-json-err")
@@ -558,7 +558,11 @@ async def test_discord_actions_media_search_polls_and_errors() -> None:
     with pytest.raises(MessageForwardNotAllowed):
         await mod.async_forward_message(cid, "bad", cid)
     with pytest.raises(MessengerError, match="10 MB"):
-        await mod.async_send_media(cid, OutgoingMedia("document", b"x" * (UPLOAD_MAX + 1), "application/octet-stream", "big.bin"), "")
+        await mod.async_send_media(
+            cid,
+            OutgoingMedia(b"x" * (UPLOAD_MAX + 1), "big.bin", "application/octet-stream", "document"),
+            "",
+        )
 
     # Delete & forward remote validation errors
     mod._client.request = AsyncMock(return_value={"id": mid, "channel_id": "other"})

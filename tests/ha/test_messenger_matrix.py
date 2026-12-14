@@ -524,12 +524,17 @@ async def test_matrix_client_discovery_login_session_and_run_loop() -> None:
 
     # _run error path sleeps once on transient error, then stops cleanly when _stopping turns True
     mod._stopping = False
+    calls = 0
 
-    def _stop_in_req(*_args: Any, **_kwargs: Any) -> Any:
+    async def _run_req(*_args: Any, **_kwargs: Any) -> Any:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            raise TimeoutError("tmp")
         mod._stopping = True
         raise MatrixApiError(500, "M_UNKNOWN", "server err")
 
-    mod._client.request = AsyncMock(side_effect=[TimeoutError("tmp"), _stop_in_req])
+    mod._client.request = _run_req  # type: ignore[method-assign]
     with patch("custom_components.chatassistant.messenger.matrix.asyncio.sleep", AsyncMock()):
         await mod._run()
     assert mod.status == STATUS_ERROR
@@ -649,7 +654,7 @@ def test_matrix_group_events_sync_state_receipts_and_evictions() -> None:
     mod._direct["@bob:example.org"] = ["!dir:example.org"]
     assert mod._presence_peer("!dir:example.org", room2) == "@bob:example.org"
     assert mod._room_name("!dir:example.org", room2) == "#dir:example.org"
-    assert mod._room_avatar("!dir:example.org", room2) == "mxc://example.org/av2"
+    assert mod._avatar_source("!dir:example.org", room2) == "mxc://example.org/av2"
     assert mod._preview({"type": "m.room.encrypted"}) == "🔒"
     assert mod._preview({"type": "m.room.message", "content": {"msgtype": "m.image", "filename": "x.png", "body": "x.png"}}) == "📷"
     assert mod._reply_ref({}) is None
@@ -810,8 +815,8 @@ async def test_matrix_actions_media_groups_search_polls_and_errors() -> None:
             {"type": "m.room.redaction", "event_id": "$red_fetch", "redacts": "$ed_orig", "origin_server_ts": 30},
         ]
     )
-    await mod._fetch_event(room_id, "$missing_evt", True)
-    await mod._fetch_event(room_id, "$red_fetch", True)
+    await mod._fetch_event(room_id, "$missing_evt", index_bundle=True)
+    await mod._fetch_event(room_id, "$red_fetch", index_bundle=True)
 
     # Validation / unsupported error paths
     assert await mod.async_get_messages(room_id, 10, "$already") == []
@@ -833,7 +838,7 @@ async def test_matrix_actions_media_groups_search_polls_and_errors() -> None:
     with pytest.raises(MessengerError):
         await mod.async_react(room_id, "bad", "👍")
     with pytest.raises(HomeAssistantError):
-        await mod.async_send_sticker(room_id, OutgoingMedia("sticker", b"png", "image/png", "s.png"))
+        await mod.async_send_sticker(room_id, OutgoingMedia(b"png", "s.png", "image/png", "sticker"))
 
     # Reaction removal pagination
     mod._client.request = AsyncMock(
@@ -846,7 +851,7 @@ async def test_matrix_actions_media_groups_search_polls_and_errors() -> None:
     await mod.async_react(room_id, "$orig1", "👍", remove=True)
 
     # async_send_media: voice fallback (converted is None) + converted voice with duration + async_search fallback to _scan
-    ogg = OutgoingMedia("voice", b"ogg", "audio/ogg", "v.ogg", duration=5)
+    ogg = OutgoingMedia(b"ogg", "v.ogg", "audio/ogg", "voice", duration=5)
     with patch("custom_components.chatassistant.messenger.matrix.async_convert_voice", AsyncMock(side_effect=[None, ogg])):
         mod._client.request = AsyncMock(
             side_effect=[
@@ -856,7 +861,7 @@ async def test_matrix_actions_media_groups_search_polls_and_errors() -> None:
                 {"event_id": "$sent_v2"},
             ]
         )
-        sent_media = await mod.async_send_media(room_id, OutgoingMedia("voice", b"wav", "audio/wav", "v.wav", duration=5), "Voice")
+        sent_media = await mod.async_send_media(room_id, OutgoingMedia(b"wav", "v.wav", "audio/wav", "voice", duration=5), "Voice")
         assert sent_media["id"] == "$sent_v1"
         sent_voice = await mod.async_send_media(room_id, ogg, "Voice")
         assert sent_voice["id"] == "$sent_v2"
