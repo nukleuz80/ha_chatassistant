@@ -16,6 +16,7 @@ const editsEnabled = params.has('edits');
 const deletionsEnabled = params.has('deletions');
 const forwardsEnabled = params.has('forwards');
 const searchInfoEnabled = params.has('search_info');
+const groupCreateEnabled = params.has('group_create');
 const richAttachments = params.has('rich_attachments');
 const linkPreviewMode = params.get('link_previews');
 if (richAttachments) {
@@ -43,6 +44,10 @@ if (forwardsEnabled) {
   messengers.find(({ key }) => key === 'telegram').capabilities = ['forward', 'media_send'];
   messengers.push({ key: 'signal', name: 'Signal', status: 'connected', capabilities: ['media_send'] });
 }
+if (groupCreateEnabled) {
+  messengers.find(({ key }) => key === 'telegram').capabilities = ['group_create'];
+  messengers.push({ key: 'matrix', name: 'Matrix', status: 'connected', capabilities: ['group_create'] });
+}
 const reactionCommands = [];
 const reactionPolls = [];
 const typingCommands = [];
@@ -54,7 +59,9 @@ const linkPreviewCommands = [];
 const linkPreviewPending = [];
 const globalSearchCommands = [];
 const groupCommands = [];
+const createdGroups = [];
 let groupError = '';
+let groupCreateError = false;
 const groupContacts = params.has('group_contacts') ? [
   { module: 'telegram', id: 'demo-contact', name: 'Kontakt <Muster>', kind: 'user' },
   { module: 'telegram', id: 'demo-member', name: 'Demo-Mitglied', kind: 'user' },
@@ -96,6 +103,7 @@ const infoChats = {
     members: [{ id: 'demo-admin', name: 'Demo-Admin', admin: true }, { id: 'demo-member', name: 'Demo-Mitglied' }],
   },
 };
+if (groupCreateEnabled) infoChats.matrix = { name: 'Matrix <Kontakt>', kind: 'user' };
 const searchTime = '2026-01-15T09:00:00Z';
 const globalHits = [
   { module: 'telegram', chat_name: 'Werkstattgruppe', message_id: 'text-hit', kind: 'text',
@@ -400,7 +408,8 @@ async function callWS(message) {
       return messengers;
     case 'chatassistant/messenger/chats':
       return { chats: [...messengers.map(({ key, name }) => ({
-        module: key, id: 'demo-chat', name, kind: 'user', unread: 0,
+        module: key, id: groupCreateEnabled && key === 'matrix' ? '!demo-room:example.test' : 'demo-chat',
+        name, kind: 'user', unread: 0,
         ...(searchInfoEnabled ? { ...infoChats[key] } : {}),
         ...(deletionsEnabled ? { last_message_id: 'own', last_text: 'Eigener Entwurf' } : {}),
         ...(activityEnabled && key === 'telegram' ? {
@@ -408,7 +417,10 @@ async function callWS(message) {
         } : {}),
       })).filter(({ module }) => !searchInfoEnabled || infoChats[module]), ...(forwardsEnabled ? [{
         module: 'telegram', id: 'destination', name: 'Ausflugsgruppe', kind: 'group', unread: 0,
-      }] : []), ...groupContacts] };
+      }] : []), ...groupContacts, ...createdGroups] };
+    case 'chatassistant/messenger/participants':
+      return { participants: message.chat_id === '!demo-room:example.test'
+        ? [{ id: '@demo-contact:example.test', name: 'Matrix <Kontakt>' }] : [] };
     case 'chatassistant/messenger/messages':
       if (richAttachments) return { messages: richHistory(message.module) };
       if (searchInfoEnabled) {
@@ -475,6 +487,17 @@ async function callWS(message) {
     case 'chatassistant/messenger/chat_info': {
       const info = infoChats[message.module];
       return structuredClone({ can_manage: false, is_admin: false, muted: false, ...info });
+    }
+    case 'chatassistant/messenger/group_create': {
+      groupCommands.push(message);
+      if (groupCreateError) {
+        groupCreateError = false;
+        throw new Error('Mock-Fehler');
+      }
+      const { module, name, description } = message;
+      const chat_id = module === 'matrix' ? '!demo-group:example.test' : 'demo-group';
+      createdGroups.push({ module, id: chat_id, name, kind: 'group', unread: 0 });
+      return { chat_id, name, description };
     }
     case 'chatassistant/messenger/group_update': {
       groupCommands.push(message);
@@ -696,6 +719,7 @@ window.uiMock = {
   globalSearchCommands,
   groupCommands,
   rejectGroupUpdateOnce(message) { groupError = message; },
+  rejectGroupCreateOnce() { groupCreateError = true; },
   updateGroupInfo(updates) { Object.assign(infoChats.telegram, updates); },
   richCommands,
   rejectRichCommandOnce(message) { richError = message; },
