@@ -39,6 +39,7 @@ from .base import (
     STATUS_STARTING,
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
+    ContactCard,
     GroupManagementUnsupportedError,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
@@ -50,9 +51,11 @@ from .base import (
     OutgoingMedia,
     PollUnsupportedError,
     ReactionState,
+    animation_kind,
     geo_uri_coords,
     location_dict,
     mention_entry,
+    messenger_action_error,
     poll_dict,
     reaction_emoji,
     single_message_media,
@@ -464,8 +467,9 @@ class MatrixModule(MessengerModule):
     key = KEY
     name = "Matrix"
     capabilities = frozenset(
-        {"delete_for_all", "edit", "location", "media_send", "mentions", "presence",
-         "reactions", "read_receipts", "typing", "voice_send"}
+        {"contact_send", "delete_for_all", "edit", "location", "media_send", "mentions",
+         "presence", "reactions", "read_receipts", "sticker_send", "typing",
+         "voice_send"}
     )
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, session: dict[str, Any]) -> None:
@@ -1194,6 +1198,8 @@ class MatrixModule(MessengerModule):
         out = sender == self.user_id
         effective = {**event, "content": content}
         kind = _media_kind(effective)
+        info = content.get("info")
+        mime = str(info.get("mimetype") or "") if isinstance(info, dict) else ""
         location = None
         if event.get("type") == "m.room.encrypted":
             text = ENCRYPTED_TEXT
@@ -1301,6 +1307,7 @@ class MatrixModule(MessengerModule):
             ),
             reaction_state=self._reaction_state(room_id, event_id),
             poll=poll,
+            kind=animation_kind(kind, mime),
             reaction_allowed=(
                 False
                 if (room and room.encrypted) or event.get("type") == "m.room.encrypted"
@@ -1473,25 +1480,27 @@ class MatrixModule(MessengerModule):
         return room
 
     async def _send_event(
-        self, chat_id: str, content: dict[str, Any], reply_to: str | None
+        self, chat_id: str, content: dict[str, Any], reply_to: str | None,
+        *, event_type: str = "m.room.message",
     ) -> dict[str, Any]:
         if reply_to:
             content["m.relates_to"] = {"m.in_reply_to": {"event_id": reply_to}}
-        event = await self._post_message_event(chat_id, content)
+        event = await self._post_message_event(chat_id, content, event_type=event_type)
         self._remember(event, chat_id)
         return self._message(event, chat_id).to_dict()
 
     async def _post_message_event(
-        self, chat_id: str, content: dict[str, Any]
+        self, chat_id: str, content: dict[str, Any], *,
+        event_type: str = "m.room.message",
     ) -> dict[str, Any]:
         txn = uuid.uuid4().hex
         result = await self._client.request(
             "PUT",
-            f"/_matrix/client/v3/rooms/{self._r(chat_id)}/send/m.room.message/{txn}",
+            f"/_matrix/client/v3/rooms/{self._r(chat_id)}/send/{event_type}/{txn}",
             json_body=content,
         )
         return {
-            "type": "m.room.message",
+            "type": event_type,
             "event_id": str(result.get("event_id") or ""),
             "sender": self.user_id,
             "origin_server_ts": int(time.time() * 1000),
@@ -1692,6 +1701,22 @@ class MatrixModule(MessengerModule):
             self._reaction_state(chat_id, message_id) or ReactionState(),
         )
 
+    async def async_send_contact(
+        self, chat_id: str, contact: ContactCard, reply_to: str | None = None
+    ) -> dict[str, Any]:
+        """Send the contact as an m.file attachment."""
+        return await self._async_send_contact_file(chat_id, contact, reply_to)
+
+    async def async_send_sticker(
+        self, chat_id: str, media: OutgoingMedia, reply_to: str | None = None
+    ) -> dict[str, Any]:
+        """Upload a WebP image and publish it as an m.sticker event."""
+        if media.mime != "image/webp":
+            raise messenger_action_error("messenger_sticker_format")
+        return await self.async_send_media(
+            chat_id, replace(media, kind="sticker"), "", reply_to
+        )
+
     async def async_send_media(
         self,
         chat_id: str,
@@ -1727,6 +1752,11 @@ class MatrixModule(MessengerModule):
         if media.kind == "voice":
             content["org.matrix.msc3245.voice"] = {}
             content["org.matrix.msc1767.audio"] = {"duration": media.duration * 1000}
+        if media.kind == "sticker":
+            del content["msgtype"]
+            return await self._send_event(
+                chat_id, content, reply_to, event_type="m.sticker"
+            )
         return await self._send_event(chat_id, content, reply_to)
 
     async def async_search(

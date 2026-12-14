@@ -10,8 +10,10 @@ own Google/iCloud sync.
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import timedelta
+import hashlib
+import json
 import logging
 import quopri
 import re
@@ -70,9 +72,15 @@ class Contact:
     number: str
     book: str
 
+    @property
+    def id(self) -> str:
+        """Stable identifier for this individual phone book number."""
+        data = json.dumps((self.book, self.name, self.number)).encode()
+        return hashlib.sha256(data).hexdigest()
+
     def as_dict(self) -> dict[str, str]:
-        """For the card."""
-        return {"name": self.name, "number": self.number, "book": self.book}
+        """For the card, including the ID used to share this number."""
+        return {**asdict(self), "id": self.id}
 
 
 @dataclass(frozen=True)
@@ -169,10 +177,18 @@ def _decode_vcard_value(raw: str, params: str) -> str:
             text = quopri.decodestring(text.encode("utf-8", "replace")).decode("utf-8", "replace")
         except (ValueError, UnicodeDecodeError) as err:
             _LOGGER.debug("vCard quoted-printable decode fallback: %s", err)
-    return text.replace("\\,", ",").replace("\\;", ";").replace("\\n", " ").replace("\\N", " ").strip()
+    return re.sub(
+        r"\\([,;nN\\])", lambda match: " " if match[1] in ("n", "N") else match[1], text
+    ).strip()
 
 
-def parse_vcards(vcf_text: str, book_name: str = "CardDAV") -> list[Contact]:
+def parse_vcards(
+    vcf_text: str,
+    book_name: str = "CardDAV",
+    *,
+    name_limit: int = 80,
+    number_limit: int = 40,
+) -> list[Contact]:
     """Parse one or more vCards (3.0/4.0) into phone book Contact records."""
     if not vcf_text:
         return []
@@ -205,8 +221,8 @@ def parse_vcards(vcf_text: str, book_name: str = "CardDAV") -> list[Contact]:
                 if num.lower().startswith("tel:"):
                     num = num[4:].strip()
                 if num:
-                    numbers.append(num[:40])
-        name = (fn or n_fallback)[:80]
+                    numbers.append(num[:number_limit])
+        name = (fn or n_fallback)[:name_limit]
         if not name or not numbers:
             continue
         for num in numbers:
@@ -510,7 +526,7 @@ class Phonebook:
         self.updated = time.time()
         self._set(combined)
         await self._store.async_save(
-            {"updated": self.updated, "contacts": [c.as_dict() for c in combined]}
+            {"updated": self.updated, "contacts": [asdict(c) for c in combined]}
         )
         _LOGGER.debug("Telefonbuch: %s Nummern geladen", len(combined))
         self._notify()

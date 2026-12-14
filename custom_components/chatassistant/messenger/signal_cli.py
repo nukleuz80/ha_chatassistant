@@ -38,6 +38,7 @@ from .base import (
     STATUS_STARTING,
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
+    ContactCard,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
     MessageForwardNotAllowed,
@@ -46,6 +47,8 @@ from .base import (
     MessengerModule,
     OutgoingMedia,
     ReactionState,
+    animation_kind,
+    contact_card,
     deleted_message,
     location_dict,
     map_url_coords,
@@ -108,6 +111,24 @@ def _media_kind(content_type: str) -> str:
     if content_type.startswith("audio/"):
         return "voice" if "aac" in content_type or "ogg" in content_type else "audio"
     return "document"
+
+
+def _shared_contact(message: dict[str, Any]) -> ContactCard | None:
+    for raw in message.get("contacts") or []:
+        if not isinstance(raw, dict) or not isinstance(name := raw.get("name"), dict):
+            continue
+        full_name = " ".join(
+            part for key in ("prefix", "given", "middle", "family", "suffix")
+            if isinstance(part := name.get(key), str) and part
+        )
+        numbers = (
+            item.get("value")
+            for item in raw.get("phone") or []
+            if isinstance(item, dict)
+        )
+        if contact := contact_card(full_name or name.get("nickname"), numbers):
+            return contact
+    return None
 
 
 def user_chat_id(uuid: str | None, number: str | None) -> str | None:
@@ -278,7 +299,8 @@ class SignalModule(MessengerModule):
     key = KEY
     name = "Signal"
     capabilities = frozenset(
-        {"media_send", "mentions", "reactions", "read_receipts", "typing", "voice_send"}
+        {"contact_send", "media_send", "mentions", "reactions", "read_receipts",
+         "typing", "voice_send"}
     )
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, url: str, number: str) -> None:
@@ -534,6 +556,8 @@ class SignalModule(MessengerModule):
         attachments: list[dict[str, Any]],
         expires_in: int = 0,
         quote_info: dict[str, Any] | None = None,
+        contact: ContactCard | None = None,
+        sticker: bool = False,
     ) -> dict[str, Any] | None:
         chat = self._chat(chat_id, kind)
         msg_id = _message_id(chat_id, ts, author, out=out)
@@ -564,6 +588,10 @@ class SignalModule(MessengerModule):
             else None,
             "reply": self._reply_from_quote(chat_id, chat, quote_info),
         }
+        if contact is not None:
+            message["contact"] = contact
+        if sticker:
+            message["kind"] = "sticker"
         if len(attachments) > 1:
             message["extra_attachment_ids"] = [
                 attachment["id"]
@@ -702,7 +730,7 @@ class SignalModule(MessengerModule):
             mentions=mentions,
             mentioned_me=(any(m.get("me") for m in mentions) if mentions else None),
             edited_at=_iso(edit_stamp) if edit_stamp is not None else None,
-            edit_allowed=edit_allowed,
+            edit_allowed=edit_allowed and not message.get("contact"),
             edit_until=deadline,
             delete_allowed=bool(
                 "delete_for_all" in self.capabilities and message["out"]
@@ -715,6 +743,10 @@ class SignalModule(MessengerModule):
             cursor=message["cursor"],
             anchor=int(message.get("sort") or 0) + 1,
             reply=message.get("reply"),
+            contact=message.get("contact"),
+            kind=message.get("kind") or animation_kind(
+                message.get("media"), str(att.get("type") or "")
+            ),
             reaction_state=(
                 SignalModule._reaction_state(message) if "reaction_actors" in message else None
             ),
@@ -927,9 +959,12 @@ class SignalModule(MessengerModule):
     ) -> None:
         text = str(data_message.get("message") or "")
         attachments = [a for a in data_message.get("attachments") or [] if isinstance(a, dict)]
+        contact = _shared_contact(data_message)
+        sticker = isinstance(data_message.get("sticker"), dict)
         if data_message.get("viewOnce"):
             # View-once media is only meant for the phone
             attachments, text = [], text or "👁️ Einmal-Ansicht (nur am Handy)"
+            contact, sticker = None, False
         group = data_message.get("groupInfo") or {}
         chat_id = group_chat_id(str(group.get("groupId") or "")) if group else source_chat
         if not chat_id:
@@ -949,7 +984,7 @@ class SignalModule(MessengerModule):
                 source_name or self._author_name(author) or author,
             )
             return
-        if not text and not attachments:
+        if not (text or attachments or contact or sticker):
             return
         kind = "group" if chat_id.startswith("g:") else "user"
         if kind == "group" and group.get("groupName") and chat_id not in self._names:
@@ -959,13 +994,15 @@ class SignalModule(MessengerModule):
             chat_id,
             kind,
             ts=ts,
-            text=text,
+            text=text or (contact["name"] if contact else ""),
             out=False,
             author=author,
             sender=source_name or self._names.get(source_chat or "", ""),
             attachments=attachments,
             expires_in=int(data_message.get("expiresInSeconds") or 0),
             quote_info=data_message.get("quote"),
+            contact=contact,
+            sticker=sticker,
         )
         if message:
             self._emit_message(chat_id, message)
@@ -975,6 +1012,8 @@ class SignalModule(MessengerModule):
         if isinstance(sent, dict):
             text = str(sent.get("message") or "")
             attachments = [a for a in sent.get("attachments") or [] if isinstance(a, dict)]
+            contact = _shared_contact(sent)
+            sticker = isinstance(sent.get("sticker"), dict)
             group = sent.get("groupInfo") or {}
             chat_id = (
                 group_chat_id(str(group.get("groupId") or ""))
@@ -997,18 +1036,20 @@ class SignalModule(MessengerModule):
                 pass
             elif chat_id and isinstance(reaction, dict):
                 self._incoming_reaction(chat_id, reaction, "", "")
-            elif chat_id and (text or attachments):
+            elif chat_id and (text or attachments or contact or sticker):
                 message = self._add_message(
                     chat_id,
                     "group" if chat_id.startswith("g:") else "user",
                     ts=int(sent.get("timestamp") or time.time() * 1000),
-                    text=text,
+                    text=text or (contact["name"] if contact else ""),
                     out=True,
                     author=None,
                     sender="",
                     attachments=attachments,
                     expires_in=int(sent.get("expiresInSeconds") or 0),
                     quote_info=sent.get("quote"),
+                    contact=contact,
+                    sticker=sticker,
                 )
                 if message:
                     self._emit_message(chat_id, message)
@@ -1448,6 +1489,12 @@ class SignalModule(MessengerModule):
             },
         )
         self._apply_reaction(message, "", value, "", remove=remove)
+
+    async def async_send_contact(
+        self, chat_id: str, contact: ContactCard, reply_to: str | None = None
+    ) -> dict[str, Any]:
+        """Send the contact as a Signal file attachment."""
+        return await self._async_send_contact_file(chat_id, contact, reply_to)
 
     async def async_send_media(
         self,

@@ -35,10 +35,12 @@ from ..message_stats import MessageStats
 from .base import (
     STATUS_CONNECTED,
     STATUS_ERROR,
+    VCARD_MAX_BYTES,
     MessengerError,
     MessengerModule,
     MessengerPresence,
     ReactionState,
+    contact_from_vcards,
     deleted_message,
     deletion_id,
     deletion_ids,
@@ -93,6 +95,7 @@ class MessengerHub:
         self._deletions_loaded = False
         self._deletions_lock = asyncio.Lock()
         self._recent: OrderedDict[tuple[str, str, str], dict[str, Any]] = OrderedDict()
+        self._contact_downloads = asyncio.Semaphore(4)
 
     @callback
     def emit(self, event: dict[str, Any]) -> None:
@@ -110,15 +113,81 @@ class MessengerHub:
             chat = event.get("chat")
             if "chat_id" not in msg and isinstance(chat, dict) and "id" in chat:
                 msg = {**msg, "chat_id": chat["id"]}
-            msg = self.visible_message(msg, remember=True)
-            event = {**event, "message": msg}
-            if msg.get("deleted") and isinstance(chat, dict):
-                event["chat"] = {**chat, "last_text": "", "last_deleted": True}
-            if self.archive.enabled:
+            if self._needs_contact_download(msg):
                 self.hass.async_create_background_task(
-                    self.archive.async_record(msg),
-                    name="chatassistant_archive_msg",
+                    self._async_emit_contact(event, msg), name="chatassistant_vcard"
                 )
+                return
+            event = self._message_event(event, msg)
+        self.stats.observe(event)
+        async_dispatcher_send(self.hass, SIGNAL_MESSENGER_EVENT, event)
+
+    @callback
+    def _message_event(
+        self, event: dict[str, Any], msg: dict[str, Any]
+    ) -> dict[str, Any]:
+        msg = self.visible_message(msg, remember=True)
+        event = {**event, "message": msg}
+        if msg.get("deleted") and isinstance(chat := event.get("chat"), dict):
+            event["chat"] = {**chat, "last_text": "", "last_deleted": True}
+        if self.archive.enabled:
+            self.hass.async_create_background_task(
+                self.archive.async_record(msg), name="chatassistant_archive_msg"
+            )
+        return event
+
+    def _needs_contact_download(self, message: dict[str, Any]) -> bool:
+        if (
+            message.get("contact")
+            or message.get("deleted")
+            or message.get("id") is None
+        ):
+            return False
+        module = message.get("module")
+        if module not in self.modules or not message.get("chat_id"):
+            return False
+        file = message.get("file") or {}
+        mime = str(file.get("mime") or "").split(";", 1)[0].strip().lower()
+        name = str(file.get("name") or "").lower()
+        size = file.get("size")
+        return (
+            (mime in ("text/vcard", "text/x-vcard") or name.endswith(".vcf"))
+            and (not isinstance(size, int) or size <= VCARD_MAX_BYTES)
+        )
+
+    async def _async_read_contact(self, message: dict[str, Any]) -> None:
+        try:
+            async with asyncio.timeout(10), self._contact_downloads:
+                data, _ = await self.async_get_media(
+                    message["module"], str(message["chat_id"]), str(message["id"])
+                )
+            if len(data) <= VCARD_MAX_BYTES:
+                text = data.decode("utf-8-sig", errors="replace")
+                contact = contact_from_vcards([text])
+                if contact is not None:
+                    message["contact"] = contact
+        except Exception as err:  # noqa: BLE001 - malformed or unavailable attachments
+            _LOGGER.debug("vCard attachment unavailable (%s)", type(err).__name__)
+
+    async def async_attach_contacts(self, messages: list[dict[str, Any]]) -> None:
+        """Normalize vCard attachments in pages returned by a messenger."""
+        pending = [
+            self._async_read_contact(m)
+            for m in messages
+            if self._needs_contact_download(m)
+        ]
+        if pending:
+            await asyncio.gather(*pending)
+
+    async def _async_emit_contact(
+        self, event: dict[str, Any], message: dict[str, Any]
+    ) -> None:
+        module = self.modules.get(message["module"])
+        message = dict(message)
+        await self._async_read_contact(message)
+        if self.modules.get(message["module"]) is not module:
+            return
+        event = self._message_event(event, message)
         self.stats.observe(event)
         async_dispatcher_send(self.hass, SIGNAL_MESSENGER_EVENT, event)
 

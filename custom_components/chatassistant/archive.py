@@ -212,6 +212,8 @@ class MessageArchive:
                 edit_updated_at TEXT,
                 deleted INTEGER NOT NULL DEFAULT 0,
                 poll_json TEXT,
+                contact_json TEXT,
+                animation_kind TEXT,
                 UNIQUE(module, chat_id, msg_id)
             )
             """
@@ -225,6 +227,10 @@ class MessageArchive:
             conn.execute("ALTER TABLE messages ADD COLUMN deleted INTEGER DEFAULT 0")
         if "poll_json" not in columns:
             conn.execute("ALTER TABLE messages ADD COLUMN poll_json TEXT")
+        if "contact_json" not in columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN contact_json TEXT")
+        if "animation_kind" not in columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN animation_kind TEXT")
         conn.execute(
             """CREATE TABLE IF NOT EXISTS message_deletions (
                 module TEXT NOT NULL, chat_id TEXT NOT NULL, msg_id TEXT NOT NULL,
@@ -270,6 +276,18 @@ class MessageArchive:
         }
         if poll is not None:
             item["poll"] = poll
+        if not item["deleted"]:
+            if raw_contact := row["contact_json"]:
+                try:
+                    contact = json.loads(raw_contact)
+                    if isinstance(contact, dict):
+                        item["contact"] = contact
+                except ValueError:
+                    _LOGGER.debug("Invalid archived contact metadata")
+            if row["animation_kind"] in ("sticker", "gif"):
+                item["kind"] = row["animation_kind"]
+            elif row["media"] == "sticker":
+                item["kind"] = "sticker"
         return item
 
     def _record_sync(self, messages: list[dict[str, Any]], chat_name: str = "") -> int:
@@ -312,12 +330,21 @@ class MessageArchive:
                 if not deleted and isinstance(poll_raw, dict)
                 else None
             )
+            contact = m.get("contact")
+            contact_json = (
+                json.dumps(contact, ensure_ascii=False)
+                if isinstance(contact, dict)
+                else None
+            )
+            kind = m.get("kind")
+            animation = kind if kind in ("sticker", "gif") else None
             cur = conn.execute(
                 """
                 INSERT OR IGNORE INTO messages
                 (module, chat_id, chat_name, msg_id, ts, out, sender, text,
-                 media, file_name, sort_key, edited_at, edit_updated_at, deleted, poll_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 media, file_name, sort_key, edited_at, edit_updated_at, deleted,
+                 poll_json, contact_json, animation_kind)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     mod,
@@ -335,6 +362,8 @@ class MessageArchive:
                     updated_at,
                     int(deleted),
                     poll_json,
+                    contact_json,
+                    animation,
                 ),
             )
             inserted += cur.rowcount
@@ -342,6 +371,15 @@ class MessageArchive:
                 self._clear_messages(conn, mod, cid, mid)
             elif not cur.rowcount and updated_at:
                 self._update_edit(conn, key, text, edited_at, updated_at)
+            if not cur.rowcount and not deleted and (contact_json or animation):
+                conn.execute(
+                    """UPDATE messages
+                       SET contact_json = COALESCE(?, contact_json),
+                           animation_kind = COALESCE(?, animation_kind)
+                       WHERE module = ? AND chat_id = ? AND msg_id = ? AND deleted = 0
+                    """,
+                    (contact_json, animation, *key),
+                )
         return inserted
 
     @staticmethod
@@ -375,7 +413,8 @@ class MessageArchive:
         conn.execute(
             """UPDATE messages
                SET deleted = 1, text = '', media = '', file_name = '',
-                   edited_at = NULL, edit_updated_at = NULL
+                   edited_at = NULL, edit_updated_at = NULL,
+                   contact_json = NULL, animation_kind = NULL
                WHERE module = ? AND (
                    chat_id = ? OR (? = 'telegram' AND ? = ''
                        AND CAST(chat_id AS INTEGER) >= -1000000000000)

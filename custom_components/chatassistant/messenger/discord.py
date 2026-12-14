@@ -37,6 +37,7 @@ from .base import (
     STATUS_STARTING,
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
+    ContactCard,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
     MessageForwardNotAllowed,
@@ -47,6 +48,7 @@ from .base import (
     OutgoingMedia,
     PollVoteNotAllowedError,
     ReactionState,
+    animation_kind,
     location_dict,
     map_url_coords,
     mention_entry,
@@ -282,8 +284,8 @@ class DiscordModule(MessengerModule):
     name = "Discord"
     # Discord sends the card's recordings as audio attachments.
     capabilities = frozenset(
-        {"delete_for_all", "edit", "forward", "media_send", "mentions", "presence",
-         "reactions", "typing", "voice_send"}
+        {"contact_send", "delete_for_all", "edit", "forward", "media_send", "mentions",
+         "presence", "reactions", "typing", "voice_send"}
     )
 
     def __init__(self, hass: HomeAssistant, hub: MessengerHub, session: dict[str, Any]) -> None:
@@ -707,13 +709,15 @@ class DiscordModule(MessengerModule):
         out = str(author.get("id") or "") == self.bot_id
         content = _message_content(message)
         kind = _media_kind(content)
+        first_attachment = next(iter(content.get("attachments") or ()), None)
+        att = first_attachment if isinstance(first_attachment, dict) else {}
+        mime = str(att.get("content_type") or "")
         file_info = None
         if kind not in (None, "photo", "sticker"):
-            att = (content.get("attachments") or [{}])[0]
             file_info = {
                 "name": str(att.get("filename") or ""),
                 "size": int(att.get("size") or 0),
-                "mime": str(att.get("content_type") or ""),
+                "mime": mime,
             }
         reply = None
         ref = message.get("referenced_message")
@@ -801,6 +805,14 @@ class DiscordModule(MessengerModule):
             reply=reply,
             reaction_state=self._reaction_state(message),
             poll=poll,
+            kind=animation_kind(
+                "sticker" if content.get("sticker_items") else kind,
+                mime,
+                animated=any(
+                    isinstance(embed, dict) and embed.get("type") == "gifv"
+                    for embed in content.get("embeds") or []
+                ),
+            ),
         )
 
     @staticmethod
@@ -1103,6 +1115,12 @@ class DiscordModule(MessengerModule):
         for offset in range(0, len(native_ids), 5):
             await asyncio.gather(*(check(mid) for mid in native_ids[offset:offset + 5]))
         return missing
+
+    async def async_send_contact(
+        self, chat_id: str, contact: ContactCard, reply_to: str | None = None
+    ) -> dict[str, Any]:
+        """Send the contact as a Discord file attachment."""
+        return await self._async_send_contact_file(chat_id, contact, reply_to)
 
     async def async_send_media(
         self, chat_id: str, media: OutgoingMedia, caption: str, reply_to: str | None = None

@@ -26,6 +26,7 @@ from .base import (
     STATUS_STARTING,
     STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
+    ContactCard,
     GroupManagementUnsupportedError,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
@@ -36,9 +37,13 @@ from .base import (
     MessengerPresence,
     OutgoingMedia,
     ReactionState,
+    animation_kind,
+    contact_from_vcards,
+    contact_vcard,
     location_dict,
     mention_entry,
     message_window_open,
+    messenger_action_error,
     poll_dict,
     reaction_emoji,
     single_message_media,
@@ -73,6 +78,7 @@ _SEND_PATHS = {
     "photo": "/api/sendImage",
     "video": "/api/sendVideo",
     "voice": "/api/sendVoice",
+    "sticker": "/api/sendSticker",
 }
 _STATUS_MAP = {
     "WORKING": STATUS_CONNECTED,
@@ -131,6 +137,26 @@ def _media_kind(payload: dict[str, Any]) -> str | None:
     if mime:
         return "document"
     return "other"
+
+
+def _shared_contact(
+    payload: dict[str, Any], raw_message: dict[str, Any]
+) -> ContactCard | None:
+    cards = payload.get("vCards")
+    cards = list(cards) if isinstance(cards, list) else []
+    body = payload.get("body")
+    if isinstance(body, str) and body.lstrip().upper().startswith("BEGIN:VCARD"):
+        cards.append(body)
+    single = raw_message.get("contactMessage")
+    if isinstance(single, dict):
+        cards.append(single.get("vcard") or single.get("vCard"))
+    group = raw_message.get("contactsArrayMessage")
+    if isinstance(group, dict) and isinstance(group.get("contacts"), list):
+        cards.extend(
+            card.get("vcard") or card.get("vCard")
+            for card in group["contacts"] if isinstance(card, dict)
+        )
+    return contact_from_vcards(cards)
 
 
 def _is_forwarded(payload: dict[str, Any]) -> bool:
@@ -277,8 +303,9 @@ class WahaWhatsAppModule(MessengerModule):
     key = KEY
     name = "WhatsApp"
     capabilities = frozenset(
-        {"delete_for_all", "edit", "forward", "location", "media_send", "mentions",
-         "presence", "reactions", "read_receipts", "typing", "voice_send"}
+        {"contact_send", "delete_for_all", "edit", "forward", "location", "media_send",
+         "mentions", "presence", "reactions", "read_receipts", "sticker_send", "typing",
+         "voice_send"}
     )
 
     def __init__(
@@ -660,6 +687,9 @@ class WahaWhatsAppModule(MessengerModule):
         ack = payload.get("ack")
         message_id = str(payload.get("id"))
         raw = payload.get("_data")
+        raw_fields = raw if isinstance(raw, dict) else {}
+        wa_message = raw_fields.get("message") or raw_fields.get("Message")
+        wa_message = wa_message if isinstance(wa_message, dict) else {}
         parts = message_id.split("_", 3)
         text = str(payload.get("body") or "")
         edited_stamp = self._edit_timestamp(payload, raw)
@@ -675,6 +705,21 @@ class WahaWhatsAppModule(MessengerModule):
             if cached is not None and cached[0] >= edited_stamp:
                 edited_stamp, text = cached
         kind = _media_kind(payload)
+        contact = _shared_contact(payload, wa_message)
+        if contact and (not text or text.lstrip().upper().startswith("BEGIN:VCARD")):
+            text = contact["name"]
+        video = wa_message.get("videoMessage")
+        mime = str((payload.get("media") or {}).get("mimetype") or "")
+        is_sticker = payload.get("type") == "sticker" or "stickerMessage" in wa_message
+        animation = animation_kind(
+            "sticker" if is_sticker else kind,
+            mime,
+            animated=any(
+                isinstance(fields, dict)
+                and (fields.get("gifPlayback") is True or fields.get("isGif") is True)
+                for fields in (payload, raw_fields, video)
+            ),
+        )
         loc_raw = payload.get("location") if isinstance(payload.get("location"), dict) else payload
         location = location_dict(
             loc_raw.get("latitude") if loc_raw.get("latitude") is not None else loc_raw.get("lat"),
@@ -748,7 +793,8 @@ class WahaWhatsAppModule(MessengerModule):
             forwarded=_is_forwarded(payload) or None,
             edited_at=_iso(edited_stamp) if edited_stamp else None,
             edit_allowed=bool(
-                out and text and kind in (None, "photo", "video", "document")
+                out and text and not contact
+                and kind in (None, "photo", "video", "document")
             ),
             edit_until=(timestamp + EDIT_WINDOW) * 1000,
             delete_allowed=bool(
@@ -768,6 +814,8 @@ class WahaWhatsAppModule(MessengerModule):
             ),
             reaction_state=self._reaction_state(message_id),
             poll=poll,
+            contact=contact,
+            kind=animation,
         )
         if revoked and len(parts) >= 3:
             self._mark_deleted(chat_id, message_id, message.to_dict())
@@ -1485,6 +1533,43 @@ class WahaWhatsAppModule(MessengerModule):
             json_body={"chatId": chat_id, "presence": "typing"},
         )
 
+    async def async_send_contact(
+        self, chat_id: str, contact: ContactCard, reply_to: str | None = None
+    ) -> dict[str, Any]:
+        """Send the contact with WAHA's native vCard endpoint."""
+        self._require_connected()
+        body = {
+            "session": self._session,
+            "chatId": chat_id,
+            "contacts": [{"vcard": contact_vcard(contact)}],
+        }
+        if reply_to:
+            body["reply_to"] = reply_to
+        try:
+            result = await self._client.request(
+                "POST", "/api/sendContactVcard", json_body=body
+            )
+        except WahaNotFoundError as err:
+            raise messenger_action_error("messenger_contact_unsupported") from err
+        sent = self._sent(result, chat_id, contact["name"], reply_to)
+        if not sent.get("deleted"):
+            sent["contact"] = contact
+            sent["text"] = contact["name"]
+        return sent
+
+    async def async_send_sticker(
+        self, chat_id: str, media: OutgoingMedia, reply_to: str | None = None
+    ) -> dict[str, Any]:
+        """Upload a WebP sticker using the WAHA sticker endpoint."""
+        if media.mime != "image/webp":
+            raise messenger_action_error("messenger_sticker_format")
+        try:
+            return await self.async_send_media(
+                chat_id, replace(media, kind="sticker"), "", reply_to
+            )
+        except WahaNotFoundError as err:
+            raise messenger_action_error("messenger_sticker_unsupported") from err
+
     async def async_send_media(
         self,
         chat_id: str,
@@ -1497,6 +1582,9 @@ class WahaWhatsAppModule(MessengerModule):
         if media.kind == "voice":
             converted = await async_convert_voice(self.hass, media, "ogg")
             media = converted or replace(media, kind="audio")
+        is_gif = media.mime == "image/gif"
+        if is_gif:
+            media = replace(media, kind="video")
         mime = "audio/ogg; codecs=opus" if media.kind == "voice" else media.mime
         body: dict[str, Any] = {
             "session": self._session,
@@ -1509,14 +1597,22 @@ class WahaWhatsAppModule(MessengerModule):
         }
         if media.kind != "voice" and caption:
             body["caption"] = caption
-        if media.kind == "voice":
-            body["convert"] = False
+        if media.kind == "voice" or is_gif:
+            # NOWEB and GOWS set gifPlayback from the original MIME after
+            # converting the attachment to MP4.
+            body["convert"] = is_gif
         if reply_to:
             body["reply_to"] = reply_to
         result = await self._client.request(
             "POST", _SEND_PATHS.get(media.kind, "/api/sendFile"), json_body=body, timeout=120
         )
-        return self._sent(result, chat_id, caption, reply_to)
+        sent = self._sent(result, chat_id, caption, reply_to)
+        if not sent.get("deleted"):
+            if is_gif:
+                sent["kind"] = "gif"
+            elif media.kind == "sticker":
+                sent["kind"] = "sticker"
+        return sent
 
     async def async_search(
         self, chat_id: str, query: str, limit: int

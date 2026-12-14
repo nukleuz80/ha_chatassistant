@@ -856,6 +856,30 @@
     "messenger_group_empty_update": {
       "message": "Bitte mindestens Namen, Beschreibung oder Bild zum Aktualisieren angeben."
     },
+    "messenger_contact_unsupported": {
+      "message": "Kontakte können in diesem Chat oder Messenger nicht geteilt werden."
+    },
+    "messenger_contact_not_found": {
+      "message": "Dieser Telefonbucheintrag ist nicht verfügbar."
+    },
+    "messenger_contact_invalid": {
+      "message": "Wähle einen Telefonbucheintrag oder gib einen Namen und gültige Telefonnummern an."
+    },
+    "messenger_contact_failed": {
+      "message": "Der Kontakt konnte nicht gesendet werden."
+    },
+    "messenger_sticker_unsupported": {
+      "message": "Sticker-Uploads sind in diesem Chat oder Messenger nicht verfügbar."
+    },
+    "messenger_sticker_format": {
+      "message": "Wähle einen WebP- oder TGS-Sticker, den dieser Messenger unterstützt."
+    },
+    "messenger_sticker_invalid": {
+      "message": "Die Stickerdatei ist ungültig oder zu groß."
+    },
+    "messenger_sticker_failed": {
+      "message": "Der Sticker konnte nicht gesendet werden."
+    },
     "messenger_poll_unsupported": {
       "message": "Umfragen werden für diesen Chat oder Messenger nicht unterstützt."
     },
