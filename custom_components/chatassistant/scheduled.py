@@ -55,6 +55,7 @@ class ScheduledMessages:
         self._loaded = False
         self._running = False
         self._sending: set[str] = set()
+        self._tasks: set[asyncio.Task[Any]] = set()
 
     # ---------------------------------------------------------------- setup
     async def async_start(self) -> None:
@@ -82,12 +83,21 @@ class ScheduledMessages:
 
     @callback
     def async_stop(self) -> None:
-        """Stop the timers (entry unload)."""
+        """Stop the timers and cancel running delivery tasks (entry unload)."""
         self._running = False
         for unsub in (self._unsub, self._retry):
             if unsub is not None:
                 unsub()
         self._unsub = self._retry = None
+        for task in list(self._tasks):
+            if not task.done():
+                task.cancel()
+        self._tasks.clear()
+
+    def _spawn(self, coro: Any) -> None:
+        task = self._hass.async_create_task(coro, eager_start=True)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
 
     def _save(self) -> None:
         now = time.time()
@@ -196,7 +206,7 @@ class ScheduledMessages:
     @callback
     def _fire(self, _now: datetime) -> None:
         self._unsub = None
-        self._hass.async_create_task(self._async_run_due(), eager_start=True)
+        self._spawn(self._async_run_due())
 
     async def _async_run_due(self) -> None:
         now = time.time()
@@ -239,7 +249,7 @@ class ScheduledMessages:
         @callback
         def _again(_now: datetime) -> None:
             self._retry = None
-            self._hass.async_create_task(self._async_retry(), eager_start=True)
+            self._spawn(self._async_retry())
 
         self._retry = async_call_later(self._hass, RETRY_DELAY, _again)
 
