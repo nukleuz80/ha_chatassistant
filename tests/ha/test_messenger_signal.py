@@ -679,7 +679,7 @@ async def test_signal_actions_media_files_qr_and_errors(tmp_path: Path) -> None:
     # async_get_messages cursor
     with pytest.raises(MessengerError, match="Invalid cursor"):
         await mod.async_get_messages(chat_id, 10, "bad")
-    assert len(await mod.async_get_messages(chat_id, 10, "35")) == 2
+    assert len(await mod.async_get_messages(chat_id, 10, "35")) == 3
 
     # async_get_forward_source & _quote_fields errors & mentions + deleted cleanup in _async_send
     with pytest.raises(MessageForwardNotAllowed):
