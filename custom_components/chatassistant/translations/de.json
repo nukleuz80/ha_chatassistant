@@ -51,6 +51,23 @@
         "data": {
           "password": "Passwort"
         }
+      },
+      "reauth_matrix": {
+        "title": "Matrix neu anmelden",
+        "description": "Das gespeicherte Matrix-Zugriffstoken wurde abgelehnt. Melde dich mit Passwort oder einem neuen Zugriffstoken erneut an.",
+        "data": {
+          "matrix_homeserver": "Homeserver-URL",
+          "matrix_user": "Matrix-Benutzer-ID",
+          "matrix_password": "Passwort",
+          "matrix_token": "Zugriffstoken"
+        }
+      },
+      "reauth_discord": {
+        "title": "Discord neu anmelden",
+        "description": "Das gespeicherte Discord-Bot-Token wurde abgelehnt. Gib ein gültiges Bot-Token ein.",
+        "data": {
+          "discord_token": "Bot-Token"
+        }
       }
     },
     "abort": {
@@ -70,7 +87,14 @@
       "telegram_code_expired": "Der Code ist abgelaufen – bitte neu starten.",
       "telegram_wrong_password": "Das Passwort stimmt nicht.",
       "telegram_flood": "Zu viele Versuche – Telegram sperrt kurz. Bitte später erneut versuchen.",
-      "telegram_cannot_connect": "Keine Verbindung zu Telegram."
+      "telegram_cannot_connect": "Keine Verbindung zu Telegram.",
+      "matrix_no_server": "Homeserver-URL oder vollständige Matrix-ID wie @name:server eingeben.",
+      "matrix_missing_login": "Passwort oder Zugriffstoken eingeben.",
+      "matrix_invalid_login": "Matrix-Benutzername, Passwort oder Token wurde abgelehnt.",
+      "matrix_cannot_connect": "Matrix-Homeserver nicht erreichbar.",
+      "discord_missing_token": "Bitte das Bot-Token eingeben.",
+      "discord_invalid_token": "Discord hat das Bot-Token abgelehnt.",
+      "discord_cannot_connect": "Discord nicht erreichbar."
     }
   },
   "options": {

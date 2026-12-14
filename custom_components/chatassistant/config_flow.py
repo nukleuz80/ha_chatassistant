@@ -25,6 +25,8 @@ from .const import (
     CONF_ASYMMETRIC_REVERSE,
     CONF_CF_CLIENT_ID,
     CONF_CF_CLIENT_SECRET,
+    CONF_MATRIX_HOMESERVER,
+    CONF_MATRIX_USER,
     CONF_MY_EXTRA_URLS,
     CONF_MY_NABU_URL,
     CONF_NOTIFY_SERVICE,
@@ -213,7 +215,104 @@ class ChatAssistantConfigFlow(
         """Confirm and dispatch module-specific reauthentication."""
         if self._reauth_module == "telegram":
             return await self._async_step_reauth_telegram(user_input)
+        if self._reauth_module == "matrix":
+            return await self.async_step_reauth_matrix(user_input)
+        if self._reauth_module == "discord":
+            return await self.async_step_reauth_discord(user_input)
         return self.async_abort(reason="reauth_unsupported")
+
+    async def async_step_reauth_matrix(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Reauthenticate Matrix with password or access token."""
+        errors: dict[str, str] = {}
+        entry = self._get_reauth_entry()
+        current = {**entry.data, **entry.options}
+        if user_input is not None:
+            homeserver = str(user_input.get(CONF_MATRIX_HOMESERVER) or "").strip()
+            user = str(user_input.get(CONF_MATRIX_USER) or "").strip()
+            password = str(user_input.get("matrix_password") or "")
+            token = str(user_input.get("matrix_token") or "").strip()
+            if not (homeserver or user.startswith("@")):
+                errors[CONF_MATRIX_HOMESERVER] = "matrix_no_server"
+            elif not token and not (user and password):
+                errors["base"] = "matrix_missing_login"
+            else:
+                try:
+                    new_session = await async_matrix_login(
+                        self.hass, homeserver, user, password, token
+                    )
+                except MatrixApiError as err:
+                    errors["base"] = (
+                        "matrix_invalid_login"
+                        if err.status in (401, 403)
+                        else "matrix_cannot_connect"
+                    )
+                except MessengerError:
+                    errors["base"] = "matrix_cannot_connect"
+                else:
+                    old = await async_load_matrix_session(self.hass)
+                    if old and old.get("access_token") != new_session["access_token"]:
+                        await async_remove_matrix_session(self.hass)
+                    await async_save_matrix_session(self.hass, new_session)
+                    return self.async_update_reload_and_abort(
+                        entry,
+                        options={
+                            **entry.options,
+                            CONF_MATRIX_HOMESERVER: homeserver,
+                            CONF_MATRIX_USER: new_session["user_id"] or user,
+                        },
+                        reason="reauth_successful",
+                    )
+
+        schema = vol.Schema(
+            {
+                vol.Optional(
+                    CONF_MATRIX_HOMESERVER,
+                    default=str(current.get(CONF_MATRIX_HOMESERVER, "")),
+                ): str,
+                vol.Optional(
+                    CONF_MATRIX_USER, default=str(current.get(CONF_MATRIX_USER, ""))
+                ): str,
+                vol.Optional("matrix_password", default=""): _PASSWORD_SELECTOR,
+                vol.Optional("matrix_token", default=""): _PASSWORD_SELECTOR,
+            }
+        )
+        return self.async_show_form(
+            step_id="reauth_matrix", data_schema=schema, errors=errors
+        )
+
+    async def async_step_reauth_discord(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Reauthenticate Discord with a valid bot token."""
+        errors: dict[str, str] = {}
+        entry = self._get_reauth_entry()
+        if user_input is not None:
+            token = str(user_input.get("discord_token") or "").strip()
+            if not token:
+                errors["base"] = "discord_missing_token"
+            else:
+                try:
+                    new_session = await async_discord_check(self.hass, token)
+                except DiscordApiError as err:
+                    errors["base"] = (
+                        "discord_invalid_token"
+                        if err.status in (401, 403)
+                        else "discord_cannot_connect"
+                    )
+                except MessengerError:
+                    errors["base"] = "discord_cannot_connect"
+                else:
+                    await async_save_discord_session(self.hass, new_session)
+                    return self.async_update_reload_and_abort(
+                        entry, reason="reauth_successful"
+                    )
+
+        schema = vol.Schema({vol.Required("discord_token"): _PASSWORD_SELECTOR})
+        return self.async_show_form(
+            step_id="reauth_discord", data_schema=schema, errors=errors
+        )
 
     async def _async_step_reauth_telegram(
         self, user_input: dict[str, Any] | None = None
