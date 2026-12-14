@@ -16,7 +16,12 @@ const editsEnabled = params.has('edits');
 const deletionsEnabled = params.has('deletions');
 const forwardsEnabled = params.has('forwards');
 const searchInfoEnabled = params.has('search_info');
+const richAttachments = params.has('rich_attachments');
 const linkPreviewMode = params.get('link_previews');
+if (richAttachments) {
+  messengers.find(({ key }) => key === 'telegram').capabilities = ['media_send', 'contact_send', 'sticker_send'];
+  messengers.find(({ key }) => key === 'discord').capabilities = ['media_send', 'contact_send'];
+}
 if (reactionsEnabled) {
   messengers.push({ key: 'whatsapp', name: 'WhatsApp', status: 'connected', capabilities: ['reactions'] });
 }
@@ -49,6 +54,31 @@ const linkPreviewCommands = [];
 const linkPreviewPending = [];
 const globalSearchCommands = [];
 const groupCommands = [];
+const richCommands = [];
+let richError = '';
+const bookContact = { id: 'a'.repeat(64), name: 'Telefonbuch <Muster>', number: '+1 202 555 0100' };
+const richPoll = {
+  id: 'demo-poll', question: 'Wann treffen wir uns <Muster>?', multiple_answers: false, closed: false, total_votes: 3,
+  options: [{ id: 'one', text: 'Morgen', votes: 1 }, { id: 'two', text: 'Freitag <Muster>', votes: 2 }],
+};
+const richMessage = (module, id, sort, contents) => ({
+  module, chat_id: 'demo-chat', id, sort, ts: '2026-01-15T09:30:00Z', text: '', out: false, ...contents,
+});
+function richHistory(module) {
+  const poll = richMessage(module, 'poll', 1, { poll: richPoll, text: richPoll.question });
+  if (module === 'discord') return [poll];
+  if (module !== 'telegram') return [];
+  return [
+    richMessage(module, 'contact', 0, {
+      contact: { name: 'Werkstatt <Muster>', numbers: ['+1 202 555 0101', '+1 202 555 0102'] },
+      media: 'document', file: { name: 'contact.vcf', mime: 'text/vcard' },
+    }),
+    poll,
+    richMessage(module, 'sticker', 2, { kind: 'sticker', media: 'sticker', file: { mime: 'image/webp' } }),
+    richMessage(module, 'gif-video', 3, { kind: 'gif', media: 'video', file: { mime: 'video/webm' } }),
+    richMessage(module, 'gif-image', 4, { kind: 'gif', media: 'photo', file: { mime: 'image/gif' } }),
+  ];
+}
 const searchPending = new Map();
 const infoChats = {
   discord: { name: 'Leserunde', kind: 'direct', pinned: true },
@@ -354,6 +384,11 @@ async function callWS(message) {
       return { keys: { [peerId]: peerPublicKey } };
     case 'chatassistant/cameras':
       return { cameras };
+    case 'chatassistant/phone/contacts':
+      return { enabled: richAttachments, contacts: richAttachments ? [bookContact] : [] };
+    case 'chatassistant/phone/dialing':
+      richCommands.push(message);
+      return {};
     case 'chatassistant/messenger/modules':
       return messengers;
     case 'chatassistant/messenger/chats':
@@ -368,6 +403,7 @@ async function callWS(message) {
         module: 'telegram', id: 'destination', name: 'Ausflugsgruppe', kind: 'group', unread: 0,
       }] : [])] };
     case 'chatassistant/messenger/messages':
+      if (richAttachments) return { messages: richHistory(message.module) };
       if (searchInfoEnabled) {
         const hit = globalHits.find((item) => item.module === message.module && item.chat_id === message.chat_id
           && (item.anchor === message.before || (item.message_id === 'archive-hit' && message.before === 'arch:1768467600:6')));
@@ -464,7 +500,42 @@ async function callWS(message) {
       };
       return { items: deletionMessages.filter(({ media }) => media === 'photo'), next: null };
     case 'auth/sign_path':
+      if (richAttachments) {
+        const id = message.path.split('/').at(-1);
+        const filename = {
+          sticker: 'mock-sticker.webp', 'sent-sticker': 'mock-sticker.webp',
+          'gif-image': 'mock-animation.gif', 'gif-video': 'mock-animation.webm', 'sent-gif': 'mock-animation.webm',
+        }[id];
+        if (filename) return { path: `/assets/${filename}` };
+      }
       return { path: '/mock-media' };
+    case 'chatassistant/messenger/send_contact':
+    case 'chatassistant/messenger/send_sticker':
+    case 'chatassistant/messenger/poll_create':
+    case 'chatassistant/messenger/poll_vote': {
+      richCommands.push(message);
+      if (richError) {
+        const error = richError;
+        richError = '';
+        throw new Error(error);
+      }
+      if (message.type.endsWith('/poll_vote')) return { voted: true, option_ids: message.option_ids };
+      if (message.type.endsWith('/send_contact')) {
+        const contact = message.contact_id ? { name: bookContact.name, numbers: [bookContact.number] }
+          : { name: message.name, numbers: message.numbers };
+        return { message: richMessage(message.module, `sent-contact-${richCommands.length}`, 10, { out: true, contact }) };
+      }
+      if (message.type.endsWith('/send_sticker')) {
+        return { message: richMessage(message.module, 'sent-sticker', 12, {
+          out: true, kind: 'sticker', media: 'sticker', file: { mime: 'image/webp' },
+        }) };
+      }
+      const poll = {
+        id: 'sent-poll', question: message.question, multiple_answers: message.multiple_answers, total_votes: 0,
+        options: message.options.map((text, index) => ({ id: String(index), text, votes: 0 })),
+      };
+      return { message: richMessage(message.module, 'sent-poll', 11, { out: true, poll }) };
+    }
     case 'chatassistant/messenger/delete_for_all':
       deleteCommands.push(message);
       emitDelete(message.message_id);
@@ -540,6 +611,15 @@ const hass = {
     },
   }),
 };
+if (richAttachments) {
+  hass.fetchWithAuth = async (path, { method, body }) => {
+    const file = body.get('file');
+    richCommands.push({ path, method, name: file.name, mime: file.type, reply_to: body.get('reply_to') });
+    return Response.json({ message: richMessage('telegram', 'sent-gif', 13, {
+      out: true, kind: 'gif', media: 'video', file: { mime: 'video/webm' },
+    }) });
+  };
+}
 if (params.has('cameras') || params.has('doorbell')) {
   for (const entity of [doorbell.camera_entity, doorbell.image_entity, yard.camera_entity]) {
     hass.states[entity] = { state: 'idle', attributes: { entity_picture: '/assets/camera-poster.png' } };
@@ -597,6 +677,13 @@ window.uiMock = {
   wsCommands,
   globalSearchCommands,
   groupCommands,
+  richCommands,
+  rejectRichCommandOnce(message) { richError = message; },
+  emitPollUpdate(module, message_id, updates) {
+    subscriptions.get('chatassistant/messenger/subscribe')({
+      type: 'poll_update', module, chat_id: 'demo-chat', message_id, poll: { ...richPoll, ...updates },
+    });
+  },
   resolveSlowSearch() {
     searchPending.get('Langsam')?.({
       messages: [{ ...globalHits[0], snippet: { text: 'Verspäteter Treffer', matches: [] } }],
