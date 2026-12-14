@@ -13,6 +13,9 @@ from .entity import ChatAssistantEntity
 from .runtime_data import ChatAssistantConfigEntry
 from .session_manager import SessionManager
 
+# Serialize actions that change the shared hub presence.
+PARALLEL_UPDATES = 1
+
 
 async def async_setup_entry(
     hass: HomeAssistant,

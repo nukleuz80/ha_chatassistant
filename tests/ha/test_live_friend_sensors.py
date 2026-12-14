@@ -8,10 +8,12 @@ from __future__ import annotations
 
 from typing import Any
 
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
-from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 DOMAIN = "chatassistant"
 B_URL = "https://home-b.example"
@@ -44,10 +46,7 @@ async def test_friend_online_sensors(hass: HomeAssistant, hass_ws_client: Any, a
     assert reg is not None and reg.disabled_by is None, reg
     assert reg.original_device_class == "connectivity" or reg.device_class is None
     state = hass.states.get(reg.entity_id)
-    assert state is not None and state.state == "off", state
-    assert state.attributes["friendly_name"].endswith("Stefan online"), state.attributes
-    assert state.attributes["shared"] is True and state.attributes["in_call"] is False
-    assert "url" not in state.attributes and "secret" not in state.attributes
+    assert state is not None and state.state == STATE_UNAVAILABLE, state
 
     other = _entity(hass, entry, personal.friend_id)
     assert other is not None and other.disabled_by is er.RegistryEntryDisabler.INTEGRATION, other
@@ -58,6 +57,9 @@ async def test_friend_online_sensors(hass: HomeAssistant, hass_ws_client: Any, a
     await hass.async_block_till_done()
     state = hass.states.get(reg.entity_id)
     assert state.state == "on" and state.attributes["last_seen"], state
+    assert state.attributes["friendly_name"].endswith("Stefan online"), state.attributes
+    assert state.attributes["shared"] is True and state.attributes["in_call"] is False
+    assert "url" not in state.attributes and "secret" not in state.attributes
 
     manager.update_friend(shared, "Stefan B.", None)
     await hass.async_block_till_done()
