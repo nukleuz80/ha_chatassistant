@@ -492,7 +492,7 @@ test('G1 übernimmt die Türklingel und prüft Anrufe und Rundrufe getrennt', as
     inputs.map((el) => [el.dataset.globalRing, el.checked, el.matches(':disabled'), el.labels[0].offsetHeight]));
   assert.deepEqual(choices.map(([kind, checked, disabled]) => [kind, checked, disabled]), [
     ['enabled', true, false], ['doorbell', true, false], ['call', true, false],
-    ['phone', false, true], ['conference', true, false],
+    ['phone', false, true], ['conference', true, false], ['messages', false, false],
   ]);
   assert.ok(choices.every(([, , , height]) => height >= 48));
   await settings.focus(globalRing('call'));
@@ -641,6 +641,116 @@ test('G1 zeigt bei gesperrtem Autoplay den Hinweis und spielt nach einem Klick a
 });
 
 const ringPanel = inDock('#dockRing .ring-panel');
+
+test('G4 lädt ohne Karte und ohne Nachrichten nur Signalisierung und Dock', async (t) => {
+  const [page] = await openStationTabs(t, { count: 1, locks: false });
+  assert.equal(await page.$(card), null);
+  assert.deepEqual(await page.evaluate(() => {
+    const state = window.__caRuntime.state;
+    return [state._messengerEl, state._webrtc, state._transcription, state._phoneTranscriber, state._phone];
+  }), [null, null, null, null, null]);
+  assert.equal(await page.evaluate(() => window.uiMock.wsCommands.some((type) =>
+    /messenger\/|\/stt\/|\/transcript\/|xplora\/|\/phone\//.test(type))), false);
+  await page.evaluate(() => window.uiMock.receiveChat('Verborgener Text', 'demo-hidden'));
+  await page.waitForFunction(() => window.__caRuntime.state._chat.unread('ui_demo_workshop') > 0);
+  assert.equal(await page.$eval(inDock('#dockMessage'), (el) => el.textContent.trim()), '');
+
+  await page.evaluate(() => window.uiMock.ring());
+  await page.waitForSelector(ringPanel, { visible: true });
+  assert.equal(await page.evaluate(() => Boolean(window.__caRuntime.state._webrtc)), true);
+});
+
+test('G4-Admin-Schalter unterbindet den Start und beendet den Betrieb nach Kartenwechsel', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.evaluateOnNewDocument(() => {
+    localStorage.setItem('chatassistant_global_reachability', JSON.stringify({ enabled: true, messages: true }));
+  });
+  await page.goto(`${origin}/?no_card&no_global_reachability&messengers`);
+  await page.waitForFunction(() => window.uiMock?.wsCommands.includes('chatassistant/privacy/overview'));
+  assert.equal(await page.$('chatassistant-dock'), null);
+  assert.deepEqual(await page.evaluate(() => window.uiMock.registrations), []);
+  await page.goto(`${origin}/?no_global_reachability`);
+  await waitForStart(page);
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('#setTab-calls'));
+  await page.waitForSelector(inCard('[data-global-ring="enabled"]:disabled'));
+  await page.evaluate(() => window.uiMock.leaveCard());
+  await page.waitForSelector('chatassistant-dock', { hidden: true });
+  assert.equal(await page.evaluate(() => window.uiMock.connected), false);
+  await page.goto(`${origin}/?no_card`);
+  await page.waitForFunction(() => window.uiMock?.connected);
+  await page.evaluate(() => window.uiMock.setGlobalReachability(false));
+  await page.waitForSelector('chatassistant-dock', { hidden: true });
+  assert.equal(await page.evaluate(() => window.uiMock.connected), false);
+});
+
+test('G4 zeigt bei aktivierten Nachrichten nur die erste Zeile und öffnet den Direktchat per Tastatur', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.setViewport(viewports.mobile);
+  await page.goto(origin);
+  await waitForStart(page);
+  await page.click(inCard('#tabSettings'));
+  await page.click(inCard('#setTab-calls'));
+  await page.click(globalRing('enabled'));
+  await page.locator(globalRing('messages')).click();
+  assert.equal(await page.$eval(globalRing('messages'), (el) => el.checked), true);
+
+  await page.goto(`${origin}/?no_card`);
+  await page.waitForFunction(() => window.uiMock?.connected);
+  await page.evaluate(() => {
+    window.__caRuntime.engine._setDnd(true);
+    window.uiMock.receiveChat('Nicht stören', 'demo-dnd');
+    window.__caRuntime.engine._setDnd(false);
+    window.uiMock.setChatNotificationFilters({ contact: true });
+    window.uiMock.receiveChat('Stummgeschaltet', 'demo-muted');
+    window.uiMock.setChatNotificationFilters({ quiet: true });
+    window.uiMock.receiveChat('Lautlos', 'demo-quiet');
+  });
+  const button = inDock('#dockMessage button');
+  assert.deepEqual(await page.$eval(button, (el) => [el.hidden, el.textContent.trim()]), [true, '']);
+  await page.evaluate(() => {
+    window.uiMock.setChatNotificationFilters();
+    window.uiMock.receiveChat('Erste Zeile\nGeheime zweite Zeile', 'demo-toast');
+  });
+  await page.waitForSelector(button, { visible: true });
+  assert.deepEqual(await page.$eval(button, (el) =>
+    [el.querySelector('strong').textContent, el.querySelector('span').textContent, el.offsetHeight >= 48]),
+  ['Demo-Werkstatt', 'Erste Zeile', true]);
+  await page.focus(button);
+  await page.keyboard.press('Enter');
+  await page.waitForSelector(inDock('#dockExpanded chatassistant-card >>> #chatInput'), { visible: true });
+  await page.waitForSelector(button, { hidden: true });
+});
+
+test('G4 öffnet die Messenger-Unterhaltung aus dem Toast und respektiert die Chat-Stummschaltung', async (t) => {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const page = await context.newPage();
+  await page.evaluateOnNewDocument(() => {
+    localStorage.setItem('chatassistant_global_reachability', JSON.stringify({ enabled: true, messages: true }));
+  });
+  await page.goto(`${origin}/?no_card&messengers`);
+  await page.waitForFunction(() => window.uiMock?.connected && window.uiMock.messengerSubscribed);
+  await page.evaluate(() => {
+    window.uiMock.setChatNotificationFilters({ chat: true });
+    window.uiMock.receiveMessenger('Stummgeschaltet');
+  });
+  const button = inDock('#dockMessage button');
+  assert.equal(await page.$eval(button, (el) => el.hidden), true);
+  await page.evaluate(() => {
+    window.uiMock.setChatNotificationFilters();
+    window.uiMock.receiveMessenger('Kurze Vorschau\nWeitere Zeile');
+  });
+  await page.waitForSelector(button, { visible: true });
+  assert.equal(await page.$eval(inDock('#dockMessagePreview'), (el) => el.textContent), 'Kurze Vorschau');
+  await page.click(button);
+  await page.waitForFunction(() => window.__caRuntime.state._messengerEl._open?.id === 'demo-chat');
+  await page.waitForSelector(inDock('#dockExpanded chatassistant-card >>> chatassistant-messenger'), { visible: true });
+});
 
 async function openStationTabs(t, { count = 2, enabled = true, locks = true, prepare } = {}) {
   const context = await browser.createBrowserContext();

@@ -68,6 +68,7 @@ from .const import (
     CONF_DIRECT_CHAT_HISTORY,
     CONF_DOORBELL_CAMERA_ENTITY,
     CONF_DOORBELL_PROFILES,
+    CONF_GLOBAL_REACHABILITY,
     CONF_ICE_PRIVACY_MODE,
     CONF_LINK_PREVIEW,
     CONF_MATRIX_HOMESERVER,
@@ -492,6 +493,7 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
             step_id="init",
             menu_options=[
                 "card",
+                "reachability",
                 "push",
                 "announce",
                 "read_aloud",
@@ -511,6 +513,26 @@ class ChatAssistantOptionsFlow(_CardPlacementMixin, config_entries.OptionsFlow):
                 "remote",
                 "privacy",
             ],
+        )
+
+    async def async_step_reachability(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Allow the global browser runtime on pages without the card."""
+        if user_input is not None:
+            return self._save(user_input)
+        return self.async_show_form(
+            step_id="reachability",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_GLOBAL_REACHABILITY,
+                        default=self.config_entry.options.get(
+                            CONF_GLOBAL_REACHABILITY, True
+                        ),
+                    ): bool,
+                }
+            ),
         )
 
     async def async_step_xplora_access(

@@ -249,7 +249,10 @@ async def ws_transcripts_clear(
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): "chatassistant/privacy/overview"}
+    {
+        vol.Required("type"): "chatassistant/privacy/overview",
+        vol.Optional("reachability_only", default=False): bool,
+    }
 )
 @websocket_api.async_response
 async def ws_privacy_overview(
@@ -258,7 +261,13 @@ async def ws_privacy_overview(
     msg: dict[str, Any],
 ) -> None:
     """Return a sanitized overview of external services and retention TTLs."""
-    connection.send_result(msg["id"], _get_manager(hass).privacy_overview())
+    manager = _get_manager(hass)
+    if msg["reachability_only"]:
+        connection.send_result(
+            msg["id"], {"global_reachability": manager.global_reachability}
+        )
+        return
+    connection.send_result(msg["id"], manager.privacy_overview())
 
 
 @websocket_api.websocket_command(

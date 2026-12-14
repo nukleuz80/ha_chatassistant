@@ -122,6 +122,7 @@ async def ws_register_station(
             "remote_name": manager.remote_name,
             "remote_provider": manager.remote_provider,
             "ice_servers": manager.get_ice_servers(connection.user.id),
+            "phone_enabled": manager.phone.enabled,
             # The card compares itself with the integration (v2.49.0)
             "integration": own_version_info(manager.version),
             "room_id": manager.room_id,

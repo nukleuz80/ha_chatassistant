@@ -60,12 +60,19 @@
           "discord": "🎮 Messenger: Discord (eigener Bot)",
           "statistics": "📊 Anrufbuch & Statistik",
           "privacy": "🛡️ Datenschutz & Speicherdauer",
+          "reachability": "Erreichbarkeit auf allen HA-Seiten",
           "push": "📱 Push aufs Handy (mit Antwort-Knöpfen)",
           "cameras": "Kameras",
           "xplora_access": "Xplora-Freigaben",
           "doorbell": "🔔 Türklingel-Bild & Liveansicht",
           "phone": "☎️ Festnetz (FRITZ!Box über die App Telefon)",
           "read_aloud": "🔊 Vorlesen (Stimme & Lautsprecher)"
+        }
+      },
+      "reachability": {
+        "title": "Erreichbarkeit auf allen HA-Seiten",
+        "data": {
+          "global_reachability": "ChatAssistant auf Seiten ohne Karte erlauben"
         }
       },
       "xplora_access": {
