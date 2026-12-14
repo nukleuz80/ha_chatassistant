@@ -68,6 +68,32 @@
         "data": {
           "discord_token": "Bot token"
         }
+      },
+      "reauth_whatsapp": {
+        "title": "Reauthenticate WhatsApp (WAHA)",
+        "description": "The WAHA gateway rejected the API key. Verify the gateway address and API key. Note: if the WhatsApp device itself was logged out, scan the QR code in the ChatAssistant card.",
+        "data": {
+          "waha_url": "WAHA app address",
+          "waha_api_key": "WAHA app API key"
+        }
+      },
+      "reauth_signal": {
+        "title": "Reauthenticate Signal",
+        "description": "The configured Signal number is not registered in the Signal gateway. Verify the gateway address and registered phone number, or link the device via QR code in the ChatAssistant card.",
+        "data": {
+          "signal_url": "Address of the Signal app",
+          "signal_number": "Phone number (+49…)"
+        }
+      },
+      "reauth_phone": {
+        "title": "Reauthenticate Landline / FRITZ!Box",
+        "description": "Authentication with the Telefon app / FRITZ!Box failed. Verify host, ports, and the AMI secret.",
+        "data": {
+          "phone_host": "Address of the app",
+          "phone_ami_port": "Manager port (AMI)",
+          "phone_ws_port": "WebSocket port",
+          "phone_secret": "Secret (as in the app)"
+        }
       }
     },
     "abort": {
@@ -94,7 +120,16 @@
       "matrix_cannot_connect": "Could not reach the Matrix homeserver.",
       "discord_missing_token": "Enter the bot token.",
       "discord_invalid_token": "Discord rejected the bot token.",
-      "discord_cannot_connect": "Could not reach Discord."
+      "discord_cannot_connect": "Could not reach Discord.",
+      "waha_invalid_url": "The address must start with http:// or https://.",
+      "waha_invalid_key": "WAHA rejected the API key.",
+      "waha_cannot_connect": "WAHA is not reachable – is the app running and the address correct?",
+      "signal_wrong_mode": "The Signal gateway must run in json-rpc mode.",
+      "signal_cannot_connect": "Signal app not reachable – is it running and is the address correct?",
+      "signal_not_registered": "This number is not registered in the Signal app.",
+      "phone_secret_short": "The secret needs at least 16 characters.",
+      "phone_cannot_connect": "The app does not answer at this address and port. Is it running?",
+      "phone_invalid_auth": "The app rejects the secret. It must be the same as in the app options."
     }
   },
   "options": {
