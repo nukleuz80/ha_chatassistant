@@ -752,7 +752,10 @@ def test_matrix_group_events_sync_state_receipts_and_evictions() -> None:
                 "event_id": f"$ed{i}",
                 "sender": "@bob:example.org",
                 "origin_server_ts": 100 + i,
-                "content": {"m.relates_to": {"rel_type": "m.replace", "event_id": "$target_many"}},
+                "content": {
+                    "m.relates_to": {"rel_type": "m.replace", "event_id": "$target_many"},
+                    "m.new_content": {"msgtype": "m.text", "body": f"v{i}"},
+                },
             },
         )
     assert len(mod._edits[(room_id, "$target_many", "@bob:example.org")]) == EDIT_HISTORY_LIMIT
@@ -767,15 +770,18 @@ def test_matrix_group_events_sync_state_receipts_and_evictions() -> None:
                 "event_id": f"$ce{idx}",
                 "sender": "@bob:example.org",
                 "origin_server_ts": idx,
-                "content": {"m.relates_to": {"rel_type": "m.replace", "event_id": f"$ct{idx}"}},
+                "content": {
+                    "m.relates_to": {"rel_type": "m.replace", "event_id": f"$ct{idx}"},
+                    "m.new_content": {"msgtype": "m.text", "body": "v"},
+                },
             },
         )
-        mod._cache_edit_redaction(room_id, f"$ct{idx}", "@bob:example.org", f"$re{idx}", idx)
-        mod._record_edit_restoration(room_id, f"$ct{idx}", "@bob:example.org", idx)
         mod._apply_reactions(
             room_id,
             [{"type": "m.reaction", "event_id": f"$rx{idx}", "sender": "@b:e", "content": {"m.relates_to": {"rel_type": "m.annotation", "event_id": "$m", "key": "👍"}}}],
         )
+    for idx in range(EVENT_CACHE + 2):
+        mod._redact_edit(room_id, f"$ce{idx}", idx + 1)
     assert len(mod._events) == EVENT_CACHE
     assert len(mod._polls) == EVENT_CACHE
     assert len(mod._edits) == EVENT_CACHE
