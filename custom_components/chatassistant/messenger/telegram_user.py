@@ -416,6 +416,11 @@ class TelegramUserModule(MessengerModule):
             except ValueError as err:
                 raise MessengerError("Unknown chat") from err
 
+    async def _chat_entity(self, chat_id: str) -> Any:
+        """Resolve the full Telegram entity for chat metadata and type checks."""
+        peer = await self._entity(chat_id)
+        return await self._require_client().get_entity(peer)
+
     def _reply_dict(self, reply_id: int | None, quoted: Any) -> dict[str, Any] | None:
         if reply_id is None:
             return None
@@ -1035,7 +1040,7 @@ class TelegramUserModule(MessengerModule):
     async def async_chat_info(self, chat_id: str) -> dict[str, Any]:
         """Return chat metadata and members from Telegram."""
         client = self._require_client()
-        entity = await self._entity(chat_id)
+        entity = await self._chat_entity(chat_id)
         raw_kind = _chat_kind(entity)
         kind = "direct" if raw_kind in ("user", "bot") else raw_kind
         name = _display_name(entity) or chat_id
@@ -1100,7 +1105,7 @@ class TelegramUserModule(MessengerModule):
         from telethon.tl import functions, types
 
         client = self._require_client()
-        entity = await self._entity(chat_id)
+        entity = await self._chat_entity(chat_id)
         if _chat_kind(entity) in ("user", "bot"):
             raise GroupManagementUnsupportedError("Telegram group or channel required")
         updated: dict[str, Any] = {}
@@ -1130,7 +1135,7 @@ class TelegramUserModule(MessengerModule):
         from telethon.tl import functions, types
 
         client = self._require_client()
-        entity = await self._entity(chat_id)
+        entity = await self._chat_entity(chat_id)
         if _chat_kind(entity) in ("user", "bot"):
             raise GroupManagementUnsupportedError("Telegram group or channel required")
         users = [
@@ -1155,7 +1160,7 @@ class TelegramUserModule(MessengerModule):
     ) -> dict[str, Any]:
         """Promote or demote an admin in a Telegram group/channel."""
         client = self._require_client()
-        entity = await self._entity(chat_id)
+        entity = await self._chat_entity(chat_id)
         if _chat_kind(entity) in ("user", "bot"):
             raise GroupManagementUnsupportedError("Telegram group or channel required")
         user = await client.get_input_entity(
@@ -1172,7 +1177,7 @@ class TelegramUserModule(MessengerModule):
         from telethon.tl import functions, types
 
         client = self._require_client()
-        entity = await self._entity(chat_id)
+        entity = await self._chat_entity(chat_id)
         if _chat_kind(entity) in ("user", "bot") or not isinstance(entity, types.Channel):
             raise MemberTagUnsupportedError("Telegram supergroup or channel required")
         user = await client.get_input_entity(
@@ -1212,7 +1217,7 @@ class TelegramUserModule(MessengerModule):
         from telethon.tl import functions, types
 
         client = self._require_client()
-        entity = await self._entity(chat_id)
+        entity = await self._chat_entity(chat_id)
         if _chat_kind(entity) in ("user", "bot"):
             raise GroupManagementUnsupportedError("Telegram group or channel required")
         if isinstance(entity, types.Channel):
