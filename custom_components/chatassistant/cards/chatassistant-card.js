@@ -20753,6 +20753,7 @@ class ChatAssistantMessenger extends HTMLElement {
       this._readInfo = null;
     }
     await this._loadChats();
+    if (this._chatInfo) this._loadChatInfo();
     if (this._open) await this._loadMessages(true);
   }
 
@@ -20896,6 +20897,10 @@ class ChatAssistantMessenger extends HTMLElement {
         }
         for (const message of this._messages) if (message.poll) this._updatePoll(message);
       }
+      if (this._chatInfo?.chat.module === mod.key) {
+        if (mod.status === 'connected') this._loadChatInfo();
+        else this._renderChatInfo();
+      }
       this._loadChats();
       return;
     }
@@ -20915,6 +20920,9 @@ class ChatAssistantMessenger extends HTMLElement {
     }
     if (event.type === 'message' || event.type === 'sent') {
       const msg = event.message;
+      if (event.type === 'message') this._scheduleChatInfoRefresh(
+        event.chat?.module || msg?.module || event.module, event.chat?.id ?? msg?.chat_id
+      );
       if (!msg) return;
       const module = msg.module || event.module;
       if (msg.deleted || this._isMessageDeleted(module, msg.chat_id, msg.id)) {
@@ -22557,7 +22565,7 @@ class ChatAssistantMessenger extends HTMLElement {
     this._closeSearch();
     const root = this.shadowRoot;
     const pane = root.querySelector('.gallery');
-    this._chatInfo = { chat, kind: 'info', data: null, loading: false, error: false, busy: false };
+    this._chatInfo = { chat, kind: 'info', data: null, error: false, busy: false };
     const siblings = root.querySelectorAll('.list-pane, .chat-pane, .reader-bar');
     siblings.forEach((element) => { element.inert = true; });
     pane.hidden = false;
@@ -22570,6 +22578,7 @@ class ChatAssistantMessenger extends HTMLElement {
     const root = this.shadowRoot;
     const pane = root && root.querySelector('.gallery');
     this._closeViewer();
+    clearTimeout(this._chatInfo?.refreshTimer);
     this._chatInfo = null;
     this._gallery = null;
     if (this._galleryObserver) { this._galleryObserver.disconnect(); this._galleryObserver = null; }
@@ -22606,30 +22615,79 @@ class ChatAssistantMessenger extends HTMLElement {
     this._loadGallery();
   }
 
-  async _loadChatInfo() {
+  _scheduleChatInfoRefresh(module, id) {
     const info = this._chatInfo;
-    if (!info || info.loading) return;
-    const { chat } = info;
-    info.loading = true;
-    info.error = false;
-    this._renderChatInfo();
-    try {
-      const data = await this._hass.callWS({ type: 'chatassistant/messenger/chat_info', module: chat.module, chat_id: String(chat.id) });
-      if (this._chatInfo !== info) return;
-      info.data = data;
-    } catch (err) {
-      if (this._chatInfo !== info) return;
-      info.error = true;
+    if (!info || info.refreshTimer || info.chat.module !== module || String(info.chat.id) !== String(id)
+      || !['group', 'channel'].includes(info.data?.kind || info.chat.kind)
+      || String(id).startsWith('import_')) return;
+    // Chat info also loads message counts. Combine bursts of messages into one refresh.
+    const timer = setTimeout(async () => {
+      await info.request;
+      if (this._chatInfo === info && info.refreshTimer === timer) this._loadChatInfo();
+    }, 1000);
+    info.refreshTimer = timer;
+  }
+
+  _loadChatInfo() {
+    const info = this._chatInfo;
+    if (!info) return;
+    clearTimeout(info.refreshTimer);
+    info.refreshTimer = null;
+    if (info.request) {
+      info.refreshPending = true;
+      return info.request;
     }
-    info.loading = false;
+    info.request = Promise.resolve().then(() => this._refreshChatInfo(info));
     this._renderChatInfo();
+    return info.request;
+  }
+
+  async _refreshChatInfo(info) {
+    const { chat } = info;
+    while (this._chatInfo === info) {
+      info.refreshPending = false;
+      try {
+        const data = await this._hass.callWS({
+          type: 'chatassistant/messenger/chat_info', module: chat.module, chat_id: String(chat.id),
+        });
+        if (this._chatInfo !== info) return;
+        if (!info.refreshPending) {
+          info.data = data;
+          info.error = false;
+          if (['group', 'channel'].includes(data.kind)) this._updateGroupName(chat, data.name);
+        }
+      } catch {
+        if (this._chatInfo !== info) return;
+        info.error = true;
+      }
+      if (!info.refreshPending) {
+        info.request = null;
+        this._renderChatInfo();
+        return;
+      }
+    }
+  }
+
+  _updateGroupName(chat, name) {
+    if (!name || name === String(chat.id)) return;
+    const listed = this._findChat(chat.module, chat.id);
+    const updateList = listed && listed.name !== name;
+    const updateHeader = this._isOpen(chat.module, chat.id) && this._open.name !== name;
+    if (updateList) listed.name = name;
+    if (updateHeader) {
+      this._open.name = name;
+      this._renderHeader();
+    }
+    if (updateList) this._renderList();
   }
 
   _canManageChat(info) {
-    const data = info.data;
-    // A module may explicitly disallow management even for an admin (e.g. encrypted Matrix rooms).
-    return !info.error && (data?.kind === 'group' || data?.kind === 'channel')
-      && (data.can_manage ?? data.is_admin) === true;
+    const { chat, data } = info;
+    return this._hass?.user?.is_admin === true && !info.error
+      && this._modules.some((module) => module.key === chat.module && module.status === 'connected')
+      && !String(chat.id).startsWith('import_')
+      && ['group', 'channel'].includes(data?.kind)
+      && data.can_manage === true && data.is_admin === true;
   }
 
   _renderChatInfo() {
@@ -22653,7 +22711,8 @@ class ChatAssistantMessenger extends HTMLElement {
     const action = (id, label, member = null) => `<button type="button" class="g-action" data-g="${id}"${member
       ? ` data-member="${caEscape(member.id)}" aria-label="${caEscape(`${member.name || member.id} · ${label}`)}"` : ''}
       ${info.busy ? ' aria-disabled="true"' : ''}>${caEscape(label)}</button>`;
-    const status = info.loading ? caT('Wird geladen …') : info.error ? caT('Die Chat-Info konnte nicht geladen werden.') : '';
+    const status = info.request && (!data || info.error) ? caT('Wird geladen …')
+      : info.error ? caT('Die Chat-Info konnte nicht geladen werden.') : '';
     const notice = `<div role="status"${status ? ' class="hint"' : ''}>${caEscape(status)}</div>`;
     const current = this.shadowRoot.activeElement;
     if (kind === 'members') {
@@ -22703,6 +22762,30 @@ class ChatAssistantMessenger extends HTMLElement {
     (replacement || pane.querySelector('.g-tab[aria-selected="true"]'))?.focus({ preventScroll: true });
   }
 
+  async _chooseGroupMember(info, dialog) {
+    const { chat, data } = info;
+    const members = new Set((data.members || []).map(({ id }) => String(id)));
+    // For these modules a direct chat ID identifies the contact. Matrix uses room IDs.
+    const contacts = ['telegram', 'whatsapp'].includes(chat.module) ? this._chats
+      .filter(({ module, kind, id }) => module === chat.module && kind === 'user'
+        && !String(id).startsWith('import_') && !members.has(String(id)))
+      .map(({ id, name }) => ({ label: name || String(id), detail: String(id) })) : [];
+    if (contacts.length) {
+      const selected = await caDialog(this.shadowRoot, {
+        ...dialog,
+        choices: {
+          items: [...contacts, { label: caT('Mitglieds-ID eingeben'), detail: '' }],
+          search: caT('Kontakte suchen'), label: caT('Verfügbare Kontakte'), empty: caT('Keine passenden Kontakte'),
+        },
+      });
+      if (selected === null || this._chatInfo !== info || !this._canManageChat(info)) return null;
+      if (selected < contacts.length) return contacts[selected].detail;
+    }
+    return caDialog(this.shadowRoot, {
+      ...dialog, input: { label: caT('Mitglieds-ID'), maxLength: 200, required: true },
+    });
+  }
+
   async _manageGroup(button) {
     const info = this._chatInfo;
     if (!info || info.busy || !this._canManageChat(info)) return;
@@ -22722,7 +22805,6 @@ class ChatAssistantMessenger extends HTMLElement {
       payload = (value) => ({ [field]: value });
     } else if (action === 'member-add') {
       command = 'group_members';
-      dialog.input = { label: caT('Mitglieds-ID'), placeholder: caT('Mitglieds-ID'), maxLength: 200, required: true };
       payload = (value) => ({ action: 'add', member_ids: [value] });
     } else if (action === 'group-leave') {
       command = 'group_leave';
@@ -22740,30 +22822,44 @@ class ChatAssistantMessenger extends HTMLElement {
 
     info.busy = true;
     try {
-      const result = await caDialog(this.shadowRoot, dialog);
-      if (result === null || result === false || this._chatInfo !== info || !this._canManageChat(info)) return;
+      const result = await (action === 'member-add' ? this._chooseGroupMember(info, dialog) : caDialog(this.shadowRoot, dialog));
+      if (result === null || result === false || this._chatInfo !== info) return;
+      await (info.refreshTimer ? this._loadChatInfo() : info.request);
+      if (this._chatInfo !== info || !this._canManageChat(info)) return;
+      if (member) {
+        const current = info.data.members?.find(({ id }) => String(id) === String(member.id));
+        if (!current || (action === 'member-admin' && Boolean(current.admin) !== Boolean(member.admin))) return;
+      }
       const fields = payload(result);
+      if (action === 'member-add' && info.data.members?.some(({ id }) => String(id) === result)) {
+        this._toast(caT('Dieser Kontakt ist bereits Mitglied der Gruppe.'));
+        return;
+      }
       this._renderChatInfo();
-      await this._hass.callWS({ type: `chatassistant/messenger/${command}`, module: chat.module, chat_id: String(chat.id), ...fields });
-      const listed = this._findChat(chat.module, chat.id);
+      const response = await this._hass.callWS({
+        type: `chatassistant/messenger/${command}`, module: chat.module, chat_id: String(chat.id), ...fields,
+      });
       if (command === 'group_leave') {
-        this._chats = this._chats.filter((row) => row !== listed);
+        this._chats = this._chats.filter((row) => row.module !== chat.module || String(row.id) !== String(chat.id));
         if (this._isOpen(chat.module, chat.id)) {
           this._closeChat();
           this.shadowRoot.querySelector('.chat-filter-input').focus();
         } else this._renderList();
         this._emitUnread();
       } else {
-        if (fields.name) {
-          chat.name = fields.name;
-          if (listed) listed.name = fields.name;
-          this._renderHeader();
-          this._renderList();
-        }
+        if (response?.updated?.name) this._updateGroupName(chat, response.updated.name);
+        if (command === 'group_members') this._participantsCache.delete(this._chatKey(chat.module, chat.id));
         if (this._chatInfo === info) await this._loadChatInfo();
       }
     } catch (err) {
-      if (this._chatInfo === info) this._toast(caT('Die Gruppe konnte nicht geändert werden.'));
+      if (this._chatInfo === info) {
+        const detail = err?.code === 'unauthorized' ? caT('Adminrechte erforderlich')
+          : err?.code === 'timeout' ? caT('Der Messenger hat nicht geantwortet.')
+          : err?.message;
+        this._toast(detail ? caT('Die Gruppe konnte nicht geändert werden. {0}', detail)
+          : caT('Die Gruppe konnte nicht geändert werden.'));
+        await this._loadChatInfo();
+      }
     } finally {
       info.busy = false;
       if (this._chatInfo === info) {
@@ -23832,7 +23928,7 @@ class ChatAssistantMessenger extends HTMLElement {
         .g-action { min-height: 48px; min-width: 48px; max-width: 100%; padding: 6px 12px; border: 1px solid var(--divider-color);
           border-radius: var(--ca-r-md); background: var(--secondary-background-color, transparent); color: inherit; font: inherit; cursor: pointer; }
         .g-action[aria-disabled="true"] { opacity: .6; cursor: default; }
-        .ca-dialog-backdrop .ca-dialog :is(input, select, textarea, button) { min-height: 48px; }
+        :host .ca-dialog-backdrop .ca-dialog :is(input, select, textarea, .ca-dialog-actions button, .ca-choice-list button) { min-height: 48px; }
         .g-members { list-style: none; padding: 0; }
         .g-members li { padding-bottom: 12px; overflow-wrap: anywhere; }
         .g-body { flex: 1; overflow-y: auto; padding-bottom: 12px; }
@@ -27198,6 +27294,8 @@ function caEnTexts() {
     'Einige Quellen waren nicht erreichbar.': 'Some sources were unavailable.',
     'Die Chat-Info konnte nicht geladen werden.': 'Chat info could not be loaded.',
     'Die Gruppe konnte nicht geändert werden.': 'The group could not be updated.',
+    'Die Gruppe konnte nicht geändert werden. {0}': 'The group could not be updated. {0}',
+    'Der Messenger hat nicht geantwortet.': 'The messenger did not respond.',
     'Direktchat': 'Direct chat',
     'Mitglieder': 'Members',
     'Keine Mitglieder': 'No members',
@@ -27205,6 +27303,11 @@ function caEnTexts() {
     'Namen ändern': 'Change name',
     'Beschreibung ändern': 'Change description',
     'Mitglieds-ID': 'Member ID',
+    'Mitglieds-ID eingeben': 'Enter member ID',
+    'Kontakte suchen': 'Search contacts',
+    'Verfügbare Kontakte': 'Available contacts',
+    'Keine passenden Kontakte': 'No matching contacts',
+    'Dieser Kontakt ist bereits Mitglied der Gruppe.': 'This contact is already a member of the group.',
     'Mitglied hinzufügen': 'Add member',
     'Mitglied entfernen': 'Remove member',
     'Admin': 'Admin',

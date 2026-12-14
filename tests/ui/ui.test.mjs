@@ -137,6 +137,7 @@ async function openMock(page, theme, viewport, scene, { linkToXplora = false, tr
     'link-preview-queue': '&messengers&link_previews=queue',
     'messenger-suche-info': '&messengers&search_info',
     'messenger-suche-info-en': '&messengers&search_info&en',
+    'messenger-gruppen': '&messengers&search_info&group_contacts',
     'messenger-anhaenge': '&messengers&rich_attachments',
     'messenger-anhaenge-festnetz': '&messengers&rich_attachments&phone',
     'messenger-anhaenge-en': '&messengers&rich_attachments&en',
@@ -1260,6 +1261,12 @@ test('Chat-Info verwendet Galerien und Stummschaltung und verwaltet eine Gruppe 
   await page.click(confirm);
   await page.waitForSelector(`${action('member-admin')}[data-member="demo-member"][aria-label$="vergeben"]`);
   await page.click(`${action('member-remove')}[data-member="demo-new"]`);
+  assert.equal(await page.$eval(cancel, (el) => el.getRootNode().activeElement === el), true);
+  assert.equal(await page.$eval(`${dialog} p`, (el) => el.textContent), 'Möchtest du „demo-new“ entfernen?');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector(dialog, { hidden: true });
+  assert.equal((await commands()).length, 3);
+  await page.click(`${action('member-remove')}[data-member="demo-new"]`);
   await page.click(confirm);
   await page.waitForSelector(`${action('member-remove')}[data-member="demo-new"]`, { hidden: true });
 
@@ -1283,11 +1290,100 @@ test('Chat-Info verwendet Galerien und Stummschaltung und verwaltet eine Gruppe 
   await page.waitForSelector(dialog, { hidden: true });
   assert.deepEqual((await commands()).map(({ type }) => type.split('/').at(-1)),
     ['group_members', 'group_admin', 'group_admin', 'group_members', 'group_update', 'group_update', 'set']);
+  assert.deepEqual((await commands()).slice(0, 6).map(({ type, ...fields }) => fields), [
+    { module: 'telegram', chat_id: 'demo-chat', action: 'add', member_ids: ['demo-new'] },
+    { module: 'telegram', chat_id: 'demo-chat', member_id: 'demo-member', admin: true },
+    { module: 'telegram', chat_id: 'demo-chat', member_id: 'demo-member', admin: false },
+    { module: 'telegram', chat_id: 'demo-chat', action: 'remove', member_ids: ['demo-new'] },
+    { module: 'telegram', chat_id: 'demo-chat', name: 'Werkstatt-Team' },
+    { module: 'telegram', chat_id: 'demo-chat', description: '' },
+  ]);
   await page.click(action('group-leave'));
   await page.click(confirm);
   await page.waitForSelector(inMessenger('.gallery'), { hidden: true });
   assert.equal((await commands()).at(-1).type, 'chatassistant/messenger/group_leave');
   await page.waitForSelector(inMessenger('.chat[data-module="telegram"]'), { hidden: true });
+});
+
+test('Gruppenmitglieder aus Direktchats wählen und Backend-Fehler sicher anzeigen', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'dark', viewports.mobile, 'messenger-gruppen');
+  const dialog = inMessenger('.ca-dialog');
+  const confirm = `${dialog} [data-act="ok"]`;
+  const nameAction = inMessenger('[data-g="group-name"]');
+  await page.click(inMessenger('.info-toggle'));
+  await page.waitForSelector(nameAction, { visible: true });
+  await page.evaluate(() => window.uiMock.rejectGroupUpdateOnce('Änderung verweigert <b>Demo</b>'));
+  await page.click(nameAction);
+  await page.locator(`${dialog} input`).fill('Neuer Name');
+  await page.click(confirm);
+  const toast = await page.waitForSelector(inMessenger('.ca-toast.error'), { visible: true });
+  assert.match(await toast.evaluate((el) => el.textContent), /Änderung verweigert <b>Demo<\/b>/);
+  assert.equal(await toast.$('b'), null);
+  assert.equal(await page.$eval(inMessenger('.g-title'), (el) => el.textContent), 'Werkstattgruppe');
+
+  await page.click(inMessenger('#chatInfoPanel-members'));
+  await page.click(inMessenger('[data-g="member-add"]'));
+  const choices = `${dialog} .ca-choice-list button`;
+  assert.deepEqual(await page.$$eval(choices, (buttons) => buttons.map((el) => el.firstElementChild.textContent)),
+    ['Kontakt <Muster>', 'Mitglieds-ID eingeben']);
+  assert.ok(await page.$$eval(`${dialog} button, ${dialog} input`,
+    (controls) => controls.every((el) => el.getBoundingClientRect().height >= 48)));
+  assert.equal(await page.$eval(confirm, (el) => el.disabled), true);
+  await page.locator(`${dialog} input`).fill('Muster');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Space');
+  await page.click(confirm);
+  await page.waitForSelector(inMessenger('[data-g="member-remove"][data-member="demo-contact"]'));
+  assert.deepEqual(await page.evaluate(() => window.uiMock.groupCommands.at(-1)), {
+    type: 'chatassistant/messenger/group_members', module: 'telegram', chat_id: 'demo-chat',
+    action: 'add', member_ids: ['demo-contact'],
+  });
+  assert.match(await page.$eval(inMessenger('.g-members'), (el) => el.textContent), /Kontakt <Muster>/);
+});
+
+test('Gruppen-Info lädt Namen, Mitglieder und Rechte bei Messenger-Events nach', async (t) => {
+  const page = await openMessengerChat(t, 'telegram', 'light', viewports.desktop, 'messenger-suche-info');
+  const nameAction = inMessenger('[data-g="group-name"]');
+  const members = inMessenger('#chatInfoPanel-members');
+  const confirm = inMessenger('.ca-dialog [data-act="ok"]');
+  await page.click(inMessenger('.info-toggle'));
+  await page.waitForSelector(nameAction, { visible: true });
+  await page.click(nameAction);
+  await page.evaluate(() => {
+    window.uiMock.updateGroupInfo({
+      name: 'Gruppe <extern>', description: 'Externe Beschreibung',
+      is_admin: false, members: [{ id: 'demo-external', name: 'Externes Mitglied' }],
+    });
+    for (const id of ['demo-event-1', 'demo-event-2']) {
+      window.uiMock.emitActivity({
+        type: 'message', chat: { id: 'demo-chat', name: 'Gruppe <extern>', kind: 'group' },
+        message: { id, module: 'telegram', chat_id: 'demo-chat', out: true, text: 'Gruppennachricht' },
+      });
+    }
+  });
+  await page.click(confirm);
+  await page.waitForSelector(confirm, { hidden: true });
+  await page.waitForSelector(nameAction, { hidden: true });
+  assert.equal(await page.$eval(inMessenger('.g-title'), (el) => el.textContent), 'Gruppe <extern>');
+  assert.equal(await page.$eval(inMessenger('.g-description'), (el) => el.textContent), 'Externe Beschreibung');
+  assert.equal(await page.evaluate(() => window.uiMock.wsCommands.filter((type) =>
+    type === 'chatassistant/messenger/chat_info').length), 2);
+  assert.deepEqual(await page.evaluate(() => window.uiMock.groupCommands), []);
+  await page.click(members);
+  assert.match(await page.$eval(inMessenger('.g-members'), (el) => el.textContent), /Externes Mitglied/);
+  assert.equal(await page.$(inMessenger('[data-g="member-remove"]')), null);
+
+  await page.evaluate(() => {
+    window.uiMock.updateGroupInfo({
+      is_admin: true, can_manage: undefined,
+      members: [{ id: 'demo-status', name: 'Mitglied nach Statuswechsel' }],
+    });
+    window.uiMock.emitActivity({ type: 'status', key: 'telegram', status: 'connected', name: 'Telegram' });
+  });
+  await page.waitForFunction((selector) => document.querySelector(selector).shadowRoot
+    .querySelector('chatassistant-messenger').shadowRoot.querySelector('.g-members').textContent
+    .includes('Mitglied nach Statuswechsel'), {}, card);
+  assert.equal(await page.$(inMessenger('[data-g="member-add"]')), null);
 });
 
 for (const module of ['discord', 'text_only']) {
