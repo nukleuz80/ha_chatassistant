@@ -30,13 +30,14 @@ async def test_setup_unload_restores_listeners_and_session_continuity(
     await hass.async_block_till_done()
 
     # SessionManager exists and tracks a station across reload
-    mgr = entry.runtime_data.session_manager
+    runtime = entry.runtime_data
+    mgr = runtime.session_manager
     mgr.register_station("st_reload", "Wohnzimmer", MagicMock())
     assert mgr._friend_ping_unsub is not None
-    assert entry.runtime_data.transcriber._unsub_messages is not None
+    assert runtime.transcriber._unsub_messages is not None
 
     # Schedule a future message and ensure scheduled timer is armed and stopped cleanly
-    sched = entry.runtime_data.scheduled
+    sched = runtime.scheduled
     sched.add(
         "whatsapp",
         "49170@c.us",
@@ -51,12 +52,12 @@ async def test_setup_unload_restores_listeners_and_session_continuity(
     await hass.async_block_till_done()
 
     assert mgr._friend_ping_unsub is None
-    assert entry.runtime_data.transcriber._unsub_messages is None
-    assert entry.runtime_data.transcriber._tasks == set()
+    assert runtime.transcriber._unsub_messages is None
+    assert runtime.transcriber._tasks == set()
     assert sched._unsub is None
     assert sched._retry is None
     assert sched._tasks == set()
-    assert entry.runtime_data.weekly_review is None
+    assert runtime.weekly_review is None
 
     # SessionManager intentionally survives reload with registered stations
     assert "st_reload" in mgr._stations
