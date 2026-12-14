@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.75.4] - 2026-12-14
+
+### 🔔 Eufy-Türklingel zeigt wieder zuverlässig Bild
+- Läuft der Stream der Eufy-Türklingel schon (z. B. für Frigate), nutzt ChatAssistant ihn mit, statt einen zweiten zu starten.
+- Hängt ein Stream, der keine Bilder liefert, wird er einmal beendet und neu gestartet.
+- Reißt die Verbindung zur Eufy-App ab, lädt ChatAssistant die Eufy-Integration einmal neu und versucht es erneut, höchstens alle 10 Minuten.
+
+---
+
 ## [2.75.3] - 2026-12-14
 
 ### 📞 Wählen aus jeder Karte
