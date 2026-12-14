@@ -296,9 +296,9 @@ class TelegramUserModule(MessengerModule):
     key = KEY
     name = "Telegram"
     capabilities = frozenset(
-        {"contact_send", "delete_for_all", "edit", "forward", "location", "media_send",
-         "mentions", "presence", "reactions", "read_receipts", "sticker_send", "typing",
-         "voice_send"}
+        {"contact_send", "delete_for_all", "edit", "forward", "group_create",
+         "location", "media_send", "mentions", "presence", "reactions",
+         "read_receipts", "sticker_send", "typing", "voice_send"}
     )
 
     def __init__(
@@ -1155,6 +1155,43 @@ class TelegramUserModule(MessengerModule):
             await client(functions.channels.LeaveChannelRequest(entity))
         else:
             await client(functions.messages.DeleteChatUserRequest(entity.id, "me"))
+
+    async def async_group_create(
+        self,
+        name: str,
+        member_ids: list[str],
+        *,
+        description: str | None = None,
+    ) -> dict[str, Any]:
+        """Create a new Telegram group and optionally set its description."""
+        from telethon import utils
+        from telethon.tl import functions
+
+        client = self._require_client()
+        users = [
+            await client.get_input_entity(int(mid) if mid.lstrip("-").isdigit() else mid)
+            for mid in member_ids
+        ]
+        res = await client(functions.messages.CreateChatRequest(users=users, title=name))
+        updates = getattr(res, "updates", res)
+        chats = getattr(updates, "chats", None) or getattr(res, "chats", None) or []
+        chat_id = ""
+        if chats:
+            chat = chats[0]
+            try:
+                chat_id = str(utils.get_peer_id(chat))
+            except Exception:  # noqa: BLE001 - mock/non-TL objects in tests
+                raw_id = getattr(chat, "id", "")
+                chat_id = str(-abs(int(raw_id))) if isinstance(raw_id, int) else str(raw_id)
+        if description and chat_id:
+            peer = await client.get_input_entity(
+                int(chat_id) if chat_id.lstrip("-").isdigit() else chat_id
+            )
+            await client(functions.messages.EditChatAboutRequest(peer, description))
+        out: dict[str, Any] = {"chat_id": chat_id, "name": name}
+        if description:
+            out["description"] = description
+        return out
 
     async def async_create_poll(
         self,

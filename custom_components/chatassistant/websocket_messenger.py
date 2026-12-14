@@ -35,6 +35,7 @@ from .messenger.base import (
     STATUS_CONNECTED,
     TGS_MIME,
     ChatInfoUnsupportedError,
+    GroupCreateUnsupportedError,
     GroupManagementUnsupportedError,
     MessageDeleteNotAllowed,
     MessageEditNotAllowed,
@@ -107,6 +108,14 @@ def _messenger_errors(
         except GroupManagementUnsupportedError:
             err = HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="messenger_group_unsupported"
+            )
+            connection.send_error(
+                msg["id"], "messenger_error", await async_error_text(hass, err)
+            )
+        except GroupCreateUnsupportedError:
+            err = HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key="messenger_group_create_unsupported",
             )
             connection.send_error(
                 msg["id"], "messenger_error", await async_error_text(hass, err)
@@ -1601,6 +1610,47 @@ async def ws_group_admin(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "chatassistant/messenger/group_create",
+        vol.Required("module"): str,
+        vol.Required("name"): vol.All(str, vol.Strip, vol.Length(min=1, max=120)),
+        vol.Required("member_ids"): vol.All(
+            cv.ensure_list,
+            [vol.All(str, vol.Strip, vol.Length(min=1, max=200))],
+            vol.Length(min=1, max=50),
+        ),
+        vol.Optional("description"): vol.Any(
+            None, vol.All(str, vol.Strip, vol.Length(max=1000))
+        ),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_group_create(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Create a new messenger group (F18)."""
+    module = _hub(hass).get(msg["module"])
+    if "group_create" not in module.capabilities:
+        raise GroupCreateUnsupportedError(
+            f"{module.name} does not support group creation"
+        )
+    desc = msg.get("description")
+    if desc == "":
+        desc = None
+    res = await asyncio.wait_for(
+        module.async_group_create(
+            msg["name"],
+            msg["member_ids"],
+            description=desc,
+        ),
+        30,
+    )
+    connection.send_result(msg["id"], res)
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "chatassistant/messenger/group_leave",
         vol.Required("module"): str,
         vol.Required("chat_id"): str,
@@ -2081,6 +2131,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_search,
         ws_search_all,
         ws_chat_info,
+        ws_group_create,
         ws_group_update,
         ws_group_members,
         ws_group_admin,

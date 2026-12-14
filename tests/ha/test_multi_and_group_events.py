@@ -268,13 +268,17 @@ async def test_f22_group_events_waha_telegram_matrix_and_archive(
     finally:
         unsub()
 
-    assert events[0]["message"]["group_event"] == group_event_dict(
+    msg_events = [e for e in events if e.get("type") == "message"]
+    assert len(msg_events) == 2
+    assert msg_events[0]["message"]["group_event"] == group_event_dict(
         "joined", actor="Admin", target="+49170111", value="join"
     )
-    assert events[1]["message"]["group_event"] == group_event_dict(
+    assert msg_events[1]["message"]["group_event"] == group_event_dict(
         "name_changed", actor="Admin", value="Familienchat"
     )
-    await hub.archive.async_record_many([events[0]["message"], events[1]["message"]])
+    await hub.archive.async_record_many(
+        [msg_events[0]["message"], msg_events[1]["message"]]
+    )
     archived = await hub.archive.async_get_messages("whatsapp", "grp1@g.us", limit=10)
     assert [m["group_event"]["type"] for m in archived] == ["joined", "name_changed"]
 
