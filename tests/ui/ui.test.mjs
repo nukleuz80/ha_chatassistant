@@ -500,6 +500,7 @@ test('G1 übernimmt die Türklingel und prüft Anrufe und Rundrufe getrennt', as
   assert.equal(await settings.$eval(globalRing('call'), (el) => el.checked), false);
 
   const dashboard = await context.newPage();
+  await dashboard.evaluateOnNewDocument(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
   await dashboard.goto(`${origin}/?no_card&doorbell`);
   await dashboard.waitForFunction(() => window.uiMock?.connected);
   assert.equal(await dashboard.$(card), null);
@@ -577,6 +578,7 @@ test('G1 filtert Festnetz und Konferenzeinladungen getrennt', async (t) => {
   await settings.click(globalRing('conference'));
 
   const dashboard = await context.newPage();
+  await dashboard.evaluateOnNewDocument(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
   await dashboard.goto(`${origin}/?no_card&phone`);
   await dashboard.waitForFunction(() => window.uiMock?.connected && window.__caRuntime.state._phone?.config?.enabled);
   await dashboard.evaluate(() => window.uiMock.inviteToConference());
@@ -637,6 +639,173 @@ test('G1 zeigt bei gesperrtem Autoplay den Hinweis und spielt nach einem Klick a
     return audio._audioCtx.state === 'running' && audio._ringNodes.length > 0;
   });
 });
+
+const ringPanel = inDock('#dockRing .ring-panel');
+
+async function openStationTabs(t, { count = 2, enabled = true, locks = true, prepare } = {}) {
+  const context = await browser.createBrowserContext();
+  t.after(() => context.close());
+  const tabs = [];
+  for (let i = 0; i < count; i++) {
+    const page = await context.newPage();
+    page.setDefaultTimeout(8000);
+    await page.evaluateOnNewDocument(({ enabled, locks }) => {
+      localStorage.setItem('chatassistant_station_id', 'ui_demo_tablet');
+      localStorage.setItem('chatassistant_global_reachability', JSON.stringify({ enabled }));
+      if (!locks) Object.defineProperty(navigator, 'locks', { value: undefined });
+    }, { enabled, locks });
+    if (prepare) await page.evaluateOnNewDocument(prepare);
+    await page.goto(`${origin}/?${enabled ? 'no_card' : ''}`);
+    if (i === 0 || !enabled || !locks) await page.waitForFunction(() => window.uiMock?.connected);
+    else await page.waitForFunction(() => window.__caRuntime?.tabs?.mirrorLeader);
+    await page.evaluate(() => {
+      const synth = window.__caRuntime.state._audioSynth;
+      const ring = synth.playRingChime.bind(synth);
+      window.ringCount = 0;
+      synth.playRingChime = (...args) => { window.ringCount++; return ring(...args); };
+    });
+    tabs.push(page);
+  }
+  return tabs;
+}
+
+test('G2 hält eine Anmeldung, ein Abo und einen Klingelton für zwei Tabs und wählt nach Schließen neu', async (t) => {
+  const [leader, other] = await openStationTabs(t);
+  await leader.evaluate(() => window.uiMock.ring());
+  for (const page of [leader, other]) {
+    await page.waitForSelector(ringPanel, { visible: true });
+    assert.equal(await page.$eval(inDock('.ring-name'), (el) => el.textContent), 'Demo-Werkstatt');
+  }
+  const stats = (page) => page.evaluate(() => [
+    window.uiMock.registrations.length, window.uiMock.connected, window.ringCount,
+  ]);
+  assert.deepEqual(await stats(leader), [1, true, 1]);
+  assert.deepEqual(await stats(other), [0, false, 0]);
+  await leader.evaluate(() => window.uiMock.claimCallOnPhone());
+  for (const page of [leader, other]) await page.waitForSelector(ringPanel, { hidden: true });
+
+  await leader.close();
+  await other.waitForFunction(() => window.uiMock?.connected);
+  await other.evaluate(() => window.uiMock.ring());
+  await other.waitForSelector(ringPanel, { visible: true });
+  assert.deepEqual(await stats(other), [1, true, 1]);
+});
+
+test('G2 verbindet WebRTC im annehmenden Tab, auch mit einem weiteren wartenden Tab', async (t) => {
+  const [leader, waiting, accepting] = await openStationTabs(t, { count: 3 });
+  await leader.evaluate(async () => {
+    const pc = new RTCPeerConnection({ iceServers: [] });
+    pc.addTransceiver('audio');
+    window.caller = pc;
+    pc.onicecandidate = ({ candidate }) => {
+      if (candidate) window.uiMock.iceCandidate(candidate.toJSON());
+    };
+    await pc.setLocalDescription(await pc.createOffer());
+    window.uiMock.ring({ call_mode: 'audio', sdp: pc.localDescription.toJSON() });
+  });
+  await leader.waitForFunction(() => window.caller.iceGatheringState === 'complete');
+  await accepting.waitForSelector(inDock('#ringAudio'), { visible: true });
+  await accepting.click(inDock('#ringAudio'));
+  await accepting.waitForFunction(() => window.uiMock.answerCommands.length === 1);
+  const answer = await accepting.evaluate(() => window.uiMock.answerCommands[0]);
+  assert.equal(answer.accepted_mode, 'audio');
+  await leader.evaluate((sdp) => window.caller.setRemoteDescription(sdp), answer.sdp);
+  const candidate = await accepting.evaluate(async () => {
+    const { pc } = window.__caRuntime.state._webrtc._peers.get('p2p_default');
+    await new Promise((resolve) => {
+      if (pc.iceGatheringState === 'complete') resolve();
+      else pc.onicegatheringstatechange = () => { if (pc.iceGatheringState === 'complete') resolve(); };
+    });
+    return pc.localDescription.sdp.split('\r\n').find((line) => line.startsWith('a=candidate:'));
+  });
+  if (candidate) await leader.evaluate((line) => window.caller.addIceCandidate({
+    candidate: line.slice(2), sdpMLineIndex: 0,
+  }), candidate);
+  await accepting.waitForFunction(() => {
+    const st = window.__caRuntime.state;
+    return st._call?.state === 'connected' && st._webrtc._peers.get('p2p_default')?.pc.connectionState === 'connected';
+  });
+  for (const page of [leader, waiting]) {
+    await page.waitForSelector(ringPanel, { hidden: true });
+    assert.deepEqual(await page.evaluate(() => [
+      window.uiMock.connected, window.uiMock.answerCommands.length, window.uiMock.hangupCommands.length,
+    ]), [false, 0, 0]);
+  }
+  assert.equal(await waiting.evaluate(() => window.uiMock.registrations.length), 0);
+  assert.deepEqual(await accepting.evaluate(() => window.uiMock.registrations.map(({ resume }) => resume)), [true]);
+  assert.equal(await accepting.evaluate(() => window.ringCount), 0);
+});
+
+test('G2 stellt den Titel wieder her und meldet Anrufe erst nach Einwilligung im Overlay', async (t) => {
+  const [leader, other] = await openStationTabs(t, { prepare: () => {
+    let hidden = false;
+    Object.defineProperty(document, 'hidden', { get: () => hidden });
+    window.setHidden = (value) => {
+      hidden = value;
+      document.dispatchEvent(new Event('visibilitychange'));
+    };
+    window.notifications = [];
+    window.Notification = class {
+      static get permission() { return localStorage.getItem('ui_notification_permission') || 'default'; }
+      static async requestPermission() {
+        localStorage.setItem('ui_notification_permission', 'granted');
+        return 'granted';
+      }
+
+      constructor(title) {
+        this.title = title;
+        this.closed = false;
+        window.notifications.push(this);
+      }
+
+      close() { this.closed = true; }
+    };
+  } });
+  await leader.evaluate(() => {
+    document.title = 'Demo-Dashboard';
+    window.setHidden(true);
+    window.uiMock.ring();
+  });
+  assert.equal(await leader.title(), '📞 Anruf von Demo-Werkstatt');
+  await leader.waitForFunction(() => document.title === 'Demo-Dashboard');
+  await leader.waitForFunction(() => document.title === '📞 Anruf von Demo-Werkstatt');
+  assert.deepEqual(await leader.evaluate(() => window.notifications), []);
+  await other.waitForSelector(inDock('.ca-ring-notify'), { visible: true });
+  assert.ok(await other.$eval(inDock('.ca-ring-notify'), (el) => el.offsetHeight >= 48));
+  await other.focus(inDock('.ca-ring-notify'));
+  await other.keyboard.press('Space');
+  await leader.waitForFunction(() => window.notifications.length === 1);
+  assert.deepEqual(await leader.evaluate(() => window.notifications.map(({ title }) => title)), ['📞 Anruf von Demo-Werkstatt']);
+  assert.deepEqual(await other.evaluate(() => window.notifications), []);
+  await leader.evaluate(() => window.setHidden(false));
+  assert.equal(await leader.title(), 'Demo-Dashboard');
+  assert.equal(await leader.evaluate(() => window.notifications[0].closed), true);
+
+  await leader.evaluate(() => {
+    window.uiMock.claimCallOnPhone();
+    window.setHidden(true);
+    window.uiMock.ring();
+  });
+  await leader.waitForFunction(() => window.notifications.length === 2);
+  await leader.evaluate(() => window.uiMock.claimCallOnPhone());
+  await other.waitForSelector(ringPanel, { hidden: true });
+  assert.equal(await leader.title(), 'Demo-Dashboard');
+  assert.equal(await leader.evaluate(() => window.notifications[1].closed), true);
+});
+
+for (const options of [{ locks: false }, { enabled: false }]) {
+  test(`G2 lässt Tabs ${options.enabled === false ? 'bei ausgeschalteter Erreichbarkeit nach Kartenbesuch' : 'ohne Web Locks'} einzeln klingeln`, async (t) => {
+    const tabs = await openStationTabs(t, options);
+    for (const page of tabs) {
+      await page.evaluate((leave) => {
+        if (leave) window.uiMock.leaveCard();
+        window.uiMock.ring();
+      }, options.enabled === false);
+      await page.waitForSelector(ringPanel, { visible: true });
+      assert.deepEqual(await page.evaluate(() => [window.uiMock.registrations.length, window.ringCount]), [1, 1]);
+    }
+  });
+}
 
 async function openMessengerChat(t, module, theme = 'light', viewport = viewports.desktop, scene = 'messenger') {
   const context = await browser.createBrowserContext();
