@@ -413,7 +413,7 @@ async def test_signal_client_http_and_run_loop() -> None:
     mod._client.account_identities = AsyncMock(return_value={})
     assert await mod._find_account() is None
 
-    # _run covers: unlinked pairing -> not_registered -> connected WS -> MessengerError -> ClientError -> stop
+    # _run covers: unlinked pairing -> not_registered -> connected WS -> ClientError (CONNECTED->STARTING) -> MessengerError -> stop
     mod._number = ""
     mod._stopping = False
     calls = 0
@@ -426,20 +426,17 @@ async def test_signal_client_http_and_run_loop() -> None:
         if calls == 2:
             mod._number = PHONE_ALICE
             return None
-        if calls in (3, 4):
-            return PHONE_ALICE
-        mod._stopping = True
-        raise aiohttp.ClientError("ws drop")
+        return PHONE_ALICE
 
     mod._find_account = _find_seq  # type: ignore[method-assign]
     mod._refresh_edit_capability = AsyncMock()  # type: ignore[method-assign]
     mod._client.request = AsyncMock(
         side_effect=[
-            MessengerError("contacts down"),  # hits _refresh_directory except
+            MessengerError("contacts down"),  # call 3 _refresh_directory except
             None,
-            [
-                {"internal_id": GROUP_B64, "name": "Fam", "member": True, "blocked": False},
-            ],
+            [{"internal_id": GROUP_B64, "name": "Fam", "member": True, "blocked": False}],  # call 4
+            None,
+            [],  # call 5
         ]
     )
     ws_conn = _FakeSignalWS(
@@ -452,6 +449,7 @@ async def test_signal_client_http_and_run_loop() -> None:
     ws_sess.ws_connect = MagicMock(
         side_effect=[
             ws_conn,
+            aiohttp.ClientError("ws drop"),
             MessengerError("boom"),
         ]
     )
@@ -459,6 +457,8 @@ async def test_signal_client_http_and_run_loop() -> None:
 
     async def _sleep_spy(_delay: float) -> None:
         sleep_seen.append(mod.status)
+        if mod.status == STATUS_ERROR:
+            mod._stopping = True
 
     with (
         patch(
@@ -470,8 +470,8 @@ async def test_signal_client_http_and_run_loop() -> None:
         await mod._run()
     assert STATUS_PAIRING in sleep_seen
     assert STATUS_UNAUTHORIZED in sleep_seen
-    assert STATUS_ERROR in sleep_seen
-    assert mod.status == STATUS_STARTING
+    assert STATUS_STARTING in sleep_seen
+    assert mod.status == STATUS_ERROR
 
 
 @pytest.mark.asyncio
@@ -497,12 +497,22 @@ async def test_signal_sync_events_quotes_reactions_edits_deletes_and_eviction() 
     assert len(mod._chats) == SIGNAL_HISTORY_MAX_CHATS
 
     # Note to self editability, bad quote, duplicate _add_message, sticker
-    note_msg = mod._add_message(f"u:{UUID_ALICE}", "note", [], 10, UUID_ALICE, out=True, notes=True)
+    mod.capabilities = mod.capabilities | {"edit"}
+    note_msg = mod._add_message(
+        f"u:{UUID_ALICE}", "user", ts=10, text="note", out=True, author=UUID_ALICE, sender="Me", attachments=[]
+    )
     assert note_msg is not None and mod._editability(note_msg) == (True, None)
-    assert mod._add_message(f"u:{UUID_ALICE}", "note", [], 10, UUID_ALICE, out=True, notes=True) is None
+    assert (
+        mod._add_message(
+            f"u:{UUID_ALICE}", "user", ts=10, text="note", out=True, author=UUID_ALICE, sender="Me", attachments=[]
+        )
+        is None
+    )
     assert mod._reply_from_quote(chat_u, mod._chats[chat_u], {"id": "abc", "authorUuid": UUID_BOB}) is None
     assert mod._quote_snapshot({"id": 10, "authorUuid": ""}) is None
-    st_msg = mod._add_message(chat_u, "", [], 11, UUID_BOB, out=False, sticker={"packId": "p", "stickerId": 1})
+    st_msg = mod._add_message(
+        chat_u, "user", ts=11, text="", out=False, author=UUID_BOB, sender="Bob", attachments=[], sticker=True
+    )
     assert st_msg is not None and st_msg["kind"] == "sticker"
 
     # _handle: non-+ sourceNumber cleared, typing edge cases, sync readMessages, read receipt, group message with groupName, empty message skip
@@ -651,16 +661,16 @@ async def test_signal_actions_media_files_qr_and_errors(tmp_path: Path) -> None:
     # Seed chat messages for actions, forward, edit, delete, react, mark_read, get_media
     mod._names[chat_id] = "Bob"
     mod._chat(chat_id, "user")["messages"] = [
-        {"id": "10", "chat_id": chat_id, "sort": 10, "out": False, "read": False, "author": UUID_BOB, "text": "in1"},
-        {"id": "20", "chat_id": chat_id, "sort": 20, "out": True, "text": "out1", "att": {"name": "a.txt", "size": 3}},
-        {"id": "30", "chat_id": chat_id, "sort": 30, "out": True, "text": "extra", "extra_attachment_ids": ["e1"]},
-        {"id": "40", "chat_id": chat_id, "sort": 40, "out": False, "author": "", "text": "no-author"},
-        {"id": "50", "chat_id": chat_id, "sort": 50, "out": False, "author": UUID_BOB, "text": "att-local", "att": {"id": f"local:{1000 + SENT_MEDIA_KEEP + 1}", "type": "image/png"}},
-        {"id": "60", "chat_id": chat_id, "sort": 60, "out": False, "author": UUID_BOB, "text": "att-badlocal", "att": {"id": "local:missing"}},
-        {"id": "70", "chat_id": chat_id, "sort": 70, "out": False, "author": UUID_BOB, "text": "att-gw", "att": {"id": "gw1", "type": "application/pdf"}},
+        {"module": "signal", "id": "10", "chat_id": chat_id, "sort": 10, "out": False, "read": False, "author": UUID_BOB, "text": "in1"},
+        {"module": "signal", "id": "20", "chat_id": chat_id, "sort": 20, "out": True, "text": "out1", "att": {"name": "a.txt", "size": 3}},
+        {"module": "signal", "id": "30", "chat_id": chat_id, "sort": 30, "out": True, "text": "extra", "extra_attachment_ids": ["e1"]},
+        {"module": "signal", "id": "40", "chat_id": chat_id, "sort": 40, "out": False, "author": "", "text": "no-author"},
+        {"module": "signal", "id": "50", "chat_id": chat_id, "sort": 50, "out": False, "author": UUID_BOB, "text": "att-local", "att": {"id": f"local:{1000 + SENT_MEDIA_KEEP + 1}", "type": "image/png"}},
+        {"module": "signal", "id": "60", "chat_id": chat_id, "sort": 60, "out": False, "author": UUID_BOB, "text": "att-badlocal", "att": {"id": "local:missing"}},
+        {"module": "signal", "id": "70", "chat_id": chat_id, "sort": 70, "out": False, "author": UUID_BOB, "text": "att-gw", "att": {"id": "gw1", "type": "application/pdf"}},
     ]
     mod._chat(gid, "group")["messages"] = [
-        {"id": f"{now_ms}-22222222", "chat_id": gid, "sort": now_ms, "out": False, "author": UUID_BOB, "sender": "Bob", "text": "hi"}
+        {"module": "signal", "id": f"{now_ms}-22222222", "chat_id": gid, "sort": now_ms, "out": False, "author": UUID_BOB, "sender": "Bob", "text": "hi"}
     ]
 
     # async_get_messages cursor

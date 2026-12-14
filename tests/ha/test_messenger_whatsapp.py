@@ -502,7 +502,7 @@ async def test_waha_events_polls_group_events_and_caches() -> None:
             "payload": {"pollId": f"true_{gid}_ARCH1", "fromMe": True, "selectedOptions": [{"id": "0"}]},
         }
     )
-    hub.emit.assert_called()
+    hub.emit_poll_update.assert_called()
 
     # group.v2 events: skipped, unknown participant event, description change, empty update
     await mod._handle_event({"event": "group.v2.participants", "payload": {"chatId": "status@broadcast"}})
@@ -611,7 +611,7 @@ async def test_waha_actions_media_groups_polls_location_and_errors() -> None:
 
     mod._client.request = AsyncMock(return_value={"id": f"true_{cid}_LOC1", "timestamp": 100})
     loc = await mod.async_send_location(cid, 52.5, 13.4, name="Berlin", reply_to="r1")
-    assert loc["location"]["latitude"] == 52.5
+    assert loc["location"]["lat"] == 52.5
 
     # Edit / delete / forward / forward_source / typing / contact / sticker / media errors & paths
     mod._client.request = AsyncMock(return_value={"id": "other"})
