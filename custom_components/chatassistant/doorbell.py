@@ -656,7 +656,12 @@ class DoorbellManager:
             "wake" if profile.adapter == ADAPTER_EUFY else "none",
         )
         payload["test"] = True
-        stations, task = self._ring(profile, payload, test=True)
+        try:
+            stations, task = self._ring(profile, payload, test=True)
+        except Exception:  # noqa: BLE001 - station delivery may fail
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="doorbell_test_failed"
+            ) from None
         results = await task if task is not None else []
         return {"profile": profile.id, "stations": stations, "push": results}
 
@@ -684,14 +689,15 @@ class DoorbellManager:
                     await self.hass.services.async_call(
                         "notify", target, data, blocking=True
                     )
-                except (HomeAssistantError, ValueError, TypeError) as err:
+                except Exception as err:  # noqa: BLE001 - notify providers vary
+                    # Provider messages can contain notification text or credentials.
+                    result, detail = "failed", type(err).__name__
                     _LOGGER.warning(
                         "Doorbell %s: push to %s failed: %s",
                         profile.name,
                         target,
-                        err,
+                        detail,
                     )
-                    result, detail = "failed", str(err)[:200]
             results.append({"target": target, "result": result, "error": detail})
             self.hass.bus.async_fire(
                 EVENT_DOORBELL,

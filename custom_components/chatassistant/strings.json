@@ -882,6 +882,42 @@
     "messenger_reaction_details_failed": {
       "message": "The reactions could not be loaded."
     },
+    "invalid_action_data": {
+      "message": "Check the required fields and allowed values for this action."
+    },
+    "call_delivery_failed": {
+      "message": "The call request could not be sent to the calling station."
+    },
+    "broadcast_empty": {
+      "message": "Enter a message to send."
+    },
+    "broadcast_failed": {
+      "message": "The message could not be sent to the dashboard stations."
+    },
+    "summary_empty": {
+      "message": "Enter text to summarize."
+    },
+    "summary_disabled": {
+      "message": "Enable AI summaries in the ChatAssistant options."
+    },
+    "summary_failed": {
+      "message": "The AI summary could not be generated."
+    },
+    "transcription_source_required": {
+      "message": "Choose an audio file or a messenger voice message to transcribe."
+    },
+    "invalid_audio_file": {
+      "message": "Choose an available supported audio file within the size limit."
+    },
+    "transcription_message_missing": {
+      "message": "This voice message is no longer available."
+    },
+    "transcription_media_failed": {
+      "message": "The messenger attachment could not be downloaded."
+    },
+    "doorbell_test_failed": {
+      "message": "The test ring could not be sent to the dashboard stations."
+    },
     "unknown_station": {
       "message": "Station {station_id} is not connected."
     },
@@ -977,6 +1013,9 @@
     },
     "read_unknown_target": {
       "message": "Unknown speaker: {target}"
+    },
+    "read_failed": {
+      "message": "Reading unread messages aloud failed."
     },
     "read_no_tts": {
       "message": "No text-to-speech set up in Home Assistant."

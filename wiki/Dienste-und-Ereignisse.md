@@ -151,6 +151,8 @@ response_variable: ergebnis
 
 Erzeugt über den konfigurierten Conversation-Agent eine KI-Zusammenfassung für beliebigen Text.
 
+Die Aktion meldet einen Fehler, wenn der Text leer ist, KI-Zusammenfassungen deaktiviert sind oder die Zusammenfassung fehlschlägt.
+
 | Feld | Pflicht | Standard | Beschreibung |
 | :--- | :--- | :--- | :--- |
 | `text` | Ja | – | Gesprächs- oder Nachrichtentext |
@@ -167,7 +169,9 @@ data:
 
 ### `chatassistant.test_doorbell`
 
-Administratoren können ein Klingeln für ein aktives Türklingelprofil auslösen. Ohne `profile_id` verwendet die Aktion das erste aktive Profil. `push` ist standardmäßig `true`. Mit `false` prüfst du die Anzeige ohne Handy-Benachrichtigungen. Die optionale Antwort enthält `profile`, `stations` und die Ergebnisse je Push-Ziel in `push`. Filtere in Automationen nach `action: ring`, damit sie nur auf echtes Klingeln reagieren.
+Administratoren können ein Klingeln für ein aktives Türklingelprofil auslösen. Ohne `profile_id` verwendet die Aktion das erste aktive Profil. `push` ist standardmäßig `true`. Mit `false` prüfst du die Anzeige ohne Handy-Benachrichtigungen. Filtere in Automationen nach `action: ring`, damit sie nur auf echtes Klingeln reagieren.
+
+Die optionale Antwort enthält `profile`, die Anzahl der erreichten Stationen in `stations` und einen Eintrag je Push-Ziel in `push`. `result` ist `sent` bei erfolgreicher Übergabe an Home Assistant, `missing` bei fehlender Notify-Aktion oder `failed` bei einem Versandfehler. Bei `failed` enthält `error` den Typ des Fehlers. Die Aktion versucht weiterhin die übrigen Push-Ziele. Bei `push: false` oder ohne konfigurierte Ziele ist `push` eine leere Liste.
 
 | Feld | Pflicht | Standard | Beschreibung |
 | :--- | :--- | :--- | :--- |

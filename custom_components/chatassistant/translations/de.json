@@ -882,6 +882,42 @@
     "messenger_reaction_details_failed": {
       "message": "Die Reaktionen konnten nicht geladen werden."
     },
+    "invalid_action_data": {
+      "message": "Prüfe die Pflichtfelder und zulässigen Werte für diese Aktion."
+    },
+    "call_delivery_failed": {
+      "message": "Die Anrufanforderung konnte nicht an die anrufende Station gesendet werden."
+    },
+    "broadcast_empty": {
+      "message": "Gib eine Nachricht zum Senden ein."
+    },
+    "broadcast_failed": {
+      "message": "Die Nachricht konnte nicht an die Dashboard-Stationen gesendet werden."
+    },
+    "summary_empty": {
+      "message": "Gib einen Text für die Zusammenfassung ein."
+    },
+    "summary_disabled": {
+      "message": "Aktiviere KI-Zusammenfassungen in den ChatAssistant-Optionen."
+    },
+    "summary_failed": {
+      "message": "Die KI-Zusammenfassung konnte nicht erstellt werden."
+    },
+    "transcription_source_required": {
+      "message": "Wähle eine Audiodatei oder eine Messenger-Sprachnachricht zum Abschreiben aus."
+    },
+    "invalid_audio_file": {
+      "message": "Wähle eine vorhandene, unterstützte Audiodatei innerhalb der zulässigen Größe."
+    },
+    "transcription_message_missing": {
+      "message": "Diese Sprachnachricht ist nicht mehr verfügbar."
+    },
+    "transcription_media_failed": {
+      "message": "Der Messenger-Anhang konnte nicht heruntergeladen werden."
+    },
+    "doorbell_test_failed": {
+      "message": "Das Testklingeln konnte nicht an die Dashboard-Stationen gesendet werden."
+    },
     "unknown_station": {
       "message": "Station {station_id} ist nicht verbunden."
     },
@@ -977,6 +1013,9 @@
     },
     "read_unknown_target": {
       "message": "Unbekannter Lautsprecher: {target}"
+    },
+    "read_failed": {
+      "message": "Ungelesene Nachrichten konnten nicht vorgelesen werden."
     },
     "read_no_tts": {
       "message": "Keine Sprachausgabe (TTS) in Home Assistant eingerichtet."
