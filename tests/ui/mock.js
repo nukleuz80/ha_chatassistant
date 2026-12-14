@@ -251,7 +251,7 @@ function mockCameraVideo() {
     if (video.mock.block === 'all' || (video.mock.block === 'unmuted' && !video.muted)) {
       throw new DOMException('Playback blocked', 'NotAllowedError');
     }
-    video.mock.playing();
+    if (readyState >= 2) video.mock.playing();
   };
   return video;
 }
