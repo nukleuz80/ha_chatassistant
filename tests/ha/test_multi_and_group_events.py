@@ -5,9 +5,11 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, MagicMock
 
 import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+from telethon.tl import types as tl_types
 
 from custom_components.chatassistant.const import DOMAIN
 from custom_components.chatassistant.messenger import MessengerHub
@@ -21,9 +23,11 @@ from custom_components.chatassistant.messenger.base import (
 from custom_components.chatassistant.messenger.matrix import MatrixModule
 from custom_components.chatassistant.messenger.telegram_user import TelegramUserModule
 from custom_components.chatassistant.messenger.whatsapp_waha import WahaWhatsAppModule
+from custom_components.chatassistant.runtime_data import ChatAssistantRuntimeData
 from custom_components.chatassistant.websocket_messenger import (
     async_setup_messenger_websocket,
 )
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
 from homeassistant.setup import async_setup_component
@@ -66,8 +70,21 @@ class _DummyModule(MessengerModule):
         pass
 
 
-def _attach_hub(hass: HomeAssistant, hub: MessengerHub) -> None:
-    hass.data.setdefault(DOMAIN, {})["dummy"] = SimpleNamespace(messenger_hub=hub)
+def _attach_hub(hass: HomeAssistant, hub: MessengerHub) -> MockConfigEntry:
+    entry = MockConfigEntry(domain=DOMAIN, data={}, unique_id=DOMAIN)
+    entry.add_to_hass(hass)
+    entry.mock_state(hass, ConfigEntryState.LOADED)
+    manager = MagicMock()
+    manager.async_unload = AsyncMock()
+    manager.user_mutes = MagicMock(is_muted=MagicMock(return_value=False))
+    entry.runtime_data = ChatAssistantRuntimeData(
+        session_manager=manager,
+        stt_bridge=MagicMock(),
+        messenger_hub=hub,
+        scheduled=MagicMock(),
+        transcriber=MagicMock(),
+    )
+    return entry
 
 
 @pytest.mark.asyncio
@@ -273,7 +290,7 @@ async def test_f22_group_events_waha_telegram_matrix_and_archive(
         message="",
         date=datetime(2026, 12, 10, 10, 0, tzinfo=UTC),
         out=False,
-        sender=SimpleNamespace(id=5, first_name="Tom", last_name="", username="tom"),
+        sender=tl_types.User(id=5, first_name="Tom", last_name="", username="tom"),
         media=None,
         entities=None,
         reply_to=None,
