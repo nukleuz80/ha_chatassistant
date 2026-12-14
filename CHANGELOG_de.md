@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.75.3] - 2026-12-14
+
+### 📞 Wählen aus jeder Karte
+- Behebt einen Fehler aus 2.75.2: Waren mehrere ChatAssistant-Karten im selben Fenster geladen, schlug Wählen in der Karte fehl, die nicht selbst angemeldet war, obwohl sie „Bereit“ zeigte. Jetzt reicht jede Karte Wählen, Annehmen, Auflegen, Stummschalten, Halten und Tonwahl an die angemeldete Karte weiter.
+- Eingehende Anrufe und der Gesprächsstand erscheinen in allen geöffneten Karten.
+
+---
+
 ## [2.75.2] - 2026-12-13
 
 ### 📞 Festnetz meldet sich wieder zuverlässig an
