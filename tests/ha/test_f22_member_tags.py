@@ -237,4 +237,4 @@ async def test_member_tags_read_write_and_events(
         "value": "Gast",
     }
     assert len(grp_changed) == 2
-    assert grp_changed[0]["tag"] == "Gast"
+    assert grp_changed[0]["group_event"]["value"] == "Gast"

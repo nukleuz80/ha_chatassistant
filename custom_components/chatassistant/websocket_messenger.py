@@ -1667,15 +1667,6 @@ async def ws_group_member_tag(
         group_event=ge,
     ).to_dict()
     hub.emit({"type": "message", "module": module.key, "message": sys_msg})
-    hub.emit(
-        {
-            "type": "group_changed",
-            "module": module.key,
-            "chat_id": msg["chat_id"],
-            "member_id": msg["member_id"],
-            "tag": tag_val,
-        }
-    )
     connection.send_result(msg["id"], res)
 
 
