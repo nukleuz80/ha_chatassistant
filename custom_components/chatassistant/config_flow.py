@@ -157,7 +157,7 @@ class ChatAssistantConfigFlow(
     _user_data: dict[str, Any] | None = None
     _reauth_module: str = "telegram"
     _tg_login: TelegramLogin | None = None
-    _tg_input: dict[str, Any] = {}
+    _tg_input: dict[str, Any] | None = None
 
     def _card_finish(self, panel: bool | None, added: bool) -> FlowResult:
         return self.async_create_entry(
@@ -310,7 +310,7 @@ class ChatAssistantConfigFlow(
         entry = self._get_reauth_entry()
         return self.async_update_reload_and_abort(
             entry,
-            options={**entry.options, **self._tg_input},
+            options={**entry.options, **(self._tg_input or {})},
             reason="reauth_successful",
         )
 
