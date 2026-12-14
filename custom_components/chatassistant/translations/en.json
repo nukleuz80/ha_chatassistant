@@ -28,17 +28,49 @@
         "data_description": {
           "view": "Select the dashboard view where the ChatAssistant card will be inserted at the top."
         }
+      },
+      "reauth_confirm": {
+        "title": "Reauthenticate {module}",
+        "description": "The saved {module} session has expired or was rejected. Sign in again to restore the connection without affecting other modules.",
+        "data": {
+          "tg_api_id": "API ID",
+          "tg_api_hash": "API hash",
+          "tg_phone": "Phone number (with +country code)"
+        }
+      },
+      "reauth_telegram_code": {
+        "title": "Telegram login code",
+        "description": "Enter the login code Telegram just sent to your app.",
+        "data": {
+          "code": "Login code"
+        }
+      },
+      "reauth_telegram_password": {
+        "title": "Telegram two-step password",
+        "description": "This account uses two-step verification. Enter your cloud password.",
+        "data": {
+          "password": "Password"
+        }
       }
     },
     "abort": {
       "already_configured": "ChatAssistant is already configured.",
-      "dashboard_gone": "This dashboard has no view that can take a card."
+      "dashboard_gone": "This dashboard has no view that can take a card.",
+      "reauth_successful": "Reauthentication succeeded and the module was reloaded.",
+      "reauth_unsupported": "Reauthentication is not supported for this module."
     },
     "error": {
       "card_exists": "This view already contains the ChatAssistant card.",
       "panel_full": "This view is in panel mode and already shows a card. Choose another view.",
       "view_gone": "This view no longer exists.",
-      "dashboard_gone": "This dashboard can no longer be changed."
+      "dashboard_gone": "This dashboard can no longer be changed.",
+      "telegram_invalid_api": "Invalid API ID or API hash.",
+      "telegram_invalid_phone": "Invalid phone number – use + and the country code.",
+      "telegram_invalid_code": "The code is wrong.",
+      "telegram_code_expired": "The code has expired – please start again.",
+      "telegram_wrong_password": "The password is wrong.",
+      "telegram_flood": "Too many attempts – Telegram blocks for a while. Please try again later.",
+      "telegram_cannot_connect": "Could not connect to Telegram."
     }
   },
   "options": {

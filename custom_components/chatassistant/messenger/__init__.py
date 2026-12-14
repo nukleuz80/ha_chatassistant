@@ -35,6 +35,7 @@ from ..message_stats import MessageStats
 from .base import (
     STATUS_CONNECTED,
     STATUS_ERROR,
+    STATUS_UNAUTHORIZED,
     VCARD_MAX_BYTES,
     MessengerError,
     MessengerModule,
@@ -96,13 +97,28 @@ class MessengerHub:
         self._deletions_lock = asyncio.Lock()
         self._recent: OrderedDict[tuple[str, str, str], dict[str, Any]] = OrderedDict()
         self._contact_downloads = asyncio.Semaphore(4)
+        self._entry: Any = None
+        self._reauth_started: set[str] = set()
+
+    def trigger_reauth(self, module_key: str) -> None:
+        """Start a config entry reauth flow once per module when credentials expire."""
+        if self._entry is None or module_key in self._reauth_started:
+            return
+        self._reauth_started.add(module_key)
+        self._entry.async_start_reauth(self.hass, context={"module": module_key})
 
     @callback
     def emit(self, event: dict[str, Any]) -> None:
         """Forward a module event to subscribed cards and archive if enabled."""
         if event.get("type") == "status":
             event = {**event, "send_typing": self.send_typing}
-            if event.get("status") != STATUS_CONNECTED:
+            mod_key = str(event.get("key") or "")
+            status = event.get("status")
+            if status == STATUS_CONNECTED:
+                self._reauth_started.discard(mod_key)
+            elif status == STATUS_UNAUTHORIZED and event.get("error") == "session_expired":
+                self.trigger_reauth(mod_key)
+            if status != STATUS_CONNECTED:
                 self._clear_activity(event["key"])
         if event.get("type") in ("message", "sent") and isinstance(
             event.get("message"), dict
@@ -656,6 +672,7 @@ class MessengerHub:
 
     async def async_start(self, options: dict[str, Any]) -> None:
         """Create and start every enabled module."""
+        self._reauth_started.clear()
         await self.async_load_deletions()
         self.send_typing = bool(options.get(CONF_MESSENGER_SEND_TYPING, False))
         if (

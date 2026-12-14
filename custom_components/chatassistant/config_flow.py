@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 import logging
 from typing import Any
 from urllib.parse import urlsplit
@@ -42,6 +43,9 @@ from .const import (
     CONF_TELEGRAM_CHAT_ID,
     CONF_TELEGRAM_ENABLED,
     CONF_TELEGRAM_SEND_SNAPSHOT,
+    CONF_TG_API_HASH,
+    CONF_TG_API_ID,
+    CONF_TG_PHONE,
     CONF_TURN_PASSWORD,
     CONF_TURN_SECRET,
     CONF_TURN_SERVER,
@@ -151,6 +155,9 @@ class ChatAssistantConfigFlow(
     """Handle a config flow for ChatAssistant."""
 
     _user_data: dict[str, Any] | None = None
+    _reauth_module: str = "telegram"
+    _tg_login: TelegramLogin | None = None
+    _tg_input: dict[str, Any] = {}
 
     def _card_finish(self, panel: bool | None, added: bool) -> FlowResult:
         return self.async_create_entry(
@@ -192,6 +199,131 @@ class ChatAssistantConfigFlow(
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
         return self.async_create_entry(title="ChatAssistant", data={})
+
+    async def async_step_reauth(
+        self, entry_data: Mapping[str, Any]
+    ) -> FlowResult:
+        """Handle reauthentication when a module session or token expired."""
+        self._reauth_module = str(self.context.get("module") or "telegram")
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Confirm and dispatch module-specific reauthentication."""
+        if self._reauth_module == "telegram":
+            return await self._async_step_reauth_telegram(user_input)
+        return self.async_abort(reason="reauth_unsupported")
+
+    async def _async_step_reauth_telegram(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        errors: dict[str, str] = {}
+        entry = self._get_reauth_entry()
+        current = {**entry.data, **entry.options}
+        if user_input is not None:
+            changes = {
+                CONF_TG_API_ID: str(user_input.get(CONF_TG_API_ID, "")).strip(),
+                CONF_TG_API_HASH: str(user_input.get(CONF_TG_API_HASH, "")).strip(),
+                CONF_TG_PHONE: str(user_input.get(CONF_TG_PHONE, "")).replace(" ", ""),
+            }
+            if not changes[CONF_TG_API_ID].isdigit() or not changes[CONF_TG_API_HASH]:
+                errors["base"] = "telegram_invalid_api"
+            elif not changes[CONF_TG_PHONE].startswith("+"):
+                errors[CONF_TG_PHONE] = "telegram_invalid_phone"
+            else:
+                self._tg_input = changes
+                await self._async_close_tg_login()
+                self._tg_login = TelegramLogin(
+                    self.hass, int(changes[CONF_TG_API_ID]), changes[CONF_TG_API_HASH]
+                )
+                try:
+                    await self._tg_login.async_send_code(changes[CONF_TG_PHONE])
+                except Exception as err:  # noqa: BLE001 - mapped to a form error
+                    errors["base"] = _telegram_error(err)
+                    await self._async_close_tg_login()
+                else:
+                    return await self.async_step_reauth_telegram_code()
+
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_TG_API_ID, default=str(current.get(CONF_TG_API_ID, ""))
+                ): str,
+                vol.Required(
+                    CONF_TG_API_HASH, default=str(current.get(CONF_TG_API_HASH, ""))
+                ): _PASSWORD_SELECTOR,
+                vol.Required(
+                    CONF_TG_PHONE, default=str(current.get(CONF_TG_PHONE, ""))
+                ): str,
+            }
+        )
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=schema,
+            errors=errors,
+            description_placeholders={"module": "Telegram"},
+        )
+
+    async def async_step_reauth_telegram_code(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Enter the Telegram login code during reauthentication."""
+        errors: dict[str, str] = {}
+        if user_input is not None and self._tg_login is not None:
+            try:
+                done = await self._tg_login.async_sign_in_code(user_input["code"])
+            except Exception as err:  # noqa: BLE001 - mapped to a form error
+                errors["base"] = _telegram_error(err)
+            else:
+                if not done:
+                    return await self.async_step_reauth_telegram_password()
+                return await self._async_finish_reauth_telegram()
+        return self.async_show_form(
+            step_id="reauth_telegram_code",
+            data_schema=vol.Schema({vol.Required("code"): str}),
+            errors=errors,
+        )
+
+    async def async_step_reauth_telegram_password(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Enter the Telegram 2FA password during reauthentication."""
+        errors: dict[str, str] = {}
+        if user_input is not None and self._tg_login is not None:
+            try:
+                await self._tg_login.async_sign_in_password(user_input["password"])
+            except Exception as err:  # noqa: BLE001 - mapped to a form error
+                errors["base"] = _telegram_error(err)
+            else:
+                return await self._async_finish_reauth_telegram()
+        return self.async_show_form(
+            step_id="reauth_telegram_password",
+            data_schema=vol.Schema({vol.Required("password"): _PASSWORD_SELECTOR}),
+            errors=errors,
+        )
+
+    async def _async_finish_reauth_telegram(self) -> FlowResult:
+        assert self._tg_login is not None
+        await async_save_session(self.hass, self._tg_login.session_string())
+        await self._async_close_tg_login()
+        entry = self._get_reauth_entry()
+        return self.async_update_reload_and_abort(
+            entry,
+            options={**entry.options, **self._tg_input},
+            reason="reauth_successful",
+        )
+
+    async def _async_close_tg_login(self) -> None:
+        if self._tg_login is not None:
+            login, self._tg_login = self._tg_login, None
+            await login.async_close()
+
+    @callback
+    def async_remove(self) -> None:
+        """Close pending Telegram login client if the reauth dialog is closed."""
+        if self._tg_login is not None:
+            self.hass.async_create_task(self._async_close_tg_login())
 
 
 class ChatAssistantOptionsFlow(
