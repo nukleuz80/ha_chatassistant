@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.76.0-beta.10] - 2026-12-15
+
+### ✨ Neu
+- Xplora: Kommt eine neue Nachricht von einer Uhr an, erscheint oben in der Karte ein Banner wie „Neue Sprachnachricht von Jonathan“. Ein Tipp darauf öffnet direkt den Chat mit dieser Uhr. Das Banner verschwindet nach 10 Sekunden, beim Schließen oder sobald der Chat offen ist.
+- Xplora: Solange Nachrichten ungelesen sind, ist der Xplora-Reiter hervorgehoben und pulsiert beim Eingang kurz. Im Kartenkopf zeigt ein Punkt ungelesene Nachrichten an. Bei reduzierter Bewegung bleibt es bei der Farbe.
+
+---
+
 ## [2.76.0-beta.9] - 2026-12-15
 
 ### ✨ Neu

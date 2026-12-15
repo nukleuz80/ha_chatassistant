@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.76.0-beta.10] - 2026-12-15
+
+### ✨ New
+- Xplora: When a watch sends a new message, a banner such as "New voice message from Jonathan" appears at the top of the card. Tapping it opens that watch's chat. The banner disappears after 10 seconds, when closed, or once the chat is open.
+- Xplora: While messages are unread, the Xplora tab is highlighted and briefly pulses when one arrives. A dot in the card header shows unread messages. With reduced motion, only the colour remains.
+
+---
+
 ## [2.76.0-beta.9] - 2026-12-15
 
 ### ✨ New
