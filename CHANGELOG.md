@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.76.0-beta.5] - 2026-12-15
+
+### 🐛 Bug fix
+- Xplora: a watch that is switched off now shows as offline once it stops answering. Before, it kept saying "online".
+- Xplora: a battery level older than two hours is greyed out and shows its age, e.g. "3 % · 2 days ago". "Updated … ago" now shows the time of the last real location instead of the last poll. Most accurate with the Xplora integration v1.6.1-beta.3 or later (attribute `battery_time`).
+
+---
+
 ## [2.76.0-beta.4] - 2026-12-15
 
 ### 🐛 Bug fix

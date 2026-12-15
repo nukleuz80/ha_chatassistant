@@ -350,6 +350,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Bug** | Xplora: own quick texts got lost (stored only in the browser); now in the HA user profile, shared across devices, old texts are taken over | `chatassistant-card.js` | ✅ Done `v2.74.1` |
 | **P2 – Bug** | Eufy doorbell: no picture after the link to the Eufy app broke or a P2P stream hung (12/14); reuse a running stream, restart a hung one, reload the Eufy integration once (#157, #158) | `doorbell.py` | ✅ Done `v2.75.4` |
 | **P2 – Bug** | Doorbell view: still image looks live (poster refreshes every 1.8 s), video does not start on the device although go2rtc delivers (12/14); label the still image clearly, add player diagnosis, fix the cause (#159, #160) | Card | ✅ Done `v2.75.5` |
+| **P2 – Bug** | Xplora: watch switched off, card still showed online and an old battery level (issue #222; integration fix in fork v1.6.1-beta.3) | `xplora-chat.js`, `websocket_xplora.py` | ✅ Done `v2.76.0-beta.5` |
 ---
 
 ## 🚀 Detailed Feature Specifications

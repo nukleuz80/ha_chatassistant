@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.76.0-beta.5] - 2026-12-15
+
+### 🐛 Fehlerbehebung
+- Xplora: Eine ausgeschaltete Uhr wird jetzt als offline angezeigt, wenn sie nicht mehr antwortet. Bisher stand dort weiter „online“.
+- Xplora: Ein Akkustand, der älter als zwei Stunden ist, erscheint grau und mit Alter, z. B. „3 % · vor 2 Tagen“. „Aktualisiert vor …“ zeigt die Zeit des letzten echten Standorts statt der letzten Abfrage. Am genauesten mit Xplora-Integration ab v1.6.1-beta.3 (Attribut `battery_time`).
+
+---
+
 ## [2.76.0-beta.4] - 2026-12-15
 
 ### 🐛 Fehlerbehebung
