@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.77.0-beta.1
+ * Version: 2.77.0-beta.2
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -11,7 +11,7 @@ const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 const CA_XPLORA_BANNER_DURATION = 10_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.77.0-beta.1';
+const CA_VERSION = '2.77.0-beta.2';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -16995,7 +16995,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _homeTabs() {
-    const txCount = (this._transcripts || []).length;
+    const txCount = this._unseenTranscriptCount();
     const isAdmin = Boolean(this._hass && this._hass.user && this._hass.user.is_admin);
     const tabs = [
       { id: 'stations', el: 'tabStations', icon: 'mdi:phone-outline', label: caT('Start') },
@@ -18674,7 +18674,58 @@ class ChatAssistantCard extends HTMLElement {
       this._txReload = false;
       return this._loadTranscripts();
     }
+    if (this._currentTab === 'transcripts') this._markTranscriptsSeen();
     if (!this._call) this._queueView();
+  }
+
+  /** The Transcripts tab counts only transcripts newer than the user's last
+   *  visit of that tab (v2.77.0-beta.2). The mark lives in the HA user profile
+   *  so every device of the user agrees; localStorage is the offline cache. */
+  _transcriptSeenStore() {
+    const owner = this._hass?.user?.id;
+    if (!owner) return null;
+    if (this._txSeen?.owner === owner) return this._txSeen;
+    const KEY = 'chatassistant_transcripts_seen';
+    const localKey = `ca_transcripts_seen_${owner}`;
+    const local = Number(safeGetStorage(localKey, '0')) || 0;
+    const connection = this._hass.connection;
+    const state = {
+      owner, value: local, loaded: false,
+      save: (value) => {
+        state.value = value;
+        safeSetStorage(localKey, String(value));
+        if (this._hass?.user?.id !== owner || this._hass?.connection !== connection) return;
+        this._hass.callWS({ type: 'frontend/set_user_data', key: KEY, value })
+          .catch((err) => console.warn('[ChatAssistant] Protokoll-Lesestand nicht im Profil gespeichert', err));
+      },
+    };
+    this._txSeen = state;
+    this._hass.callWS({ type: 'frontend/get_user_data', key: KEY }).then((result) => {
+      const remote = Number(result?.value) || 0;
+      state.loaded = true;
+      if (remote > state.value) {
+        state.value = remote;
+        safeSetStorage(localKey, String(remote));
+      } else if (state.value > remote) {
+        state.save(state.value);
+      }
+      if (this._currentTab === 'transcripts') this._markTranscriptsSeen();
+      else if (!this._call) this._queueView();
+    }).catch(() => { state.loaded = true; });
+    return state;
+  }
+
+  _unseenTranscriptCount() {
+    const list = this._transcripts || [];
+    const seen = this._transcriptSeenStore()?.value || 0;
+    return list.filter((t) => (Number(t.started) || 0) > seen).length;
+  }
+
+  _markTranscriptsSeen() {
+    const store = this._transcriptSeenStore();
+    if (!store) return;
+    const newest = (this._transcripts || []).reduce((max, t) => Math.max(max, Number(t.started) || 0), 0);
+    if (newest > store.value) store.save(newest);
   }
 
   _selectTranscriptLink() {

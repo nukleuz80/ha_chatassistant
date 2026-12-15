@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.77.0-beta.2] - 2026-12-15
+
+### 🐛 Fixed
+- The "Transcripts" tab showed the number of all saved transcripts in brackets, so it never went away. It now counts only transcripts added since you last opened the tab; opening it clears the number. The read mark is stored in your HA profile and applies to all your devices.
+
+---
+
 ## [2.77.0-beta.1] - 2026-12-15
 
 ### 🐛 Fixed

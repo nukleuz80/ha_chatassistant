@@ -2867,6 +2867,36 @@ test('Protokoll-Link fokussiert das Gespräch und Vorschläge lassen sich verwer
   }
 });
 
+test('Protokolle-Reiter zählt nur neue Protokolle bis zum Öffnen', async () => {
+  const page = await browser.newPage();
+  try {
+    await openMock(page, 'light', viewports.desktop, 'transcript-suggestions');
+    // Earlier tests opened the tab in the same browser: start without a read mark.
+    await page.evaluate(() => {
+      const data = JSON.parse(localStorage.getItem('uiMockUserData') || '{}');
+      delete data.chatassistant_transcripts_seen;
+      localStorage.setItem('uiMockUserData', JSON.stringify(data));
+      Object.keys(localStorage).filter((k) => k.startsWith('ca_transcripts_seen_')).forEach((k) => localStorage.removeItem(k));
+    });
+    await page.reload();
+    await page.waitForSelector(inCard('#tabTranscripts'));
+    const label = () => page.$eval(inCard('#tabTranscripts'), (el) => el.textContent.replace(/\s+/g, ' ').trim());
+    const until = async (re, want) => {
+      for (let i = 0; i < 50 && re.test(await label()) !== want; i += 1) await new Promise((r) => setTimeout(r, 100));
+    };
+    await until(/\(2\)/, true);
+    assert.match(await label(), /\(2\)/);
+    await page.click(inCard('#tabTranscripts'));
+    await page.click(inCard('#tabStations'));
+    await until(/\(\d+\)/, false);
+    assert.doesNotMatch(await label(), /\(\d+\)/);
+    const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('uiMockUserData') || '{}').chatassistant_transcripts_seen);
+    assert.equal(saved, 1767225601);
+  } finally {
+    await page.close();
+  }
+});
+
 test('Vorschläge übernehmen legt nur angehakte Einträge an', async () => {
   const page = await browser.newPage();
   try {

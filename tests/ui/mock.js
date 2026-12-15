@@ -340,8 +340,8 @@ async function callWS(message) {
     }
     case 'chatassistant/transcript/list':
       return { transcripts: params.has('transcript_suggestions') ? [
-        { filename: 'call_1767225601000_fedcba9876543210.txt', title: 'Neueres Testgespräch', lines: 1 },
-        { filename: suggestionFilename, link_id: '0123456789abcdef', title: 'Testgespräch', lines: 2, suggestion_count: brainstormSuggestions.length },
+        { filename: 'call_1767225601000_fedcba9876543210.txt', title: 'Neueres Testgespräch', lines: 1, started: 1767225601 },
+        { filename: suggestionFilename, link_id: '0123456789abcdef', title: 'Testgespräch', lines: 2, started: 1767225600, suggestion_count: brainstormSuggestions.length },
       ] : [] };
     case 'chatassistant/transcript/get':
       return { text: 'Testgespräch\n\nBeispiel: Protokolltext' };

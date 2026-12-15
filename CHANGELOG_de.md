@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.77.0-beta.2] - 2026-12-15
+
+### 🐛 Behoben
+- Der Reiter „Protokolle“ zeigte in Klammern die Zahl aller gespeicherten Protokolle, sodass sie nie verschwand. Jetzt zählt er nur Protokolle, die seit deinem letzten Öffnen des Reiters dazugekommen sind; beim Öffnen verschwindet die Zahl. Der Lesestand liegt in deinem HA-Profil und gilt auf allen deinen Geräten.
+
+---
+
 ## [2.77.0-beta.1] - 2026-12-15
 
 ### 🐛 Behoben
