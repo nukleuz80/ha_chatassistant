@@ -23,6 +23,7 @@ from homeassistant.helpers.selector import (
     TimeSelector,
 )
 
+from ..announce import CONF_XPLORA_ANNOUNCE
 from ..const import (
     CONF_ANNOUNCE_CONFERENCE_TEXT,
     CONF_ANNOUNCE_ECHOS,
@@ -47,6 +48,7 @@ from ..const import (
     PUSH_EVENT_INCOMING,
     PUSH_EVENT_MISSED,
 )
+from ..notify_channels import CONF_XPLORA_NOTIFY, CONF_XPLORA_NOTIFY_TARGETS
 from ..push import phone_targets
 
 _LOGGER = logging.getLogger(__name__)
@@ -86,6 +88,7 @@ class AnnounceOptionsMixin:
                     or "",
                     CONF_ANNOUNCE_QUIET_TO: user_input.get(CONF_ANNOUNCE_QUIET_TO)
                     or "",
+                    CONF_XPLORA_ANNOUNCE: bool(user_input.get(CONF_XPLORA_ANNOUNCE)),
                 }
             )
         schema = vol.Schema(
@@ -123,6 +126,10 @@ class AnnounceOptionsMixin:
                         "suggested_value": current.get(CONF_ANNOUNCE_QUIET_TO) or None
                     },
                 ): TimeSelector(),
+                vol.Optional(
+                    CONF_XPLORA_ANNOUNCE,
+                    default=current.get(CONF_XPLORA_ANNOUNCE, False),
+                ): bool,
             }
         )
         return self.async_show_form(step_id="announce", data_schema=schema)
@@ -198,9 +205,16 @@ class AnnounceOptionsMixin:
                     ),
                     CONF_PUSH_EVENTS: list(user_input.get(CONF_PUSH_EVENTS) or []),
                     CONF_PUSH_REPLIES: "\n".join(replies),
+                    CONF_XPLORA_NOTIFY: bool(user_input.get(CONF_XPLORA_NOTIFY)),
+                    CONF_XPLORA_NOTIFY_TARGETS: list(
+                        user_input.get(CONF_XPLORA_NOTIFY_TARGETS) or []
+                    ),
                 }
             )
         phones = phone_targets(self.hass)
+        phone_options = [
+            {"value": phone.service, "label": phone.name} for phone in phones
+        ]
         targets = current.get(CONF_PUSH_TARGETS)
         if targets is None:
             legacy = str(current.get(CONF_NOTIFY_SERVICE) or "").removeprefix("notify.")
@@ -212,7 +226,7 @@ class AnnounceOptionsMixin:
             {
                 vol.Optional(CONF_PUSH_TARGETS, default=list(targets)): SelectSelector(
                     SelectSelectorConfig(
-                        options=[{"value": p.service, "label": p.name} for p in phones],
+                        options=phone_options,
                         multiple=True,
                         mode=SelectSelectorMode.LIST,
                         custom_value=True,
@@ -238,6 +252,19 @@ class AnnounceOptionsMixin:
                 ),
                 vol.Optional(CONF_PUSH_REPLIES, default=replies): TextSelector(
                     TextSelectorConfig(multiline=True)
+                ),
+                vol.Optional(
+                    CONF_XPLORA_NOTIFY, default=current.get(CONF_XPLORA_NOTIFY, False)
+                ): bool,
+                vol.Optional(
+                    CONF_XPLORA_NOTIFY_TARGETS,
+                    default=list(current.get(CONF_XPLORA_NOTIFY_TARGETS) or []),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=phone_options,
+                        multiple=True,
+                        mode=SelectSelectorMode.LIST,
+                    )
                 ),
             }
         )

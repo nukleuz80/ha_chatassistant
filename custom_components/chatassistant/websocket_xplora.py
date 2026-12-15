@@ -3,16 +3,25 @@
 from __future__ import annotations
 
 from asyncio import Lock
+from base64 import b64decode
 from datetime import datetime, timedelta
+from hashlib import sha256
+import logging
 import re
+from time import monotonic
 from typing import Any, TypedDict
+from urllib.parse import urlencode
+from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
+from aiohttp import web
 import voluptuous as vol
 
 from homeassistant.auth.models import User
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components import websocket_api
+from homeassistant.components.frontend.storage import async_user_store
+from homeassistant.components.http import HomeAssistantView
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     ATTR_LATITUDE,
@@ -21,6 +30,7 @@ from homeassistant.const import (
     STATE_UNAVAILABLE,
 )
 from homeassistant.core import (
+    Context,
     Event,
     EventStateChangedData,
     HomeAssistant,
@@ -33,14 +43,46 @@ from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
 )
+from homeassistant.helpers.dispatcher import (
+    async_dispatcher_connect,
+    async_dispatcher_send,
+)
 from homeassistant.helpers.storage import Store
+from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
-from .const import CONF_XPLORA_ACCESS, DOMAIN
+from .announce import CONF_XPLORA_ANNOUNCE, async_announce, in_quiet_time, render_text
+from .const import (
+    CARD_DASHBOARD_PATH,
+    CONF_ANNOUNCE_ECHOS,
+    CONF_ANNOUNCE_QUIET_FROM,
+    CONF_ANNOUNCE_QUIET_TO,
+    CONF_ANONYMIZE_NOTIFICATIONS,
+    CONF_XPLORA_ACCESS,
+    DOMAIN,
+)
+from .dashboard_setup import async_card_path
+from .notify_channels import (
+    CONF_XPLORA_NOTIFY,
+    CONF_XPLORA_NOTIFY_TARGETS,
+    async_send_xplora_push,
+    xplora_phone_registrations,
+)
+from .push import ACTION_EVENT
 
+_LOGGER = logging.getLogger(__name__)
 _XPLORA = "xplora_watch"
 EVENT_XPLORA_MESSAGE = "chatassistant_xplora_message"
 _MESSAGE_CURSOR_KEY = f"{DOMAIN}.xplora_message_cursors"
+_READ_KEY = "chatassistant_xplora_read"
+_READ_LOCK_KEY = f"{DOMAIN}.xplora_read_lock"
+_SIGNAL_HISTORY = f"{DOMAIN}_xplora_history_changed"
+_OPEN_WATCHES_KEY = f"{DOMAIN}.xplora_open_watches"
+_REPLY_TTL = 24 * 60 * 60
+_MAX_REPLIES = 512
+_MAX_PUSH_TEXT = 512
+_PUSH_IMAGE_PATH = "/api/chatassistant/xplora/notification_image"
+_PUSH_IMAGE_TYPES = {"image/jpeg", "image/png", "image/gif"}
 _MAX_MESSAGES = 100
 _MAX_TEXT_LENGTH = 4096
 _CHAT_ACTIONS_KEY = "xplora_watch_chat_actions"
@@ -90,8 +132,11 @@ _SCHEDULE_ID = vol.All(str, vol.Length(min=1, max=160))
 
 @callback
 def async_setup_xplora_websocket(hass: HomeAssistant) -> None:
-    """Register commands regardless of whether Xplora is installed."""
+    """Register watch chat endpoints regardless of whether Xplora is installed."""
     websocket_api.async_register_command(hass, ws_threads)
+    websocket_api.async_register_command(hass, ws_subscribe_threads)
+    websocket_api.async_register_command(hass, ws_mark_read)
+    websocket_api.async_register_command(hass, ws_watch_open)
     websocket_api.async_register_command(hass, ws_overview)
     websocket_api.async_register_command(hass, ws_movement)
     websocket_api.async_register_command(hass, ws_school_times)
@@ -105,6 +150,7 @@ def async_setup_xplora_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_send_media)
     websocket_api.async_register_command(hass, ws_action)
     websocket_api.async_register_command(hass, ws_delete_message)
+    hass.http.register_view(_XploraPushImageView(hass))
 
 
 @callback
@@ -271,15 +317,26 @@ def async_track_xplora_messages(hass: HomeAssistant, entry: ConfigEntry) -> None
     cursors: dict[str, _MessageCursor] | None = None
     lock = Lock()
     registry = er.async_get(hass)
+    options = {**entry.data, **entry.options}
+    push = (
+        _XploraPush(hass, options)
+        if options.get(CONF_XPLORA_NOTIFY) and options.get(CONF_XPLORA_NOTIFY_TARGETS)
+        else None
+    )
+    echos = list(options.get(CONF_ANNOUNCE_ECHOS) or [])
+    if not options.get(CONF_XPLORA_ANNOUNCE):
+        echos.clear()
+    if push is not None:
+        entry.async_on_unload(hass.bus.async_listen(ACTION_EVENT, push.async_reply))
 
     async def process_history(
-        sensor_id: str, device_id: str, messages: dict[str, tuple[int, str]]
+        sensor: er.RegistryEntry, state: State, messages: dict[str, tuple[int, str]]
     ) -> None:
         nonlocal cursors
         async with lock:
             if cursors is None:
                 cursors = await store.async_load() or {}
-            previous = cursors.get(sensor_id)
+            previous = cursors.get(sensor.id)
             cutoff = previous["timestamp_ms"] if previous is not None else 0
             seen = set(previous["message_ids"]) if previous is not None else set()
             new = [
@@ -298,23 +355,44 @@ def async_track_xplora_messages(hass: HomeAssistant, entry: ConfigEntry) -> None
             }
             if latest == cutoff:
                 ids_at_latest.update(seen)
-            cursors[sensor_id] = {
+            cursors[sensor.id] = {
                 "timestamp_ms": latest,
                 "message_ids": sorted(ids_at_latest),
             }
             # Persist the cursor before publishing events that automations can act on.
             await store.async_save(cursors)
-            if previous is not None:
-                for _, timestamp_ms, kind in sorted(new, key=lambda row: row[1]):
-                    hass.bus.async_fire(
-                        EVENT_XPLORA_MESSAGE,
-                        {
-                            "device_id": device_id,
-                            "direction": "incoming",
-                            "media_type": kind,
-                            "timestamp_ms": timestamp_ms,
-                        },
-                    )
+            if previous is None:
+                return
+            new.sort(key=lambda row: row[1])
+            for _, timestamp_ms, kind in new:
+                hass.bus.async_fire(
+                    EVENT_XPLORA_MESSAGE,
+                    {
+                        "device_id": sensor.device_id,
+                        "direction": "incoming",
+                        "media_type": kind,
+                        "timestamp_ms": timestamp_ms,
+                    },
+                )
+        if (push is None and not echos) or in_quiet_time(
+            options.get(CONF_ANNOUNCE_QUIET_FROM), options.get(CONF_ANNOUNCE_QUIET_TO)
+        ):
+            return
+        history = {message["id"]: message for message in _chat_messages(state)}
+        for message_id, _, kind in new:
+            message = history.get(message_id)
+            if message is None:
+                continue
+            if push is not None:
+                await push.async_notify(sensor, kind, message)
+            if echos and kind == "text":
+                await _async_announce_xplora(
+                    hass,
+                    sensor,
+                    echos,
+                    message["text"],
+                    anonymized=bool(options.get(CONF_ANONYMIZE_NOTIFICATIONS)),
+                )
 
     @callback
     def queue_history(sensor: er.RegistryEntry | None, state: State | None) -> None:
@@ -329,9 +407,7 @@ def async_track_xplora_messages(hass: HomeAssistant, entry: ConfigEntry) -> None
         if isinstance(rows, (list, tuple)):
             entry.async_create_task(
                 hass,
-                process_history(
-                    sensor.id, sensor.device_id, _incoming_message_metadata(state, rows)
-                ),
+                process_history(sensor, state, _incoming_message_metadata(state, rows)),
                 "chatassistant_xplora_message_history",
             )
 
@@ -352,9 +428,11 @@ def async_track_xplora_messages(hass: HomeAssistant, entry: ConfigEntry) -> None
 
     @callback
     def state_changed(event: Event[EventStateChangedData]) -> None:
-        queue_history(
-            registry.async_get(event.data["entity_id"]), event.data["new_state"]
-        )
+        sensor = registry.async_get(event.data["entity_id"])
+        state = event.data["new_state"]
+        if sensor is not None and _message_sensor(hass, sensor, state=state):
+            async_dispatcher_send(hass, _SIGNAL_HISTORY, sensor)
+            queue_history(sensor, state)
 
     entry.async_on_unload(
         hass.bus.async_listen(EVENT_STATE_CHANGED, state_changed, history_changed)
@@ -393,9 +471,237 @@ def _can_access(
     return user.id in grants.get(entry.id, [])
 
 
-@websocket_api.websocket_command({vol.Required("type"): "chatassistant/xplora/threads"})
+class _XploraPush:
+    """Deliver incoming messages to permitted phones and handle their replies."""
+
+    def __init__(self, hass: HomeAssistant, options: dict[str, Any]) -> None:
+        self.hass = hass
+        self.options = options
+        self.targets: list[str] = options.get(CONF_XPLORA_NOTIFY_TARGETS) or []
+        self.replies: dict[str, tuple[str, str, float]] = {}
+
+    async def async_notify(
+        self, sensor: er.RegistryEntry, kind: str, incoming: dict[str, Any]
+    ) -> None:
+        targets = xplora_phone_registrations(self.hass, self.targets)
+        if not targets:
+            return
+        strings = await async_get_translations(
+            self.hass, self.hass.config.language, "common", [DOMAIN]
+        )
+        prefix = f"component.{DOMAIN}.common.xplora_"
+        generic = strings[f"{prefix}notify_generic"]
+        anonymized = self.options.get(CONF_ANONYMIZE_NOTIFICATIONS)
+        if anonymized:
+            message = generic
+        else:
+            preview = (
+                incoming["text"] if kind == "text"
+                else strings.get(f"{prefix}notify_{kind}")
+            )
+            if preview and len(preview) > _MAX_PUSH_TEXT:
+                preview = preview[:_MAX_PUSH_TEXT - 1] + "…"
+            message = strings[f"{prefix}notify_message"].format(
+                watch=async_xplora_thread_name(self.hass, sensor),
+                message=preview or generic,
+            )
+        path = await async_card_path(self.hass) or CARD_DASHBOARD_PATH
+        query = urlencode({"ca_tab": "xplora", "ca_xplora_watch": sensor.id})
+        link = f"{path}?{query}"
+        for webhook, registration in targets.items():
+            user_id = registration.data.get("user_id")
+            user = await self.hass.auth.async_get_user(user_id) if user_id else None
+            if (
+                user is None
+                or not user.is_active
+                or not _can_access(self.hass, user, sensor, POLICY_READ)
+                or self.hass.data.get(_OPEN_WATCHES_KEY, {}).get((user.id, sensor.id))
+            ):
+                continue
+            data: dict[str, Any] = {"url": link, "clickAction": link}
+            if (
+                kind == "image"
+                and not anonymized
+                and self.hass.data.get(_CHAT_ACTIONS_KEY, {}).get("get_media")
+            ):
+                digest = _image_digest(incoming["id"])
+                data["image"] = f"{_PUSH_IMAGE_PATH}/{sensor.id}/{digest}"
+            action = None
+            if _can_access(self.hass, user, sensor, POLICY_CONTROL):
+                action = f"CA_XPLORA_REPLY_{uuid4().hex}"
+                data["actions"] = [
+                    {
+                        "action": action,
+                        "title": strings[f"{prefix}notify_reply"],
+                        "behavior": "textInput",
+                    }
+                ]
+                if len(self.replies) >= _MAX_REPLIES:
+                    del self.replies[next(iter(self.replies))]
+                self.replies[action] = (user.id, sensor.id, monotonic() + _REPLY_TTL)
+            sent = await async_send_xplora_push(
+                self.hass, webhook, registration, message, data
+            )
+            if not sent and action:
+                self.replies.pop(action, None)
+
+    async def async_reply(self, event: Event) -> None:
+        action = event.data.get("action")
+        text = event.data.get("reply_text")
+        if not isinstance(action, str) or not isinstance(text, str):
+            return
+        text = text.strip()
+        reply = self.replies.get(action)
+        if not reply or not 0 < len(text) <= _MAX_TEXT_LENGTH:
+            return
+        user_id, sensor_id, expires = reply
+        if event.context.user_id != user_id or monotonic() >= expires:
+            return
+        del self.replies[action]
+        user = await self.hass.auth.async_get_user(user_id)
+        sensor = er.async_get(self.hass).async_get(sensor_id)
+        if (
+            user is None
+            or not user.is_active
+            or not _can_access(self.hass, user, sensor, POLICY_READ)
+            or not _can_access(self.hass, user, sensor, POLICY_CONTROL)
+            or _message_sensor(self.hass, sensor) is None
+        ):
+            return
+        try:
+            await _async_send_text(self.hass, sensor.entity_id, text, event.context)
+        except Exception:  # noqa: BLE001 - provider errors can include the reply
+            _LOGGER.warning("Could not send an Xplora reply from the Companion App")
+
+
+async def _async_announce_xplora(
+    hass: HomeAssistant,
+    sensor: er.RegistryEntry,
+    echos: list[str],
+    text: str,
+    *,
+    anonymized: bool,
+) -> None:
+    if anonymized:
+        strings = await async_get_translations(
+            hass, hass.config.language, "common", [DOMAIN]
+        )
+        message = strings[f"component.{DOMAIN}.common.xplora_notify_generic"]
+    else:
+        message = render_text(
+            "{watch}: {message}",
+            {"watch": async_xplora_thread_name(hass, sensor), "message": text},
+        )
+    await async_announce(hass, echos, message, private_message=True)
+
+
+def _image_digest(message_id: str) -> str:
+    return sha256(message_id.encode()).hexdigest()
+
+
+class _XploraPushImageView(HomeAssistantView):
+    """Serve notification images through the same watch grant as the chat."""
+
+    url = f"{_PUSH_IMAGE_PATH}/{{sensor_id}}/{{digest}}"
+    name = "api:chatassistant:xplora_notification_image"
+    requires_auth = True
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+
+    async def get(
+        self, request: web.Request, sensor_id: str, digest: str
+    ) -> web.Response:
+        """Fetch the current image on demand without publishing or storing it."""
+        registry = er.async_get(self.hass)
+        sensor = registry.async_get(sensor_id)
+        user = request["hass_user"]
+        if not _can_access(self.hass, user, sensor, POLICY_READ):
+            raise web.HTTPNotFound
+        state = _message_sensor(self.hass, sensor)
+        action = self.hass.data.get(_CHAT_ACTIONS_KEY, {}).get("get_media")
+        if state is None or action is None or not re.fullmatch(r"[a-f0-9]{64}", digest):
+            raise web.HTTPNotFound
+        message_id = next(
+            (
+                message["id"] for message in _chat_messages(state)
+                if message.get("kind") == "image"
+                and not message["outgoing"]
+                and _image_digest(message["id"]) == digest
+            ),
+            None,
+        )
+        if message_id is None:
+            raise web.HTTPNotFound
+
+        try:
+            result = await action(sensor.entity_id, user.id, message_id, "IMAGE")
+            content_type = result.get("mime_type")
+            content = result.get("content_base64")
+            if (
+                content_type not in _PUSH_IMAGE_TYPES
+                or not isinstance(content, str)
+                or not 0 < len(content) <= _MAX_MEDIA_BASE64
+            ):
+                raise ValueError("Invalid image")
+            image = await self.hass.async_add_executor_job(
+                b64decode, content, None, True
+            )
+        except Exception:  # noqa: BLE001 - prevent provider errors leaking content
+            raise web.HTTPNotFound from None
+        current = registry.async_get(sensor_id)
+        if current is None or not _can_access(self.hass, user, current, POLICY_READ):
+            raise web.HTTPNotFound
+        return web.Response(
+            body=image,
+            content_type=content_type,
+            headers={
+                "Cache-Control": "private, no-store",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "default-src 'none'; sandbox",
+            },
+        )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/xplora/watch_open",
+        vol.Required("entity_id"): cv.entity_id,
+    }
+)
 @callback
-def ws_threads(
+def ws_watch_open(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Track a visible conversation until its WebSocket subscription ends."""
+    sensor = er.async_get(hass).async_get(msg["entity_id"])
+    user = connection.user
+    if not _can_access(hass, user, sensor, POLICY_READ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    if _message_sensor(hass, sensor) is None:
+        connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
+        return
+
+    opened = hass.data.setdefault(_OPEN_WATCHES_KEY, {})
+    key = (user.id, sensor.id)
+    clients = opened.setdefault(key, set())
+    token = object()
+    clients.add(token)
+
+    @callback
+    def unsubscribe() -> None:
+        clients.discard(token)
+        if not clients:
+            opened.pop(key, None)
+
+    connection.subscriptions[msg["id"]] = unsubscribe
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command({vol.Required("type"): "chatassistant/xplora/threads"})
+@websocket_api.async_response
+async def ws_threads(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """List the watch conversations visible to the authenticated user."""
@@ -406,6 +712,8 @@ def ws_threads(
         and hass.services.has_service(_XPLORA, "read_message")
         and hass.services.has_service(_XPLORA, "send_message")
     ):
+        store = await async_user_store(hass, user.id)
+        read = store.data.get(_READ_KEY)
         registry = er.async_get(hass)
         for entry in async_xplora_message_entries(hass):
             if not _can_access(hass, user, entry, POLICY_READ):
@@ -415,9 +723,22 @@ def ws_threads(
                 continue
             thread = {
                 "entity_id": entry.entity_id,
+                "thread_id": entry.id,
                 "name": async_xplora_thread_name(hass, entry),
                 "status": status,
             }
+            if (state := _message_sensor(hass, entry)) is not None:
+                incoming = _incoming_chat_messages(state)
+                cursor = _read_cursor(read, entry.id)
+                thread["last_incoming_ms"] = max(incoming.values(), default=0)
+                thread["unread"] = sum(
+                    timestamp > cursor["timestamp_ms"]
+                    or (
+                        timestamp == cursor["timestamp_ms"]
+                        and message_id not in cursor["message_ids"]
+                    )
+                    for message_id, timestamp in incoming.items()
+                )
             if entry.device_id:
                 device = dr.async_get(hass).async_get(entry.device_id)
                 if device and device.model:
@@ -437,6 +758,105 @@ def ws_threads(
                 thread["chat_actions"] = True
             threads.append(thread)
     connection.send_result(msg["id"], {"threads": threads})
+
+
+def _incoming_chat_messages(state: State) -> dict[str, int]:
+    """Return IDs and timestamps for incoming messages the card can display."""
+    return {
+        message["id"]: message["timestamp_ms"]
+        for message in _chat_messages(state)
+        if not message["outgoing"] and message["timestamp_ms"]
+    }
+
+
+def _read_cursor(data: Any, sensor_id: str) -> _MessageCursor:
+    value = data.get(sensor_id) if isinstance(data, dict) else None
+    if isinstance(value, dict):
+        timestamp = value.get("timestamp_ms")
+        ids = value.get("message_ids")
+        if type(timestamp) is int and isinstance(ids, list):
+            return {
+                "timestamp_ms": timestamp,
+                "message_ids": [item for item in ids if isinstance(item, str)],
+            }
+    return {"timestamp_ms": 0, "message_ids": []}
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "chatassistant/xplora/subscribe_threads"}
+)
+@websocket_api.async_response
+async def ws_subscribe_threads(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Signal visible history and the authenticated user's read changes."""
+    user = connection.user
+    store = await async_user_store(hass, user.id)
+    subscription = msg["id"]
+
+    @callback
+    def history_changed(sensor: er.RegistryEntry) -> None:
+        if _can_access(hass, user, sensor, POLICY_READ):
+            connection.send_event(subscription, {"entity_id": sensor.entity_id})
+
+    @callback
+    def read_changed() -> None:
+        connection.send_event(subscription, {})
+
+    unsub_history = async_dispatcher_connect(hass, _SIGNAL_HISTORY, history_changed)
+    unsub_read = store.async_subscribe(_READ_KEY, read_changed)
+
+    @callback
+    def unsubscribe() -> None:
+        unsub_history()
+        unsub_read()
+
+    connection.subscriptions[subscription] = unsubscribe
+    connection.send_result(subscription)
+    connection.send_event(subscription, {"refresh": True})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/xplora/mark_read",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Required("timestamp_ms"): vol.All(int, vol.Range(min=1)),
+        vol.Required("message_ids"): vol.All(
+            [str], vol.Length(min=1, max=_MAX_MESSAGES)
+        ),
+    }
+)
+@websocket_api.async_response
+async def ws_mark_read(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Advance the user's cursor without overwriting reads from another client."""
+    sensor = er.async_get(hass).async_get(msg["entity_id"])
+    user = connection.user
+    if not _can_access(hass, user, sensor, POLICY_READ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    state = _message_sensor(hass, sensor)
+    if state is None:
+        connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
+        return
+    timestamp = msg["timestamp_ms"]
+    incoming = _incoming_chat_messages(state)
+    ids = {item for item in msg["message_ids"] if incoming.get(item) == timestamp}
+    if ids:
+        store = await async_user_store(hass, user.id)
+        async with hass.data.setdefault(_READ_LOCK_KEY, Lock()):
+            read = store.data.get(_READ_KEY)
+            cursor = _read_cursor(read, sensor.id)
+            if timestamp == cursor["timestamp_ms"]:
+                ids.update(cursor["message_ids"])
+            next_cursor = {"timestamp_ms": timestamp, "message_ids": sorted(ids)}
+            if timestamp >= cursor["timestamp_ms"] and next_cursor != cursor:
+                await store.async_set_item(
+                    _READ_KEY, {**(read if isinstance(read, dict) else {}),
+                                sensor.id: next_cursor}
+                )
+    connection.send_result(msg["id"])
 
 
 @websocket_api.websocket_command(
@@ -1015,17 +1435,24 @@ async def ws_send(
         return
 
     try:
-        await hass.services.async_call(
-            _XPLORA,
-            "send_message",
-            {"entity_id": [entity_id], "message": msg["text"]},
-            blocking=True,
-            context=connection.context(msg),
-        )
+        await _async_send_text(hass, entity_id, msg["text"], connection.context(msg))
     except HomeAssistantError:
         connection.send_error(msg["id"], "xplora_send_failed", "xplora_send_failed")
         return
     connection.send_result(msg["id"], {"submitted": True})
+
+
+async def _async_send_text(
+    hass: HomeAssistant, entity_id: str, text: str, context: Context
+) -> None:
+    """Use the same Xplora service for the card and Companion App replies."""
+    await hass.services.async_call(
+        _XPLORA,
+        "send_message",
+        {"entity_id": [entity_id], "message": text},
+        blocking=True,
+        context=context,
+    )
 
 
 @websocket_api.websocket_command(

@@ -105,7 +105,10 @@ export class XploraChatController {
   }
 
   async open(preferred = this.awaitingSensor || this.selected) {
-    if (this.loading) return;
+    if (this.loading) {
+      if (preferred) this.pendingWatch = preferred;
+      return;
+    }
     this.loading = true;
     this.discoveryError = false;
     this.onChange();
@@ -117,11 +120,14 @@ export class XploraChatController {
     } finally {
       this.loading = false;
     }
+    preferred = this.pendingWatch || preferred;
+    this.pendingWatch = '';
     if (this.discoveryError) {
       this.onChange();
       return;
     }
-    const requested = this.threads.find((thread) => thread.entity_id === preferred);
+    const requested = this.threads.find((thread) =>
+      thread.entity_id === preferred || (preferred && thread.thread_id === preferred));
     const single = this.autoOpenSingle && !preferred && this.threads.length === 1 &&
       this.threads[0].status === 'ready' ? this.threads[0] : null;
     const target = requested || single;
@@ -198,7 +204,45 @@ export class XploraChatController {
     if (this.room) this.room.draft = text;
   }
 
-  async refresh({ showCache = false } = {}) {
+  async markVisibleRead(visible) {
+    const room = this.room;
+    if (!visible || !room || room.markingRead || room.readMessages === room.messages) return;
+    const messages = room.messages;
+    const incoming = messages.filter((message) => !message.outgoing && message.timestamp_ms > 0);
+    const timestamp = Math.max(0, ...incoming.map((message) => message.timestamp_ms));
+    const ids = incoming.filter((message) => message.timestamp_ms === timestamp)
+      .map((message) => message.id).sort();
+    const cursor = JSON.stringify([timestamp, ids]);
+    if (!timestamp || room.readCursor === cursor) {
+      room.readMessages = messages;
+      return;
+    }
+    room.markingRead = true;
+    try {
+      await this.command('mark_read', {
+        entity_id: this.selected, timestamp_ms: timestamp, message_ids: ids,
+      });
+      room.readCursor = cursor;
+      room.readMessages = messages;
+    } catch {
+      return;
+    } finally {
+      room.markingRead = false;
+    }
+    if (room.messages !== messages) this.onChange();
+  }
+
+  refreshCached(entityId) {
+    const room = this.room;
+    if (!room || this.selected !== entityId) return;
+    if (room.refreshing || room.sending) {
+      room.cacheDirty = true;
+      return;
+    }
+    void this.refresh({ cacheOnly: true });
+  }
+
+  async refresh({ showCache = false, cacheOnly = false } = {}) {
     const entityId = this.selected;
     const room = this.room;
     if (!room || room.refreshing || room.sending) return;
@@ -206,18 +250,25 @@ export class XploraChatController {
     room.refreshError = false;
     this.onChange();
     try {
-      if (showCache || room.readOnly) {
+      if (cacheOnly || showCache || room.readOnly) {
         const cached = await this.command('messages', { entity_id: entityId });
         room.messages = cached.messages;
         this.onChange();
       }
-      if (!room.readOnly) await this.fetchFresh(entityId, room);
+      if (!cacheOnly && !room.readOnly) await this.fetchFresh(entityId, room);
     } catch {
       room.refreshError = true;
     } finally {
       room.refreshing = false;
       this.onChange();
+      this.refreshDirtyCache(entityId, room);
     }
+  }
+
+  refreshDirtyCache(entityId, room) {
+    if (!room.cacheDirty) return;
+    room.cacheDirty = false;
+    this.refreshCached(entityId);
   }
 
   async fetchFresh(entityId, room) {
@@ -285,6 +336,7 @@ export class XploraChatController {
     } finally {
       room.sending = false;
       this.onChange();
+      this.refreshDirtyCache(entityId, room);
     }
   }
 
@@ -313,6 +365,7 @@ export class XploraChatController {
     } finally {
       room.sending = false;
       this.onChange();
+      this.refreshDirtyCache(entityId, room);
     }
   }
 }
@@ -944,15 +997,26 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
 
     connectedCallback() {
       clearTimeout(this.detachTimer);
+      this.chatVisibility = new IntersectionObserver(([entry]) => {
+        this.chatInView = entry.isIntersecting;
+        this.syncVisibleRead();
+      });
+      this.chatVisibility.observe(this.history);
+      this.onChatVisibility ||= () => this.syncVisibleRead();
+      document.addEventListener('visibilitychange', this.onChatVisibility);
       this.scheduleActivationCheck();
       this.watchSummaryTimer = setInterval(() => this.updateWatchSummary(), 15_000);
     }
 
     disconnectedCallback() {
+      this.chatVisibility.disconnect();
+      document.removeEventListener('visibilitychange', this.onChatVisibility);
       clearTimeout(this.activationTimer);
       this.activationTimer = null;
       clearInterval(this.watchSummaryTimer);
       this.detachTimer = setTimeout(() => {
+        this.chatInView = false;
+        this.setVisibleWatch('');
         this.stopRecording(true);
         this.clearAttachment();
         this.mediaObserver.disconnect();
@@ -981,7 +1045,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
     /** Mount with the parent card's localized labels and authenticated connection. */
     configure({
       callWS, texts, locale, preferredEntityId, onAdd, phraseStore, formatEntity,
-      getHass, getCallLines, dialWatch, autoOpenSingle = false,
+      getHass, getCallLines, dialWatch, subscribeVisibleWatch, autoOpenSingle = false,
     }) {
       this.texts = texts;
       this.onAdd = onAdd;
@@ -990,6 +1054,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.getHass = getHass;
       this.getCallLines = getCallLines;
       this.dialWatch = dialWatch;
+      this.subscribeVisibleWatch = subscribeVisibleWatch;
       if (!this.times || locale !== this.locale) {
         this.locale = locale;
         this.times = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' });
@@ -1252,20 +1317,64 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       }
     }
 
+    updateUnread(unread) {
+      this.unread = unread;
+      this.updateWatchOptions();
+    }
+
+    updateWatchOptions() {
+      if (!this.controller) return;
+      const { threads, suggested } = this.controller;
+      const label = (thread) => {
+        const name = thread.model && thread.model !== thread.name ? `${thread.name} · ${thread.model}` : thread.name;
+        const count = this.unread?.get(thread.entity_id) || 0;
+        return count ? `${name} (${count})` : name;
+      };
+      if (this.renderedThreads !== threads) {
+        this.watch.replaceChildren(...threads.map((thread) => new Option(label(thread), thread.entity_id)));
+        this.renderedThreads = threads;
+      } else {
+        threads.forEach((thread, index) => {
+          const option = this.watch.options[index];
+          const text = label(thread);
+          if (option.text !== text) option.text = text;
+        });
+      }
+      this.watch.value = suggested;
+    }
+
+    syncVisibleRead() {
+      const visible = this.isConnected && this.chatInView && !document.hidden &&
+        this.activeTab === 'chat' && this.controller?.selected === this.controller?.suggested;
+      void this.controller?.markVisibleRead(visible);
+      this.setVisibleWatch(visible ? this.controller?.selected : '');
+    }
+
+    setVisibleWatch(entityId) {
+      const current = this.visibleWatch;
+      if (current?.entityId === entityId) return;
+      this.visibleWatch = null;
+      if (current?.unsubscribe) {
+        void Promise.resolve().then(current.unsubscribe).catch(() => {});
+      }
+      if (!entityId || !this.subscribeVisibleWatch) return;
+      const subscription = { entityId };
+      this.visibleWatch = subscription;
+      void this.subscribeVisibleWatch(entityId).then((unsubscribe) => {
+        if (this.visibleWatch === subscription) subscription.unsubscribe = unsubscribe;
+        else return unsubscribe();
+      }).catch(() => {
+        if (this.visibleWatch === subscription) this.visibleWatch = null;
+      });
+    }
+
     render() {
       const {
         threads, selected, suggested, suggestion, room, loading, discoveryError,
         activating, awaitingSensor, activationError,
       } = this.controller;
       const t = this.texts;
-      if (this.renderedThreads !== threads) {
-        this.watch.replaceChildren(...threads.map((thread) => new Option(
-          thread.model && thread.model !== thread.name ? `${thread.name} · ${thread.model}` : thread.name,
-          thread.entity_id,
-        )));
-        this.renderedThreads = threads;
-      }
-      this.watch.value = suggested;
+      this.updateWatchOptions();
       this.updateWatchSummary();
       this.watch.disabled = loading || !!activating || !threads.length;
       this.addButton.hidden = !suggestion || suggested === selected;
@@ -1339,7 +1448,10 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
 
       const messages = room?.messages || [];
       const pending = room?.pending || [];
-      if (this.renderedMessages === messages && this.renderedPending === pending) return;
+      if (this.renderedMessages === messages && this.renderedPending === pending) {
+        this.syncVisibleRead();
+        return;
+      }
       const newRoom = this.renderedRoom !== room;
       this.mediaObserver.disconnect();
       const previous = newRoom ? null : this.renderedMedia;
@@ -1359,6 +1471,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       for (const button of this.history.querySelectorAll('.load-media[data-auto]')) {
         this.mediaObserver.observe(button);
       }
+      this.syncVisibleRead();
     }
 
     scrollToLatest() {

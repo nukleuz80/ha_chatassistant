@@ -16,26 +16,252 @@ from pytest_homeassistant_custom_component.common import (
     async_capture_events,
 )
 
+from custom_components.chatassistant.announce import CONF_XPLORA_ANNOUNCE, in_quiet_time
+from custom_components.chatassistant.const import (
+    CONF_ANNOUNCE_ECHOS,
+    CONF_ANNOUNCE_QUIET_FROM,
+    CONF_ANNOUNCE_QUIET_TO,
+)
+from custom_components.chatassistant.notify_channels import (
+    CONF_XPLORA_NOTIFY,
+    CONF_XPLORA_NOTIFY_TARGETS,
+)
+from custom_components.chatassistant.push import ACTION_EVENT
 from custom_components.chatassistant.websocket_xplora import EVENT_XPLORA_MESSAGE
 from homeassistant.auth.const import GROUP_ID_USER
 from homeassistant.const import STATE_UNAVAILABLE
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.core import Context, HomeAssistant, ServiceCall
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
 
 
-async def test_xplora_message_events(hass: HomeAssistant) -> None:
-    """Emit only new watch messages and keep their cursor across unload and setup."""
+async def test_xplora_notification_options(hass: HomeAssistant) -> None:
+    """Keep both options off by default and persist explicit changes."""
+    assistant = MockConfigEntry(domain="chatassistant", data={})
+    assistant.add_to_hass(hass)
+    phone = "mobile_app_example_phone"
+    MockConfigEntry(
+        domain="mobile_app", data={"device_name": "Example Phone"}
+    ).add_to_hass(hass)
+    hass.services.async_register("notify", phone, AsyncMock())
+
+    flow = await hass.config_entries.options.async_init(assistant.entry_id)
+    form = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "push"}
+    )
+    assert form["data_schema"]({})[CONF_XPLORA_NOTIFY] is False
+    result = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {CONF_XPLORA_NOTIFY: True, CONF_XPLORA_NOTIFY_TARGETS: [phone]}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert assistant.options[CONF_XPLORA_NOTIFY] is True
+    assert assistant.options[CONF_XPLORA_NOTIFY_TARGETS] == [phone]
+
+    flow = await hass.config_entries.options.async_init(assistant.entry_id)
+    form = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "announce"}
+    )
+    assert form["data_schema"]({})[CONF_XPLORA_ANNOUNCE] is False
+    result = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {CONF_XPLORA_ANNOUNCE: True}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert assistant.options[CONF_XPLORA_ANNOUNCE] is True
+
+
+@pytest.mark.parametrize(("enabled", "hour"), [(False, 14), (True, 23), (True, 14)])
+async def test_xplora_push_and_reply(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    hass_client: Any,
+    hass_client_no_auth: Any,
+    hass_read_only_access_token: str,
+    monkeypatch: pytest.MonkeyPatch,
+    enabled: bool,
+    hour: int,
+) -> None:
+    """Notify allowed users outside quiet time and route a reply to its watch."""
     assert await async_setup_component(hass, "http", {})
+    hass.config.language = "de"
+    owner = hass_admin_user
+    unassigned = await hass.auth.async_create_user(
+        "Unassigned", group_ids=[GROUP_ID_USER]
+    )
+    services = ["mobile_app_owner_phone", "mobile_app_other_phone"]
+    registrations = {
+        "owner-webhook": MockConfigEntry(
+            domain="mobile_app",
+            data={"device_name": "Owner Phone", "user_id": owner.id},
+        ),
+        "other-webhook": MockConfigEntry(
+            domain="mobile_app",
+            data={"device_name": "Other Phone", "user_id": unassigned.id},
+        ),
+    }
+    notify = AsyncMock()
+    hass.data["mobile_app"] = {
+        "config_entries": registrations,
+        "notify": SimpleNamespace(
+            registered_targets=dict(zip(services, registrations, strict=True)),
+            async_send_message=notify,
+        ),
+    }
+    now = datetime(2026, 1, 1, hour, tzinfo=ZoneInfo("Europe/Berlin"))
+    monkeypatch.setattr(
+        "custom_components.chatassistant.websocket_xplora.in_quiet_time",
+        lambda start, end: in_quiet_time(start, end, now),
+    )
     assistant = MockConfigEntry(
-        domain="chatassistant", data={}, unique_id="chatassistant"
+        domain="chatassistant",
+        data={},
+        options={
+            CONF_XPLORA_NOTIFY: enabled,
+            CONF_XPLORA_NOTIFY_TARGETS: services,
+            CONF_ANNOUNCE_QUIET_FROM: "22:00",
+            CONF_ANNOUNCE_QUIET_TO: "07:00",
+        },
+    )
+    assistant.add_to_hass(hass)
+    xplora = MockConfigEntry(domain="xplora_watch", data={})
+    xplora.add_to_hass(hass)
+    watches = {}
+    for watch in ("first", "second"):
+        device = dr.async_get(hass).async_get_or_create(
+            config_entry_id=xplora.entry_id,
+            identifiers={("xplora_watch", watch)},
+            name=watch.title(),
+        )
+        watches[watch] = er.async_get(hass).async_get_or_create(
+            "sensor", "xplora_watch", f"{watch}_watch_message_account",
+            config_entry=xplora, device_id=device.id, original_name="Message",
+        )
+    sent = AsyncMock()
+    hass.services.async_register("xplora_watch", "send_message", sent)
+
+    def set_history(watch: str, sequence: int, kind: str = "TEXT", *, outgoing=False):
+        hass.states.async_set(
+            watches[watch].entity_id,
+            str(sequence),
+            {
+                "entry_id": xplora.entry_id,
+                "wuid": watch,
+                "account_user_id": "account",
+                "list": [{
+                    "msgId": f"{watch}-{sequence}",
+                    "type": kind,
+                    "create": 1_780_000_000 + sequence,
+                    "sender": {"id": "account" if outgoing else watch},
+                    "data": {"text": "Test message", "url": "https://example.test/a"},
+                }],
+            },
+        )
+
+    for watch in watches:
+        set_history(watch, 0)
+    assert await hass.config_entries.async_setup(assistant.entry_id)
+    await hass.async_block_till_done()
+    notify.assert_not_called()
+    set_history("first", 1, outgoing=True)
+    await hass.async_block_till_done()
+    notify.assert_not_called()
+
+    ws = await hass_ws_client()
+    await ws.send_json({
+        "id": 1, "type": "chatassistant/xplora/watch_open",
+        "entity_id": watches["first"].entity_id,
+    })
+    assert (await ws.receive_json())["success"]
+    set_history("first", 2)
+    await hass.async_block_till_done()
+    notify.assert_not_called()
+    set_history("second", 1, "IMAGE")
+    await hass.async_block_till_done()
+    if not enabled or hour == 23:
+        notify.assert_not_called()
+        return
+    assert notify.await_count == 1
+    args, kwargs = notify.await_args
+    assert args == ("Second: 📷 Bild",)
+    data = kwargs["data"]
+    assert kwargs["target"] == ["owner-webhook"]
+    assert data["clickAction"] == data["url"]
+    assert data["url"].endswith(
+        f"?ca_tab=xplora&ca_xplora_watch={watches['second'].id}"
+    )
+    assert "image" not in data
+    action = data["actions"][0]
+    assert action["title"] == "Antworten"
+    assert action["behavior"] == "textInput"
+    response = {"action": action["action"], "reply_text": "  A test reply  "}
+    hass.bus.async_fire(ACTION_EVENT, response, context=Context(user_id=unassigned.id))
+    await hass.async_block_till_done()
+    sent.assert_not_called()
+    for _ in range(2):
+        hass.bus.async_fire(ACTION_EVENT, response, context=Context(user_id=owner.id))
+    await hass.async_block_till_done()
+    assert sent.await_count == 1
+    assert sent.await_args.args[0].data == {
+        "entity_id": [watches["second"].entity_id], "message": "A test reply",
+    }
+    await ws.send_json({"id": 2, "type": "unsubscribe_events", "subscription": 1})
+    assert (await ws.receive_json())["success"]
+    set_history("first", 3)
+    await hass.async_block_till_done()
+    assert notify.await_count == 2
+    assert notify.await_args.args == ("First: Test message",)
+
+    media = AsyncMock(return_value={"mime_type": "image/png", "content_base64": "AAEC"})
+    hass.data["xplora_watch_chat_actions"] = {"get_media": media}
+    set_history("second", 2, "IMAGE")
+    await hass.async_block_till_done()
+    image = notify.await_args.kwargs["data"]["image"]
+    assert image.startswith("/api/chatassistant/xplora/notification_image/")
+    public = await hass_client_no_auth()
+    assert (await public.get(image)).status == 401
+    unpermitted = await hass_client(hass_read_only_access_token)
+    assert (await unpermitted.get(image)).status == 404
+    media.assert_not_called()
+    permitted = await hass_client()
+    response = await permitted.get(image)
+    assert response.status == 200
+    assert response.headers["Cache-Control"] == "private, no-store"
+    assert await response.read() == b"\x00\x01\x02"
+    media.assert_awaited_once_with(
+        watches["second"].entity_id, owner.id, "second-2", "IMAGE"
+    )
+
+
+@pytest.mark.parametrize("announce", [False, True])
+async def test_xplora_message_events(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, announce: bool
+) -> None:
+    """Persist the cursor, emit content-free events and announce only opted-in text."""
+    assert await async_setup_component(hass, "http", {})
+    now = datetime(2026, 1, 1, 14, tzinfo=ZoneInfo("Europe/Berlin"))
+    monkeypatch.setattr(
+        "custom_components.chatassistant.websocket_xplora.in_quiet_time",
+        lambda start, end: in_quiet_time(start, end, now),
+    )
+    assistant = MockConfigEntry(
+        domain="chatassistant",
+        data={},
+        options={
+            CONF_XPLORA_ANNOUNCE: announce,
+            CONF_ANNOUNCE_ECHOS: ["media_player.test_echo"],
+            CONF_ANNOUNCE_QUIET_FROM: "22:00",
+            CONF_ANNOUNCE_QUIET_TO: "07:00",
+        },
+        unique_id="chatassistant",
     )
     assistant.add_to_hass(hass)
     xplora = MockConfigEntry(domain="xplora_watch", data={})
     xplora.add_to_hass(hass)
     device = dr.async_get(hass).async_get_or_create(
-        config_entry_id=xplora.entry_id, identifiers={("xplora_watch", "test-watch")}
+        config_entry_id=xplora.entry_id, identifiers={("xplora_watch", "test-watch")},
+        name="Test Watch",
     )
     sensor = er.async_get(hass).async_get_or_create(
         "sensor",
@@ -46,7 +272,9 @@ async def test_xplora_message_events(hass: HomeAssistant) -> None:
         original_name="Message",
     )
     refresh = AsyncMock()
+    echo = AsyncMock()
     hass.services.async_register("xplora_watch", "read_message", refresh)
+    hass.services.async_register("notify", "alexa_media_test_echo", echo)
     events = async_capture_events(hass, EVENT_XPLORA_MESSAGE)
     attributes = {
         "entry_id": xplora.entry_id,
@@ -124,6 +352,21 @@ async def test_xplora_message_events(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     assert [event.data for event in events] == expected
     refresh.assert_not_called()
+    assert echo.await_count == int(announce)
+    if announce:
+        assert echo.await_args.args[0].data == {
+            "message": "Test Watch: Private fixture message",
+            "data": {"type": "announce"},
+        }
+
+    now = now.replace(hour=23)
+    late_text = row("late-text", "TEXT", 1_780_000_003)
+    set_history(newest, tied, late_text, text, attachment)
+    await hass.async_block_till_done()
+    assert [event.data for event in events] == [
+        *expected, payload("text", 1_780_000_003_000)
+    ]
+    assert echo.await_count == int(announce)
 
 
 async def test_xplora_chat(hass: HomeAssistant, hass_ws_client: Any) -> None:
@@ -198,8 +441,11 @@ async def test_xplora_chat(hass: HomeAssistant, hass_ws_client: Any) -> None:
         "threads": [
             {
                 "entity_id": sensor.entity_id,
+                "thread_id": sensor.id,
                 "name": "Test watch messages",
                 "status": "ready",
+                "last_incoming_ms": 0,
+                "unread": 0,
             }
         ]
     }
@@ -208,7 +454,15 @@ async def test_xplora_chat(hass: HomeAssistant, hass_ws_client: Any) -> None:
     }
     assert not calls
 
+    other_browser = await hass_ws_client()
+    await other_browser.send_json(
+        {"id": 1, "type": "chatassistant/xplora/subscribe_threads"}
+    )
+    assert (await other_browser.receive_json())["success"]
+    assert (await other_browser.receive_json())["event"] == {"refresh": True}
     result = await command("messages", entity_id=sensor.entity_id, refresh=True)
+    update = await other_browser.receive_json()
+    assert update["event"] == {"entity_id": sensor.entity_id}
     assert result["result"]["messages"] == [
         {
             "id": "attachment",
@@ -233,6 +487,19 @@ async def test_xplora_chat(hass: HomeAssistant, hass_ws_client: Any) -> None:
     assert [call.service for call in calls] == ["read_message"]
     assert calls[0].data == {"entity_id": [sensor.entity_id]}
     assert calls[0].context.user_id is not None
+
+    thread = (await command("threads"))["result"]["threads"][0]
+    assert (thread["unread"], thread["last_incoming_ms"]) == (2, 1_780_000_000_000)
+    assert (await command(
+        "mark_read",
+        entity_id=sensor.entity_id,
+        timestamp_ms=thread["last_incoming_ms"],
+        message_ids=["received"],
+    ))["success"]
+    # A second browser logged in as the same user sees the saved cursor.
+    assert (await other_browser.receive_json())["event"] == {}
+    await other_browser.send_json({"id": 2, "type": "chatassistant/xplora/threads"})
+    assert (await other_browser.receive_json())["result"]["threads"][0]["unread"] == 0
 
     invalid = await command("send", entity_id=battery.entity_id, text="Wrong target")
     assert invalid["error"]["code"] == "not_found"

@@ -12,6 +12,7 @@ _LOGGER = logging.getLogger(__name__)
 
 ALEXA_NOTIFY_DOMAIN = "notify"
 ALEXA_GENERIC_SERVICE = "alexa_media"
+CONF_XPLORA_ANNOUNCE = "xplora_announce"
 _MAX_TEXT = 300
 
 
@@ -51,7 +52,13 @@ def in_quiet_time(start: Any, end: Any, now: datetime | None = None) -> bool:
     return current >= begin or current < finish
 
 
-async def async_announce(hass: HomeAssistant, entities: list[str], message: str) -> int:
+async def async_announce(
+    hass: HomeAssistant,
+    entities: list[str],
+    message: str,
+    *,
+    private_message: bool = False,
+) -> int:
     """Speak the message on the given Echo media players; returns how many got it."""
     if not entities or not message:
         return 0
@@ -67,10 +74,15 @@ async def async_announce(hass: HomeAssistant, entities: list[str], message: str)
                     ALEXA_NOTIFY_DOMAIN,
                     service,
                     {"message": message, "data": {"type": "announce"}},
+                    blocking=private_message,
                 )
                 done += 1
             except Exception as err:  # noqa: BLE001 - a dead Echo must not break the call
-                _LOGGER.warning("Echo announcement on %s failed: %s", entity_id, err)
+                _LOGGER.warning(
+                    "Echo announcement on %s failed: %s",
+                    entity_id,
+                    type(err).__name__ if private_message else err,
+                )
         else:
             generic.append(entity_id)
     if generic and hass.services.has_service(ALEXA_NOTIFY_DOMAIN, ALEXA_GENERIC_SERVICE):
@@ -79,10 +91,15 @@ async def async_announce(hass: HomeAssistant, entities: list[str], message: str)
                 ALEXA_NOTIFY_DOMAIN,
                 ALEXA_GENERIC_SERVICE,
                 {"message": message, "target": generic, "data": {"type": "announce"}},
+                blocking=private_message,
             )
             done += len(generic)
         except Exception as err:  # noqa: BLE001
-            _LOGGER.warning("Echo announcement on %s failed: %s", generic, err)
+            _LOGGER.warning(
+                "Echo announcement on %s failed: %s",
+                generic,
+                type(err).__name__ if private_message else err,
+            )
     elif generic:
         _LOGGER.warning("Alexa Media Player not available for %s", generic)
     return done
