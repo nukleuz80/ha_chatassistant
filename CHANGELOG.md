@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.77.0-beta.1] - 2026-12-15
+
+### 🐛 Fixed
+- Same content as 2.76.0-beta.10, only renumbered: GitHub and the Marketplace sort "beta.10" below "beta.9", so beta users were offered beta.9 instead of beta.10, or had it reinstalled.
+
+---
+
 ## [2.76.0-beta.10] - 2026-12-15
 
 ### ✨ New

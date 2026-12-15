@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.77.0-beta.1] - 2026-12-15
+
+### 🐛 Behoben
+- Gleicher Inhalt wie 2.76.0-beta.10, nur neu nummeriert: GitHub und der Marketplace sortieren „beta.10“ hinter „beta.9“. Wer Beta-Versionen nutzt, bekam deshalb beta.9 statt beta.10 angeboten oder sogar zurückinstalliert.
+
+---
+
 ## [2.76.0-beta.10] - 2026-12-15
 
 ### ✨ Neu
