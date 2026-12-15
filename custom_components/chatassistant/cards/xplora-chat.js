@@ -7,6 +7,7 @@ const MAX_MEDIA_BYTES = 1_500_000;
 const CLOCK_TOLERANCE_MS = 15_000;
 const ACTIVATION_CHECK_MS = 3000;
 const ACTIVATION_WINDOW_MS = 60_000;
+const BATTERY_STALE_MS = 2 * 60 * 60 * 1000;
 const METRICS = {
   battery: ['battery', 'mdi:battery', 'amber'],
   charging: ['charging', 'mdi:lightning-bolt-outline', 'amber'],
@@ -345,6 +346,8 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           .watch-online ha-icon { --mdc-icon-size: 13px; }
           .watch-summary [data-reachable] { color: var(--success-color, #369968); }
           .watch-battery, .watch-updated { white-space: nowrap; font-variant-numeric: tabular-nums; }
+          .watch-battery { color: var(--primary-text-color); }
+          .watch-battery[data-stale] { color: var(--secondary-text-color); }
           button, textarea, select {
             box-sizing: border-box;
             min-block-size: 44px;
@@ -450,6 +453,8 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           .stats-grid [data-tone=teal] { --metric-color: var(--success-color, #2c8a77); }
           .stats-grid [data-tone=amber] { --metric-color: var(--warning-color, #b67716); }
           .stats-grid [data-tone=low] { --metric-color: var(--error-color, #c44); }
+          .stats-grid [data-tone=muted] { --metric-color: var(--secondary-text-color); }
+          .stats-grid [data-tone=muted] strong { color: var(--metric-color); }
           .stats-grid ha-icon {
             --mdc-icon-size: 20px; color: var(--metric-color); border-radius: .625rem;
             padding: .35rem; background: color-mix(in srgb, var(--metric-color) 16%, transparent);
@@ -979,7 +984,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         this.locale = locale;
         this.times = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' });
         this.numbers = new Intl.NumberFormat(locale);
-        this.relativeTime = new Intl.RelativeTimeFormat(locale, { style: 'short', numeric: 'auto' });
+        this.relativeTime = new Intl.RelativeTimeFormat(locale, { style: 'short', numeric: 'always' });
         this.renderedMessages = null;
       }
       this.shadowRoot.querySelector('.watch-label').textContent = texts.watch;
@@ -1350,43 +1355,61 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       if (this.activeTab === 'chat') this.history.scrollTop = this.history.scrollHeight;
     }
 
+    formatRelativeTime(timestamp) {
+      const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60_000));
+      if (minutes >= 1440) return this.relativeTime.format(-Math.floor(minutes / 1440), 'day');
+      if (minutes >= 60) return this.relativeTime.format(-Math.floor(minutes / 60), 'hour');
+      return this.relativeTime.format(-minutes, 'minute');
+    }
+
+    staleBatteryAge(batteryTime, lastTracking) {
+      const measured = Date.parse(batteryTime);
+      const timestamp = Number.isFinite(measured) ? measured : lastTracking;
+      return Date.now() - timestamp > BATTERY_STALE_MS ? this.formatRelativeTime(timestamp) : '';
+    }
+
     updateWatchSummary(hass = this.getHass?.()) {
       if (!this.controller || !this.texts) return;
       const { status_entities: entities } = this.controller.suggestion || {};
       const states = hass?.states;
-      const raw = states?.[entities?.battery]?.state;
+      const lastTracking = Date.parse(states?.[entities?.tracker]?.attributes?.['last tracking']);
+      const batteryState = states?.[entities?.battery];
+      const raw = batteryState?.state;
       const battery = raw?.trim() ? Number(raw) : NaN;
       this.watchBattery.hidden = !Number.isFinite(battery) || battery < 0 || battery > 100;
       if (!this.watchBattery.hidden) {
         const step = Math.floor(battery / 10) * 10;
         const icon = step === 100 ? 'mdi:battery' : step ? `mdi:battery-${step}` : 'mdi:battery-outline';
+        const age = this.staleBatteryAge(batteryState.attributes?.battery_time, lastTracking);
+        this.watchBattery.toggleAttribute('data-stale', Boolean(age));
         this.watchBattery.querySelector('ha-icon').setAttribute('icon', icon);
-        this.watchBattery.querySelector('span').textContent = `${this.numbers.format(battery)} %`;
+        this.watchBattery.querySelector('span').textContent =
+          [`${this.numbers.format(battery)} %`, age].filter(Boolean).join(' · ');
         this.watchBattery.title = this.texts.battery;
       }
-      const online = states?.[entities?.state]?.state;
-      this.watchOnline.hidden = online !== 'on' && online !== 'off';
+      const update = states?.[entities?.last_update];
+      const state = states?.[entities?.state]?.state;
+      const noResponse = update?.state === 'no_response';
+      const reachable = state === 'on' && !noResponse;
+      this.watchOnline.hidden = !noResponse && state !== 'on' && state !== 'off';
       if (!this.watchOnline.hidden) {
-        this.watchOnline.toggleAttribute('data-reachable', online === 'on');
-        this.watchOnline.querySelector('ha-icon').setAttribute('icon', online === 'on'
+        this.watchOnline.toggleAttribute('data-reachable', reachable);
+        this.watchOnline.querySelector('ha-icon').setAttribute('icon', reachable
           ? 'mdi:circle' : 'mdi:checkbox-blank-circle-outline');
-        const status = online === 'on' ? this.texts.online : this.texts.offline;
+        const status = reachable ? this.texts.online : this.texts.offline;
         this.watchOnline.setAttribute('aria-label', status);
         this.watchOnline.title = status;
       }
-      const update = states?.[entities?.last_update];
+      let updated = lastTracking;
       const reported = update?.attributes?.last_update_time;
-      // Older Xplora versions publish a timezone-less timestamp. HA's state update is UTC.
-      const date = new Date(reported && /(?:Z|[+-]\d{2}:\d{2})$/i.test(reported)
-        ? reported : reported && update?.last_updated);
-      this.watchUpdated.hidden = !reported || Number.isNaN(date.getTime()) || update.state === 'unavailable';
+      if (!Number.isFinite(updated) && reported && update.state !== 'unavailable') {
+        // Older Xplora versions publish a timezone-less timestamp. HA's state update is UTC.
+        updated = Date.parse(/(?:Z|[+-]\d{2}:\d{2})$/i.test(reported) ? reported : update.last_updated);
+      }
+      this.watchUpdated.hidden = !Number.isFinite(updated);
       if (!this.watchUpdated.hidden) {
-        const minutes = Math.max(0, Math.floor((Date.now() - date.getTime()) / 60_000));
-        const elapsed = minutes >= 1440 ? this.relativeTime.format(-Math.floor(minutes / 1440), 'day')
-          : minutes >= 60 ? this.relativeTime.format(-Math.floor(minutes / 60), 'hour')
-          : this.relativeTime.format(-minutes, 'minute');
-        this.watchUpdated.querySelector('span').textContent = elapsed;
-        this.watchUpdated.title = `${this.texts.lastUpdate} · ${this.times.format(date)}`;
+        this.watchUpdated.querySelector('span').textContent = this.formatRelativeTime(updated);
+        this.watchUpdated.title = `${this.texts.lastUpdate} · ${this.times.format(updated)}`;
       }
     }
 
@@ -1894,14 +1917,18 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       }
       this.statsStatus.textContent = loading ? t.loading : error ? t.statsFailed : entities.length ? '' : t.noEntities;
       const featured = Object.keys(METRICS).flatMap((key) => entities.filter((entity) => entity.metric === key));
-      chart.querySelector('.highlights').replaceChildren(...featured.map((entity) => this.statCard(entity)));
+      const noResponse = entities.some(({ metric, state }) => metric === 'last_update' && state === 'no_response');
+      const lastTracking = Date.parse(data?.last_tracking);
+      chart.querySelector('.highlights').replaceChildren(
+        ...featured.map((entity) => this.statCard(entity, noResponse, lastTracking)),
+      );
       const others = entities.filter((entity) => !entity.metric)
         .sort((a, b) => a.name.localeCompare(b.name, this.locale));
       chart.querySelector('.other-heading').hidden = !others.length || !featured.length;
       chart.querySelector('.other-entities').replaceChildren(...others.map((entity) => this.statCard(entity)));
     }
 
-    statCard(entity) {
+    statCard(entity, noResponse, lastTracking) {
       const t = this.texts;
       const { entity_id: id, name, state, unit, metric } = entity;
       const feature = METRICS[metric];
@@ -1921,27 +1948,38 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       const missing = ['unknown', 'unavailable'].includes(state);
       const number = state.trim() ? Number(state) : NaN;
       const formatted = Number.isFinite(number) ? this.numbers.format(number) : state;
-      if (missing) value.textContent = t[state];
+      if (metric === 'state' && (!missing || noResponse)) {
+        const reachable = state === 'on' && !noResponse;
+        value.textContent = reachable ? t.online : t.offline;
+        if (!reachable) button.dataset.tone = 'muted';
+      } else if (missing) value.textContent = t[state];
       else if (metric === 'charging') value.textContent = state === 'on' ? t.chargingOn : t.chargingOff;
-      else if (metric === 'state') value.textContent = state === 'on' ? t.online : t.offline;
       else if (metric === 'safezone') value.textContent = state === 'on' ? t.safezoneIn : t.safezoneOut;
       else if (metric === 'last_update') value.textContent = t.updateStates[state] || state;
       else if (metric === 'step_day') value.textContent = formatted;
       else value.textContent = this.formatEntity?.(id, state) || [formatted, unit].filter(Boolean).join(' ');
       button.append(icon, label, value);
       if (metric === 'battery' && Number.isFinite(number) && number >= 0 && number <= 100) {
-        const meter = document.createElement('meter');
-        meter.max = 100;
-        meter.value = number;
-        meter.setAttribute('aria-label', t.battery);
-        if (number <= 20) button.dataset.tone = 'low';
-        button.append(meter);
+        const age = this.staleBatteryAge(entity.battery_time, lastTracking);
+        if (age) {
+          value.textContent = `${this.numbers.format(number)} % · ${age}`;
+          button.dataset.tone = 'muted';
+        } else {
+          const meter = document.createElement('meter');
+          meter.max = 100;
+          meter.value = number;
+          meter.setAttribute('aria-label', t.battery);
+          if (number <= 20) button.dataset.tone = 'low';
+          button.append(meter);
+        }
       }
-      if (metric === 'last_update' && entity.last_update_time) {
-        const date = new Date(entity.last_update_time);
-        if (!Number.isNaN(date.getTime())) {
+      if (metric === 'last_update') {
+        const hasFix = Number.isFinite(lastTracking);
+        const updated = hasFix ? lastTracking : Date.parse(entity.last_update_time);
+        if (Number.isFinite(updated)) {
           const time = document.createElement('small');
-          time.textContent = this.times.format(date);
+          time.title = this.times.format(updated);
+          time.textContent = hasFix ? this.formatRelativeTime(updated) : time.title;
           button.append(time);
         }
       }

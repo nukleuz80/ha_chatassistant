@@ -69,6 +69,7 @@ _HEADER_METRICS = (
     ("sensor", "battery"),
     ("binary_sensor", "state"),
     ("sensor", "last_update"),
+    ("device_tracker", "tracker"),
 )
 _WEEKDAYS = ("sun", "mon", "tue", "wed", "thu", "fri", "sat")
 _SCHEDULE_TIME = vol.Match(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]\Z")
@@ -468,6 +469,7 @@ def ws_overview(
             (domain, f"{prefix}_watch_{key}_{suffix}"): key
             for domain, key in _OVERVIEW_METRICS
         }
+        tracker = _watch_peer(registry, entry, "device_tracker", "tracker")
         for peer in er.async_entries_for_device(registry, entry.device_id):
             if (
                 peer.disabled or peer.platform != _XPLORA
@@ -489,6 +491,14 @@ def ws_overview(
                 timestamp = state.attributes.get("last_update_time")
                 if isinstance(timestamp, str):
                     entity["last_update_time"] = timestamp
+            if key == "battery" and state:
+                timestamp = state.attributes.get("battery_time")
+                if isinstance(timestamp, str):
+                    entity["battery_time"] = timestamp
+            if peer == tracker and state:
+                timestamp = state.attributes.get("last tracking")
+                if isinstance(timestamp, str):
+                    fields["last_tracking"] = timestamp
             fields["entities"].append(entity)
     connection.send_result(msg["id"], fields)
 
