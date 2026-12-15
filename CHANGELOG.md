@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.76.0-beta.6] - 2026-12-15
+
+### ✨ Improvement
+- Xplora: when the watch is charging, the header now says so: charging icon and “83 % · Charging”. In the statistics the charging tile shows a charging icon, “Not charging” is greyed out. The Xplora cloud never reports charging for some watches (e.g. X6S); the Xplora integration from v1.6.1-beta.5 therefore derives it from the battery trend (rising = charging; holding from 80 %, e.g. battery care = not charging).
+
+---
+
 ## [2.76.0-beta.5] - 2026-12-15
 
 ### 🐛 Bug fix

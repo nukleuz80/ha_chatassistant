@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.76.0-beta.6] - 2026-12-15
+
+### ✨ Verbesserung
+- Xplora: Lädt die Uhr, steht das jetzt direkt in der Kopfzeile: Ladesymbol und „83 % · Lädt“. In der Statistik zeigt die Kachel „Laden“ ein Ladesymbol, „Lädt nicht“ erscheint grau. Die Xplora-Cloud meldet den Ladestatus bei manchen Uhren (z. B. X6S) nie; die Xplora-Integration ab v1.6.1-beta.5 erkennt ihn deshalb am Akkuverlauf (steigt = lädt; bleibt ab 80 % stehen, z. B. Akkuschonung = lädt nicht).
+
+---
+
 ## [2.76.0-beta.5] - 2026-12-15
 
 ### 🐛 Fehlerbehebung
