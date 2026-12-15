@@ -8,14 +8,27 @@ entry and with an own login.
 """
 from __future__ import annotations
 
+import asyncio
+from datetime import timedelta
 from pathlib import Path
+import sys
+from types import SimpleNamespace
 from typing import Any
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from aiohttp import web
+import pytest
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_fire_time_changed,
+)
+from test_live_call_log import _setup
 from test_live_phone import SECRET, FakeAmi, _phone, _phone_env, _wait
+from test_live_transcripts import _card
 
+from custom_components.chatassistant import phonebook
 from custom_components.chatassistant.phonebook import (
+    CardDavLogin,
     Contact,
     FritzLogin,
     Phonebook,
@@ -23,6 +36,7 @@ from custom_components.chatassistant.phonebook import (
 )
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.util import dt as dt_util
 
 READ = "custom_components.chatassistant.phonebook.read_phonebooks"
 BOOK = [
@@ -142,8 +156,6 @@ async def test_phonebook_names_on_calls(
 
 
 async def test_phonebook_options(hass: HomeAssistant, socket_enabled: None) -> None:
-    from test_live_call_log import _setup
-
     ami = FakeAmi()
     await ami.start()
     fritz = MockConfigEntry(
@@ -209,9 +221,6 @@ async def test_carddav_vcf_and_direct_sync(
     hass: HomeAssistant, hass_ws_client: Any, aiohttp_server: Any, socket_enabled: None
 ) -> None:
     """CardDAV (iCloud/Nextcloud/Google style) & vCard parsing work without a FRITZ!Box (v2.39.0)."""
-    from aiohttp import web
-    from test_live_call_log import _setup
-
     from custom_components.chatassistant.phonebook import parse_vcards
 
     # 1. Pure vCard parser handles 3.0/4.0, folded lines, QUOTED-PRINTABLE, and tel: URIs
@@ -321,3 +330,232 @@ async def test_carddav_vcf_and_direct_sync(
     ).read_text(encoding="utf-8")
     assert "navigator.contacts.select" in card_src
     assert "id=\"phPickContact\"" in card_src
+
+
+def test_fritz_phonebook_reads_numbers_when_book_title_is_unavailable() -> None:
+    module = "fritzconnection.lib.fritzphonebook"
+    tr064 = Mock(phonebook_ids=[0, 1])
+    tr064.phonebook_info.side_effect = [{"name": "Test Book"}, OSError("no title")]
+    tr064.get_all_name_numbers.side_effect = [
+        [(" Test Contact ", [" 2025550101 ", "2025550102", ""]), ("", ["2025550103"])],
+        [("Other Test Contact", ["2025550104"]), ("Without number", None)],
+    ]
+    factory = Mock(return_value=tr064)
+    login = FritzLogin("router.example.invalid", 49443, "", "test-password", True)
+    with patch.dict(sys.modules, {module: SimpleNamespace(FritzPhonebook=factory)}):
+        assert phonebook.read_phonebooks(login) == [
+            Contact("Test Contact", "2025550101", "Test Book"),
+            Contact("Test Contact", "2025550102", "Test Book"),
+            Contact("Other Test Contact", "2025550104", ""),
+        ]
+    factory.assert_called_once_with(
+        address=login.host,
+        port=login.port,
+        user=None,
+        password=login.password,
+        use_tls=True,
+        timeout=15,
+    )
+
+
+async def test_phonebook_rejects_missing_entry_and_unreachable_fritz(
+    hass: HomeAssistant,
+) -> None:
+    options = {"phonebook_entry": "missing-entry"}
+    assert phonebook.login_from_options(hass, options) is None
+    login = FritzLogin("router.example.invalid", 49000, "test-user", "test-password")
+    with patch(READ, side_effect=OSError("connection refused")):
+        assert await phonebook.async_test_login(hass, login) == "phonebook_failed"
+
+
+CARD = "BEGIN:VCARD\r\nVERSION:4.0\r\nFN:Test Contact\r\nTEL:2025550101\r\nEND:VCARD"
+
+
+@pytest.mark.parametrize(
+    "report_status", [200, 405], ids=["plain-vcard", "vcf-listing"]
+)
+async def test_carddav_falls_back_to_plain_or_listed_vcards(
+    hass: HomeAssistant,
+    aiohttp_server: Any,
+    report_status: int,
+    socket_enabled: None,
+) -> None:
+    requests: list[tuple[str, str, str | None]] = []
+
+    async def dav_handler(request: web.Request) -> web.Response:
+        requests.append((request.method, request.path, request.headers.get("Depth")))
+        assert "Authorization" not in request.headers
+        if request.method == "REPORT":
+            return web.Response(
+                status=report_status, text=CARD if report_status == 200 else ""
+            )
+        if request.method == "PROPFIND":
+            return web.Response(
+                status=207,
+                text=(
+                    '<d:multistatus xmlns:d="DAV:"><d:response><d:href>/book/</d:href>'
+                    "</d:response><d:response><d:href>gone.vcf</d:href></d:response>"
+                    "<d:response><d:href>contact.VCF</d:href></d:response>"
+                    "</d:multistatus>"
+                ),
+            )
+        if request.path == "/book/contact.VCF":
+            return web.Response(text=CARD)
+        return web.Response(status=404)
+
+    app = web.Application()
+    app.router.add_route("*", "/{tail:.*}", dav_handler)
+    server = await aiohttp_server(app)
+    login = CardDavLogin(str(server.make_url("/book/")), "", "")
+    assert await phonebook.async_read_carddav(hass, login) == [
+        Contact("Test Contact", "2025550101", "CardDAV")
+    ]
+    expected = [("REPORT", "/book/", "1")]
+    if report_status == 405:
+        expected.extend(
+            [
+                ("PROPFIND", "/book/", "1"),
+                ("GET", "/book/gone.vcf", None),
+                ("GET", "/book/contact.VCF", None),
+            ]
+        )
+    assert requests == expected
+
+
+async def test_carddav_reports_invalid_url_and_failed_discovery(
+    hass: HomeAssistant,
+    aiohttp_server: Any,
+    socket_enabled: None,
+) -> None:
+    async def dav_handler(request: web.Request) -> web.Response:
+        if request.method == "PROPFIND" and request.headers.get("Depth") == "0":
+            return web.Response(status=207, text="<broken")
+        return web.Response(status=503)
+
+    app = web.Application()
+    app.router.add_route("*", "/", dav_handler)
+    server = await aiohttp_server(app)
+    assert (
+        await phonebook.async_test_carddav(
+            hass, CardDavLogin("ftp://dav.example.invalid/", "", "")
+        )
+        == "carddav_invalid_url"
+    )
+    assert (
+        await phonebook.async_test_carddav(
+            hass, CardDavLogin(str(server.make_url("/")), "", "")
+        )
+        == "carddav_failed"
+    )
+
+
+async def test_contact_refresh_merges_sources_and_preserves_partial_success(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    aiohttp_server: Any,
+) -> None:
+    dav_status = 200
+    carddav_contact = Contact("Second Test Contact", "2025550102", "CardDAV")
+    dav_cards = CARD
+
+    async def dav_handler(request: web.Request) -> web.Response:
+        assert request.method == "REPORT"
+        return web.Response(status=dav_status, text=dav_cards)
+
+    app = web.Application()
+    app.router.add_route("REPORT", "/", dav_handler)
+    server = await aiohttp_server(app)
+    fritz_contact = Contact("Test Contact", "202 555 0101", "FRITZ!Box")
+    with patch(READ, return_value=[fritz_contact]):
+        entry = await _setup(hass)
+        try:
+            book = _phone(hass).phonebook
+            book.configure(
+                FritzLogin("router.example.invalid", 49000, "", ""),
+                CardDavLogin(str(server.make_url("/")), "", ""),
+            )
+            await _wait(hass, lambda: bool(book.contacts))
+            assert book.contacts == [fritz_contact]
+            card = await _card(hass_ws_client, "test_station", "Test Station")
+
+            dav_status = 403
+            result = await card.cmd("chatassistant/phone/contacts_refresh")
+            assert result["success"]
+            assert result["result"] == {**book.status(), "ok": True}
+            assert result["result"]["error"] == "PermissionError"
+            assert book.contacts == [fritz_contact]
+
+            dav_status = 200
+            dav_cards = f"{CARD}\r\n" + CARD.replace(
+                "Test Contact", carddav_contact.name
+            ).replace("2025550101", carddav_contact.number)
+            async_fire_time_changed(
+                hass, dt_util.utcnow() + phonebook.REFRESH_EVERY + timedelta(seconds=1)
+            )
+            await _wait(hass, lambda: book.error is None and len(book.contacts) == 2)
+            assert book.contacts == [fritz_contact, carddav_contact]
+        finally:
+            assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_phonebook_discards_refresh_after_reconfiguration(
+    hass: HomeAssistant,
+) -> None:
+    book = Phonebook(hass)
+    started = asyncio.Event()
+    release = asyncio.Event()
+
+    async def read_carddav(_hass: HomeAssistant, _login: CardDavLogin) -> list[Contact]:
+        started.set()
+        await release.wait()
+        return [Contact("Stale Test Contact", "2025550101", "CardDAV")]
+
+    with patch.object(phonebook, "async_read_carddav", side_effect=read_carddav):
+        book.configure(None, CardDavLogin("https://dav.example.invalid/", "", ""))
+        try:
+            await asyncio.wait_for(started.wait(), 2)
+        finally:
+            book.configure(None)
+            release.set()
+        await hass.async_block_till_done(wait_background_tasks=True)
+    assert book.status() == {
+        "count": 0,
+        "enabled": False,
+        "error": None,
+        "updated": None,
+    }
+    assert not await book.async_refresh()
+
+
+@pytest.mark.xfail(
+    strict=True,
+    raises=AssertionError,
+    reason="Combined refresh can exceed MAX_CONTACTS after FRITZ!Box fills the limit",
+)
+async def test_phonebook_contact_limit_applies_across_sources(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(phonebook, "MAX_CONTACTS", 2)
+    book = Phonebook(hass)
+    fritz_contacts = [
+        Contact("Test Contact A", "2025550101", "FRITZ!Box"),
+        Contact("Test Contact B", "2025550102", "FRITZ!Box"),
+    ]
+    with (
+        patch(READ, return_value=fritz_contacts),
+        patch.object(
+            phonebook,
+            "async_read_carddav",
+            return_value=[Contact("Test Contact C", "2025550103", "CardDAV")],
+        ),
+    ):
+        book.configure(
+            FritzLogin("router.example.invalid", 49000, "", ""),
+            CardDavLogin("https://dav.example.invalid/", "", ""),
+        )
+        try:
+            await _wait(hass, lambda: book.updated is not None)
+        finally:
+            book.async_stop()
+    assert book.contacts == fritz_contacts

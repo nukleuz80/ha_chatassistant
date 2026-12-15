@@ -14,12 +14,16 @@ from pathlib import Path
 import shutil
 import subprocess
 from typing import Any
+from unittest.mock import AsyncMock, Mock, call
 
 from aiohttp import WSMsgType, web
+import pytest
 from test_live_call_log import _setup
 from test_live_push import Phones, _press, _user_id
 from test_live_transcripts import _card
 
+from custom_components.chatassistant import telephony
+from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant, ServiceCall
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import issue_registry as ir
@@ -498,6 +502,15 @@ async def test_fritz_unreachable_and_auth_errors(
         assert cfg["result"]["fritz_error"] == "fritz_unreachable"
         assert cfg["result"]["fritz_reachable"] is False
 
+        ami.event(
+            Event="ContactStatusDetail",
+            URI="sip:fritzbox@router.example.invalid",
+            Status="Reachable",
+        )
+        await _wait(hass, lambda: _phone(hass).fritz_error is None)
+        assert _phone(hass).fritz_reachable is True
+        assert events[-1] == {"action": "fritz_recovered"}
+
         card_js = (
             Path(__file__).resolve().parents[2]
             / "custom_components/chatassistant/cards/chatassistant-card.js"
@@ -538,6 +551,23 @@ async def test_sip_provider_trunk_and_turn_away_from_home(
         await _wait(hass, lambda: _phone(hass).fritz_error == "fritz_unreachable")
         ami.event(Event="Registry", Status="Registered")
         await _wait(hass, lambda: _phone(hass).fritz_error is None)
+
+        ami.event(
+            Event="ContactStatusDetail",
+            URI="sip:siptrunk2@easybell.example.invalid",
+            Status="Reachable",
+        )
+        await _wait(hass, lambda: len(_phone(hass).lines_list()) == 2)
+        assert _phone(hass).line_label("line2") == "easybell"
+        ami.event(
+            Event="Registry",
+            ServerUri="sip:siptrunk2@easybell.example.invalid",
+            Status="Rejected",
+            Cause="403",
+        )
+        await _wait(hass, lambda: _phone(hass).lines_list()[1]["error"] == "fritz_auth")
+        assert _phone(hass).lines_list()[0]["registered"] is True
+        assert _phone(hass).registered is True
 
         repo_root = Path(__file__).resolve().parents[2]
         run_sh = (repo_root / "addon/telefon/run.sh").read_text(encoding="utf-8")
@@ -625,6 +655,292 @@ async def test_ami_outage_creates_and_clears_repair_issue(
     finally:
         unsub()
         await ami.stop()
+
+
+async def test_ami_reauth_checks_secret_against_server(
+    hass: HomeAssistant,
+    socket_enabled: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    ami = FakeAmi()
+    answer = ami._answer
+    hub_ready = False
+    pending: list[tuple[asyncio.StreamWriter, dict[str, str]]] = []
+
+    def respond(writer: asyncio.StreamWriter, msg: dict[str, str]) -> None:
+        # Let the hub attach to the config entry before the server replies.
+        if hub_ready:
+            answer(writer, msg)
+        else:
+            pending.append((writer, msg))
+
+    monkeypatch.setattr(ami, "_answer", respond)
+    await ami.start()
+    phone_options = {
+        "phone_enabled": True,
+        "phone_host": "127.0.0.1",
+        "phone_ami_port": ami.port,
+        "phone_ws_port": 8188,
+        "phone_secret": "invalid-test-secret",
+    }
+    try:
+        entry = await _setup(hass, **phone_options)
+        hub_ready = True
+        for writer, msg in pending:
+            answer(writer, msg)
+        try:
+            await _wait(hass, lambda: _phone(hass).error == "auth")
+            await hass.async_block_till_done()
+            assert _sensor(hass).state == STATE_UNAVAILABLE
+            flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+            assert len(flows) == 1
+            assert flows[0]["context"]["module"] == "phone"
+            flow_id = flows[0]["flow_id"]
+            values = {
+                key: value
+                for key, value in phone_options.items()
+                if key != "phone_enabled"
+            }
+            rejected = await hass.config_entries.flow.async_configure(flow_id, values)
+            assert rejected["errors"] == {"base": "phone_invalid_auth"}
+            assert entry.options["phone_secret"] == values["phone_secret"]
+
+            accepted = await hass.config_entries.flow.async_configure(
+                flow_id, {**values, "phone_secret": SECRET}
+            )
+            assert accepted["type"] is FlowResultType.ABORT
+            assert accepted["reason"] == "reauth_successful"
+            await _wait(
+                hass, lambda: _phone(hass).connected and _phone(hass).registered
+            )
+            assert entry.options["phone_secret"] == SECRET
+            assert _phone(hass).error is None
+            assert _sensor(hass).state == "on"
+            assert [a["Events"] for a in ami.actions if a["Action"] == "Login"] == [
+                "call,user,system",
+                "off",
+                "off",
+                "call,user,system",
+            ]
+        finally:
+            assert await hass.config_entries.async_unload(entry.entry_id)
+    finally:
+        await ami.stop()
+
+
+@pytest.mark.parametrize(
+    "banner", [None, b"Unexpected service\r\n", b"Asterisk Call Manager\r\n"]
+)
+async def test_ami_probe_handles_refused_or_incomplete_connection(
+    monkeypatch: pytest.MonkeyPatch,
+    banner: bytes | None,
+) -> None:
+    reader = asyncio.StreamReader()
+    writer = Mock(drain=AsyncMock())
+    connect = AsyncMock()
+    if banner is None:
+        connect.side_effect = OSError("connection refused")
+    else:
+        reader.feed_data(banner)
+        reader.feed_eof()
+        connect.return_value = (reader, writer)
+    monkeypatch.setattr(telephony.asyncio, "open_connection", connect)
+
+    assert (
+        await telephony.async_test_app("ami.example.invalid", 5038, SECRET)
+        == "cannot_connect"
+    )
+    connect.assert_awaited_once_with("ami.example.invalid", 5038)
+    if banner is not None:
+        writer.close.assert_called_once()
+        if banner.startswith(b"Asterisk"):
+            writer.drain.assert_awaited_once()
+        else:
+            writer.write.assert_not_called()
+
+
+async def test_ami_disconnect_fails_pending_action_after_event_handler_error(
+    hass: HomeAssistant,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    reader = asyncio.StreamReader()
+    reader.feed_data(b"Asterisk Call Manager\r\n")
+    reader.feed_data(
+        b"\r\nIgnored line\r\nResponse: Success\r\nActionID: login\r\n\r\n"
+    )
+    writer = Mock(drain=AsyncMock())
+    monkeypatch.setattr(
+        telephony.asyncio, "open_connection", AsyncMock(return_value=(reader, writer))
+    )
+    on_state = Mock()
+    on_event = Mock(side_effect=[ValueError("test event handler failure"), None])
+    ami = telephony.AmiClient("ami.example.invalid", 5038, SECRET, on_event, on_state)
+
+    with pytest.raises(ConnectionError, match="not connected"):
+        await ami.action({"Action": "Ping"})
+    ami.start(hass)
+    try:
+        await _wait(hass, lambda: ami.connected)
+        sent = asyncio.Event()
+        writer.drain.side_effect = sent.set
+
+        async def disconnect_after_send() -> None:
+            await sent.wait()
+            reader.feed_data(FakeAmi._enc({"Event": "First"}))
+            reader.feed_data(FakeAmi._enc({"Event": "Second"}))
+            reader.feed_eof()
+
+        async with asyncio.TaskGroup() as tasks:
+            tasks.create_task(disconnect_after_send())
+            with pytest.raises(ConnectionError, match="AMI closed"):
+                await ami.action({"Action": "Ping"}, timeout=2)
+
+        assert ami.error == "ami_unreachable"
+        assert not ami.connected
+        assert [call.args[0] for call in on_event.call_args_list] == [
+            {"Event": "First"},
+            {"Event": "Second"},
+        ]
+        assert [call.args[0] for call in on_state.call_args_list] == [True, False]
+        assert "Telefon-Ereignis First nicht verarbeitet" in caplog.text
+        writer.close.assert_called_once()
+    finally:
+        await ami.stop()
+
+
+@pytest.mark.parametrize(
+    ("reply", "registered"),
+    [
+        ({"Response": "Error"}, None),
+        ({"Response": "Success", "EventList": "start"}, False),
+    ],
+    ids=["rejected-query", "waiting-for-registration-events"],
+)
+async def test_ami_registration_query_states(
+    hass: HomeAssistant,
+    reply: dict[str, str],
+    registered: bool | None,
+) -> None:
+    phone = telephony.PhoneManager(hass, Mock())
+    action = AsyncMock(side_effect=[reply, {"Response": "Success"}])
+    phone._ami = Mock(connected=True, action=action)
+    await phone._async_check_registration()
+    assert phone.registered is registered
+    assert action.await_args_list == [
+        call({"Action": "PJSIPShowRegistrationsOutbound"}),
+        call({"Action": "PJSIPShowContacts"}),
+    ]
+
+
+async def test_phone_transfer_handles_rejected_redirect_and_remote_hangup(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    aiohttp_server: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    env = await _phone_env(hass, hass_ws_client, aiohttp_server)
+    ami, caller = env["ami"], env["a"]
+    answer = ami._answer
+    reject_redirect = True
+
+    def respond(writer: asyncio.StreamWriter, msg: dict[str, str]) -> None:
+        if msg["Action"] == "Redirect" and reject_redirect:
+            writer.write(ami._enc({"Response": "Error", "ActionID": msg["ActionID"]}))
+        else:
+            answer(writer, msg)
+
+    monkeypatch.setattr(ami, "_answer", respond)
+    events: list[dict[str, Any]] = []
+    unsubscribe = hass.bus.async_listen(
+        f"{DOMAIN}_phone_event", lambda e: events.append(e.data)
+    )
+    try:
+        phone = _phone(hass)
+        transfer = "chatassistant/phone/transfer"
+        ids = {"station_id": caller.station_id, "target_station_id": "test_target"}
+        reply = await caller.cmd(transfer, **ids)
+        assert reply["error"]["code"] == "target_unavailable"
+        await _card(hass_ws_client, "test_target", "Test Target")
+
+        ami.event(
+            Event="UserEvent",
+            UserEvent="CAOutgoing",
+            Uniqueid="test-echo",
+            Number=telephony.ECHO_TEST,
+        )
+        await _wait(hass, lambda: "test-echo" in phone.calls)
+        reply = await caller.cmd(transfer, **ids)
+        assert reply["error"]["code"] == "echo_no_transfer"
+        ami.event(Event="Hangup", Uniqueid="test-echo")
+        await _wait(hass, lambda: not phone.calls)
+
+        ami.event(
+            Event="UserEvent",
+            UserEvent="CAOutgoing",
+            Uniqueid="test-local",
+            Channel="PJSIP/ca-test",
+            Number="2025550101",
+        )
+        await _wait(hass, lambda: "test-local" in phone.calls)
+        reply = await caller.cmd(transfer, **ids)
+        assert reply["error"]["code"] == "no_external_channel"
+        ami.event(
+            Event="BridgeEnter",
+            Uniqueid="test-provider",
+            Linkedid="test-local",
+            Channel="PJSIP/siptrunk-test",
+        )
+        ami.event(Event="Newstate", Uniqueid="test-local", ChannelState="6")
+        await _wait(hass, lambda: any(e["action"] == "answered" for e in events))
+        assert phone.calls["test-local"].external_uid == "test-provider"
+        for event, expected in (("Hold", "hold"), ("Unhold", "unhold")):
+            ami.event(Event=event, Uniqueid="test-provider", Linkedid="test-local")
+            await _wait(hass, lambda action=expected: events[-1]["action"] == action)
+            assert phone.calls["test-local"].held is (event == "Hold")
+
+        reply = await caller.cmd(transfer, **ids)
+        assert reply["error"]["code"] == "transfer_failed"
+        assert phone.calls["test-local"].transferring_to is None
+
+        reject_redirect = False
+        assert (await caller.cmd(transfer, **ids))["success"]
+        reply = await caller.cmd(transfer, **ids)
+        assert reply["error"]["code"] == "transfer_in_progress"
+        ami.event(Event="Hangup", Uniqueid="test-local")
+        ami.event(Event="Hangup", Uniqueid="test-provider")
+        await _wait(hass, lambda: events[-1]["action"] == "ended")
+        assert events[-1]["status"] == "answered"
+        assert events[-1]["station_id"] == "test_target"
+        assert not phone.calls
+    finally:
+        unsubscribe()
+        await hass.config_entries.async_unload(env["entry"].entry_id)
+        await ami.stop()
+
+
+async def test_phone_websocket_contacts_and_transcript_when_call_is_missing(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+) -> None:
+    await _setup(hass, save_transcripts=True)
+    card = await _card(hass_ws_client, "test_station", "Test Station")
+    config = await card.cmd("chatassistant/phone/config")
+    assert config["success"] and config["result"]["enabled"] is False
+    assert "password" not in config["result"]
+    contacts = await card.cmd("chatassistant/phone/contacts")
+    assert contacts["success"] and contacts["result"]["contacts"] == []
+    result = await card.cmd(
+        "chatassistant/phone/transcript/save",
+        station_id=card.station_id,
+        number="2025550101",
+        direction="in",
+        started=1000,
+        call_id="test-ended-call",
+        lines=[{"sender": "Ich", "text": "Test transcript"}],
+    )
+    assert result["success"] is False
+    assert result["error"]["code"] == "phone_call_not_found"
 
 
 def test_telefon_addon_pjsip_conf_ca_hardening(tmp_path: Path) -> None:
