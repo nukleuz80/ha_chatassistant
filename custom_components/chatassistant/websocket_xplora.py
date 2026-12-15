@@ -13,6 +13,7 @@ import voluptuous as vol
 from homeassistant.auth.models import User
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components import websocket_api
+from homeassistant.components.frontend.storage import async_user_store
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     ATTR_LATITUDE,
@@ -33,6 +34,10 @@ from homeassistant.helpers import (
     device_registry as dr,
     entity_registry as er,
 )
+from homeassistant.helpers.dispatcher import (
+    async_dispatcher_connect,
+    async_dispatcher_send,
+)
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
@@ -41,6 +46,9 @@ from .const import CONF_XPLORA_ACCESS, DOMAIN
 _XPLORA = "xplora_watch"
 EVENT_XPLORA_MESSAGE = "chatassistant_xplora_message"
 _MESSAGE_CURSOR_KEY = f"{DOMAIN}.xplora_message_cursors"
+_READ_KEY = "chatassistant_xplora_read"
+_READ_LOCK_KEY = f"{DOMAIN}.xplora_read_lock"
+_SIGNAL_HISTORY = f"{DOMAIN}_xplora_history_changed"
 _MAX_MESSAGES = 100
 _MAX_TEXT_LENGTH = 4096
 _CHAT_ACTIONS_KEY = "xplora_watch_chat_actions"
@@ -92,6 +100,8 @@ _SCHEDULE_ID = vol.All(str, vol.Length(min=1, max=160))
 def async_setup_xplora_websocket(hass: HomeAssistant) -> None:
     """Register commands regardless of whether Xplora is installed."""
     websocket_api.async_register_command(hass, ws_threads)
+    websocket_api.async_register_command(hass, ws_subscribe_threads)
+    websocket_api.async_register_command(hass, ws_mark_read)
     websocket_api.async_register_command(hass, ws_overview)
     websocket_api.async_register_command(hass, ws_movement)
     websocket_api.async_register_command(hass, ws_school_times)
@@ -352,9 +362,11 @@ def async_track_xplora_messages(hass: HomeAssistant, entry: ConfigEntry) -> None
 
     @callback
     def state_changed(event: Event[EventStateChangedData]) -> None:
-        queue_history(
-            registry.async_get(event.data["entity_id"]), event.data["new_state"]
-        )
+        sensor = registry.async_get(event.data["entity_id"])
+        state = event.data["new_state"]
+        if sensor is not None and _message_sensor(hass, sensor, state=state):
+            async_dispatcher_send(hass, _SIGNAL_HISTORY, sensor)
+            queue_history(sensor, state)
 
     entry.async_on_unload(
         hass.bus.async_listen(EVENT_STATE_CHANGED, state_changed, history_changed)
@@ -394,8 +406,8 @@ def _can_access(
 
 
 @websocket_api.websocket_command({vol.Required("type"): "chatassistant/xplora/threads"})
-@callback
-def ws_threads(
+@websocket_api.async_response
+async def ws_threads(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """List the watch conversations visible to the authenticated user."""
@@ -406,6 +418,8 @@ def ws_threads(
         and hass.services.has_service(_XPLORA, "read_message")
         and hass.services.has_service(_XPLORA, "send_message")
     ):
+        store = await async_user_store(hass, user.id)
+        read = store.data.get(_READ_KEY)
         registry = er.async_get(hass)
         for entry in async_xplora_message_entries(hass):
             if not _can_access(hass, user, entry, POLICY_READ):
@@ -418,6 +432,18 @@ def ws_threads(
                 "name": async_xplora_thread_name(hass, entry),
                 "status": status,
             }
+            if (state := _message_sensor(hass, entry)) is not None:
+                incoming = _incoming_chat_messages(state)
+                cursor = _read_cursor(read, entry.id)
+                thread["last_incoming_ms"] = max(incoming.values(), default=0)
+                thread["unread"] = sum(
+                    timestamp > cursor["timestamp_ms"]
+                    or (
+                        timestamp == cursor["timestamp_ms"]
+                        and message_id not in cursor["message_ids"]
+                    )
+                    for message_id, timestamp in incoming.items()
+                )
             if entry.device_id:
                 device = dr.async_get(hass).async_get(entry.device_id)
                 if device and device.model:
@@ -437,6 +463,105 @@ def ws_threads(
                 thread["chat_actions"] = True
             threads.append(thread)
     connection.send_result(msg["id"], {"threads": threads})
+
+
+def _incoming_chat_messages(state: State) -> dict[str, int]:
+    """Return IDs and timestamps for incoming messages the card can display."""
+    return {
+        message["id"]: message["timestamp_ms"]
+        for message in _chat_messages(state)
+        if not message["outgoing"] and message["timestamp_ms"]
+    }
+
+
+def _read_cursor(data: Any, sensor_id: str) -> _MessageCursor:
+    value = data.get(sensor_id) if isinstance(data, dict) else None
+    if isinstance(value, dict):
+        timestamp = value.get("timestamp_ms")
+        ids = value.get("message_ids")
+        if type(timestamp) is int and isinstance(ids, list):
+            return {
+                "timestamp_ms": timestamp,
+                "message_ids": [item for item in ids if isinstance(item, str)],
+            }
+    return {"timestamp_ms": 0, "message_ids": []}
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "chatassistant/xplora/subscribe_threads"}
+)
+@websocket_api.async_response
+async def ws_subscribe_threads(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Signal visible history and the authenticated user's read changes."""
+    user = connection.user
+    store = await async_user_store(hass, user.id)
+    subscription = msg["id"]
+
+    @callback
+    def history_changed(sensor: er.RegistryEntry) -> None:
+        if _can_access(hass, user, sensor, POLICY_READ):
+            connection.send_event(subscription, {"entity_id": sensor.entity_id})
+
+    @callback
+    def read_changed() -> None:
+        connection.send_event(subscription, {})
+
+    unsub_history = async_dispatcher_connect(hass, _SIGNAL_HISTORY, history_changed)
+    unsub_read = store.async_subscribe(_READ_KEY, read_changed)
+
+    @callback
+    def unsubscribe() -> None:
+        unsub_history()
+        unsub_read()
+
+    connection.subscriptions[subscription] = unsubscribe
+    connection.send_result(subscription)
+    connection.send_event(subscription, {"refresh": True})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/xplora/mark_read",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Required("timestamp_ms"): vol.All(int, vol.Range(min=1)),
+        vol.Required("message_ids"): vol.All(
+            [str], vol.Length(min=1, max=_MAX_MESSAGES)
+        ),
+    }
+)
+@websocket_api.async_response
+async def ws_mark_read(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Advance the user's cursor without overwriting reads from another client."""
+    sensor = er.async_get(hass).async_get(msg["entity_id"])
+    user = connection.user
+    if not _can_access(hass, user, sensor, POLICY_READ):
+        connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
+        return
+    state = _message_sensor(hass, sensor)
+    if state is None:
+        connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
+        return
+    timestamp = msg["timestamp_ms"]
+    incoming = _incoming_chat_messages(state)
+    ids = {item for item in msg["message_ids"] if incoming.get(item) == timestamp}
+    if ids:
+        store = await async_user_store(hass, user.id)
+        async with hass.data.setdefault(_READ_LOCK_KEY, Lock()):
+            read = store.data.get(_READ_KEY)
+            cursor = _read_cursor(read, sensor.id)
+            if timestamp == cursor["timestamp_ms"]:
+                ids.update(cursor["message_ids"])
+            next_cursor = {"timestamp_ms": timestamp, "message_ids": sorted(ids)}
+            if timestamp >= cursor["timestamp_ms"] and next_cursor != cursor:
+                await store.async_set_item(
+                    _READ_KEY, {**(read if isinstance(read, dict) else {}),
+                                sensor.id: next_cursor}
+                )
+    connection.send_result(msg["id"])
 
 
 @websocket_api.websocket_command(

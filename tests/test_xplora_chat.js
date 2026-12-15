@@ -1,5 +1,8 @@
 const assert = require('node:assert/strict');
+const { webcrypto } = require('node:crypto');
+const { readFileSync } = require('node:fs');
 const { test } = require('node:test');
+const { runInNewContext } = require('node:vm');
 const { XploraChatController } = require('../custom_components/chatassistant/cards/xplora-chat.js');
 
 const first = 'sensor.first_watch_message';
@@ -296,4 +299,97 @@ test('admin direct access leaves multiple watches or a disabled sensor as sugges
     assert.equal(controller.room, undefined);
     assert.deepEqual(calls, ['threads']);
   }
+});
+
+test('an incoming event updates the tab and watch labels while Xplora is closed', async () => {
+  const cardCode = readFileSync(require.resolve('../custom_components/chatassistant/cards/chatassistant-card.js'), 'utf8');
+  const { ChatAssistantCard, ChatAssistantRuntime } = runInNewContext(
+    `${cardCode}\n({ ChatAssistantCard, ChatAssistantRuntime });`,
+    {
+      localStorage: { getItem: () => null }, navigator: { language: 'de' },
+      customElements: { get: () => true }, HTMLElement: class {}, crypto: webcrypto,
+    },
+  );
+  const watchCode = readFileSync(require.resolve('../custom_components/chatassistant/cards/xplora-chat.js'), 'utf8');
+  let Watch;
+  runInNewContext(watchCode.replace('export class', 'class').replace('import.meta.url', '"http://example.test/"'), {
+    customElements: { get: () => false, define: (_, element) => { Watch = element; } },
+    HTMLElement: class {},
+    Option: class { constructor(text, value) { Object.assign(this, { text, value }); } },
+  });
+  const tabLabel = { textContent: '' };
+  const tab = { querySelector: () => tabLabel, setAttribute() {} };
+  const watch = Object.assign(Object.create(Watch.prototype), {
+    controller: { threads: threadList, suggested: first },
+    watch: { replaceChildren(...options) { this.options = options; } },
+  });
+  const runtime = Object.create(ChatAssistantRuntime.prototype);
+  const card = Object.assign(Object.create(ChatAssistantCard.prototype), {
+    _rt: runtime, _updateView() { this._updateXploraUnread(); },
+    shadowRoot: { getElementById: () => tab },
+  });
+  const unread = new Map([[first, 0], [second, 2]]);
+  let invalidate;
+  const hass = {
+    user: { id: 'user' },
+    connection: {
+      async subscribeMessage(listener) {
+        invalidate = listener;
+        return () => { invalidate = null; };
+      },
+    },
+    async callWS() {
+      return { threads: threadList.map((thread) => ({ ...thread, unread: unread.get(thread.entity_id) })) };
+    },
+  };
+  Object.assign(runtime, { cards: new Set(), state: { _hass: hass }, uiCards: () => [card] });
+  runtime._discoverXplora(hass);
+  await new Promise(setImmediate);
+  card._xploraChat = watch;
+  card._updateXploraUnread();
+  assert.equal(tabLabel.textContent, 'Xplora (2)');
+  assert.deepEqual(Array.from(watch.watch.options, (option) => option.text), ['First watch', 'Second watch (2)']);
+
+  unread.set(first, 1);
+  invalidate({ entity_id: first });
+  await new Promise(setImmediate);
+  assert.equal(tabLabel.textContent, 'Xplora (3)');
+  assert.deepEqual(Array.from(watch.watch.options, (option) => option.text), ['First watch (1)', 'Second watch (2)']);
+
+  unread.set(first, 0);
+  invalidate({});
+  await new Promise(setImmediate);
+  assert.equal(tabLabel.textContent, 'Xplora (2)');
+  assert.deepEqual(Array.from(watch.watch.options, (option) => option.text), ['First watch', 'Second watch (2)']);
+  await runtime._stopXploraSubscription();
+  assert.equal(invalidate, null);
+});
+
+test('marks only rendered incoming messages as read for the visible watch', async () => {
+  const reads = [];
+  const histories = {
+    [first]: [message('first-in', 'First'), message('first-out', 'Own', { outgoing: true, timestamp: now + 1 })],
+    [second]: [message('second-in', 'Second', { timestamp: now + 2 })],
+  };
+  const controller = chat((action, data) => {
+    if (action === 'threads') return { threads: threadList };
+    if (action === 'mark_read') reads.push(data);
+    return { messages: histories[data.entity_id] };
+  });
+  await controller.open(first);
+  await controller.markVisibleRead(false);
+  assert.deepEqual(reads, []);
+  await controller.markVisibleRead(true);
+  await controller.markVisibleRead(true);
+  assert.deepEqual(reads, [{ entity_id: first, timestamp_ms: now, message_ids: ['first-in'] }]);
+  await controller.select(second);
+  await controller.markVisibleRead(true);
+  assert.deepEqual(reads[1], { entity_id: second, timestamp_ms: now + 2, message_ids: ['second-in'] });
+  histories[first] = [...histories[first], message('first-tied', 'Same timestamp')];
+  await controller.select(first);
+  await controller.markVisibleRead(true);
+  assert.deepEqual(reads[2], {
+    entity_id: first, timestamp_ms: now, message_ids: ['first-in', 'first-tied'],
+  });
+  assert.equal(reads.length, 3);
 });

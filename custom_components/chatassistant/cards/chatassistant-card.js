@@ -6508,34 +6508,68 @@ class ChatAssistantRuntime {
   }
 
   _discoverXplora(hass) {
-    const owner = hass.user?.id || null;
+    const owner = hass?.user?.id || null;
+    if (!hass) return;
     if (this._xploraOwner !== owner || this._xploraConnection !== hass.connection) {
+      void this._stopXploraSubscription();
       this._xploraOwner = owner;
       this._xploraConnection = hass.connection;
       this._xploraDiscovery = null;
       this._xploraNextCheck = 0;
       const wasAvailable = this.xploraAvailable;
       this.xploraAvailable = false;
+      this.xploraUnread = new Map();
       this.broadcastUi('_clearXploraChat');
       if (wasAvailable) this.broadcastUi('_updateView');
     }
-    if (!owner || !hass.connection || typeof hass.callWS !== 'function' ||
-        this._xploraDiscovery || Date.now() < this._xploraNextCheck) return;
+    if (!owner || !hass.connection || typeof hass.callWS !== 'function') return;
+    if (!this._xploraSubscription && hass.connection.subscribeMessage) {
+      const subscription = {};
+      this._xploraSubscription = subscription;
+      void hass.connection.subscribeMessage(({ entity_id: entityId, refresh }) => {
+        if (this._xploraSubscription !== subscription) return;
+        if (entityId || refresh) this.broadcastUi('_refreshXploraHistory', entityId);
+        this._xploraNextCheck = 0;
+        this._discoverXplora(this.state._hass);
+      }, { type: 'chatassistant/xplora/subscribe_threads' }).then((unsubscribe) => {
+        if (this._xploraSubscription === subscription) subscription.unsubscribe = unsubscribe;
+        else return unsubscribe();
+      }).catch(() => {
+        // Older backends only support periodic discovery.
+      });
+    }
+    if (this._xploraDiscovery || Date.now() < this._xploraNextCheck) return;
     this._xploraNextCheck = Date.now() + CA_XPLORA_DISCOVERY_INTERVAL;
     const discovery = hass.callWS({ type: 'chatassistant/xplora/threads' });
     this._xploraDiscovery = discovery;
     void discovery.then(({ threads }) => {
       if (this._xploraDiscovery !== discovery) return;
       const available = Array.isArray(threads) && threads.length > 0;
-      if (available === this.xploraAvailable) return;
+      this.xploraUnread = new Map((available ? threads : []).map((thread) => [thread.entity_id, thread.unread || 0]));
+      if (available === this.xploraAvailable) {
+        this.broadcastUi('_updateXploraUnread');
+        return;
+      }
       this.xploraAvailable = available;
       if (!available) this.broadcastUi('_clearXploraChat');
       this.broadcastUi('_updateView');
     }).catch(() => {
       // The card can be loaded on an older backend or during a reload.
     }).finally(() => {
-      if (this._xploraDiscovery === discovery) this._xploraDiscovery = null;
+      if (this._xploraDiscovery !== discovery) return;
+      this._xploraDiscovery = null;
+      if (this._xploraNextCheck === 0 && this.uiCards().length) this._discoverXplora(this.state._hass);
     });
+  }
+
+  async _stopXploraSubscription() {
+    const unsubscribe = this._xploraSubscription?.unsubscribe;
+    this._xploraSubscription = null;
+    try {
+      await unsubscribe?.();
+    } catch {
+      // The WebSocket may already be closed.
+    }
   }
 
   attachCard(card, hass, config) {
@@ -6558,6 +6592,7 @@ class ChatAssistantRuntime {
 
   detachCard(card) {
     this.cards.delete(card);
+    if (!this.uiCards().length) void this._stopXploraSubscription();
     clearTimeout(this._dockTimer);
     // Short debounce prevents PiP flicker while HA reparents cards in edit/sections transitions
     this._dockTimer = setTimeout(() => {
@@ -16549,6 +16584,29 @@ class ChatAssistantCard extends HTMLElement {
     this._xploraChatFocus = null;
   }
 
+  _refreshXploraHistory(entityId) {
+    if (!this._xploraChat?.isConnected) return;
+    const controller = this._xploraChat.controller;
+    controller?.refreshCached(entityId || controller.selected);
+  }
+
+  _xploraTabLabel() {
+    const count = this._rt?.xploraUnread
+      ? [...this._rt.xploraUnread.values()].reduce((total, unread) => total + unread, 0) : 0;
+    return count ? `Xplora (${count})` : 'Xplora';
+  }
+
+  _updateXploraUnread() {
+    const tab = this.shadowRoot?.getElementById('tabXplora');
+    if (tab) {
+      const label = this._xploraTabLabel();
+      tab.querySelector('.tab-label').textContent = label;
+      tab.title = label;
+      tab.setAttribute('aria-label', label);
+    }
+    this._xploraChat?.updateUnread?.(this._rt.xploraUnread);
+  }
+
   async _mountXploraChat() {
     if (!this.shadowRoot.getElementById('caXploraSlot') || !this._xploraTabAvailable()) return;
     const owner = this._hass.user.id;
@@ -16733,6 +16791,7 @@ class ChatAssistantCard extends HTMLElement {
         updateStates: { ok: caT('Erfolgreich'), no_response: caT('Keine Antwort'), error: caT('Fehler') },
       },
     });
+    this._xploraChat.updateUnread?.(this._rt.xploraUnread);
     this._xploraChatFocus?.focus();
     this._xploraChatFocus = null;
     if (reopening) await this._xploraChat.controller.open();
@@ -16756,7 +16815,7 @@ class ChatAssistantCard extends HTMLElement {
       }
     }
     if (this._xploraTabAvailable()) tabs.push({
-      id: 'xplora', el: 'tabXplora', icon: 'mdi:watch-variant', label: 'Xplora',
+      id: 'xplora', el: 'tabXplora', icon: 'mdi:watch-variant', label: this._xploraTabLabel(),
     });
     for (const camera of this._rt?.cameras || []) {
       if (this._cameraHidden(camera)) continue;

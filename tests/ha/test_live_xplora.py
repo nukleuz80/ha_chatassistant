@@ -200,6 +200,8 @@ async def test_xplora_chat(hass: HomeAssistant, hass_ws_client: Any) -> None:
                 "entity_id": sensor.entity_id,
                 "name": "Test watch messages",
                 "status": "ready",
+                "last_incoming_ms": 0,
+                "unread": 0,
             }
         ]
     }
@@ -208,7 +210,15 @@ async def test_xplora_chat(hass: HomeAssistant, hass_ws_client: Any) -> None:
     }
     assert not calls
 
+    other_browser = await hass_ws_client()
+    await other_browser.send_json(
+        {"id": 1, "type": "chatassistant/xplora/subscribe_threads"}
+    )
+    assert (await other_browser.receive_json())["success"]
+    assert (await other_browser.receive_json())["event"] == {"refresh": True}
     result = await command("messages", entity_id=sensor.entity_id, refresh=True)
+    update = await other_browser.receive_json()
+    assert update["event"] == {"entity_id": sensor.entity_id}
     assert result["result"]["messages"] == [
         {
             "id": "attachment",
@@ -233,6 +243,19 @@ async def test_xplora_chat(hass: HomeAssistant, hass_ws_client: Any) -> None:
     assert [call.service for call in calls] == ["read_message"]
     assert calls[0].data == {"entity_id": [sensor.entity_id]}
     assert calls[0].context.user_id is not None
+
+    thread = (await command("threads"))["result"]["threads"][0]
+    assert (thread["unread"], thread["last_incoming_ms"]) == (2, 1_780_000_000_000)
+    assert (await command(
+        "mark_read",
+        entity_id=sensor.entity_id,
+        timestamp_ms=thread["last_incoming_ms"],
+        message_ids=["received"],
+    ))["success"]
+    # A second browser logged in as the same user sees the saved cursor.
+    assert (await other_browser.receive_json())["event"] == {}
+    await other_browser.send_json({"id": 2, "type": "chatassistant/xplora/threads"})
+    assert (await other_browser.receive_json())["result"]["threads"][0]["unread"] == 0
 
     invalid = await command("send", entity_id=battery.entity_id, text="Wrong target")
     assert invalid["error"]["code"] == "not_found"
