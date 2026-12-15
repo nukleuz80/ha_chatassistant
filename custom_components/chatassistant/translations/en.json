@@ -1,7 +1,14 @@
 {
   "common": {
     "brainstorm_push_one": "1 suggestion from the conversation",
-    "brainstorm_push_many": "{count} suggestions from the conversation"
+    "brainstorm_push_many": "{count} suggestions from the conversation",
+    "xplora_notify_generic": "New Xplora message",
+    "xplora_notify_message": "{watch}: {message}",
+    "xplora_notify_voice": "🎤 Voice message",
+    "xplora_notify_image": "📷 Image",
+    "xplora_notify_video": "📹 Video",
+    "xplora_notify_emoticon": "🙂 Sticker",
+    "xplora_notify_reply": "Reply"
   },
   "config": {
     "step": {
@@ -603,13 +610,17 @@
           "push_targets": "Phones",
           "push_own_user_only": "Only the phones of the person called",
           "push_events": "Push on",
-          "push_replies": "Reply buttons (one per line)"
+          "push_replies": "Reply buttons (one per line)",
+          "xplora_notify": "Notify about Xplora messages",
+          "xplora_notify_targets": "Phones for Xplora messages"
         },
         "data_description": {
           "push_targets": "Devices with the Home Assistant app. None selected = no push. 🌍 Leaves your home: caller and device names go to the phone through Apple's or Google's push service. Without names: Privacy → anonymize.",
           "push_own_user_only": "When Jan's station rings, the push only goes to Jan's phone. Stations without a logged-in user (e.g. a wall tablet) and ring-all calls send to every chosen phone.",
           "push_events": "\"Missed call\" needs the call log (options → call log & statistics).",
-          "push_replies": "Up to 10 replies, 60 characters each. The caller sees each reply with a ⚡ prefix."
+          "push_replies": "Up to 10 replies, 60 characters each. The caller sees each reply with a ⚡ prefix.",
+          "xplora_notify": "Sends new messages from watches the phone's user can read. The quiet time in Echo announcements applies here too.",
+          "xplora_notify_targets": "None selected = no notifications. 🌍 The watch name and message text may go through Apple or Google's push service. Hide these details in Privacy."
         }
       },
       "phone": {

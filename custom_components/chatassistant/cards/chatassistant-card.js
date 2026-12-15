@@ -16625,6 +16625,9 @@ class ChatAssistantCard extends HTMLElement {
         !this._xploraTabAvailable()) return;
     const reopening = this._xploraChat && this._xploraRefreshOnMount;
     this._xploraRefreshOnMount = false;
+    const linkedWatch = this._xploraLinkedWatch;
+    this._xploraLinkedWatch = null;
+    const existing = Boolean(this._xploraChat);
     this._xploraChat ||= document.createElement('chatassistant-xplora-chat');
     const storageKey = `chatassistant_xplora_watch_${owner}`;
     slot.replaceWith(this._xploraChat);
@@ -16635,7 +16638,10 @@ class ChatAssistantCard extends HTMLElement {
         }
         return this._hass.callWS(command);
       },
-      preferredEntityId: safeGetStorage(storageKey, ''),
+      preferredEntityId: linkedWatch || safeGetStorage(storageKey, ''),
+      subscribeVisibleWatch: (entityId) => connection.subscribeMessage(() => {}, {
+        type: 'chatassistant/xplora/watch_open', entity_id: entityId,
+      }),
       getHass: () => {
         const hass = this._cardHass || this._hass;
         return hass?.user?.id === owner && hass.connection === connection ? hass : undefined;
@@ -16794,7 +16800,12 @@ class ChatAssistantCard extends HTMLElement {
     this._xploraChat.updateUnread?.(this._rt.xploraUnread);
     this._xploraChatFocus?.focus();
     this._xploraChatFocus = null;
-    if (reopening) await this._xploraChat.controller.open();
+    if (existing && linkedWatch) {
+      this._xploraChat.showWatchTab('chat');
+      await this._xploraChat.controller.open(linkedWatch);
+    } else if (reopening) {
+      await this._xploraChat.controller.open();
+    }
     await ready;
   }
 
@@ -16838,6 +16849,7 @@ class ChatAssistantCard extends HTMLElement {
     const xploraLink = this._xploraLinkPath();
     if (xploraLink && xploraLink !== this._openedXploraLink && this._xploraTabAvailable()) {
       this._openedXploraLink = xploraLink;
+      this._xploraLinkedWatch = new URLSearchParams(window.location.search).get('ca_xplora_watch');
       if (this._currentTab !== 'xplora') {
         this._disposeCameraView();
         this._cameraPaused = false;

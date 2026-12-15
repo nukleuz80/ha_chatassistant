@@ -105,7 +105,10 @@ export class XploraChatController {
   }
 
   async open(preferred = this.awaitingSensor || this.selected) {
-    if (this.loading) return;
+    if (this.loading) {
+      if (preferred) this.pendingWatch = preferred;
+      return;
+    }
     this.loading = true;
     this.discoveryError = false;
     this.onChange();
@@ -117,11 +120,14 @@ export class XploraChatController {
     } finally {
       this.loading = false;
     }
+    preferred = this.pendingWatch || preferred;
+    this.pendingWatch = '';
     if (this.discoveryError) {
       this.onChange();
       return;
     }
-    const requested = this.threads.find((thread) => thread.entity_id === preferred);
+    const requested = this.threads.find((thread) =>
+      thread.entity_id === preferred || (preferred && thread.thread_id === preferred));
     const single = this.autoOpenSingle && !preferred && this.threads.length === 1 &&
       this.threads[0].status === 'ready' ? this.threads[0] : null;
     const target = requested || single;
@@ -1004,12 +1010,13 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
 
     disconnectedCallback() {
       this.chatVisibility.disconnect();
-      this.chatInView = false;
       document.removeEventListener('visibilitychange', this.onChatVisibility);
       clearTimeout(this.activationTimer);
       this.activationTimer = null;
       clearInterval(this.watchSummaryTimer);
       this.detachTimer = setTimeout(() => {
+        this.chatInView = false;
+        this.setVisibleWatch('');
         this.stopRecording(true);
         this.clearAttachment();
         this.mediaObserver.disconnect();
@@ -1038,7 +1045,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
     /** Mount with the parent card's localized labels and authenticated connection. */
     configure({
       callWS, texts, locale, preferredEntityId, onAdd, phraseStore, formatEntity,
-      getHass, getCallLines, dialWatch, autoOpenSingle = false,
+      getHass, getCallLines, dialWatch, subscribeVisibleWatch, autoOpenSingle = false,
     }) {
       this.texts = texts;
       this.onAdd = onAdd;
@@ -1047,6 +1054,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.getHass = getHass;
       this.getCallLines = getCallLines;
       this.dialWatch = dialWatch;
+      this.subscribeVisibleWatch = subscribeVisibleWatch;
       if (!this.times || locale !== this.locale) {
         this.locale = locale;
         this.times = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' });
@@ -1339,6 +1347,25 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       const visible = this.isConnected && this.chatInView && !document.hidden &&
         this.activeTab === 'chat' && this.controller?.selected === this.controller?.suggested;
       void this.controller?.markVisibleRead(visible);
+      this.setVisibleWatch(visible ? this.controller?.selected : '');
+    }
+
+    setVisibleWatch(entityId) {
+      const current = this.visibleWatch;
+      if (current?.entityId === entityId) return;
+      this.visibleWatch = null;
+      if (current?.unsubscribe) {
+        void Promise.resolve().then(current.unsubscribe).catch(() => {});
+      }
+      if (!entityId || !this.subscribeVisibleWatch) return;
+      const subscription = { entityId };
+      this.visibleWatch = subscription;
+      void this.subscribeVisibleWatch(entityId).then((unsubscribe) => {
+        if (this.visibleWatch === subscription) subscription.unsubscribe = unsubscribe;
+        else return unsubscribe();
+      }).catch(() => {
+        if (this.visibleWatch === subscription) this.visibleWatch = null;
+      });
     }
 
     render() {

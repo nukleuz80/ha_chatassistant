@@ -393,3 +393,19 @@ test('marks only rendered incoming messages as read for the visible watch', asyn
   });
   assert.equal(reads.length, 3);
 });
+
+test('a watch link received during discovery opens the linked conversation', async () => {
+  let resolveThreads;
+  const reads = [];
+  const controller = chat((action, data) => {
+    if (action === 'threads') return new Promise((resolve) => { resolveThreads = resolve; });
+    reads.push(data.entity_id);
+    return { messages: [] };
+  });
+  const opening = controller.open(first);
+  await controller.open('linked-watch');
+  resolveThreads({ threads: [threadList[0], { ...threadList[1], thread_id: 'linked-watch' }] });
+  await opening;
+  assert.equal(controller.selected, second);
+  assert.deepEqual(reads, [second, second]);
+});

@@ -5,9 +5,58 @@ import logging
 import time
 from typing import Any
 
-from homeassistant.core import Event
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.util import slugify
 
 _LOGGER = logging.getLogger(__name__)
+
+CONF_XPLORA_NOTIFY = "xplora_notify"
+CONF_XPLORA_NOTIFY_TARGETS = "xplora_notify_targets"
+
+
+@callback
+def xplora_phone_registrations(
+    hass: HomeAssistant, services: list[str]
+) -> dict[str, ConfigEntry]:
+    """Resolve unambiguous Companion App service names to their registrations."""
+    mobile_app = hass.data.get("mobile_app", {})
+    registrations = mobile_app.get("config_entries", {})
+    targets = getattr(mobile_app.get("notify"), "registered_targets", {})
+    selected = {}
+    for service in services:
+        webhook = targets.get(service)
+        matches = [
+            key
+            for key, entry in registrations.items()
+            if (name := entry.data.get("device_name"))
+            and f"mobile_app_{slugify(name)}" == service
+        ]
+        if webhook and matches == [webhook]:
+            selected[webhook] = registrations[webhook]
+    return selected
+
+
+async def async_send_xplora_push(
+    hass: HomeAssistant,
+    webhook: str,
+    registration: ConfigEntry,
+    message: str,
+    data: dict[str, Any],
+) -> bool:
+    """Send directly to the verified phone, avoiding a changing service alias."""
+    mobile_app = hass.data.get("mobile_app", {})
+    if mobile_app.get("config_entries", {}).get(webhook) is not registration:
+        return False
+    notifier = mobile_app.get("notify")
+    if notifier is None:
+        return False
+    try:
+        await notifier.async_send_message(message, target=[webhook], data=data)
+    except Exception:  # noqa: BLE001 - provider errors can include message content
+        _LOGGER.warning("Could not send an Xplora notification to the Companion App")
+        return False
+    return True
 
 
 class NotifyChannelsMixin:

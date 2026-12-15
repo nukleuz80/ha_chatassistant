@@ -1,7 +1,14 @@
 {
   "common": {
     "brainstorm_push_one": "1 Vorschlag aus dem Gespräch",
-    "brainstorm_push_many": "{count} Vorschläge aus dem Gespräch"
+    "brainstorm_push_many": "{count} Vorschläge aus dem Gespräch",
+    "xplora_notify_generic": "Neue Xplora-Nachricht",
+    "xplora_notify_message": "{watch}: {message}",
+    "xplora_notify_voice": "🎤 Sprachnachricht",
+    "xplora_notify_image": "📷 Bild",
+    "xplora_notify_video": "📹 Video",
+    "xplora_notify_emoticon": "🙂 Sticker",
+    "xplora_notify_reply": "Antworten"
   },
   "config": {
     "step": {
@@ -603,13 +610,17 @@
           "push_targets": "Handys",
           "push_own_user_only": "Nur die Handys der angerufenen Person",
           "push_events": "Push bei",
-          "push_replies": "Antwort-Knöpfe (eine pro Zeile)"
+          "push_replies": "Antwort-Knöpfe (eine pro Zeile)",
+          "xplora_notify": "Xplora-Nachrichten melden",
+          "xplora_notify_targets": "Handys für Xplora-Nachrichten"
         },
         "data_description": {
           "push_targets": "Geräte mit der Home-Assistant-App. Keins gewählt = keine Push. 🌍 Verlässt das Haus: Anrufer- und Gerätename gehen über den Push-Dienst von Apple bzw. Google aufs Handy. Ohne Namen: Datenschutz → anonymisieren.",
           "push_own_user_only": "Klingelt die Station von Jan, kommt die Push nur auf Jans Handy. Stationen ohne angemeldeten Benutzer (z. B. Wandtablet) und Rundumrufe schicken an alle gewählten Handys.",
           "push_events": "„Verpasster Anruf“ braucht das Anrufbuch (Optionen → Anrufbuch & Statistik).",
-          "push_replies": "Bis zu 10 Antworten, je höchstens 60 Zeichen. Der Anrufer sieht sie als „⚡ Schnellantwort: …“."
+          "push_replies": "Bis zu 10 Antworten, je höchstens 60 Zeichen. Der Anrufer sieht sie als „⚡ Schnellantwort: …“.",
+          "xplora_notify": "Meldet neue Nachrichten von Uhren, die der Benutzer des Handys lesen darf. Die Ruhezeit unter Echo-Ansagen gilt auch hier.",
+          "xplora_notify_targets": "Leer = keine Meldung. 🌍 Uhrenname und Nachrichtentext können über den Push-Dienst von Apple oder Google laufen. Unter Datenschutz lassen sich diese Inhalte ausblenden."
         }
       },
       "phone": {

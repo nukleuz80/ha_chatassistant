@@ -47,6 +47,7 @@ from ..const import (
     PUSH_EVENT_INCOMING,
     PUSH_EVENT_MISSED,
 )
+from ..notify_channels import CONF_XPLORA_NOTIFY, CONF_XPLORA_NOTIFY_TARGETS
 from ..push import phone_targets
 
 _LOGGER = logging.getLogger(__name__)
@@ -198,9 +199,16 @@ class AnnounceOptionsMixin:
                     ),
                     CONF_PUSH_EVENTS: list(user_input.get(CONF_PUSH_EVENTS) or []),
                     CONF_PUSH_REPLIES: "\n".join(replies),
+                    CONF_XPLORA_NOTIFY: bool(user_input.get(CONF_XPLORA_NOTIFY)),
+                    CONF_XPLORA_NOTIFY_TARGETS: list(
+                        user_input.get(CONF_XPLORA_NOTIFY_TARGETS) or []
+                    ),
                 }
             )
         phones = phone_targets(self.hass)
+        phone_options = [
+            {"value": phone.service, "label": phone.name} for phone in phones
+        ]
         targets = current.get(CONF_PUSH_TARGETS)
         if targets is None:
             legacy = str(current.get(CONF_NOTIFY_SERVICE) or "").removeprefix("notify.")
@@ -212,7 +220,7 @@ class AnnounceOptionsMixin:
             {
                 vol.Optional(CONF_PUSH_TARGETS, default=list(targets)): SelectSelector(
                     SelectSelectorConfig(
-                        options=[{"value": p.service, "label": p.name} for p in phones],
+                        options=phone_options,
                         multiple=True,
                         mode=SelectSelectorMode.LIST,
                         custom_value=True,
@@ -238,6 +246,19 @@ class AnnounceOptionsMixin:
                 ),
                 vol.Optional(CONF_PUSH_REPLIES, default=replies): TextSelector(
                     TextSelectorConfig(multiline=True)
+                ),
+                vol.Optional(
+                    CONF_XPLORA_NOTIFY, default=current.get(CONF_XPLORA_NOTIFY, False)
+                ): bool,
+                vol.Optional(
+                    CONF_XPLORA_NOTIFY_TARGETS,
+                    default=list(current.get(CONF_XPLORA_NOTIFY_TARGETS) or []),
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=phone_options,
+                        multiple=True,
+                        mode=SelectSelectorMode.LIST,
+                    )
                 ),
             }
         )
