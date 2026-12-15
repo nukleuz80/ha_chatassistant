@@ -2553,10 +2553,89 @@ test('Xplora tab lets an administrator choose among multiple watches before read
   }
 });
 
-test('own Xplora quick texts are kept in the HA user profile', async () => {
+test('Xplora quick texts open above the composer and close after dismissal or selection', async () => {
   const page = await browser.newPage();
   const view = (selector) => inCard(`chatassistant-xplora-chat >>> ${selector}`);
-  const own = () => page.$$eval(view('.own-phrases button'), (els) => els.map((el) => el.textContent.trim()));
+  const toggle = view('.toggle-phrases');
+  const popup = view('#phrase-panel');
+  const checkClosed = async () => {
+    assert.equal(await page.$eval(popup, (el) => el.hidden), true);
+    assert.equal(await page.$eval(toggle, (el) => el.getAttribute('aria-expanded')), 'false');
+    assert.equal(await page.$eval(view('textarea'), (el) => el.getRootNode().activeElement === el), true);
+  };
+  try {
+    await openMock(page, 'dark', viewports.mobile, 'xplora');
+    await page.click(inCard('#tabXplora'));
+    await page.waitForSelector(toggle, { visible: true });
+    assert.equal(await page.$eval(toggle, (el) => el.title), 'Kurztexte');
+    assert.equal(await page.$eval(toggle, (el) => el.getAttribute('aria-controls')), 'phrase-panel');
+    assert.equal(await page.$eval(popup, (el) => el.hidden), true);
+    await page.locator(view('textarea')).fill('Entwurf');
+    await page.focus(toggle);
+    await page.keyboard.press('Enter');
+    assert.equal(await page.$eval(toggle, (el) => el.getAttribute('aria-expanded')), 'true');
+    const placement = await page.$eval(popup, (el) => {
+      const { width, bottom } = el.getBoundingClientRect();
+      const field = el.parentElement.getBoundingClientRect();
+      return {
+        above: bottom <= field.top,
+        fullWidth: Math.abs(width - field.width) < 1,
+        focused: el.getRootNode().activeElement === el,
+      };
+    });
+    assert.deepEqual(placement, { above: true, fullWidth: true, focused: true });
+
+    await page.click(view('.manage-phrases'));
+    const keyboardLayout = await page.$eval(popup, (el) => {
+      const viewport = window.visualViewport;
+      const top = Math.max(0, el.parentElement.getBoundingClientRect().top - 220);
+      const height = 120;
+      Object.defineProperties(viewport, {
+        offsetTop: { configurable: true, value: top },
+        height: { configurable: true, value: height },
+      });
+      viewport.dispatchEvent(new Event('resize'));
+      const rect = el.getBoundingClientRect();
+      const input = el.querySelector('.phrase-editor input').getBoundingClientRect();
+      const result = {
+        aboveKeyboard: rect.top >= top && rect.bottom <= top + height,
+        scrollable: el.scrollHeight > el.clientHeight,
+        editorInView: input.top >= rect.top && input.bottom <= rect.bottom,
+      };
+      delete viewport.offsetTop;
+      delete viewport.height;
+      viewport.dispatchEvent(new Event('resize'));
+      return result;
+    });
+    assert.deepEqual(keyboardLayout, { aboveKeyboard: true, scrollable: true, editorInView: true });
+    await page.keyboard.press('Escape');
+    await checkClosed();
+
+    await page.click(toggle);
+    await page.click(toggle);
+    await checkClosed();
+    await page.click(toggle);
+    await page.$eval(view('#watch-chat-tab'), (el) => el.click());
+    assert.equal(await page.$eval(popup, (el) => el.hidden), false);
+    await page.click(view('#watch-chat-tab'));
+    await checkClosed();
+
+    await page.click(toggle);
+    await page.click(view('#phrase-panel .phrase-suggestions button'));
+    await checkClosed();
+    assert.equal(await page.$eval(view('textarea'), (el) => el.value), 'Entwurf');
+    await page.waitForSelector(view('li.outgoing:not(.pending)'), { visible: true });
+    assert.deepEqual(await page.evaluate(() => window.uiMock.xploraCalls
+      .filter(({ type }) => type === 'chatassistant/xplora/send').map(({ text }) => text)), ['Bin gleich da.']);
+  } finally {
+    await page.close();
+  }
+});
+
+test('own Xplora quick texts can be created and deleted in the popup and persist in the HA profile', async () => {
+  const page = await browser.newPage();
+  const view = (selector) => inCard(`chatassistant-xplora-chat >>> ${selector}`);
+  const own = () => page.$$eval(view('#phrase-panel .own-phrases button'), (els) => els.map((el) => el.textContent.trim()));
   try {
     await openMock(page, 'light', viewports.desktop, 'xplora');
     await page.evaluate(() => {
@@ -2565,11 +2644,14 @@ test('own Xplora quick texts are kept in the HA user profile', async () => {
     });
     await page.click(inCard('#tabXplora'));
     await page.waitForSelector(view('ol li'), { visible: true });
-    await page.click(view('.manage-phrases'));
-    await page.locator(view('.phrase-editor input')).fill('Komm bitte nach Hause');
-    await page.click(view('.save-phrase'));
+    await page.click(view('.toggle-phrases'));
+    assert.equal(await page.$eval(view('#phrase-panel .manage-phrases span'), (el) => el.textContent), 'Verwalten');
+    await page.click(view('#phrase-panel .manage-phrases'));
+    await page.locator(view('#phrase-panel .phrase-editor input')).fill('Komm bitte nach Hause');
+    await page.keyboard.press('Enter');
+    assert.deepEqual(await own(), ['Komm bitte nach Hause']);
     await page.waitForFunction(() => JSON.parse(localStorage.getItem('uiMockUserData') || '{}')
-      .chatassistant_xplora_phrases);
+      .chatassistant_xplora_phrases?.['sensor.ui_demo_watch_message']?.includes('Komm bitte nach Hause'));
 
     // Another device: nothing in the browser, only the HA profile.
     await page.evaluate(() => {
@@ -2578,8 +2660,21 @@ test('own Xplora quick texts are kept in the HA user profile', async () => {
     await page.reload();
     await waitForStart(page);
     await page.click(inCard('#tabXplora'));
-    await page.waitForSelector(view('.own-phrases button'), { visible: true });
+    await page.waitForSelector(view('.toggle-phrases'), { visible: true });
+    await page.click(view('.toggle-phrases'));
+    await page.waitForSelector(view('#phrase-panel .own-phrases button'), { visible: true });
     assert.deepEqual(await own(), ['Komm bitte nach Hause']);
+    await page.click(view('#phrase-panel .own-phrases button'));
+    await page.waitForSelector(view('li.outgoing:not(.pending)'), { visible: true });
+    assert.equal(await page.$eval(view('#phrase-panel'), (el) => el.hidden), true);
+    assert.deepEqual(await page.evaluate(() => window.uiMock.xploraCalls
+      .filter(({ type }) => type === 'chatassistant/xplora/send').map(({ text }) => text)), ['Komm bitte nach Hause']);
+    await page.click(view('.toggle-phrases'));
+    await page.click(view('#phrase-panel .manage-phrases'));
+    await page.click(view('#phrase-panel .phrase-remove button'));
+    assert.deepEqual(await own(), []);
+    await page.waitForFunction(() => JSON.parse(localStorage.getItem('uiMockUserData') || '{}')
+      .chatassistant_xplora_phrases?.['sensor.ui_demo_watch_message']?.length === 0);
   } finally {
     await page.close();
   }
