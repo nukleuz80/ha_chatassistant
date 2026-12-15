@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.76.0-beta.4] - 2026-12-15
+
+### 🐛 Bug fix
+- Dialogs now cover the whole screen instead of just the card. On phones the card was shorter than the screen, so "Privacy & transparency" was still cut off in beta.3.
+
+---
+
 ## [2.76.0-beta.3] - 2026-12-14
 
 ### 🐛 Bug fix

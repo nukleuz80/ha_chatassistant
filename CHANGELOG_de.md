@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.76.0-beta.4] - 2026-12-15
+
+### 🐛 Fehlerbehebung
+- Dialoge liegen jetzt über dem ganzen Bildschirm statt nur über der Karte. Auf dem Handy war die Karte kürzer als der Bildschirm, dadurch blieb „Datenschutz & Transparenz“ auch mit beta.3 abgeschnitten.
+
+---
+
 ## [2.76.0-beta.3] - 2026-12-14
 
 ### 🐛 Fehlerbehebung
