@@ -301,13 +301,21 @@ test('admin direct access leaves multiple watches or a disabled sensor as sugges
   }
 });
 
-test('an incoming event updates the tab and watch labels while Xplora is closed', async () => {
+function xploraCard({ language = 'de', reducedMotion = false } = {}) {
   const cardCode = readFileSync(require.resolve('../custom_components/chatassistant/cards/chatassistant-card.js'), 'utf8');
+  const timers = new Map();
+  let nextTimer = 0;
   const { ChatAssistantCard, ChatAssistantRuntime } = runInNewContext(
     `${cardCode}\n({ ChatAssistantCard, ChatAssistantRuntime });`,
     {
-      localStorage: { getItem: () => null }, navigator: { language: 'de' },
+      localStorage: { getItem: () => null }, navigator: { language },
       customElements: { get: () => true }, HTMLElement: class {}, crypto: webcrypto,
+      window: { matchMedia: () => ({ matches: reducedMotion }) },
+      setTimeout(callback, delay) {
+        timers.set(++nextTimer, { callback, delay });
+        return nextTimer;
+      },
+      clearTimeout: (id) => timers.delete(id),
     },
   );
   const watchCode = readFileSync(require.resolve('../custom_components/chatassistant/cards/xplora-chat.js'), 'utf8');
@@ -318,51 +326,170 @@ test('an incoming event updates the tab and watch labels while Xplora is closed'
     Option: class { constructor(text, value) { Object.assign(this, { text, value }); } },
   });
   const tabLabel = { textContent: '' };
-  const tab = { querySelector: () => tabLabel, setAttribute() {} };
+  const tabCount = { textContent: '' };
+  const tab = {
+    querySelector: (selector) => selector === '.tab-label' ? tabLabel : tabCount,
+    classList: { toggle(_, unread) { tab.unread = unread; } },
+    setAttribute() {},
+    focus() { tab.focused = true; },
+    animate(_, options) { tab.iterations = options.iterations; return { cancel() {} }; },
+  };
+  const dot = { hidden: true };
+  const bannerLabel = { textContent: '' };
+  const banner = { hidden: true, querySelector: () => bannerLabel };
+  const controller = chat((action) => action === 'threads' ? { threads: threadList } : { messages: [] });
+  Object.assign(controller, { threads: threadList, suggested: first });
   const watch = Object.assign(Object.create(Watch.prototype), {
-    controller: { threads: threadList, suggested: first },
+    controller,
     watch: { replaceChildren(...options) { this.options = options; } },
+    configure({ subscribeVisibleWatch }) { this.subscribeVisibleWatch = subscribeVisibleWatch; },
+    showWatchTab(activeTab) { this.activeTab = activeTab; },
   });
+  const slot = { replaceWith() { watch.isConnected = true; } };
   const runtime = Object.create(ChatAssistantRuntime.prototype);
   const card = Object.assign(Object.create(ChatAssistantCard.prototype), {
-    _rt: runtime, _updateView() { this._updateXploraUnread(); },
-    shadowRoot: { getElementById: () => tab },
+    _rt: runtime, _config: {}, _currentTab: 'stations',
+    _updateView() {
+      this._updateXploraUnread();
+      if (this._currentTab === 'xplora') this.mounted = this._mountXploraChat();
+    },
+    shadowRoot: {
+      getElementById: (id) => ({ tabXplora: tab, xploraBanner: banner, caXploraSlot: slot })[id],
+      querySelectorAll: () => [dot],
+    },
   });
-  const unread = new Map([[first, 0], [second, 2]]);
+  const threads = [
+    { ...threadList[0], unread: 0, last_incoming_ms: 0 },
+    { ...threadList[1], unread: 2, last_incoming_ms: now - 1000 },
+  ];
+  const calls = [];
   let invalidate;
   const hass = {
     user: { id: 'user' },
+    states: {},
     connection: {
-      async subscribeMessage(listener) {
+      async subscribeMessage(listener, { type }) {
+        if (type !== 'chatassistant/xplora/subscribe_threads') return () => {};
         invalidate = listener;
+        listener({ refresh: true });
         return () => { invalidate = null; };
       },
     },
-    async callWS() {
-      return { threads: threadList.map((thread) => ({ ...thread, unread: unread.get(thread.entity_id) })) };
+    async callWS({ type }) {
+      calls.push(type);
+      assert.equal(type, 'chatassistant/xplora/threads');
+      return { threads: threads.map((thread) => ({ ...thread })) };
     },
   };
   Object.assign(runtime, { cards: new Set(), state: { _hass: hass }, uiCards: () => [card] });
-  runtime._discoverXplora(hass);
-  await new Promise(setImmediate);
-  card._xploraChat = watch;
-  card._updateXploraUnread();
-  assert.equal(tabLabel.textContent, 'Xplora (2)');
-  assert.deepEqual(Array.from(watch.watch.options, (option) => option.text), ['First watch', 'Second watch (2)']);
+  const settle = () => new Promise(setImmediate);
+  return {
+    card, watch, tab, tabLabel, tabCount, dot, banner, bannerLabel, threads, calls, timers, hass,
+    async start() {
+      runtime._discoverXplora(hass);
+      await settle();
+      card._xploraChat = watch;
+      card._updateXploraUnread();
+    },
+    async event(change) { invalidate(change); await settle(); },
+    async stop() { await runtime._stopXploraSubscription(); assert.equal(invalidate, null); },
+  };
+}
 
-  unread.set(first, 1);
-  invalidate({ entity_id: first });
-  await new Promise(setImmediate);
+test('a live incoming message updates labels and shows a watch banner and tab pulse', async () => {
+  const ui = xploraCard();
+  const { watch, tab, tabLabel, tabCount, dot, banner, bannerLabel, threads, calls } = ui;
+  await ui.start();
+  assert.equal(tabLabel.textContent, 'Xplora (2)');
+  assert.equal(tabCount.textContent, 2);
+  assert.deepEqual(Array.from(watch.watch.options, (option) => option.text), ['First watch', 'Second watch (2)']);
+  assert.equal(banner.hidden, true, 'initial unread messages only update the indicators');
+  assert.equal(dot.hidden, false);
+  assert.equal(tab.iterations, undefined);
+
+  Object.assign(threads[0], { unread: 1, last_incoming_ms: now });
+  const priorCalls = calls.length;
+  await ui.event({ entity_id: first });
+  assert.equal(calls.length, priorCalls + 1, 'only the existing thread lookup is made');
   assert.equal(tabLabel.textContent, 'Xplora (3)');
   assert.deepEqual(Array.from(watch.watch.options, (option) => option.text), ['First watch (1)', 'Second watch (2)']);
+  assert.equal(bannerLabel.textContent, 'Neue Nachricht von First watch');
+  assert.equal(banner.hidden, false);
+  assert.equal(tab.iterations, 3);
 
-  unread.set(first, 0);
-  invalidate({});
-  await new Promise(setImmediate);
-  assert.equal(tabLabel.textContent, 'Xplora (2)');
-  assert.deepEqual(Array.from(watch.watch.options, (option) => option.text), ['First watch', 'Second watch (2)']);
-  await runtime._stopXploraSubscription();
-  assert.equal(invalidate, null);
+  threads.forEach((thread) => { thread.unread = 0; });
+  await ui.event({});
+  assert.equal(tabLabel.textContent, 'Xplora');
+  assert.deepEqual(Array.from(watch.watch.options, (option) => option.text), ['First watch', 'Second watch']);
+  assert.equal(dot.hidden, true);
+  assert.equal(banner.hidden, true);
+  await ui.stop();
+});
+
+test('the banner opens the named watch and is suppressed for its open chat', async () => {
+  const ui = xploraCard();
+  const { card, watch, tab, banner, threads } = ui;
+  await ui.start();
+  Object.assign(threads[1], { unread: 3, last_incoming_ms: now });
+  await ui.event({ entity_id: second });
+  assert.equal(banner.hidden, false);
+
+  card._openXploraBanner();
+  await card.mounted;
+  assert.equal(card._currentTab, 'xplora');
+  assert.equal(watch.activeTab, 'chat');
+  assert.equal(watch.controller.selected, second);
+  assert.equal(tab.focused, true);
+  assert.equal(banner.hidden, true);
+
+  Object.assign(threads[1], { unread: 4, last_incoming_ms: now + 1000 });
+  await ui.event({ entity_id: second });
+  assert.equal(banner.hidden, true, 'the selected chat is already open');
+
+  Object.assign(threads[0], { unread: 1, last_incoming_ms: now + 2000 });
+  await ui.event({ entity_id: first });
+  assert.equal(banner.hidden, false, 'a different watch still gets a banner');
+  await watch.subscribeVisibleWatch(first);
+  assert.equal(banner.hidden, true, 'opening that watch dismisses its banner');
+  await ui.stop();
+});
+
+test('media labels use HA state, and reduced motion and reconnects suppress pulses', async () => {
+  const ui = xploraCard({ language: 'en', reducedMotion: true });
+  const { hass, card, tab, banner, bannerLabel, threads, timers } = ui;
+  await ui.start();
+  hass.states[first] = { attributes: { account_user_id: 'parent', list: [] } };
+  const rows = hass.states[first].attributes.list;
+
+  rows.push({ type: 'IMAGE', create: now, sender: { id: 'parent' } });
+  await ui.event({ entity_id: first });
+  assert.equal(banner.hidden, true, 'an outgoing message does not increase unread');
+  assert.equal(tab.iterations, undefined);
+
+  Object.assign(threads[0], { unread: 1, last_incoming_ms: now });
+  await ui.event({ refresh: true });
+  await ui.event({ entity_id: first });
+  assert.equal(banner.hidden, true, 'the reconnect snapshot does not replay history');
+
+  rows.unshift({ type: 'IMAGE', create: now / 1000 + 1, sender: { userId: 'watch' } });
+  rows.push({ type: 'VOICE', create: now + 1000, sender: { id: 'parent' } });
+  Object.assign(threads[0], { unread: 2, last_incoming_ms: now + 1000 });
+  await ui.event({ entity_id: first });
+  assert.equal(bannerLabel.textContent, 'New photo from First watch');
+  assert.equal(tab.unread, true);
+  assert.equal(tab.iterations, undefined);
+
+  rows.push({ type: 'MP3', data: { tm: now + 2000 }, sender: { id: 'watch' } });
+  threads[0].last_incoming_ms = now + 2000;
+  await ui.event({ entity_id: first });
+  assert.equal(bannerLabel.textContent, 'New voice message from First watch');
+  const timer = timers.get(card._xploraBannerTimer);
+  assert.equal(timers.size, 1, 'a new message replaces the previous banner timer');
+  assert.equal(timer.delay, 10_000);
+  timer.callback();
+  assert.equal(banner.hidden, true);
+  assert.equal(tab.unread, true, 'the unread color remains after the banner expires');
+  await ui.stop();
 });
 
 test('marks only rendered incoming messages as read for the visible watch', async () => {

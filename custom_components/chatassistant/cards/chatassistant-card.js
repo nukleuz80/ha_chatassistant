@@ -9,6 +9,7 @@
 const CA_ICON_URL = '/chatassistant_card/icon.svg';
 const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
+const CA_XPLORA_BANNER_DURATION = 10_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
 const CA_VERSION = '2.76.0-beta.9';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
@@ -6524,10 +6525,16 @@ class ChatAssistantRuntime {
     }
     if (!owner || !hass.connection || typeof hass.callWS !== 'function') return;
     if (!this._xploraSubscription && hass.connection.subscribeMessage) {
-      const subscription = {};
+      const subscription = { changed: new Map() };
       this._xploraSubscription = subscription;
       void hass.connection.subscribeMessage(({ entity_id: entityId, refresh }) => {
         if (this._xploraSubscription !== subscription) return;
+        if (refresh) {
+          // A new or reconnected subscription starts with a silent snapshot.
+          subscription.changed = new Map();
+          subscription.snapshot = null;
+        }
+        if (entityId) subscription.changed.set(entityId, this.uiCards());
         if (entityId || refresh) this.broadcastUi('_refreshXploraHistory', entityId);
         this._xploraNextCheck = 0;
         this._discoverXplora(this.state._hass);
@@ -6540,6 +6547,9 @@ class ChatAssistantRuntime {
     }
     if (this._xploraDiscovery || Date.now() < this._xploraNextCheck) return;
     this._xploraNextCheck = Date.now() + CA_XPLORA_DISCOVERY_INTERVAL;
+    const subscription = this._xploraSubscription;
+    const changed = subscription?.changed;
+    const requested = new Map(changed);
     const discovery = hass.callWS({ type: 'chatassistant/xplora/threads' });
     this._xploraDiscovery = discovery;
     void discovery.then(({ threads }) => {
@@ -6548,11 +6558,14 @@ class ChatAssistantRuntime {
       this.xploraUnread = new Map((available ? threads : []).map((thread) => [thread.entity_id, thread.unread || 0]));
       if (available === this.xploraAvailable) {
         this.broadcastUi('_updateXploraUnread');
-        return;
+      } else {
+        this.xploraAvailable = available;
+        if (!available) this.broadcastUi('_clearXploraChat');
+        this.broadcastUi('_updateView');
       }
-      this.xploraAvailable = available;
-      if (!available) this.broadcastUi('_clearXploraChat');
-      this.broadcastUi('_updateView');
+      if (subscription && subscription === this._xploraSubscription && changed === subscription.changed) {
+        this._notifyXploraIncoming(subscription, requested, available ? threads : []);
+      }
     }).catch(() => {
       // The card can be loaded on an older backend or during a reload.
     }).finally(() => {
@@ -6560,6 +6573,28 @@ class ChatAssistantRuntime {
       this._xploraDiscovery = null;
       if (this._xploraNextCheck === 0 && this.uiCards().length) this._discoverXplora(this.state._hass);
     });
+  }
+
+  _notifyXploraIncoming(subscription, requested, threads) {
+    const previous = subscription.snapshot;
+    const current = new Map(threads.map((thread) => [thread.entity_id, thread]));
+    subscription.snapshot = current;
+    const attached = this.uiCards();
+    for (const [entityId, cards] of subscription.changed) {
+      const before = previous?.get(entityId);
+      const thread = current.get(entityId);
+      const incoming = before?.status === 'ready' && thread?.unread > 0 && (
+        thread.last_incoming_ms > before.last_incoming_ms ||
+        (thread.last_incoming_ms === before.last_incoming_ms && thread.unread > (before.unread || 0))
+      );
+      // An event that raced the lookup can still be reflected in the next lookup.
+      if (incoming || requested.get(entityId) === cards) subscription.changed.delete(entityId);
+      if (incoming) {
+        for (const card of cards) {
+          if (attached.includes(card)) card._showXploraBanner(thread);
+        }
+      }
+    }
   }
 
   async _stopXploraSubscription() {
@@ -8394,6 +8429,8 @@ class ChatAssistantCard extends HTMLElement {
 
   set hass(hass) {
     caSetLang(hass);
+    const bannerEntity = this._xploraBanner?.entity_id;
+    const previousWatch = this._cardHass?.states?.[bannerEntity];
     this._cardHass = hass;
     if (this._xploraChat?.isConnected) this._xploraChat.updateWatchSummary?.();
     if (hass) this._cameraView?.player?.updateHass(hass);
@@ -8403,6 +8440,7 @@ class ChatAssistantCard extends HTMLElement {
     }
     if (this._rt && (this._rt.booted || this.isConnected)) {
       this._rt.setHass(hass);
+      if (bannerEntity && previousWatch !== hass?.states?.[bannerEntity]) this._renderXploraBanner();
       if (this.isConnected && !this._isEngine()) {
         this._rt.attachCard(this, hass, this._config);
       }
@@ -8460,6 +8498,8 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   disconnectedCallback() {
+    this._dismissXploraBanner();
+    this._xploraTabPulse?.cancel();
     document.removeEventListener('visibilitychange', this._onCameraVisibility);
     window.removeEventListener('pagehide', this._onCameraPagehide);
     this._disposeCameraView();
@@ -13737,6 +13777,47 @@ class ChatAssistantCard extends HTMLElement {
             letter-spacing: -0.01em;
           }
 
+          .ca-xplora-dot {
+            align-self: center;
+            flex: 0 0 9px;
+            height: 9px;
+            width: 9px;
+            border-radius: 50%;
+            background: var(--ca-primary-text);
+          }
+          .ca-tile-icon .ca-xplora-dot { position: absolute; top: 0; right: 0; }
+          .ca-xplora-dot[hidden], .ca-xplora-banner[hidden] { display: none; }
+          .ca-xplora-banner {
+            display: flex;
+            width: 100%;
+            box-sizing: border-box;
+            margin-bottom: 12px;
+            border: 1px solid var(--ca-primary-text);
+            border-radius: var(--ca-r-md);
+            background: color-mix(in srgb, var(--ca-primary) 14%, var(--ca-bg));
+            color: var(--ca-text);
+          }
+          .ca-xplora-banner button {
+            min-width: 44px;
+            min-height: 44px;
+            padding: 8px;
+            border: 0;
+            border-radius: var(--ca-r-md);
+            background: none;
+            color: inherit;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+          }
+          .ca-xplora-banner button:focus-visible { outline: 2px solid var(--ca-primary-text); outline-offset: -2px; }
+          .ca-xplora-banner .ca-xplora-open {
+            flex: 1;
+            justify-content: flex-start;
+            gap: 8px;
+            text-align: start;
+          }
+          .ca-xplora-open span { min-width: 0; overflow-wrap: anywhere; }
+
           .header-icon {
             width: 28px;
             height: 28px;
@@ -15004,6 +15085,11 @@ class ChatAssistantCard extends HTMLElement {
           .ca-tab ha-icon { --mdc-icon-size: 18px; }
           .ca-tab:hover:not(:disabled) { color: var(--ca-text); filter: none; }
           .ca-tab.active { color: var(--ca-primary-text, var(--ca-primary)); border-bottom-color: var(--ca-primary-text, var(--ca-primary)); }
+          #tabXplora.ca-xplora-unread:not(.active) {
+            color: var(--ca-primary-text);
+            border-bottom-color: var(--ca-primary-text);
+            background-color: color-mix(in srgb, var(--ca-primary) 12%, transparent);
+          }
           .ca-tab[data-camera-tab] { min-width: 44px; min-height: 44px; }
           .ca-tab.ca-camera-ringing {
             background: color-mix(in srgb, var(--ca-amber) 22%, transparent);
@@ -15015,6 +15101,7 @@ class ChatAssistantCard extends HTMLElement {
           @container (max-width: 430px) {
             .ca-tabs { flex-wrap: nowrap; overflow-x: auto; gap: 0; margin: 0 -18px 14px; padding: 0 6px; }
             .ca-tab { position: relative; flex: 1 1 0; min-width: 34px; min-height: 44px; padding: 0; }
+            #tabXplora { min-width: 44px; }
             .ca-tab-icon { margin-left: 0; }
             .ca-tab .tab-label {
               position: absolute;
@@ -15507,6 +15594,7 @@ class ChatAssistantCard extends HTMLElement {
                 <span id="cardTitle">${this._escape(this._config.title || 'ChatAssistant')}</span>
                 <span class="ca-version" title="${caT('Aktive Version von ChatAssistant')}">v${CA_VERSION}</span>
               </span>
+              ${this._xploraDotHtml()}
             </div>
             <div class="header-actions">
               <button id="btnCollapseTile" class="chip-btn header-icon-btn header-close-btn" ${this._layout === 'tile' && (this._isTileExpanded || (this._call && !this._tileCollapsedInCall)) ? '' : 'hidden'} title="${caT('Zur Kachelansicht minimieren')}" aria-label="${caT('Karte minimieren')}">
@@ -15519,10 +15607,25 @@ class ChatAssistantCard extends HTMLElement {
             </div>
           </div>
 
+          <div aria-live="polite">
+            <div class="ca-xplora-banner" id="xploraBanner" hidden>
+              <button type="button" class="ca-xplora-open" id="xploraBannerOpen">
+                <ha-icon icon="mdi:watch-variant" aria-hidden="true"></ha-icon><span></span>
+              </button>
+              <button type="button" id="xploraBannerClose" aria-label="${caT('Schließen')}" title="${caT('Schließen')}">
+                <ha-icon icon="mdi:close" aria-hidden="true"></ha-icon>
+              </button>
+            </div>
+          </div>
           <div id="viewContainer"></div>
         </div>
       `;
       caUiStyle(this.shadowRoot);
+      this.shadowRoot.getElementById('xploraBannerOpen').onclick = () => this._openXploraBanner();
+      this.shadowRoot.getElementById('xploraBannerClose').onclick = () => {
+        this._dismissXploraBanner();
+        this.shadowRoot.querySelector('.ca-tab.active, #tileBtnExpand')?.focus();
+      };
       this._rendered = true;
     } else {
       const titleEl = this.shadowRoot.getElementById('cardTitle');
@@ -16579,6 +16682,8 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   _clearXploraChat() {
+    this._dismissXploraBanner();
+    this._xploraTabPulse?.cancel();
     this._xploraChat?.remove();
     this._xploraChat = null;
     this._xploraChatFocus = null;
@@ -16590,21 +16695,98 @@ class ChatAssistantCard extends HTMLElement {
     controller?.refreshCached(entityId || controller.selected);
   }
 
-  _xploraTabLabel() {
-    const count = this._rt?.xploraUnread
+  _xploraUnreadCount() {
+    return this._rt?.xploraUnread
       ? [...this._rt.xploraUnread.values()].reduce((total, unread) => total + unread, 0) : 0;
+  }
+
+  _xploraTabLabel(count) {
     return count ? `Xplora (${count})` : 'Xplora';
   }
 
+  _xploraDotHtml() {
+    const label = caT('Ungelesene Xplora-Nachrichten');
+    return `<span class="ca-xplora-dot" role="img" title="${caEscape(label)}" aria-label="${caEscape(label)}"
+      ${this._xploraTabAvailable() && this._xploraUnreadCount() ? '' : 'hidden'}></span>`;
+  }
+
   _updateXploraUnread() {
+    const count = this._xploraUnreadCount();
+    for (const dot of this.shadowRoot?.querySelectorAll('.ca-xplora-dot') || []) {
+      dot.hidden = !count || !this._xploraTabAvailable();
+    }
     const tab = this.shadowRoot?.getElementById('tabXplora');
     if (tab) {
-      const label = this._xploraTabLabel();
+      const label = this._xploraTabLabel(count);
       tab.querySelector('.tab-label').textContent = label;
+      tab.querySelector('.tab-count').textContent = count || '';
+      tab.classList.toggle('ca-xplora-unread', count > 0);
       tab.title = label;
       tab.setAttribute('aria-label', label);
     }
+    if (!count) this._xploraTabPulse?.cancel();
+    if (this._xploraBanner && !this._rt.xploraUnread?.get(this._xploraBanner.entity_id)) {
+      this._dismissXploraBanner();
+    }
     this._xploraChat?.updateUnread?.(this._rt.xploraUnread);
+  }
+
+  _showXploraBanner(thread) {
+    if (!this._xploraTabAvailable()) return;
+    const tab = this.shadowRoot?.getElementById('tabXplora');
+    if (tab && this._currentTab !== 'xplora' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this._xploraTabPulse?.cancel();
+      this._xploraTabPulse = tab.animate([
+        { backgroundColor: 'color-mix(in srgb, var(--ca-primary) 36%, transparent)', offset: 0.5 },
+      ], { duration: 650, easing: 'ease-in-out', iterations: 3 });
+    }
+    const chat = this._xploraChat;
+    const entityId = thread.entity_id;
+    if (this._currentTab === 'xplora' && chat?.isConnected && chat.activeTab === 'chat' &&
+        chat.controller?.selected === entityId && chat.controller.suggested === entityId) return;
+    this._xploraBanner = thread;
+    clearTimeout(this._xploraBannerTimer);
+    this._xploraBannerTimer = setTimeout(() => this._dismissXploraBanner(), CA_XPLORA_BANNER_DURATION);
+    this._renderXploraBanner();
+  }
+
+  _renderXploraBanner() {
+    const banner = this.shadowRoot?.getElementById('xploraBanner');
+    if (!banner) return;
+    const thread = this._xploraBanner;
+    banner.hidden = !thread || !this._xploraTabAvailable() || Boolean(this._call || this._directChat);
+    if (banner.hidden) return;
+    // Match the thread timestamp to the media type already available in HA state.
+    const hass = this._cardHass || this._hass;
+    const attrs = hass?.states?.[thread.entity_id]?.attributes;
+    const row = Array.isArray(attrs?.list) && attrs.list.findLast((message) => {
+      const time = message?.create || message?.data?.tm;
+      const sender = message?.sender?.id || message?.sender?.userId;
+      return attrs.account_user_id && sender !== attrs.account_user_id && Number.isInteger(time) &&
+        (time < 1e12 ? time * 1000 : time) === thread.last_incoming_ms;
+    });
+    const key = row?.type === 'IMAGE' ? 'Neues Bild von {0}' :
+      ['VOICE', 'MP3'].includes(row?.type) ? 'Neue Sprachnachricht von {0}' : 'Neue Nachricht von {0}';
+    const label = banner.querySelector('.ca-xplora-open span');
+    const text = caT(key, thread.name);
+    if (label.textContent !== text) label.textContent = text;
+  }
+
+  _dismissXploraBanner() {
+    clearTimeout(this._xploraBannerTimer);
+    this._xploraBannerTimer = null;
+    if (!this._xploraBanner) return;
+    this._xploraBanner = null;
+    this._renderXploraBanner();
+  }
+
+  _openXploraBanner() {
+    if (!this._xploraBanner || !this._xploraTabAvailable() || this._call || this._directChat) return;
+    this._xploraLinkedWatch = this._xploraBanner.entity_id;
+    this._dismissXploraBanner();
+    if (this._layout === 'tile') this._isTileExpanded = true;
+    this._goHomeTab('xplora');
+    this.shadowRoot.getElementById('tabXplora')?.focus();
   }
 
   async _mountXploraChat() {
@@ -16639,9 +16821,12 @@ class ChatAssistantCard extends HTMLElement {
         return this._hass.callWS(command);
       },
       preferredEntityId: linkedWatch || safeGetStorage(storageKey, ''),
-      subscribeVisibleWatch: (entityId) => connection.subscribeMessage(() => {}, {
-        type: 'chatassistant/xplora/watch_open', entity_id: entityId,
-      }),
+      subscribeVisibleWatch: (entityId) => {
+        if (this._xploraBanner?.entity_id === entityId) this._dismissXploraBanner();
+        return connection.subscribeMessage(() => {}, {
+          type: 'chatassistant/xplora/watch_open', entity_id: entityId,
+        });
+      },
       getHass: () => {
         const hass = this._cardHass || this._hass;
         return hass?.user?.id === owner && hass.connection === connection ? hass : undefined;
@@ -16825,9 +17010,10 @@ class ChatAssistantCard extends HTMLElement {
         tabs.push({ id: `chat:${t.key}`, el: this._chatTabEl(t.key), icon: CA_MESSENGER_TAB_ICONS[t.key] || 'mdi:chat-outline', label: this._chatsTabLabel(t), count: (this._messengerUnread || {})[t.key] || 0 });
       }
     }
-    if (this._xploraTabAvailable()) tabs.push({
-      id: 'xplora', el: 'tabXplora', icon: 'mdi:watch-variant', label: this._xploraTabLabel(),
-    });
+    if (this._xploraTabAvailable()) {
+      const count = this._xploraUnreadCount();
+      tabs.push({ id: 'xplora', el: 'tabXplora', icon: 'mdi:watch-variant', count, label: this._xploraTabLabel(count) });
+    }
     for (const camera of this._rt?.cameras || []) {
       if (this._cameraHidden(camera)) continue;
       const id = `cam:${camera.id}`;
@@ -16838,7 +17024,8 @@ class ChatAssistantCard extends HTMLElement {
       ${tabs.map((t) => {
         const selected = this._currentTab === t.id;
         const ringing = t.camera && this._cameraView?.camera.id === t.camera.id && this._cameraView.ringing;
-        return `<button type="button" class="ca-tab ${selected ? 'active' : ''}${t.id === 'settings' ? ' ca-tab-icon' : ''}${ringing ? ' ca-camera-ringing' : ''}"
+        const unreadXplora = t.id === 'xplora' && t.count;
+        return `<button type="button" class="ca-tab ${selected ? 'active' : ''}${t.id === 'settings' ? ' ca-tab-icon' : ''}${ringing ? ' ca-camera-ringing' : ''}${unreadXplora ? ' ca-xplora-unread' : ''}"
           id="${caEscape(t.el)}" data-home-tab="${caEscape(t.id)}" ${t.camera ? 'data-camera-tab' : ''} role="tab" aria-selected="${selected}" aria-controls="caHomePanel" tabindex="${selected ? 0 : -1}"
           title="${caEscape(t.label)}" aria-label="${caEscape(ringing ? caT('{0} klingelt', t.label) : t.label)}"><ha-icon icon="${t.icon}"></ha-icon>${t.id === 'settings' ? '' : `<span class="tab-label">${caEscape(t.label)}</span><span class="tab-count" aria-hidden="true">${caEscape(String(t.count || ''))}</span>`}</button>`;
       }).join('')}
@@ -18559,28 +18746,29 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
+  _goHomeTab(tab) {
+    if (this._currentTab !== tab) {
+      this._xploraRefreshOnMount = tab === 'xplora';
+      this._disposeCameraView();
+      this._cameraPaused = false;
+    }
+    this._currentTab = tab;
+    if (tab === 'transcripts') this._loadTranscripts();
+    if (tab === 'history' || tab === 'stats' || tab === 'phone') this._loadCallLog();
+    if (tab === 'automations') this._loadAutomations();
+    this._updateView();
+    // Opening a messenger tab always shows the newest message (v2.56.1)
+    if (tab.startsWith('chat:') && this._messengerEl) this._messengerEl.showLatest();
+  }
+
   _bindHome(container, transcriptFocus) {
     if (this._currentTab === 'stats') this._bindStats(container);
-    const go = (tab) => {
-      if (this._currentTab !== tab) {
-        this._xploraRefreshOnMount = tab === 'xplora';
-        this._disposeCameraView();
-        this._cameraPaused = false;
-      }
-      this._currentTab = tab;
-      if (tab === 'transcripts') this._loadTranscripts();
-      if (tab === 'history' || tab === 'stats' || tab === 'phone') this._loadCallLog();
-      if (tab === 'automations') this._loadAutomations();
-      this._updateView();
-      // Opening a messenger tab always shows the newest message (v2.56.1)
-      if (tab.startsWith('chat:') && this._messengerEl) this._messengerEl.showLatest();
-    };
     if (this._currentTab === 'phone') this._bindPhoneTab(container);
     const tabList = container.querySelector('.ca-tabs');
     const tabs = Array.from(tabList.querySelectorAll('[data-home-tab]'));
     const selected = tabList.querySelector('[aria-selected="true"]');
     if (selected) container.querySelector('#caHomePanel').setAttribute('aria-labelledby', selected.id);
-    for (const tab of tabs) tab.onclick = () => go(tab.dataset.homeTab);
+    for (const tab of tabs) tab.onclick = () => this._goHomeTab(tab.dataset.homeTab);
     tabList.onkeydown = (ev) => {
       const current = tabs.indexOf(ev.target);
       if (current < 0) return;
@@ -18588,7 +18776,7 @@ class ChatAssistantCard extends HTMLElement {
       if (!Object.hasOwn(offsets, ev.key)) return;
       ev.preventDefault();
       const next = tabs[(offsets[ev.key] + tabs.length) % tabs.length];
-      go(next.dataset.homeTab);
+      this._goHomeTab(next.dataset.homeTab);
       this.shadowRoot.getElementById(next.id)?.focus();
     };
     this._bindCameraView(container);
@@ -18602,7 +18790,7 @@ class ChatAssistantCard extends HTMLElement {
       };
     });
     const all = this.shadowRoot.getElementById('btnAllTranscripts');
-    if (all) all.onclick = () => go('transcripts');
+    if (all) all.onclick = () => this._goHomeTab('transcripts');
     const find = (file) => (this._transcripts || []).find((t) => t.filename === file);
     container.querySelectorAll('.ca-tx-item').forEach((el) => {
       const open = () => this._openTranscriptItem(find(el.dataset.file));
@@ -18724,6 +18912,8 @@ class ChatAssistantCard extends HTMLElement {
       cardBox.classList.toggle('is-panel', this._layout === 'panel');
     }
     this._renderHeaderBadges();
+    this._updateXploraUnread();
+    this._renderXploraBanner();
 
     if (isTileMode) {
       const onlineCount = (this._stations || []).filter((s) => s.status !== 'offline').length;
@@ -18737,6 +18927,7 @@ class ChatAssistantCard extends HTMLElement {
             <div class="ca-tile-icon ${this._isDnd ? 'dnd' : (onlineCount > 0 || this._call ? 'online' : 'idle')}">
               ${this._isDnd ? '<ha-icon class="ca-i" icon="mdi:bell-sleep"></ha-icon>' : '<img src="' + CA_ICON_URL + '" style="width: 24px; height: 24px; border-radius: 6px; object-fit: contain;" alt="ChatAssistant" />'}
               ${onlineCount > 0 || this._call ? '<div class="ca-status-dot"></div>' : ''}
+              ${this._xploraDotHtml()}
             </div>
             <div class="ca-tile-info" id="tileCardBody">
               <div class="ca-tile-title">
@@ -26129,6 +26320,10 @@ if (typeof window !== 'undefined') {
 function caEnTexts() {
   return {
     'Xplora-Chat konnte nicht geladen werden.': 'Could not load Xplora chat.',
+    'Ungelesene Xplora-Nachrichten': 'Unread Xplora messages',
+    'Neue Nachricht von {0}': 'New message from {0}',
+    'Neues Bild von {0}': 'New photo from {0}',
+    'Neue Sprachnachricht von {0}': 'New voice message from {0}',
     'Bin gleich da.': 'I’ll be there soon.',
     'Ist alles in Ordnung?': 'Is everything OK?',
     'Bitte ruf mich an.': 'Please call me.',
