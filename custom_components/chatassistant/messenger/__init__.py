@@ -104,10 +104,18 @@ class MessengerHub:
         self._stopping = False
         self._entry: Any = None
         self._reauth_started: set[str] = set()
+        # Reauth requests that arrived before the hub knew its config entry
+        self._reauth_pending: set[str] = set()
 
     def trigger_reauth(self, module_key: str) -> None:
         """Start a config entry reauth flow once per module when credentials expire."""
-        if self._entry is None or module_key in self._reauth_started:
+        if module_key in self._reauth_started:
+            return
+        if self._entry is None:
+            # e.g. the phone app rejects the first AMI login before
+            # async_start() ran: start the flow once the entry is known
+            # (v2.76.0-beta.7)
+            self._reauth_pending.add(module_key)
             return
         self._reauth_started.add(module_key)
         self._entry.async_start_reauth(self.hass, context={"module": module_key})
@@ -128,6 +136,7 @@ class MessengerHub:
                     mod.log_unavailable(str(event.get("error") or status))
             if status == STATUS_CONNECTED:
                 self._reauth_started.discard(str(event.get("key") or ""))
+                self._reauth_pending.discard(str(event.get("key") or ""))
             elif status == STATUS_UNAUTHORIZED and event.get("error") in (
                 "session_expired",
                 "token_invalid",
@@ -697,6 +706,10 @@ class MessengerHub:
         self._reauth_started.clear()
         if entry is not None:
             self._entry = entry
+        if self._entry is not None and self._reauth_pending:
+            pending, self._reauth_pending = self._reauth_pending, set()
+            for module_key in sorted(pending):
+                self.trigger_reauth(module_key)
         await self.async_load_deletions()
         if self._start_tasks or self.modules:
             await self.async_stop()

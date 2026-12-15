@@ -657,6 +657,46 @@ async def test_ami_outage_creates_and_clears_repair_issue(
         await ami.stop()
 
 
+async def test_ami_rejection_before_hub_start_still_starts_reauth(
+    hass: HomeAssistant,
+    socket_enabled: None,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """An AMI rejection that arrives before the hub knows its entry is not lost."""
+    from custom_components.chatassistant.messenger import MessengerHub
+
+    start_hub = MessengerHub.async_start
+
+    async def late_start(self: MessengerHub, *args: Any, **kwargs: Any) -> None:
+        # Hold the hub back until the phone app has rejected the login.
+        async with asyncio.timeout(5):
+            while _phone(hass).error != "auth":
+                await asyncio.sleep(0.02)
+        await start_hub(self, *args, **kwargs)
+
+    monkeypatch.setattr(MessengerHub, "async_start", late_start)
+    ami = FakeAmi()
+    await ami.start()
+    try:
+        entry = await _setup(
+            hass,
+            phone_enabled=True,
+            phone_host="127.0.0.1",
+            phone_ami_port=ami.port,
+            phone_ws_port=8188,
+            phone_secret="invalid-test-secret",
+        )
+        try:
+            await _wait(hass, lambda: _phone(hass).error == "auth")
+            await hass.async_block_till_done()
+            flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+            assert [flow["context"]["module"] for flow in flows] == ["phone"]
+        finally:
+            assert await hass.config_entries.async_unload(entry.entry_id)
+    finally:
+        await ami.stop()
+
+
 async def test_ami_reauth_checks_secret_against_server(
     hass: HomeAssistant,
     socket_enabled: None,

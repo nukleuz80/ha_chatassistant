@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.76.0-beta.7] - 2026-12-15
+
+### 🐛 Bug fixes
+- Calls to friends and partner homes: when the other side declines or hangs up, the call now ends completely internally too. Before, diagnostics kept it listed as running.
+- Voice input: the recording now stops exactly at the time limit. Before, the last chunk went a little past it.
+- Voice message transcription: when it is cancelled (e.g. view closed), FFmpeg no longer keeps running in the background.
+- Phone book: the limit of 5000 contacts now applies to FRITZ!Box and CardDAV together. Before, CardDAV could still add contacts beyond the limit.
+- Telephony: if the phone app rejects the password right as Home Assistant starts, the reauthentication dialog now appears. Before, it was missing in this case.
+- Signal: a sent contact card can no longer be edited through the action either. The card already blocked editing.
+
+---
+
 ## [2.76.0-beta.6] - 2026-12-15
 
 ### ✨ Improvement

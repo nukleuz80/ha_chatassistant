@@ -86,8 +86,11 @@ async def ws_stt_stream(
             return
         if received >= max_bytes:
             return
-        received += len(data)
-        queue.put_nowait(bytes(data))
+        # Cut the frame that crosses the limit, so no more than max_seconds
+        # reach the STT engine (v2.76.0-beta.7)
+        chunk = bytes(data[: max_bytes - received])
+        received += len(chunk)
+        queue.put_nowait(chunk)
         if received >= max_bytes:
             queue.put_nowait(None)
 

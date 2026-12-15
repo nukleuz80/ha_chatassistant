@@ -313,11 +313,6 @@ async def test_partner_poll_loop_recovers_after_failures(
 
 
 @pytest.mark.parametrize("final_action", ["call_reject", "call_end"])
-@pytest.mark.xfail(
-    strict=True,
-    raises=pytest.fail.Exception,
-    reason="Remote termination leaves the outgoing session registered",
-)
 async def test_remote_termination_clears_outgoing_session(
     hass: HomeAssistant,
     federation: SessionManager,

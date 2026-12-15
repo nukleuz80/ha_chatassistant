@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterable, AsyncIterator
+import contextlib
 from dataclasses import dataclass
 import logging
 import os
@@ -208,6 +209,12 @@ async def async_decode_audio(
         proc.kill()
         await proc.wait()
         raise TranscriptionError("decode_timeout") from err
+    except asyncio.CancelledError:
+        # Cancelled (view closed, unload): don't leave ffmpeg running (v2.76.0-beta.7)
+        with contextlib.suppress(ProcessLookupError):
+            proc.kill()
+        await proc.wait()
+        raise
     text = log.decode(errors="replace")
     if proc.returncode != 0 or not pcm:
         _LOGGER.debug("ffmpeg could not decode the recording: %s", text[-400:])

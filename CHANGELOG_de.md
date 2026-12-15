@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.76.0-beta.7] - 2026-12-15
+
+### 🐛 Fehlerbehebung
+- Anrufe zu Freunden und Partner-Häusern: Lehnt die Gegenseite ab oder legt sie auf, wird der Anruf jetzt auch intern vollständig beendet. Bisher blieb er in der Diagnose als laufend stehen.
+- Spracheingabe: Die Aufnahme endet jetzt genau an der Zeitgrenze. Bisher ging der letzte Block noch ein Stück darüber hinaus.
+- Sprachnachrichten-Abschrift: Wird sie abgebrochen (z. B. Ansicht geschlossen), läuft FFmpeg nicht mehr im Hintergrund weiter.
+- Telefonbuch: Die Höchstzahl von 5000 Kontakten gilt jetzt für FRITZ!Box und CardDAV zusammen. Bisher konnte CardDAV noch Kontakte über die Grenze hinaus hinzufügen.
+- Telefonie: Lehnt die Telefon-App das Passwort gleich beim Start von Home Assistant ab, erscheint jetzt der Dialog zum erneuten Anmelden. Bisher fehlte er in diesem Fall.
+- Signal: Eine gesendete Kontaktkarte lässt sich auch über die Aktion nicht mehr bearbeiten. In der Karte war das Bearbeiten schon gesperrt.
+
+---
+
 ## [2.76.0-beta.6] - 2026-12-15
 
 ### ✨ Verbesserung

@@ -678,6 +678,28 @@ async def test_signal_sync_contact_and_search_history() -> None:
     assert (await mod.async_search(chat_id, "contact", limit=1)) == hits[:1]
 
 
+async def test_signal_contact_card_cannot_be_edited() -> None:
+    """A synced outgoing contact card is locked for edits in the backend too."""
+    mod, _ = _make_module()
+    mod.status = STATUS_CONNECTED
+    mod.capabilities |= {"edit"}
+    request = AsyncMock()
+    chat_id = f"u:{UUID_BOB}"
+    stamp = int(time.time() * 1000)
+    await _signal_sync_sent(
+        mod,
+        destinationUuid=UUID_BOB,
+        timestamp=stamp,
+        contacts=[{"name": {"given": "Test"}, "phone": [{"value": PHONE_BOB}]}],
+    )
+    mod._client.request = request
+    card = (await mod.async_get_messages(chat_id, 10, None))[-1]
+    assert card["contact"] and not card.get("edit_allowed")
+    with pytest.raises(MessageEditNotAllowed):
+        await mod.async_edit_message(chat_id, card["id"], "Changed")
+    request.assert_not_awaited()
+
+
 @pytest.mark.parametrize("legacy_quote", [False, True])
 async def test_signal_edit_preserves_reply(legacy_quote: bool) -> None:
     """Send an edit with the reply fields from current or older stored history."""

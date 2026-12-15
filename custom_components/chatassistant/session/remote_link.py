@@ -892,6 +892,9 @@ class RemoteLink:
             for station in self._mgr._stations.values():
                 if not station.is_remote and station.current_peer_id == rid:
                     self._mgr.call_log.note_declined(station.station_id, reason)
+                    # Partner declined: the outgoing session is over (v2.76.0-beta.7)
+                    self._mgr._cancel_ring_timer(station.station_id)
+                    self._mgr._drop_sessions(station.station_id)
                     station.status = STATUS_IDLE
                     station.current_peer_id = None
                     self._mgr.send_to_station(
@@ -937,6 +940,9 @@ class RemoteLink:
             for station in self._mgr._stations.values():
                 if not station.is_remote and station.current_peer_id == rid:
                     ended.append(station.station_id)
+                    # Partner hung up: forget the session too (v2.76.0-beta.7)
+                    self._mgr._cancel_ring_timer(station.station_id)
+                    self._mgr._drop_sessions(station.station_id)
                     station.status = STATUS_IDLE
                     station.current_peer_id = None
                     self._mgr.send_to_station(

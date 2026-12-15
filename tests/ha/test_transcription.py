@@ -375,11 +375,6 @@ async def test_decode_timeout_kills_and_reaps_process(
     process.wait.assert_awaited_once_with()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="Cancelling a decode does not terminate and reap ffmpeg",
-)
 async def test_cancelling_decode_terminates_process(
     hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch
 ) -> None:

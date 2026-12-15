@@ -483,12 +483,14 @@ class Phonebook:
 
         def _add_many(items: list[Contact]) -> None:
             for item in items:
+                # Check before adding: the limit applies across all sources
+                # (v2.76.0-beta.7)
+                if len(combined) >= MAX_CONTACTS:
+                    break
                 key = (normalize(item.number) or item.number, item.name)
                 if key not in seen:
                     seen.add(key)
                     combined.append(item)
-                    if len(combined) >= MAX_CONTACTS:
-                        break
 
         if login is not None:
             try:

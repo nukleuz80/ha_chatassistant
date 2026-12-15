@@ -527,11 +527,6 @@ async def test_phonebook_discards_refresh_after_reconfiguration(
     assert not await book.async_refresh()
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=AssertionError,
-    reason="Combined refresh can exceed MAX_CONTACTS after FRITZ!Box fills the limit",
-)
 async def test_phonebook_contact_limit_applies_across_sources(
     hass: HomeAssistant,
     monkeypatch: pytest.MonkeyPatch,

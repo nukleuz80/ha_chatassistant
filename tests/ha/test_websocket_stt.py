@@ -120,17 +120,7 @@ async def test_stream_binary_frames_and_end_marker(
 
 @pytest.mark.parametrize(
     "crosses_limit",
-    [
-        False,
-        pytest.param(
-            True,
-            marks=pytest.mark.xfail(
-                strict=True,
-                raises=AssertionError,
-                reason="The frame that crosses the duration limit is not truncated",
-            ),
-        ),
-    ],
+    [False, True],
 )
 async def test_stream_stops_at_duration_limit(
     stt_entity: FakeSTT,

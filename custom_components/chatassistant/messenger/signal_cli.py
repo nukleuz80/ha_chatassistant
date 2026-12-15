@@ -686,6 +686,8 @@ class SignalModule(MessengerModule):
         if (
             "edit" not in self.capabilities or not message["out"]
             or not message["text"] or message.get("att")
+            # Contact cards can't be edited, the card hides it already (v2.76.0-beta.7)
+            or message.get("contact")
             or message.get("expires", float("inf")) <= time.time()
             or self._edit_quote_fields(message) is None
         ):
