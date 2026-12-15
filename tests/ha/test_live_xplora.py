@@ -16,8 +16,9 @@ from pytest_homeassistant_custom_component.common import (
     async_capture_events,
 )
 
-from custom_components.chatassistant.announce import in_quiet_time
+from custom_components.chatassistant.announce import CONF_XPLORA_ANNOUNCE, in_quiet_time
 from custom_components.chatassistant.const import (
+    CONF_ANNOUNCE_ECHOS,
     CONF_ANNOUNCE_QUIET_FROM,
     CONF_ANNOUNCE_QUIET_TO,
 )
@@ -36,8 +37,8 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.setup import async_setup_component
 
 
-async def test_xplora_push_options(hass: HomeAssistant) -> None:
-    """Keep the phone option off by default and save explicitly chosen phones."""
+async def test_xplora_notification_options(hass: HomeAssistant) -> None:
+    """Keep both options off by default and persist explicit changes."""
     assistant = MockConfigEntry(domain="chatassistant", data={})
     assistant.add_to_hass(hass)
     phone = "mobile_app_example_phone"
@@ -57,6 +58,17 @@ async def test_xplora_push_options(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert assistant.options[CONF_XPLORA_NOTIFY] is True
     assert assistant.options[CONF_XPLORA_NOTIFY_TARGETS] == [phone]
+
+    flow = await hass.config_entries.options.async_init(assistant.entry_id)
+    form = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {"next_step_id": "announce"}
+    )
+    assert form["data_schema"]({})[CONF_XPLORA_ANNOUNCE] is False
+    result = await hass.config_entries.options.async_configure(
+        flow["flow_id"], {CONF_XPLORA_ANNOUNCE: True}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert assistant.options[CONF_XPLORA_ANNOUNCE] is True
 
 
 @pytest.mark.parametrize(("enabled", "hour"), [(False, 14), (True, 23), (True, 14)])
@@ -222,17 +234,34 @@ async def test_xplora_push_and_reply(
     )
 
 
-async def test_xplora_message_events(hass: HomeAssistant) -> None:
-    """Emit only new watch messages and keep their cursor across unload and setup."""
+@pytest.mark.parametrize("announce", [False, True])
+async def test_xplora_message_events(
+    hass: HomeAssistant, monkeypatch: pytest.MonkeyPatch, announce: bool
+) -> None:
+    """Persist the cursor, emit content-free events and announce only opted-in text."""
     assert await async_setup_component(hass, "http", {})
+    now = datetime(2026, 1, 1, 14, tzinfo=ZoneInfo("Europe/Berlin"))
+    monkeypatch.setattr(
+        "custom_components.chatassistant.websocket_xplora.in_quiet_time",
+        lambda start, end: in_quiet_time(start, end, now),
+    )
     assistant = MockConfigEntry(
-        domain="chatassistant", data={}, unique_id="chatassistant"
+        domain="chatassistant",
+        data={},
+        options={
+            CONF_XPLORA_ANNOUNCE: announce,
+            CONF_ANNOUNCE_ECHOS: ["media_player.test_echo"],
+            CONF_ANNOUNCE_QUIET_FROM: "22:00",
+            CONF_ANNOUNCE_QUIET_TO: "07:00",
+        },
+        unique_id="chatassistant",
     )
     assistant.add_to_hass(hass)
     xplora = MockConfigEntry(domain="xplora_watch", data={})
     xplora.add_to_hass(hass)
     device = dr.async_get(hass).async_get_or_create(
-        config_entry_id=xplora.entry_id, identifiers={("xplora_watch", "test-watch")}
+        config_entry_id=xplora.entry_id, identifiers={("xplora_watch", "test-watch")},
+        name="Test Watch",
     )
     sensor = er.async_get(hass).async_get_or_create(
         "sensor",
@@ -243,7 +272,9 @@ async def test_xplora_message_events(hass: HomeAssistant) -> None:
         original_name="Message",
     )
     refresh = AsyncMock()
+    echo = AsyncMock()
     hass.services.async_register("xplora_watch", "read_message", refresh)
+    hass.services.async_register("notify", "alexa_media_test_echo", echo)
     events = async_capture_events(hass, EVENT_XPLORA_MESSAGE)
     attributes = {
         "entry_id": xplora.entry_id,
@@ -321,6 +352,21 @@ async def test_xplora_message_events(hass: HomeAssistant) -> None:
     await hass.async_block_till_done()
     assert [event.data for event in events] == expected
     refresh.assert_not_called()
+    assert echo.await_count == int(announce)
+    if announce:
+        assert echo.await_args.args[0].data == {
+            "message": "Test Watch: Private fixture message",
+            "data": {"type": "announce"},
+        }
+
+    now = now.replace(hour=23)
+    late_text = row("late-text", "TEXT", 1_780_000_003)
+    set_history(newest, tied, late_text, text, attachment)
+    await hass.async_block_till_done()
+    assert [event.data for event in events] == [
+        *expected, payload("text", 1_780_000_003_000)
+    ]
+    assert echo.await_count == int(announce)
 
 
 async def test_xplora_chat(hass: HomeAssistant, hass_ws_client: Any) -> None:

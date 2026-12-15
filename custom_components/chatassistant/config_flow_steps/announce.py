@@ -23,6 +23,7 @@ from homeassistant.helpers.selector import (
     TimeSelector,
 )
 
+from ..announce import CONF_XPLORA_ANNOUNCE
 from ..const import (
     CONF_ANNOUNCE_CONFERENCE_TEXT,
     CONF_ANNOUNCE_ECHOS,
@@ -87,6 +88,7 @@ class AnnounceOptionsMixin:
                     or "",
                     CONF_ANNOUNCE_QUIET_TO: user_input.get(CONF_ANNOUNCE_QUIET_TO)
                     or "",
+                    CONF_XPLORA_ANNOUNCE: bool(user_input.get(CONF_XPLORA_ANNOUNCE)),
                 }
             )
         schema = vol.Schema(
@@ -124,6 +126,10 @@ class AnnounceOptionsMixin:
                         "suggested_value": current.get(CONF_ANNOUNCE_QUIET_TO) or None
                     },
                 ): TimeSelector(),
+                vol.Optional(
+                    CONF_XPLORA_ANNOUNCE,
+                    default=current.get(CONF_XPLORA_ANNOUNCE, False),
+                ): bool,
             }
         )
         return self.async_show_form(step_id="announce", data_schema=schema)

@@ -51,9 +51,10 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
-from .announce import in_quiet_time
+from .announce import CONF_XPLORA_ANNOUNCE, async_announce, in_quiet_time, render_text
 from .const import (
     CARD_DASHBOARD_PATH,
+    CONF_ANNOUNCE_ECHOS,
     CONF_ANNOUNCE_QUIET_FROM,
     CONF_ANNOUNCE_QUIET_TO,
     CONF_ANONYMIZE_NOTIFICATIONS,
@@ -317,8 +318,15 @@ def async_track_xplora_messages(hass: HomeAssistant, entry: ConfigEntry) -> None
     lock = Lock()
     registry = er.async_get(hass)
     options = {**entry.data, **entry.options}
-    push = _XploraPush(hass, options) if options.get(CONF_XPLORA_NOTIFY) else None
-    if push is not None and push.targets:
+    push = (
+        _XploraPush(hass, options)
+        if options.get(CONF_XPLORA_NOTIFY) and options.get(CONF_XPLORA_NOTIFY_TARGETS)
+        else None
+    )
+    echos = list(options.get(CONF_ANNOUNCE_ECHOS) or [])
+    if not options.get(CONF_XPLORA_ANNOUNCE):
+        echos.clear()
+    if push is not None:
         entry.async_on_unload(hass.bus.async_listen(ACTION_EVENT, push.async_reply))
 
     async def process_history(
@@ -366,12 +374,25 @@ def async_track_xplora_messages(hass: HomeAssistant, entry: ConfigEntry) -> None
                         "timestamp_ms": timestamp_ms,
                     },
                 )
-        if push is not None and push.targets:
-            history = {message["id"]: message for message in _chat_messages(state)}
-            for message_id, _, kind in new:
-                message = history.get(message_id)
-                if message is not None:
-                    await push.async_notify(sensor, kind, message)
+        if (push is None and not echos) or in_quiet_time(
+            options.get(CONF_ANNOUNCE_QUIET_FROM), options.get(CONF_ANNOUNCE_QUIET_TO)
+        ):
+            return
+        history = {message["id"]: message for message in _chat_messages(state)}
+        for message_id, _, kind in new:
+            message = history.get(message_id)
+            if message is None:
+                continue
+            if push is not None:
+                await push.async_notify(sensor, kind, message)
+            if echos and kind == "text":
+                await _async_announce_xplora(
+                    hass,
+                    sensor,
+                    echos,
+                    message["text"],
+                    anonymized=bool(options.get(CONF_ANONYMIZE_NOTIFICATIONS)),
+                )
 
     @callback
     def queue_history(sensor: er.RegistryEntry | None, state: State | None) -> None:
@@ -462,11 +483,6 @@ class _XploraPush:
     async def async_notify(
         self, sensor: er.RegistryEntry, kind: str, incoming: dict[str, Any]
     ) -> None:
-        if in_quiet_time(
-            self.options.get(CONF_ANNOUNCE_QUIET_FROM),
-            self.options.get(CONF_ANNOUNCE_QUIET_TO),
-        ):
-            return
         targets = xplora_phone_registrations(self.hass, self.targets)
         if not targets:
             return
@@ -556,6 +572,27 @@ class _XploraPush:
             await _async_send_text(self.hass, sensor.entity_id, text, event.context)
         except Exception:  # noqa: BLE001 - provider errors can include the reply
             _LOGGER.warning("Could not send an Xplora reply from the Companion App")
+
+
+async def _async_announce_xplora(
+    hass: HomeAssistant,
+    sensor: er.RegistryEntry,
+    echos: list[str],
+    text: str,
+    *,
+    anonymized: bool,
+) -> None:
+    if anonymized:
+        strings = await async_get_translations(
+            hass, hass.config.language, "common", [DOMAIN]
+        )
+        message = strings[f"component.{DOMAIN}.common.xplora_notify_generic"]
+    else:
+        message = render_text(
+            "{watch}: {message}",
+            {"watch": async_xplora_thread_name(hass, sensor), "message": text},
+        )
+    await async_announce(hass, echos, message, private_message=True)
 
 
 def _image_digest(message_id: str) -> str:

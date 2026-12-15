@@ -516,7 +516,8 @@
           "announce_text": "Text for calls",
           "announce_conference_text": "Text for the house conference",
           "announce_quiet_from": "Quiet time from",
-          "announce_quiet_to": "Quiet time until"
+          "announce_quiet_to": "Quiet time until",
+          "xplora_announce": "Announce Xplora text messages"
         },
         "data_description": {
           "show_user_name": "Shows e.g. \"Windows-PC (Alex)\" in the station list, on calls, in the chat and in transcripts. The name is the logged-in Home Assistant user.",
@@ -524,7 +525,8 @@
           "announce_text": "Built-in German template: `{art} von {anrufer} für {ziel}`",
           "announce_conference_text": "Said when someone starts the house conference as the first one.",
           "announce_quiet_from": "No announcements in this window. Empty = no quiet time.",
-          "announce_quiet_to": "May run past midnight, e.g. 22:00 to 07:00."
+          "announce_quiet_to": "May run past midnight, e.g. 22:00 to 07:00.",
+          "xplora_announce": "Reads new Xplora watch texts on the selected Echo devices during the allowed hours. 🌍 The watch name and message text may go to Amazon. Hide these details in Privacy."
         }
       },
       "discord": {
