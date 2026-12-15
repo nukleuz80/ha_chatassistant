@@ -521,6 +521,8 @@ async def test_xplora_per_watch_sharing(
     battery_row = next(row for row in overview["entities"] if row["metric"] == "battery")
     assert battery_row["state"] == "72"
     assert battery_row["unit"] == "%"
+    assert "battery_time" not in battery_row
+    assert "last_tracking" not in overview
     shared_tracker = registry.async_get_or_create(
         "device_tracker", "xplora_watch", "shared_watch_tracker_shared_account",
         config_entry=xplora, device_id=shared.device_id,
@@ -530,10 +532,26 @@ async def test_xplora_per_watch_sharing(
         config_entry=xplora, device_id=shared.device_id,
         disabled_by=er.RegistryEntryDisabler.INTEGRATION,
     )
+    last_tracking = "2026-03-01T10:00:00Z"
     hass.states.async_set(
         shared_tracker.entity_id, "not_home",
-        {"latitude": 13.0, "longitude": 23.0, "last tracking": "2026-03-01T10:00:00Z"},
+        {"latitude": 13.0, "longitude": 23.0, "last tracking": last_tracking},
     )
+    battery_time = "2026-03-01T11:00:00Z"
+    for measurement in (None, battery_time):
+        hass.states.async_set(
+            battery_row["entity_id"], "72",
+            {"unit_of_measurement": "%", "battery_time": measurement},
+        )
+        overview = (
+            await command("overview", entity_id=shared.entity_id, read_only=True)
+        )["result"]
+        assert overview["last_tracking"] == last_tracking
+        battery = next(row for row in overview["entities"] if row["metric"] == "battery")
+        if measurement is None:
+            assert "battery_time" not in battery
+        else:
+            assert battery["battery_time"] == measurement
     fake_errors = SimpleNamespace(
         AuthError=type("AuthError", (Exception,), {}),
         ConnectionError=type("ConnectionError", (Exception,), {}),
@@ -765,7 +783,10 @@ async def test_xplora_per_watch_sharing(
     assert [(item["entity_id"], item["read_only"]) for item in listed] == [
         (shared.entity_id, True)
     ]
-    assert listed[0]["status_entities"] == {"battery": battery_row["entity_id"]}
+    assert listed[0]["status_entities"] == {
+        "battery": battery_row["entity_id"],
+        "tracker": shared_tracker.entity_id,
+    }
     for kind, fields in [
         ("messages", {"refresh": True}),
         ("send", {"text": "No access"}),
