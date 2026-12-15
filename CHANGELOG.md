@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.76.0-beta.8] - 2026-12-15
+
+### ✨ New
+- Xplora: Unread messages are now visible. The tab shows "Xplora (n)", each watch its own count. New messages appear at once, without reloading. The read state is kept per Home Assistant user.
+- Xplora: Optional push notification to the phone with a direct link to the chat, a reply button and, for pictures, a protected preview. Also optional: Echos announce new text messages. Both are off by default and respect the quiet time (Settings → Announcements).
+
+### 🐛 Bug fixes
+- Xplora: Voice messages sent from the card now play on the watch. The card converts the recording to AMR, the format the watches play, before sending. Previously it went out as MP3, because FFmpeg in Home Assistant cannot encode AMR, and the watch showed "message type not supported".
+
+---
+
 ## [2.76.0-beta.7] - 2026-12-15
 
 ### 🐛 Bug fixes

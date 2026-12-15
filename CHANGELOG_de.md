@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.76.0-beta.8] - 2026-12-15
+
+### ✨ Neu
+- Xplora: Ungelesene Nachrichten sind jetzt sichtbar. Der Reiter zeigt „Xplora (n)“, jede Uhr ihre eigene Zahl. Neue Nachrichten erscheinen sofort, ohne Neuladen. Der Lesestand gilt pro Home-Assistant-Benutzer.
+- Xplora: Optional gibt es eine Push-Nachricht aufs Handy mit Direktlink zum Chat, einem Antworten-Knopf und bei Bildern einer geschützten Vorschau. Ebenfalls optional sagen Echos neue Textnachrichten an. Beides ist ab Werk aus und hält die Ruhezeit ein (Einstellungen → Ansagen).
+
+### 🐛 Fehlerbehebung
+- Xplora: Sprachnachrichten aus der Karte kommen jetzt auf der Uhr an. Die Karte wandelt die Aufnahme vor dem Senden selbst in AMR um, das Format, das die Uhren abspielen. Bisher ging sie als MP3 raus, weil FFmpeg in Home Assistant kein AMR erzeugen kann, und die Uhr zeigte „Dieser Nachrichtentyp wird zur Zeit nicht unterstützt“.
+
+---
+
 ## [2.76.0-beta.7] - 2026-12-15
 
 ### 🐛 Fehlerbehebung

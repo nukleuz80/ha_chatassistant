@@ -68,6 +68,41 @@ function blobBase64(blob) {
   });
 }
 
+const AMR_RATE = 8000;
+
+// Xplora watches only play AMR-NB voice messages and Home Assistant's ffmpeg has no AMR
+// encoder, so the recording is converted here: decode, mix down to mono 8 kHz, encode.
+export async function toAmr(blob) {
+  const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
+  if (!Context || !globalThis.OfflineAudioContext || !globalThis.Worker) throw new Error('amr');
+  const context = new Context();
+  let decoded;
+  try {
+    decoded = await context.decodeAudioData(await blob.arrayBuffer());
+  } finally {
+    void context.close?.();
+  }
+  const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * AMR_RATE)), AMR_RATE);
+  const source = offline.createBufferSource();
+  source.buffer = decoded;
+  source.connect(offline.destination);
+  source.start();
+  const samples = (await offline.startRendering()).getChannelData(0);
+  for (let i = 0; i < samples.length; i++) samples[i] = Math.max(-1, Math.min(1, samples[i]));
+  const worker = new Worker(new URL('./amrnb-worker.js' + new URL(import.meta.url).search, import.meta.url));
+  try {
+    const amr = await new Promise((resolve, reject) => {
+      worker.onmessage = (event) => resolve(event.data?.amr);
+      worker.onerror = reject;
+      worker.postMessage({ command: 'encode', samples, sampleRate: AMR_RATE });
+    });
+    if (!amr || amr.length <= 6) throw new Error('amr');
+    return new Blob([amr], { type: 'audio/amr' });
+  } finally {
+    worker.terminate();
+  }
+}
+
 export class XploraChatController {
   constructor(callWS, onChange, now = Date.now) {
     this.callWS = callWS;
@@ -1305,9 +1340,17 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.preparing = true;
       this.render();
       try {
-        const content = await blobBase64(attachment.blob);
+        let blob = attachment.blob;
+        if (blob.type.startsWith('audio/') && blob.type !== 'audio/amr') {
+          try {
+            blob = await toAmr(blob);
+          } catch {
+            // Keep the original; the server still tries its own conversion.
+          }
+        }
+        const content = await blobBase64(blob);
         if (this.attachment !== attachment) return;
-        const sent = await this.controller.sendMedia(attachment.entityId, attachment.blob.type, content);
+        const sent = await this.controller.sendMedia(attachment.entityId, blob.type, content);
         if (sent && this.attachment === attachment) this.clearAttachment();
       } catch {
         room.sendError = true;

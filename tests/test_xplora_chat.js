@@ -3,7 +3,7 @@ const { webcrypto } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const { test } = require('node:test');
 const { runInNewContext } = require('node:vm');
-const { XploraChatController } = require('../custom_components/chatassistant/cards/xplora-chat.js');
+const { XploraChatController, toAmr } = require('../custom_components/chatassistant/cards/xplora-chat.js');
 
 const first = 'sensor.first_watch_message';
 const second = 'sensor.second_watch_message';
@@ -312,7 +312,7 @@ test('an incoming event updates the tab and watch labels while Xplora is closed'
   );
   const watchCode = readFileSync(require.resolve('../custom_components/chatassistant/cards/xplora-chat.js'), 'utf8');
   let Watch;
-  runInNewContext(watchCode.replace('export class', 'class').replace('import.meta.url', '"http://example.test/"'), {
+  runInNewContext(watchCode.replace(/^export /gm, '').replaceAll('import.meta.url', '"http://example.test/"'), {
     customElements: { get: () => false, define: (_, element) => { Watch = element; } },
     HTMLElement: class {},
     Option: class { constructor(text, value) { Object.assign(this, { text, value }); } },
@@ -408,4 +408,8 @@ test('a watch link received during discovery opens the linked conversation', asy
   await opening;
   assert.equal(controller.selected, second);
   assert.deepEqual(reads, [second, second]);
+});
+
+test('toAmr refuses without browser audio support so the original recording is sent', async () => {
+  await assert.rejects(toAmr(new Blob([new Uint8Array(4)], { type: 'audio/webm' })), /amr/);
 });
