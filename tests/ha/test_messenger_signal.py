@@ -1,22 +1,47 @@
 """Unit tests for the Signal messenger module without network access."""
 from __future__ import annotations
 
+import asyncio
 import base64
+import json
+from pathlib import Path
 import time
-from unittest.mock import AsyncMock, MagicMock
+from typing import Any, Self
+from unittest.mock import AsyncMock, MagicMock, patch
 
-from custom_components.chatassistant.messenger.base import MessengerError
+import aiohttp
+import pytest
+
+from custom_components.chatassistant.const import (
+    MESSENGER_MEDIA_MAX_BYTES,
+    SIGNAL_HISTORY_MAX_CHATS,
+)
+from custom_components.chatassistant.messenger.base import (
+    STATUS_CONNECTED,
+    STATUS_ERROR,
+    STATUS_PAIRING,
+    STATUS_STARTING,
+    STATUS_UNAUTHORIZED,
+    MessageDeleteNotAllowed,
+    MessageEditNotAllowed,
+    MessageForwardNotAllowed,
+    MessengerError,
+    OutgoingMedia,
+)
 from custom_components.chatassistant.messenger.signal_cli import (
+    SENT_MEDIA_KEEP,
+    SignalClient,
     SignalModule,
     _iso,
     _media_kind,
     _message_id,
+    _shared_contact,
+    async_test_connection,
     group_chat_id,
     recipient_for,
     user_chat_id,
     valid_phone,
 )
-import pytest
 
 UUID_ALICE = "11111111-1111-1111-1111-111111111111"
 UUID_BOB = "22222222-2222-2222-2222-222222222222"
@@ -241,3 +266,495 @@ async def test_malformed_envelopes_typing_expiry_and_mocked_send() -> None:
     sent = await mod.async_send_text(chat_id, "Hello Signal")
     assert sent["id"] == "1700000000000"
     mod._client.request.assert_awaited_once()
+
+
+class _FakeSignalResp:
+    def __init__(
+        self,
+        status: int = 200,
+        text_data: str = "",
+        *,
+        body: bytes = b"",
+        content_type: str = "application/json",
+        content_length: int | None = None,
+    ) -> None:
+        self.status = status
+        self._text = text_data
+        self._body = body
+        self.content_type = content_type
+        self.content_length = content_length
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *args: object) -> None:
+        return None
+
+    async def text(self) -> str:
+        return self._text
+
+    async def read(self) -> bytes:
+        return self._body
+
+
+class _FakeSignalWS:
+    def __init__(self, messages: list[Any]) -> None:
+        self._messages = list(messages)
+
+    def __aiter__(self) -> Self:
+        return self
+
+    async def __anext__(self) -> Any:
+        if not self._messages:
+            raise StopAsyncIteration
+        return self._messages.pop(0)
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(self, *args: object) -> None:
+        return None
+
+
+@pytest.mark.asyncio
+async def test_signal_client_http_and_run_loop() -> None:
+    """Test SignalClient request paths, account helpers, async_test_connection, start/stop, and _run."""
+    assert _shared_contact({"contacts": ["bad", {"name": "bad"}]}) is None
+
+    hass = MagicMock()
+    client = SignalClient(hass, "http://127.0.0.1:8080")
+    session = MagicMock()
+    session.request = MagicMock(
+        side_effect=[
+            _FakeSignalResp(404),
+            _FakeSignalResp(200, content_length=MESSENGER_MEDIA_MAX_BYTES + 1),
+            _FakeSignalResp(200, body=b"IMG", content_type="image/png"),
+            _FakeSignalResp(204),
+            _FakeSignalResp(200, text_data=""),
+            _FakeSignalResp(200, text_data="plain-ok"),
+            _FakeSignalResp(200, text_data=json.dumps({"mode": "invalid"})),
+            _FakeSignalResp(200, text_data=json.dumps({"mode": "json-rpc"})),
+            _FakeSignalResp(200, text_data=json.dumps([PHONE_ALICE])),
+            _FakeSignalResp(200, text_data=json.dumps([])),
+            _FakeSignalResp(200, text_data=json.dumps({})),
+            _FakeSignalResp(200, text_data=json.dumps({})),
+            _FakeSignalResp(200, text_data=json.dumps({})),
+            _FakeSignalResp(200, text_data=json.dumps({})),
+        ]
+    )
+    with patch(
+        "custom_components.chatassistant.messenger.signal_cli.async_get_clientsession",
+        return_value=session,
+    ):
+        assert await client.request("GET", "/opt", missing_ok=True) is None
+        with pytest.raises(MessengerError, match="File too large"):
+            await client.request("GET", "/att", raw=True)
+        assert await client.request("GET", "/att", raw=True) == (b"IMG", "image/png")
+        assert await client.request("DELETE", "/item") is None
+        assert await client.request("GET", "/empty") is None
+        assert await client.request("GET", "/plain") == "plain-ok"
+        with pytest.raises(MessengerError, match="wrong_mode"):
+            await async_test_connection(hass, "http://127.0.0.1:8080")
+        assert await async_test_connection(hass, "http://127.0.0.1:8080") == [PHONE_ALICE]
+        assert await client.accounts() == []
+        await client.register(PHONE_ALICE, "cap", False)
+        await client.verify(PHONE_ALICE, "123456", "9999")
+        await client.set_pin(PHONE_ALICE, "9999")
+        await client.set_profile_name(PHONE_ALICE, "Home")
+
+    for exc, pattern in (
+        (aiohttp.ClientError("conn err"), "not reachable"),
+        (TimeoutError(), "did not answer"),
+    ):
+        err_sess = MagicMock()
+        err_sess.request = MagicMock(side_effect=exc)
+        with (
+            patch(
+                "custom_components.chatassistant.messenger.signal_cli.async_get_clientsession",
+                return_value=err_sess,
+            ),
+            pytest.raises(MessengerError, match=pattern),
+        ):
+            await client.request("GET", "/err")
+
+    # async_start / async_stop with deleted message, scrubbed quote, and pending attachment task
+    mod, hub = _make_module()
+    chat_id = f"u:{UUID_BOB}"
+    mod._store = MagicMock(
+        async_load=AsyncMock(
+            return_value={
+                "chats": {
+                    chat_id: {
+                        "kind": "user",
+                        "messages": [
+                            {"id": "100", "chat_id": chat_id, "sort": 100, "out": False, "text": "x"},
+                            {"id": "200", "chat_id": chat_id, "sort": 200, "out": False, "text": "y", "reply": {"id": "100", "text": "x"}},
+                        ],
+                    }
+                },
+                "names": {chat_id: "Bob"},
+            }
+        ),
+        async_save=AsyncMock(),
+        async_delay_save=MagicMock(),
+    )
+    hub.is_deleted.side_effect = lambda _m, _c, mid: mid == "100"
+    mod.hass.async_create_background_task = lambda coro, name=None: asyncio.create_task(coro)
+    with patch.object(mod, "_run", AsyncMock()):
+        await mod.async_start()
+        mod._attachment_task = asyncio.create_task(asyncio.sleep(10))
+        await mod.async_stop()
+    hub.is_deleted.side_effect = None
+    hub.is_deleted.return_value = False
+    assert mod._chats[chat_id]["messages"][1]["reply"]["deleted"] is True
+
+    # _set_status noop & _find_account miss
+    mod._set_status(mod.status, mod.error)
+    mod._client.account_identities = AsyncMock(return_value={})
+    assert await mod._find_account() is None
+
+    # _run covers: unlinked pairing -> not_registered -> connected WS -> ClientError (CONNECTED->STARTING) -> MessengerError -> stop
+    mod._number = ""
+    mod._stopping = False
+    calls = 0
+
+    async def _find_seq() -> str | None:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return None
+        if calls == 2:
+            mod._number = PHONE_ALICE
+            return None
+        return PHONE_ALICE
+
+    mod._find_account = _find_seq  # type: ignore[method-assign]
+    mod._refresh_edit_capability = AsyncMock()  # type: ignore[method-assign]
+    mod._client.request = AsyncMock(
+        side_effect=[
+            MessengerError("contacts down"),  # call 3 _refresh_directory except
+            None,
+            [{"internal_id": GROUP_B64, "name": "Fam", "member": True, "blocked": False}],  # call 4
+            None,
+            [],  # call 5
+        ]
+    )
+    ws_conn = _FakeSignalWS(
+        [
+            MagicMock(type=aiohttp.WSMsgType.TEXT, data="{bad"),
+            MagicMock(type=aiohttp.WSMsgType.CLOSED, data=None),
+        ]
+    )
+    ws_sess = MagicMock()
+    ws_sess.ws_connect = MagicMock(
+        side_effect=[
+            ws_conn,
+            aiohttp.ClientError("ws drop"),
+            MessengerError("boom"),
+        ]
+    )
+    sleep_seen: list[str | None] = []
+
+    async def _sleep_spy(_delay: float) -> None:
+        sleep_seen.append(mod.status)
+        if mod.status == STATUS_ERROR:
+            mod._stopping = True
+
+    with (
+        patch(
+            "custom_components.chatassistant.messenger.signal_cli.async_get_clientsession",
+            return_value=ws_sess,
+        ),
+        patch("custom_components.chatassistant.messenger.signal_cli.asyncio.sleep", _sleep_spy),
+    ):
+        await mod._run()
+    assert STATUS_PAIRING in sleep_seen
+    assert STATUS_UNAUTHORIZED in sleep_seen
+    assert STATUS_STARTING in sleep_seen
+    assert mod.status == STATUS_ERROR
+
+
+@pytest.mark.asyncio
+async def test_signal_sync_events_quotes_reactions_edits_deletes_and_eviction() -> None:
+    """Test sync read receipts, edits, deletes, group scrub_quote, _promote, and chat eviction."""
+    mod, hub = _make_module()
+    chat_u = f"u:{UUID_BOB}"
+    chat_n = "n:15550000099"
+    gid = group_chat_id(GROUP_B64)
+    assert gid is not None
+
+    # Merge n: into u:
+    mod._chat(chat_n, "user")["messages"].append({"id": "1", "chat_id": chat_n, "sort": 1, "out": False})
+    mod._names[chat_n] = "NumberName"
+    mod._merge_number_chat("99999999-9999-9999-9999-999999999999", "+15550000099")
+    assert "u:99999999-9999-9999-9999-999999999999" in mod._chats
+    assert mod._preview(None) == ""
+    assert mod._author_name(None) == ""
+
+    # Note to self editability, bad quote, duplicate _add_message, sticker
+    mod.capabilities = mod.capabilities | {"edit"}
+    note_msg = mod._add_message(
+        f"u:{UUID_ALICE}", "user", ts=10, text="note", out=True, author=UUID_ALICE, sender="Me", attachments=[]
+    )
+    assert note_msg is not None and mod._editability(note_msg) == (True, None)
+    assert (
+        mod._add_message(
+            f"u:{UUID_ALICE}", "user", ts=10, text="note", out=True, author=UUID_ALICE, sender="Me", attachments=[]
+        )
+        is None
+    )
+    assert mod._reply_from_quote(chat_u, mod._chat(chat_u, "user"), {"id": "abc", "authorUuid": UUID_BOB}) is None
+    assert mod._quote_snapshot({"id": 10, "authorUuid": ""}) is None
+    st_msg = mod._add_message(
+        chat_u, "user", ts=11, text="", out=False, author=UUID_BOB, sender="Bob", attachments=[], sticker=True
+    )
+    assert st_msg is not None and st_msg["kind"] == "sticker"
+
+    # Chat eviction over SIGNAL_HISTORY_MAX_CHATS
+    for i in range(SIGNAL_HISTORY_MAX_CHATS + 2):
+        mod._chat(f"n:1555{i:07d}", "user")["last_sort"] = i + 100
+    assert len(mod._chats) == SIGNAL_HISTORY_MAX_CHATS
+    mod._chats.clear()
+
+    # _handle: non-+ sourceNumber cleared, typing edge cases, sync readMessages, read receipt, group message with groupName, empty message skip
+    await mod._handle(
+        {
+            "envelope": {
+                "sourceUuid": UUID_BOB,
+                "sourceNumber": "not-e164",
+                "typingMessage": {"action": "BAD"},
+            }
+        }
+    )
+    await mod._handle(
+        {
+            "envelope": {
+                "sourceUuid": UUID_BOB,
+                "typingMessage": {"action": "STARTED", "timestamp": 1000},  # stale > 15s
+            }
+        }
+    )
+    num_only = "n:15550000002"
+    mod._chat(num_only, "user")
+    await mod._handle(
+        {
+            "envelope": {
+                "sourceNumber": PHONE_BOB,
+                "typingMessage": {"action": "STARTED", "timestamp": int(time.time() * 1000)},
+            }
+        }
+    )
+
+    # Empty dataMessage ignored; group dataMessage sets groupName
+    await mod._handle({"envelope": {"sourceUuid": UUID_BOB, "dataMessage": {}}})
+    await mod._handle(
+        {
+            "envelope": {
+                "sourceUuid": UUID_BOB,
+                "sourceName": "Bob",
+                "dataMessage": {
+                    "timestamp": 2000,
+                    "message": "Hi group",
+                    "groupInfo": {"groupId": GROUP_B64, "groupName": "Family"},
+                },
+            }
+        }
+    )
+    assert mod._names[gid] == "Family"
+
+    # Uncached group edit emits edit via hub.emit_edit & invalid/older edit is ignored
+    await mod._handle(
+        {
+            "envelope": {
+                "sourceUuid": UUID_BOB,
+                "editMessage": {
+                    "targetSentTimestamp": 1999,
+                    "dataMessage": {"timestamp": 2500, "message": "Edited remote", "groupInfo": {"groupId": GROUP_B64}},
+                },
+            }
+        }
+    )
+    hub.emit_edit.assert_called()
+    await mod._handle(
+        {
+            "envelope": {
+                "sourceUuid": UUID_BOB,
+                "editMessage": {"targetSentTimestamp": 5000, "dataMessage": {"timestamp": 4000, "message": "bad"}},
+            }
+        }
+    )
+    grp_msg = mod._chats[gid]["messages"][0]
+    mod._apply_edit(grp_msg, "too-old", 1500)
+
+    # Sync readMessages + receiptMessage isRead
+    chat_u_obj = mod._chat(chat_u, "user")
+    chat_u_obj["unread"] = 2
+    chat_u_obj["messages"].append({"id": "50", "chat_id": chat_u, "sort": 50, "out": False, "read": False, "author": UUID_BOB})
+    chat_u_obj["messages"].append({"id": "51", "chat_id": chat_u, "sort": 51, "out": True, "read": False})
+    await mod._handle(
+        {
+            "envelope": {
+                "sourceUuid": UUID_ALICE,
+                "syncMessage": {"readMessages": [{"senderUuid": UUID_BOB, "timestamp": 50}]},
+            }
+        }
+    )
+    assert mod._chats[chat_u]["unread"] == 0
+    await mod._handle(
+        {
+            "envelope": {
+                "sourceUuid": UUID_BOB,
+                "receiptMessage": {"isRead": True, "timestamps": [51]},
+            }
+        }
+    )
+    assert mod._chats[chat_u]["messages"][-1]["read"] is True
+
+    # _apply_reaction skipped paths (deleted, missing remove, unchanged)
+    msg_ref = mod._chats[chat_u]["messages"][0]
+    mod._apply_reaction(msg_ref, "act", "B", "👍", remove=True)
+    mod._apply_reaction(msg_ref, "act", "B", "👍", remove=False)
+    mod._apply_reaction(msg_ref, "act", "B", "👍", remove=False)
+    msg_ref["deleted"] = True
+    mod._apply_reaction(msg_ref, "act", "B", "🔥", remove=False)
+
+    # _receive_admin_delete records _by_number & ignores bad ts & skips wrong DM author & _scrub_quote group fallbacks & _mark_deleted n: -> u:
+    assert mod._receive_admin_delete(gid, {"targetAuthorUuid": UUID_BOB, "targetAuthorNumber": PHONE_BOB, "timestamp": -1}) is True
+    mod._chats[gid]["messages"].append(
+        {"id": "300-22222222", "chat_id": gid, "sort": 300, "out": False, "reply": {"id": "2000", "text": "Hi group"}}
+    )
+    mod._chats[gid]["messages"].append(
+        {
+            "id": "301-22222222",
+            "chat_id": gid,
+            "sort": 301,
+            "out": False,
+            "reply": {"id": "2000", "text": "Hi group"},
+            "edit_quote": {"quote_author": UUID_BOB},
+        }
+    )
+    mod._receive_admin_delete(gid, {"targetAuthorUuid": UUID_BOB, "timestamp": 2000})
+    assert mod._chats[gid]["messages"][1]["reply"]["deleted"] is True
+    mod._mark_deleted(f"n:{PHONE_BOB[1:]}", "999")
+
+
+@pytest.mark.asyncio
+async def test_signal_actions_media_files_qr_and_errors(tmp_path: Path) -> None:
+    """Test disconnected errors, cursor, forward/edit/delete/react validation, send_media, _write_sent, mark_read, get_media, open_chat, QR."""
+    mod, _ = _make_module()
+    with pytest.raises(MessengerError, match="not connected"):
+        mod._require_connected()
+
+    mod.status = STATUS_CONNECTED
+    chat_id = f"u:{UUID_BOB}"
+    gid = group_chat_id(GROUP_B64)
+    assert gid is not None
+    now_ms = int(time.time() * 1000)
+
+    # _write_sent cleanup > SENT_MEDIA_KEEP + _read_sent
+    mod.hass.config.path = lambda *parts: str(tmp_path.joinpath(*parts))
+    async def _exec(fn: Any, *args: Any) -> Any:
+        return fn(*args)
+    mod.hass.async_add_executor_job = _exec
+    for i in range(SENT_MEDIA_KEEP + 2):
+        mod._write_sent(1000 + i, b"d")
+    assert len(list(mod._media_dir().iterdir())) == SENT_MEDIA_KEEP
+
+    # Seed chat messages for actions, forward, edit, delete, react, mark_read, get_media
+    mod._names[chat_id] = "Bob"
+    ts_iso = "2026-12-01T00:00:00+00:00"
+    mod._chat(chat_id, "user")["messages"] = [
+        {"module": "signal", "id": "10", "chat_id": chat_id, "sort": 10, "cursor": 10, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "in1"},
+        {"module": "signal", "id": "20", "chat_id": chat_id, "sort": 20, "cursor": 20, "ts": ts_iso, "out": True, "read": True, "sender": "", "text": "out1", "media": "photo", "att": {"name": "a.jpg", "size": 3, "type": "image/jpeg"}},
+        {"module": "signal", "id": "30", "chat_id": chat_id, "sort": 30, "cursor": 30, "ts": ts_iso, "out": True, "read": True, "sender": "", "text": "extra", "extra_attachment_ids": ["e1"]},
+        {"module": "signal", "id": "40", "chat_id": chat_id, "sort": 40, "cursor": 40, "ts": ts_iso, "out": False, "read": False, "author": "", "sender": "", "text": "no-author"},
+        {"module": "signal", "id": "50", "chat_id": chat_id, "sort": 50, "cursor": 50, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "att-local", "att": {"id": f"local:{1000 + SENT_MEDIA_KEEP + 1}", "type": "image/png"}},
+        {"module": "signal", "id": "60", "chat_id": chat_id, "sort": 60, "cursor": 60, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "att-badlocal", "att": {"id": "local:missing"}},
+        {"module": "signal", "id": "70", "chat_id": chat_id, "sort": 70, "cursor": 70, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "att-gw", "att": {"id": "gw1", "type": "application/pdf"}},
+    ]
+    mod._chat(gid, "group")["messages"] = [
+        {"module": "signal", "id": f"{now_ms}-22222222", "chat_id": gid, "sort": now_ms, "cursor": now_ms, "ts": ts_iso, "out": False, "read": False, "author": UUID_BOB, "sender": "Bob", "text": "hi"}
+    ]
+
+    # async_get_messages cursor
+    with pytest.raises(MessengerError, match="Invalid cursor"):
+        await mod.async_get_messages(chat_id, 10, "bad")
+    assert len(await mod.async_get_messages(chat_id, 10, "35")) == 3
+
+    # async_get_forward_source & _quote_fields errors & mentions + deleted cleanup in _async_send
+    with pytest.raises(MessageForwardNotAllowed):
+        await mod.async_get_forward_source(chat_id, "30")
+    fwd = await mod.async_get_forward_source(chat_id, "20")
+    assert fwd.media[0].file == {"name": "a.jpg", "size": 3}
+
+    with pytest.raises(MessengerError, match="not found"):
+        mod._quote_fields(chat_id, "999")
+    with pytest.raises(MessengerError, match="Cannot answer"):
+        mod._quote_fields(chat_id, "40")
+    qf, _ = mod._quote_fields(chat_id, "20")
+    assert qf["quote_author"] == PHONE_ALICE
+
+    # async_send_text with mentions, non-int timestamp, and fallback return when msg exists
+    mod._client.request = AsyncMock(return_value={"timestamp": "bad"})
+    sent = await mod.async_send_text(chat_id, "hi", mentions=[{"id": UUID_BOB, "offset": 0, "length": 2}])
+    assert sent["text"] == "hi"
+
+    # async_list_participants (missing, DM, group)
+    assert await mod.async_list_participants("u:missing") == []
+    assert (await mod.async_list_participants(chat_id))[0]["name"] == "Bob"
+    assert (await mod.async_list_participants(gid))[0]["name"] == "Bob"
+
+    # edit & delete & react validation errors
+    with pytest.raises(MessageEditNotAllowed):
+        await mod.async_edit_message(chat_id, "999", "x")
+    with pytest.raises(MessageDeleteNotAllowed):
+        await mod.async_delete_message(chat_id, "999")
+    with pytest.raises(MessengerError):
+        await mod.async_react(chat_id, "999", "👍", remove=False)
+    with pytest.raises(MessengerError):
+        await mod.async_react(chat_id, "40", "👍", remove=False)
+    await mod.async_react(chat_id, "10", "👍", remove=True)  # no own reaction -> noop
+
+    # async_send_media voice conversion
+    with patch("custom_components.chatassistant.messenger.signal_cli.async_convert_voice", AsyncMock(return_value=None)):
+        mod._client.request = AsyncMock(return_value={"timestamp": now_ms + 5})
+        sent_aud = await mod.async_send_media(chat_id, OutgoingMedia(b"wav", "v.wav", "audio/wav", "voice"), "v")
+        assert sent_aud["media"] == "audio"
+
+    # async_mark_read handles MessengerError smoothly
+    mod._client.request = AsyncMock(side_effect=MessengerError("receipt fail"))
+    await mod.async_mark_read(chat_id)
+    assert mod._chats[chat_id]["unread"] == 0
+
+    # async_get_media: missing, bad local, missing local, valid local, gw too large, gw ok
+    with pytest.raises(MessengerError, match="No attachment"):
+        await mod.async_get_media(chat_id, "10")
+    with pytest.raises(MessengerError, match="No attachment"):
+        await mod.async_get_media(chat_id, "60")
+    assert await mod.async_get_media(chat_id, "50") == (b"d", "image/png")
+    mod._client.request = AsyncMock(return_value=(b"x" * (MESSENGER_MEDIA_MAX_BYTES + 1), "application/pdf"))
+    with pytest.raises(MessengerError, match="File too large"):
+        await mod.async_get_media(chat_id, "70")
+    mod._client.request = AsyncMock(return_value=(b"PDF", "application/pdf"))
+    assert await mod.async_get_media(chat_id, "70") == (b"PDF", "application/pdf")
+
+    # async_open_chat & async_get_qr
+    with pytest.raises(MessengerError, match="Ländervorwahl"):
+        await mod.async_open_chat("0170123")
+    mod._client.request = AsyncMock(side_effect=[[{"registered": False}], [{"registered": True}]])
+    with pytest.raises(MessengerError, match="nutzt Signal nicht"):
+        await mod.async_open_chat("0015550000002")
+    mod._client.request = AsyncMock(return_value=[{"registered": True}])
+    mod._by_number.pop("+15550000002", None)
+    opened = await mod.async_open_chat("+1 555-000-0002")
+    assert opened["id"] == "n:15550000002"
+    mod._by_number["+15550000002"] = UUID_BOB
+    opened = await mod.async_open_chat("+1 555-000-0002")
+    assert opened["id"] == chat_id
+
+    assert await mod.async_get_qr() is None
+    mod.status = STATUS_PAIRING
+    mod._client.request = AsyncMock(return_value=(b"QRBYTES", "image/png"))
+    qr1 = await mod.async_get_qr()
+    qr2 = await mod.async_get_qr()
+    assert qr1 is not None and qr1.startswith("data:image/png;base64,") and qr1 == qr2
