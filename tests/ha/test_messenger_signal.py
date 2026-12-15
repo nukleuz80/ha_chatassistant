@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import time
 from typing import Any, Self
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import aiohttp
 import pytest
@@ -16,6 +16,7 @@ from custom_components.chatassistant.const import (
     MESSENGER_MEDIA_MAX_BYTES,
     SIGNAL_HISTORY_MAX_CHATS,
 )
+from custom_components.chatassistant.messenger import signal_cli
 from custom_components.chatassistant.messenger.base import (
     STATUS_CONNECTED,
     STATUS_ERROR,
@@ -472,6 +473,354 @@ async def test_signal_client_http_and_run_loop() -> None:
     assert STATUS_UNAUTHORIZED in sleep_seen
     assert STATUS_STARTING in sleep_seen
     assert mod.status == STATUS_ERROR
+
+
+@pytest.mark.parametrize(
+    ("body", "error"),
+    [
+        ('{"error": "gateway rejected request"}', "gateway rejected request"),
+        ("bad gateway response", "bad gateway response"),
+        ("", "Signal error 500"),
+    ],
+)
+async def test_signal_http_error_details(body: str, error: str) -> None:
+    """Keep useful error details from failed gateway responses."""
+    client = SignalClient(MagicMock(), "https://signal.example.invalid")
+    session = MagicMock()
+    session.request.return_value = _FakeSignalResp(500, text_data=body)
+    with (
+        patch.object(signal_cli, "async_get_clientsession", return_value=session),
+        pytest.raises(MessengerError, match=error),
+    ):
+        await client.request("GET", "/v1/accounts")
+
+
+async def test_signal_discovers_account_and_receives_after_reconnect() -> None:
+    """Reconnect to the registered account after a WebSocket disconnect."""
+    mod, hub = _make_module()
+    mod.account = None
+    gateway = MagicMock()
+    responses = [
+        [{"number": PHONE_ALICE, "aci": UUID_ALICE}, {"number": ""}],
+        {"version": "0.95.1"},
+        [{"uuid": UUID_BOB, "number": PHONE_BOB, "profile_name": "Test contact"}],
+        [{"internal_id": GROUP_B64, "member": True}],
+    ]
+    gateway.request.side_effect = [
+        _FakeSignalResp(200, text_data=json.dumps(body)) for body in responses * 2
+    ]
+    message = {
+        "envelope": {
+            "sourceUuid": UUID_BOB,
+            "dataMessage": {"timestamp": 1100, "message": "After reconnect"},
+        }
+    }
+    gateway.ws_connect.side_effect = [
+        aiohttp.ClientConnectionError("disconnected"),
+        _FakeSignalWS(
+            [
+                MagicMock(type=aiohttp.WSMsgType.TEXT, data=json.dumps(message)),
+                MagicMock(type=aiohttp.WSMsgType.CLOSED),
+            ]
+        ),
+    ]
+    delays: list[float] = []
+
+    async def backoff(delay: float) -> None:
+        delays.append(delay)
+        if len(delays) == 2:
+            mod._stopping = True
+
+    with (
+        patch.object(signal_cli, "async_get_clientsession", return_value=gateway),
+        patch.object(signal_cli.asyncio, "sleep", backoff),
+    ):
+        await mod._run()
+
+    assert delays == [2, 2]
+    ws_call = call(f"ws://127.0.0.1:8080/v1/receive/{PHONE_ALICE}", heartbeat=30)
+    assert gateway.ws_connect.call_args_list == [ws_call, ws_call]
+    assert mod.account == PHONE_ALICE
+    assert mod.status == STATUS_CONNECTED
+    assert mod.capabilities >= {"edit", "delete_for_all"}
+    assert mod._by_number[PHONE_BOB] == UUID_BOB
+    assert hub.emit.call_args.args[0]["message"]["id"] == "1100"
+    chats = await mod.async_list_chats(limit=2)
+    assert [(chat["name"], chat["last_text"]) for chat in chats] == [
+        ("Test contact", "After reconnect"),
+        ("Gruppe", ""),
+    ]
+
+
+async def _signal_sync_sent(mod: SignalModule, **sent: Any) -> None:
+    """Deliver a sent-message sync envelope from the linked device."""
+    await mod._handle(
+        {
+            "envelope": {
+                "sourceUuid": UUID_ALICE,
+                "syncMessage": {"sentMessage": sent},
+            }
+        }
+    )
+
+
+async def test_signal_group_sync_tracks_changes_from_linked_device() -> None:
+    """Update the same group history through synced edits, reactions and deletes."""
+    mod, hub = _make_module()
+    mod.status = STATUS_CONNECTED
+    chat_id = group_chat_id(GROUP_B64)
+    assert chat_id is not None
+    group = {"groupId": GROUP_B64}
+    deleted: set[str] = set()
+
+    def remember_deletion(
+        _module: str, _chat_id: str, message_id: str, _snapshot: Any = None
+    ) -> None:
+        deleted.add(message_id)
+
+    hub.emit_deleted.side_effect = remember_deletion
+    hub.is_deleted.side_effect = lambda _module, _chat_id, message_id: (
+        message_id in deleted
+    )
+    await mod._handle(
+        {
+            "envelope": {
+                "sourceUuid": UUID_BOB,
+                "dataMessage": {
+                    "groupInfo": group,
+                    "timestamp": 1000,
+                    "message": "Original",
+                },
+            }
+        }
+    )
+    await _signal_sync_sent(
+        mod,
+        groupInfo=group,
+        timestamp=1100,
+        message="Reply",
+        quote={"id": 1000, "authorUuid": UUID_BOB},
+    )
+    _, reply = await mod.async_get_messages(chat_id, 10, None)
+    assert reply["out"] is True
+    assert reply["reply"]["text"] == "Original"
+
+    await _signal_sync_sent(
+        mod,
+        groupInfo=group,
+        editMessage={
+            "targetSentTimestamp": 1100,
+            "dataMessage": {"timestamp": 1200, "message": "Edited reply"},
+        },
+    )
+    await _signal_sync_sent(
+        mod,
+        groupInfo=group,
+        reaction={
+            "targetSentTimestamp": 1000,
+            "targetAuthorUuid": UUID_BOB,
+            "emoji": "👍",
+        },
+    )
+    original, reply = await mod.async_get_messages(chat_id, 10, None)
+    assert reply["text"] == "Edited reply"
+    assert original["own_reactions"] == ["👍"]
+
+    await _signal_sync_sent(
+        mod,
+        groupInfo=group,
+        adminDelete={"targetAuthorUuid": UUID_BOB, "targetTimestamp": 1000},
+    )
+    original, reply = await mod.async_get_messages(chat_id, 10, None)
+    assert original["deleted"] is True
+    assert reply["reply"]["deleted"] is True
+    assert reply["reply"]["text"] == ""
+
+    await _signal_sync_sent(
+        mod, groupInfo=group, remoteDelete={"targetTimestamp": 1100}
+    )
+    assert (await mod.async_get_messages(chat_id, 10, None))[-1]["deleted"] is True
+    hub.emit_deleted.assert_any_call("signal", chat_id, "1100", None)
+
+
+async def test_signal_sync_contact_and_search_history() -> None:
+    """Normalize native contacts and search message text or attachment names."""
+    mod, _ = _make_module()
+    mod.status = STATUS_CONNECTED
+    destination = {"destinationUuid": UUID_BOB}
+    chat_id = f"u:{UUID_BOB}"
+    await _signal_sync_sent(
+        mod,
+        **destination,
+        timestamp=1000,
+        contacts=[
+            {
+                "name": {"given": "Test", "family": "Contact"},
+                "phone": [{"value": PHONE_BOB}, {"value": PHONE_BOB}],
+            }
+        ],
+    )
+    await _signal_sync_sent(
+        mod,
+        **destination,
+        timestamp=1100,
+        attachments=[{"id": "test-pdf", "filename": "Contact.pdf"}],
+    )
+    await _signal_sync_sent(mod, **destination, timestamp=1200, message="Unrelated")
+    await _signal_sync_sent(
+        mod, **destination, timestamp=1300, message="Contact deleted"
+    )
+    await _signal_sync_sent(mod, **destination, remoteDelete={"targetTimestamp": 1300})
+
+    hits = await mod.async_search(chat_id, "CONTACT", limit=10)
+    assert [message["id"] for message in hits] == ["1100", "1000"]
+    assert hits[-1]["contact"] == {"name": "Test Contact", "numbers": [PHONE_BOB]}
+    assert (await mod.async_search(chat_id, "contact", limit=1)) == hits[:1]
+
+
+@pytest.mark.parametrize("legacy_quote", [False, True])
+async def test_signal_edit_preserves_reply(legacy_quote: bool) -> None:
+    """Send an edit with the reply fields from current or older stored history."""
+    mod, hub = _make_module()
+    mod.status = STATUS_CONNECTED
+    mod.capabilities |= {"edit"}
+    request = AsyncMock()
+    mod._client.request = request
+    chat_id = f"u:{UUID_BOB}"
+    stamp = int(time.time() * 1000)
+    await mod._handle(
+        {
+            "envelope": {
+                "sourceUuid": UUID_BOB,
+                "dataMessage": {"timestamp": stamp - 100, "message": "Original"},
+            }
+        }
+    )
+    await _signal_sync_sent(
+        mod,
+        destinationUuid=UUID_BOB,
+        timestamp=stamp,
+        message="Reply",
+        quote={"id": stamp - 100, "authorUuid": UUID_BOB, "text": "Original"},
+    )
+    if legacy_quote:
+        mod._chats[chat_id]["messages"][-1].pop("edit_quote")
+    request.return_value = {"timestamp": stamp + 100}
+
+    await mod.async_edit_message(chat_id, str(stamp), "Corrected reply")
+
+    request.assert_awaited_once_with(
+        "POST",
+        "/v2/send",
+        json_body={
+            "number": PHONE_ALICE,
+            "recipients": [UUID_BOB],
+            "message": "Corrected reply",
+            "edit_timestamp": stamp,
+            "quote_timestamp": stamp - 100,
+            "quote_author": UUID_BOB,
+            "quote_message": "Original",
+        },
+    )
+    hub.emit_edit.assert_called_once()
+    assert (await mod.async_get_messages(chat_id, 10, None))[-1][
+        "text"
+    ] == "Corrected reply"
+
+    hub.is_deleted.side_effect = lambda _module, _chat_id, mid: mid == str(stamp - 100)
+    request.reset_mock()
+    with pytest.raises(MessageEditNotAllowed):
+        await mod.async_edit_message(chat_id, str(stamp), "Edit a deleted quote")
+    request.assert_not_awaited()
+
+
+async def test_signal_delete_cleans_media_and_retries_gateway_failure(
+    tmp_path: Path,
+) -> None:
+    """Keep failed cleanup IDs in history and retry them after reconnect."""
+    mod, hub = _make_module()
+    mod.status = STATUS_CONNECTED
+    mod.capabilities |= {"delete_for_all"}
+    mod.hass.config.path.side_effect = lambda *parts: str(tmp_path.joinpath(*parts))
+    mod.hass.async_add_executor_job = asyncio.to_thread
+    mod.hass.async_create_background_task.side_effect = lambda coro, name: (
+        asyncio.create_task(coro, name=name)
+    )
+    mod._store = MagicMock(async_save=AsyncMock())
+    request = AsyncMock(side_effect=[None, MessengerError("unavailable"), None])
+    mod._client.request = request
+    chat_id = f"u:{UUID_BOB}"
+    stamp = int(time.time() * 1000)
+    mod._write_sent(stamp, b"photo")
+    local_path = mod._media_dir() / str(stamp)
+    await _signal_sync_sent(
+        mod,
+        destinationUuid=UUID_BOB,
+        timestamp=stamp,
+        attachments=[{"id": f"local:{stamp}"}, {"id": "test-gateway-file"}],
+    )
+
+    await mod.async_delete_message(chat_id, str(stamp))
+    assert mod._attachment_task is not None
+    await mod._attachment_task
+
+    assert not local_path.exists()
+    assert mod._attachment_cleanup == {"test-gateway-file"}
+    hub.emit_deleted.assert_called_once()
+    with pytest.raises(MessageDeleteNotAllowed):
+        await mod.async_delete_message(chat_id, str(stamp))
+    mod._schedule_attachment_cleanup()
+    assert mod._attachment_task is not None
+    await mod._attachment_task
+
+    assert not mod._attachment_cleanup
+    assert request.await_args_list == [
+        call(
+            "DELETE",
+            f"/v1/remote-delete/{PHONE_ALICE}",
+            json_body={"recipient": UUID_BOB, "timestamp": stamp},
+        ),
+        call("DELETE", "/v1/attachments/test-gateway-file", missing_ok=True),
+        call("DELETE", "/v1/attachments/test-gateway-file", missing_ok=True),
+    ]
+    assert mod._store.async_save.await_args.args[0]["attachment_cleanup"] == [
+        "test-gateway-file"
+    ]
+
+
+async def test_signal_typing_and_reacting_to_synced_message() -> None:
+    """Use the original author and timestamp for reactions to sent messages."""
+    mod, hub = _make_module()
+    mod.status = STATUS_CONNECTED
+    chat_id = f"u:{UUID_BOB}"
+    request = AsyncMock()
+    mod._client.request = request
+    await _signal_sync_sent(
+        mod, destinationUuid=UUID_BOB, timestamp=1000, message="Sent from phone"
+    )
+
+    await mod.async_send_typing(chat_id)
+    await mod.async_react(chat_id, "1000", "👍", remove=False)
+    await mod.async_react(chat_id, "1000", "👎", remove=True)
+    await mod.async_react(chat_id, "1000", "👍", remove=True)
+
+    reaction = {
+        "recipient": UUID_BOB,
+        "reaction": "👍",
+        "target_author": PHONE_ALICE,
+        "timestamp": 1000,
+    }
+    assert request.await_args_list == [
+        call(
+            "PUT",
+            f"/v1/typing-indicator/{PHONE_ALICE}",
+            json_body={"recipient": UUID_BOB},
+        ),
+        call("POST", f"/v1/reactions/{PHONE_ALICE}", json_body=reaction),
+        call("DELETE", f"/v1/reactions/{PHONE_ALICE}", json_body=reaction),
+    ]
+    assert hub.emit_reactions.call_count == 2
+    assert hub.emit_reactions.call_args.args[-1].mine == []
 
 
 @pytest.mark.asyncio
