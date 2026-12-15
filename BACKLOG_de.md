@@ -222,6 +222,23 @@ zweiten ChatAssistant-Station mit eigenem Live-WebRTC werden.
 
 ---
 
+## 💡 Alleinstellungs-Ideen (15.12.2026)
+
+Ideen, was ChatAssistant einmalig macht. Empfehlung für den Marketingstart: 1 und 6.
+
+| Nr. | Idee | Beschreibung | Status |
+| :--- | :--- | :--- | :--- |
+| 1 | **Das Haus als Chat-Partner** | Im Familienchat (WhatsApp/Signal/Telegram/Xplora-Uhr) fragen „Ist die Haustür zu?“ oder „Licht im Kinderzimmer aus“, HA antwortet direkt dort | 💡 Idee |
+| 2 | **Kinderuhr als Familienmitglied** | „Bin da“ auf der Uhr: Echo begrüßt, Eltern bekommen Meldung im Chat; fehlt sie bis zur erwarteten Zeit, sanfte Rückfrage | 💡 Idee |
+| 3 | **Eine Nachricht, der richtige Kanal** | „Sag Lenja, Essen ist fertig“ landet je nach Anwesenheit und Ruhezeit auf Echo, Uhr, Handy oder Fire TV | 💡 Idee |
+| 4 | **Haus-zu-Haus-Netz ausbauen** | Klingel bei Oma klingelt mit durch, gemeinsame Einkaufslisten über Häuser hinweg, Notfall-Knopf für ältere Angehörige | 💡 Idee |
+| 5 | **Gesprächsgedächtnis** | Fragen an Protokolle und Chats („Was hat der Handwerker gesagt?“), Termine/Aufgaben auf Wunsch nach Brainstorm oder Kalender | 💡 Idee |
+| 6 | **Sprachnachricht ohne Handy** | Am Echo „Schick Papa eine Sprachnachricht“ → echte WhatsApp-/Signal-Sprachnachricht; Antworten liest das Echo vor | 💡 Idee |
+| 7 | **Familien-Tagesrückblick** | Abends Zusammenfassung im Chat: wer wann zu Hause war, verpasste Anrufe, offene Uhr-Nachrichten, Klingeln | 💡 Idee |
+| 8 | **Alles lokal (Marketing)** | Chats, Anrufe und Protokolle bleiben im eigenen HA – als Verkaufsargument für Familien herausstellen | 💡 Idee |
+
+---
+
 ## 🤝 Zweit-Entwickler Codex (seit 08.12.2026)
 
 Aufteilung: Claude plant, baut die Karte, prüft, merged und veröffentlicht. Codex baut Pakete aus Issues (Label `codex`), testet, reviewt und recherchiert – im eigenen Klon, Zweig `codex/<thema>`, Abgabe nur als PR. Regeln: [`AGENTS.md`](AGENTS.md). Karte nur bei Label `karte` (höchstens eines offen). Ruhezeit vor jedem Zug gilt auch für Codex-Merges.

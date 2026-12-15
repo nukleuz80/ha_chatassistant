@@ -216,6 +216,23 @@ ChatAssistant station with its own live WebRTC.
 
 ---
 
+## 💡 Unique selling ideas (2026-12-15)
+
+Ideas for what makes ChatAssistant unique. Recommended for the marketing launch: 1 and 6.
+
+| No. | Idea | Description | Status |
+| :--- | :--- | :--- | :--- |
+| 1 | **The house as a chat partner** | Ask in the family chat (WhatsApp/Signal/Telegram/Xplora watch) "Is the front door locked?" or "Kids' room light off", HA answers right there | 💡 Idea |
+| 2 | **Kids' watch as a family member** | "I'm home" on the watch: Echo greets, parents get a chat message; if it doesn't arrive by the expected time, a gentle check-in | 💡 Idea |
+| 3 | **One message, the right channel** | "Tell Lenja dinner is ready" goes to Echo, watch, phone or Fire TV depending on presence and quiet hours | 💡 Idea |
+| 4 | **Grow the house-to-house network** | Grandma's doorbell rings through, shared shopping lists across homes, emergency button for elderly relatives | 💡 Idea |
+| 5 | **Conversation memory** | Ask about transcripts and chats ("What did the plumber say?"), send dates/tasks to Brainstorm or the calendar on request | 💡 Idea |
+| 6 | **Voice message without a phone** | Say "Send Dad a voice message" to an Echo → real WhatsApp/Signal voice message; replies are read aloud | 💡 Idea |
+| 7 | **Family daily recap** | Evening summary in the chat: who was home when, missed calls, unread watch messages, doorbell rings | 💡 Idea |
+| 8 | **Everything local (marketing)** | Chats, calls and transcripts stay in your own HA – highlight as a selling point for families | 💡 Idea |
+
+---
+
 ## 🤝 Second developer Codex (since 12/08/2026)
 
 Split: Claude plans, builds the card, reviews, merges and releases. Codex builds packages from issues (label `codex`), tests, reviews and researches – in its own clone, branch `codex/<topic>`, delivered as PRs only. Rules: [`AGENTS.md`](AGENTS.md). Card only with label `karte` (at most one open). The quiet days before each train also apply to Codex merges.
