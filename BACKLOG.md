@@ -352,6 +352,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Bug** | Doorbell view: still image looks live (poster refreshes every 1.8 s), video does not start on the device although go2rtc delivers (12/14); label the still image clearly, add player diagnosis, fix the cause (#159, #160) | Card | ✅ Done `v2.75.5` |
 | **P2 – Bug** | Xplora: watch switched off, card still showed online and an old battery level (issue #222; integration fix in fork v1.6.1-beta.3) | `xplora-chat.js`, `websocket_xplora.py` | ✅ Done `v2.76.0-beta.5` |
 | **P3 – Improvement** | Xplora: charging state in header and statistics; cloud never reports charging on X6S, integration derives it from the battery trend (fork v1.6.1-beta.4) | `xplora-chat.js`, `websocket_xplora.py` | ✅ Done `v2.76.0-beta.6` |
+| **P2 – Release** | Community launch as `v3.0.0` (release train 11 Jan): `beta` → `main`, note in README DE+EN (at the bottom) that the high version numbers grew out of private use and are not meant to impress | `README.md`, `README_de.md`, `manifest.json` | 🔲 Open |
 ---
 
 ## 🚀 Detailed Feature Specifications
