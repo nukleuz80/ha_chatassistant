@@ -644,8 +644,13 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           }
           .chat-tools, .phrase-list, .phrase-editor, .attachment { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem; }
           .phrase-panel {
-            margin-block-start: .625rem; padding: .625rem .75rem .75rem; border-radius: 1rem;
-            border: 1px solid var(--chat-edge); background: var(--chat-tint);
+            position: absolute; z-index: 1; box-sizing: border-box;
+            inset-inline-end: 0; inset-block-end: calc(100% + var(--phrase-offset, 6px));
+            inline-size: min(100%, 32rem); max-block-size: min(22rem, var(--phrase-space, 50dvh));
+            overflow-y: auto; overscroll-behavior: contain;
+            padding: .625rem .75rem .75rem; border-radius: 1rem;
+            border: 1px solid var(--chat-edge); background: var(--chat-surface);
+            box-shadow: var(--ha-card-box-shadow, 0 .25rem 1rem #0003);
           }
           .phrase-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem; }
           .phrase-heading h3 { font-size: .95rem; margin: 0; }
@@ -675,11 +680,17 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             box-shadow: 0 .25rem 1rem #1018200d;
           }
           .composer:focus-within { border-color: var(--chat-edge); }
+          .composer-field { position: relative; display: flex; align-items: flex-start; gap: .375rem; }
           .composer textarea {
-            display: block; inline-size: 100%; min-block-size: 3.5rem; max-block-size: 9rem;
+            flex: 1; min-inline-size: 0; min-block-size: 3.5rem; max-block-size: 9rem;
             padding: .625rem .625rem .375rem; resize: vertical; field-sizing: content;
             border: 0; background: transparent; font-size: 1rem; line-height: 1.4;
           }
+          .toggle-phrases {
+            display: inline-flex; align-items: center; justify-content: center;
+            min-inline-size: 44px; padding: 0; background: var(--chat-tint); border-color: transparent;
+          }
+          .toggle-phrases[aria-expanded=true] { border-color: var(--chat-edge); }
           .composer-bar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: flex-end; gap: .375rem; }
           .chat-tools { margin-inline-end: auto; }
           .chat-tools button, .composer-bar button[type=submit] {
@@ -730,6 +741,9 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           .direction { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
           [role=status] { color: var(--secondary-text-color); margin: .5rem 0; }
           [role=status]:empty { margin: 0; }
+          @media (max-width: 700px) {
+            .phrase-panel { inline-size: 100%; }
+          }
           @media (max-width: 400px) {
             .watch-charging {
               position: absolute; inline-size: 1px; block-size: 1px;
@@ -742,8 +756,6 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             li { max-inline-size: 88%; }
             .watch-tabs ha-icon { display: none; }
             .watch-tabs button { font-size: .875rem; padding-inline: .2rem; }
-            .phrase-suggestions .phrase-list { flex-wrap: nowrap; overflow-x: auto; padding: .25rem .25rem .375rem; }
-            .phrase-suggestions button { flex: 0 0 auto; max-inline-size: 85%; }
             .chat-tools button span {
               position: absolute; width: 1px; height: 1px;
               overflow: hidden; clip-path: inset(50%); white-space: nowrap;
@@ -800,30 +812,35 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         <div id="watch-chat" role="tabpanel" aria-labelledby="watch-chat-tab">
         <p role="status"></p>
         <ol tabindex="0" role="log" aria-live="polite" aria-relevant="additions"></ol>
-        <section class="phrase-panel" hidden>
-          <div class="phrase-heading">
-            <h3 id="own-phrases-title"></h3>
-            <button type="button" class="manage-phrases" aria-controls="phrase-manager" aria-expanded="false">
-              <ha-icon aria-hidden="true"></ha-icon><span></span>
-            </button>
-          </div>
-          <div class="own-phrases phrase-list" role="group" aria-labelledby="own-phrases-title"></div>
-          <p class="phrase-empty" hidden></p>
-          <div class="phrase-manager" id="phrase-manager" hidden>
-            <div class="phrase-editor">
-              <input type="text" maxlength="${MAX_PHRASE_LENGTH}">
-              <button type="button" class="save-phrase"></button>
-            </div>
-            <div class="phrase-remove phrase-list"></div>
-          </div>
-          <div class="phrase-suggestions">
-            <p class="suggestions-label" id="phrase-suggestions-title"></p>
-            <div class="phrase-list" role="group" aria-labelledby="phrase-suggestions-title"></div>
-          </div>
-        </section>
         <form class="composer">
           <div class="attachment" hidden></div>
-          <textarea rows="2" maxlength="${MAX_TEXT_LENGTH}"></textarea>
+          <div class="composer-field">
+            <textarea rows="2" maxlength="${MAX_TEXT_LENGTH}"></textarea>
+            <button type="button" class="toggle-phrases" aria-controls="phrase-panel" aria-expanded="false" hidden>
+              <ha-icon icon="mdi:message-flash-outline" aria-hidden="true"></ha-icon>
+            </button>
+            <section class="phrase-panel" id="phrase-panel" tabindex="-1" hidden>
+              <div class="phrase-heading">
+                <h3 id="own-phrases-title"></h3>
+                <button type="button" class="manage-phrases" aria-controls="phrase-manager" aria-expanded="false">
+                  <ha-icon aria-hidden="true"></ha-icon><span></span>
+                </button>
+              </div>
+              <div class="own-phrases phrase-list" role="group" aria-labelledby="own-phrases-title"></div>
+              <p class="phrase-empty" hidden></p>
+              <div class="phrase-manager" id="phrase-manager" hidden>
+                <div class="phrase-editor">
+                  <input type="text" maxlength="${MAX_PHRASE_LENGTH}">
+                  <button type="button" class="save-phrase"></button>
+                </div>
+                <div class="phrase-remove phrase-list"></div>
+              </div>
+              <div class="phrase-suggestions">
+                <p class="suggestions-label" id="phrase-suggestions-title"></p>
+                <div class="phrase-list" role="group" aria-labelledby="phrase-suggestions-title"></div>
+              </div>
+            </section>
+          </div>
           <div class="composer-bar">
             <div class="chat-tools" hidden>
               <button type="button" class="pick-image"><ha-icon icon="mdi:image-outline" aria-hidden="true"></ha-icon><span></span></button>
@@ -900,6 +917,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.input = this.shadowRoot.querySelector('textarea');
       this.form = this.shadowRoot.querySelector('form');
       this.sendButton = this.form.querySelector('button[type=submit]');
+      this.phraseToggle = this.form.querySelector('.toggle-phrases');
       this.phrasePanel = this.shadowRoot.querySelector('.phrase-panel');
       this.phraseList = this.phrasePanel.querySelector('.phrase-suggestions .phrase-list');
       this.ownList = this.phrasePanel.querySelector('.own-phrases');
@@ -933,16 +951,15 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         this.callOptions.replaceChildren();
         if (!this.callWatch.hidden) this.callWatch.focus();
       });
+      this.phraseToggle.addEventListener('click', () => this.setPhrasePanel(this.phrasePanel.hidden));
+      this.chatPanel.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || event.isComposing || this.phrasePanel.hidden) return;
+        event.preventDefault();
+        event.stopPropagation();
+        this.setPhrasePanel(false);
+      });
       this.managePhrases.addEventListener('click', () => this.setPhraseEditor(this.phraseManager.hidden));
       this.phraseInput.addEventListener('input', () => this.updatePhraseSave());
-      this.phraseManager.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape') {
-          event.preventDefault();
-          event.stopPropagation();
-          this.setPhraseEditor(false);
-          this.managePhrases.focus();
-        }
-      });
       this.phraseInput.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' && !event.isComposing) {
           event.preventDefault();
@@ -1044,6 +1061,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
     }
 
     disconnectedCallback() {
+      this.setPhrasePanel(false, false);
       this.chatVisibility.disconnect();
       document.removeEventListener('visibilitychange', this.onChatVisibility);
       clearTimeout(this.activationTimer);
@@ -1116,6 +1134,9 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.input.setAttribute('aria-label', texts.draft);
       this.input.placeholder = texts.writeMessage;
       this.sendButton.querySelector('span').textContent = texts.send;
+      this.phraseToggle.title = texts.quickPhrases;
+      this.phraseToggle.setAttribute('aria-label', texts.quickPhrases);
+      this.phrasePanel.setAttribute('aria-label', texts.quickPhrases);
       this.phrasePanel.querySelector('#own-phrases-title').textContent = texts.ownPhrases;
       this.phrasePanel.querySelector('#phrase-suggestions-title').textContent = texts.suggestedPhrases;
       this.phraseEmpty.textContent = texts.noOwnPhrases;
@@ -1149,6 +1170,56 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       return this.phraseStore?.read(this.controller.selected) || [];
     }
 
+    setPhrasePanel(open, restoreFocus = true) {
+      if (this.phrasePanel.hidden === !open) return;
+      this.phrasePanel.hidden = !open;
+      this.phraseToggle.setAttribute('aria-expanded', String(open));
+      if (!open) {
+        this.phrasePanelEvents.abort();
+        this.phraseManager.hidden = true;
+        this.managePhrases.setAttribute('aria-expanded', 'false');
+        if (restoreFocus) this.input.focus({ preventScroll: true });
+        return;
+      }
+
+      this.phrasePanelEvents = new AbortController();
+      const { signal } = this.phrasePanelEvents;
+      document.addEventListener('click', (event) => {
+        if (!event.isTrusted) return; // The history also clicks its media buttons automatically.
+        const path = event.composedPath();
+        if (!path.includes(this.phrasePanel) && !path.includes(this.phraseToggle)) {
+          this.setPhrasePanel(false);
+        }
+      }, { capture: true, signal });
+      const position = () => this.positionPhrasePanel();
+      const resize = () => {
+        position();
+        if (this.shadowRoot.activeElement === this.phraseInput) {
+          const inputBottom = this.phraseInput.getBoundingClientRect().bottom;
+          const panelBottom = this.phrasePanel.getBoundingClientRect().bottom;
+          this.phrasePanel.scrollTop += Math.max(0, inputBottom - panelBottom + 6);
+        }
+      };
+      window.addEventListener('scroll', position, { capture: true, passive: true, signal });
+      window.addEventListener('resize', resize, { signal });
+      window.visualViewport?.addEventListener('scroll', position, { signal });
+      window.visualViewport?.addEventListener('resize', resize, { signal });
+      this.render();
+      this.phrasePanel.scrollTop = 0;
+      this.phrasePanel.focus({ preventScroll: true });
+    }
+
+    positionPhrasePanel() {
+      const viewport = window.visualViewport;
+      const top = viewport?.offsetTop ?? 0;
+      const height = viewport?.height ?? window.innerHeight;
+      const anchor = this.phrasePanel.parentElement.getBoundingClientRect().top;
+      // The soft keyboard can cover the composer while the phrase editor has focus.
+      const bottom = Math.min(top + height, Math.max(anchor, top + Math.min(height / 2, 160))) - 6;
+      this.phrasePanel.style.setProperty('--phrase-offset', `${anchor - bottom}px`);
+      this.phrasePanel.style.setProperty('--phrase-space', `${Math.max(0, bottom - top - 6)}px`);
+    }
+
     setPhraseEditor(open) {
       this.phraseManager.hidden = !open;
       this.managePhrases.setAttribute('aria-expanded', String(open));
@@ -1178,13 +1249,13 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
 
     renderPhrases(room, blocked) {
       const { selected, suggested } = this.controller;
-      if (this.phraseWatch !== selected || selected !== suggested) {
+      this.phraseToggle.hidden = !room || room.readOnly || selected !== suggested;
+      if (this.phraseWatch !== selected || this.phraseToggle.hidden) {
         this.phraseWatch = selected;
-        this.phraseManager.hidden = true;
-        this.managePhrases.setAttribute('aria-expanded', 'false');
+        this.setPhrasePanel(false, false);
         this.phraseInput.value = '';
       }
-      this.phrasePanel.hidden = !room || room.readOnly || selected !== suggested;
+      if (this.activeTab !== 'chat') this.setPhrasePanel(false, false);
       if (this.phrasePanel.hidden) return;
       const own = this.ownPhrases();
       const options = [...new Set([...(room.phrases || []), ...(this.texts.defaultPhrases || [])])]
@@ -1195,8 +1266,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       const t = this.texts;
       this.managePhrases.querySelector('ha-icon').setAttribute('icon', editing
         ? 'mdi:check' : own.length ? 'mdi:pencil-outline' : 'mdi:plus');
-      this.managePhrases.querySelector('span').textContent = editing
-        ? t.finishPhrases : own.length ? t.managePhrases : t.createPhrase;
+      this.managePhrases.querySelector('span').textContent = editing ? t.finishPhrases : t.managePhrases;
       this.phraseList.parentElement.hidden = !options.length;
       this.updatePhraseSave();
 
@@ -1226,7 +1296,10 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       const button = document.createElement('button');
       button.type = 'button';
       button.textContent = phrase;
-      button.onclick = () => void this.controller.send(phrase);
+      button.onclick = () => {
+        this.setPhrasePanel(false);
+        void this.controller.send(phrase);
+      };
       return button;
     }
 
@@ -1487,6 +1560,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       else if (!room) status = t.noWatches;
       else if (!room.messages.length && !room.pending.length) status = t.empty;
       this.status.textContent = status;
+      if (!this.phrasePanel.hidden) this.positionPhrasePanel();
       this.scheduleActivationCheck();
 
       const messages = room?.messages || [];
