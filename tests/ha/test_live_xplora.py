@@ -532,6 +532,11 @@ async def test_xplora_per_watch_sharing(
         config_entry=xplora, device_id=shared.device_id,
         disabled_by=er.RegistryEntryDisabler.INTEGRATION,
     )
+    shared_charging = registry.async_get_or_create(
+        "binary_sensor", "xplora_watch", "shared_watch_charging_shared_account",
+        config_entry=xplora, device_id=shared.device_id,
+    )
+    hass.states.async_set(shared_charging.entity_id, "on")
     last_tracking = "2026-03-01T10:00:00Z"
     hass.states.async_set(
         shared_tracker.entity_id, "not_home",
@@ -785,6 +790,7 @@ async def test_xplora_per_watch_sharing(
     ]
     assert listed[0]["status_entities"] == {
         "battery": battery_row["entity_id"],
+        "charging": shared_charging.entity_id,
         "tracker": shared_tracker.entity_id,
     }
     for kind, fields in [

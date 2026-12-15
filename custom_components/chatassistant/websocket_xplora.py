@@ -67,6 +67,7 @@ _OVERVIEW_METRICS = {
 }
 _HEADER_METRICS = (
     ("sensor", "battery"),
+    ("binary_sensor", "charging"),
     ("binary_sensor", "state"),
     ("sensor", "last_update"),
     ("device_tracker", "tracker"),
