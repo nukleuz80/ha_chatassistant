@@ -2,17 +2,21 @@
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator, Coroutine
 import json
+from time import time
 from typing import Any, Self
-from unittest.mock import AsyncMock, MagicMock, patch
+from unittest.mock import AsyncMock, MagicMock, call, patch
 
 import aiohttp
 import pytest
 
 from custom_components.chatassistant.const import MESSENGER_MEDIA_MAX_BYTES
+from custom_components.chatassistant.messenger import whatsapp_waha
 from custom_components.chatassistant.messenger.base import (
     STATUS_CONNECTED,
     STATUS_PAIRING,
+    STATUS_STOPPED,
     STATUS_UNAUTHORIZED,
     DisappearingUnsupportedError,
     GroupManagementUnsupportedError,
@@ -27,6 +31,7 @@ from custom_components.chatassistant.messenger.whatsapp_waha import (
     ACK_READ,
     PRESENCE_CACHE,
     REACTION_CACHE,
+    SEARCH_SCAN,
     WahaClient,
     WahaNotFoundError,
     WahaWhatsAppModule,
@@ -685,3 +690,532 @@ async def test_waha_actions_media_groups_polls_location_and_errors() -> None:
 
     mod._client.request = AsyncMock(return_value={})
     await mod.async_logout()
+
+
+WAHA_CONTACT = "15550000002@c.us"
+WAHA_GROUP = "120363000001@g.us"
+WAHA_GROUP_PATH = "/api/default/groups/120363000001%40g.us"
+type ConnectedWaha = tuple[WahaWhatsAppModule, MagicMock, AsyncMock]
+
+
+@pytest.fixture
+def connected_waha() -> ConnectedWaha:
+    """Provide a connected module with a simulated REST client."""
+    mod, hub = _make_module()
+    mod.status = STATUS_CONNECTED
+    request = AsyncMock(return_value={})
+    mod._client.request = request
+    return mod, hub, request
+
+
+async def test_waha_socket_error_reconnects_until_stopped() -> None:
+    """Report a broken socket and reconnect while the gateway session is working."""
+    mod, hub = _make_module()
+    gateway = MagicMock()
+    gateway.request.return_value = _FakeWahaResp(200, json_data={"status": "WORKING"})
+    gateway.ws_connect.side_effect = [
+        aiohttp.ClientConnectionError("simulated disconnect"),
+        _FakeWahaWS(
+            [
+                MagicMock(
+                    type=aiohttp.WSMsgType.TEXT,
+                    data=json.dumps(
+                        {
+                            "event": "message.any",
+                            "payload": {
+                                "id": "test",
+                                "from": WAHA_CONTACT,
+                                "body": "Hello",
+                            },
+                        }
+                    ),
+                ),
+                MagicMock(type=aiohttp.WSMsgType.CLOSED),
+            ]
+        ),
+    ]
+
+    def stop_after_message(event: dict[str, Any]) -> None:
+        if event["type"] == "message":
+            mod._stopping = True
+
+    hub.emit.side_effect = stop_after_message
+    with (
+        patch.object(whatsapp_waha, "async_get_clientsession", return_value=gateway),
+        patch.object(whatsapp_waha.asyncio, "sleep", AsyncMock()) as backoff,
+    ):
+        await mod._run()
+
+    backoff.assert_awaited_once_with(2)
+    assert gateway.ws_connect.call_count == 2
+    assert [entry.args[0]["type"] for entry in hub.emit.call_args_list] == [
+        "status",
+        "status",
+        "status",
+        "message",
+        "status",
+    ]
+    assert hub.emit.call_args_list[1].args[0]["status"] == "starting"
+
+
+async def test_waha_stop_cancels_listener_and_presence_tasks() -> None:
+    """Shut down both background tasks when stopping a connected module."""
+    mod, hub = _make_module()
+    mod._subscribe_presence = True
+    listening = asyncio.Event()
+    received = {
+        "event": "group.v2.participants",
+        "payload": {
+            "chatId": WAHA_GROUP,
+            "type": "add",
+            "author": WAHA_CONTACT,
+            "participants": [{"id": "15550000003@c.us"}, "15550000004@c.us"],
+            "timestamp": 1700000000,
+        },
+    }
+
+    async def ws_messages() -> AsyncIterator[MagicMock]:
+        yield MagicMock(type=aiohttp.WSMsgType.TEXT, data=json.dumps(received))
+        listening.set()
+        await asyncio.Future()
+
+    socket = MagicMock()
+    socket.__aiter__.side_effect = ws_messages
+    gateway = MagicMock()
+    gateway.request.return_value = _FakeWahaResp(200, json_data={"status": "WORKING"})
+    gateway.ws_connect.return_value.__aenter__.return_value = socket
+    tasks: dict[str, asyncio.Task[None]] = {}
+
+    def create_task(
+        coro: Coroutine[Any, Any, None], *, name: str
+    ) -> asyncio.Task[None]:
+        task = asyncio.create_task(coro, name=name)
+        tasks[name] = task
+        return task
+
+    mod.hass.async_create_background_task.side_effect = create_task
+    with patch.object(whatsapp_waha, "async_get_clientsession", return_value=gateway):
+        await mod.async_start()
+        try:
+            await asyncio.wait_for(listening.wait(), timeout=2)
+            assert mod.status == STATUS_CONNECTED
+            event = hub.emit.call_args.args[0]["message"]["group_event"]
+            assert event == {
+                "type": "joined",
+                "actor": WAHA_CONTACT,
+                "target": "15550000003@c.us, 15550000004@c.us",
+                "value": "add",
+            }
+        finally:
+            await mod.async_stop()
+
+    assert mod.status == STATUS_STOPPED
+    assert tasks["chatassistant_waha_events"].cancelled()
+    assert tasks["chatassistant_waha_presence"].cancelled()
+    gateway.ws_connect.return_value.__aexit__.assert_awaited_once()
+
+
+async def test_waha_chat_overview_and_direct_chat_info(
+    connected_waha: ConnectedWaha,
+) -> None:
+    """Normalize overview fields and subscribe only to chats with presence."""
+    mod, _, request = connected_waha
+    mod._subscribe_presence = True
+    avatar = "https://waha.example.invalid/profile.png"
+    request.return_value = [
+        {"id": "status@broadcast"},
+        {
+            "id": WAHA_CONTACT,
+            "name": "Test contact",
+            "picture": avatar,
+            "_chat": {"unread_count": 3, "pinned": True, "isMuted": True},
+            "disappearing": 86400,
+            "lastMessage": {
+                "body": "Hello",
+                "timestamp": 1700000000,
+                "id": "msg",
+                "fromMe": True,
+            },
+        },
+        {"id": "1@newsletter"},
+    ]
+
+    direct, newsletter = await mod.async_list_chats(limit=5)
+
+    assert direct == {
+        "module": "whatsapp",
+        "id": WAHA_CONTACT,
+        "name": "Test contact",
+        "unread": 3,
+        "last_text": "Hello",
+        "last_out": True,
+        "last_ts": "2023-11-14T22:13:20+00:00",
+        "last_message_id": "msg",
+        "kind": "user",
+        "pinned": True,
+        "muted": True,
+    }
+    assert newsletter["kind"] == "channel"
+    assert mod._presence_chats == (WAHA_CONTACT,)
+    assert mod._presence_wakeup.is_set()
+    request.assert_awaited_once_with(
+        "GET", "/api/default/chats/overview", params={"limit": 5, "offset": 0}
+    )
+    assert await mod.async_chat_info(WAHA_CONTACT) == {
+        "kind": "direct",
+        "name": "Test contact",
+        "muted": True,
+        "pinned": True,
+        "avatar": avatar,
+        "chat_timer": 86400,
+        "members": [{"id": WAHA_CONTACT, "name": "Test contact"}],
+    }
+
+
+async def test_waha_group_creation_and_metadata_requests(
+    connected_waha: ConnectedWaha,
+) -> None:
+    """Use the returned serialized ID for updates to a newly created group."""
+    mod, _, request = connected_waha
+    request.side_effect = [{"id": {"_serialized": WAHA_GROUP}}, None, None, None, None]
+    assert await mod.async_group_create(
+        "Test group", [WAHA_CONTACT], description="Test rules"
+    ) == {"chat_id": WAHA_GROUP, "name": "Test group", "description": "Test rules"}
+    assert await mod.async_group_update(
+        WAHA_GROUP, name="New name", description="New rules", avatar=b"avatar"
+    ) == {"name": "New name", "description": "New rules", "avatar": True}
+
+    assert request.await_args_list == [
+        call(
+            "POST",
+            "/api/default/groups",
+            json_body={"name": "Test group", "participants": [{"id": WAHA_CONTACT}]},
+        ),
+        call(
+            "PUT",
+            f"{WAHA_GROUP_PATH}/description",
+            json_body={"description": "Test rules"},
+        ),
+        call("PUT", f"{WAHA_GROUP_PATH}/subject", json_body={"subject": "New name"}),
+        call(
+            "PUT",
+            f"{WAHA_GROUP_PATH}/description",
+            json_body={"description": "New rules"},
+        ),
+        call(
+            "PUT",
+            f"{WAHA_GROUP_PATH}/picture",
+            json_body={"file": {"mimetype": "image/jpeg", "data": "YXZhdGFy"}},
+        ),
+    ]
+    assert mod._names[WAHA_GROUP] == "New name"
+
+
+@pytest.mark.parametrize(("membership", "admin"), [("add", True), ("remove", False)])
+async def test_waha_group_participant_requests(
+    connected_waha: ConnectedWaha, membership: str, admin: bool
+) -> None:
+    """Send membership and admin changes to the corresponding group endpoints."""
+    mod, _, request = connected_waha
+    assert await mod.async_group_members(WAHA_GROUP, membership, [WAHA_CONTACT]) == {
+        "action": membership,
+        "member_ids": [WAHA_CONTACT],
+    }
+    assert await mod.async_group_admin(WAHA_GROUP, WAHA_CONTACT, admin) == {
+        "member_id": WAHA_CONTACT,
+        "admin": admin,
+    }
+    action = "promote" if admin else "demote"
+    participants = {"participants": [{"id": WAHA_CONTACT}]}
+    assert request.await_args_list == [
+        call(
+            "POST",
+            f"{WAHA_GROUP_PATH}/participants/{membership}",
+            json_body=participants,
+        ),
+        call("POST", f"{WAHA_GROUP_PATH}/admin/{action}", json_body=participants),
+    ]
+
+
+async def test_waha_group_chat_info_settings_and_leave(
+    connected_waha: ConnectedWaha,
+) -> None:
+    """Expose the group's description and member tag and update group settings."""
+    mod, _, request = connected_waha
+    request.side_effect = [
+        [],
+        {
+            "description": " Test rules ",
+            "participants": [
+                {"id": WAHA_CONTACT, "name": "Test member", "tag": " Helper "}
+            ],
+        },
+        None,
+        None,
+        None,
+    ]
+    info = await mod.async_chat_info(WAHA_GROUP)
+    assert info["description"] == "Test rules"
+    assert info["members"] == [
+        {"id": WAHA_CONTACT, "name": "Test member", "tag": "Helper"}
+    ]
+    assert await mod.async_set_chat_timer(WAHA_GROUP, 86400) == {
+        "chat_id": WAHA_GROUP,
+        "seconds": 86400,
+    }
+    assert await mod.async_set_member_tag(WAHA_GROUP, WAHA_CONTACT, " Helper ") == {
+        "chat_id": WAHA_GROUP,
+        "member_id": WAHA_CONTACT,
+        "tag": "Helper",
+    }
+    await mod.async_group_leave(WAHA_GROUP)
+    assert request.await_args_list[-3:] == [
+        call(
+            "PUT",
+            f"/api/default/chats/{WAHA_GROUP}/disappearing",
+            json_body={"duration": 86400},
+        ),
+        call(
+            "PUT",
+            f"{WAHA_GROUP_PATH}/participants/tag",
+            json_body={"participant": WAHA_CONTACT, "tag": "Helper"},
+        ),
+        call("POST", f"{WAHA_GROUP_PATH}/leave", json_body={}),
+    ]
+
+
+async def test_waha_created_poll_updates_from_linked_vote(
+    connected_waha: ConnectedWaha,
+) -> None:
+    """Cache the new poll so a linked vote can resolve the selected option."""
+    mod, hub, request = connected_waha
+    message_id = f"true_{WAHA_GROUP}_POLL"
+    request.return_value = {"id": message_id}
+    message = await mod.async_create_poll(
+        WAHA_GROUP, "Pick an option", ["First", "Second"], multiple_answers=True
+    )
+    assert message["id"] == message_id
+    assert message["poll"]["multiple_answers"] is True
+    assert [option["text"] for option in message["poll"]["options"]] == [
+        "First",
+        "Second",
+    ]
+    request.assert_awaited_once_with(
+        "POST",
+        "/api/sendPoll",
+        json_body={
+            "session": "default",
+            "chatId": WAHA_GROUP,
+            "poll": {
+                "name": "Pick an option",
+                "options": ["First", "Second"],
+                "multipleAnswers": True,
+            },
+        },
+    )
+    await mod._handle_event(
+        {
+            "event": "poll.vote",
+            "payload": {
+                "pollId": message_id,
+                "fromMe": True,
+                "selectedOptions": [{"id": "1"}],
+            },
+        }
+    )
+    args = hub.emit_poll_update.call_args.args
+    assert args[:3] == ("whatsapp", WAHA_GROUP, message_id)
+    assert [option["voted"] for option in args[3]["options"]] == [False, True]
+
+
+@pytest.mark.parametrize(
+    "confirmation", ["response", "fetch", "put-event", "get-event", "refused"]
+)
+async def test_waha_edit_confirmation(
+    connected_waha: ConnectedWaha, confirmation: str
+) -> None:
+    """Accept an edit only when WAHA confirms the new text."""
+    mod, hub, request = connected_waha
+    message_id = f"true_{WAHA_CONTACT}_EDIT"
+    stamp = int(time())
+    original = {
+        "id": message_id,
+        "body": "Original",
+        "fromMe": True,
+        "timestamp": stamp,
+    }
+    edited = {**original, "body": "Corrected", "editedAt": stamp + 1}
+    path = "/api/default/chats/15550000002%40c.us/messages/true_15550000002%40c.us_EDIT"
+    reads = call("GET", path, params={"downloadMedia": "false"})
+    writes = call("PUT", path, json_body={"text": "Corrected"})
+
+    async def gateway_response(
+        method: str, *_args: Any, **_kwargs: Any
+    ) -> dict[str, Any] | None:
+        if request.await_count == 1:
+            return original
+        if (confirmation, method) in (("put-event", "PUT"), ("get-event", "GET")):
+            await mod._handle_event(
+                {
+                    "event": "message.edited",
+                    "payload": {**edited, "editedMessageId": "EDIT"},
+                }
+            )
+        if method == "GET":
+            return edited if confirmation == "fetch" else original
+        return edited if confirmation == "response" else None
+
+    request.side_effect = gateway_response
+    if confirmation == "refused":
+        with pytest.raises(MessageEditNotAllowed):
+            await mod.async_edit_message(WAHA_CONTACT, message_id, "Corrected")
+        hub.emit_edit.assert_not_called()
+    else:
+        await mod.async_edit_message(WAHA_CONTACT, message_id, "Corrected")
+        hub.emit_edit.assert_called_once_with(
+            "whatsapp", WAHA_CONTACT, message_id, "Corrected", _iso(stamp + 1)
+        )
+    expected = [reads, writes]
+    if confirmation in ("fetch", "get-event", "refused"):
+        expected.append(reads)
+    assert request.await_args_list == expected
+
+
+@pytest.mark.parametrize(
+    ("outgoing", "accepted"),
+    [(True, True), (True, False), (False, None)],
+    ids=["confirmed", "refused", "not-outgoing"],
+)
+async def test_waha_delete_verifies_original_and_gateway_reply(
+    connected_waha: ConnectedWaha, outgoing: bool, accepted: bool | None
+) -> None:
+    """Emit a deletion only for an outgoing message and a successful request."""
+    mod, hub, request = connected_waha
+    message_id = f"true_{WAHA_CONTACT}_DELETE"
+    original = {
+        "id": message_id,
+        "body": "Test message",
+        "fromMe": outgoing,
+        "timestamp": int(time()),
+    }
+    request.side_effect = [original, accepted]
+    if accepted:
+        await mod.async_delete_message(WAHA_CONTACT, message_id)
+        hub.emit_deleted.assert_called_once()
+        assert hub.emit_deleted.call_args.args[:3] == (
+            "whatsapp",
+            WAHA_CONTACT,
+            message_id,
+        )
+    else:
+        with pytest.raises(MessageDeleteNotAllowed):
+            await mod.async_delete_message(WAHA_CONTACT, message_id)
+        hub.emit_deleted.assert_not_called()
+    path = (
+        "/api/default/chats/15550000002%40c.us/messages/true_15550000002%40c.us_DELETE"
+    )
+    expected = [call("GET", path, params={"downloadMedia": "false"})]
+    if outgoing:
+        expected.append(call("DELETE", path))
+    assert request.await_args_list == expected
+
+
+async def test_waha_search_excludes_revoked_messages_and_orders_hits(
+    connected_waha: ConnectedWaha,
+) -> None:
+    """Search a gateway history page and return the most recent visible hits."""
+    mod, _, request = connected_waha
+    request.return_value = [
+        {"id": "oldest", "timestamp": 1, "body": "Test query"},
+        None,
+        {"id": "newest", "timestamp": 5, "body": "QUERY results"},
+        {"id": "unrelated", "timestamp": 6, "body": "Other text"},
+        {"id": "revoked", "timestamp": 7, "body": "Query", "type": "revoked"},
+        {"id": "middle", "timestamp": 4, "body": "Another query"},
+    ]
+    matches = await mod.async_search(WAHA_CONTACT, "query", 2)
+
+    assert [match["id"] for match in matches] == ["newest", "middle"]
+    request.assert_awaited_once_with(
+        "GET",
+        f"/api/default/chats/{WAHA_CONTACT}/messages",
+        params={"limit": SEARCH_SCAN, "downloadMedia": "false"},
+        timeout=60,
+    )
+
+
+@pytest.mark.parametrize("from_me", [False, None], ids=["known-direction", "unknown"])
+async def test_waha_revocation_uses_target_instead_of_action_id(
+    connected_waha: ConnectedWaha, from_me: bool | None
+) -> None:
+    """Resolve NOWEB revocations to the original message or a directionless ID."""
+    mod, hub, request = connected_waha
+    message_id = f"false_{WAHA_GROUP}_ORIGINAL_{WAHA_CONTACT}"
+    request.return_value = [{"id": message_id, "body": "Original", "timestamp": 1}]
+    await mod.async_get_messages(WAHA_GROUP, limit=1, before=None)
+    key = (
+        {"id": "ORIGINAL"} if from_me is None else {"id": "ORIGINAL", "fromMe": from_me}
+    )
+    await mod._handle_event(
+        {
+            "event": "message.revoked",
+            "payload": {
+                "after": {"id": f"true_{WAHA_GROUP}_REVOKE"},
+                "revokedMessageId": "ORIGINAL",
+                "_data": {"message": {"protocolMessage": {"key": key}}},
+            },
+        }
+    )
+    target = message_id if from_me is False else f"_{WAHA_GROUP}_ORIGINAL"
+    hub.emit_deleted.assert_called_once_with("whatsapp", WAHA_GROUP, target, None)
+
+
+@pytest.mark.parametrize(
+    ("media", "endpoint", "extra_fields", "message_field", "value"),
+    [
+        (
+            OutgoingMedia(b"image", "once.jpg", "image/jpeg", "photo", view_once=True),
+            "/api/sendImage",
+            {"viewOnce": True},
+            "view_once",
+            True,
+        ),
+        (
+            OutgoingMedia(b"image", "clip.gif", "image/gif", "photo"),
+            "/api/sendVideo",
+            {"convert": True},
+            "kind",
+            "gif",
+        ),
+    ],
+    ids=["view-once-photo", "gif"],
+)
+async def test_waha_send_media_formats(
+    connected_waha: ConnectedWaha,
+    media: OutgoingMedia,
+    endpoint: str,
+    extra_fields: dict[str, bool],
+    message_field: str,
+    value: str | bool,
+) -> None:
+    """Send each media format with its gateway flags and preserve its display kind."""
+    mod, _, request = connected_waha
+    request.return_value = {"id": f"true_{WAHA_CONTACT}_MEDIA", "timestamp": 1700000000}
+    sent = await mod.async_send_media(WAHA_CONTACT, media, "")
+
+    assert sent[message_field] == value
+    request.assert_awaited_once_with(
+        "POST",
+        endpoint,
+        json_body={
+            "session": "default",
+            "chatId": WAHA_CONTACT,
+            "file": {
+                "mimetype": media.mime,
+                "filename": media.filename,
+                "data": "aW1hZ2U=",
+            },
+            **extra_fields,
+        },
+        timeout=120,
+    )
