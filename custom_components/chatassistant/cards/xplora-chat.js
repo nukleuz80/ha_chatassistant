@@ -642,6 +642,12 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           .direction { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
           [role=status] { color: var(--secondary-text-color); margin: .5rem 0; }
           [role=status]:empty { margin: 0; }
+          @media (max-width: 400px) {
+            .watch-charging {
+              position: absolute; inline-size: 1px; block-size: 1px;
+              overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+            }
+          }
           @media (max-width: 420px) {
             header { gap: .5rem; }
             header label { flex-basis: 100%; }
@@ -661,7 +667,10 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             <span class="watch-caption">
               <span class="watch-label" id="watch-label"></span>
               <span class="watch-summary">
-                <span class="watch-battery" hidden><ha-icon aria-hidden="true"></ha-icon><span></span></span>
+                <span class="watch-battery" hidden>
+                  <ha-icon aria-hidden="true"></ha-icon>
+                  <span><span class="watch-battery-percent"></span><span class="watch-charging"></span><span class="watch-battery-age"></span></span>
+                </span>
                 <span class="watch-online" role="img" hidden><ha-icon aria-hidden="true"></ha-icon></span>
                 <span class="watch-updated" hidden><ha-icon icon="mdi:clock-outline" aria-hidden="true"></ha-icon><span></span></span>
               </span>
@@ -1388,8 +1397,9 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         this.watchBattery.toggleAttribute('data-stale', Boolean(age));
         this.watchBattery.toggleAttribute('data-charging', charging);
         this.watchBattery.querySelector('ha-icon').setAttribute('icon', icon);
-        this.watchBattery.querySelector('span').textContent =
-          [`${this.numbers.format(battery)} %`, charging && this.texts.chargingOn, age].filter(Boolean).join(' · ');
+        this.watchBattery.querySelector('.watch-battery-percent').textContent = `${this.numbers.format(battery)} %`;
+        this.watchBattery.querySelector('.watch-charging').textContent = charging ? ` · ${this.texts.chargingOn}` : '';
+        this.watchBattery.querySelector('.watch-battery-age').textContent = age ? ` · ${age}` : '';
         this.watchBattery.title = charging ? `${this.texts.battery} · ${this.texts.chargingOn}` : this.texts.battery;
       }
       const update = states?.[entities?.last_update];
@@ -1962,8 +1972,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         value.textContent = state === 'on' ? t.chargingOn : t.chargingOff;
         if (state === 'on') icon.setAttribute('icon', 'mdi:battery-charging');
         else button.dataset.tone = 'muted';
-      }
-      else if (metric === 'safezone') value.textContent = state === 'on' ? t.safezoneIn : t.safezoneOut;
+      } else if (metric === 'safezone') value.textContent = state === 'on' ? t.safezoneIn : t.safezoneOut;
       else if (metric === 'last_update') value.textContent = t.updateStates[state] || state;
       else if (metric === 'step_day') value.textContent = formatted;
       else value.textContent = this.formatEntity?.(id, state) || [formatted, unit].filter(Boolean).join(' ');
