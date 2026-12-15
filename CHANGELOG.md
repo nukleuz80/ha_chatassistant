@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.76.0-beta.9] - 2026-12-15
+
+### ✨ New
+- Xplora: Quick messages are no longer shown permanently below the chat. A button next to the message field opens them as a pop-up. Tapping a quick message sends it and closes the pop-up; a draft in the input field stays. Add or delete your own quick messages right in the pop-up. Escape or a tap outside closes it.
+
+---
+
 ## [2.76.0-beta.8] - 2026-12-15
 
 ### ✨ New

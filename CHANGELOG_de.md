@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.76.0-beta.9] - 2026-12-15
+
+### ✨ Neu
+- Xplora: Die Kurztexte stehen nicht mehr fest unter dem Chat. Ein Knopf neben dem Nachrichtenfeld öffnet sie als Pop-up. Ein Tipp auf einen Kurztext sendet ihn und schließt das Pop-up; ein angefangener Text im Eingabefeld bleibt stehen. Eigene Kurztexte legst du direkt im Pop-up an oder löschst sie dort. Escape oder ein Tipp daneben schließt es.
+
+---
+
 ## [2.76.0-beta.8] - 2026-12-15
 
 ### ✨ Neu
