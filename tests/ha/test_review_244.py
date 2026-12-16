@@ -60,7 +60,6 @@ async def test_signal_refresh(signal: SignalModule, field: str) -> None:
 
 
 @pytest.mark.parametrize("lookup", ["ids", "chats"])
-@pytest.mark.xfail(strict=True, reason="#249")
 async def test_archive_expiry(hass: HomeAssistant, lookup: str) -> None:
     """Respect expiry even before a normal history read triggers cleanup."""
     archive = MessageArchive(hass)
@@ -90,7 +89,6 @@ async def test_archive_expiry(hass: HomeAssistant, lookup: str) -> None:
             assert not await archive.async_list_chats("whatsapp")
 
 
-@pytest.mark.xfail(strict=True, reason="#245")
 async def test_deleted_poll(hass: HomeAssistant) -> None:
     """A deletion marker must contain no poll content."""
     archive = MessageArchive(hass)
@@ -109,7 +107,20 @@ async def test_deleted_poll(hass: HomeAssistant) -> None:
     )
     await archive.async_delete("telegram", "42", "1", [])
     rows = await archive.async_get_messages("telegram", "42")
-    assert all(not row.get("poll") for row in rows)
+    assert len(rows) == 1 and rows[0]["deleted"]
+    assert "poll" not in rows[0]
+
+    def simulate_legacy_deletion() -> None:
+        with archive._lock, archive._connect() as conn:
+            row = conn.execute("SELECT poll_json FROM messages").fetchone()
+            assert row["poll_json"] is None
+            conn.execute(
+                "UPDATE messages SET poll_json = ?", ('{"question":"Test?"}',)
+            )
+
+    await hass.async_add_executor_job(simulate_legacy_deletion)
+    rows = await archive.async_get_messages("telegram", "42")
+    assert "poll" not in rows[0]
 
 
 @pytest.mark.xfail(strict=True, reason="#247")
@@ -133,7 +144,6 @@ async def test_poll_lookup(hass: HomeAssistant) -> None:
     assert await archive.async_get_poll("whatsapp", "test", "1") == poll
 
 
-@pytest.mark.xfail(strict=True, reason="#251")
 async def test_poll_update_during_backup(hass: HomeAssistant) -> None:
     """Persist votes received during the backup write pause."""
     archive = MessageArchive(hass)
@@ -155,7 +165,10 @@ async def test_poll_update_during_backup(hass: HomeAssistant) -> None:
     await archive.async_begin_backup()
     try:
         await archive.async_update_poll("telegram", "42", "1", updated)
+        rows = await archive.async_get_messages("telegram", "42")
+        assert rows[0]["poll"] == poll
+        updated["total_votes"] = 2
     finally:
         await archive.async_end_backup()
     rows = await archive.async_get_messages("telegram", "42")
-    assert rows[0]["poll"] == updated
+    assert rows[0]["poll"] == {**poll, "total_votes": 1}

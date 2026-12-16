@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import base64
 from collections import OrderedDict
+from copy import deepcopy
 from datetime import datetime
 import hashlib
 import io
@@ -254,7 +255,7 @@ class MessageArchive:
         ts = int(row["ts"])
         poll = None
         raw_poll = row["poll_json"] if "poll_json" in row.keys() else None  # noqa: SIM118
-        if isinstance(raw_poll, str) and raw_poll:
+        if not row["deleted"] and isinstance(raw_poll, str) and raw_poll:
             try:
                 poll = json.loads(raw_poll)
             except ValueError:
@@ -483,7 +484,7 @@ class MessageArchive:
         conn.execute(
             """UPDATE messages
                SET deleted = 1, text = '', media = '', file_name = '',
-                   edited_at = NULL, edit_updated_at = NULL,
+                   edited_at = NULL, edit_updated_at = NULL, poll_json = NULL,
                    contact_json = NULL, animation_kind = NULL
                WHERE module = ? AND (
                    chat_id = ? OR (? = 'telegram' AND ? = ''
@@ -613,6 +614,9 @@ class MessageArchive:
     ) -> None:
         """Persist updated poll results for an archived poll message."""
         if self._backup_paused:
+            self._backup_ops_buffer.append(
+                ("poll", (module, chat_id, message_id, deepcopy(poll)))
+            )
             return
         await self._hass.async_add_executor_job(
             self._update_poll_sync, module, chat_id, message_id, poll
@@ -662,9 +666,11 @@ class MessageArchive:
             rows = conn.execute(
                 f"""
                 SELECT * FROM messages
-                WHERE module = ? AND chat_id = ? AND msg_id IN ({placeholders}) AND deleted = 0
+                WHERE module = ? AND chat_id = ? AND deleted = 0
+                  AND (expires_at IS NULL OR expires_at > ?)
+                  AND msg_id IN ({placeholders})
                 """,
-                (module, str(chat_id), *(str(mid) for mid in message_ids)),
+                (module, str(chat_id), int(time.time()), *map(str, message_ids)),
             ).fetchall()
         by_id = {str(r["msg_id"]): self._row_to_msg(r) for r in rows}
         return [by_id[str(mid)] for mid in message_ids if str(mid) in by_id]
@@ -820,8 +826,8 @@ class MessageArchive:
     def _list_chats_sync(self, module: str | None, limit: int) -> list[dict[str, Any]]:
         if not self._path.exists():
             return []
-        where = "WHERE module = ?" if module else ""
-        params: list[Any] = [module, limit] if module else [limit]
+        module_filter = "AND module = ?" if module else ""
+        params = (module, limit) if module else (limit,)
         with self._lock, self._connect() as conn:
             rows = conn.execute(
                 f"""
@@ -830,12 +836,13 @@ class MessageArchive:
                        COUNT(*) AS count,
                        MAX(ts) AS last_ts
                 FROM messages
-                {where}
+                WHERE (expires_at IS NULL OR expires_at > ?)
+                {module_filter}
                 GROUP BY module, chat_id
                 ORDER BY last_ts DESC
                 LIMIT ?
                 """,
-                params,
+                (int(time.time()), *params),
             ).fetchall()
         return [
             {
@@ -926,6 +933,8 @@ class MessageArchive:
         for op, args in ops:
             if op == "delete":
                 self._delete_sync(*args)
+            elif op == "poll":
+                self._update_poll_sync(*args)
             elif op == "edit":
                 mod, cid, mid, text, edited_at, updated_at = args
                 self._edit_sync((mod, cid, mid), text, edited_at, updated_at)
