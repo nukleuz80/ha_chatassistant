@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.77.0-beta.3
+ * Version: 2.77.0-beta.4
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -11,7 +11,7 @@ const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 const CA_XPLORA_BANNER_DURATION = 10_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.77.0-beta.3';
+const CA_VERSION = '2.77.0-beta.4';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -655,7 +655,7 @@ const CA_PHONE_CSS = `
 `;
 const CA_UI_CSS = `
   .ca-toasts { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%);
-    display: flex; flex-direction: column; gap: 8px; z-index: 1000; pointer-events: none;
+    display: flex; flex-direction: column; gap: 8px; z-index: 10060; pointer-events: none;
     width: min(92vw, 420px); }
   .ca-toast { pointer-events: auto; display: flex; align-items: center; gap: 10px;
     padding: 12px 14px; border-radius: var(--ca-r-md); font-size: var(--ca-fs-sm);
@@ -669,7 +669,8 @@ const CA_UI_CSS = `
   .ca-toast button { background: none; color: inherit; padding: 4px; min-width: 32px; min-height: 32px;
     border-radius: var(--ca-r-full); justify-content: center; opacity: .8; }
   @keyframes ca-toast-in { from { opacity: 0; transform: translateY(8px); } }
-  .ca-dialog-backdrop { position: fixed; inset: 0; z-index: 1001; display: flex; align-items: center;
+  /* Über dem Klingel-Pop-up (10002), sonst liegt „Tür öffnen?“ unsichtbar darunter. */
+  .ca-dialog-backdrop { position: fixed; inset: 0; z-index: 10050; display: flex; align-items: center;
     justify-content: center; background: rgba(0,0,0,.5); padding: 16px; }
   .ca-dialog { width: min(100%, 380px); background: var(--ca-bg, var(--card-background-color, #1c1c1c));
     color: var(--ca-text, var(--primary-text-color, #fff)); border-radius: var(--ca-r-lg);
@@ -7763,7 +7764,8 @@ class ChatAssistantDock extends HTMLElement {
     if (!this._doorbell || this._doorbellUnlocking) return;
     const event = this._doorbell;
     const confirmed = await caConfirmDoorUnlock(this.shadowRoot);
-    if (!confirmed || this._doorbell !== event || this._doorbellUnlocking) return;
+    // Bestätigt ist bestätigt: auch wenn das Pop-up inzwischen zu ist, öffnet die Tür.
+    if (!confirmed || this._doorbellUnlocking) return;
     const hass = this._rt && this._rt.state && this._rt.state._hass;
     if (!hass || !event.unlock_script) {
       caToast(this.shadowRoot, caT('Türöffner-Skript ist nicht konfiguriert.'), 'error');
@@ -7776,7 +7778,10 @@ class ChatAssistantDock extends HTMLElement {
       await hass.callService('script', 'turn_on', { entity_id: event.unlock_script });
       caToast(this.shadowRoot, caT('Türsummer ausgelöst.'), 'success');
       performance.mark?.(`chatassistant-doorbell-unlock-${event.event_id}`);
-      setTimeout(() => this.closeDoorbell(), 3500);
+      setTimeout(() => {
+        this._doorbellUnlocking = false;
+        if (this._doorbell === event) this.closeDoorbell();
+      }, 3500);
     } catch (err) {
       this._doorbellUnlocking = false;
       if (btn) btn.disabled = false;

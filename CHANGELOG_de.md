@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.77.0-beta.4] - 2026-12-16
+
+### 🐛 Behoben
+- Enthält den Fix aus 2.75.7: Im Klingel-Pop-up erscheint die Abfrage „Tür öffnen?“ wieder darüber statt unsichtbar dahinter, und eine Bestätigung öffnet die Tür auch nach „Schließen“.
+
+---
+
 ## [2.77.0-beta.3] - 2026-12-16
 
 ### 🐛 Behoben
@@ -126,6 +133,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 ### 🧩 Grundlagen für Umfragen und Gruppen
 - Backend für Umfragen (anlegen, abstimmen, Archiv) und für Gruppenverwaltung mit Rechten in der Chat-Info. Die Bedienung in der Karte folgt.
 - Intern: die WebSocket-Befehle sind nach Bereichen aufgeteilt. Für Nutzer ändert sich nichts.
+## [2.75.7] - 2026-12-16
+
+### 🔔 Türklingel: „Tür öffnen“ funktioniert wieder im Klingel-Pop-up
+- Die Abfrage „Tür öffnen?“ lag unsichtbar hinter dem Klingel-Pop-up. Ein Tipp auf „Tür öffnen“ schien nichts zu tun, die Abfrage tauchte erst nach „Schließen“ auf. Jetzt erscheint sie sofort darüber.
+- Bestätigst du die Abfrage, öffnet die Tür auch dann, wenn das Pop-up inzwischen geschlossen ist. Vorher wurde sie dann stillschweigend verworfen.
+- Hinweise wie „Türsummer ausgelöst“ sind über dem Pop-up jetzt ebenfalls sichtbar.
+
+---
+
 ## [2.75.6] - 2026-12-16
 
 ### ⌚ Xplora: Uhr über die Telefon-App anrufen
