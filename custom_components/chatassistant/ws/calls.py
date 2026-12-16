@@ -96,6 +96,7 @@ async def ws_screen_share(
         vol.Required("type"): "chatassistant/register",
         vol.Required("station_id"): vol.All(str, vol.Length(min=1, max=64)),
         vol.Required("name"): vol.All(str, vol.Length(max=200)),
+        vol.Optional("passive", default=False): bool,
         vol.Optional("dnd", default=False): cv.boolean,
         vol.Optional("resume", default=False): cv.boolean,
         vol.Optional("public_key"): dict,
@@ -121,6 +122,12 @@ async def ws_register_station(
     ):
         # Reserved for ring-all and the paired remote Home Assistant
         connection.send_error(msg["id"], "invalid_station", "Reserved station id")
+        return
+
+    if msg["passive"]:
+        if manager.stations.auto_register:
+            manager.stations.register_passive(station_id, name, connection, msg["id"])
+        connection.send_result(msg["id"], {"success": manager.stations.auto_register})
         return
 
     user = connection.user
