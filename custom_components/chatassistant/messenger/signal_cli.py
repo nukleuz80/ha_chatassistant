@@ -10,6 +10,7 @@ import base64
 import binascii
 from dataclasses import replace
 from datetime import UTC, datetime
+import hashlib
 import json
 import logging
 from pathlib import Path
@@ -81,6 +82,9 @@ GATEWAY_ATT_RE = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9_.=+-]{0,255}")
 EDIT_WINDOW_MS = 24 * 60 * 60 * 1000
 DELETE_WINDOW_MS = 24 * 60 * 60 * 1000
 MAX_EDITS = 10
+AVATAR_PREFIX = "avatar-"
+AVATAR_MAX_BYTES = 2 * 1024 * 1024
+AVATAR_TYPES = frozenset({"image/jpeg", "image/png", "image/webp", "image/gif"})
 _MEDIA_LABELS = {
     "photo": "📷",
     "sticker": "🙂",
@@ -319,6 +323,8 @@ class SignalModule(MessengerModule):
         self._chats: dict[str, dict[str, Any]] = {}
         self._names: dict[str, str] = {}
         self._contacts: dict[str, str] = {}
+        # chat_id -> avatar id of the contact's profile picture (v2.75.12)
+        self._avatars: dict[str, str] = {}
         self._groups: dict[str, dict[str, Any]] = {}
         self._by_number: dict[str, str] = {}
         self._task: asyncio.Task[None] | None = None
@@ -479,6 +485,12 @@ class SignalModule(MessengerModule):
                     self._names[chat_id] = str(name)
                 if chat_id and not contact.get("blocked"):
                     self._contacts[chat_id] = str(contact.get("number") or "")
+                profile = contact.get("profile") or {}
+                if contact.get("uuid") and profile.get("has_avatar"):
+                    stamp = f"{contact['uuid']}:{profile.get('last_updated_timestamp') or ''}"
+                    self._avatars[f"u:{contact['uuid']}"] = (
+                        AVATAR_PREFIX + hashlib.sha1(stamp.encode()).hexdigest()[:24]
+                    )
                 if contact.get("uuid") and contact.get("number"):
                     self._by_number[str(contact["number"])] = str(contact["uuid"])
             groups = await self._client.request("GET", f"/v1/groups/{num}")
@@ -530,6 +542,7 @@ class SignalModule(MessengerModule):
             "kind": chat.get("kind", "user"),
             "pinned": False,
             "muted": False,
+            "avatar_id": self._avatars.get(chat_id, ""),
         }
 
     @staticmethod
@@ -1594,7 +1607,19 @@ class SignalModule(MessengerModule):
 
     async def async_get_media(self, chat_id: str, message_id: str) -> tuple[bytes, str]:
         """Return the attachment of a message (received via gateway or sent here)."""
-        self._require_connected()
+        account = self._require_connected()
+        if message_id.startswith(AVATAR_PREFIX):
+            if not chat_id.startswith("u:") or self._avatars.get(chat_id) != message_id:
+                raise MessengerError("No avatar")
+            num = SignalClient.num(account)
+            data, mime = await self._client.request(
+                "GET", f"/v1/contacts/{num}/{quote(chat_id[2:], safe='')}/avatar",
+                raw=True, timeout=30,
+            )
+            mime = str(mime or "").split(";")[0].strip()
+            if mime not in AVATAR_TYPES or len(data) > AVATAR_MAX_BYTES:
+                raise MessengerError("Unsupported avatar image")
+            return data, mime
         messages = (self._chats.get(chat_id) or {}).get("messages") or []
         message = next((m for m in messages if m["id"] == message_id), None)
         att = (message or {}).get("att") or {}

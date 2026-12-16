@@ -1152,3 +1152,28 @@ async def test_contacts_for_new_chat() -> None:
     assert chat["id"] == f"u:{UUID_BOB}" and chat["name"] == "bob"
     with pytest.raises(MessengerError):
         await mod.async_open_chat("u:unbekannt")
+
+
+async def test_contact_avatar() -> None:
+    """Profile pictures of Signal contacts reach the chat list (v2.75.12)."""
+    mod, _hub = _make_module()
+    mod.status = "connected"
+    mod._client = MagicMock()
+    mod._client.request = AsyncMock(side_effect=[
+        [
+            {"uuid": UUID_BOB, "number": PHONE_BOB, "profile_name": "bob",
+             "profile": {"has_avatar": True, "last_updated_timestamp": 5}},
+            {"uuid": None, "number": "+15550000003", "name": "Anna"},
+        ],
+        [],
+        (b"\xff\xd8jpeg", "image/jpeg"),
+    ])
+    await mod._refresh_directory()
+    avatar = mod._chat_dict(f"u:{UUID_BOB}")["avatar_id"]
+    assert avatar.startswith("avatar-") and len(avatar) == 31
+    assert mod._chat_dict("n:15550000003")["avatar_id"] == ""
+    data, mime = await mod.async_get_media(f"u:{UUID_BOB}", avatar)
+    assert data == b"\xff\xd8jpeg" and mime == "image/jpeg"
+    assert mod._client.request.await_args.args[1].endswith(f"/{UUID_BOB}/avatar")
+    with pytest.raises(MessengerError):
+        await mod.async_get_media(f"u:{UUID_BOB}", "avatar-" + "0" * 24)

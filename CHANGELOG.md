@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.78.0-beta.1] - 2026-12-16
+
+### 🐛 Fixed
+- Includes 2.75.12: Signal chats show the contact's profile picture.
+
+---
+
 ## [2.77.0-beta.9] - 2026-12-16
 
 ### 🐛 Fixed
