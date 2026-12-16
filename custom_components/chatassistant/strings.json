@@ -8,7 +8,13 @@
     "xplora_notify_image": "📷 Image",
     "xplora_notify_video": "📹 Video",
     "xplora_notify_emoticon": "🙂 Sticker",
-    "xplora_notify_reply": "Reply"
+    "xplora_notify_reply": "Reply",
+    "announce_volume_summary": "Daytime level {day} of 10. From {start}, decrease by one level every hour down to {minimum}.",
+    "announce_volume_now": "Current level is {level} of 10.",
+    "announce_volume_quiet": "Quiet until {end}. No regular announcement.",
+    "announce_volume_empty": "No announcements without selected Echo devices.",
+    "announce_volume_off": "Echo volume stays unchanged.",
+    "announce_volume_midnight": "Without quiet hours, daytime volume resumes at midnight."
   },
   "config": {
     "step": {
@@ -524,7 +530,7 @@
       },
       "announce": {
         "title": "Announcements & names",
-        "description": "When a call comes in, ChatAssistant can say who is calling on selected Echo devices (through the Alexa Media Player integration).\n\nPlaceholders in the text: **{anrufer}** (caller, e.g. \"Windows-PC (Alex)\"), **{ziel}** (the device called or `alle` when calling all stations), **{art}** (`Anruf` for voice or `Videoanruf` for video).",
+        "description": "When a call comes in, ChatAssistant can say who is calling on selected Echo devices (through the Alexa Media Player integration).\n\nPlaceholders in the text: **{anrufer}** (caller, e.g. \"Windows-PC (Alex)\"), **{ziel}** (the device called or `alle` when calling all stations), **{art}** (`Anruf` for voice or `Videoanruf` for video).\n\n{volume}",
         "data": {
           "show_user_name": "Show the user name next to the device name",
           "announce_echos": "Echo devices for announcements",
@@ -532,7 +538,8 @@
           "announce_conference_text": "Text for the house conference",
           "announce_quiet_from": "Quiet time from",
           "announce_quiet_to": "Quiet time until",
-          "xplora_announce": "Announce Xplora text messages"
+          "xplora_announce": "Announce Xplora text messages",
+          "announce_volume_enabled": "Schedule announcement volume"
         },
         "data_description": {
           "show_user_name": "Shows e.g. \"Windows-PC (Alex)\" in the station list, on calls, in the chat and in transcripts. The name is the logged-in Home Assistant user.",
@@ -541,7 +548,8 @@
           "announce_conference_text": "Said when someone starts the house conference as the first one.",
           "announce_quiet_from": "No announcements in this window. Empty = no quiet time.",
           "announce_quiet_to": "May run past midnight, e.g. 22:00 to 07:00.",
-          "xplora_announce": "Reads new Xplora watch texts on the selected Echo devices during the allowed hours. 🌍 The watch name and message text may go to Amazon. Hide these details in Privacy."
+          "xplora_announce": "Reads new Xplora watch texts on the selected Echo devices during the allowed hours. 🌍 The watch name and message text may go to Amazon. Hide these details in Privacy.",
+          "announce_volume_enabled": "Continue to review or edit the schedule. Only idle, unmuted individual speakers with volume control and a nonzero volume receive announcements. 🌍 Amazon receives volume commands. The volume changes briefly and may stay changed if the connection drops."
         }
       },
       "discord": {
@@ -704,6 +712,24 @@
           "read_targets": "Echos go through Alexa Media Player, other speakers through the chosen voice.",
           "read_long_chars": "Longer messages are only started in the round-up; read singly they are always complete."
         }
+      },
+      "announce_review": {
+        "title": "Announcements & names",
+        "description": "{volume}",
+        "menu_options": {
+          "announce_save": "Save",
+          "announce_schedule": "Edit schedule",
+          "announce": "Announcements & names"
+        }
+      },
+      "announce_schedule": {
+        "title": "Edit schedule",
+        "description": "{volume}",
+        "data": {
+          "announce_volume_day": "Daytime volume",
+          "announce_volume_min": "Minimum volume",
+          "announce_volume_start": "First decrease at"
+        }
       }
     },
     "error": {
@@ -755,7 +781,11 @@
       "card_exists": "This view already contains the ChatAssistant card.",
       "panel_full": "This view is in panel mode and already shows a card. Choose another view.",
       "view_gone": "This view no longer exists.",
-      "dashboard_gone": "This dashboard can no longer be changed."
+      "dashboard_gone": "This dashboard can no longer be changed.",
+      "announce_quiet_pair": "Set both quiet hours or clear both.",
+      "announce_volume_invalid": "Minimum volume cannot exceed daytime volume.",
+      "announce_volume_integer": "Choose a whole number.",
+      "announce_volume_time": "Choose a time outside quiet hours."
     },
     "abort": {
       "xplora_no_watches": "Home Assistant has not registered a Xplora watch with a message sensor.",

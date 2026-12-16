@@ -1,12 +1,20 @@
-"""Announce incoming calls on Echo devices through Alexa Media Player (v2.13.0)."""
+"""Announce calls and messages on Echo devices through Alexa Media Player."""
+
 from __future__ import annotations
 
+import asyncio
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import datetime, time as dt_time
 import logging
 from typing import Any
 
-from homeassistant.core import HomeAssistant
+from homeassistant.components.media_player import MediaPlayerEntityFeature
+from homeassistant.core import Event, HomeAssistant, State, callback
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
+
+from .const import CONF_ANNOUNCE_QUIET_FROM, CONF_ANNOUNCE_QUIET_TO
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,7 +44,8 @@ def _parse_time(value: Any) -> dt_time | None:
     if not value:
         return None
     try:
-        return dt_time.fromisoformat(str(value))
+        parsed = dt_time.fromisoformat(str(value))
+        return parsed if parsed.tzinfo is None else None
     except ValueError:
         return None
 
@@ -78,14 +87,12 @@ async def async_announce(
                 )
                 done += 1
             except Exception as err:  # noqa: BLE001 - a dead Echo must not break the call
-                _LOGGER.warning(
-                    "Echo announcement on %s failed: %s",
-                    entity_id,
-                    type(err).__name__ if private_message else err,
-                )
+                _LOGGER.warning("Echo announcement failed (%s)", type(err).__name__)
         else:
             generic.append(entity_id)
-    if generic and hass.services.has_service(ALEXA_NOTIFY_DOMAIN, ALEXA_GENERIC_SERVICE):
+    if generic and hass.services.has_service(
+        ALEXA_NOTIFY_DOMAIN, ALEXA_GENERIC_SERVICE
+    ):
         try:
             await hass.services.async_call(
                 ALEXA_NOTIFY_DOMAIN,
@@ -95,11 +102,250 @@ async def async_announce(
             )
             done += len(generic)
         except Exception as err:  # noqa: BLE001
-            _LOGGER.warning(
-                "Echo announcement on %s failed: %s",
-                generic,
-                type(err).__name__ if private_message else err,
-            )
+            _LOGGER.warning("Echo announcement failed (%s)", type(err).__name__)
     elif generic:
-        _LOGGER.warning("Alexa Media Player not available for %s", generic)
+        _LOGGER.warning("Alexa Media Player not available")
     return done
+
+
+VOLUME_ENABLED = "announce_volume_enabled"
+VOLUME_DAY = "announce_volume_day"
+VOLUME_MIN = "announce_volume_min"
+VOLUME_START = "announce_volume_start"
+VOLUME_DEFAULTS = {VOLUME_DAY: 6, VOLUME_MIN: 3, VOLUME_START: "18:00:00"}
+
+
+def _seconds(value: dt_time) -> int:
+    return value.hour * 3600 + value.minute * 60 + value.second
+
+
+@dataclass(frozen=True)
+class VolumePlan:
+    """Daily schedule in local wall time, independent of DST offsets."""
+
+    day: int
+    minimum: int
+    start: dt_time
+    quiet_from: dt_time | None
+    quiet_to: dt_time | None
+
+    @classmethod
+    def from_options(cls, options: Mapping[str, Any]) -> VolumePlan | None:
+        """Reject incomplete or corrupt schedules without changing quiet hours."""
+        if options.get(VOLUME_ENABLED) is not True:
+            return None
+        day, minimum = options.get(VOLUME_DAY), options.get(VOLUME_MIN)
+        raw_start = options.get(VOLUME_START)
+        start = _parse_time(raw_start) if isinstance(raw_start, str) else None
+        if (
+            type(day) is not int
+            or type(minimum) is not int
+            or not 1 <= minimum <= day <= 10
+            or start is None
+        ):
+            return None
+        begin = _parse_time(options.get(CONF_ANNOUNCE_QUIET_FROM))
+        end = _parse_time(options.get(CONF_ANNOUNCE_QUIET_TO))
+        if in_quiet_time(begin, end, datetime.combine(datetime.min, start)):
+            return None
+        return cls(day, minimum, start, begin, end)
+
+    def level(self, now: datetime) -> int | None:
+        """Return no level during quiet hours."""
+        if in_quiet_time(self.quiet_from, self.quiet_to, now):
+            return None
+        reset = 0
+        if self.quiet_from and self.quiet_to and self.quiet_from != self.quiet_to:
+            reset = _seconds(self.quiet_to)
+        current = (_seconds(now.time()) - reset) % 86400
+        start = (_seconds(self.start) - reset) % 86400
+        if current < start:
+            return self.day
+        return max(self.minimum, self.day - 1 - (current - start) // 3600)
+
+
+def _idle_volume(state: State | None) -> float | None:
+    """Only take control of an idle, unmuted single speaker."""
+    if state is None or state.state != "idle":
+        return None
+    attrs = state.attributes
+    volume = attrs.get("volume_level")
+    features = attrs.get("supported_features")
+    if (
+        not isinstance(features, int)
+        or not features & MediaPlayerEntityFeature.VOLUME_SET
+        or attrs.get("is_volume_muted") is not False
+        or attrs.get("dnd_state")
+        or attrs.get("do_not_disturb")
+        or attrs.get("group_members")
+        or attrs.get("is_volume_group")
+        or attrs.get("device_class") == "group"
+        or type(volume) not in (int, float)
+        or not 0 < volume <= 1
+    ):
+        return None
+    return volume
+
+
+async def _speak(hass: HomeAssistant, entity: str, message: str) -> int:
+    async with asyncio.timeout(3):
+        return await async_announce(hass, [entity], message, private_message=True)
+
+
+async def _temporary_volume(
+    hass: HomeAssistant,
+    entity: str,
+    message: str,
+    target: float,
+    allowed: Callable[[], bool],
+    stopped: asyncio.Event,
+) -> None:
+    """Observe every transition, including a manual change back to our target."""
+    service = f"alexa_media_{entity.split('.', 1)[1]}"
+    if not any(
+        hass.services.has_service(ALEXA_NOTIFY_DOMAIN, name)
+        for name in (service, ALEXA_GENERIC_SERVICE)
+    ):
+        return
+    original = _idle_volume(hass.states.get(entity))
+    if original is None:
+        return
+    if original == target:
+        await _speak(hass, entity, message)
+        return
+
+    changed = asyncio.Event()
+    reached = interrupted = False
+
+    @callback
+    def observe(event: Event) -> None:
+        nonlocal reached, interrupted
+        value = _idle_volume(event.data["new_state"])
+        if value == target:
+            reached = True
+        elif reached or value != original:
+            interrupted = True
+        changed.set()
+
+    async def write(value: float) -> None:
+        async with asyncio.timeout(2):
+            await hass.services.async_call(
+                "media_player",
+                "volume_set",
+                {"entity_id": entity, "volume_level": value},
+                blocking=True,
+            )
+            while _idle_volume(hass.states.get(entity)) != value:
+                if interrupted:
+                    return
+                changed.clear()
+                await changed.wait()
+
+    unsubscribe = async_track_state_change_event(hass, [entity], observe)
+    try:
+        try:
+            await write(target)
+            if not interrupted and allowed() and await _speak(hass, entity, message):
+                # Notify confirms submission only. Allow time for chime and speech.
+                await _wait_for_speech(message, stopped)
+        finally:
+            if not interrupted and _idle_volume(hass.states.get(entity)) == target:
+                await write(original)
+    finally:
+        unsubscribe()
+
+
+async def _wait_for_speech(message: str, stopped: asyncio.Event) -> None:
+    try:
+        async with asyncio.timeout(min(30, 2 + (len(message) + 11) // 12)):
+            await stopped.wait()
+    except TimeoutError:
+        return  # Estimated speech time elapsed.
+
+
+@dataclass
+class _Announcement:
+    message: str
+    allowed: Callable[[], bool]
+    summary: str | None
+
+
+class ScheduledAnnouncements:
+    """One worker per speaker, shared by automatic calls and watch messages."""
+
+    def __init__(self, hass: HomeAssistant, plan: VolumePlan) -> None:
+        self.hass = hass
+        self.plan = plan
+        self._slots = asyncio.Semaphore(4)
+        self._workers: dict[str, asyncio.Task] = {}
+        self._pending: dict[str, _Announcement] = {}
+        self._stopped = asyncio.Event()
+
+    def submit(
+        self,
+        entities: list[str],
+        message: str,
+        allowed: Callable[[], bool],
+        *,
+        summary: str | None = None,
+    ) -> None:
+        """Keep one waiting item per speaker, coalescing bursts of watch messages."""
+        if self._stopped.is_set() or not message:
+            return
+        for entity in dict.fromkeys(entities):
+            if not entity.startswith("media_player."):
+                continue
+            job = _Announcement(message, allowed, summary)
+            if entity in self._workers:
+                waiting = self._pending.get(entity)
+                if waiting and summary:
+                    if not waiting.summary:
+                        continue  # Keep a waiting call.
+                    job.message = summary
+                self._pending[entity] = job
+                continue
+            self._workers[entity] = self.hass.async_create_task(
+                self._run(entity, job), eager_start=False
+            )
+
+    async def _run(self, entity: str, job: _Announcement) -> None:
+        try:
+            while not self._stopped.is_set():
+                try:
+                    async with self._slots:
+                        await self._deliver(entity, job)
+                except Exception as err:  # noqa: BLE001 - isolate device failures
+                    _LOGGER.warning(
+                        "Scheduled announcement failed (%s)", type(err).__name__
+                    )
+                if entity not in self._pending:
+                    break
+                job = self._pending.pop(entity)
+        finally:
+            self._workers.pop(entity, None)
+            self._pending.pop(entity, None)
+
+    async def _deliver(self, entity: str, job: _Announcement) -> None:
+        level = self.plan.level(dt_util.now())
+        if self._stopped.is_set() or level is None or not job.allowed():
+            return
+        await _temporary_volume(
+            self.hass,
+            entity,
+            job.message,
+            level / 10,
+            lambda: (
+                not self._stopped.is_set()
+                and job.allowed()
+                and self.plan.level(dt_util.now()) == level
+            ),
+            self._stopped,
+        )
+
+    async def async_stop(self) -> None:
+        """Wake sleeping workers and let in-flight writes and restoration finish."""
+        self._stopped.set()
+        if self._workers:
+            _, pending = await asyncio.wait(list(self._workers.values()), timeout=6)
+            for task in pending:
+                task.cancel()

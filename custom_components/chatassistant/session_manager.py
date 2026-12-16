@@ -19,7 +19,13 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 
 from . import brainstorm_bridge
-from .announce import async_announce, in_quiet_time, render_text
+from .announce import (
+    ScheduledAnnouncements,
+    VolumePlan,
+    async_announce,
+    in_quiet_time,
+    render_text,
+)
 from .call_log import CallLog
 from .const import (
     AWAY_BEHAVIOR_REJECT,
@@ -239,6 +245,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.room_name: str = "Kumpel (Raum)"
         self.notify_service: str = ""
         self.show_user_name: bool = True
+        self.scheduled_announcements: ScheduledAnnouncements | None = None
         self.announce_echos: list[str] = []
         self.announce_text: str = DEFAULT_ANNOUNCE_TEXT
         self.announce_conference_text: str = DEFAULT_ANNOUNCE_CONFERENCE_TEXT
@@ -386,6 +393,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.show_user_name = bool(options.get(CONF_SHOW_USER_NAME, True))
         for known in self._stations.values():
             known.show_user = self.show_user_name
+        plan = VolumePlan.from_options(options)
+        self.scheduled_announcements = (
+            ScheduledAnnouncements(self.hass, plan) if plan else None
+        )
         echos = options.get(CONF_ANNOUNCE_ECHOS) or []
         self.announce_echos = [echos] if isinstance(echos, str) else list(echos)
         self.announce_text = str(
@@ -643,12 +654,20 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
                 },
             )
 
+        def allowed() -> bool:
+            if stations is not None and self.quiet.all_quiet(stations):
+                return False
+            if session_id is None:
+                return True
+            session = self._sessions.get(session_id)
+            return session is not None and session.state == STATUS_RINGING
+
+        if self.scheduled_announcements:
+            self.scheduled_announcements.submit(self.announce_echos, message, allowed)
+            return
+
         async def _run() -> None:
-            # Answered or declined in the meantime: stay quiet
-            session = self._sessions.get(session_id) if session_id else None
-            if session_id is not None and (
-                session is None or session.state != STATUS_RINGING
-            ):
+            if not allowed():
                 return
             await async_announce(self.hass, self.announce_echos, message)
 
@@ -1311,6 +1330,8 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         rebuilt from the new options by update_config().
         """
         self.brainstorm_auto_suggestions = False
+        if self.scheduled_announcements:
+            await self.scheduled_announcements.async_stop()
         if tasks := list(self._brainstorm_tasks):
             for task in tasks:
                 task.cancel()
