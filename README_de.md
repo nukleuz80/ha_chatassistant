@@ -58,10 +58,12 @@ Die [Installationsanleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/
 
 ## In fünf Minuten loslegen
 
-1. Öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen** und wähle **ChatAssistant**.
-2. Wähle eine eigene Seite in der Seitenleiste oder füge die Karte in eine vorhandene Dashboard-Ansicht ein.
-3. Öffne die Karte auf zwei Geräten. Gib jeder Station einen Namen und erlaube den Mikrofonzugriff, wenn dein Browser danach fragt.
-4. Wähle unter **Start** die andere Station, starte einen Sprachanruf und nimm ihn am zweiten Gerät an. Über die Chat-Schaltfläche kannst du zuerst eine Nachricht schicken.
+1. Öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen**, wähle **ChatAssistant** und bestätige den ersten Dialog.
+2. Wähle unter **Ort** die eigene Seite **ChatAssistant** in der Seitenleiste oder ein Dashboard. Beim Dashboard wählst du anschließend die **Ansicht**.
+3. Öffne die Karte auf zwei Geräten über HTTPS. Tippe oben in der Karte auf die Standortmarkierung, um den Gerätenamen zu ändern.
+4. Öffne **Start** und tippe bei der anderen Station auf **Sprachanruf** (Hörer). Auf schmalen Bildschirmen findest du den Knopf unter **⋮ Aktionen**. Wähle am zweiten Gerät **Nur Audio annehmen**. Erlaube auf beiden Geräten den Mikrofonzugriff, wenn der Browser danach fragt.
+
+Optionale Module findest du unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren**.
 
 Im [Schnellstart](https://github.com/nukleuz80/ha_chatassistant/wiki/Schnellstart) findest du Bilder und Hinweise zum Audiotest.
 
