@@ -349,6 +349,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Bug** | Eufy doorbell: no picture after the link to the Eufy app broke or a P2P stream hung (12/14); reuse a running stream, restart a hung one, reload the Eufy integration once (#157, #158) | `doorbell.py` | ✅ Done `v2.75.4` |
 | **P2 – Bug** | Doorbell view: still image looks live (poster refreshes every 1.8 s), video does not start on the device although go2rtc delivers (12/14); label the still image clearly, add player diagnosis, fix the cause (#159, #160) | Card | ✅ Done `v2.75.5` |
 | **P2 – Bug** | Microphone & sound: level bar shows nothing on iPhone, picture runs (12/16, Jan) | Card | ✅ Done `v2.75.8` |
+| **P2 – Bug** | Signal linked but no chats/contacts; new chat only by number (12/16, Jan) | Integration + card | ✅ Done `v2.75.9` |
 | **P1 – Bug** | Doorbell pop-up: "Open door" did nothing, the prompt sat behind the pop-up and dropped the confirmation after "Close" (12/16, Jan) | Card | ✅ Done `v2.75.7` |
 | **P2 – Bug** | Xplora "Call" → "Phone app on this device" did nothing in the Companion app (12/16, Jan) | Card | ✅ Done `v2.75.6` |
 ---

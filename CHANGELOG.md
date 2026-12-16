@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.75.9] - 2026-12-16
+
+### 📇 Signal: contacts in "New chat"
+- After linking, the Signal list stayed empty and a new chat needed the number typed in. "New chat" now lists the contacts of the linked phone, with search. Entering a number remains the last entry.
+- Note: Signal does not transfer old chats to linked devices. The list fills with new messages.
+
+---
+
 ## [2.75.8] - 2026-12-16
 
 ### 🎙️ Microphone & sound: level meter moves on iPhone too

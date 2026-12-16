@@ -241,3 +241,27 @@ async def test_malformed_envelopes_typing_expiry_and_mocked_send() -> None:
     sent = await mod.async_send_text(chat_id, "Hello Signal")
     assert sent["id"] == "1700000000000"
     mod._client.request.assert_awaited_once()
+
+
+async def test_contacts_for_new_chat() -> None:
+    """Linked contacts are offered for a new chat and open without a number (v2.75.9)."""
+    mod, _hub = _make_module()
+    mod.status = "connected"
+    mod._client = MagicMock()
+    mod._client.request = AsyncMock(side_effect=[
+        [
+            {"uuid": UUID_ALICE, "number": PHONE_ALICE, "name": "Ich"},
+            {"uuid": UUID_BOB, "number": PHONE_BOB, "profile_name": "bob"},
+            {"uuid": None, "number": "+15550000003", "name": "Anna"},
+            {"uuid": "33333333-3333-3333-3333-333333333333", "name": "Weg", "blocked": True},
+        ],
+        [],
+    ])
+    await mod._refresh_directory()
+    contacts = await mod.async_list_contacts()
+    assert [c["name"] for c in contacts] == ["Anna", "bob"]
+    assert contacts[1] == {"id": f"u:{UUID_BOB}", "name": "bob", "detail": PHONE_BOB}
+    chat = await mod.async_open_chat(f"u:{UUID_BOB}")
+    assert chat["id"] == f"u:{UUID_BOB}" and chat["name"] == "bob"
+    with pytest.raises(MessengerError):
+        await mod.async_open_chat("u:unbekannt")

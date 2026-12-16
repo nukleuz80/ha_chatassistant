@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.75.9] - 2026-12-16
+
+### 📇 Signal: Kontakte bei „Neuer Chat“
+- Nach dem Koppeln blieb die Signal-Liste leer, und für einen neuen Chat musste man die Nummer eintippen. „Neuer Chat“ zeigt bei Signal jetzt die Kontakte des gekoppelten Handys mit Suche. Die Nummerneingabe bleibt als letzter Eintrag.
+- Hinweis: Signal überträgt alte Chats nicht auf gekoppelte Geräte. Die Liste füllt sich mit neuen Nachrichten.
+
+---
+
 ## [2.75.8] - 2026-12-16
 
 ### 🎙️ Mikrofon & Ton: Pegel bewegt sich auch am iPhone
