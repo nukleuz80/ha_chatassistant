@@ -3169,8 +3169,18 @@ class WebRTCManager {
       if (peer.offerer) return null; // our own restart wins
       try { await pc.setLocalDescription({ type: 'rollback' }); } catch (e) { /* implicit rollback below */ }
     }
-    this._widenIce(pc);
+    // Adding display audio must not enable STUN/TURN on a LAN call.
+    const addingSound = !peer.screenAudio && (desc.sdp?.match(/^m=audio /gm) || []).length === 2;
+    if (!addingSound) this._widenIce(pc);
     await pc.setRemoteDescription(new RTCSessionDescription(desc));
+    if (addingSound) {
+      const audio = pc.getTransceivers().filter((t) => t.receiver.track.kind === 'audio');
+      if (audio[1]) {
+        peer.screenAudio = audio[1];
+        peer.screenAudio.direction = this._screenAudioDirection(peer);
+        if (this._localStream) peer.screenAudio.sender.setStreams?.(this._localStream);
+      }
+    }
     this._flushCandidates(id);
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
@@ -3291,7 +3301,7 @@ class WebRTCManager {
 
     const pc = new RTCPeerConnection(config);
     const external = peerId === 'p2p_default' ? !localOnly : caExternalPeer(peerId);
-    const peerInfo = { pc, peerName: peerName || peerId, stream: null, external };
+    const peerInfo = { pc, peerId, peerName: peerName || peerId, stream: null, external };
     this._peers.set(peerId, peerInfo);
 
     pc.ondatachannel = ({ channel }) => {
@@ -3300,6 +3310,7 @@ class WebRTCManager {
     pc.onsignalingstatechange = () => {
       if (pc.signalingState !== 'stable' || this._peers.get(peerId) !== peerInfo) return;
       this.onScreenShareChange();
+      if (peerInfo.audioRequested) this._offerScreenAudio(peerInfo).catch(this.onScreenShareError);
       // Include a conference peer that negotiated video during the share.
       const share = this._screenShare;
       if (share?.track && this._canShareWith(peerInfo)) {
@@ -3415,15 +3426,6 @@ class WebRTCManager {
       peer.offerer = true;
       if (peer.pc.getTransceivers().some((t) => t.receiver.track.kind === 'video')) {
         this._bindScreenShareChannel(peer, peer.pc.createDataChannel(CA_SCREEN_SHARE_CHANNEL));
-        // Reserve a second audio m-line. A caller without sharing rights
-        // can still receive sound from an authorized user or another home.
-        const settings = this.screenSettings;
-        if (settings.audio || peer.external || !settings.local) {
-          peer.screenAudio = peer.pc.addTransceiver('audio', {
-            direction: this._screenAudioDirection(peer),
-            streams: this._localStream ? [this._localStream] : [],
-          });
-        }
       }
     }
     const offer = await peer.pc.createOffer();
@@ -3451,12 +3453,6 @@ class WebRTCManager {
     }
     if (peer.offerer === undefined) peer.offerer = false;
     await peer.pc.setRemoteDescription(new RTCSessionDescription(offerSdp));
-    const audio = peer.pc.getTransceivers().filter((t) => t.receiver.track.kind === 'audio');
-    if (audio[1] && this._localStream) {
-      peer.screenAudio = audio[1];
-      peer.screenAudio.direction = this._screenAudioDirection(peer);
-      peer.screenAudio.sender.setStreams?.(this._localStream);
-    }
     this._flushCandidates(peerId);
     const answer = await peer.pc.createAnswer();
     await peer.pc.setLocalDescription(answer);
@@ -3537,7 +3533,7 @@ class WebRTCManager {
 
   canShareAudio() {
     return this.screenSettings.audio && caScreenAudioSupported() && [...this._peers.values()].some((peer) =>
-      this._canShareWith(peer) && ['sendrecv', 'sendonly'].includes(peer.screenAudio?.currentDirection)
+      this._canShareWith(peer) && peer.supportsScreenAudio
     );
   }
 
@@ -3561,9 +3557,21 @@ class WebRTCManager {
     if (peer.screenChannel) return;
     peer.screenChannel = channel;
     channel.onopen = () => {
+      if (channel.readyState === 'open') channel.send('screen-audio-v1');
       if (peer.sendingScreen) this._sendScreenState(peer);
     };
     channel.onmessage = ({ data }) => {
+      if (data === 'screen-audio-v1' && !peer.supportsScreenAudio) {
+        peer.supportsScreenAudio = true;
+        this.onScreenShareChange();
+        if (this._screenShare?.audio) this._syncPeerVideo(peer).catch(this.onScreenShareError);
+        return;
+      }
+      if (data === 'screen-audio-request' && peer.offerer && peer.supportsScreenAudio) {
+        peer.audioRequested = true;
+        this._offerScreenAudio(peer).catch(this.onScreenShareError);
+        return;
+      }
       if (data !== 'screen' && data !== 'camera') return;
       const sharing = data === 'screen';
       if (Boolean(peer.remoteScreen) === sharing) return;
@@ -3571,7 +3579,8 @@ class WebRTCManager {
       this.onScreenShareChange();
     };
     channel.onclose = () => {
-      if (!peer.remoteScreen) return;
+      peer.supportsScreenAudio = false;
+      peer.audioRequested = false;
       peer.remoteScreen = false;
       this.onScreenShareChange();
     };
@@ -3581,6 +3590,22 @@ class WebRTCManager {
     if (peer.screenChannel?.readyState === 'open') {
       try { peer.screenChannel.send(peer.sendingScreen ? 'screen' : 'camera'); } catch (_e) { /* Channel closed. */ }
     }
+  }
+
+  // Only the original offerer adds the extra m-line, even if both users
+  // start sharing at once. A pending ICE restart gets to finish first.
+  async _offerScreenAudio(peer) {
+    const pc = peer.pc;
+    if (pc.signalingState !== 'stable') return;
+    peer.audioRequested = false;
+    if (peer.screenAudio || !peer.supportsScreenAudio) return;
+    peer.screenAudio = pc.addTransceiver('audio', {
+      direction: this._screenAudioDirection(peer),
+      streams: this._localStream ? [this._localStream] : [],
+    });
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    this.onRenegotiate(peer.peerId, { type: offer.type, sdp: offer.sdp });
   }
 
   _syncPeerVideo(peer) {
@@ -3594,11 +3619,15 @@ class WebRTCManager {
       const track = sharing ? screen : camera;
       try {
         if (sender.track !== track) await sender.replaceTrack(track);
+        const sound = sharing && peer.supportsScreenAudio ? this._screenShare?.audio : null;
         const audio = peer.screenAudio;
         if (audio) {
           const canSend = ['sendrecv', 'sendonly'].includes(audio.currentDirection);
-          const sound = sharing && canSend ? this._screenShare?.audio || null : null;
-          if (audio.sender.track !== sound) await audio.sender.replaceTrack(sound);
+          const next = canSend && sound ? sound : null;
+          if (audio.sender.track !== next) await audio.sender.replaceTrack(next);
+        } else if (sound?.readyState === 'live') {
+          if (peer.offerer) await this._offerScreenAudio(peer);
+          else if (peer.screenChannel?.readyState === 'open') peer.screenChannel.send('screen-audio-request');
         }
       } finally {
         const sendingScreen = Boolean(sharing && sender.track === this._screenShare?.track);
@@ -3645,7 +3674,7 @@ class WebRTCManager {
       share.grant = this.authorizeScreenShare ? await this.authorizeScreenShare() : this.screenSettings;
       if (this._screenShare !== share) return;
       const sound = stream.getAudioTracks()[0];
-      if (audio && share.grant.audio && sound) {
+      if (audio && share.grant.audio && sound?.readyState === 'live') {
         share.audio = sound;
         sound.onended = () => {
           if (this._screenShare !== share) return;
@@ -10170,7 +10199,7 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
-  /** Send an ICE-restart offer/answer to the partner (v2.59.0). */
+  /** Send an offer/answer for ICE restart or display audio. */
   _sendRenegotiation(peerId, desc) {
     if (this._isConference) {
       if (this._signaling) this._signaling.sendRenegotiate(peerId, desc).catch(() => {});
