@@ -378,6 +378,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Improvement** | Xplora: charging state in header and statistics; cloud never reports charging on X6S, integration derives it from the battery trend (fork v1.6.1-beta.4) | `xplora-chat.js`, `websocket_xplora.py` | ✅ Done `v2.76.0-beta.6` |
 | **P2 – Release** | Community launch as `v3.0.0` (release train 11 Jan): `beta` → `main`, note in README DE+EN (at the bottom) that the high version numbers grew out of private use and are not meant to impress | `README.md`, `README_de.md`, `manifest.json` | 🔲 Open |
 | **P2 – Improvement** | "Phone" tab: number of missed landline calls on the handset icon and highlight like the Xplora tab; read mark in the HA profile, opening clears it (12/16, Jan) | Card | ✅ Done `v2.77.0-beta.6` |
+| **P3 – Idea** | Concept: volume of Echo announcements in the settings, time-based (e.g. 6/10 during the day, quieter every hour from 6 pm until quiet hours, never inaudible) – concept by Codex (12/16, Jan) | Announcements | 🔲 Open |
 | **P2 – Bug** | Microphone & sound: level bar shows nothing on iPhone, picture runs (12/16, Jan) | Card | ✅ Done `v2.75.8` |
 | **P1 – Bug** | Doorbell pop-up: "Open door" did nothing, the prompt sat behind the pop-up and dropped the confirmation after "Close" (12/16, Jan) | Card | ✅ Done `v2.75.7` |
 | **P2 – Bug** | Xplora "Call" → "Phone app on this device" did nothing in the Companion app (12/16, Jan) | Card | ✅ Done `v2.75.6` |
