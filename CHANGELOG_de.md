@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.78.0-beta.2] - 2026-12-16
+
+### ✨ Geändert
+- Der erste Reiter mit den Stationen heißt jetzt „Chat“ statt „Start“.
+
+---
+
 ## [2.78.0-beta.1] - 2026-12-16
 
 ### 🐛 Behoben

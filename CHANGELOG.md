@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.78.0-beta.2] - 2026-12-16
+
+### ✨ Changed
+- The first tab with the stations is now called "Chat" instead of "Start".
+
+---
+
 ## [2.78.0-beta.1] - 2026-12-16
 
 ### 🐛 Fixed

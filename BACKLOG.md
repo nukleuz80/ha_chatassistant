@@ -384,6 +384,7 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P2 – Bug** | Signal contact picker also lists contacts without Signal (12/16, Jan) | Integration | ✅ Done `v2.75.10` |
 | **P2 – Bug** | Contact picker hid Signal contacts without a known ID (12/16, Jan) | Integration | ✅ Done `v2.75.11` |
 | **P2 – Bug** | Signal contacts without profile picture (12/16, Jan) | Integration + card | ✅ Done `v2.75.12` |
+| **P3 – UI** | Tab "Start" renamed to "Chat" (12/16, Jan) | Card | ✅ Done `v2.78.0-beta.2` |
 | **P1 – Bug** | Doorbell pop-up: "Open door" did nothing, the prompt sat behind the pop-up and dropped the confirmation after "Close" (12/16, Jan) | Card | ✅ Done `v2.75.7` |
 | **P2 – Bug** | Xplora "Call" → "Phone app on this device" did nothing in the Companion app (12/16, Jan) | Card | ✅ Done `v2.75.6` |
 ---

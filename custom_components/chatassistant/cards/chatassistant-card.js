@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.78.0-beta.1
+ * Version: 2.78.0-beta.2
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -11,7 +11,7 @@ const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 const CA_XPLORA_BANNER_DURATION = 10_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.78.0-beta.1';
+const CA_VERSION = '2.78.0-beta.2';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -17020,7 +17020,7 @@ class ChatAssistantCard extends HTMLElement {
     const txCount = this._unseenTranscriptCount();
     const isAdmin = Boolean(this._hass && this._hass.user && this._hass.user.is_admin);
     const tabs = [
-      { id: 'stations', el: 'tabStations', icon: 'mdi:phone-outline', label: caT('Start') },
+      { id: 'stations', el: 'tabStations', icon: 'mdi:phone-outline', label: caT('Chat') },
       { id: 'transcripts', el: 'tabTranscripts', icon: 'mdi:text-box-multiple-outline', label: txCount ? caT('Protokolle ({0})', txCount) : caT('Protokolle'), count: txCount },
       { id: 'history', el: 'tabHistory', icon: 'mdi:history', label: caT('Anrufe') },
     ];
