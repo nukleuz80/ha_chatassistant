@@ -119,6 +119,11 @@ All notable changes to this project are documented in this file.
 ### 🧩 Groundwork for polls and groups
 - Backend for polls (create, vote, archive) and for group management with permissions in chat info. The card UI follows.
 - Internal: WebSocket commands are split by area. Nothing changes for users.
+## [2.75.6] - 2026-12-16
+
+### ⌚ Xplora: Call the watch with the phone app
+- "Call" → "Phone app on this device" now opens the phone app with the watch's number. In the Home Assistant app on a phone, nothing happened before.
+- The dialog then shows the number. If no phone app opens (e.g. on a PC), you can dial it from there.
 
 ---
 

@@ -1706,6 +1706,15 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
         native.className = 'integration-link';
         native.href = `tel:${number}`;
         native.textContent = this.texts.callDevice;
+        native.addEventListener('click', (event) => {
+          if (!active()) return;
+          event.preventDefault();
+          // Die Companion-App öffnet tel: nur aus einem neuen Fenster heraus;
+          // im Browser übernimmt das System den Link direkt.
+          if (/Home ?Assistant\//i.test(navigator.userAgent)) window.open(native.href, '_blank');
+          else window.location.href = native.href;
+          this.callStatus.textContent = this.texts.callDeviceHint?.(number) || '';
+        });
         const lines = (this.getCallLines?.() || []).map((line) => {
           const button = document.createElement('button');
           button.type = 'button';

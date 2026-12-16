@@ -119,6 +119,11 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 ### 🧩 Grundlagen für Umfragen und Gruppen
 - Backend für Umfragen (anlegen, abstimmen, Archiv) und für Gruppenverwaltung mit Rechten in der Chat-Info. Die Bedienung in der Karte folgt.
 - Intern: die WebSocket-Befehle sind nach Bereichen aufgeteilt. Für Nutzer ändert sich nichts.
+## [2.75.6] - 2026-12-16
+
+### ⌚ Xplora: Uhr über die Telefon-App anrufen
+- „Anrufen“ → „Telefon-App auf diesem Gerät“ öffnet jetzt die Telefon-App mit der Nummer der Uhr. In der Home-Assistant-App am Handy passierte vorher nichts.
+- Im Dialog steht danach die Nummer. Öffnet sich keine Telefon-App (z. B. am PC), kannst du sie von dort abtippen.
 
 ---
 
