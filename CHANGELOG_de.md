@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.75.12] - 2026-12-16
+
+### 🐛 Behoben
+- Signal-Chats zeigen jetzt das Profilbild des Kontakts statt nur der Initialen. Signal überträgt die Bilder nach und nach; fehlt eins, erscheinen weiter die Initialen.
+
+---
+
 ## [2.75.11] - 2026-12-16
 
 ### 🐛 Behoben

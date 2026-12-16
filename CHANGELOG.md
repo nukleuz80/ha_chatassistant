@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.75.12] - 2026-12-16
+
+### 🐛 Fixed
+- Signal chats now show the contact's profile picture instead of initials only. Signal hands the pictures over gradually; without one, the initials stay.
+
+---
+
 ## [2.75.11] - 2026-12-16
 
 ### 🐛 Fixed

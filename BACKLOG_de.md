@@ -358,6 +358,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Fehler** | Signal gekoppelt, aber keine Chats/Kontakte; neuer Chat nur per Nummer (16.12., Jan) | Integration + Karte | ✅ Erledigt `v2.75.9` |
 | **P2 – Fehler** | Signal-Kontaktauswahl zeigt auch Kontakte ohne Signal (16.12., Jan) | Integration | ✅ Erledigt `v2.75.10` |
 | **P2 – Fehler** | Kontaktauswahl blendete Signal-Kontakte ohne bekannte Kennung aus (16.12., Jan) | Integration | ✅ Erledigt `v2.75.11` |
+| **P2 – Fehler** | Signal-Kontakte ohne Profilbild (16.12., Jan) | Integration + Karte | ✅ Erledigt `v2.75.12` |
 | **P1 – Fehler** | Klingel-Pop-up: „Tür öffnen“ tat nichts, Abfrage lag hinter dem Pop-up und verwarf die Bestätigung nach „Schließen“ (16.12., Jan) | Karte | ✅ Erledigt `v2.75.7` |
 | **P2 – Fehler** | Xplora „Anrufen“ → „Telefon-App auf diesem Gerät“ tat in der Companion-App nichts (16.12., Jan) | Karte | ✅ Erledigt `v2.75.6` |
 ---
