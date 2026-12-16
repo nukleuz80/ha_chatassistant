@@ -4,13 +4,13 @@ In fünf Schritten von der Installation zum ersten verschlüsselten Videoanruf o
 
 ## 1. Installieren & Integration hinzufügen
 
-Installiere ChatAssistant über den Marketplace (siehe [Installation & Einrichtung](Installation-und-Einrichtung)) und richte den Hub ein:
+Installiere ChatAssistant über den Marketplace (siehe [Installation & Einrichtung](Installation-und-Einrichtung)) und starte die Einrichtung über den Button oder über **Einstellungen → Geräte & Dienste → Integration hinzufügen → ChatAssistant**.
 
 [![ChatAssistant einrichten](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
 
 ## 2. Karte ins Dashboard einfügen
 
-Wähle am Ende der Einrichtung die eigene Seite **ChatAssistant** in der Seitenleiste oder eine Dashboard-Ansicht. Wenn du die Karte später manuell einfügst, bearbeite das Dashboard, wähle **Karte hinzufügen** und suche nach **ChatAssistant**. Für ein YAML-Dashboard verwende:
+Wähle unter **Ort** die eigene Seite **ChatAssistant** in der Seitenleiste oder ein Dashboard. Beim Dashboard wählst du anschließend die **Ansicht**. Für die manuelle Platzierung wähle **Nein, die Karte füge ich selbst ein**. Bearbeite dann dein Dashboard und wähle **Karte hinzufügen → ChatAssistant Card**. Für ein YAML-Dashboard verwende:
 
 ```yaml
 type: custom:chatassistant-card
@@ -22,12 +22,11 @@ Für eine schmale Zeile auf dem Hauptdashboard nutze `layout: tile`, für ein Ki
 
 ## 3. Gerät benennen & Audio prüfen
 
-1. Öffne das Dashboard auf zwei Geräten (z. B. Wandtablet und Smartphone über HTTPS).
-2. Jedes Gerät vergibt automatisch einen Namen (z. B. `iPhone`, `Windows-PC`). Tippe oben rechts auf das **Stift-Symbol (`✏️`)** neben deinem Gerätenamen, um z. B. `Flur Tablet` zu setzen.
-3. Tippe auf **⚙️ Einstellungen → Anrufe & Ton → Mikrofon & Ton**:
-   * Wähle Mikrofon, Kamera und Lautsprecher aus.
-   * Prüfe Pegel, Testton und die **4-Sekunden-Echoprobe**.
-   * Wähle bei Bedarf deinen Klingelton für **Anrufe** und **Festnetz**.
+1. Öffne die Karte auf zwei Geräten über HTTPS, etwa auf einem Tablet und einem Smartphone.
+2. Tippe oben in der Karte auf die Standortmarkierung oder wähle **⚙️ Einstellungen → Gerät → Name → Ändern**. Gib einen eindeutigen Namen wie „Tablet im Flur“ ein und bestätige mit dem Häkchen **Name speichern**.
+3. Gehe in der Karte zu **⚙️ Einstellungen → Anrufe & Ton**. Tippe bei **Mikrofon & Ton** auf **Öffnen**.
+4. Tippe auf **Vorschau** und erlaube den Zugriff auf Mikrofon und Kamera. Wähle Mikrofon, Kamera und, sofern der Browser es unterstützt, Lautsprecher. Prüfe den Pegel und spiele den **Testton** ab.
+5. Tippe auf **Mikrofontest starten**. Sprich vier Sekunden lang und höre dir die Aufnahme an. Bei Bedarf kannst du für **Anrufe** und **Festnetz** unterschiedliche Klingeltöne wählen.
 
 ## 4. Ersten Anruf, Direktchat oder Hauskonferenz starten
 
@@ -50,20 +49,24 @@ Für eine schmale Zeile auf dem Hauptdashboard nutze `layout: tile`, für ein Ki
 
 </div>
 
-* **1:1-Anruf:** Im Reiter **Start** erscheinen alle verbundenen Stationen mit grünem Statuspunkt. Tippe auf **📹 Video** oder **🎙️ Audio**. Die Gegenseite nimmt mit *Mit Video annehmen* oder *Nur Audio annehmen* an (*Mutual Consent*).
-* **Direktchat ohne Anruf:** Tippe auf das **💬 Chat-Symbol** neben einem Kontakt, um ohne Kamera-/Mikrofonzugriff verschlüsselt zu schreiben oder Medien zu teilen.
-* **Hauskonferenz:** Tippe auf **👥 Hauskonferenz** – weitere Stationen treten mit einem Tipp demselben Video-Grid bei.
-* **Rundumruf:** Tippe auf **📢 Alle anrufen**, um alle freien Stationen (außer im *Nicht stören*-Modus) gleichzeitig anzuklingeln.
+Öffne **Start**. Auf schmalen Bildschirmen zeigt **⋮ Aktionen** die Knöpfe neben einer Station an.
+
+* **Anruf** – Wähle **Sprachanruf** oder **Videoanruf**. Tippe im Anrufdialog am zweiten Gerät auf **Nur Audio annehmen**. Bei einem Videoanruf kannst du auch **Mit Video annehmen** wählen.
+* **Direktchat** – Tippe auf die Sprechblase **Chat mit …**, um ohne Anruf verschlüsselt zu schreiben.
+* **Hauskonferenz** – Tippe auf **Hauskonferenz**. Weitere Stationen treten über denselben Knopf bei.
+* **Rundruf** – Sobald mindestens zwei weitere lokale Stationen angezeigt werden, kannst du mit **Rundruf** alle freien Stationen gleichzeitig anklingeln. Stationen mit **Nicht stören** werden übersprungen.
 
 ## 5. Nach außen verbinden (optional)
 
+Optionale Module findest du unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren**.
+
 | Ziel | Weg | Anleitung |
 | :--- | :--- | :--- |
-| **Freunde mit Home Assistant** | **Freunde → Hinzufügen → Einladungscode erstellen** (`CAF2.…` oder QR-Code, jeweils mit separatem PIN) | [Freunde & Remote-Verbindungen](Freunde-und-Remote-Verbindungen#freunde-andere-home-assistants) |
-| **Verbindung per Raum-Code** | Anonymen **Raum-Code** vereinbaren und per **📋 Einladung** teilen | [Freunde & Remote-Verbindungen](Freunde-und-Remote-Verbindungen#anonymer-raum-code--magic-invite) |
-| **FRITZ!Box-Festnetz** | Add-on `addon/telefon` installieren und im Reiter **Telefon** loslegen | [Festnetz über die FRITZ!Box](Festnetz-ueber-die-FRITZBox) |
-| **Xplora-Uhr** | HA Xplora Watch verbinden und **Xplora** öffnen | [Xplora-Uhr](Xplora-Uhr) |
-| **Telegram / WhatsApp / Signal / Matrix / Discord** | Unter **Konfigurieren** pro Modul einschalten | [Messenger-Module](Messenger-Module) |
+| **Freunde mit Home Assistant** | **Start → Freunde → Hinzufügen → Einladungscode erstellen**. Wähle unter **Für wen?** die Sichtbarkeit und teile den Einmal-PIN getrennt vom Code oder QR-Code. | [Freunde & Remote-Verbindungen](Freunde-und-Remote-Verbindungen#freunde-andere-home-assistants) |
+| **Verbindung per Raum-Code** | **⚙️ Einstellungen → Freunde & Remote → Raum-Code → Einrichten**. Erzeuge mit **Neu** einen Code und wähle **Einladung kopieren** und **Speichern & Verbinden**. | [Freunde & Remote-Verbindungen](Freunde-und-Remote-Verbindungen#anonymer-raum-code--magic-invite) |
+| **FRITZ!Box-Festnetz** | **Telefon (ChatAssistant)** einrichten und starten. Unter **Konfigurieren → Festnetz** die Option **Festnetz verwenden** aktivieren und das Geheimnis eintragen. Danach **Telefon** öffnen. | [Festnetz über die FRITZ!Box](Festnetz-ueber-die-FRITZBox) |
+| **Xplora-Uhr** | HA Xplora Watch verbinden und als Administrator **Xplora** öffnen. Freigaben unter **Konfigurieren → Xplora-Freigaben** verwalten. | [Xplora-Uhr](Xplora-Uhr) |
+| **Telegram / WhatsApp / Signal / Matrix / Discord** | Unter **Konfigurieren** den passenden **Messenger**-Eintrag wählen und das Modul aktivieren. | [Messenger-Module](Messenger-Module) |
 
 ## Wie geht es weiter?
 

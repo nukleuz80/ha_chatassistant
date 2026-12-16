@@ -6,8 +6,8 @@ Alle Wege zur Installation von ChatAssistant sowie der optionalen lokalen Add-on
 
 | Komponente | Voraussetzung | Hinweis |
 | :--- | :--- | :--- |
-| **Home Assistant** | Core `2026.11.0` oder neuer | Getestet mit aktuellem Marketplace |
-| **HTTPS / localhost** | Zwingend für Mikrofon & Kamera | Browser blockieren WebRTC-Medienzugriffe auf reinem `http://` (ohne HTTPS funktioniert nur der Zuhören-Modus `recvonly`) |
+| **Home Assistant** | Core `2026.11.0` oder neuer | Für die manuelle Installation ist kein Marketplace nötig. |
+| **HTTPS / localhost** | Für Mikrofon und Kamera erforderlich | Über ungesichertes HTTP im Heimnetz kannst du im Anruf nur zuhören und zusehen. |
 | **ffmpeg** *(optional)* | Standardmäßig in HA OS enthalten | Nötig für Sprachnachrichten in den Messenger-Modulen |
 | **Alexa Media Player** *(optional)* | Für Echo-Durchsagen | Siehe [Anrufbuch, Statistik & Push](Anrufbuch-Statistik-und-Push) |
 
@@ -34,13 +34,21 @@ Alle Wege zur Installation von ChatAssistant sowie der optionalen lokalen Add-on
 
 [![ChatAssistant einrichten](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=chatassistant)
 
-ChatAssistant verwendet genau **einen** zentralen Integrationseintrag (*Single Config Entry*), der automatisch das Gerät **ChatAssistant Hub** anlegt. Alle weiteren Module schaltest du danach unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren** frei (siehe [Einstellungen](Einstellungen)).
+Nutze den Button oder öffne **Einstellungen → Geräte & Dienste → Integration hinzufügen → ChatAssistant**. Bestätige den ersten Dialog ohne weitere Eingaben. Im nächsten Schritt wählst du den Ort für die Karte.
+
+ChatAssistant legt einmalig einen Integrationseintrag und das Gerät **ChatAssistant Hub** an. Optionale Module richtest du anschließend unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren** ein (siehe [Einstellungen](Einstellungen)).
 
 ## 4. Dashboard-Karte einbinden
 
 Seit **v2.8.1** liefert die Integration die Lovelace-Karte selbst unter `/chatassistant_card/chatassistant-card.js?v=<version>` aus und registriert sie als globales Frontend-Modul. Eine manuelle Dashboard-Ressource ist **nicht** nötig.
 
-**Seit v2.54.0** fragt die Einrichtung am Ende, wo die Karte erscheinen soll: als eigene Seite **ChatAssistant** in der Seitenleiste, oben in einer Ansicht eines Dashboards (Dashboard und Ansicht wählbar) oder gar nicht. Später geht das über **Optionen → 🧩 Karte anzeigen**. Angeboten werden nur Dashboards, die in der Oberfläche bearbeitet werden.
+Im Dialog **ChatAssistant-Karte anzeigen** wählst du unter **Ort** eine der folgenden Möglichkeiten.
+
+- **🧭 Eigene Seite „ChatAssistant“ in der Seitenleiste** ist vorausgewählt.
+- **📋 Dashboard** – Wähle den Namen eines Dashboards und im nächsten Schritt **Ansicht wählen** die gewünschte **Ansicht**. Die Karte erscheint oben, bei Abschnittsansichten in einem eigenen Abschnitt. Nur in der Oberfläche bearbeitete Dashboards stehen zur Auswahl. YAML-Dashboards und die automatische Übersicht bleiben unverändert.
+- **Nein, die Karte füge ich selbst ein** überspringt die Platzierung. Die [Anleitung zum manuellen Einfügen](Schnellstart#2-karte-ins-dashboard-einfügen) enthält auch ein YAML-Beispiel.
+
+Später kannst du unter **Konfigurieren → 🧩 Karte anzeigen (Seite in der Seitenleiste oder Dashboard)** die Seite in der Seitenleiste hinzufügen oder entfernen und die Karte in weitere Ansichten einfügen. Entferne Karten aus Dashboard-Ansichten direkt im Dashboard-Editor.
 
 ### Upgrade von v2.8.0 oder älter
 
@@ -64,17 +72,26 @@ Drei optionale Funktionen nutzen Home-Assistant-Apps direkt aus diesem Repositor
 
 Oder manuell in Home Assistant unter **Einstellungen → Apps → App-Store → ⋮ → Repositories** die URL `https://github.com/nukleuz80/ha_chatassistant` hinzufügen und anschließend die gewünschte App installieren.
 
+Setze vor dem Start in den App-Optionen für Telefon `secret` und für WAHA `api_key` (jeweils mindestens 16 Zeichen). Verwende denselben Wert in den Einstellungen des jeweiligen Moduls. Bei Signal und WAHA ist die Portfreigabe zum Heimnetz standardmäßig aus.
+
 ### Ohne App-Store: Apps per Docker auf einem anderen Rechner (seit v2.54.1)
 
 Die Integration erreicht die Apps über Adresse und Port. Sie können deshalb auch auf einem NAS, Mini-PC oder Server laufen, etwa bei **Home Assistant Container/Core** ohne App-Store oder um das HA-Gerät zu entlasten. Im Ordner [`docker/`](https://github.com/nukleuz80/ha_chatassistant/tree/main/docker) liegt eine fertige `docker-compose.yml`:
 
-1. Den Ordner `docker/` auf den Rechner kopieren (oder das Repository klonen).
-2. **Telefon:** `telefon/options.example.json` nach `telefon/options.json` kopieren und ausfüllen. Die Felder entsprechen den App-Optionen, `listen_lan` muss `true` sein. Dann `docker compose up -d telefon`. Der Container läuft im Host-Netz und braucht die freien Ports `5038` (AMI), `8188` (WebSocket), `5070/udp` (SIP) und `10000–10200/udp` (Sprache).
-3. **Signal:** `docker compose up -d signal`. Port `8080` hat keinen Passwortschutz und darf nur im Heimnetz erreichbar sein.
-4. **WhatsApp:** `.env.example` nach `.env` kopieren, `WAHA_API_KEY` setzen (mindestens 16 Zeichen), dann `docker compose up -d waha`. Port `3000`.
-5. In den ChatAssistant-Optionen statt der voreingestellten lokalen Adresse bzw. der App-Adresse die **IP dieses Rechners** eintragen: Festnetz (Adresse + Geheimnis), Signal-URL `http://APP-HOST:8080`, WAHA-URL `http://APP-HOST:3000`.
+1. Kopiere den Ordner `docker/` einschließlich `.env.example` auf den Rechner und wechsle in diesen Ordner. Starte nur die benötigten Dienste. Beschränke den Zugriff auf die Ports auf dein vertrauenswürdiges Netz.
+2. **Telefon (ChatAssistant)** – Kopiere `telefon/options.example.json` nach `telefon/options.json`. Trage deine SIP-Daten und ein `secret` mit mindestens 16 Zeichen ein. Für einen separaten Rechner muss `listen_lan` auf `true` stehen. Auf ARM64 setze vor dem ersten Start `export TELEFON_BASE=ghcr.io/home-assistant/aarch64-base:3.22`. Starte mit `docker compose up -d telefon`. Der Container nutzt das Host-Netz und braucht freie Ports für AMI (`5038/tcp`), WebSocket (`8188/tcp`), SIP (`5070/udp` und `5070/tcp`) und RTP (`10000–10200/udp`). Die Option `sip_port` legt den SIP-Port der Gegenstelle fest (Standard `5060`).
+3. **Signal (ChatAssistant)** – Starte `docker compose up -d signal`. Die API auf Port `8080` hat keinen Passwortschutz.
+4. **WAHA WhatsApp (ChatAssistant)** – Kopiere `.env.example` nach `.env` und setze `WAHA_API_KEY` (mindestens 16 Zeichen). Auf ARM64 ersetze in `docker-compose.yml` das Image `devlikeapro/waha:gows` durch `devlikeapro/waha:gows-arm`. Starte `docker compose up -d waha` (Port `3000`).
 
-Updates: `docker compose pull && docker compose up -d`; das Telefon baut mit `docker compose build --pull telefon` neu. Auf ARM-Rechnern (Raspberry Pi) beim Telefon `TELEFON_BASE=ghcr.io/home-assistant/aarch64-base:3.22` setzen und bei WAHA das Image `devlikeapro/waha:gows-arm` nehmen.
+Unter **Konfigurieren** wählst du das jeweilige Modul. Ersetze `APP-HOST` durch die Adresse des Docker-Rechners.
+
+| Modul | Felder |
+| :--- | :--- |
+| **Festnetz** | **Festnetz verwenden** aktivieren, **Adresse der App** auf `APP-HOST` setzen und `secret` unter **Geheimnis (wie in der App)** eintragen. |
+| **Messenger: Signal** | **Signal-Modul aktiv** einschalten und **Adresse der Signal-App** auf `http://APP-HOST:8080` setzen. |
+| **Messenger: WhatsApp** | **WhatsApp-Modul aktiv** einschalten, **Adresse der WAHA-App** auf `http://APP-HOST:3000` setzen und `WAHA_API_KEY` unter **API-Key der WAHA-App** eintragen. |
+
+**Images und Updates** – Signal verwendet in beiden Varianten `bbernhard/signal-cli-rest-api:0.102`. Die WAHA-App verwendet für AMD64 `devlikeapro/waha:gows-2026.11.1` und für ARM64 `devlikeapro/waha:gows-arm-2026.11.1`. Die Compose-Datei nutzt die oben genannten Tags ohne Versionsnummer. Aktualisiere einzelne Dienste mit `docker compose pull signal && docker compose up -d signal` (für WhatsApp jeweils `waha` einsetzen). Für Telefon nutze `docker compose build --pull telefon && docker compose up -d telefon` mit derselben Basis wie beim ersten Start.
 
 ## 6. Optionale `configuration.yaml`-Freigaben
 
@@ -90,7 +107,7 @@ homeassistant:
 
 Wenn du ChatAssistant vollständig aus Home Assistant entfernen möchtest:
 
-1. **Integration löschen:** Öffne **Einstellungen → Geräte & Dienste → ChatAssistant → ⋮ → Löschen** und bestätige. Damit werden der Integrationseintrag, alle Entitäten und die ggf. eingerichtete Seitenleisten-Ansicht entfernt.
+1. **Integration löschen:** Öffne **Einstellungen → Geräte & Dienste → ChatAssistant → ⋮ → Löschen** und bestätige. Damit werden der Integrationseintrag, alle Entitäten und die ggf. eingerichtete Seitenleisten-Ansicht entfernt. Entferne manuell oder über die Einrichtung eingefügte Dashboard-Karten im Dashboard-Editor.
 2. **Integrationsdateien entfernen:**
    - **Über den Marketplace (HACS):** Öffne den Marketplace, wähle **ChatAssistant → ⋮ → Entfernen**.
    - **Manuelle Installation:** Lösche den Ordner `/config/custom_components/chatassistant/`.
