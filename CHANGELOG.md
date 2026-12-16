@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.77.0-beta.3] - 2026-12-16
+
+### 🐛 Fixed
+- Includes the fix from 2.75.6: "Call" → "Phone app on this device" now opens the phone app for Xplora watches, and the dialog then shows the number.
+
+---
+
 ## [2.77.0-beta.2] - 2026-12-15
 
 ### 🐛 Fixed

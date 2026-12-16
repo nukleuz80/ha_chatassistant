@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.77.0-beta.3] - 2026-12-16
+
+### 🐛 Behoben
+- Enthält den Fix aus 2.75.6: „Anrufen“ → „Telefon-App auf diesem Gerät“ öffnet bei Xplora-Uhren jetzt die Telefon-App, danach steht die Nummer im Dialog.
+
+---
+
 ## [2.77.0-beta.2] - 2026-12-15
 
 ### 🐛 Behoben
