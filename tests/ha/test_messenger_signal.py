@@ -1129,3 +1129,26 @@ async def test_signal_actions_media_files_qr_and_errors(tmp_path: Path) -> None:
     qr1 = await mod.async_get_qr()
     qr2 = await mod.async_get_qr()
     assert qr1 is not None and qr1.startswith("data:image/png;base64,") and qr1 == qr2
+
+async def test_contacts_for_new_chat() -> None:
+    """Linked contacts are offered for a new chat and open without a number (v2.75.9)."""
+    mod, _hub = _make_module()
+    mod.status = "connected"
+    mod._client = MagicMock()
+    mod._client.request = AsyncMock(side_effect=[
+        [
+            {"uuid": UUID_ALICE, "number": PHONE_ALICE, "name": "Ich"},
+            {"uuid": UUID_BOB, "number": PHONE_BOB, "profile_name": "bob"},
+            {"uuid": None, "number": "+15550000003", "name": "Anna"},
+            {"uuid": "33333333-3333-3333-3333-333333333333", "name": "Weg", "blocked": True},
+        ],
+        [],
+    ])
+    await mod._refresh_directory()
+    contacts = await mod.async_list_contacts()
+    assert [c["name"] for c in contacts] == ["Anna", "bob"]
+    assert contacts[1] == {"id": f"u:{UUID_BOB}", "name": "bob", "detail": PHONE_BOB}
+    chat = await mod.async_open_chat(f"u:{UUID_BOB}")
+    assert chat["id"] == f"u:{UUID_BOB}" and chat["name"] == "bob"
+    with pytest.raises(MessengerError):
+        await mod.async_open_chat("u:unbekannt")

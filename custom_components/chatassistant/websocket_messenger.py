@@ -1918,6 +1918,24 @@ async def ws_qr(
 
 @websocket_api.websocket_command(
     {
+        vol.Required("type"): "chatassistant/messenger/contacts",
+        vol.Required("module"): str,
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+@_messenger_errors
+async def ws_contacts(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Return contacts a new chat can be started with (v2.75.9)."""
+    module = _hub(hass).get(msg["module"])
+    contacts = await asyncio.wait_for(module.async_list_contacts(), 15)
+    connection.send_result(msg["id"], {"contacts": contacts})
+
+
+@websocket_api.websocket_command(
+    {
         vol.Required("type"): "chatassistant/messenger/new_chat",
         vol.Required("module"): str,
         vol.Required("address"): vol.All(str, vol.Strip, vol.Length(min=3, max=255)),
@@ -2289,6 +2307,7 @@ def async_setup_messenger_websocket(hass: HomeAssistant) -> None:
         ws_mark_read,
         ws_qr,
         ws_new_chat,
+        ws_contacts,
         ws_subscribe,
         ws_typing,
         ws_schedule,

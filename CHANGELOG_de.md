@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.77.0-beta.7] - 2026-12-16
+
+### 🐛 Behoben
+- Enthält 2.75.9: „Neuer Chat“ zeigt bei Signal die Kontakte des gekoppelten Handys mit Suche, statt nur nach einer Nummer zu fragen.
+
+---
+
 ## [2.77.0-beta.6] - 2026-12-16
 
 ### ✨ Neu

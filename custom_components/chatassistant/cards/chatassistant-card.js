@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.77.0-beta.6
+ * Version: 2.77.0-beta.7
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -11,7 +11,7 @@ const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 const CA_XPLORA_BANNER_DURATION = 10_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.77.0-beta.6';
+const CA_VERSION = '2.77.0-beta.7';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -24948,6 +24948,12 @@ class ChatAssistantMessenger extends HTMLElement {
       module = modules.find((m) => m.key === pick);
       if (!module) return;
     }
+    const contact = await this._pickNewChatContact(module);
+    if (contact === false) return;
+    if (contact) {
+      await this._startNewChat(module, contact);
+      return;
+    }
     const isMatrix = module.key === 'matrix';
     const isDiscord = module.key === 'discord';
     const address = await caDialog(this.shadowRoot, {
@@ -24957,8 +24963,38 @@ class ChatAssistantMessenger extends HTMLElement {
       input: { type: isMatrix ? 'text' : (isDiscord ? 'text' : 'tel'), value: isMatrix ? '@' : (isDiscord ? '' : '+49') },
     });
     if (!address || address.trim().length < 4) return;
+    await this._startNewChat(module, address.trim());
+  }
+
+  // Known contacts of the messenger to pick from (v2.75.9). Returns the contact id,
+  // null for "enter a number" and false when the dialog was cancelled.
+  async _pickNewChatContact(module) {
+    let contacts = [];
     try {
-      const res = await this._hass.callWS({ type: 'chatassistant/messenger/new_chat', module: module.key, address: address.trim() });
+      const res = await this._hass.callWS({ type: 'chatassistant/messenger/contacts', module: module.key });
+      contacts = (res && Array.isArray(res.contacts) ? res.contacts : []).filter((c) => c && c.id);
+    } catch {
+      return null;
+    }
+    if (!contacts.length) return null;
+    const selected = await caDialog(this.shadowRoot, {
+      title: caT('Neuer {0}-Chat', module.name || module.key),
+      confirmText: caT('Chat starten'),
+      choices: {
+        items: [
+          ...contacts.map((c) => ({ label: String(c.name || c.id), detail: String(c.detail || '') })),
+          { label: caT('Telefonnummer eingeben'), detail: '' },
+        ],
+        search: caT('Kontakte suchen'), label: caT('Verfügbare Kontakte'), empty: caT('Keine passenden Kontakte'),
+      },
+    });
+    if (selected === null) return false;
+    return selected < contacts.length ? String(contacts[selected].id) : null;
+  }
+
+  async _startNewChat(module, address) {
+    try {
+      const res = await this._hass.callWS({ type: 'chatassistant/messenger/new_chat', module: module.key, address });
       const chat = res && res.chat;
       if (!chat) return;
       if (!this._findChat(chat.module, chat.id)) this._chats.unshift(chat);
@@ -27823,6 +27859,7 @@ function caEnTexts() {
     'Vorlesen beenden': 'Stop reading aloud',
     'Chats durchsuchen': 'Search chats',
     'Neuer Chat': 'New chat',
+    'Telefonnummer eingeben': 'Enter phone number',
     'Ungelesene vorlesen': 'Read unread aloud',
     'Nachrichtenarchiv &amp; WhatsApp-Import': 'Message archive &amp; WhatsApp import',
     'Nachrichtenarchiv': 'Message archive',

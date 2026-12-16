@@ -318,6 +318,7 @@ class SignalModule(MessengerModule):
         )
         self._chats: dict[str, dict[str, Any]] = {}
         self._names: dict[str, str] = {}
+        self._contacts: dict[str, str] = {}
         self._groups: dict[str, dict[str, Any]] = {}
         self._by_number: dict[str, str] = {}
         self._task: asyncio.Task[None] | None = None
@@ -476,6 +477,8 @@ class SignalModule(MessengerModule):
                 )
                 if chat_id and name:
                     self._names[chat_id] = str(name)
+                if chat_id and not contact.get("blocked"):
+                    self._contacts[chat_id] = str(contact.get("number") or "")
                 if contact.get("uuid") and contact.get("number"):
                     self._by_number[str(contact["number"])] = str(contact["uuid"])
             groups = await self._client.request("GET", f"/v1/groups/{num}")
@@ -1613,9 +1616,26 @@ class SignalModule(MessengerModule):
             raise MessengerError("File too large")
         return data, content_type
 
-    async def async_open_chat(self, address: str) -> dict[str, Any]:
-        """Start a chat with a phone number registered at Signal."""
+    async def async_list_contacts(self) -> list[dict[str, Any]]:
+        """Return the Signal contacts of the linked account (v2.75.9)."""
         account = self._require_connected()
+        own = user_chat_id(self._by_number.get(account), account)
+        contacts = [
+            {
+                "id": chat_id,
+                "name": self._names.get(chat_id) or number or self._fallback_name(chat_id),
+                "detail": number,
+            }
+            for chat_id, number in self._contacts.items()
+            if chat_id != own
+        ]
+        return sorted(contacts, key=lambda c: c["name"].casefold())
+
+    async def async_open_chat(self, address: str) -> dict[str, Any]:
+        """Start a chat with a phone number registered at Signal or a known contact."""
+        account = self._require_connected()
+        if address in self._contacts:
+            return self._chat_dict(address)
         number = address.replace(" ", "").replace("-", "").replace("/", "")
         if number.startswith("00"):
             number = "+" + number[2:]

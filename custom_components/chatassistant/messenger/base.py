@@ -920,6 +920,10 @@ class MessengerModule(ABC):
         """Return known participants of a chat/group for @mention selection."""
         return []
 
+    async def async_list_contacts(self) -> list[dict[str, Any]]:
+        """Return contacts a new chat can be started with (id, name, detail)."""
+        return []
+
     async def async_chat_info(self, chat_id: str) -> dict[str, Any]:
         """Return chat metadata and optional members (default: unsupported)."""
         raise ChatInfoUnsupportedError(f"{self.name} does not support chat_info")

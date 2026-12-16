@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.77.0-beta.7] - 2026-12-16
+
+### 🐛 Fixed
+- Includes 2.75.9: "New chat" for Signal lists the contacts of the linked phone, with search, instead of only asking for a number.
+
+---
+
 ## [2.77.0-beta.6] - 2026-12-16
 
 ### ✨ New
