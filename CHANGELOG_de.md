@@ -4,6 +4,14 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.78.0-beta.3] - 2026-12-16
+
+### ✨ Neu
+- Bildschirmfreigabe einstellbar (Optionen → „Bildschirmfreigabe“): getrennt für Hausanrufe und Gespräche mit Freunden erlauben, festlegen wer teilen darf (alle, nur Admins, ausgewählte Benutzer), Qualität „Scharf“ (bis 1080p, 15 fps) oder „Flüssig“ (bis 720p, 30 fps) und optional Ton mitschicken (Chrome am PC). Home Assistant prüft die Berechtigung vor jeder Freigabe.
+- Ohne Ton-Freigabe bleiben Anrufe technisch unverändert; die zusätzliche Tonleitung entsteht erst beim Teilen mit Ton.
+
+---
+
 ## [2.78.0-beta.2] - 2026-12-16
 
 ### ✨ Geändert

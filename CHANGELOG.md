@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.78.0-beta.3] - 2026-12-16
+
+### ✨ New
+- Configurable screen sharing (Options → "Screen sharing"): allow it separately for home calls and calls with friends, choose who may share (everyone, admins only, selected users), quality "Sharp" (up to 1080p, 15 fps) or "Smooth" (up to 720p, 30 fps), and optionally send audio (Chrome on desktop). Home Assistant checks permission before every share.
+- Without audio sharing calls stay technically unchanged; the extra audio line is only added when sharing with sound.
+
+---
+
 ## [2.78.0-beta.2] - 2026-12-16
 
 ### ✨ Changed
