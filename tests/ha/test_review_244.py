@@ -6,7 +6,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from custom_components.chatassistant.archive import MessageArchive
-from custom_components.chatassistant.messenger.base import STATUS_CONNECTED
+from custom_components.chatassistant.messenger.base import (
+    STATUS_CONNECTED,
+    MessengerError,
+)
 from custom_components.chatassistant.messenger.signal_cli import SignalModule
 from homeassistant.core import HomeAssistant
 
@@ -24,8 +27,9 @@ def signal(hass: HomeAssistant) -> SignalModule:
 
 
 @pytest.mark.parametrize("field", ["view_once", "ephemeral"])
-@pytest.mark.xfail(strict=True, reason="#246")
-async def test_signal_archive_flags(signal: SignalModule, field: str) -> None:
+async def test_signal_archive_flags(
+    hass: HomeAssistant, signal: SignalModule, field: str
+) -> None:
     """Preserve privacy flags on the way from Signal to the archive."""
     stamp = int(time.time() * 1000)
     data = {"viewOnce": True} if field == "view_once" else {"expiresInSeconds": 60}
@@ -38,25 +42,48 @@ async def test_signal_archive_flags(signal: SignalModule, field: str) -> None:
             CONTACT,
         )
     message = signal._hub.emit.call_args.args[0]["message"]
-    assert message.get(field)
+    chat_id = f"u:{CONTACT}"
+    (history,) = await signal.async_get_messages(chat_id, 10, None)
+    assert history[field] == message[field]
+    archive = MessageArchive(hass)
+    archive.configure(True)
+    if field == "view_once":
+        assert message[field] is True
+        assert await archive.async_record(message) == 0
+    else:
+        assert message[field]["seconds"] == 60
+        expiry = message[field]["expires_at"]
+        assert expiry >= stamp // 1000 + 60
+        assert await archive.async_record(message) == 1
+        assert await archive.async_get_messages("signal", chat_id)
+        with patch("custom_components.chatassistant.archive.time") as clock:
+            clock.time.return_value = expiry + 1
+            assert not await archive.async_get_messages("signal", chat_id)
 
 
-@pytest.mark.parametrize("field", ["contacts", "avatar"])
-@pytest.mark.xfail(strict=True, reason="#248")
-async def test_signal_refresh(signal: SignalModule, field: str) -> None:
+@pytest.mark.parametrize(
+    ("blocked", "has_avatar"), [(True, False), (True, True), (False, False)]
+)
+async def test_signal_refresh(
+    signal: SignalModule, blocked: bool, has_avatar: bool
+) -> None:
     """A second directory snapshot revokes obsolete contact and avatar entries."""
+    chat_id = f"u:{CONTACT}"
     contact = {"uuid": CONTACT, "name": "Test", "profile": {"has_avatar": True}}
-    changed = {"uuid": CONTACT, "blocked": True, "profile": {"has_avatar": False}}
+    changed = {**contact, "blocked": blocked, "profile": {"has_avatar": has_avatar}}
     request = AsyncMock(side_effect=[[contact], [], [changed], []])
     with patch.object(signal._client, "request", request):
         await signal._refresh_directory()
-        assert await signal.async_list_contacts()
-        assert signal._chat_dict(f"u:{CONTACT}")["avatar_id"]
+        contacts = await signal.async_list_contacts()
+        assert contacts
+        avatar = signal._chat_dict(chat_id)["avatar_id"]
+        assert avatar
         await signal._refresh_directory()
-    if field == "contacts":
-        assert await signal.async_list_contacts() == []
-    else:
-        assert not signal._chat_dict(f"u:{CONTACT}")["avatar_id"]
+        assert await signal.async_list_contacts() == ([] if blocked else contacts)
+        assert not signal._chat_dict(chat_id)["avatar_id"]
+        with pytest.raises(MessengerError, match="No avatar"):
+            await signal.async_get_media(chat_id, avatar)
+        assert request.await_count == 4
 
 
 @pytest.mark.parametrize("lookup", ["ids", "chats"])
