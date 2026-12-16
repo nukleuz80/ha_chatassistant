@@ -8,7 +8,13 @@
     "xplora_notify_image": "📷 Bild",
     "xplora_notify_video": "📹 Video",
     "xplora_notify_emoticon": "🙂 Sticker",
-    "xplora_notify_reply": "Antworten"
+    "xplora_notify_reply": "Antworten",
+    "announce_volume_summary": "Tagsüber Stufe {day} von 10, ab {start} Uhr stündlich eine Stufe leiser bis Stufe {minimum}.",
+    "announce_volume_now": "Jetzt gilt Stufe {level} von 10.",
+    "announce_volume_quiet": "Ruhezeit bis {end}. Keine reguläre Ansage.",
+    "announce_volume_empty": "Ohne ausgewählte Echo-Geräte erfolgt keine Ansage.",
+    "announce_volume_off": "Die Echo-Lautstärke bleibt unverändert.",
+    "announce_volume_midnight": "Ohne Ruhezeit gilt ab 00:00 Uhr wieder der Tageswert."
   },
   "config": {
     "step": {
@@ -509,7 +515,7 @@
       },
       "announce": {
         "title": "Ansagen & Namen",
-        "description": "Bei einem Anruf kann ChatAssistant auf ausgewählten Echo-Geräten ansagen, wer anruft (über die Integration Alexa Media Player).\n\nPlatzhalter im Text: **{anrufer}** (z. B. „Windows-PC (Alex)“), **{ziel}** (angerufenes Gerät oder „alle“), **{art}** („Anruf“ oder „Videoanruf“).",
+        "description": "Bei einem Anruf kann ChatAssistant auf ausgewählten Echo-Geräten ansagen, wer anruft (über die Integration Alexa Media Player).\n\nPlatzhalter im Text: **{anrufer}** (z. B. „Windows-PC (Alex)“), **{ziel}** (angerufenes Gerät oder „alle“), **{art}** („Anruf“ oder „Videoanruf“).\n\n{volume}",
         "data": {
           "show_user_name": "Benutzernamen neben dem Gerätenamen zeigen",
           "announce_echos": "Echo-Geräte für Ansagen",
@@ -517,7 +523,8 @@
           "announce_conference_text": "Text bei Hauskonferenz",
           "announce_quiet_from": "Ruhezeit von",
           "announce_quiet_to": "Ruhezeit bis",
-          "xplora_announce": "Xplora-Textnachrichten ansagen"
+          "xplora_announce": "Xplora-Textnachrichten ansagen",
+          "announce_volume_enabled": "Lautstärke nach Uhrzeit"
         },
         "data_description": {
           "show_user_name": "Zeigt z. B. „Windows-PC (Alex)“: in der Stationsliste, beim Anruf, im Chat und in Protokollen. Der Name kommt vom angemeldeten Home-Assistant-Benutzer.",
@@ -526,7 +533,8 @@
           "announce_conference_text": "Wird gesagt, wenn jemand als Erster die Hauskonferenz startet.",
           "announce_quiet_from": "In diesem Zeitraum wird nicht angesagt. Leer = keine Ruhezeit.",
           "announce_quiet_to": "Darf über Mitternacht gehen, z. B. 22:00 bis 07:00.",
-          "xplora_announce": "Liest neue Textnachrichten von Xplora-Uhren auf den ausgewählten Echos vor. Die Ruhezeit gilt auch dafür. 🌍 Uhrenname und Nachrichtentext können an Amazon gehen. Unter Datenschutz lassen sich diese Inhalte ausblenden."
+          "xplora_announce": "Liest neue Textnachrichten von Xplora-Uhren auf den ausgewählten Echos vor. Die Ruhezeit gilt auch dafür. 🌍 Uhrenname und Nachrichtentext können an Amazon gehen. Unter Datenschutz lassen sich diese Inhalte ausblenden.",
+          "announce_volume_enabled": "Über „Weiter“ den Zeitplan prüfen und ändern. Nur inaktive, nicht stummgeschaltete Einzelgeräte mit verfügbarem Lautstärkeregler und Pegel über null erhalten Ansagen. 🌍 Amazon erhält die Lautstärkebefehle. Der Gerätepegel ändert sich kurz und kann bei Verbindungsabbruch verändert bleiben."
         }
       },
       "discord": {
@@ -689,6 +697,24 @@
           "read_targets": "Echos laufen über Alexa Media Player, andere Lautsprecher über die gewählte Stimme.",
           "read_long_chars": "Längere Nachrichten werden in der Sammel-Ansage nur angelesen; einzeln vorgelesen immer komplett."
         }
+      },
+      "announce_review": {
+        "title": "Ansagen & Namen",
+        "description": "{volume}",
+        "menu_options": {
+          "announce_save": "Speichern",
+          "announce_schedule": "Zeitplan ändern",
+          "announce": "Ansagen & Namen"
+        }
+      },
+      "announce_schedule": {
+        "title": "Zeitplan ändern",
+        "description": "{volume}",
+        "data": {
+          "announce_volume_day": "Lautstärke am Tag",
+          "announce_volume_min": "Niedrigste Lautstärke",
+          "announce_volume_start": "Erstmals leiser um"
+        }
       }
     },
     "error": {
@@ -740,7 +766,11 @@
       "card_exists": "In dieser Ansicht ist die ChatAssistant-Karte schon.",
       "panel_full": "Diese Ansicht ist im Panel-Modus und zeigt schon eine Karte. Bitte eine andere Ansicht wählen.",
       "view_gone": "Diese Ansicht gibt es nicht mehr.",
-      "dashboard_gone": "Dieses Dashboard lässt sich nicht mehr ändern."
+      "dashboard_gone": "Dieses Dashboard lässt sich nicht mehr ändern.",
+      "announce_quiet_pair": "Bitte beide Ruhezeiten angeben oder beide leeren.",
+      "announce_volume_invalid": "Die Untergrenze darf höchstens dem Tageswert entsprechen.",
+      "announce_volume_integer": "Bitte eine ganze Zahl wählen.",
+      "announce_volume_time": "Wähle eine Uhrzeit außerhalb der Ruhezeit."
     },
     "abort": {
       "xplora_no_watches": "Home Assistant hat noch keine Xplora-Uhr mit Nachrichtensensor registriert.",

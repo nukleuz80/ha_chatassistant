@@ -51,7 +51,13 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
 
-from .announce import CONF_XPLORA_ANNOUNCE, async_announce, in_quiet_time, render_text
+from .announce import (
+    CONF_XPLORA_ANNOUNCE,
+    ScheduledAnnouncements,
+    async_announce,
+    in_quiet_time,
+    render_text,
+)
 from .const import (
     CARD_DASHBOARD_PATH,
     CONF_ANNOUNCE_ECHOS,
@@ -323,6 +329,7 @@ def async_track_xplora_messages(hass: HomeAssistant, entry: ConfigEntry) -> None
         if options.get(CONF_XPLORA_NOTIFY) and options.get(CONF_XPLORA_NOTIFY_TARGETS)
         else None
     )
+    scheduled = entry.runtime_data.session_manager.scheduled_announcements
     echos = list(options.get(CONF_ANNOUNCE_ECHOS) or [])
     if not options.get(CONF_XPLORA_ANNOUNCE):
         echos.clear()
@@ -391,6 +398,7 @@ def async_track_xplora_messages(hass: HomeAssistant, entry: ConfigEntry) -> None
                     sensor,
                     echos,
                     message["text"],
+                    scheduled=scheduled,
                     anonymized=bool(options.get(CONF_ANONYMIZE_NOTIFICATIONS)),
                 )
 
@@ -581,18 +589,28 @@ async def _async_announce_xplora(
     text: str,
     *,
     anonymized: bool,
+    scheduled: ScheduledAnnouncements | None = None,
 ) -> None:
-    if anonymized:
+    summary = None
+    if anonymized or scheduled:
         strings = await async_get_translations(
             hass, hass.config.language, "common", [DOMAIN]
         )
-        message = strings[f"component.{DOMAIN}.common.xplora_notify_generic"]
+        summary = strings[f"component.{DOMAIN}.common.xplora_notify_generic"]
+    if anonymized:
+        message = summary
     else:
         message = render_text(
             "{watch}: {message}",
             {"watch": async_xplora_thread_name(hass, sensor), "message": text},
         )
-    await async_announce(hass, echos, message, private_message=True)
+    if scheduled:
+        scheduled.submit(
+            echos, message, lambda: _message_sensor(hass, sensor) is not None,
+            summary=summary,
+        )
+    else:
+        await async_announce(hass, echos, message, private_message=True)
 
 
 def _image_digest(message_id: str) -> str:
