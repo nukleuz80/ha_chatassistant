@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.77.0-beta.6] - 2026-12-16
+
+### ✨ New
+- "Phone" tab: missed landline calls now show as a number on the handset icon, the tab is highlighted and pulses briefly on a new missed call – like the Xplora tab. Opening the tab clears the number; the read mark is shared across all of the user's devices. At most the last 7 days are counted.
+
+---
+
 ## [2.77.0-beta.5] - 2026-12-16
 
 ### 🐛 Fixed

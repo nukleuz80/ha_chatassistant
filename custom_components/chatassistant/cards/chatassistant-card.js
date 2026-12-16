@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.77.0-beta.5
+ * Version: 2.77.0-beta.6
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -11,7 +11,7 @@ const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 const CA_XPLORA_BANNER_DURATION = 10_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.77.0-beta.5';
+const CA_VERSION = '2.77.0-beta.6';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -15105,7 +15105,8 @@ class ChatAssistantCard extends HTMLElement {
           .ca-tab ha-icon { --mdc-icon-size: 18px; }
           .ca-tab:hover:not(:disabled) { color: var(--ca-text); filter: none; }
           .ca-tab.active { color: var(--ca-primary-text, var(--ca-primary)); border-bottom-color: var(--ca-primary-text, var(--ca-primary)); }
-          #tabXplora.ca-xplora-unread:not(.active) {
+          #tabXplora.ca-xplora-unread:not(.active),
+          #tabPhone.ca-phone-unread:not(.active) {
             color: var(--ca-primary-text);
             border-bottom-color: var(--ca-primary-text);
             background-color: color-mix(in srgb, var(--ca-primary) 12%, transparent);
@@ -17023,7 +17024,10 @@ class ChatAssistantCard extends HTMLElement {
       { id: 'transcripts', el: 'tabTranscripts', icon: 'mdi:text-box-multiple-outline', label: txCount ? caT('Protokolle ({0})', txCount) : caT('Protokolle'), count: txCount },
       { id: 'history', el: 'tabHistory', icon: 'mdi:history', label: caT('Anrufe') },
     ];
-    if (this._phoneEnabled()) tabs.splice(1, 0, { id: 'phone', el: 'tabPhone', icon: 'mdi:phone-classic', label: caT('Telefon') });
+    if (this._phoneEnabled()) {
+      const missed = this._phoneMissedCount();
+      tabs.splice(1, 0, { id: 'phone', el: 'tabPhone', icon: 'mdi:phone-classic', label: this._phoneTabLabel(missed), count: missed });
+    }
     if (isAdmin) tabs.push({ id: 'automations', el: 'tabAutomations', icon: 'mdi:robot-outline', label: caT('Automationen') });
     if (this._statsAvailable()) tabs.push({ id: 'stats', el: 'tabStats', icon: 'mdi:chart-bar', label: caT('Statistik') });
     if (this._messengerAvailable) {
@@ -17046,7 +17050,8 @@ class ChatAssistantCard extends HTMLElement {
         const selected = this._currentTab === t.id;
         const ringing = t.camera && this._cameraView?.camera.id === t.camera.id && this._cameraView.ringing;
         const unreadXplora = t.id === 'xplora' && t.count;
-        return `<button type="button" class="ca-tab ${selected ? 'active' : ''}${t.id === 'settings' ? ' ca-tab-icon' : ''}${ringing ? ' ca-camera-ringing' : ''}${unreadXplora ? ' ca-xplora-unread' : ''}"
+        const missedPhone = t.id === 'phone' && t.count;
+        return `<button type="button" class="ca-tab ${selected ? 'active' : ''}${t.id === 'settings' ? ' ca-tab-icon' : ''}${ringing ? ' ca-camera-ringing' : ''}${unreadXplora ? ' ca-xplora-unread' : ''}${missedPhone ? ' ca-phone-unread' : ''}"
           id="${caEscape(t.el)}" data-home-tab="${caEscape(t.id)}" ${t.camera ? 'data-camera-tab' : ''} role="tab" aria-selected="${selected}" aria-controls="caHomePanel" tabindex="${selected ? 0 : -1}"
           title="${caEscape(t.label)}" aria-label="${caEscape(ringing ? caT('{0} klingelt', t.label) : t.label)}"><ha-icon icon="${t.icon}"></ha-icon>${t.id === 'settings' ? '' : `<span class="tab-label">${caEscape(t.label)}</span><span class="tab-count" aria-hidden="true">${caEscape(String(t.count || ''))}</span>`}</button>`;
       }).join('')}
@@ -18479,6 +18484,8 @@ class ChatAssistantCard extends HTMLElement {
     if (this._currentTab === 'stats' && !this._statsAvailable()) this._currentTab = 'stations';
     // Opening a tab already drew the list; draw again only if the log changed (D9)
     const changed = this._callLogKey() !== before;
+    if (this._currentTab === 'phone') this._markPhoneMissedSeen();
+    else this._updatePhoneTab();
     if (changed && !this._call && ['history', 'stats', 'stations', 'phone'].includes(this._currentTab)) this._queueView();
   }
 
@@ -18700,14 +18707,17 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   /** The Transcripts tab counts only transcripts newer than the user's last
-   *  visit of that tab (v2.77.0-beta.2). The mark lives in the HA user profile
-   *  so every device of the user agrees; localStorage is the offline cache. */
-  _transcriptSeenStore() {
+   *  visit of that tab (v2.77.0-beta.2); the Phone tab does the same for
+   *  missed landline calls (v2.77.0-beta.6). The mark lives in the HA user
+   *  profile so every device of the user agrees; localStorage is the offline cache. */
+  _seenStore(name) {
     const owner = this._hass?.user?.id;
     if (!owner) return null;
-    if (this._txSeen?.owner === owner) return this._txSeen;
-    const KEY = 'chatassistant_transcripts_seen';
-    const localKey = `ca_transcripts_seen_${owner}`;
+    this._seenStores = this._seenStores || {};
+    const cached = this._seenStores[name];
+    if (cached?.owner === owner) return cached;
+    const KEY = `chatassistant_${name}_seen`;
+    const localKey = `ca_${name}_seen_${owner}`;
     const local = Number(safeGetStorage(localKey, '0')) || 0;
     const connection = this._hass.connection;
     const state = {
@@ -18717,10 +18727,10 @@ class ChatAssistantCard extends HTMLElement {
         safeSetStorage(localKey, String(value));
         if (this._hass?.user?.id !== owner || this._hass?.connection !== connection) return;
         this._hass.callWS({ type: 'frontend/set_user_data', key: KEY, value })
-          .catch((err) => console.warn('[ChatAssistant] Protokoll-Lesestand nicht im Profil gespeichert', err));
+          .catch((err) => console.warn('[ChatAssistant] Lesestand nicht im Profil gespeichert', name, err));
       },
     };
-    this._txSeen = state;
+    this._seenStores[name] = state;
     this._hass.callWS({ type: 'frontend/get_user_data', key: KEY }).then((result) => {
       const remote = Number(result?.value) || 0;
       state.loaded = true;
@@ -18731,9 +18741,66 @@ class ChatAssistantCard extends HTMLElement {
         state.save(state.value);
       }
       if (this._currentTab === 'transcripts') this._markTranscriptsSeen();
-      else if (!this._call) this._queueView();
+      if (this._currentTab === 'phone') this._markPhoneMissedSeen();
+      if (!this._call) this._queueView();
     }).catch(() => { state.loaded = true; });
     return state;
+  }
+
+  _transcriptSeenStore() {
+    return this._seenStore('transcripts');
+  }
+
+  /** Missed incoming landline calls since the user last opened the Phone tab */
+  _phoneMissedRecords() {
+    return ((this._callLog && this._callLog.records) || [])
+      .filter((r) => r.kind === 'phone' && r.status === 'missed' && r.direction !== 'out');
+  }
+
+  _phoneMissedCount() {
+    if (!this._phoneEnabled()) return 0;
+    // Without a read mark yet, calls older than a week are not news
+    const weekAgo = Date.now() / 1000 - 7 * 86400;
+    const seen = Math.max(this._seenStore('phone_missed')?.value || 0, weekAgo);
+    return this._phoneMissedRecords().filter((r) => (Number(r.started) || 0) > seen).length;
+  }
+
+  _markPhoneMissedSeen() {
+    const store = this._seenStore('phone_missed');
+    if (!store) return;
+    const newest = this._phoneMissedRecords().reduce((max, r) => Math.max(max, Number(r.started) || 0), 0);
+    if (newest > store.value) store.save(newest);
+    this._updatePhoneTab();
+  }
+
+  _phoneTabLabel(count) {
+    return count ? caT('Telefon ({0})', count) : caT('Telefon');
+  }
+
+  /** Updates the Phone tab in place; a new missed call pulses it once like Xplora */
+  _updatePhoneTab() {
+    const count = this._phoneMissedCount();
+    const prev = this._phoneMissedPrev;
+    this._phoneMissedPrev = count;
+    const tab = this.shadowRoot?.getElementById('tabPhone');
+    if (!tab) return;
+    const label = this._phoneTabLabel(count);
+    const labelEl = tab.querySelector('.tab-label');
+    if (labelEl) labelEl.textContent = label;
+    const countEl = tab.querySelector('.tab-count');
+    if (countEl) countEl.textContent = count || '';
+    tab.classList.toggle('ca-phone-unread', count > 0);
+    tab.title = label;
+    tab.setAttribute('aria-label', label);
+    if (!count) {
+      this._phoneTabPulse?.cancel();
+    } else if (prev !== undefined && count > prev && this._currentTab !== 'phone' &&
+        !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches && tab.animate) {
+      this._phoneTabPulse?.cancel();
+      this._phoneTabPulse = tab.animate([
+        { backgroundColor: 'color-mix(in srgb, var(--ca-primary) 36%, transparent)', offset: 0.5 },
+      ], { duration: 650, easing: 'ease-in-out', iterations: 3 });
+    }
   }
 
   _unseenTranscriptCount() {
@@ -18827,6 +18894,7 @@ class ChatAssistantCard extends HTMLElement {
     this._currentTab = tab;
     if (tab === 'transcripts') this._loadTranscripts();
     if (tab === 'history' || tab === 'stats' || tab === 'phone') this._loadCallLog();
+    if (tab === 'phone') this._markPhoneMissedSeen();
     if (tab === 'automations') this._loadAutomations();
     this._updateView();
     // Opening a messenger tab always shows the newest message (v2.56.1)
@@ -27226,6 +27294,7 @@ function caEnTexts() {
     'Kontakt konnte nicht übernommen werden.': 'The contact could not be taken over.',
     'Start': 'Start',
     'Protokolle ({0})': 'Transcripts ({0})',
+    'Telefon ({0})': 'Phone ({0})',
     'Protokolle': 'Transcripts',
     'Anrufe': 'Calls',
     'Telefon': 'Phone',

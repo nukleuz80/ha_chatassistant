@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.77.0-beta.6] - 2026-12-16
+
+### ✨ Neu
+- Reiter „Telefon“: Verpasste Festnetz-Anrufe stehen jetzt als Zahl am Hörersymbol, der Reiter ist hervorgehoben und pulsiert kurz bei einem neuen verpassten Anruf – wie beim Xplora-Reiter. Öffnen des Reiters setzt die Zahl zurück; der Stand gilt auf allen Geräten des Benutzers. Gezählt werden höchstens die letzten 7 Tage.
+
+---
+
 ## [2.77.0-beta.5] - 2026-12-16
 
 ### 🐛 Behoben
