@@ -52,6 +52,12 @@ Lokale Anrufe brauchen keine Änderung am Router. Raum-Codes nutzen einen öffen
 * **Firefox:** Unterstützt die Browser Web Speech API (`browser`) nicht. Richte in Home Assistant eine STT-Integration ein (z. B. Whisper oder Home Assistant Cloud) und stelle den Modus auf `auto` oder `ha`.
 * **Zustimmung:** Seit v2.11.48 wird im Gespräch erst transkribiert, wenn die jeweilige Seite dem **Mitschreiben (`CC`)** zugestimmt hat.
 
+## Kann WhatsApp oder Signal meine Nummer sperren oder abmelden?
+
+* **Signal:** Mit **Mit Handy koppeln** passiert deinem Konto nichts; das Handy bleibt Hauptgerät. **Neue Nummer registrieren** mit einer Nummer, die schon auf deinem Handy läuft, meldet das Handy ab. Dafür nur eine Zweitnummer nehmen.
+* **WhatsApp:** Die Kopplung ist ein verknüpftes Gerät wie WhatsApp Web. WAHA ist aber inoffiziell, daher kann WhatsApp das Konto sperren (selten, oft zeitweise, Einspruch möglich). Die Rufnummer bleibt nutzbar. Am sichersten testest du mit einer Zweitnummer. Details: [Messenger-Module](Messenger-Module#whatsapp-einrichten).
+* Trennen geht jederzeit am Handy unter *Verknüpfte Geräte* bzw. *Gekoppelte Geräte*.
+
 ## Discord: Nachrichten kommen leer an
 
 * Im Discord Developer Portal muss unter **Bot → Privileged Gateway Intents** der **Message Content Intent** aktiviert sein.

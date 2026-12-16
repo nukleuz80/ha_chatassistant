@@ -11,8 +11,11 @@ Grundlage ist [signal-cli-rest-api](https://github.com/bbernhard/signal-cli-rest
    - **Neue Nummer registrieren:** Nummer eintragen, Captcha auf
      signalcaptchas.org lösen, Link einfügen, Code aus SMS/Anruf eingeben.
      Die Nummer ist danach ein eigenes Signal-Konto von Home Assistant.
+     **Nicht mit deiner eigenen Handynummer:** Signal erlaubt nur ein
+     Hauptgerät pro Nummer, dein Handy würde abgemeldet.
    - **Mit Handy koppeln:** Im Chats-Reiter erscheint ein QR-Code; am Handy
-     Signal → Einstellungen → Gekoppelte Geräte → ➕.
+     Signal → Einstellungen → Gekoppelte Geräte → ➕. Richtig für deine
+     eigene Nummer: Das Handy bleibt Hauptgerät, trennen jederzeit dort.
 
 ## Hinweise
 - Der Port 8080 ist standardmäßig **nicht** freigegeben. Die API hat keinen
