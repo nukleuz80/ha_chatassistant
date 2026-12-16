@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.75.7] - 2026-12-16
+
+### 🔔 Doorbell: "Open door" works again in the doorbell pop-up
+- The "Open the door?" prompt sat invisibly behind the doorbell pop-up. Tapping "Open door" seemed to do nothing, and the prompt only showed up after "Close". It now appears right on top.
+- If you confirm the prompt, the door opens even when the pop-up has been closed in the meantime. Before, the confirmation was silently dropped.
+- Messages like "Door buzzer triggered" are now visible above the pop-up too.
+
+---
+
 ## [2.75.6] - 2026-12-16
 
 ### ⌚ Xplora: Call the watch with the phone app

@@ -4,6 +4,15 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.75.7] - 2026-12-16
+
+### 🔔 Türklingel: „Tür öffnen“ funktioniert wieder im Klingel-Pop-up
+- Die Abfrage „Tür öffnen?“ lag unsichtbar hinter dem Klingel-Pop-up. Ein Tipp auf „Tür öffnen“ schien nichts zu tun, die Abfrage tauchte erst nach „Schließen“ auf. Jetzt erscheint sie sofort darüber.
+- Bestätigst du die Abfrage, öffnet die Tür auch dann, wenn das Pop-up inzwischen geschlossen ist. Vorher wurde sie dann stillschweigend verworfen.
+- Hinweise wie „Türsummer ausgelöst“ sind über dem Pop-up jetzt ebenfalls sichtbar.
+
+---
+
 ## [2.75.6] - 2026-12-16
 
 ### ⌚ Xplora: Uhr über die Telefon-App anrufen

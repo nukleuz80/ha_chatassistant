@@ -217,3 +217,36 @@ test("diagnosis captures NotAllowedError on video.play(), logs on give-up, and f
   engine._observeDoorbellVideo(children[0]);
   assert.equal(media.dataset.phase, "live");
 });
+
+test("door confirm dialog and toasts sit above the doorbell pop-up (v2.75.7)", () => {
+  const z = (re) => Number(source.match(re)[1]);
+  const doorbell = z(/\.dock-doorbell-layer \{[^}]*?z-index: (\d+);/);
+  assert.ok(z(/\.ca-dialog-backdrop \{[^}]*?z-index: (\d+);/) > doorbell);
+  assert.ok(z(/\.ca-toasts \{[^}]*?z-index: (\d+);/) > doorbell);
+});
+
+test("confirmed unlock still runs after the pop-up was closed (v2.75.7)", async () => {
+  const fnStart = source.indexOf("  async _unlockDoorbell() {");
+  const fnEnd = source.indexOf("\n  }\n", fnStart) + 4;
+  const calls = [];
+  const context = {
+    caT: (text) => text,
+    caToast: () => {},
+    performance: {},
+    setTimeout: () => 0,
+    caConfirmDoorUnlock: async () => {
+      dock._doorbell = null; // user closed the pop-up while the dialog was open
+      return true;
+    },
+  };
+  vm.createContext(context);
+  vm.runInContext(`class Dock {\n${source.slice(fnStart, fnEnd)}\n}\nthis.Dock = Dock;`, context);
+  const dock = new context.Dock();
+  context.dock = dock;
+  dock._doorbell = { event_id: "e1", unlock_script: "script.tuer" };
+  dock.shadowRoot = { getElementById: () => null };
+  dock.closeDoorbell = () => {};
+  dock._rt = { state: { _hass: { callService: async (...args) => calls.push(args) } } };
+  await dock._unlockDoorbell();
+  assert.equal(JSON.stringify(calls), JSON.stringify([["script", "turn_on", { entity_id: "script.tuer" }]]));
+});
