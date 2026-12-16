@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.77.0-beta.5] - 2026-12-16
+
+### 🐛 Fixed
+- Includes the fix from 2.75.8: in "Microphone & sound settings", the level bar now moves on iPhone too.
+
+---
+
 ## [2.77.0-beta.4] - 2026-12-16
 
 ### 🐛 Fixed
@@ -133,6 +140,13 @@ All notable changes to this project are documented in this file.
 ### 🧩 Groundwork for polls and groups
 - Backend for polls (create, vote, archive) and for group management with permissions in chat info. The card UI follows.
 - Internal: WebSocket commands are split by area. Nothing changes for users.
+## [2.75.8] - 2026-12-16
+
+### 🎙️ Microphone & sound: level meter moves on iPhone too
+- In "Microphone & sound settings" on iPhone, the camera picture ran but the level bar stayed empty while speaking. Safari had paused the audio measurement because it only started after microphone permission. It now starts right when you tap "Preview".
+
+---
+
 ## [2.75.7] - 2026-12-16
 
 ### 🔔 Doorbell: "Open door" works again in the doorbell pop-up

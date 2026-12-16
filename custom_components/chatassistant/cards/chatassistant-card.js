@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.77.0-beta.4
+ * Version: 2.77.0-beta.5
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -11,7 +11,7 @@ const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 const CA_XPLORA_BANNER_DURATION = 10_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.77.0-beta.4';
+const CA_VERSION = '2.77.0-beta.5';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -11598,19 +11598,33 @@ class ChatAssistantCard extends HTMLElement {
     const mic = root.getElementById('selMic');
     const cam = root.getElementById('selCam');
     const status = root.getElementById('devPreviewStatus');
+    // iOS startet einen AudioContext nur im Tipp selbst; nach dem await bliebe er
+    // „suspended“ und der Pegel stünde still (v2.75.8).
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const ctx = Ctx ? new Ctx() : null;
+    ctx?.resume?.().catch(() => {});
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: mic && mic.value ? { deviceId: { exact: mic.value } } : true,
         video: cam && cam.value ? { deviceId: { exact: cam.value } } : { facingMode: 'user' },
       }).catch(() => navigator.mediaDevices.getUserMedia({ audio: mic && mic.value ? { deviceId: { exact: mic.value } } : true }));
       // Saved, closed or restarted meanwhile: drop this stream
-      if (gen !== this._devPreviewGen || !this._isAudioModalOpen) { stream.getTracks().forEach((t) => t.stop()); return; }
+      if (gen !== this._devPreviewGen || !this._isAudioModalOpen) {
+        stream.getTracks().forEach((t) => t.stop());
+        ctx?.close().catch(() => {});
+        return;
+      }
+      if (!ctx) throw new Error('AudioContext');
       const video = root.getElementById('devPreviewVideo');
       if (video) { video.srcObject = stream; video.hidden = !stream.getVideoTracks().length; video.play().catch(() => {}); }
-      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state !== 'running') await ctx.resume().catch(() => {});
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 512;
       ctx.createMediaStreamSource(stream).connect(analyser);
+      // Safari zieht den Graphen nur bis zum Ausgang durch: stumm anschließen.
+      const mute = ctx.createGain();
+      mute.gain.value = 0;
+      analyser.connect(mute).connect(ctx.destination);
       const buf = new Uint8Array(analyser.fftSize);
       const timer = setInterval(() => {
         analyser.getByteTimeDomainData(buf);
@@ -11625,6 +11639,7 @@ class ChatAssistantCard extends HTMLElement {
       if (btn) btn.innerHTML = `<ha-icon icon="mdi:stop"></ha-icon> ${caT('Vorschau beenden')}`;
       this._fillDeviceSelects(); // names show up after the first permission
     } catch (err) {
+      ctx?.close().catch(() => {});
       if (status) status.textContent = window.isSecureContext === false
         ? caT('Ohne HTTPS gibt der Browser Mikrofon und Kamera nicht frei.')
         : caT('Gerät lässt sich nicht öffnen: {0}', (err && err.message) || err);

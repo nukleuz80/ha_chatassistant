@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.77.0-beta.5] - 2026-12-16
+
+### 🐛 Behoben
+- Enthält den Fix aus 2.75.8: In „Mikrofon & Ton einstellen“ bewegt sich der Pegelbalken jetzt auch am iPhone.
+
+---
+
 ## [2.77.0-beta.4] - 2026-12-16
 
 ### 🐛 Behoben
@@ -133,6 +140,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 ### 🧩 Grundlagen für Umfragen und Gruppen
 - Backend für Umfragen (anlegen, abstimmen, Archiv) und für Gruppenverwaltung mit Rechten in der Chat-Info. Die Bedienung in der Karte folgt.
 - Intern: die WebSocket-Befehle sind nach Bereichen aufgeteilt. Für Nutzer ändert sich nichts.
+## [2.75.8] - 2026-12-16
+
+### 🎙️ Mikrofon & Ton: Pegel bewegt sich auch am iPhone
+- In „Mikrofon & Ton einstellen“ lief am iPhone das Kamerabild, der Pegelbalken blieb beim Sprechen aber leer. Safari hatte die Audiomessung angehalten, weil sie erst nach der Mikrofon-Freigabe startete. Sie startet jetzt direkt beim Tipp auf „Vorschau“.
+
+---
+
 ## [2.75.7] - 2026-12-16
 
 ### 🔔 Türklingel: „Tür öffnen“ funktioniert wieder im Klingel-Pop-up
