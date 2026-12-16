@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.75.8] - 2026-12-16
+
+### 🎙️ Mikrofon & Ton: Pegel bewegt sich auch am iPhone
+- In „Mikrofon & Ton einstellen“ lief am iPhone das Kamerabild, der Pegelbalken blieb beim Sprechen aber leer. Safari hatte die Audiomessung angehalten, weil sie erst nach der Mikrofon-Freigabe startete. Sie startet jetzt direkt beim Tipp auf „Vorschau“.
+
+---
+
 ## [2.75.7] - 2026-12-16
 
 ### 🔔 Türklingel: „Tür öffnen“ funktioniert wieder im Klingel-Pop-up

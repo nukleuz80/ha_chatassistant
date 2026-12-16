@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.75.8] - 2026-12-16
+
+### 🎙️ Microphone & sound: level meter moves on iPhone too
+- In "Microphone & sound settings" on iPhone, the camera picture ran but the level bar stayed empty while speaking. Safari had paused the audio measurement because it only started after microphone permission. It now starts right when you tap "Preview".
+
+---
+
 ## [2.75.7] - 2026-12-16
 
 ### 🔔 Doorbell: "Open door" works again in the doorbell pop-up
