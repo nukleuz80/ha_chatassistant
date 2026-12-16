@@ -4,6 +4,17 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [3.0.0-beta.1] - 2026-12-16
+
+### ✨ Neu
+- Echo-Ansagen nach Uhrzeit leiser (Optionen → „Ansagen & Namen“ → „Lautstärke nach Uhrzeit“): tagsüber eine feste Lautstärke (Standard 6), ab einer Startzeit (Standard 18 Uhr) jede Stunde eine Stufe leiser bis zum Minimum (Standard 3). Danach stellt ChatAssistant die vorherige Lautstärke wieder her. Standardmäßig aus.
+- Geräte können als Station erscheinen, sobald irgendeine Home-Assistant-Seite offen ist (Optionen → „Erreichbarkeit auf allen HA-Seiten“, einstellbar). Solche Stationen werden nur angezeigt: Sie sind dadurch nicht automatisch erreichbar und greifen nicht aufs Mikrofon zu. Mehrere Tabs ergeben keine doppelten Stationen.
+
+### 🧪 Tests
+- Neue Prüfungen für Fehler im Messenger-Archiv und bei Signal (aus dem Review), die in den nächsten Betas behoben werden.
+
+---
+
 ## [2.78.0-beta.3] - 2026-12-16
 
 ### ✨ Neu

@@ -378,14 +378,14 @@ Fixed in v2.0.2: options dialog, `dnd` field on registration, sender check for t
 | **P3 – Improvement** | Xplora: charging state in header and statistics; cloud never reports charging on X6S, integration derives it from the battery trend (fork v1.6.1-beta.4) | `xplora-chat.js`, `websocket_xplora.py` | ✅ Done `v2.76.0-beta.6` |
 | **P2 – Release** | Community launch as `v3.0.0` (release train 11 Jan): `beta` → `main`, note in README DE+EN (at the bottom) that the high version numbers grew out of private use and are not meant to impress | `README.md`, `README_de.md`, `manifest.json` | 🔲 Open |
 | **P2 – Improvement** | "Phone" tab: number of missed landline calls on the handset icon and highlight like the Xplora tab; read mark in the HA profile, opening clears it (12/16, Jan) | Card | ✅ Done `v2.77.0-beta.6` |
-| **P3 – Idea** | Concept: volume of Echo announcements in the settings, time-based (e.g. 6/10 during the day, quieter every hour from 6 pm until quiet hours, never inaudible) – concept by Codex (12/16, Jan) | Announcements | 🔲 Open |
+| **P3 – Idea** | Concept: volume of Echo announcements in the settings, time-based (e.g. 6/10 during the day, quieter every hour from 6 pm until quiet hours, never inaudible) – concept by Codex (12/16, Jan) | Announcements | ✅ Done `v3.0.0-beta.1` |
 | **P2 – Bug** | Microphone & sound: level bar shows nothing on iPhone, picture runs (12/16, Jan) | Card | ✅ Done `v2.75.8` |
 | **P2 – Bug** | Signal linked but no chats/contacts; new chat only by number (12/16, Jan) | Integration + card | ✅ Done `v2.75.9` |
 | **P2 – Bug** | Signal contact picker also lists contacts without Signal (12/16, Jan) | Integration | ✅ Done `v2.75.10` |
 | **P2 – Bug** | Contact picker hid Signal contacts without a known ID (12/16, Jan) | Integration | ✅ Done `v2.75.11` |
 | **P2 – Bug** | Signal contacts without profile picture (12/16, Jan) | Integration + card | ✅ Done `v2.75.12` |
 | **P3 – UI** | Tab "Start" renamed to "Chat" (12/16, Jan) | Card | ✅ Done `v2.78.0-beta.2` |
-| **P2 – Feature** | Register the device as a station as soon as any HA page opens (configurable) – Codex #238, from 12/19 (12/16, Jan) | Integration + card | 🔲 Open |
+| **P2 – Feature** | Register the device as a station as soon as any HA page opens (configurable) – Codex #238, from 12/19 (12/16, Jan) | Integration + card | ✅ Done `v3.0.0-beta.1` |
 | **P2 – Feature** | Configurable screen sharing (on/off, who may, quality, audio) – Codex #239, from 12/19 after #238 (12/16, Jan) | Integration + card | ✅ Done `v2.78.0-beta.3` |
 | **P1 – Bug** | Doorbell pop-up: "Open door" did nothing, the prompt sat behind the pop-up and dropped the confirmation after "Close" (12/16, Jan) | Card | ✅ Done `v2.75.7` |
 | **P2 – Bug** | Xplora "Call" → "Phone app on this device" did nothing in the Companion app (12/16, Jan) | Card | ✅ Done `v2.75.6` |

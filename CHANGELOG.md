@@ -4,6 +4,17 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [3.0.0-beta.1] - 2026-12-16
+
+### ✨ New
+- Quieter Echo announcements by time of day (Options → "Announcements & names" → "Schedule announcement volume"): a fixed day volume (default 6), then from a start time (default 6 pm) one step quieter per hour down to a minimum (default 3). ChatAssistant restores the previous volume afterwards. Off by default.
+- Devices can appear as a station as soon as any Home Assistant page is open (Options → "Reachability on all HA pages", configurable). These stations are only shown: this does not make them reachable automatically and they do not access the microphone. Several tabs do not create duplicate stations.
+
+### 🧪 Tests
+- New checks for bugs in the messenger archive and in Signal (from the review), to be fixed in the next betas.
+
+---
+
 ## [2.78.0-beta.3] - 2026-12-16
 
 ### ✨ New
