@@ -45,7 +45,7 @@ Gateway-Nachweise zu denselben Zeilen folgen in R2 und R3.
 ## R2 · WAHA nach Engine
 
 Die Repository-App setzt `WHATSAPP_DEFAULT_ENGINE=GOWS` und verwendet die
-GOWS-Tags `gows` und `gows-arm` ohne Versionspin. WEBJS nutzt Chromium, NOWEB
+GOWS-Tags `gows-2026.11.1` und `gows-arm-2026.11.1` (fest gepinnt). WEBJS nutzt Chromium, NOWEB
 und GOWS verbinden sich per WebSocket zum Dienst. Die Operationsbelege stammen
 aus der Engine-Tabelle, den Fachseiten und dem Changelog und, bei Abweichungen, dem Quellcode des [Releases 2026.11.1][waha-release].
 [App-Startskript][ca-waha-run], [App-Images][ca-waha-build],
