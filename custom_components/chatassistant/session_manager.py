@@ -39,6 +39,7 @@ from .const import (
     CONF_ANNOUNCE_TEXT,
     CONF_ANONYMIZE_NOTIFICATIONS,
     CONF_ASYMMETRIC_REVERSE,
+    CONF_AUTO_REGISTER,
     CONF_AUTO_SNAPSHOT_ON_CALL,
     CONF_AWAY_BEHAVIOR,
     CONF_CALL_LOG_DAYS,
@@ -393,6 +394,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self.show_user_name = bool(options.get(CONF_SHOW_USER_NAME, True))
         for known in self._stations.values():
             known.show_user = self.show_user_name
+        self.stations.set_auto_register(options.get(CONF_AUTO_REGISTER, False))
         plan = VolumePlan.from_options(options)
         self.scheduled_announcements = (
             ScheduledAnnouncements(self.hass, plan) if plan else None

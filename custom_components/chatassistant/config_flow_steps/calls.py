@@ -27,6 +27,7 @@ from homeassistant.helpers.selector import (
 
 from ..const import (
     CAMERA_STREAM_NAME_PATTERN,
+    CONF_AUTO_REGISTER,
     CONF_CAMERAS,
     CONF_DOORBELL_CAMERA_ENTITY,
     CONF_DOORBELL_PROFILES,
@@ -65,6 +66,10 @@ class CallsOptionsMixin:
             step_id="reachability",
             data_schema=vol.Schema(
                 {
+                    vol.Required(
+                        CONF_AUTO_REGISTER,
+                        default=self.config_entry.options.get(CONF_AUTO_REGISTER, False),
+                    ): bool,
                     vol.Required(
                         CONF_GLOBAL_REACHABILITY,
                         default=self.config_entry.options.get(

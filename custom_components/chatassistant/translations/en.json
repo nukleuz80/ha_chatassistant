@@ -190,7 +190,9 @@
       },
       "reachability": {
         "title": "Reachability on all HA pages",
+        "description": "Automatically registered devices are visible. Calls on pages without the card also require reachability to be enabled on the device.",
         "data": {
+          "auto_register": "Automatically register devices as stations when Home Assistant opens",
           "global_reachability": "Allow ChatAssistant on pages without the card"
         }
       },

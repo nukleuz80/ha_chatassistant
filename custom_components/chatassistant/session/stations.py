@@ -51,6 +51,43 @@ class StationRegistry:
     def __init__(self, mgr: SessionManager) -> None:
         """Bind coordinator to the owning SessionManager."""
         self._mgr = mgr
+        self.auto_register = False
+        # Directory only. Never expose passive tabs to signaling or ring-all.
+        self._passive: dict[websocket_api.ActiveConnection, StationInfo] = {}
+
+    def set_auto_register(self, enabled: bool) -> None:
+        """Remove passive entries immediately when the option is turned off."""
+        self.auto_register = enabled
+        if not enabled and self._passive:
+            self._passive.clear()
+            self._mgr.broadcast_station_list()
+
+    def register_passive(
+        self,
+        station_id: str,
+        name: str,
+        connection: websocket_api.ActiveConnection,
+        message_id: int,
+    ) -> None:
+        """Keep one directory entry per browser connection until disconnect."""
+        station = StationInfo(
+            station_id=station_id,
+            name=name,
+            user_name=connection.user.name,
+            last_seen=time.time(),
+            status="offline",
+            online=False,
+        )
+        self._passive[connection] = station
+
+        @callback
+        def on_disconnect() -> None:
+            if self._passive.get(connection) is station:
+                del self._passive[connection]
+                self._mgr.broadcast_station_list()
+
+        connection.subscriptions[message_id] = on_disconnect
+        self._mgr.broadcast_station_list()
 
     def set_station_dnd(self, station_id: str, dnd: bool) -> bool:
         """Update Do-Not-Disturb status for a station."""
@@ -353,6 +390,13 @@ class StationRegistry:
                     or self._mgr.presence.hub_until_ts()
                 )
             out.append(item)
+        # A card always takes precedence, including during reconnect grace.
+        seen = set(self._mgr._stations)
+        for station in self._passive.values():
+            if station.station_id not in seen:
+                station.show_user = self._mgr.show_user_name
+                out.append(station.to_dict())
+                seen.add(station.station_id)
         return out
 
     def _local_ids(self, exclude: str | None = None) -> set[str]:

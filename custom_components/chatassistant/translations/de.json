@@ -190,7 +190,9 @@
       },
       "reachability": {
         "title": "Erreichbarkeit auf allen HA-Seiten",
+        "description": "Automatisch angemeldete Geräte sind sichtbar. Für Anrufe auf Seiten ohne Karte muss die Erreichbarkeit auch auf dem Gerät eingeschaltet sein.",
         "data": {
+          "auto_register": "Geräte automatisch als Station anmelden, sobald Home Assistant geöffnet wird",
           "global_reachability": "ChatAssistant auf Seiten ohne Karte erlauben"
         }
       },

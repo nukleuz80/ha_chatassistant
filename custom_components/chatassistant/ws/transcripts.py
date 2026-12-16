@@ -264,7 +264,11 @@ async def ws_privacy_overview(
     manager = _get_manager(hass)
     if msg["reachability_only"]:
         connection.send_result(
-            msg["id"], {"global_reachability": manager.global_reachability}
+            msg["id"],
+            {
+                "global_reachability": manager.global_reachability,
+                "auto_register": manager.stations.auto_register,
+            },
         )
         return
     connection.send_result(msg["id"], manager.privacy_overview())
