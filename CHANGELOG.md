@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.77.0-beta.8] - 2026-12-16
+
+### 🐛 Fixed
+- Includes 2.75.10: "New chat" for Signal lists only contacts with a Signal account.
+
+---
+
 ## [2.77.0-beta.7] - 2026-12-16
 
 ### 🐛 Fixed

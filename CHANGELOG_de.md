@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.77.0-beta.8] - 2026-12-16
+
+### 🐛 Behoben
+- Enthält 2.75.10: „Neuer Chat“ bei Signal zeigt nur noch Kontakte mit Signal-Konto.
+
+---
+
 ## [2.77.0-beta.7] - 2026-12-16
 
 ### 🐛 Behoben

@@ -477,8 +477,10 @@ class SignalModule(MessengerModule):
                 )
                 if chat_id and name:
                     self._names[chat_id] = str(name)
-                if chat_id and not contact.get("blocked"):
-                    self._contacts[chat_id] = str(contact.get("number") or "")
+                if contact.get("uuid") and not contact.get("blocked"):
+                    # Only contacts with a Signal account (ACI); the address
+                    # book of the phone also lists people without Signal.
+                    self._contacts[f"u:{contact['uuid']}"] = str(contact.get("number") or "")
                 if contact.get("uuid") and contact.get("number"):
                     self._by_number[str(contact["number"])] = str(contact["uuid"])
             groups = await self._client.request("GET", f"/v1/groups/{num}")
