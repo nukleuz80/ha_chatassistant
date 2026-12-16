@@ -1562,6 +1562,7 @@ class SignalingClient {
         remote_name: reg.remote_name,
         remote_provider: reg.remote_provider,
         ice_servers: reg.ice_servers,
+        screen_share: reg.screen_share,
         phone_enabled: reg.phone_enabled,
       auto_snapshot_on_call: reg.auto_snapshot_on_call,
       ice_privacy_mode: reg.ice_privacy_mode,
@@ -2964,8 +2965,17 @@ function caIsMobileDevice() {
     || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
 }
 
+function caScreenAudioSupported() {
+  return !caIsMobileDevice() && /(?:Chrome|Chromium)\//.test(navigator.userAgent || '');
+}
+
+function caExternalPeer(id) {
+  return /^(remote_|friend_|guest_)/.test(id) || String(id).includes('~');
+}
+
 function caScreenShareButton(id, className) {
-  return `<button type="button" class="${className}" id="${id}" hidden><ha-icon icon="mdi:monitor-share"></ha-icon></button>`;
+  return `<button type="button" class="${className}" id="${id}" hidden><ha-icon icon="mdi:monitor-share"></ha-icon></button>
+    <button type="button" class="${className}" id="${id}Audio" hidden><ha-icon></ha-icon></button>`;
 }
 
 function caSyncScreenShareButton(button, rtc) {
@@ -2975,13 +2985,55 @@ function caSyncScreenShareButton(button, rtc) {
   button.hidden = !(active || pending || rtc?.canShareScreen());
   button.disabled = pending;
   button.classList.toggle('on', active);
+  const audio = button.nextElementSibling;
+  if (audio?.id === button.id + 'Audio') {
+    audio.hidden = button.hidden || !rtc?.screenSettings.audio || pending || active;
+    const supported = rtc?.canShareAudio();
+    const enabled = supported && rtc?.screenAudio;
+    audio.disabled = !supported;
+    audio.style.opacity = supported ? '' : '0.5';
+    audio.title = supported ? caT('Ton mitschicken – anderen Tab wählen, um Echo zu vermeiden')
+      : caT('Ton erfordert Chromium am Desktop und eine kompatible Gegenstelle');
+    audio.setAttribute('aria-label', audio.title);
+    audio.setAttribute('aria-pressed', String(Boolean(enabled)));
+    audio.querySelector('ha-icon').setAttribute('icon', enabled ? 'mdi:volume-high' : 'mdi:volume-off');
+    audio.onclick = () => {
+      rtc.screenAudio = !rtc.screenAudio;
+      caSyncScreenShareButton(button, rtc);
+    };
+  }
   button.title = active ? caT('Bildschirmfreigabe beenden') : caT('Bildschirm teilen');
   button.setAttribute('aria-label', button.title);
   button.querySelector('ha-icon').setAttribute('icon', active ? 'mdi:monitor-off' : 'mdi:monitor-share');
 }
 
+// Chromium plays only the first audio track of a video element. Keep the
+// display track separate, following the same output, volume and lifecycle.
+const caDisplaySounds = new WeakMap();
+
+function caSyncDisplaySound(media) {
+  const stream = caDisplaySounds.get(media.srcObject);
+  let audio = media._caDisplaySound;
+  if (!stream && !audio) return;
+  if (!audio) {
+    audio = media._caDisplaySound = new Audio();
+    media.addEventListener('volumechange', () => caSyncDisplaySound(media));
+    media.addEventListener('playing', () => caSyncDisplaySound(media));
+    media.addEventListener('pause', () => audio.pause());
+    media.addEventListener('emptied', () => { audio.srcObject = null; });
+  }
+  if (audio.srcObject !== stream) audio.srcObject = stream || null;
+  if (!stream) return;
+  audio.muted = media.muted;
+  if (audio.volume !== media.volume) audio.volume = media.volume;
+  const sink = caDevicePref('audiooutput');
+  if (audio.setSinkId && audio.sinkId !== sink) audio.setSinkId(sink).catch(() => {});
+  if (!media.paused && audio.paused) audio.play().catch(() => {});
+}
+
 function caSyncRemoteScreen(video, rtc, name) {
   if (!video) return;
+  caSyncDisplaySound(video);
   const sharing = rtc?.isRemoteScreen(video.srcObject);
   video.classList.toggle('ca-shared-screen', Boolean(sharing));
   const status = video.parentElement.querySelector('.ca-screen-share-status');
@@ -3016,6 +3068,8 @@ class WebRTCManager {
     this._rawVideoTrack = null;
     this._filteredVideoTrack = null;
     this._screenShare = null;
+    this.screenSettings = { local: true, external: true, quality: 'sharp', audio: false };
+    this.screenAudio = false;
     this.onScreenShareChange = () => {};
     this.onScreenShareError = () => {};
     this._onRawVideoChange = null;
@@ -3115,8 +3169,18 @@ class WebRTCManager {
       if (peer.offerer) return null; // our own restart wins
       try { await pc.setLocalDescription({ type: 'rollback' }); } catch (e) { /* implicit rollback below */ }
     }
-    this._widenIce(pc);
+    // Adding display audio must not enable STUN/TURN on a LAN call.
+    const addingSound = !peer.screenAudio && (desc.sdp?.match(/^m=audio /gm) || []).length === 2;
+    if (!addingSound) this._widenIce(pc);
     await pc.setRemoteDescription(new RTCSessionDescription(desc));
+    if (addingSound) {
+      const audio = pc.getTransceivers().filter((t) => t.receiver.track.kind === 'audio');
+      if (audio[1]) {
+        peer.screenAudio = audio[1];
+        peer.screenAudio.direction = this._screenAudioDirection(peer);
+        if (this._localStream) peer.screenAudio.sender.setStreams?.(this._localStream);
+      }
+    }
     this._flushCandidates(id);
     const answer = await pc.createAnswer();
     await pc.setLocalDescription(answer);
@@ -3236,7 +3300,8 @@ class WebRTCManager {
     };
 
     const pc = new RTCPeerConnection(config);
-    const peerInfo = { pc, peerName: peerName || peerId, stream: null };
+    const external = peerId === 'p2p_default' ? !localOnly : caExternalPeer(peerId);
+    const peerInfo = { pc, peerId, peerName: peerName || peerId, stream: null, external };
     this._peers.set(peerId, peerInfo);
 
     pc.ondatachannel = ({ channel }) => {
@@ -3245,6 +3310,7 @@ class WebRTCManager {
     pc.onsignalingstatechange = () => {
       if (pc.signalingState !== 'stable' || this._peers.get(peerId) !== peerInfo) return;
       this.onScreenShareChange();
+      if (peerInfo.audioRequested) this._offerScreenAudio(peerInfo).catch(this.onScreenShareError);
       // Include a conference peer that negotiated video during the share.
       const share = this._screenShare;
       if (share?.track && this._canShareWith(peerInfo)) {
@@ -3264,6 +3330,12 @@ class WebRTCManager {
       if (!stream) {
         stream = peerInfo.stream || new MediaStream();
         if (!stream.getTracks().includes(event.track)) stream.addTrack(event.track);
+      }
+      const audio = pc.getTransceivers().filter((t) => t.receiver.track.kind === 'audio');
+      const display = audio[1]?.receiver.track;
+      if (display && stream.getTracks().includes(display)) {
+        stream.removeTrack(display);
+        caDisplaySounds.set(stream, new MediaStream([display]));
       }
       peerInfo.stream = stream;
       this._onRemoteStream(peerId, stream, peerInfo.peerName);
@@ -3441,8 +3513,15 @@ class WebRTCManager {
     return settings.deviceId || '';
   }
 
+  _screenAudioDirection(peer) {
+    const settings = this.screenSettings;
+    return settings.audio && settings[peer.external ? 'external' : 'local'] ? 'sendrecv' : 'recvonly';
+  }
+
   _canShareWith(peer) {
-    return Boolean(peer.videoSender && peer.pc.signalingState !== 'closed' && peer.pc.getTransceivers().some((t) =>
+    const settings = this._screenShare?.grant || this.screenSettings;
+    return Boolean(settings[peer.external ? 'external' : 'local']
+      && peer.videoSender && peer.pc.signalingState !== 'closed' && peer.pc.getTransceivers().some((t) =>
       t.sender === peer.videoSender && (t.currentDirection === 'sendrecv' || t.currentDirection === 'sendonly')
     ));
   }
@@ -3450,6 +3529,12 @@ class WebRTCManager {
   canShareScreen() {
     return window.isSecureContext && typeof navigator.mediaDevices?.getDisplayMedia === 'function'
       && !caIsMobileDevice() && [...this._peers.values()].some((peer) => this._canShareWith(peer));
+  }
+
+  canShareAudio() {
+    return this.screenSettings.audio && caScreenAudioSupported() && [...this._peers.values()].some((peer) =>
+      this._canShareWith(peer) && peer.supportsScreenAudio
+    );
   }
 
   get screenSharePending() {
@@ -3472,9 +3557,21 @@ class WebRTCManager {
     if (peer.screenChannel) return;
     peer.screenChannel = channel;
     channel.onopen = () => {
+      if (channel.readyState === 'open') channel.send('screen-audio-v1');
       if (peer.sendingScreen) this._sendScreenState(peer);
     };
     channel.onmessage = ({ data }) => {
+      if (data === 'screen-audio-v1' && !peer.supportsScreenAudio) {
+        peer.supportsScreenAudio = true;
+        this.onScreenShareChange();
+        if (this._screenShare?.audio) this._syncPeerVideo(peer).catch(this.onScreenShareError);
+        return;
+      }
+      if (data === 'screen-audio-request' && peer.offerer && peer.supportsScreenAudio) {
+        peer.audioRequested = true;
+        this._offerScreenAudio(peer).catch(this.onScreenShareError);
+        return;
+      }
       if (data !== 'screen' && data !== 'camera') return;
       const sharing = data === 'screen';
       if (Boolean(peer.remoteScreen) === sharing) return;
@@ -3482,7 +3579,8 @@ class WebRTCManager {
       this.onScreenShareChange();
     };
     channel.onclose = () => {
-      if (!peer.remoteScreen) return;
+      peer.supportsScreenAudio = false;
+      peer.audioRequested = false;
       peer.remoteScreen = false;
       this.onScreenShareChange();
     };
@@ -3492,6 +3590,22 @@ class WebRTCManager {
     if (peer.screenChannel?.readyState === 'open') {
       try { peer.screenChannel.send(peer.sendingScreen ? 'screen' : 'camera'); } catch (_e) { /* Channel closed. */ }
     }
+  }
+
+  // Only the original offerer adds the extra m-line, even if both users
+  // start sharing at once. A pending ICE restart gets to finish first.
+  async _offerScreenAudio(peer) {
+    const pc = peer.pc;
+    if (pc.signalingState !== 'stable') return;
+    peer.audioRequested = false;
+    if (peer.screenAudio || !peer.supportsScreenAudio) return;
+    peer.screenAudio = pc.addTransceiver('audio', {
+      direction: this._screenAudioDirection(peer),
+      streams: this._localStream ? [this._localStream] : [],
+    });
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+    this.onRenegotiate(peer.peerId, { type: offer.type, sdp: offer.sdp });
   }
 
   _syncPeerVideo(peer) {
@@ -3505,6 +3619,16 @@ class WebRTCManager {
       const track = sharing ? screen : camera;
       try {
         if (sender.track !== track) await sender.replaceTrack(track);
+        const sound = sharing && peer.supportsScreenAudio ? this._screenShare?.audio : null;
+        const audio = peer.screenAudio;
+        if (audio) {
+          const canSend = ['sendrecv', 'sendonly'].includes(audio.currentDirection);
+          const next = canSend && sound ? sound : null;
+          if (audio.sender.track !== next) await audio.sender.replaceTrack(next);
+        } else if (sound?.readyState === 'live') {
+          if (peer.offerer) await this._offerScreenAudio(peer);
+          else if (peer.screenChannel?.readyState === 'open') peer.screenChannel.send('screen-audio-request');
+        }
       } finally {
         const sendingScreen = Boolean(sharing && sender.track === this._screenShare?.track);
         if (Boolean(peer.sendingScreen) !== sendingScreen) {
@@ -3528,9 +3652,17 @@ class WebRTCManager {
     const share = {};
     this._screenShare = share;
     try {
+      const smooth = this.screenSettings.quality === 'smooth';
+      const audio = Boolean(this.screenAudio && this.canShareAudio());
+      // Keep user activation for the picker. Never feed the call tab or
+      // mixed system output back into the call when sharing tab audio.
       const capture = navigator.mediaDevices.getDisplayMedia({
-        video: { width: { max: 1920 }, height: { max: 1080 }, frameRate: { max: 30 } },
-        audio: false,
+        video: {
+          width: { max: smooth ? 1280 : 1920 }, height: { max: smooth ? 720 : 1080 },
+          frameRate: { max: smooth ? 30 : 15 },
+        },
+        audio,
+        ...(audio ? { selfBrowserSurface: 'exclude', systemAudio: 'exclude' } : {}),
       });
       this.onScreenShareChange();
       const stream = await capture;
@@ -3539,6 +3671,19 @@ class WebRTCManager {
         return;
       }
       share.stream = stream;
+      share.grant = this.authorizeScreenShare ? await this.authorizeScreenShare() : this.screenSettings;
+      if (this._screenShare !== share) return;
+      const sound = stream.getAudioTracks()[0];
+      if (audio && share.grant.audio && sound?.readyState === 'live') {
+        share.audio = sound;
+        sound.onended = () => {
+          if (this._screenShare !== share) return;
+          share.audio = null;
+          for (const peer of this._peers.values()) {
+            this._syncPeerVideo(peer).catch(this.onScreenShareError);
+          }
+        };
+      } else if (sound) sound.stop();
       share.track = stream.getVideoTracks()[0];
       if (!share.track || share.track.readyState !== 'live') throw new Error('No live display track');
       share.track.onended = () => {
@@ -3563,6 +3708,7 @@ class WebRTCManager {
     const share = this._screenShare;
     this._screenShare = null;
     if (share?.track) share.track.onended = null;
+    if (share?.audio) share.audio.onended = null;
     share?.stream?.getTracks().forEach((track) => track.stop());
   }
 
@@ -3622,7 +3768,7 @@ class WebRTCManager {
       return true;
     }
     for (const peer of this._peers.values()) {
-      const sender = peer.pc.getSenders().find((x) => x.track && x.track.kind === fresh.kind);
+      const sender = peer.pc.getSenders().find((x) => x !== peer.screenAudio?.sender && x.track && x.track.kind === fresh.kind);
       if (sender) await sender.replaceTrack(fresh);
     }
     const streamOld = stream.getAudioTracks()[0];
@@ -7348,7 +7494,7 @@ class ChatAssistantDock extends HTMLElement {
         .dock-video-wrap video#dockRemoteVideo.ca-shared-screen,
         .dock-video-wrap video#dockLocalVideo.ca-shared-screen { object-fit: contain; }
         .dock-video-wrap .ca-screen-share-status { top: 6px; left: 6px; }
-        #dockScreenShare { flex: 0 0 44px; height: 44px; }
+        #dockScreenShare, #dockScreenShareAudio { flex: 0 0 44px; height: 44px; }
         #dockScreenShare.on { background: var(--ca-primary-fill); color: var(--ca-on-accent); }
         .dock-btn.off { background: rgba(239, 68, 68, 0.25); color: #fca5a5; }
         .dock-btn.accept { background: #10b981; color: #fff; }
@@ -7949,6 +8095,7 @@ class ChatAssistantDock extends HTMLElement {
       const peerVol = st._peerVolumes && st._peerVolumes.get(key);
       el.muted = Boolean(this._speakerMuted || peerMuted);
       if (typeof peerVol === 'number') el.volume = Math.max(0, Math.min(1, peerVol));
+      caSyncDisplaySound(el);
       if (pref && pref.id && typeof el.setSinkId === 'function') el.setSinkId(pref.id).catch(() => {});
       el.play().catch(() => {});
     }
@@ -8597,6 +8744,15 @@ class ChatAssistantCard extends HTMLElement {
     );
     this._webrtc.onRenegotiate = (peerId, desc) => this._sendRenegotiation(peerId, desc);
     this._webrtc.onPeerState = (peerId, state) => this._onPeerConnState(peerId, state);
+    if (this._screenSettings) {
+      this._webrtc.screenSettings = this._screenSettings;
+      this._webrtc.screenAudio = this._screenSettings.audio;
+    }
+    this._webrtc.authorizeScreenShare = () => {
+      // Room calls signal directly. Older integrations have no policy endpoint.
+      if (this._call?.is_room || !this._screenSettings) return this._webrtc.screenSettings;
+      return this._hass.callWS({ type: 'chatassistant/screen_share', station_id: this._stationId });
+    };
     this._webrtc.onScreenShareChange = () => this._renderScreenShareUi();
     this._webrtc.onScreenShareError = () => caToast(this._uiRoot(), caT('Bildschirmfreigabe fehlgeschlagen.'), 'error');
     if (this._initialIceServers) this._webrtc.setIceServers(this._initialIceServers);
@@ -9161,6 +9317,18 @@ class ChatAssistantCard extends HTMLElement {
         this._autoSnapshotOnCall = Boolean(event.auto_snapshot_on_call);
         this._icePrivacyMode = event.ice_privacy_mode || 'no_google';
         this._userMutes = event.mutes || { contacts: {}, chats: {} };
+        if (event.screen_share && Object.keys(event.screen_share).some(
+          (key) => event.screen_share[key] !== this._screenSettings?.[key]
+        )) {
+          this._screenSettings = event.screen_share;
+          if (this._webrtc) {
+            this._webrtc.screenSettings = event.screen_share;
+            this._webrtc.screenAudio = event.screen_share.audio;
+            if (this._webrtc.screenStream || this._webrtc.screenSharePending) {
+              this._webrtc.stopScreenShare().catch(this._webrtc.onScreenShareError);
+            } else if (this._call) this._renderScreenShareUi();
+          }
+        }
         this._initialIceServers = event.ice_servers;
         if (event.ice_servers) this._webrtc?.setIceServers(event.ice_servers);
         if (event.room_id && !this._roomId) {
@@ -9551,7 +9719,7 @@ class ChatAssistantCard extends HTMLElement {
         noiseSuppression: this._audioNoiseSuppression,
         autoGainControl: this._audioAutoGain,
       };
-      const isLocalPeer = !isRoom && !String(targetId || '').startsWith('remote_') && !String(targetId || '').startsWith('friend_');
+      const isLocalPeer = !isRoom && !caExternalPeer(targetId);
       await this._webrtc.initialize(callMode, dspConfig, 'p2p_default', '', isLocalPeer);
       this._refreshMediaNotice();
       this._noteDeviceFallback();
@@ -9637,7 +9805,7 @@ class ChatAssistantCard extends HTMLElement {
         noiseSuppression: this._audioNoiseSuppression,
         autoGainControl: this._audioAutoGain,
       };
-      const isLocalPeer = !this._call.is_room && !String(this._call.peerId || '').startsWith('remote_') && !String(this._call.peerId || '').startsWith('friend_');
+      const isLocalPeer = !this._call.is_room && !caExternalPeer(this._call.peerId);
       await this._webrtc.initialize(acceptedMode, dspConfig, 'p2p_default', '', isLocalPeer);
       this._refreshMediaNotice();
       this._noteDeviceFallback();
@@ -9919,7 +10087,7 @@ class ChatAssistantCard extends HTMLElement {
         noiseSuppression: this._audioNoiseSuppression,
         autoGainControl: this._audioAutoGain,
       };
-      const isLocalPeer = !String(peerId || '').startsWith('remote_') && !String(peerId || '').startsWith('friend_') && !String(peerId || '').startsWith('guest_');
+      const isLocalPeer = !caExternalPeer(peerId);
       await this._webrtc.initialize('video', dspConfig, peerId, peerName, isLocalPeer);
       const offer = await this._webrtc.createOffer(peerId, isLocalPeer);
       if (this._signaling) {
@@ -9939,7 +10107,7 @@ class ChatAssistantCard extends HTMLElement {
       };
       const peerId = event.caller_id;
       const peerName = event.caller_name || peerId;
-      const isLocalPeer = !String(peerId || '').startsWith('remote_') && !String(peerId || '').startsWith('friend_') && !String(peerId || '').startsWith('guest_');
+      const isLocalPeer = !caExternalPeer(peerId);
       await this._webrtc.acquireLocalStream('video', dspConfig);
       this._noteDeviceFallback();
       this._refreshMediaNotice();
@@ -10031,7 +10199,7 @@ class ChatAssistantCard extends HTMLElement {
     }
   }
 
-  /** Send an ICE-restart offer/answer to the partner (v2.59.0). */
+  /** Send an offer/answer for ICE restart or display audio. */
   _sendRenegotiation(peerId, desc) {
     if (this._isConference) {
       if (this._signaling) this._signaling.sendRenegotiate(peerId, desc).catch(() => {});
@@ -11435,6 +11603,7 @@ class ChatAssistantCard extends HTMLElement {
     if (!this.shadowRoot) return;
     this.shadowRoot.querySelectorAll('video:not(#localVideo), audio').forEach((el) => {
       if (el.setSinkId && el.sinkId !== sink) el.setSinkId(sink).catch(() => {});
+      if (el._caDisplaySound) caSyncDisplaySound(el);
     });
   }
 
@@ -14524,7 +14693,7 @@ class ChatAssistantCard extends HTMLElement {
              instead of being cut off at the edges (v2.29.1) */
           .action-bar .circle-btn, .action-more .circle-btn { flex: 0 1 44px; min-width: 36px; height: auto; aspect-ratio: 1; }
           .action-bar .circle-btn[hidden], .action-more .circle-btn[hidden] { display: none; }
-          .action-bar #btnScreenShare { flex: 0 0 44px; min-height: 44px; }
+          .action-bar #btnScreenShare, .action-bar #btnScreenShareAudio { flex: 0 0 44px; min-height: 44px; }
           .action-bar #btnScreenShare.on { background: var(--ca-primary-fill); color: var(--ca-on-accent); }
           .circle-btn.on { background: rgba(255, 255, 255, 0.3); }
           /* Second row above the bar (v2.30.0), may cover the picture */
@@ -27074,6 +27243,8 @@ function caEnTexts() {
     'Kamera ist aus – einschalten': 'Camera is off – turn on',
     'Kamera ausschalten': 'Turn camera off',
     'Bildschirm teilen': 'Share screen',
+    'Ton mitschicken – anderen Tab wählen, um Echo zu vermeiden': 'Share audio – choose another tab to avoid echo',
+    'Ton erfordert Chromium am Desktop und eine kompatible Gegenstelle': 'Audio requires desktop Chromium and a compatible peer',
     'Bildschirmfreigabe beenden': 'Stop sharing screen',
     'Bildschirmfreigabe fehlgeschlagen.': 'Screen sharing failed.',
     '{0} teilt den Bildschirm': '{0} is sharing their screen',

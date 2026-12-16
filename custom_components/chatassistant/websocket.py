@@ -35,6 +35,7 @@ from .ws.calls import (
     ws_rename_station,
     ws_renegotiate,
     ws_save_snapshot,
+    ws_screen_share,
     ws_subscribe_events,
 )
 from .ws.common import _get_manager, _get_stt_bridge, _require_station
@@ -129,6 +130,7 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         ws_camera_history,
         ws_call_offer,
         ws_renegotiate,
+        ws_screen_share,
         ws_call_answer,
         ws_call_reject,
         ws_call_end,

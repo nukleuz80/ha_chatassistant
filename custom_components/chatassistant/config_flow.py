@@ -650,6 +650,53 @@ class ChatAssistantOptionsFlow(
             title="", data={**self.config_entry.options, **changes}
         )
 
+    async def async_step_screen_share(
+        self, user_input: dict[str, Any] | None = None
+    ) -> FlowResult:
+        """Configure display capture for local and external calls."""
+        if user_input is not None:
+            return self._save({"screen_share": user_input})
+
+        settings = self.config_entry.options.get("screen_share", {})
+        users = [
+            {"value": user.id, "label": user.name or user.id}
+            for user in await self.hass.auth.async_get_users()
+            if user.is_active and not user.system_generated
+        ]
+        active = {user["value"] for user in users}
+        selected = [uid for uid in settings.get("users", []) if uid in active]
+        return self.async_show_form(
+            step_id="screen_share",
+            data_schema=vol.Schema(
+                {
+                    vol.Required("local", default=settings.get("local", True)): bool,
+                    vol.Required(
+                        "external", default=settings.get("external", True)
+                    ): bool,
+                    vol.Required(
+                        "access", default=settings.get("access", "all")
+                    ): SelectSelector(
+                        SelectSelectorConfig(
+                            options=["all", "admins", "selected"],
+                            translation_key="screen_access",
+                        )
+                    ),
+                    vol.Optional("users", default=selected): SelectSelector(
+                        SelectSelectorConfig(options=users, multiple=True)
+                    ),
+                    vol.Required(
+                        "quality", default=settings.get("quality", "sharp")
+                    ): SelectSelector(
+                        SelectSelectorConfig(
+                            options=["sharp", "smooth"],
+                            translation_key="screen_quality",
+                        )
+                    ),
+                    vol.Required("audio", default=settings.get("audio", False)): bool,
+                }
+            ),
+        )
+
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
@@ -659,6 +706,7 @@ class ChatAssistantOptionsFlow(
             menu_options=[
                 "card",
                 "reachability",
+                "screen_share",
                 "push",
                 "announce",
                 "read_aloud",
