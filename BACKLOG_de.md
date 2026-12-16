@@ -360,7 +360,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Fehler** | Kontaktauswahl blendete Signal-Kontakte ohne bekannte Kennung aus (16.12., Jan) | Integration | ✅ Erledigt `v2.75.11` |
 | **P2 – Fehler** | Signal-Kontakte ohne Profilbild (16.12., Jan) | Integration + Karte | ✅ Erledigt `v2.75.12` |
 | **P2 – Funktion** | Station automatisch anmelden, sobald eine HA-Seite geöffnet wird (einstellbar) – Codex #238, Start ab 19.12. (16.12., Jan) | Integration + Karte | 🔲 Offen |
-| **P2 – Funktion** | Bildschirmfreigabe konfigurierbar (an/aus, wer darf, Qualität, Ton) – Details offen (16.12., Jan) | Integration + Karte | 🔲 Offen |
+| **P2 – Funktion** | Bildschirmfreigabe konfigurierbar (an/aus, wer darf, Qualität, Ton) – Codex #239, ab 19.12. nach #238 (16.12., Jan) | Integration + Karte | 🔲 Offen |
 | **P1 – Fehler** | Klingel-Pop-up: „Tür öffnen“ tat nichts, Abfrage lag hinter dem Pop-up und verwarf die Bestätigung nach „Schließen“ (16.12., Jan) | Karte | ✅ Erledigt `v2.75.7` |
 | **P2 – Fehler** | Xplora „Anrufen“ → „Telefon-App auf diesem Gerät“ tat in der Companion-App nichts (16.12., Jan) | Karte | ✅ Erledigt `v2.75.6` |
 ---
