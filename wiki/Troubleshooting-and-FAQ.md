@@ -52,6 +52,12 @@ Local calls need no router changes. Room-code calls use a public signaling broke
 * **Firefox:** Does not support the browser Web Speech API (`browser`). Set up a Home Assistant STT integration (e.g. Whisper or Home Assistant Cloud) and set transcription mode to `auto` or `ha`.
 * **Consent:** Since v2.11.48, live captions only transcribe speakers who explicitly consented when **Mitschreiben (`CC`)** was requested.
 
+## Can WhatsApp or Signal ban or sign out my number?
+
+* **Signal:** **Link to phone** leaves your account untouched; the phone stays the primary device. **Register new number** with a number that already runs on your phone signs the phone out. Use a secondary number for that.
+* **WhatsApp:** Pairing creates a linked device like WhatsApp Web. WAHA is unofficial, though, so WhatsApp can ban the account (rare, often temporary, appeal possible). The phone number keeps working. Testing with a secondary number is safest. Details: [Messenger Modules](Messenger-Modules#setting-up-whatsapp).
+* You can unlink at any time on the phone under *Linked devices*.
+
 ## Discord: Messages Arrive Without Text
 
 * In the Discord Developer Portal under **Bot → Privileged Gateway Intents**, enable **Message Content Intent**.

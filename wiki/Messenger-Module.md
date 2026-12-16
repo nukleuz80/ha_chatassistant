@@ -34,6 +34,11 @@ ChatAssistant bringt fünf vollwertige Messenger als **eigene Reiter** in die Ka
 > [!WARNING]
 > WAHA verbindet sich über einen inoffiziellen WhatsApp-Web-Client als gekoppeltes Gerät. Die Verbindung hängt von der Kompatibilität mit WhatsApp ab.
 
+> [!CAUTION]
+> **Risiko für dein WhatsApp-Konto:** Ein inoffizieller Client verstößt gegen die Nutzungsbedingungen von WhatsApp. WhatsApp kann das Konto deshalb sperren, oft zunächst zeitweise; gegen eine Sperre kannst du in der App Einspruch einlegen. Die Rufnummer selbst bleibt dabei nutzbar, nur der WhatsApp-Zugang ist betroffen. Bei normaler privater Nutzung ist das selten. Typische Auslöser sind Massenversand, viele Nachrichten an Unbekannte, Server im Rechenzentrum statt Heimanschluss und frisch aktivierte SIM-Karten.
+>
+> **Sicher testen:** Teste zuerst mit einer Zweitnummer, zum Beispiel einer Prepaid-SIM, die schon ein paar Tage normal genutzt wurde. Dein Handy bleibt immer das Hauptgerät. Unter *WhatsApp → Einstellungen → Verknüpfte Geräte* trennst du Home Assistant jederzeit wieder.
+
 1. Füge in Home Assistant das App-Repository `https://github.com/nukleuz80/ha_chatassistant` hinzu ([direkt öffnen](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnukleuz80%2Fha_chatassistant)) und installiere **WAHA WhatsApp (ChatAssistant)**.
 2. Setze in den App-Optionen einen zufälligen `api_key` (mindestens 16 Zeichen) und starte die App. Port 3000 bleibt geschlossen.
 3. Unter **ChatAssistant → Konfigurieren → 🟢 Messenger: WhatsApp**: Modul aktivieren, Adresse `http://local-waha:3000` und denselben API-Key eintragen.
@@ -54,6 +59,9 @@ Die Signal-App nutzt den Open-Source-Client `signal-cli`.
    * **Neue Nummer registrieren (SMS oder Anruf):** Nummer mit Ländervorwahl eingeben, Captcha auf [signalcaptchas.org](https://signalcaptchas.org/registration/generate.html) lösen, `signalcaptcha://…`-Link von *Open Signal* kopieren/einfügen, Bestätigungscode eingeben, Profilnamen und empfohlene **Signal-PIN** (4–20 Zeichen) setzen.
    * **Mit Handy koppeln:** Im Reiter **Signal** erscheint ein QR-Code – am Handy unter *Signal → Einstellungen → Gekoppelte Geräte → ➕* scannen.
 3. Über **✏️** in der Chatliste startest du neue Chats mit jeder Signal-Nummer.
+
+> [!CAUTION]
+> **Deine eigene Nummer nicht registrieren:** Signal erlaubt pro Nummer nur ein Hauptgerät. Registrierst du eine Nummer, die schon in der Signal-App auf deinem Handy läuft, wird das Handy abgemeldet. Für deine eigene Nummer wählst du deshalb immer **Mit Handy koppeln**. Home Assistant ist dann ein gekoppeltes Gerät wie Signal Desktop, dein Handy bleibt das Hauptgerät. Unter *Signal → Einstellungen → Gekoppelte Geräte* trennst du es jederzeit wieder. **Neue Nummer registrieren** ist nur für eine eigene Nummer von Home Assistant gedacht, zum Beispiel eine Zweitnummer.
 
 > [!NOTE]
 > Signal speichert keinen Verlauf auf dem Server. ChatAssistant speichert Chats ab der Einrichtung lokal in `.storage/chatassistant.signal_history` (max. **500 Nachrichten** pro Chat, max. **300 Chats**). Selbstlöschende Nachrichten werden ebenfalls entfernt; Einmal-Ansicht-Medien bleiben auf dem Handy.

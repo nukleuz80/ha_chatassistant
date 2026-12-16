@@ -34,6 +34,11 @@ ChatAssistant brings five full messenger clients as **dedicated tabs** inside th
 > [!WARNING]
 > WAHA connects as a linked device through an unofficial WhatsApp Web client. The connection depends on compatibility with WhatsApp.
 
+> [!CAUTION]
+> **Risk to your WhatsApp account:** An unofficial client breaks WhatsApp's terms of service. WhatsApp can therefore ban the account, often temporarily at first; you can appeal a ban in the app. The phone number itself keeps working, only WhatsApp access is affected. With normal private use this is rare. Typical triggers are bulk messaging, many messages to strangers, data-center servers instead of a home connection, and freshly activated SIM cards.
+>
+> **Testing safely:** Test with a secondary number first, for example a prepaid SIM that has been used normally for a few days. Your phone always stays the primary device. You can unlink Home Assistant at any time under *WhatsApp → Settings → Linked devices*.
+
 1. Add the Home Assistant App repository `https://github.com/nukleuz80/ha_chatassistant` ([open directly](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fnukleuz80%2Fha_chatassistant)) and install **WAHA WhatsApp (ChatAssistant)**.
 2. Set a random `api_key` (at least 16 characters) in the add-on options and start it. Port 3000 stays closed.
 3. Under **ChatAssistant → Configure → 🟢 Messenger: WhatsApp**, enable the module and enter `http://local-waha:3000` and the same API key.
@@ -54,6 +59,9 @@ The Signal app uses the open-source `signal-cli` client.
    * **Register new number (SMS or voice call):** Enter the phone number with country code, solve the captcha at [signalcaptchas.org](https://signalcaptchas.org/registration/generate.html), copy/paste the `signalcaptcha://…` link from *Open Signal*, enter the verification code, and set a profile name and recommended **Signal PIN** (4–20 characters).
    * **Link to phone:** The **Signal** tab displays a QR code — scan it via *Signal → Settings → Linked devices → ➕*.
 3. Use **✏️** in the chat list to start a conversation with any phone number on Signal.
+
+> [!CAUTION]
+> **Do not register your own number:** Signal allows only one primary device per number. If you register a number that already runs in the Signal app on your phone, the phone gets signed out. For your own number, always choose **Link to phone**. Home Assistant then becomes a linked device like Signal Desktop, and your phone stays the primary device. You can unlink it at any time under *Signal → Settings → Linked devices*. **Register new number** is only meant for a number of Home Assistant's own, such as a secondary number.
 
 > [!NOTE]
 > Signal keeps no history on its servers. ChatAssistant stores messages locally from setup onward in `.storage/chatassistant.signal_history` (max **500 messages** per chat, max **300 chats**). Disappearing messages are pruned locally too; view-once media remains on your phone.
