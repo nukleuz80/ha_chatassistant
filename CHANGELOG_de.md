@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.75.11] - 2026-12-16
+
+### 🐛 Behoben
+- 2.75.10 zurückgenommen: Bei „Neuer Chat“ fehlten Signal-Kontakte, deren Signal-Kennung der verknüpfte Zugang noch nicht kannte. Die Liste zeigt wieder alle Kontakte.
+
+---
+
 ## [2.75.10] - 2026-12-16
 
 ### 🐛 Behoben

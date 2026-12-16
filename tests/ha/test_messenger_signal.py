@@ -259,9 +259,8 @@ async def test_contacts_for_new_chat() -> None:
     ])
     await mod._refresh_directory()
     contacts = await mod.async_list_contacts()
-    # Anna has no Signal account (no uuid) and is not offered
-    assert [c["name"] for c in contacts] == ["bob"]
-    assert contacts[0] == {"id": f"u:{UUID_BOB}", "name": "bob", "detail": PHONE_BOB}
+    assert [c["name"] for c in contacts] == ["Anna", "bob"]
+    assert contacts[1] == {"id": f"u:{UUID_BOB}", "name": "bob", "detail": PHONE_BOB}
     chat = await mod.async_open_chat(f"u:{UUID_BOB}")
     assert chat["id"] == f"u:{UUID_BOB}" and chat["name"] == "bob"
     with pytest.raises(MessengerError):

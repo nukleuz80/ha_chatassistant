@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.75.11] - 2026-12-16
+
+### 🐛 Fixed
+- Reverted 2.75.10: "New chat" left out Signal contacts whose Signal ID the linked device did not know yet. The list shows all contacts again.
+
+---
+
 ## [2.75.10] - 2026-12-16
 
 ### 🐛 Fixed
