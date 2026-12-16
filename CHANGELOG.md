@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.75.10] - 2026-12-16
+
+### 🐛 Fixed
+- "New chat" for Signal also listed address book contacts who do not use Signal. It now lists only contacts with a Signal account.
+
+---
+
 ## [2.75.9] - 2026-12-16
 
 ### 📇 Signal: contacts in "New chat"

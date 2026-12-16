@@ -4,6 +4,13 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [2.75.10] - 2026-12-16
+
+### 🐛 Behoben
+- „Neuer Chat“ bei Signal zeigte auch Kontakte aus dem Adressbuch, die gar kein Signal nutzen. Jetzt stehen dort nur Kontakte mit Signal-Konto.
+
+---
+
 ## [2.75.9] - 2026-12-16
 
 ### 📇 Signal: Kontakte bei „Neuer Chat“

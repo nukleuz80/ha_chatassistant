@@ -356,6 +356,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Fehler** | Türklingel-Ansicht: Standbild sieht live aus (Poster lädt alle 1,8 s neu), Video startet auf dem Gerät nicht, obwohl go2rtc liefert (14.12.); Standbild klar kennzeichnen, Diagnose am Player, Ursache beheben (#159, #160) | Karte | ✅ Erledigt `v2.75.5` |
 | **P2 – Fehler** | Mikrofon & Ton: Pegelbalken am iPhone ohne Ausschlag, Bild läuft (16.12., Jan) | Karte | ✅ Erledigt `v2.75.8` |
 | **P2 – Fehler** | Signal gekoppelt, aber keine Chats/Kontakte; neuer Chat nur per Nummer (16.12., Jan) | Integration + Karte | ✅ Erledigt `v2.75.9` |
+| **P2 – Fehler** | Signal-Kontaktauswahl zeigt auch Kontakte ohne Signal (16.12., Jan) | Integration | ✅ Erledigt `v2.75.10` |
 | **P1 – Fehler** | Klingel-Pop-up: „Tür öffnen“ tat nichts, Abfrage lag hinter dem Pop-up und verwarf die Bestätigung nach „Schließen“ (16.12., Jan) | Karte | ✅ Erledigt `v2.75.7` |
 | **P2 – Fehler** | Xplora „Anrufen“ → „Telefon-App auf diesem Gerät“ tat in der Companion-App nichts (16.12., Jan) | Karte | ✅ Erledigt `v2.75.6` |
 ---
