@@ -21,6 +21,6 @@ Alle drei Pakete werden als signierte/veröffentlichte Releases über PyPI bezog
 
 | Add-on | Basis-Image (`build.yaml`) | Einsatzzweck | Upstream-Quelle |
 |---|---|---|---|
-| `addon/waha` | `devlikeapro/waha:gows` (`gows-arm` auf `aarch64`) | Optionales lokales WhatsApp-Gateway | [GitHub (devlikeapro/waha)](https://github.com/devlikeapro/waha) |
+| `addon/waha` | `devlikeapro/waha:gows-2026.11.1` (`gows-arm-2026.11.1` auf `aarch64`) | Optionales lokales WhatsApp-Gateway | [GitHub (devlikeapro/waha)](https://github.com/devlikeapro/waha) |
 | `addon/signal` | `bbernhard/signal-cli-rest-api:0.102` | Optionales lokales Signal-REST-Gateway | [GitHub (bbernhard/signal-cli-rest-api)](https://github.com/bbernhard/signal-cli-rest-api) |
 | `addon/telefon` | `ghcr.io/home-assistant/amd64-base:3.22` (`aarch64-base:3.22`) | Optionaler lokaler Asterisk-/SIP-Dienst für Festnetz | [GitHub (home-assistant/docker-base)](https://github.com/home-assistant/docker-base) |

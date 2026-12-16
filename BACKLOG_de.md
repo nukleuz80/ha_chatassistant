@@ -29,7 +29,7 @@ Dieses Backlog enthält alle geplanten Erweiterungen, Markt-Must-Haves (basieren
 | **P1 – Messenger** | **Signal: neue Nummer oder gekoppeltes Gerät** | Registrierung in den Optionen (Captcha + Code) oder Kopplung per QR; lokaler Verlauf; neuer Chat per Nummer | `v2.5.0` | ✅ Erledigt |
 | **P1 – Stabilität** | **Telefon-App: Asterisk-Absturz (Illegal instruction)** | 13.12. 22:20 stürzte Asterisk 20.11.1 (Alpine) kurz nach mehreren gleichzeitigen WebSocket-Anmeldungen der Karte am AOR `ca` mit SIGILL ab; App blieb aus, weil der Watchdog in der Installation aus war. Sofortmaßnahme: App gestartet, Watchdog eingeschaltet. Offen: Ursache eingrenzen (Mehrfach-Registrierungen der Karte begrenzen, `max_contacts`/`remove_existing`), Integration meldet ausgefallene App als Reparatur und startet sie neu | #153–#156 | ✅ Erledigt `v2.75.3` |
 | **P3 – Sicherheit** | **Signal-App ohne API-Passwort** | signal-cli-rest-api hat keine Anmeldung; der Port ist zu, aber andere Apps im internen Netz könnten sie erreichen – kleinen Auth-Proxy ergänzen. Blockiert: Die API kann nicht nur auf localhost lauschen (`PORT` nimmt nur eine Zahl), ein Proxy davor ließe Port 8081 daneben offen; bräuchte iptables (NET_ADMIN) oder eine Bind-Option im Original | – | ⛔ Blockiert |
-| **P3 – Wartung** | **WAHA-Image fest pinnen** | `addon/waha/build.yaml` nutzt die gleitenden Tags `gows`/`gows-arm`, `config.yaml` sagt `2026.12.0`; festen Versions-Tag eintragen für reproduzierbare Builds (Befund aus R2, #150) | – | 🟡 Geplant |
+| **P3 – Wartung** | **WAHA-Image fest pinnen** | `addon/waha/build.yaml` nutzt die gleitenden Tags `gows`/`gows-arm`, `config.yaml` sagt `2026.12.0`; festen Versions-Tag eintragen für reproduzierbare Builds (Befund aus R2, #150) | – | ✅ Erledigt Add-on `2026.12.1` (gows-2026.11.1) |
 | **P2 – Messenger** | **Messenger: Fotos/Sprachnachrichten senden, Antworten, Suche im Verlauf** | 📎 Anhänge, 🎤 Aufnahme (ffmpeg), ▶ Abspielen, ↩ Antworten, 🔍 Suche mit Sprung | `v2.6.0` | ✅ Erledigt |
 | **P2 – Messenger** | **Matrix-Modul** | Jeder Homeserver, Passwort oder Token, Medien, Antworten, Suche, Einladungen, Bridges | `v2.8.0` | ✅ Erledigt |
 | **P1 – Verteilung** | **Karte kommt mit der Integration** | Karte von der Integration ausgeliefert und geladen, Marketplace-Installation ohne Ressourcen, öffentliches Repository | `v2.8.1` | ✅ Erledigt |
@@ -392,6 +392,7 @@ In v2.0.2 behoben: Optionsdialog, `dnd`-Feld bei der Anmeldung, Absenderprüfung
 | **P2 – Fehler** | Signal-Kontakte ohne Profilbild (16.12., Jan) | Integration + Karte | ✅ Erledigt `v2.75.12` |
 | **P3 – Oberfläche** | Reiter „Start“ heißt „Chat“ (16.12., Jan) | Karte | ✅ Erledigt `v2.78.0-beta.2` |
 | **P2 – Funktion** | Station automatisch anmelden, sobald eine HA-Seite geöffnet wird (einstellbar) – Codex #238, Start ab 19.12. (16.12., Jan) | Integration + Karte | 🔲 Offen |
+| **P2 – Funktion** | Bildschirmfreigabe konfigurierbar (an/aus, wer darf, Qualität, Ton) – Codex #239, ab 19.12. nach #238 (16.12., Jan) | Integration + Karte | 🔲 Offen |
 | **P1 – Fehler** | Klingel-Pop-up: „Tür öffnen“ tat nichts, Abfrage lag hinter dem Pop-up und verwarf die Bestätigung nach „Schließen“ (16.12., Jan) | Karte | ✅ Erledigt `v2.75.7` |
 | **P2 – Fehler** | Xplora „Anrufen“ → „Telefon-App auf diesem Gerät“ tat in der Companion-App nichts (16.12., Jan) | Karte | ✅ Erledigt `v2.75.6` |
 ---
