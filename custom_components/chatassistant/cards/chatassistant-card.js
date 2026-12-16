@@ -2,7 +2,7 @@
  * ChatAssistant Lovelace Card
  * Self-contained modular architecture: E2EE Video & Voice Intercom with Mutual Consent,
  * Multi-Party WebRTC Mesh Intercom, Doorbell Snapshot Archiving, Live Transcription & Chat.
- * Version: 2.75.5
+ * Version: 2.75.6
  */
 
 // Served by the integration itself (v2.8.1+), whichever way the card is loaded
@@ -10,7 +10,7 @@ const CA_ICON_URL = '/chatassistant_card/icon.svg';
 const CA_XPLORA_CHAT_URL = '/chatassistant_card/xplora-chat.js';
 const CA_XPLORA_DISCOVERY_INTERVAL = 60_000;
 // Shown next to the title, so the active version is visible at a glance (v2.26.0)
-const CA_VERSION = '2.75.5';
+const CA_VERSION = '2.75.6';
 const CA_GLOBAL_DOORBELL_KEY = 'chatassistant_global_doorbell_';
 const CA_GLOBAL_REACHABILITY_KEY = 'chatassistant_global_reachability';
 
@@ -15947,6 +15947,7 @@ class ChatAssistantCard extends HTMLElement {
         callWatch: caT('Anrufen'),
         callOptions: caT('Anrufweg auswählen'),
         callDevice: caT('Telefon-App auf diesem Gerät'),
+        callDeviceHint: (number) => caT('Telefon-App wird geöffnet. Passiert nichts, ist hier keine Telefon-App eingerichtet. Nummer: {0}', number),
         callLine: (line) => caT('ChatAssistant-Telefon · {0}', line),
         callMissing: caT('Für diese Uhr ist keine Rufnummer verfügbar.'),
         callFailed: caT('Die Rufnummer konnte nicht abgerufen werden.'),
@@ -23995,6 +23996,7 @@ function caEnTexts() {
     'Wochentage': 'Days of the week',
     'Anrufweg auswählen': 'Select calling method',
     'Telefon-App auf diesem Gerät': 'Phone app on this device',
+    'Telefon-App wird geöffnet. Passiert nichts, ist hier keine Telefon-App eingerichtet. Nummer: {0}': 'Opening the phone app. If nothing happens, no phone app is set up here. Number: {0}',
     'ChatAssistant-Telefon · {0}': 'ChatAssistant Phone · {0}',
     'Für diese Uhr ist keine Rufnummer verfügbar.': 'No phone number is available for this watch.',
     'Die Rufnummer konnte nicht abgerufen werden.': 'Could not retrieve the phone number.',

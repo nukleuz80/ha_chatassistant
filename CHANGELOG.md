@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [2.75.6] - 2026-12-16
+
+### ⌚ Xplora: Call the watch with the phone app
+- "Call" → "Phone app on this device" now opens the phone app with the watch's number. In the Home Assistant app on a phone, nothing happened before.
+- The dialog then shows the number. If no phone app opens (e.g. on a PC), you can dial it from there.
+
+---
+
 ## [2.75.5] - 2026-12-14
 
 ### 🔔 Doorbell: still image and live are easy to tell apart
