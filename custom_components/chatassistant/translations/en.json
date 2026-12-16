@@ -158,6 +158,7 @@
           "discord": "🎮 Messenger: Discord (your own bot)",
           "statistics": "📊 Call log & statistics",
           "privacy": "🛡️ Privacy & data retention",
+          "screen_share": "Screen sharing",
           "reachability": "Reachability on all HA pages",
           "push": "📱 Push to phones (with reply buttons)",
           "cameras": "Cameras",
@@ -165,6 +166,20 @@
           "doorbell": "🔔 Doorbell image & live view",
           "phone": "☎️ Landline (FRITZ!Box via the Telefon app)",
           "read_aloud": "🔊 Read aloud (voice & speakers)"
+        }
+      },
+      "screen_share": {
+        "title": "Screen sharing",
+        "data": {
+          "local": "House calls",
+          "external": "Calls with external friends and guests",
+          "access": "Who can share?",
+          "users": "Selected HA users",
+          "quality": "Quality",
+          "audio": "Share audio"
+        },
+        "data_description": {
+          "audio": "Desktop Chromium only. Share a different tab from the call to avoid feedback."
         }
       },
       "reachability": {
@@ -838,6 +853,19 @@
         "ha": "Home Assistant only (recommended)",
         "browser": "Browser speech recognition",
         "off": "Off"
+      }
+    },
+    "screen_access": {
+      "options": {
+        "all": "Everyone",
+        "admins": "Admins only",
+        "selected": "Selected HA users"
+      }
+    },
+    "screen_quality": {
+      "options": {
+        "sharp": "Sharp (1080p, 15 fps)",
+        "smooth": "Smooth (720p, 30 fps)"
       }
     },
     "call_log_visibility": {

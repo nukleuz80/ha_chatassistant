@@ -78,6 +78,7 @@ EXPECTED_WEBSOCKET_COMMANDS = [
     "chatassistant/ringtones/list",
     "chatassistant/ringtones/rename",
     "chatassistant/save_snapshot",
+    "chatassistant/screen_share",
     "chatassistant/set_dnd",
     "chatassistant/set_presence",
     "chatassistant/set_quiet",

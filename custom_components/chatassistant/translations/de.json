@@ -158,6 +158,7 @@
           "discord": "🎮 Messenger: Discord (eigener Bot)",
           "statistics": "📊 Anrufbuch & Statistik",
           "privacy": "🛡️ Datenschutz & Speicherdauer",
+          "screen_share": "Bildschirmfreigabe",
           "reachability": "Erreichbarkeit auf allen HA-Seiten",
           "push": "📱 Push aufs Handy (mit Antwort-Knöpfen)",
           "cameras": "Kameras",
@@ -165,6 +166,20 @@
           "doorbell": "🔔 Türklingel-Bild & Liveansicht",
           "phone": "☎️ Festnetz (FRITZ!Box über die App Telefon)",
           "read_aloud": "🔊 Vorlesen (Stimme & Lautsprecher)"
+        }
+      },
+      "screen_share": {
+        "title": "Bildschirmfreigabe",
+        "data": {
+          "local": "Hausanrufe",
+          "external": "Gespräche mit externen Freunden und Gästen",
+          "access": "Wer darf teilen?",
+          "users": "Ausgewählte HA-Benutzer",
+          "quality": "Qualität",
+          "audio": "Ton mitschicken"
+        },
+        "data_description": {
+          "audio": "Nur mit Chromium am Desktop. Wähle einen anderen Tab als den Anruf, um Rückkopplungen zu vermeiden."
         }
       },
       "reachability": {
@@ -838,6 +853,19 @@
         "ha": "Nur Home Assistant (empfohlen)",
         "browser": "Spracherkennung des Browsers",
         "off": "Aus"
+      }
+    },
+    "screen_access": {
+      "options": {
+        "all": "Alle",
+        "admins": "Nur Admins",
+        "selected": "Ausgewählte HA-Benutzer"
+      }
+    },
+    "screen_quality": {
+      "options": {
+        "sharp": "Scharf (1080p, 15 fps)",
+        "smooth": "Flüssig (720p, 30 fps)"
       }
     },
     "call_log_visibility": {

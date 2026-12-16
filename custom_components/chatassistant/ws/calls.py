@@ -26,12 +26,69 @@ from ..const import (
     MODE_VIDEO,
     REMOTE_STATION_PREFIX,
     SNAPSHOT_MAX_BYTES,
+    STATUS_CONNECTED,
 )
 from ..doorbell import EVENT_DOORBELL, DoorbellProfile
+from ..friend_conference import GUEST_CONF_PREFIX, is_virtual
 from ..session_manager import SessionManager
 from ..snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_url
 from ..versioning import clean_chat_meta, clean_version, own_version_info
 from .common import _get_manager, _require_station, _WsHandler
+
+
+def _screen_share_settings(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection
+) -> dict[str, Any]:
+    """Resolve permissions for this connection without exposing the user list."""
+    entry = next(iter(hass.config_entries.async_entries(DOMAIN)), None)
+    settings = entry.options.get("screen_share", {}) if entry else {}
+    access = settings.get("access", "all")
+    user = connection.user
+    allowed = user is not None and (
+        access == "all"
+        or (access == "admins" and user.is_admin)
+        or (access == "selected" and user.id in settings.get("users", []))
+    )
+    return {
+        "local": allowed and settings.get("local", True),
+        "external": allowed and settings.get("external", True),
+        "quality": settings.get("quality", "sharp"),
+        "audio": allowed and settings.get("audio", False),
+    }
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/screen_share",
+        vol.Required("station_id"): str,
+    }
+)
+@websocket_api.async_response
+@_require_station("station_id")
+async def ws_screen_share(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Authorize a share against the active call before replacing media tracks."""
+    station = _get_manager(hass).get_station(msg["station_id"])
+    settings = _screen_share_settings(hass, connection)
+    if station.conference_id:
+        # A local mesh may include guests. Keep separate grants for each peer.
+        if station.conference_id.startswith(GUEST_CONF_PREFIX):
+            settings["local"] = False
+    elif station.status == STATUS_CONNECTED and station.current_peer_id:
+        peer = station.current_peer_id
+        external = is_virtual(peer) or peer.startswith(
+            (REMOTE_STATION_PREFIX, "friend_", "guest_")
+        )
+        settings["local" if external else "external"] = False
+    else:
+        settings["local"] = settings["external"] = False
+    if not (settings["local"] or settings["external"]):
+        connection.send_error(msg["id"], "unauthorized", "Unauthorized")
+        return
+    connection.send_result(msg["id"], settings)
 
 
 @websocket_api.websocket_command(
@@ -122,6 +179,7 @@ async def ws_register_station(
             "remote_name": manager.remote_name,
             "remote_provider": manager.remote_provider,
             "ice_servers": manager.get_ice_servers(connection.user.id),
+            "screen_share": _screen_share_settings(hass, connection),
             "phone_enabled": manager.phone.enabled,
             # The card compares itself with the integration (v2.49.0)
             "integration": own_version_info(manager.version),
