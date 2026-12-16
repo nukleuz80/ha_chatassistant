@@ -58,10 +58,12 @@ The [installation guide](https://github.com/nukleuz80/ha_chatassistant/wiki/Inst
 
 ## Get started in five minutes
 
-1. Open **Settings → Devices & services → Add integration** and choose **ChatAssistant**.
-2. Select a dedicated sidebar page or add the card to an existing dashboard view.
-3. Open the card on two devices. Give each station a name and allow microphone access when prompted.
-4. Choose the other station on the **Chat** tab, place a voice call and accept it on the second device. Use the chat button if you want to send a message first.
+1. Open **Settings → Devices & services → Add integration**, choose **ChatAssistant** and confirm the first dialog.
+2. Under **Place**, choose the dedicated **ChatAssistant** sidebar page or a dashboard. If you choose a dashboard, select the **View** next.
+3. Open the card on two devices over HTTPS. Tap the location pin at the top of the card to change the device name.
+4. Open **Chat** and tap **Voice call** (phone icon) next to the other station. On narrow screens, open **⋮ Actions** first. Choose **Answer audio only** on the second device. Allow microphone access on both devices when prompted.
+
+Find optional modules under **Settings → Devices & services → ChatAssistant → Configure**.
 
 See the [quick start](https://github.com/nukleuz80/ha_chatassistant/wiki/Quick-Start) for screenshots and audio checks.
 
