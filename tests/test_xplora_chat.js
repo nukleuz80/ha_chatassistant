@@ -540,3 +540,57 @@ test('a watch link received during discovery opens the linked conversation', asy
 test('toAmr refuses without browser audio support so the original recording is sent', async () => {
   await assert.rejects(toAmr(new Blob([new Uint8Array(4)], { type: 'audio/webm' })), /amr/);
 });
+
+test('arrival audio is mono PCM at 16 kHz, clipped to 15 seconds and little endian', async () => {
+  const code = readFileSync(require.resolve('../custom_components/chatassistant/cards/xplora-chat.js'), 'utf8');
+  let closed = false;
+  const sandbox = {
+    Blob,
+    AudioContext: class {
+      async decodeAudioData() { return { duration: 30 }; }
+      close() { closed = true; }
+    },
+    OfflineAudioContext: class {
+      constructor(channels, frames, rate) {
+        assert.deepEqual([channels, frames, rate], [1, 240000, 16000]);
+      }
+      createBufferSource() { return { connect() {}, start() {} }; }
+      async startRendering() { return { getChannelData: () => new Float32Array([-2, 0, 1]) }; }
+    },
+    FileReader: class {
+      async readAsDataURL(blob) {
+        this.result = 'data:;base64,' + Buffer.from(await blob.arrayBuffer()).toString('base64');
+        this.onload();
+      }
+    },
+  };
+  runInNewContext(code.replace(/^export /gm, '').replaceAll('import.meta.url', '"http://example.test/"'), sandbox);
+  const audio = await sandbox.arrivalAudio(new Blob());
+  assert.deepEqual([...Buffer.from(audio, 'base64')], [1, 128, 0, 0, 255, 127]);
+  assert.ok(closed);
+});
+
+test('arrival import waits for the selected watch and survives another render', () => {
+  const code = readFileSync(require.resolve('../custom_components/chatassistant/cards/xplora-chat.js'), 'utf8');
+  let Watch;
+  runInNewContext(code.replace(/^export /gm, '').replaceAll('import.meta.url', '"http://example.test/"'), {
+    customElements: { get: () => false, define: (_, element) => { Watch = element; } },
+    HTMLElement: class {},
+  });
+  const watch = Object.create(Watch.prototype);
+  const clip = new Blob(['voice']);
+  const imported = [];
+  watch.texts = {};
+  watch.arrivals = { querySelector: () => ({ replaceChildren() {} }) };
+  watch.importClip = { watch: second, blob: clip };
+  watch.buildArrivals = () => {
+    imported.push(watch.importClip.blob);
+    watch.importClip = null;
+  };
+  watch.syncArrivals(first);
+  assert.equal(watch.arrivals.open, false);
+  watch.syncArrivals(second);
+  watch.syncArrivals(second);
+  assert.equal(watch.arrivals.open, true);
+  assert.deepEqual(imported, [clip]);
+});

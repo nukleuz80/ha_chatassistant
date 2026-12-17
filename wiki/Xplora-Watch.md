@@ -19,6 +19,19 @@ Use the Xplora tab to message a connected watch and check the watch data availab
 - **Call.** Choose the phone app on your device. Administrators can also choose any configured FRITZ!Box or SIP line. The call goes to the watch's SIM.
 - **Direct link.** Append `?ca_tab=xplora` to the URL of your ChatAssistant view (or `&ca_tab=xplora` if it already has a query). The card opens the tab if your user has access.
 
+## Arrival at home
+
+Arrivals are off by default for each watch. As an administrator, open the watch's **Xplora** chat and expand **Arrival at home** below the message composer.
+
+1. Choose an Echo for greetings and text. If you choose another speaker for a recording, the first configured Echo handles the greeting. Enter text or record a voice message. In Messenger, **Use for arrival** opens a voice message as a draft in the Xplora tab. Check the selected watch before saving.
+2. Optionally select a person, a time window, weekdays and an expiry date. No weekday selection means every day. Windows include the start and exclude the end. Overnight windows use the current local weekday. The expiry date is inclusive. **Nobody home** requires at least one configured person and a known state away from home for every person.
+3. Save up to 20 items per watch and move them into playback order. **Test playback** plays one saved item on the selected device even when automatic playback is off. It ignores item conditions, respects quiet hours and keeps one-time items.
+4. Turn on **Play on “Bin da” or arrival at home**. A new incoming “Bin da” text or the matching Xplora tracker changing from a known away state to home triggers playback. Signals within two minutes count as one arrival per watch.
+
+Alexa Media Player greets the child before the first matching item. Playback follows list order and respects quiet hours and the volume schedule. For feedback and alerts when an Echo is unavailable, enable Xplora push and select the parents' phones. Only authorized users receive notifications. Anonymized notifications use generic wording.
+
+Home Assistant stores text and the first 15 seconds of each recording locally. During playback Alexa receives the watch name and announcement text. The speaker must be able to reach the Home Assistant URL and play WAV audio. A random link is valid only for the current fetch. One-time items are removed after Alexa accepts the announcement or the speaker fetches the recording. Neither confirms audible playback. Failed items remain available. Delete expired or unwanted items in the list.
+
 ## Limits
 
 Users with read-only permissions can see the last loaded chat history. Fetching new chat messages, sending messages and changing schedules or alarms require control permissions. Cloud phrases, media uploads and creating schedules or alarms require the corresponding features in HA Xplora Watch. Xplora receives messages, media and changes synced to the watch through the Xplora connection.

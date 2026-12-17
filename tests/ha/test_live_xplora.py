@@ -1086,3 +1086,264 @@ async def test_xplora_per_watch_sharing(
     await share_with([])
     assert (await command("threads"))["result"] == {"threads": []}
     assert not (await command("messages", entity_id=shared.entity_id))["success"]
+
+
+async def test_arrival_conditions(hass: HomeAssistant) -> None:
+    """Fail closed for unknown presence, check expiry and overnight boundaries."""
+    from custom_components.chatassistant.websocket_xplora import _matches
+
+    now = datetime(2026, 1, 1, 23)
+    item = {
+        "start": "22:00",
+        "end": "07:00",
+        "expires": "2026-01-01",
+        "days": [3],
+        "presence": "empty",
+    }
+    assert not _matches(hass, item, now)
+    hass.states.async_set("person.example", "unknown")
+    assert not _matches(hass, item, now)
+    hass.states.async_set("person.example", "not_home")
+    assert _matches(hass, item, now)
+    assert not _matches(hass, item, now.replace(hour=7))
+    assert not _matches(hass, dict(item, days=[4]), now)
+    assert not _matches(hass, dict(item, expires="2025-12-31"), now)
+    hass.states.async_set("person.example", "home")
+    assert not _matches(hass, item, now)
+    assert _matches(hass, dict(item, presence="person.example"), now)
+
+
+async def test_watch_arrivals(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_admin_user: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Both triggers, per-watch opt-in, ordering, fallback, reload and quiet hours."""
+    from custom_components.chatassistant import websocket_xplora as bridge
+
+    phone = MockConfigEntry(
+        domain="mobile_app", data={"user_id": hass_admin_user.id, "device_name": "Test"}
+    )
+    notify = AsyncMock()
+    hass.data["mobile_app"] = {
+        "config_entries": {"hook": phone},
+        "notify": SimpleNamespace(
+            registered_targets={"mobile_app_test": "hook"},
+            async_send_message=notify,
+        ),
+    }
+    assistant = MockConfigEntry(
+        domain="chatassistant",
+        data={},
+        options={
+            CONF_XPLORA_NOTIFY: True,
+            CONF_XPLORA_NOTIFY_TARGETS: ["mobile_app_test"],
+        },
+    )
+    assistant.add_to_hass(hass)
+    xplora = MockConfigEntry(domain="xplora_watch", data={})
+    xplora.add_to_hass(hass)
+    watches = []
+    for name in ("first", "second"):
+        device = dr.async_get(hass).async_get_or_create(
+            config_entry_id=xplora.entry_id,
+            identifiers={("xplora_watch", name)},
+            name=name,
+        )
+        watch = er.async_get(hass).async_get_or_create(
+            "sensor",
+            "xplora_watch",
+            f"{name}_watch_message_account",
+            config_entry=xplora,
+            device_id=device.id,
+            original_name="Message",
+        )
+        watches.append(watch)
+        hass.states.async_set(
+            watch.entity_id,
+            "0",
+            {
+                "entry_id": xplora.entry_id,
+                "wuid": name,
+                "account_user_id": "account",
+                "list": [],
+            },
+        )
+    tracker = (
+        er.async_get(hass)
+        .async_get_or_create(
+            "device_tracker",
+            "xplora_watch",
+            "first_watch_tracker_account",
+            config_entry=xplora,
+            device_id=watches[0].device_id,
+        )
+        .entity_id
+    )
+    hass.states.async_set(tracker, "not_home")
+    assert await hass.config_entries.async_setup(assistant.entry_id)
+    await hass.async_block_till_done()
+    ws = await hass_ws_client()
+    ids = count(1)
+
+    async def command(action="list", **kwargs):
+        await ws.send_json(
+            {
+                "id": next(ids),
+                "type": "chatassistant/xplora/arrivals",
+                "entity_id": watches[0].entity_id,
+                "action": action,
+                **kwargs,
+            }
+        )
+        result = await ws.receive_json()
+        assert result["success"], result
+        return result["result"]
+
+    assert not (await command())["enabled"]
+    speaker = "media_player.test"
+    await command("add", item={"player": speaker, "text": "once"})
+    data = await command(
+        "add", item={"player": speaker, "text": "again", "repeat": True}
+    )
+    await command("up", key=data["items"][1]["key"])
+    await command("enable")
+    hass.states.async_set(tracker, "home")
+    await hass.async_block_till_done()
+    assert len((await command())["items"]) == 2
+    assert notify.await_count == 1
+    assert "could not" in notify.await_args.args[0]
+    hass.states.async_set(tracker, "not_home")
+    assert await hass.config_entries.async_reload(assistant.entry_id)
+    await hass.async_block_till_done()
+    hass.states.async_set(speaker, "idle")
+    announce = AsyncMock()
+    hass.services.async_register("notify", "alexa_media_test", announce)
+
+    def arrive(index):
+        entity = watches[index].entity_id
+        attrs = dict(hass.states.get(entity).attributes)
+        attrs["list"] = [
+            {
+                "msgId": "new",
+                "type": "TEXT",
+                "create": 1_780_000_001,
+                "sender": {"id": attrs["wuid"]},
+                "data": {"text": "Bin da!"},
+            }
+        ]
+        hass.states.async_set(entity, "1", attrs)
+
+    arrive(1)
+    await hass.async_block_till_done()
+    announce.assert_not_called()
+    arrive(0)
+    await hass.async_block_till_done()
+    assert [c.args[0].data["message"] for c in announce.await_args_list] == [
+        "Welcome home, first!",
+        "again",
+        "once",
+    ]
+    assert "message played" in notify.await_args.args[0]
+    assert [i["text"] for i in (await command())["items"]] == ["again"]
+    hass.states.async_set(tracker, "home")
+    await hass.async_block_till_done()
+    assert announce.await_count == 3
+    assert await hass.config_entries.async_reload(assistant.entry_id)
+    monkeypatch.setattr(bridge, "in_quiet_time", lambda *_: True)
+    hass.states.async_set(tracker, "not_home")
+    hass.states.async_set(tracker, "home")
+    await hass.async_block_till_done()
+    assert announce.await_count == 3
+    assert await hass.config_entries.async_unload(assistant.entry_id)
+    assert bridge._ARRIVALS not in hass.data
+
+
+async def test_arrival_audio(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    hass_client_no_auth: Any,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Test playback serves one WAV, expires its URL and keeps the one-shot."""
+    from custom_components.chatassistant import websocket_xplora as bridge
+    from custom_components.chatassistant.announce import VOLUME_DEFAULTS
+    from homeassistant.components.media_player import MediaPlayerEntityFeature
+
+    assert await async_setup_component(hass, "http", {})
+    assistant = MockConfigEntry(
+        domain="chatassistant",
+        data={},
+        options={**VOLUME_DEFAULTS, "announce_volume_enabled": True},
+    )
+    assistant.add_to_hass(hass)
+    xplora = MockConfigEntry(domain="xplora_watch", data={})
+    xplora.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=xplora.entry_id,
+        identifiers={("xplora_watch", "test")},
+    )
+    watch = er.async_get(hass).async_get_or_create(
+        "sensor",
+        "xplora_watch",
+        "test_watch_message_account",
+        config_entry=xplora,
+        device_id=device.id,
+        original_name="Message",
+    )
+    assert await hass.config_entries.async_setup(assistant.entry_id)
+    ws = await hass_ws_client()
+    request = {"type": "chatassistant/xplora/arrivals", "entity_id": watch.entity_id}
+    player = "media_player.test"
+    levels = []
+
+    def update_level(level: float) -> None:
+        hass.states.async_set(
+            player,
+            "idle",
+            {
+                "is_volume_muted": False,
+                "volume_level": level,
+                "supported_features": MediaPlayerEntityFeature.VOLUME_SET,
+            },
+        )
+
+    async def volume(call: ServiceCall) -> None:
+        levels.append(call.data["volume_level"])
+        update_level(levels[-1])
+
+    update_level(0.17)
+    hass.services.async_register("media_player", "volume_set", volume)
+    client = await hass_client_no_auth()
+    paths = []
+    monkeypatch.setattr(bridge, "get_url", lambda _: "https://example.test")
+
+    async def play(call: ServiceCall) -> None:
+        path = call.data["media_content_id"].removeprefix("https://example.test")
+        paths.append(path)
+        response = await client.get(path)
+        assert response.status == 200
+        audio = await response.read()
+        assert audio.startswith(b"RIFF") and audio[44:] == bytes(4)
+
+    hass.services.async_register("media_player", "play_media", play)
+    await ws.send_json(
+        dict(
+            request,
+            id=1,
+            action="add",
+            item={
+                "player": player,
+                "audio": "AAAAAA==",
+            },
+        )
+    )
+    item = (await ws.receive_json())["result"]["items"][0]
+    assert "audio" not in item
+    await ws.send_json(dict(request, id=2, action="test", key=item["key"]))
+    assert (await ws.receive_json())["result"]["items"] == [item]
+    assert (await client.get(paths[0])).status == 404
+    assert len(levels) == 2 and levels[0] > 0.17 and levels[1] == 0.17
+    await ws.send_json(dict(request, id=3, action="delete", key=item["key"]))
+    assert not (await ws.receive_json())["result"]["items"]
