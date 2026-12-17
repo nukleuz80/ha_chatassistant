@@ -236,7 +236,7 @@ Ideen, was ChatAssistant einmalig macht. Empfehlung für den Marketingstart: 1 u
 | 6 | **Sprachnachricht ohne Handy** | Am Echo „Schick Papa eine Sprachnachricht“ → echte WhatsApp-/Signal-Sprachnachricht; Antworten liest das Echo vor | 💡 Idee |
 | 7 | **Familien-Tagesrückblick** | Abends Zusammenfassung im Chat: wer wann zu Hause war, verpasste Anrufe, offene Uhr-Nachrichten, Klingeln | 💡 Idee |
 | 8 | **Alles lokal (Marketing)** | Chats, Anrufe und Protokolle bleiben im eigenen HA – als Verkaufsargument für Familien herausstellen | 💡 Idee |
-| 9 | **Freunde-QR: Scanner für alle Browser** | Eingebaute Scan-Bibliothek (z. B. jsQR) als Rückfall ohne BarcodeDetector, damit „QR-Code scannen“ auch auf iPhone/iPad/PC erscheint | 💡 Idee |
+| 9 | **Freunde-QR: Scanner für alle Browser** | Eingebaute Scan-Bibliothek (z. B. jsQR) als Rückfall ohne BarcodeDetector, damit „QR-Code scannen“ auch auf iPhone/iPad/PC erscheint; zusätzlich Code per Bild-Upload (Foto/Screenshot) einlesen (17.12., Jan) | 💡 Idee |
 | 10 | **Freunde-QR als Link** | QR-Code enthält einen Link, der beim Freund die HA-App direkt in „Einladung annehmen“ mit vorausgefülltem Code öffnet (iPhone-Kamera reicht) | 💡 Idee |
 
 ---
