@@ -83,10 +83,12 @@ Ein Tipp auf eine Anrufmeldung öffnet ChatAssistant. Eine Schnellantwort sendet
 
 | Feld | Standard | Wirkung und Voraussetzungen |
 | --- | --- | --- |
-| **Handys** (`push_targets`) | Keine | Wählt Geräte mit der Home-Assistant-Companion-App. Ohne Auswahl gibt es keine Push-Meldungen über diesen Menüpunkt. 🌍 Anrufer- und Gerätenamen können über Apple oder Google übertragen werden. Anonymisierung ist unter Datenschutz verfügbar. |
+| **Handys** (`push_targets`) | Keine | Wählt Geräte mit der Home-Assistant-Companion-App. Ohne Auswahl gibt es keine Push-Meldungen für Anrufe. 🌍 Anrufer- und Gerätenamen können über Apple oder Google übertragen werden. Anonymisierung ist unter Datenschutz verfügbar. |
 | **Nur die Handys der angerufenen Person** (`push_own_user_only`) | An | Bei persönlichen Stationen geht die Meldung nur an ausgewählte Handys des angerufenen Benutzers. Rundumrufe und Stationen ohne angemeldeten Benutzer melden an alle ausgewählten Handys. |
 | **Push bei** (`push_events`) | **Eingehendem Anruf** und **Verpasstem Anruf** | Bestimmt, wann eine Meldung verschickt wird. Meldungen bei verpassten Anrufen benötigen das Anrufbuch. |
 | **Antwort-Knöpfe (eine pro Zeile)** (`push_replies`) | „Geht gerade nicht“, „Bin einkaufen“, „Bin unterwegs“, „Rufe gleich zurück“ | Legt die Schnellantworten fest. Bis zu 10 Zeilen mit je höchstens 60 Zeichen. |
+| **Xplora-Nachrichten melden** (`xplora_notify`) | Aus | Meldet neue Nachrichten von Xplora-Uhren außerhalb der Ruhezeit für Echo-Ansagen. Der Benutzer des Handys muss den Uhrenchat lesen dürfen und erhält keine Meldung, solange er ihn geöffnet hat. |
+| **Handys für Xplora-Nachrichten** (`xplora_notify_targets`) | Keine | Wähle die Handys mit Companion-App unabhängig von den Anrufmeldungen aus. Ohne Auswahl erhält kein Handy Xplora-Meldungen. 🌍 Uhrenname und Nachrichtentext können über Apple oder Google laufen. Unter **Datenschutz** kannst du beides ausblenden. |
 
 ## 5. 📢 Ansagen auf Echo & Benutzernamen (`announce`)
 
@@ -100,13 +102,14 @@ Für beide Ansagetexte stehen `{anrufer}` (Anrufer), `{ziel}` (Zielgerät oder a
 | **Text bei Hauskonferenz** (`announce_conference_text`) | `{anrufer} startet eine Hauskonferenz` | Legt die Echo-Ansage beim Start der Hauskonferenz fest. Ein leerer Text stellt die Vorlage wieder her. |
 | **Ruhezeit von** (`announce_quiet_from`) | Leer | Legt den Beginn des Zeitraums fest, in dem Ansagen und das Vorlesen auf Echo-Geräten und Lautsprechern pausieren. Die Ruhezeit braucht eine Start- und eine Endzeit. |
 | **Ruhezeit bis** (`announce_quiet_to`) | Leer | Legt das Ende der Ruhezeit fest. Der Zeitraum kann über Mitternacht reichen. |
+| **Xplora-Textnachrichten ansagen** (`xplora_announce`) | Aus | Liest neue Textnachrichten von Xplora-Uhren außerhalb der Ruhezeit auf den ausgewählten Echos vor. 🌍 Uhrenname und Nachrichtentext können an Amazon gehen. Unter **Datenschutz** kannst du beides durch einen allgemeinen Hinweis ersetzen. |
 | **Lautstärke nach Uhrzeit** (`announce_volume_enabled`) | Aus | Passt die Lautstärke für Ansagen auf den ausgewählten Echos vorübergehend an. 🌍 Amazon erhält die Lautstärkebefehle. |
 
 ### Ansagen & Namen → Lautstärke nach Uhrzeit
 
-**🧪 Experimentell** · Unter **Ausnahmen** kannst du für bestimmte Ansagearten auch abends die Tageslautstärke beibehalten und die Werte einzelner Echos ändern. Die Ruhezeit gilt weiterhin.
+**🧪 Experimentell** · Aktiviere die Option und gehe auf **Weiter**. In der Vorschau kannst du den Zeitplan und die Ausnahmen bearbeiten. Bestätige deine Änderungen am Ende mit **Speichern**.
 
-Aktiviere die Option und gehe auf **Weiter**. Prüfe die Vorschau, wähle bei Bedarf **Zeitplan ändern** und bestätige mit **Speichern**.
+#### Zeitplan ändern (`announce_schedule`)
 
 | Feld | Standard | Wirkung und Voraussetzungen |
 | --- | --- | --- |
@@ -117,6 +120,21 @@ Aktiviere die Option und gehe auf **Weiter**. Prüfe die Vorschau, wähle bei Be
 Mit diesen Werten hörst du Ansagen ab 18 Uhr auf Stufe 5, ab 19 Uhr auf 4 und ab 20 Uhr auf 3. Während der Ruhezeit pausieren Ansagen. Ohne Ruhezeit gilt ab Mitternacht wieder der Tageswert.
 
 Mit Zeitplan erhalten nur inaktive, nicht stummgeschaltete Einzelgeräte mit regelbarer Lautstärke über null Ansagen. Danach stellt ChatAssistant die vorherige Lautstärke wieder her. Bei Verbindungsabbruch kann der geänderte Pegel bestehen bleiben.
+
+#### Ausnahmen & Echo-Lautstärke (`announce_exceptions`)
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Immer mit Tageslautstärke** (`announce_volume_exceptions`) | Keine | Wähle Audioanrufe, Videoanrufe, Hauskonferenzen oder Xplora-Nachrichten aus. Für diese Ansagen gilt auch abends die Tageslautstärke des jeweiligen Echos. Die Ruhezeit bleibt bestehen. |
+| **Echo bearbeiten** (`echo`) | Keine Vorauswahl | Wähle eines der für Ansagen eingerichteten Echos, um seine Lautstärke anzupassen. Ohne Auswahl kehrst du zur Vorschau zurück. |
+
+#### Echo-Lautstärke (`announce_echo`)
+
+| Feld | Standard | Wirkung und Voraussetzungen |
+| --- | --- | --- |
+| **Eigene Werte verwenden** (`custom`) | Aus | Aktiviert eigene Werte für dieses Echo. Schalte die Option aus, um die eigenen Werte zu löschen und wieder die gemeinsamen zu verwenden. Die Startzeit bleibt für alle Echos gleich. |
+| **Lautstärke am Tag** (`announce_volume_day`) | Gemeinsamer Tageswert (ab Werk 6) | Legt die Tageslautstärke dieses Echos auf einer Skala von 1 bis 10 fest. |
+| **Niedrigste Lautstärke** (`announce_volume_min`) | Gemeinsame Untergrenze (ab Werk 3) | Begrenzt die abendliche Absenkung für dieses Echo. Wähle eine Stufe zwischen 1 und dem Tageswert des Geräts. |
 
 ## 6. 🔊 Vorlesen (Stimme & Lautsprecher) (`read_aloud`)
 
@@ -429,7 +447,7 @@ Diese Felder nutzen vorhandene Home-Assistant-Dienste für Anrufmeldungen und Be
 | **Besucher-Schnappschüsse aufbewahren** (`snapshot_retention_days`) | 14 Tage | Löscht ältere Besucher-Schnappschüsse. Bei 0 gibt es keine zeitbasierte Löschung. |
 | **Gesprächsprotokolle aufbewahren** (`transcript_retention_days`) | 30 Tage | Löscht ältere gespeicherte Gesprächsprotokolle. Bei 0 gibt es keine zeitbasierte Löschung. |
 | **Zusammenfassung im HA-Sensor verbergen** (`summary_sensor_privacy`) | Aus | Blendet Anrufernamen und KI-Zusammenfassungen im Home-Assistant-Sensor und dessen Attributen aus. |
-| **Echo-Ansagen & Push-Nachrichten anonymisieren** (`anonymize_notifications`) | Aus | Entfernt Anrufer- und Zielnamen aus Echo-Ansagen und Push-Mitteilungen. |
+| **Echo-Ansagen & Push-Nachrichten anonymisieren** (`anonymize_notifications`) | Aus | Entfernt Anrufer- und Zielnamen aus Echo-Ansagen und Push-Mitteilungen. Bei Xplora ersetzt ein allgemeiner Hinweis den Namen der Uhr und den Nachrichtentext. |
 | **Messenger-Lesebestätigungen senden** (`messenger_send_read_receipts`) | Aus | 🌍 Meldet bei unterstützten Messenger-Modulen, dass du den Chat gelesen hast. |
 | **Messenger-Tipp-Anzeige senden** (`messenger_send_typing`) | Aus | 🌍 Zeigt Chatpartnern in unterstützten Messenger-Modulen an, dass du tippst. Der Entwurf bleibt lokal. |
 | **Messenger-Chats in eigener SQLite-Datenbank archivieren** (`messenger_archive_enabled`) | Aus | Speichert eingehende, ausgehende und angesehene Messenger-Nachrichten lokal in `.storage/chatassistant_archive.sqlite3` für Verlauf und Suche. |

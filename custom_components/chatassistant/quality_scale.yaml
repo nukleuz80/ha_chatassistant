@@ -137,11 +137,13 @@ rules:
       tests/ha/test_s_a1_messenger_unload.py und tests/ha/test_s_a2_unload_cleanup.py
       prüfen langsamen Start, Setup-Abbruch und erneutes Laden.
   docs-configuration-parameters:
-    status: todo
+    status: done
     comment: >-
-      In wiki/Einstellungen.md und wiki/Settings.md fehlen noch die Felder
-      xplora_notify, xplora_notify_targets, xplora_announce sowie die Einzeloptionen
-      announce_volume_exceptions, echo und custom aus config_flow_steps/announce.py.
+      wiki/Einstellungen.md und wiki/Settings.md dokumentieren Standardwerte,
+      Wirkung und Voraussetzungen aller 172 OptionsFlow-Felder (161 verschiedene
+      Schlüssel). Der Abgleich mit options.step in strings.json und translations/de.json
+      sowie translations/en.json umfasst auch die Abschnitte unter remote und
+      die gerätespezifischen Lautstärkewerte unter announce_echo.
   docs-installation-parameters:
     status: done
     comment: >-
