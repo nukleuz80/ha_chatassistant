@@ -632,8 +632,9 @@ class MessageArchive:
                 """
                 SELECT poll_json FROM messages
                 WHERE module = ? AND chat_id = ? AND msg_id = ? AND deleted = 0
+                  AND (expires_at IS NULL OR expires_at > ?)
                 """,
-                (module, str(chat_id), str(message_id)),
+                (module, str(chat_id), str(message_id), int(time.time())),
             ).fetchone()
         if not row:
             return None
@@ -650,7 +651,7 @@ class MessageArchive:
         self, module: str, chat_id: str, message_id: str
     ) -> dict[str, Any] | None:
         """Return stored poll dict for a message if present in archive."""
-        if not self._enabled:
+        if not self.enabled:
             return None
         return await self._hass.async_add_executor_job(
             self._get_poll_sync, module, chat_id, message_id
