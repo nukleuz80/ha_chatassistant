@@ -149,7 +149,7 @@ class AmiClient:
         self._secret = secret
         self._on_event = on_event
         self._on_state = on_state
-        self._task: asyncio.Task | None = None
+        self._task: asyncio.Task[None] | None = None
         self._writer: asyncio.StreamWriter | None = None
         self._pending: dict[str, asyncio.Future[dict[str, str]]] = {}
         self._action_id = 0

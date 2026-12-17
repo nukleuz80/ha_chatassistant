@@ -3,11 +3,12 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 import time
-from typing import Any
-
-from homeassistant.components import websocket_api
+from typing import TYPE_CHECKING, Any
 
 from .const import PRESENCE_ONLINE, STATUS_IDLE
+
+if TYPE_CHECKING:
+    from homeassistant.components.websocket_api.connection import ActiveConnection
 
 
 @dataclass
@@ -16,7 +17,7 @@ class StationInfo:
 
     station_id: str
     name: str
-    connection: websocket_api.ActiveConnection | None = None
+    connection: ActiveConnection | None = None
     subscription_id: int | None = None
     status: str = STATUS_IDLE
     current_peer_id: str | None = None

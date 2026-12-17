@@ -320,7 +320,8 @@ rules:
   strict-typing:
     status: todo
     comment: >-
-      CI prüft die in mypy.ini aufgeführten 31 von 87 Modulen mit mypy --strict,
-      darunter link_preview.py. Für die übrigen 56 Module bleiben insbesondere
-      Mixin-Attribute, WebSocket-Schemas und fehlende Bibliothekstypen offen.
+      CI prüft die in mypy.ini aufgeführten 81 von 87 Modulen mit mypy --strict.
+      Die Vollprüfung meldet noch 13 Fehler in sechs Modulen. Offen sind
+      Messenger-Typen, Telethon sowie der Zugriff auf das
+      Benutzerkonto eines Freundes in session/remote_link.py.
       Vollprüfung mit mypy --strict custom_components/chatassistant.

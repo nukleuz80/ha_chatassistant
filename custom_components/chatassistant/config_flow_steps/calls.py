@@ -4,19 +4,23 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 import uuid
 
-import voluptuous as vol
+if TYPE_CHECKING:
+    import probatio as vol
+else:
+    import voluptuous as vol
 
+from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import valid_entity_id
-from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.selector import (
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -51,14 +55,15 @@ PHONEBOOK_MANUAL = "manual"
 
 
 from .. import config_flow as _cf
+from .common import _OptionsBase
 
 
-class CallsOptionsMixin:
+class CallsOptionsMixin(_OptionsBase):
     """Options flow steps for reachability, cameras, and doorbells."""
 
     async def async_step_reachability(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Allow the global browser runtime on pages without the card."""
         if user_input is not None:
             return self._save(user_input)
@@ -82,7 +87,7 @@ class CallsOptionsMixin:
 
     async def async_step_cameras(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Choose whether to add or edit a camera tab."""
         choices = ["camera_add"]
         if self.config_entry.options.get(CONF_CAMERAS):
@@ -91,7 +96,7 @@ class CallsOptionsMixin:
 
     async def async_step_camera_choose(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Select an existing camera tab to edit or delete."""
         cameras = self.config_entry.options.get(CONF_CAMERAS, [])
         if not cameras:
@@ -106,11 +111,10 @@ class CallsOptionsMixin:
                     vol.Required("camera_id"): SelectSelector(
                         SelectSelectorConfig(
                             options=[
-                                {
-                                    "value": camera["id"],
-                                    "label": camera.get("name")
-                                    or camera["camera_entity"],
-                                }
+                                SelectOptionDict(
+                                    value=camera["id"],
+                                    label=camera.get("name") or camera["camera_entity"],
+                                )
                                 for camera in cameras
                             ],
                             mode=SelectSelectorMode.LIST,
@@ -122,20 +126,20 @@ class CallsOptionsMixin:
 
     async def async_step_camera_add(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Add a camera tab."""
         self._camera_id = None
         return await self._async_camera_form("camera_add", user_input)
 
     async def async_step_camera_choose_edit(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Save or delete the selected camera tab."""
         return await self._async_camera_form("camera_choose_edit", user_input)
 
     async def _async_camera_form(
         self, step_id: str, user_input: dict[str, Any] | None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         cameras = list(self.config_entry.options.get(CONF_CAMERAS, []))
         selected = next((c for c in cameras if c["id"] == self._camera_id), None)
         if self._camera_id is not None and selected is None:
@@ -190,7 +194,7 @@ class CallsOptionsMixin:
 
     async def async_step_doorbell(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """List profiles and choose which doorbell to add or edit."""
         current = {**self.config_entry.data, **self.config_entry.options}
         profiles = [
@@ -213,7 +217,9 @@ class CallsOptionsMixin:
                 self._doorbell_suggestions = {}
                 return await self.async_step_doorbell_edit()
 
-        options = [{"value": "add", "label": "➕ Türklingel hinzufügen"}]
+        options: list[SelectOptionDict] = [
+            {"value": "add", "label": "➕ Türklingel hinzufügen"}
+        ]
         options.extend(
             {
                 "value": profile.id,
@@ -238,10 +244,10 @@ class CallsOptionsMixin:
 
     async def async_step_doorbell_camera(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Pick a camera; HA registry suggestions prefill the next step."""
         candidates = list(self._doorbell_suggestions.values())
-        options = [
+        options: list[SelectOptionDict] = [
             {
                 "value": item["camera_entity"],
                 "label": (
@@ -318,7 +324,7 @@ class CallsOptionsMixin:
 
     async def async_step_doorbell_edit(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Edit one normalized profile and save the complete list."""
         current = {**self.config_entry.data, **self.config_entry.options}
         raw_profiles = list(
@@ -397,7 +403,7 @@ class CallsOptionsMixin:
             if runtime_data is not None
             else self.hass.data.get(DOMAIN, {}).get("session_manager")
         )
-        station_options = (
+        station_options: list[SelectOptionDict] = (
             [
                 {
                     "value": station.station_id,

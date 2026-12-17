@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import voluptuous as vol
+if TYPE_CHECKING:
+    import probatio as vol
+else:
+    import voluptuous as vol
 
+from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import callback
-from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
@@ -56,14 +59,15 @@ PHONEBOOK_MANUAL = "manual"
 
 
 from .. import config_flow as _cf
+from .common import _OptionsBase
 
 
-class MessengerOptionsMixin:
+class MessengerOptionsMixin(_OptionsBase):
     """Options flow steps for Telegram, WhatsApp, Matrix, Discord, and Signal."""
 
     async def async_step_telegram(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Telegram module: switch on/off and log in with the user's account."""
         errors: dict[str, str] = {}
         current = {**self.config_entry.data, **self.config_entry.options}
@@ -132,7 +136,7 @@ class MessengerOptionsMixin:
 
     async def async_step_whatsapp(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """WhatsApp module: linked device through the local WAHA gateway."""
         errors: dict[str, str] = {}
         current = {**self.config_entry.data, **self.config_entry.options}
@@ -202,7 +206,7 @@ class MessengerOptionsMixin:
 
     async def async_step_matrix(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Matrix module: log in with password or access token."""
         errors: dict[str, str] = {}
         current = {**self.config_entry.data, **self.config_entry.options}
@@ -276,7 +280,7 @@ class MessengerOptionsMixin:
 
     async def async_step_discord(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Discord module: a bot of your own (v2.19.0)."""
         errors: dict[str, str] = {}
         current = {**self.config_entry.data, **self.config_entry.options}
@@ -330,7 +334,7 @@ class MessengerOptionsMixin:
 
     async def async_step_signal(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Signal module: register a new number or link to a phone."""
         errors: dict[str, str] = {}
         current = {**self.config_entry.data, **self.config_entry.options}
@@ -406,7 +410,7 @@ class MessengerOptionsMixin:
 
     async def async_step_signal_captcha(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Paste the captcha link and request the verification code."""
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -437,7 +441,7 @@ class MessengerOptionsMixin:
 
     async def async_step_signal_verify(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Enter the code from the SMS or call and set name and PIN."""
         errors: dict[str, str] = {}
         if user_input is not None:
@@ -485,7 +489,7 @@ class MessengerOptionsMixin:
 
     async def async_step_telegram_code(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Enter the login code Telegram sent to the app."""
         errors: dict[str, str] = {}
         if user_input is not None and self._tg_login is not None:
@@ -505,7 +509,7 @@ class MessengerOptionsMixin:
 
     async def async_step_telegram_password(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Enter the two-step verification password."""
         errors: dict[str, str] = {}
         if user_input is not None and self._tg_login is not None:
@@ -521,7 +525,7 @@ class MessengerOptionsMixin:
             errors=errors,
         )
 
-    async def _async_finish_telegram(self) -> FlowResult:
+    async def _async_finish_telegram(self) -> ConfigFlowResult:
         assert self._tg_login is not None
         await _cf.async_save_session(self.hass, self._tg_login.session_string())
         await self._async_close_login()

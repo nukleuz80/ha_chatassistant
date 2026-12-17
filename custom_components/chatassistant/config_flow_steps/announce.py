@@ -3,17 +3,21 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
-import voluptuous as vol
+if TYPE_CHECKING:
+    import probatio as vol
+else:
+    import voluptuous as vol
 
-from homeassistant.data_entry_flow import FlowResult
+from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.helpers.selector import (
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -87,12 +91,15 @@ def _validate_levels(values: dict[str, Any]) -> dict[str, str]:
     return errors
 
 
-class AnnounceOptionsMixin:
+from .common import _OptionsBase
+
+
+class AnnounceOptionsMixin(_OptionsBase):
     """Options flow steps for announcements, read-aloud, and push notifications."""
 
     async def async_step_announce(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """User names next to device names and Echo announcements (v2.13.0)."""
         current = {
             **VOLUME_DEFAULTS,
@@ -192,7 +199,7 @@ class AnnounceOptionsMixin:
     async def _volume_preview(self, options: dict[str, Any]) -> dict[str, str]:
         strings = await async_get_translations(
             self.hass,
-            self.context.get("language") or self.hass.config.language,
+            cast(str, self.context.get("language") or self.hass.config.language),
             "common",
             [DOMAIN],
         )
@@ -235,7 +242,9 @@ class AnnounceOptionsMixin:
             lines.append(translated("off"))
         return {"volume": " ".join(lines)}
 
-    async def async_step_announce_review(self, user_input=None) -> FlowResult:
+    async def async_step_announce_review(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Review pending changes before committing them together."""
         return self.async_show_menu(
             step_id="announce_review",
@@ -248,13 +257,15 @@ class AnnounceOptionsMixin:
             description_placeholders=await self._volume_preview(self._announcement),
         )
 
-    async def async_step_announce_save(self, user_input=None) -> FlowResult:
+    async def async_step_announce_save(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
         """Save the complete announcement draft."""
         return self._save(self._announcement)
 
     async def async_step_announce_schedule(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Edit only the three configurable parameters of the hourly schedule."""
         current = self._announcement.copy()
         errors = {}
@@ -287,7 +298,7 @@ class AnnounceOptionsMixin:
 
     async def async_step_announce_exceptions(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Choose daytime announcements and optionally edit one selected Echo."""
         draft = self._announcement
         echos = draft[CONF_ANNOUNCE_ECHOS]
@@ -298,7 +309,7 @@ class AnnounceOptionsMixin:
                 return await self.async_step_announce_echo()
             return await self.async_step_announce_review()
 
-        fields = {
+        fields: dict[vol.Marker, SelectSelector | EntitySelector] = {
             vol.Required(
                 VOLUME_EXCEPTIONS, default=draft[VOLUME_EXCEPTIONS]
             ): SelectSelector(
@@ -320,7 +331,7 @@ class AnnounceOptionsMixin:
 
     async def async_step_announce_echo(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Set a pair of levels or restore inheritance for this Echo."""
         overrides = self._announcement[VOLUME_ECHOS]
         entity = self._volume_echo
@@ -356,7 +367,7 @@ class AnnounceOptionsMixin:
 
     async def async_step_read_aloud(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Voice and speakers for reading messenger chats aloud (v2.58.0)."""
         current = {**self.config_entry.data, **self.config_entry.options}
         if user_input is not None:
@@ -408,11 +419,11 @@ class AnnounceOptionsMixin:
 
     async def async_step_push(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Pushes to the companion app with reply buttons (v2.25.0)."""
         current = {**self.config_entry.data, **self.config_entry.options}
         if user_input is not None:
-            replies = [
+            reply_lines = [
                 line.strip()[:60]
                 for line in str(user_input.get(CONF_PUSH_REPLIES) or "").splitlines()
                 if line.strip()
@@ -424,7 +435,7 @@ class AnnounceOptionsMixin:
                         user_input.get(CONF_PUSH_OWN_USER_ONLY)
                     ),
                     CONF_PUSH_EVENTS: list(user_input.get(CONF_PUSH_EVENTS) or []),
-                    CONF_PUSH_REPLIES: "\n".join(replies),
+                    CONF_PUSH_REPLIES: "\n".join(reply_lines),
                     CONF_XPLORA_NOTIFY: bool(user_input.get(CONF_XPLORA_NOTIFY)),
                     CONF_XPLORA_NOTIFY_TARGETS: list(
                         user_input.get(CONF_XPLORA_NOTIFY_TARGETS) or []
@@ -432,7 +443,7 @@ class AnnounceOptionsMixin:
                 }
             )
         phones = phone_targets(self.hass)
-        phone_options = [
+        phone_options: list[SelectOptionDict] = [
             {"value": phone.service, "label": phone.name} for phone in phones
         ]
         targets = current.get(CONF_PUSH_TARGETS)

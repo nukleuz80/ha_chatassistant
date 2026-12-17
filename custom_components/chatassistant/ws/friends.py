@@ -1,12 +1,16 @@
 """ChatAssistant WebSocket handlers: friends."""
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
-import voluptuous as vol
+if TYPE_CHECKING:
+    import probatio as vol
+else:
+    import voluptuous as vol
 
-from homeassistant.components import websocket_api
+from homeassistant.components.websocket_api import decorators as ws_decorators
+from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
@@ -27,7 +31,9 @@ _FRIEND_ERRORS = {
 }
 
 
-def _my_friend_name(hass: HomeAssistant, connection: websocket_api.ActiveConnection, shared: bool) -> str:
+def _my_friend_name(
+    hass: HomeAssistant, connection: ActiveConnection, shared: bool
+) -> str:
     """How we show up at the friend: the home, or the user and the home."""
     home = hass.config.location_name or "Home Assistant"
     user = connection.user
@@ -36,15 +42,15 @@ def _my_friend_name(hass: HomeAssistant, connection: websocket_api.ActiveConnect
     return f"{user.name} ({home})"
 
 
-def _may_manage(friend_shared: bool, connection: websocket_api.ActiveConnection) -> bool:
+def _may_manage(friend_shared: bool, connection: ActiveConnection) -> bool:
     """Own friends: the owner; shared contacts: administrators."""
     return not friend_shared or connection.user.is_admin
 
 
-@websocket_api.websocket_command({vol.Required("type"): "chatassistant/friends/list"})
+@ws_decorators.websocket_command({vol.Required("type"): "chatassistant/friends/list"})
 @callback
 def ws_friends_list(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Shared friends and the user's own."""
     manager = _get_manager(hass)
@@ -58,16 +64,16 @@ def ws_friends_list(
     )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/friends/invite",
         vol.Optional("card_path"): cv.string,
         vol.Optional("shared", default=False): cv.boolean,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_friends_invite(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Create a one-time invite code."""
     manager = _get_manager(hass)
@@ -101,7 +107,7 @@ async def ws_friends_invite(
     connection.send_result(msg["id"], result)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/friends/accept",
         vol.Required("code"): vol.All(str, vol.Length(min=10, max=1600)),
@@ -110,9 +116,9 @@ async def ws_friends_invite(
         vol.Optional("pin"): vol.Any(None, vol.All(str, vol.Length(max=32))),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_friends_accept(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Redeem an invite code from another Home Assistant."""
     manager = _get_manager(hass)
@@ -135,7 +141,7 @@ async def ws_friends_accept(
     connection.send_result(msg["id"], {"friend": friend.public()})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/friends/add_room",
         vol.Required("room_id"): vol.All(str, vol.Lower, vol.Match(ROOM_ID_RE)),
@@ -143,9 +149,9 @@ async def ws_friends_accept(
         vol.Optional("shared", default=False): cv.boolean,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_friends_add_room(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Save a room partner as a friend (v2.15.0)."""
     manager = _get_manager(hass)
@@ -163,7 +169,7 @@ async def ws_friends_add_room(
     connection.send_result(msg["id"], {"friend": friend.public()})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/friends/update",
         vol.Required("friend_id"): str,
@@ -174,7 +180,7 @@ async def ws_friends_add_room(
 )
 @callback
 def ws_friends_update(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Rename a friend, move to shared contacts, or adjust presence visibility."""
     manager = _get_manager(hass)
@@ -191,15 +197,15 @@ def ws_friends_update(
     connection.send_result(msg["id"], {"friend": friend.public()})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/friends/remove",
         vol.Required("friend_id"): str,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_friends_remove(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Remove a friend here and at the other side."""
     manager = _get_manager(hass)
@@ -214,17 +220,17 @@ async def ws_friends_remove(
     connection.send_result(msg["id"], {"success": True})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/conference/invite_friend",
         vol.Required("station_id"): cv.string,
         vol.Required("friend_id"): str,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_conference_invite_friend(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Invite a friend from another home into the conference (v2.17.0)."""
     manager = _get_manager(hass)
@@ -239,17 +245,17 @@ async def ws_conference_invite_friend(
     connection.send_result(msg["id"], {"success": True})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/conference/join_friend",
         vol.Required("station_id"): cv.string,
         vol.Required("friend_id"): str,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_conference_join_friend(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Accept a friend's invite into its conference (v2.17.0)."""
     manager = _get_manager(hass)
@@ -265,17 +271,17 @@ async def ws_conference_join_friend(
     connection.send_result(msg["id"], result)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/conference/decline_friend",
         vol.Required("station_id"): cv.string,
         vol.Required("friend_id"): str,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_conference_decline_friend(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Decline a friend's conference invite (v2.18.1)."""
     manager = _get_manager(hass)

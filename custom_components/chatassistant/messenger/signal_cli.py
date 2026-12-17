@@ -589,7 +589,7 @@ class SignalModule(MessengerModule):
             return None
         attachment = attachments[0] if attachments else None
         content_type = str((attachment or {}).get("contentType") or "")
-        message = {
+        message: dict[str, Any] = {
             "module": KEY,
             "chat_id": chat_id,
             "id": msg_id,
@@ -898,8 +898,8 @@ class SignalModule(MessengerModule):
         edit = envelope.get("editMessage")
         sync = envelope.get("syncMessage")
         receipt = envelope.get("receiptMessage")
-        if isinstance(edit, dict) and (uuid or number):
-            self._receive_edit(edit, envelope, source_chat, uuid or number, out=False)
+        if isinstance(edit, dict) and (author := uuid or number):
+            self._receive_edit(edit, envelope, source_chat, author, out=False)
         elif isinstance(data_message, dict):
             self._handle_data(data_message, envelope, source_chat, source_name, uuid or number)
         elif isinstance(sync, dict):
@@ -1208,7 +1208,8 @@ class SignalModule(MessengerModule):
             KEY, message["chat_id"], reply["id"],
         ):
             return None
-        if snapshot := message.get("edit_quote"):
+        snapshot: dict[str, Any] | None = message.get("edit_quote")
+        if snapshot:
             return snapshot
         # Older stored messages only have the display quote and the source ID.
         try:
@@ -1252,7 +1253,8 @@ class SignalModule(MessengerModule):
             body["base64_attachments"] = [attachment[1]]
         result = await self._client.request("POST", "/v2/send", json_body=body, timeout=120)
         try:
-            ts = int((result or {}).get("timestamp"))
+            timestamp = (result or {}).get("timestamp")
+            ts = int(timestamp) if timestamp is not None else int(time.time() * 1000)
         except (TypeError, ValueError, AttributeError):
             ts = int(time.time() * 1000)
         attachments: list[dict[str, Any]] = []
@@ -1416,8 +1418,8 @@ class SignalModule(MessengerModule):
             for number, uuid in self._by_number.items():
                 if uuid == peer:
                     self._hub.emit_deleted(KEY, f"n:{number[1:]}", message_id)
-        elif kind == "n" and (uuid := self._by_number.get(f"+{peer}")):
-            self._hub.emit_deleted(KEY, f"u:{uuid}", message_id)
+        elif kind == "n" and (peer_uuid := self._by_number.get(f"+{peer}")):
+            self._hub.emit_deleted(KEY, f"u:{peer_uuid}", message_id)
 
     async def async_delete_message(self, chat_id: str, message_id: str) -> None:
         """Check author and age before requesting a Signal remote deletion."""

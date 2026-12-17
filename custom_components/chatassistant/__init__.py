@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 import logging
 from pathlib import Path
 
 from homeassistant.components.frontend import add_extra_js_url
-from homeassistant.components.http import StaticPathConfig
+from homeassistant.components.http.server import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
@@ -219,10 +219,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ChatAssistantConfigEntry
         entry.async_on_unload(
             async_track_time_interval(hass, manager.call_log.prune_now, timedelta(hours=6))
         )
+
+        async def prune_privacy_files(now: datetime) -> None:
+            await manager.async_prune_privacy_files(now)
+
         entry.async_on_unload(
-            async_track_time_interval(
-                hass, manager.async_prune_privacy_files, timedelta(hours=6)
-            )
+            async_track_time_interval(hass, prune_privacy_files, timedelta(hours=6))
         )
         entry.async_on_unload(
             async_track_time_interval(hass, hub.stats.prune_now, timedelta(hours=6))

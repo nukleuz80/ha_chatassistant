@@ -217,4 +217,5 @@ async def async_get_ringtones(hass: HomeAssistant) -> RingtoneStore:
     data = hass.data[DOMAIN]
     if "ringtones" not in data:
         data["ringtones"] = RingtoneStore(hass)
-    return await data["ringtones"].async_ensure_loaded()
+    store: RingtoneStore = data["ringtones"]
+    return await store.async_ensure_loaded()

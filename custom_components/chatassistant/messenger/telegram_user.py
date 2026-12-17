@@ -8,7 +8,7 @@ from datetime import datetime
 import io
 import logging
 from time import monotonic
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Protocol, cast
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
@@ -55,6 +55,14 @@ from .media import async_convert_voice
 
 if TYPE_CHECKING:
     from . import MessengerHub
+
+    class _ContactMedia(Protocol):
+        """Fields exposed by Telethon's MessageMediaContact."""
+
+        first_name: str
+        last_name: str
+        vcard: str
+        phone_number: str
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -461,9 +469,10 @@ class TelegramUserModule(MessengerModule):
 
         contact = None
         if isinstance(media_obj, getattr(types, "MessageMediaContact", ())):
-            name = " ".join(filter(None, (media_obj.first_name, media_obj.last_name)))
-            contact = contact_from_vcards([media_obj.vcard]) or contact_card(
-                name, [media_obj.phone_number]
+            card = cast("_ContactMedia", media_obj)
+            name = " ".join(filter(None, (card.first_name, card.last_name)))
+            contact = contact_from_vcards([card.vcard]) or contact_card(
+                name, [card.phone_number]
             )
             if contact and not text:
                 text = contact["name"]
@@ -496,8 +505,7 @@ class TelegramUserModule(MessengerModule):
         )
         poll: dict[str, Any] | None = None
         media_obj = getattr(msg, "media", None)
-        if getattr(media_obj, "poll", None) is not None:
-            tg_poll = media_obj.poll
+        if (tg_poll := getattr(media_obj, "poll", None)) is not None:
             tg_res = getattr(media_obj, "results", None)
             counts_by_opt: dict[str, tuple[int, bool]] = {}
             for r in getattr(tg_res, "results", None) or []:

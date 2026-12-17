@@ -23,7 +23,7 @@ import os
 import re
 import tempfile
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
 from homeassistant.components import stt
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
@@ -268,7 +268,12 @@ class Transcriber:
     def _pipeline_defaults(self) -> tuple[str | None, str | None]:
         """Speech-to-text engine and language of the preferred Assist pipeline."""
         try:
-            from homeassistant.components import assist_pipeline
+            if TYPE_CHECKING:
+                from homeassistant.components.assist_pipeline import (
+                    pipeline as assist_pipeline,
+                )
+            else:
+                from homeassistant.components import assist_pipeline
 
             pipeline = assist_pipeline.async_get_pipeline(self.hass)
         except Exception:  # noqa: BLE001 - assist_pipeline not set up
@@ -288,7 +293,7 @@ class Transcriber:
             if engine_id
             else None
         )
-        if engine is None:
+        if engine_id is None or engine is None:
             raise TranscriptionError("no_engine", f"Engine {engine_id} not found")
         country = self.hass.config.country
         base = (self.hass.config.language or "en").split("-")[0]
@@ -451,7 +456,8 @@ class Transcriber:
             if message.get("media") not in TRANSCRIBE_KINDS:
                 continue
             target = (
-                message.get("module", ""), str(message.get("chat_id")), message.get("id"),
+                message.get("module", ""), str(message.get("chat_id")),
+                cast(str | int, message.get("id")),
             )
             if hub.is_deleted(*target):
                 continue
@@ -469,7 +475,7 @@ class Transcriber:
             raise TranscriptionError("not_found")
         key = self.key(module, chat_id, message_id)
         if key in cache:
-            return cache[key]["text"]
+            return cast(str, cache[key]["text"])
         if key in self._pending:
             text = await asyncio.shield(self._pending[key])
             if hub.is_deleted(module, chat_id, message_id):

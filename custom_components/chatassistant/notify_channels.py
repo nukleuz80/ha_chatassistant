@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import Event, HomeAssistant, callback
@@ -59,7 +59,42 @@ async def async_send_xplora_push(
     return True
 
 
-class NotifyChannelsMixin:
+if TYPE_CHECKING:
+    from homeassistant.core import CALLBACK_TYPE
+
+    from .models import CallSession, StationInfo
+
+    class _NotifyBase:
+        """SessionManager state and operations needed by NotifyChannelsMixin."""
+
+        hass: HomeAssistant
+        _stations: dict[str, StationInfo]
+        _sessions: dict[str, CallSession]
+        _telegram_unsub: list[CALLBACK_TYPE]
+        _whatsapp_unsub: list[CALLBACK_TYPE]
+        _signal_unsub: list[CALLBACK_TYPE]
+        _generic_msg_unsub: CALLBACK_TYPE | None
+        telegram_enabled: bool
+        telegram_chat_id: str
+        telegram_send_snapshot: bool
+        whatsapp_enabled: bool
+        whatsapp_notify_service: str
+        whatsapp_recipient: str
+        whatsapp_send_snapshot: bool
+        signal_enabled: bool
+        signal_notify_service: str
+        signal_recipient: str
+        signal_send_snapshot: bool
+
+        def send_to_station(
+            self, station_id: str, event_data: dict[str, Any]
+        ) -> bool: ...
+        def end_call(self, client_id: str, reason: str = "hangup") -> None: ...
+else:
+    _NotifyBase = object
+
+
+class NotifyChannelsMixin(_NotifyBase):
     """Incoming replies and outgoing notifications over notify services; part of SessionManager."""
 
     def _setup_telegram_listeners(self) -> None:

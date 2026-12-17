@@ -240,7 +240,7 @@ def starred_store(hass: HomeAssistant) -> StarredStore:
             runtime_data.starred_store = StarredStore(hass)
         return runtime_data.starred_store
     domain_data = hass.data.setdefault(DOMAIN, {})
-    store = domain_data.get("starred_store")
+    store: StarredStore | None = domain_data.get("starred_store")
     if store is None:
         store = StarredStore(hass)
         domain_data["starred_store"] = store

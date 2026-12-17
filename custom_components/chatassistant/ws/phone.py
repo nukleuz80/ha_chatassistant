@@ -2,12 +2,16 @@
 from __future__ import annotations
 
 from datetime import timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import voluptuous as vol
+if TYPE_CHECKING:
+    import probatio as vol
+else:
+    import voluptuous as vol
 
-from homeassistant.components import websocket_api
 from homeassistant.components.http.auth import async_sign_path
+from homeassistant.components.websocket_api import decorators as ws_decorators
+from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
@@ -18,11 +22,11 @@ from ..telephony import ECHO_TEST, NUMBER_RE, SIP_DOMAIN, SIP_USER, sip_password
 from .common import _get_manager, _require_station
 
 
-@websocket_api.websocket_command({vol.Required("type"): "chatassistant/phone/config"})
-@websocket_api.async_response
+@ws_decorators.websocket_command({vol.Required("type"): "chatassistant/phone/config"})
+@ws_decorators.async_response
 async def ws_phone_config(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Landline login for the card (v2.32.0): signed tunnel path and SIP account."""
@@ -48,7 +52,7 @@ async def ws_phone_config(
     connection.send_result(msg["id"], result)
 
 
-_PHONE_TRANSCRIPT_FIELDS = {
+_PHONE_TRANSCRIPT_FIELDS: dict[str | vol.Marker, Any] = {
     vol.Required("station_id"): cv.string,
     vol.Required("number"): vol.All(str, vol.Length(max=40)),
     vol.Required("direction"): vol.In(["in", "out"]),
@@ -59,17 +63,17 @@ _PHONE_TRANSCRIPT_FIELDS = {
 _PHONE_CALL_ID = vol.All(str, vol.Length(min=1, max=128))
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/phone/transcript/prepare",
         **_PHONE_TRANSCRIPT_FIELDS,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_phone_transcript_prepare(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Resolve the live call ID before opening its consent dialog."""
@@ -79,18 +83,18 @@ async def ws_phone_transcript_prepare(
     connection.send_result(msg["id"], {"call_id": call_id})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/phone/transcript/consent",
         vol.Required("station_id"): cv.string,
         vol.Required("call_id"): _PHONE_CALL_ID,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_phone_transcript_consent(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Record the informed consent confirmed by the station on the live call."""
@@ -100,7 +104,7 @@ async def ws_phone_transcript_consent(
     connection.send_result(msg["id"], {"confirmed": confirmed})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/phone/transcript/save",
         **_PHONE_TRANSCRIPT_FIELDS,
@@ -120,11 +124,11 @@ async def ws_phone_transcript_consent(
         ),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_phone_transcript_save(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Save an opted-in landline transcript for this station's active call."""
@@ -149,11 +153,11 @@ async def ws_phone_transcript_save(
     )
 
 
-@websocket_api.websocket_command({vol.Required("type"): "chatassistant/phone/contacts"})
-@websocket_api.async_response
+@ws_decorators.websocket_command({vol.Required("type"): "chatassistant/phone/contacts"})
+@ws_decorators.async_response
 async def ws_phone_contacts(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """FRITZ!Box phone book for search while dialling (v2.33.0)."""
@@ -163,12 +167,14 @@ async def ws_phone_contacts(
     connection.send_result(msg["id"], {**book.status(), "contacts": contacts})
 
 
-@websocket_api.websocket_command({vol.Required("type"): "chatassistant/phone/contacts_refresh"})
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.websocket_command(
+    {vol.Required("type"): "chatassistant/phone/contacts_refresh"}
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
 async def ws_phone_contacts_refresh(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Read the FRITZ!Box phone book again now."""
@@ -177,7 +183,7 @@ async def ws_phone_contacts_refresh(
     connection.send_result(msg["id"], {**book.status(), "ok": ok})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/phone/dialing",
         vol.Required("station_id"): cv.string,
@@ -185,11 +191,11 @@ async def ws_phone_contacts_refresh(
         vol.Optional("line", default=""): cv.string,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_phone_dialing(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """The card is about to dial: so the call log knows who called out."""
@@ -197,17 +203,17 @@ async def ws_phone_dialing(
     connection.send_result(msg["id"], {})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/phone/answered",
         vol.Required("station_id"): cv.string,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_phone_answered(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """The card took the incoming landline call."""
@@ -215,18 +221,18 @@ async def ws_phone_answered(
     connection.send_result(msg["id"], {"ok": ok})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/phone/hold",
         vol.Required("station_id"): cv.string,
         vol.Required("held"): cv.boolean,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_phone_hold(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Toggle hold state for the active landline call (v2.37.0)."""
@@ -234,18 +240,18 @@ async def ws_phone_hold(
     connection.send_result(msg["id"], {"ok": ok, "held": bool(msg["held"])})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/phone/transfer",
         vol.Required("station_id"): cv.string,
         vol.Required("target_station_id"): cv.string,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_phone_transfer(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Transfer an active landline call to another local station (v2.37.0)."""

@@ -669,7 +669,7 @@ class WahaWhatsAppModule(MessengerModule):
         edited = payload.get("editedAt") or payload.get("editTimestamp")
         if isinstance(raw, dict):
             edited = edited or raw.get("latestEditSenderTimestampMs")
-        stamp = int(edited) if str(edited).isdigit() else 0
+        stamp = int(edited) if edited is not None and str(edited).isdigit() else 0
         return stamp / 1000 if stamp > 10**12 else stamp
 
     def _apply_edit(
@@ -731,7 +731,9 @@ class WahaWhatsAppModule(MessengerModule):
                 for fields in (payload, raw_fields, video)
             ),
         )
-        loc_raw = payload.get("location") if isinstance(payload.get("location"), dict) else payload
+        loc_raw = payload.get("location")
+        if not isinstance(loc_raw, dict):
+            loc_raw = payload
         location = location_dict(
             loc_raw.get("latitude") if loc_raw.get("latitude") is not None else loc_raw.get("lat"),
             loc_raw.get("longitude") if loc_raw.get("longitude") is not None else loc_raw.get("lng"),
@@ -760,7 +762,9 @@ class WahaWhatsAppModule(MessengerModule):
             for jid in dict.fromkeys(str(j) for j in raw_mentions if j)
         ] or None
         group_event: dict[str, Any] | None = None
-        raw_data = payload.get("_data") if isinstance(payload.get("_data"), dict) else {}
+        raw_data = payload.get("_data")
+        if not isinstance(raw_data, dict):
+            raw_data = {}
         gp_sub = str(payload.get("subtype") or raw_data.get("subtype") or "").lower()
         if gp_sub in ("add", "invite", "join"):
             group_event = group_event_dict(
@@ -897,7 +901,9 @@ class WahaWhatsAppModule(MessengerModule):
 
     def _handle_group_event(self, event_name: str, payload: dict[str, Any]) -> None:
         """Normalize WAHA group.v2.participants / group.v2.update events (F22)."""
-        group = payload.get("group") if isinstance(payload.get("group"), dict) else {}
+        group = payload.get("group")
+        if not isinstance(group, dict):
+            group = {}
         chat_id = str(payload.get("chatId") or group.get("id") or payload.get("id") or "")
         if not chat_id or _skip_chat(chat_id):
             return
@@ -1196,7 +1202,9 @@ class WahaWhatsAppModule(MessengerModule):
             if isinstance(overview, list):
                 for row in overview:
                     if isinstance(row, dict) and str(row.get("id") or "") == chat_id:
-                        raw_chat = row.get("_chat") if isinstance(row.get("_chat"), dict) else {}
+                        raw_chat = row.get("_chat")
+                        if not isinstance(raw_chat, dict):
+                            raw_chat = {}
                         info["name"] = str(row.get("name") or info["name"])
                         info["pinned"] = bool(raw_chat.get("pinned") or row.get("pinned"))
                         info["muted"] = bool(raw_chat.get("isMuted") or row.get("isMuted"))
@@ -1491,9 +1499,15 @@ class WahaWhatsAppModule(MessengerModule):
 
     async def _handle_poll_vote(self, payload: dict[str, Any]) -> None:
         """Normalize WAHA poll.vote webhook events and emit poll_update."""
-        vote = payload.get("vote") if isinstance(payload.get("vote"), dict) else payload
-        parent = vote.get("parentMessage") if isinstance(vote.get("parentMessage"), dict) else {}
-        poll_payload = payload.get("poll") if isinstance(payload.get("poll"), dict) else {}
+        vote = payload.get("vote")
+        if not isinstance(vote, dict):
+            vote = payload
+        parent = vote.get("parentMessage")
+        if not isinstance(parent, dict):
+            parent = {}
+        poll_payload = payload.get("poll")
+        if not isinstance(poll_payload, dict):
+            poll_payload = {}
         poll_id = str(
             payload.get("pollId")
             or poll_payload.get("id")

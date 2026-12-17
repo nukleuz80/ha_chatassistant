@@ -158,8 +158,12 @@ def _message_content(message: dict[str, Any]) -> dict[str, Any]:
 
 
 def _display_name(message: dict[str, Any]) -> str:
-    member = message.get("member") if isinstance(message.get("member"), dict) else {}
-    author = message.get("author") if isinstance(message.get("author"), dict) else {}
+    member = message.get("member")
+    if not isinstance(member, dict):
+        member = {}
+    author = message.get("author")
+    if not isinstance(author, dict):
+        author = {}
     return str(member.get("nick") or author.get("global_name") or author.get("username") or "?")
 
 
@@ -455,8 +459,8 @@ class DiscordModule(MessengerModule):
 
     def _dispatch(self, kind: str, data: dict[str, Any]) -> None:
         if kind == "READY":
-            for user in self._presences:
-                self._emit_presence(user, None)
+            for user_id in self._presences:
+                self._emit_presence(user_id, None)
             self._presences.clear()
             self._session_id = data.get("session_id")
             resume = data.get("resume_gateway_url")
@@ -1236,8 +1240,8 @@ class DiscordModule(MessengerModule):
             "muted": False,
             "pinned": False,
         }
-        if getattr(channel, "topic", None):
-            info["description"] = str(channel.topic)
+        if topic := getattr(channel, "topic", None):
+            info["description"] = str(topic)
         members = await self.async_list_participants(chat_id)
         if members:
             info["members"] = members

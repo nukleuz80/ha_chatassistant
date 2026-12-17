@@ -7,7 +7,6 @@ import time
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.auth.permissions.const import POLICY_READ
-from homeassistant.components import websocket_api
 from homeassistant.core import callback
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later
@@ -32,7 +31,12 @@ from ..models import StationInfo
 from ..quiet import DURATION_ALWAYS
 
 if TYPE_CHECKING:
+    from homeassistant.components.websocket_api.connection import ActiveConnection
+    from homeassistant.components.websocket_api.messages import event_message
+
     from ..session_manager import SessionManager
+else:
+    from homeassistant.components.websocket_api import event_message
 
 _LOGGER = logging.getLogger(__name__)
 REMOTE_PARTNER_ID = f"{REMOTE_STATION_PREFIX}partner"
@@ -53,7 +57,7 @@ class StationRegistry:
         self._mgr = mgr
         self.auto_register = False
         # Directory only. Never expose passive tabs to signaling or ring-all.
-        self._passive: dict[websocket_api.ActiveConnection, StationInfo] = {}
+        self._passive: dict[ActiveConnection, StationInfo] = {}
 
     def set_auto_register(self, enabled: bool) -> None:
         """Remove passive entries immediately when the option is turned off."""
@@ -66,7 +70,7 @@ class StationRegistry:
         self,
         station_id: str,
         name: str,
-        connection: websocket_api.ActiveConnection,
+        connection: ActiveConnection,
         message_id: int,
     ) -> None:
         """Keep one directory entry per browser connection until disconnect."""
@@ -204,7 +208,7 @@ class StationRegistry:
         self,
         station_id: str,
         name: str,
-        connection: websocket_api.ActiveConnection,
+        connection: ActiveConnection,
         dnd: bool = False,
         user_name: str | None = None,
         user_id: str | None = None,
@@ -282,7 +286,7 @@ class StationRegistry:
     def unregister_station(
         self,
         station_id: str,
-        connection: websocket_api.ActiveConnection | None = None,
+        connection: ActiveConnection | None = None,
         *,
         immediate: bool = False,
     ) -> None:
@@ -350,7 +354,7 @@ class StationRegistry:
         return self._mgr._stations.get(station_id)
 
     def _caller_picture(
-        self, caller_id: str, connection: websocket_api.ActiveConnection
+        self, caller_id: str, connection: ActiveConnection
     ) -> str | None:
         """Return the caller's picture if the recipient can read the person."""
         caller = self._mgr.get_station(caller_id)
@@ -429,7 +433,7 @@ class StationRegistry:
             if picture is not None:
                 event_data = {**event_data, "caller_picture": picture}
         station.connection.send_message(
-            websocket_api.event_message(station.subscription_id, event_data)
+            event_message(station.subscription_id, event_data)
         )
         return True
 
@@ -448,7 +452,7 @@ class StationRegistry:
                 if station.user_id not in by_user:
                     by_user[station.user_id] = self._mgr.list_stations(station.user_id)
                 station.connection.send_message(
-                    websocket_api.event_message(
+                    event_message(
                         station.subscription_id,
                         {
                             "event_type": "stations_updated",

@@ -1,11 +1,15 @@
 """ChatAssistant WebSocket handlers: transcripts."""
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import voluptuous as vol
+if TYPE_CHECKING:
+    import probatio as vol
+else:
+    import voluptuous as vol
 
-from homeassistant.components import websocket_api
+from homeassistant.components.websocket_api import decorators as ws_decorators
+from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
@@ -22,7 +26,7 @@ from .common import (
 )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/transcript/save_external",
         vol.Required("station_id"): cv.string,
@@ -44,11 +48,11 @@ from .common import (
         ),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_transcript_save_external(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Store the transcript of a room-code call (v2.11.56)."""
@@ -58,7 +62,7 @@ async def ws_transcript_save_external(
     connection.send_result(msg["id"], {"saved": saved})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/transcript/save_test",
         vol.Required("station_id"): cv.string,
@@ -77,11 +81,11 @@ async def ws_transcript_save_external(
         ),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_transcript_save_test(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Save a conversation simulated in the settings (v2.60.0)."""
@@ -97,7 +101,7 @@ async def ws_transcript_save_test(
     connection.send_result(msg["id"], {"filename": filename})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/transcript_consent",
         vol.Required("station_id"): cv.string,
@@ -107,11 +111,11 @@ async def ws_transcript_save_test(
         vol.Optional("room_analysis_confirmed", default=False): bool,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_transcript_consent(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Ask the call partners before anything is transcribed, or answer."""
@@ -125,7 +129,7 @@ async def ws_transcript_consent(
     connection.send_result(msg["id"], {"delivered": delivered})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/transcription",
         vol.Required("sender_id"): str,
@@ -134,11 +138,11 @@ async def ws_transcript_consent(
         vol.Optional("is_final", default=True): bool,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("sender_id")
 async def ws_transcription(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Relay transcription subtitles to call peer (local or remote)."""
@@ -162,7 +166,7 @@ async def ws_transcription(
 
 async def _async_transcript_access(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> bool:
     """Share the account check across saved transcript endpoints."""
@@ -181,7 +185,7 @@ async def _async_transcript_access(
 
 async def _async_read_saved_transcript(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> str | None:
     filename = msg["filename"]
@@ -200,16 +204,16 @@ async def _async_read_saved_transcript(
     return text
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/transcript/get",
         vol.Required("filename"): cv.string,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_transcript_get(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Return the text of a saved call transcript."""
@@ -218,14 +222,14 @@ async def ws_transcript_get(
         connection.send_result(msg["id"], {"filename": msg["filename"], "text": text})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {vol.Required("type"): "chatassistant/snapshots/clear"}
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 async def ws_snapshots_clear(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Delete all stored visitor snapshots (administrators only)."""
@@ -233,14 +237,14 @@ async def ws_snapshots_clear(
     connection.send_result(msg["id"], {"removed": removed})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {vol.Required("type"): "chatassistant/transcripts/clear"}
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 async def ws_transcripts_clear(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Delete all stored call transcripts (administrators only)."""
@@ -248,16 +252,16 @@ async def ws_transcripts_clear(
     connection.send_result(msg["id"], {"removed": removed})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/privacy/overview",
         vol.Optional("reachability_only", default=False): bool,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_privacy_overview(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Return a sanitized overview of external services and retention TTLs."""
@@ -274,13 +278,13 @@ async def ws_privacy_overview(
     connection.send_result(msg["id"], manager.privacy_overview())
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {vol.Required("type"): "chatassistant/privacy/export_my_data"}
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_privacy_export_my_data(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Export the calling user's own data in machine-readable JSON (GDPR Art. 15)."""
@@ -289,14 +293,14 @@ async def ws_privacy_export_my_data(
     connection.send_result(msg["id"], payload)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {vol.Required("type"): "chatassistant/privacy/diagnostics"}
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 async def ws_privacy_diagnostics(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Export an anonymized diagnostics bundle (administrators only, v2.35.4)."""
@@ -304,17 +308,17 @@ async def ws_privacy_diagnostics(
     connection.send_result(msg["id"], payload)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/transcript/list",
         vol.Required("station_id"): cv.string,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_transcript_list(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """List the saved transcripts of conversations this station took part in."""
@@ -324,17 +328,17 @@ async def ws_transcript_list(
     connection.send_result(msg["id"], {"transcripts": items})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/transcript/current",
         vol.Required("station_id"): cv.string,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_transcript_current(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Return what has been written down so far in the station's call."""
@@ -344,7 +348,7 @@ async def ws_transcript_current(
     )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/transcript/process",
         vol.Exclusive("filename", "source"): cv.string,
@@ -354,10 +358,10 @@ async def ws_transcript_current(
         vol.Optional("agent_id", default=""): str,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_transcript_process(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Let a conversation agent summarise, translate or answer about a transcript."""
@@ -379,17 +383,17 @@ async def ws_transcript_process(
     connection.send_result(msg["id"], {"text": answer})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/transcript/delete",
         vol.Required("filename"): cv.string,
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 async def ws_transcript_delete(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Delete a saved call transcript."""

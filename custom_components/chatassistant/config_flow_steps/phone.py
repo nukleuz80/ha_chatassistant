@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import voluptuous as vol
+if TYPE_CHECKING:
+    import probatio as vol
+else:
+    import voluptuous as vol
 
-from homeassistant.data_entry_flow import FlowResult
+from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.helpers.selector import (
+    SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -46,14 +50,15 @@ PHONEBOOK_MANUAL = "manual"
 
 
 from .. import config_flow as _cf
+from .common import _OptionsBase
 
 
-class PhoneOptionsMixin:
+class PhoneOptionsMixin(_OptionsBase):
     """Options flow steps for landline telephony and Xplora watch access."""
 
     async def async_step_phone(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Landline through the app "Telefon (ChatAssistant)" (v2.32.0)."""
         current = {**self.config_entry.data, **self.config_entry.options}
         errors: dict[str, str] = {}
@@ -62,7 +67,7 @@ class PhoneOptionsMixin:
             secret = str(user_input.get(CONF_PHONE_SECRET) or "").strip() or str(
                 current.get(CONF_PHONE_SECRET) or ""
             )
-            changes = {
+            changes: dict[str, Any] = {
                 CONF_PHONE_ENABLED: bool(user_input[CONF_PHONE_ENABLED]),
                 CONF_PHONE_HOST: host or DEFAULT_PHONE_HOST,
                 CONF_PHONE_AMI_PORT: int(user_input[CONF_PHONE_AMI_PORT]),
@@ -147,16 +152,16 @@ class PhoneOptionsMixin:
                 ): SelectSelector(
                     SelectSelectorConfig(
                         options=[
-                            {"value": PHONEBOOK_OFF, "label": "—"},
+                            SelectOptionDict(value=PHONEBOOK_OFF, label="—"),
                             *(
-                                {
-                                    "value": e.entry_id,
-                                    "label": f"{e.title} ({e.data.get('host', '')})",
-                                }
+                                SelectOptionDict(
+                                    value=e.entry_id,
+                                    label=f"{e.title} ({e.data.get('host', '')})",
+                                )
                                 for e in self.hass.config_entries.async_entries("fritz")
                                 if e.data.get("password")
                             ),
-                            {"value": PHONEBOOK_MANUAL, "label": "✏️ …"},
+                            SelectOptionDict(value=PHONEBOOK_MANUAL, label="✏️ …"),
                         ],
                         mode=SelectSelectorMode.DROPDOWN,
                     )
@@ -201,7 +206,7 @@ class PhoneOptionsMixin:
 
     async def async_step_xplora_access(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Choose the Xplora conversation to share."""
         entries = _cf.async_xplora_message_entries(self.hass)
         if not entries:
@@ -209,7 +214,7 @@ class PhoneOptionsMixin:
         if user_input is not None:
             self._xplora_entry_id = user_input["watch"]
             return await self.async_step_xplora_users()
-        choices = [
+        choices: list[SelectOptionDict] = [
             {"value": entry.id, "label": _cf.async_xplora_thread_name(self.hass, entry)}
             for entry in entries
         ]
@@ -226,7 +231,7 @@ class PhoneOptionsMixin:
 
     async def async_step_xplora_users(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Set the permitted Home Assistant users for the selected watch."""
         entry = next(
             (
@@ -254,7 +259,7 @@ class PhoneOptionsMixin:
             return self._save({CONF_XPLORA_ACCESS: grants})
 
         selected = [user_id for user_id in grants.get(entry.id, []) if user_id in users]
-        choices = [
+        choices: list[SelectOptionDict] = [
             {"value": user_id, "label": name}
             for user_id, name in sorted(
                 users.items(), key=lambda item: item[1].casefold()

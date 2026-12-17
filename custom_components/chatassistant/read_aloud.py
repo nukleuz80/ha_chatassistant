@@ -9,7 +9,7 @@ chatassistant.read_unread for automations. Nothing is stored.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 import logging
 import re
 from typing import Any
@@ -124,7 +124,7 @@ def describe(message: Mapping[str, Any], long_limit: int | None) -> str:
 
 def chat_texts(
     chat: Mapping[str, Any],
-    messages: list[Mapping[str, Any]],
+    messages: Sequence[Mapping[str, Any]],
     options: Mapping[str, Any],
 ) -> list[str]:
     """Intro plus one line per incoming message, as the card reads it."""

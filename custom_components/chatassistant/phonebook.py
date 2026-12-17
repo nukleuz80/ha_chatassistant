@@ -18,7 +18,7 @@ import logging
 import quopri
 import re
 import time
-from typing import Any
+from typing import Any, Protocol
 from urllib.parse import urljoin, urlparse
 import xml.etree.ElementTree as ET
 
@@ -120,11 +120,34 @@ def login_from_options(hass: HomeAssistant, options: dict[str, Any]) -> FritzLog
     )
 
 
+class _PhonebookFactory(Protocol):
+    """The fritzconnection constructor accepts untyped keyword arguments."""
+
+    def __call__(
+        self,
+        *,
+        address: str,
+        port: int,
+        user: str | None,
+        password: str,
+        use_tls: bool,
+        timeout: int,
+    ) -> _Phonebook: ...
+
+
+class _Phonebook(Protocol):
+    @property
+    def phonebook_ids(self) -> list[int]: ...
+    def phonebook_info(self, book_id: int, /) -> dict[str, Any]: ...
+    def get_all_name_numbers(self, book_id: int, /) -> list[tuple[str, list[str]]]: ...
+
+
 def read_phonebooks(login: FritzLogin) -> list[Contact]:
     """Blocking: every number of every phone book on the FRITZ!Box."""
     from fritzconnection.lib.fritzphonebook import FritzPhonebook
 
-    book = FritzPhonebook(
+    factory: _PhonebookFactory = FritzPhonebook
+    book = factory(
         address=login.host,
         port=login.port,
         user=login.user or None,

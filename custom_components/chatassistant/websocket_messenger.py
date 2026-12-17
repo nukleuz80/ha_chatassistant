@@ -10,11 +10,17 @@ import functools
 import logging
 import re
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
-import voluptuous as vol
+if TYPE_CHECKING:
+    import probatio as vol
+else:
+    import voluptuous as vol
 
 from homeassistant.components import websocket_api
+from homeassistant.components.websocket_api import decorators as ws_decorators
+from homeassistant.components.websocket_api.connection import ActiveConnection
+from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv
@@ -89,11 +95,11 @@ def _hub(hass: HomeAssistant) -> MessengerHub:
 
 def _messenger_errors(
     func: Callable[
-        [HomeAssistant, websocket_api.ActiveConnection, dict[str, Any]],
+        [HomeAssistant, ActiveConnection, dict[str, Any]],
         Awaitable[None],
     ],
 ) -> Callable[
-    [HomeAssistant, websocket_api.ActiveConnection, dict[str, Any]],
+    [HomeAssistant, ActiveConnection, dict[str, Any]],
     Awaitable[None],
 ]:
     """Turn messenger failures into websocket errors."""
@@ -101,7 +107,7 @@ def _messenger_errors(
     @functools.wraps(func)
     async def wrapper(
         hass: HomeAssistant,
-        connection: websocket_api.ActiveConnection,
+        connection: ActiveConnection,
         msg: dict[str, Any],
     ) -> None:
         try:
@@ -113,19 +119,19 @@ def _messenger_errors(
         except ChatInfoUnsupportedError as err:
             connection.send_error(msg["id"], "messenger_error", str(err))
         except GroupManagementUnsupportedError:
-            err = HomeAssistantError(
+            ha_err = HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="messenger_group_unsupported"
             )
             connection.send_error(
-                msg["id"], "messenger_error", await async_error_text(hass, err)
+                msg["id"], "messenger_error", await async_error_text(hass, ha_err)
             )
         except GroupCreateUnsupportedError:
-            err = HomeAssistantError(
+            ha_err = HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="messenger_group_create_unsupported",
             )
             connection.send_error(
-                msg["id"], "messenger_error", await async_error_text(hass, err)
+                msg["id"], "messenger_error", await async_error_text(hass, ha_err)
             )
         except MemberTagUnsupportedError as err:
             ha_err = HomeAssistantError(
@@ -136,27 +142,27 @@ def _messenger_errors(
                 msg["id"], "messenger_error", await async_error_text(hass, ha_err)
             )
         except DisappearingUnsupportedError:
-            err = HomeAssistantError(
+            ha_err = HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="messenger_disappearing_unsupported",
             )
             connection.send_error(
-                msg["id"], "messenger_error", await async_error_text(hass, err)
+                msg["id"], "messenger_error", await async_error_text(hass, ha_err)
             )
         except PollUnsupportedError:
-            err = HomeAssistantError(
+            ha_err = HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="messenger_poll_unsupported"
             )
             connection.send_error(
-                msg["id"], "messenger_error", await async_error_text(hass, err)
+                msg["id"], "messenger_error", await async_error_text(hass, ha_err)
             )
         except PollVoteNotAllowedError:
-            err = HomeAssistantError(
+            ha_err = HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="messenger_poll_vote_not_allowed",
             )
             connection.send_error(
-                msg["id"], "messenger_error", await async_error_text(hass, err)
+                msg["id"], "messenger_error", await async_error_text(hass, ha_err)
             )
         except MessengerError as err:
             connection.send_error(msg["id"], "messenger_error", str(err))
@@ -169,11 +175,13 @@ def _messenger_errors(
     return wrapper
 
 
-@websocket_api.websocket_command({vol.Required("type"): "chatassistant/messenger/modules"})
-@websocket_api.require_admin
+@ws_decorators.websocket_command(
+    {vol.Required("type"): "chatassistant/messenger/modules"}
+)
+@ws_decorators.require_admin
 @callback
 def ws_modules(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """List the enabled messenger modules and their status."""
     runtime_data = get_runtime_data(hass)
@@ -207,18 +215,18 @@ async def _annotate_starred(
             item["starred"] = True
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/chats",
         vol.Optional("module"): str,
         vol.Optional("limit", default=50): vol.All(int, vol.Range(min=1, max=200)),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_chats(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Return the chat list of all (or one) connected modules, newest first."""
     hub = _hub(hass)
@@ -275,7 +283,7 @@ async def ws_chats(
     )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/messages",
         vol.Required("module"): str,
@@ -286,11 +294,11 @@ async def ws_chats(
         ),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_messages(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Return messages of one chat, oldest first (with SQLite archive fallback)."""
     hub = _hub(hass)
@@ -307,7 +315,7 @@ async def ws_messages(
         )
         connection.send_result(msg["id"], {"messages": messages})
         return
-    messages: list[dict[str, Any]] = []
+    messages = []
     if mod_name in hub.modules and not str(chat_id).startswith("import_"):
         module = hub.get(mod_name)
         messages = await asyncio.wait_for(
@@ -343,7 +351,7 @@ async def ws_messages(
     connection.send_result(msg["id"], {"messages": messages})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/send",
         vol.Required("module"): str,
@@ -360,11 +368,11 @@ async def ws_messages(
         ],
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_send(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Send a text message."""
     hub = _hub(hass)
@@ -386,18 +394,18 @@ async def ws_send(
     connection.send_result(msg["id"], {"message": sent})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/participants",
         vol.Required("module"): str,
         vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_participants(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Return known participants of a chat/group for @mention selection."""
     module = _hub(hass).get(msg["module"])
@@ -407,7 +415,7 @@ async def ws_participants(
     connection.send_result(msg["id"], {"participants": participants})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/send_location",
         vol.Required("module"): str,
@@ -419,11 +427,11 @@ async def ws_participants(
         vol.Optional("reply_to"): vol.All(vol.Coerce(str), vol.Length(min=1, max=200)),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_send_location(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Send a location message if the module supports it (privacy: never log coords)."""
     hub = _hub(hass)
@@ -453,7 +461,7 @@ async def ws_send_location(
     connection.send_result(msg["id"], {"message": sent})
 
 
-_SEND_ATTACHMENT_FIELDS = {
+_SEND_ATTACHMENT_FIELDS: dict[str | vol.Marker, Any] = {
     vol.Required("module"): str,
     vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=512)),
     vol.Optional("reply_to"): vol.All(vol.Coerce(str), vol.Length(min=1, max=200)),
@@ -463,7 +471,7 @@ _SEND_ATTACHMENT_FIELDS = {
 async def _async_send_attachment(
     hub: MessengerHub,
     module: MessengerModule,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
     send: Awaitable[dict[str, Any]],
     failed_key: str,
@@ -486,7 +494,7 @@ async def _async_send_attachment(
     connection.send_result(msg["id"], {"message": sent})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/send_contact",
         **_SEND_ATTACHMENT_FIELDS,
@@ -498,11 +506,11 @@ async def _async_send_attachment(
         ),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_send_contact(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Share one phone book entry or the provided contact details."""
     runtime = require_runtime_data(hass)
@@ -536,7 +544,7 @@ async def ws_send_contact(
     )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/send_sticker",
         **_SEND_ATTACHMENT_FIELDS,
@@ -546,11 +554,11 @@ async def ws_send_contact(
         ),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_send_sticker(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Upload a WebP or TGS sticker from the card."""
     hub = _hub(hass)
@@ -594,7 +602,7 @@ def _reaction_module(hass: HomeAssistant, msg: dict[str, Any]) -> MessengerModul
     return module
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/react",
         vol.Required("module"): str,
@@ -604,11 +612,11 @@ def _reaction_module(hass: HomeAssistant, msg: dict[str, Any]) -> MessengerModul
         vol.Optional("remove", default=False): bool,
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_react(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Set or remove a reaction on the connected messenger account."""
     module = _reaction_module(hass, msg)
@@ -631,7 +639,7 @@ async def ws_react(
     connection.send_result(msg["id"])
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/edit",
         vol.Required("module"): str,
@@ -640,11 +648,11 @@ async def ws_react(
         vol.Required("text"): vol.All(str, vol.Strip, vol.Length(min=1, max=MAX_TEXT)),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_edit(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Edit a message authored by the connected messenger account."""
     module = _hub(hass).modules.get(msg["module"])
@@ -674,7 +682,7 @@ async def ws_edit(
     connection.send_result(msg["id"])
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/delete_for_all",
         vol.Required("module"): str,
@@ -682,11 +690,11 @@ async def ws_edit(
         vol.Required("message_id"): vol.All(str, vol.Length(min=1, max=512)),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_delete_for_all(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Revoke one message authored by the connected account."""
     hub = _hub(hass)
@@ -718,7 +726,7 @@ async def ws_delete_for_all(
     connection.send_result(msg["id"])
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/star",
         vol.Required("module"): str,
@@ -731,10 +739,10 @@ async def ws_delete_for_all(
         vol.Optional("chat_name", default=""): str,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_star(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Star a message locally for the current Home Assistant user."""
     if not connection.user:
@@ -756,7 +764,7 @@ async def ws_star(
     connection.send_result(msg["id"], {"starred": entry})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/unstar",
         vol.Required("module"): str,
@@ -764,10 +772,10 @@ async def ws_star(
         vol.Required("message_id"): vol.All(vol.Coerce(str), vol.Length(min=1, max=512)),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_unstar(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Remove a star locally for the current Home Assistant user."""
     if not connection.user:
@@ -781,7 +789,7 @@ async def ws_unstar(
     connection.send_result(msg["id"], {"removed": removed})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/starred/list",
         vol.Optional("module"): str,
@@ -790,10 +798,10 @@ async def ws_unstar(
         vol.Optional("offset", default=0): vol.All(vol.Coerce(int), vol.Range(min=0)),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_starred_list(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Return starred messages strictly for the current Home Assistant user."""
     if not connection.user:
@@ -811,15 +819,15 @@ async def ws_starred_list(
     connection.send_result(msg["id"], result)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/link_preview",
         vol.Required("url"): str,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_link_preview(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Fetch a local, SSRF-safe link preview for an authenticated user."""
     if not connection.user:
@@ -879,7 +887,7 @@ async def _send_forward_copy(
     )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/forward",
         vol.Required("module"): str,
@@ -890,11 +898,11 @@ async def _send_forward_copy(
         vol.Required("mode"): vol.In(("native", "copy")),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_forward(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Forward one original to the chosen chat using the confirmed mode."""
     hub = _hub(hass)
@@ -955,7 +963,7 @@ def _validate_many_ids(raw_ids: list[str]) -> list[str]:
     return list(dict.fromkeys(str(mid) for mid in raw_ids))
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/delete_many",
         vol.Required("module"): str,
@@ -963,11 +971,11 @@ def _validate_many_ids(raw_ids: list[str]) -> list[str]:
         vol.Required("message_ids"): [vol.All(vol.Coerce(str), vol.Length(min=1, max=512))],
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_delete_many(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Revoke multiple messages in one chat (max 50), returning per-ID results (F19)."""
     message_ids = _validate_many_ids(msg["message_ids"])
@@ -1001,7 +1009,7 @@ async def ws_delete_many(
     connection.send_result(msg["id"], {"results": results})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/forward_many",
         vol.Required("module"): str,
@@ -1011,11 +1019,11 @@ async def ws_delete_many(
         vol.Required("target_chat_id"): vol.All(str, vol.Length(min=1, max=512)),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_forward_many(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Forward multiple messages in one chat (max 50), returning per-ID results (F19)."""
     message_ids = _validate_many_ids(msg["message_ids"])
@@ -1061,7 +1069,7 @@ async def ws_forward_many(
     connection.send_result(msg["id"], {"results": results})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/copy_many",
         vol.Required("module"): str,
@@ -1069,11 +1077,11 @@ async def ws_forward_many(
         vol.Required("message_ids"): [vol.All(vol.Coerce(str), vol.Length(min=1, max=512))],
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_copy_many(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Assemble formatted text for up to 50 archived messages without network calls (F19)."""
     message_ids = _validate_many_ids(msg["message_ids"])
@@ -1099,7 +1107,7 @@ async def ws_copy_many(
     )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/reaction_details",
         vol.Required("module"): vol.In(("discord",)),
@@ -1108,11 +1116,11 @@ async def ws_copy_many(
         vol.Optional("emoji"): vol.All(str, vol.Length(min=1, max=128)),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_reaction_details(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Read Discord's current reactions or resolve the senders for one emoji."""
     module = _reaction_module(hass, msg)
@@ -1129,7 +1137,7 @@ async def ws_reaction_details(
     connection.send_result(msg["id"], reactions.to_dict())
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/poll_reactions",
         vol.Required("module"): vol.In(("telegram",)),
@@ -1140,11 +1148,11 @@ async def ws_reaction_details(
         ),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_poll_reactions(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Refresh Telegram reactions only for the card's visible messages."""
     module = _reaction_module(hass, msg)
@@ -1166,7 +1174,7 @@ async def ws_poll_reactions(
     connection.send_result(msg["id"], snapshots)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/search",
         vol.Required("module"): str,
@@ -1175,11 +1183,11 @@ async def ws_poll_reactions(
         vol.Optional("limit", default=50): vol.All(int, vol.Range(min=1, max=100)),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_search(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Search the messages of one chat (live + SQLite archive), newest first."""
     hub = _hub(hass)
@@ -1248,7 +1256,7 @@ def _format_search_hit(
     return hit
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/search_all",
         vol.Required("query"): vol.All(str, vol.Strip, vol.Length(min=2, max=100)),
@@ -1260,11 +1268,11 @@ def _format_search_hit(
         ),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_search_all(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Search across all enabled messenger modules and the SQLite archive in parallel."""
     hub = _hub(hass)
@@ -1322,14 +1330,14 @@ async def ws_search_all(
         elif isinstance(res, Exception):
             errors[mod_name] = str(res) or type(res).__name__
         else:
-            live_hits.extend(res)
+            live_hits.extend(cast(list[dict[str, Any]], res))
 
     archive_res = results[-1]
     archived_hits: list[dict[str, Any]] = []
     if isinstance(archive_res, Exception):
         errors["archive"] = str(archive_res) or type(archive_res).__name__
     else:
-        archived_hits = archive_res
+        archived_hits = cast(list[dict[str, Any]], archive_res)
 
     seen = {
         (
@@ -1394,7 +1402,7 @@ async def ws_search_all(
     )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/media",
         vol.Required("module"): str,
@@ -1406,11 +1414,11 @@ async def ws_search_all(
         ),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_media(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Photos/videos, files or links of one chat, newest first (v2.21.0)."""
     hub = _hub(hass)
@@ -1426,18 +1434,18 @@ async def ws_media(
     connection.send_result(msg["id"], result)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/chat_info",
         vol.Required("module"): str,
         vol.Required("chat_id"): str,
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_chat_info(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Return chat metadata, mute/pin state, media counts, and optional members."""
     runtime_data = require_runtime_data(hass)
@@ -1535,7 +1543,7 @@ async def ws_chat_info(
     connection.send_result(msg["id"], result)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/group_update",
         vol.Required("module"): str,
@@ -1545,11 +1553,11 @@ async def ws_chat_info(
         vol.Optional("avatar_base64"): str,
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_group_update(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Update a messenger group's name, description, or avatar."""
     name = msg.get("name")
@@ -1581,7 +1589,7 @@ async def ws_group_update(
     connection.send_result(msg["id"], {"updated": res})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/group_members",
         vol.Required("module"): str,
@@ -1592,11 +1600,11 @@ async def ws_group_update(
         ),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_group_members(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Add or remove members in a messenger group."""
     module = _hub(hass).get(msg["module"])
@@ -1607,7 +1615,7 @@ async def ws_group_members(
     connection.send_result(msg["id"], res)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/group_admin",
         vol.Required("module"): str,
@@ -1616,11 +1624,11 @@ async def ws_group_members(
         vol.Required("admin"): bool,
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_group_admin(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Promote or demote a group admin."""
     module = _hub(hass).get(msg["module"])
@@ -1631,7 +1639,7 @@ async def ws_group_admin(
     connection.send_result(msg["id"], res)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/group_member_tag",
         vol.Required("module"): vol.All(str, vol.Length(min=1, max=32)),
@@ -1642,11 +1650,11 @@ async def ws_group_admin(
         vol.Required("tag"): vol.All(str, vol.Strip, vol.Length(max=32)),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_group_member_tag(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Set or clear a member tag/title in a group (F22)."""
     hub = _hub(hass)
@@ -1680,7 +1688,7 @@ async def ws_group_member_tag(
     connection.send_result(msg["id"], res)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/group_create",
         vol.Required("module"): str,
@@ -1695,11 +1703,11 @@ async def ws_group_member_tag(
         ),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_group_create(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Create a new messenger group (F18)."""
     module = _hub(hass).get(msg["module"])
@@ -1721,7 +1729,7 @@ async def ws_group_create(
     connection.send_result(msg["id"], res)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/chat_timer_set",
         vol.Required("module"): vol.All(str, vol.Length(min=1, max=32)),
@@ -1731,11 +1739,11 @@ async def ws_group_create(
         ),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_chat_timer_set(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Set or disable disappearing messages timer for a chat (F20)."""
     hub = _hub(hass)
@@ -1759,18 +1767,18 @@ async def ws_chat_timer_set(
     connection.send_result(msg["id"], res)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/chat_timer_get",
         vol.Required("module"): vol.All(str, vol.Length(min=1, max=32)),
         vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=160)),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_chat_timer_get(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Read the current disappearing messages timer for a chat (F20)."""
     module = _hub(hass).get(msg["module"])
@@ -1793,18 +1801,18 @@ async def ws_chat_timer_get(
     )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/group_leave",
         vol.Required("module"): str,
         vol.Required("chat_id"): str,
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_group_leave(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Leave a messenger group."""
     module = _hub(hass).get(msg["module"])
@@ -1812,7 +1820,7 @@ async def ws_group_leave(
     connection.send_result(msg["id"], {"left": True})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/poll_create",
         vol.Required("module"): str,
@@ -1826,11 +1834,11 @@ async def ws_group_leave(
         vol.Optional("multiple_answers", default=False): bool,
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_poll_create(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Create a poll in a messenger chat."""
     hub = _hub(hass)
@@ -1849,7 +1857,7 @@ async def ws_poll_create(
     connection.send_result(msg["id"], {"message": hub.visible_message(created)})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/poll_vote",
         vol.Required("module"): str,
@@ -1862,11 +1870,11 @@ async def ws_poll_create(
         ),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_poll_vote(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Vote on an existing poll in a messenger chat."""
     module = _hub(hass).get(msg["module"])
@@ -1878,18 +1886,18 @@ async def ws_poll_vote(
     connection.send_result(msg["id"], res)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/mark_read",
         vol.Required("module"): str,
         vol.Required("chat_id"): str,
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_mark_read(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Mark a chat as read unless read receipts are suppressed for privacy."""
     manager = require_runtime_data(hass).session_manager
@@ -1901,14 +1909,14 @@ async def ws_mark_read(
     )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {vol.Required("type"): "chatassistant/messenger/qr", vol.Required("module"): str}
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_qr(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Return the pairing QR code of a module (data URL) while pairing."""
     module = _hub(hass).get(msg["module"])
@@ -1916,17 +1924,17 @@ async def ws_qr(
     connection.send_result(msg["id"], {"qr": qr})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/contacts",
         vol.Required("module"): str,
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_contacts(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Return contacts a new chat can be started with (v2.75.9)."""
     module = _hub(hass).get(msg["module"])
@@ -1934,18 +1942,18 @@ async def ws_contacts(
     connection.send_result(msg["id"], {"contacts": contacts})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/new_chat",
         vol.Required("module"): str,
         vol.Required("address"): vol.All(str, vol.Strip, vol.Length(min=3, max=255)),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_new_chat(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Start a chat with a phone number."""
     module = _hub(hass).get(msg["module"])
@@ -1953,17 +1961,19 @@ async def ws_new_chat(
     connection.send_result(msg["id"], {"chat": chat})
 
 
-@websocket_api.websocket_command({vol.Required("type"): "chatassistant/messenger/subscribe"})
-@websocket_api.require_admin
+@ws_decorators.websocket_command(
+    {vol.Required("type"): "chatassistant/messenger/subscribe"}
+)
+@ws_decorators.require_admin
 @callback
 def ws_subscribe(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Stream messenger messages, activity, read receipts and module status."""
 
     @callback
     def forward(event: dict[str, Any]) -> None:
-        connection.send_message(websocket_api.event_message(msg["id"], event))
+        connection.send_message(event_message(msg["id"], event))
 
     connection.subscriptions[msg["id"]] = async_dispatcher_connect(
         hass, SIGNAL_MESSENGER_EVENT, forward
@@ -1971,17 +1981,17 @@ def ws_subscribe(
     connection.send_result(msg["id"])
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/typing",
         vol.Required("module"): str,
         vol.Required("chat_id"): vol.All(str, vol.Length(min=1, max=255)),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 async def ws_typing(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Send an optional typing indicator without transmitting draft text."""
     hub = _hub(hass)
@@ -2001,7 +2011,7 @@ def _scheduled(hass: HomeAssistant) -> ScheduledMessages:
     return require_runtime_data(hass).scheduled
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/schedule",
         vol.Required("module"): str,
@@ -2011,11 +2021,11 @@ def _scheduled(hass: HomeAssistant) -> ScheduledMessages:
         vol.Required("due"): cv.datetime,
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_schedule(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Plan a text message for later (v2.24.0)."""
     _hub(hass).get(msg["module"])  # the module has to be switched on
@@ -2031,17 +2041,17 @@ async def ws_schedule(
     connection.send_result(msg["id"], {"item": item})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/scheduled",
         vol.Optional("module"): str,
         vol.Optional("chat_id"): str,
     }
 )
-@websocket_api.require_admin
+@ws_decorators.require_admin
 @callback
 def ws_scheduled(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Pending and failed scheduled messages, soonest first."""
     connection.send_result(
@@ -2049,7 +2059,7 @@ def ws_scheduled(
     )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/schedule_update",
         vol.Required("schedule_id"): str,
@@ -2058,11 +2068,11 @@ def ws_scheduled(
         vol.Optional("due"): cv.datetime,
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_schedule_update(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Change, cancel or send a scheduled message now."""
     scheduled = _scheduled(hass)
@@ -2085,36 +2095,36 @@ async def ws_schedule_update(
     connection.send_result(msg["id"], {"item": item})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {vol.Required("type"): "chatassistant/messenger/archive/stats"}
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 async def ws_archive_stats(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Return SQLite message archive counts and size (v2.43.0)."""
     connection.send_result(msg["id"], await _hub(hass).archive.async_stats())
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/archive/chats",
         vol.Optional("module"): str,
         vol.Optional("limit", default=100): vol.All(int, vol.Range(min=1, max=500)),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 async def ws_archive_chats(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """List archived and imported chats (v2.43.0)."""
     chats = await _hub(hass).archive.async_list_chats(msg.get("module"), msg["limit"])
     connection.send_result(msg["id"], {"chats": chats})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/archive/search",
         vol.Required("query"): vol.All(str, vol.Strip, vol.Length(min=2, max=100)),
@@ -2123,10 +2133,10 @@ async def ws_archive_chats(
         vol.Optional("limit", default=50): vol.All(int, vol.Range(min=1, max=200)),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 async def ws_archive_search(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Search across all chats in the SQLite message archive (v2.43.0)."""
     hub = _hub(hass)
@@ -2142,7 +2152,7 @@ async def ws_archive_search(
     ]})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/archive/import_whatsapp",
         vol.Required("filename"): vol.All(str, vol.Length(min=1, max=200)),
@@ -2152,11 +2162,11 @@ async def ws_archive_search(
         vol.Optional("self_names", default=list): [str],
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 @_messenger_errors
 async def ws_archive_import_whatsapp(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Import a WhatsApp .txt or .zip chat export into SQLite (v2.43.0)."""
     try:
@@ -2173,17 +2183,17 @@ async def ws_archive_import_whatsapp(
     connection.send_result(msg["id"], res)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/archive/clear",
         vol.Optional("module"): str,
         vol.Optional("chat_id"): str,
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 async def ws_archive_clear(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Clear archived SQLite messages (v2.43.0)."""
     deleted = await _hub(hass).archive.async_clear(msg.get("module"), msg.get("chat_id"))
@@ -2191,11 +2201,11 @@ async def ws_archive_clear(
 
 
 @callback
-@websocket_api.websocket_command({vol.Required("type"): "chatassistant/read/info"})
-@websocket_api.require_admin
+@ws_decorators.websocket_command({vol.Required("type"): "chatassistant/read/info"})
+@ws_decorators.require_admin
 @callback
 def ws_read_info(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Read-aloud settings and speakers for the card (v2.58.0)."""
     options = read_options(hass)
@@ -2224,7 +2234,7 @@ def ws_read_info(
     )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/read/speak",
         vol.Required("target"): str,
@@ -2233,10 +2243,10 @@ def ws_read_info(
         ),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 async def ws_read_speak(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Speak what the card built on one of the configured speakers."""
     options = read_options(hass)

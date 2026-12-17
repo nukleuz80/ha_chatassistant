@@ -9,12 +9,15 @@ from urllib.parse import urlsplit
 
 if TYPE_CHECKING:
     import probatio as vol
+
+    from .runtime_data import ChatAssistantRuntimeData
 else:
     import voluptuous as vol
 
 from homeassistant import config_entries
+from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import callback
-from homeassistant.data_entry_flow import FlowResult, section
+from homeassistant.data_entry_flow import section
 from homeassistant.helpers.selector import (
     SelectOptionDict,
     SelectSelector,
@@ -177,7 +180,7 @@ class ChatAssistantConfigFlow(
     _tg_login: TelegramLogin | None = None
     _tg_input: dict[str, Any] | None = None
 
-    def _card_finish(self, panel: bool | None, added: bool) -> FlowResult:
+    def _card_finish(self, panel: bool | None, added: bool) -> ConfigFlowResult:
         return self.async_create_entry(
             title="ChatAssistant",
             data=self._user_data or {},
@@ -198,7 +201,7 @@ class ChatAssistantConfigFlow(
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle the initial step."""
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
@@ -212,7 +215,7 @@ class ChatAssistantConfigFlow(
 
     async def async_step_import(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle import from YAML configuration."""
         await self.async_set_unique_id(DOMAIN)
         self._abort_if_unique_id_configured()
@@ -220,14 +223,14 @@ class ChatAssistantConfigFlow(
 
     async def async_step_reauth(
         self, entry_data: Mapping[str, Any]
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Handle reauthentication when a module session or token expired."""
         self._reauth_module = str(self.context.get("module") or "telegram")
         return await self.async_step_reauth_confirm()
 
     async def async_step_reauth_confirm(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Confirm and dispatch module-specific reauthentication."""
         if self._reauth_module == "telegram":
             return await self._async_step_reauth_telegram(user_input)
@@ -245,7 +248,7 @@ class ChatAssistantConfigFlow(
 
     async def async_step_reauth_whatsapp(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Reauthenticate WAHA with gateway URL and API key."""
         errors: dict[str, str] = {}
         entry = self._get_reauth_entry()
@@ -297,7 +300,7 @@ class ChatAssistantConfigFlow(
 
     async def async_step_reauth_signal(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Reauthenticate Signal by verifying gateway URL and registered number."""
         errors: dict[str, str] = {}
         entry = self._get_reauth_entry()
@@ -347,7 +350,7 @@ class ChatAssistantConfigFlow(
 
     async def async_step_reauth_phone(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Reauthenticate landline/FRITZ!Box Telefon app credentials."""
         errors: dict[str, str] = {}
         entry = self._get_reauth_entry()
@@ -399,7 +402,7 @@ class ChatAssistantConfigFlow(
 
     async def async_step_reauth_matrix(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Reauthenticate Matrix with password or access token."""
         errors: dict[str, str] = {}
         entry = self._get_reauth_entry()
@@ -460,7 +463,7 @@ class ChatAssistantConfigFlow(
 
     async def async_step_reauth_discord(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Reauthenticate Discord with a valid bot token."""
         errors: dict[str, str] = {}
         entry = self._get_reauth_entry()
@@ -492,7 +495,7 @@ class ChatAssistantConfigFlow(
 
     async def _async_step_reauth_telegram(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         errors: dict[str, str] = {}
         entry = self._get_reauth_entry()
         current = {**entry.data, **entry.options}
@@ -542,7 +545,7 @@ class ChatAssistantConfigFlow(
 
     async def async_step_reauth_telegram_code(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Enter the Telegram login code during reauthentication."""
         errors: dict[str, str] = {}
         if user_input is not None and self._tg_login is not None:
@@ -562,7 +565,7 @@ class ChatAssistantConfigFlow(
 
     async def async_step_reauth_telegram_password(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Enter the Telegram 2FA password during reauthentication."""
         errors: dict[str, str] = {}
         if user_input is not None and self._tg_login is not None:
@@ -578,7 +581,7 @@ class ChatAssistantConfigFlow(
             errors=errors,
         )
 
-    async def _async_finish_reauth_telegram(self) -> FlowResult:
+    async def _async_finish_reauth_telegram(self) -> ConfigFlowResult:
         assert self._tg_login is not None
         await async_save_session(self.hass, self._tg_login.session_string())
         await self._async_close_tg_login()
@@ -615,7 +618,7 @@ class ChatAssistantOptionsFlow(
     def _card_panel_on(self) -> bool:
         return bool(self.config_entry.options.get(CONF_SIDEBAR_PANEL))
 
-    def _card_finish(self, panel: bool | None, added: bool) -> FlowResult:
+    def _card_finish(self, panel: bool | None, added: bool) -> ConfigFlowResult:
         if panel is not None:
             return self._save({CONF_SIDEBAR_PANEL: panel})
         return self.async_abort(reason="card_added" if added else "card_unchanged")
@@ -630,8 +633,11 @@ class ChatAssistantOptionsFlow(
         self._camera_id: str | None = None
         self._xplora_entry_id: str | None = None
 
-    def _runtime_data(self) -> Any:
-        return getattr(self.config_entry, "runtime_data", None)
+    def _runtime_data(self) -> ChatAssistantRuntimeData | None:
+        data: ChatAssistantRuntimeData | None = getattr(
+            self.config_entry, "runtime_data", None
+        )
+        return data
 
     def _phonebook_status(self) -> str:
         """Phone book line for the landline form (v2.33.0)."""
@@ -648,7 +654,7 @@ class ChatAssistantOptionsFlow(
             return f"⚠️ {status['error']} ({status['count']})"
         return f"✅ {status['count']}"
 
-    def _save(self, changes: dict[str, Any]) -> FlowResult:
+    def _save(self, changes: dict[str, Any]) -> ConfigFlowResult:
         """Store changed options without dropping the other sections."""
         return self.async_create_entry(
             title="", data={**self.config_entry.options, **changes}
@@ -656,7 +662,7 @@ class ChatAssistantOptionsFlow(
 
     async def async_step_door_assistant(
         self, user_input: dict[str, Any] | None = None
-    ) -> config_entries.ConfigFlowResult:
+    ) -> ConfigFlowResult:
         """Choose the dedicated local Assist pipeline for manual visits."""
         options = self.config_entry.options
         pipelines = []
@@ -694,13 +700,13 @@ class ChatAssistantOptionsFlow(
 
     async def async_step_screen_share(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Configure display capture for local and external calls."""
         if user_input is not None:
             return self._save({"screen_share": user_input})
 
         settings = self.config_entry.options.get("screen_share", {})
-        users = [
+        users: list[SelectOptionDict] = [
             {"value": user.id, "label": user.name or user.id}
             for user in await self.hass.auth.async_get_users()
             if user.is_active and not user.system_generated
@@ -741,7 +747,7 @@ class ChatAssistantOptionsFlow(
 
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Choose what to configure."""
         return self.async_show_menu(
             step_id="init",
@@ -805,7 +811,7 @@ class ChatAssistantOptionsFlow(
 
     async def async_step_remote(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Calls, remote pairing and notification bridges."""
         errors: dict[str, str] = {}
 

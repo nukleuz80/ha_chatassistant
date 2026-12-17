@@ -9,19 +9,29 @@ from hashlib import sha256
 import logging
 import re
 from time import monotonic
-from typing import Any, TypedDict
+from typing import TYPE_CHECKING, Any, TypedDict, cast
 from urllib.parse import urlencode
 from uuid import uuid4
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from aiohttp import web
-import voluptuous as vol
+
+if TYPE_CHECKING:
+    import probatio as vol
+
+    # Xplora is optional. Only its exception classes are used in typed code.
+    AuthError: type[Exception]
+    XploraConnectionError: type[Exception]
+    RateLimitError: type[Exception]
+else:
+    import voluptuous as vol
 
 from homeassistant.auth.models import User
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
 from homeassistant.components import websocket_api
 from homeassistant.components.frontend.storage import async_user_store
-from homeassistant.components.http import HomeAssistantView
+from homeassistant.components.websocket_api import decorators as ws_decorators
+from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
     ATTR_LATITUDE,
@@ -47,6 +57,7 @@ from homeassistant.helpers.dispatcher import (
     async_dispatcher_connect,
     async_dispatcher_send,
 )
+from homeassistant.helpers.http import HomeAssistantView
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
@@ -227,7 +238,7 @@ def _chat_messages(
                 continue
             data = {}
         text = (data.get("text") or data.get("Text")) if kind == "TEXT" else ""
-        if kind == "TEXT" and (not isinstance(text, str) or not text):
+        if not isinstance(text, str) or (kind == "TEXT" and not text):
             continue
         messages[message_id] = {
             "id": message_id,
@@ -573,6 +584,7 @@ class _XploraPush:
             or not user.is_active
             or not _can_access(self.hass, user, sensor, POLICY_READ)
             or not _can_access(self.hass, user, sensor, POLICY_CONTROL)
+            or sensor is None
             or _message_sensor(self.hass, sensor) is None
         ):
             return
@@ -598,7 +610,7 @@ async def _async_announce_xplora(
         )
         summary = strings[f"component.{DOMAIN}.common.xplora_notify_generic"]
     if anonymized:
-        message = summary
+        message = cast(str, summary)
     else:
         message = render_text(
             "{watch}: {message}",
@@ -639,7 +651,12 @@ class _XploraPushImageView(HomeAssistantView):
             raise web.HTTPNotFound
         state = _message_sensor(self.hass, sensor)
         action = self.hass.data.get(_CHAT_ACTIONS_KEY, {}).get("get_media")
-        if state is None or action is None or not re.fullmatch(r"[a-f0-9]{64}", digest):
+        if (
+            sensor is None
+            or state is None
+            or action is None
+            or not re.fullmatch(r"[a-f0-9]{64}", digest)
+        ):
             raise web.HTTPNotFound
         message_id = next(
             (
@@ -682,7 +699,7 @@ class _XploraPushImageView(HomeAssistantView):
         )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/xplora/watch_open",
         vol.Required("entity_id"): cv.entity_id,
@@ -690,7 +707,7 @@ class _XploraPushImageView(HomeAssistantView):
 )
 @callback
 def ws_watch_open(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Track a visible conversation until its WebSocket subscription ends."""
     sensor = er.async_get(hass).async_get(msg["entity_id"])
@@ -698,7 +715,7 @@ def ws_watch_open(
     if not _can_access(hass, user, sensor, POLICY_READ):
         connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
         return
-    if _message_sensor(hass, sensor) is None:
+    if sensor is None or _message_sensor(hass, sensor) is None:
         connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
         return
 
@@ -718,10 +735,10 @@ def ws_watch_open(
     connection.send_result(msg["id"])
 
 
-@websocket_api.websocket_command({vol.Required("type"): "chatassistant/xplora/threads"})
-@websocket_api.async_response
+@ws_decorators.websocket_command({vol.Required("type"): "chatassistant/xplora/threads"})
+@ws_decorators.async_response
 async def ws_threads(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """List the watch conversations visible to the authenticated user."""
     threads: list[dict[str, Any]] = []
@@ -740,7 +757,7 @@ async def ws_threads(
             status = _thread_status(hass, entry)
             if status != "ready" and not user.is_admin:
                 continue
-            thread = {
+            thread: dict[str, Any] = {
                 "entity_id": entry.entity_id,
                 "thread_id": entry.id,
                 "name": async_xplora_thread_name(hass, entry),
@@ -759,7 +776,9 @@ async def ws_threads(
                     for message_id, timestamp in incoming.items()
                 )
             if entry.device_id:
-                device = dr.async_get(hass).async_get(entry.device_id)
+                device = cast(
+                    dr.DeviceEntry | None, dr.async_get(hass).async_get(entry.device_id)
+                )
                 if device and device.model:
                     thread["model"] = device.model
                 status_entities = {
@@ -801,12 +820,12 @@ def _read_cursor(data: Any, sensor_id: str) -> _MessageCursor:
     return {"timestamp_ms": 0, "message_ids": []}
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {vol.Required("type"): "chatassistant/xplora/subscribe_threads"}
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_subscribe_threads(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Signal visible history and the authenticated user's read changes."""
     user = connection.user
@@ -835,7 +854,7 @@ async def ws_subscribe_threads(
     connection.send_event(subscription, {"refresh": True})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/xplora/mark_read",
         vol.Required("entity_id"): cv.entity_id,
@@ -845,9 +864,9 @@ async def ws_subscribe_threads(
         ),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_mark_read(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Advance the user's cursor without overwriting reads from another client."""
     sensor = er.async_get(hass).async_get(msg["entity_id"])
@@ -856,7 +875,7 @@ async def ws_mark_read(
         connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
         return
     state = _message_sensor(hass, sensor)
-    if state is None:
+    if sensor is None or state is None:
         connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
         return
     timestamp = msg["timestamp_ms"]
@@ -878,7 +897,7 @@ async def ws_mark_read(
     connection.send_result(msg["id"])
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/xplora/overview",
         vol.Required("entity_id"): cv.entity_id,
@@ -886,7 +905,7 @@ async def ws_mark_read(
 )
 @callback
 def ws_overview(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Return a restricted snapshot of the selected watch's existing HA sensors."""
     registry = er.async_get(hass)
@@ -901,7 +920,9 @@ def ws_overview(
 
     fields: dict[str, Any] = {"entities": []}
     if entry.device_id:
-        device = dr.async_get(hass).async_get(entry.device_id)
+        device = cast(
+            dr.DeviceEntry | None, dr.async_get(hass).async_get(entry.device_id)
+        )
         if device and device.sw_version:
             fields["firmware"] = device.sw_version
         prefix, _, suffix = entry.unique_id.rpartition("_watch_message_")
@@ -943,16 +964,16 @@ def ws_overview(
     connection.send_result(msg["id"], fields)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/xplora/movement",
         vol.Required("entity_id"): cv.entity_id,
         vol.Optional("day"): vol.Match(r"^\d{4}-\d{2}-\d{2}$"),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_movement(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Read one day's track from the selected account's Xplora history."""
     registry = er.async_get(hass)
@@ -978,7 +999,7 @@ async def ws_movement(
         history is not None
         and user.permissions.check_entity(history.entity_id, POLICY_READ)
     )
-    account = hass.config_entries.async_get_entry(entry.config_entry_id)
+    account = hass.config_entries.async_get_entry(cast(str, entry.config_entry_id))
     coordinator = hass.data.get(_XPLORA, {}).get(entry.config_entry_id)
     fetch_day = getattr(coordinator, "async_fetch_history_day", None)
     if account is None:
@@ -995,7 +1016,7 @@ async def ws_movement(
     day = msg.get("day", today_key)
     points: list[dict[str, float]] = []
     days: set[str] = {today_key}
-    if history_usable and fetch_day is not None:
+    if history_usable and history is not None and fetch_day is not None:
         days = {
             *(coordinator.cached_history_days(watch_id)),
             *((today - timedelta(days=offset)).isoformat() for offset in range(3)),
@@ -1005,11 +1026,12 @@ async def ws_movement(
             return
 
         # Xplora is optional. Its provider errors apply only once its coordinator is loaded.
-        from custom_components.xplora_watch.pyxplora_api.exception_classes import (
-            AuthError,
-            ConnectionError as XploraConnectionError,
-            RateLimitError,
-        )
+        if not TYPE_CHECKING:
+            from custom_components.xplora_watch.pyxplora_api.exception_classes import (
+                AuthError,
+                ConnectionError as XploraConnectionError,
+                RateLimitError,
+            )
 
         try:
             rows = await fetch_day(watch_id, day)
@@ -1094,7 +1116,7 @@ def _schedule_rows(rows: list[dict[str, Any]], *, reminder: bool) -> list[dict[s
     return result
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/xplora/school_times",
         vol.Required("entity_id"): cv.entity_id,
@@ -1106,15 +1128,15 @@ def _schedule_rows(rows: list[dict[str, Any]], *, reminder: bool) -> list[dict[s
         vol.Optional("bulk"): vol.In(["on", "off"]),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_school_times(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Read, create, toggle, edit, delete or bulk-toggle a school time."""
     await _async_watch_schedules(hass, connection, msg, reminder=False)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/xplora/reminders",
         vol.Required("entity_id"): cv.entity_id,
@@ -1126,16 +1148,16 @@ async def ws_school_times(
         vol.Optional("bulk"): vol.In(["on", "off"]),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_reminders(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Read, create, toggle, edit, delete or bulk-toggle a reminder alarm."""
     await _async_watch_schedules(hass, connection, msg, reminder=True)
 
 
 async def _async_watch_schedules(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection,
+    hass: HomeAssistant, connection: ActiveConnection,
     msg: dict[str, Any], *, reminder: bool,
 ) -> None:
     """Use Xplora's watch-scoped alarm and school time actions."""
@@ -1201,11 +1223,12 @@ async def _async_watch_schedules(
         connection.send_error(msg["id"], "unauthorized", "xplora_access_denied")
         return
 
-    from custom_components.xplora_watch.pyxplora_api.exception_classes import (
-        AuthError,
-        ConnectionError as XploraConnectionError,
-        RateLimitError,
-    )
+    if not TYPE_CHECKING:
+        from custom_components.xplora_watch.pyxplora_api.exception_classes import (
+            AuthError,
+            ConnectionError as XploraConnectionError,
+            RateLimitError,
+        )
 
     try:
         fetch = coordinator.controller.getWatchAlarm if reminder else coordinator.controller.getSilentTime
@@ -1321,7 +1344,7 @@ def _map_point(lat: Any, lng: Any, tm: Any) -> dict[str, float] | None:
     return point
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/xplora/call_target",
         vol.Required("entity_id"): cv.entity_id,
@@ -1329,7 +1352,7 @@ def _map_point(lat: Any, lng: Any, tm: Any) -> dict[str, float] | None:
 )
 @callback
 def ws_call_target(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Resolve the selected watch's SIM on demand for a user allowed to contact it."""
     entry = er.async_get(hass).async_get(msg["entity_id"])
@@ -1352,16 +1375,16 @@ def ws_call_target(
     connection.send_result(msg["id"], {"number": number})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/xplora/enable",
         vol.Required("entity_id"): cv.entity_id,
     }
 )
-@websocket_api.require_admin
+@ws_decorators.require_admin
 @callback
 def ws_enable(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Enable a default-disabled sensor after the admin explicitly adds the watch."""
     registry = er.async_get(hass)
@@ -1384,16 +1407,16 @@ def ws_enable(
     connection.send_result(msg["id"], {"enabled": True})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/xplora/messages",
         vol.Required("entity_id"): cv.entity_id,
         vol.Optional("refresh", default=False): bool,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_messages(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Return the cached text history or request one targeted refresh."""
     entity_id = msg["entity_id"]
@@ -1436,7 +1459,7 @@ async def ws_messages(
     connection.send_result(msg["id"], {"messages": _chat_messages(state)})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/xplora/send",
         vol.Required("entity_id"): cv.entity_id,
@@ -1445,9 +1468,9 @@ async def ws_messages(
         ),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_send(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Submit text to the watch. The Xplora action does not confirm delivery."""
     entity_id = msg["entity_id"]
@@ -1483,15 +1506,15 @@ async def _async_send_text(
     )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/xplora/phrases",
         vol.Required("entity_id"): cv.entity_id,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_phrases(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Fetch the cloud templates only for a watch that the user can read."""
     entity_id = msg["entity_id"]
@@ -1512,16 +1535,16 @@ async def ws_phrases(
     connection.send_result(msg["id"], {"phrases": phrases})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/xplora/get_media",
         vol.Required("entity_id"): cv.entity_id,
         vol.Required("message_id"): vol.All(str, vol.Length(min=1, max=160)),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_get_media(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Return one attachment from the permitted watch's current history."""
     entity_id = msg["entity_id"]
@@ -1554,7 +1577,7 @@ async def ws_get_media(
     connection.send_result(msg["id"], result)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/xplora/send_media",
         vol.Required("entity_id"): cv.entity_id,
@@ -1566,9 +1589,9 @@ async def ws_get_media(
         ),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_send_media(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Send an attachment through the existing Xplora account and watch grant."""
     entity_id = msg["entity_id"]
@@ -1602,16 +1625,16 @@ _WATCH_ACTIONS = ("see", "refresh_functions", "refresh_notifications", "reboot",
 _ADMIN_ONLY_ACTIONS = frozenset({"reboot", "shutdown"})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/xplora/action",
         vol.Required("entity_id"): cv.entity_id,
         vol.Required("action"): vol.In(_WATCH_ACTIONS),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_action(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Trigger one of Xplora's existing watch actions (see, refresh, reboot, shutdown)."""
     entity_id = msg["entity_id"]
@@ -1643,16 +1666,16 @@ async def ws_action(
     connection.send_result(msg["id"], {"ok": True, "action": action})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/xplora/delete_message",
         vol.Required("entity_id"): cv.entity_id,
         vol.Required("message_id"): vol.All(str, vol.Length(min=1, max=160)),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_delete_message(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Delete one message in the Xplora app via Xplora's delete_message_from_app service."""
     entity_id = msg["entity_id"]

@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import voluptuous as vol
+if TYPE_CHECKING:
+    import probatio as vol
+else:
+    import voluptuous as vol
 
-from homeassistant.data_entry_flow import FlowResult
+from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.helpers.selector import (
     EntitySelector,
     EntitySelectorConfig,
@@ -86,15 +89,15 @@ PHONEBOOK_MANUAL = "manual"
 
 
 from .. import config_flow as _cf
-from .common import _transcript_agent_field
+from .common import _OptionsBase, _transcript_agent_field
 
 
-class TranscriptionOptionsMixin:
+class TranscriptionOptionsMixin(_OptionsBase):
     """Options flow steps for transcription, AI summary, weekly review, statistics, and privacy."""
 
     async def async_step_transcription(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Speech-to-text for live captions and voice messages."""
         current = {**self.config_entry.data, **self.config_entry.options}
         if user_input is not None:
@@ -159,7 +162,7 @@ class TranscriptionOptionsMixin:
 
     async def async_step_ai(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """AI assistant for summaries and protocol actions (D6b, v2.61.7)."""
         current = {**self.config_entry.data, **self.config_entry.options}
         choices = _cf._transcript_agent_choices(self.hass)
@@ -216,7 +219,7 @@ class TranscriptionOptionsMixin:
 
     async def async_step_weekly_review(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Configure the opt-in review of saved call transcripts."""
         current = {**self.config_entry.data, **self.config_entry.options}
         choices = _cf._transcript_agent_choices(self.hass)
@@ -260,7 +263,7 @@ class TranscriptionOptionsMixin:
 
     async def async_step_statistics(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Call log in Home Assistant and the statistics tab (v2.22.0)."""
         current = {**self.config_entry.data, **self.config_entry.options}
         if user_input is not None:
@@ -334,7 +337,7 @@ class TranscriptionOptionsMixin:
 
     async def async_step_privacy(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """GDPR privacy & retention controls (v2.35.3)."""
         current = {**self.config_entry.data, **self.config_entry.options}
         if user_input is not None:

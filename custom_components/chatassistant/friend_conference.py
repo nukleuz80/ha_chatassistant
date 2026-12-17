@@ -457,7 +457,9 @@ class FriendConference:
                 continue
             other_friend = self.m.friends.friends.get(other.friend_id)
             if other_friend:
-                payload = {k: data[k] for k in ("text", "image", "timestamp") if k in data}
+                payload: dict[str, Any] = {
+                    k: data[k] for k in ("text", "image", "timestamp") if k in data
+                }
                 self._post(
                     other_friend,
                     action,
@@ -531,7 +533,9 @@ class FriendConference:
         if not other_friend or other_friend.friend_id == friend.friend_id:
             return {"status": "unknown_peer"}
         me = self.guests[conf][vid]
-        payload = {k: data[k] for k in ("sdp", "candidate") if k in data}
+        payload: dict[str, Any] = {
+            k: data[k] for k in ("sdp", "candidate") if k in data
+        }
         self._post(
             other_friend,
             "conf_signal",

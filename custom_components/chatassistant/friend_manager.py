@@ -6,7 +6,7 @@ from datetime import timedelta
 import logging
 import secrets
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import aiohttp
 
@@ -39,7 +39,38 @@ _LOGGER = logging.getLogger(__name__)
 REPAIR_FRIEND_URL = "friend_external_url"
 
 
-class FriendsMixin:
+if TYPE_CHECKING:
+    from homeassistant.core import CALLBACK_TYPE, HomeAssistant
+
+    from .friend_conference import FriendConference
+    from .friends import FriendStore
+
+    class _FriendsBase:
+        """SessionManager state and operations needed by FriendsMixin."""
+
+        hass: HomeAssistant
+        friends: FriendStore
+        fconf: FriendConference
+        _friends_loaded: bool
+        _friend_ping_unsub: CALLBACK_TYPE | None
+        _refused_friends: set[str]
+        _stations: dict[str, StationInfo]
+
+        def broadcast_station_list(self) -> None: ...
+        def get_my_nabu_url(self) -> str: ...
+        def _cancel_ring_timer(self, station_id: str) -> None: ...
+        def send_to_station(
+            self, station_id: str, event_data: dict[str, Any]
+        ) -> bool: ...
+        async def _async_post_remote(
+            self, url_base: str, secret: str, action: str, payload: dict[str, Any],
+            timeout: float, queueable: bool, quiet: bool = False,
+        ) -> dict[str, Any] | None: ...
+else:
+    _FriendsBase = object
+
+
+class FriendsMixin(_FriendsBase):
     """Saving, checking and forgetting friends; part of SessionManager."""
 
     async def async_setup_friends(self) -> None:
@@ -149,7 +180,7 @@ class FriendsMixin:
             else:
                 tracker.set_unavailable(str((res or {}).get("status") or "unreachable"))
             avail = "offline"
-            if online:
+            if online and res is not None:
                 station.last_seen = time.time()
                 raw_avail = str(res.get("availability") or "online")
                 avail = raw_avail if raw_avail in ("online", "away", "dnd") else "online"
@@ -159,7 +190,7 @@ class FriendsMixin:
                 station.online = online
                 station.availability = avail
                 changed = True
-            if online and self._apply_peer_version(station, res):
+            if online and res is not None and self._apply_peer_version(station, res):
                 changed = True
         if changed:
             self.broadcast_station_list()

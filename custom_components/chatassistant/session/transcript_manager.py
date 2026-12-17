@@ -486,7 +486,7 @@ class TranscriptCoordinator:
         """
         if not self._mgr.save_transcripts:
             return False
-        lines = [
+        lines: list[dict[str, Any]] = [
             {
                 "sender": str(entry.get("sender") or "?")[:80],
                 "text": str(entry.get("text") or "").strip()[:2000],
@@ -516,7 +516,7 @@ class TranscriptCoordinator:
         if not self._mgr.save_transcripts:
             return None
         now = time.time()
-        lines = [
+        lines: list[dict[str, Any]] = [
             {
                 "sender": str(entry.get("sender") or "?").strip()[:80] or "?",
                 "text": str(entry.get("text") or "").strip()[:2000],

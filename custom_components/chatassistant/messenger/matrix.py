@@ -18,7 +18,7 @@ import json
 import logging
 import re
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import quote, urlparse
 import uuid
 
@@ -266,7 +266,9 @@ def _file_info(event: dict[str, Any], kind: str | None) -> dict[str, Any] | None
     if kind in (None, "photo", "sticker"):
         return None
     content = event.get("content") or {}
-    info = content.get("info") if isinstance(content.get("info"), dict) else {}
+    info = content.get("info")
+    if not isinstance(info, dict):
+        info = {}
     try:
         size = int(info.get("size") or 0)
     except (TypeError, ValueError):
@@ -737,7 +739,7 @@ class MatrixModule(MessengerModule):
         poll_changed = self._apply_polls(room_id, timeline)
         for event in self._usable(timeline, room_id):
             self._remember(event, room_id)
-            room.last_event = self._events.get(event.get("event_id"), event)
+            room.last_event = self._events.get(cast(str, event.get("event_id")), event)
             if emit:
                 message = self._message(event, room_id)
                 if message.deleted:
@@ -906,7 +908,9 @@ class MatrixModule(MessengerModule):
         relations = (event.get("unsigned") or {}).get("m.relations") or {}
         bundled = relations.get("m.replace")
         if (
-            _edit_target(bundled) == target and bundled.get("sender") == sender
+            isinstance(bundled, dict)
+            and _edit_target(bundled) == target
+            and bundled.get("sender") == sender
             and bundled.get("room_id", room_id) == room_id
             and (room_id, bundled.get("event_id")) not in self._redacted_edits
             and (cached is None or _edit_order(bundled) > _edit_order(cached))
@@ -961,7 +965,12 @@ class MatrixModule(MessengerModule):
                 if not isinstance(relation, dict) or relation.get("rel_type") != "m.annotation":
                     continue
                 target, emoji = relation.get("event_id"), relation.get("key")
-                if not all(isinstance(v, str) and v for v in (event_id, sender, target, emoji)):
+                if not (
+                    isinstance(event_id, str) and event_id
+                    and isinstance(sender, str) and sender
+                    and isinstance(target, str) and target
+                    and isinstance(emoji, str) and emoji
+                ):
                     continue
                 if len(emoji) > 128 or event_id in self._reaction_events:
                     continue
@@ -993,7 +1002,7 @@ class MatrixModule(MessengerModule):
                 counts[ans_id] = counts.get(ans_id, 0) + 1
             if sender == self.user_id:
                 own_answers = set(chosen)
-        new_opts = []
+        new_opts: list[dict[str, Any]] = []
         for opt in base.get("options") or []:
             oid = str(opt.get("id", ""))
             new_opts.append(
@@ -1264,7 +1273,7 @@ class MatrixModule(MessengerModule):
             if content.get("msgtype") == "m.emote":
                 text = f"* {self._sender_name(room, sender)} {text}"
         reply_id = self._reply_ref(original_content)
-        reply = None
+        reply: dict[str, Any] | None = None
         if reply_id:
             quoted = self._events.get(reply_id)
             deleted = self._hub.is_deleted(KEY, room_id, reply_id)
@@ -1455,9 +1464,12 @@ class MatrixModule(MessengerModule):
             and e.get("type") in MESSAGE_TYPES
             and "state_key" not in e
             and (
-                not _is_edit_or_redacted(e) or (
+                not _is_edit_or_redacted(e)
+                or (
                     self._hub.is_deleted(KEY, room_id, e.get("event_id", ""))
-                    and not self._redacted_edits.get((room_id, e.get("event_id")))
+                    and not self._redacted_edits.get(
+                        (room_id, cast(str, e.get("event_id")))
+                    )
                     and not _edit_target(e)
                 )
             )
@@ -1667,9 +1679,10 @@ class MatrixModule(MessengerModule):
         levels = room.power_levels
         users = levels.get("users") or {}
         events = levels.get("events") or {}
-        return users.get(self.user_id, levels.get("users_default", 0)) >= events.get(
-            "m.room.redaction", levels.get("events_default", 0)
-        )
+        allowed: bool = users.get(
+            self.user_id, levels.get("users_default", 0)
+        ) >= events.get("m.room.redaction", levels.get("events_default", 0))
+        return allowed
 
     async def async_delete_message(self, chat_id: str, message_id: str) -> None:
         """Redact one message sent by the connected Matrix user."""
@@ -1946,7 +1959,9 @@ class MatrixModule(MessengerModule):
             raise MessengerError
         content = (event or {}).get("content") or {}
         data, content_type = await self._download_media(content.get("url"))
-        info = content.get("info") if isinstance(content.get("info"), dict) else {}
+        info = content.get("info")
+        if not isinstance(info, dict):
+            info = {}
         mime = str(info.get("mimetype") or "").split(";")[0].strip()
         return data, mime or content_type
 
@@ -2017,7 +2032,9 @@ class MatrixModule(MessengerModule):
             raise MessengerError("Unknown Matrix room")
         chat_dict = self._chat_dict(chat_id, room)
         levels = room.power_levels if isinstance(room.power_levels, dict) else {}
-        users_levels = levels.get("users") if isinstance(levels.get("users"), dict) else {}
+        users_levels = levels.get("users")
+        if not isinstance(users_levels, dict):
+            users_levels = {}
         default_level = int(levels.get("users_default", 0) or 0)
         own_level = int(users_levels.get(self.user_id, default_level) or 0)
         is_admin = own_level >= 50
