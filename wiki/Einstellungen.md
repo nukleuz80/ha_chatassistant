@@ -44,6 +44,8 @@ Die 21 Bereiche unter **Einstellungen → Geräte & Dienste → ChatAssistant �
 
 ## 2. Erreichbarkeit auf allen HA-Seiten (`reachability`)
 
+**🧪 Experimentell** · Passive Stationen und Erreichbarkeit auf allen HA-Seiten
+
 | Feld | Standard | Wirkung und Voraussetzungen |
 | --- | --- | --- |
 | **Geräte automatisch als Station anmelden, sobald Home Assistant geöffnet wird** (`auto_register`) | Aus | Zeigt das Gerät im Reiter **Chat**, sobald eine HA-Seite offen ist. Mehrere Tabs ergeben nur eine Station. Die Anmeldung allein aktiviert weder Anrufe noch das Mikrofon. |
@@ -52,6 +54,17 @@ Die 21 Bereiche unter **Einstellungen → Geräte & Dienste → ChatAssistant �
 Unter **Auf allen HA-Seiten** kannst du pro Gerät auch **Neue Nachrichten** einschalten. Dann erscheinen auf Seiten ohne Karte der Absender und die erste Zeile. Tippe auf den Hinweis, um den Chat zu öffnen. Die Vorschau ist standardmäßig aus.
 
 ## 3. Bildschirmfreigabe (`screen_share`)
+
+**🧪 Experimentell** · Für Hausanrufe und Videoanrufe mit Freunden gelten dieselben Voraussetzungen.
+
+| Gerät oder App | Bildschirm teilen | Ton mitschicken |
+| --- | --- | --- |
+| Chrome am PC über HTTPS | Ja | Optional, ab Werk aus |
+| Edge, Firefox oder Safari am Desktop über HTTPS | Ja | Nein |
+| HA-App für iOS oder Android, Handy-Browser | Nur zuschauen | Nein |
+| HA-App am Mac | Ungetestet | Ungetestet |
+
+Nach Umsetzung von [#275](https://github.com/nukleuz80/ha_chatassistant/issues/275) bleibt der Knopf auf Mobilgeräten ausgegraut. Ein Hinweis erklärt, warum du nur zuschauen kannst.
 
 Home Assistant prüft vor jeder Freigabe die Berechtigung. Was du zeigst, wählst du beim [Teilen in der Anrufleiste](Dashboard-Karten-und-Bedienung#bildschirm-teilen) im Browser aus.
 
@@ -62,7 +75,7 @@ Home Assistant prüft vor jeder Freigabe die Berechtigung. Was du zeigst, wähls
 | **Wer darf teilen?** (`access`) | Alle | Beschränke die Freigabe auf **Nur Admins** oder **Ausgewählte HA-Benutzer**. |
 | **Ausgewählte HA-Benutzer** (`users`) | Keine | Wähle hier die Konten aus, die bei dieser Einschränkung teilen dürfen. |
 | **Qualität** (`quality`) | Scharf (1080p, 15 fps) | **Scharf (1080p, 15 fps)** eignet sich für Text, **Flüssig (720p, 30 fps)** für Bewegung. |
-| **Ton mitschicken** (`audio`) | Aus | Erlaubt Ton in Chromium am Desktop. Teile einen anderen Tab als den Anruf, um Rückkopplungen zu vermeiden. |
+| **Ton mitschicken** (`audio`) | Aus | Erlaubt Ton nur in Chrome am PC. Teile einen anderen Tab als den Anruf, um Rückkopplungen zu vermeiden. |
 
 ## 4. 📱 Push aufs Handy (mit Antwort-Knöpfen) (`push`)
 
@@ -90,6 +103,8 @@ Für beide Ansagetexte stehen `{anrufer}` (Anrufer), `{ziel}` (Zielgerät oder a
 | **Lautstärke nach Uhrzeit** (`announce_volume_enabled`) | Aus | Passt die Lautstärke für Ansagen auf den ausgewählten Echos vorübergehend an. 🌍 Amazon erhält die Lautstärkebefehle. |
 
 ### Ansagen & Namen → Lautstärke nach Uhrzeit
+
+**🧪 Experimentell** · Unter **Ausnahmen** kannst du für bestimmte Ansagearten auch abends die Tageslautstärke beibehalten und die Werte einzelner Echos ändern. Die Ruhezeit gilt weiterhin.
 
 Aktiviere die Option und gehe auf **Weiter**. Prüfe die Vorschau, wähle bei Bedarf **Zeitplan ändern** und bestätige mit **Speichern**.
 
@@ -286,6 +301,8 @@ Die lokale App **Signal (ChatAssistant)** stellt die Verbindung her. Registriers
 
 ## 16. 🟩 Messenger: Matrix (beliebiger Homeserver, auch Bridges) (`matrix`)
 
+**🧪 Experimentell** · Matrix
+
 Das Modul zeigt Räume des eigenen Kontos an, auch Räume von Bridges. Ende-zu-Ende-verschlüsselte Räume lassen sich in der Karte weder lesen noch beschreiben.
 
 | Feld | Standard | Wirkung und Voraussetzungen |
@@ -298,6 +315,8 @@ Das Modul zeigt Räume des eigenen Kontos an, auch Räume von Bridges. Ende-zu-E
 | **Abmelden (dieses Gerät aus dem Konto entfernen)** (`mx_logout`) | Aus | Meldet dieses Gerät ab, entfernt die gespeicherte Sitzung und schaltet das Modul aus. |
 
 ## 17. 🎮 Messenger: Discord (eigener Bot) (`discord`)
+
+**🧪 Experimentell** · Discord
 
 Erstelle im Discord Developer Portal einen Bot und lade ihn auf deinen Server ein. Aktiviere **Message Content Intent** und gib dem Bot Zugriff auf die gewünschten Kanäle. Für den vollen Funktionsumfang braucht er Rechte zum Anzeigen von Kanälen, Senden von Nachrichten, Lesen des Verlaufs und Anhängen von Dateien. [Discord Developer Portal](https://discord.com/developers)
 

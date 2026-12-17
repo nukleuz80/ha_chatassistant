@@ -114,7 +114,7 @@ Tapping **`⋯`** opens a persistent second row above it:
 
 During a video call or house conference, tap **Share screen** (monitor with arrow) in the call bar. Choose a screen, window or tab in the browser picker. The shared picture replaces your camera feed. Your microphone keeps its current setting. Stop sharing with the same button or the browser control. Your camera feed returns if it was on.
 
-You need HTTPS, a supported desktop browser and an active video connection. Phones and tablets can view a shared screen. The card hides the control in voice-only calls. Audio is off by default. Under [Screen sharing](Settings#3-screen-sharing-screen_share), enable **Share audio** for desktop Chromium. If the button is missing, also check sharing permissions for your account and call type.
+**🧪 Experimental** · You need an active video connection and a desktop browser over HTTPS. Phones and tablets can watch. **Share audio** is off by default and only available in Chrome on a PC. The button is hidden in voice-only calls. For video calls, check [device support and permissions](Settings#3-screen-sharing-screen_share) for your account and call type.
 
 | You share your screen | What the other side sees |
 |---|---|

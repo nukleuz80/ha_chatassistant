@@ -1,6 +1,6 @@
 🏠 [Start](Home) · 🇬🇧 [English version](Messenger-Modules)
 
-ChatAssistant bringt fünf vollwertige Messenger als **eigene Reiter** in die Karte (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, **Discord**) sowie klassische **Türklingel-Schnappschuss-Bridges**.
+ChatAssistant bringt fünf Messenger als **eigene Reiter** in die Karte (**Telegram**, **WhatsApp**, **Signal**, **Matrix**, **Discord**) sowie klassische **Türklingel-Schnappschuss-Bridges**.
 
 > [!NOTE]
 > **Datenschutz & Berechtigungen:** Messenger-Reiter sind ausschließlich für **Administratoren** sichtbar (und lassen sich pro Karte mit `show_chats: false` ausblenden). Die Karte lädt Telegram- und WhatsApp-Chats live. Das optionale lokale Archiv kann Nachrichten zusätzlich speichern.
@@ -14,8 +14,8 @@ ChatAssistant bringt fünf vollwertige Messenger als **eigene Reiter** in die Ka
 | ✈️ **Telegram** | MTProto-API (Telethon), eigenes Konto | Nein | Login-Code (+ optional 2FA), Serversuche & Medienfilter |
 | 🟢 **WhatsApp** | Gekoppeltes Gerät via WAHA (GOWS) | Ja (`addon/waha`) | QR-Code in der Karte; am besten Zweitnummer |
 | 💬 **Signal** | `signal-cli-rest-api` (json-rpc) | Ja (`addon/signal`) | Neue Nummer registrieren oder mit Handy koppeln; lokaler Verlauf (max. 500/Chat) |
-| 🟩 **Matrix** | Beliebiger Homeserver (`matrix.org` o. a.) | Nein | Passwort oder Access-Token; auch Bridges (nur unverschlüsselte Räume) |
-| 🎮 **Discord** | Eigener Discord-Bot | Nein | Server-Textkanäle & DMs; Message Content Intent nötig |
+| 🟩 **Matrix** **🧪 Experimentell** | Beliebiger Homeserver (`matrix.org` o. a.) | Nein | Passwort oder Access-Token; auch Bridges (nur unverschlüsselte Räume) |
+| 🎮 **Discord** **🧪 Experimentell** | Eigener Discord-Bot | Nein | Server-Textkanäle & DMs; Message Content Intent nötig |
 
 ---
 

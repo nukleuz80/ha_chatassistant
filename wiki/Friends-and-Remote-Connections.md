@@ -16,6 +16,19 @@ All ways to call beyond your local network: **Friends** (other Home Assistants),
 
 The card's **Chat** tab includes a **Friends** section (e.g., grandma or a buddy running their own Home Assistant). Once paired, one tap starts a voice or video call including call chat, media, and transcription.
 
+### Screen sharing
+
+**🧪 Experimental** · For video calls with friends, enable **Calls with external friends and guests** under [Screen sharing](Settings#3-screen-sharing-screen_share).
+
+| Device or app | Share your screen | Share audio |
+| --- | --- | --- |
+| Chrome on a PC over HTTPS | Yes | Optional, off by default |
+| Desktop Edge, Firefox or Safari over HTTPS | Yes | No |
+| HA app on iOS or Android, mobile browsers | View only | No |
+| HA app on Mac | Untested | Untested |
+
+Once [#275](https://github.com/nukleuz80/ha_chatassistant/issues/275) is implemented, mobile devices will show a greyed-out button with a message explaining why you can only watch.
+
 ### Inviting & Pairing
 
 1. **Friends → Add → "Create invite code":**

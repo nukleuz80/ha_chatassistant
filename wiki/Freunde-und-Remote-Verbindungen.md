@@ -16,6 +16,19 @@ Alle Möglichkeiten, über das eigene Heimnetz hinaus zu telefonieren: **Freunde
 
 Im Reiter **Chat** der Karte gibt es den Bereich **Freunde** (z. B. Oma, Familie oder Kumpel mit eigenem Home Assistant). Einmal verbunden, reicht ein Tipp für Sprach- oder Videoanrufe inklusive Chat, Medien und Transkription.
 
+### Bildschirmfreigabe
+
+**🧪 Experimentell** · Aktiviere unter [Bildschirmfreigabe](Einstellungen#3-bildschirmfreigabe-screen_share) die Option **Gespräche mit externen Freunden und Gästen** für Videoanrufe mit Freunden.
+
+| Gerät oder App | Bildschirm teilen | Ton mitschicken |
+| --- | --- | --- |
+| Chrome am PC über HTTPS | Ja | Optional, ab Werk aus |
+| Edge, Firefox oder Safari am Desktop über HTTPS | Ja | Nein |
+| HA-App für iOS oder Android, Handy-Browser | Nur zuschauen | Nein |
+| HA-App am Mac | Ungetestet | Ungetestet |
+
+Nach Umsetzung von [#275](https://github.com/nukleuz80/ha_chatassistant/issues/275) bleibt der Knopf auf Mobilgeräten ausgegraut. Ein Hinweis erklärt, warum du nur zuschauen kannst.
+
 ### Einladen & Verbinden
 
 1. **Freunde → Hinzufügen → „Einladungscode erstellen“:**

@@ -114,7 +114,7 @@ Ein Tipp auf **`⋯`** klappt eine zweite Zeile darüber auf (bleibt offen, bis 
 
 Tippe in einem laufenden Videoanruf oder einer Hauskonferenz in der Anrufleiste auf **Bildschirm teilen** (Monitor mit Pfeil). Wähle im Browser einen Bildschirm, ein Fenster oder einen Tab. Das geteilte Bild ersetzt dein Kamerabild, dein Mikrofon läuft wie eingestellt weiter. Zum Beenden nutze denselben Knopf oder die Schaltfläche des Browsers. Das Kamerabild kehrt zurück, sofern es eingeschaltet war.
 
-Du brauchst HTTPS, einen unterstützten Desktop-Browser und eine aktive Videoverbindung. Handys und Tablets können eine Freigabe ansehen. Die Karte blendet die Freigabe beim reinen Sprachanruf aus. Ton ist standardmäßig aus. Unter [Bildschirmfreigabe](Einstellungen#3-bildschirmfreigabe-screen_share) kannst du **Ton mitschicken** für Chromium am Desktop erlauben. Fehlt der Knopf, prüfe auch die Berechtigung für dein Konto und die Anrufart.
+**🧪 Experimentell** · Du brauchst eine aktive Videoverbindung und einen Desktop-Browser über HTTPS. Handys und Tablets können zuschauen. **Ton mitschicken** ist ab Werk aus und nur in Chrome am PC möglich. Bei reinen Sprachanrufen ist der Knopf ausgeblendet. Prüfe bei Videoanrufen die [Geräte und Berechtigungen](Einstellungen#3-bildschirmfreigabe-screen_share) für dein Konto und die Anrufart.
 
 | Du teilst deinen Bildschirm | So sieht es die Gegenseite |
 |---|---|

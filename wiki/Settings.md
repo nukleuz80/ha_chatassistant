@@ -44,6 +44,8 @@ The 21 sections under **Settings → Devices & services → ChatAssistant → Co
 
 ## 2. Reachability on all HA pages (`reachability`)
 
+**🧪 Experimental** · Passive stations and reachability on all HA pages
+
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
 | **Automatically register devices as stations when Home Assistant opens** (`auto_register`) | Off | Shows the device once on the **Chat** tab even with several HA tabs open. Registration alone does not enable calls or access the microphone. |
@@ -52,6 +54,17 @@ The 21 sections under **Settings → Devices & services → ChatAssistant → Co
 Under **On all HA pages**, you can also enable **New messages** per device. Pages without the card then show the sender and first line. Tap the notification to open the chat. Previews are off by default.
 
 ## 3. Screen sharing (`screen_share`)
+
+**🧪 Experimental** · The same requirements apply to house calls and video calls with friends.
+
+| Device or app | Share your screen | Share audio |
+| --- | --- | --- |
+| Chrome on a PC over HTTPS | Yes | Optional, off by default |
+| Desktop Edge, Firefox or Safari over HTTPS | Yes | No |
+| HA app on iOS or Android, mobile browsers | View only | No |
+| HA app on Mac | Untested | Untested |
+
+Once [#275](https://github.com/nukleuz80/ha_chatassistant/issues/275) is implemented, mobile devices will show a greyed-out button with a message explaining why you can only watch.
 
 Home Assistant checks permission each time you share. When you [share from the call bar](Dashboard-Card-and-Usage#share-your-screen), choose what to show in your browser.
 
@@ -62,7 +75,7 @@ Home Assistant checks permission each time you share. When you [share from the c
 | **Who can share?** (`access`) | Everyone | Restrict sharing to **Admins only** or **Selected HA users**. |
 | **Selected HA users** (`users`) | None | Choose which accounts can share when you select this restriction. |
 | **Quality** (`quality`) | Sharp (1080p, 15 fps) | Choose **Sharp (1080p, 15 fps)** for text or **Smooth (720p, 30 fps)** for motion. |
-| **Share audio** (`audio`) | Off | Allows audio in desktop Chromium. Share a different tab from the call to avoid feedback. |
+| **Share audio** (`audio`) | Off | Allows audio only in Chrome on a PC. Share a different tab from the call to avoid feedback. |
 
 ## 4. 📱 Push to phones (with reply buttons) (`push`)
 
@@ -90,6 +103,8 @@ Both announcement templates accept `{anrufer}` (caller), `{ziel}` (target device
 | **Schedule announcement volume** (`announce_volume_enabled`) | Off | Temporarily adjusts the volume for announcements on the selected Echo devices. 🌍 Amazon receives the volume commands. |
 
 ### Announcements & names → Schedule announcement volume
+
+**🧪 Experimental** · Under **Exceptions**, you can keep selected announcements at daytime volume in the evening and adjust individual Echo levels. Quiet hours still apply.
 
 Enable the option and continue to the preview. Choose **Edit schedule** to make changes, then select **Save**.
 
@@ -286,6 +301,8 @@ The local **Signal (ChatAssistant)** app provides the connection. Registering a 
 
 ## 16. 🟩 Messenger: Matrix (any homeserver, also bridges) (`matrix`)
 
+**🧪 Experimental** · Matrix
+
 This module shows rooms from your own account, including bridged rooms. The card cannot read or send messages in end-to-end encrypted rooms.
 
 | Field | Default | Effect and prerequisites |
@@ -298,6 +315,8 @@ This module shows rooms from your own account, including bridged rooms. The card
 | **Log out (remove this device from the account)** (`mx_logout`) | Off | Logs out this device, removes the stored session and disables the module. |
 
 ## 17. 🎮 Messenger: Discord (your own bot) (`discord`)
+
+**🧪 Experimental** · Discord
 
 Create a bot in the Discord Developer Portal and invite it to your server. Enable **Message Content Intent** and grant the bot access to the channels you want. For full functionality, give it permission to view channels, send messages, read message history and attach files. [Discord Developer Portal](https://discord.com/developers)
 
