@@ -123,52 +123,67 @@ rules:
 
   # Silver
   action-exceptions:
-    status: todo
+    status: done
     comment: >-
-      Viele Dienste werfen ServiceValidationError/HomeAssistantError, muss aber
-      systematisch für alle Aktionen (inkl. weekly_review/doorbell) geprüft werden.
+      services.py unterscheidet ungültige Eingaben (ServiceValidationError)
+      von Ausführungsfehlern (HomeAssistantError). tests/ha/test_action_exceptions.py
+      prüft alle zehn Aktionen, darunter Zustellfehler bei test_doorbell und
+      Lesefehler bei weekly_review.
   config-entry-unloading:
-    status: todo
+    status: done
     comment: >-
-      async_unload_entry räumt Plattformen und Manager ab, nutzt aber noch
-      hass.data[DOMAIN] und muss für alle Hintergrundtasks/Listener verifiziert werden.
+      __init__.py entlädt die Plattformen, entfernt Listener über async_on_unload
+      und stoppt in _async_cleanup_entry_runtime auch laufende Manager und Timer.
+      tests/ha/test_s_a1_messenger_unload.py und tests/ha/test_s_a2_unload_cleanup.py
+      prüfen langsamen Start, Setup-Abbruch und erneutes Laden.
   docs-configuration-parameters:
     status: todo
     comment: >-
-      Alle OptionsFlow-Parameter müssen vollständig und aktuell in README/Wiki
-      abgeglichen werden.
+      In wiki/Einstellungen.md und wiki/Settings.md fehlen noch die Felder
+      xplora_notify, xplora_notify_targets, xplora_announce sowie die Einzeloptionen
+      announce_volume_exceptions, echo und custom aus config_flow_steps/announce.py.
   docs-installation-parameters:
     status: done
     comment: >-
       Ersteinrichtung benötigt nur die Karten-Platzierung; dokumentiert in README.
   entity-unavailable:
-    status: todo
+    status: done
     comment: >-
-      Entitäten wie Telefon-/Freunde-Sensoren müssen bei Verbindungsverlust
-      konsistent available = False melden.
+      binary_sensor.py meldet Freunde und Telefon vor der ersten Messung als
+      unavailable. Gemessene Nichterreichbarkeit ergibt off, eine bei bestehender
+      Verbindung unbekannte Telefonregistrierung unknown. Zustandswechsel und
+      Wiederkehr prüft tests/ha/test_entity_availability.py.
   integration-owner:
     status: done
     comment: >-
       manifest.json definiert codeowners: ["@nukleuz80"].
   log-when-unavailable:
-    status: todo
+    status: done
     comment: >-
-      Einmaliges Logging beim Übergang unavailable/reconnected muss für alle
-      externen Adapter (FRITZ!Box, Telegram, Matrix, Signal, WAHA) geprüft werden.
+      AvailabilityLogger in messenger/base.py protokolliert Ausfall und
+      Wiederkehr jeweils einmal auf INFO. tests/ha/test_s_a3_log_unavailable.py
+      prüft die fünf Messenger über messenger/__init__.py sowie Telefonie
+      (telephony.py) und Freunde (friend_manager.py).
   parallel-updates:
     status: exempt
     comment: >-
       Plattform-Entitäten lesen lokalen Push-Zustand (Dispatcher), keine
       parallelen Poll-Updates erforderlich.
   reauthentication-flow:
-    status: todo
+    status: done
     comment: >-
-      Kein async_step_reauth für abgelaufene Messenger-/Telefon-Zugangsdaten.
+      messenger/__init__.py und telephony.py starten die Neuanmeldung über
+      async_start_reauth. config_flow.py prüft die neuen Zugangsdaten und lädt
+      den bestehenden Eintrag neu. tests/ha/test_s_a4_reauth_telegram.py,
+      tests/ha/test_s_a5_reauth_matrix_discord.py und
+      tests/ha/test_s_a6_reauth_waha_signal_fritz.py prüfen alle sechs Wege.
   test-coverage:
     status: todo
     comment: >-
-      Gesamtabdeckung über alle Backend-Module (< 95 %) muss ermittelt und
-      ausgebaut werden.
+      Die lokale Messung mit tests/ha und den Coverage-Optionen aus
+      .github/workflows/ci.yml ergibt 93,19 % Zeilenabdeckung. 42 von 87 Modulen
+      verfehlen die geforderten mehr als 95 % pro Modul, darunter
+      messenger/media.py (29,82 %).
 
   # Gold
   devices:
