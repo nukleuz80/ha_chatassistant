@@ -181,9 +181,9 @@ rules:
     status: todo
     comment: >-
       Die lokale Messung mit tests/ha und den Coverage-Optionen aus
-      .github/workflows/ci.yml ergibt 93,19 % Zeilenabdeckung. 42 von 87 Modulen
+      .github/workflows/ci.yml ergibt 95,23 % Zeilenabdeckung. 26 von 87 Modulen
       verfehlen die geforderten mehr als 95 % pro Modul, darunter
-      messenger/media.py (29,82 %).
+      websocket_xplora.py (83,23 %) und presence.py (85,50 %).
 
   # Gold
   devices:

@@ -1,0 +1,78 @@
+from __future__ import annotations
+
+import os
+from pathlib import Path
+from unittest.mock import Mock, patch
+
+import pytest
+
+from custom_components.chatassistant import call_media, snapshots
+
+
+@pytest.fixture
+def storage(tmp_path):
+    instance = Mock()
+    instance.config.path = tmp_path.joinpath
+    return instance
+
+
+def test_snapshot_retention(storage, monkeypatch):
+    assert snapshots.prune_snapshots(storage, 1) == 0
+    assert snapshots.clear_snapshots(storage) == 0
+    _, oldest = snapshots.save_snapshot(storage, b"old")
+    os.utime(oldest, (1, 1))
+    _, newer = snapshots.save_snapshot(storage, b"new")
+    monkeypatch.setattr(snapshots, "SNAPSHOT_MAX_FILES", 1)
+    assert snapshots.prune_snapshots(storage, 0) == 1
+    assert not oldest.exists() and newer.exists()
+    os.utime(newer, (1, 1))
+    _, current = snapshots.save_snapshot(storage, b"current")
+    assert not newer.exists() and current.read_bytes() == b"current"
+
+
+def test_snapshot_io_errors(storage, monkeypatch, caplog):
+    name, path = snapshots.save_snapshot(storage, b"keep")
+    os.utime(path, (1, 1))
+    monkeypatch.setattr(snapshots, "SNAPSHOT_MAX_FILES", 1)
+    with patch.object(Path, "unlink", side_effect=PermissionError("denied")):
+        snapshots.save_snapshot(storage, b"second")
+        assert not snapshots.delete_snapshot(storage, name)
+        assert snapshots.prune_snapshots(storage, 1) == 0
+        assert snapshots.clear_snapshots(storage) == 0
+    assert "denied" in caplog.text
+    assert snapshots.prune_snapshots(storage, 1) == 1
+    assert snapshots.clear_snapshots(storage) == 1
+
+
+def test_legacy_migration_retries_failed_moves(storage, tmp_path):
+    legacy = tmp_path / "www/chatassistant/history"
+    legacy.mkdir(parents=True)
+    old = legacy / "snap_old.jpg"
+    old.write_bytes(b"photo")
+    other = legacy / "other.jpg"
+    other.touch()
+    with patch.object(Path, "replace", side_effect=PermissionError):
+        snapshots.migrate_legacy_snapshots(storage)
+    assert old.exists()
+    snapshots.migrate_legacy_snapshots(storage)
+    assert not old.exists() and other.exists()
+    (new,) = snapshots.snapshot_dir(storage).iterdir()
+    assert new.read_bytes() == b"photo" and new.name != old.name
+    assert snapshots.snapshot_path(storage, new.name) == new
+
+
+def test_call_media_expiry_and_invalid_files(storage):
+    with pytest.raises(ValueError, match="bad size"):
+        call_media.save_media(storage, b"", "audio/ogg", "voice")
+    assert call_media.find_media(storage, "../invalid") is None
+    item = call_media.save_media(storage, b"voice", "audio/ogg", "voice")
+    path, _ = call_media.find_media(storage, item.media_id)
+    os.utime(path, (1, 1))
+    assert call_media.find_media(storage, item.media_id) is None
+    with patch.object(Path, "unlink", side_effect=PermissionError):
+        call_media.save_media(storage, b"new", "audio/ogg", "voice")
+    assert path.exists()
+    call_media.save_media(storage, b"new", "audio/ogg", "voice")
+    assert not path.exists()
+    path.with_suffix(".invalid").touch()
+    assert call_media.find_media(storage, item.media_id) is None
