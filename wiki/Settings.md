@@ -83,10 +83,12 @@ Tapping a call notification opens ChatAssistant. A quick reply sends text and de
 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
-| **Phones** (`push_targets`) | None | Selects devices with the Home Assistant Companion app. With none selected, this menu option sends no push notifications. 🌍 Caller and device names may pass through Apple or Google. Anonymization is available under Privacy. |
+| **Phones** (`push_targets`) | None | Selects devices with the Home Assistant Companion app. With none selected, you get no push notifications for calls. 🌍 Caller and device names may pass through Apple or Google. Anonymization is available under Privacy. |
 | **Only the phones of the person called** (`push_own_user_only`) | On | For personal stations, alerts go only to selected phones belonging to the user called. Calls to all stations and stations with no signed-in user notify all selected phones. |
 | **Push on** (`push_events`) | **Incoming call** and **Missed call** | Controls when an alert is sent. Missed-call alerts require the call log. |
 | **Reply buttons (one per line)** (`push_replies`) | “Geht gerade nicht”, “Bin einkaufen”, “Bin unterwegs”, “Rufe gleich zurück” (German) | Sets the quick replies. Up to 10 lines, each with a maximum of 60 characters. |
+| **Notify about Xplora messages** (`xplora_notify`) | Off | Sends alerts for new watch messages outside Echo quiet hours. The phone user must have read access to the watch chat. Alerts pause while that user has the chat open. |
+| **Phones for Xplora messages** (`xplora_notify_targets`) | None | Choose phones with the Companion app separately from call alerts. With none selected, no Xplora alerts are sent to phones. 🌍 The watch name and message text may pass through Apple or Google. You can hide both under **Privacy**. |
 
 ## 5. 📢 Echo announcements & user names (`announce`)
 
@@ -100,13 +102,14 @@ Both announcement templates accept `{anrufer}` (caller), `{ziel}` (target device
 | **Text for the house conference** (`announce_conference_text`) | `{anrufer} startet eine Hauskonferenz` (German) | Sets the Echo announcement when a house conference starts. An empty field restores the template. |
 | **Quiet time from** (`announce_quiet_from`) | Empty | Starts the period when announcements and reading aloud on Echo devices and speakers are paused. Quiet time requires both a start and an end time. |
 | **Quiet time until** (`announce_quiet_to`) | Empty | Ends quiet time. The period can span midnight. |
+| **Announce Xplora text messages** (`xplora_announce`) | Off | Reads new Xplora watch texts aloud on the selected Echo devices outside quiet hours. 🌍 The watch name and message text may go to Amazon. Turn on anonymization under **Privacy** to hear a generic alert instead. |
 | **Schedule announcement volume** (`announce_volume_enabled`) | Off | Temporarily adjusts the volume for announcements on the selected Echo devices. 🌍 Amazon receives the volume commands. |
 
 ### Announcements & names → Schedule announcement volume
 
-**🧪 Experimental** · Under **Exceptions**, you can keep selected announcements at daytime volume in the evening and adjust individual Echo levels. Quiet hours still apply.
+**🧪 Experimental** · Enable the option and continue to the preview. You can edit the schedule and exceptions there. Select **Save** when you’re done.
 
-Enable the option and continue to the preview. Choose **Edit schedule** to make changes, then select **Save**.
+#### Edit schedule (`announce_schedule`)
 
 | Field | Default | Effect and prerequisites |
 | --- | --- | --- |
@@ -117,6 +120,21 @@ Enable the option and continue to the preview. Choose **Edit schedule** to make 
 With these defaults, announcements play at level 5 from 6 pm, 4 from 7 pm and 3 from 8 pm. Announcements pause during quiet hours. Without quiet hours, daytime volume resumes at midnight.
 
 With scheduling enabled, only idle, unmuted individual speakers with volume control and a volume above zero receive announcements. ChatAssistant restores the previous volume afterwards. If the connection drops, the volume may stay changed.
+
+#### Exceptions & Echo volume (`announce_exceptions`)
+
+| Field | Default | Effect and prerequisites |
+| --- | --- | --- |
+| **Always use daytime volume** (`announce_volume_exceptions`) | None | Select audio calls, video calls, house conferences or Xplora messages to keep those announcements at each Echo’s daytime volume in the evening. Quiet hours still apply. |
+| **Edit Echo** (`echo`) | None selected | Choose one of the Echo devices set up for announcements to adjust its volume. Leave this blank to return to the preview. |
+
+#### Echo volume (`announce_echo`)
+
+| Field | Default | Effect and prerequisites |
+| --- | --- | --- |
+| **Use custom levels** (`custom`) | Off | Enables separate levels for this Echo. Turn it off to remove the custom levels and restore the shared ones. All Echo devices share the same start time. |
+| **Daytime volume** (`announce_volume_day`) | Shared daytime level (initially 6) | Sets this Echo’s daytime volume on a scale of 1 to 10. |
+| **Minimum volume** (`announce_volume_min`) | Shared minimum (initially 3) | Limits how low this Echo’s volume drops in the evening. Choose a level between 1 and the device’s daytime level. |
 
 ## 6. 🔊 Read aloud (voice & speakers) (`read_aloud`)
 
@@ -429,7 +447,7 @@ These fields use existing Home Assistant services for call alerts and visitor ph
 | **Keep visitor snapshots for** (`snapshot_retention_days`) | 14 days | Deletes older visitor snapshots. A value of 0 disables time-based deletion. |
 | **Keep call transcripts for** (`transcript_retention_days`) | 30 days | Deletes older saved call transcripts. A value of 0 disables time-based deletion. |
 | **Hide call summaries in HA sensor** (`summary_sensor_privacy`) | Off | Hides caller names and AI summaries from the Home Assistant sensor and its attributes. |
-| **Anonymize Echo announcements & push notifications** (`anonymize_notifications`) | Off | Removes caller and target names from Echo announcements and push notifications. |
+| **Anonymize Echo announcements & push notifications** (`anonymize_notifications`) | Off | Removes caller and target names from Echo announcements and push notifications. For Xplora, a generic alert replaces the watch name and message text. |
 | **Send messenger read receipts** (`messenger_send_read_receipts`) | Off | 🌍 Sends read receipts to chat partners on supported messenger modules. |
 | **Send messenger typing indicators** (`messenger_send_typing`) | Off | 🌍 Shows chat partners when you are typing on supported messenger modules. The draft stays local. |
 | **Archive messenger chats in SQLite database** (`messenger_archive_enabled`) | Off | Stores incoming, outgoing and viewed messenger messages locally in `.storage/chatassistant_archive.sqlite3` for history and search. |
