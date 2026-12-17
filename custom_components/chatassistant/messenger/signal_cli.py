@@ -472,6 +472,8 @@ class SignalModule(MessengerModule):
         num = SignalClient.num(self.account)
         try:
             contacts = await self._client.request("GET", f"/v1/contacts/{num}")
+            directory: dict[str, str] = {}
+            avatars: dict[str, str] = {}
             for contact in contacts or []:
                 chat_id = user_chat_id(contact.get("uuid"), contact.get("number"))
                 name = (
@@ -484,15 +486,18 @@ class SignalModule(MessengerModule):
                 if chat_id and name:
                     self._names[chat_id] = str(name)
                 if chat_id and not contact.get("blocked"):
-                    self._contacts[chat_id] = str(contact.get("number") or "")
-                profile = contact.get("profile") or {}
-                if contact.get("uuid") and profile.get("has_avatar"):
-                    stamp = f"{contact['uuid']}:{profile.get('last_updated_timestamp') or ''}"
-                    self._avatars[f"u:{contact['uuid']}"] = (
-                        AVATAR_PREFIX + hashlib.sha1(stamp.encode()).hexdigest()[:24]
-                    )
+                    directory[chat_id] = str(contact.get("number") or "")
+                    profile = contact.get("profile") or {}
+                    if contact.get("uuid") and profile.get("has_avatar"):
+                        updated = profile.get("last_updated_timestamp") or ""
+                        stamp = f"{contact['uuid']}:{updated}"
+                        avatars[chat_id] = (
+                            AVATAR_PREFIX + hashlib.sha1(stamp.encode()).hexdigest()[:24]
+                        )
                 if contact.get("uuid") and contact.get("number"):
                     self._by_number[str(contact["number"])] = str(contact["uuid"])
+            self._contacts = directory
+            self._avatars = avatars
             groups = await self._client.request("GET", f"/v1/groups/{num}")
             self._groups = {}
             for group in groups or []:
@@ -764,6 +769,8 @@ class SignalModule(MessengerModule):
             ),
             delete_until=message["sort"] + DELETE_WINDOW_MS,
             deleted=message.get("deleted"),
+            view_once=message.get("view_once"),
+            ephemeral=message.get("ephemeral"),
             read=message["read"],
             sort=message["sort"],
             cursor=message["cursor"],
