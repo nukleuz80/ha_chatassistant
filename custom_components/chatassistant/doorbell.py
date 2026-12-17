@@ -10,11 +10,18 @@ import json
 import logging
 import re
 import time
-from typing import Any
+from typing import Any, cast
 import uuid
 
 from homeassistant.components import frontend, persistent_notification
-from homeassistant.core import CALLBACK_TYPE, Context, Event, HomeAssistant, callback
+from homeassistant.core import (
+    CALLBACK_TYPE,
+    Context,
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    callback,
+)
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
@@ -1004,7 +1011,7 @@ class DoorbellManager:
         return self.profiles
 
     @callback
-    def _on_state(self, event: Event) -> None:
+    def _on_state(self, event: Event[EventStateChangedData]) -> None:
         entity_id = event.data.get("entity_id")
         new_state = event.data.get("new_state")
         old_state = event.data.get("old_state")
@@ -1314,8 +1321,9 @@ def discovery_candidates(hass: HomeAssistant) -> list[dict[str, Any]]:
     candidates: list[dict[str, Any]] = []
     for camera in (entry for entry in entries if entry.domain == "camera"):
         related = by_device.get(camera.device_id or "", [])
-        device = (
-            device_registry.async_get(camera.device_id) if camera.device_id else None
+        device = cast(
+            dr.DeviceEntry | None,
+            device_registry.async_get(camera.device_id) if camera.device_id else None,
         )
         area_id = camera.area_id or (device.area_id if device else None)
         labels = " ".join(

@@ -20,7 +20,7 @@ import re
 import sqlite3
 import threading
 import time
-from typing import Any
+from typing import Any, cast
 import zipfile
 
 from homeassistant.core import HomeAssistant
@@ -39,7 +39,7 @@ def message_timestamp(value: float | str | None) -> float:
         return float(value)
     except ValueError:
         try:
-            return datetime.fromisoformat(value).timestamp()
+            return datetime.fromisoformat(cast(str, value)).timestamp()
         except ValueError:
             return 0
 
@@ -386,7 +386,9 @@ class MessageArchive:
                 and message_timestamp(pending[2]) >= message_timestamp(updated_at)
             ):
                 text, edited_at, updated_at = pending
-            file_info = m.get("file") if isinstance(m.get("file"), dict) else {}
+            file_info = m.get("file")
+            if not isinstance(file_info, dict):
+                file_info = {}
             poll_raw = m.get("poll")
             poll_json = (
                 json.dumps(poll_raw, ensure_ascii=False)
@@ -700,7 +702,7 @@ class MessageArchive:
         return await self._hass.async_add_executor_job(self._record_sync, messages, chat_name)
 
     def _get_messages_sync(
-        self, module: str, chat_id: str, limit: int, before: str | int | None,
+        self, module: str, chat_id: str, limit: int, before: str | float | None,
         deleted_only: bool = False,
     ) -> list[dict[str, Any]]:
         if not self._path.exists():
@@ -761,7 +763,7 @@ class MessageArchive:
         module: str,
         chat_id: str,
         limit: int = 40,
-        before: str | int | None = None,
+        before: str | float | None = None,
         *,
         deleted_only: bool = False,
     ) -> list[dict[str, Any]]:

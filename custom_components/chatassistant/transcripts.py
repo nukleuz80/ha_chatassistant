@@ -11,7 +11,7 @@ from pathlib import Path
 import re
 import secrets
 import time
-from typing import Any, TypeGuard
+from typing import TYPE_CHECKING, Any, TypeGuard, cast
 from uuid import uuid4
 
 from homeassistant.components import conversation
@@ -52,7 +52,11 @@ def get_transcript_agent(hass: HomeAssistant, agent_id: str) -> object | None:
     """Look up an agent when the HA conversation component is loaded."""
     if agent_id in BUILTIN_AGENTS or conversation.DOMAIN not in hass.config.components:
         return None
-    return conversation.async_get_agent(hass, agent_id)
+    if TYPE_CHECKING:
+        from homeassistant.components.conversation.agent_manager import async_get_agent
+    else:
+        async_get_agent = conversation.async_get_agent
+    return async_get_agent(hass, agent_id)
 
 
 @callback
@@ -65,7 +69,8 @@ def transcript_agent_supported(
     handler = agent._async_handle_message
     module = handler.__module__.split(".")
     can_control_devices = (
-        agent.supported_features & conversation.ConversationEntityFeature.CONTROL
+        cast(int, agent.supported_features)
+        & conversation.ConversationEntityFeature.CONTROL
     )
     supported = (
         len(module) == 4
@@ -129,13 +134,14 @@ class _TranscriptChatLog(conversation.ChatLog):
         self,
         content: conversation.AssistantContent | conversation.ToolResultContent,
         /,
-        tool_call_tasks: dict[str, asyncio.Task] | None = None,
+        tool_call_tasks: dict[str, asyncio.Task[None]] | None = None,
     ) -> AsyncGenerator[conversation.ToolResultContent]:
         """Keep streamed replies local and yield no tool results."""
         if tool_call_tasks:
             raise _TranscriptToolsRequested
         self.async_add_assistant_content_without_tools(content)
         # Core consumes this method as an async generator of tool results.
+        tool_result: conversation.ToolResultContent
         for tool_result in ():
             yield tool_result
 
@@ -242,14 +248,14 @@ async def async_analyze_transcript(
         raise HomeAssistantError(
             translation_domain=DOMAIN,
             translation_key=failure_key,
-            translation_placeholders={"agent": agent.name or agent_id},
+            translation_placeholders={"agent": cast(str, agent.name or agent_id)},
         )
-    answer = response.get("speech", {}).get("plain", {}).get("speech", "")
+    answer: str = response.get("speech", {}).get("plain", {}).get("speech", "")
     if require_answer and not answer.strip():
         raise HomeAssistantError(
             translation_domain=DOMAIN,
             translation_key="ai_agent_empty",
-            translation_placeholders={"agent": agent.name or agent_id},
+            translation_placeholders={"agent": cast(str, agent.name or agent_id)},
         )
     return answer
 

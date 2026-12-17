@@ -170,7 +170,7 @@ class CallCoordinator:
         if not is_conference and callee.status != STATUS_IDLE:
             return False, f"Zielstation '{callee_id}' ist momentan besetzt."
 
-        if is_conference:
+        if is_conference and caller is not None:
             self._mgr.send_to_station(
                 callee.station_id,
                 {
@@ -304,7 +304,7 @@ class CallCoordinator:
             and caller.conference_id == callee.conference_id
         )
 
-        if is_conference:
+        if is_conference and caller is not None:
             self._mgr.send_to_station(
                 caller_id,
                 {

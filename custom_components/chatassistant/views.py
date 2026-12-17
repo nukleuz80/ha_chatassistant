@@ -8,16 +8,16 @@ from pathlib import Path
 import re
 import secrets
 import time
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 from urllib.parse import unquote
 
-from aiohttp import ClientError, ClientWSTimeout, WSMsgType, web
+from aiohttp import BodyPartReader, ClientError, ClientWSTimeout, WSMsgType, web
 
-from homeassistant.components.http import HomeAssistantView
 from homeassistant.components.http.ban import process_wrong_login
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.http import HomeAssistantView
 
 from .const import (
     HEADER_AUTH_KEY,
@@ -300,7 +300,8 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
         mime = "application/octet-stream"
         try:
             reader = await request.multipart()
-            while (part := await reader.next()) is not None:
+            while (raw_part := await reader.next()) is not None:
+                part = cast(BodyPartReader, raw_part)
                 if part.name == "file":
                     filename = re.sub(
                         r"[^\w.() -]", "_", unquote(part.filename or "file")
@@ -309,7 +310,12 @@ class ChatAssistantMessengerUploadView(HomeAssistantView):
                     data = await part.read(decode=False)
                     if len(data) > MESSENGER_UPLOAD_MAX_BYTES:
                         return self.json_message("File too large", status_code=413)
-                elif part.name in ("caption", "reply_to", "voice", "view_once"):
+                elif part.name is not None and part.name in (
+                    "caption",
+                    "reply_to",
+                    "voice",
+                    "view_once",
+                ):
                     fields[part.name] = (await part.text())[:_MAX_CAPTION]
         except ValueError:
             return self.json_message("Invalid upload", status_code=400)
@@ -406,13 +412,14 @@ class ChatAssistantCallMediaUploadView(HomeAssistantView):
         mime = ""
         try:
             reader = await request.multipart()
-            while (part := await reader.next()) is not None:
+            while (raw_part := await reader.next()) is not None:
+                part = cast(BodyPartReader, raw_part)
                 if part.name == "file":
                     mime = part.headers.get("Content-Type") or ""
                     data = await part.read(decode=False)
                     if len(data) > CALL_MEDIA_MAX_BYTES:
                         return self.json_message("File too large", status_code=413)
-                elif part.name in (
+                elif part.name is not None and part.name in (
                     "station_id",
                     "target_id",
                     "direct",
@@ -526,7 +533,8 @@ class ChatAssistantRingtoneUploadView(HomeAssistantView):
         name = ""
         try:
             reader = await request.multipart()
-            while (part := await reader.next()) is not None:
+            while (raw_part := await reader.next()) is not None:
+                part = cast(BodyPartReader, raw_part)
                 if part.name == "file":
                     mime = part.headers.get("Content-Type") or ""
                     filename = part.filename or ""

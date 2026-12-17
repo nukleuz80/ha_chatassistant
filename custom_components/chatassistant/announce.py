@@ -9,8 +9,14 @@ from datetime import datetime, time as dt_time
 import logging
 from typing import Any
 
-from homeassistant.components.media_player import MediaPlayerEntityFeature
-from homeassistant.core import Event, HomeAssistant, State, callback
+from homeassistant.components.media_player.const import MediaPlayerEntityFeature
+from homeassistant.core import (
+    Event,
+    EventStateChangedData,
+    HomeAssistant,
+    State,
+    callback,
+)
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import dt as dt_util
 
@@ -168,7 +174,12 @@ class VolumePlan:
         day, minimum = options.get(VOLUME_DAY), options.get(VOLUME_MIN)
         raw_start = options.get(VOLUME_START)
         start = _parse_time(raw_start) if isinstance(raw_start, str) else None
-        if not _valid_levels(day, minimum) or start is None:
+        if (
+            day is None
+            or minimum is None
+            or not _valid_levels(day, minimum)
+            or start is None
+        ):
             return None
         begin = _parse_time(options.get(CONF_ANNOUNCE_QUIET_FROM))
         end = _parse_time(options.get(CONF_ANNOUNCE_QUIET_TO))
@@ -208,7 +219,7 @@ def _idle_volume(state: State | None) -> float | None:
     if state is None or state.state != "idle":
         return None
     attrs = state.attributes
-    volume = attrs.get("volume_level")
+    volume: float | None = attrs.get("volume_level")
     features = attrs.get("supported_features")
     if (
         not isinstance(features, int)
@@ -219,6 +230,7 @@ def _idle_volume(state: State | None) -> float | None:
         or attrs.get("group_members")
         or attrs.get("is_volume_group")
         or attrs.get("device_class") == "group"
+        or volume is None
         or type(volume) not in (int, float)
         or not 0 < volume <= 1
     ):
@@ -262,7 +274,7 @@ async def _temporary_volume(
     reached = interrupted = False
 
     @callback
-    def observe(event: Event) -> None:
+    def observe(event: Event[EventStateChangedData]) -> None:
         nonlocal reached, interrupted
         value = _idle_volume(event.data["new_state"])
         if value == target:
@@ -321,7 +333,7 @@ class ScheduledAnnouncements:
         self.hass = hass
         self.plan = plan
         self._slots = asyncio.Semaphore(4)
-        self._workers: dict[str, asyncio.Task] = {}
+        self._workers: dict[str, asyncio.Task[None]] = {}
         self._pending: dict[str, _Announcement] = {}
         self._stopped = asyncio.Event()
 

@@ -21,6 +21,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.event import async_track_point_in_utc_time
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
+from homeassistant.util.json import JsonObjectType
 
 from . import brainstorm_bridge
 from .const import DOMAIN
@@ -109,7 +110,7 @@ class WeeklyReview:
         self._entry = entry
         self._index = index
         self._options = {**entry.data, **entry.options}
-        self._store: Store[ServiceResponse] = Store(
+        self._store: Store[JsonObjectType] = Store(
             hass, 1, REVIEW_STORE_KEY, private=True, atomic_writes=True
         )
         self._lock = asyncio.Lock()
@@ -208,7 +209,7 @@ class WeeklyReview:
             matched = brainstorm_bridge.parse_items(
                 json.dumps([{"text": point} for point in points]), [], [], ideas
             )
-            result = {
+            result: JsonObjectType = {
                 "period_start": start.isoformat(),
                 "period_end": end.isoformat(),
                 "transcript_count": len(transcripts),
@@ -225,7 +226,7 @@ class WeeklyReview:
             await self._async_save_review(result)
             return result
 
-    async def _async_save_review(self, result: ServiceResponse) -> None:
+    async def _async_save_review(self, result: JsonObjectType) -> None:
         """Verify that Store persisted this write, even on an identical retry."""
         record = {**result, "write_id": uuid4().hex}
         saved = None

@@ -4,11 +4,14 @@ from __future__ import annotations
 from collections.abc import Awaitable, Callable
 import functools
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import voluptuous as vol
+if TYPE_CHECKING:
+    import probatio as vol
+else:
+    import voluptuous as vol
 
-from homeassistant.components import websocket_api
+from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.core import HomeAssistant
 
 from ..runtime_data import require_runtime_data
@@ -20,7 +23,7 @@ _ROOM_CONSENT_ID = vol.All(str, vol.Match(r"^[0-9a-f]{32}$"))
 
 
 _WsHandler = Callable[
-    [HomeAssistant, websocket_api.ActiveConnection, dict[str, Any]], Awaitable[None]
+    [HomeAssistant, ActiveConnection, dict[str, Any]], Awaitable[None]
 ]
 
 
@@ -45,7 +48,7 @@ def _require_station(field: str) -> Callable[[_WsHandler], _WsHandler]:
         @functools.wraps(func)
         async def wrapper(
             hass: HomeAssistant,
-            connection: websocket_api.ActiveConnection,
+            connection: ActiveConnection,
             msg: dict[str, Any],
         ) -> None:
             station = _get_manager(hass).get_station(msg[field])

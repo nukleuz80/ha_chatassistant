@@ -4,11 +4,17 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import voluptuous as vol
+if TYPE_CHECKING:
+    import probatio as vol
+else:
+    import voluptuous as vol
 
 from homeassistant.components import websocket_api
+from homeassistant.components.websocket_api import decorators as ws_decorators
+from homeassistant.components.websocket_api.connection import ActiveConnection
+from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant, callback
 
 from .messenger.base import MessengerError
@@ -30,10 +36,10 @@ def _transcriber(hass: HomeAssistant) -> Transcriber:
     return require_runtime_data(hass).transcriber
 
 
-@websocket_api.websocket_command({vol.Required("type"): "chatassistant/stt/info"})
+@ws_decorators.websocket_command({vol.Required("type"): "chatassistant/stt/info"})
 @callback
 def ws_stt_info(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Tell the card whether Home Assistant can transcribe and how."""
     runtime_data = get_runtime_data(hass)
@@ -43,15 +49,15 @@ def ws_stt_info(
     connection.send_result(msg["id"], runtime_data.transcriber.info())
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/stt/stream",
         vol.Optional("language"): _LANGUAGE,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_stt_stream(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Transcribe one spoken sentence streamed as binary messages.
 
@@ -78,7 +84,7 @@ async def ws_stt_stream(
     unregistered = False
 
     def handle_binary(
-        _hass: HomeAssistant, _connection: websocket_api.ActiveConnection, data: bytes
+        _hass: HomeAssistant, _connection: ActiveConnection, data: bytes
     ) -> None:
         nonlocal received
         if not data:
@@ -115,7 +121,7 @@ async def ws_stt_stream(
     connection.subscriptions[msg["id"]] = cancel
     connection.send_result(msg["id"])
     connection.send_message(
-        websocket_api.event_message(
+        event_message(
             msg["id"],
             {
                 "type": "ready",
@@ -154,10 +160,10 @@ async def ws_stt_stream(
     finally:
         unregister()
         transcriber.release_stream(slot_key)
-    connection.send_message(websocket_api.event_message(msg["id"], event))
+    connection.send_message(event_message(msg["id"], event))
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/messenger/transcribe",
         vol.Required("module"): str,
@@ -165,10 +171,10 @@ async def ws_stt_stream(
         vol.Required("message_id"): vol.Any(int, vol.All(str, vol.Length(max=255))),
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 async def ws_messenger_transcribe(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
     """Transcribe a voice message of a messenger chat (cached)."""
     try:

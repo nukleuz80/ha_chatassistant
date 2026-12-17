@@ -7,9 +7,9 @@ user picks one of these actions for it.
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, cast
 
-from homeassistant.components.todo import TodoListEntityFeature
+from homeassistant.components.todo.const import TodoListEntityFeature
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
@@ -120,7 +120,7 @@ async def async_save_note(
         return
     if target not in {item["entity_id"] for item in todo_lists(hass)}:
         raise HomeAssistantError(translation_domain=DOMAIN, translation_key="todo_list_missing")
-    data: dict[str, Any] = {"item": clean[:TODO_SUMMARY_MAX]}
+    data = {"item": clean[:TODO_SUMMARY_MAX]}
     extra = []
     if len(clean) > TODO_SUMMARY_MAX:
         extra.append(text)
@@ -161,7 +161,9 @@ async def async_ask_ai(hass: HomeAssistant, agent: str, action: str, text: str) 
         blocking=True,
         return_response=True,
     )
-    response = res.get("response", {}) if isinstance(res, dict) else {}
+    response = (
+        cast(dict[str, Any], res.get("response", {})) if isinstance(res, dict) else {}
+    )
     answer = str(response.get("speech", {}).get("plain", {}).get("speech", "")).strip()
     if response.get("response_type") == "error" or not answer:
         raise HomeAssistantError(

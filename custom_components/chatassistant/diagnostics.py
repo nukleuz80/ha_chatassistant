@@ -169,4 +169,5 @@ async def async_get_config_entry_diagnostics(
         "error_counts": error_counts,
         "last_error_categories": last_errors,
     }
-    return _scrub_strings(payload)
+    scrubbed: dict[str, Any] = _scrub_strings(payload)
+    return scrubbed

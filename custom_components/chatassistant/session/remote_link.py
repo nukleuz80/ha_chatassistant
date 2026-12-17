@@ -9,6 +9,8 @@ import time
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
+from aiohttp import ClientTimeout
+
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from ..call_media import (
@@ -207,10 +209,14 @@ class RemoteLink:
         session = async_get_clientsession(self._mgr.hass)
         try:
             async with session.post(
-                endpoint, json=body, headers=headers, timeout=timeout
+                endpoint,
+                json=body,
+                headers=headers,
+                timeout=ClientTimeout(total=timeout),
             ) as resp:
                 if resp.status == 200:
-                    return await resp.json()
+                    response: dict[str, Any] = await resp.json()
+                    return response
                 if resp.status == 401:
                     log(
                         "Remote signal '%s' to %s was refused (401)",
@@ -434,7 +440,7 @@ class RemoteLink:
                         or target.current_peer_id == sender_id
                     )
                 )
-            if not allowed:
+            if not allowed or target is None or sender_station is None:
                 _LOGGER.debug(
                     "Chat message from %s to %s dropped: %s",
                     sender_id,
@@ -1101,7 +1107,7 @@ class RemoteLink:
                 )
             for station in stations:
                 station_id = station.station_id
-                if consent == "request":
+                if consent == "request" and isinstance(request_id, str):
                     pending[rid, station_id] = (time.monotonic() + 600, request_id)
                 else:
                     pending.pop((station_id, rid), None)

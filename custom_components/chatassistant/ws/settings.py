@@ -1,12 +1,16 @@
 """ChatAssistant WebSocket handlers: settings."""
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import voluptuous as vol
+if TYPE_CHECKING:
+    import probatio as vol
+else:
+    import voluptuous as vol
 
 from homeassistant.auth.const import GROUP_ID_READ_ONLY
-from homeassistant.components import websocket_api
+from homeassistant.components.websocket_api import decorators as ws_decorators
+from homeassistant.components.websocket_api.connection import ActiveConnection
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import config_validation as cv
@@ -31,32 +35,32 @@ from .common import _LOGGER, _get_manager, _require_station
 from .transcripts import _async_read_saved_transcript, _async_transcript_access
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {vol.Required("type"): "chatassistant/automations/list"}
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 async def ws_automations_list(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """List native automations related to ChatAssistant."""
     connection.send_result(msg["id"], automation_context(hass))
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/automations/prepare",
         vol.Required("starter"): cv.string,
         vol.Optional("profile_id"): cv.string,
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 async def ws_automations_prepare(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Prepare a bounded native HA automation config."""
@@ -72,18 +76,18 @@ async def ws_automations_prepare(
     )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/automations/mark",
         vol.Required("entity_id"): cv.entity_id,
         vol.Required("marked"): cv.boolean,
     }
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 async def ws_automations_mark(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Set the ChatAssistant label and category on one automation."""
@@ -95,18 +99,18 @@ async def ws_automations_mark(
     connection.send_result(msg["id"], result)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/set_dnd",
         vol.Required("station_id"): cv.string,
         vol.Required("dnd"): cv.boolean,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_set_dnd(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Set Do-Not-Disturb status for a station."""
@@ -115,7 +119,7 @@ async def ws_set_dnd(
     connection.send_result(msg["id"], {"success": success, "dnd": msg["dnd"]})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/set_presence",
         vol.Required("presence"): vol.In(PRESENCE_MODES),
@@ -123,10 +127,10 @@ async def ws_set_dnd(
         vol.Optional("duration", default="always"): vol.In(DURATIONS),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_set_presence(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Set hub or station presence mode (online, away, dnd, invisible)."""
@@ -157,18 +161,18 @@ async def ws_set_presence(
     )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/set_quiet",
         vol.Required("station_id"): cv.string,
         vol.Required("duration"): vol.In(DURATIONS),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_set_quiet(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Quiet mode for a station: rings without a sound (v2.31.0)."""
@@ -180,11 +184,11 @@ async def ws_set_quiet(
     )
 
 
-@websocket_api.websocket_command({vol.Required("type"): "chatassistant/ringtones/list"})
-@websocket_api.async_response
+@ws_decorators.websocket_command({vol.Required("type"): "chatassistant/ringtones/list"})
+@ws_decorators.async_response
 async def ws_ringtones_list(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Uploaded ringtones (v2.34.0)."""
@@ -203,7 +207,7 @@ async def ws_ringtones_list(
 
 
 async def _own_ringtone(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> Any:
     from ..ringtones import async_get_ringtones
 
@@ -219,13 +223,13 @@ async def _own_ringtone(
     return store
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {vol.Required("type"): "chatassistant/ringtones/delete", vol.Required("tone_id"): cv.string}
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_ringtones_delete(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Delete an own ringtone (uploader or admin)."""
@@ -233,17 +237,17 @@ async def ws_ringtones_delete(
         connection.send_result(msg["id"], {"ok": await store.async_delete(msg["tone_id"])})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/ringtones/rename",
         vol.Required("tone_id"): cv.string,
         vol.Required("name"): vol.All(cv.string, vol.Length(min=1, max=100)),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_ringtones_rename(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Rename an own ringtone (uploader or admin)."""
@@ -252,7 +256,7 @@ async def ws_ringtones_rename(
         connection.send_result(msg["id"], {"ok": ok, "name": store.tones[msg["tone_id"]].name})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/call_log/list",
         vol.Required("station_id"): cv.string,
@@ -260,11 +264,11 @@ async def ws_ringtones_rename(
         vol.Optional("limit", default=1000): vol.All(int, vol.Range(min=1, max=10000)),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_call_log_list(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Calls of this user (all of them for administrators), newest first (v2.22.0)."""
@@ -313,7 +317,7 @@ _EXTERNAL_CALL = vol.Schema(
 )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/call_log/add",
         vol.Required("station_id"): cv.string,
@@ -321,11 +325,11 @@ _EXTERNAL_CALL = vol.Schema(
         vol.Optional("source", default="browser"): vol.In(["browser", "room"]),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_call_log_add(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Take over calls only the browser knows: old history, room calls."""
@@ -338,14 +342,14 @@ async def ws_call_log_add(
     connection.send_result(msg["id"], {"added": added, "enabled": True})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {vol.Required("type"): "chatassistant/call_log/clear"}
 )
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.require_admin
+@ws_decorators.async_response
 async def ws_call_log_clear(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Delete the whole call log (administrators only)."""
@@ -353,17 +357,17 @@ async def ws_call_log_clear(
     connection.send_result(msg["id"], {"removed": removed})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/call_log/delete_own",
         vol.Required("record_id"): cv.string,
         vol.Optional("station_id"): cv.string,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_call_log_delete_own(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Delete one call-log entry belonging to the calling user (GDPR Art. 17)."""
@@ -378,13 +382,13 @@ async def ws_call_log_delete_own(
     connection.send_result(msg["id"], {"removed": removed})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {vol.Required("type"): "chatassistant/mutes/list"}
 )
 @callback
 def ws_mutes_list(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Return active contact and messenger chat mutes for this user (v2.35.5)."""
@@ -394,7 +398,7 @@ def ws_mutes_list(
     )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/mutes/set",
         vol.Required("kind"): vol.In(MUTE_KINDS),
@@ -405,7 +409,7 @@ def ws_mutes_list(
 @callback
 def ws_mutes_set(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Mute or unmute a contact or messenger chat for this user (v2.35.5)."""
@@ -416,7 +420,7 @@ def ws_mutes_set(
     connection.send_result(msg["id"], result)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/brainstorm/extract",
         vol.Exclusive("filename", "source"): cv.string,
@@ -424,10 +428,10 @@ def ws_mutes_set(
         vol.Optional("agent_id", default=""): str,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_brainstorm_extract(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Suggest Brainstorm entries from a protocol (v2.61.0)."""
@@ -452,7 +456,7 @@ async def ws_brainstorm_extract(
     )
 
 
-def _require_brainstorm_write(connection: websocket_api.ActiveConnection) -> None:
+def _require_brainstorm_write(connection: ActiveConnection) -> None:
     """Enforce write access for suggestion confirmation and discard."""
     user = connection.user
     if not user.is_admin and any(
@@ -461,7 +465,7 @@ def _require_brainstorm_write(connection: websocket_api.ActiveConnection) -> Non
         raise Unauthorized()
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/brainstorm/suggestions",
         vol.Required("station_id"): cv.string,
@@ -469,11 +473,11 @@ def _require_brainstorm_write(connection: websocket_api.ActiveConnection) -> Non
         vol.Optional("discard", default=False): bool,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_brainstorm_suggestions(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Fetch or discard saved proposals for an accessible transcript."""
@@ -498,7 +502,7 @@ async def ws_brainstorm_suggestions(
 @_require_station("station_id")
 async def _async_add_stored_brainstorm(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Add confirmed proposals and retain any entries that failed."""
@@ -540,7 +544,7 @@ async def _async_add_stored_brainstorm(
     )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/brainstorm/add",
         vol.Required("items"): vol.All(
@@ -565,10 +569,10 @@ async def _async_add_stored_brainstorm(
         vol.Optional("station_id"): cv.string,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_brainstorm_add(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Create the ticked suggestions in Brainstorm (v2.61.0)."""
@@ -605,11 +609,13 @@ async def ws_brainstorm_add(
     )
 
 
-@websocket_api.websocket_command({vol.Required("type"): "chatassistant/message/targets"})
-@websocket_api.async_response
+@ws_decorators.websocket_command(
+    {vol.Required("type"): "chatassistant/message/targets"}
+)
+@ws_decorators.async_response
 async def ws_message_targets(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Echos, to-do lists, Brainstorm and AI the message menu can offer (v2.53.0)."""
@@ -620,7 +626,7 @@ async def ws_message_targets(
     )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/message/act",
         vol.Required("action"): vol.In(["speak", "note", *AI_ACTIONS]),
@@ -630,10 +636,10 @@ async def ws_message_targets(
         vol.Optional("category", default=""): vol.All(str, vol.Length(max=80)),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_message_act(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Read one chat message aloud, keep it as a note or ask the AI (v2.53.0)."""

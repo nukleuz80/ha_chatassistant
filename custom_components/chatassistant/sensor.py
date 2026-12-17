@@ -281,5 +281,6 @@ def _caller_name(record: dict[str, Any]) -> str | None:
     caller = record.get("caller")
     for part in record.get("participants") or []:
         if part.get("id") == caller:
-            return part.get("name")
+            name: str | None = part.get("name")
+            return name
     return caller

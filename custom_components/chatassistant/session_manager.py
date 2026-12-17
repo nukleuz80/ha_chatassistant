@@ -11,9 +11,8 @@ import json
 import logging
 import platform
 import time
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from homeassistant.components import websocket_api
 from homeassistant.core import CALLBACK_TYPE, Context, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.dispatcher import async_dispatcher_send
@@ -150,6 +149,10 @@ from .transcripts import (
     prune_transcripts,
 )
 
+if TYPE_CHECKING:
+    from homeassistant.components.websocket_api.connection import ActiveConnection
+
+
 _LOGGER = logging.getLogger(__name__)
 
 # Characters of a transcript sent to the conversation agent and kept on the sensor
@@ -267,7 +270,7 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
         self._disconnect_timers: dict[str, CALLBACK_TYPE] = {}
         # Signaling events kept while a station reconnects mid-call (v2.59.0)
         self._held_events: dict[str, list[tuple[float, dict[str, Any]]]] = {}
-        self._asymmetric_poll_task: asyncio.Task | None = None
+        self._asymmetric_poll_task: asyncio.Task[None] | None = None
         self.doorbells = DoorbellManager(hass, self._deliver_doorbell)
         self.cameras: list[dict[str, str]] = []
 
@@ -866,10 +869,29 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
     def sync_remote_station(self) -> None:
         return self.remote.sync_remote_station()
 
-    def register_station(self, station_id: str, name: str, connection: websocket_api.ActiveConnection, dnd: bool = False, user_name: str | None = None, user_id: str | None = None, public_key: dict[str, Any] | None = None, *, resume: bool = False, version: str | None = None, protocol: int | None = None) -> StationInfo:
+    def register_station(
+        self,
+        station_id: str,
+        name: str,
+        connection: ActiveConnection,
+        dnd: bool = False,
+        user_name: str | None = None,
+        user_id: str | None = None,
+        public_key: dict[str, Any] | None = None,
+        *,
+        resume: bool = False,
+        version: str | None = None,
+        protocol: int | None = None,
+    ) -> StationInfo:
         return self.stations.register_station(station_id, name, connection, dnd, user_name, user_id, public_key, resume=resume, version=version, protocol=protocol)
 
-    def unregister_station(self, station_id: str, connection: websocket_api.ActiveConnection | None = None, *, immediate: bool = False) -> None:
+    def unregister_station(
+        self,
+        station_id: str,
+        connection: ActiveConnection | None = None,
+        *,
+        immediate: bool = False,
+    ) -> None:
         return self.stations.unregister_station(station_id, connection, immediate=immediate)
 
     def join_conference(self, station_id: str, conference_id: str = 'hauskonferenz') -> tuple[bool, list[dict[str, Any]]]:
@@ -903,7 +925,9 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
     def get_station(self, station_id: str) -> StationInfo | None:
         return self.stations.get_station(station_id)
 
-    def _caller_picture(self, caller_id: str, connection: websocket_api.ActiveConnection) -> str | None:
+    def _caller_picture(
+        self, caller_id: str, connection: ActiveConnection
+    ) -> str | None:
         return self.stations._caller_picture(caller_id, connection)
 
     def list_stations(self, user_id: str | None = None) -> list[dict[str, Any]]:
@@ -1323,7 +1347,10 @@ class SessionManager(NotifyChannelsMixin, FriendsMixin):
             },
         }
         # Belt-and-suspenders scrub to guarantee zero leaked URLs/secrets
-        return json.loads(redact_sensitive_text(json.dumps(payload)))
+        scrubbed: dict[str, Any] = json.loads(
+            redact_sensitive_text(json.dumps(payload))
+        )
+        return scrubbed
 
     async def _async_asymmetric_poll_loop(self) -> None:
         return await self.remote._async_asymmetric_poll_loop()

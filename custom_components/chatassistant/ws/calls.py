@@ -6,12 +6,17 @@ import binascii
 from collections.abc import Callable
 import json
 import re
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-import voluptuous as vol
+if TYPE_CHECKING:
+    import probatio as vol
+else:
+    import voluptuous as vol
 
 from homeassistant.auth.permissions.const import POLICY_CONTROL, POLICY_READ
-from homeassistant.components import websocket_api
+from homeassistant.components.websocket_api import decorators as ws_decorators
+from homeassistant.components.websocket_api.connection import ActiveConnection
+from homeassistant.components.websocket_api.const import WebSocketCommandHandler
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, Unauthorized
 from homeassistant.helpers import config_validation as cv
@@ -33,11 +38,11 @@ from ..friend_conference import GUEST_CONF_PREFIX, is_virtual
 from ..session_manager import SessionManager
 from ..snapshots import delete_snapshot, save_snapshot, snapshot_path, snapshot_url
 from ..versioning import clean_chat_meta, clean_version, own_version_info
-from .common import _get_manager, _require_station, _WsHandler
+from .common import _get_manager, _require_station
 
 
 def _screen_share_settings(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection
+    hass: HomeAssistant, connection: ActiveConnection
 ) -> dict[str, Any]:
     """Resolve permissions for this connection without exposing the user list."""
     entry = next(iter(hass.config_entries.async_entries(DOMAIN)), None)
@@ -80,21 +85,22 @@ def refresh_screen_share_settings(hass: HomeAssistant, manager: SessionManager) 
         _send_screen_share_settings(hass, manager, station_id)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/screen_share",
         vol.Required("station_id"): str,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_screen_share(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Authorize a share against the active call before replacing media tracks."""
     station = _get_manager(hass).get_station(msg["station_id"])
+    assert station is not None  # Checked by _require_station.
     settings = _screen_share_settings(hass, connection)
     if station.conference_id:
         # A local mesh may include guests. Keep separate grants for each peer.
@@ -114,7 +120,7 @@ async def ws_screen_share(
     connection.send_result(msg["id"], settings)
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/register",
         vol.Required("station_id"): vol.All(str, vol.Length(min=1, max=64)),
@@ -127,10 +133,10 @@ async def ws_screen_share(
         vol.Optional("protocol"): vol.All(int, vol.Range(min=1, max=9999)),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_register_station(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Register a client station with ChatAssistant."""
@@ -169,7 +175,7 @@ async def ws_register_station(
             msg["id"], "invalid_public_key", "Invalid station encryption key"
         )
         return
-    manager.register_station(
+    registered = manager.register_station(
         station_id,
         name,
         connection,
@@ -200,7 +206,7 @@ async def ws_register_station(
         {
             "success": True,
             "station_id": station_id,
-            "my_label": manager.get_station(station_id).label,
+            "my_label": registered.label,
             "stations": manager.list_stations(user.id if user is not None else None),
             "my_nabu_url": manager.get_my_nabu_url()
             if (user is not None and user.is_admin)
@@ -226,18 +232,18 @@ async def ws_register_station(
     )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/rename",
         vol.Required("station_id"): cv.string,
         vol.Required("name"): vol.All(str, vol.Length(max=200)),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_rename_station(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Rename a station without registering it again (keeps its events)."""
@@ -249,17 +255,17 @@ async def ws_rename_station(
     connection.send_result(msg["id"], {"success": success, "name": name})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/subscribe_events",
         vol.Required("station_id"): str,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_subscribe_events(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Subscribe a station to real-time events (calls, chat, signaling)."""
@@ -284,7 +290,7 @@ async def ws_subscribe_events(
 
 
 def _camera_profiles(
-    manager: SessionManager, connection: websocket_api.ActiveConnection, station_id: str
+    manager: SessionManager, connection: ActiveConnection, station_id: str
 ) -> list[DoorbellProfile]:
     can_read = connection.user.permissions.check_entity
     return [
@@ -302,14 +308,14 @@ def _camera_stream_name(stream: str) -> str:
     return stream if re.fullmatch(CAMERA_STREAM_NAME_PATTERN, stream) else ""
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {vol.Required("type"): "chatassistant/cameras", vol.Required("station_id"): str}
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_cameras(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """List cameras available to the authenticated station."""
@@ -349,8 +355,10 @@ async def ws_cameras(
     connection.send_result(msg["id"], {"cameras": cameras})
 
 
-def _camera_profile_command(command: str) -> Callable[[_WsHandler], _WsHandler]:
-    return websocket_api.websocket_command(
+def _camera_profile_command(
+    command: str,
+) -> Callable[[WebSocketCommandHandler], WebSocketCommandHandler]:
+    return ws_decorators.websocket_command(
         {
             vol.Required("type"): command,
             vol.Required("station_id"): str,
@@ -361,7 +369,7 @@ def _camera_profile_command(command: str) -> Callable[[_WsHandler], _WsHandler]:
 
 def _get_camera_profile(
     manager: SessionManager,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> DoorbellProfile | None:
     for profile in _camera_profiles(manager, connection, msg["station_id"]):
@@ -372,11 +380,11 @@ def _get_camera_profile(
 
 
 @_camera_profile_command("chatassistant/camera_prepare")
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_camera_prepare(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Prepare a doorbell live stream without simulating a ring."""
@@ -393,11 +401,11 @@ async def ws_camera_prepare(
 
 
 @_camera_profile_command("chatassistant/camera_unlock")
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_camera_unlock(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Call the configured unlock script with the same HA user as the dock."""
@@ -471,11 +479,11 @@ def _camera_history(hass: HomeAssistant, profile_id: str) -> list[dict[str, Any]
 
 
 @_camera_profile_command("chatassistant/camera_history")
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_camera_history(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Read ring, test ring and push outcomes without notification details."""
@@ -490,7 +498,7 @@ async def ws_camera_history(
     connection.send_result(msg["id"], {"events": events})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/call_offer",
         vol.Required("caller_id"): str,
@@ -499,11 +507,11 @@ async def ws_camera_history(
         vol.Optional("call_mode", default=MODE_VIDEO): vol.In([MODE_VIDEO, MODE_AUDIO]),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("caller_id")
 async def ws_call_offer(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Dispatch a call offer to a target station (local or remote)."""
@@ -522,7 +530,7 @@ async def ws_call_offer(
     connection.send_result(msg["id"], {"status": "ringing", "session_id": result})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/call_answer",
         vol.Required("callee_id"): str,
@@ -531,11 +539,11 @@ async def ws_call_offer(
         vol.Optional("accepted_mode", default=MODE_VIDEO): vol.In([MODE_VIDEO, MODE_AUDIO]),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("callee_id")
 async def ws_call_answer(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Accept an incoming call with SDP answer."""
@@ -556,7 +564,7 @@ async def ws_call_answer(
     connection.send_result(msg["id"], {"status": "connected"})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/call_reject",
         vol.Required("callee_id"): str,
@@ -564,11 +572,11 @@ async def ws_call_answer(
         vol.Optional("reason", default="declined"): str,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("callee_id")
 async def ws_call_reject(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Reject an incoming call offer."""
@@ -581,7 +589,7 @@ async def ws_call_reject(
     connection.send_result(msg["id"], {"status": "rejected"})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/ice_candidate",
         vol.Required("sender_id"): str,
@@ -589,11 +597,11 @@ async def ws_call_reject(
         vol.Required("candidate"): dict,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("sender_id")
 async def ws_ice_candidate(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Forward an ICE candidate between peers (local or remote)."""
@@ -606,7 +614,7 @@ async def ws_ice_candidate(
     connection.send_result(msg["id"], {"success": True})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/renegotiate",
         vol.Required("sender_id"): str,
@@ -614,11 +622,11 @@ async def ws_ice_candidate(
         vol.Required("sdp"): dict,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("sender_id")
 async def ws_renegotiate(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Pass an ICE-restart offer/answer to the call partner (v2.59.0)."""
@@ -631,18 +639,18 @@ async def ws_renegotiate(
     connection.send_result(msg["id"], {"success": ok})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/call_end",
         vol.Required("sender_id"): str,
         vol.Required("target_id"): str,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("sender_id")
 async def ws_call_end(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Terminate an active call session."""
@@ -651,11 +659,11 @@ async def ws_call_end(
     connection.send_result(msg["id"], {"status": "ended"})
 
 
-@websocket_api.websocket_command({vol.Required("type"): "chatassistant/ice_servers"})
+@ws_decorators.websocket_command({vol.Required("type"): "chatassistant/ice_servers"})
 @callback
 def ws_ice_servers(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Fresh STUN/TURN list; relay credentials expire (v2.34.1)."""
@@ -663,18 +671,18 @@ def ws_ice_servers(
     connection.send_result(msg["id"], {"ice_servers": _get_manager(hass).get_ice_servers(user_id)})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/chat_keys",
         vol.Required("sender_id"): str,
         vol.Required("target_id"): str,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("sender_id")
 async def ws_chat_keys(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Return public recipient keys for an authorized direct chat."""
@@ -692,18 +700,18 @@ async def ws_chat_keys(
     connection.send_result(msg["id"], {"keys": keys, "own_keys": own_keys})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/direct_chat_history",
         vol.Required("station_id"): str,
         vol.Required("thread_id"): vol.All(str, vol.Length(min=1, max=128)),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_direct_chat_history(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Return HA-stored direct chat history and E2EE status for one thread."""
@@ -722,7 +730,7 @@ async def ws_direct_chat_history(
     )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/direct_chat_save",
         vol.Required("station_id"): str,
@@ -730,11 +738,11 @@ async def ws_direct_chat_history(
         vol.Required("entry"): dict,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_direct_chat_save(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Persist one direct-chat message on Home Assistant."""
@@ -754,7 +762,7 @@ async def ws_direct_chat_save(
     connection.send_result(msg["id"], {"saved": True})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/direct_chat_meta",
         vol.Required("station_id"): str,
@@ -763,11 +771,11 @@ async def ws_direct_chat_save(
         vol.Optional("who", default="me"): vol.All(str, vol.Length(min=1, max=64)),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_direct_chat_meta(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Persist reaction, edit, delete, or pin updates for a direct-chat thread."""
@@ -782,7 +790,7 @@ async def ws_direct_chat_meta(
     connection.send_result(msg["id"], {"saved": True})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/direct_chat_consent",
         vol.Required("sender_id"): str,
@@ -790,11 +798,11 @@ async def ws_direct_chat_meta(
         vol.Required("action"): vol.In(["request", "accept", "decline", "disable"]),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("sender_id")
 async def ws_direct_chat_consent(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Send or answer a mutual-consent request for strict chat E2EE."""
@@ -804,18 +812,18 @@ async def ws_direct_chat_consent(
     connection.send_result(msg["id"], {"delivered": delivered})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/direct_chat_clear",
         vol.Required("station_id"): str,
         vol.Required("thread_id"): vol.All(str, vol.Length(min=1, max=128)),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_direct_chat_clear(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Delete one direct-chat thread from Home Assistant."""
@@ -825,7 +833,7 @@ async def ws_direct_chat_clear(
     connection.send_result(msg["id"], {"cleared": True})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/chat_message",
         vol.Required("sender_id"): str,
@@ -858,11 +866,11 @@ async def ws_direct_chat_clear(
         vol.Optional("meta"): dict,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("sender_id")
 async def ws_chat_message(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Forward chat messages, pictures, videos and voice messages."""
@@ -910,12 +918,12 @@ async def ws_chat_message(
     connection.send_result(msg["id"], {"success": True})
 
 
-@websocket_api.websocket_command({vol.Required("type"): "chatassistant/my_addresses"})
-@websocket_api.require_admin
-@websocket_api.async_response
+@ws_decorators.websocket_command({vol.Required("type"): "chatassistant/my_addresses"})
+@ws_decorators.require_admin
+@ws_decorators.async_response
 async def ws_my_addresses(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Addresses of this Home Assistant, for its own users only (v2.28.0)."""
@@ -924,7 +932,7 @@ async def ws_my_addresses(
     connection.send_result(msg["id"], {"addresses": items})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/mute_state",
         vol.Required("sender_id"): str,
@@ -932,11 +940,11 @@ async def ws_my_addresses(
         vol.Required("muted"): bool,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("sender_id")
 async def ws_mute_state(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Show the call partner(s) that this microphone is muted (v2.27.0)."""
@@ -944,15 +952,15 @@ async def ws_mute_state(
     connection.send_result(msg["id"], {"success": True})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/ping_remote",
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_ping_remote(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Ping the configured remote partner instance."""
@@ -970,7 +978,7 @@ async def ws_ping_remote(
     )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/save_snapshot",
         vol.Required("image"): cv.string,
@@ -978,10 +986,10 @@ async def ws_ping_remote(
         vol.Optional("peer_name"): cv.string,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_save_snapshot(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Store a visitor snapshot in the private snapshot folder."""
@@ -1020,16 +1028,16 @@ async def ws_save_snapshot(
         hass.async_create_task(manager.async_send_signal_snapshot(path, peer_name))
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/delete_snapshot",
         vol.Required("filename"): cv.string,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_delete_snapshot(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Delete a visitor snapshot."""
@@ -1041,7 +1049,7 @@ async def ws_delete_snapshot(
     connection.send_result(msg["id"], {"success": success})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/conference_join",
         vol.Required("station_id"): cv.string,
@@ -1050,11 +1058,11 @@ async def ws_delete_snapshot(
         ),
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_conference_join(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Join a multi-party conference mesh."""
@@ -1073,17 +1081,17 @@ async def ws_conference_join(
     )
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/conference_leave",
         vol.Required("station_id"): cv.string,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_conference_leave(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Leave an active conference."""
@@ -1092,15 +1100,15 @@ async def ws_conference_leave(
     connection.send_result(msg["id"], {"success": True})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/get_conferences",
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 async def ws_get_conferences(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Retrieve active conferences and their participant counts."""
@@ -1112,17 +1120,17 @@ async def ws_get_conferences(
     connection.send_result(msg["id"], {"conferences": confs})
 
 
-@websocket_api.websocket_command(
+@ws_decorators.websocket_command(
     {
         vol.Required("type"): "chatassistant/conference/mute_all",
         vol.Required("station_id"): cv.string,
     }
 )
-@websocket_api.async_response
+@ws_decorators.async_response
 @_require_station("station_id")
 async def ws_conference_mute_all(
     hass: HomeAssistant,
-    connection: websocket_api.ActiveConnection,
+    connection: ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
     """Ask all other participants in the active house conference to mute (host only)."""

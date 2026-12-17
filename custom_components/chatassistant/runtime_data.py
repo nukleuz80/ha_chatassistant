@@ -54,7 +54,9 @@ def get_runtime_data(hass: HomeAssistant) -> ChatAssistantRuntimeData | None:
             ConfigEntryState.LOADED,
             ConfigEntryState.SETUP_IN_PROGRESS,
         ):
-            runtime_data = getattr(entry, "runtime_data", None)
+            runtime_data: ChatAssistantRuntimeData | None = getattr(
+                entry, "runtime_data", None
+            )
             if runtime_data is not None:
                 return runtime_data
     return None

@@ -11,7 +11,7 @@ from datetime import datetime, time
 import json
 import logging
 import re
-from typing import Any
+from typing import Any, cast
 from uuid import uuid4
 
 import voluptuous as vol
@@ -82,7 +82,7 @@ async def async_open_ideas(hass: HomeAssistant) -> list[dict[str, Any]]:
         _LOGGER.debug("Could not read Brainstorm ideas")
         return []
     ideas = res.get("ideas") if isinstance(res, dict) else None
-    return [i for i in ideas or [] if isinstance(i, dict)]
+    return [i for i in cast(list[object], ideas or []) if isinstance(i, dict)]
 
 
 def _store(hass: HomeAssistant) -> Any:

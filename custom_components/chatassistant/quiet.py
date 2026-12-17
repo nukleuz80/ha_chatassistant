@@ -120,7 +120,7 @@ class QuietStore:
         known = self.stations.get(station_id)
         now = time.time()
         changed = known is None or known["name"] != name
-        if changed or now - known["seen"] > 3600:
+        if known is None or changed or now - known["seen"] > 3600:
             self.stations[station_id] = {"name": name, "seen": now}
             self._save()
         return changed

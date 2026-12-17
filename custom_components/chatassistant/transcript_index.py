@@ -128,9 +128,10 @@ class TranscriptIndex:
         items = await self._async_items()
         for item in items:
             if item.get("filename") == filename:
-                item[key] = int(item.get(key) or 0) + amount
+                total = int(item.get(key) or 0) + amount
+                item[key] = total
                 self._store.async_delay_save(self._data, 1)
-                return item[key]
+                return total
         return 0
 
     async def async_start_suggestions(self, filename: str) -> bool:
@@ -170,7 +171,10 @@ class TranscriptIndex:
         """Return the proposals after the caller has checked access."""
         for item in await self._async_items():
             if item.get("filename") == filename:
-                return item.get("brainstorm_suggestions", [])
+                suggestions: list[dict[str, Any]] = item.get(
+                    "brainstorm_suggestions", []
+                )
+                return suggestions
         return []
 
     async def async_remove(self, filename: str) -> None:

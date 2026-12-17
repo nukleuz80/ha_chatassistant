@@ -102,7 +102,9 @@ class MessageStats:
         if not isinstance(message, dict):
             return  # e.g. a Matrix invitation
         module = str(event.get("module") or message.get("module") or "")
-        chat = event.get("chat") if isinstance(event.get("chat"), dict) else {}
+        chat = event.get("chat")
+        if not isinstance(chat, dict):
+            chat = {}
         chat_id = str(chat.get("id") or message.get("chat_id") or "")
         if not module or not chat_id:
             return

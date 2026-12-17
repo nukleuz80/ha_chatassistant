@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
 
-import voluptuous as vol
+if TYPE_CHECKING:
+    import probatio as vol
+else:
+    import voluptuous as vol
 
 from homeassistant.components import conversation
+from homeassistant.config_entries import ConfigFlowResult
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.data_entry_flow import FlowResult
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.selector import (
     SelectOptionDict,
@@ -41,7 +44,7 @@ def _transcript_agent_choices(hass: HomeAssistant) -> dict[str, str]:
     for entity_id in hass.states.async_entity_ids(conversation.DOMAIN):
         agent = get_transcript_agent(hass, entity_id)
         if transcript_agent_supported(agent):
-            choices[entity_id] = agent.name or entity_id
+            choices[entity_id] = cast(str, agent.name or entity_id)
     return choices
 
 
@@ -101,7 +104,31 @@ def _signal_error(err: Exception) -> str:
     return "signal_failed"
 
 
-class _CardPlacementMixin:
+if TYPE_CHECKING:
+    from homeassistant.config_entries import ConfigEntryBaseFlow, OptionsFlow
+
+    from ..messenger.telegram_user import TelegramLogin
+    from ..runtime_data import ChatAssistantRuntimeData
+
+    class _OptionsBase(OptionsFlow):
+        """State and hooks supplied by ChatAssistantOptionsFlow."""
+
+        _tg_login: TelegramLogin | None
+        _tg_input: dict[str, Any]
+        _signal_input: dict[str, Any]
+        _doorbell_profile: dict[str, Any] | None
+        _doorbell_suggestions: dict[str, dict[str, Any]]
+        _camera_id: str | None
+        _xplora_entry_id: str | None
+
+        def _runtime_data(self) -> ChatAssistantRuntimeData | None: ...
+        def _phonebook_status(self) -> str: ...
+        def _save(self, changes: dict[str, Any]) -> ConfigFlowResult: ...
+else:
+    ConfigEntryBaseFlow = _OptionsBase = object
+
+
+class _CardPlacementMixin(ConfigEntryBaseFlow):
     """Steps "card" and "card_view": where the card should appear (v2.54.0)."""
 
     hass: Any
@@ -110,12 +137,12 @@ class _CardPlacementMixin:
     def _card_panel_on(self) -> bool:
         return False
 
-    def _card_finish(self, panel: bool | None, added: bool) -> FlowResult:
+    def _card_finish(self, panel: bool | None, added: bool) -> ConfigFlowResult:
         raise NotImplementedError
 
     async def async_step_card(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Offer an own sidebar page, a dashboard or nothing."""
         if user_input is not None:
             place = user_input["place"]
@@ -145,7 +172,7 @@ class _CardPlacementMixin:
                 )
             }
         )
-        return self.async_show_form(  # type: ignore[attr-defined]
+        return self.async_show_form(
             step_id="card",
             data_schema=schema,
             description_placeholders={"count": str(len(dashboards))},
@@ -153,7 +180,7 @@ class _CardPlacementMixin:
 
     async def async_step_card_view(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
+    ) -> ConfigFlowResult:
         """Choose the view of the chosen dashboard."""
         errors: dict[str, str] = {}
         key = self._card_dashboard or ""
@@ -174,7 +201,7 @@ class _CardPlacementMixin:
         except HomeAssistantError:
             views = {}
         if not views:
-            return self.async_abort(reason="dashboard_gone")  # type: ignore[attr-defined]
+            return self.async_abort(reason="dashboard_gone")
         schema = vol.Schema(
             {
                 vol.Required("view", default=next(iter(views))): SelectSelector(
@@ -188,6 +215,6 @@ class _CardPlacementMixin:
                 )
             }
         )
-        return self.async_show_form(  # type: ignore[attr-defined]
+        return self.async_show_form(
             step_id="card_view", data_schema=schema, errors=errors
         )

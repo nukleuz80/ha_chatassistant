@@ -53,7 +53,7 @@ CHATASSISTANT_SERVICES = frozenset(
 )
 
 
-_XPLORA_STARTER_EVENTS = {
+_XPLORA_STARTER_EVENTS: dict[str, tuple[str, dict[str, Any]]] = {
     "xplora_sos": ("xplora_watch_sos", {}),
     "xplora_missed_call": ("xplora_watch_call", {"missed": True}),
     "xplora_call": ("xplora_watch_call", {}),
