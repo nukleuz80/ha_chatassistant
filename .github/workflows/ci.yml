@@ -63,6 +63,21 @@ jobs:
           fi
           echo "$FILES" | xargs ruff check --config ruff.toml
 
+  mypy:
+    name: mypy strict (erste 31 Module)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Install type checking dependencies
+        run: |
+          python -m pip install mypy==2.5.0 homeassistant==2026.10.4 \
+            segno==1.6.6 telethon==1.46.0 "fritzconnection>=1.13.0"
+      - name: Check modules listed in mypy.ini
+        run: python -m mypy --strict
+
   node:
     name: Node (Karte & JS-Tests)
     runs-on: ubuntu-latest

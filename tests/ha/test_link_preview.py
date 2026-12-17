@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from typing import Any, Self
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import aiohttp
 import pytest
 
 from custom_components.chatassistant.const import CONF_LINK_PREVIEW, DOMAIN
@@ -104,6 +105,11 @@ async def test_link_preview_og_and_cache() -> None:
         assert res["site_name"] == "ExampleSite"
         assert res["image"].startswith("data:image/png;base64,")
         assert session.get.call_count == 2
+        for request in session.get.call_args_list:
+            assert request.args[0].host == "93.184.216.34"
+            assert request.kwargs["headers"]["Host"] == "example.com"
+            assert request.kwargs["server_hostname"] == "example.com"
+            assert request.kwargs["allow_redirects"] is False
 
         # Second call hits in-memory LRU cache without new HTTP requests
         cached = await async_get_link_preview(hass, "https://example.com/article", session=session)
@@ -249,9 +255,8 @@ async def test_ssrf_pinned_resolver_blocks_unpinned_and_after_clear() -> None:
 
 
 @pytest.mark.asyncio
-async def test_link_preview_dns_rebinding_uses_pinned_ip() -> None:
+async def test_link_preview_dns_rebinding_uses_pinned_ip(hass) -> None:
     """Real ClientSession connects to the pre-validated IP without re-resolving DNS."""
-    hass = _fake_hass()
     dns_calls = 0
 
     def rebinding_dns(_host: str, port: int, *_args: Any):
@@ -320,3 +325,44 @@ async def test_link_preview_dns_rebinding_second_lookup_blocked() -> None:
         with pytest.raises(LinkPreviewError, match="blocked_address"):
             await async_get_link_preview(hass, "https://rebind.example/second", session=session2)
         assert session2.get.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_preview_ha_session_fallback_and_redirect() -> None:
+    """Retry validated IPs, revalidate redirects and detach the HA connector."""
+    hass = _fake_hass()
+    session = MagicMock()
+    session.get.side_effect = [
+        aiohttp.ClientConnectorError(MagicMock(), OSError("unreachable")),
+        _FakeResponse(302, {"Location": "https://other.example:8443/page"}),
+        _FakeResponse(200, {"Content-Type": "text/html"}, [b"<title>OK</title>"]),
+    ]
+    first = _dns_public("example.com", 443)
+    second = (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", 443))
+    with (
+        patch(
+            "custom_components.chatassistant.link_preview.async_create_clientsession",
+            return_value=session,
+        ) as create,
+        patch(
+            "custom_components.chatassistant.link_preview.socket.getaddrinfo",
+            side_effect=[[*first, second], first],
+        ),
+        patch(
+            "custom_components.chatassistant.link_preview.network.async_get_adapters",
+            AsyncMock(return_value=[]),
+        ),
+    ):
+        result = await async_get_link_preview(hass, "https://example.com/start")
+
+    assert result["url"] == "https://other.example:8443/page"
+    assert create.call_args.kwargs["auto_cleanup"] is False
+    assert isinstance(create.call_args.kwargs["cookie_jar"], aiohttp.DummyCookieJar)
+    initial, retry, redirected = session.get.call_args_list
+    assert initial.args[0].host == "93.184.216.34"
+    assert retry.args[0].host == "8.8.8.8"
+    assert str(redirected.args[0]) == "https://93.184.216.34:8443/page"
+    assert redirected.kwargs["headers"]["Host"] == "other.example:8443"
+    assert redirected.kwargs["server_hostname"] == "other.example"
+    session.detach.assert_called_once_with()
+    session.close.assert_not_called()

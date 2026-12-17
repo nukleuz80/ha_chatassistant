@@ -1,8 +1,11 @@
 """SSRF-safe local link preview fetcher and LRU cache (F13)."""
 from __future__ import annotations
 
+import asyncio
 import base64
 from collections import OrderedDict
+from collections.abc import AsyncIterator
+from contextlib import AsyncExitStack, asynccontextmanager
 from html.parser import HTMLParser
 import ipaddress
 import logging
@@ -13,9 +16,11 @@ from urllib.parse import urljoin, urlsplit
 
 import aiohttp
 from aiohttp.abc import AbstractResolver
+from yarl import URL
 
 from homeassistant.components import network
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 
 from .const import DOMAIN
 from .runtime_data import get_runtime_data
@@ -310,6 +315,49 @@ async def _read_limited(resp: aiohttp.ClientResponse, limit: int) -> bytes:
     return b"".join(chunks)
 
 
+@asynccontextmanager
+async def _pinned_get(
+    session: aiohttp.ClientSession,
+    current: str,
+    accept: str,
+    resolver: _SSRFPinnedResolver,
+) -> AsyncIterator[aiohttp.ClientResponse]:
+    """Dial only validated IPs while retaining the original HTTP and TLS host."""
+    url = URL(current)
+    host = url.raw_host
+    authority = url.host_port_subcomponent
+    if not host or not authority or url.port is None:
+        raise LinkPreviewError("invalid_url")
+    records = await resolver.resolve(host, url.port, socket.AF_UNSPEC)
+    headers = {
+        "User-Agent": USER_AGENT,
+        "Accept": accept,
+        "Host": authority,
+        "Connection": "close",
+    }
+    # HA owns the connector. Never let it resolve the original name a second time.
+    async with asyncio.timeout(REQUEST_TIMEOUT_S), AsyncExitStack() as stack:
+        for index, record in enumerate(records):
+            try:
+                response = await stack.enter_async_context(
+                    session.get(
+                        url.with_host(record["host"]),
+                        server_hostname=host,
+                        allow_redirects=False,
+                        headers=headers,
+                    )
+                )
+            except aiohttp.ClientSSLError:
+                raise
+            except aiohttp.ClientConnectorError:
+                if index + 1 == len(records):
+                    raise
+                continue
+            yield response
+            return
+    raise LinkPreviewError("dns_failed")
+
+
 async def _request_with_redirects(
     hass: HomeAssistant,
     session: aiohttp.ClientSession,
@@ -318,20 +366,15 @@ async def _request_with_redirects(
     accept: str,
     max_bytes: int,
     ha_networks: list[IPNetwork],
-    resolver: _SSRFPinnedResolver | None = None,
+    resolver: _SSRFPinnedResolver,
 ) -> tuple[str, str, bytes]:
     """Perform GET with per-hop SSRF validation (max MAX_REDIRECTS)."""
     current = url
     for hop in range(MAX_REDIRECTS + 1):
-        if resolver is not None:
-            resolver.clear()
+        resolver.clear()
         current = await _validate_and_pin_url(hass, current, ha_networks, resolver)
         try:
-            async with session.get(
-                current,
-                allow_redirects=False,
-                headers={"User-Agent": USER_AGENT, "Accept": accept},
-            ) as resp:
+            async with _pinned_get(session, current, accept, resolver) as resp:
                 if resp.status in (301, 302, 303, 307, 308):
                     location = resp.headers.get("Location")
                     if not location or hop >= MAX_REDIRECTS:
@@ -389,7 +432,7 @@ def link_preview_cache(hass: HomeAssistant) -> LinkPreviewCache:
             runtime_data.link_preview_cache = LinkPreviewCache()
         return runtime_data.link_preview_cache
     domain_data = hass.data.setdefault(DOMAIN, {})
-    cache = domain_data.get("link_preview_cache")
+    cache: LinkPreviewCache | None = domain_data.get("link_preview_cache")
     if cache is None:
         cache = LinkPreviewCache()
         domain_data["link_preview_cache"] = cache
@@ -423,16 +466,12 @@ async def async_get_link_preview(
         return cached
 
     ha_networks = await _ha_local_networks(hass)
-    own_session = session is None
-    pinned_resolver: _SSRFPinnedResolver | None = (
-        _SSRFPinnedResolver() if own_session else None
-    )
-    if session is not None:
-        client = session
-    else:
-        connector = aiohttp.TCPConnector(resolver=pinned_resolver, force_close=True)
-        client = aiohttp.ClientSession(
-            connector=connector,
+    pinned_resolver = _SSRFPinnedResolver()
+    client = session
+    if client is None:
+        client = async_create_clientsession(
+            hass,
+            auto_cleanup=False,
             cookie_jar=aiohttp.DummyCookieJar(),
             timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT_S),
         )
@@ -483,7 +522,6 @@ async def async_get_link_preview(
         cache.set_error(clean_url, str(exc))
         raise
     finally:
-        if own_session:
-            await client.close()
-        if pinned_resolver is not None:
-            await pinned_resolver.close()
+        if session is None:
+            client.detach()
+        await pinned_resolver.close()
