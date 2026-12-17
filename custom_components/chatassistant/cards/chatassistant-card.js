@@ -6368,6 +6368,7 @@ class ChatAssistantRuntime {
     this._dockTimer = null;
     this._inBroadcast = false;
     this._shuttingDown = false;
+    this._keepCardStation = false;
     this.cameras = [];
     this._cameraListRequest = 0;
   }
@@ -6380,7 +6381,12 @@ class ChatAssistantRuntime {
     if (this.dashboardCards().length) return true;
     if (this.globalAllowed === false) return false;
     const prefs = caGlobalReachability(this.state._stationId);
-    return prefs.enabled !== true || prefs[kind] === true;
+    return prefs.enabled === true ? prefs[kind] === true : this._keepCardStation;
+  }
+
+  _needsStation() {
+    return this.dashboardCards().length > 0 || (this.globalAllowed !== false
+      && (this._keepCardStation || caGlobalReachability(this.state._stationId).enabled === true));
   }
 
   wantsMessageToasts() {
@@ -6592,7 +6598,12 @@ class ChatAssistantRuntime {
   updateStationTabs() {
     if (!this.state._modulesReady || this._shuttingDown) return;
     this.syncModuleNeeds();
-    if (this.globalAllowed === false && !this.dashboardCards().length) {
+    const globalEnabled = caGlobalReachability(this.state._stationId).enabled === true;
+    // Keep a local card station across view changes, but never turn a global
+    // station into a local one when opting out on a page without a card.
+    if (globalEnabled) this._keepCardStation = false;
+    else if (this.dashboardCards().length) this._keepCardStation = true;
+    if (!this._needsStation()) {
       this.syncDock();
       return;
     }
@@ -6600,8 +6611,7 @@ class ChatAssistantRuntime {
       void this._stationYield.then(() => this.updateStationTabs());
       return;
     }
-    const enabled = !this._stationTabsFailed
-      && caGlobalReachability(this.state._stationId).enabled === true
+    const enabled = !this._stationTabsFailed && globalEnabled
       && typeof navigator.locks?.request === 'function'
       && typeof BroadcastChannel === 'function';
     if (enabled && this.tabs) return;
@@ -6808,7 +6818,8 @@ class ChatAssistantRuntime {
   syncDock(immediate = false) {
     if (!this.dock?.isConnected || this._stoppingGlobal) return;
     if (immediate) clearTimeout(this._dockTimer);
-    if (this.globalAllowed === false && !this.dashboardCards().length && !this.hasActiveSession()) {
+    if (this.booted && !this.hasActiveSession() && !this._needsStation()) {
+      this._keepCardStation = false;
       this._stoppingGlobal = true;
       const tabs = this.tabs;
       this.tabs = null;
