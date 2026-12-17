@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [3.0.0-beta.5] - 2026-12-17
+
+### 🛠 Verbessert
+- Fehlt die eigene Adresse, über die Freunde deinen Home Assistant erreichen, zeigt HA unter Reparaturen einen Hinweis mit Lösungsweg. Er verschwindet von selbst, sobald die Adresse stimmt.
+- Deutlich mehr automatische Tests (Abdeckung jetzt über 95 %).
+
+### 📝 Doku
+- Wiki „Einstellungen“ beschreibt jetzt alle Optionen, auch Xplora-Benachrichtigungen und Echo-Ansage-Lautstärken.
+- Integration Quality Scale: Silber vollständig erfüllt, Gold bis auf Typisierungsthemen.
+
+---
+
 ## [3.0.0-beta.4] - 2026-12-17
 
 ### ✨ Neu

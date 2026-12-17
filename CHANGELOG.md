@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [3.0.0-beta.5] - 2026-12-17
+
+### 🛠 Improved
+- If the address friends use to reach your Home Assistant is missing, HA shows a repair notice with steps to fix it. It disappears on its own once the address is valid.
+- Many more automated tests (coverage now above 95 %).
+
+### 📝 Docs
+- The "Settings" wiki page now covers every option, including Xplora notifications and Echo announcement volumes.
+- Integration Quality Scale: Silver fully met, Gold except typing topics.
+
+---
+
 ## [3.0.0-beta.4] - 2026-12-17
 
 ### ✨ New
