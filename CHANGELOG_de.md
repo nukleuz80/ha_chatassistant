@@ -4,6 +4,18 @@ Alle nennenswerten Änderungen an diesem Projekt werden in dieser Datei dokument
 
 ---
 
+## [3.0.0-beta.6] - 2026-12-17
+
+### ✨ Neu
+- **KI-Türassistent** (ab Werk aus), neuer Reiter „Türklingel“ in der Karte: Nimmt niemand an der Tür ab, tippst du auf „KI übernimmt“. Ein lokaler Assist-Agent sagt an, dass er ein digitaler Assistent ist, beantwortet Fragen aus euren „Infos für die Tür“ und nimmt alles andere auf. Er öffnet nie die Tür und sagt nichts darüber, wer zu Hause ist. Mitschrift und Kurztexte laufen live mit. Freigegebene Telegram-Kontakte können antworten, ihre Antwort hat Vorrang.
+- **Besuchsarten** für den Türassistenten: Termin bzw. Physio (Kalender), Paket, Einkaufsdienst, Privatbesuch und Unbekannt. Jede hat eigene Antworten, Kurztexte und Benachrichtigungswege. Die Zuordnung erfolgt automatisch und lässt sich mit einem Klick korrigieren. Frigate-Hinweise sind optional und ab Werk aus.
+- **Kinderuhr-Ankunft:** Meldet die Xplora-Uhr „Bin da“, begrüßt der Echo das Kind. Dazu spielt er hinterlegte Texte oder aufgenommene Sprachnachrichten der Eltern ab, je nach Bedingung (wer zu Hause ist, Uhrzeit, Wochentag), einmalig oder wiederkehrend. Danach geht eine Rückmeldung an die Eltern. Ab Werk aus.
+
+### 🛠 Verbessert
+- Integration Quality Scale Platin: HTTP nur über HAs eigene Sitzung, strenge Typprüfung (mypy --strict) für die ganze Integration, Testabdeckung über 97 %. Dabei wurden zwei kleine Fehler bei Freunden und Kalenderantworten behoben.
+
+---
+
 ## [3.0.0-beta.5] - 2026-12-17
 
 ### 🛠 Verbessert

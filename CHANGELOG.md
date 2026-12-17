@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 
 ---
 
+## [3.0.0-beta.6] - 2026-12-17
+
+### ✨ New
+- **AI door assistant** (off by default), new "Doorbell" tab in the card: If nobody answers the door, tap "AI takes over". A local Assist agent announces that it is a digital assistant, answers questions from your "Info for the door" and notes everything else. It never opens the door and never reveals who is home. Transcript and quick replies are shown live. Approved Telegram contacts can reply, and their reply takes priority.
+- **Visitor types** for the door assistant: appointment/physio (calendar), parcel, grocery delivery, private visit and unknown. Each has its own replies, quick texts and notification channels. They are matched automatically and can be corrected with one click. Frigate hints are optional and off by default.
+- **Kids' watch arrival:** When the Xplora watch reports "I'm home", the Echo greets the child. It can also play stored texts or recorded voice messages from the parents, depending on conditions (who is home, time, weekday), once or recurring. The parents get a confirmation afterwards. Off by default.
+
+### 🛠 Improved
+- Integration Quality Scale Platinum: HTTP only through HA's shared session, strict typing (mypy --strict) for the whole integration, test coverage above 97 %. Two small bugs in friends and calendar replies were fixed along the way.
+
+---
+
 ## [3.0.0-beta.5] - 2026-12-17
 
 ### 🛠 Improved
