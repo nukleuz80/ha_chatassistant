@@ -3,7 +3,6 @@ from __future__ import annotations
 import asyncio
 from datetime import datetime
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -202,7 +201,13 @@ async def test_automatic_volume(
     manager = entry.runtime_data.session_manager
     update(0.4 if scenario == "same" else 0.237)
     if scenario != "unload":
-        monkeypatch.setattr(announce, "_wait_for_speech", AsyncMock())
+        async def speech(*_args) -> None:
+            # Real speech takes seconds; let queued state events arrive first
+            # (older HA cores dispatch listeners asynchronously).
+            for _ in range(5):
+                await asyncio.sleep(0)
+
+        monkeypatch.setattr(announce, "_wait_for_speech", speech)
     if scenario == "answered":
         manager._sessions["test"] = SimpleNamespace(state="ringing")
         manager.announce_call("A", "B", "audio", session_id="test")
