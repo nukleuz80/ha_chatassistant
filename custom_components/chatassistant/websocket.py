@@ -1,8 +1,10 @@
 """WebSocket API facade for ChatAssistant (delegates to custom_components.chatassistant.ws)."""
+
 from __future__ import annotations
 
 import asyncio
 import base64
+import re
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -20,7 +22,7 @@ from homeassistant.components.websocket_api.decorators import (
 from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant
 
-from .doorbell import door_telegram
+from .doorbell import VISIT_TYPES, door_telegram
 from .transcripts import _private_analysis_logs, read_transcript
 from .ws.calls import (
     ws_call_answer,
@@ -223,11 +225,57 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
         websocket_api.async_register_command(hass, cmd)
 
 
+_SHORT = vol.All(str, vol.Length(max=500))
+_TIME = vol.All(str, vol.Match(r"^(?:(?:[01]\d|2[0-3]):[0-5]\d)?$"))
+_SENSOR = vol.All(str, vol.Match(r"^(?:(?:binary_)?sensor\.[a-z0-9_]+)?$"))
+_ROUTE = {
+    vol.Required("route"): vol.In(("", "chat", "push", "echo", "ring")),
+    vol.Optional("target"): _SHORT,
+}
+_VISIT = {
+    **_ROUTE,
+    vol.Required("enabled"): bool,
+    vol.Required("knowledge"): vol.All(str, vol.Length(max=2400)),
+    vol.Required("quick"): vol.All(str, vol.Length(max=2400)),
+}
+_VISITS = {
+    vol.Required("unknown"): _ROUTE,
+    vol.Optional("appointment"): {
+        **_VISIT,
+        vol.Optional("keywords"): _SHORT,
+        vol.Optional("calendar"): vol.All(
+            str, vol.Match(r"^(?:calendar\.[a-z0-9_]+)?$")
+        ),
+    },
+    vol.Optional("parcel"): {
+        **_VISIT,
+        vol.Optional("keywords"): _SHORT,
+        vol.Optional("dropoff"): vol.All(str, vol.Length(max=200)),
+        vol.Optional("label_sensor"): _SENSOR,
+        vol.Optional("labels"): _SHORT,
+        vol.Optional("shipment"): _SENSOR,
+    },
+    vol.Optional("shopping"): {
+        **_VISIT,
+        vol.Optional("keywords"): _SHORT,
+        vol.Optional("start"): _TIME,
+        vol.Optional("end"): _TIME,
+    },
+    vol.Optional("private"): {
+        **_VISIT,
+        vol.Optional("faces"): bool,
+        vol.Optional("face_sensor"): _SENSOR,
+        vol.Optional("trained"): _SHORT,
+    },
+}
+
+
 @websocket_command(
     {
         vol.Required("type"): "chatassistant/door_settings",
         vol.Optional("settings"): {
             vol.Required("enabled"): bool,
+            vol.Optional("visits"): _VISITS,
             vol.Optional("chat_id", default=""): vol.All(
                 str, vol.Match(r"^(?:[1-9][0-9]{0,18})?$")
             ),
@@ -245,6 +293,18 @@ async def ws_door_settings(
     doors = _get_manager(hass).doorbells
     if "settings" in msg:
         settings = msg["settings"]
+        for profile in settings.get("visits", {}).values():
+            route, target = profile["route"], profile.get("target", "")
+            if (
+                (route == "push" and not re.fullmatch(r"mobile_app_[a-z0-9_]+", target))
+                or (
+                    route == "echo"
+                    and not re.fullmatch(r"media_player\.[a-z0-9_]+", target)
+                )
+                or (route == "chat" and not settings.get("chat_id"))
+            ):
+                connection.send_error(msg["id"], "invalid_target", "Invalid target")
+                return
         if chat_id := settings.get("chat_id"):
             module = door_telegram(hass)
             account = getattr(module, "_user_id", None)
@@ -279,9 +339,10 @@ async def ws_door_settings(
         vol.Required("station_id"): str,
         vol.Required("event_id"): str,
         vol.Required("action"): vol.In(
-            ("watch", "start", "played", "audio", "quick", "accept", "stop")
+            ("watch", "start", "played", "audio", "quick", "accept", "stop", "select")
         ),
         vol.Optional("index"): vol.All(int, vol.Range(min=0, max=11)),
+        vol.Optional("kind"): vol.In(VISIT_TYPES),
         vol.Optional("pcm"): vol.All(str, vol.Length(max=320000)),
     }
 )
@@ -332,6 +393,14 @@ async def ws_door_visit(
                 settings = await doors.settings.async_load() or {}
                 if doors.visit is visit and key in visit.watchers:
                     valid = visit.start(key, settings)
+            elif (
+                action == "select"
+                and visit.introduced
+                and visit.phase in ("play", "listen")
+            ):
+                if msg.get("kind") in visit.profiles:
+                    visit.select(msg["kind"], manual=True)
+                    valid = True
             elif action == "quick" and visit.phase != "ready":
                 index = msg.get("index", -1)
                 if 0 <= index < len(visit.quick):

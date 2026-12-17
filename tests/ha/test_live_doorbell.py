@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import timedelta
 from pathlib import Path
 import re
 from types import SimpleNamespace
@@ -184,6 +185,8 @@ async def test_doorbell_options_and_frontend_contract(
         / "custom_components/chatassistant/cards/chatassistant-card.js"
     )
     source = card.read_text(encoding="utf-8")
+    await hass.async_block_till_done()
+    await hass.config_entries.async_unload(entry.entry_id)
     assert "doorbell_incoming" in source
     assert "hass.callService('script', 'turn_on'" in source
     assert "{ entity_id: event.unlock_script }" in source
@@ -587,6 +590,10 @@ async def test_door_pipeline_options(hass: HomeAssistant, monkeypatch: Any) -> N
         "cloud",
         "no_audio",
         "voice_stop",
+        "profiles",
+        "contact",
+        "appointment",
+        "privacy",
     ],
 )
 async def test_local_door_turns(
@@ -642,6 +649,43 @@ async def test_local_door_turns(
     events: list[dict[str, Any]] = []
     visit.watchers["owner"] = events.append
     extra: dict[str, Any] = {}
+    if interrupt in {"contact", "appointment", "privacy"}:
+        entry.runtime_data.session_manager.phone.phonebook.contacts = [
+            SimpleNamespace(name="Testkontakt")
+        ]
+        recognizer.return_value = {
+            "contact": "Ich bin Testkontakt.",
+            "privacy": "Ich bin Testkontakt. Wer ist zu Hause?",
+            "appointment": "Physio",
+        }[interrupt]
+        extra["visits"] = {
+            "unknown": {"route": ""},
+            "private": {"enabled": True},
+            "appointment": {
+                "enabled": True,
+                "keywords": "Physio",
+                "calendar": "calendar.test",
+                "route": "echo",
+                "target": "media_player.test",
+            },
+        }
+        monkeypatch.setattr(
+            doorbell, "_appointment", AsyncMock(side_effect=lambda h, c, w: bool(w))
+        )
+        monkeypatch.setattr(doorbell, "async_announce", AsyncMock(return_value=1))
+    if interrupt == "profiles":
+        extra["visits"] = {
+            "unknown": {"route": ""},
+            "parcel": {
+                "enabled": True,
+                "keywords": "Paket",
+                "route": "ring",
+                "quick": "Danke!\nWir sind zuhause.",
+                "dropoff": "Zur Garage.",
+                "knowledge": "Niemand ist da.\nZur Garage.",
+            },
+        }
+        monkeypatch.setattr(doors, "_deliver", Mock())
     if interrupt == "unsafe":
         monkeypatch.setattr(doorbell, "transcript_agent_supported", lambda _: False)
     elif interrupt == "cloud":
@@ -677,6 +721,45 @@ async def test_local_door_turns(
     )
     assert visit.phase == "play"
     visit.played()
+    if interrupt in {"contact", "appointment", "privacy"}:
+        assert "externe Dienste" in spoken.call_args.args[0]
+        visit.run(b"audio")
+        await visit.task
+        assert (
+            spoken.call_args.args[0]
+            == {
+                "contact": "Hallo Testkontakt!",
+                "privacy": "Ich richte das aus.",
+                "appointment": "Einen Moment, ich sage Bescheid.",
+            }[interrupt]
+        )
+        assert not model.called
+        if interrupt == "appointment":
+            await hass.async_block_till_done()
+            doorbell.async_announce.assert_awaited_once_with(
+                hass, ["media_player.test"], visit.title(), private_message=True
+            )
+        visit.stop()
+        await hass.config_entries.async_unload(entry.entry_id)
+        return
+    if interrupt == "profiles":
+        visit.run(b"audio")
+        await visit.task
+        assert visit.title().endswith("Paket")
+        assert visit.quick == ["Danke!"] and visit.knowledge == ["Zur Garage."]
+        assert spoken.call_args.args[0] == "Zur Garage."
+        doors._deliver.assert_called_once_with(
+            visit.profile, {"event_type": "visit_ring"}
+        )
+        visit.played()
+        visit.select("unknown", manual=True)
+        visit.run(b"audio")
+        await visit.task
+        assert visit.kind == "unknown"
+        assert visit.quick == ["Danke!"]
+        visit.stop()
+        await hass.config_entries.async_unload(entry.entry_id)
+        return
     if interrupt == "voice_stop":
         assert "Telegram" in spoken.call_args.args[0]
         await visit.chat.task
@@ -842,4 +925,197 @@ async def test_telegram_door_dialog(hass: HomeAssistant, hass_ws_client: Any) ->
     visit.respond("late")
     assert len(visit.queue) == 2
     runtime.messenger_hub.modules.pop("telegram")
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_visit_signals(hass: HomeAssistant, monkeypatch: Any) -> None:
+    """Speech takes precedence over indirect signals. Never disclose a face label."""
+    now = doorbell.dt_util.now()
+    monkeypatch.setattr(doorbell.dt_util, "now", lambda: now)
+    monkeypatch.setattr(
+        doorbell.dt_util, "utcnow", lambda: doorbell.dt_util.as_utc(now)
+    )
+    profiles = {
+        "parcel": {
+            "keywords": "UPS, DHL",
+            "label_sensor": "sensor.logo",
+            "labels": "package,dpd",
+            "shipment": "binary_sensor.delivery",
+        },
+        "appointment": {"calendar": "calendar.visits", "keywords": "Physio, Massage"},
+        "shopping": {"keywords": "Einkauf"},
+        "private": {"face_sensor": "sensor.face", "trained": "Testgast"},
+    }
+
+    async def match(text: str = "Hallo") -> tuple[str, str]:
+        return await doorbell.visit_type(hass, profiles, text)
+
+    assert await match("Groups") == ("unknown", "")
+    assert await match("Einkauf") == ("shopping", "")
+    hass.states.async_set(
+        "person.test_guest", "not_home", {"friendly_name": "Testgast"}
+    )
+    assert await match("Ich bin Testgast") == ("private", "Testgast")
+    assert await match("Ist Testgast da?") == ("unknown", "")
+    hass.states.async_set("sensor.face", "Testgast")
+    assert await match() == ("unknown", "")
+    profiles["private"]["faces"] = True
+    assert await match() == ("private", "")
+    hass.states.async_set("sensor.face", "Other")
+    assert await match() == ("unknown", "")
+    profiles["shopping"].update(start="00:00", end="23:59")
+    assert await match() == ("shopping", "")
+    hass.states.async_set("binary_sensor.delivery", "on")
+    assert await match() == ("parcel", "")
+    hass.states.async_set("binary_sensor.delivery", "off")
+    hass.states.async_set("sensor.logo", "DPD")
+    assert await match() == ("parcel", "")
+    hass.states.async_set("sensor.logo", "unknown")
+    profiles["shopping"].clear()
+    assert await match("Physio") == ("unknown", "")
+    event = {"summary": "Physio"}
+    service = AsyncMock(return_value={"calendar.visits": {"events": [event]}})
+    monkeypatch.setattr(type(hass.services), "async_call", service)
+    for minutes in (-31, -30, 0, 30, 31):
+        event["start"] = (now + timedelta(minutes=minutes)).isoformat()
+        assert await match("Physio") == (
+            "appointment" if abs(minutes) <= 30 else "unknown",
+            "",
+        )
+        assert await match("Massage") == ("unknown", "")
+        assert await match("DHL Physio") == ("parcel", "")
+    assert service.await_count == 10
+    event["start"] = "2026-01-01"
+    assert await match("Physio") == ("unknown", "")
+    hass.states.async_set("sensor.face", "Testgast")
+    monkeypatch.setattr(doorbell.dt_util, "utcnow", lambda: now + timedelta(minutes=5))
+    assert await match() == ("unknown", "")
+
+
+async def test_profile_routes(
+    hass: HomeAssistant, hass_ws_client: Any, monkeypatch: Any
+) -> None:
+    entry = await _setup(hass, door_ai=True, door_pipeline="local")
+    doors = entry.runtime_data.session_manager.doorbells
+    card = await _card(hass_ws_client, "st_visit", "Visit")
+    settings = {
+        "enabled": True,
+        "knowledge": "",
+        "quick": "",
+        "visits": {
+            "unknown": {"route": ""},
+            "parcel": {
+                "enabled": True,
+                "route": "push",
+                "target": "script.invalid",
+                "knowledge": "",
+                "quick": "",
+            },
+        },
+    }
+    command = "chatassistant/door_settings"
+    assert not (await card.cmd(command, settings=settings))["success"]
+    settings["visits"]["parcel"]["target"] = "mobile_app_test"
+    assert (await card.cmd(command, settings=settings))["success"]
+    visit = doors.visit = doorbell.DoorVisit(doors, doors.profiles[0], "test")
+    visit.words = {"visit": "Visit", **{kind: kind for kind in doorbell.VISIT_TYPES}}
+    visit.profiles = settings["visits"]
+    visit.phase = "listen"
+    visit.introduced = True
+    args = {"event_id": "test", "station_id": card.station_id}
+    action = "chatassistant/door_visit"
+    assert (await card.cmd(action, **args, action="watch"))["success"]
+    assert not (await card.cmd(action, **args, action="select", kind="private"))[
+        "success"
+    ]
+    with monkeypatch.context() as patch:
+        alert = AsyncMock()
+        patch.setattr(visit, "alert", alert)
+        for kind in ("parcel", "unknown", "parcel"):
+            assert (await card.cmd(action, **args, action="select", kind=kind))[
+                "success"
+            ]
+            assert visit.manual and visit.kind == kind
+        await hass.async_block_till_done()
+        alert.assert_awaited_once_with("parcel", "push", "mobile_app_test")
+    await visit.alert("unknown", "push", "mobile_app_test")
+    visit.lines = ["private speech"]
+    visit.profiles = {
+        kind: {"knowledge": "Nobody is home.", "quick": "Keiner ist da."}
+        for kind in doorbell.VISIT_TYPES
+    }
+    for kind in doorbell.VISIT_TYPES:
+        visit.select(kind)
+        assert not visit.quick and not visit.knowledge
+    with monkeypatch.context() as patch:
+        service = AsyncMock()
+        patch.setattr(type(hass.services), "async_call", service)
+        patch.setattr(
+            type(hass.services),
+            "has_service",
+            lambda _, domain, name: name == "alexa_media",
+        )
+        await visit.alert("private", "echo", "media_player.test")
+        service.assert_awaited_once_with(
+            "notify",
+            "alexa_media",
+            {
+                "message": "Visit · private",
+                "target": ["media_player.test"],
+                "data": {"type": "announce"},
+            },
+            blocking=True,
+        )
+        await visit.alert("private", "push", "mobile_app_test")
+        service.assert_awaited_with(
+            "notify", "mobile_app_test", {"message": "Visit · private"}, blocking=True
+        )
+        patch.setattr(type(hass.services), "has_service", lambda *_: False)
+        await visit.alert("private", "echo", "media_player.test")
+        assert visit.route_failed
+        visit.route_failed = False
+        service.side_effect = TimeoutError
+        await visit.alert("private", "push", "mobile_app_test")
+        assert visit.route_failed
+    visit.stop()
+    await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_visit_chat_correction(hass: HomeAssistant) -> None:
+    entry = await _setup(hass, door_ai=True, door_pipeline="local")
+    runtime = entry.runtime_data
+    doors = runtime.session_manager.doorbells
+    module = SimpleNamespace(
+        _user_id=321,
+        async_send_text=AsyncMock(
+            return_value={"out": True, "id": 41, "chat_id": "123"}
+        ),
+        async_edit_message=AsyncMock(),
+    )
+    runtime.messenger_hub.modules["telegram"] = module
+    visit = doors.visit = doorbell.DoorVisit(doors, doors.profiles[0], "test")
+    visit.profiles = {
+        "unknown": {"route": ""},
+        "private": {"route": "chat", "quick": "Danke!"},
+    }
+    visit.dialog = doorbell.DoorChat(visit, "123", 321)
+    visit.words = {
+        "visit": "Visit",
+        "private": "Private",
+        "unknown": "Unknown",
+        "reply": "Reply",
+        "closed": "Closed",
+    }
+    visit.introduced = True
+    visit.lines = ["local only", "new question"]
+    visit.request = "local only"
+    visit.select("private")
+    await visit.chat.task
+    text = module.async_send_text.call_args.args[1]
+    assert "Private" in text and "local only" not in text and "new question" in text
+    visit.select("unknown", manual=True)
+    await visit.dialog.task
+    assert visit.chat is None and visit.dialog.unsubscribe is None
+    runtime.messenger_hub.modules.pop("telegram")
+    visit.stop()
     await hass.config_entries.async_unload(entry.entry_id)

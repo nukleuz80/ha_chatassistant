@@ -1,5 +1,14 @@
 {
   "common": {
+    "door_unknown": "Unknown",
+    "door_appointment": "Appointment",
+    "door_parcel": "Parcel",
+    "door_shopping": "Grocery delivery",
+    "door_private": "Personal visit",
+    "door_wait": "One moment, I will let them know.",
+    "door_welcome": "Welcome!",
+    "door_personal": "Hello {name}!",
+    "door_alert": "The visit type may be shared with external services.",
     "door_closed": "Visit ended.",
     "door_reply": "Reply to this message with text or a number to have it read aloud.",
     "door_retained": "If you continue, a transcript will be kept for up to 24 hours. Say stop to cancel.",
