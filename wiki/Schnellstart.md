@@ -32,9 +32,9 @@ Für eine schmale Zeile auf dem Hauptdashboard nutze `layout: tile`, für ein Ki
 
 <div align="center">
 
-| Startansicht (Desktop) | Startansicht (Handy) |
+| Reiter „Chat“ (Desktop) | Reiter „Chat“ (Handy) |
 | :---: | :---: |
-| <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_start_desktop.png" alt="Startansicht am Desktop: Stationen, Hauskonferenz sowie Chat-, Audio- und Video-Knöpfe pro Kontakt" width="520"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_start_mobile.png" alt="Startansicht auf dem Handy: kompakte Kontaktzeilen mit Aktionsmenü für Chat und Anruf" width="240"> |
+| <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_start_desktop.png" alt="Reiter „Chat“ am Desktop: Stationen, Hauskonferenz sowie Chat-, Audio- und Video-Knöpfe pro Kontakt" width="520"> | <img src="https://raw.githubusercontent.com/nukleuz80/ha_chatassistant/main/images/doc_start_mobile.png" alt="Reiter „Chat“ auf dem Handy: kompakte Kontaktzeilen mit Aktionsmenü für Chat und Anruf" width="240"> |
 | <sub>Hauskonferenz starten, Rundruf auslösen oder per Klick Direktchat/Anruf wählen</sub> | <sub>Kompakte Handy-Ansicht: über ⋮ Chat, Sprach- oder Videoanruf starten</sub> |
 
 | E2EE-Direktchat (Desktop) | E2EE-Direktchat (Handy) |

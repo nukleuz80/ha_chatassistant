@@ -14,7 +14,7 @@ All ways to call beyond your local network: **Friends** (other Home Assistants),
 
 ## Friends (Other Home Assistants)
 
-The card's **Start** tab includes a **Friends** section (e.g., grandma or a buddy running their own Home Assistant). Once paired, one tap starts a voice or video call including call chat, media, and transcription.
+The card's **Chat** tab includes a **Friends** section (e.g., grandma or a buddy running their own Home Assistant). Once paired, one tap starts a voice or video call including call chat, media, and transcription.
 
 ### Inviting & Pairing
 
@@ -44,14 +44,14 @@ The card's **Start** tab includes a **Friends** section (e.g., grandma or a budd
 
 A room code connects two ChatAssistant cards without exchanging Home Assistant URLs. Each person needs access to a card. The invitation includes a code and the side to select. The public broker and any STUN or TURN servers in use can see connection data such as your public IP address.
 
-1. Open **⚙️ Settings → Friends & remote → Room code** (or tap **"Raum-Code beitreten oder erstellen"** on the start page).
+1. Open **⚙️ Settings → Friends & remote → Room code** (or tap **"Raum-Code beitreten oder erstellen"** on the **Chat** tab).
 2. Agree on a shared codeword (e.g., `buddy-chat-2026`) or tap **`🎲 Neu`** to generate a random code (`ca-…`).
 3. Pick **Side 1** or **Side 2** and tap **`📋 Einladung kopieren`** to send the invite text. *(If both picked the same side, tap **`🔄 Tauschen`** to swap.)*
 4. Once both join, the partner shows **`🟢 Raum Online`**. The connection is coordinated through `0.peerjs.com`. Audio and video stay encrypted with DTLS-SRTP even when sent through a TURN relay.
 
 ### Saving Room Friends (since v2.15.0)
 
-When a room partner is visible on the start page, tapping **`☆`** saves that room as a **room friend** (personal or shared) in Home Assistant's protected storage (`.storage/chatassistant.friends`). On any of your devices, tap **`🔗 Verbinden`** to jump back into that room with one click.
+When a room partner is visible on the **Chat** tab, tapping **`☆`** saves that room as a **room friend** (personal or shared) in Home Assistant's protected storage (`.storage/chatassistant.friends`). On any of your devices, tap **`🔗 Verbinden`** to jump back into that room with one click.
 
 ---
 

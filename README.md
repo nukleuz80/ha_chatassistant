@@ -74,3 +74,5 @@ Audio and video for calls between local stations normally travel directly betwee
 ## More in the wiki
 
 [Dashboard card and controls](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Card-and-Usage) · [Actions and events](https://github.com/nukleuz80/ha_chatassistant/wiki/Services-and-Events) · [Friends and room codes](https://github.com/nukleuz80/ha_chatassistant/wiki/Friends-and-Remote-Connections) · [Transcripts and AI](https://github.com/nukleuz80/ha_chatassistant/wiki/Transcription-Transcripts-and-AI) · [FAQ and troubleshooting](https://github.com/nukleuz80/ha_chatassistant/wiki/Troubleshooting-and-FAQ)
+
+**A note on version numbers.** The high 2.x version numbers come from private development. ChatAssistant 3.0.0 is the first community release.

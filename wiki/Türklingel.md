@@ -4,7 +4,7 @@ Klingelt es, zeigt jede offene ChatAssistant-Station sofort das Kamerabild, auf 
 
 ## Einrichten
 
-Unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🔔 Türklingel-Bild & Liveansicht** legst du pro Türklingel ein Profil an. Der Assistent schlägt Kameras, passende Klingel-Entitäten und Ereignisbilder vor und sagt, warum. Alle Felder stehen unter [Einstellungen → Türklingel](Einstellungen#5--türklingel-bild--liveansicht-doorbell).
+Unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren → 🔔 Türklingel-Bild & Liveansicht** legst du pro Türklingel ein Profil an. Der Assistent schlägt Kameras, passende Klingel-Entitäten und Ereignisbilder vor und sagt, warum. Alle Felder stehen unter [Einstellungen → Türklingel](Einstellungen#7--türklingel-bild--liveansicht-doorbell).
 
 ## Overlay in der Karte und auf allen Seiten
 

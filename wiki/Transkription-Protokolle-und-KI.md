@@ -43,7 +43,7 @@ Live-Untertitel im Gespräch, automatische Abschrift von Sprachnachrichten, Gesp
 Ist unter *Konfigurieren → Transkription* **Gesprächsprotokolle speichern** aktiv:
 * Während des Mitschreibens öffnet der Knopf **Verlauf** oben im Gespräch den bisherigen Text aller Teilnehmer.
 * Verlässt jemand eine Konferenz früher, erhält er den Teil bis zum Verlassen; am Ende bekommen alle das vollständige Protokoll.
-* **Reiter „Protokolle“:** Jeder Teilnehmer sieht seine Protokolle auf allen eigenen Geräten (Administratoren sehen alle), inklusive Vorschau des neuesten Protokolls auf der Startseite und Suchfunktion ab 5 Protokollen.
+* **Reiter „Protokolle“:** Jeder Teilnehmer sieht seine Protokolle auf allen eigenen Geräten (Administratoren sehen alle), inklusive Vorschau des neuesten Protokolls im Reiter **Chat** und Suchfunktion ab 5 Protokollen.
 * **Export:** Download als Reintext (`.txt`), Markdown (`.md`) oder Untertitel (`.vtt`).
 * **Speicherort:** Textdateien unter `/config/chatassistant/transcripts/` (maximal **200 Dateien**, ältere werden automatisch gelöscht) plus Index in `.storage/chatassistant.call_transcripts`.
 

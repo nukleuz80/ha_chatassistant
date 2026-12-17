@@ -65,7 +65,7 @@ cards:
 
 ## Card Tabs (`layout: detail`)
 
-* **Start:** House conference (`👥 Hauskonferenz`), ring-all (`📢`), latest transcript, online stations (with user name and status such as *Bereit*, *Bereit · lautlos*, *Klingelt*, *Im Gespräch*), **Friends**, and active **Room-Code**.
+* **Chat:** House conference (`👥 Hauskonferenz`), ring-all (`📢`), latest transcript, online stations (with user name and status such as *Bereit*, *Bereit · lautlos*, *Klingelt*, *Im Gespräch*), **Friends**, and active **Room-Code**.
 * **Protokolle:** Saved call transcripts (searchable from five transcripts onwards), preview, export as `.txt`, `.md`, or `.vtt`, and AI assistant (see [Transcription, Transcripts & AI](Transcription-Transcripts-and-AI)).
 * **Anrufe:** Household call log with status (answered, missed, declined), snapshot lightbox, and AI summary callout.
 * **Statistik:** Talk time charts, answer rate, top contacts, weekday × hour heatmap, and (for admins with counter enabled) messenger statistics. Can be hidden per device in card settings.
@@ -114,7 +114,7 @@ Tapping **`⋯`** opens a persistent second row above it:
 
 During a video call or house conference, tap **Share screen** (monitor with arrow) in the call bar. Choose a screen, window or tab in the browser picker. The shared picture replaces your camera feed. Your microphone keeps its current setting. Stop sharing with the same button or the browser control. Your camera feed returns if it was on.
 
-You need HTTPS, a supported desktop browser and an active video connection. Phones and tablets can view a shared screen. The card hides the control in voice-only calls. System and tab audio stay on your device. If the button is missing, check the call type, connection and browser first.
+You need HTTPS, a supported desktop browser and an active video connection. Phones and tablets can view a shared screen. The card hides the control in voice-only calls. Audio is off by default. Under [Screen sharing](Settings#3-screen-sharing-screen_share), enable **Share audio** for desktop Chromium. If the button is missing, also check sharing permissions for your account and call type.
 
 | You share your screen | What the other side sees |
 |---|---|

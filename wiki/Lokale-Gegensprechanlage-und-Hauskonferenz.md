@@ -4,7 +4,7 @@ Lokale 1:1-Gespräche, Rundrufe, WebRTC Full-Mesh-Hauskonferenzen, Türöffner u
 
 ## 1:1-Anruf & Beidseitige Zustimmung (*Mutual Consent*)
 
-1. Alle geöffneten Dashboards melden sich automatisch per WebSocket bei Home Assistant an und erscheinen im Reiter **Start** als Stationen.
+1. Öffne den Reiter **Chat**. Dort siehst du die Stationen. Eine [automatisch angemeldete Station](Einstellungen#2-erreichbarkeit-auf-allen-ha-seiten-reachability) ist sichtbar, auch wenn sie keine Anrufe empfangen kann.
 2. Tippe bei einer Station auf **📹 Video** oder **🎙️ Audio** (oder auf **📢 Alle anrufen** für einen Rundruf – *First-to-answer*-Prinzip).
 3. Auf der angerufenen Station klingelt es bis zu **45 Sekunden** (`CALL_RING_TIMEOUT`). Kamera und Mikrofon werden **erst nach Klick** auf *Mit Video annehmen* oder *Nur Audio annehmen* freigegeben.
 

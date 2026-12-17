@@ -65,7 +65,7 @@ cards:
 
 ## Reiter der Karte (`layout: detail`)
 
-* **Start:** Hauskonferenz (`👥 Hauskonferenz`), Rundruf (`📢 Alle anrufen`), letztes Gesprächsprotokoll, verbundene Stationen (inkl. Benutzername und Status wie *Bereit*, *Bereit · lautlos*, *Klingelt*, *Im Gespräch*), **Freunde** und aktiver **Raum-Code**.
+* **Chat:** Hauskonferenz (`👥 Hauskonferenz`), Rundruf (`📢 Alle anrufen`), letztes Gesprächsprotokoll, verbundene Stationen (inkl. Benutzername und Status wie *Bereit*, *Bereit · lautlos*, *Klingelt*, *Im Gespräch*), **Freunde** und aktiver **Raum-Code**.
 * **Protokolle:** Gespeicherte Gesprächsmitschriften (ab fünf Protokollen mit Suchfeld), Vorschau und Export als Text (`.txt`), Markdown (`.md`) oder Untertitel (`.vtt`) sowie KI-Assistent (siehe [Transkription, Protokolle & KI](Transkription-Protokolle-und-KI)).
 * **Anrufe:** Haushaltsweites Anrufbuch mit Status (*Angenommen*, *Verpasst*, *Abgelehnt*), Schnappschuss-Lightbox und KI-Zusammenfassung.
 * **Statistik:** Auswertung von Gesprächszeiten, Annahmequote, Top-Kontakten, Wochentag × Uhrzeit und (für Admins mit aktiviertem Zähler) Messenger-Nachrichten. Pro Gerät unter **⚙️ Einstellungen** ausblendbar.
@@ -114,7 +114,7 @@ Ein Tipp auf **`⋯`** klappt eine zweite Zeile darüber auf (bleibt offen, bis 
 
 Tippe in einem laufenden Videoanruf oder einer Hauskonferenz in der Anrufleiste auf **Bildschirm teilen** (Monitor mit Pfeil). Wähle im Browser einen Bildschirm, ein Fenster oder einen Tab. Das geteilte Bild ersetzt dein Kamerabild, dein Mikrofon läuft wie eingestellt weiter. Zum Beenden nutze denselben Knopf oder die Schaltfläche des Browsers. Das Kamerabild kehrt zurück, sofern es eingeschaltet war.
 
-Du brauchst HTTPS, einen unterstützten Desktop-Browser und eine aktive Videoverbindung. Handys und Tablets können eine Freigabe ansehen. Die Karte blendet die Freigabe beim reinen Sprachanruf aus. System- oder Tab-Ton wird nicht mitgesendet. Wenn der Knopf fehlt, prüfe zuerst Anrufart, Verbindung und Browser.
+Du brauchst HTTPS, einen unterstützten Desktop-Browser und eine aktive Videoverbindung. Handys und Tablets können eine Freigabe ansehen. Die Karte blendet die Freigabe beim reinen Sprachanruf aus. Ton ist standardmäßig aus. Unter [Bildschirmfreigabe](Einstellungen#3-bildschirmfreigabe-screen_share) kannst du **Ton mitschicken** für Chromium am Desktop erlauben. Fehlt der Knopf, prüfe auch die Berechtigung für dein Konto und die Anrufart.
 
 | Du teilst deinen Bildschirm | So sieht es die Gegenseite |
 |---|---|
