@@ -19,3 +19,19 @@ trennen jederzeit unter WhatsApp → Einstellungen → Verknüpfte Geräte.
 Der Port 3000 ist standardmäßig **nicht** freigegeben; ChatAssistant erreicht die
 App über das interne Home-Assistant-Netz. Die Sitzung liegt in `/data/sessions`
 und ist in HA-Backups enthalten.
+
+## Aktualisieren
+
+Die App verwendet eine feste WAHA-Version. Um eine neue Version zu nutzen,
+öffne in Home Assistant unter **Einstellungen → Apps** die App **WAHA WhatsApp
+(ChatAssistant)** und wähle **Aktualisieren**, sobald ein Update verfügbar ist.
+Ein erneuter Build derselben App-Version verwendet denselben WAHA-Tag.
+
+**Für die App-Pflege im Repository**
+
+1. Auf [Docker Hub](https://hub.docker.com/r/devlikeapro/waha/tags) prüfen,
+   ob beide Tags für dieselbe WAHA-Version verfügbar sind.
+2. In `build.yaml` für `amd64` den Tag `gows-<Version>` und für `aarch64`
+   den Tag `gows-arm-<Version>` eintragen.
+3. Die App-Version in `config.yaml` erhöhen und die Änderung im
+   `CHANGELOG.md` der App dokumentieren.
