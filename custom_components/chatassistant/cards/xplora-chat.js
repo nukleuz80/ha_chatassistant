@@ -72,9 +72,9 @@ const AMR_RATE = 8000;
 
 // Xplora watches only play AMR-NB voice messages and Home Assistant's ffmpeg has no AMR
 // encoder, so the recording is converted here: decode, mix down to mono 8 kHz, encode.
-export async function toAmr(blob) {
+async function monoSamples(blob, rate, limit = Infinity) {
   const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
-  if (!Context || !globalThis.OfflineAudioContext || !globalThis.Worker) throw new Error('amr');
+  if (!Context || !globalThis.OfflineAudioContext) throw new Error('amr');
   const context = new Context();
   let decoded;
   try {
@@ -82,13 +82,26 @@ export async function toAmr(blob) {
   } finally {
     void context.close?.();
   }
-  const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * AMR_RATE)), AMR_RATE);
+  const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(Math.min(decoded.duration, limit) * rate)), rate);
   const source = offline.createBufferSource();
   source.buffer = decoded;
   source.connect(offline.destination);
   source.start();
   const samples = (await offline.startRendering()).getChannelData(0);
   for (let i = 0; i < samples.length; i++) samples[i] = Math.max(-1, Math.min(1, samples[i]));
+  return samples;
+}
+
+export async function arrivalAudio(blob) {
+  const samples = await monoSamples(blob, 16000, 15);
+  const bytes = new DataView(new ArrayBuffer(samples.length * 2));
+  samples.forEach((value, i) => bytes.setInt16(i * 2, Math.round(value * 32767), true));
+  return blobBase64(new Blob([bytes]));
+}
+
+export async function toAmr(blob) {
+  if (!globalThis.Worker) throw new Error('amr');
+  const samples = await monoSamples(blob, AMR_RATE);
   const worker = new Worker(new URL('./amrnb-worker.js' + new URL(import.meta.url).search, import.meta.url));
   try {
     const amr = await new Promise((resolve, reject) => {
@@ -673,6 +686,16 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             border: 1px solid var(--chat-edge); border-radius: .75rem; padding-inline: .75rem;
           }
           .phrase-remove button { font-size: .8125rem; }
+          .arrivals { margin-block: .75rem; overflow-wrap: anywhere; }
+          .arrivals summary { cursor: pointer; min-height: 44px; line-height: 44px; font-weight: 600; }
+          .arrivals form, .arrival-items { display: grid; gap: .625rem; min-width: 0; }
+          .arrivals label, .arrival-row { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; min-height: 44px; }
+          .arrivals select, .arrivals textarea, .arrivals input:not([type=checkbox]) {
+            min-height: 44px; min-width: 0; flex: 1 1 10rem; max-width: 100%;
+            font: inherit; color: var(--primary-text-color); background: var(--card-background-color);
+          }
+          .arrivals fieldset { border: 1px solid var(--divider-color); min-width: 0; }
+          .arrival-items > div { padding-block: .5rem; border-bottom: 1px solid var(--divider-color); }
           .composer {
             margin-block-start: .625rem; padding: .5rem;
             border: 1px solid var(--divider-color); border-radius: 1.125rem;
@@ -852,6 +875,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
             <button type="submit"><ha-icon icon="mdi:send" aria-hidden="true"></ha-icon><span></span></button>
           </div>
         </form>
+        <details class="arrivals" hidden><summary></summary><div></div></details>
         </div>
         <div id="watch-stats" role="tabpanel" aria-labelledby="watch-stats-tab" hidden>
           <div class="stats-summary"></div>
@@ -916,6 +940,15 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.history = this.shadowRoot.querySelector('ol');
       this.input = this.shadowRoot.querySelector('textarea');
       this.form = this.shadowRoot.querySelector('form');
+      this.arrivals = this.shadowRoot.querySelector('.arrivals');
+      this.arrivals.ontoggle = () => {
+        if (this.arrivals.open && this.arrivalWatch && !this.arrivals.querySelector('form')) {
+          this.buildArrivals();
+        } else if (!this.arrivals.open) {
+          if (this.recording?.onClip) this.stopRecording(true);
+          this.arrivals.querySelector('div').replaceChildren();
+        }
+      };
       this.sendButton = this.form.querySelector('button[type=submit]');
       this.phraseToggle = this.form.querySelector('.toggle-phrases');
       this.phrasePanel = this.shadowRoot.querySelector('.phrase-panel');
@@ -1098,13 +1131,17 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
     /** Mount with the parent card's localized labels and authenticated connection. */
     configure({
       callWS, texts, locale, preferredEntityId, onAdd, phraseStore, formatEntity,
-      getHass, getCallLines, dialWatch, subscribeVisibleWatch, autoOpenSingle = false,
+      getHass, getCallLines, dialWatch, subscribeVisibleWatch, autoOpenSingle = false, arrivalClip,
     }) {
       this.texts = texts;
       this.onAdd = onAdd;
       this.phraseStore = phraseStore;
       this.formatEntity = formatEntity;
       this.getHass = getHass;
+      if (arrivalClip) {
+        this.importClip = arrivalClip;
+        this.activeTab = 'chat';
+      }
       this.getCallLines = getCallLines;
       this.dialWatch = dialWatch;
       this.subscribeVisibleWatch = subscribeVisibleWatch;
@@ -1345,15 +1382,175 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       }
     }
 
-    async recordVoice() {
+    syncArrivals(watch) {
+      const panel = this.arrivals;
+      if (!panel) return;
+      panel.hidden = !watch;
+      panel.querySelector('summary').textContent = this.texts.arrivalTitle;
+      if (watch !== this.arrivalWatch) {
+        this.arrivalWatch = watch;
+        panel.open = false;
+        panel.querySelector('div').replaceChildren();
+      }
+      if (watch && this.importClip?.watch === watch) {
+        panel.open = true;
+        this.buildArrivals();
+      }
+      const record = panel.querySelector('.arrival-record');
+      if (record) {
+        record.textContent = this.recording?.onClip ? this.texts.stopVoice : this.texts.recordVoice;
+        record.disabled = !!this.recording && !this.recording.onClip;
+      }
+    }
+
+    buildArrivals() {
+      const watch = this.arrivalWatch;
+      const t = this.texts;
+      const root = this.arrivals.querySelector('div');
+      root.replaceChildren();
+      const add = (parent, tag, text = '', cls = '') => {
+        const node = document.createElement(tag);
+        node.textContent = text;
+        node.className = cls;
+        parent.append(node);
+        return node;
+      };
+      const button = (parent, label, click) => {
+        const btn = add(parent, 'button', label);
+        btn.type = 'button';
+        btn.onclick = click;
+        return btn;
+      };
+      const input = (parent, label, type) => {
+        const field = add(add(parent, 'label', label), 'input');
+        field.type = type;
+        return field;
+      };
+      const states = this.getHass().states;
+      const name = id => states[id]?.attributes.friendly_name || id;
+      const choices = (label, domain, extra) => {
+        const select = add(add(form, 'label', label), 'select');
+        extra.forEach(([text, value]) => select.add(new Option(text, value)));
+        for (const id of Object.keys(states).filter(id => id.startsWith(domain + '.')).sort()) {
+          select.add(new Option(name(id), id));
+        }
+        return select;
+      };
+      add(root, 'p', t.arrivalHint);
+      const enabled = input(root, t.arrivalEnable, 'checkbox');
+      const list = add(root, 'div', '', 'arrival-items');
+      const form = add(root, 'form');
+      add(form, 'strong', t.arrivalNew);
+      const player = choices(t.arrivalPlayer, 'media_player', [[t.arrivalPlayer, '']]);
+      player.required = true;
+      const text = add(add(form, 'label', t.draft), 'textarea');
+      text.maxLength = 280;
+      let clip = this.importClip?.watch === watch ? this.importClip.blob : null;
+      if (clip) this.importClip = null;
+      const tools = add(form, 'div', '', 'arrival-row');
+      const record = button(tools, t.recordVoice, () => {
+        if (this.recording?.onClip) this.stopRecording();
+        else void this.recordVoice(blob => { clip = blob; updateClip(); });
+      });
+      record.className = 'arrival-record';
+      const remove = button(tools, t.removeAttachment, () => { clip = null; updateClip(); });
+      const preview = add(form, 'audio');
+      preview.controls = true;
+      preview.style.maxWidth = '100%';
+      const updateClip = () => {
+        text.disabled = !!clip;
+        remove.hidden = preview.hidden = !clip;
+        preview.removeAttribute('src');
+        if (clip) {
+          const current = clip;
+          void blobBase64(clip).then(data => {
+            if (current === clip) preview.src = 'data:' + current.type + ';base64,' + data;
+          });
+        }
+      };
+      updateClip();
+      const presence = choices(t.arrivalPresence, 'person', [[t.arrivalAnyone, ''], [t.arrivalEmpty, 'empty']]);
+      const times = add(form, 'div', '', 'arrival-row');
+      const start = input(times, t.scheduleStart, 'time');
+      const end = input(times, t.scheduleEnd, 'time');
+      const days = add(form, 'fieldset', '', 'arrival-row');
+      add(days, 'legend', t.scheduleDays);
+      const labels = Array.from({ length: 7 }, (_, i) =>
+        new Date(2024, 0, 1 + i).toLocaleDateString(this.locale, { weekday: 'short' }));
+      const checks = labels.map(label => input(days, label, 'checkbox'));
+      const expires = input(form, t.arrivalExpires, 'date');
+      const repeat = input(form, t.arrivalRepeat, 'checkbox');
+      const save = add(form, 'button', t.scheduleSave);
+      save.type = 'submit';
+      const status = add(root, 'p');
+      status.setAttribute('role', 'status');
+      let busy = false;
+      const run = async (action, fields = {}) => {
+        if (busy || watch !== this.arrivalWatch || !root.contains(form)) return;
+        busy = true;
+        status.textContent = t.loading;
+        enabled.disabled = save.disabled = true;
+        try {
+          const result = await this.controller.command('arrivals', { entity_id: watch, action, ...fields });
+          if (!root.contains(form)) return;
+          enabled.checked = result.enabled;
+          list.replaceChildren();
+          result.items.forEach((item, index) => {
+            const row = add(list, 'div');
+            add(row, 'strong', item.text || t.voiceMessage);
+            add(row, 'p', [name(item.player), item.repeat ? t.arrivalRepeat : t.arrivalOnce,
+              item.presence === 'empty' ? t.arrivalEmpty : item.presence && name(item.presence),
+              item.days.map(i => labels[i]).join(', ') || t.presetEveryDay,
+              item.start || item.end ? (item.start || '00:00') + ' – ' + (item.end || '24:00') : '',
+              item.expires && t.arrivalExpires + ' ' + item.expires].filter(Boolean).join(' · '));
+            const actions = add(row, 'div', '', 'arrival-row');
+            const act = action => run(action, { key: item.key });
+            button(actions, t.arrivalUp, () => act('up')).disabled = !index;
+            button(actions, t.arrivalDown, () => act('down')).disabled = index === result.items.length - 1;
+            button(actions, t.arrivalTest, () => act('test'));
+            button(actions, t.scheduleDelete, () => { if (confirm(t.scheduleDeleteConfirm)) void act('delete'); });
+          });
+          if (action === 'add') { text.value = ''; clip = null; updateClip(); }
+          status.textContent = action === 'list' ? '' : t.actionOk;
+        } catch {
+          if (action === 'enable' || action === 'disable') enabled.checked = !enabled.checked;
+          status.textContent = t.arrivalFailed;
+        } finally {
+          busy = enabled.disabled = save.disabled = false;
+        }
+      };
+      enabled.onchange = () => run(enabled.checked ? 'enable' : 'disable');
+      form.onsubmit = async event => {
+        event.preventDefault();
+        if (busy || this.recording || (!clip && !text.value.trim())) {
+          status.textContent = t.arrivalFailed;
+          return;
+        }
+        const item = { player: player.value, presence: presence.value, start: start.value, end: end.value,
+          days: checks.flatMap((c, i) => c.checked ? [i] : []), expires: expires.value, repeat: repeat.checked };
+        try {
+          if (clip) {
+            save.disabled = true;
+            const source = clip;
+            item.audio = await arrivalAudio(source);
+            if (source !== clip) return;
+          } else item.text = text.value.trim();
+          await run('add', { item });
+        } catch { status.textContent = t.recordingFailed; }
+        finally { save.disabled = false; }
+      };
+      void run('list');
+    }
+
+    async recordVoice(onClip) {
       const { selected, room } = this.controller;
-      if (!room?.chatActions || this.recording || this.preparing) return;
+      if ((!room?.chatActions && !onClip) || this.recording || this.preparing) return;
       if (!canRecordVoice()) {
         room.sendError = globalThis.isSecureContext ? 'microphone_unsupported' : 'microphone_https';
         this.render();
         return;
       }
-      const recording = { entityId: selected, chunks: [] };
+      const recording = { entityId: selected, chunks: [], onClip };
       this.recording = recording;
       room.sendError = false;
       this.render();
@@ -1380,7 +1577,9 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
           if (this.recording !== recording) return;
           this.stopRecording(true);
           try {
-            this.setAttachment(selected, new Blob(recording.chunks, { type: mimeType.split(';', 1)[0] }));
+            const blob = new Blob(recording.chunks, { type: mimeType.split(';', 1)[0] });
+            if (onClip) onClip(blob);
+            else this.setAttachment(selected, blob);
           } catch {
             room.sendError = 'recording';
           }
@@ -1497,6 +1696,7 @@ if (globalThis.customElements && !customElements.get('chatassistant-xplora-chat'
       this.addButton.textContent = suggestion?.status === 'disabled' ? t.enableAndAdd : t.add;
       this.addButton.disabled = loading || !!activating || suggestion?.status === 'unavailable';
       const canShowStats = !!room && selected === suggested;
+      this.syncArrivals(canShowStats && this.getHass?.()?.user?.is_admin ? selected : '');
       this.callWatch.hidden = !canShowStats || room.readOnly;
       if (this.callDialog.open && (this.callWatch.hidden || this.callRequest?.entityId !== selected)) {
         this.callDialog.close();

@@ -17469,6 +17469,8 @@ class ChatAssistantCard extends HTMLElement {
     this._xploraChat ||= document.createElement('chatassistant-xplora-chat');
     const storageKey = `chatassistant_xplora_watch_${owner}`;
     slot.replaceWith(this._xploraChat);
+    const arrivalClip = this._arrivalClip;
+    this._arrivalClip = null;
     const ready = this._xploraChat.configure({
       callWS: (command) => {
         if (this._hass?.user?.id !== owner || this._hass?.connection !== connection) {
@@ -17476,6 +17478,8 @@ class ChatAssistantCard extends HTMLElement {
         }
         return this._hass.callWS(command);
       },
+      arrivalClip: arrivalClip?.owner === owner && arrivalClip.connection === connection
+        ? arrivalClip : null,
       preferredEntityId: linkedWatch || safeGetStorage(storageKey, ''),
       subscribeVisibleWatch: (entityId) => {
         if (this._xploraBanner?.entity_id === entityId) this._dismissXploraBanner();
@@ -17506,6 +17510,22 @@ class ChatAssistantCard extends HTMLElement {
       phraseStore: this._xploraPhraseStore(owner, connection, storageKey),
       locale: caLocale(),
       texts: {
+        arrivalTitle: caT('Ankunft zu Hause'),
+        arrivalEnable: caT('Bei „Bin da“ oder Ankunft zu Hause abspielen'),
+        arrivalHint: caT('Texte und Uhrname gehen an Alexa. Pro Aufnahme werden die ersten 15 Sekunden gespeichert und beim Abspielen an den Lautsprecher übertragen.'),
+        arrivalPlayer: caT('Echo oder Lautsprecher'),
+        arrivalAnyone: caT('Anwesenheit egal'),
+        arrivalEmpty: caT('Niemand zu Hause'),
+        arrivalPresence: caT('Wer ist zu Hause?'),
+        arrivalRepeat: caT('Wiederkehrend'),
+        arrivalOnce: caT('Einmalig'),
+        arrivalExpires: caT('Gültig bis einschließlich'),
+        arrivalUp: caT('Nach oben verschieben'),
+        arrivalDown: caT('Nach unten verschieben'),
+        arrivalTest: caT('Testabspielen'),
+        arrivalFailed: caT('Ankunftsaktion fehlgeschlagen. Prüfe Eingabe, Ruhezeit und Lautsprecher.'),
+        arrivalImport: caT('Für Ankunft übernehmen'),
+        arrivalNew: caT('Ankunftsnachricht hinzufügen'),
         watch: caT('Xplora-Uhr'),
         refresh: caT('Aktualisieren'),
         history: caT('Xplora-Nachrichtenverlauf'),
@@ -23671,6 +23691,36 @@ class ChatAssistantMessenger extends HTMLElement {
     return res.path;
   }
 
+  async _copyArrival(button) {
+    const card = this.getRootNode().host;
+    const { user, connection } = this._hass;
+    if (!user.is_admin || !card?._xploraTabAvailable?.()) return;
+    button.disabled = true;
+    try {
+      const { threads } = await this._hass.callWS({ type: 'chatassistant/xplora/threads' });
+      const watches = threads.filter(thread => thread.status === 'ready');
+      if (!watches.length) { this._toast(caT('Keine Xplora-Uhr gefunden.')); return; }
+      const watch = watches.length === 1 ? watches[0].entity_id : await caDialog(this.shadowRoot, {
+        title: caT('Xplora-Uhr'),
+        options: watches.map(thread => ({ value: thread.entity_id, label: thread.name })),
+        confirmText: caT('Für Ankunft übernehmen'),
+      });
+      if (!watch || !button.isConnected || this._hass.connection !== connection || this._hass.user.id !== user.id) return;
+      const response = await fetch(await this._signedMedia(button.dataset.media));
+      if (!response.ok) throw new Error();
+      const blob = await response.blob();
+      if (blob.size > 12000000) throw new Error();
+      if (!button.isConnected || this._hass.connection !== connection || this._hass.user.id !== user.id) return;
+      card._xploraLinkedWatch = watch;
+      card._arrivalClip = { blob, watch, connection, owner: user.id };
+      card._goHomeTab('xplora');
+    } catch {
+      this._toast(caT('Konnte nicht geladen werden.'));
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   async _play(button) {
     const path = button.dataset.media;
     button.disabled = true;
@@ -25544,6 +25594,8 @@ class ChatAssistantMessenger extends HTMLElement {
       if (replyBtn) { this._setReply(this._msgById(replyBtn.closest('.msg').dataset.id)); return; }
       const quote = ev.target.closest('.quote');
       if (quote) { this._scrollToMessage(quote.dataset.reply); return; }
+      const arrival = ev.target.closest('button.arrival-copy');
+      if (arrival) { void this._copyArrival(arrival); return; }
       const play = ev.target.closest('button.play');
       if (play) { this._play(play); return; }
       const trBtn = ev.target.closest('.tr-btn');
@@ -26389,6 +26441,8 @@ class ChatAssistantMessenger extends HTMLElement {
     if (m.media === 'voice' || m.media === 'audio' || m.media === 'video') {
       const name = m.media === 'audio' && m.file && m.file.name ? ` · ${caEscape(m.file.name)}` : '';
       return `<button type="button" class="play" data-media="${path}" data-kind="${m.media === 'video' ? 'video' : 'audio'}" data-label="${caEscape(label)}"><ha-icon icon="mdi:play"></ha-icon> ${caEscape(label)}${name}</button>`
+        + (m.media === 'voice' && this._hass?.user?.is_admin && this.getRootNode?.().host?._xploraTabAvailable?.()
+          ? `<button type="button" class="arrival-copy" style="min-height:44px" data-media="${path}">${caT('Für Ankunft übernehmen')}</button>` : '')
         + `<div class="tr-slot">${this._transcriptInner(m)}</div>`;
     }
     const file = m.file || {};
@@ -27365,6 +27419,22 @@ function caEnTexts() {
     'Erfolgreich': 'Successful',
     'Keine Antwort': 'No response',
     'Gespeicherte Xplora-Kurztexte konnten nicht geladen werden.': 'Could not load saved Xplora quick messages.',
+    'Ankunft zu Hause': 'Arrival at home',
+    'Bei „Bin da“ oder Ankunft zu Hause abspielen': 'Play on “Bin da” or arrival at home',
+    'Texte und Uhrname gehen an Alexa. Pro Aufnahme werden die ersten 15 Sekunden gespeichert und beim Abspielen an den Lautsprecher übertragen.': 'Text and watch name are sent to Alexa. Up to 15 seconds of audio are saved per recording and sent to the speaker for playback.',
+    'Echo oder Lautsprecher': 'Echo or speaker',
+    'Anwesenheit egal': 'Any presence',
+    'Niemand zu Hause': 'Nobody home',
+    'Wer ist zu Hause?': 'Who is home?',
+    'Wiederkehrend': 'Recurring',
+    'Einmalig': 'Once',
+    'Gültig bis einschließlich': 'Valid through',
+    'Nach oben verschieben': 'Move up',
+    'Nach unten verschieben': 'Move down',
+    'Testabspielen': 'Test playback',
+    'Ankunftsaktion fehlgeschlagen. Prüfe Eingabe, Ruhezeit und Lautsprecher.': 'Arrival action failed. Check your input, quiet hours and speaker.',
+    'Für Ankunft übernehmen': 'Use for arrival',
+    'Ankunftsnachricht hinzufügen': 'Add arrival message',
     'Xplora-Uhr': 'Xplora watch',
     'Xplora-Nachrichtenverlauf': 'Xplora message history',
     'Xplora wird geladen …': 'Loading Xplora …',

@@ -19,6 +19,19 @@ Mit dem Xplora-Reiter kannst du Nachrichten an eine verbundene Uhr senden und di
 - **Anrufen.** Wähle die Telefon-App des Geräts. Administratoren sehen zusätzlich die eingerichteten FRITZ!Box- oder SIP-Leitungen. Der Anruf geht an die SIM der Uhr.
 - **Direktlink.** Ergänze die URL deiner ChatAssistant-Ansicht um `?ca_tab=xplora` (bei bestehenden Parametern `&ca_tab=xplora`). Die Karte öffnet den Reiter, wenn dein Benutzer Zugriff hat.
 
+## Ankunft zu Hause
+
+Die Funktion ist für jede Uhr zunächst aus. Öffne als Administrator im **Xplora**-Chat der gewünschten Uhr **Ankunft zu Hause** unter dem Eingabefeld.
+
+1. Wähle einen Echo für Begrüßung und Texte. Für eine Aufnahme kannst du auch einen anderen Lautsprecher wählen. Dann übernimmt der erste konfigurierte Echo die Begrüßung. Gib einen Text ein oder nimm eine Sprachnachricht auf. Im Messenger öffnet **Für Ankunft übernehmen** eine Sprachnachricht als Entwurf im Xplora-Reiter. Prüfe vor dem Speichern die ausgewählte Uhr.
+2. Lege bei Bedarf eine Person, ein Zeitfenster, Wochentage und ein Ablaufdatum fest. Ohne Tagesauswahl gilt jeder Tag. Der Beginn zählt mit, das Ende ist ausgeschlossen. Auch über Mitternacht zählt der aktuelle lokale Wochentag. Das Ablaufdatum zählt mit. **Niemand zu Hause** setzt voraus, dass mindestens eine Person eingerichtet ist und alle Personen einen bekannten Status außerhalb von Zuhause haben.
+3. Speichere bis zu 20 Einträge pro Uhr. Verschiebe sie in die gewünschte Reihenfolge. **Testabspielen** spielt einen gespeicherten Eintrag am gewählten Gerät auch bei ausgeschalteter Automatik und unabhängig von seinen Bedingungen ab. Die Ruhezeit gilt weiterhin. Der Test verbraucht keinen Eintrag.
+4. Aktiviere **Bei „Bin da“ oder Ankunft zu Hause abspielen**. Auslöser sind eine neue eingehende Textnachricht „Bin da“ oder der Wechsel des zugehörigen Xplora-Trackers von einem bekannten anderen Ort nach Hause. Beide Meldungen innerhalb von zwei Minuten zählen pro Uhr als eine Ankunft.
+
+Für die erste passende Nachricht spricht Alexa Media Player die Begrüßung. Die Wiedergabe folgt der Liste und berücksichtigt Ruhezeit und Lautstärkeplan. Für Rückmeldungen und Fehlerhinweise bei fehlendem Echo aktiviere Xplora-Push und wähle die Elterntelefone aus. Nur berechtigte Nutzer erhalten die Meldung. Bei anonymisierten Benachrichtigungen bleibt sie allgemein.
+
+Home Assistant speichert Texte und die ersten 15 Sekunden jeder Aufnahme lokal. Beim Abspielen erhält Alexa den Uhrnamen und die Ansagetexte. Der Lautsprecher muss die Home-Assistant-Adresse erreichen und WAV abspielen können. Der zufällige Abruflink gilt nur für den aktuellen Abruf. Eine erfolgreiche Alexa-Übergabe bzw. der Abruf der Aufnahme entfernt einmalige Einträge. Das bestätigt keine hörbare Wiedergabe. Bei Fehlern bleiben die Einträge erhalten. Lösche abgelaufene oder nicht mehr benötigte Einträge in der Liste.
+
 ## Grenzen
 
 Mit reinen Leserechten kannst du den zuletzt geladenen Chatverlauf sehen. Für den Abruf neuer Chatnachrichten, den Versand und Änderungen an Schulzeiten oder Erinnerungen brauchst du Steuerungsrechte. Cloud-Kurztexte, Medienversand und das Anlegen von Schulzeiten oder Erinnerungen setzen entsprechende Funktionen in HA Xplora Watch voraus. Xplora erhält Nachrichten, Medien und mit der Uhr synchronisierte Änderungen über die Xplora-Anbindung.

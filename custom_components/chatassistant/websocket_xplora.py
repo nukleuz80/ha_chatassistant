@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 from asyncio import Lock
 from base64 import b64decode
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from hashlib import sha256
 import logging
 import re
+import struct
 from time import monotonic
 from typing import TYPE_CHECKING, Any, TypedDict, cast
 from urllib.parse import urlencode
@@ -58,6 +60,7 @@ from homeassistant.helpers.dispatcher import (
     async_dispatcher_send,
 )
 from homeassistant.helpers.http import HomeAssistantView
+from homeassistant.helpers.network import get_url
 from homeassistant.helpers.storage import Store
 from homeassistant.helpers.translation import async_get_translations
 from homeassistant.util import dt as dt_util
@@ -167,6 +170,8 @@ def async_setup_xplora_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_send_media)
     websocket_api.async_register_command(hass, ws_action)
     websocket_api.async_register_command(hass, ws_delete_message)
+    websocket_api.async_register_command(hass, ws_arrivals)
+    hass.http.register_view(_ArrivalAudioView(hass))
     hass.http.register_view(_XploraPushImageView(hass))
 
 
@@ -341,6 +346,9 @@ def async_track_xplora_messages(hass: HomeAssistant, entry: ConfigEntry) -> None
         else None
     )
     scheduled = entry.runtime_data.session_manager.scheduled_announcements
+    arrivals = _Arrivals(hass, entry, options, scheduled)
+    hass.data[_ARRIVALS] = arrivals
+    entry.async_on_unload(arrivals.stop)
     echos = list(options.get(CONF_ANNOUNCE_ECHOS) or [])
     if not options.get(CONF_XPLORA_ANNOUNCE):
         echos.clear()
@@ -392,7 +400,7 @@ def async_track_xplora_messages(hass: HomeAssistant, entry: ConfigEntry) -> None
                         "timestamp_ms": timestamp_ms,
                     },
                 )
-        if (push is None and not echos) or in_quiet_time(
+        if in_quiet_time(
             options.get(CONF_ANNOUNCE_QUIET_FROM), options.get(CONF_ANNOUNCE_QUIET_TO)
         ):
             return
@@ -403,6 +411,12 @@ def async_track_xplora_messages(hass: HomeAssistant, entry: ConfigEntry) -> None
                 continue
             if push is not None:
                 await push.async_notify(sensor, kind, message)
+            if (
+                kind == "text"
+                and re.fullmatch(r"bin\s+da[.!]?", message["text"].strip(), re.IGNORECASE)
+                and await arrivals.trigger(sensor)
+            ):
+                continue
             if echos and kind == "text":
                 await _async_announce_xplora(
                     hass,
@@ -435,6 +449,12 @@ def async_track_xplora_messages(hass: HomeAssistant, entry: ConfigEntry) -> None
         new_state = data["new_state"]
         if new_state is None or new_state.state == STATE_UNAVAILABLE:
             return False
+        if new_state.domain == "device_tracker":
+            old = data["old_state"]
+            return (
+                new_state.state == "home" and old is not None
+                and old.state not in ("home", "unknown", STATE_UNAVAILABLE)
+            )
         rows = new_state.attributes.get("list")
         if not isinstance(rows, (list, tuple)) or not new_state.attributes.get("wuid"):
             return False
@@ -448,6 +468,14 @@ def async_track_xplora_messages(hass: HomeAssistant, entry: ConfigEntry) -> None
     @callback
     def state_changed(event: Event[EventStateChangedData]) -> None:
         sensor = registry.async_get(event.data["entity_id"])
+        if sensor and sensor.domain == "device_tracker":
+            if sensor.platform == _XPLORA:
+                for watch in async_xplora_message_entries(hass):
+                    tracker = _watch_peer(registry, watch, "device_tracker", "tracker")
+                    if tracker == sensor:
+                        entry.async_create_task(hass, arrivals.trigger(watch))
+                        break
+            return
         state = event.data["new_state"]
         if sensor is not None and _message_sensor(hass, sensor, state=state):
             async_dispatcher_send(hass, _SIGNAL_HISTORY, sensor)
@@ -1705,3 +1733,348 @@ async def ws_delete_message(
         connection.send_error(msg["id"], "xplora_delete_failed", "xplora_delete_failed")
         return
     connection.send_result(msg["id"], {"deleted": True})
+
+
+_ARRIVALS = f"{DOMAIN}.xplora_arrivals"
+_AUDIO_PATH = "/api/chatassistant/xplora/arrival"
+_CLOCK = vol.Any("", vol.Match(r"^(?:[01]\d|2[0-3]):[0-5]\d$"))
+_ITEM = {
+    vol.Required("player"): vol.All(cv.entity_id, vol.Match(r"^media_player\.")),
+    vol.Optional("text", default=""): vol.All(str, vol.Length(max=280)),
+    vol.Optional("audio", default=""): vol.All(str, vol.Length(max=640000)),
+    vol.Optional("presence", default=""): vol.Any(
+        "", "empty", vol.All(cv.entity_id, vol.Match(r"^person\."))
+    ),
+    vol.Optional("start", default=""): _CLOCK,
+    vol.Optional("end", default=""): _CLOCK,
+    vol.Optional("days", default=list): vol.All(
+        [vol.All(int, vol.Range(min=0, max=6))], vol.Length(max=7)
+    ),
+    vol.Optional("expires", default=""): vol.Any("", vol.All(str, vol.Length(max=10))),
+    vol.Optional("repeat", default=False): bool,
+}
+
+
+def _matches(hass: HomeAssistant, item: dict[str, Any], now: datetime) -> bool:
+    """Evaluate local calendar days, including overnight windows."""
+    if item["expires"] and now.date().isoformat() > item["expires"]:
+        return False
+    if item["days"] and now.weekday() not in item["days"]:
+        return False
+    start, end = item["start"], item["end"]
+    clock = now.strftime("%H:%M")
+    if start and end and start > end:
+        if end <= clock < start:
+            return False
+    elif (start and clock < start) or (end and clock >= end):
+        return False
+    presence = item["presence"]
+    if presence == "empty":
+        people = hass.states.async_all("person")
+        return bool(people) and all(
+            person.state not in ("home", "unknown", STATE_UNAVAILABLE)
+            for person in people
+        )
+    return not presence or hass.states.is_state(presence, "home")
+
+
+class _ArrivalAudioView(HomeAssistantView):
+    """Expose only the active clip using a random, short-lived playback URL."""
+
+    url = f"{_AUDIO_PATH}/{{key}}.wav"
+    name = "api:chatassistant:xplora_arrival"
+    requires_auth = False
+
+    def __init__(self, hass: HomeAssistant) -> None:
+        self.hass = hass
+
+    async def get(self, request: web.Request, key: str) -> web.Response:
+        manager: _Arrivals | None = self.hass.data.get(_ARRIVALS)
+        if not manager or key not in manager.clips:
+            raise web.HTTPNotFound
+        data, fetched = manager.clips[key]
+        if request.method == "GET":
+            fetched.set()
+        return web.Response(
+            body=data, content_type="audio/wav", headers={"Cache-Control": "no-store"}
+        )
+
+
+class _Arrivals:
+    """Private per-watch rules. Serialize playback and persist each success."""
+
+    def __init__(
+        self,
+        hass: HomeAssistant,
+        entry: ConfigEntry,
+        options: dict[str, Any],
+        scheduled: ScheduledAnnouncements | None,
+    ) -> None:
+        self.hass = hass
+        self.entry = entry
+        self.options = options
+        self.scheduled = scheduled
+        self.store = Store[dict[str, Any]](
+            hass, 1, _ARRIVALS, private=True, atomic_writes=True
+        )
+        self.rules: dict[str, Any] | None = None
+        self.lock = Lock()
+        self.playing = Lock()
+        self.last: dict[str, float] = {}
+        self.clips: dict[str, tuple[bytes, asyncio.Event]] = {}
+        self.stopped = asyncio.Event()
+
+    @callback
+    def stop(self) -> None:
+        self.stopped.set()
+        for _, fetched in self.clips.values():
+            fetched.set()
+        self.clips.clear()
+        self.hass.data.pop(_ARRIVALS, None)
+
+    async def load(self, sensor: er.RegistryEntry) -> dict[str, Any]:
+        if self.rules is None:
+            self.rules = await self.store.async_load() or {}
+        rule: dict[str, Any] = self.rules.setdefault(
+            sensor.id, {"enabled": False, "items": []}
+        )
+        return rule
+
+    def quiet(self) -> bool:
+        return self.stopped.is_set() or in_quiet_time(
+            self.options.get(CONF_ANNOUNCE_QUIET_FROM),
+            self.options.get(CONF_ANNOUNCE_QUIET_TO),
+        )
+
+    async def trigger(self, sensor: er.RegistryEntry) -> bool:
+        async with self.lock:
+            rule = await self.load(sensor)
+            if not rule["enabled"] or self.quiet():
+                return False
+            if monotonic() - self.last.get(sensor.id, -300) < 120:
+                return True
+            self.last[sensor.id] = monotonic()
+            self.entry.async_create_task(
+                self.hass, self.deliver(sensor, rule), "xplora_arrival"
+            )
+            return True
+
+    async def deliver(self, sensor: er.RegistryEntry, rule: dict[str, Any]) -> None:
+        async with self.playing:
+            if self.quiet() or not rule["enabled"]:
+                return
+            strings = await async_get_translations(
+                self.hass, self.hass.config.language, "common", [DOMAIN]
+            )
+            prefix = f"component.{DOMAIN}.common.xplora_arrival_"
+            watch = async_xplora_thread_name(self.hass, sensor)
+            hello = strings[prefix + "hello"].format(watch=watch)
+            greeted = False
+            success = True
+            attempted = False
+            for item in list(rule["items"]):
+                if self.quiet() or not rule["enabled"]:
+                    return
+                if item not in rule["items"] or not _matches(
+                    self.hass, item, dt_util.now()
+                ):
+                    continue
+                attempted = True
+                if not greeted:
+                    echo = item["player"]
+                    if not item["text"] and (
+                        echos := self.options.get(CONF_ANNOUNCE_ECHOS)
+                    ):
+                        echo = echo if echo in echos else echos[0]
+                    greeted = await self.play({"player": echo, "text": hello})
+                if self.quiet() or not rule["enabled"]:
+                    return
+                if item not in rule["items"] or not _matches(
+                    self.hass, item, dt_util.now()
+                ):
+                    success = False
+                    continue
+                if not await self.play(item):
+                    success = False
+                elif not item["repeat"]:
+                    async with self.lock:
+                        if item in rule["items"]:
+                            rule["items"].remove(item)
+                            assert self.rules is not None
+                            await self.store.async_save(self.rules)
+            if attempted and not self.quiet() and self.options.get(CONF_XPLORA_NOTIFY):
+                status = "played" if success and greeted else "failed"
+                message = strings[prefix + status].format(watch=watch)
+                if self.options.get(CONF_ANONYMIZE_NOTIFICATIONS):
+                    message = strings[
+                        f"component.{DOMAIN}.common.xplora_notify_generic"
+                    ]
+                targets = xplora_phone_registrations(
+                    self.hass, self.options.get(CONF_XPLORA_NOTIFY_TARGETS) or []
+                )
+                for webhook, phone in targets.items():
+                    uid = phone.data.get("user_id")
+                    user = await self.hass.auth.async_get_user(uid) if uid else None
+                    if (
+                        user
+                        and user.is_active
+                        and _can_access(self.hass, user, sensor, POLICY_READ)
+                    ):
+                        await async_send_xplora_push(
+                            self.hass, webhook, phone, message, {}
+                        )
+
+    async def play(self, item: dict[str, Any]) -> bool:
+        player = item["player"]
+        sent = False
+
+        async def playback() -> None:
+            nonlocal sent
+            state = self.hass.states.get(player)
+            if (
+                self.quiet()
+                or not state
+                or state.state in ("unknown", STATE_UNAVAILABLE)
+                or state.attributes.get("is_volume_muted")
+                or state.attributes.get("do_not_disturb")
+                or state.attributes.get("dnd_state")
+            ):
+                return
+            if item["text"]:
+                async with asyncio.timeout(8):
+                    sent = bool(
+                        await async_announce(
+                            self.hass, [player], item["text"], private_message=True
+                        )
+                    )
+                duration = 2 + len(item["text"]) / 12
+            else:
+                pcm = b64decode(item["audio"], validate=True)
+                header = struct.pack(
+                    "<4sI4s4sIHHIIHH4sI",
+                    b"RIFF",
+                    len(pcm) + 36,
+                    b"WAVE",
+                    b"fmt ",
+                    16,
+                    1,
+                    1,
+                    16000,
+                    32000,
+                    2,
+                    16,
+                    b"data",
+                    len(pcm),
+                )
+                key = uuid4().hex
+                url = f"{get_url(self.hass)}{_AUDIO_PATH}/{key}.wav"
+                fetched = asyncio.Event()
+                self.clips[key] = (header + pcm, fetched)
+                try:
+                    async with asyncio.timeout(15):
+                        await self.hass.services.async_call(
+                            "media_player",
+                            "play_media",
+                            {
+                                "entity_id": player,
+                                "media_content_type": "music",
+                                "media_content_id": url,
+                            },
+                            blocking=True,
+                        )
+                        await fetched.wait()
+                    sent = not self.stopped.is_set()
+                finally:
+                    self.clips.pop(key, None)
+                duration = 1 + len(pcm) / 32000
+            if sent:
+                try:
+                    async with asyncio.timeout(duration):
+                        await self.stopped.wait()
+                except TimeoutError:
+                    pass  # Allow the speaker to finish before the next item.
+
+        try:
+            if self.scheduled:
+                await self.scheduled.async_play_arrival(player, playback)
+            else:
+                await playback()
+        except Exception as err:  # noqa: BLE001 - never expose service data
+            _LOGGER.warning("Arrival playback failed (%s)", type(err).__name__)
+        return sent
+
+
+@ws_decorators.websocket_command(
+    {
+        vol.Required("type"): "chatassistant/xplora/arrivals",
+        vol.Required("entity_id"): cv.entity_id,
+        vol.Optional("action", default="list"): vol.In(
+            ["list", "enable", "disable", "add", "delete", "up", "down", "test"]
+        ),
+        vol.Optional("item"): _ITEM,
+        vol.Optional("key"): str,
+    }
+)
+@ws_decorators.require_admin
+@ws_decorators.async_response
+async def ws_arrivals(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Manage a watch by registry ID without returning stored audio."""
+    manager: _Arrivals | None = hass.data.get(_ARRIVALS)
+    sensor = er.async_get(hass).async_get(msg["entity_id"])
+    if (
+        not manager
+        or not sensor
+        or not _is_message_entry(sensor)
+        or not sensor.device_id
+    ):
+        connection.send_error(msg["id"], "not_found", "xplora_thread_unavailable")
+        return
+    action = msg["action"]
+    async with manager.lock:
+        rule = await manager.load(sensor)
+        items = rule["items"]
+        item = next((i for i in items if i["key"] == msg.get("key")), None)
+        try:
+            if action == "add":
+                item = msg["item"]
+                item["text"] = item["text"].strip()
+                if len(items) >= 20 or bool(item["text"]) == bool(item["audio"]):
+                    raise ValueError
+                if item["audio"]:
+                    pcm = b64decode(item["audio"], validate=True)
+                    if not pcm or len(pcm) % 2:
+                        raise ValueError
+                if item["expires"]:
+                    item["expires"] = date.fromisoformat(item["expires"]).isoformat()
+                items.append(dict(item, key=uuid4().hex))
+            elif action in ("enable", "disable"):
+                rule["enabled"] = action == "enable"
+            elif action != "list":
+                if not item:
+                    raise ValueError
+                index = items.index(item)
+                if action == "delete":
+                    items.pop(index)
+                elif action in ("up", "down"):
+                    target = max(0, index + (-1 if action == "up" else 1))
+                    items.insert(target, items.pop(index))
+        except (ValueError, KeyError):
+            connection.send_error(msg["id"], "invalid_format", "invalid_arrival")
+            return
+        if action not in ("list", "test"):
+            assert manager.rules is not None
+            await manager.store.async_save(manager.rules)
+    if action == "test":
+        async with manager.playing:
+            if item is None or item not in items or not await manager.play(item):
+                connection.send_error(msg["id"], "unavailable", "arrival_failed")
+                return
+    connection.send_result(
+        msg["id"],
+        {
+            "enabled": rule["enabled"],
+            "items": [{k: v for k, v in i.items() if k != "audio"} for i in items],
+        },
+    )

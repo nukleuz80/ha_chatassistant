@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
 from datetime import datetime, time as dt_time
 import logging
@@ -251,23 +251,16 @@ async def _speak_and_wait(
 async def _temporary_volume(
     hass: HomeAssistant,
     entity: str,
-    message: str,
+    play: Callable[[], Awaitable[None]],
     target: float,
     allowed: Callable[[], bool],
-    stopped: asyncio.Event,
 ) -> None:
     """Observe every transition, including a manual change back to our target."""
-    service = f"alexa_media_{entity.split('.', 1)[1]}"
-    if not any(
-        hass.services.has_service(ALEXA_NOTIFY_DOMAIN, name)
-        for name in (service, ALEXA_GENERIC_SERVICE)
-    ):
-        return
     original = _idle_volume(hass.states.get(entity))
     if original is None:
         return
     if original == target:
-        await _speak_and_wait(hass, entity, message, stopped)
+        await play()
         return
 
     changed = asyncio.Event()
@@ -302,7 +295,7 @@ async def _temporary_volume(
         try:
             await write(target)
             if not interrupted and allowed():
-                await _speak_and_wait(hass, entity, message, stopped)
+                await play()
         finally:
             if not interrupted and _idle_volume(hass.states.get(entity)) == target:
                 await write(original)
@@ -332,6 +325,7 @@ class ScheduledAnnouncements:
     def __init__(self, hass: HomeAssistant, plan: VolumePlan) -> None:
         self.hass = hass
         self.plan = plan
+        self._locks: dict[str, asyncio.Lock] = {}
         self._slots = asyncio.Semaphore(4)
         self._workers: dict[str, asyncio.Task[None]] = {}
         self._pending: dict[str, _Announcement] = {}
@@ -369,7 +363,10 @@ class ScheduledAnnouncements:
         try:
             while not self._stopped.is_set():
                 try:
-                    async with self._slots:
+                    async with (
+                        self._locks.setdefault(entity, asyncio.Lock()),
+                        self._slots,
+                    ):
                         await self._deliver(entity, job)
                 except Exception as err:  # noqa: BLE001 - isolate device failures
                     _LOGGER.warning(
@@ -383,23 +380,47 @@ class ScheduledAnnouncements:
             self._pending.pop(entity, None)
 
     async def _deliver(self, entity: str, job: _Announcement) -> None:
+        service = f"alexa_media_{entity.split('.', 1)[1]}"
+        if not any(
+            self.hass.services.has_service(ALEXA_NOTIFY_DOMAIN, name)
+            for name in (service, ALEXA_GENERIC_SERVICE)
+        ):
+            return
+        await self._play(
+            entity,
+            job.kind,
+            job.allowed,
+            lambda: _speak_and_wait(self.hass, entity, job.message, self._stopped),
+        )
+
+    async def async_play_arrival(
+        self, entity: str, play: Callable[[], Awaitable[None]]
+    ) -> None:
+        """Serialize arrival playback with automatic calls on the same player."""
+        async with self._locks.setdefault(entity, asyncio.Lock()), self._slots:
+            await self._play(entity, "xplora", lambda: True, play)
+
+    async def _play(
+        self,
+        entity: str,
+        kind: str,
+        allowed: Callable[[], bool],
+        play: Callable[[], Awaitable[None]],
+    ) -> None:
         def current_level() -> int | None:
-            return self.plan.level(dt_util.now(), entity=entity, kind=job.kind)
+            return self.plan.level(dt_util.now(), entity=entity, kind=kind)
 
         level = current_level()
-        if self._stopped.is_set() or level is None or not job.allowed():
+        if self._stopped.is_set() or level is None or not allowed():
             return
         await _temporary_volume(
             self.hass,
             entity,
-            job.message,
+            play,
             level / 10,
             lambda: (
-                not self._stopped.is_set()
-                and job.allowed()
-                and current_level() == level
+                not self._stopped.is_set() and allowed() and current_level() == level
             ),
-            self._stopped,
         )
 
     async def async_stop(self) -> None:
