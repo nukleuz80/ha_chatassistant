@@ -1874,13 +1874,57 @@ test('Bildschirmfreigabe ersetzt Video, erhält Kamera-Stumm und stoppt alle Tra
   await page.waitForFunction(() => window.screenShareMock.callTracks.every((track) => track.readyState === 'ended'));
 });
 
-for (const environment of ['ohne API', 'HTTP', 'Android', 'iPhone', 'iPad desktop', 'Audioanruf']) {
-  test(`Bildschirmfreigabe bleibt verborgen / ${environment}`, async (t) => {
-    const page = await openMockCall(t, { environment, mode: environment === 'Audioanruf' ? 'audio' : 'video' });
-    assert.equal(await page.$(`${shareButton}:not([hidden])`), null);
+for (const environment of ['ohne API', 'HTTP', 'Android', 'iPhone', 'iPad desktop']) {
+  test(`Bildschirmfreigabe erklärt die Einschränkung / ${environment}`, async (t) => {
+    const page = await openMockCall(t, { environment });
+    const button = await page.waitForSelector(`${shareButton}[aria-disabled="true"]`, { visible: true });
+    const title = await button.evaluate((el) => el.title);
+    assert.match(title, environment === 'HTTP' ? /sichere Verbindung/ : /Gerät/);
+    assert.ok(await button.evaluate((el) => !el.disabled && Number(getComputedStyle(el).opacity) < 1));
+    await button.click();
+    const dialog = await page.waitForSelector(inCard('.ca-dialog'), { visible: true });
+    assert.equal(await dialog.$eval('h3', (el) => el.textContent), title);
+    assert.match(await dialog.$eval('p', (el) => el.textContent),
+      environment === 'HTTP' ? /HTTPS.*Nabu Casa/ : /Chrome.*Safari.*Zuschauen/);
+    const link = await dialog.$('a');
+    assert.equal(await link.evaluate((el) => el.textContent), 'Mehr dazu');
+    assert.match(await link.evaluate((el) => el.href), /wiki\/Einstellungen#3-bildschirmfreigabe-screen_share$/);
     assert.deepEqual(await page.evaluate(() => window.screenShareMock.captures), []);
   });
 }
+
+test('Bildschirmfreigabe zeigt den Hinweis auch im Dock', async (t) => {
+  const page = await openMockCall(t, { environment: 'Android' });
+  await page.$eval(card, (el) => el.remove());
+  const button = await page.waitForSelector(inDock('#dockScreenShare[aria-disabled="true"]'), { visible: true });
+  await button.click();
+  const dialog = await page.waitForSelector(inDock('.ca-dialog'), { visible: true });
+  assert.match(await dialog.$eval('p', (el) => el.textContent), /Zuschauen/);
+  assert.deepEqual(await page.evaluate(() => window.screenShareMock.captures), []);
+});
+
+test('Bildschirmfreigabe bleibt im Audioanruf verborgen', async (t) => {
+  const page = await openMockCall(t, { mode: 'audio' });
+  assert.equal(await page.$(`${shareButton}:not([hidden])`), null);
+});
+
+test('Bildschirmfreigabe unterscheidet fehlende Rechte und abgeschaltete Freigabe', async (t) => {
+  const page = await openMockCall(t);
+  await startSharing(page);
+  const update = (enabled) => page.$eval(card, (el, enabled) => {
+    el._rt.engine._applyScreenSettings({ enabled, local: false, external: false, audio: false });
+  }, enabled);
+  await update(true);
+  const button = await page.waitForSelector(`${shareButton}[aria-disabled="true"]`, { visible: true });
+  await button.focus();
+  await page.keyboard.press('Enter');
+  const dialog = await page.waitForSelector(inCard('.ca-dialog'), { visible: true });
+  assert.match(await dialog.$eval('p', (el) => el.textContent), /Optionen → Bildschirmfreigabe/);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await page.evaluate(() => window.screenShareMock.captures), []);
+  await update(false);
+  await page.waitForSelector(shareButton, { hidden: true });
+});
 
 for (const variant of ['Hauskonferenz', 'Raum', 'Freunde-Gast']) {
   test(`Bildschirmfreigabe und Rückwechsel / ${variant}`, async (t) => {

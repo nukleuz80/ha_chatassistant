@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 from test_live_friends import _other_user_card
 from test_live_reconnect import _setup, _start_p2p_call
@@ -67,6 +68,7 @@ async def test_screen_permissions(
     assert not (await admin.cmd(command, station_id="st_b"))["success"]
     grant = await user.cmd(command, station_id="st_b")
     assert grant["result"] == {
+        "enabled": True,
         "local": True,
         "external": False,
         "audio": False,
@@ -94,11 +96,16 @@ async def test_screen_admins(
     assert not (await admin.cmd(command, station_id="st_a"))["success"]
 
 
-async def test_screen_registration(hass: HomeAssistant, hass_ws_client: Any) -> None:
-    """The card sees only its own grants, never the configured user list."""
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_screen_registration(
+    hass: HomeAssistant, hass_ws_client: Any, enabled: bool
+) -> None:
+    """Distinguish disabled sharing from denied access without exposing users."""
     await _setup(
         hass,
         screen_share={
+            "local": False,
+            "external": enabled,
             "access": "selected",
             "users": [],
             "quality": "smooth",
@@ -108,6 +115,7 @@ async def test_screen_registration(hass: HomeAssistant, hass_ws_client: Any) -> 
     card = await _card(hass_ws_client, "st_a", "A")
     reg = await card.cmd("chatassistant/register", station_id="st_a", name="A")
     assert reg["result"]["screen_share"] == {
+        "enabled": enabled,
         "local": False,
         "external": False,
         "quality": "smooth",
