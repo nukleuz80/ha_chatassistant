@@ -20,6 +20,10 @@ ChatAssistant is a video and voice intercom, doorbell console and messenger for 
 
 **Feature requests are welcome!** Is there something you’d like ChatAssistant to do? [Open a new issue](https://github.com/nukleuz80/ha_chatassistant/issues/new) and tell us what would help.
 
+**🧪 Experimental** · These features worked in tests but have yet to be tried on a wide range of real devices. This includes screen sharing with or without audio (also with friends), scheduled Echo volume and its exceptions, passive stations and reachability on all HA pages, and the Discord module.
+
+**How did it work for you?** [Open a new issue](https://github.com/nukleuz80/ha_chatassistant/issues/new) to tell us what worked and what went wrong. Include your device and browser or app. Reports on experimental features are especially helpful.
+
 ## Why does the Marketplace offer an older version?
 
 The default download is the latest stable release. You can try a pre-release by opening ChatAssistant in the Marketplace and choosing **⋮ → Redownload → Show beta versions**. Select the version and restart Home Assistant. For manual installation, choose the specific release and use its `chatassistant.zip`. [GitHub releases](https://github.com/nukleuz80/ha_chatassistant/releases)

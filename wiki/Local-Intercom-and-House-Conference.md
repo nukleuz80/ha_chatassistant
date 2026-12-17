@@ -4,12 +4,27 @@ Local 1:1 intercom calls, ring-all, WebRTC Full-Mesh house conferences, door rel
 
 ## 1:1 Calls & Mutual Consent
 
-1. Open the **Chat** tab to see stations. An [automatically registered station](Settings#2-reachability-on-all-ha-pages-reachability) can appear even when it cannot receive calls.
+1. Open the **Chat** tab to see stations. An [automatically registered station](Settings#2-reachability-on-all-ha-pages-reachability) can appear even when it cannot receive calls. **🧪 Experimental** · Passive stations and reachability on all HA pages.
 2. Tap **📹 Video** or **🎙️ Audio** on a station (or **📢 Ring All** for a simultaneous broadcast call — first-to-answer wins).
 3. The target rings for up to **45 seconds** (`CALL_RING_TIMEOUT`). Camera and microphone stay off until the callee taps *Accept with Video* or *Accept Audio Only* (mutual consent).
 
 > [!NOTE]
 > Over plain **HTTP** (without HTTPS), browsers block camera and microphone access. ChatAssistant automatically falls back to listen-only mode (`recvonly`) so you can still hear incoming audio. Always use **HTTPS** or `localhost` for full two-way intercom.
+
+## Screen sharing
+
+**🧪 Experimental** · In a video call or house conference, use the call bar to share if [screen sharing](Settings#3-screen-sharing-screen_share) is enabled for house calls.
+
+| Device or app | Share your screen | Share audio |
+| --- | --- | --- |
+| Chrome on a PC over HTTPS | Yes | Optional, off by default |
+| Desktop Edge, Firefox or Safari over HTTPS | Yes | No |
+| HA app on iOS or Android, mobile browsers | View only | No |
+| HA app on Mac | Untested | Untested |
+
+Once [#275](https://github.com/nukleuz80/ha_chatassistant/issues/275) is implemented, mobile devices will show a greyed-out button with a message explaining why you can only watch.
+
+**Remote control (G7)** is an experimental concept and has not been implemented. Viewers cannot control your mouse or keyboard.
 
 ## Multi-Party House Conference (WebRTC Full-Mesh)
 

@@ -4,12 +4,27 @@ Lokale 1:1-Gespräche, Rundrufe, WebRTC Full-Mesh-Hauskonferenzen, Türöffner u
 
 ## 1:1-Anruf & Beidseitige Zustimmung (*Mutual Consent*)
 
-1. Öffne den Reiter **Chat**. Dort siehst du die Stationen. Eine [automatisch angemeldete Station](Einstellungen#2-erreichbarkeit-auf-allen-ha-seiten-reachability) ist sichtbar, auch wenn sie keine Anrufe empfangen kann.
+1. Öffne den Reiter **Chat**. Dort siehst du die Stationen. Eine [automatisch angemeldete Station](Einstellungen#2-erreichbarkeit-auf-allen-ha-seiten-reachability) ist sichtbar, auch wenn sie keine Anrufe empfangen kann. **🧪 Experimentell** · Passive Stationen und Erreichbarkeit auf allen HA-Seiten.
 2. Tippe bei einer Station auf **📹 Video** oder **🎙️ Audio** (oder auf **📢 Alle anrufen** für einen Rundruf – *First-to-answer*-Prinzip).
 3. Auf der angerufenen Station klingelt es bis zu **45 Sekunden** (`CALL_RING_TIMEOUT`). Kamera und Mikrofon werden **erst nach Klick** auf *Mit Video annehmen* oder *Nur Audio annehmen* freigegeben.
 
 > [!NOTE]
 > Über **HTTP** (ohne HTTPS) ist ein Kamerazugriff im Browser blockiert. ChatAssistant fällt dann automatisch in den Zuhören-Modus (`recvonly`), damit du zumindest zuhören kannst. Für volle Gegensprechfunktion immer **HTTPS** oder `localhost` nutzen.
+
+## Bildschirmfreigabe
+
+**🧪 Experimentell** · Im Videoanruf oder in der Hauskonferenz kannst du über die Anrufleiste teilen, wenn die [Bildschirmfreigabe](Einstellungen#3-bildschirmfreigabe-screen_share) für Hausanrufe erlaubt ist.
+
+| Gerät oder App | Bildschirm teilen | Ton mitschicken |
+| --- | --- | --- |
+| Chrome am PC über HTTPS | Ja | Optional, ab Werk aus |
+| Edge, Firefox oder Safari am Desktop über HTTPS | Ja | Nein |
+| HA-App für iOS oder Android, Handy-Browser | Nur zuschauen | Nein |
+| HA-App am Mac | Ungetestet | Ungetestet |
+
+Nach Umsetzung von [#275](https://github.com/nukleuz80/ha_chatassistant/issues/275) bleibt der Knopf auf Mobilgeräten ausgegraut. Ein Hinweis erklärt, warum du nur zuschauen kannst.
+
+**Fernsteuerung (G7)** ist ein experimentelles Konzept und bisher nicht umgesetzt. Wer zuschaut, kann weder Maus noch Tastatur steuern.
 
 ## Mehrteilnehmer-Hauskonferenz (WebRTC Full-Mesh)
 
