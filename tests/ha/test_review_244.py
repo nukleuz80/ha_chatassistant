@@ -86,7 +86,7 @@ async def test_signal_refresh(
         assert request.await_count == 4
 
 
-@pytest.mark.parametrize("lookup", ["ids", "chats"])
+@pytest.mark.parametrize("lookup", ["ids", "chats", "poll"])
 async def test_archive_expiry(hass: HomeAssistant, lookup: str) -> None:
     """Respect expiry even before a normal history read triggers cleanup."""
     archive = MessageArchive(hass)
@@ -108,7 +108,9 @@ async def test_archive_expiry(hass: HomeAssistant, lookup: str) -> None:
     )
     with patch("custom_components.chatassistant.archive.time") as clock:
         clock.time.return_value = now + 61
-        if lookup == "ids":
+        if lookup == "poll":
+            assert await archive.async_get_poll("whatsapp", "test", "1") is None
+        elif lookup == "ids":
             assert not await archive.async_get_messages_by_ids(
                 "whatsapp", "test", ["1"]
             )
@@ -150,7 +152,6 @@ async def test_deleted_poll(hass: HomeAssistant) -> None:
     assert "poll" not in rows[0]
 
 
-@pytest.mark.xfail(strict=True, reason="#247")
 async def test_poll_lookup(hass: HomeAssistant) -> None:
     """Read an archived poll without a live gateway."""
     archive = MessageArchive(hass)
@@ -169,6 +170,8 @@ async def test_poll_lookup(hass: HomeAssistant) -> None:
         == 1
     )
     assert await archive.async_get_poll("whatsapp", "test", "1") == poll
+    archive.configure(False)
+    assert await archive.async_get_poll("whatsapp", "test", "1") is None
 
 
 async def test_poll_update_during_backup(hass: HomeAssistant) -> None:
