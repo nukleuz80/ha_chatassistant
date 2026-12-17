@@ -5,11 +5,11 @@
 ChatAssistant ist eine Video- und Sprach-Gegensprechanlage, Türklingelzentrale und Messenger für Home Assistant. Im Dashboard kannst du anrufen und chatten, sehen, wer vor der Tür steht, und Festnetz, Messenger-Konten oder eine Xplora-Uhr einbinden.
 
 - **[Gegensprechanlage & Direktchat](Lokale-Gegensprechanlage-und-Hauskonferenz)**. Sprach- und Videoanrufe, Rundruf, Hauskonferenzen mit Gästen und Tonsteuerung pro Teilnehmer. Verschlüsselter Direktchat mit Text, Medien, Sprachnachrichten, Reaktionen, Antworten, Anheften, Bearbeiten, Löschen, Weiterleiten und Merken in Brainstorm oder Aufgabenlisten.
-- **[Dashboard & Anrufsteuerung](Dashboard-Karten-und-Bedienung)**. Seitenleiste oder Dashboard-Karte als Kachel, Detailansicht oder Kiosk, schwebendes Anruffenster, Bildschirmfreigabe im Desktop-Browser, Ton- und Kamerasteuerung, Live-Gesichtseffekte und eigene Klingeltöne.
+- **[Dashboard & Anrufsteuerung](Dashboard-Karten-und-Bedienung)**. Seitenleiste oder Dashboard-Karte als Kachel, Detailansicht oder Kiosk, schwebendes Anruffenster, 🧪 Bildschirmfreigabe im Desktop-Browser, Ton- und Kamerasteuerung, Live-Gesichtseffekte und eigene Klingeltöne.
 - **[Türklingel & Kameras](Türklingel)**. Livebilder und Kamera-Reiter, Einblendung beim Klingeln, Besucherfotos, Türöffner, Schnellantworten und Handy-Benachrichtigungen.
 - **[Freunde & Raum-Codes](Freunde-und-Remote-Verbindungen)**. Anrufe und Chats zwischen Home-Assistant-Installationen, PIN-geschützte Freundeseinladungen, Raum-Codes mit QR-Einladung und optionaler TURN-Relay.
 - **[Festnetz & SIP](Festnetz-ueber-die-FRITZBox)**. Ein- und ausgehende Anrufe über FRITZ!Box oder einen SIP-Anbieter, Telefonbuchabgleich per FRITZ!Box oder CardDAV, Kontaktauswahl in unterstützten Handy-Browsern, Leitungswahl, Halten und Weitervermitteln.
-- **[Messenger-Konten](Messenger-Module)**. Telegram, WhatsApp (WAHA), Signal, Discord und Matrix. Anhänge, Sprachnachrichten, Suche, Mediengalerie, optionales lokales Archiv, WhatsApp-Verlaufsimport, geplante Nachrichten und Vorlesen.
+- **[Messenger-Konten](Messenger-Module)**. Telegram, WhatsApp (WAHA), Signal, 🧪 Discord und Matrix. Anhänge, Sprachnachrichten, Suche, Mediengalerie, optionales lokales Archiv, WhatsApp-Verlaufsimport, geplante Nachrichten und Vorlesen.
 - **[Messenger-Unterhaltungen](Messenger-Module)**. Antworten, Reaktionen, Bearbeiten, Löschen, Weiterleiten, Lesebestätigungen, Tipp- und Online-Status, @Erwähnungen, Standorte senden und anzeigen, Entwürfe pro Chat, Chatlisten-Filter, Emoji-Auswahl und Sternmarkierungen (v2.74.0). Die Verfügbarkeit hängt vom Dienst und Chat ab.
 - **[Xplora-Uhr](Xplora-Uhr)**. Chat mit Medien und Sprachnachrichten, geräteübergreifende Kurztexte im Home-Assistant-Profil (v2.74.1), Uhrenfreigaben, Anrufe, Messwerte, Standortverlauf, Uhrensteuerung, Schulzeiten und Erinnerungen.
 - **[Untertitel, Protokolle & KI](Transkription-Protokolle-und-KI)**. Live-Untertitel, Transkription von Sprachnachrichten und Festnetzgesprächen, durchsuchbare Gesprächsprotokolle mit Export, KI-Zusammenfassungen und -Auswertung, KI-Antwortvorschläge und Übersetzungen im Direktchat, Brainstorm-Vorschläge und Wochenrückblick.
@@ -23,6 +23,33 @@ ChatAssistant ist eine Video- und Sprach-Gegensprechanlage, Türklingelzentrale 
 **🧪 Experimentell** · Diese Funktionen liefen in Tests, sind aber auf echten Geräten noch nicht breit erprobt. Dazu gehören die Bildschirmfreigabe mit und ohne Ton (auch mit Freunden), die Echo-Lautstärke nach Uhrzeit samt Ausnahmen, passive Stationen und die Erreichbarkeit auf allen HA-Seiten sowie das Discord-Modul.
 
 **Wie läuft es bei dir?** [Berichte in einem neuen Issue](https://github.com/nukleuz80/ha_chatassistant/issues/new), was klappt und wo es hakt. Nenne bitte dein Gerät und den Browser oder die App. Besonders helfen uns Erfahrungen mit experimentellen Funktionen.
+
+## Unterstützte Geräte und bekannte Grenzen
+
+| Gerät oder Dienst | Voraussetzungen und Grenzen |
+| --- | --- |
+| Browser und HA-App | Für Hausanrufe brauchst du WebRTC, HTTPS und Mikrofonzugriff, für Video zusätzlich eine Kamera. Bei CGNAT oder strengen Firewalls kann ein TURN-Relay nötig sein. Die [Gerätetabelle zur 🧪 Bildschirmfreigabe](Lokale-Gegensprechanlage-und-Hauskonferenz#bildschirmfreigabe) zeigt, wer Bild und Ton teilen kann. |
+| [Türklingel](Türklingel) | Für die Einblendung brauchst du ein Klingelsignal als `event.*` oder `binary_sensor.*`, für das Livebild eine HA-Kamera. Eufy T8200 unterstützt den P2P-Start. Bei anderen Modellen wie Reolink prüfe zuerst, welche Entitäten die HA-Integration bereitstellt. |
+| [FRITZ!Box oder SIP-Anbieter](Festnetz-ueber-die-FRITZBox) | Für Festnetzgespräche benötigt die Karte die Telefon-App mit Asterisk und eine registrierte SIP-Leitung. |
+| [Xplora-Uhr](Xplora-Uhr) | Erfordert HA Xplora Watch. Akku- und Ladesensoren setzen ein Konto mit Erziehungsberechtigung voraus. |
+| [Echo](Anrufbuch-Statistik-und-Push) | Ansagen erfordern Alexa Media Player. Die 🧪 zeitgesteuerte Lautstärke samt Ausnahmen ist experimentell. |
+| [Messenger](Messenger-Module#die-fünf-messenger-module) | WhatsApp benötigt WAHA, Signal die signal-cli REST API. Matrix ist mit unverschlüsselten Räumen getestet. Für verschlüsselte Räume verwende deinen Matrix-Client. 🧪 Discord benötigt einen Bot. |
+
+## Meine Station ist sichtbar, klingelt aber nicht
+
+<details>
+<summary>Die Station erscheint in der Liste, nimmt aber keine Anrufe an</summary>
+
+Eine 🧪 passive Station kann sichtbar sein, ohne Anrufe zu empfangen. Öffne die ChatAssistant-Karte auf dem Zielgerät, schalte **Nicht stören** aus und rufe die Station über **Chat** erneut an.
+
+</details>
+
+<details>
+<summary>Der Anruf erscheint ohne Klingelton</summary>
+
+Prüfe den Lautlos-Schalter der Station und die Lautstärke des Geräts. Wenn der Schalter abends von selbst wieder angeht, prüfe die Automationen für `chatassistant.set_quiet`.
+
+</details>
 
 ## Warum bietet der Marketplace eine ältere Version an?
 

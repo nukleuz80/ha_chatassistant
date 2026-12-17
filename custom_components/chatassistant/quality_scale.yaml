@@ -204,35 +204,40 @@ rules:
     comment: >-
       Keine Netzwerk-Discovery implementiert.
   docs-data-update:
-    status: todo
+    status: done
     comment: >-
-      Dokumentation zum lokalen Push-Datenfluss und Speicherintervallen fehlt noch.
+      Wiki Entitäten und Speicher / Entities and Storage erklärt WebSocket-Push,
+      Freundesprüfung, Xplora-Abrufe und verzögerte Speicherung.
   docs-examples:
-    status: todo
+    status: done
     comment: >-
-      Mehr durchgängige Automationsbeispiele in README/Wiki ergänzen.
+      Wiki Automationen und Beispiele / Automations and Examples, Nr. 1, 4 und 6
+      mit Stations-ID, Voraussetzungen und YAML für Rundruf, Lautlos und Paketbox.
   docs-known-limitations:
-    status: todo
+    status: done
     comment: >-
-      Bekannte Einschränkungen (z. B. Browser-WebRTC/HTTPS, CGNAT, Add-on-Pflicht)
-      als eigenen Abschnitt bündeln.
+      FAQ (DE/EN), Abschnitt Unterstützte Geräte und bekannte Grenzen, nennt
+      WebRTC, CGNAT, erforderliche Apps und die Grenzen von Matrix.
   docs-supported-devices:
-    status: todo
+    status: done
     comment: >-
-      Unterstützte Geräte/Adapter (FRITZ!Box, Xplora, Eufy/Reolink, Echo)
-      strukturiert auflisten.
+      FAQ (DE/EN) ordnet Geräte den benötigten Anbindungen zu und verlinkt
+      die Browser- und App-Tabelle zur Bildschirmfreigabe bei Hausanrufen.
   docs-supported-functions:
-    status: todo
+    status: done
     comment: >-
-      Funktionsmatrix pro Modul in der Dokumentation vervollständigen.
+      README (DE/EN) verlinkt je Modul die Funktionen, das Wiki die Entitäten
+      mit Attributen und die Nachrichtenaktionen je Messenger.
   docs-troubleshooting:
-    status: todo
+    status: done
     comment: >-
-      Fehlerbehebungs-Abschnitt in README/Wiki erweitern.
+      FAQ (DE/EN) hilft bei fehlendem Klingeln, blockiertem Mikrofon,
+      Verbindungsproblemen und Fehlern der Telefon-App.
   docs-use-cases:
-    status: todo
+    status: done
     comment: >-
-      Konkrete Anwendungsfälle (Gegensprechanlage, Türklingel, Messenger) bündeln.
+      README (DE/EN) verknüpft Haustür, Kinderzimmer, Paketbox und Matrix
+      am Wandtablet mit den passenden Anleitungen.
   dynamic-devices:
     status: done
     comment: >-

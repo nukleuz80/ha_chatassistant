@@ -22,11 +22,11 @@ ChatAssistant ist eine Video- und Sprach-Gegensprechanlage, Türklingelzentrale 
 | Funktion | Was du damit machen kannst |
 | --- | --- |
 | [Gegensprechanlage & Direktchat](https://github.com/nukleuz80/ha_chatassistant/wiki/Lokale-Gegensprechanlage-und-Hauskonferenz) | Sprach- und Videoanrufe, Rundruf, Hauskonferenzen mit Gästen und Tonsteuerung pro Teilnehmer. Verschlüsselter Direktchat mit Text, Medien, Sprachnachrichten, Reaktionen, Antworten, Anheften, Bearbeiten, Löschen, Weiterleiten und Merken in Brainstorm oder Aufgabenlisten. |
-| [Dashboard & Anrufsteuerung](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Karten-und-Bedienung) | Seitenleiste oder Dashboard-Karte als Kachel, Detailansicht oder Kiosk, schwebendes Anruffenster, Bildschirm teilen im Video-Anruf (Desktop-Browser, Ansehen auch am Handy), Ton- und Kamerasteuerung, Live-Gesichtseffekte und eigene Klingeltöne. |
+| [Dashboard & Anrufsteuerung](https://github.com/nukleuz80/ha_chatassistant/wiki/Dashboard-Karten-und-Bedienung) | Seitenleiste oder Dashboard-Karte als Kachel, Detailansicht oder Kiosk, schwebendes Anruffenster, 🧪 Bildschirm teilen im Video-Anruf (Desktop-Browser, Ansehen auch am Handy), Ton- und Kamerasteuerung, Live-Gesichtseffekte und eigene Klingeltöne. |
 | [Türklingel & Kameras](https://github.com/nukleuz80/ha_chatassistant/wiki/Türklingel) | Livebilder und Kamera-Reiter, Einblendung beim Klingeln, Besucherfotos, Türöffner, Schnellantworten und Handy-Benachrichtigungen. |
 | [Freunde & Raum-Codes](https://github.com/nukleuz80/ha_chatassistant/wiki/Freunde-und-Remote-Verbindungen) | Anrufe und Chats zwischen Home-Assistant-Installationen, PIN-geschützte Freundeseinladungen, Raum-Codes mit QR-Einladung und optionaler TURN-Relay. |
 | [Festnetz & SIP](https://github.com/nukleuz80/ha_chatassistant/wiki/Festnetz-ueber-die-FRITZBox) | Ein- und ausgehende Anrufe über FRITZ!Box oder einen SIP-Anbieter, Telefonbuchabgleich per FRITZ!Box oder CardDAV, Kontaktauswahl in unterstützten Handy-Browsern, Leitungswahl, Halten und Weitervermitteln. |
-| [Messenger-Konten](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module) | Telegram, WhatsApp (WAHA), Signal, Discord und Matrix. Anhänge, Sprachnachrichten, Suche, Mediengalerie, optionales lokales Archiv, WhatsApp-Verlaufsimport, geplante Nachrichten und Vorlesen. |
+| [Messenger-Konten](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module) | Telegram, WhatsApp (WAHA), Signal, 🧪 Discord und Matrix. Anhänge, Sprachnachrichten, Suche, Mediengalerie, optionales lokales Archiv, WhatsApp-Verlaufsimport, geplante Nachrichten und Vorlesen. |
 | [Messenger-Unterhaltungen](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module) | Antworten, Reaktionen, Bearbeiten, Löschen, Weiterleiten, Lesebestätigungen, Tipp- und Online-Status, @Erwähnungen, Standorte senden und anzeigen, Entwürfe pro Chat, Chatlisten-Filter, Emoji-Auswahl und Sternmarkierungen (v2.74.0). Die Verfügbarkeit hängt vom Dienst und Chat ab. |
 | [Xplora-Uhr](https://github.com/nukleuz80/ha_chatassistant/wiki/Xplora-Uhr) | Chat mit Medien und Sprachnachrichten, geräteübergreifende Kurztexte im Home-Assistant-Profil (v2.74.1), Uhrenfreigaben, Anrufe, Messwerte, Standortverlauf, Uhrensteuerung, Schulzeiten und Erinnerungen. |
 | [Untertitel, Protokolle & KI](https://github.com/nukleuz80/ha_chatassistant/wiki/Transkription-Protokolle-und-KI) | Live-Untertitel, Transkription von Sprachnachrichten und Festnetzgesprächen, durchsuchbare Gesprächsprotokolle mit Export, KI-Zusammenfassungen und -Auswertung, KI-Antwortvorschläge und Übersetzungen im Direktchat, Brainstorm-Vorschläge und Wochenrückblick. |
@@ -70,6 +70,17 @@ Die [Installationsanleitung](https://github.com/nukleuz80/ha_chatassistant/wiki/
 Optionale Module findest du unter **Einstellungen → Geräte & Dienste → ChatAssistant → Konfigurieren**.
 
 Im [Schnellstart](https://github.com/nukleuz80/ha_chatassistant/wiki/Schnellstart) findest du Bilder und Hinweise zum Audiotest.
+
+## Beispiele für den Alltag
+
+- **An der Haustür** startet ein [Video-Rundruf](https://github.com/nukleuz80/ha_chatassistant/wiki/Automationen-und-Beispiele#1-türklingel-löst-rundruf-aus), sobald jemand klingelt. Wer gerade Zeit hat, nimmt ab.
+- **Im Kinderzimmer** zeigt das Tablet [ab 20 Uhr Anrufe lautlos an](https://github.com/nukleuz80/ha_chatassistant/wiki/Automationen-und-Beispiele#4-kinderzimmer-abends-automatisch-lautlos-schalten). Morgens klingelt es wieder.
+- **Bei einer Lieferung** meldet der [Kontakt der Paketbox](https://github.com/nukleuz80/ha_chatassistant/wiki/Automationen-und-Beispiele#6-paketbox-meldet-sich-an-allen-lokalen-stationen) das Öffnen an alle lokalen Stationen.
+- **Am Wandtablet** kannst du Nachrichten aus einem unverschlüsselten [Matrix-Raum](https://github.com/nukleuz80/ha_chatassistant/wiki/Messenger-Module#matrix-einrichten) lesen und beantworten.
+
+## Geräte und Fehlerbehebung
+
+Prüfe vor der Einrichtung die [unterstützten Geräte und bekannten Grenzen](https://github.com/nukleuz80/ha_chatassistant/wiki/Fehlerbehebung-und-FAQ#unterstützte-geräte-und-bekannte-grenzen). Die [Entitätenübersicht](https://github.com/nukleuz80/ha_chatassistant/wiki/Entitäten-und-Speicher#datenaktualisierung) erklärt, wann sich die Werte ändern. [Die Station ist sichtbar, klingelt aber nicht?](https://github.com/nukleuz80/ha_chatassistant/wiki/Fehlerbehebung-und-FAQ#meine-station-ist-sichtbar-klingelt-aber-nicht)
 
 ## Was verlässt das Haus?
 

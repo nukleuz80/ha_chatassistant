@@ -5,6 +5,17 @@ All entities of the **ChatAssistant Hub** device, their attributes, storage path
 > [!NOTE]
 > Entity IDs follow Home Assistant's configured language at the time the integration was first added. Both **English** and **German** default entity IDs are listed below.
 
+## Data updates
+
+The card sends changes over its local WebSocket connection to Home Assistant.
+When a station joins, rings or hangs up, ChatAssistant updates the station and
+call sensors directly. You can leave the page open without refreshing it.
+
+- **Friends.** ChatAssistant checks reachability every five minutes. Online status can lag by a few minutes.
+- **Messengers.** Telegram delivers new messages as events. WhatsApp (WAHA), Signal and 🧪 Discord use WebSockets. During ongoing Matrix sync, the server waits up to 30 seconds for changes and responds as soon as new messages arrive.
+- **Xplora.** The watch integration sets the notification polling interval. [Chat history and notifications](Automations-and-Examples#xplora-triggers) are fetched separately.
+- **Local storage.** ChatAssistant batches writes after changes. The delay is one second for quiet mode, two for the call log and five for message statistics. These delays do not affect when the card shows new data.
+
 ## Sensors
 
 | Entity (EN / DE) | State | Attributes & Notes |

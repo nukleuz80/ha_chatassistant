@@ -5,6 +5,17 @@ Alle Entitäten des Geräts **ChatAssistant Hub**, Attribute, Speicherpfade und 
 > [!NOTE]
 > Die Entitäts-IDs richten sich nach der Sprache, die Home Assistant bei der ersten Einrichtung der Integration aktiv hatte. Unten stehen jeweils die **deutschen** und **englischen** Standard-IDs.
 
+## Datenaktualisierung
+
+Die Karte meldet Änderungen über die lokale WebSocket-Verbindung zu Home Assistant.
+Wenn eine Station beitritt, klingelt oder auflegt, aktualisiert ChatAssistant die
+Stations- und Anrufsensoren direkt. Du musst die Seite dafür nicht neu laden.
+
+- **Freunde.** ChatAssistant prüft die Erreichbarkeit alle fünf Minuten. Der Online-Status kann daher einige Minuten hinterherhinken.
+- **Messenger.** Telegram meldet neue Nachrichten über Ereignisse. WhatsApp (WAHA), Signal und 🧪 Discord nutzen WebSockets. Bei Matrix wartet der Server bei laufender Synchronisierung bis zu 30 Sekunden auf Änderungen und antwortet bei neuen Nachrichten sofort.
+- **Xplora.** Für Benachrichtigungen gilt das Intervall der Uhrenintegration. [Chat und Benachrichtigungen](Automationen-und-Beispiele#xplora-auslöser) werden getrennt abgerufen.
+- **Lokale Speicherung.** ChatAssistant bündelt Schreibvorgänge nach Änderungen. Die Verzögerung beträgt eine Sekunde für den Lautlos-Modus, zwei für das Anrufbuch und fünf für die Nachrichtenstatistik. Diese Zeiten bestimmen nicht, wann die Karte neue Daten zeigt.
+
 ## Sensoren
 
 | Entität (DE / EN) | Zustand | Attribute & Hinweise |
