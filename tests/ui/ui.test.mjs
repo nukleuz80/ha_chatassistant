@@ -1911,9 +1911,9 @@ test('Bildschirmfreigabe bleibt im Audioanruf verborgen', async (t) => {
 test('Bildschirmfreigabe unterscheidet fehlende Rechte und abgeschaltete Freigabe', async (t) => {
   const page = await openMockCall(t);
   await startSharing(page);
-  const update = (external) => page.$eval(card, (el, external) => {
-    el._rt.engine._applyScreenSettings({ local: false, external, audio: false });
-  }, external);
+  const update = (enabled) => page.$eval(card, (el, enabled) => {
+    el._rt.engine._applyScreenSettings({ enabled, local: false, external: false, audio: false });
+  }, enabled);
   await update(true);
   const button = await page.waitForSelector(`${shareButton}[aria-disabled="true"]`, { visible: true });
   await button.focus();

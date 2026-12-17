@@ -49,9 +49,12 @@ def _screen_share_settings(
         or (access == "admins" and user.is_admin)
         or (access == "selected" and user.id in settings.get("users", []))
     )
+    local = settings.get("local", True)
+    external = settings.get("external", True)
     return {
-        "local": allowed and settings.get("local", True),
-        "external": allowed and settings.get("external", True),
+        "enabled": local or external,
+        "local": allowed and local,
+        "external": allowed and external,
         "quality": settings.get("quality", "sharp"),
         "audio": allowed and settings.get("audio", False),
     }

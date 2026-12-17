@@ -62,5 +62,11 @@ async def test_open_card_receives_external_revocation(
     await hass.async_block_till_done()
     await card.drain()
     assert [event["screen_share"] for event in card.of("screen_share_updated")] == [
-        {"local": True, "external": False, "quality": "sharp", "audio": False}
+        {
+            "enabled": True,
+            "local": True,
+            "external": False,
+            "quality": "sharp",
+            "audio": False,
+        }
     ]
