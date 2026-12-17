@@ -607,7 +607,18 @@ async def _appointment(hass: HomeAssistant, calendar: str, words: list[str]) -> 
                 blocking=True,
                 return_response=True,
             )
-        for event in (result or {}).get(calendar, {}).get("events", []):
+        response = (result or {}).get(calendar)
+        if not isinstance(response, dict):
+            return False
+        events = response.get("events")
+        if not isinstance(events, list):
+            return False
+        for event in events:
+            if not isinstance(event, dict):
+                continue
+            summary = event.get("summary")
+            if not isinstance(summary, str):
+                continue
             value = str(event.get("start", ""))
             if len(value) <= 10:
                 continue
@@ -615,7 +626,7 @@ async def _appointment(hass: HomeAssistant, calendar: str, words: list[str]) -> 
             if (
                 start
                 and abs(dt_util.as_utc(start) - now) <= margin
-                and any(_mentions(event.get("summary", ""), word) for word in words)
+                and any(_mentions(summary, word) for word in words)
             ):
                 return True
     except (HomeAssistantError, TimeoutError, ValueError):

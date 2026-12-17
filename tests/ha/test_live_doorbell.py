@@ -985,6 +985,10 @@ async def test_visit_signals(hass: HomeAssistant, monkeypatch: Any) -> None:
         assert await match("Massage") == ("unknown", "")
         assert await match("DHL Physio") == ("parcel", "")
     assert service.await_count == 10
+    for response in (None, {"events": 1}, {"events": [None, {"summary": 42}]}):
+        service.return_value = {"calendar.visits": response}
+        assert await match("Physio") == ("unknown", "")
+    service.return_value = {"calendar.visits": {"events": [event]}}
     event["start"] = "2026-01-01"
     assert await match("Physio") == ("unknown", "")
     hass.states.async_set("sensor.face", "Testgast")

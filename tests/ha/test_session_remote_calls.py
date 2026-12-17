@@ -29,6 +29,7 @@ from custom_components.chatassistant.const import (
     STATUS_IDLE,
     STATUS_RINGING,
 )
+from custom_components.chatassistant.friends import Friend
 from custom_components.chatassistant.session import calls, remote_link
 from custom_components.chatassistant.session_manager import (
     REMOTE_PARTNER_ID,
@@ -578,6 +579,18 @@ async def test_partner_keys_follow_station_subscription_and_presence(
         "status": "ok",
         "keys": {card.station_id: public_key},
     }
+    owner = federation._stations[card.station_id].user_id
+    assert owner is not None
+    friend = Friend("friend", "Friend", PARTNER_URL, SECRET, owner=owner)
+    for account, expected in (
+        (owner, {card.station_id: public_key}),
+        ("other-user", {}),
+        (None, {card.station_id: public_key}),
+    ):
+        friend.owner = account
+        assert await federation.async_handle_remote_signal(
+            {"action": "chat_keys"}, friend
+        ) == {"status": "ok", "keys": expected}
     federation.set_hub_presence(PRESENCE_DND)
     assert (await federation.async_handle_remote_signal({"action": "ping"}))[
         "state"
