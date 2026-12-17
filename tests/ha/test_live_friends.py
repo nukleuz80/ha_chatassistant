@@ -44,6 +44,23 @@ def _station(card: Card, friend_station: str) -> dict[str, Any] | None:
     return next((s for s in stations if s["station_id"] == friend_station), None)
 
 
+@pytest.mark.parametrize("external", [None, "https://home-a.example/"])
+async def test_invite_qr(
+    hass: HomeAssistant,
+    hass_ws_client: Any,
+    monkeypatch: pytest.MonkeyPatch,
+    external: str | None,
+) -> None:
+    await _setup(hass)
+    hass.config.external_url = external
+    card = await _card(hass_ws_client, "st_a", "Tablet")
+    monkeypatch.setattr("custom_components.chatassistant.ws.friends.invite_qr", str)
+    response = await card.cmd("chatassistant/friends/invite", card_path="/dashboard/chat")
+    result = response["result"]
+    prefix = "https://home-a.example/dashboard/chat#ca_invite=" if external else ""
+    assert result["qr"] == prefix + result["code"]
+
+
 async def test_invite_personal_friend(
     hass: HomeAssistant,
     hass_ws_client: Any,

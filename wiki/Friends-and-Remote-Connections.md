@@ -35,7 +35,9 @@ Once [#275](https://github.com/nukleuz80/ha_chatassistant/issues/275) is impleme
    * **Just me:** Only visible to you on all your devices, and only your devices ring.
    * **Shared contacts:** Visible to everyone in the house.
 2. Send the generated code (`CAF2.…`) to your friend via messenger or show the **QR code** (since v2.16.0) and share the **6-digit one-time PIN** separately (legacy `CAF1.` codes remain supported). The code is valid for **24 hours and single use**.
-3. Your friend taps **Friends → Add → "Enter invite code"** (on Android Chrome, you can directly **Scan QR code** with the camera; on iOS, the Camera app copies the code text).
+3. In their own card, your friend selects **Friends → Add → Scan QR code**, then **Start camera** or **Choose image** for a photo or screenshot. The card reads the image locally. They can also paste the code or link under **Enter invite code**.
+
+With an external HA URL, the QR code links to the sender’s card and opens **Accept invitation** with the code filled in. To connect two households, scan the QR code in your own card, since the link points to the other household. Without an external HA URL, the QR code contains just the code.
 
 ### Management & Online Sensors
 
