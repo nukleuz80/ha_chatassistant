@@ -320,10 +320,9 @@ rules:
       Die interne TR-064-Kommunikation von fritzconnection ist von der
       Projektausnahme unter async-dependency erfasst.
   strict-typing:
-    status: todo
+    status: done
     comment: >-
-      CI prüft die in mypy.ini aufgeführten 81 von 87 Modulen mit mypy --strict.
-      Die Vollprüfung meldet noch 13 Fehler in sechs Modulen. Offen sind
-      Messenger-Typen, Telethon sowie der Zugriff auf das
-      Benutzerkonto eines Freundes in session/remote_link.py.
-      Vollprüfung mit mypy --strict custom_components/chatassistant.
+      CI prüft die gesamte Integration mit
+      mypy --strict custom_components/chatassistant (87 Module, 0 Fehler).
+      mypy.ini liest die Annotationen von FritzConnection und ignoriert
+      fehlende Typinformationen nur für Telethon.

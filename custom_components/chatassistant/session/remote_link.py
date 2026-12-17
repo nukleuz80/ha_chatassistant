@@ -718,7 +718,7 @@ class RemoteLink:
         if action == "chat_keys":
             if self._mgr._external_presence_for(friend) == PRESENCE_INVISIBLE:
                 return {"status": "offline", "keys": {}}
-            owner_id = friend.user_id if friend is not None else None
+            owner_id = friend.owner if friend is not None else None
             keys = {
                 station.station_id: station.public_key
                 for station in self._mgr._stations.values()

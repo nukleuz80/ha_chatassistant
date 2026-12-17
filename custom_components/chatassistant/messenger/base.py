@@ -10,7 +10,7 @@ import logging
 import math
 import re
 from time import time
-from typing import TYPE_CHECKING, Any, ClassVar, Literal, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
 from homeassistant.exceptions import HomeAssistantError
 
@@ -78,6 +78,7 @@ MessengerCapability = Literal[
     "disappearing",
     "view_once",
     "member_tags",
+    "group_create",
 ]
 REACTION_EMOJIS = ("👍", "❤️", "😂", "😮", "😢", "🙏")
 DISAPPEARING_TIMER_SECONDS: tuple[int, ...] = (0, 86400, 604800, 7776000)
@@ -759,7 +760,7 @@ class MessengerModule(ABC):
 
     key: str
     name: str
-    capabilities: ClassVar[frozenset[MessengerCapability]] = frozenset()
+    capabilities: frozenset[MessengerCapability] = frozenset()
 
     def __init__(self) -> None:
         """Initialize the module state."""
@@ -821,7 +822,11 @@ class MessengerModule(ABC):
 
     @abstractmethod
     async def async_send_text(
-        self, chat_id: str, text: str, reply_to: str | None = None
+        self,
+        chat_id: str,
+        text: str,
+        reply_to: str | None = None,
+        mentions: list[dict[str, Any]] | None = None,
     ) -> dict[str, Any]:
         """Send a text message (optionally as answer) and return it."""
 
