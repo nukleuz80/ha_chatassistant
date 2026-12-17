@@ -709,6 +709,8 @@ const CA_UI_CSS = `
     border: 1px solid var(--divider-color); border-radius: 12px; cursor: pointer;
     background: var(--card-background-color); color: var(--primary-text-color);
   }
+  .ca-dialog .ca-dialog-actions a.ca-btn-text { display: inline-flex; align-items: center; padding: 0 12px; }
+  .ca-dialog .ca-dialog-actions a.ca-btn-text, .ca-dialog .ca-dialog-actions a + button { min-height: 44px; }
   .ca-dialog .ca-btn-text { background: none; color: var(--ca-primary-text, var(--ca-primary)); }
   .ca-dialog .ca-btn-filled { background: var(--ca-primary-fill, var(--ca-primary)); color: var(--ca-on-accent); }
   .ca-dialog .ca-btn-filled.danger { background: var(--ca-red); }
@@ -1029,7 +1031,7 @@ function caToast(root, message, kind = 'info', timeout = 4500) {
  */
 function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelText = caT('Abbrechen'),
   danger = false, focusCancel = false, input = null, options = null, choices = null,
-  pre = null, image = null } = {}) {
+  pre = null, image = null, wikiPage = null } = {}) {
   return new Promise((resolve) => {
     if (root && root.host && typeof root.host._uiRoot === 'function') {
       root = root.host._uiRoot() || root;
@@ -1051,6 +1053,7 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
         ? `<textarea rows="4" aria-label="${caEscape(input.label)}" maxlength="${input.maxLength}"></textarea>`
         : (input ? `<input type="${caEscape(input.type || 'text')}" placeholder="${caEscape(input.placeholder || '')}" value="${caEscape(input.value || '')}"${input.label ? ` aria-label="${caEscape(input.label)}"` : ''}${input.maxLength ? ` maxlength="${input.maxLength}"` : ''} />` : '')}
       <div class="ca-dialog-actions">
+        ${wikiPage ? `<a class="ca-btn-text" href="https://github.com/nukleuz80/ha_chatassistant/wiki/${caEscape(wikiPage)}" target="_blank" rel="noopener noreferrer">${caT('Mehr dazu')}</a>` : ''}
         ${cancelText ? `<button type="button" class="ca-btn-text" data-act="cancel">${caEscape(cancelText)}</button>` : ''}
         <button type="button" class="ca-btn-filled ${danger ? 'danger' : ''}" data-act="ok">${caEscape(confirmText)}</button>
       </div></div>`;
@@ -1111,18 +1114,18 @@ function caDialog(root, { title = '', message = '', confirmText = 'OK', cancelTe
     });
     back.addEventListener('keydown', (ev) => {
       if (ev.key === 'Escape') {
-        if (input?.multiline || input?.label || focusCancel || choices) ev.stopPropagation();
+        if (input?.multiline || input?.label || focusCancel || choices || wikiPage) ev.stopPropagation();
         finish(false);
       }
-      if ((input?.multiline || input?.label || focusCancel || choices) && ev.key === 'Tab') {
-        const enabled = [...back.querySelectorAll('textarea, input, select, button:not(:disabled):not([hidden])')];
+      if ((input?.multiline || input?.label || focusCancel || choices || wikiPage) && ev.key === 'Tab') {
+        const enabled = [...back.querySelectorAll('a[href], textarea, input, select, button:not(:disabled):not([hidden])')];
         const boundary = ev.shiftKey ? enabled[0] : enabled.at(-1);
         if (ev.target === boundary) {
           ev.preventDefault();
           (ev.shiftKey ? enabled.at(-1) : enabled[0]).focus();
         }
       }
-      if (ev.key === 'Enter' && !focusCancel && !choices && !ev.isComposing && ev.target.tagName !== 'BUTTON'
+      if (ev.key === 'Enter' && !focusCancel && !choices && !wikiPage && !ev.isComposing && ev.target.tagName !== 'BUTTON'
         && !confirm.disabled && (!input?.multiline || ev.ctrlKey || ev.metaKey)) {
         if (input?.multiline) ev.preventDefault();
         finish(true);
@@ -2973,6 +2976,22 @@ function caExternalPeer(id) {
   return /^(remote_|friend_|guest_)/.test(id) || String(id).includes('~');
 }
 
+function caScreenShareHint(reason) {
+  switch (reason) {
+    case 'insecure':
+      return [caT('Bildschirm teilen erfordert eine sichere Verbindung.'),
+        caT('Öffne Home Assistant über HTTPS, zum Beispiel über Nabu Casa.')];
+    case 'device':
+      return [caT('Bildschirm teilen ist auf diesem Gerät oder in dieser App nicht möglich.'),
+        caT('Öffne Home Assistant am PC in Chrome, Edge, Firefox oder Safari. Zuschauen geht auch in der App.')];
+    case 'permission':
+      return [caT('Bildschirm teilen ist für dich in diesem Anruf nicht erlaubt.'),
+        caT('Ein Admin kann das unter Optionen → Bildschirmfreigabe erlauben.')];
+    default:
+      return null;
+  }
+}
+
 function caScreenShareButton(id, className) {
   return `<button type="button" class="${className}" id="${id}" hidden><ha-icon icon="mdi:monitor-share"></ha-icon></button>
     <button type="button" class="${className}" id="${id}Audio" hidden><ha-icon></ha-icon></button>`;
@@ -2982,12 +3001,15 @@ function caSyncScreenShareButton(button, rtc) {
   if (!button) return;
   const active = Boolean(rtc?.screenStream);
   const pending = Boolean(rtc?.screenSharePending);
-  button.hidden = !(active || pending || rtc?.canShareScreen());
+  const reason = active || pending ? null : rtc?.screenShareBlockReason();
+  const hint = caScreenShareHint(reason);
+  button.hidden = !rtc || reason === 'off' || reason === 'receiver';
+  button.setAttribute('aria-disabled', String(Boolean(hint) || pending));
   button.disabled = pending;
   button.classList.toggle('on', active);
   const audio = button.nextElementSibling;
   if (audio?.id === button.id + 'Audio') {
-    audio.hidden = button.hidden || !rtc?.screenSettings.audio || pending || active;
+    audio.hidden = button.hidden || Boolean(hint) || !rtc?.screenSettings.audio || pending || active;
     const supported = rtc?.canShareAudio();
     const enabled = supported && rtc?.screenAudio;
     audio.disabled = !supported;
@@ -3002,7 +3024,7 @@ function caSyncScreenShareButton(button, rtc) {
       caSyncScreenShareButton(button, rtc);
     };
   }
-  button.title = active ? caT('Bildschirmfreigabe beenden') : caT('Bildschirm teilen');
+  button.title = hint ? hint[0] : active ? caT('Bildschirmfreigabe beenden') : caT('Bildschirm teilen');
   button.setAttribute('aria-label', button.title);
   button.querySelector('ha-icon').setAttribute('icon', active ? 'mdi:monitor-off' : 'mdi:monitor-share');
 }
@@ -3042,6 +3064,10 @@ function caSyncRemoteScreen(video, rtc, name) {
 }
 
 const CA_SCREEN_SHARE_CSS = `
+  #btnScreenShare[aria-disabled="true"], #dockScreenShare[aria-disabled="true"] {
+    opacity: .5;
+    cursor: help;
+  }
   .ca-screen-share-status {
     position: absolute;
     z-index: 6;
@@ -3526,9 +3552,19 @@ class WebRTCManager {
     ));
   }
 
+  screenShareBlockReason() {
+    const { local, external, enabled } = this.screenSettings;
+    if (!(enabled ?? (local || external))) return 'off';
+    const peers = [...this._peers.values()];
+    if (!peers.length) return 'receiver';
+    if (!peers.some((peer) => peer.external ? external : local)) return 'permission';
+    if (!window.isSecureContext) return 'insecure';
+    if (caIsMobileDevice() || typeof navigator.mediaDevices?.getDisplayMedia !== 'function') return 'device';
+    return peers.some((peer) => this._canShareWith(peer)) ? null : 'receiver';
+  }
+
   canShareScreen() {
-    return window.isSecureContext && typeof navigator.mediaDevices?.getDisplayMedia === 'function'
-      && !caIsMobileDevice() && [...this._peers.values()].some((peer) => this._canShareWith(peer));
+    return this.screenShareBlockReason() === null;
   }
 
   canShareAudio() {
@@ -12070,7 +12106,18 @@ class ChatAssistantCard extends HTMLElement {
 
   _toggleScreenShare() {
     if (this._call?.state === 'connected' && this._webrtc) {
-      this._webrtc.toggleScreenShare().catch(this._webrtc.onScreenShareError);
+      const rtc = this._webrtc;
+      if (!rtc.screenStream && !rtc.screenSharePending) {
+        const hint = caScreenShareHint(rtc.screenShareBlockReason());
+        if (hint) {
+          caDialog(this._uiRoot(), {
+            title: hint[0], message: hint[1], cancelText: '', confirmText: caT('Schließen'),
+            wikiPage: caIsGerman() ? 'Einstellungen#3-bildschirmfreigabe-screen_share' : 'Settings#3-screen-sharing-screen_share',
+          });
+          return;
+        }
+      }
+      rtc.toggleScreenShare().catch(rtc.onScreenShareError);
     }
   }
 
@@ -27323,9 +27370,16 @@ function caEnTexts() {
     'Mikrofon stummschalten (M)': 'Mute microphone (M)',
     'Kamera ist aus – einschalten': 'Camera is off – turn on',
     'Kamera ausschalten': 'Turn camera off',
+    'Mehr dazu': 'Learn more',
     'Bildschirm teilen': 'Share screen',
     'Ton mitschicken – anderen Tab wählen, um Echo zu vermeiden': 'Share audio – choose another tab to avoid echo',
     'Ton erfordert Chromium am Desktop und eine kompatible Gegenstelle': 'Audio requires desktop Chromium and a compatible peer',
+    'Bildschirm teilen erfordert eine sichere Verbindung.': 'Screen sharing requires a secure connection.',
+    'Öffne Home Assistant über HTTPS, zum Beispiel über Nabu Casa.': 'Open Home Assistant over HTTPS, for example via Nabu Casa.',
+    'Bildschirm teilen ist auf diesem Gerät oder in dieser App nicht möglich.': 'Screen sharing is unavailable on this device or in this app.',
+    'Öffne Home Assistant am PC in Chrome, Edge, Firefox oder Safari. Zuschauen geht auch in der App.': 'Open Home Assistant on your computer in Chrome, Edge, Firefox or Safari. You can also watch in the app.',
+    'Bildschirm teilen ist für dich in diesem Anruf nicht erlaubt.': 'You do not have permission to share your screen in this call.',
+    'Ein Admin kann das unter Optionen → Bildschirmfreigabe erlauben.': 'An admin can allow this under Options → Screen sharing.',
     'Bildschirmfreigabe beenden': 'Stop sharing screen',
     'Bildschirmfreigabe fehlgeschlagen.': 'Screen sharing failed.',
     '{0} teilt den Bildschirm': '{0} is sharing their screen',

@@ -110,6 +110,29 @@ test("server grants restrict direct calls, rooms, friends and conference guests"
   assert.equal(mobile.rtc.canShareScreen(), false);
 });
 
+test("screen sharing distinguishes policy, device and receiver limitations", () => {
+  const { rtc, add, context } = setup();
+  assert.equal(rtc.screenShareBlockReason(), "receiver");
+  const peer = add("station", true);
+  assert.equal(rtc.screenShareBlockReason(), null);
+  peer.videoSender = null;
+  assert.equal(rtc.screenShareBlockReason(), "receiver");
+  add("guest_demo");
+  assert.equal(rtc.screenShareBlockReason(), null);
+  rtc.screenSettings.external = false;
+  assert.equal(rtc.screenShareBlockReason(), "receiver");
+  rtc.screenSettings = { local: false, external: false, enabled: false };
+  assert.equal(rtc.screenShareBlockReason(), "off");
+  rtc.screenSettings.enabled = true;
+  assert.equal(rtc.screenShareBlockReason(), "permission");
+  rtc.screenSettings.external = true;
+  context.window.isSecureContext = false;
+  assert.equal(rtc.screenShareBlockReason(), "insecure");
+  context.window.isSecureContext = true;
+  context.navigator.mediaDevices = undefined;
+  assert.equal(rtc.screenShareBlockReason(), "device");
+});
+
 test("sharp defaults, no audio, and per-peer grants in mixed conferences", async () => {
   const { rtc, add, video, camera, calls } = setup();
   const local = add("station"), guest = add("remote_f_demo~other");
