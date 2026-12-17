@@ -1,10 +1,27 @@
 """WebSocket API facade for ChatAssistant (delegates to custom_components.chatassistant.ws)."""
 from __future__ import annotations
 
+import asyncio
+import base64
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    import probatio as vol
+else:
+    import voluptuous as vol
+
 from homeassistant.components import websocket_api
+from homeassistant.components.websocket_api.connection import ActiveConnection
+from homeassistant.components.websocket_api.decorators import (
+    async_response,
+    require_admin,
+    websocket_command,
+)
+from homeassistant.components.websocket_api.messages import event_message
 from homeassistant.core import HomeAssistant
 
-from .transcripts import read_transcript
+from .doorbell import door_telegram
+from .transcripts import _private_analysis_logs, read_transcript
 from .ws.calls import (
     ws_call_answer,
     ws_call_end,
@@ -115,6 +132,8 @@ __all__ = [
 def async_setup_websocket(hass: HomeAssistant) -> None:
     """Register all ChatAssistant WebSocket commands."""
     commands = [
+        ws_door_settings,
+        ws_door_visit,
         ws_register_station,
         ws_automations_list,
         ws_automations_prepare,
@@ -202,3 +221,135 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     ]
     for cmd in commands:
         websocket_api.async_register_command(hass, cmd)
+
+
+@websocket_command(
+    {
+        vol.Required("type"): "chatassistant/door_settings",
+        vol.Optional("settings"): {
+            vol.Required("enabled"): bool,
+            vol.Optional("chat_id", default=""): vol.All(
+                str, vol.Match(r"^(?:[1-9][0-9]{0,18})?$")
+            ),
+            vol.Required("knowledge"): vol.All(str, vol.Length(max=2400)),
+            vol.Required("quick"): vol.All(str, vol.Length(max=2400)),
+        },
+    }
+)
+@require_admin
+@async_response
+async def ws_door_settings(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Keep publishable notes outside config-entry diagnostics."""
+    doors = _get_manager(hass).doorbells
+    if "settings" in msg:
+        settings = msg["settings"]
+        if chat_id := settings.get("chat_id"):
+            module = door_telegram(hass)
+            account = getattr(module, "_user_id", None)
+            try:
+                with _private_analysis_logs():
+                    async with asyncio.timeout(15):
+                        chats = await module.async_list_chats(100) if account else []
+            except Exception as err:  # noqa: BLE001 - no provider details
+                connection.send_error(msg["id"], "chat_unavailable", type(err).__name__)
+                return
+            if (
+                module is not door_telegram(hass)
+                or getattr(module, "_user_id", None) != account
+                or str(account) == chat_id
+                or not any(c["id"] == chat_id and c["kind"] == "user" for c in chats)
+            ):
+                connection.send_error(msg["id"], "invalid_chat", "Invalid chat")
+                return
+            settings = {**settings, "account": account}
+        await doors.settings.async_save(settings)
+        if doors.visit:
+            doors.visit.stop()
+    else:
+        settings = await doors.settings.async_load() or {}
+    public = {k: v for k, v in settings.items() if k != "account"}
+    connection.send_result(msg["id"], {**public, "available": bool(doors.pipeline)})
+
+
+@websocket_command(
+    {
+        vol.Required("type"): "chatassistant/door_visit",
+        vol.Required("station_id"): str,
+        vol.Required("event_id"): str,
+        vol.Required("action"): vol.In(
+            ("watch", "start", "played", "audio", "quick", "accept", "stop")
+        ),
+        vol.Optional("index"): vol.All(int, vol.Range(min=0, max=11)),
+        vol.Optional("pcm"): vol.All(str, vol.Length(max=320000)),
+    }
+)
+@require_admin
+@async_response
+@_require_station("station_id")
+async def ws_door_visit(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Only registered local admin stations targeted by this ring may participate."""
+    doors = _get_manager(hass).doorbells
+    visit = doors.visit
+    action = msg["action"]
+    key = (connection, msg["station_id"])
+    valid = False
+    if (
+        visit
+        and visit.event_id == msg["event_id"]
+        and (not visit.targets or msg["station_id"] in visit.targets)
+    ):
+        if action == "watch" and key not in visit.watchers:
+            settings = await doors.settings.async_load() or {}
+            if (
+                not settings.get("enabled")
+                or doors.visit is not visit
+                or key in visit.watchers
+            ):
+                connection.send_error(msg["id"], "invalid_visit", "Invalid visit")
+                return
+
+            def cancel() -> None:
+                visit.watchers.pop(key, None)
+                if visit.owner == key:
+                    visit.stop()
+
+            connection.subscriptions[msg["id"]] = cancel
+            visit.watchers[key] = lambda data: connection.send_message(
+                event_message(msg["id"], data)
+            )
+            connection.send_result(msg["id"])
+            visit.publish()
+            return
+        if key in visit.watchers:
+            if action in ("accept", "stop"):
+                visit.stop("accepted" if action == "accept" else "ended")
+                valid = True
+            elif action == "start":
+                settings = await doors.settings.async_load() or {}
+                if doors.visit is visit and key in visit.watchers:
+                    valid = visit.start(key, settings)
+            elif action == "quick" and visit.phase != "ready":
+                index = msg.get("index", -1)
+                if 0 <= index < len(visit.quick):
+                    visit.respond(visit.quick[index])
+                    valid = True
+            elif key == visit.owner:
+                if action == "played" and visit.phase == "play":
+                    visit.played()
+                    valid = True
+                elif action == "audio" and visit.phase == "listen":
+                    try:
+                        pcm = base64.b64decode(msg.get("pcm", ""), validate=True)
+                    except ValueError:
+                        pcm = b""
+                    if pcm and len(pcm) % 2 == 0:
+                        visit.run(pcm)
+                        valid = True
+    if valid:
+        connection.send_result(msg["id"])
+    else:
+        connection.send_error(msg["id"], "invalid_visit", "Invalid visit")

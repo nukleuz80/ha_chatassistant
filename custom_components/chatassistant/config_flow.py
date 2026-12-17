@@ -4,15 +4,19 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from urllib.parse import urlsplit
 
-import voluptuous as vol
+if TYPE_CHECKING:
+    import probatio as vol
+else:
+    import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult, section
 from homeassistant.helpers.selector import (
+    SelectOptionDict,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -650,6 +654,44 @@ class ChatAssistantOptionsFlow(
             title="", data={**self.config_entry.options, **changes}
         )
 
+    async def async_step_door_assistant(
+        self, user_input: dict[str, Any] | None = None
+    ) -> config_entries.ConfigFlowResult:
+        """Choose the dedicated local Assist pipeline for manual visits."""
+        options = self.config_entry.options
+        pipelines = []
+        if "assist_pipeline" in self.hass.config.components:
+            from homeassistant.components import assist_pipeline
+
+            pipelines = assist_pipeline.async_get_pipelines(self.hass)
+        choices: list[SelectOptionDict] = [
+            {"value": p.id, "label": p.name} for p in pipelines
+        ]
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            if not user_input["door_ai"] or any(
+                p.id == user_input.get("door_pipeline") for p in pipelines
+            ):
+                return self.async_create_entry(
+                    title="", data={**options, **user_input}
+                )
+            errors["base"] = "door_pipeline_missing"
+        schema: dict[Any, Any] = {
+            vol.Required("door_ai", default=options.get("door_ai", False)): bool,
+            vol.Required("door_keep", default=options.get("door_keep", False)): bool,
+        }
+        if choices:
+            selected = options.get("door_pipeline")
+            default = (
+                selected if any(p.id == selected for p in pipelines) else vol.UNDEFINED
+            )
+            schema[vol.Optional("door_pipeline", default=default)] = SelectSelector(
+                SelectSelectorConfig(options=choices)
+            )
+        return self.async_show_form(
+            step_id="door_assistant", data_schema=vol.Schema(schema), errors=errors
+        )
+
     async def async_step_screen_share(
         self, user_input: dict[str, Any] | None = None
     ) -> FlowResult:
@@ -711,6 +753,7 @@ class ChatAssistantOptionsFlow(
                 "announce",
                 "read_aloud",
                 "doorbell",
+                "door_assistant",
                 "cameras",
                 "transcription",
                 "ai",
