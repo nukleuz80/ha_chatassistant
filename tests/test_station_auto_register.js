@@ -124,7 +124,7 @@ test("blocked storage does not create transient duplicate stations", async () =>
   assert.deepEqual(registrations, []);
 });
 
-test.todo("#262 passive tab follows a manual rename in another tab", async () => {
+test("#262 passive tab follows a manual rename in another tab", async () => {
   const { storage, registrations, listeners } = await openTab({ auto_register: true });
   const original = registrations[0];
   for (const [key, newValue] of [
@@ -135,12 +135,23 @@ test.todo("#262 passive tab follows a manual rename in another tab", async () =>
     storage.set(key, newValue);
     listeners.storage({ key, newValue });
   }
+  await new Promise(setImmediate);
+  assert.deepEqual(registrations, [original, { ...original, name: "Tablet" }]);
   listeners.focus();
   await new Promise(setImmediate);
-  assert.deepEqual(registrations.at(-1), { ...original, name: "Tablet" });
+  assert.equal(registrations.length, 2);
 });
 
-test.todo("#263 two passive stations alone do not enable ring-all", () => {
+test("#262 focus catches a passive rename when the storage event was missed", async () => {
+  const { storage, registrations, listeners } = await openTab({ auto_register: true });
+  const original = registrations[0];
+  storage.set("chatassistant_station_name", "Tablet");
+  listeners.focus();
+  await new Promise(setImmediate);
+  assert.deepEqual(registrations, [original, { ...original, name: "Tablet" }]);
+});
+
+test("#263 two passive stations alone do not enable ring-all", () => {
   const method = section("  _startTabHtml(localStations) {", "  _rowMoreCls(key) {");
   const card = vm.runInNewContext(`({${method}})`, {
     window: {}, caT: (text) => text, caVersionChip: () => "",
@@ -161,4 +172,10 @@ test.todo("#263 two passive stations alone do not enable ring-all", () => {
   assert.match(html, /one/);
   assert.match(html, /two/);
   assert.equal(html.includes('id="btnBroadcastCall"'), false);
+
+  const active = (name) => ({ station_id: name, name, is_remote: false, status: "idle", online: true });
+  card._stations.push(active("three"));
+  assert.doesNotMatch(card._startTabHtml(card._stations), /id="btnBroadcastCall"/);
+  card._stations.push(active("four"));
+  assert.match(card._startTabHtml(card._stations), /id="btnBroadcastCall"/);
 });
