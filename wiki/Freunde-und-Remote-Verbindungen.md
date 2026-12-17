@@ -35,7 +35,9 @@ Nach Umsetzung von [#275](https://github.com/nukleuz80/ha_chatassistant/issues/2
    * **Nur für mich:** Nur du siehst diesen Freund auf allen deinen Geräten, und nur deine Geräte klingeln.
    * **Gemeinsame Kontakte:** Für alle Benutzer im Haus sichtbar.
 2. Sende den erzeugten Code (`CAF2.…`) an deinen Freund (z. B. über Messenger) oder zeige den **QR-Code** (seit v2.16.0) und teile den **6-stelligen Einmal-PIN** getrennt mit (ältere `CAF1.`-Codes bleiben weiter nutzbar). Der Code gilt **24 Stunden und genau einmal**.
-3. Dein Freund wählt bei sich **Freunde → Hinzufügen → „Einladungscode eingeben“** (auf Android mit Chrome direkt per **QR-Code scannen**, auf iOS über die Kamera-App als kopierbaren Text).
+3. Dein Freund wählt in seiner eigenen Karte **Freunde → Hinzufügen → QR-Code scannen** und dann **Kamera starten** oder **Bild auswählen** für ein Foto oder einen Screenshot. Die Karte liest das Bild lokal. Unter **Einladungscode eingeben** kann er auch den Code oder Link einfügen.
+
+Mit externer HA-URL enthält der QR-Code einen Link zur Karte des Einladenden. Dort öffnet sich **Einladung annehmen** mit vorausgefülltem Code. Für die Verbindung zwischen zwei Haushalten den QR-Code in der eigenen Karte scannen, da der Link zum anderen Haushalt führt. Ohne externe HA-URL enthält der QR-Code nur den Code.
 
 ### Verwaltung & Online-Sensoren
 

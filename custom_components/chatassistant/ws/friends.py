@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from typing import Any
+from urllib.parse import urlsplit
 
 import voluptuous as vol
 
@@ -66,6 +67,7 @@ def ws_friends_list(
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "chatassistant/friends/invite",
+        vol.Optional("card_path"): cv.string,
         vol.Optional("shared", default=False): cv.boolean,
     }
 )
@@ -82,8 +84,22 @@ async def ws_friends_invite(
     except HomeAssistantError as err:
         connection.send_error(msg["id"], str(err), _FRIEND_ERRORS.get(str(err), str(err)))
         return
-    # The QR picture is drawn in the executor; it takes a few milliseconds
-    result["qr"] = await hass.async_add_executor_job(invite_qr, result["code"])
+    payload = result["code"]
+    path = msg.get("card_path", "")
+    external = hass.config.external_url
+    if (
+        external
+        and path.startswith("/")
+        and not path.startswith("//")
+        and len(path) <= 512
+        and not any(char in path for char in "?#\\")
+    ):
+        # Keep the code out of HTTP requests and never include the separate PIN.
+        base = urlsplit(external)
+        if base.scheme in ("https", "http") and base.hostname and base.username is None:
+            origin = f"{base.scheme}://{base.netloc}"
+            payload = f"{origin}{path}#ca_invite={payload}"
+    result["qr"] = await hass.async_add_executor_job(invite_qr, payload)
     connection.send_result(msg["id"], result)
 
 

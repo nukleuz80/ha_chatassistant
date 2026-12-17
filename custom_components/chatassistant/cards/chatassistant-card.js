@@ -384,9 +384,15 @@ function caRoomCode() {
   return `ca-${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8)}`;
 }
 
-// QR scanning with the camera where the browser has BarcodeDetector (v2.16.0)
-function caCanScanQr() {
-  return typeof window.BarcodeDetector === 'function' && !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia) && window.isSecureContext;
+function caInviteCode(value) {
+  let code = String(value || '').trim();
+  if (/^https?:\/\//i.test(code)) {
+    try {
+      const url = new URL(code);
+      code = new URLSearchParams(url.hash.slice(1)).get('ca_invite') || url.searchParams.get('ca_invite') || '';
+    } catch { return null; }
+  }
+  return /^CAF[12]\.[A-Za-z0-9_-]+$/.test(code) ? code : null;
 }
 
 function caScanQr(root) {
@@ -394,47 +400,132 @@ function caScanQr(root) {
     caUiStyle(root);
     const back = document.createElement('div');
     back.className = 'ca-dialog-backdrop';
-    back.innerHTML = `<div class="ca-dialog" role="dialog" aria-modal="true">
+    back.innerHTML = `<div class="ca-dialog" role="dialog" aria-modal="true" aria-label="${caT('QR-Code scannen')}">
       <h3>${caT('QR-Code scannen')}</h3>
-      <p>${caT('Halte die Kamera auf den Einladungs-QR-Code deines Freundes.')}</p>
-      <video class="ca-dialog-img" autoplay playsinline muted style="background:#000;aspect-ratio:1;object-fit:cover"></video>
-      <div class="ca-dialog-actions"><button type="button" class="ca-btn-text" data-act="cancel">${caT('Abbrechen')}</button></div></div>`;
+      <video autoplay playsinline muted hidden style="width:100%;max-height:45vh"></video>
+      <p role="status"></p>
+      <input type="file" accept="image/*" hidden aria-label="${caT('Bild auswählen')}">
+      <div class="ca-dialog-actions">
+        <button type="button" class="ca-btn-text" data-act="cancel">${caT('Abbrechen')}</button>
+        <button type="button" class="ca-btn-text" data-act="file">${caT('Bild auswählen')}</button>
+        <button type="button" class="ca-btn-filled" data-act="camera">${caT('Kamera starten')}</button>
+      </div></div>`;
     root.appendChild(back);
+    const [cancel, choose, camera] = back.querySelectorAll('button');
     const video = back.querySelector('video');
-    let stream = null;
-    let timer = null;
+    const file = back.querySelector('input');
+    const status = back.querySelector('[role="status"]');
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    let detector;
+    let decoder;
+    let timer;
     let done = false;
+    let generation = 0;
+    const stop = () => {
+      generation++;
+      clearTimeout(timer);
+      video.srcObject?.getTracks().forEach((track) => track.stop());
+      video.srcObject = null;
+      video.hidden = true;
+      camera.disabled = false;
+    };
     const finish = (value) => {
       if (done) return;
       done = true;
-      clearInterval(timer);
-      if (stream) stream.getTracks().forEach((t) => t.stop());
+      stop();
+      window.removeEventListener('pagehide', close);
       back.remove();
       resolve(value);
     };
-    back.addEventListener('click', (ev) => {
-      if (ev.target === back || ev.target.closest('[data-act="cancel"]')) finish(null);
-    });
-    back.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') finish(null); });
-    const detector = new window.BarcodeDetector({ formats: ['qr_code'] });
-    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false })
-      .then((s) => {
-        if (done) { s.getTracks().forEach((t) => t.stop()); return; }
-        stream = s;
-        video.srcObject = s;
-        timer = setInterval(async () => {
-          if (video.readyState < 2) return;
-          try {
-            const codes = await detector.detect(video);
-            const hit = codes.find((c) => String(c.rawValue || '').startsWith('CAF1.'));
-            if (hit) finish(hit.rawValue);
-          } catch (err) { /* next frame */ }
-        }, 350);
-      })
-      .catch(() => {
-        caToast(root, caT('Kamera nicht verfügbar. Bitte den Code eintippen oder einfügen.'), 'error', 6000);
-        finish(null);
-      });
+    const close = () => finish(null);
+    window.addEventListener('pagehide', close);
+    cancel.onclick = close;
+    back.onclick = (event) => { if (event.target === back) close(); };
+    back.onkeydown = (event) => {
+      if (event.key === 'Escape') { event.stopPropagation(); close(); }
+      if (event.key !== 'Tab') return;
+      const last = camera.disabled || camera.hidden ? choose : camera;
+      if (event.target === (event.shiftKey ? cancel : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : cancel).focus();
+      }
+    };
+    const read = async (source, width, height, limit) => {
+      const scale = Math.min(1, limit / Math.max(width, height));
+      canvas.width = Math.round(width * scale);
+      canvas.height = Math.round(height * scale);
+      ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+      if (window.BarcodeDetector && detector !== null) {
+        try {
+          if (!detector && window.BarcodeDetector.getSupportedFormats) {
+            const formats = await window.BarcodeDetector.getSupportedFormats();
+            if (!formats.includes('qr_code')) throw new Error('Unsupported QR format');
+          }
+          detector ??= new window.BarcodeDetector({ formats: ['qr_code'] });
+          const hits = await detector.detect(canvas);
+          const code = hits.map((hit) => caInviteCode(hit.rawValue)).find(Boolean);
+          if (code || source === video) return code;
+        } catch { detector = null; } // Some browsers expose the API without QR support.
+      }
+      decoder ??= (await import('/chatassistant_card/jsqr.min.js')).default;
+      const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      return caInviteCode(decoder(pixels.data, pixels.width, pixels.height)?.data);
+    };
+    choose.onclick = () => file.click();
+    file.onchange = async () => {
+      const image = file.files[0];
+      if (!image) return;
+      file.value = '';
+      stop();
+      const current = generation;
+      const url = URL.createObjectURL(image);
+      try {
+        const img = new Image();
+        img.src = url;
+        await img.decode();
+        if (generation !== current) return;
+        const code = await read(img, img.naturalWidth, img.naturalHeight, 2048);
+        if (generation !== current) return;
+        if (code) finish(code);
+        else status.textContent = caT('Kein Einladungs-QR-Code im Bild gefunden.');
+      } catch {
+        if (generation === current) status.textContent = caT('Das Bild konnte nicht gelesen werden.');
+      } finally { URL.revokeObjectURL(url); }
+    };
+    const unavailable = caT('Kamera nicht verfügbar. Bitte ein Bild auswählen.');
+    camera.hidden = !window.isSecureContext || !navigator.mediaDevices?.getUserMedia;
+    if (camera.hidden) status.textContent = unavailable;
+    camera.onclick = async () => {
+      stop();
+      const current = generation;
+      camera.disabled = true;
+      choose.focus();
+      status.textContent = caT('Halte die Kamera auf den Einladungs-QR-Code deines Freundes.');
+      const frame = async () => {
+        if (generation !== current) return;
+        if (!back.isConnected) { close(); return; }
+        try {
+          const code = video.readyState >= 2 && await read(video, video.videoWidth, video.videoHeight, 960);
+          if (generation !== current) return;
+          if (code) finish(code);
+          else timer = setTimeout(frame, 350);
+        } catch {
+          if (generation === current) { stop(); status.textContent = unavailable; }
+        }
+      };
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false });
+        if (generation !== current) { stream.getTracks().forEach((track) => track.stop()); return; }
+        video.hidden = false;
+        video.srcObject = stream;
+        await video.play();
+        frame();
+      } catch {
+        if (generation === current) { stop(); status.textContent = unavailable; }
+      }
+    };
+    (camera.hidden ? choose : camera).focus();
   });
 }
 
@@ -722,6 +813,7 @@ const CA_UI_CSS = `
     border-radius: var(--ca-r-full); font-weight: 600; font-size: var(--ca-fs-sm);
     display: inline-flex; align-items: center; gap: 6px; }
   .ca-dialog [hidden] { display: none !important; }
+  .ca-dialog:has([data-act="camera"]) .ca-dialog-actions button { min-height: 44px; }
   .ca-dialog .ca-dialog-actions { flex-wrap: wrap; align-items: center; }
   .ca-dialog .ca-tx-foot { justify-content: space-between; border-top: 1px solid var(--ca-border); padding-top: 12px; }
   .ca-tx-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -8638,6 +8730,7 @@ class ChatAssistantCard extends HTMLElement {
     const bannerEntity = this._xploraBanner?.entity_id;
     const previousWatch = this._cardHass?.states?.[bannerEntity];
     this._cardHass = hass;
+    if (this.isConnected && this._onInviteLink && window.location.hash) this._onInviteLink();
     if (this._xploraChat?.isConnected) this._xploraChat.updateWatchSummary?.();
     if (hass) this._cameraView?.player?.updateHass(hass);
     if (this._isPreviewMode()) {
@@ -8667,6 +8760,9 @@ class ChatAssistantCard extends HTMLElement {
     if (this.dataset && this.dataset.caDockExpanded === '1') {
       this._isDockExpanded = true;
     }
+    this._onInviteLink ??= () => this._openInviteLink();
+    window.addEventListener('hashchange', this._onInviteLink);
+    queueMicrotask(this._onInviteLink);
     document.addEventListener('visibilitychange', this._onCameraVisibility);
     window.addEventListener('pagehide', this._onCameraPagehide);
     if (this._rt) {
@@ -8704,6 +8800,7 @@ class ChatAssistantCard extends HTMLElement {
   }
 
   disconnectedCallback() {
+    window.removeEventListener('hashchange', this._onInviteLink);
     this._dismissXploraBanner();
     this._xploraTabPulse?.cancel();
     document.removeEventListener('visibilitychange', this._onCameraVisibility);
@@ -18059,19 +18156,41 @@ class ChatAssistantCard extends HTMLElement {
       </div>`;
   }
 
-  async _addFriend() {
-    const root = this.shadowRoot;
-    const what = await caDialog(root, {
+  _openInviteLink() {
+    if (!this.isConnected || !this._cardHass || this._isDockExpanded || !window.location.hash.startsWith('#ca_invite=')) return;
+    const code = caInviteCode(window.location.href);
+    if (!code) return;
+    window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search);
+    this._addFriend(code);
+  }
+
+  async _addFriend(invite = null) {
+    const root = this._uiRoot();
+    const what = invite ? 'accept' : await caDialog(root, {
       title: caT('Freund hinzufügen'),
       message: caT('Einer von euch erstellt einen Einladungscode, der andere gibt ihn ein. Der Code gilt 24 Stunden und nur einmal.'),
       confirmText: caT('Weiter'),
       options: [
         { value: 'invite', label: caT('Einladungscode erstellen') },
         { value: 'accept', label: caT('Einladungscode eingeben') },
-        ...(caCanScanQr() ? [{ value: 'scan', label: caT('QR-Code scannen') }] : []),
+        { value: 'scan', label: caT('QR-Code scannen') },
       ],
     });
     if (!what) return;
+    let code;
+    if (what !== 'invite') {
+      const value = what === 'scan' ? await caScanQr(root) : await caDialog(root, {
+        title: invite ? caT('Einladung annehmen') : caT('Einladungscode eingeben'),
+        confirmText: caT('Weiter'),
+        input: { value: invite, label: caT('Einladungscode'), placeholder: caT('CAF2.… (oder CAF1.…)') },
+      });
+      if (!value) return;
+      code = caInviteCode(value);
+      if (!code) {
+        caToast(root, caT('Ungültiger Einladungscode.'), 'error');
+        return;
+      }
+    }
     const scope = await caDialog(root, {
       title: caT('Für wen?'),
       message: caT('Eigene Freunde siehst nur du, auf allen deinen Geräten. Gemeinsame Kontakte sehen alle im Haus.'),
@@ -18085,12 +18204,12 @@ class ChatAssistantCard extends HTMLElement {
     const shared = scope === 'shared';
     try {
       if (what === 'invite') {
-        const res = await this._hass.callWS({ type: 'chatassistant/friends/invite', shared });
+        const res = await this._hass.callWS({ type: 'chatassistant/friends/invite', shared, card_path: window.location.pathname });
         const pinHint = res.pin ? caT('\n\nEinmal-PIN (am besten getrennt mitteilen): {0}', res.pin) : '';
         const copy = await caDialog(root, {
           title: caT('Einladungscode'),
           message: (res.qr
-            ? caT('Dein Freund scannt den QR-Code in seiner ChatAssistant-Karte (Freunde → Hinzufügen → „QR-Code scannen“), oder du schickst ihm den Code, z. B. per Messenger.')
+            ? caT('Dein Freund scannt den QR-Code in seiner eigenen Karte unter Freunde → Hinzufügen. Ist eine externe HA-URL eingerichtet, ist sie im QR-Code sichtbar. Alternativ kannst du den Code kopieren und verschicken.')
             : caT('Schick diesen Code deinem Freund (z. B. per Messenger). Er gibt ihn in seiner ChatAssistant-Karte unter Freunde → Hinzufügen → „Einladungscode eingeben“ ein.')) + pinHint,
           image: res.qr && res.qr.startsWith('data:image/svg+xml') ? res.qr : null,
           pre: res.code,
@@ -18099,14 +18218,8 @@ class ChatAssistantCard extends HTMLElement {
         });
         if (copy) await caCopy(root, res.code, caT('Einladungscode'));
       } else {
-        const code = what === 'scan' ? await caScanQr(root) : await caDialog(root, {
-          title: caT('Einladungscode eingeben'),
-          confirmText: caT('Weiter'),
-          input: { placeholder: caT('CAF2.… (oder CAF1.…)') },
-        });
-        if (!code) return;
         let pin;
-        if (String(code).trim().startsWith('CAF2.')) {
+        if (code.startsWith('CAF2.')) {
           pin = await caDialog(root, {
             title: caT('Einmal-PIN eingeben'),
             message: caT('Dieser Einladungscode schützt die Verbindungsadresse. Gib den 6-stelligen PIN deines Freundes ein:'),
@@ -26942,7 +27055,12 @@ function caEnTexts() {
     'Öffnet eine leere native Automation im ChatAssistant-Kontext.': 'Opens an empty native automation in the ChatAssistant context.',
     'QR-Code scannen': 'Scan QR code',
     'Halte die Kamera auf den Einladungs-QR-Code deines Freundes.': 'Point the camera at your friend\'s invitation QR code.',
-    'Kamera nicht verfügbar. Bitte den Code eintippen oder einfügen.': 'Camera not available. Please type or paste the code.',
+    'Kamera starten': 'Start camera',
+    'Kamera nicht verfügbar. Bitte ein Bild auswählen.': 'Camera unavailable. Please choose an image.',
+    'Kein Einladungs-QR-Code im Bild gefunden.': 'No invitation QR code found in the image.',
+    'Das Bild konnte nicht gelesen werden.': 'Could not read the image.',
+    'Ungültiger Einladungscode.': 'Invalid invitation code.',
+    'Einladung annehmen': 'Accept invitation',
     'Text': 'Text',
     '{0} kopiert.': '{0} copied.',
     '{0} kopieren': 'Copy {0}',
@@ -27770,7 +27888,7 @@ function caEnTexts() {
     'Einladungscode eingeben': 'Enter invitation code',
     '\n\nEinmal-PIN (am besten getrennt mitteilen): {0}': '\n\nOne-time PIN (best shared separately): {0}',
     'Einladungscode': 'Invitation code',
-    'Dein Freund scannt den QR-Code in seiner ChatAssistant-Karte (Freunde → Hinzufügen → „QR-Code scannen“), oder du schickst ihm den Code, z. B. per Messenger.': 'Your friend scans the QR code in their ChatAssistant card (Friends → Add → “Scan QR code”), or you send them the code, for example by messenger.',
+    'Dein Freund scannt den QR-Code in seiner eigenen Karte unter Freunde → Hinzufügen. Ist eine externe HA-URL eingerichtet, ist sie im QR-Code sichtbar. Alternativ kannst du den Code kopieren und verschicken.': 'Your friend scans the QR code in their own card under Friends → Add. If an external HA URL is configured, it is visible in the QR code. You can also copy and send the code.',
     'Schick diesen Code deinem Freund (z. B. per Messenger). Er gibt ihn in seiner ChatAssistant-Karte unter Freunde → Hinzufügen → „Einladungscode eingeben“ ein.': 'Send this code to your friend (for example by messenger). They enter it in their ChatAssistant card under Friends → Add → “Enter invitation code”.',
     'Code kopieren': 'Copy code',
     'CAF2.… (oder CAF1.…)': 'CAF2.… (or CAF1.…)',

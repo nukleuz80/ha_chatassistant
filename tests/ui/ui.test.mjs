@@ -13,6 +13,7 @@ const files = new Map([
   ['/assets/mdi.js', ['node_modules/@mdi/js/mdi.js', 'text/javascript; charset=utf-8']],
   ['/assets/roboto.woff2', ['node_modules/@fontsource-variable/roboto/files/roboto-latin-wght-normal.woff2', 'font/woff2']],
   ['/assets/camera-poster.png', ['camera-poster.png', 'image/png']],
+  ['/assets/friend-qr.png', ['friend-qr.png', 'image/png']],
   ['/assets/mock-sticker.webp', ['mock-sticker.webp', 'image/webp']],
   ['/assets/mock-animation.gif', ['mock-animation.gif', 'image/gif']],
   ['/assets/mock-animation.webm', ['mock-animation.webm', 'video/webm']],
@@ -22,6 +23,7 @@ const files = new Map([
   ['/chatassistant_card/xplora-chat.js', [
     '../../custom_components/chatassistant/cards/xplora-chat.js', 'text/javascript; charset=utf-8',
   ]],
+  ['/chatassistant_card/jsqr.min.js', ['../../custom_components/chatassistant/cards/jsqr.min.js', 'text/javascript; charset=utf-8']],
   ['/chatassistant_card/icon.svg', ['../../custom_components/chatassistant/cards/icon.svg', 'image/svg+xml']],
 ]);
 const themes = ['light', 'dark'];
@@ -3071,6 +3073,75 @@ test('Festnetz-Zustimmung bleibt beim Anruf, für den der Dialog geöffnet wurde
     assert.equal(consent.type, 'chatassistant/phone/transcript/consent');
     assert.equal(consent.call_id, 'test-1005');
     assert.deepEqual(start, { type: 'start', id: 'test-1005' });
+  } finally {
+    await page.close();
+  }
+});
+
+test('friend QR image without BarcodeDetector and prefilled invitation link', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.evaluateOnNewDocument(() => { delete window.BarcodeDetector; });
+    await page.setViewport(viewports.mobile);
+    await page.goto(origin);
+    await waitForStart(page);
+    await page.$eval(card, (el) => { el._addFriend(); });
+    const ok = inCard('.ca-dialog [data-act="ok"]');
+    await page.select(inCard('.ca-dialog select'), 'scan');
+    await page.click(ok);
+    const input = await page.waitForSelector(inCard('.ca-dialog input[type="file"]'));
+    await input.uploadFile(join(import.meta.dirname, 'camera-poster.png'));
+    await page.waitForFunction((host) => document.querySelector(host).shadowRoot
+      .querySelector('.ca-dialog [role="status"]')?.textContent.includes('Kein Einladungs-QR-Code'), {}, card);
+    await input.uploadFile(join(import.meta.dirname, 'friend-qr.png'));
+    await waitForCard(page, '.ca-dialog select');
+    await page.click(ok);
+    await waitForCard(page, '.ca-dialog input[placeholder*="PIN"]');
+    await page.keyboard.press('Escape');
+    await page.evaluate(() => { location.hash = 'ca_invite=CAF1.demo'; });
+    const selector = '.ca-dialog[aria-label="Einladung annehmen"] input';
+    await waitForCard(page, selector);
+    const field = await page.$(inCard(selector));
+    assert.equal(await field.evaluate((el) => el.value), 'CAF1.demo');
+    assert.equal(new URL(page.url()).hash, '');
+  } finally {
+    await page.close();
+  }
+});
+
+test('friend QR link on page load and local camera fallback', async () => {
+  const page = await browser.newPage();
+  try {
+    await page.evaluateOnNewDocument(() => { delete window.BarcodeDetector; });
+    await page.goto(origin + '/#ca_invite=CAF2.demo');
+    await waitForStart(page);
+    const selector = '.ca-dialog[aria-label="Einladung annehmen"] input';
+    await waitForCard(page, selector);
+    const field = await page.$(inCard(selector));
+    assert.equal(await field.evaluate((el) => el.value), 'CAF2.demo');
+    await page.click(inCard('.ca-dialog [data-act="cancel"]'));
+    await page.evaluate(async () => {
+      const img = new Image();
+      img.src = '/assets/friend-qr.png';
+      await img.decode();
+      navigator.mediaDevices.getUserMedia = async () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = img.width;
+        const stream = canvas.captureStream(5);
+        const timer = setInterval(() => {
+          if (stream.active) canvas.getContext('2d').drawImage(img, 0, 0);
+          else clearInterval(timer);
+        }, 200);
+        window.qrTrack = stream.getVideoTracks()[0];
+        return stream;
+      };
+    });
+    await page.$eval(card, (el) => { el._addFriend(); });
+    await page.select(inCard('.ca-dialog select'), 'scan');
+    await page.click(inCard('.ca-dialog [data-act="ok"]'));
+    await page.click(inCard('.ca-dialog [data-act="camera"]'));
+    await waitForCard(page, '.ca-dialog select');
+    assert.equal(await page.evaluate(() => window.qrTrack.readyState), 'ended');
   } finally {
     await page.close();
   }
